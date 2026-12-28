@@ -12,20 +12,28 @@ export const database: Notebook = {
   pages: [
     {
       id: "sql-basics",
-      title: { vi: "SQL cơ bản", en: "SQL basics" },
+      title: { vi: "Truy vấn SQL cơ bản", en: "SQL query basics" },
       topics: ["sql-queries"],
       blocks: [
         {
           id: "query-order",
-          title: { vi: "Thứ tự chạy một câu SELECT", en: "The order a SELECT runs in" },
+          title: { vi: "Thứ tự thực thi câu SELECT", en: "SELECT execution order" },
           key: {
-            vi: "Viết SELECT trước, nhưng DB chạy FROM trước, SELECT gần cuối.",
-            en: "You write SELECT first, but the DB runs FROM first and SELECT near the end.",
+            vi: "Database xử lý FROM và WHERE trước, SELECT gần cuối, dù SELECT được viết đầu.",
+            en: "The database handles FROM and WHERE first and SELECT near the end, even though SELECT is written first.",
           },
           points: [
             {
-              vi: "Vì vậy WHERE không dùng được alias đặt ở SELECT.",
-              en: "That's why WHERE can't use an alias defined in SELECT.",
+              vi: "WHERE chạy trước SELECT nên không dùng được alias của SELECT.",
+              en: "WHERE runs before SELECT, so it can't use a SELECT alias.",
+            },
+            {
+              vi: "ORDER BY chạy sau SELECT nên dùng được alias.",
+              en: "ORDER BY runs after SELECT, so it can use the alias.",
+            },
+            {
+              vi: "Đây là thứ tự logic, optimizer có thể chạy khác.",
+              en: "This is the logical order; the optimizer may execute it differently.",
             },
           ],
           art: {
@@ -35,12 +43,21 @@ export const database: Notebook = {
         },
         {
           id: "joins",
-          title: "JOIN",
+          title: "INNER JOIN, LEFT JOIN, FULL JOIN, CROSS JOIN",
           key: {
-            vi: "INNER giữ dòng khớp hai bên; LEFT giữ mọi dòng trái, thiếu thì NULL.",
-            en: "INNER keeps rows matching on both sides; LEFT keeps every left row, NULLs where missing.",
+            vi: "INNER JOIN chỉ giữ dòng khớp, LEFT JOIN giữ cả dòng bảng trái không khớp.",
+            en: "INNER JOIN keeps only matching rows; LEFT JOIN also keeps left rows that have no match.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Dòng trái không khớp nhận NULL ở các cột bảng phải.",
+              en: "An unmatched left row gets NULL in the right table's columns.",
+            },
+            {
+              vi: "Một dòng trái khớp nhiều dòng phải thì bị lặp lại.",
+              en: "A left row that matches several right rows is repeated.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["JOIN", { vi: "Giữ lại", en: "Keeps" }],
@@ -54,15 +71,19 @@ export const database: Notebook = {
         },
         {
           id: "left-join-where",
-          title: { vi: "Lọc LEFT JOIN: ON hay WHERE", en: "Filtering a LEFT JOIN: ON or WHERE" },
+          title: { vi: "Điều kiện ở ON và WHERE trong LEFT JOIN", en: "ON vs WHERE conditions in a LEFT JOIN" },
           key: {
-            vi: "Lọc bảng phải trong WHERE sẽ loại dòng NULL: LEFT thành INNER.",
-            en: "Filtering the right table in WHERE drops the NULL rows: LEFT becomes INNER.",
+            vi: "Lọc bảng phải trong WHERE làm LEFT JOIN cho kết quả như INNER JOIN.",
+            en: "Filtering the right table in WHERE makes a LEFT JOIN return the same rows as an INNER JOIN.",
           },
           points: [
             {
-              vi: "Ngoại lệ: `WHERE o.id IS NULL` để tìm dòng không khớp.",
-              en: "Exception: `WHERE o.id IS NULL` to find unmatched rows.",
+              vi: "So sánh với NULL không đúng, nên WHERE loại dòng không khớp.",
+              en: "A comparison with NULL is not true, so WHERE removes the unmatched rows.",
+            },
+            {
+              vi: "`WHERE o.id IS NULL` dùng để tìm user chưa có đơn.",
+              en: "Use `WHERE o.id IS NULL` to find users with no orders.",
             },
           ],
           art: {
@@ -81,15 +102,19 @@ export const database: Notebook = {
         },
         {
           id: "where-having",
-          title: "WHERE vs HAVING",
+          title: { vi: "Khác nhau giữa WHERE và HAVING", en: "WHERE vs HAVING" },
           key: {
-            vi: "WHERE lọc dòng trước khi gom; HAVING lọc nhóm sau GROUP BY.",
+            vi: "WHERE lọc từng dòng trước khi gom nhóm, HAVING lọc nhóm sau GROUP BY.",
             en: "WHERE filters rows before grouping; HAVING filters groups after GROUP BY.",
           },
           points: [
             {
-              vi: "Lọc được ở WHERE thì đặt ở WHERE: gom ít dòng hơn.",
-              en: "If WHERE can filter it, put it there: fewer rows to group.",
+              vi: "WHERE không dùng được COUNT, SUM vì nhóm chưa có.",
+              en: "WHERE can't use COUNT or SUM because the groups don't exist yet.",
+            },
+            {
+              vi: "Điều kiện không cần hàm gộp thì đặt ở WHERE.",
+              en: "Put any condition that needs no aggregate in WHERE, so fewer rows get grouped.",
             },
           ],
           art: {
@@ -103,15 +128,19 @@ export const database: Notebook = {
         },
         {
           id: "null",
-          title: "NULL",
+          title: { vi: "So sánh với NULL trong SQL", en: "Comparing with NULL in SQL" },
           key: {
-            vi: "NULL là 'không biết': so sánh với NULL ra UNKNOWN, không phải true.",
-            en: "NULL means unknown: comparing with NULL yields UNKNOWN, not true.",
+            vi: "NULL là giá trị chưa biết, nên so sánh với NULL cho ra UNKNOWN.",
+            en: "NULL is an unknown value, so comparing anything with NULL gives UNKNOWN.",
           },
           points: [
             {
-              vi: "Cột có thể NULL: dùng NOT EXISTS thay NOT IN.",
-              en: "Nullable column: use NOT EXISTS instead of NOT IN.",
+              vi: "WHERE chỉ giữ dòng có điều kiện TRUE, nên UNKNOWN bị loại.",
+              en: "WHERE keeps only rows where the condition is TRUE, so UNKNOWN is dropped.",
+            },
+            {
+              vi: "Subquery có thể trả NULL thì dùng NOT EXISTS thay NOT IN.",
+              en: "If the subquery can return NULL, use NOT EXISTS instead of NOT IN.",
             },
           ],
           art: {
@@ -129,29 +158,41 @@ export const database: Notebook = {
         },
         {
           id: "union",
-          title: "UNION vs UNION ALL",
+          title: { vi: "Khác nhau giữa UNION và UNION ALL", en: "UNION vs UNION ALL" },
           key: {
-            vi: "UNION bỏ dòng trùng (phải sort hoặc hash); UNION ALL giữ hết, nhanh hơn.",
-            en: "UNION removes duplicates (a sort or hash); UNION ALL keeps everything and is faster.",
+            vi: "UNION loại dòng trùng nên tốn thêm công, UNION ALL giữ nguyên mọi dòng.",
+            en: "UNION removes duplicate rows, which costs extra work; UNION ALL keeps every row.",
           },
           points: [
             {
-              vi: "Biết chắc không trùng: dùng UNION ALL.",
-              en: "Sure there are no duplicates: use UNION ALL.",
+              vi: "UNION phải sort hoặc hash toàn bộ kết quả để tìm trùng.",
+              en: "UNION has to sort or hash the whole result to find duplicates.",
+            },
+            {
+              vi: "Biết chắc không trùng thì dùng UNION ALL để nhanh hơn.",
+              en: "When you know there are no duplicates, UNION ALL is faster.",
+            },
+            {
+              vi: "Hai câu SELECT phải cùng số cột và kiểu tương thích.",
+              en: "Both SELECTs need the same number of columns with compatible types.",
             },
           ],
         },
         {
           id: "window",
-          title: "Window function",
+          title: { vi: "Window function và ROW_NUMBER()", en: "Window functions and ROW_NUMBER()" },
           key: {
-            vi: "Window function tính trên nhóm mà vẫn giữ từng dòng, khác GROUP BY.",
-            en: "A window function computes over a group yet keeps every row, unlike GROUP BY.",
+            vi: "Window function tính trên một nhóm dòng nhưng vẫn giữ từng dòng, khác với GROUP BY.",
+            en: "A window function computes over a group of rows but keeps every row, unlike GROUP BY.",
           },
           points: [
             {
-              vi: "Cần xử lý đồng hạng: RANK hoặc DENSE_RANK.",
-              en: "Ties matter: RANK or DENSE_RANK.",
+              vi: "Hai dòng bằng nhau: RANK bỏ số kế tiếp, DENSE_RANK thì không.",
+              en: "On a tie, RANK skips the next number and DENSE_RANK doesn't.",
+            },
+            {
+              vi: "Không lọc `rn` trong WHERE cùng cấp, phải bọc subquery.",
+              en: "You can't filter `rn` in the same query's WHERE; wrap it in a subquery.",
             },
           ],
           art: {
@@ -170,15 +211,23 @@ export const database: Notebook = {
         },
         {
           id: "pagination",
-          title: { vi: "Phân trang", en: "Pagination" },
+          title: { vi: "Phân trang bằng OFFSET và keyset", en: "OFFSET vs keyset pagination" },
           key: {
-            vi: "OFFSET lớn vẫn đọc rồi bỏ các dòng trước; keyset tra thẳng bằng index.",
-            en: "A large OFFSET still reads and discards earlier rows; keyset seeks via the index.",
+            vi: "OFFSET lớn chậm vì database vẫn đọc rồi bỏ các dòng đứng trước.",
+            en: "A large OFFSET is slow because the database still reads and discards all the earlier rows.",
           },
           points: [
             {
+              vi: "Keyset lọc theo id cuối của trang trước nên dùng được index.",
+              en: "Keyset filters by the last id of the previous page, so it can use the index.",
+            },
+            {
               vi: "Keyset không nhảy thẳng tới trang N được.",
               en: "Keyset can't jump straight to page N.",
+            },
+            {
+              vi: "Sắp xếp theo cột có trùng thì thêm `id` vào ORDER BY.",
+              en: "If the sort column has ties, add `id` to ORDER BY.",
             },
           ],
           art: {
@@ -203,74 +252,82 @@ export const database: Notebook = {
             en: "In what order does a SELECT run?",
           },
           a: {
-            vi: "FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT.",
-            en: "FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT.",
+            vi: "Thứ tự logic là FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY rồi LIMIT. Vì WHERE chạy trước SELECT nên WHERE không dùng được alias.",
+            en: "Logically it goes FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, then LIMIT. WHERE runs before SELECT, so it can't use a SELECT alias.",
           },
           question: { topic: "sql-queries", slug: "sql-logical-query-processing-order" },
         },
         {
           q: {
             vi: "Lọc LEFT JOIN ở ON khác ở WHERE thế nào?",
-            en: "Filtering a LEFT JOIN in ON vs WHERE?",
+            en: "How does filtering a LEFT JOIN in ON differ from WHERE?",
           },
           a: {
-            vi: "ON lọc lúc nối, giữ dòng trái; WHERE lọc sau, loại dòng NULL.",
-            en: "ON filters while joining and keeps left rows; WHERE filters after and drops NULL rows.",
+            vi: "Điều kiện ở ON áp dụng lúc nối nên vẫn giữ mọi dòng trái. Điều kiện trên bảng phải ở WHERE áp dụng sau khi nối nên loại các dòng có NULL.",
+            en: "A condition in ON applies during the join, so every left row stays. A condition on the right table in WHERE applies after the join, so rows with NULLs are removed.",
           },
           question: { topic: "sql-queries", slug: "left-join-filter-on-vs-where" },
         },
         {
           q: { vi: "Vì sao OFFSET lớn chậm?", en: "Why is a large OFFSET slow?" },
           a: {
-            vi: "DB vẫn đọc rồi bỏ các dòng trước; keyset tra thẳng bằng index.",
-            en: "The DB still reads and discards earlier rows; keyset seeks via the index.",
+            vi: "Database phải đọc hết các dòng đứng trước rồi bỏ đi. Em đổi sang keyset: lọc theo id cuối của trang trước để tra thẳng bằng index.",
+            en: "The database reads all the earlier rows and throws them away. I'd switch to keyset: filter by the last id of the previous page and seek straight there with the index.",
           },
           question: { topic: "sql-queries", slug: "offset-vs-keyset-pagination" },
         },
       ],
       recall: [
-        { vi: "FROM chạy trước, SELECT gần cuối.", en: "FROM runs first, SELECT near the end." },
-        { vi: "LEFT JOIN: lọc bảng phải ở ON.", en: "LEFT JOIN: filter the right table in ON." },
+        { vi: "FROM chạy đầu tiên, SELECT chạy gần cuối.", en: "FROM runs first, SELECT runs near the end." },
+        { vi: "LEFT JOIN thì lọc bảng phải ở ON.", en: "In a LEFT JOIN, filter the right table in ON." },
         { vi: "WHERE lọc dòng, HAVING lọc nhóm.", en: "WHERE filters rows, HAVING filters groups." },
-        { vi: "So với NULL: dùng IS NULL.", en: "Compare with NULL: use IS NULL." },
-        { vi: "NOT IN gặp NULL: rỗng.", en: "NOT IN meets NULL: empty result." },
-        { vi: "Trang sâu: keyset thay OFFSET.", en: "Deep pages: keyset, not OFFSET." },
+        { vi: "Kiểm tra NULL bằng IS NULL, không dùng `=`.", en: "Check for NULL with IS NULL, never `=`." },
+        { vi: "NOT IN có NULL thì không trả dòng nào.", en: "NOT IN with a NULL returns no rows." },
+        { vi: "Phân trang sâu thì dùng keyset thay OFFSET.", en: "For deep pages, use keyset instead of OFFSET." },
       ],
     },
     {
       id: "index",
-      title: { vi: "Index", en: "Indexes" },
+      title: { vi: "Index trong database", en: "Database indexes" },
       topics: ["sql-queries"],
       blocks: [
         {
           id: "what-index",
-          title: { vi: "Index là gì", en: "What an index is" },
+          title: { vi: "Index là gì và cái giá khi thêm index", en: "What an index is and what it costs" },
           key: {
-            vi: "Index mặc định là B-tree đã sắp xếp: tìm O(log n), khỏi quét bảng.",
-            en: "The default index is a sorted B-tree: O(log n) lookups, no full scan.",
+            vi: "Index là cấu trúc sắp xếp sẵn giúp tìm dòng mà không quét cả bảng.",
+            en: "An index is a sorted structure that finds rows without scanning the whole table.",
           },
           hook: {
-            vi: "Như mục lục cuối sách: tra trang, khỏi lật từng tờ.",
-            en: "Like a book's index: look up the page, skip flipping.",
+            vi: "Lỗi hay gặp: tạo index cho mọi cột, ghi chậm đi mà nhiều index không được dùng.",
+            en: "Common mistake: indexing every column, which slows writes while many of the indexes go unused.",
           },
           points: [
             {
-              vi: "Đọc nhanh hơn, đổi lại ghi chậm hơn và tốn chỗ.",
-              en: "Faster reads, paid for with slower writes and space.",
+              vi: "PostgreSQL và InnoDB mặc định dùng B-tree, tìm trong O(log n).",
+              en: "PostgreSQL and InnoDB use a B-tree by default, with O(log n) lookups.",
+            },
+            {
+              vi: "Mỗi INSERT phải cập nhật các index, nên ghi chậm hơn.",
+              en: "Each INSERT has to update the indexes, so writes get slower.",
             },
           ],
         },
         {
           id: "btree",
-          title: { vi: "B-tree bên trong", en: "Inside a B-tree" },
+          title: { vi: "Cấu trúc B-tree của index", en: "How a B-tree index is structured" },
           key: {
-            vi: "Đi từ gốc xuống lá, vài bước là tới dòng cần tìm.",
-            en: "Walk from root to leaf; a few hops reach the row.",
+            vi: "Database đi từ nút gốc xuống nút lá, thường chỉ qua vài tầng.",
+            en: "The database walks from the root node down to a leaf, usually through only a few levels.",
           },
           points: [
             {
-              vi: "Lá nối nhau: lọc khoảng và ORDER BY nhanh.",
-              en: "Leaves are linked: ranges and ORDER BY are fast.",
+              vi: "Các nút lá nối nhau nên quét khoảng và ORDER BY nhanh.",
+              en: "Leaf nodes are linked, so range scans and ORDER BY are fast.",
+            },
+            {
+              vi: "Hash index chỉ tìm bằng, không lọc được khoảng.",
+              en: "A hash index only handles equality; it can't serve ranges.",
             },
           ],
           art: {
@@ -286,17 +343,25 @@ export const database: Notebook = {
         {
           id: "clustered",
           title: {
-            vi: "Clustered và secondary index",
+            vi: "Clustered index và secondary index",
             en: "Clustered vs secondary index",
           },
           key: {
-            vi: "Clustered chứa cả dòng; secondary chỉ trỏ về dòng.",
-            en: "A clustered index holds the row; a secondary one points to it.",
+            vi: "Nút lá của clustered index chứa cả dòng, secondary index chỉ trỏ tới dòng.",
+            en: "A clustered index stores the whole row in its leaves; a secondary index only points to the row.",
           },
           points: [
             {
-              vi: "PostgreSQL: bảng là heap, mọi index đều là secondary.",
-              en: "PostgreSQL: tables are heaps, every index is secondary.",
+              vi: "PostgreSQL lưu bảng dạng heap, nên mọi index đều là secondary.",
+              en: "PostgreSQL stores tables as heaps, so every index is secondary.",
+            },
+            {
+              vi: "InnoDB tra secondary index xong phải tra tiếp theo PK.",
+              en: "InnoDB looks up the secondary index, then looks up the row by PK.",
+            },
+            {
+              vi: "InnoDB nên giữ PK ngắn vì mọi secondary index đều chứa PK.",
+              en: "Keep InnoDB PKs short, because every secondary index stores the PK.",
             },
           ],
           art: {
@@ -310,22 +375,31 @@ export const database: Notebook = {
         },
         {
           id: "composite",
-          title: { vi: "Index nhiều cột", en: "Composite indexes" },
+          title: { vi: "Index nhiều cột và quy tắc leftmost prefix", en: "Composite indexes and the leftmost prefix rule" },
           key: {
-            vi: "Index (a, b) tra được theo a, hoặc a + b; b riêng thường không.",
-            en: "Index (a, b) seeks on a, or a + b; b alone usually not.",
+            vi: "Index (a, b) tra nhanh khi lọc theo a, hoặc theo cả a và b.",
+            en: "An index on (a, b) is fast when you filter by a, or by both a and b.",
           },
           hook: {
-            vi: "Danh bạ xếp theo họ rồi tên: không tra nhanh được chỉ bằng tên.",
-            en: "A phone book sorted by surname, then first name: no quick lookup by first name.",
+            vi: "Lỗi hay gặp: đã có index (a, b) mà vẫn tạo thêm index (a), thường là thừa.",
+            en: "Common mistake: adding an index on (a) when (a, b) already exists; it is usually redundant.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Cột so sánh bằng đặt trước, cột lọc khoảng đặt sau.",
+              en: "Put equality columns first and the range column after them.",
+            },
+            {
+              vi: "PostgreSQL 18+ có skip scan khi cột đầu ít giá trị.",
+              en: "PostgreSQL 18+ can skip scan when the first column has few distinct values.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
-              { code: "INDEX (status, created_at)" },
+              { code: "INDEX (user_id, created_at)" },
               {
-                code: "WHERE status = 'NEW' AND created_at > ?",
+                code: "WHERE user_id = ? AND created_at > ?",
                 note: { vi: "dùng index", en: "uses the index" },
               },
               {
@@ -337,10 +411,10 @@ export const database: Notebook = {
         },
         {
           id: "covering",
-          title: "Covering index",
+          title: { vi: "Covering index và Index Only Scan", en: "Covering indexes and Index Only Scan" },
           key: {
-            vi: "Index chứa đủ cột cần đọc thì khỏi chạm bảng.",
-            en: "If the index holds every needed column, the table is skipped.",
+            vi: "Covering index chứa đủ các cột câu truy vấn cần nên không phải đọc bảng.",
+            en: "A covering index holds every column the query needs, so the table isn't read.",
           },
           points: [
             {
@@ -348,33 +422,37 @@ export const database: Notebook = {
               en: "EXPLAIN: PostgreSQL shows Index Only Scan, MySQL shows Using index.",
             },
             {
-              vi: "InnoDB: secondary index đã kèm sẵn cột PK.",
-              en: "InnoDB: a secondary index already carries the PK columns.",
+              vi: "Secondary index của InnoDB đã chứa sẵn các cột khoá chính.",
+              en: "An InnoDB secondary index already contains the primary key columns.",
+            },
+            {
+              vi: "PostgreSQL vẫn đọc bảng nếu page chưa được VACUUM đánh dấu.",
+              en: "PostgreSQL still reads the table for pages VACUUM hasn't marked all-visible.",
             },
           ],
         },
         {
           id: "sargable",
           title: {
-            vi: "Vì sao index bị bỏ qua",
-            en: "Why an index gets ignored",
+            vi: "Khi nào database không dùng index",
+            en: "When the database doesn't use an index",
           },
           key: {
-            vi: "Bọc cột trong hàm thì index thường trên cột đó vô dụng.",
-            en: "Wrapping the column in a function disables its plain index.",
+            vi: "Gọi hàm trên cột trong WHERE thì index thường của cột đó không dùng được.",
+            en: "Calling a function on a column in WHERE stops the database from using that column's plain index.",
           },
           points: [
             {
-              vi: "`LIKE '%abc'` không dùng được B-tree.",
-              en: "`LIKE '%abc'` cannot use a B-tree.",
+              vi: "`LIKE '%abc'` không tra được B-tree vì thiếu phần đầu.",
+              en: "`LIKE '%abc'` can't seek in a B-tree because the prefix is unknown.",
             },
             {
-              vi: "Cột ít giá trị khác nhau: index ít tác dụng.",
-              en: "Low-cardinality columns gain little from an index.",
+              vi: "Điều kiện khớp phần lớn bảng thì quét cả bảng rẻ hơn.",
+              en: "If the condition matches most of the table, a full scan is cheaper.",
             },
             {
-              vi: "Buộc phải lọc theo hàm: tạo index trên biểu thức.",
-              en: "Must filter on a function: index the expression.",
+              vi: "Bắt buộc lọc theo hàm thì tạo index trên biểu thức.",
+              en: "If you must filter by a function, index the expression.",
             },
           ],
           art: {
@@ -393,23 +471,23 @@ export const database: Notebook = {
         },
         {
           id: "explain",
-          title: "EXPLAIN",
+          title: { vi: "Đọc kế hoạch truy vấn với EXPLAIN ANALYZE", en: "Reading a query plan with EXPLAIN ANALYZE" },
           key: {
-            vi: "Đoán thì sai: đo bằng EXPLAIN ANALYZE.",
-            en: "Don't guess: measure with EXPLAIN ANALYZE.",
+            vi: "EXPLAIN ANALYZE chạy câu truy vấn và cho biết kế hoạch cùng thời gian thật.",
+            en: "EXPLAIN ANALYZE runs the query and shows its plan with the actual timings.",
           },
           points: [
             {
-              vi: "Seq Scan trên bảng lớn: nghi thiếu index.",
-              en: "Seq Scan on a big table: suspect a missing index.",
+              vi: "Seq Scan bảng lớn để lấy vài dòng thường là thiếu index.",
+              en: "A Seq Scan on a big table to fetch a few rows usually means a missing index.",
             },
             {
-              vi: "So số dòng ước lượng với số dòng thật.",
-              en: "Compare estimated rows with actual rows.",
+              vi: "Số dòng ước lượng lệch xa thực tế thì chạy ANALYZE.",
+              en: "If estimated rows are far from actual rows, run ANALYZE to refresh statistics.",
             },
             {
-              vi: "EXPLAIN ANALYZE chạy thật: cẩn thận với UPDATE, DELETE.",
-              en: "EXPLAIN ANALYZE really runs it: careful with UPDATE, DELETE.",
+              vi: "Trong PostgreSQL, đo UPDATE thì bọc trong BEGIN và ROLLBACK.",
+              en: "In PostgreSQL, wrap an UPDATE you measure in BEGIN and ROLLBACK.",
             },
           ],
         },
@@ -418,8 +496,8 @@ export const database: Notebook = {
         {
           q: { vi: "Index hoạt động thế nào?", en: "How does an index work?" },
           a: {
-            vi: "B-tree sắp xếp theo khoá, tìm O(log n) thay vì quét bảng.",
-            en: "A B-tree sorted by key: O(log n) instead of a full scan.",
+            vi: "Index mặc định là B-tree sắp xếp theo khoá. Database đi từ gốc xuống lá trong O(log n) rồi lấy dòng, không phải quét cả bảng. Đổi lại, ghi chậm hơn và tốn thêm dung lượng.",
+            en: "The default index is a B-tree sorted by key. The database walks from root to leaf in O(log n) and fetches the row instead of scanning the table. The cost is slower writes and extra storage.",
           },
           question: {
             topic: "sql-queries",
@@ -432,8 +510,8 @@ export const database: Notebook = {
             en: "What is the leftmost prefix rule?",
           },
           a: {
-            vi: "Index (a, b) chỉ tra nhanh khi điều kiện có cột a.",
-            en: "Index (a, b) only seeks well when the filter includes a.",
+            vi: "Index (a, b) sắp theo a trước rồi mới tới b, nên thường chỉ tra nhanh khi điều kiện có a. Lọc riêng b thì chỉ nhờ được skip scan, khi a có ít giá trị.",
+            en: "An index on (a, b) is sorted by a first, then b, so it usually seeks well only when the filter includes a. Filtering by b alone depends on a skip scan, which helps when a has few distinct values.",
           },
           question: {
             topic: "sql-queries",
@@ -446,8 +524,8 @@ export const database: Notebook = {
             en: "Why is a query slow despite an index?",
           },
           a: {
-            vi: "Điều kiện không sargable: hàm trên cột, LIKE '%x', ép kiểu.",
-            en: "The filter is not sargable: functions on columns, LIKE '%x', casts.",
+            vi: "Thường do điều kiện không tra được index: gọi hàm trên cột, LIKE '%x' hoặc ép kiểu cột. Cũng có thể query lấy quá nhiều dòng. Em xem EXPLAIN ANALYZE để biết chắc.",
+            en: "Often the filter can't use the index: a function on the column, LIKE '%x' or a cast on the column. The query may also return too many rows. I'd check EXPLAIN ANALYZE to be sure.",
           },
           question: {
             topic: "sql-queries",
@@ -457,71 +535,85 @@ export const database: Notebook = {
       ],
       recall: [
         {
-          vi: "Index mặc định B-tree, tìm O(log n).",
-          en: "Default index: B-tree, O(log n) lookups.",
+          vi: "Index mặc định là B-tree, tìm trong O(log n).",
+          en: "The default index is a B-tree with O(log n) lookups.",
         },
         {
-          vi: "Đọc nhanh, ghi chậm, tốn chỗ.",
-          en: "Faster reads, slower writes, more space.",
+          vi: "Index giúp đọc nhanh nhưng làm ghi chậm hơn.",
+          en: "Indexes speed up reads but slow down writes.",
         },
-        { vi: "Clustered chứa cả dòng.", en: "Clustered holds the whole row." },
+        { vi: "Clustered index chứa cả dòng ở nút lá.", en: "A clustered index stores whole rows in its leaves." },
         {
-          vi: "Index (a, b): thiếu cột a thường không dùng.",
-          en: "Index (a, b): without a, usually unused.",
+          vi: "Index (a, b) cần điều kiện có cột a.",
+          en: "An index on (a, b) needs a filter on a.",
         },
         {
-          vi: "Hàm trên cột làm mất index thường.",
-          en: "Functions on a column kill a plain index.",
+          vi: "Gọi hàm trên cột thì index thường không dùng được.",
+          en: "A function on the column rules out its plain index.",
         },
-        { vi: "Đo bằng EXPLAIN ANALYZE.", en: "Measure with EXPLAIN ANALYZE." },
+        { vi: "Query chậm thì xem EXPLAIN ANALYZE trước.", en: "For a slow query, check EXPLAIN ANALYZE first." },
       ],
     },
     {
       id: "transactions",
       title: {
-        vi: "Transaction và isolation",
-        en: "Transactions and isolation",
+        vi: "Transaction và isolation level",
+        en: "Transactions and isolation levels",
       },
       topics: ["transactions"],
       blocks: [
         {
           id: "acid",
-          title: "ACID",
+          title: { vi: "Bốn tính chất ACID của transaction", en: "The four ACID properties of a transaction" },
           key: {
-            vi: "Transaction: làm hết hoặc không làm gì.",
-            en: "A transaction: all or nothing.",
+            vi: "ACID gồm nguyên tử, nhất quán, cô lập và bền vững, bốn cam kết của transaction.",
+            en: "ACID stands for atomicity, consistency, isolation and durability, the four promises of a transaction.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Consistency còn phụ thuộc ràng buộc và code của ứng dụng.",
+              en: "Consistency also depends on your constraints and application code.",
+            },
+            {
+              vi: "Database ghi log trước khi báo commit để giữ Durability.",
+              en: "The database writes its log before confirming a commit, which gives durability.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Nghĩa", en: "Meaning" }],
             rows: [
-              ["Atomicity", { vi: "hết hoặc không gì", en: "all or nothing" }],
-              ["Consistency", { vi: "luôn đúng ràng buộc", en: "constraints always hold" }],
+              ["Atomicity", { vi: "mọi lệnh cùng thành công hoặc cùng bị huỷ", en: "all statements succeed or all are undone" }],
+              ["Consistency", { vi: "dữ liệu luôn đúng ràng buộc", en: "the data always satisfies its constraints" }],
               [
                 "Isolation",
                 {
-                  vi: "tx chạy song song không giẫm nhau",
-                  en: "concurrent txs don't collide",
+                  vi: "transaction song song ít ảnh hưởng nhau, tuỳ mức isolation",
+                  en: "concurrent transactions are kept apart, depending on the isolation level",
                 },
               ],
-              ["Durability", { vi: "commit rồi thì không mất", en: "committed means kept" }],
+              ["Durability", { vi: "đã commit thì không mất dù sập máy", en: "committed data survives a crash" }],
             ],
           },
         },
         {
           id: "anomalies",
-          title: { vi: "Ba lỗi đọc", en: "Three read anomalies" },
+          title: { vi: "Dirty read, non-repeatable read và phantom read", en: "Dirty, non-repeatable and phantom reads" },
           key: {
-            vi: "Dirty read, non-repeatable read, phantom read.",
-            en: "Dirty read, non-repeatable read, phantom read.",
+            vi: "Ba lỗi đọc xảy ra khi transaction khác ghi dữ liệu mình đang đọc.",
+            en: "These three read anomalies happen when another transaction writes data you are reading.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Non-repeatable read là dòng cũ đổi, phantom là tập dòng đổi.",
+              en: "Non-repeatable read: an existing row changes. Phantom: the set of rows changes.",
+            },
+          ],
           art: {
             kind: "table",
             head: [
               { vi: "Lỗi", en: "Anomaly" },
-              { vi: "Chuyện gì", en: "What happens" },
+              { vi: "Biểu hiện", en: "What happens" },
             ],
             rows: [
               ["Dirty read", { vi: "đọc dữ liệu chưa commit", en: "reads uncommitted data" }],
@@ -535,8 +627,8 @@ export const database: Notebook = {
               [
                 "Phantom",
                 {
-                  vi: "đọc lại, có dòng mới xuất hiện",
-                  en: "re-run query, new rows appear",
+                  vi: "chạy lại query, thêm hoặc mất dòng khớp",
+                  en: "re-run the query, matching rows appear or vanish",
                 },
               ],
             ],
@@ -544,23 +636,23 @@ export const database: Notebook = {
         },
         {
           id: "isolation",
-          title: { vi: "Mức isolation", en: "Isolation levels" },
+          title: { vi: "Bốn mức isolation và lỗi đọc còn lại", en: "The four isolation levels and what they still allow" },
           key: {
-            vi: "Mức càng cao càng ít lỗi đọc, càng chậm.",
-            en: "Higher levels allow fewer anomalies and cost more.",
+            vi: "Isolation level càng cao càng ít lỗi đọc, nhưng dễ phải chờ hoặc chạy lại.",
+            en: "A higher isolation level allows fewer anomalies, but you wait or retry more often.",
           },
           points: [
             {
-              vi: "Mặc định: PostgreSQL Read Committed, MySQL Repeatable Read.",
-              en: "Defaults: PostgreSQL Read Committed, MySQL Repeatable Read.",
+              vi: "Mặc định: PostgreSQL là Read Committed, InnoDB là Repeatable Read.",
+              en: "Defaults: PostgreSQL uses Read Committed, InnoDB uses Repeatable Read.",
             },
             {
-              vi: "InnoDB RR: snapshot và gap lock chặn gần hết phantom.",
-              en: "InnoDB RR: snapshots and gap locks block most phantoms.",
+              vi: "Repeatable Read của InnoDB chặn gần hết phantom bằng snapshot, gap lock.",
+              en: "InnoDB's Repeatable Read blocks most phantoms with snapshots and gap locks.",
             },
             {
-              vi: "PostgreSQL RR không có phantom; xung đột ghi thì báo lỗi.",
-              en: "PostgreSQL RR has no phantoms; write conflicts raise an error.",
+              vi: "Repeatable Read của PostgreSQL chặn phantom nhưng vẫn bị write skew.",
+              en: "PostgreSQL's Repeatable Read blocks phantoms but still allows write skew.",
             },
           ],
           art: {
@@ -579,39 +671,55 @@ export const database: Notebook = {
                   en: "phantom (per the SQL standard)",
                 },
               ],
-              ["Serializable", { vi: "không", en: "none" }],
+              ["Serializable", { vi: "không còn lỗi nào", en: "none" }],
             ],
           },
         },
         {
           id: "mvcc",
-          title: "MVCC",
+          title: { vi: "MVCC và snapshot khi đọc", en: "MVCC and read snapshots" },
           key: {
-            vi: "MVCC: đọc theo bản chụp, đọc và ghi không chặn nhau.",
-            en: "MVCC: reads use a snapshot; reads and writes don't block each other.",
+            vi: "MVCC giữ nhiều phiên bản của dòng nên đọc và ghi không chặn nhau.",
+            en: "MVCC keeps several versions of a row, so reads and writes don't block each other.",
           },
           points: [
             {
-              vi: "RC chụp mỗi câu lệnh; RR chụp một lần cho cả tx.",
-              en: "RC snapshots per statement; RR once per transaction.",
+              vi: "Read Committed tạo snapshot mới cho mỗi câu lệnh.",
+              en: "Read Committed takes a new snapshot for each statement.",
             },
             {
-              vi: "Ghi tạo phiên bản mới; bản cũ dọn sau (VACUUM, purge).",
-              en: "Writes create a new version; old ones are cleaned later (VACUUM, purge).",
+              vi: "Repeatable Read giữ một snapshot từ lần đọc đầu tiên.",
+              en: "Repeatable Read keeps one snapshot from the first read.",
+            },
+            {
+              vi: "PostgreSQL dọn phiên bản cũ bằng VACUUM, InnoDB bằng purge.",
+              en: "PostgreSQL cleans up old versions with VACUUM, InnoDB with purge.",
             },
           ],
+          hook: {
+            vi: "Lỗi hay gặp: để transaction mở quá lâu, database không dọn được phiên bản cũ.",
+            en: "Common mistake: leaving a transaction open too long, so old versions can't be cleaned up.",
+          },
         },
         {
           id: "lost-update",
-          title: "Lost update",
+          title: { vi: "Lost update khi hai transaction cùng ghi", en: "Lost updates when two transactions write" },
           key: {
-            vi: "Hai tx đọc rồi cùng ghi: bản sau đè bản trước.",
-            en: "Two txs read then write: the later one overwrites.",
+            vi: "Hai transaction cùng đọc một giá trị rồi ghi, lần ghi sau đè lần trước.",
+            en: "Two transactions read the same value and then write it; the later write overwrites the earlier one.",
           },
           points: [
             {
-              vi: "Sửa: cập nhật nguyên tử, cột version hoặc khoá.",
-              en: "Fix: an atomic update, a version column or a lock.",
+              vi: "Cách sửa: UPDATE nguyên tử, cột version hoặc SELECT FOR UPDATE.",
+              en: "Fix it with an atomic UPDATE, a version column or SELECT FOR UPDATE.",
+            },
+            {
+              vi: "Repeatable Read của PostgreSQL báo lỗi, của InnoDB thì không.",
+              en: "PostgreSQL's Repeatable Read raises an error; InnoDB's doesn't.",
+            },
+            {
+              vi: "UPDATE dưới đây sửa 0 dòng nghĩa là số dư không đủ.",
+              en: "If the UPDATE below changes 0 rows, the balance was too low.",
             },
           ],
           art: {
@@ -628,52 +736,65 @@ export const database: Notebook = {
         {
           id: "locking",
           title: {
-            vi: "Khoá lạc quan và bi quan",
+            vi: "Optimistic locking và pessimistic locking",
             en: "Optimistic vs pessimistic locking",
           },
           key: {
-            vi: "Ít tranh chấp: lạc quan. Tranh chấp nhiều: bi quan.",
-            en: "Low contention: optimistic. High contention: pessimistic.",
+            vi: "Ít xung đột thì dùng optimistic locking, nhiều xung đột thì dùng pessimistic locking.",
+            en: "Use optimistic locking when conflicts are rare and pessimistic locking when they are common.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Trong JPA, `@Version` bật optimistic locking cho entity.",
+              en: "In JPA, `@Version` turns on optimistic locking for an entity.",
+            },
+            {
+              vi: "Optimistic locking không giữ khoá trong lúc người dùng sửa form.",
+              en: "Optimistic locking holds no lock while a user edits a form.",
+            },
+          ],
           art: {
             kind: "table",
-            head: ["", { vi: "Cách", en: "How" }, { vi: "Khi va chạm", en: "On conflict" }],
+            head: ["", { vi: "Cách làm", en: "How" }, { vi: "Khi xung đột", en: "On conflict" }],
             rows: [
               [
-                { vi: "Lạc quan", en: "Optimistic" },
-                { vi: "cột `version`", en: "a `version` column" },
-                { vi: "báo lỗi, thử lại", en: "fail, retry" },
+                { vi: "Optimistic (lạc quan)", en: "Optimistic" },
+                { vi: "so cột `version` khi UPDATE", en: "check a `version` column on UPDATE" },
+                { vi: "báo lỗi, ứng dụng thử lại", en: "it fails and the app retries" },
               ],
-              [{ vi: "Bi quan", en: "Pessimistic" }, "SELECT … FOR UPDATE", { vi: "tx sau chờ", en: "the next tx waits" }],
+              [{ vi: "Pessimistic (bi quan)", en: "Pessimistic" }, "SELECT … FOR UPDATE", { vi: "transaction sau phải chờ", en: "the next transaction waits" }],
             ],
           },
         },
         {
           id: "deadlock",
-          title: "Deadlock",
+          title: { vi: "Deadlock giữa hai transaction", en: "Deadlock between two transactions" },
           key: {
-            vi: "Hai tx chờ khoá của nhau: DB rollback một bên.",
-            en: "Two txs wait on each other's locks: the DB rolls one back.",
+            vi: "Deadlock là hai transaction chờ khoá của nhau, database phải huỷ một bên.",
+            en: "In a deadlock, two transactions wait for each other's locks and the database has to roll one back.",
           },
           points: [
             {
-              vi: "Khoá theo cùng một thứ tự.",
-              en: "Lock rows in the same order.",
+              vi: "Khoá các dòng theo cùng thứ tự, ví dụ id tăng dần.",
+              en: "Lock rows in the same order, for example by ascending id.",
             },
             {
-              vi: "Giữ tx ngắn, thử lại khi bị rollback.",
-              en: "Keep txs short; retry when rolled back.",
+              vi: "Giữ transaction ngắn và chạy lại cả transaction bị huỷ.",
+              en: "Keep transactions short and rerun the whole one that was rolled back.",
             },
           ],
+          hook: {
+            vi: "Phân biệt: chờ khoá thường tự hết khi transaction kia commit, deadlock thì không.",
+            en: "Tell them apart: an ordinary lock wait ends when the other transaction commits; a deadlock never does.",
+          },
         },
       ],
       questions: [
         {
           q: { vi: "ACID là gì?", en: "What is ACID?" },
           a: {
-            vi: "Nguyên tử, nhất quán, cô lập, bền vững: bốn cam kết của transaction.",
-            en: "Atomicity, consistency, isolation, durability: a transaction's four promises.",
+            vi: "ACID là bốn tính chất của transaction: các lệnh cùng thành công hoặc cùng huỷ, dữ liệu luôn đúng ràng buộc, các transaction song song được cô lập, và đã commit thì không mất.",
+            en: "ACID is four properties of a transaction: all statements succeed or none do, constraints always hold, concurrent transactions are isolated, and committed data isn't lost.",
           },
           question: {
             topic: "transactions",
@@ -686,8 +807,8 @@ export const database: Notebook = {
             en: "Which anomalies does each isolation level stop?",
           },
           a: {
-            vi: "RC chặn dirty read; RR chặn đọc lại bị đổi; Serializable chặn hết.",
-            en: "RC stops dirty reads; RR stops non-repeatable reads; Serializable stops all.",
+            vi: "Theo chuẩn SQL, Read Committed chặn dirty read, Repeatable Read chặn thêm non-repeatable read, Serializable chặn cả phantom. PostgreSQL chặn phantom ngay từ Repeatable Read.",
+            en: "By the SQL standard, Read Committed stops dirty reads, Repeatable Read also stops non-repeatable reads, and Serializable stops phantoms too. PostgreSQL already stops phantoms at Repeatable Read.",
           },
           question: {
             topic: "transactions",
@@ -696,12 +817,12 @@ export const database: Notebook = {
         },
         {
           q: {
-            vi: "Khoá lạc quan hay bi quan?",
-            en: "Optimistic or pessimistic locking?",
+            vi: "Khi nào dùng optimistic locking, khi nào dùng pessimistic locking?",
+            en: "When do you use optimistic locking and when pessimistic?",
           },
           a: {
-            vi: "Ít tranh chấp dùng version; tranh chấp cao dùng SELECT FOR UPDATE.",
-            en: "Low contention: version column; high contention: SELECT FOR UPDATE.",
+            vi: "Ít xung đột thì em dùng cột version và thử lại khi lỗi. Nhiều request cùng sửa một dòng thì em dùng SELECT FOR UPDATE để request sau chờ, tránh thử lại liên tục.",
+            en: "When conflicts are rare I use a version column and retry on failure. When many requests change the same row I use SELECT FOR UPDATE, so later requests wait instead of retrying over and over.",
           },
           question: {
             topic: "transactions",
@@ -710,69 +831,73 @@ export const database: Notebook = {
         },
       ],
       recall: [
-        { vi: "ACID: hết hoặc không gì.", en: "ACID: all or nothing." },
+        { vi: "ACID: nguyên tử, nhất quán, cô lập, bền vững.", en: "ACID: atomicity, consistency, isolation, durability." },
         {
-          vi: "Dirty, non-repeatable, phantom: ba lỗi đọc.",
-          en: "Dirty, non-repeatable, phantom: three anomalies.",
+          vi: "Ba lỗi đọc: dirty, non-repeatable và phantom.",
+          en: "Three read anomalies: dirty, non-repeatable and phantom.",
         },
         {
-          vi: "PostgreSQL mặc định Read Committed.",
+          vi: "PostgreSQL mặc định là Read Committed.",
           en: "PostgreSQL defaults to Read Committed.",
         },
         {
-          vi: "MySQL InnoDB mặc định Repeatable Read.",
+          vi: "MySQL InnoDB mặc định là Repeatable Read.",
           en: "MySQL InnoDB defaults to Repeatable Read.",
         },
         {
-          vi: "MVCC: đọc không chặn ghi.",
-          en: "MVCC: reads don't block writes.",
+          vi: "Nhờ MVCC, đọc và ghi không chặn nhau.",
+          en: "With MVCC, reads and writes don't block each other.",
         },
         {
-          vi: "Deadlock: khoá cùng thứ tự.",
-          en: "Deadlock: lock in the same order.",
+          vi: "Tránh deadlock bằng cách khoá theo cùng thứ tự.",
+          en: "Avoid deadlocks by locking in the same order.",
         },
       ],
     },
     {
       id: "locking",
-      title: { vi: "Khoá", en: "Locking" },
+      title: { vi: "Khoá (lock) trong database", en: "Database locks" },
       topics: ["transactions"],
       blocks: [
         {
           id: "row-locks",
-          title: { vi: "Khoá dòng", en: "Row locks" },
+          title: { vi: "Khoá dòng (row lock) và khoá bảng (table lock)", en: "Row locks and table locks" },
           key: {
-            vi: "InnoDB và PostgreSQL khoá theo dòng: sửa hai dòng khác nhau thường không chờ nhau.",
-            en: "InnoDB and PostgreSQL lock rows: txs changing different rows usually don't wait for each other.",
+            vi: "InnoDB và PostgreSQL khoá từng dòng, nên sửa hai dòng khác nhau thường không chờ nhau.",
+            en: "InnoDB and PostgreSQL lock individual rows, so changes to different rows usually don't wait for each other.",
           },
           points: [
             {
-              vi: "Khoá dòng giữ tới commit hoặc rollback.",
+              vi: "Khoá dòng được giữ tới khi commit hoặc rollback.",
               en: "Row locks are held until commit or rollback.",
             },
             {
-              vi: "DDL như ALTER TABLE thường khoá cả bảng.",
-              en: "DDL such as ALTER TABLE often locks the whole table.",
+              vi: "ALTER TABLE có thể khoá cả bảng, nên chạy lúc ít tải.",
+              en: "ALTER TABLE can lock the whole table, so run it when traffic is low.",
             },
           ],
         },
         {
           id: "shared-exclusive",
-          title: { vi: "Khoá S và X", en: "S and X locks" },
+          title: { vi: "Shared lock (S) và exclusive lock (X)", en: "Shared (S) and exclusive (X) locks" },
           key: {
-            vi: "S: nhiều tx cùng giữ để đọc; X: một tx, chặn cả S lẫn X.",
-            en: "S lets many txs hold it to read; X is for one tx only and blocks both S and X.",
+            vi: "Nhiều transaction giữ chung được khoá S, còn khoá X chỉ một transaction giữ.",
+            en: "Many transactions can share an S lock, but only one can hold an X lock.",
           },
           points: [
             {
-              vi: "UPDATE, DELETE tự lấy khoá X trên dòng.",
+              vi: "UPDATE và DELETE tự lấy khoá X trên dòng.",
               en: "UPDATE and DELETE take X locks on rows automatically.",
             },
             {
-              vi: "PostgreSQL chia mịn hơn: bốn mức khoá dòng.",
-              en: "PostgreSQL is finer-grained: four row-lock modes.",
+              vi: "PostgreSQL có bốn mức khoá dòng, FOR UPDATE là mạnh nhất.",
+              en: "PostgreSQL has four row-lock modes; FOR UPDATE is the strongest.",
             },
           ],
+          hook: {
+            vi: "Lỗi hay gặp: hai transaction cùng giữ khoá S rồi cùng UPDATE dòng đó sẽ bị deadlock.",
+            en: "Common mistake: two transactions hold an S lock on a row, then both UPDATE it and deadlock.",
+          },
           art: {
             kind: "table",
             head: [{ vi: "Đang giữ / xin", en: "Held / requested" }, "S", "X"],
@@ -784,15 +909,19 @@ export const database: Notebook = {
         },
         {
           id: "plain-select",
-          title: { vi: "SELECT thường không khoá", en: "A plain SELECT takes no locks" },
+          title: { vi: "SELECT thường, FOR UPDATE và FOR SHARE", en: "Plain SELECT, FOR UPDATE and FOR SHARE" },
           key: {
-            vi: "Ở RC, RR, SELECT thường đọc bản chụp MVCC: không khoá dòng, không chờ ghi.",
-            en: "At RC and RR, a plain SELECT reads an MVCC snapshot: no row locks, no waiting on writers.",
+            vi: "SELECT thường đọc snapshot MVCC nên không khoá dòng và không chờ transaction đang ghi.",
+            en: "A plain SELECT reads an MVCC snapshot, so it locks no rows and doesn't wait for writers.",
           },
           points: [
             {
-              vi: "InnoDB: khoá đọc thấy bản commit mới nhất, không theo snapshot.",
-              en: "InnoDB: locking reads see the latest committed version, not the snapshot.",
+              vi: "Ngoại lệ: trong transaction Serializable của InnoDB, SELECT lấy khoá S.",
+              en: "Exception: inside an InnoDB Serializable transaction, SELECT takes S locks.",
+            },
+            {
+              vi: "InnoDB: FOR UPDATE đọc bản commit mới nhất, bỏ qua snapshot.",
+              en: "InnoDB: FOR UPDATE reads the latest committed version, not the snapshot.",
             },
           ],
           art: {
@@ -811,41 +940,49 @@ export const database: Notebook = {
         },
         {
           id: "intention",
-          title: { vi: "Intention lock (InnoDB)", en: "Intention locks (InnoDB)" },
+          title: { vi: "Intention lock IS và IX trong InnoDB", en: "Intention locks IS and IX in InnoDB" },
           key: {
-            vi: "IS/IX là cờ ở mức bảng: báo 'bên trong có dòng đang bị khoá'.",
-            en: "IS/IX are table-level flags saying 'some row inside is locked'.",
+            vi: "IS và IX đặt trên bảng để báo rằng transaction sắp khoá dòng bên trong.",
+            en: "IS and IX are set on the table to say a transaction is about to lock rows inside it.",
           },
           hook: {
-            vi: "Biển 'trong phòng có người' treo ngoài cửa.",
-            en: "An 'occupied' sign hung on the door.",
+            vi: "Lỗi hay gặp: nghĩ IX khoá cả bảng. Nhiều transaction vẫn cùng giữ IX trên một bảng được.",
+            en: "Common mistake: thinking IX locks the whole table. Many transactions can hold IX on one table at once.",
           },
           points: [
             {
-              vi: "Khoá cả bảng chỉ cần xem cờ, khỏi duyệt từng dòng.",
-              en: "A table lock checks the flag instead of every row.",
+              vi: "InnoDB xét khoá bảng mà không phải kiểm tra từng dòng.",
+              en: "InnoDB can decide on a table lock without checking every row.",
             },
             {
-              vi: "IS và IX không chặn nhau.",
-              en: "IS and IX don't block each other.",
+              vi: "IS và IX không chặn nhau, chỉ xung đột với khoá bảng.",
+              en: "IS and IX don't block each other; they only conflict with table locks.",
+            },
+            {
+              vi: "SELECT FOR UPDATE lấy IX, SELECT FOR SHARE lấy IS.",
+              en: "SELECT FOR UPDATE takes IX; SELECT FOR SHARE takes IS.",
             },
           ],
         },
         {
           id: "gap-next-key",
-          title: "Record, gap, next-key lock",
+          title: { vi: "Record lock, gap lock và next-key lock trong InnoDB", en: "Record, gap and next-key locks in InnoDB" },
           key: {
-            vi: "InnoDB RR khoá cả khoảng trống giữa các khoá index để chặn phantom.",
-            en: "InnoDB at RR also locks the gaps between index keys to stop phantoms.",
+            vi: "Ở Repeatable Read, InnoDB khoá cả khoảng giữa các bản ghi index để chặn phantom.",
+            en: "At Repeatable Read, InnoDB also locks the gaps between index records to stop phantoms.",
           },
           points: [
             {
-              vi: "Gap lock chỉ chặn chèn, không chặn nhau.",
-              en: "Gap locks only block inserts, never each other.",
+              vi: "Gap lock chỉ chặn INSERT, hai gap lock không chặn nhau.",
+              en: "Gap locks only block INSERT; two gap locks never block each other.",
             },
             {
-              vi: "Read Committed: gần như tắt gap lock.",
-              en: "Read Committed: gap locks mostly off.",
+              vi: "Read Committed chỉ dùng gap lock khi kiểm tra FK, trùng khoá.",
+              en: "Read Committed uses gap locks only for foreign-key and duplicate-key checks.",
+            },
+            {
+              vi: "Tìm bằng trên unique index thì chỉ khoá bản ghi đó.",
+              en: "An equality match on a unique index locks just that record.",
             },
           ],
           art: {
@@ -863,15 +1000,19 @@ export const database: Notebook = {
         },
         {
           id: "no-index",
-          title: { vi: "UPDATE thiếu index", en: "UPDATE without an index" },
+          title: { vi: "UPDATE thiếu index khoá gần cả bảng trong InnoDB", en: "UPDATE without an index locks most of an InnoDB table" },
           key: {
-            vi: "InnoDB RR khoá mọi dòng nó quét: thiếu index là gần như khoá cả bảng.",
-            en: "InnoDB at RR locks every row it scans: no index means nearly the whole table.",
+            vi: "InnoDB khoá mọi dòng nó quét, nên UPDATE thiếu index gần như khoá cả bảng.",
+            en: "InnoDB locks every row it scans, so an UPDATE without an index locks nearly the whole table.",
           },
           points: [
             {
-              vi: "PostgreSQL chỉ khoá dòng khớp, nhưng vẫn quét chậm.",
-              en: "PostgreSQL locks only matching rows, but the scan is still slow.",
+              vi: "Đây là hành vi ở mức mặc định Repeatable Read.",
+              en: "This is the behaviour at the default level, Repeatable Read.",
+            },
+            {
+              vi: "PostgreSQL chỉ khoá dòng khớp, nhưng vẫn phải quét cả bảng.",
+              en: "PostgreSQL locks only matching rows but still scans the whole table.",
             },
           ],
           art: {
@@ -880,7 +1021,7 @@ export const database: Notebook = {
               {
                 code: "UPDATE users SET plan = 'PRO' WHERE email = ?",
                 note: {
-                  vi: "email không index: quét và khoá hết",
+                  vi: "email chưa có index: quét và khoá mọi dòng",
                   en: "email not indexed: scans and locks it all",
                 },
               },
@@ -889,19 +1030,23 @@ export const database: Notebook = {
         },
         {
           id: "skip-locked",
-          title: "SKIP LOCKED / NOWAIT",
+          title: { vi: "SELECT FOR UPDATE với SKIP LOCKED và NOWAIT", en: "SELECT FOR UPDATE with SKIP LOCKED and NOWAIT" },
           key: {
-            vi: "SKIP LOCKED bỏ qua dòng đang bị khoá: nhiều worker lấy việc không giẫm nhau.",
-            en: "SKIP LOCKED skips locked rows: many workers take jobs without colliding.",
+            vi: "SKIP LOCKED bỏ qua dòng đang bị khoá, giúp nhiều worker lấy việc khác nhau.",
+            en: "SKIP LOCKED passes over locked rows, so many workers can pick up different jobs.",
           },
           points: [
             {
-              vi: "NOWAIT: dòng đang bị khoá thì báo lỗi ngay.",
-              en: "NOWAIT: fails at once if the row is locked.",
+              vi: "NOWAIT báo lỗi ngay nếu dòng đang bị khoá.",
+              en: "NOWAIT fails immediately if the row is locked.",
             },
             {
-              vi: "Có từ PostgreSQL 9.5 và MySQL 8.0.",
-              en: "Available since PostgreSQL 9.5 and MySQL 8.0.",
+              vi: "Đổi status trong cùng transaction, vì commit xong là hết khoá.",
+              en: "Change the status in the same transaction, because the lock ends at commit.",
+            },
+            {
+              vi: "SKIP LOCKED có từ PostgreSQL 9.5 và MySQL 8.0.",
+              en: "SKIP LOCKED has existed since PostgreSQL 9.5 and MySQL 8.0.",
             },
           ],
           art: {
@@ -917,15 +1062,19 @@ export const database: Notebook = {
         },
         {
           id: "lock-wait",
-          title: { vi: "Chờ khoá và timeout", en: "Lock waits and timeouts" },
+          title: { vi: "Giới hạn thời gian chờ khoá (lock timeout)", en: "Limiting lock waits with a lock timeout" },
           key: {
-            vi: "Luôn đặt giới hạn chờ khoá: một tx dài giữ khoá làm cả hàng chờ treo.",
-            en: "Always cap lock waits: one long tx holding locks stalls everyone queued behind it.",
+            vi: "Nên đặt giới hạn chờ khoá để một transaction dài không làm treo request khác.",
+            en: "Set a lock timeout so one long transaction can't hang the other requests.",
           },
           points: [
             {
-              vi: "MySQL hết giờ chờ: mặc định chỉ rollback câu lệnh.",
-              en: "MySQL wait timeout: by default rolls back only the statement.",
+              vi: "Hết thời gian chờ, InnoDB mặc định chỉ rollback câu lệnh đó.",
+              en: "On timeout, InnoDB by default rolls back only that statement.",
+            },
+            {
+              vi: "PostgreSQL báo lỗi câu lệnh, cả transaction phải rollback.",
+              en: "PostgreSQL fails the statement and the whole transaction must roll back.",
             },
           ],
           art: {
@@ -953,8 +1102,8 @@ export const database: Notebook = {
             en: "What lock types does InnoDB have?",
           },
           a: {
-            vi: "S và X trên dòng; IS, IX trên bảng báo ý định khoá dòng.",
-            en: "S and X on rows; IS and IX on the table signal intent to lock rows.",
+            vi: "InnoDB có khoá S để đọc chung và khoá X để ghi, thường đặt trên dòng. Trên bảng có IS và IX, báo rằng transaction sắp khoá dòng bên trong. Ngoài ra có gap lock và next-key lock để chặn phantom.",
+            en: "InnoDB has S locks for shared reads and X locks for writes, usually on rows. On the table there are IS and IX, which announce that a transaction is about to lock rows. It also has gap and next-key locks to stop phantoms.",
           },
           question: { topic: "transactions", slug: "innodb-shared-exclusive-intention-locks" },
         },
@@ -964,8 +1113,8 @@ export const database: Notebook = {
             en: "What are gap and next-key locks for?",
           },
           a: {
-            vi: "Khoá khoảng giữa các khoá index ở RR, chặn chèn dòng phantom.",
-            en: "They lock ranges between index keys at RR, blocking phantom inserts.",
+            vi: "Ở Repeatable Read, gap lock khoá khoảng giữa hai bản ghi index, còn next-key lock khoá bản ghi cùng khoảng ngay trước nó. Nhờ vậy transaction khác không chèn được dòng phantom.",
+            en: "At Repeatable Read, a gap lock covers the space between two index records, and a next-key lock covers a record plus the gap before it. Other transactions then can't insert phantom rows.",
           },
           question: { topic: "transactions", slug: "innodb-gap-lock-next-key-lock" },
         },
@@ -975,36 +1124,36 @@ export const database: Notebook = {
             en: "How do many workers pull jobs from one table?",
           },
           a: {
-            vi: "SELECT … FOR UPDATE SKIP LOCKED: mỗi worker khoá một lô khác nhau.",
-            en: "SELECT … FOR UPDATE SKIP LOCKED: each worker locks a different batch.",
+            vi: "Mỗi worker chạy SELECT … FOR UPDATE SKIP LOCKED kèm LIMIT để khoá một lô riêng, rồi đổi trạng thái job trong cùng transaction. Dòng worker khác đang giữ thì bị bỏ qua.",
+            en: "Each worker runs SELECT … FOR UPDATE SKIP LOCKED with a LIMIT to lock its own batch, then updates the job status in the same transaction. Rows held by other workers are skipped.",
           },
           question: { topic: "transactions", slug: "select-for-update-skip-locked" },
         },
       ],
       recall: [
-        { vi: "SELECT thường không khoá (MVCC).", en: "A plain SELECT takes no locks (MVCC)." },
-        { vi: "S đọc chung được, X độc quyền.", en: "S is shared, X is exclusive." },
-        { vi: "FOR UPDATE: khoá dòng để sửa.", en: "FOR UPDATE: lock rows to modify." },
-        { vi: "InnoDB RR: gap lock chặn phantom.", en: "InnoDB RR: gap locks stop phantoms." },
-        { vi: "UPDATE thiếu index: khoá tràn lan.", en: "UPDATE without an index: locks everywhere." },
-        { vi: "Hàng đợi job: SKIP LOCKED.", en: "Job queue: SKIP LOCKED." },
+        { vi: "SELECT thường không khoá dòng nhờ MVCC.", en: "Thanks to MVCC, a plain SELECT locks no rows." },
+        { vi: "Khoá S giữ chung được, khoá X thì không.", en: "S locks can be shared, X locks can't." },
+        { vi: "FOR UPDATE khoá dòng trước khi sửa.", en: "FOR UPDATE locks rows before you change them." },
+        { vi: "Gap lock của InnoDB chặn INSERT gây phantom.", en: "InnoDB gap locks block inserts that cause phantoms." },
+        { vi: "UPDATE thiếu index khoá gần cả bảng InnoDB.", en: "An unindexed UPDATE locks most of an InnoDB table." },
+        { vi: "Nhiều worker lấy job thì dùng SKIP LOCKED.", en: "Use SKIP LOCKED when many workers pull jobs." },
       ],
     },
     {
       id: "n-plus-one",
-      title: { vi: "N+1 query", en: "N+1 queries" },
+      title: { vi: "N+1 query trong JPA và Hibernate", en: "N+1 queries in JPA and Hibernate" },
       topics: ["jpa-hibernate"],
       blocks: [
         {
           id: "what",
-          title: { vi: "N+1 là gì", en: "What N+1 is" },
+          title: { vi: "Lỗi N+1 query là gì", en: "What the N+1 query problem is" },
           key: {
-            vi: "1 query lấy N dòng cha, rồi N query lấy con: N+1 lượt về DB.",
-            en: "1 query loads N parents, then N queries load their children: N+1 round trips.",
+            vi: "N+1 là một query lấy N dòng cha, rồi thêm N query lấy dòng con.",
+            en: "N+1 means one query loads N parent rows, then N more queries load their children.",
           },
           hook: {
-            vi: "Đi chợ N lần, mỗi lần mua một món.",
-            en: "N trips to the shop, one item each time.",
+            vi: "Dấu hiệu: API chậm dần khi danh sách dài ra, dù từng câu SQL đều nhanh.",
+            en: "The sign: the API slows down as the list grows, although each SQL statement is fast.",
           },
           points: [],
           art: {
@@ -1020,59 +1169,59 @@ export const database: Notebook = {
         },
         {
           id: "why",
-          title: { vi: "Vì sao xảy ra", en: "Why it happens" },
+          title: { vi: "Quan hệ LAZY và EAGER gây ra N+1", en: "How LAZY and EAGER associations cause N+1" },
           key: {
-            vi: "Quan hệ LAZY nạp lúc chạm tới, từng entity một.",
-            en: "A LAZY association loads on first touch, one entity at a time.",
+            vi: "Hibernate nạp quan hệ LAZY khi code dùng tới, mỗi entity cha một query.",
+            en: "Hibernate loads a LAZY association when the code first uses it, with one query per parent entity.",
           },
           points: [
             {
-              vi: "Mặc định: @ManyToOne EAGER, @OneToMany LAZY.",
-              en: "Defaults: @ManyToOne EAGER, @OneToMany LAZY.",
+              vi: "Mặc định `@ManyToOne` là EAGER, `@OneToMany` là LAZY.",
+              en: "By default `@ManyToOne` is EAGER and `@OneToMany` is LAZY.",
             },
             {
-              vi: "EAGER không cứu: JPQL vẫn thường bắn thêm N query.",
-              en: "EAGER doesn't help: JPQL usually still fires N extra queries.",
+              vi: "Đổi sang EAGER không hết N+1 khi chạy JPQL.",
+              en: "Switching to EAGER doesn't remove N+1 when you run JPQL.",
             },
             {
-              vi: "Nên để mọi quan hệ LAZY, nạp theo từng query.",
-              en: "Make every association LAZY; decide fetching per query.",
+              vi: "Nên đặt LAZY hết rồi chọn cách nạp cho từng query.",
+              en: "Make everything LAZY, then choose what to fetch per query.",
             },
           ],
         },
         {
           id: "detect",
-          title: { vi: "Phát hiện", en: "Spotting it" },
+          title: { vi: "Phát hiện N+1 bằng log SQL và test", en: "Detecting N+1 with SQL logs and tests" },
           key: {
-            vi: "Đếm số câu SQL mỗi request; một câu lặp lại N lần là N+1.",
-            en: "Count SQL statements per request; one statement repeated N times is N+1.",
+            vi: "Đếm câu SQL mỗi request, một câu lặp lại theo số dòng là N+1.",
+            en: "Count the SQL statements per request; one that repeats once per row is N+1.",
           },
           points: [
             {
-              vi: "Lúc dev: bật log SQL hoặc `hibernate.generate_statistics`.",
-              en: "In dev: turn on SQL logs or `hibernate.generate_statistics`.",
+              vi: "Khi dev, bật log SQL hoặc `hibernate.generate_statistics`.",
+              en: "In development, turn on SQL logs or `hibernate.generate_statistics`.",
             },
             {
-              vi: "Viết test khẳng định số query.",
-              en: "Write a test that asserts the query count.",
+              vi: "Viết test kiểm tra số query để N+1 không quay lại.",
+              en: "Write a test that checks the query count so N+1 doesn't come back.",
             },
           ],
         },
         {
           id: "join-fetch",
-          title: "JOIN FETCH",
+          title: { vi: "Sửa N+1 bằng JOIN FETCH", en: "Fixing N+1 with JOIN FETCH" },
           key: {
-            vi: "JOIN FETCH nạp cha và con trong một câu SQL.",
-            en: "JOIN FETCH loads parents and children in one SQL statement.",
+            vi: "JOIN FETCH nạp entity cha và các entity con trong cùng một câu SQL.",
+            en: "JOIN FETCH loads the parent entities and their children in a single SQL statement.",
           },
           points: [
             {
-              vi: "Hibernate 6 tự bỏ cha trùng; Hibernate 5 cần DISTINCT.",
-              en: "Hibernate 6 dedupes parents itself; Hibernate 5 needs DISTINCT.",
+              vi: "Từ Hibernate 6, entity cha trùng được tự loại, khỏi cần DISTINCT.",
+              en: "Since Hibernate 6, duplicate parents are removed for you, without DISTINCT.",
             },
             {
-              vi: "`join fetch` là INNER: đơn không có item biến mất.",
-              en: "`join fetch` is INNER: orders without items vanish.",
+              vi: "JOIN FETCH là INNER, cần đơn trống thì dùng LEFT JOIN FETCH.",
+              en: "JOIN FETCH is an INNER join; use LEFT JOIN FETCH to keep orders without items.",
             },
           ],
           art: {
@@ -1085,15 +1234,19 @@ export const database: Notebook = {
         },
         {
           id: "entity-graph",
-          title: "@EntityGraph",
+          title: { vi: "Sửa N+1 bằng @EntityGraph", en: "Fixing N+1 with @EntityGraph" },
           key: {
-            vi: "@EntityGraph khai báo quan hệ cần nạp, khỏi viết JPQL.",
-            en: "@EntityGraph declares which associations to load, no JPQL needed.",
+            vi: "@EntityGraph khai báo quan hệ cần nạp ngay trên method của repository.",
+            en: "@EntityGraph declares which associations to load, right on the repository method.",
           },
           points: [
             {
-              vi: "Sinh LEFT JOIN; hợp với query sinh từ tên method.",
-              en: "Generates a LEFT JOIN; fits derived query methods.",
+              vi: "Hibernate sinh LEFT JOIN, nên giữ cả đơn không có item.",
+              en: "Hibernate generates a LEFT JOIN, so orders without items are kept.",
+            },
+            {
+              vi: "Dùng được với method như `findByStatus`, không cần viết JPQL.",
+              en: "It works on methods like `findByStatus`, with no JPQL to write.",
             },
           ],
           art: {
@@ -1106,15 +1259,19 @@ export const database: Notebook = {
         },
         {
           id: "batch-size",
-          title: { vi: "Nạp theo lô", en: "Batch fetching" },
+          title: { vi: "Sửa N+1 bằng batch fetching (@BatchSize)", en: "Fixing N+1 with batch fetching (@BatchSize)" },
           key: {
-            vi: "Batch size gom N query thành vài query `IN (…)`.",
-            en: "Batch size turns N queries into a few `IN (…)` queries.",
+            vi: "Batch fetching gom nhiều id cha vào một query thay vì mỗi cha một query.",
+            en: "Batch fetching puts many parent ids into one query instead of one query per parent.",
           },
           points: [
             {
-              vi: "Hợp khi phân trang hoặc cần nhiều collection.",
-              en: "Good with paging or several collections.",
+              vi: "100 đơn, batch size 50 thì còn 2 query lấy item.",
+              en: "With 100 orders and batch size 50, loading items takes 2 queries.",
+            },
+            {
+              vi: "Hợp khi phân trang hoặc cần nạp nhiều collection.",
+              en: "It suits paging and loading several collections.",
             },
           ],
           art: {
@@ -1133,33 +1290,41 @@ export const database: Notebook = {
         },
         {
           id: "fetch-pitfalls",
-          title: { vi: "Bẫy khi fetch collection", en: "Collection fetch traps" },
+          title: { vi: "JOIN FETCH với phân trang và nhiều List", en: "JOIN FETCH with pagination and several Lists" },
           key: {
-            vi: "JOIN FETCH collection kèm phân trang: Hibernate kéo hết rồi cắt trang trong RAM.",
-            en: "JOIN FETCH a collection with paging: Hibernate loads everything and pages in memory.",
+            vi: "JOIN FETCH collection kèm phân trang làm Hibernate tải hết rồi cắt trang trong RAM.",
+            en: "JOIN FETCH on a collection with paging makes Hibernate load everything and cut the page in memory.",
           },
           points: [
             {
-              vi: "JOIN FETCH hai List cùng lúc: MultipleBagFetchException.",
-              en: "JOIN FETCH two Lists at once: MultipleBagFetchException.",
+              vi: "Dấu hiệu là cảnh báo HHH90003004 trong log.",
+              en: "The sign is warning HHH90003004 in the log.",
             },
             {
-              vi: "Sửa: phân trang lấy id trước, rồi fetch theo id.",
-              en: "Fix: page the ids first, then fetch by those ids.",
+              vi: "Cách sửa: phân trang lấy id trước, rồi fetch theo id.",
+              en: "Fix it by paging the ids first, then fetching by those ids.",
+            },
+            {
+              vi: "JOIN FETCH hai `List` cùng lúc gây MultipleBagFetchException.",
+              en: "JOIN FETCH on two `List`s at once throws MultipleBagFetchException.",
             },
           ],
         },
         {
           id: "dto",
-          title: { vi: "Chiếu ra DTO", en: "DTO projection" },
+          title: { vi: "Tránh N+1 bằng DTO projection", en: "Avoiding N+1 with a DTO projection" },
           key: {
-            vi: "Chỉ đọc để trả API: select thẳng vào DTO, không còn lazy nào để nổ.",
-            en: "Read-only API data: select straight into a DTO; nothing lazy left to trigger.",
+            vi: "API chỉ đọc nên select thẳng ra DTO, vì DTO không có quan hệ lazy.",
+            en: "A read-only API should select straight into a DTO, because a DTO has no lazy associations.",
           },
           points: [
             {
-              vi: "Chỉ lấy cột cần, không qua persistence context.",
-              en: "Only the needed columns, no persistence context.",
+              vi: "Query chỉ lấy cột cần, Hibernate không theo dõi thay đổi.",
+              en: "The query reads only the needed columns, and Hibernate tracks no changes.",
+            },
+            {
+              vi: "Sửa DTO không lưu xuống database, muốn sửa thì nạp entity.",
+              en: "Changing a DTO saves nothing; load the entity when you need to update.",
             },
           ],
           art: {
@@ -1175,8 +1340,8 @@ export const database: Notebook = {
         {
           q: { vi: "N+1 là gì, sửa thế nào?", en: "What is N+1 and how do you fix it?" },
           a: {
-            vi: "1 query cha + N query con lazy; sửa bằng JOIN FETCH, EntityGraph, batch size.",
-            en: "1 parent query + N lazy child queries; fix with JOIN FETCH, EntityGraph or batch size.",
+            vi: "N+1 là một query lấy N entity cha rồi mỗi cha thêm một query lấy con. Em sửa bằng JOIN FETCH hoặc @EntityGraph, còn khi phân trang thì dùng batch fetching.",
+            en: "One query loads N parents, then each parent triggers another query for its children. I fix it with JOIN FETCH or @EntityGraph, and with batch fetching when the list is paged.",
           },
           question: { topic: "jpa-hibernate", slug: "jpa-n-plus-one-problem" },
         },
@@ -1186,42 +1351,47 @@ export const database: Notebook = {
             en: "How does @EntityGraph differ from JOIN FETCH?",
           },
           a: {
-            vi: "Cùng nạp trong một query; EntityGraph khai báo, dùng được với query sinh từ tên.",
-            en: "Both fetch in one query; EntityGraph is declarative and works with derived queries.",
+            vi: "Cả hai thường nạp quan hệ trong cùng một query. JOIN FETCH viết trong JPQL và mặc định là INNER JOIN. @EntityGraph đặt trên method, sinh LEFT JOIN và dùng được với query sinh từ tên method.",
+            en: "Both usually load the association in the same query. JOIN FETCH is written in JPQL and is an INNER JOIN by default. @EntityGraph sits on the method, generates a LEFT JOIN and works with derived queries.",
           },
           question: { topic: "jpa-hibernate", slug: "jpa-entitygraph-vs-join-fetch" },
         },
         {
-          q: { vi: "LAZY hay EAGER?", en: "LAZY or EAGER?" },
+          q: { vi: "Nên chọn LAZY hay EAGER cho quan hệ JPA?", en: "Should a JPA association be LAZY or EAGER?" },
           a: {
-            vi: "Mặc định LAZY cho mọi quan hệ; cần thì fetch theo từng query.",
-            en: "LAZY for every association; fetch per query when needed.",
+            vi: "Em đặt LAZY cho mọi quan hệ, kể cả @ManyToOne vốn mặc định là EAGER. Chỗ nào cần dữ liệu liên quan thì nạp bằng JOIN FETCH hoặc @EntityGraph trong query đó.",
+            en: "I make every association LAZY, including @ManyToOne, which is EAGER by default. Where I need the related data, I load it with JOIN FETCH or @EntityGraph in that query.",
           },
           question: { topic: "jpa-hibernate", slug: "jpa-fetch-type-lazy-vs-eager" },
         },
       ],
       recall: [
-        { vi: "N+1: 1 query cha, N query con.", en: "N+1: 1 parent query, N child queries." },
-        { vi: "EAGER không sửa được N+1.", en: "EAGER doesn't fix N+1." },
-        { vi: "Mọi quan hệ để LAZY.", en: "Every association LAZY." },
-        { vi: "Sửa: JOIN FETCH hoặc @EntityGraph.", en: "Fix: JOIN FETCH or @EntityGraph." },
-        { vi: "Có phân trang: batch size.", en: "With paging: batch size." },
-        { vi: "Chỉ đọc: chiếu ra DTO.", en: "Read-only: project into a DTO." },
+        { vi: "N+1 là 1 query cha và N query con.", en: "N+1 is 1 parent query plus N child queries." },
+        { vi: "Đổi sang EAGER không sửa được N+1.", en: "Switching to EAGER doesn't fix N+1." },
+        { vi: "Nên đặt mọi quan hệ là LAZY.", en: "Make every association LAZY." },
+        { vi: "Sửa N+1 bằng JOIN FETCH hoặc @EntityGraph.", en: "Fix N+1 with JOIN FETCH or @EntityGraph." },
+        { vi: "Có phân trang thì dùng batch fetching.", en: "With paging, use batch fetching." },
+        { vi: "API chỉ đọc thì select thẳng ra DTO.", en: "For a read-only API, select straight into a DTO." },
       ],
     },
     {
       id: "normalization",
-      title: { vi: "Chuẩn hoá", en: "Normalization" },
+      title: { vi: "Chuẩn hoá database", en: "Database normalization" },
       topics: ["data-modeling"],
       blocks: [
         {
           id: "why",
-          title: { vi: "Chuẩn hoá để làm gì", en: "Why normalize" },
+          title: { vi: "Mục đích của chuẩn hoá database", en: "What database normalization is for" },
           key: {
-            vi: "Mỗi sự thật lưu đúng một chỗ: sửa một lần, không bao giờ lệch.",
-            en: "Store each fact once: change it once, never out of sync.",
+            vi: "Chuẩn hoá để mỗi thông tin lưu một chỗ, sửa một lần là đủ.",
+            en: "Normalization stores each piece of information in one place, so you change it only once.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Dữ liệu lặp gây ba lỗi khi sửa, thêm và xoá.",
+              en: "Duplicated data causes three anomalies: on update, insert and delete.",
+            },
+          ],
           art: {
             kind: "table",
             head: [
@@ -1237,12 +1407,21 @@ export const database: Notebook = {
         },
         {
           id: "1nf",
-          title: "1NF",
+          title: { vi: "Dạng chuẩn 1 (1NF)", en: "First normal form (1NF)" },
           key: {
-            vi: "1NF: mỗi ô một giá trị, không có nhóm cột lặp.",
-            en: "1NF: one value per cell, no repeating groups.",
+            vi: "1NF yêu cầu mỗi ô chứa một giá trị và không có nhóm cột lặp.",
+            en: "1NF requires a single value in each cell and no repeating groups of columns.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Nhóm cột lặp là kiểu `phone1`, `phone2`, `phone3`.",
+              en: "A repeating group looks like `phone1`, `phone2`, `phone3`.",
+            },
+            {
+              vi: "Chuỗi 'java,sql' khó đánh index và khó JOIN theo tag.",
+              en: "A string like 'java,sql' is hard to index and hard to join by tag.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
@@ -1259,15 +1438,15 @@ export const database: Notebook = {
         },
         {
           id: "2nf",
-          title: "2NF",
+          title: { vi: "Dạng chuẩn 2 (2NF)", en: "Second normal form (2NF)" },
           key: {
-            vi: "2NF: cột thường phụ thuộc cả khoá ghép, không chỉ một phần.",
-            en: "2NF: non-key columns depend on the whole composite key, not part of it.",
+            vi: "2NF yêu cầu cột không khoá phụ thuộc cả khoá ghép, không chỉ một phần.",
+            en: "2NF requires non-key columns to depend on the whole composite key, not just part of it.",
           },
           points: [
             {
-              vi: "Mọi khoá chỉ một cột: đạt 1NF là đạt 2NF.",
-              en: "Every key is single-column: 1NF already means 2NF.",
+              vi: "Mọi khoá chỉ có một cột thì đạt 1NF là đạt 2NF.",
+              en: "If every key is a single column, a 1NF table is already in 2NF.",
             },
           ],
           art: {
@@ -1276,23 +1455,28 @@ export const database: Notebook = {
               { code: "order_item(order_id, product_id, qty, product_name)" },
               {
                 code: "product_id -> product_name",
-                note: { vi: "chỉ theo một phần khoá: tách bảng", en: "depends on part of the key: split" },
+                note: { vi: "phụ thuộc một phần khoá: tách bảng product", en: "depends on part of the key: move to a product table" },
               },
             ],
           },
         },
         {
           id: "3nf",
-          title: "3NF",
+          title: { vi: "Dạng chuẩn 3 (3NF)", en: "Third normal form (3NF)" },
           key: {
-            vi: "3NF: cột thường không phụ thuộc cột thường khác (phụ thuộc bắc cầu).",
-            en: "3NF: non-key columns don't depend on other non-key columns (transitively).",
+            vi: "3NF yêu cầu cột không khoá không phụ thuộc qua một cột không khoá khác.",
+            en: "3NF requires that no non-key column depends on the key through another non-key column.",
           },
           hook: {
-            vi: "Phụ thuộc vào khoá, cả khoá, và chỉ khoá.",
-            en: "The key, the whole key, and nothing but the key.",
+            vi: "Phân biệt: 2NF xét phụ thuộc một phần khoá ghép, 3NF xét phụ thuộc bắc cầu.",
+            en: "Tell them apart: 2NF is about depending on part of a composite key, 3NF about transitive dependencies.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Vi phạm 3NF: đổi tên phòng phải sửa mọi nhân viên.",
+              en: "When 3NF is broken, renaming a department means updating every employee in it.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
@@ -1306,47 +1490,59 @@ export const database: Notebook = {
         },
         {
           id: "bcnf",
-          title: "BCNF",
+          title: { vi: "Dạng chuẩn Boyce-Codd (BCNF)", en: "Boyce-Codd normal form (BCNF)" },
           key: {
-            vi: "BCNF: cột nào quyết định cột khác thì phải chứa một khoá.",
-            en: "BCNF: whatever determines another column must contain a key.",
+            vi: "BCNF yêu cầu tập cột nào quyết định cột khác phải chứa một khoá.",
+            en: "BCNF requires any set of columns that determines another column to contain a key.",
           },
           points: [
             {
               vi: "Hầu hết bảng đạt 3NF cũng đạt BCNF.",
-              en: "Most 3NF tables are already BCNF.",
+              en: "Most tables in 3NF are also in BCNF.",
             },
             {
-              vi: "Thực tế: nhắm 3NF là đủ.",
-              en: "In practice, aiming for 3NF is enough.",
+              vi: "Hai dạng chỉ khác khi có nhiều khoá ghép chung cột.",
+              en: "They differ only when a table has several composite keys that share columns.",
+            },
+            {
+              vi: "Thiết kế thực tế thường dừng ở 3NF.",
+              en: "Real designs usually stop at 3NF.",
             },
           ],
         },
         {
           id: "keys",
-          title: { vi: "Khoá ngoại và quan hệ", en: "Foreign keys and relationships" },
+          title: { vi: "Khoá ngoại trong quan hệ 1–n và n–n", en: "Foreign keys in 1–n and n–n relationships" },
           key: {
-            vi: "1–n: khoá ngoại ở bên n; n–n: bảng nối có hai khoá ngoại.",
-            en: "1–n: the foreign key sits on the many side; n–n: a join table with two FKs.",
+            vi: "Quan hệ 1–n đặt khoá ngoại ở bảng n, quan hệ n–n cần bảng nối.",
+            en: "In a 1–n relationship the foreign key goes on the many side; an n–n relationship needs a join table.",
           },
           points: [
             {
-              vi: "Index cột FK: PostgreSQL không tự tạo, InnoDB tự tạo.",
-              en: "FK column index: PostgreSQL won't create it; InnoDB will.",
+              vi: "Quan hệ 1–1 là khoá ngoại có thêm UNIQUE.",
+              en: "A 1–1 relationship is a foreign key with a UNIQUE constraint.",
+            },
+            {
+              vi: "InnoDB tự tạo index cho khoá ngoại, PostgreSQL thì không.",
+              en: "InnoDB creates an index for the foreign key; PostgreSQL doesn't.",
             },
           ],
         },
         {
           id: "denormalize",
-          title: { vi: "Khi nào phi chuẩn hoá", en: "When to denormalize" },
+          title: { vi: "Khi nào nên phi chuẩn hoá (denormalization)", en: "When to denormalize a schema" },
           key: {
-            vi: "Phi chuẩn hoá khi đọc nhiều và đo thấy JOIN chậm; trả giá bằng đồng bộ.",
-            en: "Denormalize when reads dominate and JOINs measure slow; you pay in syncing.",
+            vi: "Phi chuẩn hoá khi đo thấy JOIN chậm, và phải tự giữ dữ liệu đồng bộ.",
+            en: "Denormalize when you have measured slow JOINs, and accept keeping the copies in sync yourself.",
           },
           points: [
             {
-              vi: "Giá lúc đặt là sự thật riêng, lưu vào đơn là đúng.",
-              en: "Price at order time is its own fact; storing it is right.",
+              vi: "Nên thử thêm index trước khi phi chuẩn hoá.",
+              en: "Try adding an index before you denormalize.",
+            },
+            {
+              vi: "Đơn hàng vẫn nên lưu giá lúc đặt, vì giá sẽ đổi.",
+              en: "An order should still store the price at purchase, because prices change later.",
             },
           ],
           art: {
@@ -1356,8 +1552,8 @@ export const database: Notebook = {
               { vi: "Giữ đồng bộ bằng", en: "Kept in sync by" },
             ],
             rows: [
-              [{ vi: "cột đếm sẵn", en: "counter column" }, { vi: "cập nhật trong cùng tx", en: "an update in the same tx" }],
-              [{ vi: "bảng đọc riêng", en: "read-model table" }, { vi: "sự kiện hoặc job (trễ chút)", en: "events or jobs (slightly stale)" }],
+              [{ vi: "cột đếm sẵn", en: "counter column" }, { vi: "cập nhật trong cùng transaction", en: "an update in the same transaction" }],
+              [{ vi: "bảng đọc riêng", en: "read-model table" }, { vi: "event hoặc job, dữ liệu trễ một chút", en: "events or jobs, slightly stale" }],
               ["Materialized view (PostgreSQL)", { vi: "REFRESH định kỳ", en: "a periodic REFRESH" }],
             ],
           },
@@ -1370,8 +1566,8 @@ export const database: Notebook = {
             en: "How do 1NF, 2NF and 3NF differ?",
           },
           a: {
-            vi: "1NF ô đơn trị; 2NF phụ thuộc cả khoá; 3NF không phụ thuộc bắc cầu.",
-            en: "1NF single-valued cells; 2NF whole-key dependency; 3NF no transitive dependency.",
+            vi: "1NF yêu cầu mỗi ô một giá trị. 2NF thêm điều kiện cột không khoá phụ thuộc cả khoá ghép. 3NF thêm điều kiện không có phụ thuộc bắc cầu qua cột không khoá khác.",
+            en: "1NF requires one value per cell. 2NF adds that non-key columns depend on the whole composite key. 3NF adds that there is no transitive dependency through another non-key column.",
           },
           question: { topic: "data-modeling", slug: "database-normalization-1nf-2nf-3nf" },
         },
@@ -1381,8 +1577,8 @@ export const database: Notebook = {
             en: "When should you denormalize?",
           },
           a: {
-            vi: "Khi đo thấy đọc chậm vì JOIN, và có cách giữ bản sao đồng bộ.",
-            en: "When JOIN-heavy reads measure slow and you have a way to keep copies in sync.",
+            vi: "Khi em đã đo thấy query đọc chậm vì JOIN, đã thử index mà chưa đủ, và có cách giữ bản sao đồng bộ, ví dụ cập nhật cột đếm trong cùng transaction.",
+            en: "When I've measured that reads are slow because of JOINs, indexes weren't enough, and I have a way to keep the copy in sync, such as updating a counter column in the same transaction.",
           },
           question: { topic: "data-modeling", slug: "when-to-denormalize-sql-schema" },
         },
@@ -1392,19 +1588,19 @@ export const database: Notebook = {
             en: "How do you store a many-to-many relationship?",
           },
           a: {
-            vi: "Bảng nối với hai khoá ngoại, khoá chính ghép từ hai cột đó.",
-            en: "A join table with two foreign keys and a composite primary key over them.",
+            vi: "Em tạo bảng nối có hai khoá ngoại và lấy hai cột đó làm khoá chính ghép để không bị trùng cặp. Em thêm index cho cột thứ hai để tra theo chiều ngược lại.",
+            en: "I create a join table with two foreign keys and make them the composite primary key, so no pair repeats. I also index the second column to look up from the other side.",
           },
           question: { topic: "data-modeling", slug: "foreign-keys-and-relationship-tables" },
         },
       ],
       recall: [
-        { vi: "Một sự thật, một chỗ.", en: "One fact, one place." },
-        { vi: "1NF: mỗi ô một giá trị.", en: "1NF: one value per cell." },
-        { vi: "2NF: phụ thuộc cả khoá ghép.", en: "2NF: depend on the whole key." },
-        { vi: "3NF: không phụ thuộc bắc cầu.", en: "3NF: no transitive dependencies." },
-        { vi: "n–n: bảng nối hai khoá ngoại.", en: "n–n: a join table with two FKs." },
-        { vi: "Phi chuẩn hoá: đo trước, đồng bộ sau.", en: "Denormalize: measure first, then sync." },
+        { vi: "Chuẩn hoá để mỗi thông tin lưu một chỗ.", en: "Normalize so each piece of information lives in one place." },
+        { vi: "1NF: mỗi ô chỉ chứa một giá trị.", en: "1NF: each cell holds one value." },
+        { vi: "2NF: cột không khoá phụ thuộc cả khoá ghép.", en: "2NF: non-key columns depend on the whole key." },
+        { vi: "3NF: không có phụ thuộc bắc cầu.", en: "3NF: there are no transitive dependencies." },
+        { vi: "Quan hệ n–n cần bảng nối hai khoá ngoại.", en: "An n–n relationship needs a join table with two foreign keys." },
+        { vi: "Đo thấy JOIN chậm rồi mới phi chuẩn hoá.", en: "Denormalize only after measuring slow JOINs." },
       ],
     },
   ],
