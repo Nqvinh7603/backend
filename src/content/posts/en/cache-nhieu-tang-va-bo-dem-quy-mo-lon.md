@@ -17,8 +17,8 @@ Don't add to one database row while thousands of people are clicking. Record who
 :::
 
 ::::sheet
-### A cache at every tier
-The same data can sit in several tiers. The **closer to the client, the cheaper**, but the harder to invalidate.
+### Cache tiers from the browser to the database
+The same data can be cached in several tiers. Tiers closer to the user are cheaper to read but harder to clear.
 
 ```mermaid
 flowchart TD
@@ -29,16 +29,16 @@ flowchart TD
   R --> DB["Database: buffer pool"]
 ```
 
-### Three jobs
-A cache isn't only for fast reads. Each role has its own risk.
+### Redis as a cache, a buffer and shared storage
+Redis often plays three roles, each with its own risk.
 
-- **Speed**: read from RAM instead of disk and recomputing
-- **Buffer**: holds data not yet at its destination; lose it, it's gone
-- **Sharing**: instances share sessions and results
-- Personal responses without `Cache-Control: private` can leak via a CDN
+- A **cache** keeps a copy in RAM for fast reads.
+- A **buffer** holds data not yet in the DB, so a loss is permanent.
+- App instances share sessions.
+- Personal responses without `Cache-Control: private` can leak via a CDN.
 
-### How much one Redis handles
-The real limit is usually the **single-threaded CPU** and value size, not RAM. Beyond it, move to Cluster.
+### The limits of one Redis instance
+Redis runs commands on one thread, so CPU usually hits its limit before RAM. Then move to Redis Cluster.
 
 | Metric | Reference value |
 | --- | --- |
@@ -46,8 +46,8 @@ The real limit is usually the **single-threaded CPU** and value size, not RAM. B
 | Recommended RAM | ≤ 32 GB per instance |
 | `maxclients` | 10,000 by default |
 
-### Like counters for a social network
-`UPDATE ... count + 1` when a viral post gets 10,000 likes/s means fighting over **one row**. Use `HINCRBY` in Redis and batch to the DB.
+### Counting likes with HINCRBY and batched DB writes
+The `UPDATE ... count + 1` statements for one post wait for each other because they change the same row. Count with `HINCRBY` and write the total every 5 seconds.
 
 ```mermaid
 flowchart TD
@@ -57,38 +57,38 @@ flowchart TD
   R -->|"job every 5 s, batched"| PC["post_count"]
 ```
 
-### Choosing a Redis structure
-Many "fast, low-memory" requirements have a **tailor-made** structure.
+### Choosing a Redis data structure
+Redis has built-in structures for many common problems.
 
 | Problem | Structure |
 | --- | --- |
-| Read-compute-write races | Lua script |
-| Cancel an order after 15 min | ZSET, score = run time |
+| Read then write without a race | Lua script |
+| Cancel an order after 15 min | ZSET, score = time to cancel |
 | Count unique IPs in 12 KB | HyperLogLog |
 | Does this username exist? | Bloom filter |
 
 ### Remember
-- Unread broadcasts: one `last_read_id` pointer per user.
-- Static files with a content hash: 1-year TTL, never purge.
-- Near cache: Caffeine with a few-second TTL before Redis for very hot keys.
+- To count unread shared messages, store one `last_read_id` per user.
+- Static files with a hash in the name are cached for 1 year.
+- For hot keys, add Caffeine with a TTL of 1–2 seconds.
 - MySQL 8.0 removed the query cache.
 ### Interview points
-- Cache vs buffer? → A cache is a copy; a buffer isn't delivered yet.
-- Single-threaded Redis, any races? → One command is atomic; read-then-write still races.
-- Counting likes at 1M QPS? → Unique in DB, `HINCRBY` in Redis, batch writes.
+- How does a cache differ from a buffer? → A cache is a copy, a buffer holds undelivered data.
+- Can single-threaded Redis have races? → Each command is atomic, but `GET` then `SET` still races.
+- How do you count 1 million likes a second? → Unique in the DB, `HINCRBY` on Redis Cluster, batched writes.
 ### Common mistakes
 - Believing single-threaded Redis rules out races between clients.
-- `HINCRBY` on every tap: double-clicks and retries count twice.
-- Incrementing `unread` for 10 million users on every broadcast.
+- Calling `HINCRBY` on every click, so double-clicks count twice.
+- Incrementing `unread` for 10 million users per shared message.
 ::::
 
 A post suddenly takes off and 10,000 people like it every second. Each click runs `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?`. They all want to change the same row, and the database lets them in one at a time, so a row like that handles a few hundred updates a second. Everyone else waits, holding a connection. A few seconds later, even pages that have nothing to do with likes won't load.
 
-## Who liked it, and how many
+## Store likes in the database, count the total in Redis
 
-A like button really stores two things. The list of who liked has to be right, because people unlike and look back at what they liked. Each person has their own row, so writing it to the database puts nobody in anyone's way. The total can be a few seconds late without anyone noticing, and it is the part causing the jam.
+A like button really stores two things. The list of who liked has to be right, because people unlike and look back at what they liked. Each person has their own row, so the writes don't wait for each other. The total is allowed to be a few seconds late, and updating it is what causes the bottleneck.
 
-So separate them. The list goes to the database, the number is counted in Redis, and every 5 seconds a job collects the changes and writes them down:
+So store the two in different places. The list goes to the database, the number is counted in Redis, and every 5 seconds a job collects the changes and writes them down:
 
 ```java
 public void like(long postId, long userId) {
@@ -120,27 +120,27 @@ flowchart LR
   R -->|"job every 5 s, batched"| DB2[("post_count")]
 ```
 
-There are gaps in this. If the app dies between the insert and the increment you are one short, and if Redis loses data you are short by more. Since the real list is in `post_like`, recount from there every night and correct what is off. Don't do this with wallet balances or stock, which have to be right the moment they are written.
+This can still undercount. If the app dies between the insert and the increment you are one short, and if Redis loses data you are short by more. Since the real list is in `post_like`, recount from there every night and correct what is off. Don't do this with wallet balances or stock, which have to be right the moment they are written.
 
-## A million a second
+## Redis Cluster and hot keys at a million likes a second
 
-This is where interviewers like to push the problem. As a rough estimate, one Redis handles about 50,000 `SET` or 80,000 `GET` commands a second. Divide a million by that and you need 15 to 20 masters in a Redis Cluster. RAM isn't a concern here; the single command thread runs out first.
+Interviewers often follow up by asking about a million likes a second. As a rough estimate, one Redis handles about 50,000 `SET` or 80,000 `GET` commands a second. Divide a million by that and you need 15 to 20 masters in a Redis Cluster. This problem needs little RAM; Redis's single command thread hits its limit first.
 
-That number assumes the load is spread evenly. A viral post isn't, because one key lives on one node, and more machines won't spread it. For reads, keep the number in the service's own memory with Caffeine for a second or two, and Redis gets only a few reads a second from each instance. For writes, split that one post's counter into several keys and add them up when reading.
+That number assumes the load is spread evenly. With a viral post it isn't, because one key lives on one node, so adding machines doesn't spread that key's load. This is called a hot key. For reads, keep the number in the service's own memory with Caffeine for a second or two, and Redis gets only a few reads a second from each instance. For writes, split that one post's counter into several keys and add them up when reading.
 
 For counting distinct viewers there is HyperLogLog, 12 KB per counter even with millions of people. It is off by about 0.81% and can't tell you whether one particular person has viewed the page.
 
-## Stopping it before Redis
+## Reducing reads to Redis with a CDN and Cache-Control
 
 The cheapest read is one that never reaches your server. Give images, CSS and JavaScript a file name that includes a hash of the content, and browsers and the CDN can keep them for a year; change the file and the name changes with it. The CDN can hold public responses for a few seconds.
 
-The closer to the user, the harder it is to take something back. You can delete a key in Redis, but not the copy on a customer's phone. So for things that change often, set a very short lifetime on the outside and a longer one inside.
+The closer a cached copy is to the user, the harder it is to delete. You can delete a key in Redis, but not the copy on a customer's phone. So for data that changes often, set a very short TTL in the browser and the CDN; the TTL in Redis can be longer.
 
 Carts, balances and anything that belongs to one person need `Cache-Control: private` or `no-store`. Forget that line and the CDN may show one customer's cart to another.
 
 ## Exercises
 
-### Exercise 1: 1,200 people, 1,530 on screen
+### Exercise 1: Fix a Redis like counter that counts too many
 
 AI wrote this endpoint with the note "Redis is single-threaded, so it never miscounts". A week later a post liked by 1,200 people shows 1,530. Find the bugs and fix them.
 
@@ -160,7 +160,7 @@ There are two more bugs. `GET` then `SET` is two commands and Redis only guarant
 Fix it as in the post: a unique constraint, `INSERT ... ON CONFLICT DO NOTHING`, and `HINCRBY` only when a row was added. Then run `SELECT COUNT(*) FROM post_like WHERE post_id = ?` to repair the numbers that are already wrong.
 ::::
 
-### Exercise 2: A promotion for 10 million people
+### Exercise 2: Count unread notifications for 10 million users
 
 The bell icon needs to show the number of unread messages. For a promotion sent to all 10 million users, AI offers two designs. A runs `INCR unread:{user}` for every user. B gives shared messages an increasing id, each user stores `last_read_id`, the last one they read, and the count is worked out when they open the app. Which do you pick, and when would you change your mind?
 
