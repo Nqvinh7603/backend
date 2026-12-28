@@ -16,7 +16,7 @@ quiz:
     - "App chạy nhưng class bị nạp hai lần, tốn gấp đôi metaspace"
     - "JVM ghi lỗi ở log `aot` rồi chạy tiếp không có cache"
   answer: 3
-  why: "Cache chỉ hợp lệ với cùng JDK build và cùng classpath (chỉ jar). Lệch thì mặc định (`AOTMode=auto`) JVM bỏ cache và chạy bình thường, nên dễ không ai thấy. Muốn lỗi to thì dùng `-XX:AOTMode=on`."
+  why: "Cache chỉ hợp lệ với cùng JDK build và cùng classpath (chỉ jar). Lệch thì mặc định (`AOTMode=auto`) JVM bỏ cache và chạy bình thường, nên khó nhận ra. Muốn JVM dừng khi lệch thì dùng `-XX:AOTMode=on`."
   wrong:
     - "Lúc chạy production JVM chỉ đọc cache, không sửa hay ghi lại; phải huấn luyện lại với đúng classpath."
     - "Dừng ngay là hành vi của `-XX:AOTMode=on`; mặc định là `auto`, lệch thì JVM vẫn chạy tiếp."
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**AOT cache** lưu class đã nạp, đã link và profile từ **một lần chạy huấn luyện**. Lần sau JVM **khởi động nhanh hơn**, JIT vẫn chạy (JEP 483, 514, 515).
+AOT cache lưu class đã nạp, đã link và profile từ một lần chạy huấn luyện. Lần sau JVM khởi động nhanh hơn, JIT vẫn chạy (JEP 483, 514, 515).
 
 ```mermaid
 flowchart TD
@@ -42,22 +42,32 @@ flowchart TD
 2. Lệch JDK hay classpath: cache bị bỏ qua lặng lẽ.
 3. Native image nhanh hơn nhưng mất JIT.
 
-## 1. Chọn AOT cache hay native image?
+## 1. AOT cache bỏ bớt việc nạp class lúc khởi động
 
-| | AOT cache | GraalVM native image |
-| --- | --- | --- |
-| Khởi động | nhanh hơn, JEP 483 ghi PetClinic ~40% | nhanh nhất, cỡ trăm ms |
-| Đổi code | không | reflection, proxy phải khai báo |
-| Throughput lâu dài | JIT như thường | thường thấp hơn nếu không có PGO |
+Mỗi lần pod khởi động, JVM lại mở jar, đọc và link lại hàng nghìn class của Spring. Java 25 cho làm trước việc này khi build image:
 
-## 2. Lỗi hay gặp?
+```dockerfile
+COPY target/app.jar /tmp/app.jar
+RUN java -Djarmode=tools -jar /tmp/app.jar extract --destination /app
+WORKDIR /app
+RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
+ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
+```
 
-- Huấn luyện ở stage build, chạy ở stage khác: JDK build lệch.
-- Classpath có thư mục (`target/classes`): cache chỉ nhận jar.
-- Không kiểm: thêm smoke test `-XX:AOTMode=on`, không nạp được là JVM dừng.
+`RUN` đầu tách jar của Spring Boot, để nguyên thì cache không có tác dụng. `RUN` sau khởi động app, dựng xong context thì thoát và ghi cache. JEP 483 đo Spring PetClinic khởi động nhanh hơn khoảng 40%.
+
+## 2. Sai classpath thì JVM bỏ cache mà app vẫn chạy
+
+Cache chỉ dùng được với đúng JDK build và đúng classpath lúc huấn luyện. Huấn luyện ở stage build rồi chạy ở stage có JDK khác là hỏng. Classpath có thư mục như `target/classes` cũng vậy, vì cache chỉ nhận jar.
+
+Mặc định là `AOTMode=auto`: JVM ghi lỗi ở log `aot` rồi khởi động chậm như cũ. Nên thêm smoke test với `-XX:AOTMode=on`, không nạp được cache thì JVM dừng.
+
+## 3. Khi nào chọn AOT cache, khi nào chọn native image
+
+GraalVM native image biên dịch sẵn cả app ra mã máy nên khởi động nhanh nhất. Đổi lại, reflection và proxy phải khai báo, và throughput lâu dài thường thấp hơn nếu không có PGO. Service chạy nhiều ngày hợp AOT cache hơn: không sửa code, vẫn có JIT.
 
 ## Câu hỏi nối tiếp
 
-- **Spring Boot huấn luyện thế nào?** Chạy với `-Dspring.context.exit=onRefresh`: dựng context xong thì thoát.
 - **Khác CDS cũ?** AOT cache xây trên CDS, thêm class đã link sẵn và profile cho JIT.
-- **Bẫy:** "AOT cache biên dịch app ra mã máy như native image." Nó chỉ lưu class đã nạp và profile; JIT vẫn chạy.
+- **Profile giúp gì?** JIT biết sớm method nào chạy nhiều nên biên dịch sớm hơn.
+- **Bẫy:** AOT cache ở Java 25 không chứa mã máy của app. Bỏ bước làm nóng thì những request đầu vẫn chậm.

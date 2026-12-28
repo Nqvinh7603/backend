@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Cache-aside**: reads check the cache first; on a **miss** they read the DB and store the value with a TTL. Writes update the DB, then **delete the key**.
+Reads check the cache first; on a miss they read the DB and store the value with a TTL. Writes update the DB, then delete the key.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. The DB is the source of truth; if Redis dies the app still runs.
 3. A small hit-rate drop means much more DB load.
 
-## 1. What does the read path look like?
+## 1. A cache miss reads the DB, later reads come from Redis
 
-Like a fridge and the market: if it is in the fridge you grab it (hit); if not you go to the market (DB) and put some in the fridge.
+The first request for user 42 finds nothing in Redis, so it goes to the DB and the result is kept for 10 minutes. Anyone who asks for user 42 in those 10 minutes is served from Redis.
 
 ```java
 User u = redis.get("user:" + id);
@@ -53,23 +53,20 @@ if (u != null) redis.setex("user:" + id, 600, u);
 return u;
 ```
 
-## 2. Why do a few points of hit rate matter?
+## 2. A hit rate drop from 99% to 95% gives the DB five times the load
 
-**DB load = QPS × (1 − hit rate).**
+95% still sounds high, so work out what falls through to the DB. At 10,000 QPS a 99% hit rate sends the DB 100 QPS, and 95% sends it 500 QPS, five times as many. The formula is QPS × (1 − hit rate), and that is the number to put an alert on.
 
-| Hit rate | DB receives (10,000 QPS) |
-|---|---|
-| 99% | 100 QPS |
-| 95% | 500 QPS (5 times more) |
+## 3. Three causes of a low hit rate
 
-## 3. Why is a hit rate low?
+Check these in turn:
 
 - The TTL is too short.
-- Keys contain constantly changing parts (timestamps, extra parameters).
-- Memory is small, so keys keep getting evicted.
+- Keys contain parts that keep changing, such as a timestamp or extra URL parameters.
+- Redis runs out of memory, so keys are evicted early.
 
 ## Follow-up questions
 
-- **Where do you measure the hit rate?** `keyspace_hits`/`keyspace_misses` in `INFO stats`, ideally per key type.
+- **Where do you measure the hit rate?** `keyspace_hits` and `keyspace_misses` in `INFO stats`, ideally per key type.
 - **Why delete the key instead of updating it on write?** Two writers updating can land in the wrong order; deleting gives the same result however many times it runs.
-- **Trap:** "A high hit rate is enough." Wrong invalidation still serves wrong data; correct matters more than fast.
+- **Trap:** A 99% hit rate says nothing about being right. Forget to delete the key on write and 99% of readers get old data.

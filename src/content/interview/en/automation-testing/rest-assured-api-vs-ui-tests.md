@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**REST Assured** makes HTTP calls and checks responses in `given / when / then` style. Check business rules **via the API**; keep only a few **main flows** in the **UI**.
+REST Assured makes HTTP calls and checks the response in `given / when / then` style. Check business rules through the API and keep only a few main flows in the UI.
 
 | Layer | Count | Time per test |
 |---|---|---|
@@ -38,9 +38,9 @@ quiz:
 2. UI: main flows and display.
 3. Use the API to prepare data for UI tests.
 
-## 1. A REST Assured test
+## 1. Testing the order API with REST Assured
 
-Like calling the warehouse instead of driving there to look.
+`TSHIRT-M` costs 199,000 VND. Order two and the server should answer 201 with an order in status `NEW` and a total of 398,000:
 
 ```java
 given().baseUri(baseUrl).auth().oauth2(token)
@@ -49,17 +49,18 @@ given().baseUri(baseUrl).auth().oauth2(token)
 .then().statusCode(201).body("status", equalTo("NEW")).body("total", equalTo(398000));
 ```
 
-## 2. How the API helps UI tests
+No browser opens, so the test is quick, and when it fails it names the wrong field. Add the error cases too: 400 for a missing field, 401 without a token, 403 without permission.
 
-- Create users and orders via API, then open the browser right on the screen under test.
-- Log in via API and set the cookie in the browser: skip the login screen in 200 tests.
+## 2. Check 30 discount combinations through the API
 
-## 3. What to check in the API?
+Through the UI a test takes 10–60 seconds, so 30 of them one after another take 5 to 30 minutes. Through the API each takes under a second, and all 30 finish in less than half a minute. Keep one or two UI tests to prove that the Order button calls the right endpoint and the price shows correctly.
 
-Status code, body, validation errors (400), permissions (401, 403), and the JSON contract (schema) to catch backend field changes.
+## 3. Prepare data and log in through the API
+
+A UI test for the order detail page has no need to start from picking products. Create the user and the order through the API, then open that page directly. Login works too: fetch the cookie through the API, open any page on the same domain, call `addCookie` and reload. If 200 tests need a login, that's 200 fewer trips through the login screen.
 
 ## Follow-up questions
 
-- **How to check the schema?** `matchesJsonSchemaInClasspath("order.json")`.
+- **How do you notice the backend changing a field?** Check the schema: `matchesJsonSchemaInClasspath("order.json")`, from the `json-schema-validator` module.
 - **Check the DB after calling the API?** When you must be sure data is stored correctly; prefer reading it back via API GET.
-- **Trap:** "UI tests can check everything." They can, but they are slow, brittle and bad at pinpointing where the bug is.
+- **Trap:** Putting everything in UI tests does work, but the suite is slow and brittle, and each failure means digging from the browser all the way down to the DB.

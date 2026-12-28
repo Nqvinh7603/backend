@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Strategy** wraps **each interchangeable algorithm** behind one interface so callers need **no `if/else` on the type** (GHN or GHTK shipping fees). In Spring: **one bean per strategy**, picked through **a registry by key**.
+Strategy puts each way of calculating behind one interface, so callers don't need `if/else` on the type. In Spring each strategy is a bean, and a registry picks the bean by key.
 
 ```mermaid
 flowchart TD
@@ -40,18 +40,20 @@ flowchart TD
 2. Strategies are chosen in one place only.
 3. Strategies are singletons, so stateless.
 
-## 1. Why is `if/else` on the type a problem?
+## 1. Move each carrier's shipping formula into its own class
 
-Like a screwdriver with swappable bits: one handle, change the bit for the screw, no need for a whole new screwdriver.
+A 3 kg parcel costs 16,000 VND with GHN and 17,400 VND with Viettel Post (VTP). The code works it out like this:
 
 ```java
 if (carrier == GHN)       fee = weight * 2000 + 10_000;
 else if (carrier == VTP)  fee = weight * 1800 + 12_000;   // adding J&T edits this class again
 ```
 
-Every new carrier means editing the old class; with Strategy you add one `@Component` class.
+Sign with J&T and you add a branch, then retest GHN and VTP because they share the method. Make each carrier its own `@Component` class implementing `ShippingFee`, and J&T is one new file that leaves the old formulas alone.
 
-## 2. How do you write the registry in Spring?
+## 2. A registry collects the Strategy beans by carrier
+
+Spring can inject a list of every bean of one type, so the registry only has to put them in a `Map`:
 
 ```java
 ShippingFeeRegistry(List<ShippingFee> all) {
@@ -62,15 +64,16 @@ ShippingFee get(Carrier c) {
 }
 ```
 
-Strategy doesn't remove the decision, it **moves it to one place**; don't let every caller `switch` again.
+Something still has to choose the carrier, but now that happens in one place. Code that needs a fee calls `registry.get(carrier)` instead of writing another `switch`.
 
-## 3. Two common traps?
+## 3. A `currentOrder` field in a Strategy bean causes a race condition
 
-- **Stateful strategies**: a singleton bean is shared by every request; a field like `currentOrder` gets overwritten. Pass data as parameters.
-- **Overdoing it**: a few small, fixed algorithms with no bean dependencies fit an **enum with methods**.
+A strategy bean is a singleton shared by every request. Request A sets `currentOrder`, request B overwrites it, and A calculates the fee for B's order. Pass the order as a parameter and the bug is gone. Fields that never change after creation, such as config, are fine.
+
+If you only have a few short formulas that rarely change and need no other beans, an enum with a method will do, with no registry.
 
 ## Follow-up questions
 
-- **Strategy vs lambda?** Almost a named lambda: a `Comparator` passed to `sort` is a strategy.
-- **Can you inject `Map<String, ShippingFee>` by bean name?** Yes, but a mistyped bean name goes unnoticed; letting each strategy declare its key is safer.
-- **Trap:** "With Strategy there are no more `if`s." One choice point remains; the goal is exactly one.
+- **How does Strategy differ from a lambda?** A lambda is a short way to write one: the `Comparator` you pass to `sort` is a strategy.
+- **Can you inject `Map<String, ShippingFee>` by bean name?** Yes, but the keys are strings, so a typo only shows at runtime. Letting each strategy declare its `carrier()` is safer.
+- **Trap:** Claim that Strategy removes every `if` and you'll be asked who picks the strategy. One place still has to choose, and here it's the registry.

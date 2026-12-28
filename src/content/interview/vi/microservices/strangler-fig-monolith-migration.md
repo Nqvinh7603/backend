@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Strangler fig**: đặt **gateway** trước monolith, tách **từng phần** thành service, chuyển traffic dần và **luôn quay lui được**. **Dữ liệu tách sau cùng** vì khó quay lui nhất.
+Theo strangler fig: đặt gateway trước monolith, tách từng phần thành service rồi chuyển traffic dần. Dữ liệu chuyển sau cùng vì khó quay lui nhất.
 
 ```mermaid
 flowchart TD
@@ -38,31 +38,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Modular monolith trước.
-2. Tách từng phần, traffic chuyển dần.
-3. Dữ liệu tách sau cùng.
+1. Chia module trong monolith trước.
+2. Tách từng phần, tăng traffic dần.
+3. Dữ liệu chuyển sau cùng, bước nào cũng đối chiếu.
 
-## 1. Các bước tách thế nào?
+## 1. Chia module, rồi đặt gateway trước monolith
 
-Giống cây sung bóp nghẹt: rễ mới mọc dần quanh cây cũ, tới khi cây cũ không còn cần nữa.
+Ngày gateway lên production, mọi route vẫn trỏ về monolith. Từ đó, mỗi route chuyển sang service mới được bằng cấu hình.
 
-1. **Có lý do đo được** (đội chờ nhau deploy, cần scale riêng); không có thì dừng ở modular monolith.
-2. **Chia module trong monolith**: cấm truy cập bảng chéo (ArchUnit, Spring Modulith).
-3. **Gateway phía trước** để chuyển được từng route.
-4. **Tách phần ngoại vi trước** (thông báo, báo cáo), phần lõi sau.
-5. **Chuyển traffic dần** (1% → 10% → 100%), theo dõi lỗi và latency.
+Trước đó cần có lý do đo được, như các đội phải chờ nhau deploy hoặc một phần cần scale riêng. Không có thì dừng ở modular monolith. Có thì chia module trong monolith, cấm module đọc bảng của nhau.
 
-## 2. Dữ liệu chuyển theo thứ tự nào?
+## 2. Tách phần ngoại vi, tăng traffic từ 1% lên 100%
 
-1. Service mới đọc **bản sao đồng bộ qua CDC** (Debezium) từ bảng cũ.
-2. **Shadow read**: gọi cả hai, trả kết quả cũ, ghi log chỗ khác nhau.
-3. **Chuyển đọc**, rồi **chuyển ghi** sang service mới.
-4. **Xoá** bảng và code cũ.
+Bắt đầu với thông báo hay báo cáo, vì lỗi ở đó ít ảnh hưởng đơn hàng. Gateway gửi 1% request sang service mới, rồi 10%, rồi 100%. Ở mỗi mức, so tỉ lệ lỗi và latency với monolith; xấu hơn thì trả traffic về.
 
-Không **dual write** trong code (ghi cả hai DB): một bên lỗi là hai bên lệch nhau.
+## 3. Chuyển dữ liệu bằng CDC và shadow read
+
+1. CDC (Debezium) đọc log của DB cũ và đồng bộ sang DB mới.
+2. Shadow read: gọi cả hai bên, trả kết quả cũ, ghi log chỗ lệch.
+3. Kết quả khớp thì chuyển đọc, rồi chuyển ghi.
+4. Chạy ổn định thì xoá bảng và code cũ.
+
+Đừng để code tự ghi vào cả hai DB (dual write), vì một bên lỗi là dữ liệu lệch nhau. Sau khi chuyển ghi, muốn quay lui thì phải đồng bộ ngược về DB cũ.
 
 ## Câu hỏi nối tiếp
 
-- **Phần không tách được theo route?** **Branch by abstraction**: đặt interface trong monolith, đổi dần implementation sang gọi service mới.
-- **Biết đã tách xong thế nào?** Monolith không còn code và bảng của phần đó; service deploy độc lập.
-- **Bẫy:** "Viết lại từ đầu nhanh hơn." Hệ thống cũ vẫn đổi trong lúc viết lại, và ngày chuyển đổi là rủi ro khổng lồ.
+- **Phần không tách được theo route?** Dùng branch by abstraction: đặt interface trong monolith, đổi dần implementation sang service mới.
+- **Khi nào coi là tách xong?** Khi monolith không còn code và bảng của phần đó.
+- **Bẫy:** Viết lại từ đầu thì hệ thống cũ vẫn đổi trong lúc bạn viết, và mọi lỗi dồn vào ngày chuyển đổi.

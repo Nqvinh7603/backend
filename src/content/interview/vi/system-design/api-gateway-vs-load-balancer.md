@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Load balancer** lo **chia tải**: request tới instance nào còn khoẻ. **API gateway** lo **quản lý API**: ai được gọi, gọi bao nhiêu lần, vào service nào. Hai thứ **bổ sung** cho nhau.
+Load balancer chia request cho các instance còn khoẻ. API gateway quản lý lời gọi API: ai được gọi, gọi bao nhiêu lần, vào service nào. Thường load balancer đứng trước cụm gateway.
 
 ```mermaid
 flowchart TD
@@ -34,40 +34,32 @@ flowchart TD
   D --> S["Instance service đích"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. LB trả lời "instance nào?".
 2. Gateway lo xác thực, rate limit theo client.
 3. Thường LB đứng trước gateway.
 
-## 1. Khác nhau ở đâu?
+## 1. Load balancer chọn instance, API gateway kiểm quyền gọi
 
-Giống toà nhà văn phòng: người điều phối thang máy (LB) chỉ chia người cho thang còn chạy, không hỏi bạn là ai; lễ tân (gateway) kiểm thẻ, giới hạn số lần vào và chỉ đúng phòng.
+Đối tác gọi `GET /orders/42` kèm một API key. Load balancer nhận request trước, xem health check để biết instance nào còn chạy rồi chuyển tới đó. Nó không quan tâm API key kia của ai.
 
-| | Load balancer | API gateway |
-|---|---|---|
-| Câu hỏi | "Instance nào?" | "Có được gọi không, vào đâu?" |
-| Việc chính | Health check, chia tải, TLS | Xác thực, rate limit theo client, route theo API |
-| Ví dụ | AWS ALB, HAProxy, Nginx | Spring Cloud Gateway, Kong |
+Gateway nhận tiếp và đọc header. Key sai thì trả 401, key đã gọi quá 100 lần trong phút này thì trả 429. Hợp lệ thì gateway nhìn đường dẫn `/orders/**` và chuyển sang `order-service`. AWS ALB, HAProxy là load balancer; Spring Cloud Gateway, Kong là API gateway.
 
-## 2. Xếp chúng thế nào?
+## 2. Load balancer đứng trước cụm API gateway
 
 ```text
 Internet → CDN → LB (TLS) → cụm API gateway → order-service, user-service…
 ```
 
-- **LB ngoài cùng** chia traffic cho nhiều instance gateway.
-- **Gateway** kiểm token, rate limit theo API key, route `/orders/**` → order-service.
+Nếu gateway chỉ có một instance thì nó chết là cả hệ thống ngừng nhận request. Vì thế gateway chạy nhiều instance, với load balancer phía trước. Phía sau, việc chọn instance của `order-service` do load balancer nội bộ hoặc service discovery lo.
 
-## 3. Hệ nhỏ có cần cả hai?
+## 3. Hệ thống vài service có thể chỉ cần Nginx
 
-**Không bắt buộc.** Một Nginx với route theo path và TLS đủ cho vài service. Cần gateway khi có **xác thực tập trung, quota theo client, đối tác bên ngoài**.
+Một Nginx vừa giữ TLS, vừa route theo path, vừa chia tải là đủ cho vài service nội bộ. Nên thêm gateway khi phải xác thực tập trung, đặt quota cho từng client hoặc mở API cho đối tác. Đổi lại, mỗi request đi thêm một chặng mạng.
 
 ## Câu hỏi nối tiếp
 
-- **Rate limit đặt ở đâu?** Theo IP ở LB/CDN; theo user, API key ở gateway.
-- **Gateway thay được LB không?** Chính cụm gateway vẫn cần một thứ đứng trước để chia tải.
-- **Bẫy:** "Gateway kiểm token rồi thì service khỏi phân quyền." Gateway biết ai gọi; chỉ service biết người đó được làm gì.
+- **Rate limit đặt ở đâu?** Theo IP thì ở CDN hoặc load balancer; theo user, API key thì ở gateway.
+- **Gateway thay được load balancer không?** Không hẳn, vì chính cụm gateway vẫn cần thứ đứng trước để chia tải.
+- **Bẫy:** Gateway đã kiểm token mà service bỏ luôn phân quyền thì user A đọc được đơn của user B. Chỉ `order-service` biết đơn 42 thuộc về ai.

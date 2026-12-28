@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CSRF** chỉ xảy ra khi **trình duyệt tự gửi thông tin đăng nhập**, như cookie. API dùng **`Authorization: Bearer`** do JS tự gắn thì **tắt CSRF được**; dùng **session cookie** thì **giữ bật**.
+CSRF xảy ra khi trình duyệt tự gửi thông tin đăng nhập, như cookie. API nhận `Authorization: Bearer` do JS tự gắn thì tắt CSRF được. Dùng session cookie thì giữ bật.
 
 ```mermaid
 flowchart TD
@@ -40,29 +40,41 @@ flowchart TD
 2. CORS không chống CSRF.
 3. GET không được đổi dữ liệu.
 
-## 1. CSRF xảy ra thế nào?
+## 1. Tấn công CSRF bằng form ẩn trên trang khác
 
-Giống ai đó lừa bạn ký vào tờ giấy khi bạn đang cầm con dấu công ty: con dấu (cookie) tự đi theo bạn, kẻ gian chỉ cần bạn bấm vào link.
+Bạn đang đăng nhập `bank.com`, rồi mở một trang khác có đoạn HTML này:
 
-- Trang độc hại tạo form gửi tới `bank.com/transfer`.
-- Trình duyệt tự kèm cookie của `bank.com`.
-- Server tưởng chính bạn gửi.
+```html
+<form action="https://bank.com/transfer" method="post">
+  <input type="hidden" name="to" value="attacker">
+  <input type="hidden" name="amount" value="5000000">
+</form>
+<script>document.forms[0].submit()</script>
+```
 
-## 2. Spring Security chống thế nào?
+Trình duyệt gửi form đi và tự kèm cookie của `bank.com`, trừ khi cờ `SameSite` chặn lại. Server thấy session hợp lệ nên chuyển tiền.
 
-Mỗi request đổi dữ liệu phải kèm **CSRF token** mà trang độc hại không đọc được (nhờ Same-Origin Policy).
+## 2. CSRF token chặn form gửi từ trang khác
+
+Spring Security đòi mỗi request đổi dữ liệu phải kèm một CSRF token. Trang tấn công gửi được form nhưng không đọc được token của `bank.com`, nên request bị trả 403.
 
 ```java
 http.csrf(c -> c.spa());   // SPA dùng session cookie (Spring Security 7)
 http.csrf(c -> c.disable());   // chỉ khi xác thực bằng Bearer token
 ```
 
-## 3. Vì sao CORS không chống CSRF?
+Với `spa()`, token nằm trong cookie `XSRF-TOKEN`, JS của bạn đọc ra và gửi lại qua header `X-XSRF-TOKEN`.
 
-CORS chỉ chặn trang khác **đọc** phản hồi; request kèm cookie vẫn tới server và vẫn được xử lý.
+Dòng thứ hai chỉ đúng khi JS tự gắn header `Authorization`. Nếu bạn để JWT trong cookie thì trình duyệt lại tự gửi nó, và vẫn phải giữ CSRF.
+
+## 3. CORS không chặn được form POST từ trang khác
+
+CORS quyết định JS của trang khác có được đọc response hay không. Form POST ở trên không cần hỏi trước (preflight), nên nó tới server và được xử lý bình thường.
+
+API chỉ nhận JSON cũng chưa chắc an toàn: form `text/plain` gửi được body trông như JSON, server không kiểm `Content-Type` là nhận.
 
 ## Câu hỏi nối tiếp
 
-- **`SameSite=Lax` có đủ không?** Giảm nhiều rủi ro nhưng không thay CSRF token hoàn toàn.
-- **XSS ảnh hưởng gì?** XSS đọc được token, phá mọi lớp chống CSRF.
-- **Bẫy:** "API REST thì không cần CSRF." Phụ thuộc vào cách gửi credential, không phải kiểu API.
+- **`SameSite=Lax` có đủ không?** Chặn được form POST từ site khác, nhưng link GET vẫn kèm cookie và subdomain vẫn tính là cùng site. Nên giữ cả CSRF token.
+- **Trang bị XSS thì sao?** Mã độc chạy trong trang của bạn, đọc được CSRF token nên token hết tác dụng.
+- **Bẫy:** Tắt CSRF vì "API này là REST" trong khi đăng nhập bằng session cookie. Hãy nhìn cách gửi thông tin đăng nhập.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**2PC**: coordinator hỏi mọi bên "sẵn sàng chưa"; tất cả YES thì commit, có NO thì rollback. Nhược điểm: **giữ khoá suốt hai pha** và **kẹt** khi coordinator chết sau khi mọi bên đã YES.
+Coordinator hỏi mọi bên đã sẵn sàng chưa; tất cả YES thì commit, có một NO thì rollback. 2PC giữ khoá suốt hai pha và kẹt nếu coordinator chết giữa chừng.
 
 ```mermaid
 sequenceDiagram
@@ -43,29 +43,31 @@ sequenceDiagram
 2. Coordinator chết thì các bên kẹt.
 3. Microservices dùng saga + outbox.
 
-## 1. Hai pha diễn ra thế nào?
+## 1. Hai pha prepare và commit của 2PC
 
-Giống đám cưới: chủ lễ hỏi cả hai "có đồng ý không". Cả hai đã nói "có" mà chủ lễ ngất trước khi tuyên bố, thì không ai dám tự coi là đã cưới hay chưa.
+Trừ tiền ở DB A, cộng ở DB B, hai việc phải cùng xong hoặc cùng huỷ. Commit A trước rồi B lỗi thì mất tiền. 2PC chèn thêm một pha hỏi:
 
 ```text
 Pha 1: coordinator → prepare → A, B   (mỗi bên ghi log, giữ lock, trả YES/NO)
 Pha 2: tất cả YES → commit;  có NO → rollback
 ```
 
-## 2. Vấn đề của 2PC là gì?
+Trả YES là hứa sẽ commit được khi có lệnh, kể cả sau khi khởi động lại.
 
-- **Kẹt**: bên đã YES không được tự quyết vì không biết bên kia nhận commit hay rollback; giữ khoá tới khi coordinator quay lại.
-- **Giữ lock lâu**: contention cao làm throughput tụt mạnh.
-- **Availability là tích**: mọi bên phải sống cùng lúc.
-- REST, Kafka, phần lớn NoSQL **không hỗ trợ XA** (chuẩn 2PC).
+## 2. Coordinator chết làm participant kẹt in-doubt
 
-## 3. Khi nào 2PC vẫn hợp lý?
+Khi coordinator chết, A không biết B đã nhận lệnh gì. Tự commit hay tự rollback đều có thể trái với B, nên A chỉ biết chờ (in-doubt). Trong lúc đó dòng số dư vẫn bị khoá, giao dịch khác muốn sửa phải chờ.
 
-- Hai tài nguyên nội bộ, tải thấp, cần atomicity tuyệt đối (DB + JMS cũ, qua JTA).
-- Trong microservices: đặt luật nhất quán trong **một service**, phần còn lại dùng **saga + outbox**.
+Không có sự cố thì khoá vẫn bị giữ qua hai vòng mạng, nhiều người cùng sửa một dòng thì throughput giảm mạnh. Mọi bên cũng phải cùng sống mới commit được.
+
+## 3. Khi nào vẫn nên dùng 2PC
+
+Hai tài nguyên nội bộ, tải thấp, cần đúng tuyệt đối, như một DB với hàng đợi JMS cũ qua JTA.
+
+Giữa các microservice thì khó hơn, vì REST, Kafka và phần lớn NoSQL không hỗ trợ XA, chuẩn chung của 2PC. Nên gom dữ liệu phải đúng cùng lúc vào một service để dùng transaction thường, phần còn lại nối bằng saga và outbox.
 
 ## Câu hỏi nối tiếp
 
-- **Spanner, CockroachDB dùng 2PC sao vẫn ổn?** Kết hợp 2PC với Raft/Paxos nên coordinator không là điểm chết.
-- **Dùng distributed transaction để tăng TPS?** Không: nó để giữ đúng, không để nhanh; tìm nút thắt thật trước.
-- **Bẫy:** "2PC đảm bảo nhất quán trong mọi tình huống lỗi." Coordinator mất log vẫn để lại trạng thái lệch.
+- **Sao Spanner, CockroachDB dùng 2PC vẫn ổn?** Trạng thái coordinator được nhân bản bằng Paxos hoặc Raft, một máy chết có máy khác làm tiếp.
+- **Distributed transaction có tăng TPS không?** Không, nó làm chậm đi để giữ đúng. Muốn nhanh thì tìm nút thắt trước.
+- **Bẫy:** Coordinator mất luôn log thì phải có người quyết tay từng giao dịch, quyết sai là hai DB lệch nhau.

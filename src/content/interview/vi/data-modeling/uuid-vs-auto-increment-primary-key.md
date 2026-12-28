@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**UUIDv4 ngẫu nhiên** nên mỗi insert rơi vào **vị trí bất kỳ** trong cây index: tách trang liên tục, ghi đĩa ngẫu nhiên. Mặc định dùng **`bigint` tự tăng**; cần sinh id ở nhiều nơi thì **UUIDv7**.
+Mặc định dùng `bigint` tự tăng. Cần sinh id ở nhiều nơi thì dùng UUIDv7. UUIDv4 ngẫu nhiên nên insert rơi vào chỗ bất kỳ trong index, gây tách page và ghi đĩa ngẫu nhiên.
 
 ```mermaid
 flowchart TD
@@ -40,29 +40,26 @@ flowchart TD
 2. UUIDv7 tăng dần theo thời gian.
 3. Lưu UUID dạng nhị phân.
 
-## 1. Vì sao UUIDv4 làm chậm InnoDB?
+## 1. Vì sao UUIDv4 gây page split trong InnoDB
 
-Giống xếp sách lên kệ theo thứ tự: sách mới luôn đặt cuối kệ thì nhanh; sách mới chèn vào giữa thì phải dịch cả dãy, kệ đầy thì tách kệ.
+InnoDB xếp cả bảng theo thứ tự primary key (clustered index). Id tự tăng luôn lớn nhất, nên dòng mới vào page cuối, đang nằm sẵn trong RAM.
 
-InnoDB lưu cả bảng theo thứ tự primary key (clustered index). Khoá ngẫu nhiên phải nạp và tách trang khắp cây; khi index vượt RAM, insert có thể **chậm vài lần**, và page chỉ đầy khoảng 70% nên index **to hơn hẳn**. PostgreSQL bị nhẹ hơn nhưng index primary key vẫn chịu.
+Với UUIDv4, dòng mới có thể thuộc bất kỳ page nào. Page đầy phải tách đôi, nên về lâu dài mỗi page chỉ đầy khoảng 70% và index to hơn hẳn. Khi index vượt RAM, insert thường phải đọc page từ đĩa lên trước, có thể chậm đi vài lần.
 
-## 2. So sánh ba loại id?
+PostgreSQL nhẹ hơn vì chỉ index của key bị vậy, bảng thì không.
 
-| Tiêu chí | `bigint` tự tăng | UUIDv4 | UUIDv7 |
-|---|---|---|---|
-| Kích thước | 8 byte | 16 byte | 16 byte |
-| Thứ tự chèn | tăng dần | ngẫu nhiên | tăng theo thời gian |
-| Sinh ở client | không | có | có |
-| Lộ thông tin | đoán được id kế | không | lộ thời điểm tạo |
+## 2. Khi nào dùng UUIDv7 thay `bigint`
 
-## 3. Lưu và sinh UUID thế nào?
+`bigint` chỉ 8 byte, nhưng phải đợi DB cấp số và người ngoài đoán được id kế tiếp. Nhiều service cần tự sinh id trước khi insert thì UUIDv7 đáng giá 16 byte của nó: phần đầu là thời gian nên id mới vẫn vào gần cuối cây. ULID cũng vậy. Cả hai để lộ thời điểm tạo.
 
-- **Lưu nhị phân**: `uuid` ở PostgreSQL, `BINARY(16)` ở MySQL; `VARCHAR(36)` tốn hơn gấp đôi.
-- **Sinh v7**: PostgreSQL 18 có `uuidv7()`; Hibernate 7 có `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`.
-- Muốn id công khai khó đoán: primary key `bigint` nội bộ + cột `public_id` UUID có unique index.
+Muốn id công khai khó đoán thì giữ `bigint` làm primary key, thêm cột `public_id` kiểu UUID có unique index.
+
+## 3. Khai báo cột UUID và sinh UUIDv7
+
+PostgreSQL có kiểu `uuid`, MySQL dùng `BINARY(16)`. Hàm `uuidv7()` có sẵn từ PostgreSQL 18. Bên Hibernate 7 thì đặt `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` lên field id.
 
 ## Câu hỏi nối tiếp
 
-- **Sinh id trong hệ phân tán?** UUIDv7, hoặc Snowflake (thời gian + mã máy + số thứ tự).
-- **`UuidGenerator.Style.TIME` có phải v7?** Không, đó là UUID v1.
-- **Bẫy:** Lưu UUID dạng `VARCHAR(36)`: tốn hơn gấp đôi dung lượng, so sánh chậm hơn kiểu nhị phân.
+- **Sinh id trong hệ phân tán còn cách nào?** Snowflake: ghép thời gian, mã máy và số thứ tự vào 64 bit.
+- **`UuidGenerator.Style.TIME` có phải v7 không?** Không, đó là UUID v1.
+- **Bẫy:** Lưu UUID bằng `VARCHAR(36)`. 36 ký tự thay cho 16 byte, và ở InnoDB mỗi index phụ lại chép thêm một bản key đó.

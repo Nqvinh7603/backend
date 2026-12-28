@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bốn tool khác nhau ở **ai giữ state**, **viết bằng gì**, **chạy trên cloud nào**. Chỉ AWS, muốn AWS lo state: CloudFormation hoặc CDK. Nhiều cloud và SaaS: Terraform hoặc OpenTofu.
+Khác nhau ở chỗ ai giữ state, viết bằng gì, chạy trên cloud nào. Chỉ dùng AWS thì CloudFormation hoặc CDK. Nhiều cloud hay SaaS thì Terraform hoặc OpenTofu.
 
 | | State | Ngôn ngữ | Phạm vi |
 |---|---|---|---|
@@ -40,24 +40,26 @@ Bốn tool khác nhau ở **ai giữ state**, **viết bằng gì**, **chạy tr
 2. CloudFormation tự rollback, Terraform không.
 3. Ngôn ngữ thật mạnh nhưng dễ rối.
 
-## 1. Đánh đổi chính là gì?
+## 1. Rollback: Terraform so với CloudFormation
 
-Như xe số tự động và số sàn: CloudFormation lo state, tự rollback khi stack lỗi, nhưng chậm, chỉ AWS. Terraform kiểm soát hơn, nhiều provider, nhưng apply lỗi giữa chừng để lại hạ tầng dở dang.
+Tạo 10 resource, cái thứ tám lỗi. Với `terraform apply`, bảy cái đã tạo vẫn còn, có trong state. Sửa lỗi rồi apply tiếp. CloudFormation mặc định tự đưa stack về trạng thái trước.
 
-## 2. Khi nào ngôn ngữ thật (CDK, Pulumi) đáng?
+State của CloudFormation do AWS giữ. Với Terraform, bạn phải lo backend như S3, đổi lại quản được cả thứ ngoài AWS.
 
-- Team Java/TS, cần vòng lặp, kiểu dữ liệu, unit test hạ tầng.
-- Nhiều service giống nhau, đóng gói thành class.
-- Rủi ro: logic lắt léo, plan khó đọc; vẫn phải đọc diff (`cdk diff`, `pulumi preview`).
+## 2. Viết hạ tầng bằng CDK và Pulumi
 
-## 3. Điều gì làm lựa chọn đổi?
+Team chỉ dùng AWS thì chọn CDK: code sinh ra template CloudFormation, nên state và rollback vẫn do AWS lo. Pulumi cũng viết được TypeScript, đi nhiều cloud, nhưng state nằm ở Pulumi Cloud hoặc do bạn giữ.
 
-- Thêm cloud thứ hai hay DNS ở Cloudflare: nghiêng về Terraform.
-- Giấy phép: Terraform chuyển sang BSL từ 2023; ai ngại thì dùng **OpenTofu** (fork mã nguồn mở, cú pháp gần như giống).
-- Đã có hàng trăm stack CFN: đổi tool tốn hơn lợi.
+Cách này đáng dùng khi nhiều service giống nhau cần gói thành class. Code nhiều điều kiện thì khó đoán kết quả, nên luôn đọc `cdk diff` hay `pulumi preview` trước.
+
+## 3. Khi nào chọn Terraform, OpenTofu hay CloudFormation
+
+- Thêm cloud thứ hai, hoặc DNS nằm ở Cloudflare: nghiêng về Terraform.
+- Ngại giấy phép BSL mà Terraform dùng từ 2023: chọn OpenTofu, bản fork mã nguồn mở, cú pháp gần giống.
+- Đã có hàng trăm stack CloudFormation: ở lại, chuyển tốn hơn lợi.
 
 ## Câu hỏi nối tiếp
 
-- **Trộn hai tool được không?** Được nếu mỗi resource chỉ một tool quản; chia theo tầng.
-- **Ansible thì sao?** Hợp cấu hình bên trong máy, không thay IaC cho hạ tầng.
-- **Bẫy:** chọn tool theo trend, rồi team không ai đọc nổi plan.
+- **Trộn hai công cụ được không?** Được, miễn mỗi resource chỉ một công cụ quản.
+- **Ansible thì sao?** Hợp để cấu hình bên trong máy. Nó không giữ state hạ tầng.
+- **Bẫy:** Chọn theo trào lưu, không ai đọc nổi plan, rồi dòng xoá database lọt review.

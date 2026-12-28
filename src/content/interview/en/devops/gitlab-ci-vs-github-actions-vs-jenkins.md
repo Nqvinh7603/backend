@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-First rule: **CI follows where the code lives**. Code on GitHub means **GitHub Actions**; on GitLab, **GitLab CI**. **Jenkins** fits when the company already has it, needs to run in a closed network with unusual integrations, and someone owns operating it.
+Use the CI that comes with wherever your code lives: GitHub Actions for GitHub, GitLab CI for GitLab. Jenkins fits when the company already runs it, needs unusual plugins and has someone to operate it.
 
 | | GitHub Actions | GitLab CI | Jenkins |
 |---|---|---|---|
@@ -38,28 +38,28 @@ First rule: **CI follows where the code lives**. Code on GitHub means **GitHub A
 
 1. Pick by where the code lives.
 2. Jenkins is powerful but costly to operate.
-3. Same concepts everywhere: jobs, runners, secrets, environments.
+3. Same concepts everywhere: jobs, runners, secrets.
 
-## 1. What do the three share?
+## 1. What the three CI tools have in common
 
-Like three car brands: all have a wheel, brakes and a pedal; they differ in servicing and where you refuel.
+Push a commit and all three do much the same thing: read a config file from the repo, hand the job to a machine (a runner, or an agent in Jenkins), and that machine fetches the code and runs `./mvnw verify`. All three also store secrets and can wait for approval before production, so once you know one, moving to another is mostly new syntax.
 
-- **Jobs / stages** run build, test and deploy commands.
-- **Runners / agents** are the machines that run jobs.
-- **Secrets** and **environments** with approval before production.
+## 2. Choosing GitLab CI for a repo on internal GitLab
 
-## 2. When do you pick which?
+GitLab CI is already part of GitLab, so you only install a runner inside the network. Jenkins would run there too, but you'd have another server to set up and maintain.
 
-- **GitHub Actions**: repo on GitHub, open source, lots of ready-made actions.
-- **GitLab CI**: repo on GitLab, self-hosted inside the network, registry + CI + issues in one place.
-- **Jenkins**: many existing Jenkins jobs, legacy systems, special plugins; someone owns upgrades.
+If the repo is on GitHub, the same reasoning leads to GitHub Actions.
 
-## 3. What do you lose by switching?
+## 3. When Jenkins still makes sense
 
-Little, if the pipeline calls **scripts in the repo** (`./mvnw verify`, `./deploy.sh`) instead of stuffing logic into YAML. The CI file is then a thin caller, and switching means rewriting a few dozen lines.
+The company has many Jenkins jobs that work well, or it must connect to an old system that only a Jenkins plugin supports. In return, upgrades, plugins and backups are all yours.
+
+## 4. Keep pipeline logic in repo scripts
+
+If the pipeline only calls `./mvnw verify` and `./deploy.sh`, switching tools means rewriting a few dozen lines of config. If the logic is packed into YAML, you rewrite that logic as well.
 
 ## Follow-up questions
 
-- **When self-hosted runners?** To reach the internal network, for bigger machines, or when cloud minutes cost too much.
-- **Is Jenkins obsolete?** No; it is everywhere in banks and large companies, but new projects rarely pick it.
-- **Trap:** choosing "the most powerful tool" instead of the one the team can actually run.
+- **When do you self-host runners?** When jobs must reach the internal network, need bigger machines, or cloud minutes cost too much.
+- **Is Jenkins obsolete?** No, banks still use it a lot, but new projects rarely pick it.
+- **Trap:** Picking the tool with the most features when nobody on the team can upgrade it. The day CI breaks, everyone stops deploying.

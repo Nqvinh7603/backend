@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **quy hoạch động** (DP) khi bài toán có **bài con lặp lại** và đáp án lớn **ghép từ đáp án con**. **Memoization**: đệ quy + nhớ kết quả. **Tabulation**: vòng lặp điền bảng.
+Dùng quy hoạch động (DP) khi bài con lặp lại và đáp án lớn ghép được từ đáp án con. Memoization là đệ quy có nhớ kết quả, tabulation là vòng lặp điền bảng.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,11 @@ flowchart TD
 2. Memoization tính bài con khi cần.
 3. Tabulation không đệ quy, dễ giảm bộ nhớ.
 
-## 1. Vì sao Fibonacci đệ quy chậm?
+## 1. `fib(5)` đệ quy thuần tính lại `fib(2)` ba lần
 
-Giống hỏi đường mà mỗi người lại hỏi lại từ đầu: `fib(5)` gọi `fib(3)` hai lần, `fib(2)` ba lần. Nhớ lại kết quả đã tính thì mỗi `fib(k)` chỉ tính một lần.
+Vẽ cây gọi hàm của `fib(5)` sẽ đếm được 15 lần gọi, dù chỉ có sáu giá trị khác nhau từ `fib(0)` tới `fib(5)`. `fib(3)` bị tính hai lần, `fib(2)` ba lần, và phần tính lại tăng theo cấp số nhân.
+
+Memoization lưu mỗi kết quả vào mảng `memo`. Lần sau cần `fib(3)` thì đọc mảng, nên cả bài còn O(n).
 
 ```java
 long fib(int n, long[] memo) {          // memoization, O(n)
@@ -54,9 +56,9 @@ long fib(int n, long[] memo) {          // memoization, O(n)
 }
 ```
 
-## 2. Tabulation viết thế nào?
+## 2. Tabulation chỉ cần giữ hai số cuối
 
-Tính từ bài nhỏ nhất lên, chỉ giữ hai số cuối nên bộ nhớ O(1).
+`fib(n)` chỉ dùng hai giá trị ngay trước nó, nên đi từ dưới lên thì bộ nhớ chỉ còn O(1).
 
 ```java
 long a = 0, b = 1;
@@ -64,16 +66,14 @@ for (int i = 0; i < n; i++) { long t = a + b; a = b; b = t; }
 return a;
 ```
 
-## 3. Chọn cách nào?
+Khi n lớn nên chọn cách này, vì memoization đệ quy sâu n tầng và có thể gặp `StackOverflowError`. Memoization tiện hơn khi khó xác định thứ tự điền bảng.
 
-| Tiêu chí | Memoization | Tabulation |
-|---|---|---|
-| Hướng | từ trên xuống | từ dưới lên |
-| Rủi ro | tràn stack khi đệ quy sâu | phải tự xác định thứ tự |
-| Giảm bộ nhớ | khó | dễ, giữ vài hàng |
+## 3. Bài đổi tiền có đủ hai dấu hiệu của DP
+
+Đề hỏi ít nhất bao nhiêu đồng xu để được 11, với các xu 1, 2 và 5. Chọn một xu 5 thì còn lại bài toán y hệt cho 6, nên đáp án lớn ghép từ đáp án nhỏ. Số 6 cũng xuất hiện lại khi đi đường khác, nên bài con lặp lại. Đề hỏi "ít nhất" hay "bao nhiêu cách" thì nên kiểm hai điều đó.
 
 ## Câu hỏi nối tiếp
 
-- **Nhận ra bài DP thế nào?** Đề hỏi "số cách", "nhỏ nhất/lớn nhất" và có bài con lặp lại.
-- **Bảng quá lớn thì sao?** Chỉ giữ hai hàng gần nhất thay vì cả bảng.
-- **Bẫy:** "Memoization vẫn O(2ⁿ) vì vẫn rẽ hai nhánh." Nhánh thứ hai trúng cache ngay, nên chỉ còn O(n).
+- **Bài con không lặp lại thì sao?** Chia để trị là đủ, như merge sort; cache không giúp gì.
+- **Bảng quá lớn thì sao?** Nếu mỗi hàng chỉ phụ thuộc hàng trước, giữ hai hàng gần nhất.
+- **Bẫy:** Thấy code vẫn gọi đệ quy hai nhánh rồi kết luận memoization còn O(2ⁿ) là sai. Nhánh thứ hai đọc cache rồi trả về ngay.

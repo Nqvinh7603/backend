@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Both are **divide and conquer**. **Merge sort** halves and merges: **always O(n log n), stable**, using **O(n) extra memory**. **Quicksort** splits around a pivot: **fast on average** but **O(n²) in the worst case**.
+Both divide and conquer. Merge sort halves the array and merges, always O(n log n) but with O(n) extra memory. Quicksort splits around a pivot, very fast on average, O(n²) at worst.
 
 ```mermaid
 flowchart TD
@@ -37,31 +37,27 @@ flowchart TD
 **3 points to say:**
 
 1. Merge sort is stable, quicksort is not.
-2. Quicksort sorts in place and reads memory well.
-3. A random pivot avoids O(n²).
+2. Quicksort sorts in place.
+3. A random pivot helps avoid O(n²).
 
-## 1. How do the two differ?
+## 1. How merge sort and quicksort sort an array
 
-Like sorting cards: merge sort keeps halving the deck, then combines two sorted piles; quicksort picks one card as a marker, smaller cards go left, larger go right.
+Take the array `[5, 2, 8, 1]`. Merge sort sorts the halves into `[2, 5]` and `[1, 8]`. The merge compares the front elements of the two halves, moves the smaller one into a helper array, and repeats until it has `[1, 2, 5, 8]`. That helper array is the O(n) memory.
 
-| Criterion | Merge sort | Quicksort |
-|---|---|---|
-| Worst case | O(n log n) | O(n²) |
-| Extra memory | O(n) | O(log n) |
-| Stable | yes | no |
+Quicksort takes 5 as the pivot and moves 2 and 1 to its left, 8 to its right. Then it sorts the two sides, still inside the original array, so the only extra cost is the recursion stack, O(log n) on average.
 
-## 2. When does quicksort hit O(n²)?
+## 2. Quicksort's O(n²) worst case
 
-When the pivot is always the smallest or largest element, e.g. always taking the first element of an **already sorted** array: each step removes just one element, giving n levels.
+Take the first element as pivot on 1,000 ascending values and the pivot is always the smallest, so each round removes just one element. That takes 999 + 998 + … + 1 = 499,500 comparisons, where merge sort needs fewer than 10,000.
 
-## 3. How do you avoid the worst case?
+A random pivot, or the median of three elements, makes this unlikely. Many duplicates call for three-way partitioning. Introsort switches to heapsort when the recursion goes too deep.
 
-- Pick a random pivot or the median of three.
-- Three-way partitioning when there are many duplicates.
-- **Introsort**: if recursion gets too deep, switch to heapsort.
+## 3. When you need a stable sort
+
+A list of orders is sorted by date, and now you sort it by customer. A stable sort keeps each customer's orders in date order; quicksort may scramble them. That is why Java uses TimSort, a merge sort variant, for objects. In an `int[]` one 5 is as good as another, so Java uses dual-pivot quicksort there.
 
 ## Follow-up questions
 
-- **Is any sort faster than O(n log n)?** Not comparison-based; counting/radix sort on integers can be.
-- **Which does Java use?** `int[]` uses dual-pivot quicksort, objects use TimSort (a merge sort variant).
-- **Trap:** "Quicksort is always O(n log n)." That's the average; a bad pivot gives O(n²).
+- **Is any sort faster than O(n log n)?** Not if it sorts by comparing. Counting sort and radix sort on integers can be.
+- **Why is quicksort often faster at the same O(n log n)?** It scans the array sequentially, which suits the CPU cache, and copies nothing to a helper array.
+- **Trap:** Calling quicksort always O(n log n) forgets the bad pivot.

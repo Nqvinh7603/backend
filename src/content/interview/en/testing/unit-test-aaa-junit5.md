@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A good unit test checks **one behavior**, runs **fast**, gives **the same result every time**, and never touches a DB or the network. Write it as **AAA**: prepare, call, check.
+A good unit test checks one behavior, runs fast, gives the same result every time, and never touches a DB or the network. Write it in AAA order: prepare, call, check.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Arrange, Act, Assert; the name states the behavior.
 3. Time and randomness: inject a `Clock`.
 
-## 1. What does an AAA test look like?
+## 1. Writing a test as Arrange, Act, Assert
 
-Like testing a recipe: get the ingredients (Arrange), cook (Act), taste (Assert).
+The shop takes 20% off on November 27. This test places itself on that day, puts one 100,000 item in the cart and expects a total of 80,000. The last three lines are the three As.
 
 ```java
 var service = new PricingService(Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC));
@@ -52,26 +52,24 @@ long total = service.total(cart);                       // Act
 assertThat(total).isEqualTo(80_000);                    // Assert
 ```
 
-## 2. How do you test code that calls `LocalDate.now()`?
+## 2. A test that depends on today's date fails by itself
 
-A test must be **deterministic** (same result whenever it runs).
+If `PricingService` calls `LocalDate.now()` itself, the sale is over on November 28 and the test fails though no code changed. Let the service take a `java.time.Clock` in its constructor, pass `Clock.systemUTC()` in production and `Clock.fixed(...)` in the test. Do the same for UUIDs and random numbers: hand the source in from outside.
 
-- Don't call `now()` directly; **inject a `java.time.Clock`**.
-- In the test, pass `Clock.fixed(...)`.
-- Do the same for UUIDs and random numbers: inject the generator.
+## 3. Moving JUnit 4 tests to JUnit 5 and 6
 
-## 3. Which JUnit 4 vs JUnit 5 differences come up most?
+Moving old tests over is mostly a matter of new names:
 
-| JUnit 4 | JUnit 5 |
+| JUnit 4 | JUnit 5 and 6 |
 |---|---|
 | `@Before` | `@BeforeEach` |
 | `@Test(expected = ...)` | `assertThrows(...)` |
 | `@RunWith` | `@ExtendWith` |
 
-JUnit 5 also adds `@ParameterizedTest` to run one test with many data sets.
+To run one test with many data sets, use `@ParameterizedTest`.
 
 ## Follow-up questions
 
 - **Several asserts in one test?** Fine if they check one behavior; use `assertAll` to see every failure.
 - **Which JUnit does Spring Boot 4 use?** JUnit 6, same Jupiter API, needs Java 17+.
-- **Trap:** "Waiting with `Thread.sleep` is fine." It is slow and flaky; control time with a `Clock`.
+- **Trap:** Waiting with `Thread.sleep(2000)` wastes two seconds on a fast machine and still fails on a slow one. Control time with a `Clock`.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Keep the limit state in **Redis**, update it with **one atomic Lua script**, use a **very short timeout**, and decide upfront whether to **block or allow** when Redis fails.
+Keep the token count in Redis, decrement it with one atomic Lua script, and use a very short timeout. Decide upfront whether to block or allow when Redis fails.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. A 5–10 ms timeout.
 3. Login and OTP block when Redis fails.
 
-## 1. Why must it be Lua?
+## 1. `GET` then `SET` lets extra requests through with two gateways
 
-Like two cashiers who both see "1 ticket left" and both sell it: `GET` then `SET` lets two gateways both allow the request. Lua runs as one unit on Redis, so nothing slips in between.
+A customer has exactly 1 token left. Gateway 1 runs `GET` and sees 1, and gateway 2 also sees 1 before the other has written. Both let their request through and both `SET` the count to 0, so one request too many got in. Lua runs as one unit on Redis, so no command can slip between the read and the decrement:
 
 ```lua
 local t = tonumber(redis.call('HGET', KEYS[1], 't')) or tonumber(ARGV[1])
@@ -55,20 +55,20 @@ redis.call('HSET', KEYS[1], 't', t)
 return ok and 1 or 0
 ```
 
-The full version also refills tokens by elapsed time (token bucket).
+This script only decrements. The full version also refills tokens by elapsed time (token bucket) and sets a TTL, so keys of customers who stop calling go away.
 
-## 2. What about 200 thousand requests per second?
+## 2. Spreading 200 thousand requests per second
 
-- Redis Cluster, keys split by `rl:{apiKey}`.
-- Keep connections open and batch commands (pipeline).
-- Very large customers: each gateway grabs a batch of 100 tokens instead of asking per request.
+Use Redis Cluster with the key `rl:{apiKey}` so customers are spread over many nodes. Gateways keep connections open and batch commands with a pipeline.
 
-## 3. What about several regions?
+One very large customer still lands on a single node. For that customer each gateway takes a batch of 100 tokens and counts down in memory, so 100 requests cost one Redis call. The price is that a gateway that dies loses its unused tokens.
 
-A cross-region Redis call adds 50–150 ms, which is unacceptable. Each region keeps its own quota by traffic share and accepts a slight overshoot for a few seconds.
+## 3. Each region keeps its own quota
+
+A cross-region Redis call adds 50–150 ms to every request, too slow for a mere check. Split the quota between regions by traffic share and accept a slight overshoot for a few seconds at times.
 
 ## Follow-up questions
 
 - **Is the limit for protection or for billing?** Billing needs more accuracy and durable counting.
 - **What do you return when blocked?** 429 with `Retry-After`, and log blocked customers to tune quotas.
-- **Trap:** "`INCR` then `EXPIRE` as two commands is enough." A crash in between leaves a counter that never expires.
+- **Trap:** Sending `INCR` and `EXPIRE` as two separate commands. If the process dies in between, the counter never expires and the customer stays blocked.

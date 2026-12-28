@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-`Collectors.toMap(key, value)` **throws `Duplicate key`** when two elements share a key; to handle it, pass a **merge function** (third argument).
+`Collectors.toMap(key, value)` throws `IllegalStateException: Duplicate key` when two elements share a key. To accept duplicates, pass a merge function as the third argument.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. `reduce` combines into one value, like a total.
 3. `Stream.toList()` returns a list you can't change.
 
-## 1. How do you handle duplicate keys in `toMap`?
+## 1. `toMap` throws `Duplicate key` when two users share an email
 
-Like a phone book: if two people share a number, you must decide whom to keep.
+Code that indexes users by email works on a dev machine, then production throws `IllegalStateException: Duplicate key an@example.com`. Two-argument `toMap` won't choose which user to keep, so you say it with a merge function:
 
 ```java
 Map<String, User> byEmail = users.stream()
@@ -52,7 +52,9 @@ Map<String, User> byEmail = users.stream()
              LinkedHashMap::new));     // keep the order
 ```
 
-## 2. When do you use `reduce`?
+Before adding `(a, b) -> a`, ask whether emails are allowed to repeat. If they aren't, let it throw, because the merge function would hide bad data. To keep both users, use `groupingBy(User::email)`, which gives a `List` per key.
+
+## 2. `reduce` for totals, `collect` for gathering elements
 
 ```java
 BigDecimal total = orders.stream()
@@ -60,18 +62,14 @@ BigDecimal total = orders.stream()
     .reduce(BigDecimal.ZERO, BigDecimal::add); // total; empty gives 0
 ```
 
-To gather into a list, map or joined string, use `collect` (`toList()`, `joining()`), not `reduce`.
+`reduce` takes two values, returns a new one, and repeats until the end. Use it to build a list and every step has to create a new list, while changing the old list in place goes wrong in a parallel stream. Gathering into a list, map or joined string is a job for `collect`, which fills a mutable container as it goes.
 
-## 3. How does `toList()` differ from `Collectors.toList()`?
+## 3. `Stream.toList()` returns a list you can't `add` to
 
-| | `Stream.toList()` | `Collectors.toList()` |
-|---|---|---|
-| Changeable | No | Currently yes |
-
-Switching everything to `toList()` can break code that `add`s to the result.
+Replace every `collect(Collectors.toList())` with the shorter `toList()` and any code that `add`s to the result will throw `UnsupportedOperationException`. Default to `toList()`; when you need to change the list, say so with `Collectors.toCollection(ArrayList::new)`.
 
 ## Follow-up questions
 
-- **Is a duplicate key an error or normal?** Ask the business; sometimes throwing is right.
-- **What about a `null` value in `toMap`?** It throws `NullPointerException`; filter it out or replace it with a default first.
-- **Trap:** "`Collectors.toList()` always returns `ArrayList`." The spec promises no specific type; it is just the current implementation.
+- **What about a `null` value in `toMap`?** It throws `NullPointerException`, even with a merge function. Filter it out or replace it with a default first.
+- **What does `reduce` return without an initial value?** An `Optional`, because the stream may be empty.
+- **Trap:** Relying on `Collectors.toList()` to return an `ArrayList`. The docs promise neither the type nor that you can change it; that is only how it works today.

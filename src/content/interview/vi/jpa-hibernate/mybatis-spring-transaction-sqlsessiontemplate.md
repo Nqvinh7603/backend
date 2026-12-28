@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mapper đi qua **`SqlSessionTemplate`**. Có `@Transactional` thì template dùng chung **một `SqlSession` và một connection** cho cả method; Spring commit hoặc rollback.
+Mapper đi qua `SqlSessionTemplate`. Có `@Transactional` thì cả method dùng chung một `SqlSession` và một connection; Spring lo commit hoặc rollback.
 
 ```mermaid
 sequenceDiagram
@@ -42,30 +42,28 @@ sequenceDiagram
 
 1. Mọi mapper trong một transaction dùng chung connection.
 2. Không có transaction thì mỗi câu tự commit.
-3. Rollback mặc định chỉ với `RuntimeException`.
+3. Mặc định rollback khi gặp `RuntimeException` hoặc `Error`.
 
-## 1. SqlSessionTemplate giải quyết gì?
+## 1. `SqlSessionTemplate` chọn session theo transaction hiện tại
 
-`SqlSession` gốc không an toàn khi nhiều thread dùng chung. Template thì dùng chung được: mỗi lần gọi, nó lấy session gắn với transaction của thread hiện tại.
+`orderMapper` là singleton, còn `SqlSession` gốc của MyBatis thì không an toàn khi nhiều thread dùng chung. `SqlSessionTemplate` giải quyết việc này: mỗi lần mapper được gọi, nó tìm session đang gắn với transaction của thread hiện tại rồi chạy câu SQL trên session ấy.
 
-Giống quầy giao dịch: mỗi khách một phiếu riêng, dù cùng một quầy.
+Nhờ vậy `orderMapper.insert` và `paymentMapper.insert` trong cùng method đi chung connection A. Câu thứ hai ném `RuntimeException` thì Spring rollback connection A, dòng order cũng mất theo.
 
-## 2. Không có `@Transactional` thì sao?
+## 2. Thiếu `@Transactional` thì mỗi câu tự commit
 
-- Mỗi câu SQL mở một session mới, chạy xong tự commit.
-- Hai câu `insert` liên tiếp: câu đầu đã lưu dù câu sau lỗi.
-- Cache cấp 1 không có tác dụng giữa hai lần gọi.
+Lúc này mỗi lời gọi mapper mở một session riêng, chạy xong commit luôn. `INSERT order` đã nằm trong DB trước khi `INSERT payment` lỗi, và không còn gì để rollback. Cache cấp 1 cũng hết tác dụng giữa hai lần gọi, vì mỗi lần là một session mới.
 
-## 3. Bẫy hay gặp?
+## 3. Vì sao có `@Transactional` mà không rollback
 
-| Tình huống | Hậu quả |
-| --- | --- |
-| Gọi method `@Transactional` trong cùng class | không qua proxy, không có transaction |
-| Ném checked exception | Spring commit, trừ khi có `rollbackFor` |
-| Tự `openSession()` từ `SqlSessionFactory` | Spring không quản session: phải tự flush và tự đóng |
+Hay gặp nhất là gọi `this.save()` từ một method khác trong cùng class. Lời gọi không đi qua proxy của Spring nên transaction chưa từng được mở. Tách method đó sang bean khác là xong.
+
+Kế đến là checked exception. Ném `IOException` thì Spring vẫn commit, trừ khi khai `rollbackFor = Exception.class`.
+
+Còn nếu tự gọi `sqlSessionFactory.openSession()` thì Spring không quản session đó. Bạn phải tự flush và đóng, nên trong app Spring cứ inject mapper.
 
 ## Câu hỏi nối tiếp
 
 - **Dùng chung với JPA trong một transaction?** Được, nếu chung `DataSource` và dùng `JpaTransactionManager`.
 - **Kiểm transaction có chạy?** Bật log `org.springframework.jdbc` mức `DEBUG` (Spring Boot dùng `JdbcTransactionManager`, nằm trong package `jdbc.support`).
-- **Bẫy:** "Mapper tự quản transaction." Spring quản; mapper chỉ mượn connection.
+- **Bẫy:** Bắt exception trong method rồi chỉ ghi log. Spring không thấy lỗi nên commit, đơn hàng lưu lại mà thiếu thanh toán.

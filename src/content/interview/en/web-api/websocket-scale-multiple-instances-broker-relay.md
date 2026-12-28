@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The simple broker keeps subscriptions in each instance's memory, so a message sent on instance A never reaches a client on instance B. The fix: a **broker relay** that passes messages through an external broker such as RabbitMQ.
+The simple broker keeps subscriptions in each instance's memory, so messages never cross to another instance. With several instances, use a broker relay, which passes messages through an external broker.
 
 | | Simple broker | Broker relay |
 |---|---|---|
@@ -39,7 +39,11 @@ The simple broker keeps subscriptions in each instance's memory, so a message se
 2. Several instances: relay to RabbitMQ or ActiveMQ.
 3. Clients must reconnect when an instance stops.
 
-## 1. How do you configure the broker relay?
+## 1. The simple broker only reaches clients on its own instance
+
+An and Binh both have the chat room `/topic/room1` open, but the load balancer put An on instance 1 and Binh on instance 2. An sends a message. Instance 1 looks through the subscribers in its own memory and doesn't find Binh. Binh gets nothing, and no error shows up in the log.
+
+## 2. The broker relay sends messages through RabbitMQ to every instance
 
 ```java
 public void configureMessageBroker(MessageBrokerRegistry registry) {
@@ -48,18 +52,20 @@ public void configureMessageBroker(MessageBrokerRegistry registry) {
 }
 ```
 
-Each instance opens TCP connections to the broker, forwards messages to it and receives messages from it to push to its own clients. All instances share one broker, so everyone gets the message.
+Each instance opens TCP connections to the broker, `127.0.0.1:61613` by default, and forwards both subscriptions and messages to it. The broker knows Binh subscribed through instance 2, so it sends the message there.
 
-## 2. What about a message for one user?
+RabbitMQ needs the `rabbitmq_stomp` plugin enabled, and the app needs the `reactor-netty` library. When the broker stops, chat stops too.
 
-A send to `/user/...` may find no user because they are connected to another instance. Turn on `userDestinationBroadcast` in `MessageBrokerRegistry` so the other instances get a chance to deliver it.
+## 3. Messages to `/user/...` when the user is on another instance
 
-## 3. What if you do not use STOMP?
+Each instance only knows the users connected to it, so a private message for Binh sent from instance 1 may find no recipient. Call `setUserDestinationBroadcast(...)` on the relay configuration with a shared topic, so the other instances can try to deliver it.
 
-The same idea: every instance subscribes to a shared pub/sub channel (Redis, for example) and pushes messages to the clients connected to it.
+## 4. Redis pub/sub when you don't use STOMP
+
+Every instance subscribes to one shared Redis channel and pushes what it receives to its own clients. Redis pub/sub does not store messages, so write anything you need to keep to the DB first.
 
 ## Follow-up questions
 
-- **What happens to connections on a deploy?** They are closed. The client must reconnect and subscribe again.
+- **What happens to connections on a deploy?** They are closed. Clients must reconnect and subscribe again.
 - **How many connections can one instance hold?** It depends on memory and the file descriptor limit; only a load test tells.
-- **Trap:** "Add instances behind the load balancer and you are done." With the simple broker, users on different instances do not see each other's messages.
+- **Trap:** Turning on sticky sessions and calling it scaled. An and Binh are still on two instances and still don't see each other's messages.

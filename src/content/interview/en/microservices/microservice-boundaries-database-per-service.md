@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Service boundaries come from the **business**, not from tables or technical layers. Each service **owns its data**; a shared DB turns the schema into a **hidden contract** and kills independent deploys.
+Split services by business area and let each one own its data. With a shared DB, changing a column breaks someone else. With separate DBs, you lose transactions and joins across services.
 
 ```mermaid
 flowchart TD
@@ -40,32 +40,26 @@ flowchart TD
 2. Never read another service's tables directly.
 3. The price: sagas, lagging data.
 
-## 1. How do you find boundaries?
+## 1. Finding boundaries with bounded contexts
 
-Like company departments: accounting keeps its books, the warehouse keeps its own.
+To the sales team, a Product is a name, a photo and a price. To the warehouse it is a quantity and a shelf. The boundary usually runs between those two meanings. The area where each word has a single meaning is called a bounded context.
 
-1. **Event storming**: list events with domain experts (`OrderPlaced`, `PaymentCaptured`), then group them.
-2. Each group is a **bounded context**: inside it a word like "Product" has **one meaning**.
-3. A good boundary: a business change usually **touches one service**, owned by **one team**.
+To find these areas, sit down with people who know the business, list events (`OrderPlaced`, `PaymentCaptured`) and group them, which is called event storming. If the split is sound, most business changes touch one service, owned by one team.
 
-## 2. Why not share a database?
+## 2. Why not to read another service's tables
 
-| With shared tables | Result |
-|---|---|
-| Change one column | ask every team, lose independent deploys |
-| Anyone can write | nobody really owns the data's rules |
+The reporting service reads the `orders` table directly. The order team renames `total` to `total_amount`, deploys, and reports start failing. The schema has become a hidden contract: every table change means asking every team, and independent deploys are gone.
 
-Read-only access is no better: the schema has become a hidden contract. Cross-service data goes through an **API** or a **copy built from events**.
+That is with reads alone. Letting others write is worse, because nobody can enforce the data's rules. Whoever needs the data should call an API or keep a copy built from events.
 
-## 3. What problems does a separate DB create?
+## 3. Separate DBs lose transactions and joins
 
-| Problem | Usual fix |
-|---|---|
-| No cross-service transaction | **saga** + outbox |
-| No join across two DBs | a **read model** built from events |
+Ordering and payment no longer share a transaction. If payment fails, some step has to cancel the order: that is a saga, usually paired with an outbox so events aren't lost.
+
+The `JOIN` between orders and customers stops working too. A screen that needs both reads from a table prepared from events (a read model), and accepts a little lag.
 
 ## Follow-up questions
 
-- **Does a separate DB mean a separate machine?** No: a separate schema or user on the same cluster works, as long as nobody reads across.
-- **How do boundaries relate to teams?** They mirror team structure (Conway's law).
-- **Trap:** "The smaller the service, the better." Too small becomes a distributed monolith with dozens of network calls per request.
+- **Does a separate DB need a separate machine?** No. A separate schema and user will do, as long as nobody reads across.
+- **What do boundaries have to do with teams?** Systems tend to mirror team structure (Conway's law), so a split that ignores it leaves teams waiting on each other.
+- **Trap:** Keep splitting smaller and smaller, and one request needs dozens of network calls while the services still have to ship together.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Static nested class** không dính tới object bên ngoài; **inner class** gắn với một object và **ngầm giữ `Outer.this`**; **anonymous class** là class không tên viết tại chỗ.
+Static nested class không gắn với object bên ngoài. Inner class giữ ngầm `Outer.this`. Local class nằm trong method, anonymous class thì không có tên.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Inner class sống lâu hơn outer gây rò bộ nhớ.
 3. Callback một lần nay thường viết bằng lambda.
 
-## 1. Bốn loại trông thế nào?
+## 1. `new Order.Builder()` chạy được khi chưa có `Order`
 
-Static nested như phòng trọ riêng trong toà nhà; inner class như phòng ngủ trong căn hộ, phải có căn hộ mới có phòng.
+Builder dùng để tạo ra `Order`, nên nó phải có trước. Khai báo `static` thì gọi thẳng được. Bỏ chữ `static` đi, `Builder` thành inner class và compiler đòi một `Order` có sẵn, trong khi `Order` là thứ đang cần tạo.
 
 ```java
 class Order {
@@ -55,20 +55,20 @@ new Order.Builder();             // tạo thẳng
 new Order().new LineView();      // phải có Order trước
 ```
 
-## 2. Dùng loại nào khi nào?
+`LineView` đọc `lines` của đúng một đơn hàng nên làm inner class là hợp lý. Cả hai loại đều đọc được field `private` của `Order`.
 
-| Loại | Giữ `Outer.this` | Dùng khi |
-|---|---|---|
-| Static nested | Không | Builder, class phụ trợ |
-| Inner | Có (từ JDK 18: chỉ khi có dùng outer) | cần đọc dữ liệu của outer |
-| Anonymous | Có (trong method thường) | callback một lần |
+## 2. Inner class giữ `Outer.this` nên outer không được GC dọn
 
-## 3. Vì sao `Builder` là static nested?
+Một listener viết bằng inner class được đăng ký vào event bus sống suốt đời ứng dụng. Bus giữ listener, listener giữ `Outer.this`, nên cả object outer nằm lại trong heap dù không ai dùng nữa.
 
-Builder phải tạo được **trước khi** có `Order`: `new Order.Builder()...build()`. Nếu là inner class thì cần `Order` trước, vô lý.
+Từ JDK 18, `javac` bỏ tham chiếu ngầm này nếu class không dùng gì của outer. Dù vậy vẫn nên ghi `static` cho rõ.
+
+## 3. Local và anonymous class khai báo ngay trong method
+
+Local class có tên nhưng chỉ dùng được trong method chứa nó, ít gặp. Anonymous class viết liền sau `new`, dùng một lần. Callback có một method thì chọn lambda; cần nhiều method hoặc field riêng mới dùng anonymous class.
 
 ## Câu hỏi nối tiếp
 
-- **Anonymous class khác lambda ở đâu?** `this` trong lambda là class bao ngoài; anonymous class có `this` riêng và có thể nhiều method.
-- **Rò bộ nhớ xảy ra thế nào?** Listener là inner class đăng ký vào chỗ sống lâu, kéo theo cả outer không được dọn.
-- **Bẫy:** "Class lồng nào cũng giữ outer." Chỉ inner, local và anonymous trong method thường mới giữ.
+- **`this` trong anonymous class khác lambda ở đâu?** Trong lambda, `this` là object bao ngoài. Trong anonymous class, `this` là chính object của class không tên đó.
+- **Tránh rò bộ nhớ từ listener thế nào?** Huỷ đăng ký khi xong việc, hoặc dùng static nested class và chỉ truyền vào dữ liệu cần.
+- **Bẫy:** Nói class lồng nào cũng giữ outer là sai với static nested, và cũng sai với anonymous class viết trong method `static`.

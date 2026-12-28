@@ -16,7 +16,7 @@ quiz:
     - "200 OK trả kết quả lần 1, bỏ qua body mới im lặng"
     - "400 vì không được reuse key trong 24 giờ"
   answer: 1
-  why: "Idempotency key là hợp đồng cho một ý định. Cùng key + hash payload khác = lỗi client; không được áp dụng body mới lên giao dịch cũ. Trả kết quả lần 1 chỉ khi payload khớp."
+  why: "Mỗi idempotency key gắn với một ý định thanh toán. Cùng key mà hash payload khác là lỗi client; không được áp dụng body mới lên giao dịch cũ. Chỉ trả kết quả lần 1 khi payload khớp."
   wrong:
     - "Key gắn với một ý định thanh toán. Charge thêm dưới cùng key là đúng kiểu trừ tiền hai lần mà key sinh ra để chặn."
     - "Client tưởng đã charge 200k trong khi thực tế là 100k. Lỗi của client bị che đi thay vì lộ ra."
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Key kèm **hash payload**: hash lệch → **422**; khớp → trả response đã lưu; request đầu còn chạy → **409**.
+Lưu key kèm hash payload. Hash khớp thì trả response đã lưu, hash lệch thì trả 422, request đầu còn chạy thì trả 409.
 
 ```mermaid
 flowchart TD
@@ -37,29 +37,31 @@ flowchart TD
 **3 ý phải nói:**
 
 1. So hash payload, không chỉ so key.
-2. Mismatch là lỗi client, không “merge” body mới.
-3. Lớp cuối vẫn là UNIQUE theo `order_id` / ledger; xem [TTL và PROCESSING](https://steelreed.com/interview/microservices/payment-idempotency-key-failures-ttl/).
+2. Hash lệch là lỗi client, không áp body mới.
+3. Lớp cuối là UNIQUE theo `order_id`; xem [TTL và PROCESSING](https://steelreed.com/interview/microservices/payment-idempotency-key-failures-ttl/).
 
-## 1. Lưu gì trong DB?
+## 1. Lưu `request_hash` cùng key để phát hiện body đã đổi
 
-Giống biên lai có mã giao dịch: cùng mã mà số tiền khác thì từ chối, không ghi đè.
+Hai request cùng mang `Idempotency-Key: abc` cho order 42, lần đầu 100k, lần sau 200k. Nếu chỉ so key, server trả lại kết quả lần đầu và client tưởng đã thu được 200k. Vì vậy phải lưu thêm hash của body lần đầu:
 
 ```sql
 CREATE TABLE idempotency_keys (
-  key TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  key TEXT NOT NULL,
   request_hash BYTEA NOT NULL,
   status TEXT NOT NULL,
   response_status INT,
   response_body JSONB,
-  created_at TIMESTAMPTZ NOT NULL
+  created_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (client_id, key)
 );
 ```
 
-Hash chỉ gồm field **quyết định charge**: bỏ header trace, timestamp client.
+Chỉ hash các field quyết định khoản tiền, như số tiền và `order_id`. Bỏ trace id và timestamp vì chúng đổi theo từng lần gửi.
 
-## 2. Khác header REST chung?
+## 2. Mã HTTP cho từng trường hợp dùng lại key
 
-[Idempotency key REST](https://steelreed.com/interview/web-api/idempotency-key-rest-api/) mô tả luồng chung; API thanh toán **bắt buộc** kiểm payload vì tiền không undo bằng cache response.
+[Idempotency key REST](https://steelreed.com/interview/web-api/idempotency-key-rest-api/) mô tả luồng chung. API thanh toán bắt buộc kiểm thêm payload, vì trừ sai là phải hoàn tiền.
 
 | Tình huống | HTTP |
 |---|---|
@@ -68,14 +70,14 @@ Hash chỉ gồm field **quyết định charge**: bỏ header trace, timestamp 
 | Key cũ, body khác | `422 Unprocessable Content` |
 | Key cũ, request đầu chưa xong | `409 Conflict`, client thử lại sau |
 
-## 3. Mobile / SDK hay sai gì?
+## 3. App mobile hay tạo key sai thời điểm
 
-- Tạo key theo **session** rồi đổi amount giữa chừng → mismatch; hướng dẫn key per **user action**.
-- Retry sau crash: các field đem hash phải giống lần đầu; chuẩn hoá trước khi hash (thứ tự field, `100` và `100.0`).
-- Webhook IPN: idempotency theo `transaction_id` cổng, không dùng chung header client.
+App tạo một key cho cả phiên, khách quay lại đổi số tiền rồi bấm trả, thế là nhận 422. Hãy tạo key mới mỗi lần khách xác nhận thanh toán, và giữ nguyên khi retry.
+
+Server cũng cần chuẩn hoá trước khi hash, vì khác thứ tự field hay `100` với `100.0` vẫn là cùng một yêu cầu.
 
 ## Câu hỏi nối tiếp
 
-- **Key do client random hay server cấp?** Random UUID ổn nếu lưu server-side; tránh key đoán được.
-- **GET có idempotency key không?** Không cần; safe method.
-- **Bẫy:** "Cùng key thì luôn 200." Payload khớp thì trả lại đúng status lần đầu; payload khác thì `422`.
+- **Key do client tạo hay server cấp?** UUID ngẫu nhiên từ client là ổn.
+- **Webhook của cổng chống trùng bằng gì?** Bằng `transaction_id` của cổng, vì webhook không mang header của client.
+- **Bẫy:** Trả 200 cho mọi request trùng key sẽ giấu lỗi. Lần đầu bị từ chối thì retry cũng nhận lỗi đó.

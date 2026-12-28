@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tách token theo **tính năng, model, phiên bản prompt**, rồi xem **phân phối token vào mỗi request**, không chỉ tổng. Thủ phạm hay gặp: **ngữ cảnh phình** và **agent lặp tool**.
+Chia token theo tính năng, model và phiên bản prompt, rồi xem phân phối token vào của từng request. Hay gặp nhất là ngữ cảnh phình ra hoặc agent lặp tool.
 
 ```mermaid
 flowchart TD
@@ -36,34 +36,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Tổng che mất chỗ phình.
-2. Đo token vào, ra riêng.
+1. Con số tổng che mất chỗ phình.
+2. Đo riêng token vào và token ra.
 3. Cảnh báo theo ngân sách ngày.
 
-## 1. Điều tra theo thứ tự nào?
+## 1. Xem p50, p95 thay vì trung bình
 
-Giống hoá đơn điện tăng gấp 8: xem tổng thì không biết, phải xem từng thiết bị và giờ nào tăng.
+Một tính năng có 1.000 request: 900 cái dùng 2.000 token vào, 100 cái dùng 60.000. Trung bình ra 7.800, chưa có gì lạ. Nhưng p50 là 2.000 còn p95 là 60.000: một phần mười số request đang ngốn 77% token.
 
-- Tách theo `feature` và `prompt_version`: tăng từ lúc deploy nào?
-- Xem phân phối token vào mỗi request (p50, p95), không chỉ trung bình.
-- Mở vài request ở p95 trở lên xem chứa gì.
+Nên trước hết chia theo `feature` và `prompt_version`, xem đường nào dốc lên từ bản deploy nào. Sau đó xem p50, p95 của nhóm đó, rồi mở vài request ở mức p95 trở lên ra đọc.
 
-## 2. Thủ phạm hay gặp?
+## 2. Ba nguyên nhân làm token vào tăng
 
 | Nguyên nhân | Dấu hiệu |
 |---|---|
-| Nhét nguyên lịch sử hội thoại | token vào tăng dần theo độ dài session |
+| Gửi nguyên lịch sử chat | token vào tăng dần theo độ dài session |
 | RAG lấy quá nhiều đoạn | token vào nhảy vọt sau khi đổi top-k |
-| Agent lặp tool | số vòng tool mỗi request tăng, token tăng gần bình phương |
+| Agent lặp tool | số vòng tool mỗi request tăng |
 
-## 3. Phòng lần sau thế nào?
+Agent lặp tool tốn rất nhanh, vì vòng sau gửi lại cả các vòng trước. Mỗi vòng thêm 2.000 token thì 5 vòng gửi tổng cộng 30.000, còn 10 vòng là 110.000.
 
-- Cảnh báo khi chi phí ngày vượt ngân sách.
-- Đổi prompt qua cấu hình để quay lui nhanh.
-- Giới hạn số lượt tool và độ dài lịch sử gửi đi.
+## 3. Cảnh báo ngân sách, giới hạn vòng tool
+
+Đặt cảnh báo khi chi phí ngày vượt ngân sách. Chặn số vòng tool và độ dài lịch sử gửi đi. Prompt nên đổi được bằng cấu hình, để quay lui mà không phải deploy.
 
 ## Câu hỏi nối tiếp
 
-- **Đo ở đâu cho đủ?** Bọc ngoài cả vòng gọi tool để tính hết mọi lượt.
-- **Đổi sang model rẻ hơn có giải quyết không?** Chỉ giảm giá đơn vị; ngữ cảnh vẫn phình.
-- **Bẫy:** "Xem tổng token theo endpoint là ra thủ phạm." Tổng che mất request phình; phải xem phân phối.
+- **Đặt chỗ đo ở đâu?** Bọc ngoài cả vòng lặp tool, để không sót lời gọi nào.
+- **Có khi nào do cache không?** Có. Tỉ lệ đọc cache tụt sau một bản deploy thì cùng số token mà tiền vẫn tăng.
+- **Bẫy:** Đổi hết sang model rẻ khi chưa tìm ra nguyên nhân. Đơn giá giảm, ngữ cảnh vẫn phình, và giờ còn phải lo chất lượng.

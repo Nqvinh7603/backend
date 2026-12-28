@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đọc **"Caused by" sâu nhất** và khối **`APPLICATION FAILED TO START`**: đó là nguyên nhân gốc. Lỗi chỉ có trên staging thì **so sánh có hệ thống** config, dữ liệu, version.
+Đọc khối `APPLICATION FAILED TO START` và `Caused by` cuối cùng để tìm nguyên nhân gốc. Lỗi chỉ có trên staging thì so config, version, dữ liệu với máy mình.
 
 ```mermaid
 flowchart TD
@@ -36,37 +36,34 @@ flowchart TD
   D --> R["Tái hiện rồi sửa"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. Đọc "Caused by" cuối cùng.
+1. Đọc `Caused by` cuối cùng.
 2. `NoSuchMethodError` là xung đột version.
 3. Staging: thu bằng chứng, so khác biệt, tái hiện.
 
-## 1. Lỗi khởi động hay gặp?
+## 1. Tìm lỗi gốc trong stack trace lúc khởi động
 
-Giống xe không nổ máy: đèn báo đầu tiên chỉ nói "có lỗi", phải lần xuống tận gốc mới biết hết xăng hay hỏng bugi.
+Stack trace lúc app chết thường có nhiều khối `Caused by` nối nhau. Khối đầu hay là `UnsatisfiedDependencyException`, chỉ cho biết bean nào tạo không được. Khối cuối mới ghi lý do. Với lỗi quen, Spring Boot còn in riêng `Description` và `Action`:
 
-| Triệu chứng | Nguyên nhân |
+| Dòng trong log | Nguyên nhân |
 |---|---|
 | `Port 8080 was already in use` | Còn instance cũ đang chạy |
 | `required a bean of type X that could not be found` | Class ngoài phạm vi scan, thiếu annotation |
 | `NoSuchMethodError` | Hai version cùng một thư viện |
 
-## 2. Code biên dịch được mà vẫn `NoSuchMethodError`?
+## 2. `NoSuchMethodError` khi classpath có hai version
 
-Classpath lúc chạy **khác** lúc biên dịch: có hai version một thư viện, bản cũ thắng. Xem `mvn dependency:tree -Dverbose`, và để **BOM của Spring Boot** quản lý version.
+Code biên dịch với bản mới của thư viện, nhưng lúc chạy JVM lại nạp bản cũ chưa có method đó. Chạy `mvn dependency:tree -Dverbose` để xem dependency nào kéo bản cũ vào. Cách sửa bền là để BOM của Spring Boot chọn version, bỏ các version tự ghi tay trong `pom.xml`.
 
-## 3. Lỗi chỉ có trên staging thì làm sao?
+## 3. Tái hiện lỗi chỉ có trên staging
 
-1. **Thu bằng chứng**: log có `traceId`, thời điểm, tần suất.
-2. **So khác biệt**: profile, biến môi trường (`/actuator/env`), version, dữ liệu thật, timezone.
-3. **Tái hiện**: cùng image Docker với config staging.
+1. Lấy log theo `traceId`, ghi lại thời điểm và tần suất lỗi.
+2. So profile, biến môi trường, version, timezone và dữ liệu. `/actuator/env` cho biết giá trị đến từ nguồn nào, còn bản thân giá trị mặc định bị che.
+3. Chạy đúng image Docker đó với config staging, thấy lỗi rồi mới sửa.
 
 ## Câu hỏi nối tiếp
 
-- **Boot có gợi ý cách sửa không?** Có, mục "Action:" ngay dưới lỗi.
-- **Lỗi chỉ khi chạy nhiều instance?** Thường do cache trong bộ nhớ hoặc job chạy trùng.
-- **Bẫy:** "Đọc dòng exception đầu tiên là đủ." Dòng đầu thường chỉ là lỗi bọc ngoài.
+- **Boot có gợi ý cách sửa không?** Có, mục `Action:` ngay dưới phần mô tả lỗi.
+- **Lỗi chỉ xuất hiện khi chạy nhiều instance?** Thường do cache nằm trong bộ nhớ từng instance, hoặc job chạy trùng.
+- **Bẫy:** Dừng ở dòng exception đầu tiên thì dễ sửa nhầm bean, vì dòng đó thường chỉ bọc lỗi thật bên dưới.

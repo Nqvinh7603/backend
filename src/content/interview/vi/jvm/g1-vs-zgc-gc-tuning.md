@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**G1** (mặc định) dọn heap theo từng ô, lúc chép object vẫn **dừng ứng dụng**. **ZGC** làm gần hết việc **song song**, dừng **dưới 1 ms**, đổi lại tốn CPU hơn.
+G1 dọn heap theo từng region, lúc chép object phải dừng ứng dụng. ZGC làm gần hết việc khi ứng dụng vẫn chạy, dừng dưới 1 ms, đổi lại tốn CPU hơn.
 
 ```mermaid
 flowchart TD
@@ -38,40 +38,34 @@ flowchart TD
   C --> M
 ```
 
-
-
 **3 ý phải nói:**
 
 1. G1 mặc định, cân bằng.
 2. ZGC dừng dưới 1 ms, hợp heap lớn.
-3. Đo trước; bớt tạo object là thắng lớn.
+3. Đo trước; bớt tạo object có lợi nhất.
 
-## 1. G1 và ZGC khác nhau thế nào?
+## 1. G1 dừng ứng dụng khi chép object, ZGC thì không
 
-Giống dọn nhà: G1 bắt cả nhà ra ngoài vài phút để dọn, ZGC dọn trong lúc mọi người vẫn sinh hoạt.
+Dòng `Pause Young (Normal) (G1 Evacuation Pause)` trong log là lúc G1 dừng mọi thread để chép object còn sống. Nhiều object sống thì dừng lâu, thường vài chục tới vài trăm ms.
 
-| Tiêu chí | G1 | ZGC |
-|---|---|---|
-| Dừng (pause) | vài chục tới vài trăm ms | thường dưới 1 ms |
-| CPU | tốt | tốn thêm khoảng 5–15% |
-| Heap hợp | vài GB tới ~32 GB | tới nhiều TB |
-| Bật | từ JDK 27 luôn mặc định; tới JDK 26 chỉ khi có ≥ 2 CPU và ≥ 1792 MB, nhỏ hơn là Serial | `-XX:+UseZGC` |
+ZGC chép object khi ứng dụng vẫn chạy, pause thường dưới 1 ms dù heap lớn. Nó tốn thêm khoảng 5–15% CPU và cần heap dư.
 
-Pause của G1 tăng theo lượng object còn sống phải chép.
+Heap vài GB tới khoảng 32 GB thì cứ dùng G1. Heap lớn hơn, hoặc p99 quan trọng mà G1 dừng quá lâu, thì thử `-XX:+UseZGC`.
 
-## 2. Nên chỉnh những gì?
+## 2. Bật GC log trước khi chỉnh tham số
 
-- **`-Xms` bằng `-Xmx`**: heap không co giãn, dễ đoán.
-- **Bật log**: `-Xlog:gc*:file=gc.log` và đo bằng JFR trước khi đổi gì.
-- **Container**: `-XX:MaxRAMPercentage` thay số cứng.
-- **`MaxGCPauseMillis`** đừng đặt quá thấp, G1 sẽ dọn liên tục.
+- `-Xlog:gc*:file=gc.log` cùng JFR: pause dài bao nhiêu, code nào tạo nhiều object.
+- `-Xms` bằng `-Xmx` để heap không co giãn.
+- `-XX:MaxRAMPercentage` trong container, thay cho số cứng.
+- `-XX:MaxGCPauseMillis` chỉ là mục tiêu; đặt quá thấp thì G1 dọn liên tục.
 
-## 3. Humongous object là gì?
+## 3. Humongous object chiếm region riêng trong G1
 
-Object lớn hơn nửa region (mảng vài MB) được cấp riêng ở old gen, gây phân mảnh và có thể gây full GC. Sửa: đọc dữ liệu theo từng phần (chunk) thay vì một buffer khổng lồ.
+Heap 4 GB được chia thành khoảng 2.048 region, mỗi region 2 MB. Mảng từ nửa region (1 MB) là humongous, vào thẳng old gen, gây phân mảnh và có thể dẫn tới full GC. Nên đọc file theo từng phần thay vì nạp hết vào một `byte[]`.
 
 ## Câu hỏi nối tiếp
 
-- **Parallel GC dùng khi nào?** Job chạy lô cần throughput cao nhất, chấp nhận dừng lâu.
-- **ZGC trên Java 25 có mấy chế độ?** Chỉ còn generational (chia young/old).
-- **Bẫy:** "ZGC không dừng nên luôn tốt hơn." Cấp phát nhanh hơn tốc độ dọn thì thread bị chặn; throughput cũng thấp hơn G1.
+- **G1 có luôn là mặc định?** Từ JDK 27 thì có; trước đó, máy dưới 2 CPU hoặc 1792 MB dùng Serial.
+- **Parallel GC dùng khi nào?** Job chạy lô cần throughput, chấp nhận dừng lâu.
+- **ZGC trên Java 25 có mấy chế độ?** Chỉ còn generational.
+- **Bẫy:** Chuyển sang ZGC mà để heap quá sát thì ứng dụng cấp phát nhanh hơn tốc độ dọn, thread vẫn phải chờ (`Allocation Stall`).

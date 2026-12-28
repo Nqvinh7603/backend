@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`git revert`** tạo **commit mới đảo ngược**, an toàn cho nhánh chung. **`git reset`** dịch branch về commit cũ, **viết lại lịch sử**, chỉ cho commit **chưa push**. Mất commit thì **`git reflog`** thường cứu được.
+Commit đã lên nhánh chung thì `git revert`, tạo commit mới đảo ngược nó. Chưa push thì `--amend` hoặc `git reset`, hai lệnh này viết lại lịch sử. Lỡ mất commit thì tìm trong `git reflog`.
 
 ```mermaid
 flowchart TD
@@ -36,32 +36,33 @@ flowchart TD
   R -->|"lỡ tay"| L["git reflog rồi reset về"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Revert cho nhánh chung.
 2. Reset chỉ cho commit chưa push.
 3. Reflog không cứu file chưa commit.
 
-## 1. Ba chế độ reset khác nhau thế nào?
+## 1. Revert commit đã push
 
-Giống sửa nhật ký: revert là viết thêm dòng "hôm qua ghi sai, sửa lại thế này"; reset là xé trang, chỉ ổn khi chưa ai đọc.
+Đồng đội đã pull commit lỗi trên `main`. Chạy `git revert <commit>`, Git tạo một commit làm ngược lại, mọi người pull như thường là xong.
+
+Nếu bạn reset `main` rồi force push, máy họ vẫn giữ commit lỗi. Ai đó pull rồi push là nó quay lại.
+
+## 2. Amend và reset commit chưa push
+
+Quên một file hay gõ sai message thì `git commit --amend`. Lệnh này tạo commit có hash mới, nên push rồi thì đừng dùng. Muốn lùi nhiều commit thì dùng `git reset`, khác nhau ở chỗ giữ lại những gì:
 
 | Lệnh | Branch | Vùng staging | File đang sửa |
 |---|---|---|---|
 | `--soft` | dịch | giữ | giữ |
 | `--mixed` (mặc định) | dịch | xoá | giữ |
-| `--hard` | dịch | xoá | **ghi đè, mất sửa đổi** |
+| `--hard` | dịch | xoá | ghi đè, mất sửa đổi |
 
-`reset --soft HEAD~3` hay dùng để gộp 3 commit thành một.
+Gộp 3 commit thành một: `git reset --soft HEAD~3` rồi commit lại.
 
-## 2. Revert hay reset?
+## 3. Khôi phục commit bằng `git reflog`
 
-- Commit đã push lên `main`, đồng đội đã pull: luôn **revert**.
-- `commit --amend` sửa commit cuối (message, file quên); tạo hash mới nên **không amend commit đã push**.
-
-## 3. Cứu commit đã mất thế nào?
+Sau `reset --hard`, commit chưa mất ngay. Git ghi lại mỗi lần HEAD di chuyển, tìm dòng trước lúc reset rồi quay về:
 
 ```bash
 git reflog                 # HEAD@{2}: commit: add payment retry
@@ -69,11 +70,11 @@ git reset --hard HEAD@{2}  # quay về đó, hoặc
 git branch rescue a1b2c3d  # dựng lại branch bị xoá nhầm
 ```
 
-Reflog **chỉ có ở máy bạn**, giữ khoảng 30–90 ngày. Sửa đổi **chưa từng `add` hay commit** mà bị `reset --hard` thì không cứu được.
+Nhật ký này chỉ có trên máy bạn và giữ khoảng 30–90 ngày. Sửa đổi chưa từng `add` hay commit không có trong đó, `reset --hard` là mất hẳn.
 
 ## Câu hỏi nối tiếp
 
 - **Tìm commit gây lỗi trong 500 commit?** `git bisect`, khoảng 9 bước nhờ chia đôi.
 - **Chép commit sang nhánh khác?** Dùng `cherry-pick`, xem câu [Git cherry-pick dùng thế nào](https://steelreed.com/interview/devops/git-cherry-pick-usage/).
-- **Revert một merge commit?** `git revert -m 1 <merge>`. Sau này muốn merge lại nhánh đó thì phải revert chính commit revert trước, nếu không Git coi các commit ấy đã có rồi.
-- **Bẫy:** "`reset --hard` xoá commit vĩnh viễn ngay." Commit vẫn nằm trong reflog một thời gian.
+- **Revert một merge commit?** `git revert -m 1 <merge>`. Sau này muốn merge lại nhánh đó thì phải revert chính commit revert trước.
+- **Bẫy:** Tin rằng reflog cứu được mọi thứ rồi `reset --hard` khi còn file sửa dở. Commit thì tìm lại được, phần đang sửa thì không.

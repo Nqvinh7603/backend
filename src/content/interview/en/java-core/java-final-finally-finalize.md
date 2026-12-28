@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Three things that only share a name: **`final`** blocks changes, **`finally`** is a cleanup block that always runs after `try`, **`finalize()`** is an old method that is **deprecated for removal**.
+These three only share a name. `final` locks a variable, `finally` is the cleanup block after `try`, and `finalize()` is an old method waiting to be removed.
 
 | | What it is | Remember |
 |---|---|---|
@@ -38,9 +38,9 @@ Three things that only share a name: **`final`** blocks changes, **`finally`** i
 2. `finally` runs even when `try` has a `return`.
 3. Don't `return` in `finally`: it swallows the original error.
 
-## 1. What does `final` lock?
+## 1. `final` locks the reference, not the content
 
-`final` locks **the label**, not **what is in the box**: you can't move the label to another box, but you can still put things in the box.
+`javac` rejects the line `items = new ArrayList<>()` below, while `items.add("a")` right above it runs fine. `final` only keeps the variable `items` pointing at one list. It does not control what goes into that list.
 
 ```java
 final List<String> items = new ArrayList<>();
@@ -48,11 +48,11 @@ items.add("a");              // OK
 items = new ArrayList<>();   // compile error
 ```
 
-On a method, subclasses can't override it; on a class, nobody can extend it (like `String`).
+On a method, `final` stops subclasses from overriding it. On a class, nobody can extend it, as with `String`.
 
-## 2. Does `finally` always run?
+## 2. A `return` in `finally` overrides the one in `try`
 
-It runs after `try` and `catch`, even with a `return`. It only skips when `System.exit()` is called or the JVM is killed abruptly.
+`return 1` has already worked out its value, but `finally` must run before the method exits. Here `finally` has a `return` of its own, so 2 replaces 1.
 
 ```java
 int f() {
@@ -61,13 +61,14 @@ int f() {
 }
 ```
 
-## 3. What replaces `finalize`?
+If `try` throws, the exception disappears the same way and there is no stack trace left to read. `finally` is skipped only when something calls `System.exit()`, the JVM is killed, or `try` hangs forever.
 
-- **try-with-resources**: closes resources at the right moment.
-- `finalize` is deprecated for removal (Java 18, JEP 421) because nobody knows when it runs and it slows down GC.
+## 3. Use try-with-resources instead of `finalize`
+
+Nobody knows when the GC will call `finalize()`. The program may end before it does, and the file stays open all that time. It also slows the GC down, so Java 18 (JEP 421) deprecated it for removal. For files and connections use try-with-resources, which closes them as soon as you leave the block.
 
 ## Follow-up questions
 
-- **How is `static final` different?** It is a constant for the whole class, one shared value.
-- **How do you make a list that can't be changed?** Use `List.copyOf(...)`.
-- **Trap:** "A `final List` is immutable." Only the variable is locked, the content can still change.
+- **How is `static final` different?** It belongs to the class, so every object shares one value, which is why it is used for constants.
+- **How do you make a list that can't be changed?** Use `List.copyOf(...)`; calling `add` on it throws `UnsupportedOperationException`.
+- **Trap:** Declaring a `private final List` and returning it straight from a getter feels safe. The caller can still `clear()` the list inside your object.

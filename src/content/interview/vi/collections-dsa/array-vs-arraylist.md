@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Mảng** có **size cố định**, chứa được `int`. **`ArrayList`** **tự giãn** nhưng **chỉ chứa object**, nên số bị **boxing** (bọc thành `Integer`).
+Mảng có số ô cố định lúc tạo và chứa thẳng được `int`. `ArrayList` tự giãn khi thêm, nhưng chỉ chứa object nên mỗi số phải bọc thành `Integer` (boxing).
 
 ```mermaid
 flowchart TD
@@ -41,24 +41,9 @@ flowchart TD
 2. `ArrayList`: tự giãn, số bị boxing.
 3. Mặc định `ArrayList`; nhiều số thì dùng mảng.
 
-## 1. Khác nhau ở đâu?
+## 1. Mảng có size cố định, `ArrayList` tự giãn
 
-Mảng giống hộp trứng đúng 10 ô: đầy là phải mua hộp mới. `ArrayList` giống túi tự nới rộng khi bỏ thêm đồ.
-
-| Tiêu chí | Mảng | `ArrayList` |
-|---|---|---|
-| Kích thước | cố định khi tạo | tự giãn ~1,5 lần |
-| Primitive type | có (`int[]`) | không, phải là `Integer` |
-| Độ dài | `arr.length` | `list.size()` |
-| Method | dùng class `Arrays` | `add`, `remove`, `contains` |
-
-## 2. Boxing tốn kém thế nào?
-
-- `int[]` 1 triệu số: khoảng **4 MB**, các số nằm liền nhau.
-- `ArrayList<Integer>` 1 triệu số: mỗi số là một object `Integer` riêng trên heap, thường **gấp 4–5 lần** bộ nhớ.
-- `ArrayList<int>` không biên dịch được: generics không nhận primitive type.
-
-## 3. Kích thước cố định nghĩa là sao?
+`new int[3]` có các ô 0, 1, 2. Ghi vào ô 3 là nhận exception ngay, muốn rộng hơn thì phải tạo mảng khác rồi chép sang:
 
 ```java
 int[] arr = new int[3];
@@ -68,8 +53,22 @@ List<Integer> list = new ArrayList<>();
 list.add(1);                   // tự giãn, không cần biết trước
 ```
 
+`ArrayList` cũng giữ một mảng bên trong và làm đúng việc chép đó hộ bạn, mỗi lần đầy thì mảng mới to hơn khoảng 1,5 lần.
+
+## 2. Bộ nhớ của `int[]` và `ArrayList<Integer>`
+
+Mỗi `int` chiếm 4 byte, nên `int[]` một triệu số tốn khoảng 4 MB và các số nằm liền nhau.
+
+Generics không nhận primitive type, viết `ArrayList<int>` là không compile. Phải dùng `ArrayList<Integer>`, và mỗi số thành một object riêng thường 16 byte, cộng 4 byte tham chiếu trỏ tới nó. Tổng khoảng 20 MB, gấp năm lần. Lúc cộng dồn CPU còn phải lần theo từng tham chiếu để lấy số ra.
+
+## 3. Khi nào dùng `ArrayList`, khi nào dùng mảng
+
+Danh sách đơn hàng, user, dòng trong file đều không biết trước bao nhiêu phần tử, và `ArrayList` có sẵn `add`, `remove`, `contains`. Mảng thì chỉ có `arr.length`, việc khác phải nhờ class `Arrays`.
+
+Đổi sang mảng khi giữ rất nhiều số nguyên thuỷ, khi số ô thật sự cố định, hoặc khi API làm việc với mảng, như `String.split` trả về `String[]`.
+
 ## Câu hỏi nối tiếp
 
 - **Đổi mảng thành list?** `Arrays.asList(arr)` cho mảng object; `int[]` thì `Arrays.stream(arr).boxed().toList()`.
 - **`list` chứa `null` rồi unbox thì sao?** Ném `NullPointerException`.
-- **Bẫy:** "`Arrays.asList(intArray)` cho list các số." Nó cho `List<int[]>` chỉ một phần tử.
+- **Bẫy:** Gọi `Arrays.asList` trên `int[]` ba số thì `size()` ra 1. Cả mảng bị coi là một phần tử, kiểu trả về là `List<int[]>`.

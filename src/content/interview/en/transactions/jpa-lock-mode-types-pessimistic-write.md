@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-JPA has two lock families: **optimistic** (check a version column on write) and **pessimistic** (`PESSIMISTIC_READ` = `FOR SHARE`, `PESSIMISTIC_WRITE` = `FOR UPDATE`). A high isolation level or a distributed lock **doesn't replace** them.
+`PESSIMISTIC_READ` is `FOR SHARE`, `PESSIMISTIC_WRITE` is `FOR UPDATE`, and `OPTIMISTIC` checks a version column. A high isolation level or a distributed lock doesn't replace them.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   W --> N["Every writing path<br/>must read with a lock"]
 ```
 
-
 **3 points to say:**
 
 1. Optimistic checks a version, pessimistic locks the row.
 2. `FOR UPDATE` doesn't block a plain SELECT.
-3. A distributed lock still needs a version as the final guard.
+3. A distributed lock still needs a version.
 
-## 1. How do you declare a lock?
+## 1. `@Lock` adds `FOR UPDATE` to the SELECT
 
-Like borrowing a room key: while you hold it (`PESSIMISTIC_WRITE`), anyone wanting to change the room waits.
+This method still finds by id, but the generated SQL also takes a lock and waits at most 2 seconds for it:
 
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -52,16 +51,20 @@ Like borrowing a room key: while you hold it (`PESSIMISTIC_WRITE`), anyone wanti
 Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE; PostgreSQL: Hibernate 7.1+ sets lock_timeout 2s, Hibernate 6 ignores it
 ```
 
-## 2. Whom does `PESSIMISTIC_WRITE` block?
+When conflicts are rare, choose `@Version`: nobody waits, and now and then someone redoes their change. When many requests update one row, `PESSIMISTIC_WRITE` saves you from constant retries.
 
-It **doesn't block a plain SELECT** (snapshot read through MVCC). Only others asking for a lock or updating that row wait. So **every code path** that reads-then-updates must use a locking read; one path using a plain `findById` breaks it.
+## 2. A plain `findById` can still read the locked row
 
-## 3. With a distributed lock, do I still need a version?
+A plain SELECT reads an MVCC snapshot, so it doesn't wait for `FOR UPDATE`. Say the withdraw method reads with a lock while the refund method uses `findById` and then `save`. The refund reads the old balance and overwrites the row, and the withdrawal is lost. Every place that reads and then updates the same row must use a locking read.
 
-Yes. A Redis lock can **expire while the process is still writing** (long GC pause, network split): both sides think they hold it. A **version or fencing token** in the database stops the late writer.
+## 3. Isolation and a Redis lock still let a late write through
+
+An isolation level only works within one transaction. Opening a form in one request and saving it in another makes two transactions, and it takes a version to notice a change in between.
+
+A Redis lock can expire while the process is still writing, for example during a long GC pause. Both sides then believe they hold it, and only a version or fencing token in the database stops the late writer.
 
 ## Follow-up questions
 
-- **Changing a child of an aggregate (adding an order line)?** `OPTIMISTIC_FORCE_INCREMENT` bumps the parent's version.
-- **Always set a lock timeout?** Yes, so requests never wait forever. Not every database honours the JPA hint (Hibernate 6 on PostgreSQL ignores it): also set `lock_timeout`.
-- **Trap:** "`FOR UPDATE` stops others from reading." Only locking reads have to wait.
+- **Which lock when adding a line to an order?** `OPTIMISTIC_FORCE_INCREMENT`, so the order's version goes up too.
+- **Should you always set a lock timeout?** Yes. Hibernate 6 on PostgreSQL ignores the JPA hint, so also set `lock_timeout`.
+- **Trap:** Assuming `FOR UPDATE` blocks every reader, and so locking in only one method. The other method still reads the old value and overwrites it.

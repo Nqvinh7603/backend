@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Split it in two and **use what's built in**: **issue tokens** at `/auth/login` with **`JwtEncoder`**, **accept tokens** with **`oauth2ResourceServer(o -> o.jwt(...))`**. Authorize with URL rules and **`@PreAuthorize`**.
+`/auth/login` checks the password and issues a token with `JwtEncoder`. The other APIs accept it through `oauth2ResourceServer(o -> o.jwt(...))` and authorize with URL rules and `@PreAuthorize`. Spring Security ships both halves.
 
 ```mermaid
 sequenceDiagram
@@ -45,9 +45,9 @@ sequenceDiagram
 2. Don't hand-write a JWT filter.
 3. Many services or SSO: use an IdP.
 
-## 1. Issuing tokens at the login endpoint?
+## 1. `/auth/login` checks the password and issues an access token
 
-Like a badge desk: check your ID (password), then print a badge with an expiry, stamped with the company seal.
+`AuthenticationManager` loads the user and compares the password with the hash in the DB. A wrong password throws, and no token is created. A right one leads to the code below, which puts the username, roles and a 15-minute expiry into a JWT that `JwtEncoder` signs.
 
 ```java
 Authentication auth = authManager.authenticate(new UsernamePasswordAuthenticationToken(user, pass));
@@ -56,20 +56,20 @@ JwtClaimsSet claims = JwtClaimsSet.builder().subject(auth.getName())
 return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
 ```
 
-## 2. Accepting tokens and authorizing?
+## 2. The resource server verifies the token and maps authorities
 
-- `oauth2ResourceServer(o -> o.jwt(...))` checks the signature and `exp`.
-- A `JwtAuthenticationConverter` maps the `roles` claim to `ROLE_...` authorities.
-- URL rules for coarse access (`/admin/**`), `@PreAuthorize` for data-level rules.
+When `GET /orders` arrives with an `Authorization: Bearer ...` header, Spring Security's own filter calls `JwtDecoder` to check the signature and `exp`. A bad token gets a 401 before it reaches the controller.
 
-## 3. Common mistakes when building it yourself?
+By default Spring only reads authorities from the `scope` or `scp` claim. The token above uses `roles`, so you configure a `JwtAuthenticationConverter` to turn them into `ROLE_...` authorities. URL rules then guard whole areas such as `/admin/**`, and `@PreAuthorize` handles rules that depend on the data.
 
-- Decoding without verifying: anyone can edit the payload.
-- Tokens that live too long, with no refresh token to revoke.
-- Sensitive data in the payload.
+## 3. Common security mistakes with self-issued JWTs
+
+- Decoding without verifying: a client edits `roles` in the payload and becomes an admin.
+- Tokens that live for days: a leaked one works until it expires. Keep them short and add a refresh token you can revoke.
+- Phone numbers or addresses in the payload: it is only Base64URL, so anyone holding the token can read it.
 
 ## Follow-up questions
 
 - **How do you log out?** Revoke the refresh token; short access tokens expire on their own.
 - **Where does the signing key live?** An RSA private key in Vault/KMS; other APIs only need the public key.
-- **Trap:** "If you can decode the payload, it's authenticated." You must verify the signature, or anyone can change it.
+- **Trap:** Forget the converter and the token is still valid, but the user has no roles, so every `hasRole` check returns 403.

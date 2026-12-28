@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**IoC** is the principle: code **doesn't create its own dependencies**, it hands that job to the framework. **DI** is how IoC is done: dependencies are **passed in**. **`ApplicationContext`** is the container that creates and manages **beans**.
+IoC is the principle: a class leaves creating its dependencies to the framework. DI is how it's done: dependencies are passed in. `ApplicationContext` creates and keeps the beans.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   T["Unit test"] -->|"new with mocks"| S
 ```
 
-
 **3 points to say:**
 
 1. IoC is the principle, DI the technique.
 2. A bean is an object Spring manages.
 3. Real payoff: tests without a container.
 
-## 1. What happens without DI?
+## 1. Constructor injection lets a test swap the real client for a mock
 
-Like a restaurant growing its own vegetables and raising its own chickens: changing supplier means tearing everything down. DI lets someone else deliver to the door.
+A test for the order total only needs to check some addition, but `OrderService` calls `new VnpayClient()` itself, so every test drags the real client along.
 
 ```java
 // Tightly coupled: cannot swap in a mock
@@ -55,23 +54,16 @@ class OrderService { private final PaymentClient client = new VnpayClient(); }
 }
 ```
 
-## 2. What is the real benefit of DI?
+The second version takes `PaymentClient` through its constructor. The test writes `new OrderService(mockClient)` and is done, with no Spring startup to wait for. If you change payment provider later, you write another class that implements `PaymentClient` and leave `OrderService` alone.
 
-- **Testing**: `new OrderService(mockClient)`, no Spring startup needed.
-- **Architecture**: business code depends only on interfaces, so changing infrastructure doesn't touch it.
+## 2. `ApplicationContext` creates beans and passes dependencies in
 
-## 3. BeanFactory vs ApplicationContext?
+In the running app, `ApplicationContext` calls that constructor. At startup it finds `@Service` on `OrderService`, looks at what the constructor needs, finds the `PaymentClient` bean and passes it in. An object it creates and keeps this way is called a bean, by default one shared object per definition.
 
-| | BeanFactory | ApplicationContext |
-|---|---|---|
-| Role | Core: create and look up beans | Extends BeanFactory |
-| Singletons | Created on demand | Created eagerly at startup |
-| Extras | | Events, profiles, i18n |
-
-Spring Boot almost always uses `ApplicationContext`.
+The job of creating objects has moved from `OrderService` to the container, and that is the "inversion" in IoC. You'll also meet the name `BeanFactory`: it is the core that creates and looks up beans. `ApplicationContext` extends it, creates singletons at startup and adds events, profiles and i18n. Spring Boot uses `ApplicationContext`.
 
 ## Follow-up questions
 
 - **Constructor, setter or field injection?** Constructor for required dependencies; avoid `@Autowired` on fields.
 - **Is IoC broader than DI?** Yes: event listeners and template methods are IoC too.
-- **Trap:** "Using Spring means good DI." Injecting 12 dependencies into one class is still bad design.
+- **Trap:** A class with 12 injected dependencies runs fine under Spring, but its test has to build 12 mocks. That's the time to split the class.

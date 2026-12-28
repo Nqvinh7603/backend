@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A stream has a **source**, **intermediate** steps (`filter`, `map`) that are only recorded, and **one terminal** step (`toList`, `count`) that actually runs it. That is **laziness**.
+`filter` and `map` are intermediate operations and are only recorded. The whole pipeline runs when it reaches a terminal operation such as `toList`. That is lazy evaluation.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Without a terminal step, nothing runs.
-2. `map` turns 1 into 1, `flatMap` turns 1 into many and flattens.
+1. Without a terminal operation, nothing runs.
+2. `map` turns 1 into 1; `flatMap` turns 1 into many and flattens.
 3. A stream can be used only once.
 
-## 1. What does a pipeline look like?
+## 1. Each element goes through `filter`, `map`, `flatMap`
 
-Like a factory line: it runs only when someone presses the last button, and each item goes through the whole line before the next.
+The code below collects 10 emails from orders above 100. The first order has a total of 50, so it stops at `filter`. The second, at 150, carries on: `map` takes the customer and `flatMap` takes that customer's emails. Only then does the next order start, and once there are 10 emails the remaining orders are never touched.
 
 ```java
 List<String> emails = orders.stream()
@@ -50,24 +50,23 @@ List<String> emails = orders.stream()
     .map(Order::customer)                // 1 → 1
     .flatMap(c -> c.emails().stream())   // 1 → many, flattened
     .limit(10)                           // stop after 10
-    .toList();                           // only now does it run
+    .toList();                           // terminal: only now does it run
 ```
 
-## 2. What does laziness buy you?
+With `map` at the email step you would get separate lists inside the stream. `flatMap` joins them into a single run of emails.
 
-- No intermediate list for each step.
-- `limit`, `findFirst`, `anyMatch` stop early once satisfied.
-- `sorted` is the exception: it must gather everything first. `distinct` only remembers what it has already seen.
+## 2. Lazy evaluation: no terminal operation, nothing runs
 
-## 3. How does a stream differ from a collection?
+Remove `toList()` and there is no error and no output, because the steps have only been recorded. Waiting like this saves Java from building a temporary list after each step, and lets `limit`, `findFirst` and `anyMatch` stop early.
 
-| | Collection | Stream |
-|---|---|---|
-| What it is | a place that holds data | one pass over data |
-| Reusable | yes | no, a second use throws `IllegalStateException` |
+`sorted` has to gather everything before it can hand over the first element, so putting it before `limit` still reads the whole source. `distinct` is lighter and only remembers what it has seen.
+
+## 3. A stream can be used only once
+
+A stream is one trip through the data, and a second use throws `IllegalStateException`. To go through again, call `orders.stream()` once more or keep the result in a `List`. Don't store a stream in a field for later.
 
 ## Follow-up questions
 
-- **Only need "is there any"?** Use `anyMatch`, which stops early, instead of `filter(...).count() > 0`.
-- **What about reading a file with `Files.lines`?** Close it with try-with-resources.
-- **Trap:** "Each step walks the whole list once." The steps are fused into a single pass.
+- **Only need to know whether there is any?** Use `anyMatch`, which stops at the first match, while `filter(...).count() > 0` counts them all.
+- **What about reading a file with `Files.lines`?** Close it with try-with-resources, or the file stays open.
+- **Trap:** Many people think three steps mean three walks over the list, so they cram everything into one unreadable lambda. The data is walked only once.

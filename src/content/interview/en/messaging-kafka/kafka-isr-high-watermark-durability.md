@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The **ISR** is the set of replicas **keeping up with the leader**; the **high watermark** is the offset **every ISR replica has**, and consumers read only up to it. Kafka is **durable through copies**, not through flushing each message to disk.
+The ISR is the set of replicas keeping up with the leader. The high watermark is the offset every ISR replica has. Kafka is durable because several brokers hold the data, so it doesn't need to fsync each message.
 
 ```mermaid
 flowchart TB
@@ -47,26 +47,26 @@ flowchart TB
 2. `acks=all`, RF=3, `min.insync.replicas=2`.
 3. Unclean election can lose data.
 
-## 1. Why doesn't Kafka fsync each message?
+## 1. The high watermark waits for the slowest ISR replica
 
-Like copying an important document to three different machines: one dies and two copies remain, no need to print after every line.
+The leader has written up to offset 42, broker 2 is at 42 as well, and broker 3 has only copied up to 40. The high watermark stays at 40, so consumers can't see 41 and 42 yet, and a producer using `acks=all` hasn't received its ACK.
 
-It writes to the OS **page cache** and replicates to other brokers. Lose one machine and the copies elsewhere survive.
+If broker 3 stays behind for longer than `replica.lag.time.max.ms` (30 s), it is dropped from the ISR. The two remaining brokers both have 42, so the high watermark moves up. If the leader dies now, a new leader from the ISR still has everything consumers have read.
 
-## 2. How do ISR and `min.insync.replicas` work?
+## 2. The ACK relies on copies on several brokers
 
-- A replica that can't fetch within `replica.lag.time.max.ms` (30 s) drops out of the ISR.
-- With `acks=all`, the leader accepts writes only while the ISR has **at least `min.insync.replicas`**.
-- RF=3, min ISR=2, only the leader left: writes fail with `NotEnoughReplicas`. That chooses durability over availability.
+Each broker writes the message to the page cache and the operating system flushes it to disk later. If one machine loses power, other brokers still have a copy. If every replica loses power together, data is still lost, so spread them across racks with `broker.rack`.
 
-## 3. What does the high watermark protect?
+## 3. `min.insync.replicas` rejects writes when copies are missing
 
-Consumers can't read messages that too few replicas hold. If the leader dies, the new leader (from the ISR) surely has everything consumers saw.
+With RF=3 and `min.insync.replicas=2`, you can lose one broker and keep writing. Once only the leader is left in the ISR, producers using `acks=all` get `NotEnoughReplicas`. The topic stops accepting those writes rather than acknowledge a message that has a single copy.
 
-**Unclean leader election** lets an out-of-ISR replica lead: more available, but **acknowledged messages are lost**.
+## 4. Unclean leader election loses acknowledged messages
+
+With `unclean.leader.election.enable` on, a replica outside the ISR may become leader when nobody in the ISR is left. The partition is back sooner, but messages that replica hadn't copied are lost. Keep it off for orders and payments.
 
 ## Follow-up questions
 
-- **What do you monitor?** `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`; spread replicas across racks (`broker.rack`).
-- **Why do replicas drop out of the ISR?** Slow disks, GC, flaky networks.
-- **Trap:** "RF=3 survives losing 2 brokers and still writes." With `min.insync.replicas=2` it survives losing 1.
+- **Which metrics do you watch?** `UnderReplicatedPartitions` and `UnderMinIsrPartitionCount`.
+- **Why do replicas drop out of the ISR?** Usually slow disks, long GC pauses or a flaky network.
+- **Trap:** RF=3 doesn't mean you can lose two brokers and keep writing. With the settings above, losing the second one gets writes rejected.

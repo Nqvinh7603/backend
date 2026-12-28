@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-All three run your code with less server management, to different degrees. **ECS Fargate** runs containers simply, **EKS** is Kubernetes, **Lambda** runs per request.
+ECS Fargate runs containers with no servers to manage, EKS is Kubernetes hosted by AWS, and Lambda runs a function per request. Choose by the number of services, the number of people operating them, and the shape of the load.
 
 | | ECS Fargate | EKS | Lambda |
 |---|---|---|---|
@@ -39,21 +39,26 @@ All three run your code with less server management, to different degrees. **ECS
 2. Already on Kubernetes: EKS.
 3. Short, sparse, event-driven jobs: Lambda.
 
-## 1. ECS and EKS
+## 1. ECS Fargate or EKS for a small team
 
-- ECS is simple and tied to AWS, with no control plane fee.
-- EKS is standard Kubernetes: many tools, but much more complex.
-- Fargate means no nodes to manage; running on EC2 is cheaper for steady load but you manage the nodes.
+If you already have a Spring Boot image, ECS Fargate is the least work: declare CPU, memory and the number of tasks, and AWS looks after the machines. ECS has no control plane fee; the price is that its configuration only works on AWS.
 
-## 2. Lambda and Java cold start
+EKS earns its keep when the team already knows Kubernetes or needs its tooling. In return you follow version upgrades and look after the cluster.
 
-- The first call must boot a JVM, slower than Node or Go.
-- **SnapStart** snapshots after init and restores it, cutting cold start a lot. Anything created during init (connections, tokens, random seeds) is in the snapshot and must be re-created after restore.
-- Other options: GraalVM native image, fewer dependencies, provisioned concurrency (costs money).
-- A run is capped at 15 minutes. Lambda calling RDS should go through RDS Proxy; otherwise each instance holds its own connection and `max_connections` runs out.
+For steady load, running ECS or EKS on EC2 is cheaper than Fargate, but you manage the nodes.
+
+## 2. Reducing Java cold starts on Lambda
+
+The first call has to set up an environment, boot the JVM and load classes, so it is slower than Node or Go. Try SnapStart first: AWS snapshots the state after init and restores from it later. Connections, tokens and random seeds created during init are in that snapshot too, so re-create them after the restore.
+
+Cutting dependencies always helps. If it still isn't fast enough, use provisioned concurrency (you pay to keep instances warm) or a GraalVM native image.
+
+## 3. Lambda limits: 15-minute runs and DB connections
+
+A run is capped at 15 minutes, so longer jobs belong in a container. And every Lambda instance holds its own DB connection, so a traffic spike can use up `max_connections`. When calling RDS, go through RDS Proxy.
 
 ## Follow-up questions
 
 - **An API with steady load all day?** Containers are usually cheaper than Lambda.
 - **Spring Boot on Lambda?** Spring Cloud Function or `aws-serverless-java-container`.
-- **Trap:** choosing EKS for 3 services because "everyone uses it". The operations cost outweighs the benefit.
+- **Trap:** Setting up EKS for 3 services because other companies use it. Upgrading and watching the cluster costs more than those 3 services get out of it.

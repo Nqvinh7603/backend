@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Three increasing levels of isolation: **shared tables with `tenant_id`**, **a schema per tenant**, **a database per tenant**. More isolation is safer, but **costlier to operate**. In practice you **mix** them.
+There are three levels: shared tables with `tenant_id`, a schema per tenant, and a database per tenant. Small tenants usually share tables, while large ones or those with legal requirements move out.
 
 ```mermaid
 flowchart TD
@@ -42,22 +42,9 @@ flowchart TD
 2. Shared tables: block a forgotten `WHERE` automatically.
 3. Move big tenants out.
 
-## 1. How do the three models differ?
+## 1. A missing `WHERE tenant_id` leaks data
 
-Like housing: shared tables are rooms in a shared house, a schema per tenant is flats in one building, a database per tenant is a detached house.
-
-| Criterion | Shared tables | Own schema | Own DB |
-|---|---|---|---|
-| Reasonable tenant count | tens of thousands | hundreds | tens |
-| Migrations | once | N times | N times |
-| Data-leak risk | high | low | very low |
-| Backing up one tenant | hard | possible | easy |
-
-## 2. How do you do shared tables right?
-
-Tenants are separated by one `WHERE` condition; forget it once and **data leaks**.
-- `tenant_id` **leads** the primary key and indexes: `PRIMARY KEY (tenant_id, id)`.
-- Don't rely on remembering the filter: use PostgreSQL **Row-Level Security** (RLS) or Hibernate `@TenantId`.
+`SELECT * FROM invoice WHERE status = 'UNPAID'` is valid SQL and passes a test with one tenant, but on a shared table it returns every customer's invoices. Don't rely on whoever writes the query to remember. PostgreSQL Row-Level Security (RLS) adds the filter for you:
 
 ```sql
 ALTER TABLE invoice ENABLE ROW LEVEL SECURITY;
@@ -65,14 +52,20 @@ CREATE POLICY tenant_isolation ON invoice
   USING (tenant_id = current_setting('app.tenant_id')::bigint);
 ```
 
-The table owner and superusers **bypass RLS**: connect the app as a different role, or set `FORCE ROW LEVEL SECURITY` (it does not stop superusers).
+Superusers and the table owner bypass RLS, so the app must connect as a different role. `FORCE ROW LEVEL SECURITY` applies the policy to the owner too, but still doesn't stop superusers. Hibernate offers `@TenantId`, though native queries are not filtered.
 
-## 3. When do you separate?
+Put `tenant_id` first in the key, `PRIMARY KEY (tenant_id, id)`, so tenant filters can use the index.
 
-Enterprise customers needing data in a specific country, their own encryption keys, or heavy load that slows others. A **tenant → location routing table** from day one makes moving them easy later.
+## 2. Separate schemas and databases cost more to run
+
+Shared tables can hold tens of thousands of tenants, and a migration runs once. A schema each suits hundreds of tenants and a database each suits tens, because every migration has to run again for each tenant. In return, data is less likely to leak across tenants and backing up one customer is easier.
+
+## 3. A routing table makes later moves easier
+
+Start with shared tables. Separate a tenant when its data must stay in a specific country, it needs its own encryption key, or its load slows everyone else. With a `tenant → location` table from the start, the move doesn't touch business code.
 
 ## Follow-up questions
 
-- **Moving a big tenant to its own DB?** Copy by `tenant_id` + CDC, cut over, update the routing table.
+- **How do you move a big tenant to its own DB?** Copy by `tenant_id`, catch up on changes with CDC, then update the routing table.
 - **Where do cross-tenant reports run?** A separate analytics store, not the operational DB.
-- **Trap:** setting the tenant id with a session-level `SET` behind PgBouncer in transaction mode. Use `SET LOCAL` in every transaction.
+- **Trap:** With a session-level `SET` behind PgBouncer in transaction mode, the tenant id can carry over into another request. Use `SET LOCAL` in every transaction.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Subquery** là câu `SELECT` nằm trong câu khác. **Correlated subquery** dùng **cột của câu ngoài**, nên về logic chạy lại cho từng dòng ngoài; subquery thường chạy độc lập một lần.
+Subquery là câu `SELECT` nằm trong câu khác. Correlated subquery dùng cột của câu ngoài, nên về logic chạy lại cho từng dòng ngoài. Subquery thường chạy độc lập một lần.
 
 ```mermaid
 flowchart TD
@@ -33,14 +33,15 @@ flowchart TD
   C --> F["Planner thường<br/>làm phẳng thành join"]
 ```
 
-
 **3 ý phải nói:**
 
 1. Bốn loại: scalar, row, column, table.
 2. Correlated dùng cột câu ngoài.
-3. Planner thường đổi thành join.
+3. `EXISTS`, `IN` thường được đổi thành join.
 
-## 1. Bốn loại trông thế nào?
+## 1. Bốn loại subquery: scalar, row, column, table
+
+Tên gọi đi theo hình dạng kết quả mà phần trong ngoặc trả về, và hình dạng đó quyết định nó đứng được ở đâu trong câu:
 
 ```sql
 SELECT name, (SELECT AVG(salary) FROM employee) AS avg_all FROM employee;        -- scalar: 1 giá trị
@@ -50,9 +51,7 @@ SELECT * FROM employee WHERE dept_id IN (SELECT id FROM dept WHERE name = 'IT');
 SELECT * FROM (SELECT * FROM employee WHERE salary > 1000) AS t;                 -- table
 ```
 
-## 2. Correlated subquery là gì?
-
-Giống so điểm từng bạn với điểm trung bình **lớp của chính bạn đó**: mỗi bạn phải tính lại trung bình lớp mình.
+## 2. Correlated subquery tính lương trung bình theo phòng của từng người
 
 ```sql
 SELECT e.name, e.salary FROM employee e
@@ -60,11 +59,11 @@ WHERE e.salary > (SELECT AVG(salary) FROM employee
                   WHERE dept_id = e.dept_id);   -- e.dept_id lấy từ câu ngoài
 ```
 
-"Về logic" vì planner thường viết lại thành join; nó chỉ thật sự chạy lặp khi không flatten được.
+Tách phần trong ngoặc ra chạy riêng thì lỗi, vì không có `e`. Đó là cách nhận ra subquery correlated.
 
-## 3. Có cách nào thay thế không?
+Database có lặp thật hay không còn tuỳ câu. PostgreSQL thường đổi `EXISTS` và `IN` thành semi join, chỉ đọc mỗi bảng một lượt. Với phép so `AVG` như trên, nó giữ nguyên subquery và chạy lại cho từng nhân viên, trong `EXPLAIN` hiện là `SubPlan`. Oracle và SQL Server có thể tự viết lại câu này thành join.
 
-Bài trên viết bằng **window function** chỉ đọc bảng một lần:
+## 3. Thay bằng window function để đọc bảng một lần
 
 ```sql
 SELECT name, salary FROM (
@@ -72,8 +71,10 @@ SELECT name, salary FROM (
 ) t WHERE salary > dept_avg;
 ```
 
+Trung bình của mỗi phòng được tính một lần rồi gắn vào từng dòng. Bảng lớn trên PostgreSQL thì nên viết cách này. Bảng nhỏ thì cách nào dễ đọc hơn cũng được.
+
 ## Câu hỏi nối tiếp
 
-- **Scalar subquery trả hai dòng?** Lỗi lúc chạy; thêm điều kiện hoặc hàm gộp.
-- **Scalar subquery không trả dòng nào?** Ra NULL, và so với NULL loại dòng đó âm thầm.
-- **Bẫy:** "Correlated subquery luôn chạy N lần." Đó là ý nghĩa logic; plan thật thường là một join.
+- **Scalar subquery trả hai dòng thì sao?** Lỗi lúc chạy. Thêm điều kiện cho còn một dòng, hoặc dùng hàm gộp.
+- **Scalar subquery không trả dòng nào?** Ra NULL, và phép so với NULL loại dòng ngoài mà không báo gì.
+- **Bẫy:** Đoán số lần chạy chỉ từ cách viết câu SQL. Có câu được đổi thành join, có câu lặp thật, phải xem `loops` trong `EXPLAIN ANALYZE`.

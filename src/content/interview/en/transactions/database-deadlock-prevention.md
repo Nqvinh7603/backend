@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **deadlock** is transactions **waiting for each other's locks in a circle**. The database **kills one side** on its own. Prevent it by **locking in the same order** everywhere.
+A deadlock is when transactions wait for each other's locks in a circle, so none can continue. The main way to prevent it is to always take locks in the same order.
 
 ```mermaid
 flowchart TD
@@ -35,37 +35,39 @@ flowchart TD
   B -.->|"prevent"| O["Lock in id order<br/>ORDER BY id FOR UPDATE"]
 ```
 
-
 **3 points to say:**
 
 1. The database kills one side; the app must retry.
 2. Lock in a fixed order, e.g. lowest id first.
 3. Short transactions, correct indexes, fewer locks.
 
-## 1. How does a deadlock happen?
+## 1. Two opposite transfers lock each other out
 
-Like two cars at a narrow crossing, each waiting for the other to back up: nobody moves.
+An sends money to Binh just as Binh sends money to An, and the code always locks the source account first. The first transaction locks An's account and waits for Binh's. The second has already locked Binh's and is waiting for An's.
 
-Transfers A→B and B→A at the same time: the first locks A and waits for B, the second locks B and waits for A. "Lock the source first" doesn't help.
+The database detects the cycle, rolls one transaction back and returns a deadlock error to it. The other carries on normally.
 
-## 2. How do you prevent it?
+## 2. Locking accounts in id order
 
-**Always lock by id order** (lowest first), whatever the direction:
+"Lock the source first" gives a different order for each direction. Sorted by id, both transactions ask for the account with the smaller id first, so the later one waits at its very first lock and no cycle can form.
 
 ```sql
 SELECT id FROM account WHERE id IN (?, ?)
 ORDER BY id FOR UPDATE;   -- everyone locks in the same order
 ```
 
-## 3. What else helps?
+## 3. Holding fewer locks for less time
 
-- **Short transactions**, no external API calls while holding locks.
-- **Correct indexes** so an UPDATE doesn't scan and lock extra rows.
-- **Cap the wait**: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
-- **See the details**: `SHOW ENGINE INNODB STATUS` (MySQL), the PostgreSQL log.
+It is hard to make every statement in a system follow one order, so you still want to make collisions less likely:
+
+- Don't call external APIs while a transaction holds locks.
+- Index the `WHERE` condition, or InnoDB also locks rows it merely scans.
+- Cap the wait: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
+
+When a deadlock still happens, look up the two SQL statements with `SHOW ENGINE INNODB STATUS` on MySQL or in the PostgreSQL log. They lead you to the code that takes locks in the wrong order.
 
 ## Follow-up questions
 
 - **What are the deadlock error codes?** MySQL 1213, PostgreSQL `40P01`.
-- **Where does the retry go?** Outside the transaction, with a limit and random delay.
-- **Trap:** "A deadlock is a database bug." It comes from the lock order in application code.
+- **How many retries?** A few, each after an extra random delay so the two sides don't collide again.
+- **Trap:** A retry inside the old transaction does nothing useful, because the database has already aborted it. Open a new transaction and run everything again from the start.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Spring MVC**: blocking, một thread cho một request, chạy trên Tomcat. **WebFlux**: non-blocking, vài thread event loop phục vụ nhiều kết nối, mặc định trên Netty. WebFlux chỉ có lợi khi **cả chuỗi gọi** đều non-blocking.
+Spring MVC giữ một thread cho mỗi request. WebFlux dùng vài thread event loop phục vụ nhiều kết nối, và chỉ có lợi khi cả chuỗi gọi đều non-blocking.
 
 | | Spring MVC | WebFlux |
 |---|---|---|
@@ -39,7 +39,9 @@ quiz:
 2. WebFlux cần mọi tầng non-blocking.
 3. Dùng JPA/JDBC thì ở lại MVC.
 
-## 1. Khác nhau trong code thế nào?
+## 1. Thread làm gì trong lúc chờ database
+
+Tomcat mặc định có tối đa 200 thread. Nếu 200 request cùng đang chờ database, request thứ 201 phải đợi dù CPU gần như rảnh. WebFlux trả thread về trong lúc chờ, khi có dữ liệu mới chạy tiếp.
 
 ```java
 @GetMapping("/orders/{id}")              // MVC
@@ -49,21 +51,20 @@ Order get(@PathVariable Long id) { return repo.findById(id).orElseThrow(); }
 Mono<Order> get(@PathVariable Long id) { return repo.findById(id); }
 ```
 
-`Mono` là 0–1 phần tử, `Flux` là 0–N phần tử, đều tới sau.
+Ở bản MVC, `findById` giữ thread tới khi có kết quả. Ở bản WebFlux, method trả ngay một `Mono`, tức 0 hoặc 1 phần tử sẽ tới sau. Nhiều phần tử thì dùng `Flux`.
 
-## 2. Khi nào WebFlux đáng dùng?
+## 2. Lời gọi JDBC làm nghẽn event loop
 
-- Rất nhiều kết nối mở lâu: streaming, SSE, API gateway.
-- Chủ yếu chờ I/O từ service khác, ít tính toán.
+Máy 8 core thường chỉ có 8 thread event loop. Tám câu SQL chạy 2 giây qua JDBC giữ hết chúng, và mọi request khác đứng yên 2 giây. Bọc lời gọi trong `Mono` thì thread vẫn bị giữ. Muốn non-blocking phải chuyển sang R2DBC, tức là viết lại tầng dữ liệu.
 
-Đổi lại: code khó đọc hơn, stack trace khó debug.
+## 3. Chọn WebFlux cho gateway và kết nối mở lâu
 
-## 3. Vì sao không được block trong WebFlux?
+WebFlux hợp với API gateway, SSE, streaming: nhiều kết nối mở lâu, chủ yếu chờ service khác. Đổi lại, code khó đọc và khó debug hơn.
 
-Event loop chỉ có vài thread. Một lời gọi JDBC blocking giữ một thread là mọi request khác chậm theo.
+App CRUD dùng JPA thì nên ở lại MVC. Nếu thiếu thread vì chờ I/O, thử `spring.threads.virtual.enabled=true` trước, code vẫn giữ nguyên.
 
 ## Câu hỏi nối tiếp
 
 - **Có cả hai starter thì Boot chọn gì?** Spring MVC.
-- **Virtual thread thay đổi gì?** MVC với virtual thread chịu được nhiều request chờ I/O mà vẫn viết code blocking, nên lý do chuyển sang WebFlux ít đi.
-- **Bẫy:** "WebFlux làm request nhanh hơn." Nó không giảm latency của một request; nó phục vụ nhiều kết nối hơn với ít thread.
+- **Virtual thread thay đổi gì?** MVC chịu được nhiều request chờ I/O hơn, nên ít lý do chuyển sang WebFlux.
+- **Bẫy:** Chuyển sang WebFlux để từng request nhanh hơn sẽ thất vọng. Câu SQL 2 giây vẫn mất 2 giây, chỉ cần ít thread hơn.

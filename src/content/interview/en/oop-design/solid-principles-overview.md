@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**SOLID** is five principles that keep **code easy to change**: Single Responsibility, Open/Closed, Liskov, Interface Segregation, Dependency Inversion. The goal: **few dependencies, each class focused on one job**.
+SOLID is five principles that keep code easy to change: Single Responsibility, Open/Closed, Liskov Substitution, Interface Segregation, Dependency Inversion.
 
 ```mermaid
 flowchart TD
@@ -38,37 +38,33 @@ flowchart TD
 **3 points to say:**
 
 1. Tie each letter to a real example.
-2. Spring DI brings DIP, SRP, OCP fairly naturally.
+2. Spring DI helps most with DIP and OCP.
 3. They are heuristics; apply them under real change pressure.
 
-## 1. What does each violation look like?
+## 1. Signs that each SOLID principle is violated
 
-Like a toolbox with compartments: one kind of tool per compartment, adding a tool doesn't mean reorganising the whole box.
+`OrderService` is 2,000 lines long and does pricing, emails and PDF export. You add a constructor parameter for the email part, and every pricing test that calls `new OrderService(...)` breaks, though the price formula is the same. That violates the S. The other four letters leave visible signs too:
 
 | Principle | Sign of violation | Typical fix |
 |---|---|---|
-| SRP | a 2,000-line `OrderService` that prices, emails and exports PDFs | split `PricingService`, `OrderNotifier` |
+| SRP | one class prices, emails and exports PDFs | split `PricingService`, `OrderNotifier` |
 | OCP | a new payment method edits a `switch` in 5 places | Strategy |
 | LSP | a subclass throws `UnsupportedOperationException` | split the interface |
 | ISP | implementing 15 methods, 10 left empty | split interfaces by role |
 | DIP | a service doing `new MySqlOrderDao()` | depend on an interface, inject via constructor |
 
-## 2. How does Spring help?
+## 2. Spring already helps with DIP and OCP
 
-- **DIP**: constructor injection.
-- **SRP**: one responsibility per bean.
-- **OCP**: inject `List<PaymentHandler>`; a new handler is a new bean.
+A service declares an interface in its constructor and Spring passes in the implementation, which gives you DIP. Inject `List<PaymentHandler>` and a new payment method means adding one bean while the old code stays put. SRP, LSP and ISP are up to you.
 
-## 3. Can applying SOLID be wrong?
+## 3. Applying SOLID mechanically creates needless interfaces
 
-Yes, when applied mechanically:
-- an interface for every class with a single implementation;
-- classes split so finely that reading one flow opens 12 files.
+When every class has an interface for a single implementation and every `if` becomes a Strategy, reading one flow means opening 12 files. None of those extra layers has ever changed.
 
-Apply them only when a change really repeats (rule of three).
+Write it the direct way first. When the same kind of change comes up a third time (the rule of three), split it.
 
 ## Follow-up questions
 
-- **Measurable benefits?** Smaller feature diffs, fewer merge conflicts, unit tests without starting Spring.
-- **What do interviewers dig into?** "What is a responsibility in SRP?", "How does DIP differ from DI?".
-- **Trap:** "SRP means a class has one method." It means one source of reasons to change.
+- **How can you tell SOLID is helping?** Feature diffs get smaller, merge conflicts get rarer, and unit tests run without starting Spring.
+- **How does DIP differ from DI?** DIP is a principle: depend on interfaces. DI is a technique for passing objects in from outside.
+- **Trap:** Reading SRP as one method per class shatters the code. SRP is about reasons to change, and a class can have many methods.

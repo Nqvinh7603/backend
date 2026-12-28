@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Queue**: mỗi message **chỉ một consumer** xử lý, để **chia việc**. **Pub/sub**: **mỗi subscriber nhận một bản**, để **phát sự kiện**. Kafka là queue trong một group, pub/sub giữa các group.
+Với queue, mỗi message chỉ một consumer xử lý, để chia việc. Với pub/sub, mỗi subscriber nhận một bản, để báo tin. Kafka làm cả hai: chia việc trong một group, phát đủ cho từng group.
 
 ```mermaid
 flowchart LR
@@ -45,32 +45,26 @@ flowchart LR
 2. Pull có sẵn cơ chế tự hãm.
 3. Command khác event.
 
-## 1. Kafka là queue hay pub/sub?
+## 1. Mỗi service cần một `group.id` riêng
 
-Giống loa phát thanh trong toà nhà: mỗi phòng (group) đều nghe đủ thông báo; trong một phòng, mọi người chia nhau việc được giao.
+Đơn đã trừ kho mà khách không nhận được email. Cấu hình cho thấy service email, kho và analytics khai chung một `group.id`. Kafka coi cả ba là cùng một nhóm nên chia partition cho chúng, và mỗi event `OrderPlaced` chỉ tới một service. Đơn nào rơi vào partition của kho thì service email không thấy.
 
-- Email, kho, analytics cần đủ mọi event: **mỗi service một `group.id`**.
-- Chung một group thì ba service chia nhau partition, mỗi event chỉ tới một service.
+Cho mỗi service một `group.id` riêng thì group nào cũng đọc đủ event. Muốn service email chạy nhanh hơn thì thêm instance cùng `group.id`, chúng tự chia partition với nhau.
 
-## 2. Push và pull khác nhau thế nào?
+## 2. Push, pull và backpressure
 
-| | Push (RabbitMQ) | Pull (Kafka) |
-|---|---|---|
-| Ai chủ động | broker đẩy | consumer kéo |
-| Độ trễ | thấp | phụ thuộc chu kỳ poll |
-| Consumer chậm | cần giới hạn prefetch | tự kéo chậm lại |
+RabbitMQ thường đẩy (push) message ngay khi có, nên độ trễ thấp. Consumer chậm thì message dồn sang nó, bạn phải đặt giới hạn prefetch.
 
-Pull có **backpressure tự nhiên**: chậm thì kéo ít đi. Long polling giảm request rỗng.
+Consumer Kafka tự kéo (pull) về. Xử lý chậm thì nó gọi `poll()` thưa đi, phần còn lại nằm yên trên broker, nên có sẵn backpressure.
 
-## 3. Command và event khác gì?
+## 3. Phân biệt command và event
 
-- **Command**: "hãy làm X", gửi tới **một** bên, có thể bị từ chối.
-- **Event**: "X đã xảy ra", sự thật đã rồi, **nhiều** bên nghe.
+`ChargePayment` là command: nhờ đúng một bên làm việc, và bên đó có thể từ chối. Nó hợp với queue, bên nhận sở hữu schema.
 
-Khác biệt quyết định dùng queue hay topic, và ai sở hữu schema.
+`OrderPlaced` là event: việc đã xảy ra, ai quan tâm thì nghe. Nó hợp với pub/sub, bên phát sở hữu schema.
 
 ## Câu hỏi nối tiếp
 
-- **Event nên chứa gì?** Đủ dữ liệu để consumer khỏi gọi ngược, hoặc chỉ id; đánh đổi giữa kích thước và phụ thuộc.
-- **Gửi event ba lần, mỗi lần một key?** Không cần: mỗi group tự đọc đủ.
-- **Bẫy:** "Kafka chỉ là pub/sub." Consumer group biến nó thành hàng đợi chia việc trong từng group.
+- **Event nên chứa gì?** Đủ dữ liệu để consumer khỏi gọi ngược, hoặc chỉ id cho gọn nhưng phụ thuộc bên phát nhiều hơn.
+- **Có cần gửi event ba lần cho ba service không?** Không, mỗi group tự đọc đủ. Gửi ba lần chỉ tạo bản trùng.
+- **Bẫy:** Trả lời Kafka chỉ là pub/sub thì thiếu một nửa. Người hỏi sẽ vặn ngay vì sao thêm instance cùng group lại chia được tải.

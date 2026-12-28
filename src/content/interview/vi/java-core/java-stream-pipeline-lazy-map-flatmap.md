@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Intermediate operation** (`filter`, `map`) chỉ được ghi nhận; **terminal operation** (`toList`, `count`) mới chạy cả pipeline. Đó là **lazy evaluation**.
+`filter`, `map` là intermediate operation, chỉ được ghi lại. Tới terminal operation như `toList` thì cả pipeline mới chạy, gọi là lazy evaluation.
 
 ```mermaid
 flowchart TD
@@ -37,37 +37,36 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Không có terminal operation thì không có gì chạy.
-2. `map`: 1 ra 1; `flatMap`: 1 ra nhiều rồi flatten.
+2. `map`: 1 ra 1; `flatMap`: 1 ra nhiều rồi trải phẳng.
 3. Stream chỉ duyệt được một lần.
 
-## 1. Một pipeline trông thế nào?
+## 1. Từng phần tử đi qua `filter`, `map`, `flatMap`
 
-Giống dây chuyền nhà máy: chỉ chạy khi bấm nút cuối (terminal operation), và từng phần tử đi hết các bước rồi mới tới phần tử sau.
+Ví dụ lấy 10 email từ đơn trên 100. Đơn đầu tiên có total 50 nên dừng ở `filter`. Đơn thứ hai 150 thì đi tiếp: `map` lấy ra khách hàng, `flatMap` lấy ra các email của khách đó. Xong đơn này mới tới đơn sau, và đủ 10 email thì các đơn còn lại không bị đụng tới.
 
 ```java
 List<String> emails = orders.stream()
     .filter(o -> o.total() > 100)
     .map(Order::customer)                // 1 → 1
-    .flatMap(c -> c.emails().stream())   // 1 → nhiều, flatten
+    .flatMap(c -> c.emails().stream())   // 1 → nhiều, trải phẳng
     .limit(10)                           // đủ 10 thì dừng
     .toList();                           // terminal: lúc này mới chạy
 ```
 
-## 2. Lazy evaluation có lợi gì?
+Nếu dùng `map` ở bước email, bạn nhận về các list lồng trong stream. `flatMap` gộp chúng thành một dòng email duy nhất.
 
-- Không tạo list tạm cho mỗi bước.
-- `limit`, `findFirst`, `anyMatch` là short-circuit: đủ kết quả là dừng.
-- `sorted` là ngoại lệ: phải đọc hết dữ liệu trước. `distinct` chỉ nhớ các phần tử đã gặp.
+## 2. Lazy evaluation: chỉ chạy khi có terminal operation
 
-## 3. Stream khác Collection ở đâu?
+Bỏ `toList()` thì không lỗi, không log, vì các bước chỉ được ghi lại. Nhờ chờ như vậy mà Java không phải tạo list tạm sau mỗi bước, và `limit`, `findFirst`, `anyMatch` dừng được sớm.
 
-| | Collection | Stream |
-|---|---|---|
-| Là gì | nơi chứa dữ liệu | một lượt xử lý dữ liệu |
-| Dùng lại | được | không, gọi lần hai ném `IllegalStateException` |
+Riêng `sorted` phải gom hết dữ liệu rồi mới đưa ra phần tử đầu tiên, nên đặt nó trước `limit` thì vẫn đọc cả nguồn. `distinct` nhẹ hơn, chỉ nhớ những phần tử đã gặp.
+
+## 3. Mỗi stream chỉ dùng được một lần
+
+Stream là một lượt đi qua dữ liệu, dùng lại lần hai sẽ ném `IllegalStateException`. Cần duyệt lại thì gọi `orders.stream()` lần nữa, hoặc giữ kết quả trong một `List`. Đừng cất stream vào field.
 
 ## Câu hỏi nối tiếp
 
-- **Chỉ cần biết "có hay không"?** Dùng `anyMatch` (short-circuit) thay cho `filter(...).count() > 0`.
-- **Đọc file bằng `Files.lines` cần lưu ý gì?** Phải đóng bằng try-with-resources.
-- **Bẫy:** "Mỗi bước duyệt cả list một lượt." Sai: các bước được gộp lại, dữ liệu chỉ được duyệt một lần.
+- **Chỉ cần biết "có hay không"?** Dùng `anyMatch`, nó dừng ở phần tử khớp đầu tiên, còn `filter(...).count() > 0` phải đếm hết.
+- **Đọc file bằng `Files.lines` cần lưu ý gì?** Đóng bằng try-with-resources, nếu không file vẫn mở.
+- **Bẫy:** Nhiều người tưởng ba bước là ba lần duyệt list nên gộp hết vào một lambda khó đọc. Dữ liệu chỉ được duyệt một lượt.

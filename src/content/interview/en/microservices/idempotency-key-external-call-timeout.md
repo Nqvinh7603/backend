@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**A timeout means "unknown"**: the other side may already have created the transaction. Resend only with an **idempotency key**; without one, **query the status** by your own reference, mark it **`UNKNOWN`** and leave it to **reconciliation**.
+A timeout means the result is unknown: the other side may already have finished. Resend only with an idempotency key. Without one, query the status by your own reference, and if it is still unclear, mark it `UNKNOWN` and leave it to reconciliation.
 
 ```mermaid
 flowchart TD
@@ -41,16 +41,15 @@ flowchart TD
 2. Don't hold a transaction while waiting on HTTP.
 3. No key: only query, never resend.
 
-## 1. Why not just resend?
+## 1. `Read timed out` doesn't tell you whether money moved
 
-Like sending money by post and losing the receipt: if you don't know whether it arrived, sending again may pay twice. Ask the post office first.
+The log shows `SocketTimeoutException: Read timed out` on a call to the payment gateway. The request went out and only the response is missing. The gateway may already have charged the customer, so resending without an idempotency key risks a second charge.
 
-- **Connect timeout**: the request never left, so retrying is safer.
-- **Read timeout**: the request may have been processed; retry only with a key.
+A connect timeout is different: the connection never opened, so the request never left and a retry is safer.
 
-## 2. How do you store the key around an external call?
+## 2. Store the key before and after the HTTP call in two transactions
 
-Use **two phases**, never holding a transaction open while waiting on HTTP:
+Keeping a transaction open while the gateway answers ties up a connection from the pool. So commit the key first, call the gateway, then open a second transaction for the result:
 
 ```text
 1. INSERT key(status=IN_PROGRESS, locked_until=now()+30s)   -- commit
@@ -58,17 +57,16 @@ Use **two phases**, never holding a transaction open while waiting on HTTP:
 3. UPDATE status=COMPLETED, response=...                     -- commit
 ```
 
-- Duplicate while `IN_PROGRESS`: return `409`. Same key, different body: `422`.
-- Process dies between steps 2 and 3: the lease expires so the next try continues; safe because the other side also dedups by key.
+A duplicate that arrives while the key is `IN_PROGRESS` gets `409`. The same key with a different body gets `422`.
 
-## 3. How do you handle `UNKNOWN`?
+If the process dies between steps 2 and 3, the next attempt waits until `locked_until` has passed and continues with the same key. The gateway recognises the key and doesn't charge again. Keep the HTTP timeout under 30 seconds, so the lock can't expire while the first request is still waiting.
 
-- The screen shows "processing" and doesn't let the customer pay again.
-- A periodic job queries the status and moves it to `SUCCESS` or `FAILED`.
-- Still unclear after N tries: send it to end-of-day reconciliation.
+## 3. An `UNKNOWN` charge waits for a job to ask the gateway
+
+The screen shows "processing" and disables the pay button. A periodic job queries the gateway by reference and moves the charge to `SUCCESS` or `FAILED`. If it is still unclear after N tries, it goes to end-of-day reconciliation.
 
 ## Follow-up questions
 
 - **Partner has no key support?** Send your reference as their unique id if possible; otherwise only query status.
-- **What if everything is in one DB?** Claim the key, change data and store the response in **one transaction**.
-- **Trap:** "A timeout is a failure, just resend." That is how customers get charged twice.
+- **What if everything is in one DB?** Claiming the key, changing the data and storing the response in one transaction is enough.
+- **Trap:** If you tell the customer "payment failed" on a timeout, they pay again and may be charged twice.

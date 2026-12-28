@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Actuator** thêm các endpoint vận hành (`health`, `metrics`, `prometheus`, `loggers`, `env`, `heapdump`…); mặc định qua HTTP chỉ mở **`health`**. Production: **mở tối thiểu**, **port riêng**, **có xác thực**.
+Actuator thêm các endpoint để theo dõi và vận hành app. Mặc định chỉ `health` mở qua HTTP. Trên production, mở thêm đúng cái cần dùng.
 
 ```mermaid
 flowchart TD
@@ -33,33 +33,27 @@ flowchart TD
   N -->|"phải xác thực"| S["loggers, env, heapdump"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Mặc định chỉ mở `health`.
 2. `heapdump`, `env`, `loggers` rất nhạy cảm.
 3. Port riêng, có xác thực.
 
-## 1. Endpoint nào hay dùng?
+## 1. Bốn endpoint Actuator hay dùng nhất
 
-Giống bảng điện trong nhà: thợ cần mở để kiểm tra, nhưng không thể để ngoài đường cho ai cũng bật tắt.
+Thêm `spring-boot-starter-actuator` rồi gọi `/actuator/health`, bạn nhận được trạng thái `UP`. Kubernetes dùng nó làm probe. Ba endpoint sau phải tự mở:
 
-- **`health`**: tình trạng app, dùng cho probe.
-- **`info`**: version đang chạy.
-- **`prometheus`**: số đo cho Prometheus.
-- **`loggers`**: đổi log level lúc đang chạy.
+- `/actuator/info`: version đang chạy, nếu có cấu hình thông tin build.
+- `/actuator/prometheus`: số đo cho Prometheus.
+- `/actuator/loggers`: xem và đổi log level khi app đang chạy.
 
-## 2. Vì sao phải cẩn thận?
+## 2. `include=*` làm lộ `heapdump`, `env` và `loggers`
 
-- **`heapdump`** có thể chứa mật khẩu, token, dữ liệu khách hàng; từ Boot 3.5 bị khoá mặc định (`management.endpoint.heapdump.access`).
-- **`env`** lộ tên cấu hình; giá trị bị che từ Boot 3, trừ khi bật `show-values`.
-- **`loggers`** cho người khác bật DEBUG, tràn đĩa và ghi ra dữ liệu nhạy cảm.
+Heap dump là bản chụp bộ nhớ, có thể chứa mật khẩu, token và dữ liệu khách hàng. Từ Boot 3.5 nó bị khoá mặc định qua `management.endpoint.heapdump.access`; bản cũ hơn thì `include=*` là tải được.
 
-Mở `include=*` không xác thực trên production là lỗi rò rỉ kinh điển.
+`env` lộ tên cấu hình, còn giá trị được che từ Boot 3 trừ khi bật `show-values`. `loggers` nhận cả POST, nên người ngoài bật được DEBUG, làm đầy đĩa và ghi dữ liệu nhạy cảm ra log.
 
-## 3. Cấu hình an toàn thế nào?
+## 3. Cấu hình Actuator cho production
 
 ```yaml
 management:
@@ -68,8 +62,10 @@ management:
   endpoint.health.show-details: when-authorized
 ```
 
+Đừng đưa port 8081 ra load balancer. Khi mở thêm `loggers`, dùng Spring Security bắt đăng nhập bằng role quản trị.
+
 ## Câu hỏi nối tiếp
 
-- **Dùng `loggers` khi điều tra?** Bật DEBUG tạm cho một package, xong thì tắt.
+- **Dùng `loggers` khi điều tra lỗi thế nào?** Bật DEBUG tạm cho một package, xong thì trả về mức cũ.
 - **Health có nên kiểm tra mọi thứ?** Không; probe gọi liên tục, tránh kiểm tra tốn kém.
-- **Bẫy:** "Đặt sau VPN là đủ." Vẫn cần giới hạn endpoint và xác thực.
+- **Bẫy:** Đặt Actuator sau VPN rồi mở hết endpoint. Một máy trong mạng nội bộ bị chiếm là đọc được tất cả; vẫn cần giới hạn endpoint và xác thực.

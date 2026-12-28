@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Presigned URL của S3 hợp với vài file cho từng user; nhiều file hoặc cần cache thì đặt CloudFront phía trước và ký URL hoặc cookie.
+Vài file riêng cho từng user thì presigned URL của S3 là đủ. Nhiều file hoặc cần cache thì đặt CloudFront phía trước, ký URL hoặc cookie.
 
 | Cách | Hợp khi | Điểm yếu |
 |---|---|---|
@@ -39,20 +39,22 @@ Presigned URL của S3 hợp với vài file cho từng user; nhiều file hoặ
 2. Một file: signed URL; nhiều file như HLS: signed cookies.
 3. Upload vẫn dùng presigned PUT.
 
-## 1. Vì sao CloudFront cho video
+## 1. Dùng signed cookies cho video HLS
 
-- Cache ở edge: giảm độ trễ và phí request vào S3.
-- Ký bằng key pair (key group) riêng, không phụ thuộc credentials tạm nên hạn tuỳ ý.
-- Video HLS có hàng trăm file `.ts`; một cookie cấp quyền cho cả path.
+HLS cắt video thành đoạn ngắn. Đoạn 6 giây thì bài 10 phút có 100 file `.ts`, khoá 50 bài có 5.000 file. Ký presigned URL từng file thì phải viết lại playlist cho mỗi người xem, lại không qua CDN.
 
-## 2. Luồng cấp quyền
+Vì vậy dùng CloudFront kèm signed cookies. Một bộ cookie mở được cả path, video cache ở edge gần học viên. Chữ ký dùng key pair riêng (khai trong key group) nên không hết hạn theo credentials tạm của role.
 
-1. Học viên mua khoá, backend kiểm tra quyền.
-2. Backend ký cookie (`CloudFront-Policy`, `CloudFront-Signature`, `CloudFront-Key-Pair-Id`) cho path `/courses/123/*`, hạn vài giờ.
-3. Player tải `.m3u8` và `.ts` kèm cookie; CloudFront kiểm chữ ký rồi phục vụ từ cache.
+## 2. Luồng cấp signed cookies cho học viên
+
+1. Học viên mở khoá 123, backend kiểm đã mua chưa.
+2. Backend ký ba cookie `CloudFront-Policy`, `CloudFront-Signature`, `CloudFront-Key-Pair-Id` cho path `/courses/123/*`, hạn vài giờ.
+3. Player tải `.m3u8` và `.ts` kèm cookie. CloudFront kiểm chữ ký rồi trả từ cache.
+
+Để trình duyệt gửi được cookie, đặt video ở subdomain của web, như `video.example.com`.
 
 ## Câu hỏi nối tiếp
 
-- **Thu hồi quyền thế nào?** Hạn ngắn và ký lại theo phiên; muốn chặn ngay một file thì xoá object **và invalidate** bản cache trên CloudFront. Gỡ key khỏi key group thì mọi URL ký bằng key đó đều hỏng.
-- **Chia sẻ link?** Signed URL có thể ràng buộc IP trong policy, nhưng đừng coi đó là DRM.
-- **Bẫy:** để bucket public vì "đã có CloudFront", hoặc dùng presigned S3 URL cho video HLS rồi hỏi vì sao không cache.
+- **Thu hồi quyền thế nào?** Để hạn ngắn. Chặn ngay một file thì xoá object và invalidate cache. Gỡ key khỏi key group là hỏng mọi thứ ký bằng key đó.
+- **Học viên chia sẻ link thì sao?** Policy ràng buộc được IP, nhưng không thay được DRM.
+- **Bẫy:** Có CloudFront mà vẫn để bucket public. Ai biết địa chỉ S3 là tải thẳng, khỏi kiểm chữ ký.

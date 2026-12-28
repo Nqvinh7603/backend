@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **forward proxy** sits **on the client side**, going out for the client; servers see only the proxy. A **reverse proxy** sits **on the server side**, receiving requests for the backend, so it must send **`X-Forwarded-*`** to it.
+A forward proxy sits on the client side and goes out to the Internet for the client. A reverse proxy sits on the server side and receives requests for the backend. The backend sees only the proxy, so the proxy must pass `X-Forwarded-*` along.
 
 ```mermaid
 flowchart TD
@@ -36,46 +36,39 @@ flowchart TD
   R --> B2["Backend 2"]
 ```
 
-
-
 **3 points to say:**
 
 1. Forward acts for clients, reverse for servers.
 2. Missing headers: wrong IP, wrong HTTPS.
 3. Read `X-Forwarded-For` from the right.
 
-## 1. How do the two differ?
+## 1. Where forward and reverse proxies sit
 
-Like assistants: your assistant (forward) sends letters for you, so recipients don't know who you are; a company receptionist (reverse) receives mail for every department, so senders don't know which office gets it.
+An employee opens a website from the office network. The browser sends the request to the company's Squid, and Squid fetches the page from the Internet, so the website sees only Squid's IP. That is a forward proxy; the company uses it to filter sites and control outbound traffic.
 
-| | Forward proxy | Reverse proxy |
-|---|---|---|
-| Sits on | client side | server side |
-| Hides | the client IP | the backend |
-| Used for | web filtering, controlling outbound traffic | TLS, load balancing, caching |
-| Examples | Squid, a corporate proxy | Nginx, HAProxy, Envoy |
+On arrival the request first meets the website's Nginx. Nginx decrypts TLS, picks a backend and passes the request in; the user can't tell how many machines are behind it. That is a reverse proxy, a job HAProxy and Envoy also do.
 
-## 2. What if `X-Forwarded-*` is missing?
+## 2. Passing the original IP and scheme in `X-Forwarded-*`
 
-- Logs and rate limits use **the proxy's IP**, not the client's.
-- The app redirects to **`http://`** even though the client used HTTPS.
+The backend's connection comes from Nginx, so it takes Nginx for the client, and this hop is usually plain HTTP. Logs, rate limits and redirect links all go wrong from there. Nginx has to pass on the original details:
 
 ```nginx
 proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
-## 3. The real client IP through several proxies?
+In Spring Boot, set `server.forward-headers-strategy=native` so Tomcat reads these headers.
+
+## 3. Reading `X-Forwarded-For` from the right
 
 ```text
-X-Forwarded-For: client, proxy1, proxy2   // each hop appends the IP it saw
+X-Forwarded-For: 1.2.3.4, 203.0.113.7, 10.0.0.5   // each hop appends the IP it saw
 ```
 
-The first entry **can be sent by the client** itself, so don't trust it. Read **from the right**, skipping IPs of proxies you trust; the first untrusted IP is the client.
+`10.0.0.5` is our own load balancer, so skip it. `203.0.113.7` is the first IP that isn't a trusted proxy, and that is the client. `1.2.3.4` was sent by the client itself and could be anything.
 
 ## Follow-up questions
 
-- **Reverse proxy or API gateway?** For JWT auth, per-client quotas, per-API request changes, use a gateway.
-- **A backend exposed directly that reads this header?** Attackers fake `X-Forwarded-For` to dodge rate limits.
+- **Reverse proxy or API gateway?** For JWT auth, per-client quotas or per-API request changes, use a gateway.
 - **Rate limiting suddenly blocks everyone?** Nginx is counting the IP of the load balancer in front of it. Declare `set_real_ip_from <LB range>` and `real_ip_header X-Forwarded-For`.
-- **Trap:** "The first `X-Forwarded-For` entry is the client IP." That value can be forged.
+- **Trap:** Take the first `X-Forwarded-For` entry as the client IP and anyone can dodge your rate limit by sending a different fake IP each time.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Two APIs: `POST /links` creates a code, `GET /{code}` redirects. Codes are **7 Base62 characters** from a **range-allocated counter**, stored as `code → long_url`, read through **Redis cache-aside**.
+`POST /links` creates a 7-character Base62 code from a token range, and `GET /{code}` redirects. The `code → long_url` pairs live in a key-value store, read through Redis cache-aside.
 
 ```mermaid
 flowchart TD
@@ -36,36 +36,32 @@ flowchart TD
   S -->|"302 redirect"| C
 ```
 
-
 **3 points to say:**
 
 1. Reads are 100× writes: Redis carries them.
-2. Cache "not found" too.
+2. Cache codes that don't exist too.
 3. 302 redirects, analytics via Kafka.
 
-## 1. Estimates
+## 1. Estimating 116 writes/s and 35K reads/s
 
-Like a cloakroom: few tickets are written, but many people come back asking for their coats.
+A link is created once but may be clicked a hundred times, so work out the two paths separately. 10 million links a day is about 116 writes per second. Reads at 100 times that are about 11.6K per second, and with a 3× peak about 35K.
 
-| Quantity | Number |
-|---|---|
-| Writes | 10⁷/day ≈ 116/s |
-| Reads (100:1) | ≈ 11.6K/s, peak ~35K/s |
-| 7 Base62 chars | 62⁷ ≈ 3.5 × 10¹² codes |
+Seven Base62 characters give 62⁷ ≈ 3.5 × 10¹² codes, which last more than 900 years at 10 million a day.
 
-## 2. How are codes generated?
+## 2. Token ranges generate codes without collisions
 
-- **Token range**: each instance reserves a block of numbers (e.g. 1–1 million), hands them out without network calls, then encodes in **Base62** (`a-zA-Z0-9`).
-- Unique, but **sequential and therefore guessable**.
+Each instance reserves a block of numbers, say 1 to 1,000,000, and hands them out from memory. Converting a number to Base62 (`a-zA-Z0-9`) gives the code. Two instances hold different blocks, so codes never collide, and nobody asks the shared counter for every link.
 
-## 3. Read path
+Codes made this way are sequential, so an outsider can guess the next one.
 
-CDN → stateless service → **Redis cache-aside** (check cache, on miss read DB and store) → DB. Cache **"not found"** results too so code scanners don't hammer the DB.
+## 3. 302 redirects served through Redis cache-aside
 
-**302** rather than 301: browsers don't remember it, so every click passes the server, can be counted and disabled.
+The service looks up `code` in Redis and returns a 302 on a hit. On a miss it reads the key-value store and caches the result. Codes that don't exist are cached too, with a short TTL, so repeated calls for the same bad code don't keep hitting the DB.
+
+Choose 302 because browsers don't remember it by default. Every click passes through the server, so you can count it and you can disable the link. With a 301 the browser may skip the server next time. Clicks go to Kafka to be counted later.
 
 ## Follow-up questions
 
-- **Guessable codes?** Shuffle the counter with a keyed permutation before Base62.
-- **One extremely hot link?** Add an in-process cache for a few seconds.
-- **Trap:** "It needs a complex relational database." It's a key-value problem.
+- **How do you make codes hard to guess?** Shuffle the counter with a keyed permutation before converting to Base62.
+- **What if one link gets far too many clicks?** Add a cache of a few seconds in the service's own memory, in front of Redis.
+- **Trap:** Drawing many relational tables and joins takes you off course here. The read path turns one key into one URL, so a key-value store is enough.

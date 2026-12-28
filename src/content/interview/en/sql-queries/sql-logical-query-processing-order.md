@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **logical** order: `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`. Aliases are created at the `SELECT` step, so `WHERE` **can't see them** while `ORDER BY` **can**.
+The logical order: `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`. Aliases are created at the `SELECT` step, so `WHERE` can't see them yet while `ORDER BY` can.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   O --> L["LIMIT / OFFSET"]
 ```
 
-
 **3 points to say:**
 
 1. FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY.
 2. `WHERE` can't see aliases.
 3. The optimizer may run things in another order.
 
-## 1. Number the steps of a real query?
+## 1. `SELECT` is written first but processed at step 5
 
-Like cooking: get the ingredients, throw out bad ones, split into portions, drop portions that fail, then plate and name the dish.
+Read this query by the numbers at the end of each line, not from top to bottom:
 
 ```sql
 SELECT customer_id, SUM(amount) AS total      -- 5
@@ -56,17 +55,20 @@ ORDER BY total DESC                           -- 6  alias works
 LIMIT 10;                                     -- 7
 ```
 
-## 2. What errors does this order cause?
+`WHERE` removes unpaid orders while the data is still individual rows. What remains is grouped by customer, and `HAVING` drops customers who spent 1,000 or less. Only step 5 produces a column called `total`, just in time for `ORDER BY`.
 
-- **`WHERE total > 1000` fails**: repeat the expression, use `HAVING`, or wrap in a subquery and filter outside.
-- **Window functions in `WHERE` fail**: `ROW_NUMBER()` is computed at `SELECT`; for "top N per group" wrap it in a subquery.
+## 2. `WHERE` fails on an alias or a window function
 
-## 3. Does the database really run in that order?
+`WHERE total > 1000` fails because `total` does not exist at step 2. The fix depends on what the alias stands for. For a per-row expression such as `price * qty`, repeat the expression in `WHERE`. For an aggregate such as `SUM(amount)`, move the condition to `HAVING`.
 
-**Not necessarily.** The logical order defines **meaning**; the optimizer may run differently (filter earlier, use an index to skip a sort) as long as the result is the same. Check `EXPLAIN` for what actually happens.
+`ROW_NUMBER()` is also computed at the `SELECT` step, so `WHERE` at the same level can't filter on it. For the top 3 per group, wrap the query in a subquery and filter `rn <= 3` outside.
+
+## 3. The optimizer may reorder steps if the result is the same
+
+The seven steps define what the query means. At run time the database may read `orders` through an index on `status`, or take the order straight from an index and skip the sort. `EXPLAIN` shows what it chose.
 
 ## Follow-up questions
 
-- **`WHERE` or `HAVING`?** If no aggregate is involved, use `WHERE` to filter early.
-- **What does pagination need?** An `ORDER BY` with a unique column (add `id`), because `LIMIT` applies last.
-- **Trap:** "The database runs the query in written order." It's written starting with `SELECT`, but `SELECT` runs near the end.
+- **Should a condition go in `WHERE` or `HAVING`?** Without an aggregate, use `WHERE`, so there are fewer rows to group.
+- **What does pagination with `LIMIT` need?** An `ORDER BY` that ends in a unique column such as `id`; otherwise tied rows can jump between pages.
+- **Trap:** Seeing `GROUP BY total` work on PostgreSQL or MySQL and assuming `WHERE` takes aliases too. That is an extension for `GROUP BY` only.

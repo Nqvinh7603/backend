@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Selenium Grid** nhận yêu cầu mở trình duyệt qua `RemoteWebDriver` và chuyển tới **node** còn trống. Dựng bằng **Docker**; test phải **độc lập** thì song song mới có ích.
+Test xin trình duyệt qua `RemoteWebDriver`, Grid chuyển yêu cầu tới node còn trống. Dựng Grid bằng Docker. Chạy song song chỉ có ích khi các test độc lập.
 
 ```mermaid
 flowchart LR
@@ -38,29 +38,35 @@ flowchart LR
 2. Mỗi thread một driver, mỗi test dữ liệu riêng.
 3. Số phiên tuỳ CPU và RAM.
 
-## 1. Dựng và nối
+## 1. Kết nối Selenium Grid bằng `RemoteWebDriver`
 
-Như tổng đài taxi: khách gọi một số, tổng đài điều xe rảnh.
+Thay `new ChromeDriver()` bằng đoạn dưới là Chrome không còn mở trên máy chạy test. Grid ở cổng 4444 tìm node rảnh rồi mở phiên ở đó, hết chỗ thì yêu cầu nằm chờ trong hàng đợi.
 
 ```java
 var options = new ChromeOptions();
 WebDriver driver = new RemoteWebDriver(URI.create("http://grid:4444").toURL(), options);
 ```
 
-Docker Compose: một container `selenium/hub`, vài container `selenium/node-chrome` (đặt `shm_size: 2gb`). Thử nhanh thì `selenium/standalone-chrome`.
+Trong Docker Compose, khai một container `selenium/hub` và vài container `selenium/node-chrome`. Thử nhanh thì chỉ cần `selenium/standalone-chrome`.
 
-## 2. Bao nhiêu phiên song song?
+## 2. Tăng `shm_size` để Chrome không crash
 
-Mỗi Chrome cần khoảng 1 CPU và 1 GB RAM. Tăng thread vượt sức máy làm test chậm và flaky hơn. Đo thời gian suite ở 2, 4, 8 phiên rồi chọn.
+Docker mặc định chỉ cho 64 MB bộ nhớ chia sẻ `/dev/shm`, mà Chrome dùng nhiều vùng này. Gặp trang nặng là trình duyệt crash. Đặt `shm_size: 2gb` cho từng node Chrome.
 
-## 3. Trước khi bật song song
+## 3. Chọn số phiên theo CPU và RAM
 
-- Driver trong `ThreadLocal`, quit ở after.
+Mỗi Chrome cần khoảng 1 CPU và 1 GB RAM. Máy 4 CPU mở 8 phiên thì chúng giành CPU của nhau, test chậm rồi timeout. Chạy suite ở từng mức, chọn mức nhanh nhất mà không đỏ thêm.
+
+## 4. Tách driver và dữ liệu cho từng test
+
+Hai test chung giỏ hàng chạy cùng lúc thì test này xoá mất món test kia vừa thêm. Trước khi bật song song, rà lại:
+
+- Driver nằm trong `ThreadLocal`, quit ở bước after.
 - Dữ liệu có hậu tố duy nhất, không dùng chung tài khoản.
-- Upload file dùng `LocalFileDetector`.
+- Test upload file có `LocalFileDetector`.
 
 ## Câu hỏi nối tiếp
 
-- **Grid trên Kubernetes tự co giãn?** Được, node tăng theo độ dài hàng đợi (KEDA).
-- **Grid tự dựng hay dịch vụ cloud?** Cloud có Safari thật, nhiều phiên bản; tự dựng rẻ và dữ liệu không ra ngoài.
-- **Bẫy:** bật song song cho suite có test phụ thuộc nhau. Suite nhanh hơn nhưng đỏ ngẫu nhiên.
+- **Grid trên Kubernetes tự co giãn?** Được, KEDA tăng node theo độ dài hàng đợi.
+- **Grid tự dựng hay dịch vụ cloud?** Cloud có Safari thật và nhiều phiên bản; tự dựng rẻ hơn, dữ liệu không ra ngoài.
+- **Bẫy:** Bật song song khi test B còn cần dữ liệu test A để lại. Suite nhanh hơn thật, nhưng đỏ ngẫu nhiên mỗi lần một chỗ.

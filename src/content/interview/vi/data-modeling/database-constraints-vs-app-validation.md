@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Có.** Validation Java bảo vệ **một đường vào**; constraint trong DB bảo vệ **mọi đường vào**, kể cả hai request ghi **đồng thời**.
+Có. Validation Java chỉ canh một đường vào. Constraint trong database canh mọi đường vào, kể cả hai request ghi cùng lúc.
 
 ```mermaid
 sequenceDiagram
@@ -43,30 +43,29 @@ sequenceDiagram
 2. Kiểm rồi mới insert hỏng khi chạy song song.
 3. `CASCADE` chỉ trong cùng một khối dữ liệu.
 
-## 1. Kiểm rồi mới insert hỏng thế nào?
+## 1. `UNIQUE` chặn dữ liệu trùng khi request chạy đồng thời
 
-Giống hai người cùng nhìn bãi xe thấy còn một chỗ, cùng lái vào: chỉ vạch kẻ cứng (constraint) mới phân xử được.
+Hai request cùng email tới server gần như đồng thời. Cả hai gọi `existsByEmail`, cả hai nhận "chưa có", rồi cả hai insert. Không có `UNIQUE` thì bảng có hai user trùng email. Câu [check-then-act và get-or-create](https://steelreed.com/interview/transactions/check-then-act-race-get-or-create/) đi sâu hơn vào khe hở này.
 
-Hai request cùng kiểm `existsByEmail` thấy "chưa có", rồi cùng insert: trùng email. Chi tiết ở câu [check-then-act và get-or-create](https://steelreed.com/interview/transactions/check-then-act-race-get-or-create/). Ngoài ra script tay, service khác cũng ghi thẳng vào DB, bỏ qua validation Java.
+Script sửa tay và service khác ghi thẳng vào database cũng không đi qua validation Java. Luật phức tạp hơn vẫn giao cho database được:
 
 ```sql
 -- "một cuốn sách chỉ có một phiếu mượn đang mở" (PostgreSQL)
 CREATE UNIQUE INDEX uq_open_loan ON loan(book_id) WHERE returned_at IS NULL;
 ```
 
-MySQL không có index có điều kiện: dùng cột sinh (generated column) rồi đặt unique.
+MySQL không có index có điều kiện, nên dùng cột sinh (generated column) rồi đặt unique lên cột đó.
 
-## 2. Báo lỗi cho người dùng thế nào?
+## 2. Đổi lỗi constraint thành 409
 
-Cứ insert; bắt `DataIntegrityViolationException` và trả 409 với thông báo dễ hiểu. Validation Java vẫn giữ để báo lỗi sớm cho dữ liệu sai định dạng.
+Cứ insert, trùng thì Spring ném `DataIntegrityViolationException`, bắt lại và trả 409 kèm câu dễ hiểu. Exception này cũng bao cả lỗi `NOT NULL` và FK, nên xem tên constraint trước khi báo "email đã dùng". Validation Java vẫn giữ, để email sai định dạng bị báo ngay mà chưa cần chạm database.
 
-## 3. Khi nào dùng `ON DELETE CASCADE`?
+## 3. Chọn `ON DELETE CASCADE` hay `RESTRICT`
 
-- **Dùng** khi dòng con vô nghĩa nếu thiếu cha: `order → order_item`.
-- **Không dùng** với dữ liệu quan trọng (`user → payment`): dùng `RESTRICT` để tránh xoá dây chuyền.
+Đặt `ON DELETE CASCADE` ở `user → payment` thì xoá user là mất luôn lịch sử thanh toán. Chỗ này dùng `RESTRICT` để database chặn lệnh xoá. `CASCADE` hợp với `order → order_item`, nơi dòng con vô nghĩa khi thiếu cha.
 
 ## Câu hỏi nối tiếp
 
-- **Có bỏ FK cho nhanh không?** Chỉ ở hệ cực lớn/chia shard, và phải bù bằng job đối soát.
-- **Lưu trạng thái bằng gì?** `varchar` + `CHECK (status IN (...))`; cần thêm thuộc tính thì bảng tham chiếu + FK.
-- **Bẫy:** "Kiểm rồi insert trong `@Transactional` là đủ." Ở READ COMMITTED hai transaction vẫn cùng thấy "chưa có".
+- **Có bỏ FK cho nhanh không?** Chỉ ở hệ rất lớn hoặc đã chia shard, và phải bù bằng job đối soát.
+- **Lưu trạng thái bằng gì?** `varchar` kèm `CHECK (status IN (...))`. Trạng thái cần thêm thuộc tính thì làm bảng tham chiếu và FK.
+- **Bẫy:** Bọc bước kiểm và insert trong `@Transactional` vẫn trùng. Ở READ COMMITTED, hai transaction không thấy dòng chưa commit của nhau.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`must` và `filter` đều **bắt buộc khớp**, nhưng chỉ `must` **tính điểm**; `filter` không tính điểm, được cache. **`nested`** cho điều kiện trên **cùng một phần tử mảng**. Ghi xong phải chờ **refresh**.
+`must` và `filter` đều bắt buộc khớp, nhưng chỉ `must` tính điểm. `nested` dùng khi các điều kiện phải khớp trên cùng một phần tử mảng. Ghi xong phải chờ refresh mới tìm thấy.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,7 @@ flowchart TD
 2. `nested` cho cùng phần tử mảng.
 3. Search trễ khoảng 1 giây.
 
-## 1. `must` và `filter` khác nhau thế nào?
-
-Giống tìm nhà trên app: "ở Đà Lạt, dưới 1,5 triệu" là lọc có/không; "view đồi đẹp" mới cần chấm điểm độ hợp.
+## 1. `must` tính điểm, `filter` chỉ lọc
 
 ```json
 { "query": { "bool": {
@@ -51,20 +49,20 @@ Giống tìm nhà trên app: "ở Đà Lạt, dưới 1,5 triệu" là lọc có
                 { "range": { "price": { "lte": 1500000 } } } ] } } }
 ```
 
-`filter` không tính điểm nên nhanh hơn và được cache; đặt thành phố, giá, trạng thái ở `must` là tính điểm vô ích.
+Tên homestay có thể khớp nhiều hay ít, nên để trong `must` cho Elasticsearch xếp hạng. Còn thành phố và giá chỉ có đạt hoặc không. Đặt chúng ở `filter` thì khỏi tính điểm, và kết quả của bộ lọc dùng nhiều có thể được cache lại.
 
-## 2. Vì sao cần `nested`?
+## 2. Dùng `nested` cho mảng object
 
-Mảng object mặc định **bị flatten**: `rooms.type = [double, single]`, `rooms.price = [900, 400]`. Hỏi "phòng double dưới 500" sẽ khớp chéo, **sai**. `nested` lưu mỗi phần tử thành document ẩn riêng nên đúng, đổi lại truy vấn chậm hơn và sửa một phần tử phải ghi lại cả document cha.
+Khách sạn có phòng double giá 900 và phòng single giá 400. Mảng object mặc định bị trải phẳng thành `rooms.type = [double, single]` và `rooms.price = [900, 400]`, mất luôn chuyện giá nào của phòng nào. Tìm phòng double giá dưới 500 thì "double" khớp phòng đầu, "dưới 500" khớp phòng sau, nên khách sạn vẫn lọt vào.
 
-## 3. Vì sao ghi xong chưa tìm thấy?
+Map `rooms` thành `nested` thì mỗi phòng là một document ẩn riêng, hai điều kiện phải khớp trên cùng một phòng. Đổi lại truy vấn chậm hơn, sửa một phòng phải ghi lại cả document cha.
 
-Document mới nằm trong bộ đệm; **refresh** (mặc định 1 giây) mới đưa nó vào chỗ tìm được.
-- Đừng ép `refresh=true` mỗi lần ghi: sinh nhiều mảnh nhỏ, tốn gộp.
-- Cần thì `refresh=wait_for` cho đúng request đó, hoặc đọc lại từ DB.
+## 3. Refresh: khi nào document mới tìm được
+
+Document mới nằm trong bộ đệm, tới lần refresh kế tiếp (mặc định mỗi giây) mới tìm được. Màn hình nào cần thấy ngay thì gửi `refresh=wait_for` cho riêng request đó, hoặc đọc lại từ database. Đừng gắn `refresh=true` vào mọi lần ghi, nó sinh nhiều segment nhỏ phải gộp.
 
 ## Câu hỏi nối tiếp
 
 - **`GET` theo `_id` có phải chờ refresh không?** Không, chỉ search bị ảnh hưởng.
 - **Nạp dữ liệu lớn thì sao?** Đặt `refresh_interval: -1`, nạp xong bật lại.
-- **Bẫy:** "`refresh` là `flush`." Refresh làm dữ liệu tìm được; flush commit dữ liệu vào Lucene và mở translog mới. Độ bền không chờ flush: mặc định translog được ghi xuống đĩa trước khi báo ghi thành công.
+- **Bẫy:** Lẫn `refresh` với `flush`. Refresh làm dữ liệu tìm được; flush commit vào Lucene và mở translog mới. Độ bền không chờ flush, vì mặc định translog được ghi xuống đĩa trước khi báo ghi thành công.

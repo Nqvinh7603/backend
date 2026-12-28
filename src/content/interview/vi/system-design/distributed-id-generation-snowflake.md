@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cần ID **duy nhất toàn cục**, **tăng theo thời gian** để index không bị chèn lung tung. **Snowflake** ghép thời gian, mã máy, số đếm vào 64 bit.
+Snowflake ghép mốc mili giây, mã máy và số đếm vào 64 bit. Mỗi máy tự sinh ID duy nhất, tăng theo thời gian nên index không bị chèn lung tung.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,24 @@ flowchart TD
 2. UUIDv7, Snowflake: sinh tại chỗ, tăng dần.
 3. Đồng hồ lùi: chờ hoặc từ chối.
 
-## 1. Ba lựa chọn so thế nào?
+## 1. Hai DB cùng chạy sequence thì trùng ID
 
-Giống phát số thứ tự: một quầy phát (sequence) thì xếp hàng; mỗi quầy tự in số kèm mã quầy (Snowflake) thì khỏi hỏi ai.
+Bảng `orders` tách ra hai DB, mỗi bên đếm sequence từ 1, nên có hai đơn số 1001. Dùng chung một sequence thì hết trùng, nhưng mọi insert phụ thuộc một DB. UUIDv4 sinh ở đâu cũng được, đổi lại giá trị ngẫu nhiên làm insert rải khắp index.
 
-| Cách | Mạnh | Yếu |
-| --- | --- | --- |
-| Sequence DB | ngắn, liền nhau | phụ thuộc một DB |
-| UUIDv4 | sinh ở đâu cũng được | ngẫu nhiên, chậm insert |
-| UUIDv7 | tăng theo giờ | 128 bit |
-| Snowflake | vừa một `long` | cần cấp mã máy |
+Cột khoá là `long` thì chọn Snowflake. Chấp nhận 128 bit thì chọn UUIDv7, cũng tăng theo thời gian mà khỏi cấp mã máy.
 
-## 2. Một máy sinh được bao nhiêu?
+## 2. Snowflake sinh tối đa 4.096 ID mỗi mili giây trên một máy
 
-12 bit số đếm = **4.096 ID mỗi mili giây** mỗi máy; hết thì chờ mili giây sau. 41 bit thời gian đủ ~69 năm.
+Số đếm 12 bit có 4.096 giá trị. Dùng hết thì chờ sang mili giây sau rồi đếm lại từ 0. Mã máy 10 bit đủ cho 1.024 máy, 41 bit thời gian đủ khoảng 69 năm.
 
-## 3. Đồng hồ lùi xử lý thế nào?
+## 3. Đồng hồ lùi làm Snowflake cấp lại ID cũ
 
-- Nhớ `lastTimestamp`; lùi vài ms thì **chờ**, lùi nhiều thì **ném lỗi, báo động**.
-- Mã máy cấp qua cấu hình hoặc lease (thuê có hạn) trong Redis; hai máy trùng mã là trùng ID.
+NTP chỉnh đồng hồ lùi 5 ms thì mili giây cũ lặp lại và số đếm cũng chạy lại từ đầu. Code phải nhớ `lastTimestamp`: lùi vài ms thì chờ qua mốc cũ, lùi nhiều thì ném lỗi và báo động.
+
+Hai máy trùng mã cũng sinh trùng ID, nên cấp mã qua cấu hình hoặc lease (thuê có hạn) trong Redis.
 
 ## Câu hỏi nối tiếp
 
-- **Lộ số đơn mỗi ngày?** ID tăng đều thì đoán được; ID công khai nên dùng mã khác.
-- **Muốn số liền không hở?** Chỉ sequence một DB làm được.
-- **Bẫy:** "`currentTimeMillis()` cộng random là đủ." Hai máy cùng mili giây vẫn có thể trùng.
+- **ID tăng dần có lộ số đơn không?** Sequence thì có: đặt hai đơn cách nhau một ngày rồi trừ hai ID. Nên đưa khách một mã khác.
+- **Cần số hoá đơn liền nhau thì sao?** Sequence vẫn hở số khi rollback. Dùng một dòng đếm, khoá và tăng trong cùng transaction.
+- **Bẫy:** Ghép `currentTimeMillis()` với một số ngẫu nhiên vẫn trùng được khi hai máy sinh trong cùng mili giây.

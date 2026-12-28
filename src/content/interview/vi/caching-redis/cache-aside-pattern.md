@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Cache-aside**: đọc hỏi cache trước, **miss** thì đọc DB rồi lưu vào cache kèm TTL; ghi thì sửa DB rồi **xoá key**.
+Đọc thì hỏi cache trước, không có (miss) thì đọc DB rồi cất vào cache kèm TTL. Ghi thì sửa DB rồi xoá key.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. DB là nguồn sự thật; Redis chết vẫn chạy.
 3. Hit rate giảm ít là DB gánh nhiều hơn hẳn.
 
-## 1. Luồng đọc viết thế nào?
+## 1. Cache miss đọc DB, lần sau đọc từ Redis
 
-Giống tủ lạnh và chợ: có sẵn trong tủ thì lấy ngay (hit), hết thì ra chợ mua (DB) rồi cất vào tủ.
+Request đầu tiên hỏi user 42, Redis chưa có nên phải xuống DB, rồi kết quả được cất lại 10 phút. Trong 10 phút đó ai hỏi user 42 cũng được trả từ Redis.
 
 ```java
 User u = redis.get("user:" + id);
@@ -53,23 +53,20 @@ if (u != null) redis.setex("user:" + id, 600, u);
 return u;
 ```
 
-## 2. Vì sao vài phần trăm hit rate lại quan trọng?
+## 2. Hit rate giảm từ 99% xuống 95% làm tải DB gấp năm
 
-**Tải xuống DB = QPS × (1 − hit rate).**
+Hit rate 95% nghe vẫn cao, nhưng thử tính phần rơi xuống DB. Với 10.000 QPS, hit rate 99% thì DB nhận 100 QPS, còn 95% thì DB nhận 500 QPS, gấp năm lần. Công thức là QPS × (1 − hit rate), và đây là con số nên đặt cảnh báo.
 
-| Hit rate | DB nhận (10.000 QPS) |
-|---|---|
-| 99% | 100 QPS |
-| 95% | 500 QPS (gấp 5) |
+## 3. Ba nguyên nhân làm hit rate thấp
 
-## 3. Hit rate thấp do đâu?
+Kiểm lần lượt:
 
 - TTL quá ngắn.
-- Key chứa phần thay đổi liên tục (timestamp, tham số thừa).
-- Bộ nhớ nhỏ, key bị đẩy ra liên tục.
+- Key chứa phần đổi liên tục, như timestamp hay tham số thừa trên URL.
+- Redis hết bộ nhớ nên key bị đẩy ra trước hạn.
 
 ## Câu hỏi nối tiếp
 
-- **Đo hit rate ở đâu?** `keyspace_hits`/`keyspace_misses` trong `INFO stats`, tốt nhất đo theo từng loại key.
+- **Đo hit rate ở đâu?** `keyspace_hits` và `keyspace_misses` trong `INFO stats`, tốt nhất đo theo từng loại key.
 - **Sao xoá key thay vì cập nhật khi ghi?** Hai writer cập nhật có thể đảo thứ tự; xoá thì làm lại bao nhiêu lần cũng như nhau.
-- **Bẫy:** "Hit rate cao là đủ." Xoá cache sai thì vẫn trả dữ liệu sai; đúng quan trọng hơn nhanh.
+- **Bẫy:** Hit rate 99% chưa nói được gì về đúng sai. Quên xoá key lúc ghi thì 99% người đọc nhận dữ liệu cũ.

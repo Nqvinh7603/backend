@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**GET** đọc, **POST** tạo hoặc chạy việc, **PUT** thay toàn bộ, **PATCH** sửa một phần, **DELETE** xoá. Chọn **theo ý nghĩa**, vì cache và retry dựa vào nó.
+GET đọc, POST tạo mới hoặc chạy một việc, PUT thay toàn bộ, PATCH sửa một phần, DELETE xoá. Chọn đúng nghĩa vì cache và cơ chế retry dựa vào method.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,19 @@ flowchart TD
   Q -->|"xoá"| D["DELETE"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. GET, PUT, DELETE idempotent.
 2. Tìm kiếm dùng GET.
 3. Có tác dụng phụ thì không dùng GET.
 
-## 1. Mỗi method có tính chất gì?
+## 1. `GET /reports/export` tạo ra job thừa
 
-Giống động từ trong câu: "xem", "thêm", "thay", "sửa", "xoá"; dùng sai động từ thì người nghe hiểu sai.
+Người dùng bấm Xuất báo cáo một lần, bảng job lại có hai dòng. Nút đó gọi `GET /reports/export`, mà trình duyệt, proxy và crawler đều coi GET là chỉ đọc. Chúng có thể tải trước đường link hoặc tự gửi lại khi mạng lỗi, và mỗi lần như vậy server tạo thêm một job. Đổi thành `POST /exports` thì các công cụ này không tự ý gọi nữa.
+
+## 2. Safe và idempotent của từng method
+
+Safe là gọi xong dữ liệu không đổi. Idempotent là gọi nhiều lần thì dữ liệu trên server vẫn như gọi một lần, nên timeout có thể gửi lại.
 
 | Method | Ý nghĩa | Safe | Idempotent |
 |---|---|---|---|
@@ -56,22 +57,16 @@ Giống động từ trong câu: "xem", "thêm", "thay", "sửa", "xoá"; dùng 
 | PATCH | Sửa một phần | Không | Không bắt buộc |
 | DELETE | Xoá | Không | Có |
 
-**Safe**: không đổi dữ liệu. **Idempotent**: gọi nhiều lần kết quả như một lần.
-
-## 2. Tìm kiếm dùng GET hay POST?
+## 3. Tìm kiếm bằng GET với query param
 
 ```http
 GET /hotels?city=hanoi&checkIn=2026-12-01&page=0
 ```
 
-GET cache được, chia sẻ link được, retry an toàn. Chỉ dùng `POST /hotels/search` khi bộ lọc quá phức tạp hoặc URL quá dài.
-
-## 3. Vì sao không dùng GET để tạo job?
-
-Hạ tầng coi GET là an toàn nên **crawler, prefetch của trình duyệt, retry của proxy** có thể gọi lại bất cứ lúc nào. `GET /reports/export` sẽ tạo job thừa. Dùng `POST /exports`.
+Bộ lọc nằm trên URL nên người dùng gửi link cho nhau được, response cũng cache được. Khi bộ lọc lồng nhiều tầng hoặc URL quá dài thì chuyển sang `POST /hotels/search`, và chấp nhận mất hai lợi ích đó.
 
 ## Câu hỏi nối tiếp
 
-- **GET có body được không?** Không nên; nhiều proxy bỏ hoặc từ chối body của GET.
-- **HEAD và OPTIONS để làm gì?** HEAD lấy header; OPTIONS dùng cho CORS preflight.
-- **Bẫy:** "POST an toàn hơn GET vì giấu tham số." Cả hai đều cần HTTPS; khác nhau ở ý nghĩa.
+- **GET có body được không?** Không nên, nhiều proxy bỏ hoặc từ chối body của GET.
+- **HEAD và OPTIONS để làm gì?** HEAD chỉ lấy header. OPTIONS được trình duyệt dùng cho CORS preflight.
+- **Bẫy:** Chọn POST vì nghĩ nó giấu được tham số. Không có HTTPS thì người nghe lén đọc được body của POST y như URL của GET.

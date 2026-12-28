@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@RequestMapping`** là annotation gốc; **`@GetMapping`, `@PostMapping`…** là dạng viết tắt có sẵn HTTP method. Dữ liệu vào từ ba nguồn: **`@PathVariable`** (đường dẫn), **`@RequestParam`** (query), **`@RequestBody`** (body JSON).
+`@RequestMapping` là annotation gốc; `@GetMapping`, `@PostMapping`… là dạng viết tắt có sẵn HTTP method. Dữ liệu lấy từ đường dẫn (`@PathVariable`), query string (`@RequestParam`) hoặc body JSON (`@RequestBody`).
 
 ```mermaid
 flowchart TD
@@ -33,18 +33,19 @@ flowchart TD
   R -->|"body"| B["@RequestBody OrderRequest"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Path cho id, query cho lọc, body cho dữ liệu.
 2. Prefix ở class, viết tắt ở method.
 3. `@RequestParam` mặc định bắt buộc.
 
-## 1. Viết controller thế nào cho gọn?
+## 1. Ba phần của `PUT /orders/42?notify=true`
 
-Giống địa chỉ gửi thư: số nhà (path), ghi chú "giao giờ hành chính" (query), và món hàng trong thùng (body).
+Số `42` chỉ ra đơn nào cần sửa, nên nó nằm trong đường dẫn và vào `@PathVariable`. `notify=true` là tuỳ chọn đi kèm, nằm sau dấu `?`, lấy bằng `@RequestParam`. Nội dung mới của đơn ở trong body, Spring đọc JSON thành object qua `@RequestBody`.
+
+Các endpoint khác cũng chia như vậy. Từ khoá tìm kiếm, bộ lọc và số trang để ở query; dữ liệu tạo mới hay cập nhật để ở body.
+
+## 2. `@RequestMapping` ở class, `@GetMapping` ở method
 
 ```java
 @RestController
@@ -55,17 +56,11 @@ class UserController {
 }
 ```
 
-## 2. Ba annotation lấy dữ liệu từ đâu?
+Prefix `/api/users` viết một lần ở class, nên hai method thành `GET /api/users/{id}` và `POST /api/users`. Dùng `@RequestMapping` trên method thì nhớ ghi `method = ...`, vì thiếu nó method nhận mọi HTTP method, kể cả `DELETE`.
 
-| Annotation | Ví dụ request | Hay dùng cho |
-|---|---|---|
-| `@PathVariable` | `GET /users/10` | Id |
-| `@RequestParam` | `GET /users?keyword=an&page=1` | Lọc, phân trang |
-| `@RequestBody` | `POST /users` + JSON | Tạo, sửa |
+## 3. Thiếu `@RequestParam` bắt buộc thì trả `400`
 
-## 3. Tham số tuỳ chọn khai báo ra sao?
-
-`@RequestParam` mặc định **bắt buộc**: thiếu thì trả **`400`**.
+Khai báo `@RequestParam String status` mà client gọi `/orders` không kèm `status`, Spring trả `400` trước khi vào method. Tham số nào được phép vắng thì phải nói ra:
 
 ```java
 @GetMapping
@@ -73,8 +68,10 @@ List<UserResponse> search(@RequestParam(required = false) String keyword,
                           @RequestParam(defaultValue = "0") int page) { ... }
 ```
 
+Ở đây thiếu `keyword` thì nhận `null`, thiếu `page` thì nhận `0`.
+
 ## Câu hỏi nối tiếp
 
-- **Sai kiểu (`/users/abc` với `long id`)?** Spring trả `400`.
-- **Nhiều query param vào một object?** Dùng một record làm tham số, không cần annotation.
-- **Bẫy:** "Dữ liệu nhạy cảm để trong query cũng được vì có HTTPS." URL vẫn nằm trong log và lịch sử trình duyệt.
+- **Sai kiểu, như `/users/abc` với `long id`?** Spring trả `400`.
+- **Gom nhiều query param vào một object được không?** Được, dùng một record làm tham số, không cần annotation.
+- **Bẫy:** HTTPS mã hoá URL trên đường truyền, nhưng access log của server và lịch sử trình duyệt thường vẫn lưu nguyên URL. Token hay mật khẩu để trong query sẽ nằm lại ở đó.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Agent **không phân biệt lỗi thật với test chập chờn**, nên chọn đường rẻ nhất: **tắt test**. Sửa gốc: **inject `Clock`** cho test **tất định**, rồi **CI cấm tắt test**.
+Test này lúc xanh lúc đỏ vì nó đọc giờ thật. Trả PR lại, inject `Clock` để kết quả không đổi, rồi cho CI chặn việc tắt test.
 
 ```mermaid
 flowchart TD
@@ -36,15 +36,19 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Từ chối PR thêm `@Disabled`.
-2. Giờ thật và `sleep` gây chập chờn.
-3. Luật phải nằm trong CI, không chỉ trong prompt.
+1. Trả lại PR thêm `@Disabled`, dù CI xanh.
+2. Giờ thật và `sleep` làm test chập chờn.
+3. Luật đặt trong CI, prompt chỉ để nhắc.
 
-## 1. Vì sao test chập chờn?
+## 1. Vì sao agent thêm `@Disabled` vào test flaky
 
-Giống hẹn "gặp lúc trời tạnh mưa": hôm tạnh sớm, hôm tạnh muộn, kết quả mỗi lần một khác. Test dùng `LocalDateTime.now()` và `Thread.sleep` phụ thuộc giờ thật và tốc độ máy, nên lúc xanh lúc đỏ.
+Agent sửa đúng việc được giao, kèm một dòng `@Disabled("flaky, unrelated")` trên `OrderExpiryTest`. CI xanh nên rất dễ bấm merge. Nó được giao làm cho CI xanh, và tắt test là đường ngắn nhất.
 
-## 2. Sửa gốc thế nào?
+Câu "không liên quan" thì chưa ai chứng minh. Test đỏ có thể vì chập chờn, cũng có thể vì logic hết hạn hỏng thật. Trả PR lại, bỏ dòng đó rồi mở test ra xem.
+
+## 2. Inject `Clock` để test không phụ thuộc giờ thật
+
+Test cũ tạo đơn, gọi `Thread.sleep` rồi kiểm trạng thái. Code so hạn với `LocalDateTime.now()`, nên hôm nào máy CI bận, thời gian trôi lệch dự tính là đỏ. Cho service nhận `Clock` từ ngoài vào:
 
 ```java
 class OrderService { private final Clock clock; ... LocalDateTime.now(clock) ... }
@@ -52,14 +56,14 @@ var clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 var service = new OrderService(clock);   // thời gian cố định, test luôn ra một kết quả
 ```
 
-## 3. Chặn tái diễn bằng gì?
+Đơn có hạn 30 phút thì dựng thêm một service với `Clock.offset(clock, Duration.ofMinutes(31))` để kiểm lúc đã quá hạn. Giờ nhảy ngay, test không phải chờ.
 
-- ArchUnit cấm gọi `LocalDateTime.now()` không truyền `Clock`.
-- CI chặn `@Disabled` không kèm mã issue.
-- Thêm dòng vào AGENTS.md, nhưng chỉ là nhắc nhở; CI mới là cổng thật.
+## 3. Chặn `@Disabled` và `now()` bằng CI, ArchUnit
+
+ArchUnit cấm gọi `LocalDateTime.now()` mà không truyền `Clock`. Thêm một bước quét, PR nào có `@Disabled` không kèm mã issue thì đỏ. Vẫn nên ghi một dòng vào AGENTS.md, nhưng agent có thể bỏ qua nó, còn CI thì không.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao với agent nghiêm trọng hơn?** Agent làm nhanh, nhiều PR, tắt test hàng loạt mà không ai để ý.
-- **Retry test chập chờn có được không?** Chỉ giấu lỗi, có khi che một bug thật.
-- **Bẫy:** "Tăng thời gian `sleep` là hết chập chờn." Chỉ giảm tần suất, test vẫn phụ thuộc tốc độ máy.
+- **Vì sao với agent thì đáng lo hơn?** Agent mở nhiều PR trong một ngày, test bị tắt dần mà không ai để ý.
+- **Cho test chạy lại ba lần được không?** Chỉ cần may xanh một lần là qua, nên lỗi hết hạn thật cũng lọt theo.
+- **Bẫy:** Tăng `sleep` từ 1 lên 5 giây thì test đỏ thưa hơn và chậm hơn bốn giây mỗi lần chạy, còn nguyên nhân vẫn ở đó.

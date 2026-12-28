@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Rundeck** turns ops tasks (restarts, log cleanup, playbooks) into **jobs with a button**. It adds three things plain scripts lack: **self-service**, **ACLs** and **audit**.
+Rundeck turns ops tasks (restarts, log cleanup, playbooks) into jobs with a button. Compared with a plain script, it adds self-service, ACLs and audit.
 
 | | cron | Rundeck | Ansible AWX |
 |---|---|---|---|
@@ -39,12 +39,9 @@ quiz:
 2. ACLs per group and environment.
 3. Every run leaves a trace.
 
-## 1. Scenario: a restart job takes down the whole fleet
+## 1. A Rundeck job that restarts one host at a time
 
-- **Symptom:** a developer runs the restart job for one host, and all 6 `order-api` hosts restart at once.
-- **Cause:** the job accepts a free-text host name, someone typed `order-*`; no health check, all hosts in parallel.
-- **Fix:** options picked from a list, one host at a time, a readiness check as the last step.
-- **What to say:** "A self-service job must be harder to misuse than hand SSH."
+The developer meant to restart one `order-api` host. But the job took a free-text host name, ran in parallel and checked no health, so typing `order-*` took all 6 hosts down at once. The fixed job picks the environment from a list and goes one host at a time, moving on only when the current host is ready:
 
 ```yaml
 - name: restart-order-api
@@ -56,17 +53,17 @@ quiz:
   sequence:
     commands:
       - exec: sudo systemctl restart order-api
-      - exec: curl -fsS localhost:8080/actuator/health/readiness
+      - exec: curl -fsS --retry 30 --retry-delay 2 --retry-connrefused localhost:8080/actuator/health/readiness
 ```
 
-## 2. ACLs and audit
+`curl` has to retry because `systemctl restart` usually returns before Spring Boot opens its port.
 
-- The `dev` group can run the restart job but not edit it; `ops` can edit.
-- SSH keys live in **Key Storage**; whoever runs the job never sees them.
-- Run history goes to central logging; job definitions are exported as YAML into Git.
+## 2. Job permissions with ACLs and run history
+
+The `dev` group can run the restart job but not edit it; `ops` can edit. SSH keys live in Key Storage, out of sight of whoever runs the job. Each run stores the user, time, options and output; send that history to central logging. Export the job definitions as YAML and keep them in Git.
 
 ## Follow-up questions
 
-- **How do Rundeck and Ansible split the work?** Ansible does "what happens on the host", Rundeck does "who pressed it, when"; a Rundeck job calls a playbook.
-- **When AWX?** When nearly everything is already a playbook.
-- **Trap:** jobs that are just `ssh` plus a long script with no result check. See [Ansible across environments](https://steelreed.com/en/interview/devops/ansible-inventory-roles-handlers-vault/).
+- **How do Rundeck and Ansible split the work?** Ansible handles what happens on the host, Rundeck handles who pressed the button and when. A Rundeck job calls a playbook.
+- **When would you pick AWX?** When nearly everything the team does is already a playbook.
+- **Trap:** A job that only calls `ssh` with a long script and checks nothing still shows green when the app fails to start. See [Ansible across environments](https://steelreed.com/en/interview/devops/ansible-inventory-roles-handlers-vault/).

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Tomcat uses **one thread per request**: the thread holds the request from start until the response is sent. The default pool has at most **200 threads**. When they are all busy, new requests queue.
+Tomcat hands each request to a worker thread, and that thread stays busy until the response is sent. The default maximum is 200 threads. When none is free, new requests queue.
 
 | Property | Default | Meaning |
 |---|---|---|
@@ -36,19 +36,21 @@ Tomcat uses **one thread per request**: the thread holds the request from start 
 
 1. One request holds one thread until it is done.
 2. The default is at most 200 worker threads.
-3. Slow calls hold threads and drain the pool.
+3. Slow outbound calls drain the pool.
 
-## 1. Why does the app hang with low CPU?
+## 1. Threads waiting on I/O drain the pool while CPU stays low
 
-Like a counter with 200 clerks: if every clerk stands waiting for the warehouse, the next customers queue. A thread **waiting on I/O** (database, another API) is still taken.
+The payment gateway normally answers in 50 ms; today it takes 30 seconds. Every thread that calls it waits the full 30 seconds, using almost no CPU but still counted as busy.
 
-## 2. What do you do about it?
+With 200 threads, the app can now finish only about 200 / 30 ≈ 7 requests per second. Once all 200 are waiting, even `/health` has to queue, although it never calls the gateway.
 
-- Set a **timeout** on every outbound call.
-- Measure before raising `threads.max`: more threads make the database connection pool the bottleneck.
-- Long work: move it to a queue or `@Async`.
+## 2. Set timeouts before raising `threads.max`
 
-## 3. How do virtual threads help?
+Every outbound call needs a timeout, so the thread returns to the pool after a few seconds instead of waiting indefinitely. Long work such as exporting a report goes to a queue or `@Async`, and the response is sent right away.
+
+Measure before raising `threads.max`. HikariCP has only 10 connections by default, so extra threads often just wait for a connection.
+
+## 3. Virtual threads remove the 200-worker limit
 
 ```yaml
 spring:
@@ -57,10 +59,10 @@ spring:
       enabled: true   # Boot 3.2+, Java 21+
 ```
 
-Each request runs on a virtual thread; waiting on I/O no longer holds an operating system thread. The connection pool is still a limit.
+With this on, each request runs on a virtual thread and `threads.max` no longer has any effect. While it waits on I/O, a virtual thread frees the operating system thread for other work. The database connection pool is still a limit.
 
 ## Follow-up questions
 
 - **Can you swap Tomcat for Jetty?** Yes: exclude `spring-boot-starter-tomcat` and add `spring-boot-starter-jetty`.
-- **Is a controller thread-safe?** A controller is a singleton shared by every thread; keep no request state in fields.
-- **Trap:** "200 threads means 200 users." It means 200 requests in progress at once; fast requests serve far more users.
+- **Is a controller thread-safe?** A controller is a singleton shared by every thread, so keep request data out of its fields.
+- **Trap:** Don't read 200 threads as 200 users. If a request takes 50 ms, one thread serves 20 of them per second, so the same pool carries far more users than that.

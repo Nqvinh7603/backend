@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Trunk-based**: merge **short branches** (hours to 1–2 days) into `main`, keep `main` **always deployable**, hide unfinished work behind **feature flags**. **Git Flow** only fits when you **maintain several versions in parallel**.
+A web service with one live version should use trunk-based: short branches, hours to 1–2 days, merged into `main`, with unfinished work behind a feature flag. Git Flow is for products that maintain several versions in parallel.
 
 ```mermaid
 flowchart TD
@@ -36,39 +36,33 @@ flowchart TD
   M --> F["Unfinished work behind flag"]
 ```
 
-
-
 **3 points to say:**
 
 1. Branches live hours to days.
 2. PR review and CI are still required.
 3. Git Flow for parallel versions.
 
-## 1. How do the two compare?
+## 1. Trunk-based splits a big feature into small PRs
 
-Like co-writing a book: adding small passages every day causes few clashes; each person writing a whole chapter alone for a month and merging at the end means painful fixes.
+Say `feature/voucher` lives for three weeks. Meanwhile `main` keeps taking everyone else's code, so on merge day all the conflicts arrive together.
 
-| | Trunk-based | Git Flow |
-|---|---|---|
-| Branch age | hours – days | weeks |
-| Conflicts | small, frequent | large, bunched |
-| Releases | continuous from `main` | in batches via `release/*` |
+Trunk-based splits the voucher work into small PRs, each merged within a day or two. Conflicts still happen, just a few lines at a time. Unfinished voucher code goes into `main` too, behind a flag that is off, so customers never see it.
 
-Choose by **how you release**, not by taste.
+## 2. When to use Git Flow
 
-## 2. What does trunk-based require?
+Git Flow adds a `develop` branch and collects changes into batches through `release/*`. Libraries and mobile apps need that: 2.x is out, but people still run 1.x and it still needs fixes.
 
-- CI **under 10 minutes** and reliable, since every merge must be deployable.
-- **Branch protection**: required review and green checks.
-- Flaky tests quarantined immediately.
+An API that deploys every day has no old version to look after. The extra branches only delay code on its way to production, so pick trunk-based there.
 
-## 3. Do commit messages matter?
+## 3. What daily merges require from CI
 
-**Conventional Commits** (`feat:`, `fix:`, `feat!:` for breaking changes) make history easy to read and let tools generate changelogs and bump versions automatically.
+Every merge may be deployed. Keep CI under 10 minutes, have branch protection require a review and green checks, and quarantine flaky tests right away.
+
+If commit messages follow Conventional Commits (`feat:`, `fix:`, `feat!:` for a breaking change), tools can generate the changelog and bump the version for you.
 
 ## Follow-up questions
 
-- **A feature that takes 3 weeks?** Split it, merge continuously behind a feature flag, no long-lived branch.
+- **A feature that takes 3 weeks?** Split it and keep merging behind a feature flag.
 - **Hotfixes in trunk-based?** Fix on `main` and deploy; with a release branch, cherry-pick down.
-- **What do feature flags cost?** Stale flags become debt: extra code paths and on/off combinations nobody tests. Remove a flag as soon as it is on for 100%.
-- **Trap:** "Trunk-based means pushing straight to `main` without review." Short PRs and required CI still apply.
+- **What do feature flags cost?** Stale flags leave extra code paths and on/off combinations nobody tests. Remove a flag once it is on for 100%.
+- **Trap:** If you take trunk-based to mean pushing straight to `main`, you lose review and CI, and one bad commit blocks the whole team.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-All four describe infrastructure as code. They differ in **who keeps state**, **what language you write** and **which clouds they reach**. AWS only and you want AWS to own state: CloudFormation or CDK. Several clouds and SaaS (Cloudflare, Datadog): Terraform or OpenTofu.
+The four tools differ in who keeps the state, what you write in and which clouds they reach. If you're only on AWS and want AWS to look after state, use CloudFormation or CDK. With several clouds or SaaS products, use Terraform or OpenTofu.
 
 | | State | Language | Scope |
 |---|---|---|---|
@@ -40,24 +40,26 @@ All four describe infrastructure as code. They differ in **who keeps state**, **
 2. CloudFormation rolls back; Terraform doesn't.
 3. Real languages are powerful but get tangled.
 
-## 1. What is the core trade-off?
+## 1. Rollback: Terraform vs CloudFormation
 
-Like automatic versus manual gears: CloudFormation owns state and rolls a failed stack back, but it's slower and AWS only. Terraform gives more control and wider providers, but a failed apply leaves infrastructure half-done for you to fix.
+Say the eighth of 10 resources fails. With `terraform apply`, the seven already created stay and are recorded in state. You fix the error and apply again. CloudFormation, by default, returns the stack to where it was.
 
-## 2. When are real languages (CDK, Pulumi) worth it?
+AWS keeps CloudFormation's state. With Terraform you look after a backend such as S3, with locking and permissions, and in return it manages things outside AWS too.
 
-- Java/TS teams that want loops, types and unit tests for infrastructure.
-- Many similar services, packaged as classes.
-- Risk: clever logic, hard-to-read plans; you still read the diff (`cdk diff`, `pulumi preview`).
+## 2. Writing infrastructure with CDK and Pulumi
 
-## 3. What changes the choice?
+For an AWS-only team that wants TypeScript, CDK fits best: the code produces a CloudFormation template, so AWS still handles state and rollback. Pulumi also takes TypeScript and reaches many clouds, but its state lives in Pulumi Cloud or with you.
 
-- A second cloud or DNS on Cloudflare: leans to Terraform.
-- Licensing: Terraform moved to the BSL in 2023; if that worries you, **OpenTofu** is the open-source fork with near-identical syntax.
-- Hundreds of existing CFN stacks: switching costs more than it gains.
+This pays off when you have many similar services to wrap in a class, or want unit tests for infrastructure. Piled-up loops and conditions are hard to predict, so always read `cdk diff` or `pulumi preview` first.
+
+## 3. When to choose Terraform, OpenTofu or CloudFormation
+
+- A second cloud, or DNS on Cloudflare: lean towards Terraform.
+- Worries about the BSL licence Terraform has used since 2023: pick OpenTofu, the open-source fork with nearly identical syntax.
+- Hundreds of existing CloudFormation stacks: stay, because moving costs more than it gains.
 
 ## Follow-up questions
 
-- **Can you mix two tools?** Yes, if each resource has exactly one owner; split by layer.
-- **What about Ansible?** It configures what runs inside machines; it doesn't replace IaC for infrastructure.
-- **Trap:** picking a tool by hype, then nobody on the team can read the plan.
+- **Can you mix two tools?** Yes, as long as each resource is managed by only one.
+- **What about Ansible?** It suits configuration inside machines. It keeps no infrastructure state.
+- **Trap:** Following a trend when nobody on the team can read the plan, until a line that deletes the database gets through review.

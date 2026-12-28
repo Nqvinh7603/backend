@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Docker Compose** mô tả **nhiều container chạy cùng nhau** (app, DB, cache) trong **một file YAML**, bật tắt cả cụm bằng một lệnh. Hợp cho **dev, test, hệ nhỏ một máy**; nhiều máy thì dùng Kubernetes.
+Docker Compose khai báo app, DB và cache trong một file YAML rồi bật cả cụm bằng `docker compose up`. Hợp cho máy dev, test và hệ nhỏ chạy một máy. Cần nhiều máy thì dùng Kubernetes.
 
 ```mermaid
 flowchart TD
@@ -36,17 +36,15 @@ flowchart TD
   D --> V["Volume giữ dữ liệu"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Service gọi nhau bằng tên.
 2. `depends_on` chỉ là thứ tự start.
 3. Nhiều máy thì Kubernetes.
 
-## 1. File compose tối thiểu?
+## 1. File compose cho Spring Boot, PostgreSQL và Redis
 
-Giống tờ thực đơn cho cả bữa: liệt kê món nào, món nào nấu trước, rồi một lệnh là bếp làm hết.
+Không có Compose, người mới vào dự án phải tự cài đúng bản Postgres, Redis rồi hỏi mật khẩu dev. Để file này ở gốc repo thì họ chỉ cần `docker compose up`:
 
 ```yaml
 services:
@@ -55,31 +53,37 @@ services:
     ports: ["8080:8080"]
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/shop
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: dev
+      SPRING_DATA_REDIS_HOST: redis
     depends_on:
       db: { condition: service_healthy }
+      redis: { condition: service_started }
   db:
-    image: postgres:18
+    image: postgres:19
     environment: { POSTGRES_DB: shop, POSTGRES_PASSWORD: dev }
     volumes: ["pgdata:/var/lib/postgresql"]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:8
 volumes:
   pgdata:
 ```
 
-Compose tạo một network riêng nên `app` gọi được `db:5432`.
+Compose tạo một network riêng cho cụm này, nên `app` gọi được `db:5432` và `redis:6379` bằng tên service.
 
-## 2. `depends_on` đảm bảo điều gì?
+## 2. Chờ Postgres sẵn sàng bằng healthcheck
 
-- Dạng ngắn chỉ đảm bảo container `db` **được start trước**, không đợi Postgres **sẵn sàng nhận kết nối**.
-- Muốn đợi thật: thêm `healthcheck` cho `db` và `condition: service_healthy`.
-- App vẫn nên tự thử kết nối lại khi khởi động.
+Viết gọn `depends_on: [db]` thì Compose start container `db` trước, rồi start `app` luôn. Postgres còn đang khởi tạo, app kết nối và nhận `Connection refused`.
 
-## 3. Khi nào không dùng Compose?
+Vì vậy file trên có `healthcheck` cho `db` và `condition: service_healthy`: `app` đợi tới khi `pg_isready` báo được. App vẫn nên tự thử kết nối lại, vì DB có thể restart lúc đang chạy.
 
-Khi cần chạy **nhiều máy**, tự thay container chết, tự co giãn, deploy không gián đoạn. Một máy, ít service thì Compose vẫn **đơn giản và hợp lý**.
+## 3. Khi nào chuyển từ Compose sang Kubernetes
+
+Compose chỉ lo cho một máy. Máy đó chết thì cả cụm chết, và nó cũng không tự co giãn hay deploy cuốn chiếu. Cần những thứ này thì chuyển sang Kubernetes. Vài service trên một VPS thì cứ dùng Compose cho dễ vận hành.
 
 ## Câu hỏi nối tiếp
 
 - **`down` khác `down -v`?** `down` giữ volume; `down -v` xoá cả volume, mất dữ liệu.
 - **Spring Boot có dùng sẵn Compose không?** Module `spring-boot-docker-compose` tự chạy `compose.yaml` khi start app ở dev.
-- **Bẫy:** "Trong container gọi `localhost:5432` là tới DB." `localhost` là chính container app; phải gọi `db:5432`.
+- **Bẫy:** Mang nguyên `localhost:5432` từ máy dev vào container thì app tự gọi chính nó và bị từ chối. Trong Compose phải là `db:5432`.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-JPA có hai nhóm khoá: **optimistic** (kiểm cột version lúc ghi) và **pessimistic** (`PESSIMISTIC_READ` = `FOR SHARE`, `PESSIMISTIC_WRITE` = `FOR UPDATE`). Isolation cao hay distributed lock **không thay được** chúng.
+`PESSIMISTIC_READ` là `FOR SHARE`, `PESSIMISTIC_WRITE` là `FOR UPDATE`, còn `OPTIMISTIC` kiểm cột version. Isolation cao hay distributed lock không thay được chúng.
 
 ```mermaid
 flowchart TD
@@ -35,20 +35,15 @@ flowchart TD
   W --> N["Mọi đường ghi<br/>đều phải đọc có khoá"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Optimistic kiểm version, pessimistic khoá dòng.
 2. `FOR UPDATE` không chặn SELECT thường.
-3. Distributed lock vẫn cần version làm chốt cuối.
+3. Có distributed lock vẫn cần version.
 
-## 1. Khai báo khoá thế nào?
+## 1. `@Lock` thêm `FOR UPDATE` vào câu SELECT
 
-Giống mượn chìa khoá phòng: cầm chìa (`PESSIMISTIC_WRITE`) thì người khác muốn sửa phải chờ.
+Method dưới đây vẫn tìm theo id, nhưng SQL sinh ra có thêm phần khoá và chờ khoá tối đa 2 giây:
 
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -56,16 +51,20 @@ Giống mượn chìa khoá phòng: cầm chìa (`PESSIMISTIC_WRITE`) thì ngư�
 Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE; PostgreSQL: Hibernate 7.1+ đặt lock_timeout 2s, Hibernate 6 bỏ qua
 ```
 
-## 2. `PESSIMISTIC_WRITE` chặn ai?
+Ít tranh chấp thì chọn `@Version`: không ai phải chờ, thỉnh thoảng có người phải làm lại. Nhiều request cùng sửa một dòng thì `PESSIMISTIC_WRITE` đỡ phải retry liên tục.
 
-Nó **không chặn SELECT thường** (đọc bản chụp qua MVCC). Chỉ ai cũng xin khoá hoặc UPDATE dòng đó mới phải chờ. Vì vậy **mọi đường code** cùng đọc-rồi-sửa phải dùng đọc có khoá; một chỗ dùng `findById` thường là hỏng.
+## 2. `findById` thường vẫn đọc được dòng đang khoá
 
-## 3. Có distributed lock rồi còn cần version không?
+SELECT thường đọc snapshot qua MVCC nên không chờ `FOR UPDATE`. Giả sử method rút tiền đọc có khoá, còn method hoàn tiền dùng `findById` rồi `save`. Method hoàn tiền đọc số dư cũ rồi ghi đè, lần rút tiền bị mất. Mọi chỗ đọc rồi sửa cùng một dòng đều phải đọc có khoá.
 
-Cần. Khoá Redis có thể **hết hạn khi tiến trình vẫn đang ghi** (GC dừng lâu, mạng đứt): hai bên cùng nghĩ mình giữ khoá. **Version hoặc fencing token** ở database chặn bên ghi muộn.
+## 3. Isolation và khoá Redis vẫn để lọt lần ghi muộn
+
+Isolation level chỉ có tác dụng trong một transaction. Mở form ở request này, bấm lưu ở request khác là hai transaction, cần version mới biết có người đã sửa ở giữa.
+
+Khoá Redis có thể hết hạn khi tiến trình còn đang ghi, ví dụ GC dừng lâu. Hai bên cùng tưởng mình giữ khoá, và chỉ version hoặc fencing token ở database chặn được bên ghi muộn.
 
 ## Câu hỏi nối tiếp
 
-- **Sửa phần con của aggregate (thêm dòng đơn hàng)?** `OPTIMISTIC_FORCE_INCREMENT` để tăng version của cha.
-- **Có nên luôn đặt lock timeout?** Có, để request không chờ vô hạn. Hint JPA không phải database nào cũng nhận (Hibernate 6 trên PostgreSQL bỏ qua): đặt thêm `lock_timeout`.
-- **Bẫy:** "`FOR UPDATE` làm người khác không đọc được." Chỉ người đọc có khoá mới phải chờ.
+- **Thêm dòng vào đơn hàng thì khoá gì?** `OPTIMISTIC_FORCE_INCREMENT`, để version của đơn hàng cũng tăng.
+- **Có nên luôn đặt lock timeout?** Có. Hibernate 6 trên PostgreSQL bỏ qua hint JPA, nên đặt thêm `lock_timeout`.
+- **Bẫy:** Tưởng `FOR UPDATE` chặn mọi người đọc nên chỉ khoá ở một method. Method còn lại vẫn đọc số cũ và ghi đè.

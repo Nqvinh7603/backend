@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Spring MVC**: blocking, one thread per request, runs on Tomcat. **WebFlux**: non-blocking, a few event loop threads serve many connections, runs on Netty by default. WebFlux pays off only when the **whole call chain** is non-blocking.
+Spring MVC holds one thread per request. WebFlux serves many connections with a few event loop threads, and it pays off only when the whole call chain is non-blocking.
 
 | | Spring MVC | WebFlux |
 |---|---|---|
@@ -39,7 +39,9 @@ quiz:
 2. WebFlux needs every layer to be non-blocking.
 3. With JPA/JDBC, stay on MVC.
 
-## 1. How does the code differ?
+## 1. What the thread does while the database works
+
+Tomcat has at most 200 threads by default. If 200 requests are all waiting on the database, request 201 has to wait even though the CPU is nearly idle. WebFlux gives the thread back during the wait and continues when the data arrives.
 
 ```java
 @GetMapping("/orders/{id}")              // MVC
@@ -49,21 +51,20 @@ Order get(@PathVariable Long id) { return repo.findById(id).orElseThrow(); }
 Mono<Order> get(@PathVariable Long id) { return repo.findById(id); }
 ```
 
-`Mono` is 0–1 items, `Flux` is 0–N items, both arriving later.
+In the MVC version, `findById` holds the thread until the result is there. In the WebFlux version the method returns a `Mono` at once, meaning 0 or 1 item that arrives later. For many items, use `Flux`.
 
-## 2. When is WebFlux worth it?
+## 2. JDBC calls block the event loop
 
-- Very many long-lived connections: streaming, SSE, an API gateway.
-- Mostly waiting on I/O from other services, little computation.
+An 8-core machine usually has just 8 event loop threads. Eight SQL queries taking 2 seconds each over JDBC hold all of them, and every other request stands still for 2 seconds. Wrapping the call in a `Mono` doesn't help, because the thread is still held. Non-blocking access to a relational database means R2DBC, which means rewriting the data layer.
 
-The price: code that is harder to read and stack traces that are harder to debug.
+## 3. Pick WebFlux for gateways and long-lived connections
 
-## 3. Why must you never block in WebFlux?
+WebFlux suits an API gateway, SSE or streaming: very many connections that stay open, mostly waiting on other services, with little computation. In return, the code is harder to read and stack traces are harder to follow.
 
-The event loop has only a few threads. One blocking JDBC call holds a thread and every other request slows down.
+A CRUD app on JPA should stay on MVC. If it runs out of threads waiting on I/O, try `spring.threads.virtual.enabled=true` first; you keep writing plain blocking code.
 
 ## Follow-up questions
 
 - **With both starters present, which does Boot pick?** Spring MVC.
-- **What do virtual threads change?** MVC on virtual threads handles many requests waiting on I/O with plain blocking code, so there is less reason to move to WebFlux.
-- **Trap:** "WebFlux makes requests faster." It does not cut one request's latency; it serves more connections with fewer threads.
+- **What do virtual threads change?** MVC can handle more requests waiting on I/O, so there is less reason to move to WebFlux.
+- **Trap:** Moving to WebFlux to make each request faster will disappoint you. A 2-second query still takes 2 seconds; you just need fewer threads to wait for it.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chia hai nửa và **dùng đồ có sẵn**: **phát token** ở `/auth/login` bằng **`JwtEncoder`**, **nhận token** bằng **`oauth2ResourceServer(o -> o.jwt(...))`**. Phân quyền bằng URL rule và **`@PreAuthorize`**.
+`/auth/login` kiểm mật khẩu rồi phát token bằng `JwtEncoder`. Các API khác nhận token qua `oauth2ResourceServer(o -> o.jwt(...))`, phân quyền bằng URL rule và `@PreAuthorize`. Cả hai phần đều có sẵn trong Spring Security.
 
 ```mermaid
 sequenceDiagram
@@ -45,9 +45,9 @@ sequenceDiagram
 2. Không tự viết filter JWT.
 3. Nhiều service, SSO thì dùng IdP.
 
-## 1. Phát token ở endpoint login?
+## 1. `/auth/login` kiểm mật khẩu và phát access token
 
-Giống quầy cấp thẻ ra vào: kiểm giấy tờ (mật khẩu) rồi in thẻ có hạn dùng, ký bằng con dấu công ty.
+`AuthenticationManager` tìm user, so mật khẩu với hash trong DB. Sai thì ném exception và không có token nào được tạo. Đúng thì đoạn code dưới đưa tên user, role và hạn 15 phút vào JWT, rồi `JwtEncoder` ký lại.
 
 ```java
 Authentication auth = authManager.authenticate(new UsernamePasswordAuthenticationToken(user, pass));
@@ -56,20 +56,20 @@ JwtClaimsSet claims = JwtClaimsSet.builder().subject(auth.getName())
 return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
 ```
 
-## 2. Nhận token và phân quyền?
+## 2. Resource server kiểm token và gắn quyền
 
-- `oauth2ResourceServer(o -> o.jwt(...))` tự kiểm chữ ký và `exp`.
-- `JwtAuthenticationConverter` đổi claim `roles` thành authority `ROLE_...`.
-- URL rule cho quyền thô (`/admin/**`), `@PreAuthorize` cho quyền theo dữ liệu.
+Khi `GET /orders` tới kèm header `Authorization: Bearer ...`, filter có sẵn của Spring Security gọi `JwtDecoder` kiểm chữ ký và `exp`. Token hỏng thì trả 401 trước khi vào controller.
 
-## 3. Lỗi hay gặp khi tự làm?
+Mặc định Spring chỉ đọc quyền từ claim `scope` hoặc `scp`. Token ở trên dùng `roles`, nên phải cấu hình `JwtAuthenticationConverter` để đổi thành authority `ROLE_...`. Sau đó URL rule chặn theo khu vực như `/admin/**`, còn `@PreAuthorize` kiểm những quyền phụ thuộc dữ liệu.
 
-- Không verify token, chỉ decode: ai cũng sửa được payload.
-- Token sống quá lâu, không có refresh token để thu hồi.
-- Để dữ liệu nhạy cảm trong payload.
+## 3. Lỗi bảo mật thường gặp khi tự phát JWT
+
+- Chỉ decode mà không verify: client sửa `roles` trong payload là thành admin.
+- Token sống nhiều ngày: bị lộ thì dùng được tới lúc hết hạn. Nên giữ token ngắn và thêm refresh token thu hồi được.
+- Để số điện thoại, địa chỉ trong payload: payload chỉ là Base64URL, ai cầm token cũng đọc được.
 
 ## Câu hỏi nối tiếp
 
 - **Đăng xuất thế nào?** Thu hồi refresh token; access token ngắn tự hết hạn.
 - **Khoá ký để đâu?** RSA private key trong Vault/KMS; API khác chỉ cần public key.
-- **Bẫy:** "Decode được payload là đã xác thực." Phải verify chữ ký, không thì ai cũng sửa được.
+- **Bẫy:** Quên cấu hình converter thì token vẫn hợp lệ nhưng user không có role nào, và mọi chỗ kiểm `hasRole` đều trả 403.

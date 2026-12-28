@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Both run well; they differ in **how you operate them**. PostgreSQL uses **one process** per connection and needs **vacuum** to clean old rows; MySQL uses **one thread** per connection and cleans with undo-log **purge**. Backup, replication and upgrade tools differ too.
+PostgreSQL spends a process on every connection and needs vacuum to clean up old rows. MySQL uses threads and cleans up with purge.
 
 | Task | PostgreSQL | MySQL (InnoDB) |
 | --- | --- | --- |
@@ -40,29 +40,26 @@ Both run well; they differ in **how you operate them**. PostgreSQL uses **one pr
 2. Watch autovacuum and bloat.
 3. A PostgreSQL major upgrade needs a plan.
 
-## 1. How do connections differ?
+## 1. Connections: PostgreSQL uses processes, MySQL uses threads
 
-Like a restaurant: PostgreSQL gives each guest a dedicated waiter (a process); MySQL has waiters sharing several guests (threads).
+Ten pods, each with a pool of 20, add up to 200 connections, above the default limit of either database. On PostgreSQL they are 200 processes on the DB machine, each with its own memory, so you shrink the app pools or put PgBouncer in between to let many clients share a few connections.
 
-- Processes use more RAM, so PostgreSQL usually sits behind **PgBouncer** or an app-side pool.
-- Both: a too-high `max_connections` runs out of RAM before CPU.
+MySQL opens 200 threads inside one process, which is lighter, though each thread still needs its own buffers.
 
-## 2. What is the daily housekeeping?
+## 2. Cleaning up old rows: autovacuum and purge
 
-- **PostgreSQL**: watch `pg_stat_user_tables` (`n_dead_tup`, `last_autovacuum`); long open transactions block vacuum.
-- **MySQL**: watch `History list length` in `SHOW ENGINE INNODB STATUS`; also driven by long transactions.
-- Both: alert on transactions running longer than a few minutes.
+Each UPDATE in PostgreSQL writes a new row version, and the old one (a dead tuple) stays in the table until autovacuum gets to it. If cleanup falls behind, the table bloats and takes more disk. Check `n_dead_tup` and `last_autovacuum` in `pg_stat_user_tables`.
 
-## 3. Backups and replication?
+MySQL updates in place and keeps the old version in the undo log. There you watch `History list length` in `SHOW ENGINE INNODB STATUS`.
 
-| | PostgreSQL | MySQL |
-| --- | --- | --- |
-| Logical | `pg_dump` | `mysqldump --single-transaction` |
-| Replication | WAL streaming (physical) | binlog (row-based), GTID |
+On both, the culprit is usually a transaction left open too long. Alert on any that run past a few minutes.
+
+## 3. Logical backups and replication
+
+For a logical backup use `pg_dump` or `mysqldump --single-transaction`. Without that flag, a MySQL dump can be inconsistent between tables. For replicas, PostgreSQL usually streams WAL, so the replica must run the same major version; MySQL sends the binlog.
 
 ## Follow-up questions
 
-- **Default isolation?** PostgreSQL Read Committed, MySQL Repeatable Read.
-- **Which for a new project?** Whatever the team knows; needing JSON or extensions (PostGIS, pgvector) leans PostgreSQL.
-- **Worst case when vacuum is blocked for long?** Transaction ID wraparound: near the ~2 billion limit PostgreSQL stops accepting writes until vacuum finishes. Monitor `age(datfrozenxid)`.
-- **Trap:** raising `max_connections` to 2000 to stop "too many connections"; RAM runs out, use a pool instead.
+- **Default isolation?** Read Committed on PostgreSQL, Repeatable Read on MySQL.
+- **What if vacuum is blocked for very long?** Transaction IDs run low. Near the limit of about 2 billion, PostgreSQL stops accepting writes. Monitor `age(datfrozenxid)`.
+- **Trap:** Raising `max_connections` to 2000 to silence "too many connections" trades that error for running out of RAM. Use a pool.

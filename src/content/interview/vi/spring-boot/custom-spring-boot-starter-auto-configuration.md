@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tách **module autoconfigure** (code) và **module starter** (chỉ là pom), đăng ký trong **`AutoConfiguration.imports`**. Mọi bean bọc **`@ConditionalOnMissingBean`** để service vẫn override được.
+Tách hai module: autoconfigure chứa code cấu hình, starter chỉ là pom. Đăng ký class cấu hình trong `AutoConfiguration.imports`, và gắn `@ConditionalOnMissingBean` cho các bean để service vẫn thay được bằng bean của mình.
 
 ```mermaid
 flowchart TD
@@ -36,26 +36,21 @@ flowchart TD
   C -->|"service tự khai báo"| O["Dùng bean của service"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Hai module: autoconfigure và starter.
 2. Đăng ký qua file imports, không qua scan.
 3. Bean nào cũng `@ConditionalOnMissingBean`.
 
-## 1. Cấu trúc module ra sao?
+## 1. Module starter, module autoconfigure và file imports
 
-Giống bộ đồ nghề cho mượn: hộp (starter) chỉ ghi "bên trong có gì", còn cách lắp ráp nằm ở tờ hướng dẫn (autoconfigure).
+Service chỉ thêm đúng một dependency là `acme-audit-spring-boot-starter`. Module này không có class nào, pom của nó kéo về thư viện audit cùng `acme-audit-spring-boot-autoconfigure`, nơi chứa code cấu hình, properties và các điều kiện.
 
-- **`acme-audit-spring-boot-autoconfigure`**: code cấu hình, properties, điều kiện.
-- **`acme-audit-spring-boot-starter`**: pom rỗng, chỉ khai báo dependency.
-- **Đăng ký**: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
+Component scan không thấy được các class đó, vì package của thư viện nằm ngoài package của service. Boot tìm chúng qua file sau trong jar autoconfigure, mỗi dòng ghi tên đầy đủ của một class:
 
-Không dựa vào component scan: package của thư viện không nằm dưới package của app.
+`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`
 
-## 2. Một auto-configuration trông thế nào?
+## 2. `@ConditionalOnMissingBean` cho service thay bean mặc định
 
 ```java
 @AutoConfiguration
@@ -67,9 +62,11 @@ public class AuditAutoConfiguration {
 }
 ```
 
-## 3. Test thế nào?
+Auto-configuration được xét sau các bean của service. Service đã khai `AuditClient` thì method trên bị bỏ qua, chưa khai thì nhận bean mặc định. Đặt `acme.audit.enabled=false` thì cả class cấu hình không được nạp.
 
-Dùng **`ApplicationContextRunner`**: kiểm từng nhánh điều kiện mà không khởi động app thật.
+## 3. Test từng điều kiện bằng `ApplicationContextRunner`
+
+Test dưới đây tắt starter bằng property rồi kiểm rằng không có bean `AuditClient` nào được tạo. Nó chỉ dựng một context nhỏ, không khởi động cả ứng dụng.
 
 ```java
 new ApplicationContextRunner()
@@ -78,8 +75,10 @@ new ApplicationContextRunner()
     .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));
 ```
 
+Nên có thêm một test cho trường hợp service tự khai `AuditClient`.
+
 ## Câu hỏi nối tiếp
 
-- **Đặt tên thế nào?** Bên ngoài dùng `xyz-spring-boot-starter`; `spring-boot-starter-*` dành cho Spring.
-- **Thư viện tuỳ chọn?** Để `optional`, kèm `@ConditionalOnClass`.
-- **Bẫy:** "Có `@Configuration` trong jar là service tự nhận." Không có file imports thì Boot không nạp.
+- **Đặt tên starter thế nào?** Dùng `xyz-spring-boot-starter`; dạng `spring-boot-starter-*` dành cho Spring.
+- **Thư viện tuỳ chọn thì sao?** Khai `optional` trong pom, kèm `@ConditionalOnClass` để chỉ tạo bean khi có thư viện.
+- **Bẫy:** Quên file imports thì Boot bỏ qua class cấu hình mà không báo gì. Service chỉ lỗi khi có chỗ cần inject `AuditClient`.

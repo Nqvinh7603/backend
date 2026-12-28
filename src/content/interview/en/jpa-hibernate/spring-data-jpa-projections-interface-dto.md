@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A projection lets a repository return **part of the data** instead of the whole entity. Interface projection: you declare getters and Spring creates a proxy. DTO projection: a class or record that receives the data through its constructor, with no proxy.
+A projection lets a repository return a few columns instead of the whole entity. Declare it as an interface and Spring creates a proxy; declare it as a record or class and the data goes through the constructor.
 
 | | Interface | DTO / record |
 |---|---|---|
@@ -38,7 +38,9 @@ A projection lets a repository return **part of the data** instead of the whole 
 2. Only closed projections get an optimized query.
 3. A record is the shortest DTO projection.
 
-## 1. What does the code look like?
+## 1. Select only needed columns with an interface or record
+
+The `person` table has 30 columns, and the search suggestions show only first and last name. Returning `List<Person>` reads all 30 columns and throws away 28. Declare just the two properties and the SELECT has two columns:
 
 ```java
 interface NamesOnly {                 // interface projection
@@ -54,17 +56,20 @@ interface PersonRepository extends Repository<Person, UUID> {
 }
 ```
 
-## 2. Closed versus open projections?
+Reach for the record first. There is no proxy, it prints readably in logs, and a test can build one with `new`. Keep the interface for when you need nested projections.
 
-- **Closed:** every getter matches a property of the entity. Spring Data knows which columns are needed and can optimize the query.
-- **Open:** a getter uses `@Value` with SpEL to compute a new value. No optimization is possible.
+## 2. Closed projections vs open projections
 
-## 3. When do you use one?
+When every getter matches a property of the entity (a closed projection), Spring Data knows exactly which columns to select. Add a `getFullName()` getter with `@Value("#{target.firstname + ' ' + target.lastname}")` and it becomes an open projection. That expression could read any field of `target`, so Spring Data loads the full entity and computes the value in Java.
 
-For read-only APIs: lists, search boxes, reports. To change data, load the entity.
+To join the names and keep the query small, write a method on the record or a `default` method on the interface.
+
+## 3. When to use a projection and when to load the entity
+
+Lists, search boxes and reports are all good fits. Hibernate doesn't track changes on a projection, so to modify data you have to load the entity.
 
 ## Follow-up questions
 
 - **What is a dynamic projection?** The method takes an extra `Class<T> type`, and the caller picks the return type at runtime.
 - **What if the DTO has several constructors?** Mark the one to use with `@PersistenceCreator`.
-- **Trap:** "A nested projection also fetches just a few columns." A nested property that needs a join pulls in the whole child entity.
+- **Trap:** `getAddress().getCity()` looks like one column, but the nested property needs a join, so the whole `Address` entity comes along.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Attach an **IAM role** to the EC2 instance through an instance profile. The SDK fetches temporary credentials from the metadata service and refreshes them, so no key sits in code or config.
+Attach an IAM role to the EC2 instance through an instance profile. The SDK fetches temporary credentials from the metadata service and replaces them before they expire, so no key sits in code or config.
 
 ```mermaid
 flowchart LR
@@ -38,25 +38,30 @@ flowchart LR
 2. Credentials are temporary and rotate.
 3. The policy covers only the needed bucket and actions.
 
-## 1. How does it work?
+## 1. How the SDK looks for credentials
 
-- The SDK runs the **default credentials provider chain**: environment variables, profile, then the instance role.
-- Other services work the same way: ECS task role, EKS IRSA or Pod Identity, Lambda execution role.
-- Locally: `aws sso login` and a profile, never copied keys.
+```java
+S3Client s3 = S3Client.create();
+```
 
-## 2. Doing it right
+No key is passed in here. The SDK looks at environment variables, then a profile on the machine, then the instance role; that order is called the default credentials provider chain. On an EC2 instance with a role, it gets temporary credentials from the metadata service.
 
-- Narrow policy: `s3:GetObject` on one bucket, not `s3:*`.
-- Require IMDSv2. An SSRF bug in the app can't grab credentials as easily as with IMDSv1.
-- A container on EC2 can't get credentials after IMDSv2 is enforced: the default hop limit is 1 (unless the AMI or the account default sets 2). Raise it to 2, or use a task role.
-- On ECS, split the task role (app permissions) from the execution role (pull images, write logs).
+The same line works elsewhere. ECS supplies them through the task role, EKS through IRSA or Pod Identity, Lambda through the execution role. On your own machine, run `aws sso login` and use a profile.
 
-## 3. Cross-account access
+## 2. Limiting the role and requiring IMDSv2
 
-A role in account B has a trust policy that trusts account A. The app in A calls `sts:AssumeRole` to get B's temporary credentials.
+If the app only reads one bucket, allow `s3:GetObject` on that bucket and stay away from `s3:*`. On the instance, require IMDSv2: a caller must first request a token, which makes credentials harder to steal through an SSRF bug than with IMDSv1.
+
+## 3. The IMDSv2 hop limit for containers
+
+An app in Docker may fail to get credentials. By default the IMDSv2 token travels only one hop, unless the AMI or the account default sets 2, and a container sits further away than that. Raise the hop limit to 2, or run on ECS with a task role. On ECS, keep the task role (what the app may do) apart from the execution role (pull images, write logs).
+
+## 4. Accessing a bucket in another account with AssumeRole
+
+Account B owns the bucket and creates a role whose trust policy trusts account A. The app in A calls `sts:AssumeRole` and receives temporary credentials for B.
 
 ## Follow-up questions
 
 - **What if credentials expire mid-run?** The SDK refreshes them before expiry.
 - **What about systems outside AWS?** Use IAM Roles Anywhere or OIDC instead of long-lived keys.
-- **Trap:** attaching `AdministratorAccess` to the instance to stop AccessDenied. One SSRF bug then costs the whole account.
+- **Trap:** Attaching `AdministratorAccess` to the instance to make AccessDenied go away. From then on, one SSRF bug in the app costs you the whole account.

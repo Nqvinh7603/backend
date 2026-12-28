@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-A success screen doesn't guarantee correct data. SQL lets you **verify data after an action** and **find bad data** such as orphan records and duplicates.
+A success screen doesn't prove the data is right. Testers use SQL to check data after an action and to find bad records.
 
 | Task | Query |
 |---|---|
@@ -34,13 +34,13 @@ A success screen doesn't guarantee correct data. SQL lets you **verify data afte
 
 **3 points to say:**
 
-1. Check the data, not just the screen.
+1. Check the data as well as the screen.
 2. LEFT JOIN + IS NULL finds orphan records.
 3. Read-only, on test environments.
 
-## 1. Checking after placing an order
+## 1. Check an order's status and total with SQL
 
-Like counting the real cash in the drawer, not just reading the register screen.
+The site has just said "Order placed". This query returns the order's status, the total that was stored, and the total worked out again from the items:
 
 ```sql
 SELECT o.status, o.total, SUM(i.price * i.qty) AS items_total
@@ -49,16 +49,26 @@ WHERE o.code = 'ORD-981'
 GROUP BY o.status, o.total;
 ```
 
-## 2. Finding bad data
+The two totals should match, after allowing for any shipping fee or discount. If no row comes back, the order may have been saved without its items, because `JOIN` only keeps orders that have a matching item.
+
+## 2. Find orphan records with `LEFT JOIN`
+
+When `order_items` has no foreign key, an order can be deleted while its items stay, and those items become orphan records. To find them, start from the child table: `FROM order_items i LEFT JOIN orders o ON o.id = i.order_id WHERE o.id IS NULL`.
+
+`LEFT JOIN` keeps every item. Where the order is missing, the `orders` columns are NULL, and the last condition picks out exactly those rows.
+
+## 3. Find duplicate emails with `GROUP BY` and `HAVING`
+
+Click the sign-up button twice, fast, then run this:
 
 ```sql
 SELECT email, COUNT(*) FROM users GROUP BY email HAVING COUNT(*) > 1;   -- duplicate emails
 ```
 
-Orphan items: `LEFT JOIN orders`, then filter `o.id IS NULL`.
+If any row shows up, say in the bug report that `email` needs a unique constraint.
 
 ## Follow-up questions
 
-- **Can you edit the DB to create data?** Only on your own environment, with scripts; creating it via the API is better.
+- **Can you edit the DB to create data?** Only on your own environment, with scripts. Creating it through the API is better, because the data goes through the business rules.
 - **Production?** Read-only, on a replica, following access rules.
-- **Trap:** using INNER JOIN to find records missing a parent. INNER JOIN drops exactly the rows you're looking for.
+- **Trap:** Look for missing parents with an INNER JOIN and the orphans never show up, so you report clean data while it is broken.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-MyBatis creates a **proxy** (a stand-in object) for the interface. When you call a method, the proxy looks up the SQL by the key **`namespace` + `id`** and runs it.
+At startup MyBatis creates a proxy (a stand-in object) for the interface. When you call a method, the proxy joins `namespace` and `id` into a key, looks up the SQL under that key and runs it.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `namespace` is the interface's full name, `id` is the method name.
 3. Spring Boot finds mappers via `@Mapper` or `@MapperScan`.
 
-## 1. What does the proxy do when you call a method?
+## 1. The proxy finds SQL by `namespace` and `id`
 
-Like a switchboard: you ask for a department, the operator looks it up and connects you. The proxy looks up the SQL by interface and method name.
+In the debugger, the class of `userMapper` is called something like `$Proxy…`, which you never wrote. The proxy takes the call, joins the interface name and the method name into `com.shop.UserMapper.findById`, and looks for the SQL stored under exactly that key:
 
 ```xml
 <mapper namespace="com.shop.UserMapper">         <!-- the interface's full name -->
@@ -52,18 +52,19 @@ Like a switchboard: you ask for a department, the operator looks it up and conne
 </mapper>
 ```
 
-## 2. How does Spring Boot wire mappers into the app?
+The 7 is bound to `#{id}` and the row is mapped to a `User`. If there is no row, the method returns `null`.
 
-- **Starter**: `mybatis-spring-boot-starter` builds the `SqlSessionFactory` from the `DataSource`.
-- **Scanning**: interfaces marked `@Mapper`, or `@MapperScan("com.shop.mapper")` for a whole package.
-- **Finding XML**: `mybatis.mapper-locations: classpath:mapper/*.xml`.
-- **Injection**: a mapper is a bean like any other.
+## 2. How Spring Boot registers mappers as beans
 
-## 3. How do you fix `Invalid bound statement (not found)`?
+`mybatis-spring-boot-starter` takes the existing `DataSource` and builds a `SqlSessionFactory`. It then scans for interfaces marked `@Mapper` and registers each as a bean, so a service injects a mapper like anything else. With many mappers, one `@MapperScan("com.shop.mapper")` covers the whole package.
 
-Check in this order:
+If the XML files live outside the interface's package, say where: `mybatis.mapper-locations: classpath:mapper/*.xml`.
 
-1. `namespace` matches the interface's full name.
+## 3. Fixing `Invalid bound statement (not found)`
+
+The app starts normally and this error only appears when the method is called. It says MyBatis has no SQL under that key, so nothing has been sent to the DB yet. Check in this order:
+
+1. `namespace` matches the interface's full name. Moving a package and forgetting the XML is a common cause.
 2. `id` matches the method name, case included.
 3. The XML file is inside `mapper-locations` and packed into the jar.
 
@@ -71,4 +72,4 @@ Check in this order:
 
 - **Can two methods share a name (overloads)?** Avoid it. The key only holds the method name, so give them different names.
 - **One method with both `@Select` and XML?** MyBatis fails at startup with a duplicate key.
-- **Trap:** "A mapper holds a connection for the app's whole life." Each call borrows one via `SqlSessionTemplate` and returns it to the pool.
+- **Trap:** Thinking that because the mapper bean lives as long as the app, it holds a connection that long too. Outside a transaction, each call borrows one through `SqlSessionTemplate` and returns it to the pool.

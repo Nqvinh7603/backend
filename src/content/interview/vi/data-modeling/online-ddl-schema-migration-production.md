@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-DDL "online" vẫn cần **khoá độc quyền trong chốc lát**; nó **chờ transaction dài**, và **mọi truy vấn mới xếp hàng sau nó**: cả bảng đứng. Phòng bằng **`lock_timeout` ngắn + thử lại**.
+DDL online vẫn cần khoá độc quyền trong chốc lát. Gặp transaction dài thì nó phải chờ, và mọi truy vấn mới xếp hàng sau nó. Đặt `lock_timeout` ngắn rồi thử lại.
 
 ```mermaid
 flowchart TD
@@ -42,14 +42,13 @@ flowchart TD
 2. `lock_timeout` ngắn, thử lại.
 3. Đổi lớn: expand/contract.
 
-## 1. Chuỗi tắc nghẽn xảy ra thế nào?
+## 1. `ALTER` chờ khoá làm cả bảng `orders` đứng
 
-Giống xe tải chờ quay đầu giữa ngõ: nó chỉ cần vài giây, nhưng trong lúc chờ xe phía trước đi, mọi xe sau đều kẹt.
-1. Một transaction báo cáo đọc `orders` 10 phút.
-2. `ALTER TABLE orders ...` chờ khoá độc quyền.
-3. Mọi `SELECT`/`INSERT` mới **xếp sau ALTER**: hết connection, API timeout.
+9:00, một báo cáo mở transaction và đọc `orders` trong 10 phút. 9:02, migration chạy `ALTER TABLE orders ADD COLUMN`, cần khoá độc quyền nên phải chờ báo cáo xong. Từ lúc đó mọi `SELECT`, `INSERT` mới vào `orders` đều xếp sau `ALTER`. Connection pool cạn dần và API timeout, dù bản thân lệnh `ALTER` chạy rất nhanh.
 
-## 2. Chạy an toàn thế nào?
+## 2. Đặt `lock_timeout` trước khi chạy DDL
+
+Không lấy được khoá trong 3 giây thì lệnh tự huỷ, hàng đợi được giải phóng và bạn thử lại sau.
 
 ```sql
 -- PostgreSQL
@@ -61,17 +60,20 @@ SET SESSION lock_wait_timeout = 3;
 ALTER TABLE orders ADD COLUMN note TEXT, ALGORITHM=INSTANT;
 ```
 
-- Trước khi chạy, tìm transaction dài (`pg_stat_activity`, `information_schema.innodb_trx`).
-- `CREATE INDEX CONCURRENTLY` lỗi giữa chừng để lại index `INVALID`: drop rồi tạo lại.
-- Thêm cột nullable gần như tức thì; **đổi kiểu cột** thì viết lại cả bảng: dùng gh-ost (MySQL) hoặc expand/contract.
+Trước khi chạy, tìm transaction dài trong `pg_stat_activity` hoặc `information_schema.innodb_trx`. Nếu `CREATE INDEX CONCURRENTLY` lỗi giữa chừng, nó để lại index `INVALID`, phải drop rồi tạo lại.
 
-## 3. Expand/contract là gì?
+## 3. Đổi kiểu cột bằng expand/contract
 
-Đổi tên hay kiểu cột qua nhiều bước nhỏ, **mỗi bước tương thích ngược**: thêm cột mới, ghi cả hai, chép dữ liệu cũ theo lô, chuyển sang đọc cột mới, cuối cùng bỏ cột cũ. Chi tiết ở câu [đổi schema không downtime khi rolling deploy](https://steelreed.com/interview/devops/db-migration-during-rolling-deploy/).
+Thêm cột nullable gần như tức thì, còn đổi kiểu cột thường phải viết lại cả bảng. Với bảng lớn, hãy chia thành các bước mà code cũ vẫn chạy được:
+
+1. Thêm cột mới, ghi vào cả hai cột.
+2. Chép dữ liệu cũ theo lô.
+3. Chuyển sang đọc cột mới, rồi bỏ cột cũ.
+
+MySQL có thể dùng gh-ost. Chi tiết ở câu [đổi schema không downtime khi rolling deploy](https://steelreed.com/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Câu hỏi nối tiếp
 
-- **Flyway chạy khi nhiều instance cùng khởi động?** Tool có khoá riêng; tốt hơn là tách bước migrate khỏi deploy app.
 - **DDL lớn ảnh hưởng replica thế nào?** Gây trễ; chép dữ liệu theo lô và dừng khi trễ vượt ngưỡng.
 - **Thêm FK hay `CHECK` vào bảng lớn (PostgreSQL)?** `ADD CONSTRAINT ... NOT VALID` rồi `VALIDATE CONSTRAINT`: bước quét dữ liệu cũ không chặn đọc ghi.
-- **Bẫy:** "Online nghĩa là không có khoá nào." Vẫn có khoá ngắn ở đầu và cuối.
+- **Bẫy:** Thấy chữ "online" rồi chạy giữa giờ cao điểm mà không đặt timeout. Khoá ngắn ở đầu và cuối lệnh vẫn đủ làm nghẽn bảng.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Overloading** (same name, different parameters) is picked by the compiler **at compile time from declared types**. **Overriding** (a subclass rewriting a method) is picked by the JVM **at runtime from the object's real type**.
+Overloading means several methods with one name and different parameters; the compiler picks from declared types. Overriding means a subclass rewrites a parent's method; the JVM picks at runtime from the object's real type.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,9 @@ flowchart TD
 2. Overrides are chosen at runtime from the real object.
 3. `static`, `private`, `final` methods can't be overridden.
 
-## 1. How do they differ?
+## 1. Overloads follow the declared type, overrides follow the real object
 
-Like calling "Doctor!" in a hospital: the word "doctor" (declared type) decides who may answer; the actual person who comes (real object) decides which speciality treats you.
+When the compiler reaches `f(x)`, all it knows is that `x` is declared as `Object`. It picks `f(Object)` and writes that into the bytecode. At runtime `x` holds the string `"hi"`, but the choice is already made.
 
 ```java
 void f(Object o) {}   void f(String s) {}
@@ -51,24 +51,27 @@ Animal a = new Dog();
 a.speak();            // runs Dog.speak(): override by real object
 ```
 
-## 2. What are the override rules?
+For `a.speak()` the compiler only checks that `Animal` has such a method. Which body runs is left to the JVM at the moment of the call: it sees a `Dog`, so it runs the `Dog` version.
 
-- **Same name, same parameters**; the return type is the same or a subtype.
-- **No narrower access**, no broader checked exceptions.
-- `static` is only hidden, `private` becomes a new method, `final` is forbidden.
-- Always write **`@Override`** so the compiler catches typos.
+## 2. Without `@Override`, a misspelled method still compiles
 
-## 3. Several overloads match: which wins?
+Type `speek()` instead of `speak()` and the subclass gains a stray method, while `a.speak()` quietly runs the parent's version. With `@Override` the compiler complains right away. These are the rules it checks:
 
-Priority: **widening** (`int` to `long`) → **boxing** (`int` to `Integer`) → **varargs**.
+- Same name and parameters; the return type is the same or a subtype.
+- Access is no narrower, checked exceptions are no broader.
+- `final` can't be rewritten, `static` is only hidden, and redeclaring a `private` method makes a new one.
+
+## 3. Overload order: widening, boxing, varargs
 
 ```java
 void f(long x) {}  void f(Integer x) {}  void f(int... x) {}
 f(1);   // picks f(long): widening beats boxing
 ```
 
+The compiler tries widening first, from `int` to `long`. Only if nothing fits does it box to `Integer`, and varargs come last. Delete `f(long)` and this call moves to `f(Integer)`.
+
 ## Follow-up questions
 
 - **Does `equals(Dog other)` override `equals(Object)`?** No, it's an overload; `HashSet` won't use it.
-- **Are override calls slow?** Hardly: the JIT inlines them when a call site sees only 1–2 types.
-- **Trap:** "Static methods can be overridden." They are only hidden; the call follows the declared type.
+- **Are override calls slow?** Hardly. The JIT inlines them when a call site sees only one or two types.
+- **Trap:** Redefine a `static` method in a subclass, call it through a parent-typed variable, and the parent's version runs, because `static` follows the declared type.

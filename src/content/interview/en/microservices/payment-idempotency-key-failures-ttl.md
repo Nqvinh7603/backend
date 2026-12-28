@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Once processing starts, **store and replay the exact result**, errors included; only **release the key** if the failure came **before any side effect**.
+Once processing has happened, store the result and replay it exactly, errors included. Delete the key only if the failure came before any side effect.
 
 ```mermaid
 flowchart TD
@@ -44,9 +44,9 @@ flowchart TD
 2. Taking over `PROCESSING` means asking the gateway first.
 3. Past the TTL, a UNIQUE per order blocks double charges.
 
-## 1. Do you store errors?
+## 1. Keep or delete the key depending on whether the gateway was called
 
-Like a bank counter: if nothing touched the account, the customer can simply try again; once money moved, you hand back the same receipt.
+Two 500s can mean very different things. If the DB failed before the gateway call, no money moved and running again from the start is safe. If the failure came after the call, the customer may already be charged, so the key has to stay.
 
 | Failure happened | What to do with the key |
 |---|---|
@@ -54,7 +54,7 @@ Like a bank counter: if nothing touched the account, the customer can simply try
 | Before calling the gateway (DB hiccup) | delete the key, let the retry run again |
 | After calling the gateway | keep the key, status `UNKNOWN`, ask the gateway or reconcile |
 
-## 2. A key stuck in `PROCESSING`
+## 2. `locked_until` lets a retry take over a key stuck in `PROCESSING`
 
 ```sql
 INSERT INTO idem_keys (client_id, key, req_hash, status, locked_until)
@@ -62,16 +62,18 @@ VALUES (:c, :k, :h, 'PROCESSING', now() + interval '30 seconds')
 ON CONFLICT (client_id, key) DO NOTHING;
 ```
 
-- The pod died and `locked_until` has passed: a retry **takes over**, but first **asks the gateway** by your reference whether it charged.
-- Always **send your key to the gateway**, so a repeated call doesn't charge twice there either.
+When a pod dies midway, its key stays in `PROCESSING`. After 30 seconds the next retry may take it over with an `UPDATE` conditioned on `locked_until < now()`, so only one request wins.
 
-## 3. How long is the TTL, and what after?
+That request must ask the gateway by reference whether the charge went through before deciding to call again. Always send the key to the gateway so it can reject duplicates too.
 
-- Usually **24 hours**, longer than the client's retry window; a job deletes old keys in batches.
-- A retry after the TTL is a **new request**. The last line of defence, before calling the gateway: `UNIQUE (order_id) WHERE status IN ('PROCESSING', 'SUCCEEDED')`.
+## 3. After the 24-hour TTL, a constraint on `order_id` blocks the second charge
+
+The TTL must be longer than the period in which clients retry. After that the key is gone, so a retry looks like a new request.
+
+What remains is a partial unique index on the payments table: `(order_id) WHERE status IN ('PROCESSING', 'UNKNOWN', 'SUCCEEDED')`. Insert the payment row before calling the gateway, and stop if the order is already there.
 
 ## Follow-up questions
 
 - **Redis or the DB?** The DB: key and result in the same transaction. Redis is fast but can lose keys on failover.
 - **The outbound gateway call times out?** See [claiming a key around an outbound call](https://steelreed.com/en/interview/microservices/idempotency-key-external-call-timeout/).
-- **Trap:** "On a 500, delete the key so the client can retry." If the gateway already charged, the retry charges again.
+- **Trap:** If you delete the key on every 500, sometimes the gateway has already charged and the retry charges again.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**PUT** sends **all the new data**: a field you leave out is treated as removed. **PATCH** sends **only what changes**, so it must tell **"not sent"** apart from **"sent as `null`"**.
+PUT sends all the new data, and a field you leave out is treated as removed. PATCH sends only what changes, so the DTO must tell a field that wasn't sent from one sent as `null`.
 
 ```mermaid
 flowchart TD
@@ -35,37 +35,37 @@ flowchart TD
   M -->|"not sent"| K["keep as is"]
 ```
 
-
 **3 points to say:**
 
 1. PUT replaces everything and is idempotent.
 2. PATCH: absent differs from `null`.
 3. Concurrent edits use `If-Match`.
 
-## 1. What does "PUT replaces" mean?
+## 1. A PUT without `phone` wipes the phone number
 
-Like handing in a whole new form (PUT) versus a note saying "only change my phone number" (PATCH).
+The rename screen has only a name field, so the frontend sends `PUT /users/42` with just `name`. After the save, the `phone` column is `NULL`. The server followed the meaning of PUT: the body is the whole new user. To keep the phone number, send everything:
 
 ```http
 PUT /users/42
 {"name": "An", "phone": "0901", "address": null}
 ```
 
-Forget to send `phone` and `phone` is removed.
+A screen that edits a single field is a better fit for PATCH.
 
-## 2. What PATCH formats exist?
+## 2. JSON Merge Patch and JSON Patch
 
-| Format | Example | Notes |
-|---|---|---|
-| JSON Merge Patch | `{"phone": null}` = remove; absent = keep | Simple |
-| JSON Patch | `[{"op":"replace","path":"/phone","value":"0902"}]` | More powerful, more complex |
+Merge Patch sends an object shaped like the real data. The body `{"phone": null}` removes `phone`, while the absent `name` stays as it is. JSON Patch sends a list of operations, such as `[{"op":"replace","path":"/phone","value":"0902"}]`, and can edit single elements of an array.
 
-## 3. Why is a PATCH DTO tricky?
+Most APIs should choose Merge Patch because it is easy for clients to write. Its weak spot is arrays: changing one element means sending the whole array again.
 
-With Jackson, `String phone` **can't tell absent from `null`**. Options: use `JsonNullable<String>`, take a `JsonNode` and apply field by field, or use action endpoints (`POST /users/42/deactivate`).
+## 3. `String phone` can't tell absent from `null`
+
+Whether Jackson reads `{}` or `{"phone": null}` into the DTO, `phone` ends up `null`, and the service can't tell whether to keep or remove it. You can declare `JsonNullable<String>`, which knows if the field was present, or take a `JsonNode` and apply it field by field. Operations with their own meaning get their own endpoint, like `POST /users/42/deactivate`.
+
+When two people edit the same user, the later save overwrites the earlier one. Ask clients to send the ETag in `If-Match` and return `412` if it doesn't match.
 
 ## Follow-up questions
 
-- **Is PATCH idempotent?** It depends: "set a value" is, "increment" isn't.
-- **Can PUT create?** Yes, `PUT /files/{uuid}` with a client-chosen id.
-- **Trap:** "One DTO for PUT and PATCH, skip `null` fields." Then clients can never clear a field.
+- **Is PATCH idempotent?** It depends on the operation. Setting `phone` to `0902` is; appending an element to an array isn't.
+- **Can PUT create?** Yes, when the client picks the id, as in `PUT /files/{uuid}`.
+- **Trap:** Sharing one DTO between PUT and PATCH and skipping every `null` field leaves clients no way to remove a phone number.

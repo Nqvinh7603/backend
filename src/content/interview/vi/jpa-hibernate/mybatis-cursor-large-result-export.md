@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Trả `List` thì 2 triệu object nằm hết trong heap. Dùng **`Cursor`** (đọc dần), đặt **`fetchSize`**, giữ transaction mở khi đọc.
+Trả `List` thì 2 triệu object nằm hết trong heap. Dùng `Cursor` để đọc dần, đặt `fetchSize`, và giữ transaction mở tới khi đọc xong.
 
 | Cách | Bộ nhớ | Ghi chú |
 | --- | --- | --- |
@@ -38,9 +38,9 @@ Trả `List` thì 2 triệu object nằm hết trong heap. Dùng **`Cursor`** (�
 2. `fetchSize` quyết định mỗi lần driver kéo bao nhiêu dòng.
 3. PostgreSQL và MySQL cần cấu hình riêng mới thật sự stream.
 
-## 1. Cursor dùng thế nào?
+## 1. Đọc từng dòng bằng `Cursor`, ghi ra file
 
-Giống đọc sách từng trang thay vì photo cả cuốn.
+Job export gọi một mapper trả `List<Order>`, heap leo dần rồi dừng ở `OutOfMemoryError` khi file CSV chưa có dòng nào. Với `Cursor`, mỗi dòng đọc lên được ghi ra file rồi bỏ đi:
 
 ```java
 @Transactional(readOnly = true)
@@ -51,23 +51,20 @@ public void export(Writer out) {
 }
 ```
 
-## 2. Vì sao vẫn hết bộ nhớ dù đã dùng Cursor?
+Đừng bỏ `@Transactional`. Thiếu nó, session đóng ngay khi mapper trả về, cursor đóng theo và vòng `forEach` báo lỗi.
 
-Driver có thể vẫn kéo cả kết quả về trước:
+## 2. Cấu hình `fetchSize` để driver thật sự stream
 
-- **PostgreSQL**: chỉ stream khi có transaction (`autoCommit=false`) và `fetchSize > 0`, ví dụ 1.000.
-- **MySQL**: cần `fetchSize = Integer.MIN_VALUE`, hoặc `useCursorFetch=true` với `fetchSize` dương.
+Dùng `Cursor` rồi mà heap vẫn đầy thì xem lại driver. Driver PostgreSQL chỉ stream khi đang ở trong transaction (`autoCommit=false`) và `fetchSize > 0`. MySQL cần `fetchSize = Integer.MIN_VALUE`, hoặc `useCursorFetch=true` trên URL cùng một `fetchSize` dương. Đặt ngay trên câu SQL: `@Options(fetchSize = 1000)`.
 
-Đặt trên câu SQL: `@Options(fetchSize = 1000)`.
+## 3. Export lâu thì chia lô bằng keyset
 
-## 3. Khi nào chọn keyset thay Cursor?
+Cursor giữ connection và transaction suốt thời gian đọc. Trên PostgreSQL, transaction dài còn làm vacuum không dọn được bản cũ của dòng, bảng phình ra.
 
-- Export chạy hàng chục phút: cursor giữ connection và transaction suốt thời gian đó.
-- Transaction dài làm PostgreSQL không dọn được bản cũ, bảng phình.
-- Keyset đọc lô 5.000 bằng `WHERE id > ?`: mỗi lô một câu ngắn, lỗi thì chạy tiếp từ id cuối.
+Lúc đó đọc từng lô bằng `WHERE id > ? ORDER BY id LIMIT 5000`. Hai triệu dòng thành 400 câu ngắn, đứt giữa chừng thì chạy tiếp từ id cuối. Đổi lại, dữ liệu sửa giữa hai lô có thể lẫn vào.
 
 ## Câu hỏi nối tiếp
 
 - **Muốn callback thay vòng lặp?** Dùng `ResultHandler`: MyBatis gọi bạn một lần cho mỗi dòng.
-- **Trả file cho người dùng?** Chạy job nền, ghi file lên storage, gửi link; không giữ request HTTP 10 phút.
-- **Bẫy:** "Có `Cursor` là chắc chắn stream." Driver chưa cấu hình `fetchSize` vẫn tải hết.
+- **Trả file cho người dùng?** Chạy job nền, ghi file lên storage rồi gửi link; không giữ request HTTP 10 phút.
+- **Bẫy:** Đổi sang `Cursor` mà quên `fetchSize` thì driver vẫn tải hết, tới bảng lớn trên production mới lộ.

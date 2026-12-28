@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Both run **once after the context is ready**, just before `SpringApplication.run()` returns. Only the parameter differs: `CommandLineRunner` gets `String...`, `ApplicationRunner` gets parsed `ApplicationArguments`.
+Both run once when the context is ready, before `SpringApplication.run()` returns. They differ only in the type of argument they receive.
 
 | | `CommandLineRunner` | `ApplicationRunner` |
 |---|---|---|
@@ -37,7 +37,7 @@ Both run **once after the context is ready**, just before `SpringApplication.run
 2. They differ in the parameter type.
 3. An exception makes startup fail.
 
-## 1. How is it written?
+## 1. Loading sample data with `java -jar app.jar --seed`
 
 ```java
 @Component @Order(1)
@@ -48,21 +48,18 @@ class SeedData implements ApplicationRunner {
 }
 ```
 
-With several runners, order them with `@Order`.
+With the `--seed` flag it loads the data, without it nothing happens. A `CommandLineRunner` can do this too, but you'd hold a raw string array and have to search it for `"--seed"` yourself. So pick `ApplicationRunner` whenever you read options; if you read no arguments, either one will do. With several runners, the lower `@Order` number goes first.
 
-## 2. How is it different from `@PostConstruct`?
+## 2. `@PostConstruct` runs when other beans may not be ready
 
-| | `@PostConstruct` | Runner |
-|---|---|---|
-| Runs when | That bean has just been injected | Every bean is ready |
-| Used for | Setup inside the bean | Seed data, cache warm-up |
+`@PostConstruct` runs as soon as that one bean has been injected, when many other beans may not exist yet. It suits work internal to the bean, such as checking a config value. Seeding data or warming a cache touches several beans, so leave it to a runner, when every singleton is ready.
 
-## 3. What should you watch for?
+## 3. A 40-second runner makes the app ready 40 seconds later
 
-Runners run on the **main thread**. A slow runner delays `ApplicationReadyEvent`, so the app is seen as ready for traffic later.
+Runners run on the main thread, and `ApplicationReadyEvent` fires only after the last one finishes. Actuator's readiness state also waits until then before it reports accepting traffic. Slow work the app doesn't need in order to serve requests belongs on another thread.
 
 ## Follow-up questions
 
 - **What if a runner throws?** Startup fails and the app exits.
 - **How do you run code after the app is ready?** Listen for `ApplicationReadyEvent`.
-- **Trap:** "Runners run before Tomcat opens its port." The web server already started during the context refresh, before the runners.
+- **Trap:** Assuming Tomcat opens its port only after the runners finish. The port opened during the context refresh, so a request can arrive while the cache is still empty.

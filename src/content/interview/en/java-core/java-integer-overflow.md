@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An integer that goes past its limit **throws nothing**; it **wraps around** to a negative number, like a clock going from 12 back to 1. Prevent it by **casting to `long` before multiplying** or with **`Math.multiplyExact`**.
+Past its limit an integer wraps around and gives a wrong number with no error. Cast to `long` before multiplying, or use `Math.multiplyExact`.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Write `(long) a * b`, not `(long) (a * b)`.
 3. Money, millisecond times and long-lived IDs use `long`.
 
-## 1. What does overflow look like?
+## 1. Why `int * int` overflows before reaching the `long`
 
-The multiplication runs on `int` and overflows first; assigning to `long` afterwards is still wrong.
+100,000 × 100,000 should be 10 billion, and an `int` stops at about 2.1 billion. Java multiplies the two `int`s in 32 bits, drops what doesn't fit, and only then puts the rest into the `long`. By that point it no longer matters how wide the target is.
 
 ```java
 int a = 100_000, b = 100_000;
@@ -51,24 +51,27 @@ long right = (long) a * b;   // 10000000000
 Integer.MAX_VALUE + 1;       // -2147483648
 ```
 
-## 2. How do you prevent it?
+Notice that `wrong` is positive. Overflow doesn't always produce a negative number, so it is easy to miss when you skim a log.
+
+## 2. Use `Math.multiplyExact` to throw on overflow
+
+If you know the result fits in a `long`, casting one operand is enough. Where you would rather stop than carry on with a wrong number, as with money, call the `Exact` methods:
 
 ```java
 Math.multiplyExact(a, b);         // throws ArithmeticException on overflow
 Math.toIntExact(3_000_000_000L);  // throws instead of a wrong number
 ```
 
-- Use `long` for money (smallest unit), counters, IDs.
-- For time, use `Duration` instead of multiplying `days * 24 * 60 * 60 * 1000` yourself.
+For time, `Duration.ofDays(30).toMillis()` already returns a `long`, so there is no need to multiply `days * 24 * 60 * 60 * 1000` yourself.
 
-## 3. Where does it happen in production?
+## 3. Three common overflow bugs in production
 
-- Milliseconds in an `int`: overflows at about 25 days.
-- Binary search: `(low + high) / 2`.
-- An `int` auto-increment ID running out at 2.1 billion: log tables should use `BIGINT` from the start.
+- Milliseconds kept in an `int`: they overflow after about 25 days.
+- Binary search written as `(low + high) / 2`: on a very large array the sum overflows, so use `low + (high - low) / 2`.
+- An auto-increment `INT` ID column: it runs out at 2.1 billion, so give log tables a `BIGINT` from the start.
 
 ## Follow-up questions
 
-- **What about `double`?** It becomes `Infinity`; for exact values use `BigInteger`, `BigDecimal`.
-- **What is `Math.abs(Integer.MIN_VALUE)`?** Still negative, there is no matching positive value.
-- **Trap:** "Assigning the result to `long` is enough." The arithmetic still runs on `int` when both operands are `int`.
+- **What about `double`?** It becomes `Infinity`. For exact values use `BigInteger` or `BigDecimal`.
+- **What is `Math.abs(Integer.MIN_VALUE)`?** The same negative number, because `int` has no matching positive value.
+- **Trap:** `(long) (a * b)` looks like a proper cast, but the multiplication in the brackets has already overflowed and the cast just carries the wrong number into a `long`.

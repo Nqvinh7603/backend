@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An enum is a **fixed set of values** (like order statuses) checked by the compiler. Each constant has **exactly one object**, so you compare with `==`.
+An enum is a fixed set of values, such as order statuses, checked by the compiler. Each constant has exactly one object, so you compare with `==`.
 
 ```mermaid
 flowchart TD
@@ -39,17 +39,15 @@ flowchart TD
 2. Bad user input returns 400, not 500.
 3. Store the name or a code in the database, never `ordinal()`.
 
-## 1. Why is an enum better than `String` constants?
+## 1. Enums catch wrong values at compile time
 
-Like picking from a dropdown instead of typing: you can't misspell it.
+A typo like `order.setStatus("PIAD")` still compiles when the parameter is a `String`. The order sits in the database with a status no filter finds, until a customer asks about it. Make the parameter an `OrderStatus` and `OrderStatus.PIAD` turns red in the IDE at once.
 
-- A method taking `OrderStatus` can't receive a wrong string.
-- A `switch` expression that misses a constant is a compile error.
-- Each constant can carry its own data and methods.
+Adding a status gets safer too. A `switch` expression that misses a constant and has no `default` won't compile.
 
-## 2. Does an enum have a constructor?
+## 2. Enum constructors and fields
 
-Yes, but it is always `private`: Java creates each constant exactly once.
+An enum can have a constructor, and it is always `private`. Java calls it exactly once per constant when the class is initialized; you can't `new` another one.
 
 ```java
 enum OrderStatus {
@@ -59,17 +57,21 @@ enum OrderStatus {
 }
 ```
 
-## 3. How do you read an enum from input?
+So `PAID` always travels with its code `"D"`, and there is no separate lookup `Map` to maintain.
+
+## 3. Parsing an enum from input with `valueOf`
 
 ```java
 OrderStatus.valueOf("paid");   // IllegalArgumentException
 OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT)); // normalise first
 ```
 
-For storing enums in the database and returning them from an API, see [Storing enums in the DB and returning them via the API](https://steelreed.com/en/interview/jpa-hibernate/enum-persistence-db-api/).
+`valueOf` compares character by character, so a lowercase `paid` from the client doesn't match `PAID`. Trim and uppercase it first. If it still doesn't match, catch the `IllegalArgumentException` and return 400 with the valid values; let it escape and it becomes a 500, as if your server had broken.
+
+Saving to the database and returning it from an API are covered in [Storing enums in the DB and returning them via the API](https://steelreed.com/en/interview/jpa-hibernate/enum-persistence-db-api/).
 
 ## Follow-up questions
 
-- **Why `Locale.ROOT`?** On a Turkish-locale machine `i` becomes `İ` and `valueOf` fails.
-- **Can an enum be a singleton?** Yes, it is the safest way to write one.
-- **Trap:** "Store `ordinal()`, it's compact." Insert a constant in the middle and old data changes meaning.
+- **Why `Locale.ROOT`?** A machine with a Turkish locale turns `paid` into `PAİD`, with a dotted İ, and `valueOf` finds no match.
+- **Can an enum be a singleton?** Yes, a single constant does it, safe across threads, reflection and serialization.
+- **Trap:** `ordinal()` is only a position. Store it, let someone insert `CANCELLED` before `PAID`, and every paid order in the database becomes a cancelled one.

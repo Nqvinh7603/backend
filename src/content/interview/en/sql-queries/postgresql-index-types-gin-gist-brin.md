@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Pick the index type **by the operator** the query uses: **B-tree** for `=`, ranges, sorting; **GIN** for values holding many elements (JSONB, arrays); **GiST** for time ranges and geometry; **BRIN** for huge tables with a natural order.
+Choose by the operator in the query. B-tree for `=`, ranges and sorting; GIN for JSONB and arrays; GiST for overlapping ranges and coordinates; BRIN for very large tables written in time order.
 
 ```mermaid
 flowchart TD
@@ -35,26 +35,26 @@ flowchart TD
   Q -->|"huge logs, time series"| R["BRIN"]
 ```
 
-
-
 **3 points to say:**
 
 1. B-tree is the default.
 2. GIN for JSONB, arrays, text search.
 3. BRIN is tiny but needs a natural order.
 
-## 1. What does each type fit?
+## 1. The operator in `WHERE` decides the index type
 
-Like organizing storage: by number (B-tree), by each item inside the boxes (GIN), by area on a map (GiST), a "from date… to date…" label on each shelf (BRIN).
+A `tags text[]` column has a B-tree, yet `WHERE tags @> ARRAY['sale']` still scans the whole table. A B-tree can only compare one whole array with another. GIN makes an entry for each element, so it can find every row that contains `sale`. The price is that writing one row updates many entries.
 
 | Type | Example query | Trade-off |
 |---|---|---|
 | B-tree | `id = 5`, `created_at > ...` | general purpose |
 | GIN | `tags @> ARRAY['sale']`, `jsonb @> ...` | fast reads, slow writes |
-| GiST | overlapping time ranges, coordinates | results need a recheck |
-| BRIN | `created_at` on an append-only log table | very small |
+| GiST | overlapping time ranges, coordinates | matches sometimes need a recheck |
+| BRIN | `created_at` on an append-only log table | very small, coarse filter |
 
-## 2. How do you write them?
+BRIN only records the smallest and largest value in each range of blocks, then skips the ranges that can't match.
+
+## 2. Syntax for GIN and BRIN indexes
 
 ```sql
 CREATE INDEX ON product USING gin (attributes jsonb_path_ops);  -- attributes @> '{"color":"red"}'
@@ -62,17 +62,21 @@ CREATE INDEX ON users   USING gin (name gin_trgm_ops);          -- name ILIKE '%
 CREATE INDEX ON events  USING brin (created_at);                -- billions of rows
 ```
 
-## 3. What can GiST block that unique can't?
+`gin_trgm_ops` needs the `pg_trgm` extension.
 
-Unique only blocks **equal** values. GiST blocks **two overlapping ranges**, such as two bookings of the same room at overlapping times:
+## 3. GiST blocks two overlapping room bookings
+
+A regular unique constraint only blocks equal values. A 9:00–11:00 booking and a 10:00–12:00 booking are different values, so both get in. An exclusion constraint uses GiST to reject two overlapping ranges for the same room:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;   -- lets GiST compare room_id with =
 ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
 ```
 
+Since PostgreSQL 18 you can also write `UNIQUE (room_id, stay WITHOUT OVERLAPS)`, which is still GiST underneath.
+
 ## Follow-up questions
 
-- **When does BRIN break?** Data inserted out of order loses its physical order; each range then covers almost every value.
-- **Is PostgreSQL full-text enough?** `tsvector` + GIN covers many cases; use Elasticsearch for complex ranking.
-- **Trap:** "Hash indexes beat B-trees for `=`." The difference is usually negligible, and you lose ranges and sorting.
+- **When does BRIN stop helping?** When rows are inserted out of order, every block range covers almost all values.
+- **Is PostgreSQL full-text search enough?** `tsvector` with GIN covers many cases; use Elasticsearch for complex ranking.
+- **Trap:** Choosing a hash index for speed because you only need `=`. The gain over a B-tree is usually negligible, and you give up ranges and sorting.

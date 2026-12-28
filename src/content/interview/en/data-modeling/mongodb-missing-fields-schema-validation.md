@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`{ phone: null }` matches documents where `phone` is null **and** documents with no `phone` field. To make a collection reject bad documents, turn on **schema validation** with `$jsonSchema`.
+`{ phone: null }` matches documents where `phone` is null and also documents with no `phone` field. To make a collection reject bad documents, turn on schema validation with `$jsonSchema`.
 
 | Filter | Matches |
 |---|---|
@@ -38,9 +38,9 @@ quiz:
 2. `$type` and `$exists` separate the two.
 3. `$jsonSchema` checks on write.
 
-## 1. Why do some documents lack a field?
+## 1. Filtering on null also returns documents without `phone`
 
-A collection does not enforce a structure. Old code never wrote `phone`, new code does, a script wrote `null`: three shapes of document in one collection.
+The `users` collection enforces no structure. The first version of the code never wrote `phone`, the next one did, and then an import script wrote `null` for people without a number. All three shapes sit side by side, and `find({ phone: null })` picks up the first and the third.
 
 ```js
 db.users.find({ phone: null })                // null + missing
@@ -48,7 +48,9 @@ db.users.find({ phone: { $type: 10 } })       // null only
 db.users.find({ phone: { $exists: false } })  // missing only
 ```
 
-## 2. What does schema validation look like?
+The number 10 is the BSON code for the null type.
+
+## 2. Turning on schema validation with `$jsonSchema`
 
 ```js
 db.runCommand({
@@ -61,17 +63,16 @@ db.runCommand({
 })
 ```
 
-From then on, a write that produces a document without `phone`, or with a `phone` that is not a string, is rejected.
+From here on, an insert without `phone` is rejected. So is the script that writes `null`, because null is not a string.
 
-## 3. Which `validationLevel` and `validationAction`?
+## 3. Choosing `validationLevel` when bad documents exist
 
-- `strict` (default): checks every insert and update.
-- `moderate`: leaves documents that were already invalid alone.
-- `validationAction`: `error` (default) rejects the write, the other values only log.
+`validationLevel` defaults to `strict`, which checks every insert and update. If an old document lacks `phone`, even an update that only touches `email` is blocked. With `moderate`, documents that were already invalid are left alone, so you can fix them gradually and then switch to `strict`.
+
+`validationAction` decides what happens to a bad document: `error` (the default) rejects it, `warn` lets it through and logs it, `errorAndLog` (since 8.1) rejects it and logs it.
 
 ## Follow-up questions
 
-- **How do you turn it on when old data is already bad?** Start with `moderate`, fix old documents step by step, then switch to `strict`.
 - **How do you find documents with a real `phone`?** `{ phone: { $type: "string" } }`.
-- **Is Bean Validation in the app enough?** No. A script or another service that writes straight to the database never passes through the app.
-- **Trap:** "Validation is on, so the data is clean." Validation only checks writes; old documents stay wrong until you find and fix them.
+- **Is Bean Validation in the app enough?** No. A script or another service that writes straight to the database never goes through the app.
+- **Trap:** Documents that were already wrong are still there after you turn validation on, because it only checks writes. You have to find and fix them yourself.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Jenkins **tự host**: tự lo nâng cấp, plugin, bảo mật, backup. Actions, GitLab CI có runner sẵn, gắn với PR. Cách chuyển: **từng nhóm**, **chạy song song**, rồi mới tắt.
+Jenkins tự host nên team phải lo nâng cấp, plugin, backup. Actions và GitLab CI có runner sẵn, nằm cạnh PR. Chuyển từng nhóm, chạy song song rồi mới tắt.
 
 | Jenkins | GitHub Actions |
 |---|---|
@@ -39,24 +39,27 @@ Jenkins **tự host**: tự lo nâng cấp, plugin, bảo mật, backup. Actions
 
 1. Lý do chính: chi phí vận hành.
 2. Ánh xạ khái niệm, không dịch từng dòng.
-3. Chạy song song, chuyển dần.
+3. So kết quả hai bên trước khi tắt.
 
-## 1. Kế hoạch chuyển
+## 1. Chi phí vận hành Jenkins controller
 
-Như chuyển nhà: chuyển từng phòng, ở nhà mới thấy ổn mới trả nhà cũ.
+Một plugin Jenkins có bản vá bảo mật. Phải có người xem bản vá hợp với phiên bản controller không, hẹn giờ restart, rồi xem job nào lỗi. Đĩa đầy hay backup hỏng cũng là việc của team. Dùng Actions hay GitLab CI bản cloud thì nhà cung cấp lo phần đó.
 
-1. Kiểm kê: job nào còn dùng, plugin, secret, agent đặc biệt.
-2. Làm mẫu 1–2 repo điển hình, viết reusable workflow cho phần chung.
-3. Chạy song song: Actions build và test, Jenkins vẫn deploy; so artifact và thời gian.
-4. Chuyển deploy, tắt job Jenkins, cuối cùng tắt controller.
+## 2. Bốn bước chuyển pipeline sang GitHub Actions
 
-## 2. Khi nào nên ở lại Jenkins?
+1. Kiểm kê job còn dùng, plugin, secret, agent đặc biệt. Job không ai cần thì bỏ luôn.
+2. Làm thử một hai repo điển hình, viết reusable workflow cho phần chung.
+3. Cho Actions build và test cùng commit với Jenkins, so artifact và thời gian. Jenkins vẫn giữ deploy.
+4. Chuyển deploy, tắt job Jenkins của nhóm đó. Xong nhóm cuối mới tắt controller.
 
-- Build cần máy đặc biệt trong mạng nội bộ không ra Internet.
-- Pipeline nhiều logic Groovy mà team đã quen, chi phí viết lại lớn hơn lợi ích.
+GitHub Actions Importer chỉ cho bản nháp. Secret, agent đặc biệt và bước deploy phải soát tay.
+
+## 3. Pipeline nên giữ trên Jenkins
+
+Build cần máy đặc biệt trong mạng nội bộ không ra Internet thì chuyển đi được lợi ít. Pipeline nhiều logic Groovy mà team đã quen cũng vậy: ước công viết lại trước, lớn hơn công vận hành Jenkins thì ở lại.
 
 ## Câu hỏi nối tiếp
 
 - **Secret chuyển sao?** Không copy key dài hạn; deploy lên cloud đổi sang OIDC.
 - **So ba công cụ?** Xem [GitLab CI, GitHub Actions hay Jenkins](https://steelreed.com/interview/devops/gitlab-ci-vs-github-actions-vs-jenkins/).
-- **Bẫy:** "Actions miễn phí nên rẻ hơn." Repo private tính theo phút; build nặng vẫn tốn, có khi phải tự host runner.
+- **Bẫy:** Tính Actions là miễn phí rồi bất ngờ với hoá đơn. Repo private hết số phút tặng kèm là trả theo phút.

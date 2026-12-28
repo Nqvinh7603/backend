@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-CPU thấp mà throughput đứng yên: request đang **chờ**, không phải đang tính. Loại trừ **máy tạo tải**, rồi dùng **định luật Little** tìm **hàng đợi**.
+Loại trừ máy tạo tải trước. Sau đó dùng định luật Little tính số request đồng thời để tìm chỗ request đang chờ.
 
 ```mermaid
 flowchart TD
@@ -34,36 +34,35 @@ flowchart TD
   P --> Q["Hàng đợi tăng ở đâu?"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. CPU thấp, throughput phẳng: request đang chờ.
 2. Đồng thời = throughput × latency, so với từng pool.
 3. Tìm hàng đợi: pool DB, pool HTTP, lock, service phía sau.
 
-## 1. Định luật Little nói gì?
+## 1. Định luật Little: 800 req/s × 50 ms = 40 request đồng thời
 
-Giống quầy thu ngân: số khách đang đứng = khách đến mỗi phút × thời gian mỗi người.
+Giả sử mỗi request mất 50 ms và giữ một connection DB suốt thời gian đó. Ở 800 req/s, trung bình có 800 × 0,05 = 40 request đang xử lý. Pool DB cũng có đúng 40 connection thì đã dùng hết.
 
-- 800 req/s × 0,05 giây = **40 request cùng lúc**.
-- Pool DB có đúng 40 connection: request mới phải **xếp hàng chờ**, CPU vẫn rảnh.
+Tăng tải nữa, request mới phải đợi connection. Latency tăng, throughput vẫn 800, CPU rảnh vì thread chỉ đứng chờ.
 
-## 2. Tìm hàng đợi ở đâu?
+## 2. Kiểm tra từng nơi có thể có hàng đợi
 
-- **Máy tạo tải**: k6/Gatling hết CPU hay băng thông thì số liệu sai.
-- **Pool**: `hikaricp.connections.pending` > 0 là đang chờ connection DB.
-- **Lock**: vài thread dump cách nhau vài giây; nhiều thread `BLOCKED` cùng chỗ là manh mối.
-- **Kubernetes**: CPU bị bóp theo limit dù trung bình chỉ 40%.
+Đi theo thứ tự này:
 
-## 3. Sửa thế nào?
+1. Máy tạo tải: k6 hay Gatling hết CPU hoặc băng thông thì con số 800 là giới hạn của nó.
+2. Connection pool: `hikaricp.connections.pending` lớn hơn 0 kéo dài là thiếu connection.
+3. Lock trong code: lấy vài thread dump cách nhau vài giây, tìm nhiều thread `BLOCKED` cùng một dòng.
+4. Kubernetes: container có thể bị giới hạn CPU từng lúc dù trung bình chỉ 40%.
 
-- Tăng pool **chỉ khi phía sau còn dư** (DB chịu thêm được).
-- Tốt hơn: **giữ tài nguyên ngắn hơn**, như query nhanh hơn, không gọi HTTP trong transaction.
-- **Mỗi lần đổi một thứ**, đo lại.
+## 3. Giảm thời gian giữ connection trước khi tăng pool
+
+Nếu mỗi request chỉ giữ connection 25 ms, cùng 40 connection đó chịu được tới 40 / 0,025 = 1.600 req/s. Muốn vậy thì tối ưu query và đưa lời gọi HTTP ra ngoài transaction.
+
+Chỉ tăng pool khi DB còn dư sức, nếu không hàng đợi chuyển sang DB. Mỗi lần đổi một thứ rồi đo lại.
 
 ## Câu hỏi nối tiếp
 
-- **Virtual thread có giải quyết không?** Gỡ giới hạn thread, nhưng nút thắt chuyển sang pool DB.
-- **Nhận ra CPU bị bóp thế nào?** Metric `container_cpu_cfs_throttled_periods_total` tăng.
-- **Bẫy:** "CPU còn dư thì thêm instance là nhanh hơn." Bottleneck là DB hay lock chung thì hàng đợi chỉ dài thêm.
+- **Virtual thread có giải quyết không?** Nó gỡ giới hạn số thread, nhưng request vẫn chờ ở pool DB.
+- **Nhận ra CPU bị giới hạn thế nào?** Metric `container_cpu_cfs_throttled_periods_total` tăng.
+- **Bẫy:** Thấy CPU còn dư rồi thêm instance. Khi nghẽn ở DB hay một lock chung, instance mới chỉ đưa thêm request vào cùng hàng đợi.

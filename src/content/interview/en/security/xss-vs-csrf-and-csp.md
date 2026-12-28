@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**XSS** is **foreign script running in your page**, able to do anything the user can. **CSRF** is **another site tricking the browser into sending a request with cookies**. Stop XSS with **output escaping** and **CSP**.
+XSS is foreign script running inside your page. CSRF is another site making the browser send a request with your cookies. Stop XSS by escaping output, with CSP as backup.
 
 ```mermaid
 flowchart TD
@@ -40,32 +40,26 @@ flowchart TD
 2. A CSP with `unsafe-inline` is nearly useless.
 3. XSS defeats every CSRF defense.
 
-## 1. How do the two differ?
+## 1. XSS runs script in your page, CSRF can only send requests
 
-Like burglary: XSS is the intruder already inside your house (can do anything); CSRF is someone outside tricking you into signing a paper, unable to see what you sign.
+A comment contains a `<script>` tag. If the page prints it as is, everyone who opens the page runs the script inside. It has your origin, so it can read the DOM, read API responses and send requests as whoever is viewing.
 
-| | XSS | CSRF |
-|---|---|---|
-| Runs where | in your origin | another site |
-| Reads responses | yes | no |
-| Defense | escaping, CSP | CSRF token, `SameSite` |
+CSRF stays outside. The victim opens `evil.com`, which submits a form to your site, and the browser attaches the cookie. The request goes through but `evil.com` can't read anything, so a CSRF token or `SameSite` stops it. An XSS script just picks the token out of the page and sends it along.
 
-## 2. How do you prevent XSS?
+## 2. Escape with `th:text` to stop XSS
 
-- Auto-escaping templates: `th:text`, never `th:utext` with user data.
-- User-supplied HTML: filter by an allowed-tags list.
-- Never assign user strings to `innerHTML`.
+`th:text` turns `<` into `&lt;`, so the browser shows the text `<script>` and runs nothing. `th:utext` and `innerHTML` skip that step; keep user data away from them. If users must be able to enter HTML, filter it by an allowed-tags list.
 
-## 3. What does an effective CSP look like?
+## 3. CSP blocks scripts without a nonce
 
 ```http
 Content-Security-Policy: script-src 'self' 'nonce-r4nd0m'; object-src 'none'
 ```
 
-Run `Content-Security-Policy-Report-Only` first to see what gets blocked, then enforce it.
+The browser only runs scripts from your site or tags carrying the right nonce, and the nonce is new for every response. The `<script>` in the comment has none, so it doesn't run. Turn on `Content-Security-Policy-Report-Only` first to see which of your own scripts would be blocked, fix them, then enforce it.
 
 ## Follow-up questions
 
-- **Why does XSS beat CSRF tokens?** Same-origin script reads the token and sends a valid request.
+- **Can XSS get a CSRF token kept in a cookie?** Yes. The page's JavaScript has to read that token, so an injected script can read it too.
 - **Does an `HttpOnly` cookie stop XSS?** It only stops reading the cookie; script still sends requests as the user.
-- **Trap:** "With a CSRF token, XSS can't send a change-email request." XSS reads the token and sends it like a real request.
+- **Trap:** Add `'unsafe-inline'` and drop the nonce to quiet the CSP errors, and the script in the comment runs again.

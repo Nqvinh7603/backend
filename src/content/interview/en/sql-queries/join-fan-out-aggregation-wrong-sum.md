@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Fan-out** (row multiplication): joining a parent row to **two child tables at once** repeats it **m × n** times, so `SUM` and `COUNT` come out **wrong**. Fix: **aggregate each branch separately** first, then join.
+Joining a parent row to two child tables at once produces m × n rows, so `SUM` and `COUNT` add the same values repeatedly. Reduce each child table to one row per parent, then join.
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,15 @@ flowchart TD
   P --> X
 ```
 
-
-
 **3 points to say:**
 
-1. Two child branches at once: m × n rows.
-2. Aggregate each branch first, then join.
+1. Two child branches give m × n rows.
+2. Aggregate each branch first, join after.
 3. `DISTINCT` doesn't fix `SUM`.
 
-## 1. Where does it go wrong?
+## 1. The order collected 600,000 but `SUM` says 1,800,000
 
-Like pairing photos: 3 boys and 2 girls paired up give 6 photos; counting people from the photos gives the wrong number.
+The customer paid order 1 in two parts, 400,000 and 200,000. The order has 3 `order_item` rows. The query below pairs every item with every payment, so each payment shows up three times:
 
 ```sql
 SELECT o.id, SUM(i.amount), SUM(p.amount)
@@ -55,7 +53,9 @@ JOIN payment   p ON p.order_id = o.id    -- 2 rows → 6 rows
 GROUP BY o.id;   -- SUM(i) doubled, SUM(p) tripled
 ```
 
-## 2. How do you fix it?
+The query raises no error, and `GROUP BY` folds everything back into one row, so the result doesn't look suspicious.
+
+## 2. Aggregate each child table in a CTE, then join
 
 ```sql
 WITH items AS (SELECT order_id, SUM(amount) s FROM order_item GROUP BY order_id),
@@ -64,15 +64,14 @@ SELECT o.id, COALESCE(i.s, 0), COALESCE(p.s, 0)
 FROM orders o LEFT JOIN items i ON i.order_id = o.id LEFT JOIN pays p ON p.order_id = o.id;
 ```
 
-Each branch has one row per order before the join.
+By the time of the join each branch has one row per order, so nothing gets multiplied. `LEFT JOIN` keeps orders with no payment yet, and `COALESCE` turns their `NULL` into 0.
 
-## 3. How do you spot it?
+## 3. Test data needs several children in both tables
 
-- Compare row counts **before and after** the join; an unexpected jump means fan-out.
-- Test with **several children in both branches**; one child per branch hides the bug.
+With one item and one payment, 1 × 1 is still 1, and the test passes even though the SQL is wrong. Create an order with 3 items and 2 payments and check both totals. For an existing query, drop the `GROUP BY` and count rows before and after each `JOIN`; an unexpected increase means fan-out.
 
 ## Follow-up questions
 
-- **Does `SUM(DISTINCT amount)` fix it?** No; two payments with the same amount merge into one.
+- **Does `SUM(DISTINCT amount)` fix it?** No. Two payments of the same amount would be counted once.
 - **Count chapters and lessons in one query?** `COUNT(DISTINCT ch.id)` for chapters, `COUNT(l.id)` for lessons.
-- **Trap:** "Adding `DISTINCT` to `SELECT` removes the duplicates." The totals were already wrong before `DISTINCT` ran.
+- **Trap:** Adding `DISTINCT` to the `SELECT` to remove duplicates. It runs after `SUM` has finished adding, so the total stays wrong.

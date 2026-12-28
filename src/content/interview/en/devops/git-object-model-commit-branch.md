@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Git stores everything as **objects addressed by hash**: a **blob** is file content, a **tree** is a folder, a **commit** points to the root tree and its parent. A **branch** is just **a small file holding the hash** of the latest commit.
+Git stores objects addressed by hash: a blob is file content, a tree is a folder, and a commit points to the root tree and its parent. A branch is a small file holding the latest commit's hash.
 
 ```mermaid
 flowchart TD
@@ -37,38 +37,36 @@ flowchart TD
   T --> F["blob: file content"]
 ```
 
-
-
 **3 points to say:**
 
-1. Blobs, trees, commits are addressed by hash.
+1. Blobs, trees and commits are addressed by hash.
 2. Commits store snapshots, not diffs.
-3. A branch is a pointer, nearly free to create.
+3. A branch is a pointer.
 
-## 1. Does a commit store a snapshot or a diff?
+## 1. A commit stores a snapshot and reuses old blobs
 
-Like a photo album of your house, one picture per day: each is the whole house, but unchanged items reuse the same small old photo, so the album doesn't balloon.
-
-- A commit stores a **snapshot** of the whole folder tree.
-- Unchanged files make the new tree **point to the same old blob** (same hash).
-- Compressing differences happens only when Git packs objects, as a storage optimization.
+A repo has 500 files in its root folder; you edit one and commit. Git writes one blob for the new content, one new tree and one commit. In the new tree, the other 499 files still point to their old blobs, because unchanged content keeps its hash.
 
 ```bash
 git cat-file -p HEAD        # show a commit: tree, parent, author, message
 ```
 
-## 2. What are branches and HEAD?
+Git does compress what objects have in common when it builds a packfile, but only to save disk space.
 
-- `refs/heads/main` holds **one hash**; a new commit just moves this pointer, so creating a branch in a 2 GB repo is instant.
-- **HEAD** points to the current branch.
-- Checking out a commit directly makes HEAD point at a hash (**detached HEAD**); commits made then need `git switch -c` to be kept.
+## 2. A branch is a file with one hash under `refs/heads`
 
-## 3. What's the staging area for?
+`refs/heads/main` holds the hash of one commit. Creating a branch writes one more file like it, so it is almost instant even in a 2 GB repo. When you commit, Git writes the new hash into the branch you are on.
 
-Choosing which changes go into a commit: `git add -p` picks **hunk by hunk**, splitting a pile of edits into meaningful commits.
+## 3. HEAD and the detached HEAD state
+
+HEAD normally points to the branch you are on. Check out a commit directly and HEAD holds the hash itself, which is called a detached HEAD. Commits made there belong to no branch, so run `git switch -c some-branch` before you leave if you want to keep them.
+
+## 4. The staging area decides what the next commit contains
+
+`git commit` records only what `git add` has put in the staging area. If one file has both a bug fix and a renamed variable, `git add -p` lets you pick hunk by hunk and split them into two commits.
 
 ## Follow-up questions
 
-- **What is a commit hash computed from?** Tree, parent, author, time, message; change anything and it's a new commit.
-- **Git versus GitHub?** Git is the tool on your machine; GitHub hosts repos with pull requests, review, CI.
-- **Trap:** "A commit stores a diff from the previous one." It stores a snapshot.
+- **What is a commit hash computed from?** Tree, parent, author, committer, timestamps and message. Change any and you get a new commit.
+- **How is Git different from GitHub?** Git is the tool on your machine; GitHub hosts repos and adds pull requests, review and CI.
+- **Trap:** `git show` prints a diff, so many people assume a commit stores one. Git computes it on the spot by comparing two snapshots.

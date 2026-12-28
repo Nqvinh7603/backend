@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Khai báo một bean `SecurityFilterChain`. Trong `authorizeHttpRequests`, mỗi `requestMatchers(...)` là một rule. Rule được xét theo thứ tự và **rule khớp đầu tiên thắng**, nên `anyRequest()` luôn đặt cuối.
+Khai báo một bean `SecurityFilterChain`, mỗi `requestMatchers(...)` là một rule. Spring xét từ trên xuống và dừng ở rule khớp đầu tiên.
 
 | Rule | Ý nghĩa |
 |---|---|
@@ -39,7 +39,7 @@ Khai báo một bean `SecurityFilterChain`. Trong `authorizeHttpRequests`, mỗi
 2. Kết thúc bằng `anyRequest()`.
 3. `hasRole` tự thêm tiền tố `ROLE_`.
 
-## 1. Code trông thế nào?
+## 1. `requestMatchers` xét từ trên xuống, khớp rule đầu là dừng
 
 ```java
 @Bean
@@ -52,16 +52,18 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 }
 ```
 
-## 2. `hasRole` khác `hasAuthority` ra sao?
+`/admin/users` trượt dòng đầu, khớp dòng hai, nên Spring đòi role ADMIN và không đọc tiếp. `/orders` trượt cả hai, rơi xuống `anyRequest()` và chỉ cần đăng nhập. Thử chèn `/**` với `permitAll()` lên đầu: request nào cũng khớp ở đó, các rule dưới không còn được xét.
 
-`hasRole("ADMIN")` là cách viết tắt của `hasAuthority("ROLE_ADMIN")`. Dùng `hasAuthority` cho quyền chi tiết như `order:read`.
+## 2. Endpoint chưa có rule rơi vào `anyRequest()`
 
-## 3. Vì sao phải có `anyRequest()` ở cuối?
+Tuần sau có người thêm `/reports` mà quên sửa file cấu hình. Nhờ `anyRequest().authenticated()`, khách vãng lai vẫn không vào được. Nhưng ai có tài khoản cũng xem được, nên hệ thống nhạy cảm thì dùng `anyRequest().denyAll()`: endpoint chưa có rule là đóng hẳn, chạy thử là biết ngay.
 
-Endpoint mới thêm mà quên viết rule vẫn bị khoá. Danh sách rule trở thành một allow list.
+## 3. `hasRole("ADMIN")` trả 403 vì thiếu tiền tố `ROLE_`
+
+`hasRole("ADMIN")` tìm authority tên `ROLE_ADMIN`, còn bạn nạp thẳng chuỗi `ADMIN` từ DB nên hai bên lệch nhau. Thêm tiền tố lúc nạp, hoặc đổi rule sang `hasAuthority("ADMIN")`. Quyền chi tiết như `order:read` cũng dùng `hasAuthority`.
 
 ## Câu hỏi nối tiếp
 
 - **Không cấu hình gì thì sao?** Mặc định Spring Security bắt mọi request phải đăng nhập.
 - **401 khác 403 thế nào?** 401: chưa đăng nhập. 403: đã đăng nhập nhưng thiếu quyền.
-- **Bẫy:** đặt `/api/**` `permitAll()` trước `/api/admin/**`. Rule đầu khớp trước nên trang admin mở cho mọi người.
+- **Bẫy:** Đặt `/api/**` `permitAll()` phía trên `/api/admin/**` là mở trang admin cho mọi người, mà app vẫn khởi động bình thường.

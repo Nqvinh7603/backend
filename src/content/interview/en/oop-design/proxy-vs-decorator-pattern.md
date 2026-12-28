@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Both **wrap an object and implement the same interface**, with nearly identical code; they differ in **intent**. A **Proxy controls access** and usually stays hidden; a **Decorator adds behaviour** and the caller stacks it.
+Both wrap an object and implement the same interface. A proxy controls calls to the real object and usually stays hidden. A decorator adds behavior and is stacked by the caller. Spring AOP uses proxies.
 
 ```mermaid
 flowchart TD
@@ -40,35 +40,29 @@ flowchart TD
 2. Spring AOP and Hibernate lazy loading are proxies.
 3. Java I/O is decorators.
 
-## 1. When is a proxy used?
+## 1. Spring injects a proxy in place of the real bean
 
-Like a director's secretary: you think you're talking to the director, but the secretary decides whether you get in.
-- **Lazy loading**: Hibernate returns a proxy for a `LAZY` relation; calling a getter runs the `SELECT`.
-- **Authorization**: `@PreAuthorize` blocks before entering the method.
-- **Around the call**: `@Transactional` opens a transaction, calls the real method, then commits or rolls back.
+Log `orderService.getClass()` and you may see `OrderService$$SpringCGLIB$$0`. Spring generated that class at runtime and injected it in place of the real bean. Calls reach it first: for `@Transactional` it opens a transaction, calls the real method, then commits or rolls back; for `@PreAuthorize` it stops the call when permission is missing.
 
-## 2. When is a decorator used?
+Hibernate does the same for `LAZY` relations. You get a proxy, and the `SELECT` runs only when you call a getter such as `getName()`.
 
-When you want to **combine features freely** without a subclass for every combination:
+## 2. Decorator: wrapping retry around logging yourself
 
 ```java
 var in = new BufferedReader(new InputStreamReader(new FileInputStream(f), UTF_8));
 PaymentGateway gw = new RetryingGateway(new LoggingGateway(new StripeAdapter(sdk)));
 ```
 
-Three features need 7 combination classes with inheritance; decorators need 3 classes stacked at runtime.
+On the second line, whoever writes the code decides which layer goes outside. `RetryingGateway` wraps `LoggingGateway`, so every retry is logged; swap them and the whole series is logged once.
 
-## 3. Side by side, where do they differ?
+With inheritance, three features you can switch on and off need 7 subclasses to cover the combinations. Decorators need 3 classes, stacked at runtime.
 
-| Criterion | Proxy | Decorator |
-|---|---|---|
-| Purpose | control access | add behaviour |
-| Who wraps | the framework, the caller doesn't know | the caller composes it |
-| Stacking | usually one layer | many layers are normal |
-| Examples | `@Transactional`, Hibernate lazy | Java I/O |
+## 3. When to use a proxy and when to write a decorator
+
+To apply one rule to many beans without touching the callers, as with transactions or permissions, let Spring create the proxy. To add features to one particular object and keep the order visible in the code, write a decorator. The price of a proxy is that it's hard to see: nothing in the calling code tells you something sits in between.
 
 ## Follow-up questions
 
-- **Calling a `@Transactional` `this.method()` in the same class?** It bypasses the proxy, so no transaction; move it to another bean.
-- **Do proxies surprise `getClass()`?** Yes: it returns `OrderService$$SpringCGLIB$$0`; compare entities by id, not `getClass()`.
-- **Trap:** "Proxy and Decorator differ in code." The code is nearly identical; they differ in intent and in who does the wrapping.
+- **What if `this.method()` calls a `@Transactional` method in the same class?** It skips the proxy, so there is no transaction; move the method to another bean.
+- **Can you compare two entities with `getClass()`?** It's risky, since one side may be a Hibernate proxy. Compare ids.
+- **Trap:** Hunting for a difference in the code gets you stuck, because the two look almost identical. Talk about intent and about who does the wrapping.

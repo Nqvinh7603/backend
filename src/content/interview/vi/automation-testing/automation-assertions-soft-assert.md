@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Hard assert** sai là dừng ngay. **Soft assert** gom mọi chỗ sai, báo một lần ở cuối. Soft hợp khi kiểm **nhiều trường độc lập** trên một màn.
+Hard assert sai là dừng test ngay. Soft assert gom mọi chỗ sai, báo một lần ở cuối, hợp khi kiểm nhiều trường độc lập trên một màn.
 
 | Loại | Sai một chỗ | Hợp khi |
 |---|---|---|
@@ -36,9 +36,9 @@ quiz:
 2. Kiểm nhiều ô trên một màn: soft assert.
 3. Soft assert phải kết thúc bằng `assertAll()`.
 
-## 1. Ví dụ
+## 1. Kiểm nhiều trường một lần bằng soft assert
 
-Như chấm bài kiểm tra: chấm hết các câu rồi mới trả điểm, không dừng ở câu sai đầu tiên.
+Trang hồ sơ hiện sai tên, email và hạng thành viên. Với hard assert, test dừng ở tên. Sửa xong chạy lại mới lộ ra email, sửa tiếp mới tới hạng, mất ba lượt mở trình duyệt cho một màn hình. Soft assert cho thấy cả ba trong một lượt:
 
 ```java
 SoftAssertions.assertSoftly(softly -> {
@@ -48,18 +48,18 @@ SoftAssertions.assertSoftly(softly -> {
 });   // tự gọi assertAll, báo cả 3 nếu sai cả 3
 ```
 
-## 2. Thư viện nào?
+## 2. Quên `assertAll()` thì test luôn xanh
 
-- TestNG: `SoftAssert` + `assertAll()`.
-- JUnit 5: `assertAll(() -> ..., () -> ...)`.
-- AssertJ: `assertSoftly`, thông báo lỗi dễ đọc nhất.
+`SoftAssert` của TestNG chỉ gom lỗi vào một danh sách. Lỗi được ném ra khi bạn gọi `assertAll()` ở cuối test, nên thiếu dòng đó thì sai bao nhiêu trường test vẫn xanh.
 
-## 3. Đặt assert ở đâu?
+`assertSoftly` của AssertJ ở trên tự gọi giúp, thông báo lỗi cũng dễ đọc, nên có AssertJ thì chọn nó. Dự án chỉ có JUnit thì dùng `assertAll(() -> ..., () -> ...)`, cũng chạy hết các phép kiểm rồi mới báo.
 
-Trong **test**, không trong Page Object. Page Object trả dữ liệu, test quyết định đúng sai.
+## 3. Đặt assert trong test, không trong Page Object
+
+Viết assert trong test. `page.email()` chỉ đọc chữ trên màn hình rồi trả về. Nhét assert vào đó thì test khác, vốn mong một email khác, không dùng lại Page Object được nữa.
 
 ## Câu hỏi nối tiếp
 
-- **Đăng nhập fail thì có soft assert tiếp không?** Không; các bước sau vô nghĩa, dùng hard assert.
-- **Assert cái gì trên UI?** Kết quả người dùng thấy, không phải chi tiết CSS.
-- **Bẫy:** soft assert mọi thứ. Lỗi ở bước đầu kéo theo hàng chục lỗi giả phía sau.
+- **Đăng nhập fail thì có kiểm tiếp không?** Không. Các bước sau đều cần đăng nhập, dùng hard assert để dừng luôn.
+- **Trên UI nên assert cái gì?** Thứ người dùng thấy: chữ, số tiền, thông báo. Tên class CSS đổi lúc nào không biết.
+- **Bẫy:** Dùng soft assert cho mọi bước thì đăng nhập hỏng kéo theo cả loạt lỗi giả, phải tự mò ra lỗi đầu tiên.

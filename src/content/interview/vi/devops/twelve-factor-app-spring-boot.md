@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**12-Factor** là bộ nguyên tắc cho app chạy tốt trên cloud: **cấu hình qua môi trường**, **process không trạng thái**, **khởi động nhanh, tắt êm**, **log ra stdout**. Kubernetes giả định app làm đúng.
+12-Factor là bộ nguyên tắc cho app chạy trên cloud: cấu hình lấy từ môi trường, process không trạng thái, khởi động nhanh, tắt êm, log ra stdout.
 
 ```mermaid
 flowchart TD
@@ -36,34 +36,35 @@ flowchart TD
   P --> L["Log ra stdout"]
 ```
 
-
-
 **3 ý phải nói:**
 
-1. Cấu hình ngoài image.
+1. Cấu hình nằm ngoài image.
 2. Không giữ trạng thái trong pod.
-3. DB, Redis có thể chết.
+3. DB, Redis có thể chết bất cứ lúc nào.
 
-## 1. Cấu hình đặt ở đâu?
+## 1. Một image chạy cả staging lẫn production
 
-Giống máy pha cà phê dùng chung một công thức ở mọi chi nhánh, chỉ khác loại sữa và giá: công thức (image) cố định, khác biệt nằm ở giấy dán bên ngoài (biến môi trường).
+```bash
+docker run -e SPRING_DATASOURCE_URL=jdbc:postgresql://staging-db/shop shop:1.8.0
+docker run -e SPRING_DATASOURCE_URL=jdbc:postgresql://prod-db/shop shop:1.8.0
+```
 
-- Thứ **khác nhau giữa các lần deploy** (URL DB, mật khẩu) phải **ngoài image**.
-- Spring Boot đọc biến môi trường như `SPRING_DATASOURCE_URL`.
-- `application-prod.yml` chứa mật khẩu là vi phạm.
+Hai lệnh dùng cùng `shop:1.8.0`, chỉ khác địa chỉ DB. Spring Boot tự hiểu `SPRING_DATASOURCE_URL` là `spring.datasource.url`, và biến môi trường được ưu tiên hơn file `application.yml` trong jar. Nhờ vậy bản đã test ở staging đúng là bản lên production.
 
-## 2. Process không trạng thái nghĩa là gì?
+Mật khẩu trong `application-prod.yml` là vi phạm: ai kéo được image đều thấy, và đổi mật khẩu phải build lại.
 
-- Không gì cần sống lâu hơn một request nằm trong bộ nhớ hay đĩa của pod.
-- Session ở **Redis hoặc JWT**, file upload lên **S3**.
-- Nhờ vậy pod nào cũng xử lý được mọi request; giữ session trong pod thì scale lên 3 pod là người dùng bị đăng xuất ngẫu nhiên.
+## 2. Session trong RAM của pod làm người dùng bị đăng xuất
 
-## 3. Dịch vụ phụ trợ cần gì?
+Chạy một pod thì không ai thấy lỗi. Tăng lên 3 pod, người dùng đăng nhập ở pod 1, request sau rơi vào pod 2 thì không có session, nên bị bắt đăng nhập lại.
 
-DB, Redis, Kafka gắn vào qua URL và **có thể chậm hay chết bất cứ lúc nào**: timeout ngắn, thử lại có giới hạn, circuit breaker.
+Dữ liệu cần sống lâu hơn một request phải để ngoài pod: session ở Redis hoặc dùng JWT, file upload lên S3. Khi đó pod nào cũng xử lý được mọi request.
+
+## 3. Timeout và retry khi gọi DB, Redis, Kafka
+
+12-Factor coi DB, Redis, Kafka là dịch vụ gắn vào qua URL, đổi sang máy khác chỉ cần sửa cấu hình. Chúng có lúc chậm hoặc chết. Đặt timeout ngắn, giới hạn số lần thử lại, thêm circuit breaker để một dịch vụ chậm không giữ hết thread.
 
 ## Câu hỏi nối tiếp
 
-- **`@Scheduled` trong service 6 bản?** Job chạy 6 lần; dùng ShedLock hoặc Kubernetes CronJob.
-- **Đổi ConfigMap mà app vẫn dùng cấu hình cũ?** Biến môi trường chỉ đọc lúc khởi động; phải rollout lại pod.
-- **Bẫy:** "12-Factor là chuyện của Heroku, không liên quan Kubernetes." Kubernetes giả định đúng các nguyên tắc này.
+- **`@Scheduled` trong service chạy 6 bản?** Job chạy 6 lần. Dùng ShedLock hoặc Kubernetes CronJob.
+- **Đổi ConfigMap mà app vẫn dùng cấu hình cũ?** Biến môi trường chỉ đặt lúc container khởi động, phải rollout lại pod.
+- **Bẫy:** 12-Factor ra đời ở Heroku nên hay bị coi là đã cũ. Kubernetes vẫn giả định app làm theo; file upload ghi vào đĩa của pod sẽ mất khi pod bị thay.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Three less obvious causes: under a non-C collation a plain B-tree **cannot serve `LIKE 'abc%'`**; a **partial index** needs a condition that **matches at plan time**; a freshly loaded table **without `ANALYZE`** gets wrong estimates.
+Check three things: a B-tree in a non-C collation can't serve `LIKE 'abc%'`; a partial index can't be matched to a `$1` parameter in a generic plan; a freshly loaded table without `ANALYZE` gets wrong estimates.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. Partial index: write the constant in the SQL.
 3. After a large load, run `ANALYZE`.
 
-## 1. Prefix LIKE and collation
+## 1. A B-tree in the `en_US` collation can't serve `LIKE 'HD2024%'`
 
-Like a dictionary sorted by language rules: accented letters sit in odd places, so a byte-by-byte lookup lands in the wrong spot.
+The B-tree on `code` sorts strings by the collation's language rules, while `LIKE` compares character by character. Under `en_US.UTF-8`, codes starting with `HD2024` are not guaranteed to sit together in the index, so the planner ignores it. `text_pattern_ops` builds an index in byte order:
 
 ```sql
 EXPLAIN SELECT * FROM invoices WHERE code LIKE 'HD2024%';   -- Seq Scan
@@ -53,32 +53,32 @@ CREATE INDEX CONCURRENTLY ON invoices (code text_pattern_ops);
 -- Index Cond: ((code ~>=~ 'HD2024') AND (code ~<~ 'HD2025'))
 ```
 
-A `text_pattern_ops` index does not serve `ORDER BY code` in the collation's order; if you need both, keep both indexes.
+The new index doesn't serve `ORDER BY code` in the collation's order. If you need both, keep both indexes.
 
-## 2. A partial index that is not used
+## 2. A generic plan can't use the partial index
 
 ```sql
 CREATE INDEX ON jobs (created_at) WHERE status = 'PENDING';
 SELECT * FROM jobs WHERE status = $1 ORDER BY created_at LIMIT 50;   -- generic plan: cannot use it
 ```
 
-The planner must know **at plan time** that the query's condition falls inside the index's `WHERE`. With a parameter, a generic plan does not know the value. Write `status = 'PENDING'` directly in the SQL.
+To use this index, the planner has to prove at plan time that the query only wants `PENDING` rows. A generic plan is shared by every value of `$1`, so it can't prove that. Writing `status = 'PENDING'` directly in the SQL solves it.
 
-## 3. Freshly loaded table, stale statistics
+## 3. A table with 3 million new rows still has old statistics
 
-Load 3 million rows and query right away: autovacuum has not run `ANALYZE` yet, so the statistics know nothing about the new values. The planner sees the new file size but guesses wrong on how many rows match.
+The load job finishes and a query runs right away, before autovacuum gets to `ANALYZE`. The planner sees that the file has grown but knows nothing about the new values, so it misjudges how many rows match.
 
 ```sql
 EXPLAIN ANALYZE ...;       -- rows=120 but actual rows=2800000: stale statistics
-ANALYZE invoices;
+ANALYZE jobs;
 SELECT most_common_vals, most_common_freqs FROM pg_stats
 WHERE tablename = 'jobs' AND attname = 'status';
 ```
 
-Add an `ANALYZE` at the end of every large load job.
+Put an `ANALYZE` at the end of every large load job.
 
 ## Follow-up questions
 
 - **Fast in psql, slow from Java?** See [generic plans and parameter types](https://steelreed.com/en/interview/sql-queries/query-fast-in-psql-slow-in-java/).
-- **`status` is 97% `DONE`?** Scanning the table for `DONE` is right; for a rare value, add a partial index for that value.
-- **Trap:** `SET enable_seqscan = off` in production. Use it only to test whether the index is usable, then fix the cause.
+- **`status` is 97% `DONE`?** For `DONE`, scanning the whole table is right; for a rare value, add a partial index.
+- **Trap:** Leaving `SET enable_seqscan = off` on in production. Other queries slow down and the real cause is still there. Use it only in a test session.

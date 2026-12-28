@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Short access tokens** (5–15 minutes), **long refresh tokens stored on the server**. **Rotation**: each refresh invalidates the old token; an old token **coming back** is a sign it was **stolen**.
+Access tokens live briefly (5–15 minutes) so a leak does little harm; refresh tokens live long and have a server record, so they can be revoked. Each refresh invalidates the old token. An old token sent again is a sign of theft.
 
 ```mermaid
 flowchart TD
@@ -40,29 +40,29 @@ flowchart TD
 2. Store the token's SHA-256, not the token.
 3. Stop races with a conditional UPDATE.
 
-## 1. How does the refresh flow work?
+## 1. A reused refresh token revokes the whole family
 
-Like a parking ticket swapped each time you go in or out: if someone brings an already-swapped ticket, it was copied, so the car park locks that car until the real owner verifies.
+The access token expires after 15 minutes and the app sends refresh token R1 to `/auth/refresh`. The server marks R1 as used and returns a new access token with R2. R1 and R2 belong to one family, the chain of tokens that started from a single login.
 
-- The client sends R1 → the server issues a new access token + R2 and marks R1 used.
-- Someone sends R1 again → two parties hold tokens from the same "family".
-- The server revokes the whole family, forcing a new login.
+The next day the server receives R1 again. The app already has R2, so two parties probably hold the token. The server can't tell which is the real user, so it revokes the whole family and asks for a new login.
 
-## 2. Why SHA-256 and not BCrypt?
+## 2. SHA-256 is enough for a refresh token
 
-A refresh token is already a long random string that can't be guessed; a fast hash is enough so a leaked DB can't reuse tokens. Slow BCrypt is only needed for human-chosen passwords.
+A refresh token is a long random string, 32 bytes for example, so nobody can guess it from its hash. If the DB leaks, the attacker only has hashes, which the server won't accept. BCrypt is slow in order to protect passwords people choose. It also adds a random salt, so you couldn't look a token up by hash in a `WHERE` clause.
 
-## 3. Where do implementations go wrong?
+## 3. Stop two requests from exchanging the same refresh token
 
-Two simultaneous refreshes with R1 can both succeed. Use one conditional UPDATE:
+Two requests send R1 at the same moment. If the code reads `used_at` and then writes it, both see an unused R1 and both get new tokens. Put the check and the write in one UPDATE:
 
 ```sql
 UPDATE refresh_token SET used_at = now() WHERE token_hash = ? AND used_at IS NULL;
 -- 0 rows affected: already used → treat as stolen
 ```
 
+Only one request can update that row. The downside: two tabs of the real user refreshing at once get logged out, so the client must merge its refreshes.
+
 ## Follow-up questions
 
-- **Are access tokens stored on the server?** No, they're self-contained and short-lived.
+- **Are access tokens stored on the server?** No, the API only checks the signature and expiry.
 - **Where does the refresh token go?** Only to `/auth/refresh`, in an `HttpOnly` cookie with a narrow `Path`.
-- **Trap:** "Just rejecting R1 is enough." The thief may hold R2; revoke the whole family.
+- **Trap:** Rejecting R1 but leaving R2 alive. If the thief exchanged R1 first, R2 is in their hands.

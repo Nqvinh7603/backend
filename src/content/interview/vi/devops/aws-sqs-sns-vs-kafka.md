@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**SQS** là hàng đợi: producer gửi, một consumer lấy ra xử lý. **SNS** là loa phát thanh: một message tới nhiều subscriber.
+SQS là hàng đợi, mỗi message được một consumer lấy ra xử lý. SNS gửi một message tới mọi subscriber. Kafka giữ message lại để đọc lại được.
 
 ```mermaid
 flowchart LR
@@ -40,24 +40,25 @@ flowchart LR
 2. SNS phát một message tới nhiều SQS.
 3. Kafka khi cần giữ lịch sử và đọc lại.
 
-## 1. Cách SQS hoạt động
+## 1. Visibility timeout và dead-letter queue trong SQS
 
-- Standard queue giao **at-least-once**, có thể trùng và sai thứ tự: consumer phải idempotent.
-- FIFO queue giữ thứ tự trong cùng message group.
-- **Visibility timeout**: message được lấy ra sẽ ẩn trong N giây. Xử lý xong phải `DeleteMessage`, nếu không nó hiện lại và bị xử lý lần nữa.
-- **DLQ**: sau `maxReceiveCount` lần lỗi, message sang DLQ để xem lại.
+Worker lấy message ra, SQS chưa xoá mà chỉ giấu nó đi trong khoảng visibility timeout, mặc định 30 giây. Worker làm xong thì gọi `DeleteMessage`. Nếu nó chết ở giây thứ 10, hết 30 giây message hiện lại và worker khác nhận.
 
-## 2. SQS hay Kafka (MSK)?
+Có đơn lỗi hoài vì dữ liệu hỏng. Đặt `maxReceiveCount` là 5 thì sau 5 lần nhận không xong, message chuyển sang dead-letter queue (DLQ) để người xem.
 
-| | SQS | Kafka (MSK) |
-|---|---|---|
-| Message sau khi xử lý | bị xoá | giữ theo retention |
-| Đọc lại | không | có, theo offset |
-| Vận hành | gần như không | nặng hơn |
+Vì message có thể tới hai lần, consumer phải idempotent. Standard queue còn có thể sai thứ tự; FIFO queue giữ thứ tự trong cùng message group.
+
+## 2. Gửi một message tới nhiều service bằng SNS
+
+Email và kho đọc chung một queue thì đơn nào email lấy, kho sẽ không thấy. Cho order service publish vào một SNS topic, rồi mỗi service đăng ký một queue riêng. Email hỏng thì kho vẫn chạy và mỗi bên tự retry.
+
+## 3. Đọc lại message cũ bằng Kafka
+
+SQS xoá message sau khi xử lý nên không đọc lại được. Kafka giữ message theo retention, consumer lùi offset là đọc lại được. Đổi lại, MSK cần người lo partition và dung lượng, SQS gần như không. Chỉ cần giao việc cho worker thì chọn SQS.
 
 ## Câu hỏi nối tiếp
 
 - **Spring Boot nhận SQS thế nào?** Spring Cloud AWS với `@SqsListener`.
 - **Giảm request rỗng?** Bật long polling, `WaitTimeSeconds` 20 giây.
 - **SNS đã publish mà queue không có message?** Queue thiếu access policy cho topic `sqs:SendMessage`. Bên publish không thấy lỗi nào.
-- **Bẫy:** xử lý lâu hơn visibility timeout, message hiện lại và bị xử lý hai lần.
+- **Bẫy:** Việc chạy 45 giây mà visibility timeout để 30 thì message hiện lại giữa chừng, kho trừ hàng hai lần.

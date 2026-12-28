@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**BFS moves layer by layer of distance**, so the first time it reaches a vertex is the **fewest steps**. **DFS goes deep down one branch**, so it does not guarantee the shortest. With weights, use **Dijkstra**.
+BFS explores in layers of distance, so it first reaches a vertex through the fewest edges. DFS follows one branch to its end first, so it gives no such guarantee.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Unweighted: BFS; positive weights: Dijkstra.
 3. DFS suits cycle finding and exploring whole branches.
 
-## 1. Why does BFS find the shortest path?
+## 1. BFS finishes every vertex 1 step away before going 2 steps
 
-Like dropping a pebble in a pond: ripples spread ring by ring, and the ring that reaches a vertex first is the shortest distance.
+An is friends with Binh and Chi, and Binh is also friends with Chi. Looking for a path from An to Chi, DFS may turn to Binh first and return An → Binh → Chi, two steps. BFS checks all of An's direct friends first, so it meets Chi at step one.
 
 ```java
 Queue<Integer> q = new ArrayDeque<>(List.of(start));
@@ -52,19 +52,18 @@ while (!q.isEmpty()) { int u = q.poll();
     for (int v : adj.get(u)) if (dist.putIfAbsent(v, dist.get(u) + 1) == null) q.add(v); }
 ```
 
-## 2. Adjacency list or matrix?
+`dist` holds the distance and also marks a vertex as visited. Anything already in `dist` never enters the queue again.
 
-| Storage | Memory | Good when |
-|---|---|---|
-| Adjacency list | O(V + E) | sparse graphs (friend networks) |
-| Adjacency matrix | O(V²) | dense graphs, fast "is there an edge" |
+## 2. Store a friend network as adjacency lists
 
-## 3. How does Dijkstra differ from BFS?
+An adjacency list keeps, for each vertex, the vertices it connects to, and costs O(V + E). An adjacency matrix is a V × V table and costs O(V²): a million users need 10¹² cells even if each has a few hundred friends. A matrix pays off only when the graph is small and dense and you keep asking "are these two connected", since each lookup is O(1).
 
-It swaps the plain queue for a `PriorityQueue` by distance, always taking the nearest vertex first. Correct only with non-negative weights.
+## 3. With weighted edges, switch to Dijkstra
+
+The direct road from A to C is 10 km, while going through B is 3 + 4 = 7 km. BFS only counts edges, so it picks the 10 km road. Dijkstra replaces the queue with a `PriorityQueue` ordered by total distance and always takes the nearest vertex first. It is correct only with non-negative weights; for negative edges use Bellman-Ford.
 
 ## Follow-up questions
 
 - **Where does a backend use it?** "Friends of friends" suggestions, routing, service dependencies.
 - **Does BFS loop forever on cycles?** No, the visited set stops it from revisiting.
-- **Trap:** "DFS reaches the target faster, so its path is shorter." The first path DFS finds is not necessarily the shortest.
+- **Trap:** Stop DFS at the first path it finds and you may well return a detour. To be sure of the shortest, DFS has to try every path.

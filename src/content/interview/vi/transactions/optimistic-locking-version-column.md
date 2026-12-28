@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi dòng có cột **`version` tăng mỗi lần ghi**. UPDATE kèm **điều kiện version cũ**: ai ghi trước rồi thì **0 dòng** đổi và JPA ném `OptimisticLockException`.
+Mỗi lần ghi, cột `version` tăng một. UPDATE kèm version đã đọc làm điều kiện; có người ghi trước thì 0 dòng đổi và JPA ném `OptimisticLockException`.
 
 ```mermaid
 flowchart TD
@@ -34,20 +34,15 @@ flowchart TD
   W2 -->|"0 dòng"| E["OptimisticLockException<br/>tải lại hoặc retry"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `@Version` + `WHERE version = ?`, 0 dòng là xung đột.
 2. Dùng số nguyên, không dùng timestamp.
 3. Bulk UPDATE không tự tăng version.
 
-## 1. SQL sinh ra trông thế nào?
+## 1. `WHERE version = 7` chặn người ghi sau
 
-Giống sửa tài liệu chung có số bản: bạn sửa bản 7, nhưng người khác đã lưu bản 8 thì bản của bạn bị từ chối.
+Hai nhân viên cùng mở booking 42 và cùng nhận `version = 7`. Người đầu bấm "đã thanh toán", Hibernate dựa vào `@Version` để sinh câu UPDATE:
 
 ```java
 @Entity class Booking { @Id Long id; @Version Long version; }
@@ -58,16 +53,22 @@ UPDATE booking SET status = 'PAID', version = 8
 WHERE id = 42 AND version = 7;   -- 0 dòng → xung đột
 ```
 
-## 2. Form sửa qua nhiều request thì sao?
+Người đầu đổi được 1 dòng. Câu của người thứ hai cũng đòi version 7, mà dòng đã lên 8, nên khớp 0 dòng. Từ lúc đọc tới lúc ghi không ai giữ khoá.
 
-Trả `version` (hoặc **ETag**) cho client; client gửi lại khi lưu (header `If-Match`); lệch thì trả **409/412** để người dùng tải lại.
+## 2. Timestamp có thể trùng giữa hai lần ghi
 
-## 3. Bulk UPDATE có bẫy gì?
+`DATETIME` của MySQL mặc định chỉ chính xác tới giây. Hai lần ghi trong cùng một giây có giá trị giống nhau, nên người ghi sau vẫn qua được điều kiện. Đồng hồ các server lệch nhau cũng gây lỗi. Số nguyên tăng một mỗi lần ghi thì không phụ thuộc đồng hồ.
 
-`@Modifying` UPDATE hàng loạt **không tăng version** và bỏ qua listener. Phải tự `SET version = version + 1` và thêm điều kiện trạng thái, không thì người đang giữ version cũ vẫn ghi đè được.
+## 3. Form sửa phải gửi version qua client
+
+Trả `version` (hoặc ETag) cùng dữ liệu, client gửi lại khi lưu. Server so với version trong database, lệch thì trả 409, hoặc 412 nếu client dùng header `If-Match`. Quên so thì request lưu load version mới nhất và vẫn ghi đè được.
+
+## 4. Bulk UPDATE không tăng version
+
+Câu UPDATE trong `@Modifying` đi thẳng xuống database, bỏ qua `@Version` và listener. Hãy tự thêm `version = version + 1`, nếu không người đang giữ version cũ vẫn ghi đè được.
 
 ## Câu hỏi nối tiếp
 
-- **Bắt được `OptimisticLockException` thì làm gì?** Retry nếu tính lại được, hoặc trả 409. Trong Spring, lỗi tới tay bạn là `ObjectOptimisticLockingFailureException`.
+- **Bắt được lỗi xung đột thì làm gì?** Retry bằng transaction mới nếu tính lại được, hoặc trả 409. Trong Spring, exception là `ObjectOptimisticLockingFailureException`.
 - **Contention cao thì sao?** Retry dồn dập; chuyển sang UPDATE nguyên tử hoặc pessimistic lock.
-- **Bẫy:** "Có `@Version` là an toàn với mọi đường ghi." Chỉ đường ghi đi qua entity mới kiểm version.
+- **Bẫy:** `@Version` chỉ bảo vệ đường ghi qua entity. Một job chạy SQL tay vẫn đè dữ liệu mà không có exception nào.

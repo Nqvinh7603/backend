@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Command** biến **một yêu cầu thành object** (`execute()`), tách **người tạo lệnh** khỏi **người chạy lệnh**. Lệnh là object thì **xếp hàng, retry, chạy sau, undo** được.
+Command gói một yêu cầu thành object có method `execute()`. Nhờ vậy lệnh có thể xếp hàng, chạy sau, chạy lại hoặc hoàn tác.
 
 ```mermaid
 flowchart TD
@@ -37,26 +37,26 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Ai tạo, ai chạy, chạy khi nào tách nhau.
+1. Tách nơi tạo lệnh khỏi nơi chạy lệnh.
 2. Gặp ở executor, job queue, command message.
-3. Queue bền thì lệnh phải là dữ liệu.
+3. Queue bền thì phải lưu lệnh thành dữ liệu.
 
-## 1. Command trong Java trông thế nào?
+## 1. `Callable` gửi vào `ExecutorService` là một command
 
-Giống phiếu gọi món ở quán: khách ghi phiếu, phiếu xếp hàng, bếp nấu theo phiếu; khách không cần biết ai nấu.
+Dòng đầu tiên dưới đây chưa tạo báo cáo nào. Nó chỉ gói lời gọi `build(month)` vào object `job`. Báo cáo được tạo khi một thread trong pool lấy `job` ra chạy, và code gọi nhận kết quả qua `Future`.
 
 ```java
 Callable<Report> job = () -> reportService.build(month);   // lệnh = object
 Future<Report> f = executor.submit(job);                   // executor là người chạy
 ```
 
-## 2. Muốn queue bền, retry thì cần gì?
+## 2. Lệnh gửi email phải còn sau khi restart
 
-- **Lệnh là dữ liệu**, không phải lambda: `{type: "SEND_EMAIL", orderId: 42}` lưu trong bảng job hoặc topic. Lambda trong bộ nhớ mất khi JVM chết.
-- Ghi lệnh cùng transaction nghiệp vụ bằng **outbox**: [Dual write và outbox](https://steelreed.com/interview/messaging-kafka/kafka-dual-write-outbox/).
-- Retry thì handler phải **idempotent** (chạy lại không gây hậu quả gấp đôi).
+Lambda trên nằm trong bộ nhớ, JVM tắt là mất. Với việc không được phép mất, hãy lưu lệnh thành dữ liệu như `{type: "SEND_EMAIL", orderId: 42}` trong bảng job hoặc topic Kafka, rồi để worker đọc ra và chạy.
 
-## 3. Undo ở backend làm sao?
+Lưu đơn hàng và lưu lệnh cần chung một transaction, thường làm bằng [outbox](https://steelreed.com/interview/messaging-kafka/kafka-dual-write-outbox/). Worker có thể chạy lại một lệnh sau khi lỗi, nên handler phải idempotent: chạy hai lần cho kết quả như một lần.
+
+## 3. Undo bằng stack và lệnh bù
 
 ```java
 interface Command { void execute(); void undo(); }
@@ -65,10 +65,10 @@ void run(Command c) { c.execute(); history.push(c); }
 void undoLast()    { history.pop().undo(); }
 ```
 
-Backend hiếm có undo thật; thường là **lệnh bù** (refund cho lần trừ tiền).
+Cách này hợp với trình soạn thảo, nơi mọi thay đổi nằm trong bộ nhớ. Backend thì không rút lại được khoản tiền đã trừ, nên phải chạy thêm một lệnh bù là hoàn tiền.
 
 ## Câu hỏi nối tiếp
 
-- **Command khác Strategy?** Command là "làm việc gì", mang sẵn dữ liệu; Strategy là "làm theo cách nào".
-- **Command message khác event?** Command gửi tới một người xử lý; event báo cho nhiều bên.
-- **Bẫy:** "`@Async` là queue bền." Nó chỉ là executor trong bộ nhớ: restart là mất lệnh đang chờ.
+- **Command khác Strategy thế nào?** Command mô tả việc cần làm và mang sẵn dữ liệu. Strategy là một cách làm, thay được bằng cách khác.
+- **Command message khác event?** Command gửi tới một nơi xử lý. Event báo việc đã xảy ra, nhiều bên cùng nghe được.
+- **Bẫy:** Dùng `@Async` để gửi email quan trọng thì mỗi lần restart có thể mất các lệnh đang chờ, vì hàng đợi của nó nằm trong bộ nhớ.

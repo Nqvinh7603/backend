@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@ManyToMany`** chỉ hợp khi bảng trung gian **chỉ có hai foreign key**. Liên kết có **thông tin riêng** (ngày, điểm) thì tách **entity trung gian** `Enrollment`.
+`@ManyToMany` chỉ hợp khi bảng trung gian có đúng hai foreign key. Liên kết có thông tin riêng (ngày, điểm) thì tách thành entity `Enrollment`.
 
 ```mermaid
 flowchart TD
@@ -38,9 +38,9 @@ flowchart TD
 2. Nhiều team dùng entity trung gian ngay từ đầu.
 3. Vẫn dùng `@ManyToMany` thì dùng `Set`, không `List`.
 
-## 1. Entity trung gian viết thế nào?
+## 1. Bảng nối có thêm cột thì tách thành entity
 
-Giống phiếu đăng ký học: không chỉ nối sinh viên với môn học mà còn ghi ngày đăng ký và điểm.
+Lúc đầu bảng nối chỉ có `student_id` và `course_id`, `@ManyToMany` lo được hết. Rồi có yêu cầu lưu ngày đăng ký và điểm. Hai thứ này thuộc về từng cặp sinh viên và khoá học, để ở `Student` hay `Course` đều sai chỗ, mà `@JoinTable` thì không map được cột thêm vào field Java. Bảng nối phải thành entity:
 
 ```java
 @Entity class Enrollment {
@@ -51,19 +51,18 @@ Giống phiếu đăng ký học: không chỉ nối sinh viên với môn học
 }
 ```
 
-Thêm `UNIQUE(student_id, course_id)` để một sinh viên không đăng ký một môn hai lần, hoặc dùng khoá ghép `@EmbeddedId`.
+Nhớ thêm `UNIQUE(student_id, course_id)`, không thì một người đăng ký một khoá được hai lần. Khoá ghép `@EmbeddedId` cũng chặn được.
 
-## 2. Vì sao `@ManyToMany` nên dùng `Set`?
+Có entity rồi thì đếm sinh viên từng khoá chỉ là một câu `GROUP BY` trên `Enrollment`, không phải load collection nào.
 
-- `List`: xoá một phần tử thì Hibernate xoá hết dòng của cha trong bảng nối rồi chèn lại phần còn lại.
-- `Set`: xoá đúng một dòng, nhưng cần `equals/hashCode` ổn định.
+## 2. `@ManyToMany` với `List` xoá rồi chèn lại các dòng
 
-## 3. Đếm số sinh viên mỗi môn thế nào?
+Sinh viên đang học 5 khoá, map bằng `@ManyToMany List<Course>`. Gỡ một khoá ra khỏi list, log SQL có một DELETE xoá sạch 5 dòng của sinh viên đó, rồi 4 INSERT chèn lại phần còn. `List` không có cột thứ tự nên Hibernate không biết dòng nào ứng với phần tử nào.
 
-Query trên `Enrollment` với `GROUP BY course`, không load cả collection vào bộ nhớ.
+Khai `Set<Course>` thì chỉ còn đúng một DELETE cho một dòng. Đổi lại `Course` phải có `equals` và `hashCode` ổn định, không đổi sau khi lưu.
 
 ## Câu hỏi nối tiếp
 
-- **Cascade REMOVE trên `@ManyToMany` được không?** Không bao giờ: xoá một sinh viên có thể xoá luôn môn học.
-- **`save()` entity khoá ghép có gì lạ?** Id đã có nên Spring Data chạy thêm SELECT; dùng `Persistable`.
-- **Bẫy:** "`@ManyToMany` gọn hơn nên tốt hơn." Nó khó mở rộng và sinh SQL kém.
+- **Cascade REMOVE trên `@ManyToMany` được không?** Không. Xoá một sinh viên có thể kéo theo xoá cả khoá học mà người khác đang học.
+- **`save()` entity khoá ghép có gì lạ?** Id đã có sẵn nên Spring Data tưởng bản cũ và chạy thêm một SELECT, sửa bằng `Persistable`.
+- **Bẫy:** Chọn `@ManyToMany` vì ngắn hơn vài dòng, tới khi cần thêm một cột thì phải sửa lại mọi chỗ đang gọi `student.getCourses()`.

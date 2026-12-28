@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Observer** cho publisher **báo thay đổi tới nhiều listener mà không cần biết họ là ai**. Bẫy nằm ở **lỗi, độ chậm và lifecycle listener**.
+Publisher báo thay đổi cho nhiều listener mà không cần biết họ là ai. Tự viết thì phải lo listener ném lỗi, chạy chậm hoặc quên huỷ đăng ký.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Không gọi listener khi đang giữ lock.
 3. Listener sống ngắn phải huỷ đăng ký.
 
-## 1. Publisher an toàn trông thế nào?
+## 1. Cô lập lỗi của từng listener
 
-Giống loa phát thanh của phường: phát một lần, nhà nào bật đài thì nghe; một nhà hỏng đài không làm cả phường mất tin.
+Giá vừa đổi, publisher gọi lần lượt năm listener. Không có `try/catch` thì lỗi ở listener thứ hai cắt ngang vòng lặp, ba listener còn lại vẫn giữ giá cũ. Bọc riêng từng lần gọi:
 
 ```java
 private final List<PriceListener> listeners = new CopyOnWriteArrayList<>();
@@ -54,20 +54,22 @@ void publish(Price p) {
 }
 ```
 
-## 2. Checklist cho publisher?
+`CopyOnWriteArrayList` cho vòng lặp chạy trên một bản chụp của danh sách. Listener huỷ đăng ký giữa chừng không gây `ConcurrentModificationException`.
 
-- **Duyệt trên bản copy** (`CopyOnWriteArrayList`): listener tự huỷ đăng ký giữa chừng không gây lỗi.
-- **Không giữ lock khi gọi listener**: listener gọi ngược vào publisher dễ deadlock.
-- **Event immutable**, để listener không sửa lẫn nhau.
-- **Không đăng ký `this` trong constructor**: lộ object chưa tạo xong.
+## 2. Không gọi listener khi đang giữ lock
 
-## 3. Memory leak và thứ tự?
+Listener có thể đợi một thread khác, mà thread kia lại đang cần đúng lock bạn giữ, thế là cả hai chờ nhau mãi (deadlock). Lấy bản copy xong thì nhả lock rồi mới gọi.
 
-- **Leak**: publisher sống lâu giữ listener sống ngắn (theo màn hình, session) nên không được dọn. Cho `subscribe` trả về đối tượng `close()` được.
-- **Chạy async mà giữ thứ tự**: dùng executor một thread, hoặc một hàng đợi riêng cho mỗi key; pool nhiều thread sẽ đảo thứ tự.
+Event nên immutable, để listener chạy trước không sửa dữ liệu của listener chạy sau. Cũng đừng đăng ký `this` ngay trong constructor, vì event có thể tới khi object chưa dựng xong.
+
+## 3. Huỷ đăng ký listener để tránh memory leak
+
+Publisher tồn tại suốt thời gian app chạy và vẫn trỏ tới listener của từng session cũ, nên GC không dọn được. Cho `subscribe` trả về một đối tượng có `close()`, hết session thì gọi.
+
+Listener chậm thì đẩy sang executor. Pool nhiều thread có thể làm event tới sai thứ tự; cần đúng thứ tự thì dùng executor một thread, hoặc mỗi key một hàng đợi.
 
 ## Câu hỏi nối tiếp
 
 - **Trong Spring nên dùng gì?** `ApplicationEventPublisher` + `@EventListener` thay vì tự viết.
-- **Khác broker như Kafka?** Observer chạy trong một process; broker lưu bền, có retry, phục vụ nhiều service.
-- **Bẫy:** "Observer tự nhiên là bất đồng bộ." Mặc định listener chạy ngay trên thread của publisher.
+- **Khác broker như Kafka?** Observer chạy trong một process; broker lưu bền, đọc lại được, phục vụ nhiều service.
+- **Bẫy:** Mặc định listener chạy ngay trên thread của publisher. Tưởng nó bất đồng bộ thì một listener mất 2 giây sẽ giữ request thêm 2 giây.

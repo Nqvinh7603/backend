@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-With a JDK in the image, `kubectl exec ... jcmd 1`; for distroless, attach an **ephemeral container** with a JDK. Write heap dumps to a **volume** and **take the pod out of traffic** first.
+If the image has a JDK, run `jcmd 1` through `kubectl exec`. For distroless, `kubectl debug` attaches an extra container that has one. Write heap dumps to a volume, after taking the pod out of traffic.
 
 ```mermaid
 flowchart TD
@@ -38,34 +38,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. A heap dump pauses the JVM: leave the Service first.
+1. A heap dump pauses the JVM: pull the pod first.
 2. No tools in the image: `kubectl debug --target`.
 3. Enable dump-on-OOM ahead of time, to a volume.
 
-## 1. Getting a thread dump
+## 1. Taking three thread dumps when requests hang
 
-Like photographing an office where everyone has frozen: take 3 shots a few seconds apart to see who is really stuck.
+When requests hang and CPU is low, threads are usually waiting on a lock or on the DB. One dump can't tell you. Take three, 5 seconds apart, and the request threads sitting on the same line of code in all three are the stuck ones.
 
 ```bash
 kubectl exec order-7f9c -- jcmd 1 Thread.print > t1.txt     # repeat 3 times, 5 seconds apart
 kubectl debug -it order-7f9c --image=eclipse-temurin:25-jdk --target=app -- jcmd 1 Thread.print
 ```
 
-The ephemeral container must run as the **same UID** as the app, or `jcmd` can't attach.
+The second command is for images with no shell. The attached container must run as the same UID as the app, or `jcmd` can't attach.
 
-## 2. Getting a heap dump
+## 2. Removing the pod from the Service before a heap dump
 
-- Take the pod out of traffic: `kubectl label pod order-7f9c app-`; the ReplicaSet starts a replacement and the old pod stays for inspection.
-- `jcmd 1 GC.heap_dump /dumps/heap.hprof`, with `/dumps` an `emptyDir` volume.
-- The file is about the size of the used heap: it counts toward `ephemeral-storage` and can get the pod evicted.
+`kubectl label pod order-7f9c app-` makes the Service stop sending requests to the pod. The ReplicaSet starts a replacement and the old pod stays for you to inspect. Only then run `jcmd 1 GC.heap_dump /dumps/heap.hprof`, with `/dumps` an `emptyDir` volume.
 
-## 3. Prepare before the incident
+The file is about the size of the used heap and counts toward `ephemeral-storage`; go over the limit and the pod is evicted, file included. `kubectl cp` needs `tar` in the container, which distroless lacks, so copy from the debug container through `/proc/1/root/dumps`.
 
-- `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps`: an `emptyDir` survives container restarts.
-- `-XX:+ExitOnOutOfMemoryError`: exit after the dump so the pod restarts clean.
+## 3. JVM flags for a heap dump on `OutOfMemoryError`
+
+- `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` dumps by itself when the heap runs out. An `emptyDir` survives container restarts.
+- `-XX:+ExitOnOutOfMemoryError` makes the JVM exit after the dump, so the container restarts clean.
 
 ## Follow-up questions
 
 - **No `jcmd` and `kubectl debug` isn't allowed?** With a shell, `kill -3 1`: the JVM prints a thread dump to stdout, read it with `kubectl logs`.
 - **OOMKilled (137) with no heap dump?** The kernel killed the process before the JVM could dump; see [OOMKilled Java pods](https://steelreed.com/en/interview/devops/jvm-container-crashloop-oomkilled-debug/).
-- **Trap:** "Just dump the heap on a pod that is serving traffic." The dump pauses the JVM for seconds: requests time out, and liveness may kill the pod mid-dump.
+- **Trap:** Dumping the heap on a pod that is serving traffic pauses the JVM for seconds. Requests time out, and liveness may kill the pod with the file half written.

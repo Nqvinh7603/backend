@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **interface** is a **contract** ("what it can do"); a class can implement many. An **abstract class** is an **unfinished parent** ("what it is"): it has state and constructors, but you can extend only one. Default to an **interface**.
+An interface says what a class can do. An abstract class is an incomplete parent with shared fields and constructors. If unsure, pick an interface.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,15 @@ flowchart TD
 2. Abstract class: state, constructors, extend only one.
 3. Clashing default methods: override and pick with `A.super.hi()`.
 
-## 1. Where do they differ?
+## 1. An abstract class holds the shared `id` and `createdAt`
 
-Think of licences and parents: a person can hold **many licences** (interfaces) but has **one father** (abstract class).
+`Order`, `User` and `Invoice` all declare these two fields again. Move them into `AbstractAuditableEntity`, let the three classes extend it, and there is one place left to change. An interface can't do this: its fields are always `static final`, so `createdAt` would be one shared constant instead of a value per order.
 
-| Criterion | Interface | Abstract class |
-|---|---|---|
-| Inheritance | many | one |
-| State | only `static final` constants | any fields |
-| Constructor | none | yes, called via `super(...)` |
+An abstract class also has constructors that subclasses call through `super(...)`. In exchange, the subclass can't extend anything else.
 
-## 2. What if two interfaces share a default method?
+## 2. Two interfaces with the same default method don't compile
 
-It does not compile until the class overrides it and picks one:
+Java doesn't choose by the order after `implements`. The compiler reports an error until the class overrides the method and says which version it wants:
 
 ```java
 interface A { default String hi() { return "A"; } }
@@ -62,14 +58,14 @@ class C implements A, B {
 }
 ```
 
-## 3. How are they used in Spring?
+## 3. Start services from an interface, add an abstract class later
 
-- **Interface**: to mock in tests, to create proxies, to swap implementations.
-- **Abstract class**: a shared base such as `AbstractAuditableEntity` holding `id`, `createdAt`.
-- **Together**: an interface as the contract, `AbstractXxx` as the shared part (like `AbstractList`).
+The ordering code calls `PaymentGateway`, which is an interface. In a test you replace it with a fake of a few lines, and adding a second provider later doesn't touch the ordering code.
+
+Once the implementations start repeating each other, put an abstract class in between. The JDK is organized this way too: `List` is the interface, and `AbstractList` provides the common part for anyone writing their own list.
 
 ## Follow-up questions
 
-- **Must an abstract class have an abstract method?** No; it may exist only to forbid direct `new`.
-- **What are `default` methods for?** Adding methods to an old interface without breaking existing implementations.
-- **Trap:** "Since Java 8 interfaces equal abstract classes." Interfaces still have no instance state or constructors.
+- **Must an abstract class have an abstract method?** No. Sometimes a class is marked `abstract` only to forbid direct `new`.
+- **What are `default` methods for?** Adding a method to an old interface while the classes that implement it still compile.
+- **Trap:** Interfaces have had method bodies since Java 8, so many people say they are the same as abstract classes. They still can't hold per-object state and have no constructors.

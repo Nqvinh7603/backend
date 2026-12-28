@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Ansible** cấu hình nhiều server qua SSH. **Inventory** là danh sách máy, **playbook** là YAML mô tả **trạng thái mong muốn**. Module chỉ sửa khi máy lệch, nên chạy lại không hỏng (**idempotent**).
+Ansible cấu hình nhiều server qua SSH. Inventory là danh sách máy, playbook là YAML mô tả trạng thái mong muốn. Máy đã đúng thì không sửa gì (idempotent).
 
 | | Bash script | Ansible | Terraform |
 |---|---|---|---|
@@ -39,9 +39,9 @@ quiz:
 2. Không agent, chạy qua SSH.
 3. Terraform tạo máy, Ansible cấu hình.
 
-## 1. Playbook trông thế nào?
+## 1. Playbook idempotent: chạy lại báo `changed=0`
 
-Giống danh sách kiểm phòng khách sạn: "có khăn, có nước, đèn sáng". Thiếu gì bù nấy, đủ rồi thì đi tiếp.
+Playbook này cài Java 25, tạo user `app` và đặt file service. Trên máy mới, dòng tổng kết báo `changed=4`: ba task cộng một lần restart.
 
 ```yaml
 - hosts: app_servers
@@ -56,7 +56,9 @@ Giống danh sách kiểm phòng khách sạn: "có khăn, có nước, đèn s�
       ansible.builtin.systemd_service: { name: order-api, state: restarted, daemon_reload: true }
 ```
 
-## 2. Inventory và cách chạy?
+Chạy lại ngay thì `changed=0`: user đã có nên bỏ qua, file service không đổi nên handler không restart. Script Bash gọi `useradd app` lần hai thì báo lỗi, trừ khi bạn tự viết phần kiểm tra.
+
+## 2. Thêm server vào inventory
 
 ```ini
 [app_servers]
@@ -64,16 +66,16 @@ app1.example.com
 app2.example.com
 ```
 
-`ansible-playbook -i inventory.ini site.yml --check --diff` xem sẽ đổi gì, bỏ `--check` để làm thật.
+Thêm một dòng ở đây, playbook giữ nguyên. `ansible-playbook -i inventory.ini site.yml --check --diff` cho xem sẽ đổi gì, bỏ `--check` để làm thật.
 
-## 3. Khi nào không cần Ansible?
+## 3. Khi nào dùng Terraform, khi nào dùng Ansible
 
-- Một máy, vài lệnh: script Bash an toàn là đủ.
-- Chạy toàn container trên ECS hay Kubernetes: cấu hình nằm trong image và manifest.
-- Tạo tài nguyên cloud: dùng [Terraform](https://steelreed.com/interview/devops/aws-terraform-state-plan-apply/).
+Tạo VPC, EC2, RDS thì dùng [Terraform](https://steelreed.com/interview/devops/aws-terraform-state-plan-apply/), vì nó giữ state nên biết mình đã tạo gì. Máy lên rồi, Ansible lo gói cài đặt, user và file cấu hình bên trong.
+
+Một máy với vài lệnh thì script Bash cẩn thận là đủ. Chạy toàn container trên ECS hay Kubernetes thì cấu hình đã nằm trong image và manifest.
 
 ## Câu hỏi nối tiếp
 
 - **Secret trong playbook?** `ansible-vault encrypt` file biến, hoặc lấy từ Secrets Manager lúc chạy.
 - **Handler để làm gì?** Chỉ restart service khi file cấu hình thật sự đổi.
-- **Bẫy:** viết mọi thứ bằng `shell:`, mất idempotent và lần nào cũng báo `changed`.
+- **Bẫy:** Viết mọi thứ bằng `shell:` thì lần nào cũng báo `changed`, không còn biết máy nào thật sự bị sửa.

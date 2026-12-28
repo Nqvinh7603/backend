@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-N+1 **không làm test đỏ**, chỉ chậm khi dữ liệu lớn. Chặn bằng **test đếm câu SQL**: seed nhiều bản ghi, assert số câu **cố định**.
+Test chức năng vẫn xanh khi có N+1, vì dữ liệu trả về đúng. Muốn chặn thì viết test đếm câu SQL: seed nhiều bản ghi, assert số câu cố định.
 
 ```mermaid
 flowchart TD
@@ -42,35 +42,35 @@ flowchart TD
 2. Số câu không được tăng theo số bản ghi.
 3. Staging, prod: APM báo SELECT lặp.
 
-## 1. Đếm câu SQL bằng gì?
+## 1. Test chức năng không phát hiện được N+1
 
-Giống đồng hồ nước: vòi rỉ không ai thấy, nhìn công tơ mới biết.
+Một PR thêm tên khách hàng vào danh sách đơn. Code gọi `order.getCustomer().getName()` trong vòng lặp, JSON trả về đúng, CI xanh. Trên máy dev có vài đơn nên cũng không thấy chậm. Lên production, trang 20 đơn chạy 1 câu lấy danh sách và tới 20 câu lấy khách hàng.
 
-- **Hibernate Statistics**: bật `hibernate.generate_statistics=true`, đọc `getPrepareStatementCount()`. Có sẵn, chỉ đếm câu Hibernate chạy.
-- **datasource-proxy**: bọc `DataSource`, đếm mọi câu, kể cả `JdbcTemplate`.
-- **p6spy**: in từng câu ra log, hợp để xem bằng mắt hơn là assert.
+## 2. Test đếm câu SQL với Hibernate Statistics
 
-## 2. Test trông thế nào?
+Bật `hibernate.generate_statistics=true` trong cấu hình test rồi đọc bộ đếm:
 
 ```java
 @Test
 void listRecentOrdersUsesFixedQueries() {
     seedOrders(20);                               // 20 order, mỗi order 3 item
+    em.flush(); em.clear();                       // không thì order còn trong context, N+1 không lộ
     stats.clear();                                // emf.unwrap(SessionFactory.class).getStatistics()
     orderService.listRecent();
     assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(2);  // N+1 ra 21
 }
 ```
 
-Chạy với DB thật (`@DataJpaTest` + Testcontainers) để SQL giống prod.
+Chạy với DB thật (`@DataJpaTest` và Testcontainers) để SQL giống production. Seed 1 order thì N+1 cũng chỉ ra 2 câu và test vẫn xanh, nên phải seed nhiều.
 
-## 3. Chỗ test chưa phủ thì sao?
+Statistics chỉ đếm câu do Hibernate chạy. Service có dùng `JdbcTemplate` thì thay bằng datasource-proxy, nó bọc `DataSource` nên đếm được mọi câu. p6spy in từng câu ra log, hợp để đọc bằng mắt.
 
-- Staging bật statistics: Hibernate in "Session Metrics" với số câu JDBC mỗi session.
-- APM (Sentry, Datadog…) gắn cờ request có cùng một câu SELECT lặp nhiều lần.
+## 3. Theo dõi SELECT lặp ở staging và production
+
+Không phải endpoint nào cũng có test đếm câu. Ở staging, bật statistics để Hibernate ghi "Session Metrics" kèm số câu JDBC của mỗi session. Ở production, APM như Sentry hay Datadog đánh dấu request chạy cùng một câu SELECT nhiều lần.
 
 ## Câu hỏi nối tiếp
 
-- **Đặt ngưỡng bao nhiêu?** Đúng số câu hiện tại; ai thêm câu là test đỏ, buộc phải nhìn lại.
-- **Bật statistics trên prod được không?** Tốn thêm một chút; thường chỉ bật ở test và staging.
-- **Bẫy:** "Test pass với 1 bản ghi là hết N+1." Một bản ghi thì N+1 chỉ ra 2 câu; xem [N+1 là gì](https://steelreed.com/interview/jpa-hibernate/jpa-n-plus-one-problem/).
+- **Đặt ngưỡng bao nhiêu?** Đúng số câu hiện tại. Ai thêm câu thì test đỏ và phải xem lại.
+- **Bật statistics trên prod được không?** Được nhưng tốn thêm một chút; thường chỉ bật ở test và staging.
+- **Bẫy:** Quên `em.clear()` sau khi seed thì entity lấy từ bộ nhớ, test xanh dù code vẫn dính [N+1](https://steelreed.com/interview/jpa-hibernate/jpa-n-plus-one-problem/).

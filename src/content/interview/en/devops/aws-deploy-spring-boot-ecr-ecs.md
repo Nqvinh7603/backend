@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The pipeline builds an image, pushes it to **ECR** (AWS's image registry), then tells **ECS** to replace old tasks with tasks running the new image.
+CI builds an image, pushes it to ECR (AWS's image registry), then tells ECS to replace the old tasks with tasks running the new image.
 
 ```mermaid
 flowchart LR
@@ -35,29 +35,32 @@ flowchart LR
 
 **3 points to say:**
 
-1. Every commit builds an image tagged with the commit SHA.
-2. ECS replaces old tasks with new ones gradually.
-3. Failed health checks trigger an automatic rollback.
+1. One image per commit, tagged with the commit SHA.
+2. ECS replaces old tasks gradually.
+3. Turn on the circuit breaker for automatic rollback.
 
-## 1. The steps
+## 1. How CI pushes to ECR and deploys to ECS
 
-- Test, build the image (multi-stage Dockerfile), push to ECR with the SHA tag, never `latest`.
-- Register a new task definition pointing at that image, then update the service.
-- CI signs in to AWS with an OIDC role, with no stored access key.
+CI runs the tests, builds the image with a multi-stage Dockerfile and pushes it to ECR tagged `a1b2c3d`. Then it registers a new task definition pointing at that exact image and updates the service. CI gets into AWS with a role through OIDC, so there is no access key to store.
 
-## 2. Rolling or blue/green?
+Because the tag is the SHA, the task definition tells you which code is running. To go back, point the service at the previous task definition.
 
-- **Rolling** (default): `minimumHealthyPercent` and `maximumPercent` decide how many tasks change at once. Cheap and simple.
-- **Blue/green**: start the new version alongside, switch traffic at the ALB, roll back by switching back. Costs double the resources for a while.
+## 2. Rolling vs blue/green on ECS
 
-## 3. What a smooth deploy needs
+ECS rolls by default. A service with 4 tasks, `minimumHealthyPercent` 100 and `maximumPercent` 200 can reach 8 tasks during a deploy, and ECS keeps at least 4 healthy. That is enough for most services.
 
-Correct health checks, graceful shutdown, and DB migrations compatible with both old and new versions.
+Blue/green starts a full copy of the new version alongside, then switches traffic at the ALB. If something breaks you switch back, which is quick, but the deploy uses about twice the resources while it lasts. Choose it when a few minutes of errors are already expensive, as in a payment service.
 
-A common failure: new tasks are marked unhealthy by the ALB and replaced in a loop because the JVM is not up yet. Set the service's `healthCheckGracePeriodSeconds` longer than startup time.
+## 3. Failing new tasks: grace period and circuit breaker
+
+New tasks are usually killed because the ALB marks them unhealthy before the JVM is up. Set the service's `healthCheckGracePeriodSeconds` longer than startup time.
+
+If the new version really is broken, ECS keeps retrying. The deployment circuit breaker with rollback enabled stops that and returns the service to the last stable version.
+
+During a deploy both versions share one DB, so migrations must work with the old and the new code. The app also needs graceful shutdown so in-flight requests aren't cut.
 
 ## Follow-up questions
 
 - **Stop tags being overwritten?** Enable immutable tags on ECR.
-- **Scan images for vulnerabilities?** ECR image scanning.
-- **Trap:** deploying the `latest` tag. You don't know which version runs and rollback has no clear target.
+- **Scan images for vulnerabilities?** Use ECR image scanning.
+- **Trap:** Deploy the `latest` tag and, when something breaks, you can't tell which version is running and rollback has no clear target.

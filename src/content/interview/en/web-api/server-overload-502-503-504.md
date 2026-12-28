@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Requests **queue through several layers**: the OS queue → Tomcat → threads → the DB pool. Whichever fills up gives a different error: **connect timeout**, **504**, **503**, **502**.
+Requests queue in the OS, then for a Tomcat thread, then for the DB pool. An app slower than the LB timeout gives `504`, load shedding gives `503`, a broken connection gives `502`, and a full OS queue gives a connect timeout.
 
 ```mermaid
 flowchart TD
@@ -36,40 +36,39 @@ flowchart TD
   T -->|"crash, reset"| E4["502"]
 ```
 
-
 **3 points to say:**
 
-1. App slower than the LB timeout → 504.
+1. An app slower than the LB timeout gives `504`.
 2. The usual bottleneck is the DB pool.
 3. Fail fast, return `503` early.
 
-## 1. Where do requests queue?
+## 1. 200 Tomcat threads compete for 10 DB connections
 
-Like a busy restaurant: the line outside (backlog), tables (connections), waiters (threads) and the kitchen (DB pool). A slow kitchen backs everything up.
+When a SQL query slows down, the first ten requests hold all ten HikariCP connections. Later requests still get a thread but stand waiting for a connection, until all 200 threads are busy. From then on new requests wait for a thread, and new connections back up into the OS queue.
 
 | Layer | Setting | Default |
 |---|---|---|
-| Worker threads | `server.tomcat.threads.max` | 200 |
 | OS queue | `server.tomcat.accept-count` | 100 |
-| DB pool | `hikari.maximum-pool-size` | 10 |
+| Worker threads | `server.tomcat.threads.max` | 200 |
+| DB pool | `spring.datasource.hikari.maximum-pool-size` | 10 |
 
-200 threads fighting over 10 DB connections is the most common bottleneck.
+## 2. The error code tells you which layer failed
 
-## 2. Where does each error come from?
+- `504`: the LB forwarded the request but the app answered too slowly.
+- `503`: the LB has no healthy instance, or the app is shedding load.
+- `502`: the app crashed or the connection closed midway.
+- Connect timeout: the OS queue is full, so SYN packets are dropped. Clients see this when they call the app directly; behind an LB they usually get `504`.
 
-- **Connect timeout**: the OS queue is full, SYN packets are dropped.
-- **504**: the LB forwarded it, but the app answered too slowly.
-- **503**: the LB has no healthy instances, or the app sheds load.
-- **502**: the app crashed or the connection closed mid-way.
+## 3. Shorten the connection wait and return `503` early
 
-## 3. How do you handle it?
+HikariCP waits 30 seconds for a connection by default. Lower `connection-timeout` to 1–3 seconds and return `503` with `Retry-After` when it expires, so threads are released sooner.
 
-- **Fail fast**: short DB connection wait (1–3 seconds), return `503` + `Retry-After` early.
-- **A light health check**, separate, so an overloaded instance isn't restarted in a chain.
-- **Measure** `tomcat.threads.busy`, `hikaricp.connections.pending`, p99 latency.
+Keep the health check light and on its own port. If it has to wait for a thread too, the overloaded instance gets restarted and its load moves to the others.
+
+Watch `tomcat.threads.busy`, `hikaricp.connections.pending` and p99 latency to see the queue growing before errors appear.
 
 ## Follow-up questions
 
-- **Raise threads or pool size?** Usually worse: more load on an already choked DB.
-- **Do virtual threads solve it?** No; the bottleneck moves to the DB pool.
-- **Trap:** "504 means the load balancer failed." Usually the app is too slow.
+- **Can you raise the thread count or pool size?** That usually makes it worse, because a struggling DB gets even more load.
+- **Do virtual threads solve it?** No, requests still wait at the DB pool.
+- **Trap:** Seeing `504` and going off to fix the load balancer wastes time. The LB is only reporting that it waited too long; the cause is usually the app or the DB behind it.

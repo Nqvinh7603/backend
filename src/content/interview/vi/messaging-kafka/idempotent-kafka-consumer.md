@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kafka giao **at-least-once** (ít nhất một lần) nên message có thể **lặp**. Consumer phải cho **cùng kết quả dù nhận lặp**: lưu **`eventId`** vào bảng dedup unique **cùng transaction** với việc xử lý.
+Kafka consumer thường chạy at-least-once, nên message có thể tới hai lần. Lưu `eventId` vào bảng có unique key, chung transaction với việc xử lý. Giữ bảng đó ít nhất bằng retention của topic.
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,31 @@ flowchart TD
 2. Dedup cùng transaction với xử lý.
 3. Gọi ra ngoài thì gửi idempotency key.
 
-## 1. Viết consumer idempotent thế nào?
+## 1. Chống xử lý trùng bằng bảng dedup
 
-Giống thủ quỹ đóng dấu "đã chi" lên phiếu: phiếu đưa lại lần hai thấy dấu là không chi nữa.
+Consumer chết khi ví đã trừ 200.000 đồng, DB đã commit nhưng offset chưa. Consumer khác nhận partition, đọc lại từ offset cũ và gặp đúng `PaymentCaptured` đó. Không chặn thì khách mất 400.000.
 
 ```sql
-INSERT INTO processed_event(consumer, event_id) VALUES ('wallet', :eventId);
--- trùng unique key thì bỏ qua; không thì trừ tiền trong cùng transaction
+INSERT INTO processed_event(consumer, event_id) VALUES ('wallet', :eventId)
+ON CONFLICT DO NOTHING;
+-- 1 dòng: event mới, trừ tiền trong cùng transaction
+-- 0 dòng: đã xử lý, bỏ qua rồi commit offset
 ```
 
-Consumer crash trước khi commit offset thì message được giao lại; dòng dedup đã commit cùng việc trừ tiền nên lần hai bị chặn.
+Dòng này commit cùng lúc với lần trừ tiền, nên lần hai chèn 0 dòng và dừng. Lần đầu bị rollback thì nó mất theo, message tới lại vẫn được xử lý.
 
-## 2. Còn cách nào khác?
+## 2. Khi nào không cần bảng dedup
 
-- Thao tác vốn idempotent: **upsert**, `SET status = 'PAID'` thay vì cộng dồn.
-- **Version**: chỉ áp event có version lớn hơn bản đang có.
-- Gọi API ngoài (email, cổng thanh toán): gửi `eventId` làm **idempotency key**.
+`UPDATE orders SET status = 'PAID'` chạy mấy lần cũng ra một kết quả, upsert cũng vậy. Event có số version thì chỉ áp dụng khi nó lớn hơn version đang lưu.
 
-## 3. Bảng dedup giữ bao lâu?
+Gửi email hay gọi cổng thanh toán thì transaction DB không với tới. Gửi kèm `eventId` làm idempotency key để bên nhận tự chặn trùng, nếu họ hỗ trợ.
 
-Ít nhất bằng **retention của topic**, vì message cũ hơn retention không thể được giao lại. Dọn bằng job xoá theo thời gian.
+## 3. Nên giữ bảng dedup bao lâu
+
+Topic giữ 7 ngày thì bảng giữ ít nhất 7 ngày, vì message còn trong topic là còn có thể bị đọc lại. Cộng thêm vài ngày, vì Kafka xoá theo segment nên message có thể ở quá hạn. Có phát lại từ dead letter topic thì tính theo hạn của topic đó. Dòng cũ để một job hằng ngày xoá.
 
 ## Câu hỏi nối tiếp
 
-- **`eventId` sinh ở đâu?** Ở producer, giữ nguyên qua các lần retry; khoá dedup nên gồm tên consumer.
-- **Bật `enable.idempotence` ở producer có đủ?** Không: nó chỉ chống trùng khi producer retry, không chống giao lại cho consumer.
-- **Bẫy:** "Kiểm tra đã xử lý chưa rồi mới xử lý là đủ." Không atomic thì hai consumer đồng thời đều thấy "chưa".
+- **`eventId` sinh ở đâu?** Ở phía gửi, một lần cho mỗi event, retry vẫn giữ nguyên.
+- **Bật `enable.idempotence` ở producer có đủ?** Không, nó chỉ chặn bản trùng do producer retry.
+- **Bẫy:** `SELECT` xem đã xử lý chưa rồi mới xử lý thì hai consumer chạy sát nhau đều thấy "chưa", và tiền bị trừ hai lần. Để unique key quyết định.

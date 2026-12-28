@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**It depends on business complexity.** Separating domain objects from JPA entities keeps the domain clean but **costs mapping**; for **most CRUD services**, **a shared, disciplined JPA entity** is more practical.
+It is worth it when the business logic is complex. Splitting frees the domain from JPA, but you write mappers and lose dirty checking. For a mostly CRUD service, share the entity and encapsulate it carefully.
 
 ```mermaid
 flowchart TD
@@ -42,32 +42,29 @@ flowchart TD
 2. Splitting loses dirty checking and lazy loading.
 3. When shared, encapsulate carefully.
 
-## 1. What is the trade-off?
+## 1. Dirty checking: handy when shared, gone when split
 
-Like wearing your company uniform on a day out: convenient, but you carry the company's rules with you.
+Inside a `@Transactional` method, the code loads an `Order`, calls `order.markPaid()` and ends without calling `save`. Hibernate still runs an `UPDATE`, because it tracks the entity and writes what changed at commit.
 
-| | Shared entity | Split |
-|---|---|---|
-| Domain | tied to JPA: no-arg constructor, non-`final` fields, hidden lazy loads | plain Java, tests without JPA |
-| Cost | low | a two-way mapper per aggregate |
-| What you lose | cleanliness | dirty checking (auto-save on change), lazy loading |
+Once split, `Order` is a plain Java class that Hibernate doesn't track. You have to load the `OrderEntity`, copy the changes from `Order` into it and then save. Every aggregate needs a two-way mapper, and lazy relations no longer load by themselves.
 
-## 2. What criteria decide?
+In return the domain drops what JPA asks for, such as a no-arg constructor and non-`final` fields. A business test only needs `new Order(...)`.
 
-- **CRUD, simple rules**: a shared JPA entity.
-- **Complex domain, many rules, a large team**: split, perhaps starting with the most complex aggregate.
-- **No JPA** (jOOQ, JDBC): a plain domain is natural.
+## 2. Share for CRUD services, split for rule-heavy domains
 
-## 3. How do you keep a shared entity clean?
+Sharing is the sensible default: in a service with few rules, a mapper is extra work that protects almost nothing. When rules pile up and JPA's constraints start to distort the design, split the most complex aggregate first and leave the rest alone.
 
-- No public setters; business methods like `order.addItem(...)` keep the rules.
-- The no-arg constructor is `protected` for JPA; value objects use `@Embeddable`.
-- Never return entities from the API; use DTOs.
+A project on jOOQ or JDBC already does its own mapping, so keep the domain plain from the start.
 
-**Spring Data JDBC** is a middle path: aggregate-oriented, no lazy loading.
+## 3. Encapsulating a shared JPA entity
+
+- Drop public setters in favour of business methods such as `order.addItem(...)`.
+- Make the no-arg constructor `protected`, for JPA only.
+- Use `@Embeddable` for value objects such as `Money`.
+- Return DTOs from the API, never entities.
 
 ## Follow-up questions
 
-- **Common bugs when sharing?** `LazyInitializationException`, or editing an entity for display and having it saved to the DB.
-- **How do updates work when split?** Load the entity, map the changes into it; don't create a new entity.
-- **Trap:** "Clean architecture requires separating JPA entities." It's a choice, not a law.
+- **Which bugs are common when sharing?** `LazyInitializationException` when a lazy relation is read after the session closes, or an entity edited for display that gets written to the DB.
+- **Is there a middle option?** Yes, Spring Data JDBC: it works by aggregate, with no lazy loading and no dirty checking.
+- **Trap:** If you split every entity because clean architecture says so, a CRUD service ends up maintaining two nearly identical sets of classes.

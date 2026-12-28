@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ENTRYPOINT** là chương trình chính; **CMD** là tham số mặc định, dễ ghi đè. Viết **dạng exec** (mảng JSON) để JVM là **PID 1** và nhận tín hiệu tắt.
+ENTRYPOINT là chương trình chính, CMD là tham số mặc định. Viết dạng exec (mảng JSON) để JVM là PID 1 và nhận tín hiệu tắt.
 
 | | `docker run img` | `docker run img --debug` |
 | --- | --- | --- |
@@ -38,9 +38,9 @@ quiz:
 2. Dạng shell: JVM không nhận SIGTERM.
 3. Script khởi động gọi `exec java`.
 
-## 1. Dạng exec và dạng shell khác gì?
+## 1. Dạng shell đặt `/bin/sh` làm PID 1
 
-Giống gọi điện cho người nhận trực tiếp hay qua lễ tân: lễ tân (shell) nghe máy nhưng không chuyển lời "tắt máy đi" cho người trong phòng (JVM).
+Gõ `docker stop` mà phải đợi đúng 10 giây container mới tắt, log không có dòng nào về shutdown: hãy mở Dockerfile xem ENTRYPOINT có ngoặc vuông không.
 
 ```dockerfile
 # dạng shell: /bin/sh -c ..., sh là PID 1
@@ -49,13 +49,15 @@ ENTRYPOINT java -jar app.jar
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
-## 2. Không nhận SIGTERM thì hỏng gì?
+Docker gửi tín hiệu tắt SIGTERM cho PID 1. Ở dạng shell, PID 1 là `sh`, và nó không chuyển tín hiệu cho tiến trình java.
 
-`docker stop` (hay Kubernetes xoá pod) gửi **SIGTERM** (tín hiệu xin tắt). JVM không nhận được thì Spring Boot không chạy graceful shutdown. Hết thời gian chờ (Docker 10 giây, Kubernetes 30 giây) là **SIGKILL**: request đang xử lý bị cắt, exit code 137.
+## 2. Hết thời gian chờ, SIGKILL cắt request đang chạy
 
-## 3. Cần script khởi động thì sao?
+JVM không biết mình sắp bị tắt nên Spring Boot không chạy graceful shutdown. Docker chờ 10 giây, Kubernetes mặc định 30 giây, rồi gửi SIGKILL. Request đang xử lý bị cắt giữa chừng, container kết thúc với exit code 137, và lần deploy nào cũng mất đủ thời gian chờ đó.
 
-Script đọc biến môi trường rồi chạy app. Dòng cuối phải là `exec`, để java thay chỗ shell làm PID 1.
+## 3. Script khởi động cần `exec java` ở dòng cuối
+
+Có lúc phải đọc biến môi trường trước khi chạy app nên cần script. Khi đó `exec` cho java thay chỗ shell, giữ nguyên PID 1:
 
 ```sh
 #!/bin/sh
@@ -63,9 +65,10 @@ export JAVA_OPTS="-XX:MaxRAMPercentage=75"
 exec java $JAVA_OPTS -jar /app/app.jar   # exec: java thành PID 1
 ```
 
+Trong Dockerfile vẫn gọi script bằng dạng exec: `ENTRYPOINT ["/app/start.sh"]`.
+
 ## Câu hỏi nối tiếp
 
-- **Ghi đè ENTRYPOINT lúc chạy thế nào?** `docker run --entrypoint sh img`.
-- **Dạng shell còn mất gì nữa?** `ENTRYPOINT` dạng shell bỏ qua `CMD` và tham số của `docker run`; và mỗi lần deploy phải chờ đủ 10 giây mới bị kill.
-- **Lúc nào cũng vậy sao?** Tuỳ shell trong image. Thử với `eclipse-temurin:25-jre` thì `sh` vẫn là PID 1, còn bản `-alpine` thì shell tự nhường chỗ.
-- **Bẫy:** "Có `server.shutdown=graceful` là đủ." Tín hiệu không tới JVM thì cấu hình đó không bao giờ chạy.
+- **Ghi đè ENTRYPOINT lúc chạy thế nào?** `docker run --entrypoint sh img`. Còn ENTRYPOINT dạng shell thì bỏ qua cả `CMD` lẫn tham số của `docker run`.
+- **Image nào cũng bị vậy sao?** Tuỳ shell trong image. Thử với `eclipse-temurin:25-jre` thì `sh` vẫn là PID 1, còn bản `-alpine` thì shell tự nhường chỗ.
+- **Bẫy:** Đặt `server.shutdown=graceful` rồi yên tâm. Tín hiệu không tới JVM thì cấu hình đó không bao giờ chạy.

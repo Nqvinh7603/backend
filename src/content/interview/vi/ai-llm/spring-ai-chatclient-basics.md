@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`ChatClient` là API fluent của Spring AI để gọi LLM, giống `RestClient` với HTTP. Inject `ChatClient.Builder` mà Boot đã cấu hình sẵn, rồi gọi `prompt().user(...).call().content()`.
+`ChatClient` là API của Spring AI để gọi LLM, viết nối lời gọi như `RestClient`. Inject `ChatClient.Builder` mà Boot đã cấu hình, rồi gọi `prompt().user(...).call().content()`.
 
 | Lời gọi | Trả về |
 |---|---|
@@ -39,7 +39,9 @@ quiz:
 2. `call()` chờ cả câu, `stream()` trả từng phần.
 3. `entity()` cho kết quả có cấu trúc.
 
-## 1. Code trông thế nào?
+## 1. Gọi LLM từ controller bằng ChatClient
+
+`GET /ai?question=...` gọi vào method `ask`. Câu hỏi thành tin nhắn của user, `call()` gửi nó tới model và chờ, `content()` lấy phần chữ ra trả cho trình duyệt.
 
 ```java
 @RestController
@@ -60,15 +62,19 @@ class AiController {
 }
 ```
 
-## 2. System prompt đặt ở đâu?
+Trong code không có URL hay API key nào, Boot đọc chúng từ cấu hình.
 
-Đặt một lần lúc tạo client:
+## 2. Đặt system prompt chung bằng `defaultSystem`
+
+Câu dặn áp dụng cho mọi request (system prompt) thì khai một lần lúc tạo client, khỏi chép lại ở từng method:
 
 ```java
 builder.defaultSystem("Bạn là trợ lý của cửa hàng, trả lời ngắn gọn.").build();
 ```
 
-## 3. Lấy kết quả có cấu trúc thế nào?
+## 3. Nhận kết quả thành record bằng `entity()`
+
+Code phía sau cần tên phim nằm trong `List`. Cắt chuỗi bằng regex thì model đổi cách viết là hỏng, nên khai một record rồi đưa cho `entity()`:
 
 ```java
 record ActorFilms(String actor, List<String> movies) { }
@@ -79,8 +85,10 @@ ActorFilms films = chatClient.prompt()
     .entity(ActorFilms.class);
 ```
 
+Spring AI gửi kèm mô tả cấu trúc của record, rồi chuyển JSON model trả về thành object. Model vẫn có lúc trả sai cấu trúc, nên hãy xử lý cả nhánh lỗi.
+
 ## Câu hỏi nối tiếp
 
-- **`ChatClient` khác `ChatModel` thế nào?** `ChatModel` là lớp gọi model của từng provider. `ChatClient` bọc lên trên, thêm advisor, tool và giá trị mặc định.
-- **Streaming dùng khi nào?** Khi muốn hiện chữ dần dần cho người dùng thay vì chờ cả câu.
-- **Bẫy:** "LLM tự nhớ câu hỏi trước." Mỗi lần gọi là độc lập; muốn nhớ phải thêm chat memory.
+- **`ChatClient` khác `ChatModel` thế nào?** `ChatModel` gọi thẳng model của một provider. `ChatClient` nằm trên nó, thêm advisor, tool và giá trị mặc định.
+- **Streaming dùng khi nào?** Khi câu trả lời dài và người dùng đang ngồi chờ, để chữ hiện dần ra.
+- **Bẫy:** Tưởng LLM nhớ câu hỏi trước. Mỗi `prompt()` là một lần gọi mới, không thêm chat memory thì câu "còn cái kia?" sẽ bị trả lời bừa.

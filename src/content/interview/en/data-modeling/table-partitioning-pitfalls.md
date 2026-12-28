@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Partitioning** splits one table into several physical tables by a key. It's worth it when the table is **very large**, queries **filter by the partition key**, and you need to **delete old data in blocks**.
+Partition when the table is very large, most queries filter by the partition key, and you need to delete old data in blocks. With `orders` split by `created_at`, queries without a date check every partition, and the primary key must include `created_at`.
 
 ```mermaid
 flowchart TD
@@ -39,26 +39,26 @@ flowchart TD
 2. The primary key must include the partition key.
 3. The big win: deleting in blocks.
 
-## 1. Does partitioning make queries faster?
+## 1. Deleting old data with `DETACH PARTITION`
 
-Like filing receipts in boxes by month: "March receipts" is quick to find, but "customer A's receipts" means opening every box.
-- Queries **with** `created_at`: the DB reads only a few partitions (pruning).
-- Queries with **only** `customer_id` or `id`: probe the index of **every** partition, possibly slower than a plain table.
-- Lookups by `id` aren't faster: a 3-level or 4-level index tree differs very little.
+A `DELETE` of tens of millions of rows runs for a long time and leaves many dead rows for vacuum. With monthly partitions you run `DETACH PARTITION`, then `DROP TABLE`, and it's done almost at once. This is the best reason to partition.
 
-## 2. What breaks when partitioning `orders` by `created_at`?
+## 2. Queries without the partition key probe every partition
 
-- **Primary key**: PostgreSQL requires the partition key in every unique key, so the PK becomes `(id, created_at)`; `id` is no longer guaranteed unique table-wide, and FKs to `orders` need both columns.
-- **Pruning fails** when you wrap the column: `WHERE created_at::date = ?`.
-- **Forgetting future partitions**: inserts fail. Pre-create them with `pg_partman` or a job.
-- **Thousands of partitions**: slow query planning.
+With `created_at` in the condition, PostgreSQL skips the months that don't matter (pruning). With only `customer_id` it can't tell which month holds the orders, so it probes the index of each partition. 36 months means 36 probes, which can be slower than a plain table.
 
-## 3. What's the biggest benefit?
+`WHERE created_at::date = ?` loses pruning too, because the column is wrapped. Compare the bare column with a time range.
 
-**Instant deletion of old data** by dropping a whole partition (PostgreSQL: `DETACH PARTITION`, then `DROP TABLE`) instead of `DELETE`-ing tens of millions of rows, plus smaller vacuum and indexes per partition.
+## 3. The primary key must include the partition key
+
+PostgreSQL requires every unique key to contain the partition key, so the primary key becomes `(id, created_at)`. Two rows with the same `id` and different times can now get in. Any table with a foreign key to `orders` has to carry `created_at` as well.
+
+## 4. Creating next month's partition in advance
+
+If nobody created the new month's partition, inserting its first order fails. Create partitions a few months ahead with `pg_partman` or a job, and add an alert. Avoid thousands of partitions, which slow down query planning.
 
 ## Follow-up questions
 
-- **Slow table: partition right away?** No, first tune queries and indexes, archive old data, add caching or replicas.
-- **An "overdue loans" screen slow on 50 million rows?** A conditional index `WHERE returned_at IS NULL` is usually enough.
-- **Trap:** "Partitioning makes every query faster." Queries without the partition key are often slower.
+- **Slow table: partition right away?** Not yet. Fix queries and indexes and archive old data first.
+- **An "overdue loans" screen slow on 50 million rows?** A partial index with `WHERE returned_at IS NULL` is usually enough.
+- **Trap:** Partitioning to speed up lookups by `id`. A 3-level and a 4-level index tree differ very little, and without `created_at` the lookup has to probe every partition.

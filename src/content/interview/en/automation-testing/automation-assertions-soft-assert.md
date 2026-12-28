@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-A failed **hard assert** stops at once. A **soft assert** collects every failure and reports them together at the end. Soft fits when checking **many independent fields** on one screen.
+A failed hard assert stops the test at once. A soft assert records every failure and reports them together at the end, which suits checking many independent fields on one screen.
 
 | Type | One check fails | Fits when |
 |---|---|---|
@@ -36,9 +36,9 @@ A failed **hard assert** stops at once. A **soft assert** collects every failure
 2. Checking many fields on one screen: soft assert.
 3. A soft assert must end with `assertAll()`.
 
-## 1. Example
+## 1. Check many fields at once with soft asserts
 
-Like grading an exam: grade every question before giving the score, don't stop at the first wrong one.
+The profile page shows the wrong name, email and tier. With hard asserts the test stops at the name. Fix it, run again, and the email turns up; fix that, and only then the tier. That's three browser runs for one screen. A soft assert shows all three in one:
 
 ```java
 SoftAssertions.assertSoftly(softly -> {
@@ -48,18 +48,18 @@ SoftAssertions.assertSoftly(softly -> {
 });   // calls assertAll for you, reports all 3 if all 3 fail
 ```
 
-## 2. Which library?
+## 2. Forget `assertAll()` and the test never fails
 
-- TestNG: `SoftAssert` + `assertAll()`.
-- JUnit 5: `assertAll(() -> ..., () -> ...)`.
-- AssertJ: `assertSoftly`, the most readable failure messages.
+TestNG's `SoftAssert` only collects failures in a list. They are thrown when you call `assertAll()` at the end of the test, so without that line the test stays green however many fields are wrong.
 
-## 3. Where do asserts go?
+AssertJ's `assertSoftly`, used above, makes that call for you and prints readable messages, so pick it if AssertJ is available. With plain JUnit, use `assertAll(() -> ..., () -> ...)`, which also runs every check before reporting.
 
-In the **test**, not in the Page Object. The Page Object returns data; the test decides pass or fail.
+## 3. Put asserts in the test, not the Page Object
+
+Asserts belong in the test. `page.email()` just reads the text on screen and returns it. Put an assert in there and another test that expects a different email can't reuse the Page Object.
 
 ## Follow-up questions
 
-- **Keep soft-asserting after login fails?** No; later steps are meaningless, use a hard assert.
-- **What to assert on the UI?** What the user sees, not CSS details.
-- **Trap:** soft-asserting everything. A failure in the first step drags dozens of false failures behind it.
+- **Keep checking after login fails?** No. Every later step needs the login, so use a hard assert and stop.
+- **What should you assert on the UI?** What the user sees: text, amounts, messages. CSS class names can change at any time.
+- **Trap:** Soft-assert every step and one failed login brings a pile of false failures with it, leaving the reader to dig out the first real one.

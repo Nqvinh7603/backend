@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tool **không chuyển tiền**, chỉ **tạo đề xuất hoàn tiền**; tiền chỉ đi khi **khách bấm xác nhận**. Tool **idempotent theo khoá nghiệp vụ**, nên model gọi lặp vẫn chỉ ra một đề xuất.
+Tool chỉ tạo đề xuất hoàn tiền, khách bấm xác nhận thì tiền mới đi. Mỗi đơn có tối đa một đề xuất đang chờ, model gọi lặp cũng không sinh thêm.
 
 ```mermaid
 flowchart TD
@@ -36,31 +36,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Agent không cầm được endpoint chuyển tiền.
+1. Agent không gọi được endpoint chuyển tiền.
 2. `tool_call_id` không dùng làm khoá được.
-3. Thêm hạn mức tiền và audit.
+3. Có hạn mức tiền và ghi audit.
 
-## 1. Vì sao tool bị gọi lặp?
+## 1. Vì sao `tool_call_id` không chống trùng được
 
-Giống nhắn tin đặt hàng mà mạng chập chờn: không thấy "đã gửi" nên bấm gửi lại, cửa hàng nhận hai đơn. Service gửi lại hội thoại khi timeout, model sinh lời gọi mới với **id mới**, nên khoá theo `tool_call_id` không nhận ra trùng.
+Lượt đầu model gọi `refund`, tool chạy và tiền đã đi. Tới bước model viết câu trả lời thì timeout, service gửi lại hội thoại từ đầu. Trong hội thoại đó chưa có kết quả hoàn tiền nào, nên model lại gọi `refund`.
 
-## 2. Khoá idempotency theo nghiệp vụ
+Mở log ra sẽ thấy hai `tool_call_id` khác nhau, vì mỗi lượt sinh tạo id mới. Khoá chống trùng dựa vào id này sẽ coi đây là hai việc riêng.
 
-Mỗi đơn chỉ có tối đa một đề xuất hoàn tiền đang chờ:
+## 2. Chống trùng bằng unique index theo mã đơn
+
+Thứ không đổi giữa hai lượt là mã đơn. Đặt luật ngay ở database:
 
 ```sql
 CREATE UNIQUE INDEX one_pending_refund ON refund_proposal(order_id) WHERE status = 'PENDING';
 -- gọi lần hai: INSERT trùng → trả lại đề xuất đã có
 ```
 
-## 3. Tách đề xuất và thực thi
+Hai lời gọi có tới cùng lúc thì index cũng chỉ cho một dòng `PENDING` lọt vào.
 
-- Tool `proposeRefund` chỉ ghi đề xuất `PENDING`.
-- Khách bấm xác nhận trên UI → endpoint REST thường có `Idempotency-Key` mới chuyển tiền.
-- Agent không bao giờ có quyền gọi endpoint chuyển tiền.
+## 3. Tool chỉ đề xuất, khách xác nhận mới chuyển tiền
+
+Đổi tool thành `proposeRefund`, chỉ ghi một dòng đề xuất. Giao diện hiện số tiền, khách bấm xác nhận, trình duyệt gọi một endpoint REST bình thường kèm `Idempotency-Key`. Bấm hai lần vẫn chỉ chuyển một lần. Token cấp cho agent không gọi được endpoint này.
+
+Đổi lại, khách phải bấm thêm một nút. Với tiền thì đáng.
 
 ## Câu hỏi nối tiếp
 
-- **Giới hạn gì thêm?** Số lần gọi tool mỗi session, số tiền tối đa mỗi đề xuất.
-- **Audit ghi gì?** Ai yêu cầu, hội thoại nào, tool nào, tham số, kết quả.
-- **Bẫy:** "Dùng `tool_call_id` làm khoá idempotency là đủ." Gửi lại hội thoại sinh id mới, nên vẫn thành hai lệnh.
+- **Giới hạn thêm những gì?** Số lần gọi tool mỗi session và số tiền tối đa mỗi đề xuất.
+- **Audit ghi gì?** Ai yêu cầu, hội thoại nào, tool nào, tham số và kết quả.
+- **Bẫy:** Có unique index rồi mà quên kiểm lúc chuyển tiền. Đề xuất đầu xong thì hết `PENDING`, model tạo được đề xuất thứ hai. Endpoint phải so tổng đã hoàn với số tiền của đơn.

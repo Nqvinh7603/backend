@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Code review không chỉ bắt bug: nó **giữ code nhất quán** và **chia sẻ kiến thức**. Trước khi gửi, **tự review diff**, giữ PR **nhỏ, một mục đích**, viết mô tả rõ và để CI xanh.
+Review để bắt lỗi, giữ code nhất quán và để thêm người hiểu code. Trước khi gửi, tự đọc diff, giữ PR nhỏ, viết mô tả rõ.
 
 ```mermaid
 flowchart TD
@@ -40,26 +40,32 @@ flowchart TD
 2. Một PR một mục đích.
 3. Tự review trước khi nhờ.
 
-## 1. Code review để làm gì?
+## 1. Code review bắt lỗi và chia sẻ kiến thức
 
-Giống nhờ bạn đọc lại bài luận trước khi nộp: bắt lỗi chính tả, nhưng quan trọng hơn là bạn hiểu bài.
-- Bắt lỗi logic, bảo mật, ca biên.
-- Giữ code theo cùng chuẩn của team.
-- Ít nhất hai người hiểu mỗi phần code.
+Diff có dòng `if (amount < 0)` và reviewer hỏi "bằng 0 thì sao?". Ca biên được bắt trước khi merge. Reviewer phải hiểu đoạn chuyển tiền mới hỏi được, nên team có hai người sửa được nó.
 
-## 2. Chuẩn bị PR thế nào?
+Ngoài logic, reviewer nhìn thêm bảo mật và chuẩn chung của team. Khoảng trắng, thứ tự import thì để công cụ lo.
 
-1. **Tự đọc diff** trên giao diện review như người lạ: xoá log debug, code thừa.
-2. **Một PR một mục đích**, khoảng 100–400 dòng. Refactor đổi tên khắp module tách thành PR riêng, trước PR thay đổi hành vi.
-3. **Mô tả**: vì sao làm, test thế nào, rủi ro, ảnh chụp nếu có UI.
-4. **CI xanh** rồi mới gắn reviewer.
+## 2. Tự đọc diff và viết mô tả PR
 
-## 3. Ví dụ: tính năng 1.500 dòng kèm refactor?
+Mở PR ở dạng draft rồi đọc trên giao diện review như đọc code người khác. Log debug quên xoá thường lộ ra ở đây. Rồi viết mô tả:
 
-Tách thành: PR 1 đổi tên (không đổi hành vi, duyệt nhanh); PR 2 thêm lớp mới kèm test; PR 3 nối vào luồng chính sau feature flag. PR 1.500 dòng trộn lẫn thường chỉ được duyệt qua loa.
+- Vì sao cần thay đổi này.
+- Đã test thế nào.
+- Rủi ro, và ảnh chụp nếu có UI.
+
+Chờ CI xanh rồi hãy nhờ. CI đỏ thì code lại đổi, họ phải đọc lần nữa.
+
+## 3. Tách PR lớn thành PR nhỏ
+
+Tính năng mới đi kèm đổi tên khắp module thì dòng đổi tên che mất dòng đổi hành vi, và PR cỡ này thường chỉ được duyệt qua loa. Tách theo mục đích, cố giữ mỗi PR khoảng 100 tới 400 dòng:
+
+1. Đổi tên, không đổi hành vi. Có thể dài nhưng đọc nhanh.
+2. Thêm lớp mới kèm test.
+3. Nối vào luồng chính sau feature flag.
 
 ## Câu hỏi nối tiếp
 
 - **Nhận comment không đồng ý thì sao?** Trả lời bằng lý do và dữ liệu; không chắc thì hỏi thêm người thứ ba.
 - **PR nhỏ mà tính năng lớn?** Dùng feature flag để merge từng phần mà chưa bật cho user.
-- **Bẫy:** gửi một PR khổng lồ "để reviewer thấy đủ bối cảnh". Bối cảnh nằm ở mô tả, không ở kích thước.
+- **Bẫy:** Gửi một PR khổng lồ cho reviewer "đủ bối cảnh" thì họ lướt rồi bấm duyệt. Bối cảnh viết trong mô tả.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Viết **unit file** (file mô tả service) cho systemd (trình quản lý tiến trình của Linux): user nào, lệnh gì, chết thì **`Restart=on-failure`**. `enable` để chạy khi boot, log xem bằng **`journalctl -u`**.
+Viết một unit file cho systemd (trình quản lý tiến trình của Linux), ghi chạy bằng user nào, lệnh gì, chết thì `Restart=on-failure`. `enable` để chạy khi boot, xem log bằng `journalctl -u`.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `Restart=on-failure`, `enable` để chạy khi boot.
 3. Log vào journal, xem bằng `journalctl -u`.
 
-## 1. Unit file gồm gì?
+## 1. Viết unit file để app tự khởi động lại
 
-Giống bảng giao việc cho bảo vệ: ai làm, làm gì, ngã thì đỡ dậy, ca sáng tự vào làm.
+`nohup java -jar app.jar &` giữ app sống khi bạn thoát SSH, và chỉ tới đó. Máy khởi động lại thì không ai gõ lại lệnh ấy. Giao app cho systemd thì nó lo cả lúc boot lẫn lúc app chết:
 
 ```ini
 # /etc/systemd/system/order-api.service
@@ -64,9 +64,9 @@ SuccessExitStatus=143
 WantedBy=multi-user.target
 ```
 
-`SuccessExitStatus=143`: JVM thoát mã 143 khi nhận SIGTERM (lệnh dừng êm), báo cho systemd đó là dừng bình thường.
+`WantedBy=multi-user.target` là chỗ `enable` gắn service vào lúc boot. App chết bất thường thì systemd chờ 5 giây rồi chạy lại. JVM nhận SIGTERM sẽ thoát với mã 143, nên `SuccessExitStatus=143` báo rằng đó là dừng bình thường.
 
-## 2. Lệnh hằng ngày?
+## 2. Các lệnh `systemctl` và `journalctl` khi deploy
 
 | Lệnh | Làm gì |
 |---|---|
@@ -80,7 +80,7 @@ Cả quy trình deploy (jar, Nginx, HTTPS) ở bài [Deploy Spring Boot lên VPS
 
 ## Câu hỏi nối tiếp
 
-- **`Restart=always` hay `on-failure`?** `on-failure` chỉ chạy lại khi app chết bất thường (exit khác 0, bị SIGKILL, timeout); `always` chạy lại cả khi app tự thoát mã 0. `systemctl stop` thì cả hai đều đứng yên.
-- **App chết ngay lúc start vì sai config?** systemd cứ 5 giây thử lại, mãi mãi: giới hạn mặc định (5 lần trong 10 giây) không bao giờ chạm. Xem `journalctl -u`, và cảnh báo theo số lần restart.
-- **Mật khẩu DB để đâu?** `EnvironmentFile` quyền 600, không viết thẳng vào `ExecStart`.
-- **Bẫy:** sửa unit rồi `restart` mà quên `daemon-reload`, systemd vẫn chạy bản cũ.
+- **`Restart=always` hay `on-failure`?** `on-failure` chạy lại khi app chết bất thường (exit khác 0, bị SIGKILL, timeout). `always` chạy lại cả khi app tự thoát mã 0. `systemctl stop` thì cả hai đều đứng yên.
+- **Sai config nên app chết ngay lúc start?** systemd cứ 5 giây thử lại, mãi mãi, vì giới hạn mặc định (5 lần trong 10 giây) không bao giờ chạm. Xem `journalctl -u`, và cảnh báo theo số lần restart.
+- **Mật khẩu DB để đâu?** Trong `EnvironmentFile` quyền 600. Viết vào `ExecStart` thì ai gõ `ps` cũng thấy.
+- **Bẫy:** Sửa unit xong `restart` luôn mà quên `daemon-reload`. App có khởi động lại, nhưng vẫn theo cấu hình cũ.

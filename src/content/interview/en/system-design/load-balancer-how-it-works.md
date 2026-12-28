@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **load balancer** sits in front of identical servers and **sends each request to a healthy one** using an **algorithm**. It enables **horizontal scaling** and raises **availability**: dead machines are dropped.
+A load balancer (LB) sits in front of a group of identical servers and forwards each request to a healthy one. That lets you add machines as load grows, and dead machines are taken out.
 
 ```mermaid
 flowchart TD
@@ -34,38 +34,28 @@ flowchart TD
   H -.->|"removed"| X["Failed server"]
 ```
 
-
 **3 points to say:**
 
 1. Health checks remove broken servers.
 2. Uneven request lengths: least connections.
 3. Stateless apps need no sticky sessions.
 
-## 1. What steps does a request go through?
+## 1. The path of a request through the load balancer
 
-Like supermarket checkouts: a coordinator sends shoppers to open tills with the shortest queue.
+The browser asks DNS and gets the LB's address; it has no idea how many servers are behind it. Meanwhile the LB regularly calls `/actuator/health/readiness` on each machine and drops any that fail several times in a row. When the request arrives, the LB picks one of the remaining machines and forwards it.
 
-1. DNS points the domain at the LB.
-2. The LB filters servers via **health checks**: calling `/actuator/health/readiness` periodically.
-3. It picks a server by algorithm and forwards the request.
+## 2. Choosing between round robin and least connections
 
-## 2. Which algorithms exist?
+Round robin takes servers in turn, which suits identical servers and requests that take about the same time. If the servers differ in size, or you want to send 5% of requests to a canary, add weights (weighted round robin).
 
-| Algorithm | Fits when |
-|---|---|
-| Round robin (in turn) | Identical servers, even requests |
-| Weighted round robin | Different server sizes, 5% canary |
-| Least connections | Very uneven request durations |
-| Hash by key | Same user must hit the same server |
+When requests of a few ms mix with requests of several seconds, choose least connections. Round robin still spreads the request count evenly, but one machine can collect the long ones and pile up. Least connections avoids that by picking the machine with the fewest open connections. Hashing by key is only for when the same user must reach the same server.
 
-Round robin spreads **request counts**, not **load**: servers stuck with long requests pile up.
+## 3. A single load balancer machine can take the whole system down
 
-## 3. Is the LB a single point of failure?
-
-Yes, if it's one machine. Run an **active–standby pair** or use the cloud's **managed LB**.
+The servers behind it are still healthy, but nothing can reach them. If you run it yourself, use an active-standby pair so the spare can take over. In the cloud, use a managed LB and the provider handles this.
 
 ## Follow-up questions
 
-- **Sticky sessions?** Avoid; move sessions to Redis so the LB can choose freely.
-- **Deploy without dropping requests?** Fail readiness first, let the LB drain connections, then stop.
-- **Trap:** "Nginx actively health checks servers." The open-source version only checks passively via real requests.
+- **Should you use sticky sessions?** Better not. Move sessions to Redis so the LB can pick any server.
+- **How do you deploy without dropping requests?** Fail readiness first, wait for the LB to stop sending and for running requests to finish, then stop the app.
+- **Trap:** Open-source Nginx doesn't run periodic health checks. It only learns a server is down when a real request fails, so some users see the error first.

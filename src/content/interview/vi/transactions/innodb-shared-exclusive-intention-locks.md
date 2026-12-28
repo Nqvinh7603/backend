@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Shared lock (S)** cho nhiều người cùng đọc, chặn ghi; **exclusive lock (X)** chặn tất cả. **SELECT thường không khoá**: nó đọc bản chụp qua MVCC. **Intention lock** báo "bảng có dòng bị khoá".
+Khoá shared (S) cho nhiều người cùng đọc, khoá exclusive (X) chỉ một người giữ. SELECT thường đọc snapshot MVCC. Intention lock báo bảng đang có dòng bị khoá.
 
 ```mermaid
 flowchart TD
@@ -35,39 +35,28 @@ flowchart TD
   N["SELECT thường"] -->|"đọc snapshot MVCC"| Z["Không khoá gì"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. `FOR SHARE` lấy S, `FOR UPDATE` lấy X.
-2. SELECT thường không chờ ai.
+2. SELECT thường không khoá, không chờ.
 3. Intention lock là khoá mức bảng.
 
-## 1. S và X hợp nhau thế nào?
+## 1. Khoá S dùng chung được, khoá X thì không
 
-Giống phòng đọc thư viện: nhiều người cùng đọc một cuốn được (S), nhưng ai đang sửa sách (X) thì không ai khác được động vào.
+Transaction A chạy `SELECT ... FOR SHARE` trên dòng 1. B cũng `FOR SHARE` dòng đó và được ngay, vì hai khoá S đi được với nhau. C muốn `UPDATE` dòng 1 thì cần khoá X, nên phải chờ cả A và B kết thúc. Khi đã có người giữ X thì ai xin S hay X đều chờ.
 
-| Đang giữ \ Xin | S | X |
-|---|---|---|
-| S | Được | Chờ |
-| X | Chờ | Chờ |
+SELECT thường không xin khoá nào, nên dòng đang bị giữ X vẫn đọc được bản đã commit. Ngoại lệ là mức SERIALIZABLE: trong một transaction, InnoDB coi SELECT thường như `FOR SHARE`.
 
-## 2. Khoá đặt lên đâu?
+## 2. InnoDB khoá bản ghi index, thiếu index thì khoá gần cả bảng
 
-InnoDB khoá trên **bản ghi của index**:
+`WHERE id = 1` theo primary key chỉ khoá một bản ghi. Lọc theo cột không có index thì InnoDB phải quét bảng, và ở REPEATABLE READ nó khoá mọi bản ghi đã quét qua. Một câu `UPDATE` sửa một dòng cũng chặn gần hết lệnh ghi khác.
 
-- `WHERE id = ?` theo primary key: khoá đúng một dòng, rẻ nhất.
-- Theo cột không index: quét và khoá gần như cả bảng.
+## 3. IS và IX báo trước cho lệnh khoá cả bảng
 
-## 3. Intention lock để làm gì?
-
-Trước khi khoá dòng, transaction đặt **IS/IX lên bảng**. Ai muốn khoá cả bảng (`LOCK TABLES`) nhìn là biết ngay có người đang giữ dòng, **không phải quét từng dòng**. IS/IX không chặn nhau.
+Trước khi khoá dòng, transaction đặt IS (sắp lấy S) hoặc IX (sắp lấy X) lên bảng. Lệnh cần khoá cả bảng nhìn vào đó là biết phải chờ, khỏi dò từng dòng. IS và IX không chặn nhau, nên hai transaction sửa hai dòng khác nhau vẫn chạy song song.
 
 ## Câu hỏi nối tiếp
 
-- **Xem khoá ở đâu?** `performance_schema.data_locks` (MySQL 8).
-- **ALTER TABLE bị treo vì sao?** Metadata lock chờ một transaction dài đang mở trên bảng.
-- **Bẫy:** "SELECT thường đặt shared lock." Với InnoDB, nó không khoá và không bị chặn.
+- **Xem khoá ở đâu?** `performance_schema.data_locks` (MySQL 8 trở lên).
+- **Vì sao `ALTER TABLE` bị treo?** Nó chờ metadata lock mà một transaction đang mở trên bảng còn giữ.
+- **Bẫy:** Tưởng SELECT thường lấy khoá S nên đọc rồi sửa là an toàn. Dòng vừa đọc không hề được khoá, người khác vẫn sửa được.

@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi object có **header** (mark word và con trỏ class). **Compact object headers** (JEP 519, Java 25) gộp lại còn **8 byte thay vì 12**. JDK 25 mặc định **tắt**, từ JDK 27 mặc định **bật**.
+Mỗi object có header gồm mark word và con trỏ class. Compact object headers (JEP 519) gộp hai phần còn 8 byte. JDK 25 mặc định tắt, từ JDK 27 mặc định bật.
 
 | | Mặc định JDK 25 | Compact |
 | --- | --- | --- |
@@ -40,22 +40,22 @@ Mỗi object có **header** (mark word và con trỏ class). **Compact object he
 2. JDK 25: hết experimental.
 3. Bật trên canary, đo heap và p99.
 
-## 1. Tiết kiệm bao nhiêu?
+## 1. `Point` giảm từ 24 xuống 16 byte
 
-Giống hộp đựng: đổi vỏ hộp mỏng hơn, món nhỏ được lợi nhiều nhất.
+Cộng thử một `Point`: header 12 byte, hai `int` 8 byte, tổng 20. JVM căn object theo bội của 8 nên thành 24. Header còn 8 byte thì tổng vừa đúng 16. Đo trên JDK 25 với 5 triệu `Point` cũng ra vậy, bớt khoảng 40 MB.
 
-- Đo trên JDK 25: 5 triệu `Point` từ khoảng 24 xuống 16 byte mỗi object (giảm 1/3).
-- Object lớn (mảng byte vài KB) gần như không đổi.
-- Heap ít đầy hơn thì GC chạy thưa hơn, CPU cho GC giảm theo.
+Không phải object nhỏ nào cũng giảm. `Integer` có 4 byte dữ liệu: trước là 12 + 4 = 16, sau là 8 + 4 = 12 rồi lại căn lên 16. Mảng byte vài KB thì gần như không đổi.
 
-## 2. Khi nào chưa bật?
+Heap đầy chậm hơn thì GC chạy thưa hơn, CPU dành cho GC cũng giảm.
 
-- Chưa có số đo trước: không biết cờ giúp hay không.
-- Đang chạy JDK 21–23: chưa có cờ này; JDK 24 còn experimental.
-- Thư viện tự tính offset field bằng `Unsafe` với giả định header 12 byte: phải test kỹ.
+## 2. Bật cờ trên JDK 25 cần số đo trước và sau
+
+Ghi lại heap sau GC, tần suất GC và p99 khi chưa bật, rồi bật trên một instance canary và so. Không có số trước thì không biết cờ có giúp hay không.
+
+JDK 21–23 chưa có cờ này, JDK 24 còn experimental. Thư viện nào tự tính offset field bằng `Unsafe` với giả định header 12 byte thì phải test kỹ, vì offset sai là đọc ghi nhầm chỗ.
 
 ## Câu hỏi nối tiếp
 
-- **Có bật mặc định không?** JDK 25 thì không; từ JDK 27 (JEP 534) thì có, muốn tắt dùng `-XX:-UseCompactObjectHeaders`.
+- **JDK 27 tắt thế nào?** Dùng `-XX:-UseCompactObjectHeaders`; JEP 534 đã bật mặc định.
 - **Có ảnh hưởng `hashCode` hay `synchronized` không?** Hành vi không đổi; JVM chỉ đổi cách xếp bit trong header.
-- **Bẫy:** "Header nhỏ hơn thì heap giảm 1/3." Chỉ object nhỏ mới được lợi nhiều; app nhiều mảng lớn giảm ít.
+- **Bẫy:** Lấy mức giảm 1/3 của `Point` để hứa heap cả app giảm 1/3 là sai. App nhiều mảng lớn giảm rất ít, và cắt `-Xmx` theo con số đó có thể gây OOM.

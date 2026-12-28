@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**RAG** finds **the document chunks closest to the question** and puts them in the prompt, so the model **answers from your documents**. **pgvector is enough** when data already lives in PostgreSQL, at **a few million vectors**.
+RAG finds the document chunks closest to the question and puts them in the prompt, so the model answers from your documents. If your data is already in PostgreSQL and you have a few million vectors, pgvector is enough.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,30 @@ flowchart TD
 2. pgvector: one transaction, joins with permission tables.
 3. A separate vector DB at hundreds of millions of vectors.
 
-## 1. What are RAG's two paths?
+## 1. How RAG loads and searches documents
 
-Like an open-book exam: before the exam you bookmark passages (ingest); during it you turn to the relevant passages before writing your answer (query).
+An employee asks the bot, "Can I carry unused leave into next year?" The answer is in an internal handbook the model has never seen, so it will guess.
 
-- **Ingest**: split documents into 200–800-token chunks overlapping 10–20%, embed them, store with permissions.
-- **Query**: embed the question, take the k nearest chunks within the user's permissions, put them in the prompt.
-
-## 2. Where do you store vectors?
-
-| | pgvector | Separate vector DB |
-|---|---|---|
-| Fits | source data in PostgreSQL, a few million vectors | hundreds of millions of vectors |
-| Permission filtering | joins in the same DB | permissions must be synced over |
-| Operations | one backup, one transaction | one more system |
-
-## 3. Operators and sizes to remember?
+The handbook therefore has to be loaded beforehand: cut into chunks of 200–800 tokens, overlapping 10–20% so ideas aren't split, each chunk turned into a vector (an embedding) and stored with its permissions. When a question arrives, the app turns it into a vector too and takes the nearest chunks:
 
 ```sql
 SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> is cosine distance
 ```
 
-Rule of thumb: 3 million 1,536-dimension vectors × 4 bytes ≈ 18 GB of raw data, before the HNSW index.
+The real query adds a `WHERE` to filter by permission.
+
+## 2. When you need a separate vector DB instead of pgvector
+
+With documents, permissions and vectors in one database, you change them in one transaction, filter permissions with a join and take one backup. With an HNSW index, pgvector runs well at a few million vectors, so start there.
+
+A separate vector DB is one more system to operate, and permissions have to be synced to it. It is worth it at hundreds of millions of vectors, or when searches slow down your main transactions.
+
+## 3. Estimate vector storage size
+
+A vector with 1,536 dimensions at 4 bytes each takes about 6 KB. Three million of them come to about 18 GB, before the HNSW index.
 
 ## Follow-up questions
 
-- **Other operators?** `<->` is L2 distance, `<#>` negative inner product.
-- **When is a separate vector DB worth it?** When search load slows the main transactions, or data is very large.
-- **Trap:** "RAG needs a dedicated vector database." pgvector is enough for many systems.
+- **What other operators does pgvector have?** `<->` is L2 distance, `<#>` is negative inner product.
+- **Does RAG stop the model making things up?** It only reduces it. Wrong chunks still give wrong answers, so show the sources for readers to check.
+- **Trap:** Setting up a separate vector DB from day one because RAG seems to require it. While the permission sync lags, someone whose access was just revoked can still find the document.

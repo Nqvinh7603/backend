@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The status tells you **which step** failed: not scheduled yet (**Pending**), image can't be pulled (**ImagePullBackOff**), starts then dies repeatedly (**CrashLoopBackOff**). The first command is always **`kubectl describe pod`**, reading the **Events**.
+The status tells you which step failed: no node yet, image not pulled, or started and died. Begin with `kubectl describe pod` and read the Events.
 
 | Status | Usual cause | Look at |
 |---|---|---|
@@ -39,9 +39,9 @@ The status tells you **which step** failed: not scheduled yet (**Pending**), ima
 2. For crashes, read the previous logs.
 3. Read the exit code.
 
-## 1. In what order do you debug?
+## 1. Four kubectl commands to find why a pod fails
 
-Like a doctor: ask about symptoms (status), read the medical record (describe), then run tests (logs).
+The STATUS column of the first command shows where the pod is stuck, and that decides what to read next.
 
 ```bash
 kubectl get pod -n shop
@@ -50,14 +50,24 @@ kubectl logs api-7d9f -n shop --previous   # logs before the restart
 kubectl get events -n shop --sort-by=.lastTimestamp
 ```
 
-## 2. How do you fix each one?
+A pod that never ran (`Pending`, `ImagePullBackOff`) has no logs, so the answer is in the Events. A pod that ran and died needs `--previous`, because the current container has just restarted and its log is close to empty.
 
-- **Pending**: lower `requests`, add nodes, check PVCs and taints.
-- **ImagePullBackOff**: check the tag exists in the registry; add `imagePullSecrets` for a private registry.
-- **CrashLoopBackOff**: missing env vars, can't reach the database, or a liveness probe killing the app before it finishes starting.
+## 2. Fixing `Pending` and `ImagePullBackOff`
+
+`Pending` with `FailedScheduling` means no node will take the pod. The event states the reason: if CPU or memory is short, lower `requests` or add nodes; otherwise check the PVC and taints.
+
+For `ImagePullBackOff`, check that the tag exists in the registry. If the tag is right and the registry is private, the pod is missing `imagePullSecrets`.
+
+## 3. Common causes of `CrashLoopBackOff`
+
+`CrashLoopBackOff` means Kubernetes is waiting before the next restart, and the wait grows after each crash up to 5 minutes. The fault is in the app or its configuration. With Spring Boot it is often one of these:
+
+- A missing environment variable.
+- The database can't be reached.
+- A liveness probe kills the app before it has finished starting.
 
 ## Follow-up questions
 
-- **Exit codes 137, 1, 143?** 137: killed (often OOM), 1: the app exited with an error, 143: received SIGTERM.
-- **A Java pod OOMKilled?** See [A Java pod OOMKilled](https://steelreed.com/en/interview/devops/jvm-container-crashloop-oomkilled-debug/).
-- **Trap:** deleting the pod so it "runs again": the Deployment creates an identical pod with the identical error, and the previous logs are gone.
+- **What are exit codes 137, 1 and 143?** 137 means killed, often by OOM; 1 means the app exited with an error; 143 means it received SIGTERM.
+- **What if a Java pod is OOMKilled?** See [A Java pod OOMKilled](https://steelreed.com/en/interview/devops/jvm-container-crashloop-oomkilled-debug/).
+- **Trap:** Delete the pod to get it running again and the Deployment builds an identical one with the identical error, while the logs of the last crash are gone.

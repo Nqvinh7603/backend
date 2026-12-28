@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tempo** để span nén trên **object storage**, không index đầy đủ: tra theo **traceId**, TraceQL thì quét block. Giữ nhiều trace vẫn rẻ. Giá trị thật là **nối ba tín hiệu** trong Grafana.
+Tempo để span nén trên object storage và tra theo traceId, nên giữ nhiều trace vẫn rẻ. Grafana dùng chính traceId đó để nối metric, trace và log.
 
 ```mermaid
 flowchart LR
@@ -39,14 +39,19 @@ flowchart LR
 2. Exemplar nối metric sang trace.
 3. Mọi log phải có traceId.
 
-## 1. Tình huống: bấm sang log thì trống
+## 1. Exemplar nối metric sang trace
 
-- **Triệu chứng:** từ exemplar mở được trace chậm, nhưng nút "Logs for this span" ra trống.
-- **Nguyên nhân:** log ghi trường `trace_id`, còn truy vấn và regex derived field tìm `traceId`. Hoặc log trong thread `@Async` mất traceId vì MDC không được chuyển sang.
-- **Sửa:** thống nhất một tên trường; truyền context qua executor (Micrometer context propagation).
-- **Nói khi phỏng vấn:** "Đường nối chỉ chạy khi mọi tín hiệu dùng chung một traceId."
+p99 của `/checkout` vọt lên 3 giây, và trên biểu đồ có vài chấm nhỏ. Mỗi chấm là một exemplar: traceId của một request mẫu, histogram giữ kèm mà không tạo thêm series. Bấm vào, Grafana đem traceId hỏi Tempo và mở đúng trace chậm đó.
 
-## 2. Cấu hình các đường nối
+Tempo tìm theo traceId nên không cần index đầy đủ. Đổi lại, tìm theo điều kiện bằng TraceQL phải quét các block, chậm hơn tra thẳng traceId.
+
+## 2. Vì sao mở trace mà không thấy log
+
+Trace mở được nhưng nút "Logs for this span" không ra dòng nào. Hay gặp nhất là lệch tên: log ghi `trace_id`, còn truy vấn và regex tìm `traceId`. Chọn một tên rồi dùng ở mọi service.
+
+Nếu chỉ thiếu log trong method `@Async` thì traceId đã rơi lúc đổi thread, vì MDC không tự đi theo. Dùng Micrometer context propagation cho executor.
+
+## 3. Cấu hình liên kết metric, trace và log
 
 | Đường nối | Cấu hình |
 |---|---|
@@ -69,4 +74,4 @@ jsonData:
 
 - **Không biết traceId thì tìm sao?** TraceQL: `{ resource.service.name = "checkout" && duration > 2s && status = error }`.
 - **Trace quá nhiều?** Tail sampling ở OpenTelemetry Collector: giữ trace lỗi và chậm, lấy mẫu phần còn lại.
-- **Bẫy:** gắn `trace_id` làm label metric hoặc label Loki: cardinality nổ. Xem [log, metric, trace khi gỡ sự cố](https://steelreed.com/interview/devops/logs-metrics-traces-incident-debug/).
+- **Bẫy:** Đưa `trace_id` làm label của metric thì mỗi request tạo một series, Prometheus hết RAM; làm label của Loki cũng bị như vậy. Xem [log, metric, trace khi gỡ sự cố](https://steelreed.com/interview/devops/logs-metrics-traces-incident-debug/).

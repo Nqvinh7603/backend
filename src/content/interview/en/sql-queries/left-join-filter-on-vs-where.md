@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-With `INNER JOIN`, a condition in `ON` or `WHERE` gives **the same result**. With `LEFT JOIN` it's **completely different**: `WHERE` runs **after** the join and drops rows whose right side is NULL.
+With `INNER JOIN`, a condition in `ON` or `WHERE` gives the same result. With `LEFT JOIN`, `WHERE` runs after the join, so it also drops the rows whose right side is NULL.
 
 | Join + where the right-table condition goes | Unmatched left row |
 |---|---|
@@ -36,11 +36,11 @@ With `INNER JOIN`, a condition in `ON` or `WHERE` gives **the same result**. Wit
 
 1. INNER: `ON` or `WHERE` is the same.
 2. LEFT: filtering the right table in `WHERE` makes it inner.
-3. Right table → `ON`, left table → `WHERE`.
+3. Right table in `ON`, left table in `WHERE`.
 
-## 1. A wrong and a right example?
+## 1. Filtering in `WHERE` loses customers with no PAID order
 
-Like a student list with exam scores: filter "math scores" while matching and students who skipped still keep their name; filter after matching and they vanish.
+A shop has three customers: two have `PAID` orders and one has never bought anything. A report counting `PAID` orders per customer should print three rows, with 0 for the last one. The first query prints two:
 
 ```sql
 -- WRONG: customers without a PAID order disappear
@@ -51,12 +51,18 @@ WHERE o.status = 'PAID' GROUP BY c.id;
 ... LEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'PAID' ...
 ```
 
-## 2. Why does `WHERE` drop the row?
+The second query filters while matching. A customer with no matching order stays, the right columns are NULL, and `COUNT(o.id)` gives 0.
 
-A customer with no PAID order has `o.status` NULL. `NULL = 'PAID'` is **unknown**, so `WHERE` drops the row, and the database even turns the join into an inner join.
+## 2. `NULL = 'PAID'` is UNKNOWN, so the row goes
+
+Right after the `LEFT JOIN` that third customer is still there, with `o.status` set to NULL. Then `WHERE` evaluates `NULL = 'PAID'`, gets UNKNOWN, and keeps only rows that are TRUE. The optimizer sees this too and simply runs the query as an inner join.
+
+## 3. Left-table conditions still belong in `WHERE`
+
+To report only on customers in Hue, write `WHERE c.city = 'Huế'`. Put that in `ON` and customers from everywhere else still show up with 0 orders, because a `LEFT JOIN` keeps every row of the left table.
 
 ## Follow-up questions
 
-- **When do you put it in `WHERE` on purpose?** `WHERE o.id IS NULL` to find customers with **no** orders.
+- **When do you filter the right table in `WHERE` on purpose?** To find customers with no orders at all: `WHERE o.id IS NULL`.
 - **Why does `COUNT(*)` give 1 instead of 0?** The customer row survives the `LEFT JOIN`; count a right-table column like `COUNT(o.id)`.
-- **Trap:** "`ON` and `WHERE` are always equivalent; the optimizer handles it." Only true for `INNER JOIN`.
+- **Trap:** The optimizer treats `ON` and `WHERE` alike only for `INNER JOIN`. Move a condition to `WHERE` in a `LEFT JOIN` and the report loses customers without any error.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**UUIDv4 is random**, so each insert lands **anywhere** in the index tree: constant page splits and random disk writes. Default to an **auto-increment `bigint`**; if ids are generated in many places, use **UUIDv7**.
+Default to an auto-increment `bigint`. If ids are generated in many places, use UUIDv7. UUIDv4 is random, so each insert lands anywhere in the index tree, which means constant page splits and random disk writes.
 
 ```mermaid
 flowchart TD
@@ -40,29 +40,26 @@ flowchart TD
 2. UUIDv7 increases with time.
 3. Store UUIDs as binary.
 
-## 1. Why does UUIDv4 slow InnoDB down?
+## 1. Why UUIDv4 causes page splits in InnoDB
 
-Like shelving books in order: new books always go at the end and it's quick; insert them in the middle and the whole row shifts, and full shelves get split.
+InnoDB keeps the whole table in primary key order (a clustered index). An auto-increment id is always the largest, so the new row goes to the last page, which is already in RAM.
 
-InnoDB stores the whole table in primary-key order (a clustered index). Random keys load and split pages all over the tree; once the index exceeds RAM, inserts can be **several times slower**, and pages end up only about 70% full, so the index is **noticeably bigger**. PostgreSQL suffers less, but its primary-key index still does.
+With UUIDv4 the new row can belong to any page. A full page has to split in two, so over time pages are only about 70% full and the index is noticeably bigger. Once the index exceeds RAM, almost every insert has to read a page from disk first, and inserts can become several times slower.
 
-## 2. Comparing the three id types?
+PostgreSQL suffers less because the table isn't kept in primary key order, but the key's index has the same problem.
 
-| Criterion | auto-increment `bigint` | UUIDv4 | UUIDv7 |
-|---|---|---|---|
-| Size | 8 bytes | 16 bytes | 16 bytes |
-| Insert order | increasing | random | increasing with time |
-| Generated on client | no | yes | yes |
-| Leaks information | next id guessable | no | creation time |
+## 2. When to use UUIDv7 instead of `bigint`
 
-## 3. Storing and generating UUIDs?
+A `bigint` is only 8 bytes, but you wait for the DB to hand out the number and outsiders can guess the next id. When several services must create ids before inserting, UUIDv7 is worth its 16 bytes: it starts with the time, so new ids still go near the end of the tree. ULID sorts by time in the same way. Both reveal when the row was created.
 
-- **Store as binary**: `uuid` in PostgreSQL, `BINARY(16)` in MySQL; `VARCHAR(36)` takes over twice the space.
-- **Generating v7**: PostgreSQL 18 has `uuidv7()`; Hibernate 7 has `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`.
-- For hard-to-guess public ids: an internal `bigint` primary key + a `public_id` UUID column with a unique index.
+For public ids that are hard to guess, keep the `bigint` primary key and add a `public_id` UUID column with a unique index.
+
+## 3. Declaring a UUID column and generating UUIDv7
+
+PostgreSQL has a `uuid` type; in MySQL use `BINARY(16)`. The `uuidv7()` function is built in from PostgreSQL 18. In Hibernate 7, put `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` on the id field.
 
 ## Follow-up questions
 
-- **Generating ids in a distributed system?** UUIDv7, or Snowflake (time + machine id + sequence).
+- **Another way to generate ids in a distributed system?** Snowflake: time, machine id and a sequence number packed into 64 bits.
 - **Is `UuidGenerator.Style.TIME` v7?** No, that's UUID v1.
-- **Trap:** storing UUIDs as `VARCHAR(36)`: more than twice the space and slower comparisons than binary.
+- **Trap:** Storing UUIDs as `VARCHAR(36)`. That is 36 characters instead of 16 bytes, and in InnoDB every secondary index stores another copy of the key.

@@ -23,13 +23,13 @@ quiz:
 
 ## Short answer
 
-A **thread dump** captures **what every thread is doing**: use it when the app **hangs, is slow or burns CPU**. A **heap dump** captures **every object on the heap**: use it for **full memory or a suspected leak**. Take both with `jcmd`.
+A thread dump shows which line of code each thread is on; take one when the app hangs, slows down or burns CPU. A heap dump records the objects on the heap; take one when memory fills up. Both come from `jcmd`.
 
 | | Thread dump | Heap dump |
 |---|---|---|
-| Captures | each thread's stack trace | every object on the heap |
+| Captures | each thread's stack trace | objects on the heap |
 | When | hang, slowness, high CPU | OOM, suspected leak |
-| Size | a few hundred KB | close to the heap size |
+| Size | a few hundred KB | can approach the heap size |
 | Read with | plain text | Eclipse MAT, VisualVM |
 
 **3 points to say:**
@@ -38,9 +38,9 @@ A **thread dump** captures **what every thread is doing**: use it when the app *
 2. Heap dump: which objects take the memory.
 3. Turn on a dump on OOM in advance.
 
-## 1. Which commands take them?
+## 1. Take a thread dump and heap dump with `jcmd`
 
-A thread dump is a photo of what every employee is doing at 10 o'clock; a heap dump is a full stock count of the warehouse.
+No responses, CPU near 0%, a silent log. Restarting now throws the evidence away. Find the pid and take the dump first:
 
 ```bash
 jcmd                                     # list Java processes and pids
@@ -48,20 +48,22 @@ jcmd <pid> Thread.print > threads.txt    # thread dump (or jstack <pid>)
 jcmd <pid> GC.heap_dump /tmp/heap.hprof  # heap dump
 ```
 
-## 2. How do you read a thread dump?
+This hang only needs the second command. Run it three times, about 5 seconds apart.
 
-- Take **3, ~5 seconds apart**: a thread sitting on the same line in all 3 is the stuck spot.
-- `BLOCKED`: waiting for a lock; `WAITING`: waiting for another thread or for work; `RUNNABLE`: running or waiting on network I/O.
-- Many threads stuck on the same line (say, a DB connection) is the main clue.
+## 2. Compare several thread dumps
 
-## 3. What should you watch with heap dumps?
+Look for threads sitting on the same line in all three. If a whole batch is waiting for a DB connection, the pool is empty and the next job is finding who holds the connections.
 
-- Taking one **pauses** the app for seconds to tens of seconds; the file is close to the heap size.
-- It holds real data (passwords, tokens, customer info): keep it private and delete it after analysis.
-- Turn on `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` in advance to get a dump the moment OOM hits.
+`BLOCKED` means waiting for a lock, `WAITING` means waiting for another thread or for work. `RUNNABLE` is a little misleading: the thread may be computing, or it may be waiting for data from the network.
+
+## 3. Risks of a production heap dump
+
+The app stands still while the file is written, and a bigger heap takes longer. In production, take that machine out of the load balancer first. The file holds real data, including tokens and customer details, so keep it private and delete it when you're done.
+
+OOM tends to strike when nobody is watching. Turn on `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` beforehand and the JVM writes the dump itself.
 
 ## Follow-up questions
 
-- **How do you take one in Docker?** `docker exec <container> jcmd 1 Thread.print`; the image needs a JDK (with `jcmd`).
-- **Does Spring Boot have this built in?** Actuator has `/actuator/threaddump` and `/actuator/heapdump`; protect them, never expose them publicly.
-- **Trap:** "One thread dump is enough." One is a single moment; only comparing several tells you a thread is stuck, not just passing by.
+- **How do you take one in Docker?** `docker exec <container> jcmd 1 Thread.print`; the image must include `jcmd`, which ships with the JDK.
+- **Does Spring Boot have this built in?** Actuator has `/actuator/threaddump` and `/actuator/heapdump`. Don't expose them publicly.
+- **Trap:** Drawing a conclusion from a single thread dump often blames the wrong line, since a thread may just be passing through it.

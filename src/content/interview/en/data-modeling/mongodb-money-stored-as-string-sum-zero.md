@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Spring Data MongoDB 4.x stores `BigDecimal` as a **String** by default. `$sum` ignores non-numeric values, so the total comes out 0. Store money as **Decimal128**, or as an integer in minor units.
+Spring Data MongoDB 4.x stores `BigDecimal` as a String by default. `$sum` ignores non-numeric values, so the total comes out 0. Store money as Decimal128, or as an integer in minor units.
 
 | Stored as | `$sum` | Note |
 |---|---|---|
@@ -38,7 +38,9 @@ Spring Data MongoDB 4.x stores `BigDecimal` as a **String** by default. `$sum` i
 2. `$sum` ignores non-numeric values.
 3. Use Decimal128 or a long.
 
-## 1. Why is the total 0?
+## 1. `$sum` returns 0 because `amount` is a String
+
+The 19.99 payment is right there in `payments`, yet the revenue report for user 7 shows 0. Open the document in the database and you'll notice the quotes around the amount:
 
 ```js
 db.payments.findOne()
@@ -50,9 +52,9 @@ db.payments.aggregate([
 // { _id: 7, total: 0 }
 ```
 
-Every `amount` is a String, so `$sum` has no number to add. No error is raised, so the bug easily reaches the revenue report.
+`amount` is a String, so `$sum` quietly skips it. No error is raised, so the 0 goes straight into the report.
 
-## 2. How do you fix it in Java?
+## 2. Storing `BigDecimal` as Decimal128
 
 ```java
 @Document("payments")
@@ -62,19 +64,17 @@ class Payment {
 }
 ```
 
-From 4.5 you can configure how `BigDecimal` is stored for the whole app. The default differs between versions, so check your version.
+Since 4.5 you can also set it once for the whole app through `BigDecimalRepresentation`. In 5.x Spring Data no longer picks a default for you, so you have to declare one; choose `DECIMAL128`.
 
-Another way: store a `long` in minor units, like a `BIGINT` column in SQL.
+The other way is a `long` in minor units, where $19.99 becomes `1999`. It adds up exactly, but every place that displays it has to remember to divide.
 
-## 3. What about old data?
+## 3. Migrating old documents from String to Decimal128
 
-Changing the annotation only affects documents written afterwards. Old documents are still Strings, so you need a migration that changes the type.
-
-Until then the collection holds both types and `$sum` adds only the numeric ones: a total that is too low, with no error.
+The annotation only affects later writes, so existing data needs a migration that changes the type. Until it finishes, the collection holds both types and `$sum` adds only the numeric ones. The total is now too low but no longer 0, which is even harder to notice.
 
 ## Follow-up questions
 
-- **Why not `double`?** A double is binary and cannot hold 0.1 exactly. Add many of them and the total drifts.
+- **Why not `double`?** A double is binary and cannot hold 0.1 exactly. In Java, `0.1 + 0.2` gives `0.30000000000000004`.
 - **How do you find documents that are still Strings?** `{ amount: { $type: "string" } }`.
 - **How do you block it at the source?** Schema validation: `amount` must have `bsonType: "decimal"`.
-- **Trap:** "We use `BigDecimal` in Java, so money is safe." The Java type and the type stored in the database are two different things.
+- **Trap:** Seeing `BigDecimal` in the Java class and trusting the money. The mapping decides the type in the database, so open a document and look.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The GC walks from **GC roots** (locals, statics) and marks what it **can reach**; **the rest is garbage**, even cycles. The heap is split **young/old** because most objects **die young**.
+The GC starts from GC roots such as locals and statics and keeps every object it can reach; the rest is garbage. The heap is split young/old because most objects die early.
 
 ```mermaid
 flowchart TD
@@ -43,29 +43,23 @@ flowchart TD
 2. Young GCs are frequent; full GC is trouble.
 3. Soft, weak, phantom: reclaimed differently.
 
-## 1. What are GC roots?
+## 1. How the GC finds live objects from GC roots
 
-Like lowering a rope from a cave entrance: whatever the rope reaches is still in use; whatever it can't reach gets cleared.
+In the diagram above, C and D reference each other but no root leads to them, so both are garbage. Java's GC doesn't count references. It starts at the roots and keeps whatever it can reach. Common roots:
 
 - Local variables on thread stacks.
 - Static fields.
 - Objects currently held by `synchronized`.
 
-Two objects pointing at each other but unreachable from any root are still garbage.
+## 2. Why the heap is split into young and old
 
-## 2. Why split young and old?
+Each request creates DTOs, JSON strings and temporary lists, then drops them all. The JVM puts new objects in the young area and cleans that area often. A minor GC copies only the few objects still alive, so the pause is short. Objects that survive many minor GCs (up to 15) move to old.
 
-Most objects live for a single request (DTOs, temporary strings).
+G1 also has mixed GCs, which clean young plus part of old. A full GC cleans the whole heap with a long pause; if you see one in the log, go and find out why.
 
-| GC type | Cleans | Behavior |
-|---|---|---|
-| Minor | young | short, copies only live objects |
-| Mixed (G1) | young + part of old | moderate |
-| Full | the whole heap | long pause, investigate |
+## 3. The four reference types: strong, soft, weak, phantom
 
-Objects that survive many minor GCs (up to 15) are promoted to old.
-
-## 3. How do the four reference types differ?
+An ordinary variable is a strong reference. The other three live in `java.lang.ref` and let the GC take the object even though you still hold the reference:
 
 | Type | Reclaimed when | Used for |
 |---|---|---|
@@ -78,4 +72,4 @@ Objects that survive many minor GCs (up to 15) are promoted to old.
 
 - **Soft references as a cache?** Avoid it; use Caffeine with a size limit.
 - **Why does `ThreadLocal` leak in a thread pool?** The key is weak but the value is strong and the thread lives forever; call `remove()`.
-- **Trap:** "Setting a variable to `null` helps the GC." Rarely needed, except for long-lived fields holding big objects.
+- **Trap:** Sprinkling `x = null` through a method to help the GC only clutters the code, since locals are gone when the method ends. It is worth doing for a long-lived field that holds a big object.

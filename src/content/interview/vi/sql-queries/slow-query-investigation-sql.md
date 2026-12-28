@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đi **từ triệu chứng tới nguyên nhân**: **trace** để biết chậm ở DB, chờ pool hay code; kiểm **N+1**; tìm câu tốn nhất theo **tổng thời gian**; đọc `EXPLAIN ANALYZE`. Hỏi **"gần đây đổi gì?"**.
+Xem trace để biết thời gian nằm ở DB, ở chỗ chờ pool hay ở code. Kiểm N+1, tìm câu tốn nhất theo tổng thời gian, rồi đọc `EXPLAIN ANALYZE`. Hỏi thêm gần đây đã đổi gì.
 
 ```mermaid
 flowchart TD
@@ -35,39 +35,35 @@ flowchart TD
   E -->|"plan lỗi"| F["Sửa từng thứ,<br/>đo lại"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Trace trước, rồi kiểm N+1.
 2. Xếp theo tổng thời gian.
 3. Đổi từng thứ, đo lại.
 
-## 1. Chậm thật sự nằm ở đâu?
+## 1. Đọc trace để tách thời gian SQL, chờ pool và code
 
-Giống xe chạy chậm: xem tắc đường, hết xăng hay hỏng máy trước khi thay lốp.
+Mở trace của đúng request chậm (OpenTelemetry, APM) và xem span nào dài nhất. Span SQL dài thì đi tiếp vào database. Request chờ lâu trước câu SQL đầu tiên và HikariCP báo `pending` cao là đang đợi connection. Cả hai đều ngắn thì thời gian nằm ở code.
 
-Trace (OpenTelemetry, APM) tách thời gian thành: **câu SQL** chạy lâu, **chờ connection pool** (HikariCP `pending` cao), hay **code** (map dữ liệu, gọi dịch vụ khác).
+## 2. N+1 làm một request sinh hàng trăm câu SQL giống nhau
 
-## 2. Có phải N+1 không?
+Dấu hiệu là một câu lấy danh sách, theo sau là hàng loạt câu chỉ khác `id`. Thường do JPA lazy loading. Từng câu đều nhanh nên log slow query không bắt được. Gộp lại bằng `JOIN FETCH`, `@EntityGraph` hoặc một câu `IN (...)`.
 
-Một request sinh **1 truy vấn danh sách + N truy vấn chi tiết**, thường do lazy loading của JPA. Dấu hiệu: hàng trăm câu giống nhau mỗi request. Sửa bằng `JOIN FETCH`, `@EntityGraph` hoặc một câu `IN (...)`.
-
-## 3. Tìm câu tốn nhất thế nào?
+## 3. Tìm câu tốn nhất bằng `pg_stat_statements`
 
 ```sql
 SELECT query, calls, mean_exec_time, total_exec_time
 FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 ```
 
-Trong plan, tìm: quét cả bảng lớn, `rows` ước lượng lệch xa, `loops` khổng lồ, sắp xếp tràn ra đĩa.
+Xếp theo tổng vì câu 2 ms chạy 500.000 lần tốn 1.000 giây, còn câu 3 giây chạy 10 lần chỉ tốn 30 giây. Lấy câu đứng đầu chạy `EXPLAIN (ANALYZE, BUFFERS)` với tham số thật, rồi tìm chỗ quét cả bảng lớn, `rows` ước lượng lệch xa, `loops` rất cao hoặc sort tràn ra đĩa.
 
-## 4. Plan không có lỗi thì sao?
+## 4. Plan tốt mà vẫn chậm thì kiểm tra lock
 
-Xem **lock** (`pg_stat_activity` với `wait_event_type = 'Lock'`), bảng phình, CPU và I/O của DB. Một transaction quên commit có thể chặn cả bảng.
+Lọc `pg_stat_activity` với `wait_event_type = 'Lock'`. Một transaction quên commit giữ lock, `ALTER TABLE` chờ nó, các truy vấn đến sau lại xếp hàng sau `ALTER`. Không có lock thì xem bảng phình, CPU và I/O.
 
 ## Câu hỏi nối tiếp
 
-- **Bắt plan thật ở production?** `auto_explain` với ngưỡng, ví dụ 500 ms.
-- **Sửa xong làm gì?** Đo lại p95, thêm cảnh báo để lần sau phát hiện sớm.
-- **Bẫy:** "Chậm thì thêm index." Nguyên nhân có thể là lock, N+1, pool cạn hay thống kê.
+- **Lấy plan thật ở production thế nào?** Bật `auto_explain` với ngưỡng, ví dụ 500 ms.
+- **Sửa xong làm gì?** Đo lại p95 và đặt cảnh báo.
+- **Bẫy:** Thêm index ngay khi thấy chậm. Nếu nguyên nhân là lock hay cạn pool, API vẫn chậm mà lệnh ghi còn tốn thêm.

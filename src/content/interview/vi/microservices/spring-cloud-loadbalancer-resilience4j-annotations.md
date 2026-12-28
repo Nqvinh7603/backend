@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Spring Cloud LoadBalancer** chọn instance ở phía client, mặc định round-robin. **Resilience4j** bọc lời gọi bằng annotation để chịu lỗi: thử lại, ngắt mạch, giới hạn tải.
+Spring Cloud LoadBalancer chọn instance ngay phía client, mặc định round-robin. Resilience4j bọc lời gọi bằng annotation để thử lại, ngắt mạch và giới hạn tải.
 
 | Annotation | Việc |
 |---|---|
@@ -41,7 +41,9 @@ quiz:
 2. Mặc định Retry bọc ngoài CircuitBreaker.
 3. Fallback cùng class, thêm tham số exception.
 
-## 1. LoadBalancer dùng thế nào?
+## 1. `@LoadBalanced` đổi tên service thành địa chỉ instance
+
+Service đặt hàng gọi `http://inventory/stock/1`, trong khi không có máy nào tên `inventory` trong DNS. Bean dưới đây làm cho lời gọi đó chạy được:
 
 ```java
 @Bean
@@ -51,13 +53,13 @@ WebClient.Builder webClientBuilder() {
 }
 ```
 
-Gọi `http://inventory/stock/1`: tên `inventory` được đổi thành địa chỉ một instance lấy từ service discovery.
+Trước khi gửi, LoadBalancer lấy danh sách instance của `inventory` từ service discovery, chọn một cái rồi thay tên bằng địa chỉ thật. Request đi thẳng tới instance đó, không qua máy chia tải nào ở giữa.
 
-## 2. Annotation Resilience4j viết thế nào?
+## 2. Đặt fallback ở `@Retry` để các lần thử lại được chạy
 
 ```java
-@CircuitBreaker(name = "inventory", fallbackMethod = "fallback")
-@Retry(name = "inventory")
+@CircuitBreaker(name = "inventory")
+@Retry(name = "inventory", fallbackMethod = "fallback")
 public Stock getStock(String sku) {
     return client.getStock(sku);
 }
@@ -67,10 +69,14 @@ public Stock fallback(String sku, Throwable ex) {
 }
 ```
 
+Mặc định Retry nằm ngoài CircuitBreaker, dù bạn viết annotation nào trước. Mỗi lần thử lại vì thế đều đi qua circuit breaker và được tính vào tỉ lệ lỗi.
+
+Fallback chạy khi đã hết lượt thử. Nếu đặt nó ở `@CircuitBreaker`, lỗi đầu tiên đã bị đổi thành `Stock.unknown`, Retry thấy thành công nên không thử lại nữa.
+
 Ngưỡng lỗi, số lần thử và thời gian chờ đặt trong `application.yml` theo `name`.
 
 ## Câu hỏi nối tiếp
 
 - **Đổi thuật toán load balancing được không?** Được, có sẵn `RandomLoadBalancer` bên cạnh round-robin.
 - **Retry mọi lỗi được không?** Không. Chỉ retry lời gọi idempotent và lỗi tạm thời.
-- **Bẫy:** các annotation này chạy bằng AOP. Gọi method từ chính class đó qua `this.` thì không có retry hay circuit breaker.
+- **Bẫy:** Các annotation này chạy bằng AOP. Gọi `this.getStock(...)` từ chính class đó thì không có retry hay circuit breaker, mà cũng không có cảnh báo nào.

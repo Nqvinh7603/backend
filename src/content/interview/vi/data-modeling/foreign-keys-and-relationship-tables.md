@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**1–N**: cột tham chiếu ở bảng con; **1–1**: ở bảng sinh sau kèm `UNIQUE`; **N–N**: **bảng trung gian**. Foreign key (FK) là **constraint** trên cột đó; mặc định **giữ FK** khi cùng database.
+1–N đặt cột tham chiếu ở bảng con. 1–1 đặt ở bảng sinh sau, kèm `UNIQUE`. N–N cần bảng trung gian. Foreign key (FK) là constraint trên cột đó; cùng database thì giữ.
 
 ```mermaid
 flowchart TD
@@ -39,35 +39,34 @@ flowchart TD
 
 1. N–N cần bảng trung gian.
 2. FK chặn dữ liệu mồ côi.
-3. Chỉ bỏ FK khi khác shard.
+3. Khác shard, khác service mới bỏ FK.
 
-## 1. Đặt cột tham chiếu ở đâu?
+## 1. Cột tham chiếu nằm ở bảng nào
 
-Giống sổ lớp: mỗi học sinh ghi tên lớp của mình (1–N); còn câu lạc bộ thì cần một danh sách riêng "ai ở CLB nào" (N–N).
+Một đơn có nhiều dòng hàng, nên `order_item` giữ cột `order_id`. `payment_txn` cũng có `order_id`, nhưng mỗi đơn chỉ được một giao dịch nên cột này thêm `UNIQUE`, thành 1–1.
 
-| Quan hệ | Đặt ở | Ví dụ |
-|---|---|---|
-| 1–N | bảng con | `order_item.order_id` |
-| 1–1 | bảng sinh sau, `UNIQUE` | `payment_txn.order_id UNIQUE` |
-| N–N | bảng trung gian, primary key ghép | `enrollments(student_id, course_id)` |
+Sinh viên học nhiều khoá, khoá có nhiều sinh viên, nên mỗi lượt đăng ký là một dòng ở bảng riêng:
 
-Danh sách id trong một cột (`course_ids = '1,4,7'`) không có FK, khó JOIN và khó hỏi chiều ngược.
+```sql
+CREATE TABLE enrollments (
+  student_id BIGINT REFERENCES students(id),
+  course_id  BIGINT REFERENCES courses(id),
+  PRIMARY KEY (student_id, course_id)
+);
+```
 
-## 2. FK tốn gì?
+Primary key ghép chặn đăng ký trùng. Nếu nhét `course_ids = '1,4,7'` vào `students` thì DB không kiểm được khoá 7 có thật hay không, và câu "ai đang học khoá 4" rất khó viết.
 
-Kiểm FK chỉ là **một lần tra index** trên bảng cha. Nhưng:
-- **InnoDB** khoá dòng cha tới hết transaction, chặn `UPDATE` dòng cha; dòng cha nóng dễ thành chỗ chờ khoá.
-- **PostgreSQL** khoá nhẹ hơn, chỉ chặn xoá và đổi khoá cha.
+## 2. Foreign key khoá dòng cha khi chèn dòng con
 
-## 3. Khi nào bỏ FK?
+Mỗi lần chèn, DB tra index bảng cha một lần, khá rẻ. Đáng để ý hơn là khoá: InnoDB giữ khoá trên dòng cha tới hết transaction, ai muốn `UPDATE` dòng đó phải chờ. PostgreSQL khoá nhẹ hơn, chỉ chặn xoá dòng cha và đổi khoá của nó.
 
-- Cha con ở **shard hoặc service khác**.
-- **Lock contention đã đo được**.
+Đo thấy các transaction chờ nhau ở dòng cha thì mới tính chuyện bỏ FK. Trường hợp còn lại là cha con nằm ở shard hoặc service khác nhau, DB không kiểm được.
 
-Bỏ thì vẫn giữ index trên cột tham chiếu và có **job tìm dòng mồ côi**.
+Bỏ rồi vẫn giữ index trên cột tham chiếu, và chạy định kỳ job tìm dòng mồ côi.
 
 ## Câu hỏi nối tiếp
 
-- **PostgreSQL có tự index cột FK không?** Không; thiếu index thì xoá dòng cha phải quét cả bảng con.
-- **Bảng trung gian chứa gì thêm?** Thuộc tính của quan hệ: ngày đăng ký, điểm đánh giá; thêm index `(course_id)` cho chiều ngược.
-- **Bẫy:** "FK làm chậm, production không dùng." Trong một database, chi phí thường không đáng kể so với rủi ro dữ liệu mồ côi.
+- **PostgreSQL có tự index cột FK không?** Không. Thiếu index thì mỗi lần xoá dòng cha phải quét cả bảng con.
+- **Bảng trung gian chứa thêm gì?** Thuộc tính của quan hệ, như ngày đăng ký hay điểm đánh giá. Thêm index `(course_id)` để hỏi chiều ngược.
+- **Bẫy:** Bỏ FK chỉ vì nghe nói production không ai dùng. Chi phí kiểm thường rất nhỏ, còn dòng mồ côi thì phải dọn bằng tay.

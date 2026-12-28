@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-IaC describes infrastructure as code instead of clicking in the console. Terraform compares the code with the **state file**, then creates, changes or deletes resources to match.
+IaC describes infrastructure as code instead of clicks in the console. Terraform compares the code with the state file, then creates, changes or deletes resources to match.
 
 ```mermaid
 flowchart LR
@@ -40,23 +40,24 @@ flowchart LR
 2. State is the ledger of resources Terraform manages.
 3. Keep state in a remote backend with locking, never in Git.
 
-## 1. Why IaC?
+## 1. Running plan and apply through a pull request
 
-- Dev, staging and prod share one code base, so they are repeatable.
-- Changes go through pull requests, with review and history.
-- After a disaster you rebuild from code. Hand clicks cause drift nobody remembers.
+To add an S3 bucket, you write a few lines of `.tf` and open a PR. CI runs `terraform plan`, which prints `Plan: 1 to add, 0 to change, 0 to destroy.` The reviewer reads that line and approves, the PR is merged, and only then does `apply` create the real bucket.
 
-## 2. State
+Every change now has a history. Staging and prod are built from the same code, and if you lose a whole environment you still have the code to rebuild it.
 
-- State maps resources in code to real resources on AWS.
-- State may hold secrets in plain text: keep it in an encrypted S3 bucket with locking and limited readers.
+## 2. What the state file holds and where to keep it
 
-## 3. Team workflow
+The state file links the resource called `logs` in your code to the real bucket on AWS. Lose the state and Terraform thinks the bucket doesn't exist and wants to create it again.
 
-CI runs `plan` on the pull request for reviewers. Only after merge does `apply` run. Watch for replace lines (`-/+`): they can delete and recreate a DB.
+Two people with a state file each on their own laptops hit the same problem: neither run knows about the other's resources, so they get duplicated or overwritten. Keep the state in S3 with locking on, and while one person runs `apply` the other can't. State may hold passwords in plain text, so encrypt it and limit who can read it.
+
+## 3. The `-/+` sign: a resource is deleted and recreated
+
+Some changes can't be made in place, so Terraform deletes the old resource and creates a new one. `plan` marks these with `-/+` and the words `must be replaced`. If you see that on an RDS instance, stop, because `apply` may take the data with it.
 
 ## Follow-up questions
 
 - **A resource already exists?** `terraform import` brings it into state.
 - **Terraform vs CloudFormation?** CloudFormation is AWS only and AWS keeps the state; Terraform works across clouds.
-- **Trap:** committing `terraform.tfstate` to Git, or editing in the console and then applying over it.
+- **Trap:** Someone opens a port by hand in the console during an incident and never adds it to the code. The next `apply` may close that same port.

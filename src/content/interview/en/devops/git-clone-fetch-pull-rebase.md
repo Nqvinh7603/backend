@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`clone`** creates a local repo from a remote, **once**. **`fetch`** only downloads and updates **`origin/main`**, **without touching** your branch or edited files. **`pull`** = fetch + merge; **`pull --rebase`** = fetch + rebase.
+`clone` creates the local repo, once. `fetch` downloads new commits into `origin/main` and leaves your branch and edited files alone. `pull` is fetch then merge; `pull --rebase` is fetch then rebase.
 
 ```mermaid
 flowchart TD
@@ -34,25 +34,15 @@ flowchart TD
   O -->|"rebase: pull --rebase"| B["Local commits replayed<br/>on top, straight history"]
 ```
 
-
-
 **3 points to say:**
 
 1. `fetch` is always safe.
 2. `pull` is fetch, then integrate.
 3. Rebase only unpushed commits.
 
-## 1. What do the four commands do?
+## 1. See new remote commits with `git fetch`
 
-Like newspapers: `clone` is your first subscription; `fetch` puts today's paper on the table unread; `pull` takes it and reads it right away, merging it into what you know.
-
-| Command | Updates `origin/*` | Changes your branch |
-|---|---|---|
-| `git fetch` | yes | no |
-| `git pull` | yes | merges in |
-| `git pull --rebase` | yes | puts your commits on top |
-
-## 2. Look before integrating?
+You `clone`d the repo last week and have a few uncommitted files. `git fetch` only updates `origin/main`, your machine's record of the remote branch. Your branch and files stay as they are, so fetch, read the log, and when it looks fine commit your own work and integrate:
 
 ```bash
 git fetch origin
@@ -60,7 +50,9 @@ git log --oneline HEAD..origin/main   # what the remote has that you don't
 git rebase origin/main                # or git merge origin/main
 ```
 
-## 3. How does history differ?
+## 2. How `git pull` differs from `git pull --rebase`
+
+Say the remote gained C while you committed D, both growing from B:
 
 ```text
 Remote: A ─ B ─ C        Local: A ─ B ─ D
@@ -68,11 +60,13 @@ pull:           A ─ B ─ C ─ M     (M: merge commit)
 pull --rebase:  A ─ B ─ C ─ D'    (D replayed on C, new hash)
 ```
 
-Set `git config --global pull.rebase true` for personal branches. Without that setting, once both sides have diverged, recent Git (since about 2.33) no longer merges silently: `git pull` stops and makes you choose `--rebase`, `--no-rebase` or `--ff-only`.
+`git pull` joins the two with merge commit M. `git pull --rebase` puts D on top of C, which keeps history straight but turns D into a different commit with a different hash. On a personal branch go with rebase, set once with `git config --global pull.rebase true`, so the log doesn't fill up with merge commits that say nothing.
+
+With no setting and both sides diverged like this, Git since about 2.33 stops and makes you choose `--rebase`, `--no-rebase` or `--ff-only`.
 
 ## Follow-up questions
 
-- **`origin/main` versus `main`?** `origin/main` is a snapshot of the remote branch at the last fetch; `main` is your branch.
-- **Faster clones of big repos in CI?** `--depth 1` fetches only the latest commit. The cost: `git describe`, tag-based versions and diffs against `main` lack history; use `--filter=blob:none` there.
-- **`pull` says it would overwrite your local changes?** Git stops before touching the files; commit or `git stash` first, or run `git pull --rebase --autostash`.
-- **Trap:** "`pull --rebase` is safe on any branch." It rewrites unpushed commits; don't rebase commits others depend on.
+- **`origin/main` versus `main`?** `origin/main` is the remote branch as of your last fetch; `main` is your branch.
+- **Faster clones of big repos in CI?** `--depth 1` fetches only the latest commit. If the job needs tags or a diff against `main`, that history is missing; use `--filter=blob:none` there.
+- **`pull` says it would overwrite your local changes?** Git stops before touching the files. Commit or `git stash` first, or run `git pull --rebase --autostash`.
+- **Trap:** Rebase commits that others already build on and their hashes change, so after the next pull those people can easily see the same change twice.

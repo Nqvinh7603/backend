@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`groupingBy`** splits elements into groups, like `GROUP BY` in SQL. **`partitioningBy`** splits in two by a condition and **always has both `true` and `false` groups**.
+`groupingBy` splits elements by key, as `GROUP BY` does in SQL. `partitioningBy` splits them in two by a condition. A downstream collector is the argument that decides what each group becomes.
 
 ```mermaid
 flowchart TD
@@ -37,12 +37,12 @@ flowchart TD
 **3 points to say:**
 
 1. The default result is `Map<Key, List<T>>`.
-2. The second argument decides what each group becomes, like `counting()`.
-3. An empty group still has its key in `partitioningBy`.
+2. Add `counting()` and each group becomes a number.
+3. `partitioningBy` always has both `true` and `false`.
 
-## 1. How does basic grouping work?
+## 1. Counting per group with `groupingBy` and `counting`
 
-Like sorting students by class: one list per class.
+The first statement returns two lists, one for `PAID` and one for `NEW`. A dashboard only needs the numbers, so the second adds `counting()` as the downstream collector, and each group's list is replaced by a `Long`.
 
 ```java
 Map<Status, List<Order>> byStatus = orders.stream()
@@ -51,27 +51,25 @@ Map<Status, Long> counts = orders.stream()
     .collect(groupingBy(Order::status, counting())); // {PAID=12, NEW=3}
 ```
 
-For keys in order, pass `TreeMap::new`.
+To get the customer names in each group, swap in `mapping(Order::customerName, toSet())`. For sorted keys, put `TreeMap::new` in the middle: `groupingBy(Order::status, TreeMap::new, counting())`.
 
-## 2. How does `partitioningBy` differ from `groupingBy(x -> boolean)`?
+## 2. `partitioningBy` always has both `true` and `false`
 
-| | `partitioningBy` | `groupingBy` with a boolean key |
-|---|---|---|
-| Keys | always `true` and `false` | only groups with elements |
-| Empty group | present, empty list | no key |
+Suppose every user is active. With `groupingBy(User::isActive)` the map has only the key `true`, and `get(false)` returns `null`. With `partitioningBy` the key `false` is still there, holding an empty list.
 
 ```java
 Map<Boolean, List<User>> parts = users.stream().collect(partitioningBy(User::isActive));
 parts.get(false); // never null
 ```
 
-## 3. Filter before or inside the group?
+For a yes/no condition choose `partitioningBy` and skip the `null` check.
 
-- `filter` before `groupingBy`: a group that ends up empty loses its key.
-- `groupingBy(k, filtering(p, toList()))`: keeps the key with an empty list, good for reports.
+## 3. Use `filtering` to keep empty groups
+
+You `filter` for orders above 1000 and then group. Any status without a large order disappears from the map, and the report is one row short. To keep it, filter inside the group: `groupingBy(k, filtering(p, toList()))`, available since Java 9.
 
 ## Follow-up questions
 
 - **What if the data is in the database?** Use `GROUP BY` in SQL; don't pull a million rows up just to group them.
-- **What if the classifier returns `null`?** It throws `NullPointerException`; map `null` to a default first.
-- **Trap:** "`maxBy` returns the element." It returns an `Optional`.
+- **What does `maxBy` return as a downstream?** An `Optional` per group, which you unwrap to get the element.
+- **Trap:** If the classifier returns `null` for one element, the whole `collect` throws `NullPointerException`. Map `null` to a default first.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tìm** bằng `GROUP BY ... HAVING COUNT(*) > 1`. **Xoá** bằng `ROW_NUMBER()` đánh số trong từng nhóm, bỏ các dòng `rn > 1`. Rồi **thêm `UNIQUE`** để database chặn trùng về sau.
+Tìm bằng `GROUP BY ... HAVING COUNT(*) > 1`. Xoá bằng `ROW_NUMBER()` đánh số trong từng nhóm, bỏ các dòng `rn > 1`. Sau đó thêm `UNIQUE` để database chặn trùng.
 
 ```mermaid
 flowchart TD
@@ -34,45 +34,45 @@ flowchart TD
   U --> A["App ghi bằng<br/>ON CONFLICT"]
 ```
 
-
 **3 ý phải nói:**
 
 1. Tìm bằng `HAVING`, xoá bằng `ROW_NUMBER`.
 2. Gộp bảng con trước khi xoá.
 3. Thêm `UNIQUE`, ghi bằng `ON CONFLICT`.
 
-## 1. Viết ba bước thế nào?
+## 1. Đánh số bằng `ROW_NUMBER` rồi xoá `rn > 1`
 
-Giống dọn danh bạ điện thoại: tìm các tên bị lưu nhiều lần, giữ bản cũ nhất, rồi bật chế độ cảnh báo khi lưu trùng.
+`An@x.com` có `id` 7, `an@x.com` có `id` 12. Hai dòng cùng `lower(email)` nên vào một nhóm, `id` 7 nhận số 1 và ở lại, `id` 12 nhận số 2 và bị xoá.
 
 ```sql
 -- 1. Tìm
-SELECT lower(email), COUNT(*) FROM users GROUP BY lower(email) HAVING COUNT(*) > 1;
+SELECT lower(email), COUNT(*) FROM users
+WHERE email IS NOT NULL GROUP BY lower(email) HAVING COUNT(*) > 1;
 -- 2. Xoá, giữ id nhỏ nhất (PostgreSQL)
 DELETE FROM users u
 USING (SELECT id, ROW_NUMBER() OVER (PARTITION BY lower(email) ORDER BY id) AS rn
-       FROM users) d
+       FROM users WHERE email IS NOT NULL) d
 WHERE u.id = d.id AND d.rn > 1;
 -- 3. Chặn về sau
 CREATE UNIQUE INDEX CONCURRENTLY uq_users_email ON users (lower(email));
 ```
 
-## 2. Làm trên production cần cẩn thận gì?
+Điều kiện `email IS NOT NULL` là bắt buộc. `PARTITION BY` gom mọi NULL vào một nhóm, thiếu nó thì các user chưa có email bị xoá gần hết, chỉ còn một.
 
-- **Thống nhất nghĩa "trùng"**: có phân biệt hoa thường, khoảng trắng không.
-- **Gộp bảng con trước**: đơn của user bị xoá phải chuyển về dòng được giữ.
-- **Xoá theo lô** vài nghìn dòng mỗi lần, lưu lại danh sách id đã xoá.
+## 2. Chuyển đơn hàng sang dòng được giữ trước khi xoá
 
-## 3. Ứng dụng ghi thế nào để không trùng nữa?
+Đơn của user 12 phải đổi `user_id` thành 7 trước. Nếu không, foreign key chặn lệnh xoá, hoặc `ON DELETE CASCADE` xoá luôn đơn. Trước đó cần thống nhất với bên nghiệp vụ thế nào là trùng, ví dụ khoảng trắng thừa có tính không. Bảng lớn thì xoá vài nghìn dòng mỗi lần và lưu lại các dòng đã xoá để còn đối chiếu.
 
-Dùng **upsert** thay vì kiểm tra rồi mới chèn:
+## 3. Ghi bằng `ON CONFLICT` khi đã có unique index
 
 ```sql
 INSERT INTO users (email) VALUES (?) ON CONFLICT DO NOTHING;   -- MySQL: ON DUPLICATE KEY UPDATE
 ```
 
+Code kiểu `SELECT` xem có chưa rồi mới `INSERT` để hở một khoảng giữa hai câu, đủ cho request khác chèn cùng email. Với `ON CONFLICT`, database kiểm tra và ghi trong một lệnh.
+
 ## Câu hỏi nối tiếp
 
-- **Vì sao bị trùng từ đầu?** Hai request cùng kiểm tra "chưa có" rồi cùng chèn, hoặc retry không an toàn.
-- **Thêm `UNIQUE` khi còn trùng thì sao?** Lệnh lỗi, không tự dọn; phải dọn trước.
-- **Bẫy:** "Dọn xong là xong." Không có `UNIQUE` thì trùng sẽ quay lại.
+- **Vì sao dữ liệu bị trùng từ đầu?** Hai request cùng thấy chưa có rồi cùng chèn, hoặc client retry một request đã thành công.
+- **Thêm `UNIQUE` khi còn trùng thì sao?** Lệnh báo lỗi. Với `CONCURRENTLY`, nó còn để lại một index `INVALID` phải `DROP` trước khi chạy lại.
+- **Bẫy:** Dọn xong mà không thêm `UNIQUE` thì hai request đồng thời lại tạo ra dòng trùng mới.

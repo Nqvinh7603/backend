@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@SpringBootTest`** dựng **cả ứng dụng**: đủ nhưng chậm. **Slice test** chỉ dựng một lát: **`@WebMvcTest`** cho controller, **`@DataJpaTest`** cho repository. **`@MockitoBean`** thay một bean trong Spring bằng mock.
+`@SpringBootTest` dựng cả ứng dụng nên chậm. `@WebMvcTest` chỉ dựng tầng web, `@DataJpaTest` chỉ dựng tầng JPA. `@MockitoBean` đặt mock vào Spring context, còn `@Mock` thì Spring không biết.
 
 ```mermaid
 flowchart TD
@@ -34,17 +34,15 @@ flowchart TD
   Q -->|"logic thuần"| U["@Mock, không cần context"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Slice nạp ít nên nhanh hơn nhiều.
 2. `@WebMvcTest` không nạp service: phải `@MockitoBean`.
 3. `@Mock` Spring không thấy; `@MockitoBean` thì có.
 
-## 1. Mỗi annotation nạp gì?
+## 1. Mỗi annotation test slice nạp những bean nào
 
-Giống sửa một phòng: không cần xây lại cả nhà (`@SpringBootTest`), chỉ dựng đúng phòng đó (slice).
+Để kiểm `GET /orders/42` trả đúng JSON và chặn người chưa đăng nhập, chỉ cần controller, bộ chuyển JSON và security. Dựng thêm JPA rồi nối database cho việc này là thừa, nên Spring Boot có annotation cho từng tầng:
 
 | Annotation | Nạp | Không nạp |
 |---|---|---|
@@ -52,9 +50,11 @@ Giống sửa một phòng: không cần xây lại cả nhà (`@SpringBootTest`
 | `@WebMvcTest` | Controller, JSON, security, `MockMvc` | Service, repository |
 | `@DataJpaTest` | JPA, repository | Web, service |
 
-`@MockitoBean` thay cho `@MockBean` (đã bị gỡ ở Spring Boot 4).
+Dùng slice cho từng tầng, và giữ vài `@SpringBootTest` cho luồng đi từ đầu tới cuối.
 
-## 2. Một `@WebMvcTest` viết thế nào?
+## 2. `@WebMvcTest` cần `@MockitoBean` cho service
+
+Controller nhận `OrderService` qua constructor, nhưng slice web không tạo bean đó. `@MockitoBean` tạo mock và đặt vào context để Spring inject. `@Mock` chỉ tạo mock trong class test, nên hợp với unit test không dùng Spring.
 
 ```java
 @WebMvcTest(OrderController.class)
@@ -64,19 +64,21 @@ class OrderControllerTest {
 }
 ```
 
-## 3. Vì sao cần `flush()` và `clear()` trong `@DataJpaTest`?
+Code cũ dùng `@MockBean` thì phải đổi sang `@MockitoBean`, vì Spring Boot 4 đã gỡ nó.
 
-`findById` ngay sau `save` trả lại object trong bộ nhớ, không chạy SQL, nên mapping sai vẫn xanh.
+## 3. `@DataJpaTest` cần `flush()` và `clear()` để đọc lại từ database
+
+Ngay sau `save`, `findById` trả lại object đang nằm trong persistence context mà không chạy `SELECT`. Mapping đọc sai thì test vẫn xanh.
 
 ```java
 repo.save(order);
 em.flush();    // ép ghi SQL, kiểm constraint
-em.clear();    // xoá bộ nhớ đệm
+em.clear();    // bỏ các entity đang giữ trong bộ nhớ
 repo.findById(id);  // SELECT thật
 ```
 
 ## Câu hỏi nối tiếp
 
-- **`@MockitoBean` có làm chậm không?** Có: mỗi tổ hợp mock khác nhau là một context mới phải dựng.
-- **`@DataJpaTest` dùng DB nào?** Mặc định DB nhúng; muốn DB thật thì kèm Testcontainers.
-- **Bẫy:** "`@WebMvcTest` nạp service thật." Không; thiếu `@MockitoBean` thì context không lên.
+- **`@MockitoBean` có làm bộ test chậm không?** Có. Mỗi tổ hợp mock khác nhau buộc Spring dựng thêm một context.
+- **`@DataJpaTest` dùng DB nào?** Mặc định là DB nhúng; muốn DB thật thì kèm Testcontainers.
+- **Bẫy:** Khai `@Mock OrderService` trong `@WebMvcTest` thì code vẫn biên dịch, nhưng context không lên vì Spring không tìm thấy bean.

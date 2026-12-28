@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-`git cherry-pick <commit>` takes **one commit's changes** and **applies them to the current branch as a new commit** (different hash). Use it when you need **a few specific commits**, like bringing a fix from `main` down to a release branch.
+`git cherry-pick <commit>` takes one commit's changes and creates a new commit with them on the current branch. Use it when you need only a few specific commits, such as bringing a fix from `main` down to a release branch.
 
 ```mermaid
 flowchart TD
@@ -37,17 +37,15 @@ flowchart TD
   C -->|"give up"| A["cherry-pick --abort"]
 ```
 
-
-
 **3 points to say:**
 
-1. It copies into a new commit, new hash.
-2. Use `-x` to record the source.
-3. Fix on `main`, then pick down to release.
+1. The new commit has a different hash.
+2. `-x` records the source commit.
+3. Fix on `main`, then pick down.
 
-## 1. How do you use it?
+## 1. Bringing one fix from `main` to `release/2.3`
 
-Like copying a good recipe from a friend's notebook into yours: their notebook is unchanged, yours gets a fresh copy.
+Version 2.3 is in production with a bug that commit `4f2a9c1` already fixed on `main`. But `main` also holds features that haven't shipped, so you take only that commit:
 
 ```bash
 git switch release/2.3
@@ -56,23 +54,21 @@ git cherry-pick a1b2c3d e4f5a6b     # several commits in order
 git cherry-pick A^..B               # A through B, including A
 ```
 
-On conflict: fix the files, `git add`, then `git cherry-pick --continue`; to cancel, `--abort`.
+The original commit stays on `main`. The one on release has a different parent, so its hash differs too, and the line added by `-x` lets the next person find the source.
 
-## 2. Which direction is right?
+## 2. Fix on `main` first so the bug doesn't come back
 
-| Approach | Verdict |
-|---|---|
-| Fix on `main` → pick down to `release` | good: the fix always lives on the main branch |
-| Fix on `release` → pick up to `main` | easy to forget; the bug returns next release |
-| Picking dozens of commits regularly | avoid: use merge or rebase |
+If you fix on release and plan to pick the change up to `main` later, forgetting that second step puts the old bug in the next release. Fixing on `main` first means the main branch always has the fix.
 
-## 3. Why do conflicts happen?
+If you find yourself picking dozens of commits on a schedule, the two branches really need syncing. Use merge or rebase for that.
 
-The chosen commit may **depend on earlier commits** the target branch lacks. Then pick those base commits too, or fix by hand.
+## 3. Conflicts when the target branch lacks an earlier commit
+
+The commit you picked may edit a function that an earlier commit added, and release doesn't have that function yet. Pick the earlier commit too, or fix the file by hand, `git add` it and run `git cherry-pick --continue`. To cancel, use `--abort`.
 
 ## Follow-up questions
 
-- **Just merge `main` into release?** No; that drags in every unreleased feature.
-- **Check whether a commit was picked?** `git cherry -v release/2.3 main`: `+` lines are `main` commits with no equivalent on release yet, `-` lines already have one.
-- **Picking a merge commit?** You must name the parent with `-m 1`; picking the original commits is usually clearer.
-- **Trap:** "Cherry-pick moves a commit to another branch." It **copies**; the original stays where it was.
+- **Why not merge `main` into release?** Every unreleased feature would come along with the fix.
+- **How do you check whether a commit was picked?** `git cherry -v release/2.3 main`: `+` lines have no equivalent on release yet, `-` lines do.
+- **Can you pick a merge commit?** You must name the parent with `-m 1`; picking the original commits is usually clearer.
+- **Trap:** Cherry-pick copies a commit and leaves the original in place. If you committed to the wrong branch, you still have to remove the commit there yourself.

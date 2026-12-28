@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Controller** điều phối. **Agent** là máy chạy build. **Executor** là một chỗ chạy build trên agent. Agent cố định tốn tiền lúc rảnh, thiếu lúc đông; **agent pod** trên Kubernetes tạo khi cần, xoá khi xong.
+Controller điều phối, agent là máy chạy build, executor là một chỗ chạy trên agent. Agent cố định lúc rảnh vẫn tốn tiền, lúc đông lại thiếu. Agent pod tạo khi có build, xong thì xoá.
 
 | | Agent cố định | Agent pod |
 |---|---|---|
@@ -39,9 +39,13 @@ quiz:
 2. Executor là số build chạy song song.
 3. Agent pod co giãn và sạch.
 
-## 1. Jenkinsfile dùng agent pod
+## 1. Agent cố định thiếu executor lúc cao điểm
 
-Như gọi xe công nghệ thay vì nuôi đội xe riêng: cần thì gọi, xong thì trả.
+Hai agent, mỗi agent 2 executor, vậy cùng lúc chạy được 4 build. Giờ cao điểm có 15 build thì 11 cái đứng chờ. Mua thêm máy thì ban đêm chúng nằm không mà vẫn tốn tiền.
+
+Kubernetes plugin tạo cho mỗi build một pod. Cluster còn chỗ thì cả 15 build cùng chạy, hết build thì hết pod.
+
+## 2. Khai báo agent pod trong Jenkinsfile
 
 ```groovy
 pipeline {
@@ -51,7 +55,7 @@ pipeline {
         spec:
           containers:
           - name: maven
-            image: maven:3.9-eclipse-temurin-21
+            image: maven:3.9-eclipse-temurin-25
             command: [sleep]
             args: [infinity]
       '''
@@ -65,14 +69,14 @@ pipeline {
 }
 ```
 
-## 2. Cần để ý gì?
+Plugin tự thêm một container để nối về controller. Container `maven` chỉ chạy `sleep` để giữ pod sống, còn lệnh `mvn` được đưa vào nhờ khối `container('maven')`. Cần thêm Node hay công cụ khác thì khai thêm container.
 
-- Pod mới không có cache Maven: dùng Nexus làm proxy hoặc mount volume.
-- Đặt requests/limits cho pod build, không thì build ăn hết node.
-- Agent phải kết nối được về controller.
+## 3. Cache thư viện Maven cho agent pod
+
+Pod nào cũng bắt đầu với cache trống, nên build chậm hơn trên agent cố định. Đặt Nexus làm proxy trong mạng, hoặc mount một volume làm cache. Nhớ khai requests và limits cho container build, không thì một build nặng chiếm hết tài nguyên node.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao controller 0 executor?** Build chạy trên controller đọc được file cấu hình và secret của Jenkins.
-- **Label để làm gì?** `agent { label 'docker' }` chọn nhóm agent có đúng tool.
-- **Bẫy:** "Thêm executor là nhanh hơn." Agent 4 CPU mà 10 executor thì các build tranh CPU, cùng chậm.
+- **Vì sao controller để 0 executor?** Build chạy trên controller giành CPU với Jenkins và đọc được file cấu hình, secret của nó.
+- **Label để làm gì?** `agent { label 'docker' }` chọn nhóm agent có đúng công cụ job cần.
+- **Bẫy:** Thấy hàng chờ dài liền tăng executor. Agent 4 CPU mà đặt 10 executor thì các build tranh nhau CPU và cùng chậm.

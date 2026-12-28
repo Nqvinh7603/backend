@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A bug goes from **New** → **Assigned** → **Fixed** → **Retest** → **Closed**, or **Reopened** if it still fails. **Severity** is the technical impact (tester assesses). **Priority** is how urgently to fix (PO decides).
+A bug moves from New through Assigned, Fixed and Retest to Closed, or Reopened if it still fails. Severity is the technical damage, assessed by the tester. Priority is how soon to fix it, decided by the PO.
 
 ```mermaid
 flowchart LR
@@ -40,21 +40,24 @@ flowchart LR
 2. Severity: how badly it breaks.
 3. Priority: fix it sooner or later.
 
-## 1. Four combinations
+## 1. Bug states from New to Closed
 
-| | High priority | Low priority |
-|---|---|---|
-| High severity | payment fails | crash in a rarely used feature |
-| Low severity | wrong logo before a demo | typo on the help page |
+A tester clicks Pay, gets a 500 error and files a bug as New. The team lead gives it to a developer, so it becomes Assigned. The developer fixes it, puts the new build on the test environment and moves it to Fixed.
 
-## 2. Other common states
+The tester repeats the original steps (Retest), then sets it to Closed if they work, or Reopened if they don't, and it goes back to the developer. Developers don't close their own bugs, since working on their machine doesn't prove it works on the test environment.
 
-- **Deferred**: moved to a later release, with a reason.
-- **Duplicate**: same as an existing bug, link it.
-- **Cannot reproduce**: needs more steps, data, logs.
+## 2. Examples where severity and priority differ
+
+A logo in the wrong color breaks no feature, so severity is low. But the client launch is this afternoon, so priority is high.
+
+Now take a report screen someone opens once a year, which crashes on click: high severity, possibly low priority. A failing payment is high on both. A typo on the help page is low on both.
+
+## 3. The Deferred, Duplicate and Cannot reproduce bug states
+
+A bug pushed to a later release becomes Deferred, with the reason written down. One that already exists is a Duplicate and links to the original. If the developer can't make it happen it's Cannot reproduce, and the tester needs to add steps, data and logs.
 
 ## Follow-up questions
 
-- **Dev says "not a bug"?** Check the spec; if it's vague, ask the PO instead of arguing on gut feeling.
-- **What does a bug reopened many times say?** A rushed fix, no reproducing test, or an unclear report.
-- **Trap:** assuming high severity is always fixed first. Fix order follows priority, set by the business.
+- **What if the developer says "not a bug"?** Open the spec and compare. If the spec doesn't say, ask the PO and record the answer in the bug.
+- **What does a bug reopened many times tell you?** Usually a rushed fix, no test that reproduces it, or a report with unclear steps.
+- **Trap:** Order the work by severity and the team is busy with a report hardly anyone opens while the client looks at the wrong logo.

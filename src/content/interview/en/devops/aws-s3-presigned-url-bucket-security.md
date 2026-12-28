@@ -42,26 +42,26 @@ sequenceDiagram
 2. The URL expires and fits one key and one method.
 3. Turn on Block Public Access for the bucket.
 
-## 1. The upload flow
+## 1. Uploading straight to S3 with a presigned URL
 
-- The file skips Spring Boot, saving bandwidth and CPU.
-- The backend picks the key (a UUID); never trust the file name from the client.
-- Limit size and type with a presigned POST and a `content-length-range` condition.
-- After upload, an S3 event goes to SQS or Lambda to inspect the file.
+Upload a 200 MB file through Spring Boot and the server receives 200 MB from the client, then sends 200 MB on to S3. Enough people uploading together will saturate the bandwidth. With a presigned URL the API returns a short piece of text and the file goes straight from the browser to S3. The page calls S3 from your own domain, so the bucket needs a CORS rule.
 
-## 2. Locking the bucket
+## 2. Controlling file name, size and type
 
-- Enable **Block Public Access** at account and bucket level.
-- Default encryption (SSE-S3 or SSE-KMS) and versioning on.
-- Serve public reads through CloudFront (OAC), not by opening the bucket.
-- Configure CORS for your web domain.
+The backend picks the key, for example a UUID. Take the client's name as it is, and two people uploading `avatar.png` overwrite each other.
 
-## 3. When does the URL expire?
+To block oversized files, use a presigned POST with a `content-length-range` condition, and S3 rejects anything over the limit. After the upload, an S3 event goes to SQS or Lambda to check that the content really is an image before you show it.
 
-A URL signed with temporary credentials dies when those credentials expire, even if the URL's own expiry is longer.
+## 3. Public images through CloudFront and OAC
+
+Turn on Block Public Access for both the account and the bucket. Images meant for everyone go through CloudFront, with OAC so that only CloudFront can read the bucket. Encrypt by default with SSE-S3 or SSE-KMS, and enable versioning so an overwritten file can be recovered.
+
+## 4. Why presigned URLs expire early
+
+You sign for 12 hours and the link breaks after only a few. The backend signed it with an IAM role's temporary credentials, and when those expire the URL stops working too.
 
 ## Follow-up questions
 
-- **What if a URL leaks?** You can't revoke single URLs, so keep expiry to minutes.
-- **Private downloads?** A presigned GET, or a CloudFront signed URL.
-- **Trap:** making the bucket public "for convenience", or signing URLs for days. Anyone with the link can use it.
+- **What if a URL leaks?** You can't revoke a single URL, so keep the expiry to minutes.
+- **Private downloads?** Check permission in the backend, then return a presigned GET, or use a CloudFront signed URL.
+- **Trap:** Signing links for days to avoid signing again. Once a link is forwarded in a group chat, anyone who clicks it gets the file.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**3-2-1**: keep **3 copies** of the data, on **2 kinds of storage**, with **1 copy somewhere else** (another machine, region or account). But a backup only counts once it has **been restored**: restore for real on a schedule and time it.
+3-2-1 means 3 copies of the data, on 2 kinds of storage, with 1 copy somewhere else (another region or account). You can trust a backup only after you have restored it and timed it.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,28 @@ flowchart TD
 2. No test restore means no backup.
 3. Alert when the newest backup is too old.
 
-## 1. Why the full 3-2-1?
+## 1. RPO and backup frequency
 
-Like house keys: one in your pocket, one in a drawer, one with a relative across town.
+Run a `DELETE` without `WHERE` at 11 p.m. with the last backup from 1 a.m., and 22 hours of orders are gone. The most data you agree to lose is called the RPO. With one backup a day you can lose up to 24 hours; to lose less, back up more often or archive the WAL continuously.
 
-- **Accidental delete, ransomware**: a copy on the same box goes down with it.
-- **Losing a region or a hijacked account**: you need a copy elsewhere.
-- Add a copy that **cannot be changed or deleted** (S3 Object Lock) against someone with admin rights.
+## 2. Which backup copy for which incident
 
-## 2. How do you run a test restore?
+For a table deleted by mistake, the disk snapshot is enough, and it is fast. Lose the whole region and the snapshot goes too, so you need the S3 copy in another region.
 
-1. Monthly, create a **temporary** box or DB and take the latest backup.
-2. Restore, then check: row counts of key tables, the app starts, a few business queries.
-3. **Time it**: that is your real RTO (recovery time).
-4. Record the result, delete the temporary box.
+Someone who takes over an admin account will delete the backups as well. Keep the third copy in another account with S3 Object Lock in compliance mode, and nobody can change or delete it until the lock expires.
 
-## 3. How do you measure a good backup?
+## 3. Steps for the monthly test restore
 
-| Metric | Meaning |
-| --- | --- |
-| RPO | the most data you can lose (time between backups) |
-| RTO | how long until you are running again |
-| Age of newest backup | alert past 26 hours |
+1. Create a temporary DB, take the newest backup and start the clock.
+2. Restore, then check row counts of the key tables, that the app starts, and a few business queries.
+3. Stop the clock and compare with the RTO, the longest downtime you promised.
+4. Write down the result and delete the temporary DB.
+
+Between drills, alert on the age of the newest backup. For a daily job use 26 hours, which leaves 2 for a slow night.
 
 ## Follow-up questions
 
 - **Are EBS snapshots enough?** No: same account, same region; copy them elsewhere too.
 - **Encrypt backups?** Yes; and keep the key somewhere else, because losing the key loses the backup.
-- **You have a replica; still need backups?** Yes: a wrong `DELETE` reaches the replica within seconds. Replicas protect against a dead machine, not human error.
-- **Trap:** the backup job reports "success" for months, and on restore day the file is empty or missing tables.
+- **You have a replica; still need backups?** Yes. A wrong `DELETE` reaches the replica within seconds; a replica only helps when a machine dies.
+- **Trap:** The job reports "success" for months while the file is empty or missing tables, and you find out on restore day.

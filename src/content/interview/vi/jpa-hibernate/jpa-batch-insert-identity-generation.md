@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bật **JDBC batch** (`hibernate.jdbc.batch_size=50`), dùng id **`SEQUENCE`** thay vì `IDENTITY`, và **`flush()` + `clear()` theo lô**. `IDENTITY` bắt Hibernate INSERT ngay từng dòng để lấy id nên **batch bị tắt**.
+Đặt `hibernate.jdbc.batch_size=50`, dùng id `SEQUENCE`, `flush()` và `clear()` sau mỗi lô. `IDENTITY` buộc Hibernate INSERT ngay từng dòng để lấy id nên mất batch.
 
 ```mermaid
 flowchart TD
@@ -39,39 +39,33 @@ flowchart TD
 
 1. `saveAll()` tự nó không phải batch insert.
 2. Dùng `SEQUENCE` hoặc UUIDv7, không dùng `IDENTITY`.
-3. Hàng triệu dòng thì dùng `COPY` hoặc `JdbcTemplate.batchUpdate`.
+3. Hàng triệu dòng: `COPY` hoặc `JdbcTemplate.batchUpdate`.
 
-## 1. Vì sao job 1 triệu dòng chậm dần rồi hết bộ nhớ?
+## 1. Persistence context phình to làm job import chậm dần
 
-Giống gom thư vào một cái túi mà không bao giờ đổ: mọi entity đã lưu **nằm lại trong persistence context** (bộ nhớ đệm của phiên làm việc), và mỗi lần flush Hibernate lại duyệt cả túi.
+Job import 1 triệu dòng chạy nhanh lúc đầu, càng về sau càng chậm rồi hết bộ nhớ. Mọi entity đã `persist` đều nằm lại trong persistence context, và mỗi lần flush Hibernate phải duyệt hết chúng để tìm thay đổi. Vì vậy cứ 50 dòng thì đẩy xuống DB rồi xoá context:
 
 ```java
 for (int i = 0; i < rows.size(); i++) {
     em.persist(toEntity(rows.get(i)));
-    if (i % 50 == 49) { em.flush(); em.clear(); }   // đổ túi mỗi 50 dòng
+    if (i % 50 == 49) { em.flush(); em.clear(); }   // ghi xuống DB, bỏ 50 entity khỏi context
 }
 ```
 
-## 2. Chọn kiểu id thế nào?
+## 2. `IDENTITY` cần INSERT xong mới có id
 
-| Kiểu id | Batch insert | Ghi chú |
-|---|---|---|
-| `IDENTITY` (tự tăng) | Không | đơn giản |
-| `SEQUENCE`, `allocationSize = 50` | Có | một lần gọi lấy 50 id |
-| UUIDv7 sinh ở app | Có | tăng theo thời gian, index không bị phân mảnh |
+Hibernate phải biết id ngay khi `persist`. Với cột tự tăng, chỉ DB biết số đó sau khi INSERT, nên từng câu phải đi riêng và `batch_size` không có tác dụng.
 
-MySQL không có sequence: import lớn đi thẳng JDBC batch với `rewriteBatchedStatements=true`. Insert xen kẽ nhiều loại entity thì thêm `hibernate.order_inserts=true`, không thì lô bị cắt vụn.
+`SEQUENCE` với `allocationSize = 50` lấy trước 50 id trong một lần gọi, rồi gom được 50 câu INSERT. UUIDv7 sinh ở app cũng gom được, và vì tăng theo thời gian nên index ít phân mảnh. Trên PostgreSQL nên chọn `SEQUENCE`.
 
-## 3. Nhanh tới mức nào?
+MySQL không có sequence, nên import lớn thì dùng thẳng JDBC batch với `rewriteBatchedStatements=true`. Insert xen kẽ nhiều loại entity thì bật thêm `hibernate.order_inserts=true` để lô không bị cắt nhỏ.
 
-| Cách | Tốc độ tham khảo |
-|---|---|
-| Từng câu, tự commit | 1–3 nghìn dòng/giây |
-| JDBC batch | 10–50 nghìn dòng/giây |
-| `COPY` (PostgreSQL) | hàng trăm nghìn dòng/giây |
+## 3. Khi nào bỏ JPA để dùng `COPY`
+
+Số tham khảo, tuỳ máy: gửi từng câu tự commit được 1–3 nghìn dòng/giây, JDBC batch 10–50 nghìn, `COPY` của PostgreSQL hàng trăm nghìn. Dữ liệu chỉ cần đổ vào bảng, không cần logic của entity, thì dùng `COPY`.
 
 ## Câu hỏi nối tiếp
 
 - **Đọc lô lớn thì sao?** Đọc theo keyset (`where id > :last limit 1000`), không dùng `OFFSET`, commit theo lô.
-- **Biết batch có chạy thật không?** Bật log driver hoặc datasource-proxy: một lần gửi nhiều dòng.
-- **Bẫy:** "`saveAll()` là batch insert." Nó chỉ gọi `save` trong vòng lặp; batch do cấu hình và kiểu id quyết định.
+- **Biết batch có chạy thật không?** Bật log driver hoặc datasource-proxy, xem một lần gửi có nhiều dòng không.
+- **Bẫy:** `saveAll()` chỉ gọi `save` trong vòng lặp. Thiếu `batch_size` hoặc dùng `IDENTITY` thì 10.000 entity vẫn là 10.000 lần gửi.

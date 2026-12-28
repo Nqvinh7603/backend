@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The side holding the foreign key is the **owning side** (usually `@ManyToOne`); **only that side is written to the DB**. **`mappedBy`** marks the other side.
+The side that holds the foreign key is the owning side, usually `@ManyToOne`. On write, Hibernate reads only that side. `mappedBy` marks the other one.
 
 ```mermaid
 flowchart TD
@@ -38,9 +38,18 @@ flowchart TD
 2. `mappedBy` goes on the side without the foreign key.
 3. Write a helper method that sets both sides.
 
-## 1. How do you map both directions?
+## 1. Changing only the `mappedBy` side leaves `order_id` null
 
-Like an item slip that carries the order number: only the number on the slip (owning) is real; the list on the order is just for convenience.
+```java
+order.getItems().add(item);   // only changes the mappedBy side
+// no item.setOrder(order) → order_id = null
+```
+
+Cascade does INSERT the item, but its `order_id` is empty. The DB has a single column linking the two tables, while Java describes that link in two places: `order.items` and `item.order`. Hibernate has to trust one of them, and it trusts `item.order` because that field maps to the `order_id` column. If the column is `NOT NULL` the INSERT fails, which is at least easier to notice.
+
+## 2. Write a helper method that sets both sides
+
+Don't leave it to callers to remember. Give `Order` an `addItem` method and use it everywhere:
 
 ```java
 @Entity class Order {
@@ -50,16 +59,9 @@ Like an item slip that carries the order number: only the number on the slip (ow
 }
 ```
 
-## 2. What if you forget the owning side?
+`i.setOrder(this)` decides what goes into the column. `items.add(i)` lets later code in the same transaction see the new item when it looks at the order. The `"order"` in `mappedBy` is the name of the field in `OrderItem`.
 
-```java
-order.getItems().add(item);   // only changes the mappedBy side
-// no item.setOrder(order) → order_id = null
-```
-
-Hibernate ignores the `mappedBy` side when writing, so the foreign key becomes `null`.
-
-## 3. Where does the foreign key go for each relation type?
+## 3. Which table holds the foreign key for each relation
 
 | Annotation | Example | Foreign key |
 |---|---|---|
@@ -69,6 +71,6 @@ Hibernate ignores the `mappedBy` side when writing, so the foreign key becomes `
 
 ## Follow-up questions
 
-- **What is wrong with a one-way `@OneToMany`?** It creates an extra join table or extra UPDATEs; two-way with `@ManyToOne` owning is cleanest.
-- **What does `mappedBy` point to?** The field name on the other entity, not a column name.
-- **Trap:** "`mappedBy` goes on the side with the foreign key." The opposite: it goes on the side without it.
+- **What is wrong with a one-way `@OneToMany`?** It creates an extra join table, or extra UPDATEs if you use `@JoinColumn`. Mapping both ways with `@ManyToOne` as the owner is cleaner.
+- **Do you have to map both directions?** No. Often `@ManyToOne` alone is enough, and you query by `order_id` when you need the items.
+- **Trap:** The name `mappedBy` sounds like "mapped by this column", so people put it on the side with the foreign key. It belongs on the side without the column.

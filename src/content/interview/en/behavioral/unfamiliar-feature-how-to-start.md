@@ -8,7 +8,7 @@ tags: [behavioral, learning, spike]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, ramp-up-on-existing-codebase, deadline-pressure-estimate-communication]
 quiz:
-  question: "You are given a feature you do not know how to build. What first step does the page recommend?"
+  question: "You are given a feature you do not know how to build. What should you do first?"
   options:
     - "Ask a senior right away how to do it, to save time"
     - "Figure it out quietly and report only when done"
@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Don't **silently sit on it**, and don't **ask before trying**: **clarify what "done" means**, run a **timeboxed spike**, **propose an approach** for someone experienced to review, then **split it up and report progress early**.
+Ask what "done" means, experiment for a day or two, propose an approach for a senior to review, then split the work and report progress.
 
 ```mermaid
 flowchart TD
@@ -41,25 +41,30 @@ flowchart TD
 2. Experiment within a time limit.
 3. Off plan: say so early.
 
-## 1. How do you clarify "done"?
+## 1. Clarify the requirement with acceptance criteria
 
-Like agreeing to cook a dish you've never made: first ask "how many people, any allergies, what time", then look for a recipe.
+The ticket only says "Add PDF export". That one line doesn't tell you how long the report is, how long people can wait, or how they get the file. Rewrite it as acceptance criteria in Given/When/Then form and send it back for confirmation:
 
-Write **acceptance criteria** as Given/When/Then and send them back for confirmation: "Export the report as PDF, up to 10,000 rows, within 30 seconds, sent by email."
+```text
+Given  a report of up to 10,000 rows
+When   the user clicks "Export PDF"
+Then   the file is emailed within 30 seconds
+```
 
-## 2. How do you spike and propose?
+If the answer is "some reports have 200,000 rows", you have just avoided picking the wrong approach.
 
-- **A timeboxed spike** of 1–2 days: read docs, try 1–2 libraries, build a small working prototype.
-- Still stuck when time's up: ask, with **what you tried and where you're stuck**.
-- Write **a short proposal**: the approach, the alternatives you rejected and why, the risks. Get a senior to review before building it for real.
+## 2. Run a timeboxed spike of 1–2 days
 
-## 3. And while building?
+A spike is time spent experimenting before the real build, and it needs a deadline (a timebox), usually 1–2 days. The criteria above tell you what to try: take one or two libraries, export exactly 10,000 rows, and see whether 30 seconds is enough.
 
-- Split into 1–2 day tasks and report progress at stand-up.
-- If you drift more than about 30% from plan: say so immediately and propose cutting scope or moving the date.
+If time runs out and you're still stuck, ask, and explain what you tried and where it stops. If it works, write half a page: the approach you chose, the ones you dropped and why, the remaining risks. Have a senior read it before you build the real thing.
+
+## 3. Report early when over plan by 30%
+
+You planned 5 days and now it looks like 7, which is 40% over. Past roughly 30%, say so the same day and bring options: ship a direct download this week and add email later, or move the date. You only notice this early if the work is split into pieces of 1–2 days.
 
 ## Follow-up questions
 
-- **When is the right time to ask?** After a time-limited attempt (e.g. 30–60 minutes), noting what you tried.
-- **Nobody knows the technology?** A longer spike, plus a simple fallback option in the proposal.
-- **Trap:** grabbing the most popular library and coding straight away, without asking what "done" means.
+- **How long should you be stuck before asking?** For a small obstacle, try for 30–60 minutes, then ask and say what you tried.
+- **Nobody on the team knows the technology?** Ask for a longer spike and prepare a simple fallback.
+- **Trap:** Picking the most popular library and coding right away. When the real requirement surfaces, you may have to throw the work out.

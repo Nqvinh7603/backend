@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Don't draw boxes yet.** Spend **5–10 minutes asking** to pin down scope, scale and the **most important NFR**, write assumptions on the board, get confirmation, then estimate and design.
+Spend 5–10 minutes asking questions to settle scope, scale and the most important NFR. Write your assumptions on the board, get them confirmed, and only then estimate and draw.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,29 @@ flowchart TD
   N --> W["Write assumptions,<br/>get confirmation"]
 ```
 
-
 **3 points to say:**
 
 1. Pin down 2–3 core features.
 2. Ask scale and the top NFR.
 3. Write assumptions on the board.
 
-## 1. How do you split 45–60 minutes?
+## 1. Narrowing "design Twitter" to two features
 
-Like a tailor: measure the person before cutting the cloth.
+Twitter has posting, timelines, search, messages and ads. A 45-minute round can't cover all of that, so say which part you are taking:
+
+> "I'll focus on posting tweets and reading the timeline; search and ads are out of scope. Assume 100 million DAU."
+
+Write it on the board and ask whether the interviewer agrees. If they only want 10 million users, changing one number now is far easier than changing a whole diagram.
+
+## 2. Three questions that change the design
+
+- Which action happens most? If reads far outnumber writes, think about a cache and read replicas.
+- Which data must never be wrong? Balances need transactions, while a like count can lag a few seconds.
+- Is real-time needed? If so, plan for WebSocket.
+
+If every possible answer leads to the same design, skip the question.
+
+## 3. Splitting the time in a 45–60 minute round
 
 | Phase | Time |
 |---|---|
@@ -54,22 +67,8 @@ Like a tailor: measure the person before cutting the cloth.
 | High-level design | 10–15' |
 | Deep dive on 1–2 bottlenecks | 10–15' |
 
-## 2. Which questions to ask?
-
-- **Who** uses it? Which action **happens most**?
-- Which data **must never be wrong**?
-- Is **real-time** needed?
-
-Each question should **change the design**; don't ask 20 scattered ones.
-
-## 3. A broad prompt like "design Twitter"?
-
-Pick **one slice** and say so:
-
-> "I'll focus on posting tweets and reading the timeline; search and ads are out of scope. Assume 100 million DAU."
-
 ## Follow-up questions
 
-- **The interviewer says "up to you"?** Choose reasonable assumptions and explain why.
-- **What do they grade most?** How you lead and think aloud.
-- **Trap:** "Asking a lot looks unsure." Jumping to solutions before pinning requirements is the bad signal.
+- **What if the interviewer says "up to you"?** Pick a reasonable assumption, give your reason and move on.
+- **What do they grade most?** How you lead the conversation and share your thinking.
+- **Trap:** Worried that questions look unsure, you start drawing at once, and at minute 30 you find out you designed the wrong scope.

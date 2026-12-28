@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**You can't change an analyzer or field type in place**: create a new index, reindex, then **swap the alias in one step**. **The primary shard count is fixed** at creation; aim for about **10–50 GB** per shard.
+An analyzer or field type can't be changed in place. Create a new index, reindex into it, then move the alias in one call. The primary shard count is also fixed at creation.
 
 ```mermaid
 flowchart TD
@@ -36,17 +36,18 @@ flowchart TD
 
 **3 points to say:**
 
-1. The app always uses an alias.
-2. New index, reindex, swap alias.
-3. 10–50 GB per shard.
+1. The app reads and writes through an alias.
+2. New index, reindex, swap the alias.
+3. About 10–50 GB per shard.
 
-## 1. How do you change mapping with no downtime?
+## 1. Changing an analyzer with reindex and alias
 
-Like moving a shop to new premises: move the stock first, then change the signpost, and customers never see a closed door.
-1. Create `products_v2` with the new mapping; alias `products` still points to v1.
-2. `_reindex` from v1, or reload from the DB; meanwhile write to both.
-3. Check counts and search quality with a set of sample queries.
-4. Swap the alias in one call:
+The `name` field uses the default analyzer, and now a search for "cafe" should also find "Café". Send the new analyzer with `PUT _mapping` and Elasticsearch returns a 400, because the existing documents were already split into terms the old way. You need a second index:
+
+1. Create `products_v2` with the new mapping while the alias `products` still points to v1.
+2. Have the app write to both indexes, then run `_reindex` from v1 or reload from the DB. Set `op_type: create` and `conflicts: proceed` so old copies don't overwrite fresh writes.
+3. Compare document counts and try a set of sample searches.
+4. Move the alias:
 
 ```json
 POST _aliases
@@ -55,20 +56,18 @@ POST _aliases
   { "add":    { "index": "products_v2", "alias": "products" } } ] }
 ```
 
-Keep v1 for a while so you can roll back.
+Both actions travel in one call, so the alias is never empty. Keep v1 for a while in case you have to go back.
 
-## 2. How do you choose the shard count?
+## 2. Choosing the shard count for 200 GB
 
-- **Too many small shards**: each query asks many shards and wastes cluster memory.
-- **Too few large shards**: slow recovery and relocation.
-- A small index: 1 primary. For heavy reads add **replicas**, not primaries.
+Five primaries give 40 GB each, a comfortable size. Split it into 200 shards and every query has to ask all 200, while the cluster spends memory managing them. Put it all in one shard and copying 200 GB after a node dies takes very long.
 
-## 3. What about data that grows over time?
+An index of a few GB needs one primary. When reads grow, add replicas.
 
-Logs and events use **rollover**: at about 50 GB switch to a new index, and delete old ones by age.
+Logs grow every day and can't be sized up front, so use rollover: at about 50 GB, writes move to a new index, and old indexes are deleted by age.
 
 ## Follow-up questions
 
-- **Does adding a field need a reindex?** No, `PUT _mapping` adds it; only **changing** an existing field needs a reindex.
-- **Speeding up a big reindex?** Turn off refresh and replicas on the new index, re-enable before the swap.
-- **Trap:** "More primary shards make queries faster." For small indexes it's often the opposite.
+- **Does adding a field need a reindex?** No, `PUT _mapping` can add one. Only changing an existing field does.
+- **What if a big reindex is slow?** Turn off refresh and replicas on the new index, then turn them back on before the swap.
+- **Trap:** Raising the primary count because queries are slow. A small index cut into many shards is often slower, since results must be merged from more places.

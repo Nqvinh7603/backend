@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Redis nhanh vì **dữ liệu trong RAM** và **một luồng** chạy lệnh, **không cần lock**. Mỗi lệnh **atomic**, nhưng `GET` rồi tính ở app rồi `SET` là **hai lệnh**, client khác vẫn chen vào được.
+Dữ liệu nằm trong RAM, một luồng chạy lệnh nên không cần lock. Redis 6+ thêm luồng đọc ghi socket, lệnh vẫn chạy trên một luồng. Từng lệnh atomic, `GET` rồi `SET` thì không.
 
 ```mermaid
 flowchart TD
@@ -40,37 +40,31 @@ flowchart TD
 2. Chuỗi nhiều lệnh không atomic.
 3. Một lệnh chậm chặn tất cả.
 
-## 1. Thời gian một request nằm ở đâu?
+## 1. Nút thắt là mạng, không phải CPU
 
-Giống quán phở một đầu bếp: nấu mỗi tô vài giây, khách chờ chủ yếu vì đường đi. Thêm đầu bếp chỉ thêm chuyện tranh bếp.
+`GET` chạy trong Redis mất cỡ micro giây. Gói tin đi từ app tới Redis rồi quay về mất 0,1–1 ms, lâu hơn nhiều lần. Thêm luồng chạy lệnh chỉ rút ngắn phần vốn đã rất nhỏ, mà lại phải khoá dữ liệu.
 
-| Phần | Thời gian |
-|---|---|
-| Chạy lệnh `GET` | cỡ micro giây |
-| Round-trip mạng | 0,1–1 ms |
+Một instance vì thế dễ đạt hơn 100 nghìn lệnh mỗi giây. Nhiều kết nối quá thì đọc ghi socket mới là chỗ nặng, nên Redis 6 cho bật I/O threads để chia riêng phần đó.
 
-Một instance dễ đạt **100K+ lệnh/giây**. Từ Redis 6, đọc ghi socket có thể đa luồng, nhưng **lệnh vẫn chạy trên một luồng**.
+## 2. Race condition giữa `GET` và `SET`
 
-## 2. App đã hết race condition chưa?
-
-**Chưa.** Hai client cùng trừ kho:
+Hai client cùng đọc tồn kho, trừ 1 trong Java rồi ghi lại. Redis chạy đúng thứ tự từng lệnh mà kho vẫn sai:
 
 ```text
 A: GET stock -> 10      B: GET stock -> 10
 A: SET stock 9          B: SET stock 9   // mất một lần trừ
 ```
 
-Sửa bằng lệnh atomic (`DECR`), Lua script, hoặc `WATCH`/`MULTI`.
+Bán hai món nhưng kho chỉ giảm một. Trừ đơn giản thì dùng `DECR`, đọc và ghi gói trong một lệnh. Cần kiểm tra trước khi trừ thì viết Lua script hoặc dùng `WATCH`/`MULTI`.
 
-## 3. Mặt trái của một luồng là gì?
+## 3. Lệnh chậm như `KEYS *` chặn mọi client
 
-**Một lệnh chậm chặn mọi client**: `KEYS *`, `DEL` key rất lớn, Lua chạy lâu.
+`KEYS *` duyệt hết mọi key, trong lúc đó không client nào được phục vụ. `DEL` key rất lớn hay Lua script chạy lâu cũng vậy.
 
-- Dùng `SCAN` thay `KEYS`, `UNLINK` thay `DEL` (xoá ở luồng nền).
-- Lưu đĩa (BGSAVE) chạy ở process con.
+Duyệt key thì dùng `SCAN`, nó trả từng phần nên lệnh khác xen vào được. Xoá key lớn thì dùng `UNLINK`, bộ nhớ được giải phóng ở luồng nền. `BGSAVE` lưu đĩa đã chạy sẵn ở process con.
 
 ## Câu hỏi nối tiếp
 
 - **Tận dụng nhiều core thế nào?** Chạy nhiều instance hoặc Redis Cluster.
-- **Một core CPU 100% nghĩa là gì?** Cần shard, không phải mua máy nhiều core hơn.
-- **Bẫy:** "Redis một luồng nên app không có race condition." Race xảy ra **giữa** các lệnh, không phải trong một lệnh.
+- **Một core CPU 100% nghĩa là gì?** Luồng chạy lệnh đã kịch trần, cần shard.
+- **Bẫy:** Tin rằng Redis một luồng thì app hết race condition là sẽ bán lố hàng. Race nằm ở khoảng giữa hai lệnh.

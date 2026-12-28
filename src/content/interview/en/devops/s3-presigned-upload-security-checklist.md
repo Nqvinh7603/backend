@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Anyone holding a presigned URL can use it until it expires, so narrow its power and re-check the file after upload.
+Anyone holding a presigned URL can use it until it expires. So let it do very little, for a few minutes, and check the file again after upload.
 
 | Risk | Defense |
 |---|---|
@@ -40,20 +40,24 @@ Anyone holding a presigned URL can use it until it expires, so narrow its power 
 2. Limit size with `content-length-range` or a signed `Content-Length`.
 3. An uploaded file is still untrusted: validate and scan it.
 
-## 1. Narrow what the URL allows
+## 1. Reducing the risk of a leaked presigned URL
 
-- Sign `Content-Type` into the PUT: if the client sends another type, S3 rejects it.
-- To limit a size range, use a presigned POST with a `content-length-range` condition and `starts-with` on the key.
-- Keep Block Public Access on and restrict CORS to your own domain.
+A logging filter prints whole responses, `X-Amz-Signature` included. Anyone who reads the logs can PUT to that key repeatedly until the URL expires, and S3 has no API to revoke a single URL.
 
-## 2. After the upload
+So give it a few minutes to live and mask the query string before logging. The backend builds the key with a UUID, so a leaked URL reaches one object only.
 
-- Run `HeadObject` to check the real size and `Content-Type`; do not trust the numbers the client reported.
-- Scan for malware or check magic bytes in a Lambda or worker; keep unchecked files under a separate prefix.
-- Do not log URLs: the query string holds `X-Amz-Signature` and tokens.
+## 2. Limiting upload size and file type
+
+A client can ask to upload a 2 MB image and then send 2 GB. If the URL doesn't pin the size, S3 accepts it. For a PUT, sign `Content-Type` and `Content-Length`; anything different is rejected. To allow a range, say up to 5 MB, use a presigned POST with `content-length-range`.
+
+Keep Block Public Access on and open CORS to your own domain only.
+
+## 3. Checking content and scanning for malware after upload
+
+`HeadObject` gives you the real size. The `Content-Type` it returns is only what the client declared, so a worker has to read the magic bytes (the first few bytes) and then scan for malware. Until then, keep the file under a separate prefix nobody can download from.
 
 ## Follow-up questions
 
-- **How do you revoke a URL?** You cannot revoke one URL. Delete the object, add a Deny to the bucket policy, or revoke the sessions of the signing role.
+- **The URL has leaked, how do you block it?** Delete the object, add a Deny to the bucket policy, or revoke the sessions of the signing role.
 - **How long should expiry be?** A few minutes is enough to start the upload.
-- **Trap:** trusting the client's `Content-Type` or file name and serving that file back to other users. That is a path to XSS.
+- **Trap:** Trusting the client's `Content-Type` when you serve the file to other users. An HTML file posing as an image then runs script in their browsers, which is XSS.

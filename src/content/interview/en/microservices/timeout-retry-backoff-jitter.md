@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Without timeouts**, a hung dependency holds threads forever and even unrelated APIs die. Retry only **transient errors**, at **one layer**, with **growing backoff plus jitter** (random delay).
+Without timeouts, one hung dependency can hold all your threads. Retry only transient errors, at one layer, waiting longer each time (backoff) with a random delay (jitter).
 
 ```mermaid
 flowchart TD
@@ -41,15 +41,13 @@ flowchart TD
 2. Don't retry errors caused by the request.
 3. Retry at one layer, with limits.
 
-## 1. How do you set timeouts?
+## 1. Missing timeouts exhaust the thread pool
 
-Like calling someone who never picks up: let it ring forever and you can't do anything else. When calling back, wait longer each time instead of redialing nonstop.
+Tomcat has 200 threads by default. Every request that calls SMS without a timeout holds one of them, and at 200 every API has to queue, including those that never touch SMS.
 
-- **Connect timeout** short (1–2 s).
-- **Read timeout** based on the other side's p99, not the default (often very long or infinite).
-- An **overall deadline** across retries, so users don't wait 3 timeouts.
+Set a short connect timeout, 1–2 seconds. Base the read timeout on the other side's p99, the time within which 99% of calls finish; don't keep the default, which is often very long or infinite. Add an overall deadline across attempts: with a 3-second read timeout and 3 attempts, the user has already waited 9 seconds.
 
-## 2. Which errors to retry?
+## 2. Which errors to retry and which not to
 
 | Retry | Don't retry |
 |---|---|
@@ -57,21 +55,23 @@ Like calling someone who never picks up: let it ring forever and you can't do an
 | 429 (honor `Retry-After`) | validation, business errors |
 | 502, 503, 504 | non-idempotent writes |
 
-A request-caused error stays wrong when resent unchanged.
+A bad request stays bad when you resend it unchanged.
 
-## 3. Backoff, jitter and retry layers?
+## 3. Backoff and jitter spread retries out
+
+If a thousand clients fail together and all wait exactly 100 ms, a dependency that has just recovered gets all thousand requests again. Jitter spreads them out:
 
 ```java
 long exp = Math.min(10_000, 100 * (1L << attempt));          // 100, 200, 400… max 10 s
 long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..exp
 ```
 
-- Without jitter, a thousand clients failing together retry together (thundering herd).
-- Retrying at several layers **multiplies load**: 3 layers × 3 attempts = **27 calls** onto a struggling dependency.
-- Retry at one layer only, with a **retry budget** (e.g. at most 10% of traffic is retries).
+## 4. Retry at one layer, with a retry budget
+
+If each layer makes at most 3 attempts, the last one gets 3 × 3 × 3 = 27 calls for one request, just when it is struggling. Pick one layer to retry and set a retry budget, for example retries under 10% of traffic.
 
 ## Follow-up questions
 
-- **Connect or read timeout: which is safer to retry?** Connect: after a read timeout, the other side may have finished.
-- **Can `@TimeLimiter` wrap synchronous code?** No, it only wraps async types (`CompletionStage`, reactive); set sync timeouts on the HTTP client.
-- **Trap:** "More retries make the system sturdier." When a dependency is overloaded, unbounded retries are what finish it off.
+- **Connect or read timeout: which is safer to retry?** Connect, because the request never got there. After a read timeout the other side may have finished the work.
+- **Can `@TimeLimiter` wrap synchronous code?** No, only `CompletionStage` and reactive types; for synchronous code set the timeout on the HTTP client.
+- **Trap:** Raising the retry count while a dependency is overloaded adds load to it and turns slow into down.

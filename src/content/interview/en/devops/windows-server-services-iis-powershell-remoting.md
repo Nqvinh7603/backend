@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The ops ideas match Linux; only the tools change. Many hosts still means automation, with **PowerShell** or **Ansible over WinRM**.
+The work is the same as on Linux, with different tools. Many hosts still means automation, through PowerShell remoting or Ansible over WinRM.
 
 | Task | Linux | Windows Server |
 |---|---|---|
@@ -36,16 +36,15 @@ The ops ideas match Linux; only the tools change. Many hosts still means automat
 
 **3 points to say:**
 
-1. Same ideas, different tools.
-2. PowerShell returns objects, not text.
+1. On an IIS 503, check the Application Pool first.
+2. PowerShell returns objects you can filter by property.
 3. Patches often reboot: drain the host from the load balancer first.
 
-## 1. Scenario: IIS returns 503 after a deploy
+## 1. IIS returns 503 when the Application Pool stops
 
-- **Symptom:** right after a deploy, every request returns `503 Service Unavailable`.
-- **Cause:** the app crashes on startup because of missing config. After several quick crashes, **rapid-fail protection** stops the Application Pool.
-- **Fix:** read the error in Event Viewer, fix the config, start the pool. Add a health check step to the deploy pipeline.
-- **What to say:** "A 503 on IIS means checking the Application Pool first, then Event Viewer."
+IIS still accepts requests, but the site's Application Pool has stopped, so no process is left to handle them. The usual cause is a new release with missing config that keeps killing the `w3wp` process. By default, 5 crashes within 5 minutes make rapid-fail protection stop the pool.
+
+Read the error in Event Viewer and fix the config before starting the pool. Start it unfixed and it will stop again shortly after.
 
 ```powershell
 Get-WinEvent -LogName Application -MaxEvents 20 | Where-Object LevelDisplayName -eq Error
@@ -54,14 +53,18 @@ Invoke-Command -ComputerName web01,web02 { Get-Service W3SVC }
 Get-NetTCPConnection -LocalPort 8080               # like ss -ltnp
 ```
 
-## 2. Which differences matter?
+An ASP.NET Core app that only fails during startup usually returns 500.30 while the pool keeps running. A health check in the pipeline should catch either case.
 
-- **Identity:** Active Directory; run services as a **gMSA** instead of an account with a password.
-- **Locked files:** a running file can't be overwritten; deploys stop the pool or use `app_offline.htm`.
-- **Ansible:** the `ansible.windows.*` modules such as `win_service`, over WinRM or SSH.
+## 2. File locks, AD accounts and Ansible on Windows
+
+Windows locks files that are in use, so copying over them fails. The deploy script has to stop the pool, or drop an `app_offline.htm` into the site folder before copying.
+
+Accounts usually live in Active Directory. Run services as a gMSA: AD rotates the password and no script has to store one.
+
+If the team already uses Ansible for Linux, stay with it and use the `ansible.windows.*` modules such as `win_service`.
 
 ## Follow-up questions
 
 - **Is WinRM safe?** Use HTTPS (port 5986) or Kerberos inside the domain, and restrict source IPs.
-- **Java apps on Windows?** Wrap them as a Windows Service (for example with WinSW or NSSM).
-- **Trap:** "Just RDP in and fix it by hand." No history, not repeatable; automate it like a [service on Linux](https://steelreed.com/en/interview/devops/spring-boot-systemd-service/).
+- **Java apps on Windows?** Wrap them as a Windows Service, for example with WinSW or NSSM.
+- **Trap:** Fix a server by hand over RDP and by the next deploy nobody knows how it differs from the others. Script it, as you would a [service on Linux](https://steelreed.com/en/interview/devops/spring-boot-systemd-service/).

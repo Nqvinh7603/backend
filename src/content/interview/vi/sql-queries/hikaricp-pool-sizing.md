@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tính theo **định luật Little**: connection cần ≈ **request mỗi giây × thời gian giữ connection**, cộng chút dư. Tổng mọi instance phải **dưới `max_connections`** của DB. Rồi tải thử để chỉnh.
+Theo định luật Little, số connection cần ≈ request mỗi giây × thời gian giữ connection, cộng chút dư. Tổng mọi instance phải dưới `max_connections`. Sau đó tải thử để chỉnh.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,13 @@ flowchart TD
   M --> T["Tải thử: tăng khi<br/>có chờ và DB dư"]
 ```
 
-
 **3 ý phải nói:**
 
 1. Connection ≈ throughput × thời gian giữ.
 2. Tổng mọi pod nhỏ hơn `max_connections`.
 3. Virtual thread không cần pool to hơn.
 
-## 1. Tính thử một ví dụ?
-
-Giống tính số thu ngân: 500 khách mỗi giờ, mỗi khách mất 1 phút, cần khoảng 8–9 quầy chứ không cần 500.
+## 1. Tính pool cho 500 request mỗi giây bằng định luật Little
 
 ```text
 500 req/s × 0,008 s giữ connection = ~4 connection cùng lúc
@@ -52,18 +49,20 @@ Thêm dư cho lúc cao điểm           = 8–10 mỗi instance
 20 pod × 10                         = 200 connection tới DB
 ```
 
-PostgreSQL tốn một process cho mỗi connection; quá nhiều làm **chậm đi**, không nhanh hơn.
+Mỗi pod nhận 500 request một giây và mỗi request giữ connection 8 ms. Một connection phục vụ được 125 request nối tiếp trong một giây, nên 4 cái là đủ, phần còn lại là dư.
 
-## 2. Pool cố định hay co giãn?
+Tổng 200 đã vượt mặc định `max_connections = 100` của PostgreSQL. Mỗi connection là một process. Nâng giới hạn thì kết nối được, nhưng quá nhiều process tranh CPU làm mọi truy vấn chậm đi. Mức DB xử lý tốt thường quanh số core × 2 + số đĩa.
 
-**Nhỏ và cố định** (`minimumIdle = maximumPoolSize`) thường tốt nhất: lúc tải dâng không mất thời gian mở connection mới.
+## 2. Giữ pool cố định với `minimumIdle = maximumPoolSize`
 
-## 3. Nhiều pod quá thì sao?
+Pool co giãn phải mở connection mới đúng lúc tải tăng, khi database đang bận nhất. Pool nhỏ và cố định tránh được việc đó; HikariCP mặc định đã đặt hai giá trị bằng nhau. Chỉ tăng khi tải thử cho thấy thread phải chờ connection mà database vẫn còn dư sức.
 
-Đặt **PgBouncer** để gom hàng nghìn connection app vào vài chục connection DB. Chế độ transaction làm hỏng những thứ gắn với session: `SET` cấp session, advisory lock, `LISTEN/NOTIFY`, prepared statement phía server (PgBouncer trước 1.21).
+## 3. Dùng PgBouncer khi tổng connection của các pod quá lớn
+
+PgBouncer đứng giữa, gom hàng nghìn connection từ app vào vài chục connection tới DB. Chế độ transaction dùng chung connection hiệu quả, đổi lại những thứ gắn với session sẽ hỏng: `SET` cấp session, advisory lock cấp session, `LISTEN/NOTIFY`, và prepared statement phía server nếu PgBouncer cũ hơn 1.21.
 
 ## Câu hỏi nối tiếp
 
-- **Có virtual thread thì tăng pool?** Không; DB vẫn chỉ làm song song được bấy nhiêu, nhưng cần `connectionTimeout` ngắn vì có thể hàng nghìn request cùng chờ.
-- **API và batch dùng chung pool được không?** Nên tách để batch không bóp nghẹt API.
-- **Bẫy:** "Pool bằng số thread Tomcat (200)." Gần như luôn quá lớn.
+- **Có virtual thread thì tăng pool?** Không, sức database vẫn vậy. Đặt `connectionTimeout` ngắn vì hàng nghìn request có thể cùng chờ.
+- **API và batch dùng chung pool được không?** Nên tách, để batch không chiếm hết connection của API.
+- **Bẫy:** Đặt pool bằng 200 thread của Tomcat thì 20 pod mở tới 4.000 connection, trong khi mỗi pod chỉ cần khoảng 4.

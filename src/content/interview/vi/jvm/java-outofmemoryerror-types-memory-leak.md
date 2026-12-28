@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`OutOfMemoryError` **không chỉ là hết heap**: thông báo cho biết **vùng nào cạn**. Nghi rò thì xem **heap sau GC có tăng dần**, rồi lấy **heap dump** tìm ai giữ object.
+JVM còn nhiều vùng ngoài heap, nên đọc thông báo lỗi để biết vùng nào cạn. Nghi leak thì xem heap sau GC, rồi lấy heap dump tìm ai giữ object.
 
 ```mermaid
 flowchart TD
@@ -44,9 +44,9 @@ flowchart TD
 2. Leak: heap sau GC tăng dần.
 3. Metaspace tăng mỗi lần redeploy: classloader leak.
 
-## 1. Mỗi thông báo OOM nghĩa là gì?
+## 1. Nguyên nhân từng loại `OutOfMemoryError`
 
-Giống đèn báo trên xe: đèn dầu khác đèn nhiệt, phải đọc đúng đèn nào sáng.
+Heap mới dùng 40% mà app vẫn chết. Khoan chỉnh `-Xmx`, đọc thông báo trước:
 
 | Thông báo | Nguyên nhân hay gặp |
 |---|---|
@@ -55,21 +55,23 @@ Giống đèn báo trên xe: đèn dầu khác đèn nhiệt, phải đọc đú
 | `Cannot reserve ... bytes of direct buffer memory` | buffer ngoài heap (Netty) quá giới hạn |
 | `unable to create native thread` | quá nhiều thread |
 
-## 2. Điều tra leak thế nào?
+Ba dòng sau xảy ra được cả khi heap còn trống.
 
-1. **Xác nhận**: đồ thị heap **ngay sau mỗi GC** tăng dần qua nhiều giờ.
-2. **Bật sẵn** `-XX:+HeapDumpOnOutOfMemoryError`.
-3. **Lấy dump**: `jcmd <pid> GC.heap_dump /tmp/h.hprof` (gây dừng, nên rút instance ra trước).
-4. **Mở bằng Eclipse MAT**: xem object nào chiếm nhiều nhất và đường giữ tới GC root.
+## 2. Tìm memory leak bằng heap dump
 
-Nghi phạm quen thuộc: `static Map` làm cache không giới hạn, `ThreadLocal` không `remove()`, listener không gỡ.
+1. Xem heap sau mỗi lần GC trong vài giờ, tăng dần thì nghi leak.
+2. Chạy `jcmd <pid> GC.class_histogram` hai lần cách nhau, xem class nào tăng.
+3. Rút instance khỏi load balancer rồi mới `jcmd <pid> GC.heap_dump /tmp/h.hprof`, vì lệnh này làm app dừng.
+4. Mở bằng Eclipse MAT, đi từ object chiếm nhiều nhất về GC root.
 
-## 3. Metaspace tăng sau mỗi lần redeploy?
+Đường đó hay dẫn tới một `static Map` không giới hạn hoặc `ThreadLocal` chưa `remove()`. Bật sẵn `-XX:+HeapDumpOnOutOfMemoryError` để lần sập đầu đã có dump.
 
-Mỗi lần redeploy tạo classloader mới. Còn thứ gì giữ tham chiếu (driver JDBC, thread do app tạo, `ThreadLocal`) thì classloader cũ **không được thu hồi**.
+## 3. Classloader leak làm đầy Metaspace khi redeploy
+
+Mỗi lần redeploy, Tomcat tạo một classloader mới. Class cũ chỉ được dỡ khi cả classloader cũ bị thu. Một driver JDBC còn đăng ký, một thread app tạo ra chưa dừng, hay một `ThreadLocal` còn giá trị là đủ giữ nó lại.
 
 ## Câu hỏi nối tiếp
 
 - **Có nên bắt `OutOfMemoryError` để chạy tiếp?** Không; để process chết và khởi động lại (`-XX:+ExitOnOutOfMemoryError`).
 - **Heap dump có rủi ro gì?** Chứa dữ liệu nhạy cảm (token, thông tin cá nhân); giữ như dữ liệu production.
-- **Bẫy:** "Tăng `-Xmx` là sửa được OOM." Với leak, nó chỉ kéo dài thời gian tới lần sập kế tiếp.
+- **Bẫy:** Tăng `-Xmx` cho app đang leak chỉ làm app sập muộn hơn, heap dump còn to hơn.

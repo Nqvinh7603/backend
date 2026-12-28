@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-URLs are **plural nouns** (`/orders/123/items`); **the action is the HTTP method**. **Stateless** means every request carries enough information, with **no session in one instance's memory**.
+URLs are plural nouns (`/orders/123/items`) and the HTTP method states the action. Stateless means each request carries everything needed for any instance to serve it, so no instance keeps a session in its own memory.
 
 ```mermaid
 flowchart TD
@@ -35,31 +35,32 @@ flowchart TD
   B --> S
 ```
 
-
 **3 points to say:**
 
-1. Plural nouns, nest 1–2 levels.
-2. Don't expose service names.
+1. Plural nouns, nested 1–2 levels.
+2. Keep service names out of the URL.
 3. A session in the heap breaks statelessness.
 
-## 1. How do you design URLs?
+## 1. The URL names the resource, the HTTP method names the action
 
-Like a home address: it says "where" (`/users/42/orders`), and "what to do" is the verb that comes with it (GET, POST).
+`/getOrdersByUser?id=42` puts a verb in the path, so every new operation needs another URL. Written around the resource it becomes `GET /users/42/orders?status=PAID`: the path points at user 42's orders, `GET` says it is a read, and the query string does the filtering.
 
-- `GET /users/42/orders?status=PAID`, not `/getOrdersByUser?id=42`.
-- Actions outside CRUD: `POST /orders/123/cancellation`.
-- Lowercase, hyphens, no `.json` suffix.
+An operation outside CRUD can become a sub-resource: cancelling an order is `POST /orders/123/cancellation`. Use lowercase, join words with hyphens and leave off suffixes such as `.json`.
 
-## 2. Why not put the service name in the URL?
+## 2. Keep internal service names out of the URL
 
-`/order-service/api/orders` ties clients to **how you split microservices**. Split or merge services and the URL must change. The gateway routes by resource (`/orders/**` → order-service) so the inside can change freely.
+Clients are calling `/order-service/api/orders`. When the team splits `order-service` in two, that URL has to change and so does every client.
 
-## 3. How does statelessness help scaling?
+Let clients call `/orders/123` and keep the rule `/orders/**` → `order-service` in the gateway. Splitting or merging services then only touches a gateway route.
 
-With no session stuck to an instance, the load balancer can send requests to **any instance**: adding machines and deploying are easy. JWT or sessions stored in Redis both keep the app stateless. The violation is **a session kept in one instance's `HashMap`**.
+## 3. A session in a `HashMap` is lost when the request hits another instance
+
+A user logs in on instance A and the session sits in A's heap. The load balancer sends the next request to B, which has no such session and answers `401`.
+
+To stay stateless, have the client send a JWT with each request, or keep sessions in a shared Redis. Any instance can then serve the user, so adding machines or restarting during a deploy logs nobody out.
 
 ## Follow-up questions
 
-- **Adding many items at once?** Choose clearly between all-or-nothing and per-item success.
-- **Is HATEOAS required for REST?** No; most APIs stop at resources + methods + status codes.
-- **Trap:** "Stateless means the app stores nothing." With a database it's still stateless; only in-memory state on one instance is forbidden.
+- **What about adding many items in one request?** Document the choice: either one bad item cancels everything (all-or-nothing), or the valid items are still saved.
+- **Is HATEOAS required for REST?** By the original definition yes, but most real APIs stop at resources, methods and status codes.
+- **Trap:** Stateless doesn't mean the app stores nothing. An app that writes to a database is still stateless, because every instance can read that data.

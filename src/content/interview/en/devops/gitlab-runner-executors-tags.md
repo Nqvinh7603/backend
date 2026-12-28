@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **runner** is the program that picks up jobs from GitLab and runs them. **Shared runners** (now called instance runners) serve everyone; **group/project runners** belong to one team. The **executor** decides where the job runs; **tags** pick the runner.
+A runner is the program that picks up jobs from GitLab and runs them. Shared runners (now called instance runners) serve everyone; group and project runners belong to one group or project. The executor decides what environment the job runs in, and tags pick the runner.
 
 | Executor | Pros | Cons |
 |---|---|---|
@@ -38,9 +38,9 @@ A **runner** is the program that picks up jobs from GitLab and runs them. **Shar
 2. Docker executor is the default for builds.
 3. Deploy runners must be protected.
 
-## 1. How does a job pick a runner?
+## 1. Using tags to pick the deploy runner
 
-Runners are drivers and tags are licence classes: the truck only goes to a driver with a truck licence.
+A runner keeps asking GitLab whether there is a job for it. GitLab hands one over only if the runner has every tag the job lists. The job below asks for `prod-deploy`, so shared runners can't take it, while the runner inside the private network, registered with that tag, can.
 
 ```yaml
 deploy:
@@ -50,16 +50,18 @@ deploy:
     - if: $CI_COMMIT_BRANCH == "main"
 ```
 
-The runner registers with tag `prod-deploy` and is marked protected, so it only takes jobs from protected branches.
+A tag alone isn't safe, because anyone who can edit `.gitlab-ci.yml` on their own branch can write `tags: [prod-deploy]` too. So mark this runner protected, and it will only take jobs from protected branches or Git tags. Make the SSH key a protected variable as well, or a job on any branch can read it.
 
-## 2. Building Docker images on a docker executor?
+## 2. Building Docker images in the docker executor
 
-- **Docker-in-Docker** (`services: [docker:dind]`): needs privileged mode, risky.
-- **Buildah, rootless BuildKit**: build without a daemon or privileged mode.
-- Mounting `/var/run/docker.sock`: the job controls the host's Docker, close to root.
+The docker executor gives each job a clean container, but there is no Docker daemon in it for `docker build` to talk to. You have three options:
+
+- Buildah or rootless BuildKit: no daemon and no privileged mode. Try this first.
+- Docker-in-Docker (`services: [docker:dind]`): familiar, but the runner needs privileged mode.
+- Mounting `/var/run/docker.sock`: the job controls the host's Docker, which is close to root.
 
 ## Follow-up questions
 
-- **Job stuck in `pending`?** No runner has all the tags the job asks for, or the runner is offline.
-- **Shared runners on GitLab.com cost money?** Billed per minute; with many builds, self-hosting is cheaper.
-- **Trap:** a shell runner on the production server that takes jobs from every branch: anyone who opens a merge request can run commands on production.
+- **A job is stuck in `pending`, what do you check?** Whether any runner has all the tags, and whether it is online.
+- **Do shared runners on GitLab.com cost money?** They are metered per minute with a quota; with many builds, self-hosting is usually cheaper.
+- **Trap:** Putting a shell runner on the production server and letting it take jobs from every branch. Anyone who can push a branch can then run commands on production.

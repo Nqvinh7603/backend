@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**JSON** hợp với thuộc tính **thưa**, khác nhau theo từng loại bản ghi, đọc cùng cả bản ghi. Trường nào vào `WHERE`, JOIN, sort hay cần constraint thì **tách thành cột hoặc bảng thật**.
+Cột JSON hợp với thuộc tính thưa, mỗi loại bản ghi một khác và đọc cùng cả bản ghi. Trường dùng để lọc, JOIN, sort hay cần constraint thì tách thành cột thật.
 
 ```mermaid
 flowchart TD
@@ -41,13 +41,15 @@ flowchart TD
 2. Hay lọc, sort thì thành cột.
 3. Thêm cột không còn đắt.
 
-## 1. Khi nào JSON hợp?
+## 1. Cột `jsonb` cho thuộc tính khác nhau theo loại sản phẩm
 
-Giống ngăn "ghi chú" trong hồ sơ: mỗi người ghi một kiểu, chỉ đọc khi mở hồ sơ. Ai hay hỏi "lọc theo trường này" thì nó xứng có ô riêng.
+Bảng `product` chứa cả điện thoại lẫn áo. Điện thoại có `ram`, áo có `size`; làm cột cho từng thứ thì phần lớn là `NULL`. Chúng chỉ được đọc cùng cả sản phẩm, nên gom vào `attrs jsonb`.
 
-Ví dụ: sản phẩm điện thoại có `ram`, áo có `size`; gom vào `attrs jsonb` thay vì hàng trăm cột rỗng.
+Ở PostgreSQL đừng dùng kiểu `json`, vì nó lưu nguyên văn bản và phải parse lại mỗi lần đọc.
 
-## 2. Từ JSON lên cột thế nào?
+## 2. Đưa `brand` từ JSON ra generated column có index
+
+Rồi trang danh sách cần lọc theo `brand`. DB không tự index key trong JSON nên phải quét cả bảng. Lọc thỉnh thoảng thì index trên biểu thức là đủ; khi thành điều kiện chính thì tách ra cột rồi đánh index:
 
 ```sql
 -- thỉnh thoảng lọc: index trên biểu thức
@@ -57,18 +59,14 @@ ALTER TABLE product ADD COLUMN brand text
   GENERATED ALWAYS AS (attrs->>'brand') STORED;   -- PostgreSQL viết lại cả bảng, giữ khoá độc quyền
 ```
 
-PostgreSQL dùng **`jsonb`** (nhị phân, index được), không dùng `json`. DB **không tự index** key trong JSON.
+Câu `ALTER` này khoá bảng suốt lúc viết lại. Bảng lớn thì thêm cột nullable thường, gần như tức thì ở MySQL 8 và PostgreSQL 11+, rồi điền dữ liệu theo lô.
 
-## 3. JSON tốn gì?
+## 3. JSON thiếu constraint và thống kê cho từng key
 
-- Không kiểu, không `NOT NULL`, không FK cho từng trường; gõ sai tên key không ai bắt.
-- DB không có thống kê bên trong JSON nên ước lượng truy vấn kém.
-- Sửa một trường là ghi lại cả giá trị.
-
-Lý do cũ "dùng JSON để khỏi `ALTER TABLE`" đã lỗi thời: thêm cột nullable gần như tức thì ở MySQL 8 và PostgreSQL 11+.
+Ghi nhầm `"brnad"` thì DB vẫn nhận, vì key trong JSON không có kiểu, `NOT NULL` hay foreign key. DB cũng không có thống kê từng key nếu thiếu index trên biểu thức, nên dễ chọn plan kém. Sửa một key trong PostgreSQL là ghi lại cả giá trị JSON.
 
 ## Câu hỏi nối tiếp
 
-- **Validate cấu trúc JSON ở đâu?** Ở ứng dụng (JSON Schema) hoặc `CHECK` trong DB.
-- **Khi nào biết phải nâng trường lên cột?** Khi nó xuất hiện thường xuyên trong log truy vấn chậm.
-- **Bẫy:** "Có `jsonb` nên không cần normalize." JSON hợp phần thưa, không thay được mô hình quan hệ.
+- **Kiểm cấu trúc JSON ở đâu?** Ở ứng dụng bằng JSON Schema, hoặc bằng `CHECK` trong DB.
+- **Khi nào nên đưa một key ra cột?** Khi nó xuất hiện thường xuyên trong log truy vấn chậm.
+- **Bẫy:** Bỏ luôn việc thiết kế bảng vì đã có `jsonb`. Id khách hàng nằm trong JSON thì không foreign key nào giữ cho nó đúng.

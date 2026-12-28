@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **covering index** holds **every column** the query needs, so the database answers from the index **without reading the table**: PostgreSQL shows `Index Only Scan`, MySQL shows `Using index`.
+A covering index holds every column the query needs, so the database answers from the index without reading the table. PostgreSQL shows `Index Only Scan`, MySQL shows `Using index`.
 
 ```mermaid
 flowchart TD
@@ -34,39 +34,40 @@ flowchart TD
   I -->|"more rows"| B["Bitmap Heap Scan<br/>read table by page"]
 ```
 
-
 **3 points to say:**
 
 1. All columns present: no table read.
 2. `SELECT *` almost always breaks covering.
 3. PostgreSQL adds covering columns with `INCLUDE`.
 
-## 1. How do the scan types differ?
+## 1. Adding `total` to `INCLUDE` to get an Index Only Scan
 
-Like a dictionary: if the index already gives the meaning, you don't open the page (covering); if it only gives a page number, you must turn to it (index scan).
-
-| Scan | How | Fits when |
-|---|---|---|
-| `Index Scan` | walk the index, read the table once per row | few rows |
-| `Index Only Scan` | read only the index | the index has every column |
-| `Bitmap Scan` | collect locations, read the table in order | thousands to hundreds of thousands of rows |
-| `Seq Scan` | read the whole table | most of the table |
-
-## 2. How do you make an index cover the query?
+Customer 42 has 300 orders. If the index is only `(customer_id, created_at)`, the query below finds 300 entries and then still visits the table to fetch `total` for each order. Put `total` in the index and that step goes away:
 
 ```sql
 CREATE INDEX idx_orders_cust ON orders (customer_id, created_at) INCLUDE (total);
 SELECT created_at, total FROM orders WHERE customer_id = 42;  -- Index Only Scan
 ```
 
-`INCLUDE` columns just ride along in the leaves and aren't used for searching. MySQL has no `INCLUDE`; add the column to the key.
+`INCLUDE` columns are stored alongside the key in the leaves and aren't used for searching. If the query asks for one column outside the index, or uses `SELECT *`, it is back to reading the table. MySQL has no `INCLUDE`, so there you add the column to the index key.
 
-## 3. Does `Index Only Scan` never read the table?
+## 2. Four scan types in PostgreSQL's `EXPLAIN`
 
-Not always. Pages not yet marked by `VACUUM` as "every row visible" still need a table read. Check `Heap Fetches` in `EXPLAIN ANALYZE`; a large number means `VACUUM` should run more often.
+| Scan | How | Fits when |
+|---|---|---|
+| `Index Scan` | walk the index, visit the table row by row | few rows |
+| `Index Only Scan` | read the index, visit the table only to check a row | the index has every column |
+| `Bitmap Heap Scan` | collect locations, read the table in page order | a medium number of rows |
+| `Seq Scan` | read the whole table | most of the table |
+
+A bitmap helps when rows are scattered: if several of them share a page, that page is read only once.
+
+## 3. High `Heap Fetches` because the table needs `VACUUM`
+
+The index doesn't record which rows are visible. PostgreSQL checks the visibility map, and any page `VACUUM` hasn't marked as all-visible still means opening the table to check. `EXPLAIN ANALYZE` counts these visits as `Heap Fetches`. If the number is large, have `VACUUM` run more often.
 
 ## Follow-up questions
 
-- **Make every index covering?** No: bigger indexes, slower writes, more memory.
-- **When does the planner pick a bitmap?** Medium row counts, or combining conditions on two indexes.
-- **Trap:** "Index Only Scan means the table is never read." It depends on whether `VACUUM` has marked the pages.
+- **Should every index be covering?** No. The index gets bigger, writes get slower and it uses more memory.
+- **When else does the planner use a bitmap?** To combine conditions that sit on two different indexes.
+- **Trap:** A plan that says `Index Only Scan` can still read the table many times if it was just updated heavily. Check `Heap Fetches` too.

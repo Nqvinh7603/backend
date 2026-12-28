@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **plain hash** can be computed by anyone, so it proves no origin. **HMAC** needs a **shared secret**; a **digital signature** is made with a **private key** and anyone can verify it with the public key.
+Anyone can compute a plain hash, so it doesn't prove who sent the message. HMAC needs a secret shared by both sides. A digital signature is made with a private key, and anyone with the public key can verify it.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,11 @@ flowchart TD
 2. Compare signatures in constant time.
 3. HTTPS doesn't replace message signing.
 
-## 1. Why not `sha256(secret + message)`?
+## 1. `sha256(secret + body)` falls to a length extension attack
 
-It's open to a **length extension attack**: knowing the hash, you can append data and still get a valid hash without the secret. HMAC is designed to prevent this.
+A payment webhook arrives with the body `order=7&amount=500000` and a header holding `sha256(secret + body)`. SHA-256 lets you carry on hashing from an existing hash. So whoever gets hold of this pair can append `&amount=900000` and compute a valid hash, needing only to guess the secret's length.
+
+HMAC mixes the secret into two rounds of hashing, so nobody can carry on from the result. Java ships with it:
 
 ```java
 Mac mac = Mac.getInstance("HmacSHA256");
@@ -52,22 +54,18 @@ mac.init(new SecretKeySpec(secret, "HmacSHA256"));
 boolean ok = MessageDigest.isEqual(mac.doFinal(rawBody), received);   // constant-time compare
 ```
 
-## 2. HMAC or a digital signature?
+## 2. HMAC for two parties, a digital signature for many verifiers
 
-HMAC is like a password two people share; a digital signature is a handwritten signature: only you can make it, anyone can check it.
+For a payment gateway sending webhooks to one shop, choose HMAC: one secret configured at both ends is all it takes. The downside is that the shop can produce the same signature itself, so in a dispute nobody can prove who signed.
 
-| | HMAC | Digital signature (RS256, ES256) |
-|---|---|---|
-| Keys | one shared secret | private signs, public verifies |
-| Non-repudiation | no | yes |
-| Fits | 1–1 webhooks | many verifiers (JWKS) |
+When many services verify the same JWT, choose a digital signature such as RS256 or ES256. Only the token issuer holds the private key, and the services fetch the public key through JWKS.
 
-## 3. Why sign when you already have HTTPS?
+## 3. HTTPS ends at the proxy, the signature travels with the message
 
-TLS only protects the transport and ends at the proxy; signing protects the message itself, with a timestamp against replays.
+TLS usually stops at the proxy, and beyond that it no longer protects the body. It also doesn't say who sent the request, since anyone who knows the webhook URL can POST to it. The signature is part of the request, so your handler can still check it. Sign a timestamp too and reject requests that are too old, to stop replays.
 
 ## Follow-up questions
 
 - **Sign which data?** The raw body bytes, not re-serialized JSON.
 - **Why constant-time comparison?** Comparing byte by byte and stopping early leaks timing, letting attackers guess the signature.
-- **Trap:** "With HTTPS you don't need to sign webhooks." HTTPS doesn't prove the sender or stop replays.
+- **Trap:** Drop webhook signing because you have HTTPS, and anyone who knows the URL can send a fake "paid" notification.

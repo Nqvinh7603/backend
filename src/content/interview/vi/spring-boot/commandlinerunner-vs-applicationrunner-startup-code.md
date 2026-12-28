@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai chạy **một lần sau khi context sẵn sàng**, ngay trước khi `SpringApplication.run()` kết thúc. Chỉ khác tham số: `CommandLineRunner` nhận `String...`, `ApplicationRunner` nhận `ApplicationArguments` đã phân tích sẵn.
+Cả hai chạy một lần khi context đã sẵn sàng, trước khi `SpringApplication.run()` kết thúc. Chúng chỉ khác kiểu tham số nhận vào.
 
 | | `CommandLineRunner` | `ApplicationRunner` |
 |---|---|---|
@@ -37,7 +37,7 @@ Cả hai chạy **một lần sau khi context sẵn sàng**, ngay trước khi `
 2. Khác nhau ở kiểu tham số.
 3. Ném exception thì app khởi động thất bại.
 
-## 1. Viết thế nào?
+## 1. Nạp dữ liệu mẫu bằng `java -jar app.jar --seed`
 
 ```java
 @Component @Order(1)
@@ -48,21 +48,18 @@ class SeedData implements ApplicationRunner {
 }
 ```
 
-Có nhiều runner thì xếp thứ tự bằng `@Order`.
+Có cờ `--seed` thì nạp, không có thì bỏ qua. `CommandLineRunner` cũng làm được, nhưng bạn cầm mảng chuỗi thô và phải tự dò `"--seed"` trong đó. Vì vậy cứ cần đọc option là chọn `ApplicationRunner`; không đọc tham số nào thì dùng cái nào cũng được. Có nhiều runner thì `@Order` số nhỏ chạy trước.
 
-## 2. Khác gì `@PostConstruct`?
+## 2. `@PostConstruct` chạy khi các bean khác có thể chưa sẵn sàng
 
-| | `@PostConstruct` | Runner |
-|---|---|---|
-| Chạy khi | Bean đó vừa inject xong | Mọi bean đã sẵn sàng |
-| Dùng cho | Khởi tạo bên trong bean | Seed data, warm cache |
+`@PostConstruct` chạy ngay khi riêng bean đó vừa inject xong, lúc nhiều bean khác có thể chưa được tạo. Nó hợp với việc nội bộ của bean, như kiểm một giá trị cấu hình. Seed data hay warm cache đụng tới nhiều bean thì để runner, khi mọi singleton đã sẵn sàng.
 
-## 3. Cần lưu ý gì?
+## 3. Runner mất 40 giây thì app sẵn sàng muộn 40 giây
 
-Runner chạy trên **main thread**. Runner chạy lâu thì `ApplicationReadyEvent` tới muộn, app chậm được coi là sẵn sàng nhận traffic.
+Runner chạy trên main thread, và `ApplicationReadyEvent` chỉ phát sau khi runner cuối cùng xong. Readiness của Actuator cũng chờ tới lúc đó mới báo nhận traffic. Việc nào lâu mà app không cần để phục vụ request thì đẩy sang thread khác.
 
 ## Câu hỏi nối tiếp
 
 - **Runner ném exception thì sao?** App khởi động thất bại và thoát.
 - **Muốn chạy sau khi app đã sẵn sàng?** Nghe `ApplicationReadyEvent`.
-- **Bẫy:** "Runner chạy trước khi Tomcat mở cổng." Web server đã khởi động trong lúc refresh context, trước runner.
+- **Bẫy:** Tưởng runner chạy xong Tomcat mới mở cổng. Cổng đã mở từ lúc refresh context, nên request có thể tới khi cache còn trống.

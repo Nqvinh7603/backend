@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Actuator** adds operational endpoints (`health`, `metrics`, `prometheus`, `loggers`, `env`, `heapdump`…); by default only **`health`** is exposed over HTTP. In production: **expose the minimum**, **separate port**, **authenticated**.
+Actuator adds endpoints for monitoring and operating the app. By default only `health` is exposed over HTTP. In production, expose only the extra ones you use.
 
 ```mermaid
 flowchart TD
@@ -33,31 +33,27 @@ flowchart TD
   N -->|"authentication required"| S["loggers, env, heapdump"]
 ```
 
-
 **3 points to say:**
 
 1. Only `health` is exposed by default.
 2. `heapdump`, `env`, `loggers` are very sensitive.
 3. Separate port, with authentication.
 
-## 1. Which endpoints are common?
+## 1. The four most used Actuator endpoints
 
-Like the fuse box in a house: the electrician needs to open it, but you can't leave it on the street for anyone to flip.
+Add `spring-boot-starter-actuator`, call `/actuator/health`, and you get the status `UP`. Kubernetes uses it as a probe. The next three you have to expose yourself:
 
-- **`health`**: app status, used by probes.
-- **`info`**: running version.
-- **`prometheus`**: metrics for Prometheus.
-- **`loggers`**: change log levels at runtime.
+- `/actuator/info`: the running version, if build info is configured.
+- `/actuator/prometheus`: metrics for Prometheus.
+- `/actuator/loggers`: view and change log levels while the app runs.
 
-## 2. Why be careful?
+## 2. `include=*` exposes `heapdump`, `env` and `loggers`
 
-- **`heapdump`** can contain passwords, tokens, customer data; locked by default since Boot 3.5 (`management.endpoint.heapdump.access`).
-- **`env`** leaks property names; values are masked since Boot 3 unless `show-values` is set.
-- **`loggers`** lets others enable DEBUG, filling disks and logging sensitive data.
+A heap dump is a snapshot of memory and can contain passwords, tokens and customer data. Since Boot 3.5 it is locked by default through `management.endpoint.heapdump.access`; on older versions `include=*` is enough to make it downloadable.
 
-Exposing `include=*` without auth in production is a classic leak.
+`env` leaks property names, while values are masked since Boot 3 unless `show-values` is set. `loggers` also accepts POST, so an outsider can turn on DEBUG, fill the disk and push sensitive data into the logs.
 
-## 3. What is a safe configuration?
+## 3. An Actuator configuration for production
 
 ```yaml
 management:
@@ -66,8 +62,10 @@ management:
   endpoint.health.show-details: when-authorized
 ```
 
+Don't publish port 8081 on the load balancer. If you expose `loggers` too, have Spring Security require a login with an admin role.
+
 ## Follow-up questions
 
-- **Using `loggers` during an investigation?** Enable DEBUG for one package temporarily, then turn it off.
+- **How do you use `loggers` while investigating a bug?** Turn on DEBUG for one package temporarily, then put the old level back.
 - **Should health check everything?** No; probes call it constantly, so avoid expensive checks.
-- **Trap:** "Behind a VPN is enough." You still need endpoint limits and authentication.
+- **Trap:** Putting Actuator behind a VPN and exposing every endpoint. One compromised machine on the internal network can then read it all; you still need endpoint limits and authentication.

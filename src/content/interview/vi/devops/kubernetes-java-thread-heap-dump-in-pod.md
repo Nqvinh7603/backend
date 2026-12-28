@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Có JDK thì `kubectl exec ... jcmd 1`; image distroless thì gắn **ephemeral container** có JDK. Heap dump ghi vào **volume**, và **rút pod khỏi traffic** trước.
+Image có JDK thì `kubectl exec` chạy `jcmd 1`. Image distroless thì `kubectl debug` gắn thêm container có JDK. Heap dump ghi vào volume, sau khi đã rút pod khỏi traffic.
 
 ```mermaid
 flowchart TD
@@ -38,34 +38,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Dump heap dừng JVM: rút pod khỏi Service trước.
+1. Dump heap dừng JVM: rút pod trước.
 2. Image thiếu tool: `kubectl debug --target`.
 3. Bật sẵn dump khi OOM, ghi vào volume.
 
-## 1. Lấy thread dump
+## 1. Lấy ba thread dump khi request treo
 
-Giống chụp ảnh cả văn phòng lúc mọi người đứng im: chụp 3 lần cách nhau vài giây để biết ai kẹt thật.
+Request treo mà CPU thấp thường là thread đang chờ lock hoặc chờ DB. Một bản dump chưa kết luận được. Lấy ba bản cách nhau 5 giây, thread xử lý request nào đứng nguyên một dòng code ở cả ba là thread kẹt.
 
 ```bash
 kubectl exec order-7f9c -- jcmd 1 Thread.print > t1.txt     # lặp 3 lần, cách 5 giây
 kubectl debug -it order-7f9c --image=eclipse-temurin:25-jdk --target=app -- jcmd 1 Thread.print
 ```
 
-Ephemeral container phải chạy **cùng UID** với app, không thì `jcmd` không attach được.
+Lệnh thứ hai dành cho image không có shell. Container gắn thêm phải chạy cùng UID với app, không thì `jcmd` không attach được.
 
-## 2. Lấy heap dump
+## 2. Rút pod khỏi Service trước khi dump heap
 
-- Rút pod khỏi traffic: `kubectl label pod order-7f9c app-`; ReplicaSet tạo pod thay, pod cũ ở lại để soi.
-- `jcmd 1 GC.heap_dump /dumps/heap.hprof`, với `/dumps` là volume `emptyDir`.
-- File gần bằng heap đang dùng: tính vào `ephemeral-storage`, có thể bị evict.
+`kubectl label pod order-7f9c app-` làm Service thôi gửi request vào pod. ReplicaSet tạo pod thay, pod cũ ở lại để soi. Lúc đó mới chạy `jcmd 1 GC.heap_dump /dumps/heap.hprof`, với `/dumps` là volume `emptyDir`.
 
-## 3. Chuẩn bị trước sự cố
+File gần bằng heap đang dùng và tính vào `ephemeral-storage`, vượt limit là pod bị evict, mất luôn file. `kubectl cp` cần `tar` trong container; image distroless không có thì copy từ container debug, qua `/proc/1/root/dumps`.
 
-- `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps`: `emptyDir` còn qua lần container restart.
-- `-XX:+ExitOnOutOfMemoryError`: dump xong thì thoát để pod khởi động lại sạch.
+## 3. Cờ JVM tự dump heap khi `OutOfMemoryError`
+
+- `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` tự dump khi heap hết. `emptyDir` còn nguyên qua lần container restart.
+- `-XX:+ExitOnOutOfMemoryError` cho JVM thoát sau khi dump, để container khởi động lại sạch.
 
 ## Câu hỏi nối tiếp
 
 - **Không có `jcmd`, cũng không được dùng `kubectl debug`?** Có shell thì `kill -3 1`: JVM in thread dump ra stdout, đọc bằng `kubectl logs`.
 - **OOMKilled (137) mà không có heap dump?** Kernel giết process, JVM không kịp dump; xem [pod Java bị OOMKilled](https://steelreed.com/interview/devops/jvm-container-crashloop-oomkilled-debug/).
-- **Bẫy:** "Cứ dump heap ngay trên pod đang nhận traffic." Dump dừng JVM nhiều giây: request timeout, liveness có thể giết pod giữa chừng.
+- **Bẫy:** Dump heap trên pod đang nhận traffic làm JVM dừng nhiều giây. Request timeout hàng loạt, liveness có thể giết pod khi file mới ghi được một nửa.

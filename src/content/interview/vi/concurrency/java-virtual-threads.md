@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Virtual thread là **thread rẻ do JVM quản lý**: gặp I/O chặn thì **tự nhường thread thật** cho việc khác. Nó tăng **số request chờ I/O chạy cùng lúc**, **không** làm từng request nhanh hơn.
+Virtual thread là thread rẻ do JVM quản lý. Gặp I/O chặn, nó nhường thread thật cho việc khác. Nhờ vậy nhiều request chờ được cùng lúc hơn, còn từng request không nhanh lên.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Giới hạn tài nguyên bằng `Semaphore`.
 3. Việc nặng CPU không nhanh hơn.
 
-## 1. Virtual thread là gì?
+## 1. Virtual thread giúp gì khi chờ I/O
 
-Giống nhà hàng: thread thường là mỗi khách một bồi bàn đứng chờ khách gọi món; virtual thread là bồi bàn đi phục vụ bàn khác trong lúc khách còn đọc menu.
+Tomcat mặc định tối đa 200 thread. Nếu mỗi request chờ API đối tác một giây thì server chỉ phục vụ được 200 request mỗi giây, trong khi CPU gần như rảnh. Với virtual thread, lúc chờ thì thread thật (carrier) được trả lại, nên vài carrier gánh được hàng nghìn request đang chờ.
 
 ```java
 try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -50,23 +50,20 @@ try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
 }
 ```
 
-## 2. Giúp gì, không giúp gì?
+Tạo nó rất rẻ nên mỗi task một cái, xong thì bỏ.
 
-| Việc | Có lợi? |
-|---|---|
-| Nhiều request chờ DB, API | có, phục vụ nhiều hơn cùng lúc |
-| Một request đơn lẻ | không nhanh hơn |
-| Tính toán nặng CPU | không |
-| Pool kết nối DB | không đổi kích thước |
+## 2. DB pool và CPU vẫn là giới hạn
 
-## 3. Bẫy khi chuyển sang?
+Đổi sang virtual thread xong, chỗ nghẽn dời xuống DB. Hikari có 10 connection thì chỉ 10 query chạy cùng lúc, request thứ 11 phải chờ và chờ lâu quá thì timeout. Trước đây 200 thread vô tình chặn bớt tải cho bạn, giờ phải tự đặt `Semaphore` trước API hay tài nguyên có hạn.
 
-- Pool DB 10 kết nối thì vẫn chỉ 10 truy vấn cùng lúc; phần còn lại chờ.
-- `ThreadLocal` lớn nhân theo hàng nghìn thread.
-- `synchronized` bám carrier thread đã được sửa từ JDK 24; dùng Java 25 LTS.
+Việc nặng CPU như resize ảnh thì không được lợi gì, vì số core vẫn thế.
+
+## 3. Kiểm tra `ThreadLocal` và `synchronized` trước khi bật
+
+`ThreadLocal` giữ object lớn sẽ nhân lên theo hàng nghìn thread. Trên Java 21, chờ I/O trong khối `synchronized` còn ghim luôn carrier; JDK 24 đã sửa, nên hãy chạy trên Java 25 LTS.
 
 ## Câu hỏi nối tiếp
 
 - **Bật trong Spring Boot thế nào?** `spring.threads.virtual.enabled=true`.
-- **Còn cần `CompletableFuture` không?** Ít hơn; chủ yếu cho pipeline không chặn hoặc API sẵn trả CF.
-- **Bẫy:** "Virtual thread làm request nhanh hơn." Nó tăng số request phục vụ cùng lúc, không giảm thời gian chờ DB.
+- **Còn cần `CompletableFuture` không?** Ít hơn. Gọi tuần tự kiểu chặn dễ đọc hơn; giữ nó khi cần ghép nhiều kết quả hoặc thư viện đã trả về nó.
+- **Bẫy:** Hứa là latency sẽ giảm. Query 50 ms vẫn mất 50 ms, chỉ có số request chờ cùng lúc tăng lên.

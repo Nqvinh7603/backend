@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lambda chỉ dùng được biến cục bộ **effectively final**: biến **không bị gán lại** sau khi tạo. Lý do: lambda nhận **bản copy** giá trị lúc được tạo.
+Biến cục bộ mà lambda dùng phải effectively final, tức là không bị gán lại. Lambda chỉ giữ bản copy giá trị lúc nó được tạo.
 
 ```mermaid
 flowchart TD
@@ -37,11 +37,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. `count++` bên trong lambda là lỗi biên dịch.
+1. `count++` trong lambda là lỗi biên dịch.
 2. Cần đếm thì dùng `count()` hoặc `AtomicInteger`.
-3. `this` trong lambda là object của class bao ngoài.
+3. `this` trong lambda là object bao ngoài.
 
-## 1. Effectively final trông thế nào?
+## 1. `count++` trong lambda không biên dịch được
+
+Đoạn đếm phần tử dưới đây dừng ở dòng thứ hai. `javac` báo `local variables referenced from a lambda expression must be final or effectively final`, vì `count` bị gán lại.
 
 ```java
 int count = 0;
@@ -51,22 +53,20 @@ list.forEach(x -> counter.incrementAndGet());  // OK
 long total = list.stream().filter(...).count(); // gọn nhất
 ```
 
-## 2. Vì sao lambda phải copy giá trị?
+`AtomicInteger` dùng được vì biến `counter` luôn trỏ tới một object, chỉ con số bên trong thay đổi. Nếu chỉ cần đếm thì chọn `count()`, không phải giữ biến nào bên ngoài.
 
-Giống chụp ảnh tấm bảng rồi mang đi: bạn có bản chụp, không sửa được tấm bảng gốc.
+## 2. Lambda có thể chạy sau khi biến cục bộ đã mất
 
-- Biến cục bộ mất khi method kết thúc.
-- Lambda có thể chạy sau đó, trên thread khác.
-- Nên Java chỉ cho đọc bản copy và cấm gán lại.
+Biến cục bộ nằm trong stack frame và mất khi method trả về. Lambda thì có thể được đưa vào executor, chạy sau đó trên thread khác. Vì vậy Java copy giá trị vào lambda ngay lúc tạo.
 
-## 3. `this` trong lambda trỏ tới đâu?
+Nếu được gán lại, bản copy và biến gốc sẽ lệch nhau mà không có lỗi nào. Compiler cấm luôn từ đầu. Field của object thì vẫn sửa được trong lambda, vì lambda giữ `this` và truy cập field qua đó.
 
-| | Lambda | Anonymous class |
-|---|---|---|
-| `this` | class bao ngoài | chính anonymous class |
+## 3. `this` trong lambda khác `this` trong anonymous class
+
+Lambda viết trong `OrderService` thì `this` là chính object `OrderService` đó. Đổi sang anonymous class, `this` trở thành object của anonymous class, và muốn trỏ ra ngoài phải viết `OrderService.this`.
 
 ## Câu hỏi nối tiếp
 
-- **Mẹo `int[] c = {0}` có ổn không?** Qua mặt được compiler nhưng sai khi chạy song song; dùng `count()`.
-- **Lambda dùng `this` có rủi ro gì?** Nó giữ cả object bao ngoài; đưa vào chỗ sống lâu thì object đó không được dọn.
-- **Bẫy:** "Effectively final nghĩa là object không đổi." Chỉ biến không gán lại; nội dung object vẫn sửa được.
+- **Mẹo `int[] c = {0}` có ổn không?** Biên dịch được, nhưng nhiều thread cùng `c[0]++` thì đếm thiếu. Dùng `count()`.
+- **Lambda dùng `this` có rủi ro gì?** Nó giữ cả object bao ngoài. Lambda nằm trong một `static` list thì object đó không được GC dọn.
+- **Bẫy:** Effectively final chỉ ràng buộc biến. `ArrayList` được capture vẫn `add` được, nên hai thread cùng thêm vào vẫn có thể mất phần tử.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**RTO** is how long until you're running again; **RPO** is how many minutes of data you may lose. The four strategies run from cheap and slow to expensive and fast. Pick the **cheapest one that still meets** the RTO/RPO the business signed off.
+RTO is how long until you're running again; RPO is how much data you may lose. Pick the cheapest strategy that still meets both numbers.
 
 | Strategy | What the second region has | Rough RTO / RPO |
 |---|---|---|
@@ -40,28 +40,28 @@ quiz:
 2. The cheapest option that meets them.
 3. No drill, no DR.
 
-## 1. When does each fit?
+## 1. Choosing a DR strategy by RPO and RTO
 
-Like backup power: a box of candles (backup), a generator not yet started (pilot light), a generator idling (warm standby), two live grids (multi-site).
+Lose the region at 13:00 with the last snapshot at 2:00, and 11 hours of orders are gone. If that is acceptable, backup & restore is enough: AWS Backup copies to another region and Terraform rebuilds the system.
 
-- **Backup & restore**: AWS Backup copies to another region, rebuild with Terraform.
-- **Pilot light**: an RDS cross-region read replica or Aurora Global Database, S3 Cross-Region Replication.
-- **Warm standby**: an ASG in the second region at a small min, scaled up after failover.
+If you may lose only a minute of data, the DB has to replicate continuously, through an RDS cross-region read replica or Aurora Global Database, with S3 Cross-Region Replication for files. The app is off: this is pilot light, for an RTO around 30 minutes.
 
-## 2. How does failover work?
+To be back within minutes, keep a small ASG running in the second region (warm standby). Multi-site runs two full regions at once, worth it only when almost no downtime is allowed.
 
-- Route 53 **failover routing** with health checks, or a person following a runbook.
-- Promote the replica to primary; note the time to reconcile lost writes.
-- Don't depend on the failing region's control APIs: prepare everything in the second region ahead.
+## 2. Failing over to the second region
 
-## 3. Traps that break DR
+Promote the replica to primary and note the time, to reconcile writes that never made it across. Scale the app up, then move traffic with Route 53 failover routing, triggered by a health check or by the on-call person following a runbook.
 
-- Never test-restored: broken backups or missing KMS access in the second region.
-- Low quotas in the second region, so no capacity when needed.
-- Secrets, AMIs and ECR images only in the primary region.
+No step should need an API in the region that is down.
+
+## 3. Problems a DR drill usually finds
+
+- The backup won't restore, or the second region lacks the KMS access to decrypt it.
+- Quotas in the second region are too low to launch enough machines.
+- Secrets, AMIs and ECR images exist only in the primary region.
 
 ## Follow-up questions
 
-- **Is Multi-AZ DR?** No; it survives one AZ, not a region loss or an accidental delete.
-- **What about deleted data?** Replication copies mistakes too; you need point-in-time restore and locked backups.
-- **Trap:** multi-site for an internal system, paying double for an RTO nobody needs.
+- **Is Multi-AZ DR?** No, it covers losing one AZ, not a whole region.
+- **What about data deleted by mistake?** The replica copies the delete too; you need point-in-time restore.
+- **Trap:** Picking multi-site for an internal system means paying about double for an RTO nobody needs.

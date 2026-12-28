@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**STS** (Security Token Service) trades an identity for **temporary credentials** of a role. A role has a **trust policy** (who may assume it) and a **permission policy** (what it can do once assumed). Pipelines use **OIDC**: a token signed by GitHub/GitLab is traded through `AssumeRoleWithWebIdentity`.
+STS (Security Token Service) issues temporary credentials for a role. The trust policy says who may assume it, the permission policy says what it can do. A pipeline trades an OIDC token for credentials through `AssumeRoleWithWebIdentity`, so no key is stored.
 
 ```mermaid
 sequenceDiagram
@@ -44,27 +44,34 @@ sequenceDiagram
 2. Cross-account needs both sides to allow.
 3. OIDC: pin `sub`, no long-lived keys.
 
-## 1. What does cross-account need?
+## 1. Cross-account assume role and the AccessDenied error
 
-Like a visitor badge at another company: their reception must have your name, and your boss must let you go.
+CI runs in account A and the job log says `is not authorized to perform: sts:AssumeRole`. The deploy role lives in account B, so both sides have to allow the call:
 
-- Account B: the role's trust policy trusts the account or a specific role in A.
-- Account A: a policy allowing `sts:AssumeRole` on the role ARN in B.
-- A third party (SaaS) assuming in: require an **ExternalId** to stop the confused deputy problem (being tricked into using access on someone else's behalf).
+- In B, the role's trust policy trusts account A, or better, one specific role in A.
+- In A, the CI role has a policy allowing `sts:AssumeRole` on the ARN of the role in B.
 
-## 2. OIDC for GitHub and GitLab
+Missing either one gives that error. If the caller is a SaaS vendor, add an `ExternalId` condition to the trust policy. It stops the confused deputy problem, where another customer of that vendor uses the vendor's access to get into your account.
 
-- Create an **OIDC identity provider** in IAM: `token.actions.githubusercontent.com` or `gitlab.com`.
-- The trust policy checks `aud` and **`sub`**: GitHub `repo:acme/api:ref:refs/heads/main` (repos created after 15 July 2026 add IDs: `repo:acme@123/api@456:…`); GitLab `project_path:acme/api:ref_type:branch:ref:main`.
-- GitHub needs `permissions: id-token: write`; GitLab declares `id_tokens` in the job.
+## 2. Deploying from GitHub or GitLab with OIDC
 
-## 3. Limits to remember
+Create an OIDC identity provider in IAM for `token.actions.githubusercontent.com` or `gitlab.com`. The job requests a token and sends it to STS, and the trust policy checks the token's `aud` and `sub`.
 
-- Credentials last 1 hour by default, up to 12 hours per role; role chaining (assuming from a role) caps at 1 hour.
-- `aws sts get-caller-identity` tells you who you are: the first command when debugging.
+`sub` names the repo and branch:
+
+- GitHub: `repo:acme/api:ref:refs/heads/main`. Repos created after 15 July 2026 add IDs: `repo:acme@123/api@456:…`.
+- GitLab: `project_path:acme/api:ref_type:branch:ref:main`.
+
+GitHub also needs `permissions: id-token: write`; GitLab declares `id_tokens` in the job.
+
+## 3. Credential lifetime and the role chaining limit
+
+Credentials last 1 hour by default, and a role can allow up to 12. Assuming a second role from the first one (role chaining) caps you at 1 hour.
+
+If you aren't sure who you are, run `aws sts get-caller-identity` before touching any policy.
 
 ## Follow-up questions
 
 - **Revoke sessions already issued?** "Revoke active sessions" adds a deny for tokens issued before that moment.
 - **Who assumed the role?** CloudTrail logs `AssumeRole`; set a meaningful `RoleSessionName`.
-- **Trap:** a `sub` of `*` for the whole org, so any feature branch can deploy to prod.
+- **Trap:** Setting `sub` to `repo:acme/*` for convenience lets a feature branch of any repo in the org deploy to prod.

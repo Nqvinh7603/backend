@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Dirty checking**: Hibernate snapshots an entity at load, compares at flush and **generates the UPDATE itself**. **Flush** sends SQL but stays inside the transaction; **commit** makes it final.
+Dirty checking: at flush, Hibernate compares an entity with the snapshot taken at load and generates the `UPDATE` itself. Flush sends SQL inside the transaction; commit makes it final.
 
 ```mermaid
 flowchart TD
@@ -36,12 +36,12 @@ flowchart TD
 **3 points to say:**
 
 1. A managed entity you change is updated automatically.
-2. Flush is not commit: after a flush you can still roll back.
-3. Read-only work uses `readOnly` to stay light.
+2. After a flush you can still roll back; after a commit you can't.
+3. For read-only work use `readOnly` to stay light.
 
-## 1. What does dirty checking look like?
+## 1. Hibernate generates the `UPDATE` without `save()`
 
-Like a teacher who photographs each exam when handing it out and compares at collection time to spot the edits.
+Turn on SQL logging and call `rename`: you see a `SELECT`, then an `UPDATE`, though the code never calls `save()`. When `findById` runs, Hibernate also keeps a snapshot of the values it read. `setName` only changes the object in memory. At flush Hibernate compares the two, sees that `name` differs and generates the `UPDATE`.
 
 ```java
 @Transactional
@@ -51,24 +51,18 @@ public void rename(Long id, String name) {
 }
 ```
 
-## 2. How is flush different from commit?
+## 2. Flush sends the SQL, commit makes it permanent
 
-| | Flush | Commit |
-|---|---|---|
-| Sends SQL to the DB | Yes | Yes |
-| Other transactions see it | No | Yes |
-| Can still roll back | Yes | No |
+Flush sends the SQL to the database while the transaction stays open. Another request reading that user still gets the old name, and if later code throws an exception everything is rolled back. After commit others see the new name, and it can no longer be rolled back.
 
-Flush runs automatically **before commit** and **before a query** that reads tables with pending changes. Constraint errors usually blow up at flush, not at the setter.
+You rarely need to call `flush()`. Hibernate flushes before commit, and before a query on a table with pending changes, so the result isn't stale. That is why a unique violation tends to show up at a query or at the end of the method, far from the setter that caused it.
 
-## 3. How do you keep heavy reads light?
+## 3. Skip dirty checking with `readOnly` for reads
 
-- `@Transactional(readOnly = true)`: no snapshots, no flush.
-- `@Immutable` on read-only entities (lookup tables).
-- Return DTO projections instead of entities.
+If a display-only page loads 1,000 entities, Hibernate keeps 1,000 snapshots and compares each one. `@Transactional(readOnly = true)` skips both jobs. When you need only a few columns, a DTO projection is lighter still. For a lookup table that never changes, put `@Immutable` on the entity.
 
 ## Follow-up questions
 
-- **Logs show an UPDATE without a save call?** Code changed a managed entity by mistake, for example to format display data.
 - **Does changing a detached entity cause an UPDATE?** No; call `merge()` or reload it inside a transaction.
-- **Trap:** "`flush()` is commit." Flush does not make data visible to other transactions.
+- **Is the data safe once `flush()` returns?** Not yet; if the transaction rolls back, it is all gone.
+- **Trap:** Calling `u.setName(u.getName().toUpperCase())` just for display, inside a transaction. The uppercase name is written straight to the database.

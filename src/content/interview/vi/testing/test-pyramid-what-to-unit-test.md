@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Test pyramid**: nhiều **unit test** (nhanh, rẻ), ít hơn **integration test** (DB, HTTP thật), rất ít **end-to-end** (chậm). Unit test cho **logic có nhánh**.
+Test pyramid chia số lượng test theo tốc độ và chi phí. Unit test logic có nhánh. Chỉ mock phụ thuộc chậm hoặc không ổn định.
 
 ```mermaid
 flowchart TD
@@ -33,40 +33,32 @@ flowchart TD
   X["SDK thanh toán, RestTemplate"] -->|"không mock trực tiếp"| W["Bọc sau interface<br/>WireMock, contract test"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Nhiều unit, ít integration, rất ít E2E.
 2. Logic nghiệp vụ: unit test; query, mapping: integration test.
 3. Không mock thứ mình không sở hữu: bọc sau interface.
 
-## 1. Cái gì unit test, cái gì integration test?
+## 1. Chọn unit test hay integration test theo loại lỗi
 
-Giống kiểm tra xe: từng chi tiết kiểm trên bàn (unit), lắp lại rồi chạy thử trong sân (integration).
+Hàm tính khuyến mãi có thể sai ở phép so sánh hoặc thứ tự áp mã. Gọi hàm với vài đầu vào là lộ ra, nên unit test là đủ. Trạng thái đơn hàng và validation phức tạp cũng vậy.
 
-| Unit test | Integration test |
-|---|---|
-| Tính giá, khuyến mãi | Query SQL, mapping entity |
-| Trạng thái đơn hàng | JSON, cấu hình security |
-| Validation phức tạp | Transaction, migration |
+Câu SQL sai tên cột thì chỉ database thật mới báo lỗi. Query, mapping, migration và transaction vì thế cần integration test. JSON và security cũng vậy, vì lỗi nằm ở cấu hình framework.
 
-Test vô ích: stub trả X rồi kiểm kết quả là X.
+Test mà stub trả về X rồi assert kết quả bằng X thì nên xoá.
 
-## 2. Có mock SDK thanh toán hay `RestTemplate` không?
+## 2. Bọc SDK thanh toán sau interface của mình
 
-**Không mock trực tiếp**: API phức tạp, mock sai mà test vẫn xanh.
+Mock thẳng class của SDK hay `RestTemplate` nghĩa là bạn tự đoán chúng trả về gì. Đoán sai thì test vẫn xanh. Nên tạo interface `PaymentGateway` chỉ có những method cần dùng, rồi mock interface đó khi test service.
 
-- Bọc SDK sau interface của mình (`PaymentGateway`), service test bằng mock interface đó.
-- Lớp bọc (adapter) test bằng **WireMock**: request thật, lỗi, timeout.
-- Service nội bộ: thêm **contract test** (Pact, Spring Cloud Contract).
+Class gọi SDK thật (adapter) được test với WireMock, một HTTP server giả lập được cả lỗi lẫn timeout. Service nội bộ thì thêm contract test (Pact, Spring Cloud Contract).
 
-## 3. TDD dùng ở đâu?
+## 3. TDD hợp với logic nghiệp vụ và sửa bug
 
-Viết test đỏ, code cho xanh, rồi dọn code. Hợp nhất với **logic nghiệp vụ** và **sửa bug** (viết test tái hiện bug trước).
+TDD là viết một test đỏ, viết code cho nó xanh, rồi dọn code. Cách này hợp với công thức tính giá. Khi sửa bug, viết test tái hiện bug trước.
 
 ## Câu hỏi nối tiếp
 
-- **Tỉ lệ bao nhiêu là đúng?** Không có số cố định; cần phản hồi nhanh và tin được khi deploy.
-- **Phụ thuộc rẻ có cần mock?** Không; chỉ thay thứ chậm hoặc không ổn định.
-- **Bẫy:** "Unit test là test một class với mọi phụ thuộc bị mock." "Unit" là một hành vi, không phải một class.
+- **Tỉ lệ bao nhiêu là đúng?** Không có số cố định; cần chạy nhanh và đủ tin để deploy.
+- **Phụ thuộc rẻ có cần mock?** Không, cứ dùng object thật.
+- **Bẫy:** Nhiều người hiểu "unit" là một class nên mock mọi thứ quanh nó. Unit là một hành vi, có thể đi qua vài class.

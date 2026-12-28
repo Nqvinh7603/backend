@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Monolith** deploy một khối. **Microservices** deploy độc lập, dữ liệu riêng, gọi nhau qua mạng. Tách khi **nhiều đội cần deploy độc lập** hoặc **cần scale khác nhau**.
+Monolith deploy một khối. Microservices deploy riêng, mỗi service giữ dữ liệu của mình và gọi nhau qua mạng. Tách khi nhiều đội cần deploy độc lập hoặc có phần cần scale khác hẳn.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,30 @@ flowchart TD
 2. Bắt đầu bằng modular monolith.
 3. Tránh distributed monolith.
 
-## 1. Hai kiểu khác nhau ở đâu?
+## 1. Lời gọi hàm thành lời gọi mạng
 
-Monolith như một căn nhà: đi phòng này sang phòng kia vài bước. Microservices như dãy nhà riêng: tự chủ hơn, nhưng sang nhau phải ra đường.
+Trong monolith, `payment.charge(order)` là lời gọi hàm, tốn cỡ nano giây. Nó ném lỗi thì transaction rollback, đơn hàng coi như chưa có.
 
-| | Monolith | Microservices |
-|---|---|---|
-| Deploy | một artifact | mỗi service một pipeline |
-| Gọi nhau | method call, nano giây | HTTP, message: mili giây, có thể lỗi |
-| Transaction | ACID trong một DB | saga, outbox, dữ liệu trễ |
-| Vận hành | đơn giản | tracing, discovery, on-call từng service |
+Tách thanh toán ra service riêng, dòng đó thành request HTTP: tốn mili giây, và timeout thì không biết tiền đã trừ chưa. Hai DB không chung transaction nên phải thêm saga và outbox. Dò lỗi cần tracing, mỗi service có pipeline và người trực riêng.
 
-## 2. Dự án mới nên bắt đầu thế nào?
+Đổi lại, đội thanh toán sửa xong là deploy, khỏi chờ ai.
 
-- **Modular monolith**: module tách rõ, không truy cập bảng của nhau.
-- Tách module thành service khi có **lý do đo được**: đội chờ nhau deploy, hoặc một phần có tải khác hẳn.
+## 2. Đội nhỏ nên giữ modular monolith
 
-## 3. Distributed monolith là gì?
+Nhóm năm dev nên giữ modular monolith: một artifact, bên trong chia module rõ, không module nào đọc bảng của module khác. Ranh giới sai thì refactor trong một repo, dễ hơn dời dữ liệu giữa hai service.
 
-Tách nhiều service nhưng vẫn **buộc chặt**, trạng thái tệ nhất. Dấu hiệu:
+Tách khi đo được lý do, chẳng hạn các đội phải chờ nhau deploy, hoặc phần xử lý ảnh ngốn CPU hơn hẳn phần còn lại.
 
-- Một tính năng phải deploy nhiều service cùng lúc, theo thứ tự.
-- Service đọc bảng của nhau, hoặc tách theo tầng (một service controller, một service DB).
+## 3. Dấu hiệu của distributed monolith
+
+Tệ nhất là distributed monolith: chịu phí mạng mà không deploy riêng được. Dấu hiệu:
+
+- Một tính năng phải deploy nhiều service cùng lúc.
+- Các service đọc bảng của nhau, hoặc chia theo tầng (một service controller, một service DB).
 - Thư viện chung chứa entity nghiệp vụ.
 
 ## Câu hỏi nối tiếp
 
-- **Tách monolith đang chạy thế nào?** Strangler fig: chuyển dần từng route qua gateway sang service mới.
-- **Tách service mà dùng chung DB để giữ transaction?** Vẫn là distributed monolith: đổi một cột là vỡ bên kia.
-- **Bẫy:** "Microservices tự làm hệ thống nhanh hơn." Mỗi lần gọi qua mạng thêm độ trễ và thêm chỗ có thể lỗi.
+- **Monolith đang chạy thì tách thế nào?** Strangler fig: chuyển dần từng route qua gateway sang service mới.
+- **Tách service mà dùng chung DB để giữ transaction?** Vẫn dính nhau: đổi một cột là vỡ bên kia.
+- **Bẫy:** Tách ra để hệ thống nhanh lên thì thường lại chậm đi, vì mỗi lời gọi mạng thêm độ trễ và thêm chỗ lỗi.

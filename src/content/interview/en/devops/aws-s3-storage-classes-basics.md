@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-S3 is file storage on AWS, billed by the space you use. Each file is an **object** inside a **bucket**, found by its key.
+S3 stores files on AWS and bills by the space you use. Each file is an object inside a bucket, fetched by its key.
 
 ```mermaid
 flowchart LR
@@ -38,7 +38,13 @@ flowchart LR
 2. Pick the storage class by how often you read.
 3. Write then read sees the new data: strongly consistent since 2020.
 
-## 1. Storage classes
+## 1. Storing a file with PutObject and an object key
+
+The app generates an invoice and calls `PutObject` with the key `invoices/2026/a.pdf`. The key is just a string. The `2026` "folder" in the console is drawn from the first part of the key, called the prefix.
+
+Once the write succeeds, a `GetObject` right after it sees the new version, even if you just overwrote the file. Changing one byte still means writing the whole object again, so turn on versioning if you may need the old copy. Large files go up as multipart uploads: at most 10,000 parts of 5 GiB, which makes 48.8 TiB per object.
+
+## 2. Moving old objects to cheaper classes with lifecycle rules
 
 | Class | Use when |
 |---|---|
@@ -47,16 +53,10 @@ flowchart LR
 | Glacier | long-term archive: Instant Retrieval is immediate, Flexible Retrieval takes minutes to hours, Deep Archive 12 to 48 hours |
 | Intelligent-Tiering | unknown pattern, S3 moves data between tiers |
 
-A lifecycle rule moves objects to another class or deletes them after N days. IA and Glacier have a minimum storage duration (30, 90, 180 days) and a fee per transition: moving millions of small files there can cost more than leaving them in Standard.
-
-## 2. Things to remember
-
-- A key is just a string; a "folder" is only a prefix in the key.
-- An object is at most 48.8 TiB (10,000 parts of 5 GiB). Upload big files with multipart upload.
-- Objects are immutable: changing one byte rewrites the whole object. Enable versioning to recover.
+A lifecycle rule changes the class or deletes the object after N days. Every object moved costs a fee, and the cheaper classes bill a minimum of 30 days (IA), 90 or 180 days (Glacier). Millions of small files can end up costing more than leaving them in Standard, which is why lifecycle now skips objects under 128 KB by default.
 
 ## Follow-up questions
 
-- **Can two buckets share a name?** Not in the shared global namespace: names there are unique across accounts. In your account's regional namespace the name carries an account and Region suffix, so nobody else can take it.
+- **Can two buckets share a name?** Not in the shared global namespace, where names are unique across accounts. In your account's regional namespace the name carries a suffix, so nobody else can take it.
 - **How durable is it?** Data is stored across multiple AZs, designed for 11 nines of durability.
-- **Trap:** treating S3 like a disk and appending to a log file constantly. Every write is a new object.
+- **Trap:** Appending log lines to one object rewrites the whole file for every line. Batch the lines into files, then upload those.

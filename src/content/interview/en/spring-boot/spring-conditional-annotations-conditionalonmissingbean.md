@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`@Conditional...` annotations decide **whether a bean is created**, based on the classpath, existing beans or properties. Auto-configuration relies on them: declare your own bean and the default one **backs off** thanks to `@ConditionalOnMissingBean`.
+The `@Conditional...` annotations decide whether a bean is created, based on the classpath, existing beans or properties. With `@ConditionalOnMissingBean`, declaring your own bean means the default one is not created.
 
 | Annotation | Bean is created when |
 |---|---|
@@ -38,7 +38,9 @@ quiz:
 2. `OnMissingBean`: your bean beats the default.
 3. Run with `--debug` to see which conditions matched.
 
-## 1. How does auto-configuration use them?
+## 1. `@ConditionalOnMissingBean` gives way to your bean
+
+The class below is a cut-down auto-configuration of the kind a starter ships:
 
 ```java
 @AutoConfiguration
@@ -49,9 +51,9 @@ class JsonAutoConfiguration {
 }
 ```
 
-With Jackson on the classpath and no `ObjectMapper` of yours, Boot creates one. Declare your own and Boot skips it.
+Spring checks in order. With no Jackson on the classpath, it skips the whole class. With Jackson there, it looks for an existing `ObjectMapper` bean in the context and calls the method only if there is none. So declaring one `ObjectMapper` in your app is enough to replace the default. Boot 4 does the same for Jackson 3's `JsonMapper`.
 
-## 2. How do you switch a feature with a property?
+## 2. `@ConditionalOnProperty` switches a bean by configuration
 
 ```java
 @Bean
@@ -59,14 +61,16 @@ With Jackson on the classpath and no `ObjectMapper` of yours, Boot creates one. 
 SmsSender smsSender() { return new SmsSender(); }
 ```
 
-Without the property the bean is not created, unless you add `matchIfMissing = true`.
+The test environment doesn't set `app.sms.enabled`, so no `SmsSender` is created and no message goes out. To create the bean even when the key is missing, add `matchIfMissing = true`.
 
-## 3. How do you see which conditions matched?
+Code that uses `SmsSender` has to handle its absence, for example by taking an `ObjectProvider<SmsSender>`. Inject it directly and startup fails.
 
-Start the app with `--debug` to print the conditions evaluation report, or open the `/actuator/conditions` endpoint.
+## 3. See which conditions matched with `--debug`
+
+Start the app with `--debug` and Boot prints the conditions evaluation report: each auto-configuration, whether it matched, and why. On a running app, look at `/actuator/conditions` if it is exposed.
 
 ## Follow-up questions
 
-- **Can you use `@ConditionalOnMissingBean` in ordinary config?** Better not: the result depends on bean loading order. Auto-configuration runs after your beans, which is why it is reliable there.
-- **How does it differ from `@Profile`?** `@Profile` only looks at active profiles; it is itself a `@Conditional`.
-- **Trap:** "Adding the starter guarantees the bean." If a condition does not match, the bean is not created.
+- **Can you use `@ConditionalOnMissingBean` in ordinary config?** Better not, because the result depends on bean registration order. Auto-configuration is processed after your config, which makes it reliable there.
+- **How does it differ from `@Profile`?** `@Profile` only looks at active profiles. It is itself a `@Conditional`.
+- **Trap:** If the starter is there but the bean isn't, don't rush to declare it yourself. Open the report and find the condition that failed, often a missing class or property.

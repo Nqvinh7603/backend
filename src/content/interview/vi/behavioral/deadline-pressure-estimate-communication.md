@@ -8,7 +8,7 @@ tags: [estimation, stakeholder, trade-off]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, handling-technical-disagreement]
 quiz:
-  question: "PM đòi một ngày xong chắc chắn khi việc còn nhiều ẩn số. Câu trả lời nào page khuyên?"
+  question: "PM đòi một ngày xong chắc chắn khi việc còn nhiều ẩn số. Trả lời thế nào là tốt nhất?"
   options:
     - "Đưa một ngày cụ thể cho PM yên tâm, trễ thì giải thích sau"
     - "Đưa khoảng kèm độ tin cậy và giả định, như 85% xong trong 5–7 tuần"
@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Không hứa một ngày chắc chắn, cũng không từ chối: đưa **một khoảng kèm độ tin cậy và giả định**, đề xuất **cắt phạm vi hoặc dời ngày**. Sai thì **báo sớm**.
+Đưa một khoảng kèm độ tin cậy và giả định, rồi đề xuất cắt phạm vi hoặc dời ngày. Thấy lệch thì báo ngay hôm đó.
 
 ```mermaid
 flowchart TD
@@ -42,26 +42,26 @@ flowchart TD
 2. Ngày cố định thì cắt phạm vi.
 3. Trễ thì báo sớm.
 
-## 1. Trả lời PM thế nào?
+## 1. Báo khoảng kèm độ tin cậy
 
-Giống dự báo thời tiết: "80% khả năng mưa chiều nay" hữu ích hơn "chắc chắn mưa lúc 3 giờ".
+API thanh toán chưa ai trong team gọi thử, nên nhận lời 15/3 lúc này là hứa suông. Từ chối trả lời cũng dở, vì PM vẫn phải lên kế hoạch ngay hôm nay. Nhắn lại:
 
-Câu mẫu: "Với phạm vi hiện tại, mình **85% tin xong trong 5–7 tuần**, giả định API thanh toán ổn định và không đổi yêu cầu. Nếu ngày 15/3 là bắt buộc, mình đề xuất bỏ báo cáo khỏi bản đầu."
+> Với phạm vi hiện tại, mình 85% tin xong trong 5–7 tuần, giả định API thanh toán ổn định và yêu cầu không đổi. Nếu bắt buộc là 15/3, mình đề xuất bỏ phần báo cáo khỏi bản đầu.
 
-## 2. Ngày cố định thì làm gì?
+## 2. Ngày cố định thì cắt phạm vi
 
-Hỏi: **ngày cố định hay phạm vi cố định?** Không thể cố định cả hai khi còn ẩn số.
-- Ngày cố định: xếp tính năng theo ưu tiên, cắt từ dưới lên.
-- Thêm người chỉ giúp khi việc chia được.
+Hỏi PM xem ngày hay phạm vi mới là thứ không đổi được. Còn ẩn số mà giữ chặt cả hai thì cuối cùng sẽ làm ẩu hoặc trễ. Ngày không đổi được thì xếp tính năng theo ưu tiên rồi cắt từ dưới lên. Ngày đổi được thì báo theo khoảng.
 
-## 3. Ước lượng đã sai nhiều thì sao?
+Thêm người chỉ giúp khi việc chia ra được.
 
-- **Báo ngay** khi thấy lệch, không đợi tới hạn: "Đã dùng 60% thời gian mà mới xong 30% việc."
-- Nêu **nguyên nhân** (API đối tác khác tài liệu) và **lựa chọn** (cắt, dời, thêm người).
-- Ghi lại ước lượng và thực tế để lần sau sát hơn.
+## 3. Báo PM ngay khi tiến độ lệch
+
+Hết 60% thời gian mà mới xong 30% việc thì sẽ tốn gấp đôi thời gian đã định. Báo PM ngay hôm nhìn ra con số này. Nói kèm nguyên nhân, ví dụ API đối tác chạy khác tài liệu, và các đường còn đi được: cắt bớt, dời ngày, hoặc thêm người.
+
+Xong dự án, ghi ước lượng cạnh thời gian thực tế.
 
 ## Câu hỏi nối tiếp
 
-- **PM vẫn ép một ngày?** Đưa ngày ở mức tin cậy cao (ngày cuối khoảng), ghi rõ giả định bằng văn bản.
-- **Báo sớm có làm mình trông yếu?** Ngược lại; báo muộn mới làm mất lòng tin.
-- **Bẫy:** đưa một ngày cho PM yên tâm rồi lặng lẽ trễ, hoặc tự nhân đôi ước lượng mà không nói giả định.
+- **PM vẫn ép một ngày?** Đưa ngày cuối của khoảng, ghi rõ giả định bằng văn bản.
+- **Báo sớm có làm mình trông yếu?** Không, báo muộn mới mất lòng tin.
+- **Bẫy:** Tự nhân đôi ước lượng rồi im lặng thì PM không biết rủi ro nằm đâu và lần sau sẽ tự chia đôi số của bạn.

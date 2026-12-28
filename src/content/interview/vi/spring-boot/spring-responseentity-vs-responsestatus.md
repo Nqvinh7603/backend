@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`ResponseEntity<T>`** là cả HTTP response: **status, header, body**. Trả object thẳng thì luôn **`200`**; status hay header **phụ thuộc kết quả** thì dùng `ResponseEntity`, status cố định thì **`@ResponseStatus`** gọn hơn.
+`ResponseEntity<T>` là cả HTTP response: status, header, body. Trả object thẳng thì status là `200`. Status hay header phụ thuộc kết quả thì dùng `ResponseEntity`; status cố định thì `@ResponseStatus` gọn hơn.
 
 ```mermaid
 flowchart TD
@@ -34,26 +34,15 @@ flowchart TD
   Q -->|"lỗi, 404"| E["Ném exception<br/>advice xử lý"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Trả object thẳng thì luôn 200.
 2. 201 + `Location` cần `ResponseEntity`.
 3. 404 thì ném exception cho advice xử lý.
 
-## 1. Ba cách khác nhau thế nào?
+## 1. `POST` trả `201` kèm header `Location`
 
-Giống gửi hàng: gửi thường (object, luôn 200), gửi có dán nhãn cố định (`@ResponseStatus`), hay tự viết phiếu gửi đầy đủ (`ResponseEntity`).
-
-| Cách | Status | Header |
-|---|---|---|
-| Trả object | Luôn 200 | Không đặt được |
-| `@ResponseStatus(CREATED)` | Cố định | Không |
-| `ResponseEntity` | Theo kết quả | Đặt được |
-
-## 2. Viết các trường hợp hay gặp?
+Client vừa tạo user xong cần biết user mới nằm ở URL nào. REST trả lời bằng status `201` và header `Location: /api/users/57`. Số 57 chỉ có sau khi lưu, nên method phải tự ghép header:
 
 ```java
 @PostMapping
@@ -65,12 +54,20 @@ ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest req) {
 ResponseEntity<Void> delete(@PathVariable long id) { service.delete(id); return ResponseEntity.noContent().build(); }
 ```
 
-## 3. Có nên dùng `ResponseEntity` để trả 404?
+`DELETE` ở dưới trả `204` không có body, cũng viết bằng `ResponseEntity`.
 
-Được, nhưng 404 sẽ **không có body**, lệch format lỗi chung. Tốt hơn: service ném `NotFoundException`, `@RestControllerAdvice` trả 404 kèm `ProblemDetail`.
+## 2. Status cố định thì dùng `@ResponseStatus`
+
+Nếu API không cần `Location`, đặt `@ResponseStatus(HttpStatus.CREATED)` lên method rồi trả DTO như thường là đủ `201`. Annotation này chỉ đặt một status biết trước, không thêm được header và không đổi theo kết quả.
+
+Với `GET` luôn trả `200` thì cả hai đều thừa, trả thẳng DTO cho dễ đọc. Spring không tự đổi sang `201` cho `POST`: trả object thẳng thì vẫn là `200`.
+
+## 3. Lỗi 404 nên đi qua `@RestControllerAdvice`
+
+`ResponseEntity.notFound().build()` trả đúng status nhưng body rỗng, trong khi các lỗi khác của API có mã và thông báo. Để service ném `NotFoundException`, rồi `@RestControllerAdvice` đổi thành 404 kèm `ProblemDetail`. Client chỉ phải đọc một format lỗi, và controller không cần nhánh `if` nào.
 
 ## Câu hỏi nối tiếp
 
-- **Thêm header cache?** `ResponseEntity.ok().eTag(v).cacheControl(...).body(dto)`.
-- **`ResponseEntity<?>` có vấn đề gì?** Tài liệu OpenAPI không biết body trông thế nào.
-- **Bẫy:** "Lúc nào cũng trả `ResponseEntity` cho chuẩn." Với GET trả 200 nó chỉ thêm code thừa.
+- **Thêm header cache thế nào?** `ResponseEntity.ok().eTag(v).cacheControl(...).body(dto)`.
+- **`ResponseEntity<?>` có vấn đề gì?** Công cụ sinh tài liệu OpenAPI không biết body có những field nào.
+- **Bẫy:** Bọc mọi method trong `ResponseEntity.ok(...)` cho đồng bộ chỉ làm code dài thêm, response client nhận được không khác gì.

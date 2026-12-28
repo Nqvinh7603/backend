@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Application service điều phối một use case** (load, gọi domain, lưu, transaction), mỏng, không chứa quy tắc. **Domain service chứa quy tắc nghiệp vụ** không thuộc riêng entity nào.
+Application service điều phối một use case: load, gọi domain, lưu, giữ transaction. Domain service chứa quy tắc nghiệp vụ không thuộc riêng entity nào.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Quy tắc liên nhiều aggregate vào domain service.
 3. Repository interface đặt ở domain.
 
-## 1. Hai loại service trông thế nào?
+## 1. `feeFor` tính phí, `transfer` điều phối
 
-Giống nhà hàng: **quản lý** (application service) nhận order, gọi bếp, thu tiền; **đầu bếp** (domain service) biết công thức.
+Chuyển 1.000.000 đồng sang ngân hàng khác, phí 0,1% là 1.000 đồng. Tài khoản gửi bị trừ 1.001.000, tài khoản nhận được đủ 1.000.000.
 
 ```java
 public Money feeFor(Account from, Account to, Money amount) {      // domain: quy tắc thuần
@@ -54,20 +54,22 @@ public Money feeFor(Account from, Account to, Money amount) {      // domain: qu
 }
 ```
 
-## 2. Dấu hiệu đặt sai chỗ?
+Phí phụ thuộc ngân hàng của cả hai bên nên không thuộc riêng `Account` nào. Nó thành domain service, chỉ nhận object rồi tính, test không cần DB. `transfer` là application service: mở transaction, load hai tài khoản, gọi domain. Với JPA, thay đổi được ghi xuống khi commit.
 
-- **Application service đầy `if` nghiệp vụ**: entity chỉ còn getter/setter (anemic model).
-- **Domain service gọi repository hay HTTP**: lẫn hạ tầng vào domain.
-- Ưu tiên đặt logic vào **entity, value object trước**; domain service khi không có chỗ tự nhiên.
+## 2. Dấu hiệu quy tắc nghiệp vụ nằm sai tầng
 
-## 3. Vì sao repository interface ở domain?
+Application service có nhiều `if` về số dư và hạn mức thì entity thường chỉ còn getter, setter (anemic model). Việc kiểm tra số dư nên nằm ngay trong `Account.withdraw`.
 
-- Domain nói "tôi cần lưu, tìm `Order`" bằng ngôn ngữ của nó; tầng hạ tầng (JPA) hiện thực.
-- Đổi cách lưu không chạm domain; test dùng bản giả trong bộ nhớ.
-- **Mỗi aggregate root một repository**, entity con thì không.
+Ngược lại, domain service tự gọi HTTP hay đọc DB là đã kéo hạ tầng vào domain. Để application service load sẵn rồi truyền vào. Quy tắc mới thì thử đặt vào entity hoặc value object trước.
+
+## 3. Repository interface ở domain, bản JPA ở hạ tầng
+
+Domain khai `OrderRepository` với đúng những gì nó cần, như lưu và tìm `Order`. Tầng hạ tầng implement bằng JPA. Đổi cách lưu thì domain không phải sửa, còn test dùng một bản giả trong bộ nhớ.
+
+Mỗi aggregate root có một repository. `OrderLine` không có repository riêng, vì muốn sửa nó phải đi qua `Order`.
 
 ## Câu hỏi nối tiếp
 
 - **Repository trả DTO cho màn hình được không?** Nên trả aggregate; truy vấn đọc phức tạp đi đường riêng.
 - **CRUD đơn giản có cần tách vậy không?** Không, viết thẳng trong service là đủ.
-- **Bẫy:** "Mọi logic để ở `@Service` là đúng DDD." DDD đặt hành vi vào domain model.
+- **Bẫy:** Annotation `@Service` không cho biết class thuộc loại nào. Dồn hết quy tắc vào đó thì domain model rỗng.

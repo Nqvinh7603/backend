@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The two queries are usually **not really the same**. Top suspects: the prepared statement's **generic plan**, **wrong parameter types** that disable an index, a **different environment**, and time spent **outside the DB**.
+The two runs usually differ somewhere: a prepared statement's generic plan, a wrongly typed parameter that loses the index, a different environment, or time spent outside the database.
 
 ```mermaid
 flowchart TD
@@ -35,40 +35,35 @@ flowchart TD
   J --> O["Outside DB: pool wait,<br/>fetch, mapping"]
 ```
 
-
-
 **3 points to say:**
 
-1. A generic plan kicks in around call ~10.
-2. Wrong parameter types disable indexes.
+1. The plan can change around the 10th call.
+2. Wrong parameter types lose the index.
 3. Trace before concluding.
 
-## 1. What is a generic plan?
+## 1. PostgreSQL switches to a generic plan around the 10th call
 
-Like a tailor sewing one size for every customer: convenient, but some customers don't fit.
+The first nine calls take 5 ms, then from the 10th it gets much slower. That number comes from two counters, one after the other:
 
-- pgjdbc switches to a **server-side prepared statement** from the 5th execution.
-- PostgreSQL plans the first 5 executions of that statement individually; from the 6th, if a shared plan isn't much costlier, it uses a **generic plan**: one that **doesn't know the parameter values**.
-- So from Java the plan often changes around **call ~10**. With skewed columns (`'PENDING'` 0.1%, `'DONE'` 99%), the generic plan may scan the whole table for every value.
+- From the 5th execution, pgjdbc turns the query into a server-side prepared statement.
+- PostgreSQL plans the first 5 executions of that statement for their actual parameters. From the 6th it uses a generic plan, if that shared plan isn't much costlier.
+
+A generic plan doesn't know the parameter values. If `status` is 0.1% `'PENDING'` and 99% `'DONE'`, it may scan the whole table even when you ask for `'PENDING'`. Force per-value plans to check:
 
 ```sql
 SET plan_cache_mode = force_custom_plan;   -- try forcing per-value plans
 ```
 
-## 2. How do parameter types disable an index?
+## 2. Sending `BigDecimal` for a `bigint` column loses the index
 
-The app sends a `BigDecimal` (`numeric`) for a `bigint` column, or MySQL compares a `varchar` column with a number: the database **casts the column**, and the index is skipped. Check the parameter log, then run the plan with the exact types the driver sends.
+`BigDecimal` reaches PostgreSQL as `numeric`. To compare, the database casts the `bigint` column to `numeric`, and the index on that column no longer applies. MySQL does the same when a `varchar` column is compared with a number. Look at the parameter log, then run `EXPLAIN` with the exact types the driver sends.
 
-## 3. What else differs?
+## 3. Waiting for the pool, for locks and for row mapping
 
-| psql | Application |
-|---|---|
-| A single statement | inside a long transaction, may wait on locks |
-| Warm cache | cold cache |
-| Only the SQL is timed | plus pool waits, row mapping, N+1 |
+Psql times one standalone statement, usually on a warm cache. In the application the same statement may sit in a long transaction and wait for a lock. There is also the wait for a pooled connection and the mapping of rows to objects, sometimes with N+1 on top. A trace shows which part takes the time.
 
 ## Follow-up questions
 
-- **Getting the real plan of the app's query?** Enable `auto_explain`, cross-check `pg_stat_statements`.
-- **How do you fix it?** `plan_cache_mode` for that query, a partial index, or send correctly typed parameters.
-- **Trap:** "Same SQL, same plan." Parameters, data types and prepare mode can change the plan completely.
+- **How do you get the real plan of the app's query?** Enable `auto_explain` and cross-check with `pg_stat_statements`.
+- **How do you fix it?** Send correctly typed parameters, set `plan_cache_mode` for that query, or add a partial index.
+- **Trap:** Pasting the SQL into psql, seeing it run fast and clearing the database of blame. Parameters, data types and prepare mode can each change the plan completely.

@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-The number after `/` is how many bits are fixed. Addresses = 2^(32 − that number), then **subtract the 5** AWS keeps in every subnet.
+The number after `/` is how many bits are fixed. Addresses = 2^(32 − that number), then subtract the 5 AWS keeps in every subnet.
 
 | CIDR | Total IPs | Usable on AWS |
 |---|---|---|
@@ -39,13 +39,13 @@ The number after `/` is how many bits are fixed. Addresses = 2^(32 − that numb
 2. Each AZ gets its own subnets.
 3. Never overlap other VPCs or the office network.
 
-## 1. Which five IPs are reserved?
+## 1. Why a /24 subnet has only 251 IPs
 
-For `10.0.0.0/24`: `.0` is the network address, `.1` the VPC router, `.2` is for DNS, `.3` is kept for the future, `.255` is broadcast (AWS doesn't support broadcast but still reserves it).
+You create `10.0.0.0/24`, start nothing in it, and the console already says 251 addresses are available. Eight free bits give 256, minus the five AWS keeps: `.0` is the network address, `.1` the VPC router, `.2` is for DNS, `.3` is held for the future and `.255` is broadcast. AWS doesn't support broadcast but reserves the address anyway.
 
-## 2. How do you split a /16 VPC?
+## 2. Splitting a /16 VPC into subnets for two AZs
 
-Like dividing a building into floors: keep some empty for later tenants.
+The app needs the most IPs, so it gets a `/20`. A `/24` is plenty for the ALB and RDS:
 
 ```text
 VPC             10.0.0.0/16
@@ -57,19 +57,20 @@ DB      AZ a    10.0.48.0/24    RDS
 DB      AZ b    10.0.49.0/24
 ```
 
-A `/20` steps by 16 in the third number: 0, 16, 32, 48. Quick check with Python:
+A `/20` steps by 16 in the third number: 0, 16, 32, 48. Everything from `10.0.50.0` up is still free, kept for a third AZ. If you aren't sure where a range ends, ask Python:
 
 ```bash
 python3 -c "import ipaddress as i; print(i.ip_network('10.0.16.0/20')[-1])"   # 10.0.31.255
 ```
 
-## 3. Why is an overlap so hard to fix?
+## 3. Overlapping CIDRs with the office or another VPC
 
-- Two VPCs with overlapping CIDRs can't be peered; a VPN to an office with the same range has ambiguous routes.
-- A subnet's CIDR can't change after creation. When a VPC runs out, add a secondary CIDR and create new subnets.
+If the office also uses `10.0.0.0/16`, the VPN can't tell which side a packet for `10.0.1.5` belongs to. With two VPCs whose CIDRs overlap, AWS won't create the peering at all.
+
+It is hard to fix because a subnet's CIDR can't change after creation: you build new subnets and move the machines. Running out of room in a VPC is easier. Add a secondary CIDR and create subnets there.
 
 ## Follow-up questions
 
 - **What uses IPs besides EC2?** ALB, RDS, NAT gateways, interface endpoints, and one per Fargate task.
 - **What happens when a subnet runs out?** New instances or tasks fail with an address error; Auto Scaling can't add machines.
-- **Trap:** saying a `/24` has 254 IPs. On AWS it's 251.
+- **Trap:** 254 for a `/24` is the ordinary network answer, which subtracts 2. AWS subtracts 5, leaving 251.

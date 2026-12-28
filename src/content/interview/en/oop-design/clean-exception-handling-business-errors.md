@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Swallowing an exception** (`catch (Exception e) {}`) turns an error into **silently wrong data**. Business errors should be **named unchecked exceptions**, handled in one place in **`@RestControllerAdvice`**.
+Swallowing an exception hides the error while the wrong data stays. Business errors should be clearly named unchecked exceptions, handled in one place in `@RestControllerAdvice`.
 
 ```mermaid
 flowchart TD
@@ -39,14 +39,15 @@ flowchart TD
 2. Business errors are unchecked, with a `code`.
 3. Checked exceptions don't roll back by default.
 
-## 1. Why must you never swallow an exception?
+## 1. `catch (Exception e) {}` erases every trace of the error
 
-Like switching off a fire alarm because it's noisy: it stops beeping but the house is still burning. The system keeps running in a broken state and leaves no log.
+A customer places an order and never gets the email. The API returned 200 and the log is empty. Only the code shows that the mail call sits inside an empty catch block, so nobody knows when it broke or how many orders it affected. If the swallowed step were a stock update, the system would keep running on wrong numbers.
 
-## 2. Why should business errors be unchecked?
+## 2. A checked exception doesn't roll back `@Transactional`
 
-- **Checked** ones force `throws` on every layer and are awkward in lambdas, so people swallow them to get done.
-- **`@Transactional`** rolls back by default only on unchecked exceptions and `Error`; a checked one **still commits**.
+By default Spring rolls back only on `RuntimeException` and `Error`. If a method writes to the DB and then throws a checked exception, the write is still committed unless you set `rollbackFor`. Checked exceptions also force `throws` on the layers above and are awkward in lambdas, so people often catch them just to move on.
+
+That is why business errors should extend one shared unchecked class:
 
 ```java
 public abstract class BusinessException extends RuntimeException {
@@ -57,17 +58,18 @@ public abstract class BusinessException extends RuntimeException {
 
 A shared handler maps the `code` to an HTTP status and a `ProblemDetail` (the standard error format, RFC 9457). Details in [Handling errors with @RestControllerAdvice](https://steelreed.com/en/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
 
-## 3. When should you catch an exception?
+## 3. Catch an exception only when you can handle it
 
-Only when you **can do something**:
-- retry or use a fallback;
-- translate to a domain error in an adapter, keeping the `cause`: `new XxxException(msg, e)`;
+Catch it when you:
+
+- can retry, or have a fallback;
+- translate it to a domain error in an adapter, keeping the `cause`: `new XxxException(msg, e)`;
 - add context and rethrow.
 
-Otherwise let it reach the shared handler and log it there, once.
+Otherwise let it reach the shared handler and log it there once. If every layer logs it, one error shows up several times and is hard to count.
 
 ## Follow-up questions
 
 - **Should "not found" be an exception?** Usually not; use `Optional` or a typed result.
 - **What makes a good error message?** What failed and with which data; never show SQL or stack traces to clients.
-- **Trap:** "`@Transactional` rolls back on any exception." A checked exception still commits by default.
+- **Trap:** Catching and throwing a new exception without passing `e` as the `cause`. The log then shows only the rethrow, and the original stack trace is lost.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **trade-off**: better here means worse there, like a cache being fast but possibly stale. Seniors compare **with numbers** and pick **good enough, simplest**.
+A trade-off means gaining in one place and losing in another: a cache makes reads faster, but the data may be stale. To analyse one, compare the options with numbers, then commit to one.
 
 ```mermaid
 flowchart TD
@@ -35,33 +35,33 @@ flowchart TD
   P --> A["Write ADR,<br/>revisit signals"]
 ```
 
-
 **3 points to say:**
 
-1. Compare 2–3 options with weights.
-2. Pick the simplest, write an ADR.
+1. Compare 2–3 options on weighted criteria.
+2. Pick the simplest that meets the requirements, write an ADR.
 3. Set signals to revisit.
 
-## 1. A compact analysis process?
+## 1. Comparing three ways to speed up a product page
 
-Like choosing a flat to rent: compare price, distance and noise against your own needs; no flat is "best" for everyone.
+Say the product page must respond in under 200 ms and prices can't be more than a minute old. Write those two conditions down first. There are three options: add an index, put Redis in front with a 60-second TTL, or build a separate read table. The remaining steps:
 
-1. Define **goals and constraints**.
-2. List **2–3 options**.
-3. Compare on criteria: correctness, latency, running cost, team familiarity, **reversibility**.
-4. Choose and write an **ADR** (a short record of the decision and why).
-5. Define **signals to revisit** it.
+1. Choose criteria and weights: correct data, latency, running cost, team familiarity, how easy it is to reverse.
+2. Try each option and fill in measured numbers.
+3. Commit to one and write an ADR, a short record of the decision and the reasons.
+4. Note the signal to revisit, for example p95 above 200 ms for a whole week.
 
-## 2. What is "boring technology"?
+If the index alone gets you under 200 ms, Redis can wait.
 
-Choosing familiar tech (Postgres, Redis, Kafka) for **known risks** and people who can run it. If two options both meet the requirements, the simpler one is **cheaper to run** and easier to reverse.
+## 2. "Boring technology": prefer what the team already runs
 
-## 3. Remove the conflict instead of compromising?
+Common failures in PostgreSQL, Redis and Kafka are documented and the team knows how to handle them. Every new technology is one more thing to learn, monitor and upgrade. When two options both meet the requirements, the simpler one is cheaper to run and easier to reverse.
 
-Where possible, redesign so the conflict disappears: fast writes and fast reads → **separate the write and read paths** (CQRS).
+## 3. CQRS separates the write path from the read path
+
+A table with many indexes reads fast but writes slowly, because every write updates each index. CQRS keeps the write table lean and builds another one for reads, so you get both. In return, the read table can lag behind and the team has a sync process to run.
 
 ## Follow-up questions
 
-- **A senior signal?** Stating the cost of reversing a decision and what would change your mind.
-- **Describe a trade-off you resolved?** Prepare a real example with before/after numbers.
-- **Trap:** "Listing pros and cons is trade-off analysis." You must conclude what you pick and what you sacrifice.
+- **What tells an interviewer you're senior?** You can state what reversing the decision costs and what would change your mind.
+- **Describe a trade-off you resolved?** Prepare a real example with before and after numbers.
+- **Trap:** If you list pros and cons and stop, nobody knows what you would pick. Commit to one option and say what you're giving up.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba nguyên nhân: collation khác C thì B-tree thường **không phục vụ `LIKE 'abc%'`**; **partial index** cần điều kiện **khớp lúc lập plan**; bảng vừa nạp mà **chưa `ANALYZE`** thì ước lượng sai.
+Kiểm ba chỗ: B-tree theo collation khác C không phục vụ `LIKE 'abc%'`; partial index không khớp được với tham số `$1` trong generic plan; bảng vừa nạp chưa `ANALYZE` nên ước lượng sai.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. Partial index: ghi hằng số trong SQL.
 3. Nạp dữ liệu lớn xong thì `ANALYZE`.
 
-## 1. LIKE tiền tố và collation
+## 1. B-tree theo collation `en_US` không phục vụ `LIKE 'HD2024%'`
 
-Giống từ điển xếp theo luật tiếng Việt: "Đ" nằm sau "D", nên tra theo từng byte thì lạc chỗ.
+B-tree trên `code` xếp chuỗi theo luật ngôn ngữ của collation, còn `LIKE` so từng ký tự. Với `en_US.UTF-8`, các mã bắt đầu bằng `HD2024` không chắc nằm liền nhau trong index, nên planner bỏ qua nó. `text_pattern_ops` tạo index xếp theo byte:
 
 ```sql
 EXPLAIN SELECT * FROM invoices WHERE code LIKE 'HD2024%';   -- Seq Scan
@@ -53,32 +53,32 @@ CREATE INDEX CONCURRENTLY ON invoices (code text_pattern_ops);
 -- Index Cond: ((code ~>=~ 'HD2024') AND (code ~<~ 'HD2025'))
 ```
 
-Index `text_pattern_ops` không phục vụ `ORDER BY code` theo collation; cần cả hai thì giữ cả hai index.
+Index mới không phục vụ `ORDER BY code` theo collation. Cần cả hai thì giữ cả hai index.
 
-## 2. Partial index không được dùng
+## 2. Generic plan không dùng được partial index
 
 ```sql
 CREATE INDEX ON jobs (created_at) WHERE status = 'PENDING';
 SELECT * FROM jobs WHERE status = $1 ORDER BY created_at LIMIT 50;   -- generic plan: không dùng được
 ```
 
-Planner phải biết **lúc lập plan** rằng điều kiện của câu nằm trong `WHERE` của index. Với tham số, generic plan không biết giá trị. Ghi thẳng `status = 'PENDING'` trong SQL.
+Muốn dùng index này, planner phải chứng minh được ngay lúc lập plan rằng query chỉ lấy dòng `PENDING`. Generic plan dùng chung cho mọi giá trị của `$1` nên không chứng minh được. Ghi thẳng `status = 'PENDING'` trong SQL là xong.
 
-## 3. Bảng vừa nạp, thống kê cũ
+## 3. Bảng vừa nạp 3 triệu dòng còn thống kê cũ
 
-Nạp 3 triệu dòng rồi query ngay: autovacuum chưa kịp `ANALYZE`, nên thống kê chưa biết các giá trị mới. Planner thấy được kích thước file mới nhưng đoán sai số dòng khớp điều kiện.
+Job nạp xong và query chạy ngay, autovacuum chưa kịp `ANALYZE`. Planner thấy file đã lớn lên nhưng không biết các giá trị mới, nên đoán sai số dòng khớp.
 
 ```sql
 EXPLAIN ANALYZE ...;       -- rows=120 nhưng actual rows=2 800 000: thống kê cũ
-ANALYZE invoices;
+ANALYZE jobs;
 SELECT most_common_vals, most_common_freqs FROM pg_stats
 WHERE tablename = 'jobs' AND attname = 'status';
 ```
 
-Thêm `ANALYZE` vào cuối mỗi job nạp dữ liệu lớn.
+Đặt `ANALYZE` ở cuối mỗi job nạp dữ liệu lớn.
 
 ## Câu hỏi nối tiếp
 
 - **Nhanh trong psql, chậm từ Java?** Xem [generic plan và kiểu tham số](https://steelreed.com/interview/sql-queries/query-fast-in-psql-slow-in-java/).
-- **Cột `status` 97% là `DONE`?** Query `DONE` quét cả bảng là đúng; query giá trị hiếm thì partial index cho giá trị đó.
-- **Bẫy:** `SET enable_seqscan = off` trên production. Chỉ dùng để thử xem index có dùng được không, rồi sửa nguyên nhân.
+- **Cột `status` 97% là `DONE`?** Lấy `DONE` thì quét cả bảng là đúng; giá trị hiếm thì tạo partial index.
+- **Bẫy:** Để `SET enable_seqscan = off` trên production. Query khác chậm theo, nguyên nhân thật vẫn còn. Chỉ bật trong session thử.

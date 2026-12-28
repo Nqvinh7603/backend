@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-MyBatis gets N+1 when a `<collection>` uses a **nested select** (`select="..."`): fetch N users, then run **one extra query per user**. For paged lists, fix it with **two queries**: the page of parents, then the children with `IN`.
+N+1 happens when a `<collection>` uses a nested select: fetch N users, then run one more query for each. For a paged list use two queries, the page of parents first, then the children with `IN`.
 
 ```mermaid
 flowchart TD
@@ -35,38 +35,39 @@ flowchart TD
 
 **3 points to say:**
 
-1. N+1 comes from how you write the mapping, not from an ORM.
+1. N+1 comes from how you write the mapping.
 2. A collection JOIN cannot page correctly.
 3. For paging, use two queries with `IN`.
 
-## 1. What does N+1 look like?
+## 1. A nested select in `<collection>` causes N+1
 
-Like phoning every customer to ask about their orders instead of printing one list.
+Set the mapper log to `DEBUG` and open the list screen. The first statement fetches 100 users, followed by 100 identical order queries that differ only in `user_id`. The cause is the `select` attribute on this line:
 
 ```xml
 <collection property="orders" column="id" select="findOrdersByUserId"/>  <!-- 1 query per user -->
 ```
 
-100 users become 101 SQL statements; mapper logs at `DEBUG` show the same statement repeating.
+Each time MyBatis builds a user, it calls `findOrdersByUserId` for that user. A dev machine with 5 users never feels slow, so nobody notices.
 
-## 2. Why does a JOIN break paging?
+## 2. Page with two queries instead of a JOIN
 
-`LIMIT 20` counts **joined rows**, not users: if the first user has 15 orders, page 1 holds only 2 users. Do it in two steps:
+For a list without paging, a single JOIN is the simplest fix. Add `LIMIT 20` and it breaks, because the DB counts rows after the JOIN. If the first user has 15 orders and the second has 5, that is already 20 rows and page 1 holds only 2 users.
+
+So cut the page on the users table first, then fetch the orders:
 
 ```sql
 SELECT id, name FROM users ORDER BY id LIMIT 20;
 SELECT * FROM orders WHERE user_id IN (/* the 20 ids above */);
 ```
 
-Then group by `userId` in Java: always exactly 2 queries.
+Then group the orders by `userId` in Java. You write a few extra lines for the grouping, and in return each page has its full 20 users for just 2 queries.
 
-## 3. When is a nested select still fine?
+## 3. When a nested select is fine
 
-- A detail page for one record: 1 + 1 queries.
-- A rarely-read relation with lazy loading on: it runs only when the getter is called.
+A detail page for one user costs 1 + 1 queries, so leave it as it is; it reads well. For a relation that is rarely needed, turn on lazy loading and the child query runs only when someone calls the getter. If a loop calls that getter on every user, though, N+1 is back.
 
 ## Follow-up questions
 
 - **How do you stop N+1 coming back?** Integration tests that count SQL statements for list APIs.
 - **The `IN` list is too long?** Split it into chunks, or use PostgreSQL `= ANY(...)` with one array parameter.
-- **Trap:** "MyBatis has no ORM, so no N+1." N+1 comes from how the mapping is written.
+- **Trap:** Treating N+1 as a Hibernate-only problem and never checking the mappers. One `<collection select=...>` behind a list API is all it takes.

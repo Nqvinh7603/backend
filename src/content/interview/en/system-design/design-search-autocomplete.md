@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Precompute the **top 5 for every prefix** (the first letters typed), so a request is a single lookup. Search frequencies are aggregated **offline** and a new version is pushed periodically.
+Precompute the top 5 suggestions for every prefix (the letters typed so far), so each request is a single lookup. A background job refreshes the table from search logs.
 
 ```mermaid
 flowchart TD
@@ -37,33 +37,28 @@ flowchart TD
 
 **3 points to say:**
 
-1. Look up a precomputed top-k; never walk the tree on read.
-2. The write path is offline, separate from reads.
+1. Look up a precomputed top 5; never walk the tree.
+2. Keep writes separate from reads.
 3. The client debounces and caches results.
 
-## 1. A trie or a prefix table?
+## 1. Storing the top 5 for every prefix
 
-Like a dictionary's thumb index: open at "ca" and the 5 most looked-up words are right there, no flipping through the book.
+A user types "ca", and tens of thousands of keywords may start that way. If you only now walk the whole "ca" branch of a trie (a letter tree) and sort by popularity, the shorter the prefix, the slower the answer.
 
-| Option | Fits when |
-| --- | --- |
-| Trie (letter tree) in RAM | data fits one machine |
-| `prefix → top5` table in Redis | many machines read it |
-| Elasticsearch completion | you need typo tolerance, many languages |
+Start with a `prefix → top5` table in Redis, since many instances can share it and a new version is easy to swap in. A trie in RAM saves a network call, but the data must fit one machine. If suggestions must survive typos, use Elasticsearch's completion suggester.
 
-## 2. How are frequencies updated?
+## 2. An hourly job recomputes frequencies from search logs
 
-- Log searches to Kafka; an hourly job counts and recomputes the top 5 for affected prefixes.
-- Don't update the trie on every search: concurrent writes lock the whole tree.
-- Filter banned terms before pushing a new version.
+Every search is logged to Kafka. Once an hour a job counts them, filters banned terms and updates only the prefixes that changed.
 
-## 3. Cutting load from the client?
+Don't update the trie during the search itself. Many requests bumping counters on nodes near the root would compete for the same locks and slow down the readers too.
 
-- **Debounce** (wait until the user pauses ~150 ms) before calling the API.
-- Browser and CDN caching for short prefixes: everyone types "a" and "b".
+## 3. A 150 ms debounce and CDN caching for short prefixes
+
+Typing "camera" takes 6 keystrokes. The client waits until the user has paused for about 150 ms before calling the API (debounce), so typing it in one go sends a single request. Results for short prefixes such as "a" or "b" are the same for everyone, so cache them in the browser and the CDN.
 
 ## Follow-up questions
 
-- **Trending in the last 5 minutes?** Add a real-time counting stream and blend it with the hourly table.
-- **Personalisation?** Mix in the user's history in the service, after fetching the shared top.
-- **Trap:** "`LIKE 'abc%'` with an index is enough." It still counts and sorts on every keystroke.
+- **What about a term that took off in the last 5 minutes?** Add a real-time counting stream and blend it with the hourly table.
+- **How do you personalise?** Fetch the shared top first, then mix in the user's history in the service.
+- **Trap:** `LIKE 'abc%'` is still slow for short prefixes even with an index. The index finds the matching terms, but the database must read all of them and sort by popularity on every keystroke.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Các consumer **cùng `group.id`** chia nhau partition: **mỗi partition chỉ một consumer** trong group. Vì vậy số consumer hữu ích **không vượt số partition**; dư thì **ngồi chơi**.
+Các consumer cùng `group.id` chia nhau partition, mỗi partition chỉ giao cho một consumer trong group. Consumer nhiều hơn partition thì dư ra ngồi chơi. Thành viên hoặc số partition đổi thì chia lại (rebalance).
 
 ```mermaid
 flowchart LR
@@ -51,26 +51,31 @@ flowchart LR
 2. Group khác nhau đọc độc lập.
 3. Rebalance khi thành viên đổi.
 
-## 1. Phân chia partition trông thế nào?
+## 1. Số consumer hữu ích tối đa bằng số partition
 
-Giống chia quầy thu ngân: mỗi quầy chỉ một nhân viên. Có 6 quầy mà gọi 8 người thì 2 người đứng chờ.
+Topic có 6 partition, 3 consumer thì mỗi cái giữ 2. Tăng lên 6 thì mỗi cái còn 1, và tốc độ có thể gấp đôi nếu DB phía sau chịu được. Bật thêm 2 cái nữa thì chúng không được giao gì.
 
-- 6 partition, 3 consumer: mỗi consumer 2 partition.
-- 6 partition, 8 consumer: 6 làm việc, 2 ngồi chơi. Kafka không tự tạo thêm partition.
+Partition không cắt đôi được, vì phải một consumer đọc thì mới giữ được thứ tự message. Kafka không tự tạo thêm partition, bạn phải tự chạy lệnh.
 
-## 2. Hai service dùng chung `group.id` thì sao?
+## 2. Mỗi ứng dụng cần một `group.id` riêng
 
-Chúng **chia nhau** message: mỗi message chỉ tới một trong hai service. Mỗi ứng dụng cần **một `group.id` riêng**; mỗi group giữ offset riêng nên đều nhận đủ mọi message.
+Nếu billing và analytics dùng chung `group.id`, Kafka coi chúng là một nhóm và chia message cho cả hai. Đơn nào rơi vào partition của analytics thì billing không bao giờ thấy, mà chẳng có dòng lỗi nào.
 
-## 3. Rebalance là gì, tốn gì?
+Tách `group.id` thì mỗi group giữ offset riêng nên đều nhận đủ message.
 
-**Rebalance** là chia lại partition khi consumer vào hoặc ra group, mất heartbeat, xử lý quá `max.poll.interval.ms`, hoặc topic thêm partition.
+## 3. Khi nào Kafka rebalance consumer group
 
-- Giao thức **eager** dừng cả group trong lúc chia lại.
-- **Cooperative** và **KIP-848** chỉ dời phần cần dời.
+Rebalance xảy ra khi:
+
+- Một consumer vào hoặc rời group, ví dụ lúc deploy.
+- Consumer ngừng gửi heartbeat.
+- Hai lần `poll()` cách nhau quá `max.poll.interval.ms`, mặc định 5 phút.
+- Topic được thêm partition.
+
+Kiểu cũ, eager, bắt cả group nhả hết partition rồi mới chia lại, nên mọi consumer cùng dừng. Kiểu cooperative và giao thức mới KIP-848 chỉ dời những partition cần đổi chủ.
 
 ## Câu hỏi nối tiếp
 
-- **Giảm rebalance khi deploy?** `group.instance.id` (static membership) cùng cooperative assignor.
-- **Rebalance liên tục báo hiệu gì?** Thường là consumer xử lý quá chậm, bị coi là chết.
-- **Bẫy:** "Thêm consumer luôn tăng tốc." Bị giới hạn bởi số partition.
+- **Giảm rebalance khi deploy?** Đặt `group.instance.id` cố định cho từng instance. Quay lại trước session timeout thì nhận đúng partition cũ.
+- **Rebalance liên tục báo hiệu gì?** Thường là xử lý một lượt `poll()` quá lâu nên consumer cứ bị loại.
+- **Bẫy:** Thấy chậm là bật thêm consumer. Đã bằng số partition thì cái mới chỉ tốn máy và gây thêm rebalance.

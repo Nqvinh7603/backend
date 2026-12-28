@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CI đi theo nơi đặt code**: GitHub thì **GitHub Actions**, GitLab thì **GitLab CI**. **Jenkins** hợp khi công ty đã có sẵn, cần plugin đặc thù, và có người vận hành nó.
+Code nằm ở đâu thì dùng CI ở đó: GitHub thì GitHub Actions, GitLab thì GitLab CI. Jenkins hợp khi công ty đã có sẵn và có người vận hành nó.
 
 | | GitHub Actions | GitLab CI | Jenkins |
 |---|---|---|---|
@@ -40,22 +40,26 @@ quiz:
 2. Jenkins mạnh nhưng tốn công vận hành.
 3. Khái niệm giống nhau: job, runner, secret.
 
-## 1. Ba công cụ giống nhau ở đâu?
+## 1. Điểm chung của ba công cụ CI
 
-Giống ba hãng xe: đều có vô lăng, phanh, ga; khác ở chỗ bảo dưỡng. Cả ba có **job** chạy lệnh, **runner/agent** là máy chạy job, **secret** và bước duyệt trước production.
+Push một commit lên, cả ba làm gần như nhau: đọc file cấu hình trong repo, giao job cho một máy (runner, Jenkins gọi là agent), máy đó kéo code về rồi chạy `./mvnw verify`. Cả ba đều có chỗ cất secret và bước chờ duyệt trước production.
 
-## 2. Khi nào chọn cái nào?
+## 2. Chọn GitLab CI khi repo ở GitLab nội bộ
 
-- **GitHub Actions**: repo trên GitHub, dự án mở, cần nhiều action có sẵn.
-- **GitLab CI**: repo trên GitLab, tự host trong mạng nội bộ, muốn registry, CI, issue chung một chỗ.
-- **Jenkins**: đã có nhiều job Jenkins, hệ thống cũ, cần plugin đặc thù; có người chịu trách nhiệm nâng cấp.
+GitLab CI có sẵn trong GitLab, chỉ cần cài thêm runner trong mạng là chạy. Jenkins cũng chạy được ở đó, nhưng phải dựng và vận hành thêm một server.
 
-## 3. Đổi công cụ thì mất gì?
+Repo trên GitHub thì cùng lý do đó chọn GitHub Actions.
 
-Ít, nếu pipeline gọi **script trong repo** (`./mvnw verify`, `./deploy.sh`) thay vì nhồi logic vào YAML. File CI chỉ còn là lớp gọi, đổi công cụ là viết lại vài chục dòng.
+## 3. Khi nào vẫn nên dùng Jenkins
+
+Công ty đã có nhiều job Jenkins chạy tốt, hoặc cần plugin mà chỉ Jenkins có. Đổi lại, nâng cấp, plugin và backup đều do bạn lo.
+
+## 4. Đặt logic trong script của repo
+
+Pipeline chỉ gọi `./mvnw verify` và `./deploy.sh` thì đổi công cụ là viết lại vài chục dòng cấu hình. Nhồi logic vào YAML thì phải viết lại cả logic.
 
 ## Câu hỏi nối tiếp
 
-- **Runner tự host khi nào?** Cần vào mạng nội bộ, máy mạnh hơn, hoặc phút chạy trên cloud quá đắt.
-- **Jenkins đã lỗi thời?** Không; còn nhiều ở ngân hàng, nhưng dự án mới ít chọn.
-- **Bẫy:** chọn công cụ theo "cái nào mạnh nhất" thay vì cái team vận hành được.
+- **Runner tự host khi nào?** Khi job cần vào mạng nội bộ, cần máy mạnh, hoặc phút cloud quá đắt.
+- **Jenkins đã lỗi thời chưa?** Chưa, ngân hàng còn dùng nhiều; dự án mới ít chọn.
+- **Bẫy:** Chọn cái nhiều tính năng nhất mà không ai biết vận hành, CI hỏng là cả team ngừng deploy.

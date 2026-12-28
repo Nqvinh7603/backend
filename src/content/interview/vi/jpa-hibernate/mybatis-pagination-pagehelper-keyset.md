@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-MyBatis không tự phân trang. Ba cách: tự viết **`LIMIT/OFFSET`**, plugin **PageHelper** tự thêm `LIMIT` và câu `COUNT`, hoặc **keyset** (`WHERE id > ?`) cho bảng lớn.
+MyBatis không tự phân trang. Bạn viết `LIMIT/OFFSET`, hoặc nhờ plugin PageHelper thêm `LIMIT` và câu `COUNT`. Bảng lớn thì dùng keyset (`WHERE id > ?`).
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,29 @@ flowchart TD
 2. PageHelper dùng ThreadLocal: `startPage` đặt ngay trước mapper.
 3. `ORDER BY` phải theo một cột duy nhất.
 
-## 1. Vì sao trang sâu chậm?
+## 1. `OFFSET` lớn đọc thừa dòng, keyset thì không
 
-Giống đếm 100.000 tờ giấy rồi mới lấy 20 tờ. `OFFSET 100000` đọc rồi bỏ 100.000 dòng.
+Mỗi trang 20 dòng thì trang 5.001 thành `OFFSET 100000`. DB phải đi qua đủ 100.000 dòng đầu rồi bỏ hết. Keyset thì nhớ id cuối của trang trước và đi tiếp từ đó:
 
 ```sql
 SELECT id, name FROM users ORDER BY id LIMIT 20 OFFSET 100000; -- đọc 100.020 dòng
 SELECT id, name FROM users WHERE id > ? ORDER BY id LIMIT 20;  -- nhảy thẳng qua index
 ```
 
-## 2. PageHelper hoạt động thế nào?
+Cái giá của keyset là chỉ đi tới trang kế, không nhảy thẳng tới trang 37 được.
 
-- `PageHelper.startPage(page, size)` lưu thông tin trang vào **ThreadLocal** (biến riêng của từng thread).
-- Câu SQL kế tiếp bị plugin chặn lại: thêm `LIMIT`, chạy thêm `SELECT COUNT(*)`.
-- Chạy xong thì xoá ThreadLocal.
+## 2. Return sớm sau `startPage` làm sai câu SQL khác
 
-Nếu không có câu SQL nào chạy sau `startPage`, thông tin trang còn đó và gắn vào câu khác.
+`PageHelper.startPage(1, 20)` chưa chạy gì cả. Nó cất số trang vào ThreadLocal (biến riêng của từng thread) và chờ. Câu SQL kế tiếp trên thread đó bị plugin chặn lại: chạy `SELECT COUNT(*)`, thêm `LIMIT`, xong thì xoá ThreadLocal.
 
-## 3. Chọn cách nào?
+Giờ thử chen một dòng `if (!active) return List.of();` vào giữa `startPage` và mapper. Không có câu SQL nào chạy nên số trang nằm lại. Thread quay về pool, request sau dùng đúng thread đó và câu truy vấn của họ tự dưng bị cắt còn 20 dòng. Vì vậy `startPage` phải nằm sát ngay trên lời gọi mapper.
 
-| Màn hình | Cách |
-| --- | --- |
-| Trang quản trị, ít trang | PageHelper hoặc `LIMIT/OFFSET` |
-| Cuộn vô hạn, app mobile | keyset |
-| Bảng hàng chục triệu dòng | keyset, bỏ tổng số trang |
+## 3. Khi nào dùng `OFFSET`, khi nào dùng keyset
+
+Trang quản trị cần số trang và ít ai đi quá vài trang đầu, dùng PageHelper hoặc `LIMIT/OFFSET` là được. Màn cuộn vô hạn, app mobile, hay bảng hàng chục triệu dòng thì chọn keyset và bỏ luôn tổng số trang.
 
 ## Câu hỏi nối tiếp
 
 - **`COUNT(*)` chậm trên bảng lớn?** Hiện "hơn 10.000", hoặc tắt count (`startPage(page, size, false)`).
 - **Trang có JOIN collection?** Phân trang bảng cha trước, rồi nạp con bằng `IN`.
-- **Bẫy:** "`ORDER BY created_at` là đủ." Hai dòng trùng giờ thì đổi chỗ giữa các trang; thêm `id`.
+- **Bẫy:** Chỉ `ORDER BY created_at` thì các dòng trùng giờ có thể đổi chỗ giữa hai trang, người dùng thấy một dòng hai lần và mất dòng khác. Thêm `id` vào cuối.

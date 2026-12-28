@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**TIME_WAIT** là bên **chủ động đóng** giữ kết nối **60 giây** để gói trễ không lẫn vào kết nối mới. **Connection reset** là bên kia gửi **RST** cắt ngang.
+TIME_WAIT là lúc bên chủ động đóng giữ kết nối 60 giây để gói trễ không lẫn vào kết nối mới. "Connection reset by peer" là bên kia gửi RST cắt ngang.
 
 ```mermaid
 flowchart TD
@@ -35,38 +35,34 @@ flowchart TD
   R --> I["sửa: idle client ngắn nhất"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Cạn port thì dùng lại kết nối.
-2. Reset hay do kết nối rảnh bị đóng.
+2. Reset hay do kết nối rảnh đã bị đóng.
 3. Idle timeout: client < LB < server.
 
-## 1. TIME_WAIT gây cạn port thế nào?
+## 1. Mở 500 kết nối mỗi giây làm cạn ephemeral port
 
-Giống bãi xe phải để trống chỗ 1 phút sau khi xe rời đi: xe ra vào liên tục thì hết chỗ dù bãi không đông.
+Service gọi API thanh toán 500 lần mỗi giây, lần nào cũng mở kết nối mới rồi đóng. Kết nối đã đóng còn giữ cổng nguồn 60 giây, tức cần 500 × 60 = 30.000 cổng.
 
-- Mỗi kết nối ra ngoài chiếm **một cổng nguồn**; mặc định có khoảng **28 nghìn cổng**.
-- Mở 500 kết nối/giây tới cùng đích, mỗi cái giữ 60 giây → **30 nghìn** → hết cổng, lỗi `Cannot assign requested address`.
+Linux mặc định chỉ có khoảng 28.000 cổng cho mỗi đích, nên kết nối mới lỗi `Cannot assign requested address`. Cách sửa là dùng connection pool hoặc keep-alive để nhiều request đi chung một kết nối.
 
-**Sửa đúng**: **dùng lại kết nối** (connection pool, keep-alive), không chỉnh kernel.
-
-## 2. "Connection reset by peer" do đâu?
+## 2. Thời điểm lỗi gợi ý nguyên nhân của `Connection reset by peer`
 
 | Nguyên nhân | Dấu hiệu |
 |---|---|
 | Kết nối keep-alive bị đóng vì rảnh | Lỗi ở request đầu sau lúc rảnh |
 | Server restart, OOM, deploy | Lỗi dồn đúng lúc deploy |
-| Load balancer, firewall cắt | Đúng sau N phút rảnh |
+| Load balancer, firewall cắt | Lỗi sau đúng N phút rảnh |
 
-## 3. Điều tra thế nào?
+Dòng đầu xảy ra khi server đóng kết nối rảnh đúng lúc client gửi tiếp. Idle timeout của client ngắn nhất thì client luôn bỏ kết nối trước.
 
-So thời điểm lỗi với lịch deploy; `tcpdump` xem ai gửi RST; đối chiếu idle timeout dọc đường (app, LB, NAT).
+## 3. Dùng `tcpdump` để biết bên nào gửi RST
+
+Trước hết so giờ lỗi với lịch deploy. Nếu không khớp, chạy `tcpdump` ở cả client và server: client nhận RST mà server không gửi thì thiết bị ở giữa đã cắt. Sau đó so idle timeout của app, LB, NAT.
 
 ## Câu hỏi nối tiếp
 
-- **Khác `Connection refused` ra sao?** Refused là không ai nghe ở cổng đó, bị từ chối ngay.
-- **Dùng `tcp_tw_recycle` được không?** Không; đã bị gỡ khỏi Linux vì làm hỏng client sau NAT.
-- **Bẫy:** "TIME_WAIT nhiều là bug cần tắt." Nó là cơ chế đúng; cần sửa việc không dùng lại kết nối.
+- **`Connection refused` khác gì?** Không chương trình nào nghe ở cổng đó, nên bị từ chối ngay.
+- **Có bật `tcp_tw_recycle` được không?** Không, nó đã bị gỡ khỏi Linux vì làm rớt kết nối của client sau NAT.
+- **Bẫy:** Thấy nhiều TIME_WAIT rồi tìm cách tắt nó là sửa sai chỗ. TCP chạy đúng, lỗi ở code mở kết nối mới cho từng request.

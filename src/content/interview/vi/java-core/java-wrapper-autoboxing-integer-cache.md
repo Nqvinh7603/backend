@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Autoboxing** là Java tự đổi `int` thành `Integer`. Các số từ **-128 đến 127 được dùng lại** (cache), nên `127 == 127` đúng nhưng `128 == 128` sai.
+Autoboxing là Java tự đổi `int` thành object `Integer`. Số từ -128 đến 127 lấy từ cache nên cùng object, còn mỗi lần đổi 128 ra một object mới.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,11 @@ flowchart TD
 2. Đổi `null` về `int` ném `NullPointerException`.
 3. Dữ liệu số lớn dùng `int`, tránh `Integer`.
 
-## 1. Vì sao 127 thì `true` mà 128 thì `false`?
+## 1. `Integer` cache từ -128 đến 127 và `==`
 
-`==` trên `Integer` hỏi "cùng một object không". Số nhỏ được lấy từ cache nên là cùng object; số ngoài khoảng là object mới mỗi lần.
+Đoạn so hai số lượng bằng `==` qua hết test vì dữ liệu test toàn số nhỏ. Tới lúc có đơn 128 món, hai bên bằng nhau mà code bảo khác.
+
+Khi gán `int` cho `Integer`, compiler chèn lời gọi `Integer.valueOf`. Method này giữ sẵn object cho -128 đến 127, ngoài khoảng đó thì tạo mới. `==` chỉ xem có cùng object hay không.
 
 ```java
 Integer a = 127, b = 127;  a == b;  // true (cùng object trong cache)
@@ -51,22 +53,25 @@ Integer c = 128, d = 128;  c == d;  // false (hai object)
 c.equals(d);                         // true
 ```
 
-## 2. Wrapper dùng để làm gì?
+## 2. Unboxing `null` ném `NullPointerException`
 
-- Danh sách và generics: có `List<Integer>`, không có `List<int>`.
-- Biểu diễn "chưa có giá trị" bằng `null`, ví dụ cột database cho phép trống.
-
-## 3. Bẫy hay gặp là gì?
+`m.get` không tìm thấy key nên trả `null`. Java phải đổi `null` đó về `int`, và lỗi xảy ra ngay tại phép gán.
 
 ```java
 Map<String, Integer> m = new HashMap<>();
 int x = m.get("missing");  // NullPointerException (null không đổi được về int)
 ```
 
-Mỗi `Integer` tốn khoảng 16 byte, `int` chỉ 4 byte; vòng lặp `Long sum += i` tạo hàng triệu object rác.
+Có giá trị mặc định thì viết `m.getOrDefault("missing", 0)`.
+
+## 3. Khi nào dùng `Integer`, khi nào dùng `int`
+
+Generics bắt buộc dùng `Integer`: có `List<Integer>`, không có `List<int>`. Cột database cho phép trống cũng cần, vì `null` nói được là chưa có giá trị.
+
+Còn lại cứ dùng `int`. Mỗi `Integer` tốn khoảng 16 byte so với 4 byte, và biến cộng dồn khai là `Long sum` thì `sum += i` tạo object mới gần như mỗi lượt.
 
 ## Câu hỏi nối tiếp
 
 - **`new Integer(5)` thì sao?** Luôn tạo object mới và đã bị đánh dấu sắp xoá; dùng `Integer.valueOf`.
 - **Field entity nên dùng `Integer` hay `int`?** Cột cho phép trống dùng `Integer`, luôn có giá trị dùng `int`.
-- **Bẫy:** "`==` trên `Integer` so giá trị vì nó đúng với số nhỏ." Đó chỉ là tác dụng phụ của cache.
+- **Bẫy:** Thấy `==` đúng với vài số nhỏ rồi để luôn trong code. Id vượt 127 là phép so bắt đầu sai mà không báo lỗi gì.

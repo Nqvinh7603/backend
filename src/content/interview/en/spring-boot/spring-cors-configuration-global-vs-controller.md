@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-CORS is a **browser** rule: a page on another origin can read the response only if the server returns headers that allow it. Spring has `@CrossOrigin` per controller and `addCorsMappings` for the whole app. With Spring Security, also enable `http.cors()`.
+CORS is a browser rule: JavaScript from another origin can read a response only if the server allows it. Configure it for the whole app with `addCorsMappings` and keep `@CrossOrigin` for exceptions. With Spring Security, also enable `http.cors()`.
 
 | Way | Scope |
 |---|---|
@@ -35,10 +35,12 @@ CORS is a **browser** rule: a page on another origin can read the response only 
 **3 points to say:**
 
 1. The browser blocks; the server only declares what is allowed.
-2. Global configuration in one place is easier to control.
+2. Global configuration is easier to control.
 3. With Security, enable `http.cors()`.
 
-## 1. How is the global configuration written?
+## 1. `addCorsMappings` declares allowed origins for the whole app
+
+The frontend at `https://shop.example.com` calls the API at `https://api.example.com`, and the browser console says `blocked by CORS policy`. The two addresses are different origins, so the API has to state that the shop is allowed:
 
 ```java
 @Configuration
@@ -52,16 +54,20 @@ class WebConfig implements WebMvcConfigurer {
 }
 ```
 
-## 2. Why is it still blocked with Spring Security?
+Kept in one place, adding or removing an origin is a one-line change. With `@CrossOrigin` spread over twenty controllers, one is easily missed. Use it only when an endpoint needs its own rule, such as a widget that other sites embed.
 
-The `OPTIONS` **preflight** carries no cookie or token, so the Security filter rejects it before Spring MVC sees it. Enable `http.cors(Customizer.withDefaults())` so CORS is handled first.
+## 2. Spring Security answers the `OPTIONS` preflight with 401
 
-## 3. What is the common mistake?
+Before a request with an `Authorization` header, the browser sends an `OPTIONS` request to ask whether the server allows it. That request carries no cookie or token. The Security filter runs before Spring MVC, sees no login and returns 401, so `addCorsMappings` never gets to run.
 
-`allowedOrigins("*")` together with `allowCredentials(true)` is rejected by Spring with an exception. List the exact origins or use `allowedOriginPatterns`.
+Add `http.cors(Customizer.withDefaults())` to the `SecurityFilterChain`. Security then handles CORS before authentication and reuses the MVC configuration.
+
+## 3. `allowedOrigins("*")` can't be combined with `allowCredentials(true)`
+
+Spring throws an exception for this pair, because it would let any website call the API with the user's cookies. List each origin. For many subdomains, use `allowedOriginPatterns("https://*.example.com")`.
 
 ## Follow-up questions
 
 - **Why does Postman work while the browser fails?** Postman does not apply CORS.
-- **What is a preflight?** An `OPTIONS` request the browser sends first to ask whether the server allows the call.
-- **Trap:** "CORS protects the API from strangers." No; it only stops JavaScript on another page from reading the response. Protecting the API is the job of authentication.
+- **Which requests need no preflight?** Simple ones, such as a `GET` with no custom headers.
+- **Trap:** Don't treat CORS as protection for the API. With `curl` there is no browser to block anything, so an endpoint without authentication still returns data to anyone.

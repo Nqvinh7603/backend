@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **first-level cache** lives in one `SqlSession` (with Spring: one transaction) and is always on. The **second-level cache** is shared per namespace, must be enabled with `<cache/>`, and easily serves stale data.
+The first-level cache lives in one `SqlSession` (with Spring, one transaction) and is always on. The second-level cache is shared per namespace, is enabled with `<cache/>`, and easily serves stale data.
 
 | | First level | Second level |
 | --- | --- | --- |
@@ -38,9 +38,9 @@ The **first-level cache** lives in one `SqlSession` (with Spring: one transactio
 2. The second level lives in each instance's heap.
 3. With several instances, turn the second level off.
 
-## 1. When does the first level return wrong data?
+## 1. The first-level cache can return stale data in a transaction
 
-Like checking a price in notes you copied earlier instead of the original price list.
+The second call in the same transaction gets the earlier result from the first-level cache. That is usually fine, unless something changed the row in between without MyBatis knowing:
 
 ```java
 @Transactional
@@ -51,20 +51,20 @@ void check() {
 }
 ```
 
-Fix: `flushCache="true"` on the `select`, or `localCacheScope: STATEMENT`.
+`JdbcTemplate` writes straight to the DB, so the cache is not cleared. When you need the fresh number, put `flushCache="true"` on that `select`, or switch `localCacheScope` to `STATEMENT` for the whole app.
 
-## 2. When does the second level return wrong data?
+## 2. The second-level cache goes stale across instances
 
-- **Several instances**: each has its own cache; an update on one does not clear the others.
-- **Another namespace**: `OrderMapper` updating the `product` table does not clear `ProductMapper`'s cache.
-- **Writes from outside the app**: a DBA editing by hand, another job writing straight to the DB.
+By default the second-level cache sits in each JVM's heap. An `update` on instance 1 clears only instance 1's cache. Instance 2 is told nothing, and a default `<cache/>` never expires, so the old price can stay there for a long time.
 
-## 3. When do you turn the second level on?
+A single instance can be wrong too. When `OrderMapper` updates the `product` table, `ProductMapper`'s cache is untouched because the two have different namespaces. The same goes for a DBA editing by hand or another job writing straight to the DB.
 
-For lookup tables that almost never change (provinces, bank codes) in a single-instance app. Otherwise use Redis + `@Cacheable` with a TTL, and delete the key on writes.
+## 3. When to turn on the second-level cache
+
+The second level suits lookup tables that almost never change, such as provinces or bank codes, in a single-instance app. Elsewhere prefer Redis with `@Cacheable`: every instance reads from one place, entries have a TTL, and writes delete the key.
 
 ## Follow-up questions
 
-- **When does the second level get data?** When the session commits or closes, not right after the `select`.
+- **When does the second level get data?** When the session commits or closes.
 - **Compared with Hibernate?** The first level is like the persistence context, but MyBatis has no dirty checking.
-- **Trap:** "The second level is shared across instances." By default it lives in one JVM's heap.
+- **Trap:** Adding `<cache/>` while the app has one instance, then forgetting it. Once you scale to three, users reload the page and watch the price flip back and forth.

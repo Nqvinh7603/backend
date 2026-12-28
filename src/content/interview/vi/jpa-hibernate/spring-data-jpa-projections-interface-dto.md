@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Projection cho repository trả về **một phần dữ liệu** thay vì cả entity. Interface projection: khai báo getter, Spring tạo proxy. DTO projection: một class hoặc record nhận dữ liệu qua constructor.
+Projection để repository trả về vài cột thay vì cả entity. Khai báo bằng interface thì Spring tạo proxy; bằng record hay class thì dữ liệu đi qua constructor.
 
 | | Interface | DTO / record |
 |---|---|---|
@@ -38,7 +38,9 @@ Projection cho repository trả về **một phần dữ liệu** thay vì cả 
 2. Closed projection mới được tối ưu query.
 3. Record là DTO projection gọn nhất.
 
-## 1. Code trông thế nào?
+## 1. Chỉ select cột cần dùng bằng interface hoặc record
+
+Bảng `person` có 30 cột, còn ô gợi ý tìm kiếm chỉ hiện họ và tên. Trả `List<Person>` là đọc đủ 30 cột rồi bỏ đi 28. Khai đúng hai thuộc tính thì câu SELECT chỉ còn hai cột:
 
 ```java
 interface NamesOnly {                 // interface projection
@@ -54,17 +56,20 @@ interface PersonRepository extends Repository<Person, UUID> {
 }
 ```
 
-## 2. Closed và open projection khác gì?
+Nên chọn record trước. Nó không qua proxy, in ra log đọc được ngay, và trong test chỉ cần `new`. Interface để dành cho lúc cần projection lồng nhau.
 
-- **Closed:** mọi getter khớp một thuộc tính của entity. Spring Data biết cần cột nào nên tối ưu được query.
-- **Open:** có getter dùng `@Value` với SpEL để tính giá trị mới. Không tối ưu được.
+## 2. Closed projection và open projection khác nhau thế nào
 
-## 3. Khi nào dùng?
+Khi getter nào cũng trùng tên một thuộc tính của entity (closed projection), Spring Data biết chính xác cần cột nào. Thêm một getter `getFullName()` có `@Value("#{target.firstname + ' ' + target.lastname}")` là thành open projection. Biểu thức đó có thể đọc bất kỳ field nào của `target`, nên Spring Data tải cả entity rồi mới tính trong Java.
 
-Cho API chỉ đọc: danh sách, ô tìm kiếm, báo cáo. Cần sửa dữ liệu thì tải entity.
+Muốn ghép họ tên mà query vẫn gọn thì viết một method trong record, hoặc một `default` method trong interface.
+
+## 3. Khi nào dùng projection, khi nào tải entity
+
+Danh sách, ô tìm kiếm, báo cáo đều hợp. Hibernate không theo dõi thay đổi trên projection, nên muốn sửa dữ liệu phải tải entity.
 
 ## Câu hỏi nối tiếp
 
 - **Dynamic projection là gì?** Method nhận thêm `Class<T> type`, người gọi chọn kiểu trả về lúc chạy.
 - **DTO có nhiều constructor thì sao?** Đánh dấu constructor cần dùng bằng `@PersistenceCreator`.
-- **Bẫy:** "Projection lồng nhau cũng chỉ lấy vài cột." Thuộc tính lồng cần join sẽ kéo cả entity con về.
+- **Bẫy:** `getAddress().getCity()` trông như chỉ lấy một cột, nhưng thuộc tính lồng phải join nên cả entity `Address` bị kéo về.

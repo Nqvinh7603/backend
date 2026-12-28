@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-The **JIT** compiles **frequently run code** to optimized machine code: interpreter → **C1** → **C2**. So a fresh service **is slow at first**, and hand-written benchmarks **measure wrong**.
+The JIT compiles frequently run code to machine code: interpreter, then C1, then C2. That is why a freshly started service is slow at first, and why a hand-written benchmark easily measures that phase too.
 
 ```mermaid
 flowchart TD
@@ -36,36 +36,29 @@ flowchart TD
   S -->|"hide warm-up"| R["Readiness probe, slow start<br/>CDS/AOT cache"]
 ```
 
-
-
 **3 points to say:**
 
 1. Hot code compiles in steps: C1, then C2.
 2. New pods are slow; use readiness probes, AOT cache.
 3. Benchmark with JMH.
 
-## 1. How does the JIT work?
+## 1. The JIT moves a method from the interpreter to C1, then C2
 
-Like a new hire: at first they follow the manual step by step (interpreter); after enough repetitions they know it by heart and work fast (machine code).
+Right after a deploy, an endpoint can be several times slower than usual and then speed up without anyone touching it. At startup the JVM executes bytecode one instruction at a time in the interpreter and counts how often each method is called.
 
-| Tier | Does | When |
-|---|---|---|
-| Interpreter | runs bytecode one instruction at a time | at first |
-| C1 | compiles fast, light optimization | a method gets "warm" |
-| C2 | heavy optimization | code is really hot |
+Once a method has been called enough, C1 quickly compiles it to machine code with light optimization. If it stays busy, C2 compiles it again with heavier optimization, guided by data collected while it ran.
 
-## 2. How does warm-up hit production?
+## 2. Softening warm-up during a deploy
 
-Right after a deploy, latency can be several times higher. To reduce it:
+- Let the readiness probe report ready only after the app has called its main endpoints.
+- Ramp traffic up to new pods with slow start or a canary.
+- Use the AOT cache (Java 24+) to avoid loading classes from scratch; Java 25 also stores JIT profiles in it.
 
-- A **readiness probe** reports ready only after calling the main endpoints once.
-- **Ramp traffic up** to new pods (slow start, canary).
-- **AOT cache** (Java 24+, Java 25 also stores JIT profiles) to preload classes.
-- GraalVM native image when startup must take milliseconds.
+If startup has to take milliseconds, consider GraalVM native image. The price is longer builds.
 
-## 3. Why do hand-written benchmarks lie?
+## 3. JMH keeps warm-up out of the benchmark result
 
-The JIT may drop code whose result nobody uses, and the first runs are still interpreted. **JMH** handles warm-up and prevents dropped code:
+A loop timed with `System.nanoTime()` includes the runs that were still interpreted. The JIT may also remove code whose result nobody uses, and then you are timing an empty loop. JMH runs warm-up separately, and `Blackhole` consumes the result so the code isn't removed:
 
 ```java
 @Benchmark
@@ -74,6 +67,6 @@ public void parse(Blackhole bh) { bh.consume(Integer.parseInt("12345")); }
 
 ## Follow-up questions
 
-- **Warm-up or a bug?** High latency that repeats right after every deploy and then goes away is warm-up.
+- **How do you tell warm-up from a bug?** Latency that rises right after every deploy and then settles is usually warm-up.
 - **What does a low CPU limit do?** JIT threads compete with requests for CPU, so warm-up takes longer.
-- **Trap:** "Looping 1,000 times and averaging is enough." Without warm-up the result can be off by many times.
+- **Trap:** Averaging a loop of 1,000 runs still counts the ones the JIT hadn't compiled yet, so the result can be off several times over.

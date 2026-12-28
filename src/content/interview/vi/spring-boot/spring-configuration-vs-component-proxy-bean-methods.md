@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Class `@Configuration` được bọc **CGLIB proxy**: method `@Bean` gọi lẫn nhau nhận **cùng một singleton**. Trong `@Component` (lite mode) đó là lời gọi Java thường, mỗi lần tạo **object mới**.
+Class `@Configuration` được bọc CGLIB proxy, nên method `@Bean` gọi nhau vẫn nhận cùng một singleton. Trong `@Component` (lite mode), đó là lời gọi Java thường, tạo object mới.
 
 | | `@Configuration` | `@Component` hoặc `proxyBeanMethods = false` |
 |---|---|---|
@@ -37,7 +37,9 @@ Class `@Configuration` được bọc **CGLIB proxy**: method `@Bean` gọi lẫ
 2. Lite mode: gọi method là tạo object mới.
 3. An toàn nhất: nhận dependency qua tham số.
 
-## 1. Lỗi trông thế nào?
+## 1. Lite mode tạo ra `HttpPool` thứ hai
+
+Đặt breakpoint trong constructor của `HttpPool` rồi khởi động app, bạn sẽ thấy nó dừng hai lần:
 
 ```java
 @Component                         // lite mode
@@ -47,22 +49,24 @@ class ClientConfig {
 }
 ```
 
-Container giữ một `HttpPool`, còn `PayClient` cầm một cái khác mà Spring không quản lý.
+Lần một là Spring gọi `pool()` để tạo bean. Lần hai là `pay()` tự gọi `pool()`. `PayClient` giữ object thứ hai, thứ Spring không biết tới, nên lúc tắt app không ai đóng nó, và số liệu đo trên bean `HttpPool` không có phần kết nối của `PayClient`.
 
-## 2. Sửa thế nào?
+Đổi `@Component` thành `@Configuration` thì proxy chặn lời gọi trong `pay()` và trả bean có sẵn. Thêm bao nhiêu method gọi `pool()` cũng chỉ có một object.
 
-Nhận bean qua **tham số**, đúng ở cả hai chế độ:
+## 2. Nhận bean qua tham số thì chế độ nào cũng đúng
 
 ```java
 @Bean PayClient pay(HttpPool pool) { return new PayClient(pool); }
 ```
 
-## 3. `proxyBeanMethods = false` để làm gì?
+Spring tìm bean `HttpPool` và truyền vào, không ai gọi `pool()` trực tiếp nữa. Nên viết kiểu này ngay cả trong `@Configuration`, vì sau này có người đổi annotation thì code vẫn chạy đúng.
 
-Bỏ proxy thì khởi động nhanh và nhẹ hơn. `@AutoConfiguration` của Spring Boot tắt proxy sẵn.
+## 3. `proxyBeanMethods = false` bỏ proxy để khởi động nhẹ hơn
+
+Spring không phải sinh class con cho từng class cấu hình, đáng kể khi app có hàng trăm auto-configuration. `@AutoConfiguration` của Boot tắt sẵn. Tắt rồi thì class chạy ở lite mode, nên các method `@Bean` không được gọi nhau.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao class `@Configuration` không được `final`?** CGLIB tạo class con để chặn lời gọi.
+- **Vì sao class `@Configuration` không được `final`?** CGLIB phải tạo class con để chặn lời gọi. Tắt `proxyBeanMethods` thì `final` được.
 - **`@SpringBootApplication` có proxy không?** Có, mặc định `proxyBeanMethods = true`.
-- **Bẫy:** "`@Bean` ở đâu cũng cho singleton." Bean trong container là singleton, nhưng gọi thẳng method ở lite mode vẫn tạo object khác.
+- **Bẫy:** Lite mode không báo lỗi gì. App vẫn chạy với hai pool, tới khi số kết nối cao gấp đôi dự tính mới có người đi tìm.

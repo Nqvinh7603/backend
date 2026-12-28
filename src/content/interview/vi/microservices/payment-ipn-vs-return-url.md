@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**IPN** là callback **server gọi server, có chữ ký**: **nguồn sự thật**. **Return URL** đi qua trình duyệt, **sửa được**, có thể **không tới**: **chỉ để hiển thị**.
+IPN là cổng gọi thẳng server, có chữ ký; đơn chỉ đổi trạng thái theo nó. Return URL đi qua trình duyệt, sửa được, có thể không tới, chỉ để hiển thị.
 
 ```mermaid
 sequenceDiagram
@@ -44,28 +44,29 @@ sequenceDiagram
 2. Backend tính số tiền, ký HMAC.
 3. Handler IPN kiểm đủ rồi mới cập nhật.
 
-## 1. Vì sao không tin return URL?
+## 1. Return URL chỉ dùng để hiển thị kết quả
 
-Giống khách tự cầm tờ "đã thanh toán" về quầy: giấy sửa được. Thu ngân tin tin nhắn ngân hàng gửi thẳng (IPN).
+Khách trả tiền rồi tắt tab thì trình duyệt không quay về. Nếu code đổi trạng thái đơn ở trang return thì đơn này mãi chưa thanh toán. Trang đó mà không kiểm chữ ký thì ai cũng gõ được URL báo thành công.
 
-- Tham số return URL đi qua trình duyệt, người dùng sửa được.
-- Nhiều người đóng tab trước khi quay về, nên return URL có thể không bao giờ tới.
-- Trang return hỏi lại backend, hiện "đang xác nhận".
+Trang return chỉ hỏi backend trạng thái đơn, IPN chưa tới thì hiện "đang xác nhận".
 
-## 2. Vì sao backend tính số tiền?
+## 2. Tính số tiền ở backend và ký HMAC
 
-Frontend nằm trong tay người dùng: sửa request để trả **1.000đ cho vé 6 triệu** chỉ mất vài giây. Backend tính từ DB, ký **HMAC** (chữ ký bằng khoá bí mật) vào URL; cổng kiểm chữ ký nên số tiền không sửa được.
+Request từ frontend sửa được trong vài giây, nên đừng nhận số tiền từ đó. Backend lấy giá trong DB, đưa vào URL thanh toán rồi ký HMAC, tức chữ ký tạo bằng khoá bí mật chung với cổng. Sửa số tiền thì chữ ký không khớp, cổng từ chối.
 
-## 3. Handler IPN kiểm theo thứ tự nào? (mã kiểu VNPay)
+## 3. Thứ tự kiểm tra trong handler IPN
 
-1. **Lưu nguyên văn** callback.
-2. Chữ ký sai → `97`. Không thấy giao dịch → `01`.
-3. Số tiền lệch (VNPay nhân 100) → `04`. Đã chốt trước đó → `02`.
-4. **UPDATE có điều kiện** trạng thái → `00`.
-5. Lỗi hệ thống → `99` để cổng gửi lại.
+Mã dưới đây theo kiểu VNPay:
+
+1. Lưu nguyên văn callback.
+2. Chữ ký sai trả `97`, không thấy giao dịch trả `01`.
+3. Số tiền lệch trả `04`. VNPay gửi số tiền đã nhân 100, nhớ đổi trước khi so.
+4. Giao dịch đã chốt từ trước trả `02`.
+5. UPDATE trạng thái có điều kiện, xong trả `00`.
+6. Hệ thống mình lỗi thì trả `99` để cổng gửi lại.
 
 ## Câu hỏi nối tiếp
 
-- **Handler nên làm nhiều không?** Không: chỉ đổi trạng thái và trả lời nhanh; email, xuất vé đi qua outbox.
-- **So chữ ký thế nào?** So trong thời gian hằng (`MessageDigest.isEqual`) để tránh lộ qua thời gian phản hồi.
-- **Bẫy:** "Cập nhật đơn thành công khi trình duyệt về return URL." Tham số sửa được, và nhiều người không bao giờ quay về.
+- **Gửi email, xuất vé ngay trong handler được không?** Không nên, handler cần trả lời nhanh. Đẩy việc đó qua outbox.
+- **So chữ ký thế nào?** Dùng `MessageDigest.isEqual`, thời gian so không phụ thuộc chỗ sai nên không lộ thông tin.
+- **Bẫy:** Return URL có chữ ký hợp lệ vẫn chưa đủ, vì khách tắt tab là nó không tới và đơn kẹt.

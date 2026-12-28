@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **cookie** is **how the browser stores and auto-sends** data, a **session** is login state **kept on the server**, a **token** (JWT) is **a signed certificate** carrying its own data.
+A session is login state kept on the server. A token such as a JWT carries its own data plus a signature, and the client keeps it. A cookie is data the browser stores and sends automatically; it can carry a session ID or a token.
 
 ```mermaid
 flowchart TD
@@ -41,28 +41,32 @@ flowchart TD
 2. Sessions revoke instantly, JWTs don't.
 3. Using cookies means defending against CSRF.
 
-## 1. What is each one?
+## 1. The cookie carries the session ID, the server keeps the session
 
-Like going to the cinema: a **session** is your name on the list at the counter (the server keeps it), a **token** is a stamped ticket (you keep it), a **cookie** is the pocket you carry it in.
-
-| | Stored where | Revocation |
-|---|---|---|
-| Session | server (DB, Redis) | delete it, done instantly |
-| JWT | client | wait for expiry or add a denylist |
-| Cookie | browser | a carrier, not an auth mechanism |
-
-## 2. Which flags does a login cookie need?
+The user logs in with the right password, so the server creates a session in Redis or a DB, records which user it belongs to, and returns this header:
 
 ```http
 Set-Cookie: SESSION=abc; HttpOnly; Secure; SameSite=Lax; Path=/
 ```
 
-- `HttpOnly`: JavaScript can't read it, limiting XSS damage.
+From then on the browser sends `SESSION=abc` with every request to the site. The server looks `abc` up to find out who it is. The cookie only carries the code `abc`.
+
+The header should have all three flags:
+
+- `HttpOnly`: JavaScript can't read the cookie, which limits XSS damage.
 - `Secure`: sent over HTTPS only.
-- `SameSite=Lax`: limits sending from other sites.
+- `SameSite=Lax`: limits sending it with requests from other sites.
+
+## 2. A JWT keeps working until `exp` after the account is locked
+
+If the server issues a JWT there is nothing to look up. The token already holds the user id and an `exp` time; the server checks the signature and lets the request in if it matches and hasn't expired. The client sends it in the `Authorization` header, or in a cookie as well.
+
+So when an admin locks a user, a token already issued works until `exp`, unless you add a denylist. With a session, delete the record on the server and the next request is rejected.
+
+For a website with one backend, choose sessions: they are simple and you can kick someone out at once. JWTs fit when several services must check the caller themselves without asking a shared session store.
 
 ## Follow-up questions
 
-- **Can tokens live in `localStorage`?** Yes, but XSS exposes them; an `HttpOnly` cookie is safer.
-- **Do sessions scale?** Yes, stored in Redis or a DB shared by all instances.
-- **Trap:** "Cookies and sessions are two different ways to log in." A cookie usually is what carries the session ID.
+- **Can tokens live in `localStorage`?** Yes, but XSS exposes them. An `HttpOnly` cookie is safer.
+- **Do sessions work with several instances?** Yes, keep them in Redis or a DB that all instances share.
+- **Trap:** Comparing cookies and sessions as two ways to log in. They usually work together, with the cookie carrying the session ID.

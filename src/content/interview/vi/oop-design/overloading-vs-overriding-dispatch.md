@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Overloading** (cùng tên, khác tham số) do compiler chọn **lúc compile theo kiểu khai báo**. **Overriding** (lớp con viết lại) do JVM chọn **lúc chạy theo kiểu thật của object**.
+Overloading là nhiều method cùng tên khác tham số, compiler chọn theo kiểu khai báo. Overriding là lớp con viết lại method của lớp cha, JVM chọn lúc chạy theo kiểu thật của object.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,9 @@ flowchart TD
 2. Override chọn lúc chạy theo object thật.
 3. `static`, `private`, `final` không override được.
 
-## 1. Khác nhau thế nào?
+## 1. Overload chọn theo kiểu khai báo, override theo object thật
 
-Giống gọi "Bác sĩ ơi!" trong bệnh viện: chữ "bác sĩ" (kiểu khai báo) quyết định ai được gọi; người thật ra khám (object thật) quyết định khám theo chuyên khoa nào.
+Khi compile dòng `f(x)`, compiler chỉ biết `x` khai báo là `Object`. Nó chọn `f(Object)` và ghi luôn vào bytecode. Lúc chạy, `x` đang giữ chuỗi `"hi"` cũng không đổi được lựa chọn đó.
 
 ```java
 void f(Object o) {}   void f(String s) {}
@@ -51,24 +51,27 @@ Animal a = new Dog();
 a.speak();            // chạy Dog.speak(): override theo object thật
 ```
 
-## 2. Luật override là gì?
+Với `a.speak()`, compiler chỉ kiểm `Animal` có method này hay không. Chạy thân nào thì JVM chờ tới lúc gọi, thấy object là `Dog` nên chạy bản của `Dog`.
 
-- **Cùng tên, cùng tham số**; kiểu trả về giống hoặc là lớp con.
-- **Không thu hẹp access**, không ném checked exception rộng hơn.
-- `static` chỉ bị che, `private` thì thành method mới, `final` bị cấm.
-- Luôn ghi **`@Override`** để compiler bắt lỗi gõ sai.
+## 2. Thiếu `@Override`, gõ nhầm tên method vẫn compile
 
-## 3. Nhiều overload cùng khớp thì chọn bản nào?
+Gõ nhầm `speak()` thành `speek()` thì lớp con có thêm một method lạ, còn `a.speak()` lặng lẽ chạy bản của lớp cha. Ghi `@Override` thì compiler báo lỗi ngay. Nó kiểm theo các luật sau:
 
-Thứ tự ưu tiên: **nới kiểu** (`int` lên `long`) → **boxing** (`int` lên `Integer`) → **varargs**.
+- Cùng tên, cùng tham số; kiểu trả về giống hoặc là kiểu con.
+- Quyền truy cập không hẹp hơn, checked exception không rộng hơn.
+- `final` thì cấm viết lại, `static` chỉ bị che, `private` thì lớp con tạo ra một method mới.
+
+## 3. Thứ tự chọn overload: nới kiểu, boxing, varargs
 
 ```java
 void f(long x) {}  void f(Integer x) {}  void f(int... x) {}
 f(1);   // chọn f(long): nới kiểu thắng boxing
 ```
 
+Compiler thử nới kiểu trước, từ `int` lên `long`. Không có bản nào hợp nó mới boxing sang `Integer`, và varargs xếp cuối. Xoá `f(long)` đi thì lời gọi này chuyển sang `f(Integer)`.
+
 ## Câu hỏi nối tiếp
 
 - **`equals(Dog other)` có override `equals(Object)` không?** Không, đó là overload; `HashSet` sẽ không dùng nó.
-- **Gọi override có chậm không?** Hầu như không: JIT inline được khi call site chỉ thấy 1–2 kiểu.
-- **Bẫy:** "Method static override được." Nó chỉ bị che; gọi theo kiểu khai báo.
+- **Gọi override có chậm không?** Hầu như không. JIT inline được khi chỗ gọi chỉ thấy một hai kiểu.
+- **Bẫy:** Viết lại method `static` ở lớp con rồi gọi qua biến kiểu cha thì vẫn chạy bản của cha, vì `static` đi theo kiểu khai báo.

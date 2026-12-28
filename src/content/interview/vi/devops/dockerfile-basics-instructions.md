@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Dockerfile** là công thức dựng image: image nền, chép gì vào, chạy gì lúc build và lúc container start. `docker build` đọc từ trên xuống, **mỗi lệnh là một bước có cache**.
+Dockerfile ghi các bước dựng image: image nền nào, chép gì vào, chạy gì lúc build và lúc container start. `docker build` làm từ trên xuống và cache từng bước.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,15 @@ flowchart TD
   M --> E["ENTRYPOINT / CMD<br/>chạy lúc start"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Lệnh đổi thì các lệnh sau chạy lại.
 2. `RUN` lúc build, `CMD` lúc start.
 3. Thứ ít đổi đặt trước.
 
-## 1. Dockerfile tối thiểu cho Spring Boot?
+## 1. Dockerfile cơ bản cho app Spring Boot
 
-Giống công thức nấu ăn ghi từng bước: bước nào đổi nguyên liệu thì từ bước đó trở đi phải nấu lại.
+Sau `mvn package`, thư mục `target` có `app.jar`. Máy khác muốn chạy nó thì cần Java 25 và đúng câu lệnh, cả hai ghi vào Dockerfile:
 
 ```dockerfile
 # image nền có Java 25
@@ -60,26 +57,29 @@ EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
-## 2. Các lệnh hay dùng?
+`ENTRYPOINT` nên viết dạng mảng như trên. Viết thành chuỗi thì Docker chạy qua shell, tín hiệu tắt có thể kẹt ở đó và JVM không kịp đóng êm.
+
+## 2. Lệnh nào chạy lúc build, lệnh nào chạy lúc start
 
 | Lệnh | Làm gì |
 |---|---|
 | `FROM` | chọn image nền |
-| `RUN` | chạy lệnh **lúc build** (cài gói, build code) |
-| `COPY` | chép file vào image (dùng thay `ADD`) |
-| `ENV` / `ARG` | `ENV` có cả lúc chạy; `ARG` chỉ lúc build |
-| `CMD` / `ENTRYPOINT` | chạy **lúc container start** |
+| `RUN` | chạy lúc build: cài gói, build code |
+| `COPY` | chép file vào image, dùng thay `ADD` |
+| `ARG` | biến chỉ có lúc build |
+| `ENV` | biến có cả lúc build và lúc chạy |
+| `ENTRYPOINT` | chương trình chính khi container start |
+| `CMD` | tham số mặc định, ghi đè được khi `docker run` |
 
-`ENTRYPOINT` là chương trình chính; `CMD` là tham số mặc định, override dễ. Luôn viết **dạng mảng JSON**, nếu không JVM chạy qua shell và không nhận tín hiệu tắt.
+## 3. Thứ tự lệnh để tận dụng cache
 
-## 3. Build nhanh thế nào?
+Sửa một dòng code mà Maven tải lại hết là do `COPY . .` đứng trước bước tải thư viện. Code đổi thì bước `COPY` mất cache, kéo theo mọi bước sau. Chép `pom.xml` và tải thư viện trước, rồi mới chép code, thì lần sau dùng lại được thư viện.
 
-- Thêm **`.dockerignore`** (`.git`, `node_modules`) để không gửi thừa file.
-- Chép `pom.xml` và tải thư viện **trước**, chép code **sau**: sửa code không phải tải lại thư viện.
+Thêm `.dockerignore` để `.git`, `node_modules` khỏi bị gửi vào build.
 
 ## Câu hỏi nối tiếp
 
 - **`EXPOSE` có mở cổng ra host không?** Không, chỉ là ghi chú; mở bằng `-p`.
 - **Xoá file ở lệnh sau có làm image nhỏ đi?** Không; tải, dùng, xoá phải nằm trong cùng một `RUN`.
 - **Cần token lúc build (repo Maven riêng)?** `RUN --mount=type=secret`; `ARG` và `ENV` còn lại trong `docker history`.
-- **Bẫy:** "Đặt `COPY . .` lên đầu cho gọn." Sửa một dòng code là mọi bước sau, kể cả tải thư viện, chạy lại.
+- **Bẫy:** Đưa bước tải thư viện vào `CMD` thì build nhanh thật, nhưng mỗi lần container start lại tải từ đầu, và mất mạng là app không lên.

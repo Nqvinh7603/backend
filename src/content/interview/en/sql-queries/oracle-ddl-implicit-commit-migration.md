@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-In Oracle **every DDL statement runs a `COMMIT` before and after itself**. If the script fails at the third statement, the first two are already permanent. The way to live with it: **one DDL statement per migration file**.
+In Oracle every DDL statement runs a `COMMIT` before and after itself. If the third statement fails, the first two are already permanent. So put only one DDL statement in each migration file.
 
 ```mermaid
 flowchart TD
@@ -33,11 +33,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. DDL also commits the open DML before it.
+1. DDL also commits the open DML.
 2. One DDL statement per migration file.
-3. After a failure, clean up by hand, then `flyway repair`.
+3. Clean up by hand, then `flyway repair`.
 
-## 1. When does the hidden commit happen?
+## 1. `ALTER TABLE` also commits the `UPDATE` before it
+
+Run these three statements in one session and the final `ROLLBACK` restores nothing:
 
 ```sql
 UPDATE account SET status = 'ACTIVE';              -- not committed yet
@@ -45,26 +47,26 @@ ALTER TABLE account ADD (tier VARCHAR2(10 CHAR));  -- commits the UPDATE, runs, 
 ROLLBACK;                                          -- brings nothing back
 ```
 
-If the DDL is valid but fails when it runs (the column exists, the index name is taken), the commit before it has still happened. `TRUNCATE` is DDL too: once it runs, the rows are gone.
+A DDL statement that is valid but fails when it runs, because the column exists or the index name is taken, still commits what came before it. `TRUNCATE` is DDL as well, so it can't be rolled back.
 
-## 2. Flyway stops halfway. What now?
+## 2. Clean up what ran before calling `flyway repair`
 
-Flyway marks the migration as **failed** and refuses to go on.
+Flyway marks the migration as failed in its history table and refuses to go on. From there:
 
-1. See which statements ran and undo the leftovers by hand: `DROP COLUMN`, `DROP INDEX`.
-2. `flyway repair` removes the failed row from the history table.
+1. See which statements ran and undo them with `DROP COLUMN` or `DROP INDEX`.
+2. Run `flyway repair` to remove the failed row from the history table.
 3. Fix the script and run `migrate` again.
 
-`repair` only fixes the history table. Tables, columns and indexes already created stay where they are.
+`repair` doesn't touch the tables, columns and indexes already created. Skip step 1 and the next `migrate` complains that the column exists.
 
-## 3. How do you write scripts that hurt less?
+## 3. One file for each DDL statement
 
-- **One file, one DDL statement.** If it fails, you know only that statement is unfinished.
-- **Put DML in its own file.** A failed data fix can still roll back.
-- **Make it safe to run twice.** Oracle 23ai has `CREATE TABLE IF NOT EXISTS`. On older versions check `user_tables` and `user_tab_columns` first.
+When a file with a single DDL statement fails, you know exactly what is unfinished. Keep an `UPDATE` that fixes data in its own file too: with no DDL beside it, it can still roll back.
+
+Scripts should also survive a second run. Oracle 23ai has `CREATE TABLE IF NOT EXISTS`; on older versions, check `user_tables` and `user_tab_columns` before creating anything.
 
 ## Follow-up questions
 
 - **What about PostgreSQL and MySQL?** PostgreSQL puts DDL in the transaction, so a failure drops everything, except a few statements such as `CREATE INDEX CONCURRENTLY`. MySQL commits implicitly like Oracle.
 - **How do you change a column while the old version is still running?** Add the new column, write both, move the reads, then drop the old one. One deploy per step.
-- **Trap:** "There is a `@Transactional` around it, so it is safe." Calling `TRUNCATE` in that method commits everything written before it.
+- **Trap:** `@Transactional` doesn't stop the implicit commit. Call `TRUNCATE` in that method and everything written before it is committed; an exception thrown later can't undo it.

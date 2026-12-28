@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**BFS đi theo từng lớp**, nên lần đầu chạm tới đỉnh là **đường ít bước nhất**. **DFS đi sâu** nên không bảo đảm.
+BFS duyệt theo từng lớp khoảng cách, nên lần đầu chạm tới một đỉnh là qua ít cạnh nhất. DFS đi hết một nhánh trước nên không bảo đảm điều đó.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Có trọng số dương: Dijkstra.
 3. DFS hợp tìm chu trình.
 
-## 1. Vì sao BFS tìm được đường ngắn nhất?
+## 1. BFS xét hết đỉnh cách 1 bước rồi mới tới 2 bước
 
-Giống ném hòn sỏi xuống hồ: sóng lan đều từng vòng, vòng nào chạm tới đỉnh trước thì đó là khoảng cách ngắn nhất.
+An là bạn của Bình và Chi, Bình cũng là bạn của Chi. Tìm đường từ An tới Chi, DFS có thể rẽ sang Bình trước và trả về An → Bình → Chi, dài hai bước. BFS xét mọi bạn trực tiếp của An trước nên gặp Chi ngay.
 
 ```java
 Queue<Integer> q = new ArrayDeque<>(List.of(start));
@@ -52,19 +52,18 @@ while (!q.isEmpty()) { int u = q.poll();
     for (int v : adj.get(u)) if (dist.putIfAbsent(v, dist.get(u) + 1) == null) q.add(v); }
 ```
 
-## 2. Danh sách kề hay ma trận kề?
+`dist` vừa giữ khoảng cách vừa đánh dấu đỉnh đã thăm.
 
-| Cách lưu | Bộ nhớ | Hợp khi |
-|---|---|---|
-| Danh sách kề | O(V + E) | đồ thị thưa (mạng bạn bè) |
-| Ma trận kề | O(V²) | đồ thị dày, cần hỏi nhanh "có cạnh không" |
+## 2. Mạng bạn bè nên lưu bằng danh sách kề
 
-## 3. Dijkstra khác BFS ở đâu?
+Danh sách kề giữ cho mỗi đỉnh một list các đỉnh nối với nó, tốn O(V + E). Ma trận kề là bảng V × V, tốn O(V²): một triệu user cần 10¹² ô, dù mỗi người chỉ có vài trăm bạn. Ma trận chỉ đáng dùng khi đồ thị nhỏ, dày và phải hỏi liên tục "hai đỉnh này có nối nhau không", vì mỗi lần tra chỉ O(1).
 
-Thay hàng đợi thường bằng `PriorityQueue` theo khoảng cách, luôn lấy đỉnh gần nhất ra trước. Chỉ đúng khi trọng số không âm.
+## 3. Cạnh có trọng số thì chuyển sang Dijkstra
+
+Đường thẳng từ A tới C dài 10 km, còn đi qua B dài 3 + 4 = 7 km. BFS chỉ đếm số cạnh nên chọn đường 10 km. Dijkstra thay hàng đợi bằng `PriorityQueue` theo tổng khoảng cách, luôn lấy đỉnh gần nhất ra trước. Nó chỉ đúng khi trọng số không âm; có cạnh âm thì dùng Bellman-Ford.
 
 ## Câu hỏi nối tiếp
 
 - **Backend dùng ở đâu?** Gợi ý "bạn của bạn", routing, phụ thuộc giữa service.
 - **Đồ thị có chu trình thì BFS có lặp mãi không?** Không, tập đã thăm chặn việc đi lại.
-- **Bẫy:** "DFS tới đích nhanh hơn nên ngắn hơn." Đường DFS tìm thấy đầu tiên không chắc ngắn nhất.
+- **Bẫy:** Dừng DFS ngay ở đường đầu tiên tìm thấy thì dễ trả về đường vòng. Muốn chắc ngắn nhất, DFS phải thử hết mọi đường.

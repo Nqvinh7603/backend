@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Nghi đầu tiên là **một transaction lớn** (job sửa hàng triệu dòng) giữ khoá, xong thì "tự hết". Tìm **transaction già nhất**, đối chiếu **lịch job**, rồi **chia lô** và đặt **timeout nhiều tầng**.
+Nghi trước tiên một transaction lớn giữ khoá, ví dụ job sửa hàng triệu dòng. Nó chạy xong thì database hết chậm. Tìm ra job đó rồi chia nhỏ.
 
 ```mermaid
 flowchart TD
@@ -35,36 +35,33 @@ flowchart TD
   J --> F["Chia lô có commit,<br/>timeout mọi tầng"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Tìm transaction già nhất.
 2. Kill thì phải chờ rollback.
 3. Chia lô, timeout mọi tầng.
 
-## 1. Đang xảy ra thì nhìn đâu?
+## 1. Tìm transaction già nhất khi database đang chậm
 
-Giống tắc đường: tìm chiếc xe tải đang chắn ngang, không phải đếm xe đang chờ.
+Danh sách session lúc đó thường đầy câu lệnh đang chờ khoá. Phần lớn chỉ xếp hàng, hãy lần ngược về session chặn chúng:
 
-- **MySQL**: `information_schema.innodb_trx` (transaction già), `performance_schema.data_lock_waits`.
-- **PostgreSQL**: `pg_stat_activity` (`xact_start`), `pg_blocking_pids()`.
+- MySQL: `information_schema.innodb_trx` cho biết transaction mở từ lúc nào, `performance_schema.data_lock_waits` cho biết ai chờ ai.
+- PostgreSQL: `pg_stat_activity` (cột `xact_start`) và `pg_blocking_pids()`.
 
-Sau sự cố: tìm điểm trùng thời gian với cron, deploy, báo cáo cuối ngày.
+Sự cố đã qua thì đối chiếu giờ bị chậm với cron, deploy và báo cáo cuối ngày.
 
-## 2. Vì sao kill không hết ngay?
+## 2. Kill job trên InnoDB vẫn phải chờ rollback
 
-InnoDB phải **hoàn tác từng thay đổi** bằng undo log, thường lâu bằng thời gian đã chạy, và **vẫn giữ khoá** suốt lúc đó. Cách bền là chia lô:
+Job đã chạy 20 phút thì InnoDB phải hoàn tác từng thay đổi bằng undo log. Việc này có thể lâu cỡ thời gian đã chạy, và khoá vẫn bị giữ tới khi xong. Muốn khỏi lặp lại thì chia lô:
 
 ```sql
 UPDATE orders SET archived = true
 WHERE id BETWEEN ? AND ?;   -- 1.000–5.000 dòng/lô, commit từng lô
 ```
 
-## 3. Đặt timeout ở tầng nào?
+Mỗi lô chỉ giữ khoá trong chốc lát, job dừng giữa chừng thì chạy tiếp từ lô dang dở.
+
+## 3. Timeout cho pool, transaction, câu lệnh và khoá
 
 | Tầng | Ví dụ |
 |---|---|
@@ -73,8 +70,10 @@ WHERE id BETWEEN ? AND ?;   -- 1.000–5.000 dòng/lô, commit từng lô
 | Câu lệnh | `statement_timeout` (PG) |
 | Khoá | `lock_timeout`, `innodb_lock_wait_timeout` |
 
+Đặt tầng trong ngắn hơn tầng ngoài. Chờ khoá hết hạn trước transaction thì log báo đúng nguyên nhân.
+
 ## Câu hỏi nối tiếp
 
-- **Timeout tầng nào ngắn hơn?** Tầng trong ngắn hơn tầng ngoài, để lỗi rõ ràng.
+- **`connectionTimeout` giới hạn gì?** Thời gian chờ lấy connection từ pool, không giới hạn câu SQL.
 - **Báo cáo nặng chạy ở đâu?** Trên replica hoặc kho dữ liệu riêng.
-- **Bẫy:** "Kill là cách nhanh nhất." Với transaction lớn, kill kéo theo rollback dài.
+- **Bẫy:** Kill ngay mà chưa xem transaction đã sửa bao nhiêu dòng. Job sắp xong thì rollback có khi làm sự cố kéo dài thêm.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Tempo** keeps compressed spans on **object storage** with no full index: it looks traces up by **traceId**, and TraceQL searches scan blocks. Keeping lots of traces stays cheap. The real value is **linking the three signals** in Grafana.
+Tempo keeps compressed spans on object storage and looks them up by traceId, so keeping lots of traces stays cheap. Grafana uses that same traceId to link metrics, traces and logs.
 
 ```mermaid
 flowchart LR
@@ -39,14 +39,19 @@ flowchart LR
 2. Exemplars link metrics to traces.
 3. Every log line needs the traceId.
 
-## 1. Scenario: jumping to logs shows nothing
+## 1. Exemplars link metrics to traces
 
-- **Symptom:** an exemplar opens the slow trace, but "Logs for this span" is empty.
-- **Cause:** logs write a `trace_id` field while the query and the derived-field regex look for `traceId`. Or logs from `@Async` threads lose the traceId because the MDC isn't carried over.
-- **Fix:** agree on one field name; propagate context through executors (Micrometer context propagation).
-- **What to say:** "The links only work when every signal shares the same traceId."
+The p99 of `/checkout` jumps to 3 seconds, and the chart has a few small dots on it. Each dot is an exemplar: the traceId of one sample request, stored with the histogram without adding a series. Click it and Grafana asks Tempo for that traceId and opens that slow trace.
 
-## 2. Wiring the links
+Because Tempo looks up by traceId, it needs no full index. The cost shows when you search by condition: TraceQL has to scan blocks, which is slower than a direct traceId lookup.
+
+## 2. Why a trace shows no logs
+
+The trace opens, but "Logs for this span" returns nothing. The usual reason is a name mismatch: logs write `trace_id` while the query and the regex look for `traceId`. Pick one name and use it in every service.
+
+If only the logs from `@Async` methods are missing, the traceId was dropped at the thread switch, since the MDC doesn't follow along. Use Micrometer context propagation on the executor.
+
+## 3. Configuring the links between metrics, traces and logs
 
 | Link | Setup |
 |---|---|
@@ -67,6 +72,6 @@ jsonData:
 
 ## Follow-up questions
 
-- **No traceId at hand?** TraceQL: `{ resource.service.name = "checkout" && duration > 2s && status = error }`.
+- **How do you search without a traceId?** TraceQL: `{ resource.service.name = "checkout" && duration > 2s && status = error }`.
 - **Too many traces?** Tail sampling in the OpenTelemetry Collector: keep error and slow traces, sample the rest.
-- **Trap:** making `trace_id` a metric label or a Loki label: cardinality explodes. See [logs, metrics and traces in an incident](https://steelreed.com/en/interview/devops/logs-metrics-traces-incident-debug/).
+- **Trap:** Make `trace_id` a metric label and every request creates a series, until Prometheus runs out of RAM. A Loki label blows up the same way. See [logs, metrics and traces in an incident](https://steelreed.com/en/interview/devops/logs-metrics-traces-incident-debug/).

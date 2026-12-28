@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Selenium**: chuẩn W3C, nhiều ngôn ngữ, trình duyệt thật. **Playwright**: tự chờ, trace tốt, có bản Java. **Cypress**: dễ dùng nhưng chỉ JavaScript.
+Bộ Selenium đang ổn định thì giữ. Dự án Java mới thì thử Playwright trước. Cypress hợp với team viết JavaScript.
 
 | | Selenium | Playwright | Cypress |
 |---|---|---|---|
@@ -38,18 +38,22 @@ quiz:
 2. Có bộ Selenium ổn định: đừng viết lại vì thích.
 3. Dự án Java mới: cân nhắc Playwright for Java.
 
-## 1. Mạnh yếu thật
+## 1. Giữ Selenium để chạy Safari trên iPhone thật
 
-- Selenium: phải tự viết wait và tiện ích; bù lại có hệ sinh thái lớn nhất.
-- Playwright: `page.getByTestId("pay").click()` tự chờ phần tử sẵn sàng; trace viewer xem lại từng bước khi fail.
-- Cypress: chạy trong trình duyệt, xem lại từng bước rất trực quan; khó với nhiều tab, nhiều domain.
+Bộ 800 test đang xanh thì giữ nguyên, chạy thêm trên Grid hoặc dịch vụ cloud có iPhone thật. Selenium điều khiển được Safari thật qua `safaridriver`. WebKit của Playwright là bản build riêng trên desktop, còn Cypress không chạy trên iPhone. Viết lại 800 test tốn nhiều tháng.
 
-## 2. Chuyển công cụ có đáng?
+## 2. Chọn Playwright cho dự án Java mới
 
-Tính chi phí: viết lại, đào tạo, chạy song song hai bộ một thời gian. Đáng khi bộ cũ flaky triền miên hoặc chậm kéo dài CI. Chuyển dần: test mới viết bằng công cụ mới, test cũ chỉ chuyển khi sửa.
+Playwright đỡ việc hơn. `page.getByTestId("pay").click()` tự chờ nút sẵn sàng, còn Selenium thì bạn phải viết wait. Test fail thì mở trace viewer xem lại từng bước. Selenium bù lại bằng hệ sinh thái lớn nhất.
+
+Cypress xem từng bước rất trực quan, nhưng vướng khi luồng qua nhiều tab hay domain, và team Java phải viết test bằng ngôn ngữ khác.
+
+## 3. Khi nào nên chuyển khỏi Selenium
+
+Khi bộ cũ kéo dài CI, hoặc flaky vì những chỗ chờ mà công cụ mới lo được. Phải bảo trì hai bộ một thời gian, nên chuyển dần: test mới dùng công cụ mới, test cũ khi nào phải sửa thì chuyển.
 
 ## Câu hỏi nối tiếp
 
-- **Phỏng vấn hỏi "cái nào tốt nhất"?** Hỏi lại ngữ cảnh: ngôn ngữ, trình duyệt, bộ test hiện có.
-- **Playwright có thay được Grid?** Có chế độ song song sẵn; vẫn cần nhiều máy khi suite rất lớn.
-- **Bẫy:** đổi công cụ để hết flaky. Dữ liệu dùng chung và test phụ thuộc nhau vẫn flaky trên mọi công cụ.
+- **Phỏng vấn hỏi "cái nào tốt nhất"?** Hỏi lại ngôn ngữ của team, trình duyệt cần hỗ trợ, bộ test hiện có.
+- **Playwright có thay được Grid?** Bản Node có sẵn chạy song song và chia shard; bản Java dựa vào JUnit, TestNG.
+- **Bẫy:** Đổi công cụ để hết flaky. Dữ liệu dùng chung và test phụ thuộc nhau vẫn theo sang bên mới.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Take the lock with **one command** `SET lock:res <token> NX PX 30000`: a **random token** and **always a TTL**. Release it with a **Lua script that deletes only when the token matches**.
+Take the lock with one command, `SET key token NX PX 30000`: a random token and always a TTL. Release it with a Lua script that deletes the key only when the token in it is yours.
 
 ```mermaid
 flowchart TD
@@ -38,12 +38,12 @@ flowchart TD
 **3 points to say:**
 
 1. One `SET NX PX` command, not `SETNX` and `EXPIRE` separately.
-2. Compare the token on release, or you delete someone else's lock.
+2. Compare the token on release.
 3. A Redis lock does not guarantee absolute correctness.
 
-## 1. How do you take and release the lock?
+## 1. Take the lock with `SET NX PX` and a token
 
-Like a meeting-room key tagged with the borrower's name: you only return it after checking it is your name on the tag.
+Two instances run the code below for order 42. `setIfAbsent` is `SET ... NX PX`, so only the first to arrive gets `true`; the other throws and stops.
 
 ```java
 String token = UUID.randomUUID().toString();
@@ -53,20 +53,20 @@ try { process(); } finally { redis.execute(UNLOCK_SCRIPT, List.of("lock:order:42
 // if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 ```
 
-## 2. What do code reviews usually catch?
+The 30-second TTL is there so the lock disappears if its holder dies. Split it into `SETNX` and then `EXPIRE`, and an app that dies between the two leaves the key there forever, with nobody able to take the lock again.
 
-| Mistake | Result |
-|---|---|
-| `SETNX` then `EXPIRE` separately | a crash in between: the lock lives forever |
-| `DEL` without checking the token | A expires, B takes the lock, A deletes B's lock |
-| `GET` then `DEL` on the client | not atomic, same problem |
+## 2. Release the lock with a Lua script that checks the token
 
-## 3. How do you take several locks at once?
+A runs for 40 seconds, but the lock's TTL is 30. At second 30 the key expires and B takes the lock. At second 40 A finishes and calls `DEL`, which wipes out B's lock and lets C in. Redis doesn't remember who created a key, so nothing stops A.
 
-Always take them in a **fixed order** (sort by id) to avoid deadlock, with a maximum wait; if you cannot get them all, release everything.
+That is why the key holds its owner's token and release compares it first. The compare and the delete sit in one Lua script so no other command can slip in between. A separate `GET` and `DEL` in the app still has the same bug.
+
+## 3. Lock several orders in id order to avoid deadlock
+
+Sort the ids and take the locks in that order. If one side takes 42 then 43 while the other takes 43 then 42, they wait for each other. Set a maximum wait, and if you can't get them all, release the ones you have.
 
 ## Follow-up questions
 
 - **The job runs longer than the TTL?** Automatic renewal (Redisson's watchdog) plus a fencing token.
 - **What if you cannot get the lock?** Retry with backoff, or return 409.
-- **Trap:** "A TTL makes it safe." A GC pause or a slow network can make two processes both believe they hold the lock.
+- **Trap:** A TTL and a token still don't make it safe. A GC pause or a slow network can leave two processes both believing they hold the lock.

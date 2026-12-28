@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Limit the impact**, **keep one broken instance**, then **collect evidence before restarting**: thread dumps, GC logs, CPU per thread. A hang with low CPU usually means **threads are waiting**.
+Pull the bad instance from the load balancer but keep it running, take a few thread dumps and the GC log, then restart. A hang with low CPU usually means threads are waiting.
 
 ```mermaid
 flowchart TD
@@ -43,27 +43,30 @@ flowchart TD
 2. High CPU: hottest thread, then a dump.
 3. Low CPU: blocked threads, empty pools.
 
-## 1. What do you do at 100% CPU?
+## 1. High CPU: find the hot thread with `top -H`
 
-Like diagnosing a patient: find where it hurts most (the CPU-hungry thread), then take a few X-rays (thread dumps) to be sure.
+`top -H -p <pid>` splits CPU by thread. Say TID 12345 is at the top:
 
-1. `top -H -p <pid>` finds the hottest thread, say TID 12345.
-2. `jcmd <pid> Thread.print`, search for `nid=12345` (JDK 17 and older print hex: `printf '%x' 12345` gives `nid=0x3039`); take several, and the same stack each time is the hot loop.
-3. If the hot thread is a GC thread, it's a **memory** problem (leak, small heap), not code.
-4. Measure, don't guess: async-profiler or JFR, both safe in production.
+1. Run `jcmd <pid> Thread.print` three times, a few seconds apart.
+2. Find `nid=12345` in each dump. JDK 17 and older print hex; `printf '%x' 12345` gives `3039`, so look for `nid=0x3039`.
+3. If all three show the same stack, the hot loop is there.
 
-## 2. A hang with low CPU: how do you read the dump?
+If the hot thread is called `GC Thread#0` or similar, turn to memory: there is a leak, or the heap is too small. When CPU is spread over many threads, dumps don't show much, so run async-profiler or JFR. Both are fine in production.
+
+## 2. Low CPU but hung: find what threads wait for
+
+All the Tomcat threads are waiting for something. The dump tells you where:
 
 | Seen in the dump | Meaning |
 |---|---|
 | Many threads `BLOCKED` on one lock | lock contention, maybe deadlock |
 | Threads waiting in `HikariPool.getConnection` | DB connections used up |
-| Threads `RUNNABLE` in `socketRead` | network call without a timeout |
+| Threads `RUNNABLE` in `NioSocketImpl.implRead` (JDK 12 and older: `socketRead0`) | network call without a timeout |
 
-Root fix: timeouts on every network call, a separate pool per downstream service.
+For the long run, put a timeout on every network call and give each downstream service its own pool, so one slow service can't hold every thread.
 
 ## Follow-up questions
 
 - **Why several thread dumps?** Comparing them shows the stacks that repeat; one dump is easy to misread.
 - **With virtual threads?** `jcmd <pid> Thread.dump_to_file -format=json`, because `Thread.print` doesn't list them.
-- **Trap:** "Restart right away and it's fixed." A restart erases the evidence; dump first, on at least one instance.
+- **Trap:** Restart right away and the system comes back, but the stuck threads' stacks are gone and next time you still won't know why. Dump at least one instance first.

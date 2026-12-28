@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-By default Helm reports **done once the API server accepts the YAML**, before pods run. **`--wait`** waits for pods to be ready; **`--atomic`** **rolls back** after **`--timeout`**. **Hooks** run Jobs at set points, such as a migration.
+By default Helm reports success once the API server accepts the YAML, before any pod runs. `--wait` makes it wait for ready pods, and `--atomic` rolls back when `--timeout` passes. Hooks run Jobs such as a migration.
 
 | Command, flag | What it does |
 |---|---|
@@ -40,9 +40,9 @@ By default Helm reports **done once the API server accepts the YAML**, before po
 2. `--atomic` lets CI roll back by itself.
 3. Hook migrations must stay backward compatible.
 
-## 1. In CI
+## 1. Catching failed deploys with `--wait` and `--atomic`
 
-No `--wait` is like reporting "delivered" the moment you hand the parcel to the courier.
+Without `--wait`, `helm upgrade` sends the YAML and exits with code 0. CI sees success while the new pods may be crashing over a missing environment variable. The command in CI should be:
 
 ```bash
 helm upgrade --install api ./chart \
@@ -50,7 +50,9 @@ helm upgrade --install api ./chart \
   --atomic --timeout 5m
 ```
 
-## 2. A migration hook
+Say the release is at revision 12, so this upgrade is 13. If pods don't pass readiness within 5 minutes, Helm goes back to the content of 12, records it as revision 14, and the command returns an error so the pipeline turns red. With `--wait` alone the pipeline is red too, but the release stays failed until someone deals with it.
+
+## 2. Running migrations with a `pre-upgrade` hook
 
 ```yaml
 metadata:
@@ -59,11 +61,13 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 ```
 
-The migration Job runs before the Deployment switches image, and before the chart's new ConfigMaps and Secrets too: the Job reads the old config unless those are hooks as well. A rollback does not undo the database, so migrations must be backward compatible: add a column first, drop it later.
+This Job runs even before the chart's new ConfigMaps and Secrets are applied, so it reads the old config unless those are hooks as well. `pre-upgrade` also doesn't fire on the very first install; add `pre-install` if you need it there.
+
+If the new pods then fail, Helm reverts the Deployment but the database keeps the new schema. So a migration has to leave the old code working: add a column in this release, drop the old one in a later release.
 
 ## Follow-up questions
 
 - **What about Helm 4?** `--atomic` is renamed `--rollback-on-failure`; it works the same way.
 - **A first install fails with `--atomic`?** There is no previous revision, so Helm uninstalls the release.
 - **Release stuck in `pending-upgrade`?** The last run was interrupted; `helm rollback` to a good revision, then run again.
-- **Trap:** "With `--atomic`, everything rolls back." Migrated data and messages already sent do not come back.
+- **Trap:** Treating `--atomic` as a transaction over the whole system. Migrated data and messages already sent don't come back.

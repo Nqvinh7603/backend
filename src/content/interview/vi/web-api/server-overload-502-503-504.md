@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Request **xếp hàng qua nhiều tầng**: hàng chờ OS → Tomcat → thread → pool DB. Tầng nào đầy sinh lỗi khác: **connect timeout**, **504**, **503**, **502**.
+Request chờ ở OS, thread Tomcat rồi pool DB. App chậm quá timeout LB ra `504`, từ chối tải ra `503`, đứt kết nối ra `502`, hàng chờ OS đầy ra connect timeout.
 
 ```mermaid
 flowchart TD
@@ -36,42 +36,39 @@ flowchart TD
   T -->|"crash, reset"| E4["502"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. App chậm quá timeout LB → 504.
+1. App chậm quá timeout LB thì ra `504`.
 2. Bottleneck hay gặp là pool DB.
 3. Fail fast, trả `503` sớm.
 
-## 1. Request xếp hàng ở đâu?
+## 1. 200 thread Tomcat tranh nhau 10 connection DB
 
-Giống quán ăn đông khách: hàng ngoài cửa (backlog), bàn trong quán (kết nối), nhân viên phục vụ (thread), và bếp (pool DB). Bếp chậm thì mọi thứ phía trước tắc theo.
+Khi một câu SQL chậm đi, mười request đầu giữ hết mười connection của HikariCP. Các request sau có thread nhưng đứng chờ connection, tới khi cả 200 thread đều bận. Từ đó request mới phải chờ thread, rồi kết nối mới dồn ra hàng chờ OS.
 
 | Tầng | Cấu hình | Mặc định |
 |---|---|---|
-| Thread xử lý | `server.tomcat.threads.max` | 200 |
 | Hàng chờ OS | `server.tomcat.accept-count` | 100 |
-| Pool DB | `hikari.maximum-pool-size` | 10 |
+| Thread xử lý | `server.tomcat.threads.max` | 200 |
+| Pool DB | `spring.datasource.hikari.maximum-pool-size` | 10 |
 
-200 thread tranh 10 connection DB là bottleneck hay gặp nhất.
+## 2. Mã lỗi cho biết request hỏng ở tầng nào
 
-## 2. Mỗi mã lỗi từ đâu ra?
+- `504`: LB đã chuyển request nhưng app trả lời quá chậm.
+- `503`: LB không còn instance khoẻ, hoặc app chủ động từ chối.
+- `502`: app sập hoặc kết nối bị đóng giữa chừng.
+- Connect timeout: hàng chờ OS đầy nên gói SYN bị bỏ. Client thấy lỗi này khi gọi thẳng app; qua LB thì thường nhận `504`.
 
-- **Connect timeout**: hàng chờ OS đầy, gói SYN bị bỏ.
-- **504**: LB đã gửi đi nhưng app trả lời quá chậm.
-- **503**: LB hết máy khoẻ, hoặc app chủ động từ chối bớt.
-- **502**: app sập hoặc kết nối bị đóng giữa chừng.
+## 3. Giảm thời gian chờ connection và trả `503` sớm
 
-## 3. Xử lý thế nào?
+HikariCP mặc định chờ connection 30 giây. Hạ `connection-timeout` xuống 1–3 giây, hết hạn thì trả `503` kèm `Retry-After` để nhả thread sớm.
 
-- **Fail fast**: timeout chờ connection DB ngắn (1–3 giây), trả `503` + `Retry-After` sớm.
-- **Health check nhẹ**, tách riêng để máy quá tải không bị restart dây chuyền.
-- **Đo** `tomcat.threads.busy`, `hikaricp.connections.pending`, độ trễ p99.
+Health check nên nhẹ và chạy trên port riêng. Nếu nó cũng phải chờ thread, instance quá tải sẽ bị restart và tải dồn sang các instance còn lại.
+
+Theo dõi `tomcat.threads.busy`, `hikaricp.connections.pending` và độ trễ p99.
 
 ## Câu hỏi nối tiếp
 
-- **Tăng thread hay pool size được không?** Thường tệ hơn: đẩy thêm tải vào DB đang nghẽn.
-- **Virtual thread có giải quyết?** Không; bottleneck dời xuống pool DB.
-- **Bẫy:** "504 nghĩa là load balancer lỗi." Thường là app quá chậm.
+- **Tăng số thread hay pool size có được không?** Thường tệ hơn, vì DB đang nghẽn lại nhận thêm tải.
+- **Virtual thread có giải quyết không?** Không, request vẫn phải chờ ở pool DB.
+- **Bẫy:** Thấy `504` rồi đi sửa load balancer là mất thời gian. LB chỉ báo nó chờ quá lâu, nguyên nhân thường ở app hoặc DB.

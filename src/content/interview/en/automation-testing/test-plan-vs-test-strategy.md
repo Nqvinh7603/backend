@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**Test strategy**: the overall approach, rarely changed (test levels, automation, environments). **Test plan**: the plan for **one release**: scope, people, schedule, risks.
+A test strategy is how the project tests in general, and it rarely changes. A test plan covers one release: what to test, who, when, and where the risks are.
 
 | | Test strategy | Test plan |
 |---|---|---|
@@ -33,25 +33,29 @@ quiz:
 
 **3 points to say:**
 
-1. Strategy is the rules of the game; the plan is the match.
+1. The strategy lasts; a plan is per release.
 2. The plan prioritizes by risk.
 3. State clearly what is not tested.
 
-## 1. A lean test plan
+## 1. Prioritize testing by risk
 
-Like a trip plan: destination, dates, who drives, backup gear; "always take the highway, rest every 2 hours" is the strategy.
+The release date is fixed, the test team has two weeks, and the feature list holds enough work for four. The strategy has already settled which test levels the project uses, what is automated and which environments to run on, so none of that is up for debate. The plan deals with this release, and here that means choosing what gets tested first.
 
-- Scope in and out.
-- Key risks and mitigations.
+Score each feature as likelihood of failure × damage when it fails. Payments, permissions and customer data get deep testing; the about page only needs a smoke test. Whatever won't fit goes into the plan in plain words, so the PO can read it and decide whether to accept the risk.
+
+## 2. What a test plan should contain
+
+For a sprint, one page is about right:
+
+- Scope: what is tested and what isn't.
+- Main risks and how to reduce them.
 - Environments, data, people, schedule.
-- Entry and exit criteria.
+- Conditions for starting and stopping (entry and exit criteria).
 
-## 2. Risk-based priority
-
-Risk = likelihood of failure × damage when it fails. Payments, permissions, customer data: test deeply. The about page: smoke is enough.
+The "what isn't tested" line is the one people forget. Without it, when a bug gets out the team argues about whether that area was ever tested.
 
 ## Follow-up questions
 
 - **Example exit criteria?** No open critical bugs, key regression passed, remaining risks signed off by the PO.
 - **Do agile teams need a test plan?** Yes, but short: one page per sprint or release.
-- **Trap:** a 40-page test plan nobody reads. The value is in scope and risk, not length.
+- **Trap:** Boast about a 40-page test plan and expect to be asked who reads it. If nobody does, nobody knows what was left untested until it breaks.

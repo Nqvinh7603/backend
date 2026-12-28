@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CTE** (`WITH ...`) là subquery **có tên**: dễ đọc, dùng lại, có thể **đệ quy**. Bẫy: CTE bị **materialize** (tính trước thành bảng tạm) thì mất index, có thể rất chậm.
+CTE (`WITH ...`) là subquery có tên, dễ đọc, dùng lại được và viết đệ quy được. Khi bị materialize, nó được tính hết trước nên điều kiện bên ngoài không tới được index.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,13 @@ flowchart TD
   M --> S["Lọc trên kết quả tạm<br/>có thể rất chậm"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Logic như subquery.
 2. Materialize chặn lọc và index.
 3. PostgreSQL 12+ gộp CTE dùng một lần.
 
-## 1. Materialize gây chậm thế nào?
-
-Giống in cả danh bạ ra giấy rồi mới tìm một người, thay vì tra thẳng mục lục.
+## 1. Lọc khách 42 trước hay sau khi tính CTE
 
 ```sql
 WITH recent AS (SELECT * FROM orders WHERE created_at >= now() - interval '30 days')
@@ -55,22 +50,26 @@ SELECT * FROM recent WHERE customer_id = 42;
 -- gộp (inline): dùng index customer_id đi thẳng tới khách 42
 ```
 
-## 2. Mỗi database xử lý CTE ra sao?
+Câu này chỉ cần đơn của một khách. Nếu database materialize `recent`, nó gom đơn 30 ngày của mọi khách vào vùng tạm, rồi dò từng dòng để tìm khách 42. Vùng tạm không có index.
+
+Nếu database gộp CTE vào câu ngoài, hai điều kiện nằm chung một chỗ và index `customer_id` dùng được ngay. Kết quả hai cách giống nhau, thời gian chạy có thể chênh rất xa.
+
+## 2. Khi nào PostgreSQL và MySQL materialize CTE
 
 | Database | Hành vi |
 |---|---|
 | PostgreSQL ≤ 11 | luôn materialize |
-| PostgreSQL 12+ | gộp nếu không đệ quy và chỉ dùng **một lần**; dùng hai lần thì materialize |
+| PostgreSQL 12+ | gộp nếu không đệ quy và chỉ dùng một lần; dùng hai lần thì materialize |
 | MySQL 8 | optimizer tự chọn |
 
-PostgreSQL cho ép bằng `AS MATERIALIZED` / `AS NOT MATERIALIZED`.
+Ở PostgreSQL 12+, bạn ép được bằng `AS MATERIALIZED` hoặc `AS NOT MATERIALIZED`.
 
-## 3. Refactor xong chậm hẳn thì tìm gì?
+## 3. Tìm `CTE Scan` trong `EXPLAIN ANALYZE`
 
-Thường một CTE đổi từ gộp sang materialize (vì thêm lần dùng thứ hai). Mở `EXPLAIN ANALYZE`, tìm node `CTE Scan` trả nhiều dòng rồi bị lọc mạnh.
+Truy vấn chậm hẳn sau một lần refactor thường do CTE vừa được tham chiếu thêm lần thứ hai, nên PostgreSQL chuyển từ gộp sang materialize. Mở `EXPLAIN ANALYZE`, tìm node `CTE Scan` có `Rows Removed by Filter` rất lớn. Gặp thì thử `AS NOT MATERIALIZED`, hoặc đưa điều kiện vào trong CTE.
 
 ## Câu hỏi nối tiếp
 
-- **Khi nào muốn materialize?** Khi một phép tính tốn kém được dùng nhiều lần, chỉ nên tính một lần.
-- **Báo cáo nhiều bước nên dùng gì?** Bảng tạm, tạo index, chạy `ANALYZE` cho từng bước.
-- **Bẫy:** "CTE luôn được cache nên nhanh hơn subquery." Materialize có thể chính là nguyên nhân chậm.
+- **Khi nào nên materialize?** Khi một phép tính tốn kém được dùng nhiều lần và chỉ nên chạy một lần.
+- **Báo cáo nhiều bước nên dùng gì?** Bảng tạm, vì tạo được index và chạy `ANALYZE` cho từng bước.
+- **Bẫy:** Đổi subquery sang CTE để mong có cache cho nhanh. Phần được tính trước đó có thể chính là chỗ làm truy vấn chậm.

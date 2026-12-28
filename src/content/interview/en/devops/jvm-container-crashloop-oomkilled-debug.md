@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**CrashLoopBackOff** only says the container keeps dying and Kubernetes **waits longer and longer** before restarting it; the cause lies in **the exit code and the previous run's logs**. Start with `kubectl describe pod` and `kubectl logs --previous`.
+CrashLoopBackOff only says the container keeps dying and Kubernetes waits longer each time before restarting it. The cause is in the exit code from `kubectl describe pod` and in the previous run's logs.
 
 ```mermaid
 flowchart TD
@@ -36,16 +36,15 @@ flowchart TD
   A --> L["kubectl logs --previous"]
 ```
 
-
 **3 points to say:**
 
 1. CrashLoopBackOff is a symptom.
 2. 137 is SIGKILL, 143 is SIGTERM.
 3. OOMKilled differs from `OutOfMemoryError`.
 
-## 1. Which commands first?
+## 1. Reading the previous run's logs with `--previous`
 
-Like a car that keeps stalling: don't just restart it, read the warning light (exit code) and last trip's black box (`--previous` logs).
+Right now `kubectl logs order-7d9f` prints only the Spring Boot banner from the latest start. The error belongs to the container that died, and you need `--previous` to read it:
 
 ```bash
 kubectl describe pod order-7d9f   # Last State: OOMKilled, Exit Code: 137
@@ -53,22 +52,28 @@ kubectl logs order-7d9f --previous
 kubectl get events --sort-by=.lastTimestamp
 ```
 
-## 2. How do you read the signs?
+`describe` tells you how the container died, and `events` tells you whether the kubelet killed it.
+
+## 2. Finding the cause from the exit code
 
 | Sign | Common cause |
 |---|---|
 | Exit 1, error in logs | missing config or Secret, can't reach the DB |
 | Exit 137, `OOMKilled` | process memory over the limit |
 | Exit 143, event `Liveness probe failed` | probe too strict, slow startup |
-| Empty logs | wrong `ENTRYPOINT`, wrong image architecture |
+| Empty logs, command can't start | wrong `ENTRYPOINT` |
+| Only `exec format error` in logs | wrong image architecture |
 
-## 3. OOMKilled with no error in the logs?
+A liveness failure also ends in 137 when the app misses its shutdown deadline, but the reason won't say `OOMKilled`.
 
-- **The kernel kills it from outside** when total memory (heap + off-heap) exceeds the limit, so the JVM never throws `OutOfMemoryError`.
-- Set the heap to about **75% of the limit** and measure off-heap memory with Native Memory Tracking. The math is in [Why JVM RSS exceeds -Xmx](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+## 3. Why a pod is OOMKilled before the heap is full
+
+Metaspace, thread stacks and direct buffers live outside the heap. With a 1 GiB limit, 800 MiB of heap plus 250 MiB of those makes 1,050 MiB, over the 1,024 limit. The kernel sends SIGKILL and the JVM dies on the spot, before it can throw `OutOfMemoryError`.
+
+Set the heap to about 75% of the limit and measure the rest with Native Memory Tracking. The math is in [Why JVM RSS exceeds -Xmx](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 
 ## Follow-up questions
 
-- **Slow startup keeps getting killed by liveness?** Use a **startup probe**.
-- **No shell in the image?** `kubectl debug -it pod --image=busybox --target=app`.
-- **Trap:** "Raise the memory limit and you're done." If memory leaks, that only delays the next crash.
+- **Slow startup keeps getting killed by liveness?** Use a startup probe; liveness doesn't run until it passes.
+- **No shell in the image?** `kubectl debug -it order-7d9f --image=busybox --target=app`.
+- **Trap:** Raising the memory limit while the app leaks only postpones the next crash. Check whether RSS keeps climbing before you raise it.

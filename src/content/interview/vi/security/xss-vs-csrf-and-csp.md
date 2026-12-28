@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**XSS** là **script lạ chạy trong trang của bạn**, làm được mọi thứ user làm. **CSRF** là **trang khác lừa trình duyệt gửi request kèm cookie**. Chống XSS bằng **escape output** và **CSP**.
+XSS là script lạ chạy ngay trong trang của bạn. CSRF là trang khác khiến trình duyệt gửi request kèm cookie. Chặn XSS bằng escape output, thêm CSP.
 
 ```mermaid
 flowchart TD
@@ -40,32 +40,26 @@ flowchart TD
 2. CSP có `unsafe-inline` gần như vô dụng.
 3. XSS phá mọi lớp chống CSRF.
 
-## 1. Hai lỗi khác nhau thế nào?
+## 1. XSS chạy script trong trang, CSRF chỉ gửi được request
 
-Giống trộm vào nhà: XSS là kẻ gian đã ở trong nhà bạn (làm gì cũng được); CSRF là kẻ đứng ngoài lừa bạn ký giấy, không thấy được bạn ký gì.
+Một bình luận chứa thẻ `<script>`. Trang in nguyên văn bình luận đó thì ai mở trang cũng chạy đoạn script bên trong. Nó mang origin của bạn nên đọc được DOM, đọc được phản hồi API, gửi được request dưới tên người đang xem.
 
-| | XSS | CSRF |
-|---|---|---|
-| Chạy ở đâu | trong origin của bạn | trang khác |
-| Đọc được phản hồi | có | không |
-| Chống bằng | escape, CSP | CSRF token, `SameSite` |
+CSRF thì đứng ngoài. Nạn nhân mở `evil.com`, trang này submit một form sang site của bạn và trình duyệt đính cookie vào. Request đi được nhưng `evil.com` không đọc được gì, nên CSRF token hay `SameSite` chặn được. Script XSS thì cứ lấy token ngay trong trang rồi gửi kèm.
 
-## 2. Phòng XSS thế nào?
+## 2. Escape bằng `th:text` để chặn XSS
 
-- Template tự escape: `th:text`, không `th:utext` với dữ liệu người dùng.
-- HTML do user nhập: lọc theo danh sách thẻ cho phép.
-- Không gán chuỗi người dùng vào `innerHTML`.
+`th:text` đổi `<` thành `&lt;`, trình duyệt hiện chữ `<script>` thay vì chạy. `th:utext` và `innerHTML` bỏ qua bước này, đừng đưa dữ liệu người dùng vào. Nếu phải cho họ nhập HTML thì lọc theo danh sách thẻ cho phép.
 
-## 3. CSP hiệu quả trông thế nào?
+## 3. CSP chặn script không có nonce
 
 ```http
 Content-Security-Policy: script-src 'self' 'nonce-r4nd0m'; object-src 'none'
 ```
 
-Chạy `Content-Security-Policy-Report-Only` trước để xem cái gì bị chặn, rồi mới bật thật.
+Trình duyệt chỉ chạy script từ site của bạn hoặc thẻ mang đúng nonce, và nonce sinh mới cho từng response. Thẻ `<script>` trong bình luận không có nonce nên không chạy. Bật `Content-Security-Policy-Report-Only` trước để xem script nào của mình bị chặn nhầm, sửa xong mới bật thật.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao XSS thắng CSRF token?** Script cùng origin đọc được token rồi gửi request hợp lệ.
+- **CSRF token để ở cookie thì XSS có lấy được không?** Có. JavaScript của trang phải đọc được token đó, nên script chèn vào cũng đọc được.
 - **Cookie `HttpOnly` có chặn XSS không?** Chỉ chặn đọc cookie; script vẫn gửi request thay user.
-- **Bẫy:** "Có CSRF token thì XSS không gửi được request đổi email." XSS đọc được token và gửi như request thật.
+- **Bẫy:** Thêm `'unsafe-inline'` và bỏ nonce cho CSP hết báo lỗi thì script trong bình luận lại chạy.

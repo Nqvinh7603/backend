@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bật **`useGeneratedKeys`** + **`keyProperty`**: MyBatis gán id mới vào object vừa insert. Insert nhiều dòng thì dùng **`ExecutorType.BATCH`** chia lô, hoặc `<foreach>` nhiều VALUES với lô nhỏ.
+Bật `useGeneratedKeys` và `keyProperty`, MyBatis gán id mới vào object vừa insert. Nhiều dòng thì dùng `ExecutorType.BATCH` chia lô, hoặc `<foreach>` với lô nhỏ.
 
 | Cách | 10.000 dòng | Giới hạn |
 | --- | --- | --- |
@@ -34,13 +34,13 @@ Bật **`useGeneratedKeys`** + **`keyProperty`**: MyBatis gán id mới vào obj
 
 **3 ý phải nói:**
 
-1. Id mới nằm trong field của object, không phải giá trị trả về.
+1. Id mới nằm trong field của object vừa insert.
 2. BATCH gom câu, gửi theo lô.
-3. Luôn chia lô 500–1.000 dòng.
+3. Luôn chia lô 500 tới 1.000 dòng.
 
-## 1. Lấy id tự sinh thế nào?
+## 1. Lấy id mới bằng `useGeneratedKeys`
 
-Giống lấy số thứ tự ở ngân hàng: máy in số, bạn cầm luôn trên tay.
+Lưu xong user, việc kế tiếp thường là ghi hồ sơ trỏ về id của user đó, mà id lại do DB sinh:
 
 ```java
 @Insert("INSERT INTO users(name) VALUES (#{name})")
@@ -48,24 +48,22 @@ Giống lấy số thứ tự ở ngân hàng: máy in số, bạn cầm luôn t
 int insert(User u);   // trả 1; u.getId() = 42
 ```
 
-Oracle dùng sequence thì viết `<selectKey>` đọc sequence trước khi insert.
+Số 1 là số dòng đã ghi, còn id 42 đọc từ `u.getId()`, không cần `SELECT` thêm. Oracle dùng sequence thì viết `<selectKey>` đọc sequence trước khi insert.
 
-## 2. Vì sao `<foreach>` cả 50.000 dòng lại lỗi?
+## 2. `<foreach>` quá nhiều dòng vượt giới hạn tham số
 
-- PostgreSQL nhận tối đa 65.535 tham số mỗi câu: 50.000 dòng × 3 cột là 150.000.
-- MySQL giới hạn kích thước gói tin (`max_allowed_packet`).
-- Câu càng dài, DB phân tích càng lâu.
+PostgreSQL nhận tối đa 65.535 tham số mỗi câu. Bảng có 3 cột thì 50.000 dòng cần 150.000 tham số, câu lệnh bị từ chối. MySQL thì vướng kích thước gói tin (`max_allowed_packet`).
 
-Chia lô 500–1.000 dòng là an toàn cho cả hai cách.
+Lô 1.000 dòng chỉ còn 3.000 tham số. Nhiều hơn vài nghìn dòng thì nên dùng BATCH, câu SQL luôn ngắn.
 
-## 3. BATCH có bẫy gì?
+## 3. `ExecutorType.BATCH` chỉ gửi SQL khi flush
 
-- Câu chưa gửi cho tới khi `flushStatements()` hoặc commit, nên lỗi hiện ra muộn.
-- MySQL cần `rewriteBatchedStatements=true`, không thì vẫn gửi từng câu.
-- Session mở tay bằng `openSession(BATCH)` không được Spring đồng bộ: phải tự `flushStatements()` và đóng, quên là mất câu chưa gửi; dùng `SqlSessionTemplate` có BATCH.
+`insert` ở chế độ BATCH mới chỉ xếp hàng. Câu lệnh đi khi có `flushStatements()` hoặc commit, nên lỗi trùng khoá cũng hiện ra ở đó, xa dòng code gây lỗi.
+
+MySQL cần `rewriteBatchedStatements=true` trên URL, thiếu nó driver vẫn gửi từng câu. Trong Spring, khai một `SqlSessionTemplate` kiểu BATCH; tự mở `openSession(BATCH)` mà quên flush là mất các câu còn xếp hàng.
 
 ## Câu hỏi nối tiếp
 
-- **Lấy id khi insert bằng `<foreach>`?** MySQL và PostgreSQL trả được nhiều id; kiểm với driver của bạn.
-- **Lô lỗi giữa chừng?** Rollback cả transaction rồi chạy lại, hoặc ghi lô lỗi ra bảng riêng.
-- **Bẫy:** "Giá trị trả về của `insert` là id mới." Đó là số dòng bị ảnh hưởng.
+- **Lấy id khi insert bằng `<foreach>`?** MySQL và PostgreSQL trả được nhiều id; kiểm với driver đang dùng.
+- **Lô lỗi giữa chừng?** Rollback cả transaction rồi chạy lại.
+- **Bẫy:** Viết `long id = mapper.insert(u)` vẫn biên dịch được, và mọi hồ sơ sau đó đều trỏ về user số 1.

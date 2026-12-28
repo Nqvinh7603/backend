@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-S3 là kho lưu file trên AWS, trả tiền theo dung lượng dùng. Mỗi file là một **object** nằm trong **bucket**, truy cập bằng key.
+S3 lưu file trên AWS, trả tiền theo dung lượng dùng. Mỗi file là một object nằm trong bucket, lấy ra bằng key.
 
 ```mermaid
 flowchart LR
@@ -38,7 +38,13 @@ flowchart LR
 2. Chọn storage class theo tần suất đọc.
 3. Ghi xong đọc thấy ngay: strongly consistent từ 2020.
 
-## 1. Storage class
+## 1. Lưu file bằng PutObject và object key
+
+App xuất hoá đơn rồi gọi `PutObject` với key `invoices/2026/a.pdf`. Key chỉ là một chuỗi. "Thư mục" `2026` trên console được vẽ ra từ phần đầu của key, gọi là prefix.
+
+Lệnh ghi báo thành công thì `GetObject` ngay sau đó thấy bản mới, kể cả khi vừa ghi đè. Muốn đổi một byte cũng phải ghi lại cả object, nên bật versioning nếu cần lấy lại bản cũ. File lớn thì upload multipart: tối đa 10.000 part, mỗi part 5 GiB, tức 48,8 TiB một object.
+
+## 2. Chuyển storage class bằng lifecycle rule
 
 | Class | Dùng khi |
 |---|---|
@@ -47,16 +53,10 @@ flowchart LR
 | Glacier | lưu trữ lâu: Instant Retrieval lấy ngay, Flexible Retrieval vài phút đến vài giờ, Deep Archive 12 đến 48 giờ |
 | Intelligent-Tiering | không biết tần suất, S3 tự chuyển tầng |
 
-Lifecycle rule tự chuyển class hoặc xoá object sau N ngày. IA và Glacier có thời gian lưu tối thiểu (30, 90, 180 ngày) và phí cho mỗi lần chuyển: hàng triệu file nhỏ chuyển sang đó có thể đắt hơn để yên ở Standard.
-
-## 2. Những điều cần nhớ
-
-- Key chỉ là chuỗi; "thư mục" thực ra là prefix trong key.
-- Object tối đa 48,8 TiB (10.000 part, mỗi part 5 GiB). File lớn nên upload multipart.
-- Object bất biến: sửa một byte là ghi đè cả object. Bật versioning để khôi phục.
+Lifecycle rule tự chuyển class hoặc xoá object sau N ngày. Mỗi object chuyển đi đều mất phí, và class rẻ tính tiền tối thiểu 30 ngày (IA), 90 hoặc 180 ngày (Glacier). Hàng triệu file nhỏ có thể tốn hơn để yên ở Standard, nên lifecycle mặc định bỏ qua object dưới 128 KB.
 
 ## Câu hỏi nối tiếp
 
-- **Bucket có tên trùng không?** Trong namespace chung thì không: tên là duy nhất giữa mọi account. Còn namespace riêng theo account và Region thì tên có thêm hậu tố account và Region, người khác không lấy được.
+- **Bucket có tên trùng không?** Trong namespace chung thì không, kể cả khác account. Namespace riêng theo account và Region thì tên có thêm hậu tố.
 - **Dữ liệu bền cỡ nào?** Lưu nhiều bản qua nhiều AZ, thiết kế cho độ bền 11 số chín.
-- **Bẫy:** coi S3 như ổ đĩa, ghi nối vào file log liên tục. Mỗi lần ghi là một object mới.
+- **Bẫy:** Ghi nối từng dòng log vào một object thì mỗi dòng là một lần ghi lại cả file. Gom log thành từng file rồi đẩy lên.

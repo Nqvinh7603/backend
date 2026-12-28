@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cho thiết kế **"chạy trên giấy"** bằng số, **tự nêu điểm yếu** trước khi bị hỏi, nói trade-off theo mẫu **"chọn X vì Y, chấp nhận Z"**.
+Chạy thử thiết kế trên giấy, tự nêu điểm yếu trước khi bị hỏi, rồi nói trade-off theo mẫu "chọn X vì Y, chấp nhận Z".
 
 ```mermaid
 flowchart TD
@@ -36,35 +36,30 @@ flowchart TD
   D --> E["Nếu W đổi,<br/>chuyển sang V"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Chạy thử thiết kế bằng số và lỗi.
 2. Tự nêu điểm yếu trước.
-3. Bị phản biện: hỏi ràng buộc, chỉ đường thoát.
+3. Bị phản biện: hỏi ràng buộc, nêu phương án khác.
 
-## 1. Kiểm chứng thiết kế trước khi code bằng gì?
+## 1. Kiểm thiết kế bằng NFR, con số và tình huống lỗi
 
-Giống kiến trúc sư thuyết minh bản vẽ: chưa xây nhưng phải chỉ được tải trọng, lối thoát hiểm, chỗ yếu.
+Sơ đồ trên bảng có API, Redis và PostgreSQL, còn yêu cầu ghi p99 < 100 ms. Chỉ vào Redis và nói nó ở đó để đạt con số này. Làm tương tự với từng NFR; NFR nào chưa có thành phần đáp ứng thì thiết kế còn thiếu.
 
-- **Truy vết yêu cầu**: mỗi NFR có cơ chế đáp ứng (p99 < 100 ms → cache).
-- **Kiểm số**: QPS, dung lượng, connection có khớp tài nguyên.
-- **Đi qua lỗi**: Redis chết, Kafka lag 10 phút, region mất mạng thì sao.
+Tiếp theo so QPS, dung lượng, connection với sức từng thành phần. Cuối cùng nói người dùng thấy gì khi Redis chết, Kafka lag 10 phút hoặc một region mất mạng.
 
-## 2. Câu trade-off thuyết phục nghe thế nào?
+## 2. Câu trade-off nêu đủ lý do, cái giá và phương án thay thế
 
 > "Mình chọn cache vì đọc gấp 100 lần ghi và cần p99 < 100 ms. Đổi lại dữ liệu có thể cũ vài giây; nếu nghiệp vụ không chấp nhận thì đọc thẳng DB cho luồng đó."
 
-Giấu điểm yếu rồi bị hỏi trúng thì mất điểm hơn nhiều.
+Nếu giấu chuyện dữ liệu cũ rồi bị hỏi trúng, bạn trông như chưa nghĩ tới nó.
 
-## 3. Trình bày cho người không chuyên?
+## 3. Với stakeholder, nói kết luận trước chi tiết
 
-**Kết luận trước**, lý do có số, cuối cùng **chi phí và rủi ro**: "Đề xuất dùng hàng đợi gửi email; đặt hàng giảm từ 1,2 s xuống 300 ms; tốn 3 ngày công."
+Người không chuyên cần biết đề xuất là gì, được gì và tốn gì. Ví dụ: "Đề xuất dùng hàng đợi gửi email. Đặt hàng giảm từ 1,2 s xuống 300 ms. Tốn 3 ngày công, và email có thể tới chậm hơn."
 
 ## Câu hỏi nối tiếp
 
-- **Tín hiệu senior rõ nhất?** Tự nói điểm yếu trước khi bị hỏi.
-- **Giả định sai giữa chừng?** Chỉ đường thoát đã chuẩn bị, không đập đi làm lại.
-- **Bẫy:** "Sơ đồ càng nhiều hộp càng ấn tượng." Thiết kế đơn giản nhất đạt NFR mới là tốt.
+- **Người phỏng vấn phản đối thì sao?** Hỏi họ đang nghĩ tới ràng buộc nào, rồi xét lại theo đó.
+- **Giả định sai giữa chừng?** Chuyển sang phương án thay thế đã nêu, chỉ sửa phần bị ảnh hưởng.
+- **Bẫy:** Vẽ thêm Kafka hay microservice cho ấn tượng thì bạn phải giải thích vì sao cần chúng. Chọn thiết kế đơn giản nhất đạt đủ NFR.

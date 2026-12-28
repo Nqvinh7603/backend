@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**STS** đổi danh tính lấy **credentials tạm** của role. Role có **trust policy** (ai được assume) và **permission policy** (làm được gì). Pipeline dùng **OIDC**: token ký bởi GitHub/GitLab đổi qua `AssumeRoleWithWebIdentity`.
+STS cấp credentials tạm của một role. Trust policy nói ai được assume, permission policy nói role làm được gì. Pipeline đổi token OIDC lấy credentials qua `AssumeRoleWithWebIdentity`, khỏi lưu key.
 
 ```mermaid
 sequenceDiagram
@@ -44,27 +44,34 @@ sequenceDiagram
 2. Chéo account cần hai phía cho phép.
 3. OIDC: khoá `sub`, không key dài hạn.
 
-## 1. Chéo account cần gì?
+## 1. Assume role chéo account và lỗi AccessDenied
 
-Như thẻ khách vào công ty bạn: lễ tân bên đó phải có tên bạn, và sếp bạn phải cho bạn đi.
+CI chạy ở account A, log của job ghi `is not authorized to perform: sts:AssumeRole`. Role deploy nằm ở account B, nên cả hai bên đều phải cho phép:
 
-- Account B: trust policy của role tin account hoặc role cụ thể ở A.
-- Account A: policy cho phép `sts:AssumeRole` lên ARN role ở B.
-- Bên thứ ba (SaaS) assume vào: bắt buộc **ExternalId** để chặn confused deputy (bị lừa dùng quyền hộ người khác).
+- Ở B, trust policy của role tin account A, tốt nhất là tin đúng một role trong A.
+- Ở A, role của CI có policy cho gọi `sts:AssumeRole` lên ARN của role bên B.
 
-## 2. OIDC cho GitHub và GitLab
+Thiếu bên nào cũng ra lỗi trên. Nếu bên gọi là một SaaS, thêm điều kiện `ExternalId` vào trust policy. Nó chặn confused deputy, tức khách khác của SaaS mượn quyền của họ để vào account bạn.
 
-- Tạo **OIDC identity provider** trong IAM: `token.actions.githubusercontent.com` hoặc `gitlab.com`.
-- Trust policy kiểm `aud` và **`sub`**: GitHub `repo:acme/api:ref:refs/heads/main` (repo tạo sau 15/7/2026 có thêm ID: `repo:acme@123/api@456:…`); GitLab `project_path:acme/api:ref_type:branch:ref:main`.
-- GitHub cần `permissions: id-token: write`; GitLab khai `id_tokens` trong job.
+## 2. Deploy từ GitHub, GitLab bằng OIDC
 
-## 3. Giới hạn cần nhớ
+Tạo OIDC identity provider trong IAM cho `token.actions.githubusercontent.com` hoặc `gitlab.com`. Job xin token, gửi cho STS, và trust policy so `aud` cùng `sub` trong token.
 
-- Credentials mặc định 1 giờ, role tối đa 12 giờ; role chaining (assume tiếp từ role) chỉ 1 giờ.
-- `aws sts get-caller-identity` cho biết bạn đang là ai: lệnh đầu tiên khi gỡ lỗi.
+`sub` cho biết repo và nhánh:
+
+- GitHub: `repo:acme/api:ref:refs/heads/main`. Repo tạo sau 15/7/2026 có thêm ID: `repo:acme@123/api@456:…`.
+- GitLab: `project_path:acme/api:ref_type:branch:ref:main`.
+
+GitHub cần thêm `permissions: id-token: write`, GitLab khai `id_tokens` trong job.
+
+## 3. Thời hạn credentials và giới hạn của role chaining
+
+Credentials mặc định sống 1 giờ, role cho nâng tối đa 12 giờ. Nhưng đang ở role này mà assume tiếp role khác (role chaining) thì chỉ được 1 giờ.
+
+Không rõ mình đang là ai thì chạy `aws sts get-caller-identity` trước khi sửa policy.
 
 ## Câu hỏi nối tiếp
 
 - **Thu hồi phiên đã phát?** "Revoke active sessions" thêm deny cho token cấp trước thời điểm đó.
-- **Biết ai đã assume?** CloudTrail ghi `AssumeRole`, đặt `RoleSessionName` có ý nghĩa.
-- **Bẫy:** trust policy `sub` dùng `*` cho cả org, nhánh feature nào cũng deploy được prod.
+- **Biết ai đã assume?** CloudTrail ghi `AssumeRole`; đặt `RoleSessionName` có ý nghĩa.
+- **Bẫy:** Đặt `sub` là `repo:acme/*` cho tiện thì nhánh feature của bất kỳ repo nào trong org cũng deploy được prod.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Usually `@Transactional` moved onto **a method called internally via `this`**: an internal call **bypasses the proxy**, so it runs **with no transaction** and a failure midway leaves half-written data.
+Usually `@Transactional` has moved onto a method called through `this`. That call skips Spring's proxy, so there is no transaction and a failure midway leaves partial data.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Self-invocation loses `@Transactional`.
-2. Write a test forcing a midway failure before refactoring.
-3. ArchUnit keeps the rule for humans and AI alike.
+1. Calling through `this` loses `@Transactional`.
+2. Write a test that fails midway before refactoring.
+3. ArchUnit holds the rule for people and AI alike.
 
-## 1. What does the refactored code look like?
+## 1. How calling through `this` loses the transaction
 
-Like registered mail only counts if it goes through the post office (the proxy): handing it over yourself has no guarantee.
+Before the refactor, a failure on the third of five imported orders rolled back the whole batch. After the AI extracted a method, the same failure leaves the first two orders in the database. The new code looks like this:
 
 ```java
 public void importOrders(List<Order> orders) {
@@ -52,20 +52,22 @@ public void importOrders(List<Order> orders) {
 @Transactional public void saveAll(List<Order> orders) { ... }
 ```
 
-Details in [@Transactional pitfalls](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/).
+Spring opens the transaction in a proxy wrapped around the bean. `this` points straight at the object inside, so the annotation on `saveAll` does nothing. The loop saves orders one by one and each save commits by itself, which is why two of them stay behind.
 
-## 2. How do you prove it with a test?
+Put `@Transactional` on `importOrders`, or move `saveAll` to another bean. Similar cases are in [@Transactional pitfalls](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/).
 
-- Make the repository throw on the 3rd record.
-- Check the database has no records from that import (rollback).
-- Write this test **before** letting AI refactor.
+## 2. Write a rollback test before refactoring
 
-## 3. The ArchUnit rule
+Make the repository throw on the third order, call `importOrders`, then count that import's orders in the database. The count must be 0. Leave `@Transactional` off the test itself, or the test's own transaction will wrap the part you are checking.
 
-`@Transactional` only on `public` service-layer methods, and transactional methods never called via `this`.
+Get it green on the old code, then let the AI extract the method. A bad extraction turns it red at once.
+
+## 3. Ban self-invocation with ArchUnit `ProxyRules`
+
+ArchUnit's `ProxyRules` has a rule against calling a method of the same class that carries a given annotation; pass it `Transactional.class`. Add a second rule that keeps `@Transactional` on `public` service-layer methods.
 
 ## Follow-up questions
 
-- **Other "harmless-looking" changes to watch?** Reordered calls, swallowed exceptions, `@Async` changes, new return types.
-- **Does Spring warn you?** No, the code runs normally, just without a transaction.
-- **Trap:** "Green tests after a refactor mean behaviour is unchanged." Tests that don't force a midway failure won't notice the lost rollback.
+- **Which other harmless-looking changes need a close look?** Reordered calls, swallowed exceptions, `@Async` added or removed, a new return type.
+- **Does Spring warn you?** No, the app starts and runs normally.
+- **Trap:** Seeing the old tests still green and trusting that nothing changed. If they only cover the success path, losing the rollback turns none of them red.

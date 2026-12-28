@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**SLI**: what you actually measure (share of successful requests). **SLO**: the target, say 99.9% over 30 days. **Error budget** = 100% − SLO: the failure you're allowed. Budget left means ship fast; nearly gone means **reliability first**.
+An SLI is what you measure, such as the share of successful requests. An SLO is the target for it, say 99.9% over 30 days. The error budget is what's left, 100% − SLO. When it's nearly gone, reliability comes first.
 
 | 30-day SLO | Error budget | Equivalent downtime |
 |---|---|---|
@@ -39,11 +39,15 @@ quiz:
 2. The budget is risk you may spend.
 3. Write the policy first, with product's agreement.
 
-## 1. Alerting on burn rate
+## 1. Calculating the remaining error budget
 
-Like monthly pocket money: spend slowly and you're fine; 80% gone by mid-month means tightening up.
+A 99.9% SLO allows about 43 minutes of failure over 30 days. On the 15th, a bad deploy takes the site down for 35 minutes. That uses roughly 80% and leaves about 8 minutes, so one more outage like it breaks the SLO.
 
-Don't alert every time errors cross 0.1% in a minute. Alert on **burn rate**: burning 14.4× too fast (budget gone in about 2 days) pages someone; 1–3× opens a ticket.
+Developers and product decide from that same number. Plenty left, keep shipping. Nearly gone, postpone risky work and fix causes until the budget recovers.
+
+## 2. Alerting on burn rate
+
+Errors above 0.1% for one minute aren't worth waking anyone. Watch the burn rate, which is how fast you spend compared with spreading the budget evenly over 30 days. At 14.4, the budget is gone in about 2 days, so page a person. At 1 to 3, open a ticket.
 
 ```promql
 (sum(rate(http_server_requests_seconds_count{status=~"5.."}[1h]))
@@ -52,15 +56,16 @@ Don't alert every time errors cross 0.1% in a minute. Alert on **burn rate**: bu
 
 Join it with `and` to the same expression over `[5m]`, so the alert clears soon after errors stop.
 
-## 2. What's in an error budget policy?
+## 3. Write the error budget policy before an incident
 
-- Under 25% budget left: freeze big features, ship only fixes.
-- One incident using over 20% of the budget: a postmortem is mandatory.
-- Who can approve exceptions (CTO, head of product).
+Keep it short, with numbers your team picks, for example:
+
+- Under 25% budget left: freeze big features, deploy only fixes.
+- One incident using over 20% of the budget: a [postmortem](https://steelreed.com/en/interview/behavioral/blameless-postmortem-action-items/) is mandatory.
+- Name who can approve exceptions, such as the CTO or head of product.
 
 ## Follow-up questions
 
-- **SLA vs SLO?** An SLA is a contract with customers and penalties; internal SLOs sit tighter than the SLA.
-- **How do you write a postmortem?** See [Blameless postmortems](https://steelreed.com/en/interview/behavioral/blameless-postmortem-action-items/).
-- **SLO reads 99.95% but customers complain?** The SLI mixes every endpoint and health checks dilute failed checkouts: one SLI per key journey.
-- **Trap:** "The higher the SLO, the better." Each extra nine costs many times more and slows every deploy.
+- **SLA vs SLO?** An SLA is a contract with customers and has penalties. Internal SLOs sit tighter than the SLA.
+- **The SLO reads 99.95% but customers complain?** The SLI mixes every endpoint, and health checks dilute failed checkouts. Use one SLI per key journey.
+- **Trap:** Setting the SLO as high as you can. 99.99% leaves about 4 minutes per 30 days, one slow rollback uses it up, and the team grows afraid to deploy.

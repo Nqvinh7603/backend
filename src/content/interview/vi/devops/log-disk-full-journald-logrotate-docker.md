@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Log không có giới hạn thì sớm muộn **đầy đĩa**. Mỗi nguồn log cần một **trần**: **journald** có `SystemMaxUse`, file log có **logrotate**, container có **log driver** với `max-size`.
+Đặt trần cho từng nguồn log: journald bằng `SystemMaxUse`, file bằng logrotate, container bằng `max-size` của log driver.
 
 | Nguồn log | Đặt trần ở đâu |
 | --- | --- |
@@ -39,9 +39,9 @@ Log không có giới hạn thì sớm muộn **đầy đĩa**. Mỗi nguồn lo
 2. File đã xoá mà còn mở vẫn chiếm đĩa.
 3. Cảnh báo đĩa trước khi đầy.
 
-## 1. Journald và file log?
+## 1. Giới hạn log bằng `SystemMaxUse` và logrotate
 
-Giống thùng rác văn phòng: không ai đổ định kỳ thì tràn ra sàn.
+`journalctl --disk-usage` cho biết journal đang chiếm bao nhiêu. Mặc định journald tự dừng ở 10% ổ đĩa, nhiều nhất 4 GB, nên trên VPS nhỏ nó vẫn chiếm một góc đáng kể. File log do app tự ghi thì không ai dừng hộ, phải nhờ logrotate.
 
 ```bash
 journalctl --disk-usage                 # Archived and active journals take up 3.9G
@@ -50,27 +50,20 @@ sudo journalctl --vacuum-size=500M      # dọn ngay về 500 MB
 sudo logrotate -d /etc/logrotate.d/app  # chạy thử, không đổi gì
 ```
 
-Đặt `SystemMaxUse=500M` rồi `systemctl restart systemd-journald` để giữ trần lâu dài.
+Lệnh vacuum chỉ dọn một lần. Muốn giữ lâu dài thì đặt `SystemMaxUse=500M` rồi `systemctl restart systemd-journald`.
 
-## 2. Log của Docker?
+## 2. Docker mặc định không giới hạn log
 
-Driver mặc định `json-file` **không giới hạn**: container log nhiều sẽ lấp `/var/lib/docker`.
+Driver `json-file` ghi mãi vào `/var/lib/docker` cho tới khi hết chỗ. Trong `daemon.json`, đổi sang driver `local` (tự xoay vòng và nén), hoặc giữ `json-file` rồi thêm `"max-size": "10m"` và `"max-file": "3"`, tức mỗi container tối đa khoảng 30 MB.
 
-- `daemon.json`: `"log-driver": "local"` hoặc `json-file` với `"max-size": "10m", "max-file": "3"`.
-- Sửa xong phải restart Docker, và chỉ container **tạo mới** mới nhận: `docker compose up -d --force-recreate`.
-- Compose đặt riêng từng service bằng khối `logging:`.
+Sửa xong phải restart Docker rồi tạo lại container bằng `docker compose up -d --force-recreate`.
 
-## 3. Xoá rồi mà đĩa vẫn đầy?
+## 3. Vì sao `rm` log xong đĩa vẫn đầy
 
-`rm` chỉ gỡ tên file; app còn mở file thì đĩa chưa được trả.
-
-- `sudo lsof +L1`: liệt kê file đã xoá mà còn mở.
-- Làm rỗng thay vì xoá: `: > /var/log/app/app.log`.
-- Hoặc restart process giữ file.
+`rm` chỉ gỡ tên file. App còn mở file thì dữ liệu vẫn nằm trên đĩa, và `sudo lsof +L1` liệt kê đúng những file như vậy. Restart app là lấy lại được chỗ. Lần sau hãy làm rỗng file thay vì xoá: `: > /var/log/app/app.log`.
 
 ## Câu hỏi nối tiếp
 
-- **`copytruncate` có mất log không?** Có thể mất vài dòng ghi đúng lúc chép; app tự mở lại file khi nhận tín hiệu thì an toàn hơn.
-- **Chặn tái diễn?** Cảnh báo khi đĩa vượt 80%, log ra stdout, gom log về một nơi.
-- **Đặt trần thì mất gì?** Log cũ bị xoá khi xoay vòng; cần tra lâu dài thì đẩy log về một nơi tập trung.
-- **Bẫy:** sửa `daemon.json` rồi tưởng container đang chạy đã được giới hạn; phải tạo lại container.
+- **`copytruncate` có mất log không?** Có thể mất vài dòng ghi đúng lúc chép. App biết mở lại file khi nhận tín hiệu thì an toàn hơn.
+- **Đặt trần rồi thì log cũ đi đâu?** Bị xoá khi xoay vòng. Cần tra lâu dài thì đẩy log về một nơi tập trung.
+- **Bẫy:** Sửa `daemon.json` và restart Docker rồi thôi thì container cũ vẫn ghi không giới hạn, vì cấu hình log được chốt lúc tạo container.

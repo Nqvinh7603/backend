@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tomcat nhúng **mở thẳng ra Internet được**, nhưng **Nginx** làm tốt hơn việc ở cửa vào: **TLS**, **file tĩnh**, **đệm client chậm**, **chia tải** nhiều instance. App chỉ nghe cổng nội bộ 8080.
+Tomcat nhúng ra thẳng Internet vẫn chạy. Đặt Nginx phía trước để nó lo TLS, file tĩnh, client chậm và chia tải.
 
 ```mermaid
 flowchart TD
@@ -35,28 +35,21 @@ flowchart TD
   N --> A2["Spring Boot :8081"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Nginx gánh TLS, file tĩnh.
 2. JVM chạy user thường.
 3. Forwarded header ở cả hai phía.
 
-## 1. Nginx gánh những việc gì?
+## 1. Nginx xử lý client chậm, file tĩnh và TLS
 
-Giống lễ tân khách sạn: đón khách, kiểm giấy tờ, chỉ đường, để đầu bếp (app) chỉ lo nấu.
+Điện thoại mạng yếu upload ảnh có thể mất cả phút. Nếu Tomcat đứng ngoài cùng, một thread phải ngồi đọc suốt phút đó, và vài trăm người như vậy là hết thread. Nginx mặc định nhận đủ request rồi mới chuyển vào, nên Tomcat chỉ bận lúc xử lý thật.
 
-| Việc | Vì sao Nginx làm tốt hơn |
-|---|---|
-| TLS, HTTP/2 | cấu hình một chỗ, tự gia hạn chứng chỉ |
-| File tĩnh | không tốn bộ nhớ JVM |
-| Client chậm, upload | đọc đủ request rồi mới chuyển vào, thread Tomcat không bị giữ |
-| Nhiều instance | chia tải, rút từng instance khi deploy |
+File tĩnh cũng do Nginx trả thẳng từ đĩa, không qua JVM. Chứng chỉ TLS đặt và gia hạn ở một chỗ.
 
-Cổng dưới 1024 cần quyền root, nên để Nginx giữ 80/443 và JVM chạy user thường.
+Trên Linux, cổng dưới 1024 thường cần root. Nginx giữ 80 và 443, app nghe 8080 bằng user thường, có bị chiếm cũng không mất cả máy.
 
-## 2. Cấu hình tối thiểu?
+## 2. Cấu hình Nginx chia tải hai instance
 
 ```nginx
 upstream app { server 127.0.0.1:8080; server 127.0.0.1:8081; }
@@ -71,11 +64,17 @@ server {
 }
 ```
 
-Nginx gọi app bằng HTTP, nên app chỉ biết người dùng vào bằng HTTPS qua `X-Forwarded-Proto`. Spring Boot phải bật đọc header này (`server.forward-headers-strategy=native`), nếu không sẽ redirect về `http://`.
+Khối `upstream` chia request cho cổng 8080 và 8081. Khi deploy thì restart từng cổng một, cổng kia vẫn trả lời.
+
+## 3. Sửa redirect về `http://` bằng `X-Forwarded-Proto`
+
+Nginx đã gỡ TLS và gọi app bằng HTTP, nên app tưởng người dùng cũng vào bằng HTTP. `X-Forwarded-Proto` mang scheme thật sang. Spring Boot phải được bật đọc nó bằng `server.forward-headers-strategy=native`, thiếu một trong hai phía là redirect vẫn sai.
+
+Đừng mở thêm 8080 ra ngoài: người gọi thẳng vào đó đi bằng HTTP, bỏ qua TLS của Nginx.
 
 ## Câu hỏi nối tiếp
 
-- **Trên Kubernetes có cần Nginx cạnh mỗi app?** Thường không; Ingress hoặc load balancer của cloud đã đứng ở cửa vào.
-- **Đổi cấu hình không downtime?** `nginx -t && nginx -s reload`.
-- **Mỗi lần deploy app, người dùng thấy 502?** Nginx gọi vào lúc app đang restart. Chạy hai instance, restart từng cái; request quá 60 giây thì ra 504 do `proxy_read_timeout`.
-- **Bẫy:** "Có Nginx rồi thì app khỏi cần timeout." App vẫn cần timeout riêng cho DB và lời gọi ra ngoài.
+- **Trên Kubernetes có cần Nginx cạnh mỗi app không?** Thường không, đã có Ingress hoặc load balancer của cloud.
+- **Đổi cấu hình mà không downtime?** `nginx -t && nginx -s reload`.
+- **502 khác 504 thế nào?** 502 là Nginx không gọi được app, ví dụ app đang restart. 504 là app không trả lời trong `proxy_read_timeout`, mặc định 60 giây.
+- **Bẫy:** Có Nginx rồi mà bỏ timeout trong app thì khi DB treo, Nginx trả 504 nhưng thread Tomcat vẫn kẹt phía sau.

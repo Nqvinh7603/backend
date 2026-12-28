@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Apps write **JSON logs to stdout**, an agent on each node (Fluent Bit, Vector) collects them, pushes them through **Kafka** as a buffer, then into **Elasticsearch** or **Loki**. Cost is controlled by **expiring logs by age**.
+Apps write JSON logs to stdout, an agent on each node collects them and sends them through Kafka into Elasticsearch or Loki. Old logs are deleted by age.
 
 ```mermaid
 flowchart TD
@@ -35,37 +35,39 @@ flowchart TD
   S --> U["Kibana / Grafana"]
 ```
 
-
 **3 points to say:**
 
 1. stdout → agent → Kafka → store.
 2. Kafka absorbs log spikes.
 3. Every service shares one format.
 
-## 1. What does the data flow look like?
+## 1. How a log line travels from the app to Kibana
 
-Like a post office: each house drops letters in a box (stdout), the carrier collects them (agent), letters pile up at a sorting depot when busy (Kafka), then get filed (Elasticsearch).
+`log.error("payment failed")` in the Order service prints one JSON line to stdout. The container runtime writes it to a file on the node, and Fluent Bit reads and ships it:
 
 ```text
 app (stdout JSON) → Fluent Bit → Kafka → Logstash/Vector → Elasticsearch → Kibana
 ```
 
-- **Kafka** holds logs when the store behind it is slow; without it, a spike loses logs or slows the app.
-- **Shared format**: `service`, `level`, `traceId`, UTC time the same in every service.
+Logs tend to spike exactly when something is wrong. When Elasticsearch can't keep up, they wait in Kafka. If apps wrote straight to Elasticsearch, a slow store would slow them down or force them to drop logs.
 
-## 2. What if Elasticsearch runs out of disk?
+Every service has to use the same field names: `service`, `level`, `traceId`, UTC time. That is what lets one `traceId` filter pull up logs from the whole chain.
 
-1. **Stop the bleeding**: delete the oldest indexes; ES goes read-only by itself at 95% disk.
-2. **Cut the input**: find the noisiest services, turn off DEBUG, drop useless fields.
-3. **Tier by age**: new logs on fast disks, old ones on cheap storage, delete after 7–30 days.
+## 2. What to do when the Elasticsearch disk hits 95%
 
-## 3. When choose Loki?
+At this point Elasticsearch switches the indexes on that node to read-only, with deletes still allowed. New logs start being rejected, so work in this order:
 
-Loki indexes only labels (service, time) and keeps content in object storage, so it's **much cheaper**. It fits when you mostly filter by service and time.
+1. Delete the oldest indexes to make room right away.
+2. Find the noisiest services, turn off DEBUG, drop useless fields.
+3. Set an index lifecycle (ILM): fast disks for the first days, then cheap storage, delete after 7–30 days.
+
+## 3. When to choose Loki over Elasticsearch
+
+Elasticsearch indexes the content itself, so text search is fast but eats disk. Loki indexes only labels and keeps the content in object storage, which is much cheaper. If your team mostly filters by service and time range, choose Loki.
 
 ## Follow-up questions
 
-- **Why not SSH in and `grep`?** Many services, many replicas; when a pod dies, its logs go with it.
-- **Alerting on error counts from logs?** Use metrics; cheaper and faster.
-- **One service's logs vanish?** A field has the wrong type, so ES rejects its documents: share one schema, alert on rejects.
-- **Trap:** "Keep every log on fast disks to be safe." Most logs are never read after a few days.
+- **Why not SSH in and `grep`?** Too many services and replicas, and a deleted pod takes its logs with it.
+- **Alerting on error counts from logs?** Use metrics; they are cheaper and faster.
+- **One service's logs vanish?** Often a field has the wrong type and Elasticsearch rejects the documents. Share one schema and alert on rejects.
+- **Trap:** Keeping every log on fast disks to be safe makes the storage bill climb steadily, while most logs are never read after a few days.

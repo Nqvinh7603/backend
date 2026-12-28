@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ISR** là các replica **theo kịp leader**; **high watermark** là offset mà **mọi replica ISR đã có**, consumer chỉ đọc tới đó. Kafka **bền nhờ nhiều bản sao**, không nhờ ghi đĩa ngay từng message.
+ISR là các replica theo kịp leader. High watermark là offset mà mọi replica trong ISR đã có. Kafka bền nhờ nhiều broker cùng giữ dữ liệu, nên không cần fsync từng message.
 
 ```mermaid
 flowchart TB
@@ -47,26 +47,26 @@ flowchart TB
 2. `acks=all`, RF=3, `min.insync.replicas=2`.
 3. Unclean election có thể mất dữ liệu.
 
-## 1. Vì sao Kafka không fsync từng message?
+## 1. High watermark chờ replica chậm nhất trong ISR
 
-Giống chép tài liệu quan trọng ra ba máy khác nhau: một máy hỏng vẫn còn hai bản, khỏi phải in ra giấy sau mỗi dòng.
+Leader và broker 2 đã ghi tới offset 42, còn broker 3 mới chép tới 40. High watermark đứng ở 40, nên consumer chưa thấy 41 và 42, producer dùng `acks=all` cũng chưa nhận ACK.
 
-Ghi vào **page cache** của OS rồi replicate sang các broker khác. Mất một máy thì bản sao trên máy khác vẫn còn.
+Nếu broker 3 không theo kịp quá `replica.lag.time.max.ms` (30 giây), nó bị loại khỏi ISR. Hai broker còn lại đều có 42, high watermark tiến lên. Leader chết thì leader mới từ ISR vẫn có mọi thứ consumer đã đọc.
 
-## 2. ISR và `min.insync.replicas` hoạt động ra sao?
+## 2. ACK dựa vào bản sao trên nhiều broker
 
-- Replica không kịp fetch trong `replica.lag.time.max.ms` (30 giây) bị loại khỏi ISR.
-- Với `acks=all`, leader chỉ nhận ghi khi ISR còn **ít nhất `min.insync.replicas`** bản.
-- RF=3, min ISR=2, mà chỉ còn leader: ghi bị từ chối với `NotEnoughReplicas`. Đó là chọn bền thay vì sẵn sàng.
+Mỗi broker ghi message vào page cache, hệ điều hành đẩy xuống đĩa sau. Một máy mất điện thì broker khác vẫn còn bản sao. Mọi replica mất điện cùng lúc thì vẫn mất dữ liệu, nên đặt chúng ở các rack khác nhau bằng `broker.rack`.
 
-## 3. High watermark bảo vệ gì?
+## 3. `min.insync.replicas` từ chối ghi khi thiếu bản sao
 
-Consumer không đọc được message mà chưa đủ replica có. Nếu leader chết, leader mới (từ ISR) chắc chắn có mọi thứ consumer đã thấy.
+Với RF=3 và `min.insync.replicas=2`, mất một broker vẫn ghi được. Khi ISR chỉ còn leader, producer dùng `acks=all` nhận lỗi `NotEnoughReplicas`. Kafka chọn ngừng ghi thay vì ACK một message chỉ có một bản.
 
-**Unclean leader election** cho replica ngoài ISR làm leader: sẵn sàng hơn nhưng **mất message đã ACK**.
+## 4. Unclean leader election làm mất message đã ACK
+
+Bật `unclean.leader.election.enable` thì replica ngoài ISR được làm leader khi ISR không còn ai. Partition chạy lại sớm hơn, nhưng message nó chưa kịp chép sẽ mất. Dữ liệu đơn hàng hay thanh toán nên để tắt.
 
 ## Câu hỏi nối tiếp
 
-- **Theo dõi gì?** `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`; đặt replica khác rack (`broker.rack`).
-- **Replica bị loại khỏi ISR vì sao?** Đĩa chậm, GC, mạng chập chờn.
-- **Bẫy:** "RF=3 chịu mất 2 broker mà vẫn ghi." Với `min.insync.replicas=2` chỉ chịu mất 1.
+- **Theo dõi metric nào?** `UnderReplicatedPartitions` và `UnderMinIsrPartitionCount`.
+- **Vì sao replica bị loại khỏi ISR?** Đĩa chậm, GC pause dài hoặc mạng chập chờn.
+- **Bẫy:** RF=3 không có nghĩa mất hai broker vẫn ghi được. Với cấu hình trên, mất broker thứ hai là lệnh ghi bị từ chối.

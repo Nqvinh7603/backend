@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**3-2-1**: **3 bản** dữ liệu, **2 loại lưu trữ**, **1 bản ở nơi khác** (region hoặc tài khoản khác). Backup chỉ có giá trị khi **đã restore thử**.
+3-2-1 là giữ 3 bản dữ liệu, trên 2 loại lưu trữ, 1 bản ở region hoặc tài khoản khác. Backup chỉ đáng tin khi đã restore thử.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,28 @@ flowchart TD
 2. Chưa restore thử là chưa có backup.
 3. Cảnh báo khi backup mới nhất quá cũ.
 
-## 1. Vì sao cần đủ 3-2-1?
+## 1. RPO và tần suất backup
 
-Giống chìa khoá nhà: một chìa trong túi, một ở ngăn kéo, một gửi người thân ở nơi khác.
+Chạy `DELETE` quên `WHERE` lúc 23 giờ, backup gần nhất từ 1 giờ sáng, thì mất 22 giờ đơn hàng. Mức mất tối đa mà bạn chấp nhận gọi là RPO. Backup mỗi ngày một lần có thể mất tới 24 giờ; muốn ít hơn thì backup dày hơn hoặc lưu WAL liên tục.
 
-- **Xoá nhầm, ransomware**: bản cùng máy hỏng theo.
-- **Mất cả region hay tài khoản bị chiếm**: cần bản ở nơi khác.
-- Thêm bản **không sửa xoá được** (S3 Object Lock) để chống kẻ có quyền admin.
+## 2. Chọn bản backup theo sự cố
 
-## 2. Restore thử làm thế nào?
+Xoá nhầm bảng thì snapshot đĩa là đủ. Mất cả region thì snapshot mất theo, phải dùng bản S3 ở region khác.
 
-1. Mỗi tháng tạo máy hoặc DB **tạm**, lấy backup mới nhất.
-2. Restore, chạy kiểm tra: số dòng các bảng chính, app khởi động, vài truy vấn nghiệp vụ.
-3. **Bấm giờ**: đó là RTO thật (thời gian khôi phục).
-4. Ghi kết quả, xoá máy tạm.
+Kẻ chiếm được quyền admin sẽ xoá luôn backup. Để bản thứ ba ở tài khoản khác và bật S3 Object Lock chế độ compliance, còn hạn khoá thì không ai xoá được.
 
-## 3. Đo backup tốt bằng gì?
+## 3. Các bước restore thử hằng tháng
 
-| Chỉ số | Nghĩa |
-| --- | --- |
-| RPO | mất tối đa bao nhiêu dữ liệu (backup cách nhau bao lâu) |
-| RTO | mất bao lâu để chạy lại |
-| Tuổi backup mới nhất | quá 26 giờ thì cảnh báo |
+1. Tạo một DB tạm, lấy backup mới nhất, bắt đầu bấm giờ.
+2. Restore rồi kiểm: số dòng các bảng chính, app khởi động, vài truy vấn nghiệp vụ.
+3. Dừng đồng hồ, so với RTO, tức thời gian ngừng tối đa đã hứa.
+4. Ghi kết quả, xoá DB tạm.
+
+Ngày thường thì theo dõi tuổi backup mới nhất, quá 26 giờ là báo: 24 giờ cộng 2 giờ chạy chậm.
 
 ## Câu hỏi nối tiếp
 
 - **Snapshot EBS đủ chưa?** Chưa: cùng tài khoản, cùng region; chép thêm sang nơi khác.
 - **Mã hoá backup?** Có; và giữ khoá ở chỗ khác, mất khoá là mất backup.
-- **Có replica rồi còn cần backup?** Cần: `DELETE` nhầm được chép sang replica trong vài giây. Replica chống hỏng máy, không chống lỗi người.
-- **Bẫy:** job backup báo "thành công" nhiều tháng, ngày cần restore mới biết file rỗng hoặc thiếu bảng.
+- **Có replica rồi còn cần backup?** Cần. `DELETE` nhầm sang tới replica trong vài giây; replica chỉ đỡ khi máy hỏng.
+- **Bẫy:** Job báo "thành công" suốt nhiều tháng mà file rỗng hoặc thiếu bảng, tới ngày cần restore mới biết.

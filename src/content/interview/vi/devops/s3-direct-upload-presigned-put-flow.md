@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Presigned URL là link tạm có chữ ký: ai cầm link thì upload đúng một file lên S3 trong thời gian ngắn.
+Presigned URL là link tạm có chữ ký: ai cầm link thì PUT được file vào đúng một key trên S3, cho tới khi link hết hạn.
 
 ```mermaid
 sequenceDiagram
@@ -44,22 +44,22 @@ sequenceDiagram
 2. File không đi qua Spring Boot.
 3. Upload xong thì xác nhận rồi mới lưu metadata.
 
-## 1. Luồng đầy đủ
+## 1. Vì sao không cho file đi qua Spring Boot
 
-1. Client gọi `POST /files/upload-url` (tên file, loại, kích thước).
+Mạng nhà 50 Mbps cần 32 giây để đẩy hết video 200 MB. Suốt thời gian đó Tomcat giữ một thread, mà mặc định nó có 200, nên 200 người cùng upload là các API khác phải xếp hàng. File còn đi qua mạng của server hai lần, một lần vào, một lần ra S3. Thêm máy API chỉ để chở file thì phí, S3 tự gánh được phần này.
+
+## 2. Các bước upload thẳng lên S3 bằng presigned URL
+
+1. Client gọi `POST /files/upload-url`, gửi tên file, loại, kích thước.
 2. Backend kiểm tra user, tạo key `uploads/{userId}/{uuid}`, ký URL hạn vài phút.
 3. Client `PUT` file tới URL đó, kèm đúng `Content-Type` đã ký.
-4. Client gọi backend báo xong, hoặc S3 gửi event `ObjectCreated` vào SQS.
-5. Backend `HeadObject` kiểm tra file có thật rồi lưu metadata (key, size, owner) vào database.
+4. Client báo xong, hoặc S3 gửi event `ObjectCreated` vào SQS.
+5. Backend gọi `HeadObject` xem file có thật, đúng kích thước không, rồi lưu key, size, owner vào database.
 
-## 2. Vì sao không stream qua server
-
-- Upload 200 MB giữ một thread và một connection hàng chục giây; vài chục user là hết thread pool.
-- Mỗi file đi qua mạng của server hai lần (vào rồi ra S3).
-- Scale API chỉ để chở file là tốn tiền; S3 tự gánh tải.
+Upload từ browser thì bucket phải mở CORS cho domain của web với method `PUT`. Thiếu nó, browser chặn request dù chữ ký đúng.
 
 ## Câu hỏi nối tiếp
 
 - **Client cần AWS credentials không?** Không, chữ ký đã nằm trong URL.
-- **Làm sao biết upload xong?** Client báo, hoặc S3 event; backend kiểm lại bằng `HeadObject`.
-- **Bẫy:** lưu metadata ngay khi cấp URL. User không upload thì database có bản ghi ma.
+- **Client báo xong rồi, sao còn gọi `HeadObject`?** Vì client có thể báo sai, hoặc tắt tab giữa chừng. S3 mới biết chắc file đã lên chưa.
+- **Bẫy:** Lưu metadata ngay lúc cấp URL thì user bỏ ngang là database có một dòng trỏ tới file không tồn tại, mở ra gặp 404.

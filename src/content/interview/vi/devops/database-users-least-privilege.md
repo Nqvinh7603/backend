@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi việc một user, **chỉ đủ quyền** cho việc đó (least privilege: quyền tối thiểu). Thường có ba: **migration**, **app**, **readonly**. Không app nào dùng **superuser**.
+Mỗi việc một user, chỉ đủ quyền cho việc đó (least privilege). App không bao giờ dùng superuser.
 
 | User | Quyền | Ai dùng |
 | --- | --- | --- |
@@ -36,41 +36,41 @@ Mỗi việc một user, **chỉ đủ quyền** cho việc đó (least privileg
 **3 ý phải nói:**
 
 1. App không được `DROP` hay `ALTER`.
-2. Cấp quyền cho bảng tạo sau bằng default privileges.
-3. Mật khẩu mỗi môi trường khác nhau.
+2. Bảng tạo sau cần default privileges.
+3. Mỗi môi trường một mật khẩu.
 
-## 1. Cấp quyền trong PostgreSQL thế nào?
+## 1. Tách user cho Flyway và app trên PostgreSQL
 
-Giống thẻ từ khách sạn: khách mở phòng mình, lao công mở các tầng, chỉ quản lý có thẻ tổng.
+Lúc chạy, `OrderRepository` chỉ đọc và ghi dòng. Vậy cho app đăng nhập bằng `app_rw`, còn Flyway dùng `migrator` qua `spring.flyway.user`. Trên PostgreSQL:
 
 ```sql
 CREATE ROLE app_rw LOGIN PASSWORD '...';
 GRANT CONNECT ON DATABASE shop TO app_rw;
 GRANT USAGE ON SCHEMA public TO app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;  -- cột serial cần quyền trên sequence
 ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_rw;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;  -- cột serial cần quyền trên sequence
+ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO app_rw;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;                     -- PostgreSQL 14 trở xuống: ai cũng tạo bảng được
 ```
 
-`ALTER DEFAULT PRIVILEGES` để bảng Flyway tạo sau này (bằng user `migrator`) cũng tự cấp quyền cho app.
+`GRANT ... ON ALL TABLES` chỉ tính các bảng đang có. Hai lệnh `ALTER DEFAULT PRIVILEGES` lo phần bảng và sequence mà `migrator` tạo về sau.
 
-## 2. MySQL khác gì?
+## 2. User MySQL gắn với host
 
-- User gồm cả **host**: `'app'@'10.0.%'` chỉ đăng nhập được từ dải mạng đó.
-- `GRANT SELECT, INSERT, UPDATE, DELETE ON shop.* TO 'app'@'10.0.%';`
-- `SHOW GRANTS FOR 'app'@'10.0.%';` để kiểm lại.
+`'app'@'10.0.%'` chỉ đăng nhập được từ dải mạng `10.0.x.x`. Cùng tên `app` nhưng khác host là một user khác, có quyền riêng. Cấp bằng `GRANT SELECT, INSERT, UPDATE, DELETE ON shop.* TO 'app'@'10.0.%'`, rồi xem lại bằng `SHOW GRANTS FOR 'app'@'10.0.%'`.
 
-## 3. Lợi gì khi có sự cố?
+## 3. Least privilege giảm thiệt hại khi bị SQL injection
 
-- SQL injection chỉ đọc ghi được bảng, không xoá được database.
-- Lộ mật khẩu report chỉ lộ dữ liệu đọc, không sửa được.
-- Log của database cho biết user nào làm gì.
+Câu SQL của kẻ tấn công chạy bằng quyền của app. Với `app_rw`, chúng đọc và sửa được dữ liệu trong bảng, vẫn rất tệ, nhưng `DROP TABLE` thì bị từ chối. Với `postgres`, chúng xoá được cả database, thậm chí chạy lệnh hệ điều hành qua `COPY ... PROGRAM`. Database nằm trong private subnet cũng vậy, vì câu SQL đi qua chính app.
+
+Tách user còn giúp truy vết: thêm `%u` vào `log_line_prefix` là mỗi dòng log PostgreSQL có tên user.
 
 ## Câu hỏi nối tiếp
 
 - **Read-only nhanh trên PostgreSQL 14+?** `GRANT pg_read_all_data TO report_ro;`
-- **Mật khẩu để đâu?** Secrets Manager, Parameter Store hoặc biến CI masked; không trong Git.
+- **Mật khẩu để đâu?** Secrets Manager, Parameter Store hoặc biến CI masked; không để trong Git.
 - **Đổi mật khẩu DB không downtime?** Tạo user thứ hai cùng quyền, chuyển app sang, rồi mới khoá user cũ.
-- **Bẫy:** cấp quyền xong, tuần sau migration tạo bảng mới, app lỗi `permission denied` vì quên default privileges.
+- **Bẫy:** Quên default privileges thì hôm nay vẫn chạy. Tuần sau migration thêm bảng mới, app mới báo `permission denied`.

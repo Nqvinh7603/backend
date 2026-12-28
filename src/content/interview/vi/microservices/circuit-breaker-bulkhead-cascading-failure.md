@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Circuit breaker** thấy dependency lỗi hoặc chậm thì **mở**, từ chối ngay. **Bulkhead** giới hạn số lời gọi đồng thời tới **từng** dependency. Hai thứ này chặn **lỗi dây chuyền**.
+Circuit breaker đếm lời gọi lỗi và chậm, vượt ngưỡng thì từ chối ngay. Bulkhead giới hạn số lời gọi đồng thời tới từng dependency, để một bên chậm không chiếm hết thread.
 
 ```mermaid
 flowchart TD
@@ -40,18 +40,18 @@ flowchart TD
 2. Bulkhead riêng cho từng dependency.
 3. Thêm timeout, retry một tầng, fallback.
 
-## 1. Một nhà cung cấp chậm làm sập cả hệ thống thế nào?
+## 1. Một dependency chậm gây sự cố dây chuyền
 
-Giống tàu chia khoang kín: thủng một khoang thì chỉ khoang đó ngập. Không chia khoang thì nước tràn khắp tàu.
+Nhà cung cấp SMS không báo lỗi, chỉ trả lời sau 30 giây. Tomcat mặc định có 200 thread, nên 7 lời gọi SMS mỗi giây là đủ giữ hết (7 × 30 = 210). API thanh toán không dính gì tới SMS cũng hết thread để chạy.
 
 ```text
 SMS chậm 30 giây → thread bị giữ hết → API thanh toán cũng treo
 → health check chậm → pod bị restart → tải dồn sang pod còn lại
 ```
 
-Tăng thread pool chỉ trì hoãn: thread mới cũng bị giữ hết.
+Tăng thread pool chỉ làm chuyện này tới muộn hơn.
 
-## 2. Cấu hình Resilience4j trông thế nào?
+## 2. Cấu hình circuit breaker và bulkhead bằng Resilience4j
 
 ```java
 CircuitBreakerConfig cb = CircuitBreakerConfig.custom()
@@ -61,16 +61,19 @@ CircuitBreakerConfig cb = CircuitBreakerConfig.custom()
 BulkheadConfig bh = BulkheadConfig.custom().maxConcurrentCalls(20).build();
 ```
 
-Dependency chậm thường không trả lỗi, nó chỉ **giữ tài nguyên**; vì vậy phải đếm cả lời gọi chậm.
+SMS giữ nhiều nhất 20 thread, 180 thread còn lại vẫn phục vụ thanh toán.
 
-## 3. Còn cần gì nữa?
+Breaker mở khi từ 50% lời gọi bị lỗi, hoặc từ 50% kéo dài quá 2 giây. Bỏ phần đếm lời gọi chậm thì nó cứ đóng suốt sự cố trên, vì SMS có trả lỗi nào đâu. Mở được 30 giây, nó cho vài lời gọi đi thử.
 
-- **Timeout** theo p99, **retry một tầng** có jitter.
-- **Fallback theo nghiệp vụ**: cache cũ, "đang xử lý"; thanh toán không được giả thành công.
-- Có virtual thread vẫn cần bulkhead: connection pool và quota bên thứ ba vẫn có hạn.
+## 3. Fallback khi lời gọi bị từ chối
+
+Danh mục sản phẩm có thể lấy từ cache cũ, tin SMS có thể xếp hàng gửi sau. Riêng thanh toán thì báo "đang xử lý", đừng giả là thành công.
+
+Mỗi lời gọi vẫn cần timeout, đặt dựa theo p99. Retry chỉ nên nằm ở một tầng và có jitter.
 
 ## Câu hỏi nối tiếp
 
-- **Thứ tự decorator?** Retry bọc ngoài CircuitBreaker, để mỗi lần thử đều được breaker đếm.
-- **Spring Framework 7 có circuit breaker sẵn?** Có `@Retryable`, `@ConcurrencyLimit`, nhưng không có breaker; vẫn dùng Resilience4j.
-- **Bẫy:** "Liveness probe kiểm luôn DB và dịch vụ ngoài." Dependency chậm khiến Kubernetes restart hàng loạt pod khoẻ.
+- **Retry và CircuitBreaker, cái nào bọc ngoài?** Retry bọc ngoài, để breaker đếm từng lần thử.
+- **Dùng virtual thread thì bỏ bulkhead được chưa?** Chưa. Connection pool và quota của bên thứ ba vẫn có hạn.
+- **Spring Framework 7 có breaker sẵn không?** Không. Nó có `@Retryable` và `@ConcurrencyLimit`; breaker vẫn dùng Resilience4j.
+- **Bẫy:** Cho liveness probe gọi cả DB lẫn SMS thì SMS chậm là hàng loạt pod khoẻ bị restart.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đưa **ba con số**: người dùng, **RPS cao điểm**, **dung lượng dữ liệu**, kèm **nguồn đo**. Hệ thống nhỏ thì **nói thật** rồi đưa số từ **test tải**.
+Đưa ba con số kèm nguồn: người dùng hoạt động, RPS cao điểm, dung lượng dữ liệu. Chưa có user thì nói thật và đưa số từ test tải.
 
 | Đo gì | Lấy từ đâu |
 | --- | --- |
@@ -35,28 +35,34 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Số cao điểm, không chỉ trung bình.
-2. Nói được nguồn của từng số.
-3. Nhỏ thì nói thật, kèm số test tải.
+1. RPS cao điểm, kèm p99.
+2. Nguồn của từng số.
+3. Nút thắt đã thấy khi đo.
 
-## 1. Số nào, đo ở đâu
+## 1. RPS cao điểm khác xa RPS trung bình ngày
 
-- **RPS cao điểm** quan trọng hơn trung bình ngày; nói kèm **p99 latency**.
-- **Dữ liệu**: bảng lớn nhất bao nhiêu dòng, tăng bao nhiêu mỗi tháng.
-- Mỗi số gắn một nguồn: "Grafana tuần trước", "`pg_total_relation_size`".
+Một triệu request mỗi ngày chia đều cho 86.400 giây ra khoảng 12 RPS. Nếu 20% số đó dồn vào một giờ trưa thì giờ ấy chịu khoảng 56 RPS. Hãy nói con số thứ hai, kèm p99 của giờ đó.
 
-## 2. Câu trả lời mẫu với MiniWallet
+Với user, nói số đang hoạt động, vì tài khoản đăng ký rồi bỏ không tạo ra tải.
 
-"MiniWallet là pet project nên chưa có user thật. Em đo ở hai chỗ. Một là test nghiệm thu: 40 lệnh chuyển đồng thời không lệch số dư, 20 request cùng Idempotency-Key chỉ chuyển một lần. Hai là metric Micrometer trên `/actuator/prometheus`: em chạy k6 trên laptop rồi đọc RPS và p99 ở đó. Nút thắt em thấy là khoá dòng ví nóng."
+## 2. Dung lượng dữ liệu và tốc độ tăng
 
-## 3. Lỗi hay gặp
+Nói số dòng, kích thước và mức tăng mỗi tháng của bảng lớn nhất. PostgreSQL cho kích thước, gồm cả index:
 
-- Bịa số lớn rồi không nói được nguồn.
-- Nói RPS trung bình ngày, bỏ qua cao điểm.
-- Nhầm số user đăng ký với số user hoạt động.
+```sql
+SELECT pg_size_pretty(pg_total_relation_size('orders'));
+```
+
+## 3. Trả lời khi pet project chưa có user
+
+Chỉ nói những gì bạn đã tự chạy, ví dụ:
+
+"MiniWallet là pet project nên chưa có user thật. Test nghiệm thu chạy 40 lệnh chuyển đồng thời không lệch số dư, và 20 request cùng Idempotency-Key chỉ chuyển một lần. Em chạy k6 trên laptop, xem RPS và p99 trong Prometheus từ metric Micrometer. Nút thắt em thấy là khoá dòng ví nóng."
+
+Nói thêm là laptop không đại diện cho server thật.
 
 ## Câu hỏi nối tiếp
 
-- **Tải tăng 10 lần thì cái gì vỡ trước?** Nói nút thắt bạn đã đo, ví dụ pool kết nối DB hoặc khoá dòng nóng.
-- **Dữ liệu một năm nữa bao nhiêu?** Ước lượng nhanh: số dòng mỗi ngày × kích thước dòng × 365.
-- **Bẫy:** đưa số "hàng triệu user" cho một pet project; hỏi nguồn là lộ.
+- **Tải tăng 10 lần thì cái gì quá tải trước?** Nói nút thắt bạn đã đo, ví dụ pool kết nối DB.
+- **Một năm nữa có bao nhiêu dữ liệu?** Số dòng mỗi ngày × kích thước dòng × 365, ví dụ 50.000 × 200 byte × 365 = 3,65 GB.
+- **Bẫy:** Nói pet project có "hàng triệu user". Bị hỏi "đo bằng gì?" mà không trả lời được thì các câu trước cũng mất tin.

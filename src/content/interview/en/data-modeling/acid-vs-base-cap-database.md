@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**ACID**: each transaction is all-or-nothing, consistent, isolated, durable. **BASE**: replicas may **drift temporarily** so the system always serves and scales out. Distributed systems trade off by **CAP/PACELC**.
+ACID keeps each transaction whole and within the rules. BASE lets replicas drift for a while so the system can always serve. Distributed systems choose between the two directions along CAP and PACELC.
 
 ```mermaid
 flowchart TD
@@ -41,31 +41,24 @@ flowchart TD
 2. CAP's C is not ACID's C.
 3. Pick CP or AP per flow.
 
-## 1. How do ACID and BASE differ?
+## 1. When to use ACID and when to use BASE
 
-Like a savings book and a class noticeboard: the savings book must be right to the cent immediately (ACID); the noticeboard can lag a few minutes (BASE).
+A transfer is two `UPDATE` statements: take from wallet A, add to wallet B. If the second fails, the first has to be undone, so this belongs in an ACID transaction on PostgreSQL or MySQL.
 
-| Criterion | ACID | BASE |
-|---|---|---|
-| Priority | correct, consistent | always serving, scale out |
-| Replicas | synchronous or one node | may drift temporarily |
-| Examples | PostgreSQL, MySQL | Cassandra, DynamoDB |
+A like that shows up a few seconds late costs nobody anything. Cassandra or DynamoDB accepts the write and copies it to the replicas later. In return, adding machines is easy. Default to ACID, and move only the flows that really need the scale and can live with old numbers.
 
-## 2. What does eventual consistency look like?
+## 2. Eventual consistency and stale reads
 
-Stop writing and replicas become identical, but **with no promise of when**:
-- you edit your profile, reload, and still see the old one;
-- like counts jump up and down.
+A user edits their profile, reloads and sees the old name. The write went to one replica and the reload hit another that hasn't caught up. Eventual consistency only promises that replicas become identical once writes stop, with no promise of when. The usual fix is to let the person who just edited read from the primary.
 
-The app handles it: read from the primary after writing (read-your-writes), idempotent operations, reconciliation jobs.
+## 3. CAP and PACELC: consistency, availability or latency
 
-## 3. What do CAP and PACELC say?
+CAP is about the network between two replicas breaking. Choose A and you still answer, maybe with old data. Choose C and you refuse, because C demands that every read sees the latest write, as if there were a single copy (linearizability). ACID's C is a different matter: data always satisfies its constraints.
 
-- **CAP**: during a network partition, choose **A** (still answer, maybe stale) or **C** (refuse rather than be wrong). This C means "every read sees the latest write", unlike ACID's C (keeping data constraints).
-- **PACELC**: even normally you choose **fast** or **consistent**. Cassandra favours speed; Spanner and CockroachDB favour consistency, paying in latency.
+PACELC adds that you choose even on a healthy network. Cassandra leans towards speed by default; Spanner and CockroachDB lean towards consistency and accept extra latency.
 
 ## Follow-up questions
 
-- **Is your system CP or AP?** Per flow: payments CP, feed/likes AP.
-- **Is single-node MySQL part of CAP?** No, it isn't distributed; add an async replica and stale reads become possible.
-- **Trap:** treating consistency as an on/off switch. It's a spectrum: strongest, causal, read-your-writes, eventual.
+- **Is your system CP or AP?** It depends on the flow: payments CP, feed and likes AP.
+- **Is single-node MySQL part of CAP?** No, it isn't distributed.
+- **Trap:** Treat consistency as an on/off switch and you'll pay for more than you need. Between strongest and eventual sit causal and read-your-writes, which are enough for many screens.

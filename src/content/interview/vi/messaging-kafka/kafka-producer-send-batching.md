@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`send()` **bất đồng bộ**: bỏ record vào **buffer** rồi trả `Future` ngay; **thread nền** gửi theo batch. Nhưng nó vẫn **chặn tới `max.block.ms`** (60 giây) khi chờ metadata hay buffer đầy.
+`send()` bỏ record vào buffer rồi trả `Future`, thread nền gửi đi theo batch. Nó vẫn có thể chặn tới `max.block.ms` (60 giây) khi thiếu metadata hoặc buffer đầy.
 
 ```mermaid
 flowchart TD
@@ -41,31 +41,29 @@ flowchart TD
 2. Linger, batch, nén cho throughput.
 3. Cluster lỗi thì `send()` có thể treo.
 
-## 1. Gọi `send()` đúng cách?
+## 1. `send()` trả `Future` trước khi broker nhận record
 
-Giống bỏ thư vào hộp ở bưu cục: bỏ xong chưa có nghĩa thư đã tới. Muốn biết thì chờ biên nhận.
+Event `OrderCreated` được serialize, chọn partition theo `orderId`, rồi nằm chờ trong buffer của partition đó. Tới đây `send()` đã trả về, còn broker chưa nhận được gì. Muốn biết kết quả thì gắn callback:
 
 ```java
 template.send("orders", orderId, event)
         .whenComplete((res, ex) -> { if (ex != null) log.error("gửi lỗi", ex); });
 ```
 
-Producer thread-safe: dùng **một instance** cho cả ứng dụng.
+Producer tự retry khi gặp lỗi tạm thời. Quá `delivery.timeout.ms` (mặc định 2 phút) mà chưa gửi được thì callback nhận lỗi. Producer thread-safe, cả ứng dụng dùng chung một instance.
 
-## 2. `linger.ms` và `batch.size` tác động ra sao?
+## 2. `linger.ms` và `batch.size` quyết định lúc gửi batch
 
-- `linger.ms` vài ms cho producer chờ gom thêm record; mặc định 5 ms từ Kafka 4.0, trước đó là 0.
-- Batch lớn + nén (`lz4`, `zstd`): throughput cao, đổi lấy vài ms độ trễ.
+Sender thread gửi batch khi nó đạt `batch.size` hoặc đã chờ hết `linger.ms`, điều kiện nào tới trước thì theo. `linger.ms` mặc định 5 ms từ Kafka 4.0, trước đó là 0. Cần throughput thì tăng cả hai và bật nén `lz4` hoặc `zstd`, vì batch lớn nén tốt hơn. Đổi lại mỗi message chờ thêm vài ms.
 
-## 3. Cluster lỗi làm `send()` treo 60 giây?
+## 3. `max.block.ms` giữ thread gọi khi cluster lỗi
 
-- Thread gọi chặn tới `max.block.ms` khi chưa có metadata hoặc buffer đầy.
-- Giảm `max.block.ms` cho API cần phản hồi nhanh, hoặc ghi **outbox** trong DB rồi publish sau.
+Mất kết nối tới cluster, producer chưa lấy được metadata nên `send()` đứng chờ ngay trên thread đang xử lý request, tối đa 60 giây. Buffer đầy cũng vậy.
 
-Message rất lớn (file 50 MB): lưu file ở object storage, gửi **đường dẫn** qua Kafka (claim-check).
+API cần trả lời nhanh thì giảm `max.block.ms`. Nếu không được mất event, ghi nó vào bảng outbox cùng transaction với đơn hàng rồi publish sau.
 
 ## Câu hỏi nối tiếp
 
-- **Metric nào cần xem?** `record-queue-time-avg`, `batch-size-avg`, `buffer-available-bytes`.
-- **`linger.ms=0` có làm nhanh hơn?** Từng message đi sớm hơn, nhưng batch nhỏ làm tổng throughput giảm.
-- **Bẫy:** "`send()` trả về là message đã nằm trên broker." Nó mới vào buffer trong bộ nhớ.
+- **Theo dõi metric nào?** `record-queue-time-avg`, `batch-size-avg`, `buffer-available-bytes`.
+- **Gửi file 50 MB qua Kafka được không?** Nên lưu file ở object storage rồi gửi đường dẫn (claim-check).
+- **Bẫy:** Gọi `send()` rồi bỏ qua `Future` thì không ai biết là gửi lỗi. API báo thành công trong khi event chưa bao giờ tới broker.

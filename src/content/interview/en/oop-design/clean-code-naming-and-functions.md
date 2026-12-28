@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Clean code** is code **others can read and change safely and quickly**. The core: **names that show intent**, **functions that do one thing**, **early returns** instead of nested `if`s, **comments that say why**.
+Clean code is code others can read quickly and change safely. Names show intent, functions do one thing and return early, and comments explain why.
 
 ```mermaid
 flowchart TD
@@ -40,16 +40,15 @@ flowchart TD
 2. A function is a command or a query.
 3. Comments explain why, not repeat the code.
 
-## 1. How do you name things?
+## 1. Name variables after the business, with units
 
-A good name is like the label on a moving box: read it and you know what's inside without opening it.
-- `overdueInvoices` instead of `list2`; include units: `timeoutMs`, `amountVnd`.
-- Booleans read as questions: `isActive`, `canRefund`; avoid `flag`, `isNotDisabled`.
-- Methods are verbs (`calculateTax`), classes concrete nouns (avoid `Manager`, `Helper`).
+`if (list2.size() > t)` sends whoever is fixing the bug back up the file to find out what `list2` holds. Change it to `overdueInvoices.size() > maxOverdue` and it makes sense as you read. When a number has a unit, put it in the name: `timeoutMs`, `amountVnd`.
 
-## 2. What is a guard clause?
+Booleans should read as yes-or-no questions, like `isActive` or `canRefund`; avoid `flag` and double negatives like `isNotDisabled`. Methods are verbs (`calculateTax`). Classes are concrete nouns, since `Manager` or `Helper` doesn't tell you what the class does.
 
-Check special cases **at the top** and return early, so the main flow is not nested.
+## 2. Guard clauses instead of nested `if`s
+
+This refund function deals with unpaid and already refunded orders right at the top:
 
 ```java
 Money refund(Order o) {
@@ -59,14 +58,16 @@ Money refund(Order o) {
 }
 ```
 
-## 3. What are commands and queries?
+By the last line both special cases are gone, and the reader only has the calculation to think about. With nested `if`s they would carry both conditions to the end of the function.
 
-A function **either changes data** (command) **or answers a question** (query), not both.
-- `boolean saveAndCheckValid(u)` mixes the two: split into `validate(u)` and `save(u)`.
-- Fair exceptions: `Queue.poll()`, `incrementAndGet()`, because splitting them causes races between threads.
+## 3. Separate commands from queries
+
+`boolean saveAndCheckValid(u)` writes to the DB and also returns a validation result. Anyone who calls it just to ask whether the user is valid saves data as well. Split it into `validate(u)`, which answers (a query), and `save(u)`, which writes (a command).
+
+There are fair exceptions: `Queue.poll()` and `incrementAndGet()` change and return a value together, because with two separate calls another thread could get in between.
 
 ## Follow-up questions
 
 - **When do you write a comment?** When the reason is not obvious ("the bank requires rounding down"); first try renaming or extracting.
 - **What about the mechanical part?** Leave it to formatters and linters (Spotless, Checkstyle); reviews focus on design.
-- **Trap:** "The shorter the function the better." Over-splitting forces readers to jump through many shallow functions.
+- **Trap:** Making every function as short as possible is easy to overdo: the reader jumps through a dozen two-line functions to piece one flow together.

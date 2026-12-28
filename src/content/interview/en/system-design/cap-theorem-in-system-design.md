@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-When **the network between nodes breaks** (partition), a distributed system picks **Consistency** (latest value, or an error) or **Availability** (always answers). Choose **CP or AP** per flow.
+When the network between nodes breaks (a partition), a distributed system has to choose: return the latest data or an error (Consistency, CP), or always answer, perhaps with old data (Availability, AP). Make the choice per business flow.
 
 ```mermaid
 flowchart TD
@@ -34,25 +34,19 @@ flowchart TD
   P -->|"No"| EL["PACELC: latency or consistency"]
 ```
 
-
 **3 points to say:**
 
 1. Partitions will happen.
 2. Wallet balance CP, feed AP.
 3. C in CAP differs from C in ACID.
 
-## 1. How do CP and AP differ?
+## 1. In a network partition, a wallet picks CP and a feed picks AP
 
-Like two bank branches that lose contact: either pause withdrawals (CP), or keep allowing them and reconcile later (AP).
+Three nodes hold the same wallet balance of 100,000 VND, then node A loses contact with B and C. One debit of 80,000 arrives at A and another debit of 80,000 arrives at B. If both sides accept, the customer spends 160,000 out of 100,000.
 
-| | CP | AP |
-|---|---|---|
-| During partition | Minority side refuses | Still answers, maybe stale |
-| Examples | etcd, wallet balance | Cassandra, feed, cart |
+A CP system (such as etcd) makes A refuse the write because A is on the minority side, and only B and C carry on. The customer sees an error but the money is right, so wallet balances go this way. A feed or a cart picks AP (such as Cassandra): every node answers and they sync once the network is back. A post that is a few seconds old does no harm.
 
-A wrong wallet balance loses real money: **better to return an error**. A feed a few seconds stale is fine.
-
-## 2. How does quorum help?
+## 2. Quorum R + W > N makes a read meet the latest write
 
 ```text
 N replicas, writes wait for W nodes, reads ask R nodes
@@ -60,13 +54,14 @@ R + W > N → read and write sets overlap in at least 1 node
 N=3, W=2, R=2 → still reads and writes with 1 node down
 ```
 
-## 3. C in CAP vs C in ACID?
+If a write lands on A and B and a read asks B and C, B has the new value; the client compares versions and takes it. With W=1 and R=1 you could write to A, read from C and get old data.
 
-- **CAP-C**: all replicas look like one.
-- **ACID-C**: data satisfies business rules, e.g. `CHECK (balance >= 0)`.
+## 3. The C in CAP is a different thing from the C in ACID
+
+CAP's C is about replicas: a read on any node sees the latest write. ACID's C is about data rules: after a transaction `CHECK (balance >= 0)` still holds.
 
 ## Follow-up questions
 
-- **No partition?** PACELC: you still trade latency for consistency.
-- **Do CA systems exist?** Only a single node.
-- **Trap:** "Pick 2 of 3." Correctly: during a partition, choose C or A per flow.
+- **What if there is no partition?** PACELC says you still choose between latency and consistency.
+- **Do CA systems exist?** Only on a single node.
+- **Trap:** Describing CAP as "pick 2 of 3" is inaccurate. Partitions happen on their own; all you choose is C or A when one does.

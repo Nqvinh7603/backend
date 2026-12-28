@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**Strangler fig**: put a **gateway** in front of the monolith, extract **one part at a time** into services, shift traffic gradually and **always keep a way back**. **Data moves last** because it is hardest to roll back.
+Use the strangler fig pattern: put a gateway in front of the monolith, extract one part at a time and shift traffic gradually. Data moves last because it is the hardest to roll back.
 
 ```mermaid
 flowchart TD
@@ -38,31 +38,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. Modular monolith first.
-2. One part at a time, traffic shifted gradually.
-3. Data moves last.
+1. Split modules inside the monolith first.
+2. Extract one part at a time, raise traffic gradually.
+3. Data moves last, and every step is compared.
 
-## 1. What are the steps?
+## 1. Split modules, then put a gateway in front
 
-Like a strangler fig tree: new roots grow around the old tree until the old one is no longer needed.
+On the day the gateway goes live, every route still points to the monolith. From then on, each route can move to a new service through configuration.
 
-1. **Have a measurable reason** (teams waiting on deploys, separate scaling); without one, stop at a modular monolith.
-2. **Modularize inside the monolith**: forbid cross-module table access (ArchUnit, Spring Modulith).
-3. **Gateway in front** so routes can move one by one.
-4. **Extract peripheral parts first** (notifications, reports), the core later.
-5. **Shift traffic gradually** (1% → 10% → 100%), watching errors and latency.
+Before that you need a measurable reason, such as teams waiting on each other to deploy, or one part that has to scale on its own. Without one, stop at a modular monolith. With one, split the monolith into modules and forbid them from reading each other's tables.
 
-## 2. In what order does data move?
+## 2. Extract peripheral parts, raise traffic from 1% to 100%
 
-1. The new service reads a **copy synced via CDC** (Debezium) from the old tables.
-2. **Shadow read**: call both, return the old result, log differences.
-3. **Switch reads**, then **switch writes** to the new service.
-4. **Delete** the old tables and code.
+Notifications or reports are a good start, since a bug there does little harm to orders. The gateway sends 1% of requests to the new service, then 10%, then 100%. At each level compare error rate and latency with the monolith, and send traffic back if they get worse.
 
-No **dual writes** in code (writing both DBs): when one side fails, they drift apart.
+## 3. Moving the data with CDC and shadow reads
+
+1. CDC (Debezium) reads the old DB's log and syncs it to the new DB.
+2. Shadow read: call both sides, return the old result, log differences.
+3. Once results match, switch reads, and only then switch writes.
+4. Once it runs steadily, delete the old tables and code.
+
+Don't have the code write to both DBs itself (dual write): if one write fails, the data drifts apart. After writes have switched, you can only roll back if you sync changes back to the old DB.
 
 ## Follow-up questions
 
-- **A part that can't be split by route?** **Branch by abstraction**: put an interface in the monolith and gradually swap the implementation to call the new service.
-- **How do you know a part is done?** The monolith no longer has its code or tables; the service deploys independently.
-- **Trap:** "A rewrite from scratch is faster." The old system keeps changing during the rewrite, and cut-over day is a huge risk.
+- **What about a part you can't split by route?** Use branch by abstraction: put an interface in the monolith, then gradually switch its implementation to the new service.
+- **When is a part done?** When the monolith has none of its code or tables left.
+- **Trap:** In a full rewrite the old system keeps changing while you write, and every bug surfaces on cut-over day.

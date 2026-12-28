@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`List<Integer>` is **not** a `List<Number>`, even though `Integer` is a `Number`. For flexibility remember **PECS**: reading out uses `extends`, putting in uses `super`.
+An `Integer` is a `Number`, but a `List<Integer>` is not a `List<Number>`. To accept several kinds of list, remember PECS: reading out uses `extends`, putting in uses `super`.
 
 ```mermaid
 flowchart TD
@@ -37,11 +37,9 @@ flowchart TD
 
 1. Read only: `List<? extends Number>`.
 2. Write only: `List<? super Integer>`.
-3. Read and write: use a concrete `List<T>`.
+3. Read and write: `List<T>`.
 
-## 1. Why isn't `List<Integer>` a `List<Number>`?
-
-If it were, you could put `3.14` into a list meant only for integers, like putting an apple into a basket meant for oranges.
+## 1. Why `List<Integer>` can't be assigned to `List<Number>`
 
 ```java
 List<Integer> ints = new ArrayList<>();
@@ -49,25 +47,25 @@ List<Number> nums = ints;   // compile error
 nums.add(3.14);             // if allowed, an Integer list would hold a Double
 ```
 
-## 2. What can each kind read and write?
+Line two fails with `List<Integer> cannot be converted to List<Number>`. Suppose it were allowed: `nums` and `ints` are the same list, line three puts `3.14` in, and later some other code takes an `Integer` out of `ints` and gets a `ClassCastException`. Java stops you early so the bug never travels that far. The word for this is invariant.
 
-| Type | Read out | Write in |
-|---|---|---|
-| `List<? extends Number>` | `Number` | nothing |
-| `List<? super Integer>` | `Object` | `Integer` |
-| `List<?>` | `Object` | nothing |
+## 2. Use `? extends` to read, `? super` to write
 
 ```java
 double sum(List<? extends Number> xs) { ... }        // takes List<Integer>, List<Double>
 void fill(List<? super Integer> out) { out.add(1); } // takes List<Number>, List<Object>
 ```
 
-## 3. Where does the JDK use PECS?
+`sum` only reads. Whether the real list holds `Integer` or `Double`, what comes out is a `Number`, so declare `? extends Number`. The price is that you can't `add` anything except `null`, because the compiler doesn't know the real element type.
 
-`Collections.copy(List<? super T> dest, List<? extends T> src)`: the source you read from uses `extends`, the destination you write to uses `super`.
+`fill` only writes. A list of `Integer`, `Number` or `Object` can hold a `1`, so declare `? super Integer`. Reading from it only guarantees an `Object`. With `List<Number>` the `add` would still work, but the method would reject a `List<Object>`.
+
+## 3. PECS in the `Collections.copy` signature
+
+The signature is `copy(List<? super T> dest, List<? extends T> src)`. You read from the source, so it is `extends`; you write to the destination, so it is `super`. That is what PECS stands for: producer extends, consumer super.
 
 ## Follow-up questions
 
-- **What about arrays?** `Integer[]` is a `Number[]`; the mistake only shows at runtime as `ArrayStoreException`.
-- **Should return types use wildcards?** No, it pushes the complexity onto the caller.
-- **Trap:** "`List<?>` is the same as `List<Object>`." `List<?>` accepts a list of any type but is read-only; `List<Object>` accepts only a `List<Object>`.
+- **What about arrays?** `Integer[]` is a `Number[]`; storing `3.14` compiles and then throws `ArrayStoreException` at runtime.
+- **Should return types use wildcards?** No, callers would have to carry that wildcard through their own code.
+- **Trap:** Declare `List<Object>` hoping to take any list, and passing a `List<String>` won't compile. To read from any list, use `List<?>`.

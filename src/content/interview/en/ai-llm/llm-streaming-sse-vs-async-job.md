@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Stream over SSE** when users **read the text as it arrives** and the whole call finishes **under ~30 seconds**; use **an async job** for long tasks or when you need **a complete result**. Short output: call **synchronously**.
+Stream over SSE when someone reads along and it finishes in under about 30 seconds. For longer tasks, or JSON that is only usable once complete, run an async job.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,26 @@ flowchart TD
 2. A failure midway is still HTTP 200.
 3. Store truncated answers too.
 
-## 1. How do the three compare?
+## 1. Choose a synchronous call, SSE or an async job
 
-Like getting news: a phone call telling you bit by bit (stream), a letter you wait on (job), or one short text message (sync).
+Classifying a ticket produces a few words, so a synchronous call is enough. A chat box is different: the answer is long and someone is watching the screen, so stream it and let them read from the first words on.
 
-| Approach | Fits |
-|---|---|
-| Synchronous | short output, a few seconds |
-| SSE stream | text read as it arrives, under ~30 seconds |
-| Async job | long tasks, complete JSON, batch work |
+For reading an 80-page contract and producing JSON, streaming gains nothing, since nobody can use half a JSON object. Return `202` with a job ID, and let the client poll or receive a webhook. The price is a table of job states and something to clean up stuck jobs, so don't do it for work that takes three seconds.
 
-## 2. What are the streaming traps?
+## 2. Handle provider errors in the middle of a stream
 
-- The 200 header is sent before any error, so a cut-off answer is still HTTP 200.
-- You need a timeout for silences between chunks and a check of the stop reason.
-- Nginx must disable buffering (`proxy_buffering off`), or the client gets one lump at the end.
+The server sent `HTTP 200` when the stream began, so it can't switch to a 500 if the provider fails midway. The client only sees the text stop. That leaves three things for you to handle:
 
-## 3. How do you store history when streaming?
+- Set a timeout for silence between two chunks.
+- Check the stop reason, and send a separate error event inside the stream.
+- Turn off buffering in Nginx (`proxy_buffering off`), or the client may get everything at once at the end.
 
-Collect chunks on the server and save when the stream ends **or is cut off**, with a `COMPLETE` or `TRUNCATED` status.
+## 3. Save cut-off answers as `TRUNCATED`
+
+Collect the chunks on the server. Save a finished stream as `COMPLETE` and a cut-off one as `TRUNCATED`. When users reload the page, they see what they had read, with a button to regenerate.
 
 ## Follow-up questions
 
-- **Can you retry midway?** Hard, since half the answer is already sent; usually let the user regenerate.
-- **SSE vs WebSocket?** SSE is one-way server → client, simple, enough for streaming answers.
-- **Trap:** "If the stream fails, the client gets a 500." The 200 header already went out; report errors inside the data stream.
+- **Can you retry automatically midway?** It's hard, because a new generation words things differently and won't join the half already sent. Let the user regenerate.
+- **Why not WebSocket?** Only the server sends here, and SSE over plain HTTP covers that.
+- **Trap:** A client that only checks the status code. A cut-off answer is still 200, so it gets shown and saved as if it were complete.

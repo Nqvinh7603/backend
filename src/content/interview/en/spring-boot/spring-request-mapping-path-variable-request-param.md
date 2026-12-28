@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`@RequestMapping`** is the base annotation; **`@GetMapping`, `@PostMapping`…** are shortcuts with the HTTP method built in. Data comes from three places: **`@PathVariable`** (path), **`@RequestParam`** (query), **`@RequestBody`** (JSON body).
+`@RequestMapping` is the base annotation; `@GetMapping`, `@PostMapping`… are shortcuts with the HTTP method built in. Data comes from the path (`@PathVariable`), the query string (`@RequestParam`) or the JSON body (`@RequestBody`).
 
 ```mermaid
 flowchart TD
@@ -33,16 +33,19 @@ flowchart TD
   R -->|"body"| B["@RequestBody OrderRequest"]
 ```
 
-
 **3 points to say:**
 
 1. Path for ids, query for filters, body for data.
 2. Prefix on the class, shortcuts on methods.
 3. `@RequestParam` is required by default.
 
-## 1. How do you write a tidy controller?
+## 1. The three parts of `PUT /orders/42?notify=true`
 
-Like a postal address: the house number (path), a note like "deliver in office hours" (query), and the goods in the box (body).
+The `42` says which order to change, so it sits in the path and goes to `@PathVariable`. `notify=true` is an extra option after the `?`, read with `@RequestParam`. The new content of the order is in the body, and Spring turns that JSON into an object through `@RequestBody`.
+
+Other endpoints split the same way. Search keywords, filters and page numbers go in the query; data to create or update goes in the body.
+
+## 2. `@RequestMapping` on the class, `@GetMapping` on the method
 
 ```java
 @RestController
@@ -53,17 +56,11 @@ class UserController {
 }
 ```
 
-## 2. Where does each annotation read from?
+The `/api/users` prefix is written once on the class, so the two methods become `GET /api/users/{id}` and `POST /api/users`. If you do use `@RequestMapping` on a method, set `method = ...`; without it the method accepts every HTTP method, `DELETE` included.
 
-| Annotation | Example request | Typical use |
-|---|---|---|
-| `@PathVariable` | `GET /users/10` | Id |
-| `@RequestParam` | `GET /users?keyword=an&page=1` | Filtering, paging |
-| `@RequestBody` | `POST /users` + JSON | Create, update |
+## 3. A missing required `@RequestParam` returns `400`
 
-## 3. How do you declare optional parameters?
-
-`@RequestParam` is **required by default**: missing means **`400`**.
+Declare `@RequestParam String status`, let a client call `/orders` without `status`, and Spring returns `400` before the method is entered. If a parameter may be absent, say so:
 
 ```java
 @GetMapping
@@ -71,8 +68,10 @@ List<UserResponse> search(@RequestParam(required = false) String keyword,
                           @RequestParam(defaultValue = "0") int page) { ... }
 ```
 
+Here a missing `keyword` becomes `null` and a missing `page` becomes `0`.
+
 ## Follow-up questions
 
-- **Wrong type (`/users/abc` with `long id`)?** Spring returns `400`.
-- **Many query params into one object?** Use a record as the parameter, no annotation needed.
-- **Trap:** "Sensitive data in the query is fine over HTTPS." URLs still land in logs and browser history.
+- **Wrong type, like `/users/abc` with `long id`?** Spring returns `400`.
+- **Can many query params go into one object?** Yes, use a record as the parameter, no annotation needed.
+- **Trap:** HTTPS encrypts the URL in transit, but server access logs and browser history usually still keep the full URL. A token or password in the query stays there.

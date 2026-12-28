@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-By default singletons are created **at startup**. `@Lazy` delays creation until **first use**. Startup is faster, but configuration errors show late and the first request is slow.
+By default singletons are created at startup. `@Lazy` delays creation until first use, so the app starts faster, but configuration errors show late and the first request is slow.
 
 | | Eager (default) | Lazy |
 |---|---|---|
@@ -38,7 +38,7 @@ By default singletons are created **at startup**. `@Lazy` delays creation until 
 2. The price: late errors, slow first request.
 3. Keep prod eager; lazy suits dev and tests.
 
-## 1. How is it used?
+## 1. `@Lazy` at the injection point injects a proxy
 
 ```java
 @Service @Lazy
@@ -50,14 +50,18 @@ class OrderService {
 }
 ```
 
-With `@Lazy` at the injection point Spring injects a **proxy**; the real bean is created on the first method call.
+When this app has finished starting, the `ReportExporter` constructor still hasn't run. `OrderService` holds a proxy, and Spring creates the real bean the first time some code calls a method on `exporter`.
 
-## 2. Can the whole app be lazy?
+Remove `@Lazy` from the parameter and the result changes. `OrderService` is a normal singleton, created at startup, and it needs `ReportExporter` right then. So that bean is created too, even though its class still has `@Lazy`.
 
-Yes, with `spring.main.lazy-initialization=true`. Startup is faster, which suits a dev machine. In prod it is risky: the app reports it is up, but a broken bean shows only when a request arrives.
+## 2. `spring.main.lazy-initialization` delays beans across the app
+
+Set this property to `true` and most beans are created only when needed. On a dev machine, where you restart all the time and try a few endpoints per run, that saves time.
+
+In prod, keep the default. A misconfigured bean would no longer stop the app during the deploy: the app reports it is up, and the error lands on the first request that needs the bean. For one heavy bean that few people use, `@Lazy` on that bean alone is enough.
 
 ## Follow-up questions
 
 - **Can `@Lazy` break a circular dependency?** Yes, through the proxy, but fix the design first.
 - **Does a prototype bean need `@Lazy`?** No; it is only created when someone asks for it anyway.
-- **Trap:** "`@Lazy` on the class guarantees late creation." An eager bean that injects it without `@Lazy` at the injection point still wakes it at startup.
+- **Trap:** Putting `@Lazy` on the class and assuming the bean is now created late. One eager bean injecting it the normal way is enough to create it at startup.

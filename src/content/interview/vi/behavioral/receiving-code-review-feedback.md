@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Comment là về **code**, không về bạn. Trả lời **từng comment**: sửa, nêu **lý do kèm bằng chứng**, hoặc hỏi lại. Quá hai vòng thì **gọi nhanh** rồi ghi kết luận vào PR.
+Trả lời từng comment: đồng ý thì sửa, chưa hiểu thì hỏi, không đồng ý thì nêu lý do kèm bằng chứng. Quá hai vòng thì gọi nhau.
 
 ```mermaid
 flowchart TD
@@ -41,22 +41,26 @@ flowchart TD
 2. Không comment nào bị bỏ lặng.
 3. Lỗi lặp lại thì đưa vào checklist.
 
-## 1. Xử lý 15 comment thế nào?
+## 1. Đọc hết rồi sửa lỗi nặng trước
 
-Giống nhận bài chấm lại: đọc hết, phân loại, rồi sửa từ cái nặng nhất.
+Comment thứ 2 xin đổi tên biến. Comment thứ 9 chỉ ra câu query thiếu điều kiện lọc theo khách hàng, tức là người này xem được đơn của người kia. Sửa lần lượt từ trên xuống thì cái nặng nhất lại nằm chờ.
 
-- **Blocking** (bug, bảo mật, thiếu test): sửa trước.
-- **Gợi ý, nit** (đặt tên, format): sửa nếu rẻ, hoặc ghi "để PR sau" kèm ticket.
-- Đẩy commit sửa riêng, trả lời "đã sửa ở `a1b2c3`" để reviewer xem lại nhanh.
+Vậy nên đọc một lượt, làm bug, lỗ hổng bảo mật và test thiếu trước. Tên biến, format thì sửa luôn nếu nhanh, còn lâu thì tạo ticket và ghi "để PR sau".
 
-## 2. Khi không đồng ý
+Mỗi nhóm sửa đẩy thành commit riêng, rồi trả lời "đã sửa ở `a1b2c3`".
 
-- Nêu lý do bằng dữ liệu: test, benchmark, tài liệu chính thức.
-- Hỏi điều reviewer lo: thường họ thấy rủi ro bạn chưa thấy.
-- Vẫn bế tắc thì hỏi người thứ ba hoặc theo quy ước team, không tự resolve.
+## 2. Nêu bằng chứng khi không đồng ý
+
+Đừng chỉ viết "em thấy cách này ổn hơn". Đưa ra thứ kiểm tra được, rồi hỏi điều họ đang lo:
+
+> "Em ném exception vì trả `null` thì chỗ gọi sẽ lỗi `NullPointerException` ở một dòng khác, khó tìm hơn. Em có thêm test cho trường hợp này. Anh/chị thấy còn rủi ro gì không ạ?"
+
+Benchmark hay tài liệu chính thức cũng dùng được. Có khi họ biết một chỗ gọi bạn chưa thấy, thì đổi ý.
+
+Hai vòng chưa xong thì gọi nhau rồi ghi kết luận vào PR. Vẫn chưa ngã ngũ thì hỏi người thứ ba hoặc theo quy ước của team. Đừng tự bấm resolve.
 
 ## Câu hỏi nối tiếp
 
-- **Ai resolve thread?** Thường để người comment resolve, trừ khi team quy ước khác.
+- **Ai resolve thread?** Thường là người viết comment, trừ khi team quy ước khác.
 - **Bị nhắc cùng một lỗi nhiều lần?** Ghi vào checklist tự review, hoặc đề xuất rule lint để máy bắt.
-- **Bẫy:** "Sửa theo mọi comment cho nhanh được duyệt." Sửa mà không hiểu thì lần sau lặp lại, và có khi làm sai thêm.
+- **Bẫy:** Sửa theo tất cả cho nhanh được duyệt. Không hiểu vì sao phải sửa thì PR sau lặp lại, có khi còn đổi code đúng thành sai.

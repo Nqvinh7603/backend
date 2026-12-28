@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Going from ~3.6 hours to **~22 minutes of downtime a month** means **no single point of failure** and every incident detected and fixed **within minutes**.
+Downtime has to drop from about 3.6 hours to about 22 minutes a month. That takes a system with no single point of failure, where every incident is detected and fixed within minutes.
 
 ```mermaid
 flowchart TD
@@ -36,18 +36,19 @@ flowchart TD
   D --> E["Alert on SLOs"]
 ```
 
-
 **3 points to say:**
 
 1. First measure where downtime comes from.
 2. Canary deploys, rollback under 5 minutes.
 3. Multiple AZs, automatic DB failover.
 
-## 1. Where does downtime come from today?
+## 1. Classify the last 6 months of downtime
 
-Like medicine: diagnose before prescribing. Classify the **last 6 months** of downtime: often **over half** comes from **deploys and config changes**. Deploy-caused outages **aren't fixed by more servers**, because every instance runs the bad build.
+List the incidents of the last 6 months, note the cause and the minutes users were affected for each, then add them up by cause. Deploys and config changes often account for more than half.
 
-## 2. How is each source handled?
+If that is what you find, more servers won't help, because every instance runs the same bad build. Fix the way you deploy first.
+
+## 2. A measure for each source of downtime
 
 | Source | Measure |
 |---|---|
@@ -57,17 +58,19 @@ Like medicine: diagnose before prescribing. Classify the **last 6 months** of do
 | Slow dependency | Timeouts, circuit breakers |
 | Slow detection | SLO alerts, runbooks |
 
-## 3. What does availability math say?
+Start with whichever source costs the most minutes and work down.
+
+## 3. Three 99.9% components in series give 99.7%
 
 ```text
 99.9% × 99.9% × 99.9% ≈ 99.7%   // three components in series
 99.95% → error budget ≈ 22 minutes/month
 ```
 
-The **error budget** (allowed downtime) sets release speed: once it's spent, stop new features.
+When a request has to pass through all three, their success rates multiply, so a 99.95% target needs each component to be better than that. The 22 minutes you are allowed to fail is the error budget. Once a month's budget is spent, pause feature releases and work on stability.
 
 ## Follow-up questions
 
-- **How is availability measured?** Successful-request rate from the user side, not server uptime.
-- **Is it worth the money?** Ask which flow needs 99.95%: payments, or the admin pages too.
-- **Trap:** "More servers means higher availability." If failures come from deploys or shared dependencies, more servers change nothing.
+- **How is availability measured?** By the share of successful requests as users see them. A server that is up but returning errors still counts as downtime.
+- **Is it worth the money?** Ask which flow needs 99.95%. Payments may well justify it; admin pages usually don't.
+- **Trap:** Three instances that share one DB with no failover all fail when that DB dies. Adding servers only helps when the thing that breaks is a server.

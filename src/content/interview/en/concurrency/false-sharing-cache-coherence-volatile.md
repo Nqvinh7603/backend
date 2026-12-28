@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Hardware keeps **cache lines** coherent, but it doesn't stop **the JIT keeping a variable in a register** or **reordering instructions**, so you still need **`volatile`**. **False sharing**: two different variables **share one 64-byte cache line**.
+Cache coherence keeps cache lines in sync between cores. It doesn't stop the JIT keeping a variable in a register or reordering instructions, so you still need `volatile`. False sharing is two variables on one line.
 
 ```mermaid
 flowchart TD
@@ -39,33 +39,32 @@ flowchart TD
 **3 points to say:**
 
 1. `volatile` handles visibility and ordering.
-2. False sharing is slow though no data is shared.
-3. Fix only when a profiler points to it.
+2. False sharing: different variables, same line, still slow.
+3. Fix it only when a profiler points there.
 
-## 1. What breaks without `volatile`?
+## 1. Without `volatile`, the loop misses `running = false`
 
 ```java
-boolean running = true;               // no volatile
-while (running) { work(); }           // the JIT may read running once and loop forever
-volatile boolean running = true;      // every read sees the latest value
+boolean running = true;                        // field, no volatile
+void loop() { while (running) { work(); } }    // may loop forever
+void stop() { running = false; }
+// fix: volatile boolean running = true;
 ```
 
-## 2. What does false sharing look like?
+Thread A runs `loop()`, thread B calls `stop()`, and A may still never stop. The JIT sees nothing in the loop that changes `running`, so it may read it once and keep using that value. With `volatile`, A has to read again on every pass and sees the new value.
 
-Like two people writing different lines on the same sheet of paper: every time one writes, the sheet must pass to the other.
+## 2. Two adjacent `long` fields fight over one cache line
 
-- Two threads each increment their own `long` field, but the fields sit side by side.
-- Each write bounces the whole cache line between cores, so it's unusually slow.
-- There's no race and no lock, just a shared "sheet".
+Fields `a` and `b` sit side by side in one object, 8 bytes each, so they usually share a 64-byte line. Core 1 only increments `a`, core 2 only increments `b`. Each time core 1 writes `a`, core 2's copy of the whole line is invalidated and core 2 must fetch it again before writing `b`, and the same happens in the other direction.
 
-## 3. How do you fix it?
+The final result is still right, since nobody overwrites anybody, and there is no lock. The program is just unusually slow.
 
-- Use `LongAdder` for counters many threads write.
-- `@Contended` or padding to put fields on separate lines.
-- Only when a profiler shows it's the bottleneck.
+## 3. `LongAdder` and `@Contended` put variables on separate lines
+
+For a counter that many threads write, use `LongAdder`: it splits the count into cells that already sit on separate lines. For your own fields, use `@Contended` or padding, which makes the object bigger. So do it only when a profiler shows this is the slow spot.
 
 ## Follow-up questions
 
-- **How big is a cache line?** Usually 64 bytes on common x86 and ARM.
-- **Can you use `@Contended` directly?** Outside the JDK it needs `-XX:-RestrictContended`.
-- **Trap:** "With cache coherence you don't need `volatile`." Coherence doesn't stop the JIT caching variables or reordering.
+- **How big is a cache line?** Usually 64 bytes on x86 and many ARM chips; Apple M chips use 128.
+- **Can you use `@Contended` directly?** Outside the JDK it needs `-XX:-RestrictContended`, and the `jdk.internal.vm.annotation` package must be exported.
+- **Trap:** Drop `volatile` because you trust cache coherence, and the code may work in dev and then hang in production once the JIT has optimized the loop.

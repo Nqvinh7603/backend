@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Awaitility** re-checks the condition every 100 ms (the default), **passes as soon as it holds** and fails at a **deadline**. In unit tests, make the code **run synchronously**.
+Use Awaitility: it re-checks a condition every 100 ms by default, passes as soon as it holds and fails at the deadline. In unit tests, make the code run synchronously.
 
 | Approach | Fast machine | Slow CI |
 | --- | --- | --- |
@@ -35,13 +35,13 @@ quiz:
 
 **3 points to say:**
 
-1. Wait on a condition, not on time.
-2. Unit tests: swap the executor for one that runs synchronously.
+1. Wait for a condition, not for a fixed time.
+2. Unit tests: swap in an executor that runs synchronously.
 3. Integration tests: Awaitility with an explicit deadline.
 
-## 1. How do you write it?
+## 1. Waiting for a Kafka listener to write to the DB with Awaitility
 
-Like waiting for the kettle: glance at it every few seconds instead of setting a hard 5-minute timer.
+`kafkaTemplate.send()` returns before the listener has read the message. Check the database on the next line and there's almost certainly nothing there yet. How long the listener takes depends on the machine, so the test has to ask more than once:
 
 ```java
 kafkaTemplate.send("orders", event);
@@ -50,14 +50,16 @@ await().atMost(Duration.ofSeconds(10))
        .untilAsserted(() -> assertThat(repo.findById(id)).isPresent());
 ```
 
-## 2. What about unit tests?
+When the assertion fails, Awaitility waits 100 ms and tries again. If the listener finishes after 300 ms, the test passes right after that; the full 10 seconds are used only when something is broken or the machine is far too slow.
 
-- Inject an `Executor` instead of creating one; tests pass `Runnable::run` or a `SyncTaskExecutor` so work runs at once.
-- `CompletableFuture`: the test calls `get(5, SECONDS)` (`join()` has no timeout), no sleep.
-- Timer-based code: inject a `Clock` and move time, see [testing code that calls now()](https://steelreed.com/en/interview/testing/inject-clock-time-dependent-tests/).
+## 2. Running `@Async` and `CompletableFuture` synchronously in unit tests
+
+Let the service receive its `Executor` from outside. The test passes `Runnable::run` or Spring's `SyncTaskExecutor`, so the work runs on the test's own thread and can be checked as soon as the call returns. Creating a class with `@Async` through plain `new` also runs synchronously, because the annotation only works through Spring's proxy.
+
+For a method returning a `CompletableFuture`, call `get(5, SECONDS)`. Avoid `join()`: it has no timeout and can hang the whole suite. For code that waits until a certain time, inject a `Clock`, see [testing code that calls now()](https://steelreed.com/en/interview/testing/inject-clock-time-dependent-tests/).
 
 ## Follow-up questions
 
-- **How do you assert that nothing happens?** `await().during(2, SECONDS).until(...)`: the condition must hold for that whole window.
-- **Async tests interfering with each other?** Give each test its own id, topic or key so it never reads another test's data.
-- **Trap:** "A longer sleep fixes flakiness." The suite gets slower and CI still fails under load.
+- **How do you assert that nothing happens?** `await().during(2, SECONDS).until(...)`: the condition must hold for the full 2 seconds.
+- **What if async tests affect each other?** Give each test its own id, topic or key so it never reads another test's data.
+- **Trap:** Raise the sleep from 2 to 10 seconds and every run pays the full 10, while a heavily loaded CI can still go red.

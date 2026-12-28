@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai **chia để trị**. **Merge sort** chia đôi rồi trộn: **luôn O(n log n), ổn định**, tốn **thêm O(n) bộ nhớ**. **Quicksort** chia quanh pivot: **nhanh trung bình** nhưng **tệ nhất O(n²)**.
+Cả hai đều chia để trị. Merge sort chia đôi rồi trộn, luôn O(n log n) nhưng tốn thêm O(n) bộ nhớ. Quicksort chia quanh pivot, trung bình rất nhanh, tệ nhất O(n²).
 
 ```mermaid
 flowchart TD
@@ -37,31 +37,27 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Merge sort ổn định, quicksort không.
-2. Quicksort sort tại chỗ, đọc bộ nhớ tốt.
-3. Pivot ngẫu nhiên tránh O(n²).
+2. Quicksort sắp tại chỗ.
+3. Pivot ngẫu nhiên giúp tránh O(n²).
 
-## 1. Hai thuật toán khác nhau thế nào?
+## 1. Cách merge sort và quicksort sắp một mảng
 
-Giống chia bài: merge sort chia bộ bài làm đôi mãi rồi ghép hai xấp đã xếp; quicksort chọn một lá làm mốc, lá nhỏ hơn sang trái, lớn hơn sang phải.
+Với `[5, 2, 8, 1]`, merge sort sắp từng nửa thành `[2, 5]` và `[1, 8]`. Bước trộn so hai phần tử đầu của hai nửa, bỏ cái nhỏ hơn vào mảng phụ, cứ thế ra `[1, 2, 5, 8]`. Mảng phụ đó tốn O(n) bộ nhớ.
 
-| Tiêu chí | Merge sort | Quicksort |
-|---|---|---|
-| Tệ nhất | O(n log n) | O(n²) |
-| Bộ nhớ phụ | O(n) | O(log n) |
-| Ổn định | có | không |
+Quicksort lấy 5 làm pivot rồi dồn 2 và 1 sang trái, 8 sang phải. Sau đó nó sắp tiếp hai phía ngay trên mảng gốc, chỉ tốn stack đệ quy, trung bình O(log n).
 
-## 2. Khi nào quicksort rơi vào O(n²)?
+## 2. Trường hợp O(n²) của quicksort
 
-Khi pivot luôn là phần tử nhỏ nhất hoặc lớn nhất, ví dụ luôn chọn phần tử đầu trên mảng **đã sắp sẵn**: mỗi lần chỉ bớt một phần tử, thành n tầng.
+Lấy phần tử đầu làm pivot trên mảng tăng sẵn 1.000 phần tử thì pivot luôn nhỏ nhất, mỗi vòng chỉ bớt được một phần tử. Số phép so là 999 + 998 + … + 1 = 499.500, còn merge sort chưa tới 10.000.
 
-## 3. Tránh worst case thế nào?
+Pivot ngẫu nhiên hoặc trung vị của ba phần tử thì hiếm khi vậy. Nhiều số trùng thì phân hoạch ba nhánh. Introsort thấy đệ quy sâu quá thì đổi sang heapsort.
 
-- Chọn pivot ngẫu nhiên hoặc trung vị của ba phần tử.
-- Phân hoạch ba nhánh khi có nhiều phần tử trùng.
-- **Introsort**: đệ quy quá sâu thì chuyển sang heapsort.
+## 3. Khi nào cần sort ổn định
+
+Đơn hàng đã xếp theo ngày, giờ xếp theo khách. Sort ổn định giữ nguyên thứ tự ngày trong từng khách, quicksort có thể xáo mất. Vì vậy Java sắp object bằng TimSort, một biến thể của merge sort. Trong `int[]` hai số 5 như nhau, nên Java dùng dual-pivot quicksort.
 
 ## Câu hỏi nối tiếp
 
-- **Có sort nào nhanh hơn O(n log n)?** Sort dựa trên so sánh thì không; counting/radix sort với số nguyên thì có.
-- **Java dùng cái nào?** `int[]` dùng dual-pivot quicksort, object dùng TimSort (biến thể merge sort).
-- **Bẫy:** "Quicksort luôn O(n log n)." Đó là trung bình; pivot tệ cho O(n²).
+- **Có sort nào nhanh hơn O(n log n) không?** Sort bằng so sánh thì không; counting, radix sort trên số nguyên thì có thể.
+- **Sao quicksort thường nhanh hơn?** Nó quét mảng liền mạch, hợp CPU cache.
+- **Bẫy:** Nói quicksort luôn O(n log n) là quên trường hợp pivot tệ.

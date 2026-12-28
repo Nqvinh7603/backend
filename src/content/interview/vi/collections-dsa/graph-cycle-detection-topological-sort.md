@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Thuật toán Kahn**: lấy dần đỉnh **không còn phải chờ ai** (in-degree 0); còn sót đỉnh là **có chu trình**. Cả hai cách đều O(V + E).
+Thuật toán Kahn lấy dần các đỉnh có in-degree 0, tức không còn phải chờ đỉnh nào. Lấy hết mà vẫn sót đỉnh là có chu trình.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. Kahn còn sót đỉnh là có vòng.
 3. Hoặc dùng DFS ba màu.
 
-## 1. Thuật toán Kahn chạy thế nào?
+## 1. Kahn xếp thứ tự build cho ba module
 
-Giống mặc đồ: phải mặc tất trước giày. Ai không cần gì trước thì làm trước, làm xong thì gạch khỏi danh sách chờ của người khác.
+Module `web` cần `service`, còn `service` cần `repo`. In-degree là số module phải build trước, nên `repo` bằng 0 và được lấy ra đầu tiên. Lấy xong `repo` thì `service` giảm về 0, rồi tới `web`.
 
 ```java
 Queue<String> ready = new ArrayDeque<>(nodesWithInDegree0);
@@ -54,20 +54,18 @@ while (!ready.isEmpty()) { String u = ready.poll(); order.add(u);
 boolean hasCycle = order.size() < nodeCount;
 ```
 
-## 2. Vì sao DFS cần ba màu?
+Giờ thêm một phụ thuộc từ `repo` sang `web`. Cả ba đều có in-degree 1, hàng đợi rỗng từ đầu, `order` không có module nào: đó là chu trình. Mỗi đỉnh và mỗi cạnh chỉ xét một lần nên tốn O(V + E).
 
-- **Trắng**: chưa thăm.
-- **Xám**: đang trên stack đệ quy; gặp cạnh tới đỉnh xám là có vòng.
-- **Đen**: đã xong; gặp đỉnh đen thì bình thường, không phải vòng.
+## 2. DFS ba màu tách đỉnh đang thăm khỏi đỉnh đã xong
 
-## 3. Backend gặp ở đâu?
+DFS cũng tìm được chu trình trong O(V + E). Đỉnh trắng là chưa thăm, xám là đang nằm trên stack đệ quy, đen là đã duyệt xong. Gặp đỉnh xám nghĩa là đã quay lại chính đường đang đi, tức có vòng. Gặp đỉnh đen thì bình thường.
 
-- Thứ tự chạy migration, build module (Maven, Gradle).
-- Khởi tạo bean phụ thuộc nhau; vòng thì báo lỗi phụ thuộc vòng.
-- Pipeline job: bước nào chạy sau bước nào.
+## 3. Maven, Spring và pipeline đều cần thứ tự topo
+
+Maven và Gradle xếp thứ tự module theo cách này, gặp vòng thì dừng build. Spring phải tạo bean được phụ thuộc trước; hai bean cần nhau qua constructor thì ứng dụng không khởi động được và báo circular reference. Các pipeline job như Airflow cũng yêu cầu đồ thị không có vòng. Flyway thì không cần, vì nó chạy migration theo số version.
 
 ## Câu hỏi nối tiếp
 
 - **Đồ thị không liên thông thì sao?** Kahn vẫn chạy, vì bắt đầu từ mọi đỉnh in-degree 0.
 - **Thứ tự topo có duy nhất không?** Không, nhiều thứ tự cùng hợp lệ.
-- **Bẫy:** "Hai màu là đủ để tìm chu trình." Đồ thị có hướng cần phân biệt đỉnh đang thăm với đỉnh đã xong.
+- **Bẫy:** DFS chỉ đánh dấu "đã thăm" sẽ báo nhầm chu trình khi A trỏ tới B và C, rồi cả hai cùng trỏ tới D.

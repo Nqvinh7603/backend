@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cache chỉ đáng khi dữ liệu **được đọc lại nhiều lần**, nghiệp vụ **chấp nhận dữ liệu cũ**, và nguồn **đắt hơn hẳn** cache. Thiếu một điều là thêm phức tạp.
+Cache đáng dùng khi dữ liệu được đọc lại nhiều lần, nghiệp vụ chấp nhận số cũ, và nguồn chậm hơn cache đáng kể. Thiếu một điều kiện thì đừng thêm.
 
 ```mermaid
 flowchart TD
@@ -34,38 +34,33 @@ flowchart TD
   S -->|"không"| C["Cache, DB vẫn<br/>trụ khi cache trống"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Ghi nhiều hơn đọc thì đừng cache.
 2. Quyết định quan trọng đọc nguồn.
 3. Sửa query trước khi cache.
 
-## 1. Kiểm tra nhanh trước khi thêm cache?
+## 1. Cache vị trí GPS có hit rate gần bằng 0
 
-Giống ghi chép giá vàng lên bảng: tiện để khách xem, nhưng lúc thật sự mua bán phải hỏi giá mới nhất.
+App tài xế gửi toạ độ mỗi giây, còn khách xem bản đồ thì năm giây mới đọc một lần. Với cache-aside, giữa hai lần đọc key đã bị xoá năm lần, nên lần đọc nào cũng miss. DB không nhẹ đi mà mỗi lần đọc còn tốn thêm một lượt gọi Redis.
 
-| Câu hỏi | Trả lời "không" nghĩa là |
-|---|---|
-| Key được đọc lại nhiều lần? | Hit rate thấp |
-| Chấp nhận dữ liệu cũ vài giây? | Phải đọc nguồn |
-| Nguồn chậm hơn đáng kể? | Cache chỉ thêm một bước mạng |
+## 2. Trừ tồn kho phải dựa vào số trong DB
 
-## 2. Những trường hợp nên tránh?
+Kho còn một cái, cache có TTL 1 giây. Trong giây đó hai đơn cùng đọc thấy số 1 và cùng trừ, thế là bán quá số lượng. Việc kiểm và trừ phải nằm trong transaction ở DB:
 
-- **Ghi nhiều hơn đọc**: vị trí GPS mỗi giây.
-- **Quyết định cần dữ liệu mới nhất**: trừ tồn kho, kiểm số dư. Cache dù TTL 1 giây vẫn có thể cũ và gây **bán quá số lượng**; đọc **nguồn trong transaction**, cache chỉ để hiển thị.
-- **Query chậm do thiếu index**: sửa query rẻ hơn.
+```sql
+UPDATE stock SET qty = qty - 1
+WHERE product_id = 42 AND qty >= 1;   -- 0 dòng được sửa: hết hàng
+```
 
-## 3. Cache dùng sai gây sự cố gì?
+Con số hiển thị trên trang sản phẩm thì vẫn cache được, vì cũ vài giây không gây sai đơn.
 
-- **Avalanche**: DB chỉ chịu 20% tải, Redis restart là DB sập theo.
-- **Lộ dữ liệu**: cache theo URL quên user trong key, người này thấy dữ liệu người kia.
+## 3. Cache che mất query thiếu index
+
+Thêm index thì lần đọc nào cũng nhanh. Đặt cache lên trên thì lần miss vẫn chậm, và DB dần phụ thuộc vào cache. Hit rate 80% nghĩa là DB chỉ nhận 20% lượt đọc; Redis restart thì tải đọc tăng gấp năm và DB có thể sập theo. Hãy sửa query trước, rồi chỉ thêm cache khi DB vẫn chịu được lúc cache trống.
 
 ## Câu hỏi nối tiếp
 
-- **Thay cache bằng gì?** Index đúng, read replica, bảng tổng hợp sẵn.
-- **Số liệu nào để quyết định?** 20% key chiếm 80% lượt đọc thì cache hiệu quả.
-- **Bẫy:** "Cache cho chắc, sau này cần thì có." Mỗi cache là thêm một nguồn dữ liệu cũ.
+- **Thay cache bằng gì?** Index đúng, read replica, hoặc bảng tổng hợp sẵn.
+- **Dựa vào số liệu nào để quyết định?** Phân bố lượt đọc theo key. Nếu 20% key chiếm 80% lượt đọc thì cache có tác dụng.
+- **Bẫy:** Cache theo URL mà quên user trong key thì người này thấy dữ liệu của người kia, lỗi này nặng hơn trang chậm nhiều.

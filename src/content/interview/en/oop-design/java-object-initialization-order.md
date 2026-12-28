@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-On first use of the class: **parent statics, then child statics** (once). For each new object: **parent fields → parent constructor → child fields → child constructor**.
+On first use of the class, parent statics run, then child statics, once only. Each new object then goes: parent fields, parent constructor, child fields, child constructor.
 
 ```mermaid
 flowchart TD
@@ -42,15 +42,18 @@ flowchart TD
 2. The parent constructor runs before child fields are set.
 3. Never call overridable methods from a constructor.
 
-## 1. What is the full order?
+## 1. The four steps of the first `new Child()`
 
-Like building a house: the foundation (parent) comes before the upper floor (child); while the foundation is poured, the upper floor is empty.
-1. Statics of `Parent`, then `Child`, once.
+The first `new Child()` line in a program sets off four steps:
+
+1. Run the statics of `Parent`, then those of `Child`.
 2. Allocate the object; every field gets its default (`null`, `0`).
-3. `Parent` fields and constructor.
-4. `Child` fields and constructor.
+3. Assign the `Parent` fields, run the `Parent` constructor.
+4. Assign the `Child` fields, run the `Child` constructor.
 
-## 2. How does calling an override from a constructor break?
+Every later `new Child()` starts at step 2.
+
+## 2. A parent constructor calling an override causes a `NullPointerException`
 
 ```java
 class Parent { Parent() { init(); } void init() {} }
@@ -60,16 +63,16 @@ class Child extends Parent {
 }
 ```
 
-The call still runs the child's version, but the child's fields are still `null`, even `final` ones.
+The object being built is a `Child`, so `init()` called from the `Parent` constructor still runs the `Child` version. But we are only at step 3, and `items` is assigned in step 4, even though it is `final`.
 
-## 3. How do you fix it?
+## 3. Call `init()` after the constructor has finished
 
-- **Constructors only assign fields**.
-- Polymorphic logic runs after creation: through a static factory (`create()`), or `@PostConstruct` in Spring.
-- Don't leak `this` from a constructor (registering listeners, starting threads): another thread may use a half-built object.
+A constructor should only assign fields. Work that needs a subclass method belongs after the object is complete: in a static factory such as `create()`, or in `@PostConstruct` for a Spring bean. If you can't change the parent, since Java 25 the child constructor may assign `items` before calling `super()`, as long as the field has no value at its declaration.
+
+Don't hand out `this` while still in the constructor either, for example by registering a listener or starting a thread, because another thread may use the unfinished object.
 
 ## Follow-up questions
 
 - **Does the compiler warn?** Since JDK 21, `javac -Xlint:this-escape` warns about this case.
 - **When do static blocks run?** On first use of the class, not on loading.
-- **Trap:** "A `final` field always has its value when read." Read while the parent constructor runs, it still shows the default.
+- **Trap:** A `final` field still reads as `null` while the parent constructor is running. Only constants such as `final int MAX = 10` are always right, because the compiler copies the value to where it is used.

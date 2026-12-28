@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Don't read-modify-write in Java** (you lose counts to **lost updates**): update **atomically** with `SET cnt = cnt + 1`. Dashboards read **pre-aggregated tables**; counting distinct users uses **HyperLogLog**.
+Let the DB do the addition with `SET cnt = cnt + 1` instead of reading into Java and writing back. Dashboards read a pre-aggregated table; for distinct users, use HyperLogLog.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. A too-hot row: split into slots or use Redis.
 3. Dashboards read rollup tables.
 
-## 1. How does a lost update happen?
+## 1. Lost updates when Java increments `views`
 
-Like two people reading 100 on a scoreboard, each adding 1 and writing "101": one count is lost.
+The `views` column is 100 and two people open the post together. A plain `SELECT` takes no row lock, so both requests read 100, both write 101, and one view is lost.
 
 ```java
 Post p = repo.findById(id).orElseThrow();   // WRONG: two requests both read 100
@@ -54,25 +54,29 @@ p.setViews(p.getViews() + 1);               // both write 101
 int incrementViews(long id);                // RIGHT: the DB adds, nothing lost
 ```
 
-## 2. What if the counter is too hot?
+An `UPDATE` does lock the row: the second request waits for the first to commit, then adds to the new value and gets 102.
 
-A viral post turns **one row into a lock hotspot**.
-- **Split slots**: N rows `(post_id, slot)`, add to a random slot, `SUM` on read.
-- **Count in Redis** (`INCR`) and flush to the DB periodically.
+## 2. Split into slots when every `UPDATE` hits one row
 
-## 3. Why do dashboards need rollup tables?
+A viral post makes its `UPDATE`s queue for the lock on a single row. You can split the counter into N rows `(post_id, slot)`, write to a random slot and `SUM` them on read. For view counts, `INCR` in Redis with a periodic flush to the DB is faster, but a Redis crash can lose whatever wasn't flushed.
 
-`COUNT(*)` over millions of clicks slows down as data grows. Roll up per minute:
+## 3. A `click_minute` table instead of `COUNT(*)`
+
+`COUNT(*)` on the click table slows down as data grows. Collect clicks in memory and write once a minute:
 
 ```sql
 INSERT INTO click_minute VALUES (?, ?, ?)
 ON CONFLICT (link_id, minute) DO UPDATE SET cnt = click_minute.cnt + EXCLUDED.cnt;
 ```
 
-A one-day dashboard sums only 1,440 rows; the trade-off is up to a minute of lag. Distinct users can't be summed across days: use HyperLogLog (Redis `PFADD`), about 1% error, a few KB of memory.
+A one-day chart for one link reads at most 1,440 rows, and in exchange the numbers lag by about a minute.
+
+## 4. HyperLogLog counts distinct users across days
+
+A user who clicks on both Monday and Tuesday is counted twice if you add the two daily numbers. `PFADD` into one key per day, then run `PFCOUNT` over both keys. The standard error is 0.81%, and each key takes at most about 12 KB.
 
 ## Follow-up questions
 
 - **Atomic update or `@Version`?** Atomic for a plain counter; `@Version` when logic changes several fields.
-- **Need exact numbers (billing)?** Run an exact batch count, not HyperLogLog.
-- **Trap:** "`synchronized` in Java solves lost updates." Not with several application instances.
+- **Need exact numbers for billing?** Run a batch count over the raw data, not HyperLogLog.
+- **Trap:** Wrapping the read and write in `synchronized` only locks inside one JVM. Run two instances and you still lose counts.

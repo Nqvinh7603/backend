@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**HTTP/1.1** chạy **một request mỗi lúc trên một kết nối**. **HTTP/2** chạy **nhiều request song song** trên một kết nối; **HTTP/3** dùng **QUIC (UDP)** để mất gói không chặn nhau.
+HTTP/2 cho nhiều request chạy song song trên một kết nối TCP, còn HTTP/1.1 phải xử lý lần lượt. HTTP/3 thay TCP bằng QUIC để mất gói không chặn mọi stream.
 
 ```mermaid
 flowchart TD
@@ -35,37 +35,33 @@ flowchart TD
   H3 --> I["HOL chỉ trong stream"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. HTTP/1.1: một request mỗi lúc.
 2. HTTP/2: mất gói TCP thì cùng chờ.
 3. HTTP/3: chỉ chặn đúng luồng đó.
 
-## 1. Ba phiên bản khác nhau thế nào?
+## 1. HTTP/2 tải 30 ảnh trên một kết nối
 
-Giống đường một làn, đường nhiều làn chung một trạm thu phí, và nhiều làn có trạm riêng.
+Mở tab Network của trang có 30 ảnh chạy HTTP/1.1. Browser thường mở 6 kết nối tới mỗi host, mỗi kết nối tải một ảnh, nên 24 ảnh phải chờ.
 
-| | HTTP/1.1 | HTTP/2 | HTTP/3 |
-|---|---|---|---|
-| Định dạng | Chữ | Nhị phân | Nhị phân |
-| Song song | 1 request/kết nối | Nhiều luồng | Nhiều luồng độc lập |
-| Chạy trên | TCP | TCP | QUIC (UDP) |
+Với HTTP/2, cả 30 request đi chung một kết nối. Mỗi request là một stream, được cắt thành frame nhị phân có ghi số stream nên gửi xen kẽ được. Header được nén bằng HPACK.
 
-## 2. HTTP/2 còn chặn nhau ở đâu?
+## 2. Mất một gói TCP chặn mọi stream HTTP/2
 
-TCP giao dữ liệu **đúng thứ tự byte**: mất một gói thì **mọi luồng** trên kết nối chờ gửi lại. QUIC giữ thứ tự dữ liệu riêng cho từng luồng nên mất gói **chỉ chặn luồng đó**.
+TCP giao byte đúng thứ tự và không biết bên trong có stream. Mất gói chứa ảnh số 3 thì dữ liệu ảnh khác đến sau cũng phải chờ gửi lại gói đó, gọi là head-of-line blocking (HOL).
 
-## 3. Backend cần biết gì?
+HTTP/3 chạy trên QUIC, một giao thức dùng UDP. QUIC giữ thứ tự riêng cho từng stream, nên chỉ ảnh số 3 phải chờ.
 
-- **gRPC chạy trên HTTP/2**: kết nối sống lâu, cần load balancer theo request.
-- **Server push** của HTTP/2 gần như bỏ; dùng `103 Early Hints`.
-- **Spring Boot**: bật bằng `server.http2.enabled=true`.
+## 3. Bật HTTP/2 trong Spring Boot và chọn load balancer cho gRPC
+
+Spring Boot bật HTTP/2 bằng `server.http2.enabled=true`. HTTP/3 thường được bật ở CDN hoặc reverse proxy.
+
+gRPC chạy trên HTTP/2 và giữ kết nối rất lâu. Load balancer chỉ chia theo kết nối dễ dồn request vào một instance, nên cần loại chia theo từng request (L7).
 
 ## Câu hỏi nối tiếp
 
-- **HTTP/2 còn cần gộp file, chia domain?** Không, các mẹo đó còn phản tác dụng.
-- **Đổi Wi-Fi sang 4G giữ được kết nối?** Với QUIC có, nhờ connection ID không gắn với IP.
-- **Bẫy:** "HTTP/2 hết hẳn chuyện chặn nhau." Nó chỉ dời vấn đề xuống tầng TCP.
+- **HTTP/2 còn cần gộp file, chia domain?** Thường không. Chia domain còn làm mất lợi ích của kết nối chung.
+- **Đổi Wi-Fi sang 4G có giữ được kết nối không?** QUIC giữ được, vì connection ID không gắn với IP.
+- **Server push của HTTP/2 còn dùng không?** Gần như bỏ; dùng `103 Early Hints`.
+- **Bẫy:** Nói HTTP/2 đã hết head-of-line blocking là thiếu. Ở tầng TCP, mất một gói vẫn chặn cả kết nối.

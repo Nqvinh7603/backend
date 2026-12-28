@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-A **Pod** is the smallest unit: one or a few containers **sharing an IP**. A **Deployment** keeps **N pods of the right version**. A **Service** is a **stable name and IP** spreading traffic over pods, since pod IPs keep changing.
+A Pod is one or a few containers sharing an IP. A Deployment keeps the right number of pods at the right version. A Service gives them one fixed name and IP to be called by.
 
 ```mermaid
 flowchart TD
@@ -38,22 +38,19 @@ flowchart TD
   R --> P2
 ```
 
-
-
 **3 points to say:**
 
-1. A dead pod means a new IP.
+1. A replaced pod gets a new IP.
 2. A Deployment keeps the count.
 3. A Service gives a stable name.
 
-## 1. How do the three relate?
+## 1. The ReplicaSet recreates a deleted pod
 
-Like a coffee shop: staff (pods) take breaks and get replaced; the manager (Deployment) always keeps 3 people at the counter; the hotline number (Service) never changes whoever is on duty.
+Run `kubectl delete pod` and a few seconds later another pod has taken its place. The ReplicaSet created by the Deployment saw one missing and started a new one. That pod has a new name and a new IP, so anyone still holding the old IP is calling nothing.
 
-- A dead pod is replaced by a new one with a **new IP**.
-- Don't create bare pods in production; always go through a Deployment (stateless apps), StatefulSet (stable identity) or Job.
+That is why you don't create bare pods in production: when one dies, nobody brings it back. Use a Deployment for stateless apps, a StatefulSet when a pod needs a fixed name and disk, and a Job for work that runs once.
 
-## 2. How does a Service pick pods?
+## 2. A Service finds pods by label
 
 ```yaml
 kind: Service
@@ -62,20 +59,22 @@ spec:
   ports: [{ port: 80, targetPort: 8080 }]
 ```
 
-- A Service selects pods by **label** and sends only to **ready** pods.
-- Can't connect? `kubectl get endpointslices -l kubernetes.io/service-name=order` shows whether any pod matches the label and is ready.
+This Service listens on port 80 and forwards to port 8080 of the pods labelled `app: order`, choosing only ready ones. If calls fail, look at the pods it can see:
 
-## 3. How do you expose it outside?
+```bash
+kubectl get endpointslices -l kubernetes.io/service-name=order
+```
 
-| Way | Use when |
-|---|---|
-| `ClusterIP` (default) | calls inside the cluster |
-| `NodePort` | opens a port on every node, mostly for testing |
-| `LoadBalancer` | the cloud provides a dedicated load balancer, costly |
-| Ingress / Gateway API | one shared entrance, routing by host and path |
+An empty list means the label doesn't match, or no pod is ready yet.
+
+## 3. Exposing a service with Ingress, LoadBalancer or NodePort
+
+The default type, `ClusterIP`, is reachable only from inside. For an HTTP API I'd pick Ingress or the Gateway API: one shared entrance that routes to many services by host and path.
+
+`LoadBalancer` asks the cloud for a separate load balancer per service, so the bill grows with every service. `NodePort` opens a port on every node and is mostly for testing.
 
 ## Follow-up questions
 
-- **Calling a service in another namespace?** Use `order-service.shop`, or the full `order-service.shop.svc.cluster.local`.
-- **When is Kubernetes overkill?** A few services on one or two machines: Docker Compose or a managed container service is much cheaper.
-- **Trap:** "Call pod IPs directly for speed." IPs change every time a pod is replaced; always go through a Service.
+- **How do you call a service in another namespace?** Use `order.shop`, or the full `order.shop.svc.cluster.local`, where `shop` is the namespace.
+- **When is Kubernetes overkill?** For a few services on one or two machines, Docker Compose or a managed container service is much cheaper.
+- **Trap:** Put a pod IP in a config file and it works today, then breaks the next time the pod is replaced. Always call the Service name.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Reflection** cho code **xem và điều khiển class lúc đang chạy**: tạo object, gọi method, sửa cả field `private`. Đổi lại: chậm hơn, mất kiểm tra kiểu.
+Reflection cho code xem và điều khiển class lúc đang chạy: tạo object, gọi method, sửa cả field `private`. Đổi lại chậm hơn và mất kiểm tra kiểu.
 
 ```mermaid
 flowchart TD
@@ -38,12 +38,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Spring, Hibernate, Jackson, JUnit đều dựa vào nó.
-2. Phần tốn nhất là tìm method; tìm một lần rồi lưu lại.
+2. Tìm method tốn nhất; tìm một lần rồi lưu.
 3. Code nghiệp vụ không nên dùng.
 
-## 1. Reflection làm được gì?
+## 1. Spring tạo object và gọi method bằng reflection
 
-Giống thợ sửa xe mở nắp capo xem bên trong, chạm cả những thứ chủ xe không thấy.
+Lúc Spring được biên dịch, class của bạn chưa tồn tại, nên nó không thể viết sẵn `new OrderService()`. Nó có tên class dạng chuỗi, rồi từ đó lần ra constructor, method và field:
 
 ```java
 Class<?> c = Class.forName("com.acme.OrderService");
@@ -54,23 +54,20 @@ Field f = c.getDeclaredField("repo");
 f.setAccessible(true); // vượt qua private
 ```
 
-## 2. Nhược điểm là gì?
+Hibernate đổ dữ liệu vào entity, Jackson dựng object từ JSON, JUnit tìm method có `@Test` cũng bằng cách này.
 
-| Nhược điểm | Biểu hiện |
-|---|---|
-| Chậm | tìm method mỗi lần gọi tốn kém; cache lại |
-| Mất an toàn kiểu | đổi tên method thì lỗi lúc chạy, IDE không báo |
-| Khó build native | GraalVM phải khai báo trước |
+## 2. Cache `Method` để giảm chi phí lookup
 
-## 3. Khi nào không nên dùng?
+Phần đắt là `getMethod`: mỗi lần gọi, JVM lại dò danh sách method, so tên và kiểu tham số. Code chạy trong từng request thì tìm một lần lúc khởi động, cất `Method` vào field `static final` hoặc một map. Khi JIT đã tối ưu xong, `invoke` chỉ còn chậm hơn gọi thẳng vài lần, nên đừng tin con số "chậm gấp 100".
 
-- Trong code nghiệp vụ và đoạn chạy nhiều.
-- Khi interface, lambda hay generics đã giải được bài toán.
+## 3. Reflection làm mất kiểm tra lúc biên dịch
 
-Xu hướng mới: sinh code lúc build thay cho reflection (Spring AOT, Quarkus).
+`"place"` chỉ là một chuỗi. Đổi tên method thành `placeOrder`, compiler không báo gì, tới lúc chạy mới ném `NoSuchMethodException`. Build native bằng GraalVM cũng vướng, vì class nào dùng qua reflection phải khai báo trước. Đó là lý do Spring AOT và Quarkus chuyển sang sinh code lúc build.
+
+Trong code nghiệp vụ, interface, lambda hay generics thường giải được bài toán mà compiler vẫn kiểm giúp.
 
 ## Câu hỏi nối tiếp
 
-- **Spring biết inject vào constructor nào?** Dùng reflection đọc constructor và kiểu tham số.
-- **`getMethods()` khác `getDeclaredMethods()`?** Cái đầu lấy method public kể cả kế thừa; cái sau lấy mọi method nhưng chỉ của class đó.
-- **Bẫy:** "Reflection luôn chậm gấp 100 lần." Đã cache và JVM tối ưu xong thì chỉ chậm hơn gọi thẳng vài lần.
+- **Spring biết inject vào constructor nào?** Nó dùng reflection đọc các constructor và kiểu tham số.
+- **`getMethods()` khác `getDeclaredMethods()`?** Cái đầu lấy method public, kể cả kế thừa. Cái sau lấy mọi method, nhưng chỉ của class đó.
+- **Bẫy:** `setAccessible(true)` không mở được mọi thứ. Từ Java 17, đụng vào field `private` của `String` là ném `InaccessibleObjectException`, trừ khi chạy với `--add-opens`.

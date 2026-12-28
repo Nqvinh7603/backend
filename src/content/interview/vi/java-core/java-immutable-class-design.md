@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Class immutable là class **tạo xong không đổi được**: field `private final`, không setter, class `final`, và **copy** những field có thể sửa như `List`.
+Class immutable tạo xong là không đổi được nữa: field `private final`, class `final`, không setter, và copy những thứ sửa được như `List`.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,9 @@ flowchart TD
 2. Dùng chung giữa nhiều thread không cần khoá.
 3. Record vẫn phải `List.copyOf` cho list bên trong.
 
-## 1. Năm quy tắc là gì?
+## 1. Copy list trong constructor bằng `List.copyOf`
 
-Giống tờ hoá đơn đã in: muốn đổi thì in tờ mới, không tẩy xoá tờ cũ.
-
-- Mọi field `private final`.
-- Không có setter.
-- Class `final` để lớp con không phá.
-- Copy field có thể sửa khi nhận vào và khi trả ra.
-- Method "sửa" trả object mới.
-
-## 2. Vì sao record vẫn cần copy?
-
-`final` chỉ khoá biến, không khoá list mà biến trỏ tới. Caller còn giữ list gốc thì vẫn sửa được.
+Code gọi `new Order("A1", items)`, rồi vài dòng sau `items.clear()` để dùng lại list. Nếu `Order` cất thẳng list nhận được thì đơn vừa tạo cũng rỗng theo. Field `final` không ngăn được, vì nó chỉ giữ cho biến trỏ mãi vào list đó.
 
 ```java
 record Order(String id, List<String> items) {
@@ -60,17 +50,24 @@ record Order(String id, List<String> items) {
 }
 ```
 
-Record khác class thường ra sao: xem câu [Record khác class thế nào](https://steelreed.com/interview/java-core/java-record-vs-class/).
+Compact constructor này chép list trước khi gán vào field, nên từ đó `Order` không dính gì tới list của nơi gọi. Bỏ dòng ấy đi thì record chỉ immutable ở lớp ngoài (shallow). Xem thêm [Record khác class thế nào](https://steelreed.com/interview/java-core/java-record-vs-class/).
 
-## 3. `List.copyOf` khác `unmodifiableList` ở đâu?
+## 2. Viết class immutable không dùng record
 
-| | `List.copyOf` | `Collections.unmodifiableList` |
-|---|---|---|
-| Copy dữ liệu | Có | Không, chỉ là "cửa sổ nhìn" |
-| List gốc đổi thì | Không ảnh hưởng | Đổi theo |
+Record lo sẵn ba dòng đầu, class thường thì tự làm cả năm:
+
+- Mọi field `private final`.
+- Không có setter.
+- Class `final`, để lớp con không thêm chỗ sửa.
+- Copy field sửa được, cả lúc nhận vào lẫn lúc trả ra.
+- Method "sửa" trả về object mới.
+
+## 3. `List.copyOf` khác `Collections.unmodifiableList` thế nào
+
+`Collections.unmodifiableList(items)` chặn người cầm nó gọi `add`, nhưng bên dưới vẫn là list cũ. Ai giữ `items` thêm một phần tử thì nó cũng dài ra một phần tử. `List.copyOf` chép sang list riêng nên trong constructor hãy dùng nó. Nhớ là nó ném `NullPointerException` khi có phần tử `null`.
 
 ## Câu hỏi nối tiếp
 
-- **Tạo object mới mỗi lần sửa có tốn không?** Object nhỏ thì GC dọn rất rẻ; dữ liệu lớn đổi liên tục thì dùng builder.
-- **`LocalDate` có cần copy không?** Không, các class `java.time` vốn đã immutable.
-- **Bẫy:** "Mọi field `final` là immutable." Field `final` trỏ tới list sửa được thì vẫn đổi được.
+- **Tạo object mới mỗi lần sửa có tốn không?** Object nhỏ thì GC dọn rất rẻ. Dữ liệu lớn đổi liên tục thì gom thay đổi bằng builder rồi tạo một lần.
+- **`LocalDate` có cần copy không?** Không, các class trong `java.time` vốn đã immutable.
+- **Bẫy:** `List.copyOf` chép danh sách, không chép từng phần tử. List chứa object có setter thì `order.items().get(0).setPrice(0)` vẫn sửa được đơn.

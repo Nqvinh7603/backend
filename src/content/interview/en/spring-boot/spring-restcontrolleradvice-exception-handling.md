@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`@RestControllerAdvice`** puts turning exceptions into HTTP responses in **one place**: controllers hold only the happy path, and every endpoint returns errors in **the same format**. When several handlers match, the **closest exception type** wins.
+`@RestControllerAdvice` puts the code that turns exceptions into HTTP responses in one class. Controllers keep only the happy path, and every endpoint returns errors in the same format. When several handlers match, the closest exception type is chosen.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   A -->|"generic Exception"| E["500, log ERROR"]
 ```
 
-
 **3 points to say:**
 
 1. One advice, one error format.
 2. Closest exception type wins.
 3. The generic handler returns 500 without details.
 
-## 1. What does an advice look like?
+## 1. Moving `try-catch` from controllers into one advice
 
-Like a shared customer-care desk: complaints from every department get answered with one template.
+Three endpoints call `orderService.get(id)`, and each handles `OrderNotFoundException` on its own. One returns `{"error": ...}`, another `{"message": ...}`, and the one that forgot to catch it gives the client a 500. Move that work into an advice and the controllers need no `try-catch`:
 
 ```java
 @RestControllerAdvice
@@ -55,17 +54,20 @@ class GlobalExceptionHandler {
 }
 ```
 
-## 2. Several handlers match, who wins?
+The last handler logs everything but returns only status 500, so the client never sees a stack trace or a SQL statement.
 
-- A handler **in the controller itself** beats the advice.
-- Within one place, the **closest** type wins: `OrderNotFoundException` > `RuntimeException` > `Exception`. Declaration order doesn't matter.
+## 2. The handler with the closest exception type is chosen
 
-## 3. How should custom exceptions look?
+When `OrderNotFoundException` is thrown, both handlers above match. Spring picks the `OrderNotFoundException` one because that type is closer than `Exception`, whether you declare it first or last. Only one handler runs per exception. An `@ExceptionHandler` written in the controller itself is checked before the advice.
 
-Each business error is an **unchecked** exception carrying an **error code**. Services just throw; one handler for the parent `BusinessException` is enough, so new errors need no new handler.
+The `Exception` handler also catches Spring's own errors: a call with the wrong HTTP method should be a 405 but becomes a 500. Have the advice extend `ResponseEntityExceptionHandler` to keep those codes right.
+
+## 3. Business exceptions extend `BusinessException`
+
+Give each business error its own unchecked class that extends `BusinessException` and carries an error code and a status. The advice then needs one handler, for the parent class. Adding an out-of-stock error later means writing one more exception class and leaving the advice alone.
 
 ## Follow-up questions
 
-- **Why unchecked?** Checked forces `throws` on every layer, and `@Transactional` doesn't roll back on them by default.
-- **Validation errors?** Catch `MethodArgumentNotValidException` and return the list of bad fields.
-- **Trap:** "`@Valid` validates nested objects automatically." Nested fields need `@Valid` too.
+- **Why unchecked?** Checked exceptions force `throws` onto the layers above, and `@Transactional` doesn't roll back on them by default.
+- **How do you return validation errors?** Handle `MethodArgumentNotValidException` and return a 400 with the list of bad fields.
+- **Trap:** `@Valid` on the request doesn't check nested objects by itself. Forget `@Valid` on the nested field and bad data still reaches the service.

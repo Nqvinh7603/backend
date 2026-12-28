@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Unix timestamp không phụ thuộc múi giờ**: nó là số giây tính từ `1970-01-01T00:00:00Z`, một **thời điểm tuyệt đối**. Múi giờ chỉ đổi **cách hiển thị**.
+Unix timestamp không phụ thuộc múi giờ. Nó là số giây tính từ `1970-01-01T00:00:00Z`; múi giờ chỉ đổi cách hiển thị.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Sự kiện như `createdAt`, log, hết hạn token dùng `Instant`.
+1. Sự kiện như `createdAt`, log dùng `Instant`.
 2. Ngày lịch như ngày sinh dùng `LocalDate`.
 3. So thời điểm dùng `isEqual` hoặc `Instant`.
 
-## 1. Hai chuỗi này có phải cùng thời điểm?
+## 1. `1695633652` là 16:20 ở Hà Nội và 09:20 theo UTC
 
-Giống cùng một khoảnh khắc pháo hoa: người Hà Nội ghi 16:20, người London (giờ mùa hè, UTC+1) ghi 10:20, nhưng chỉ có một lần nổ.
+Log của hai service ghi `16:20:52+07:00` và `09:20:52Z`, nhìn qua tưởng cách nhau bảy tiếng. Đổi cả hai về `Instant` thì ra cùng một giây.
 
 ```java
 Instant a = OffsetDateTime.parse("2023-09-25T16:20:52+07:00").toInstant();
@@ -51,9 +51,9 @@ Instant b = Instant.parse("2023-09-25T09:20:52Z");
 a.equals(b);  // true (cùng thời điểm)
 ```
 
-`OffsetDateTime.equals` so cả offset nên ra `false`; so thời điểm thì dùng `isEqual`.
+Server ở Tokyo hay New York gọi `Instant.now()` cùng lúc cũng ra cùng giá trị, vì hàm này không đọc múi giờ của máy. Cẩn thận với `OffsetDateTime.equals`: nó so cả offset nên hai giá trị trên ra `false`. Dùng `isEqual`.
 
-## 2. Mỗi kiểu dùng khi nào?
+## 2. Chọn kiểu `java.time` theo dữ liệu cần lưu
 
 | Kiểu | Ý nghĩa | Ví dụ |
 |---|---|---|
@@ -62,13 +62,14 @@ a.equals(b);  // true (cùng thời điểm)
 | `ZonedDateTime` | ngày giờ + vùng, biết đổi giờ mùa hè | lịch họp ở Paris |
 | `OffsetDateTime` | ngày giờ + offset cố định | thời gian trong API |
 
-## 3. Chọn sai kiểu thì hỏng thế nào?
+## 3. Ngày sinh lưu bằng `Instant` bị lùi một ngày
 
-- Ngày sinh lưu bằng `Instant`: xem ở múi giờ âm thì ngày sinh lùi một ngày.
-- Thời điểm thanh toán lưu bằng `LocalDateTime`: không biết đó là giờ ở đâu.
+Ngày 20/5/1990 lưu thành `1990-05-20T00:00:00Z`, mở ở New York thì hiện 20 giờ ngày 19/5. Ngày sinh không gắn với múi giờ nào nên phải là `LocalDate`.
+
+Chiều ngược lại cũng hỏng: giờ thanh toán lưu bằng `LocalDateTime` thì chỉ còn "16:20", không biết là giờ Hà Nội hay UTC.
 
 ## Câu hỏi nối tiếp
 
-- **API nên trả thời gian dạng gì?** Chuẩn ISO-8601 có offset, như `2023-09-25T09:20:52Z`.
+- **API nên trả thời gian dạng gì?** ISO-8601 có offset, như `2023-09-25T09:20:52Z`.
 - **Timestamp có tính giây nhuận không?** Không, mỗi ngày đúng 86.400 giây.
-- **Bẫy:** "Timestamp ở Việt Nam lớn hơn ở London 7 tiếng." Cùng khoảnh khắc thì timestamp ở mọi nơi như nhau.
+- **Bẫy:** Cộng thêm 7 × 3600 vào timestamp để ra giờ Việt Nam. Con số mới là một thời điểm khác, và nơi nào hiển thị đúng múi giờ sẽ lệch bảy tiếng.

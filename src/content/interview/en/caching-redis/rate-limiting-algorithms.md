@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The four algorithms differ in how they treat **bursts**: **fixed window** is simple but **doubles at the boundary**, **sliding window** smooths the boundary, **token bucket** allows short bursts, **leaky bucket** drains at an **even** rate.
+They differ in how they treat a burst. A fixed window lets double through at the boundary; a sliding window smooths that out. A token bucket allows short bursts, a leaky bucket drains evenly.
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,31 @@ flowchart TD
 2. A sliding window counter needs only two counters.
 3. Token bucket allows bursts; leaky bucket forces an even rate.
 
-## 1. Where does fixed window go wrong?
+## 1. Fixed window lets double through at the boundary
 
-Like a monthly pass counted by the calendar: use it all at the end of this month, then use it all again at the start of next month.
+The limit is 100 requests per minute. A client sends 100 at 00:59 (minute:second) and 100 more at 01:00. A fixed window keeps one counter per minute and starts from 0 in the new one, so all 200 pass.
 
-With 100 requests/minute: 100 at 00:59 and 100 at 01:00 is **200 requests in 2 seconds**, all allowed.
+## 2. Sliding log and sliding window counter
 
-## 2. How do the algorithms compare?
+The exact way is a sliding log: store the time of each request and count those in the last 60 seconds. The higher the limit, the more RAM each key takes.
 
-| Algorithm | Memory per key | Burst |
-|---|---|---|
-| Fixed window | 1 counter | double at the boundary |
-| Sliding log | per request | no |
-| Sliding window counter | 2 counters | small |
-| Token bucket | tokens + last refill | yes, up to capacity |
-| Leaky bucket | a queue | no |
+A sliding window counter keeps only the counts for the previous and current minute and estimates. At 01:15 the 60-second window still covers 75% of the previous minute, so take 75% of that count and add the current one. If the previous minute used all 100, there is room for 25 requests at that point. For most APIs this is good enough.
 
-## 3. How does token bucket compute?
+## 3. Token bucket and leaky bucket
+
+Example: a token bucket of 10 tokens, refilled at 2 per second.
 
 ```text
 tokens = min(cap, tokens + (now − last) × rate)
 allow if tokens ≥ 1, then subtract 1
 ```
 
-No timer needed; it recalculates only when a request arrives. Guava `RateLimiter` and Bucket4j use this model.
+With a full bucket the client can fire 10 requests at once. Empty it, wait 3 seconds, and there are 6 tokens again. No timer is needed, because the sum is done only when a request arrives. Guava `RateLimiter` and Bucket4j use this model.
+
+A leaky bucket queues requests and lets them out at a constant rate. Choose it when the system behind can only take a steady pace.
 
 ## Follow-up questions
 
 - **What do you return when blocked?** HTTP 429 with `Retry-After`.
 - **Which key do you limit by?** User id, API key, IP; possibly in layers (global, per customer, per endpoint).
-- **Trap:** "Token bucket and leaky bucket are the same." Token bucket allows bursts; leaky bucket forces a constant output rate.
+- **Trap:** Mixing up token bucket and leaky bucket. Put a token bucket in front of a partner that only takes a steady rate and the burst still gets through and overloads them.

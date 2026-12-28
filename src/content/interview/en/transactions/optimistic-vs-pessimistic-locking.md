@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Pessimistic** **locks before reading** (`FOR UPDATE`); **optimistic** **takes no lock** and only **checks a version on write**. Choose by **how much contention** you expect.
+Pessimistic locking locks the row as you read it (`FOR UPDATE`). Optimistic locking takes no lock on read and only checks a version on write. Choose by how contended that row is.
 
 ```mermaid
 flowchart TD
@@ -33,40 +33,35 @@ flowchart TD
   Q -->|"hot counter, flash sale"| U["Atomic UPDATE<br/>WHERE stock > 0"]
 ```
 
-
 **3 points to say:**
 
 1. Pessimistic locks first; others wait.
 2. Optimistic doesn't lock; on conflict, retry.
 3. A form edited over several requests can only use optimistic.
 
-## 1. How do they differ?
+## 1. Pessimistic makes the second writer wait, optimistic makes them redo the work
 
-Like a restaurant: pessimistic is booking a table in advance (a sure seat), optimistic is just showing up and leaving if it's full.
+Two admins, An and Binh, edit product 15. With pessimistic locking, An runs `SELECT ... FOR UPDATE` and holds the row lock until commit. Binh's `FOR UPDATE` waits, then reads the new values. With optimistic locking both read straight away; whoever writes second finds the version no longer matches and has to start again from a fresh read.
 
-| | Optimistic | Pessimistic |
-|---|---|---|
-| Mechanism | Check version on write | Lock row on read |
-| Low contention | Nearly free | Waiting on locks |
-| High contention | Endless retries | Orderly queue |
-| Across requests | Yes | No |
+A row lock lives only inside one transaction. If An opens a form and saves 5 minutes later, those are two separate requests, so only optimistic locking works.
 
-## 2. How do you pick?
+## 2. Choose by how many people write the same row
 
-- **Editing a customer profile**: two people rarely edit at once → optimistic.
-- **Flash sale**, 1,000 requests/second on one product: optimistic makes most requests fail. Use an atomic UPDATE:
+Two people rarely edit one customer profile at once, so pick optimistic there: it costs almost nothing and a retry is rare. When many writers hit one row and you need to compute something between the read and the write, pick pessimistic, because waiting in turn is cheaper than constant retries.
+
+A flash sale with 1,000 requests per second on one product should put the check and the write in one statement:
 
 ```sql
 UPDATE product SET stock = stock - 1
 WHERE id = ? AND stock > 0;   -- 0 rows = sold out
 ```
 
-## 3. Why not `synchronized`?
+## 3. `synchronized` only locks inside one JVM
 
-It locks **inside one JVM** only. Three instances are three separate locks, and jobs and other services write too. **The place that guarantees correctness is the database.**
+Three instances have three separate locks, so two requests on two instances still overwrite each other. Jobs and other services writing to the same table don't know about the lock either. Lock or check the version in the database, since every write goes through it.
 
 ## Follow-up questions
 
-- **Can you combine them?** Yes: optimistic for normal flows, pessimistic for a few hot spots.
-- **What is a conditional UPDATE?** A short row lock inside the UPDATE itself, the best choice for counters.
-- **Trap:** "Optimistic is always faster since it doesn't lock." Under high contention, retries make it slower.
+- **Can you combine them?** Yes: optimistic for normal flows, pessimistic for the few rows many people write.
+- **Which kind is a conditional UPDATE?** The database takes a short row lock inside the UPDATE itself; it's the best fit for counters.
+- **Trap:** Optimistic locking holds no lock on read, but that doesn't always make it faster. With many writers on one row, most of the work is thrown away and retried.

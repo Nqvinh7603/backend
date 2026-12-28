@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Consumers with the **same `group.id`** split partitions: **each partition goes to one consumer** in the group. So useful consumers **never exceed the partition count**; extras **sit idle**.
+Consumers with the same `group.id` divide the partitions, and each partition goes to one consumer in the group. Consumers beyond the partition count sit idle. A rebalance divides them again when the members or the partition count change.
 
 ```mermaid
 flowchart LR
@@ -51,26 +51,31 @@ flowchart LR
 2. Different groups read independently.
 3. Rebalance when membership changes.
 
-## 1. What does assignment look like?
+## 1. Useful consumers are capped at the partition count
 
-Like checkout counters: each counter has one cashier. With 6 counters and 8 staff, 2 stand around.
+Take a topic with 6 partitions. With 3 consumers, each holds 2 partitions. Go to 6 and each holds 1, which can double throughput if the DB behind them keeps up. Start 2 more and they are given nothing.
 
-- 6 partitions, 3 consumers: 2 partitions each.
-- 6 partitions, 8 consumers: 6 work, 2 idle. Kafka never adds partitions by itself.
+A partition can't be cut in half, because its message order depends on a single consumer in the group reading it. Kafka won't create more partitions either; adding them is a command you run yourself.
 
-## 2. Two services share a `group.id`?
+## 2. Each application needs its own `group.id`
 
-They **split** the messages: each message reaches only one of them. Each application needs **its own `group.id`**; each group keeps its own offsets, so each gets every message.
+If billing and analytics share a `group.id` by mistake, Kafka treats the two services as one group and splits the messages between them. Any order that lands in a partition held by analytics is never seen by billing, and nothing logs an error.
 
-## 3. What is a rebalance, and what does it cost?
+Give each application its own `group.id`. Every group keeps its own offsets, so both receive every message.
 
-A **rebalance** reassigns partitions when a consumer joins or leaves, misses heartbeats, exceeds `max.poll.interval.ms`, or the topic gains partitions.
+## 3. When Kafka rebalances a consumer group
 
-- The **eager** protocol stops the whole group while reassigning.
-- **Cooperative** and **KIP-848** move only what must move.
+A rebalance happens when:
+
+- A consumer joins or leaves the group, for example during a deploy.
+- A consumer stops sending heartbeats.
+- Two `poll()` calls are further apart than `max.poll.interval.ms`, 5 minutes by default.
+- The topic gains partitions.
+
+The older eager style makes the whole group give up its partitions before dividing again, so every consumer stops. The cooperative style and the newer KIP-848 protocol move only the partitions that change owner.
 
 ## Follow-up questions
 
-- **Fewer rebalances on deploy?** `group.instance.id` (static membership) plus the cooperative assignor.
-- **What do constant rebalances signal?** Usually consumers too slow and considered dead.
-- **Trap:** "More consumers always means faster." It's capped by the partition count.
+- **Fewer rebalances on deploy?** Give each instance a fixed `group.instance.id`. If it comes back before the session timeout, it gets its old partitions.
+- **What do constant rebalances signal?** Usually one `poll()` batch takes too long, so the consumer is removed, rejoins and is removed again.
+- **Trap:** Adding consumers whenever things are slow. Once they match the partition count, a new one only costs you a machine and triggers another rebalance.

@@ -24,14 +24,14 @@ quiz:
 
 ## Trả lời ngắn
 
-**Argo Rollouts** thay Deployment bằng **Rollout**: chia traffic theo **bước** (10% → 50% → 100%), giữa các bước chạy **phân tích** bằng query Prometheus. Metric xấu thì **abort**, traffic về bản cũ.
+Argo Rollouts thay Deployment bằng Rollout, tăng traffic cho bản mới theo từng bước. Giữa các bước nó chạy query Prometheus; số xấu thì tự abort.
 
 | Thành phần | Vai trò |
 |---|---|
 | Rollout | như Deployment, thêm các bước canary |
 | `setWeight`, `pause` | chia % traffic, chờ |
 | AnalysisTemplate | query và ngưỡng đạt |
-| Traffic router | NGINX, Gateway API, Istio chia % thật |
+| Traffic router | Gateway API, Istio, ALB chia % thật |
 | abort | quay về bản stable |
 
 **3 ý phải nói:**
@@ -40,9 +40,9 @@ quiz:
 2. Rollback theo metric, không theo mắt người.
 3. Cần traffic router để chia % chính xác.
 
-## 1. Ví dụ
+## 1. AnalysisTemplate tự abort canary khi lỗi vượt ngưỡng
 
-Như cho vài bàn khách nếm món mới trước; khách chê thì không đưa ra cả quán.
+Rollout đang ở `setWeight: 10`, phân tích đạt thì mới lên 50%.
 
 ```yaml
 strategy:
@@ -54,30 +54,36 @@ strategy:
       - pause: { duration: 10m }
 ```
 
+Mỗi phút nó đo tỉ lệ 5xx một lần, ngưỡng 1%. `failureLimit: 2` bỏ qua hai lần xấu; lần thứ ba, khoảng 2 phút sau lần đo đầu, thì phân tích thất bại. Rollout abort: traffic về bản stable, canary về 0.
+
 ```yaml
 kind: AnalysisTemplate
 spec:
   metrics:
     - name: error-rate
       interval: 1m
+      count: 5
       failureLimit: 2
       successCondition: result[0] < 0.01
       provider:
         prometheus:
           query: |
-            sum(rate(http_server_requests_seconds_count{app="api",track="canary",status=~"5.."}[2m]))
+            (sum(rate(http_server_requests_seconds_count{app="api",track="canary",status=~"5.."}[2m])) or vector(0))
             / sum(rate(http_server_requests_seconds_count{app="api",track="canary"}[2m]))
 ```
 
-## 2. Điều kiện để chạy được
+Thiếu `count` thì phép đo chạy mãi, canary kẹt ở 10%. `or vector(0)` để query trả 0 khi chưa có lỗi 5xx nào.
 
-- Không có traffic router thì % tính theo số pod (1 trong 10 pod là 10%), kém chính xác.
-- Traffic phải đủ lớn: 5 request mỗi phút thì 1 lỗi đã là 20%.
-- Hai bản chạy cùng lúc nên migration database phải tương thích ngược.
+## 2. Chia traffic bằng router hay bằng số pod
+
+Không có traffic router, Rollout chia theo số pod: 1 trong 10 pod là 10%, còn 3 pod thì không chia nổi. Hai bản chạy cùng lúc trên một database nên migration phải tương thích ngược.
+
+## 3. Phân tích canary khi service ít request
+
+5 request mỗi phút thì cửa sổ `[2m]` có 10 request, một lỗi đã là 10%. Phải nới cửa sổ và kéo dài bước.
 
 ## Câu hỏi nối tiếp
 
 - **Blue-green khác canary?** Xem [Blue-green và canary](https://steelreed.com/interview/devops/blue-green-vs-canary-deployment/).
-- **Flagger là gì?** Cùng ý tưởng, hay đi cùng Flux.
-- **Abort xong thì sao?** Rollout ở trạng thái `Degraded` và spec vẫn trỏ bản lỗi: revert tag trong Git hoặc đẩy bản sửa; `retry` chỉ chạy lại đúng bản đó.
-- **Bẫy:** query tính lỗi trên cả bản cũ lẫn canary: lỗi của 10% traffic bị pha loãng còn dưới 1%, canary vẫn qua. Lọc theo nhãn của canary.
+- **Abort xong thì sao?** Rollout ở trạng thái `Degraded`, spec vẫn trỏ bản lỗi. Revert tag trong Git hoặc đẩy bản sửa; `retry` chỉ chạy lại đúng bản đó.
+- **Bẫy:** Query gộp cả pod cũ. Canary lỗi 4% trên 10% traffic, tính chung còn 0,4% nên vẫn qua. Lọc theo nhãn của canary.

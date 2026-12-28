@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-CI chạy build và test **trên mọi PR**; còn **chặn merge** là việc của **luật bảo vệ nhánh**: bắt buộc qua PR, bắt buộc job CI xanh, cấm đẩy thẳng vào `main`.
+CI chạy build và test trên mọi PR. Muốn khoá nút merge thì luật bảo vệ nhánh `main` phải yêu cầu job CI xanh và cấm đẩy thẳng.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Job CI là required check.
 3. Cấm push thẳng, kể cả admin.
 
-## 1. Cấu hình thế nào?
+## 1. Job đỏ chưa đủ để GitHub khoá nút merge
 
-Giống cửa soát vé: có máy quét (CI) chưa đủ, cửa phải không mở khi vé lỗi.
+Mặc định GitHub hiện dấu đỏ cạnh commit nhưng vẫn cho bấm merge. Việc đầu tiên là có một job chạy trên mọi PR:
 
 ```yaml
 # .github/workflows/ci.yml
@@ -59,17 +59,22 @@ jobs:
       - run: ./mvnw -B verify
 ```
 
-Rồi vào **Settings → Branches/Rules** của `main`: require pull request, require status check `build`, tuỳ chọn require branch up to date.
+Sau đó mở **Settings → Branches** hoặc **Rules**, thêm luật cho `main`:
 
-## 2. Giữ cổng này đáng tin
+- Bắt buộc đi qua pull request.
+- Bắt buộc status check `build` đạt. Tên này là tên job trong file YAML.
+- Không cho ai bỏ qua luật, kể cả admin.
 
-- **Test flaky** thì sửa hoặc cách ly, đừng để cả team quen bấm chạy lại.
-- **Chạy được ở máy**: dùng cùng lệnh `./mvnw verify` và cùng JDK với CI.
-- **Nhanh**: dưới 10 phút, cache Maven, test chậm chạy riêng.
+Từ lúc này, `./mvnw verify` lỗi là nút merge bị khoá.
+
+## 2. Test flaky làm mất tác dụng của required check
+
+Một test lúc xanh lúc đỏ khiến cả team quen tay bấm chạy lại, tới khi test đỏ vì lỗi thật cũng không ai đọc log. Hãy sửa nó hoặc tách khỏi job bắt buộc cho tới khi sửa xong.
+
+Job cũng nên xong trong khoảng 10 phút: cache Maven, đưa test chậm sang job khác. Dùng cùng lệnh và cùng JDK trên máy dev để tái hiện lỗi trước khi push.
 
 ## Câu hỏi nối tiếp
 
-- **Hai PR cùng xanh nhưng merge xong `main` đỏ?** Bật require up to date hoặc merge queue để test bản đã gộp.
-- **Admin có được bỏ qua?** Nên không; ngoại lệ phải có lý do và ghi lại.
-- **Workflow có lọc `paths:` bị bỏ qua thì sao?** Required check treo `Pending`, PR không merge được; còn job bị skip thì tính là đạt. Dùng một job tổng `if: always()` tự kiểm kết quả các job nó `needs` làm required check.
-- **Bẫy:** "Có pre-commit hook là đủ." Hook chạy ở máy, bỏ qua được bằng `--no-verify`; cổng thật là CI.
+- **Hai PR cùng xanh nhưng merge xong `main` đỏ?** Bắt nhánh phải cập nhật theo `main`, hoặc dùng merge queue để test bản đã gộp.
+- **Workflow bị bỏ qua vì lọc `paths:` thì sao?** Required check treo `Pending`, PR không merge được; còn job bị skip thì tính là đạt. Lấy một job tổng `if: always()`, tự kiểm kết quả các job trong `needs`, làm required check.
+- **Bẫy:** Dựa vào pre-commit hook để chặn code hỏng. Hook chạy ở máy dev, thêm `--no-verify` là bỏ qua được.

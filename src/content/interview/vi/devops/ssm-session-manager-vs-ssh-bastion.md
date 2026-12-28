@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Session Manager** (thuộc AWS Systems Manager) mở shell qua **SSM Agent**, agent **tự gọi ra** AWS. Không port 22, không bastion (máy nhảy), không khoá SSH; **IAM** quyết ai vào, **CloudTrail** ghi ai mở phiên.
+SSM Agent trên máy tự gọi ra AWS, Session Manager mở shell qua kết nối đó. Khỏi cần port 22, bastion (máy nhảy) hay khoá SSH.
 
 | | Bastion + SSH | Session Manager |
 |---|---|---|
@@ -40,31 +40,33 @@ quiz:
 2. Quyền theo IAM, CloudTrail ghi lại.
 3. Agent cần đường ra 443.
 
-## 1. Cần gì để chạy?
+## 1. Sửa lỗi `TargetNotConnected` của Session Manager
 
-Như lễ tân gọi điện ra cho bạn, thay vì để cửa sau mở.
+Gõ `aws ssm start-session` thì nhận `TargetNotConnected`, trong khi console EC2 vẫn báo running. AWS không tự gọi vào máy: agent phải gọi ra và đăng ký trước. Vậy nên kiểm ba thứ trên máy đó:
 
-- SSM Agent (có sẵn trên Amazon Linux, Ubuntu AMI).
+- SSM Agent đang chạy (có sẵn trên AMI Amazon Linux và Ubuntu).
 - Instance profile có `AmazonSSMManagedInstanceCore`.
-- Đường ra HTTPS tới `ssm` và `ssmmessages`: NAT hoặc **interface VPC endpoint**. Agent cũ hơn 3.3.40 cần thêm `ec2messages`.
-- Máy của bạn: AWS CLI kèm **Session Manager plugin**, thiếu là `start-session` báo lỗi.
+- HTTPS 443 ra được `ssm` và `ssmmessages`, qua NAT hoặc interface VPC endpoint. Agent cũ hơn 3.3.40 cần thêm `ec2messages`.
 
-## 2. Tunnel tới RDS thế nào?
+Còn laptop của bạn cần AWS CLI kèm Session Manager plugin, thiếu plugin thì `start-session` cũng lỗi.
+
+## 2. Mở tunnel tới RDS bằng SSM port forwarding
 
 ```bash
 aws ssm start-session --target i-0abc123 \
   --document-name AWS-StartPortForwardingSessionToRemoteHost \
   --parameters host=db.xxx.rds.amazonaws.com,portNumber=5432,localPortNumber=5432
-psql -h localhost -p 5432 -U app    # DB vẫn private, không mở gì thêm
+psql -h localhost -p 5432 -U app    # DB vẫn private, không mở gì ra internet
 ```
 
-## 3. Khi nào vẫn dùng SSH?
+Kết nối tới RDS đi ra từ EC2, nên security group của RDS phải cho EC2 đó vào port 5432.
 
-- Tool cần SSH thật (Ansible, `scp`): chạy SSH **xuyên qua** Session Manager, vẫn không mở port.
-- Không cài được agent: **EC2 Instance Connect Endpoint** cho SSH vào private subnet không cần bastion.
+## 3. Khi nào vẫn cần SSH
+
+Ansible và `scp` nói chuyện bằng SSH thật. Cho SSH chạy xuyên qua Session Manager là dùng được, vẫn không mở port. Máy nào không cài được agent thì dùng EC2 Instance Connect Endpoint để SSH vào private subnet, cũng khỏi cần bastion.
 
 ## Câu hỏi nối tiếp
 
-- **Giới hạn ai vào máy nào?** IAM policy theo tag instance, ví dụ chỉ `Env=dev`.
-- **Log có lộ secret?** Có thể; mã hoá bằng KMS. Phiên port forwarding và SSH không có log nội dung, chỉ có dòng CloudTrail.
-- **Bẫy:** gắn role SSM nhưng quên đường ra cho agent, máy không bao giờ online.
+- **Giới hạn ai vào máy nào?** IAM policy theo tag instance, ví dụ chỉ cho `Env=dev`.
+- **Log phiên có lộ secret không?** Có thể, nên mã hoá bằng KMS. Phiên port forwarding và SSH không có log nội dung, chỉ có dòng CloudTrail.
+- **Bẫy:** Gắn role SSM xong mà subnet không có NAT hay endpoint thì máy không bao giờ online, và mở port 22 cũng chẳng giúp gì.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Component scan** tìm class có `@Component` (`@Service`, `@Repository`…) rồi tạo bean. Boot **quét từ package của class chính trở xuống**; bean "không tìm thấy" thường vì class nằm **ngoài**.
+Component scan tìm các class có `@Component` (gồm `@Service`, `@Repository`) và tạo bean. Boot chỉ quét từ package của class chính trở xuống, nên class nằm ngoài sẽ không thành bean.
 
 ```mermaid
 flowchart TD
@@ -33,18 +33,15 @@ flowchart TD
   X["com.common.AuditService"] -->|"ngoài phạm vi"| N["Không tìm thấy bean"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Scan tìm class có annotation và tạo bean.
 2. Chỉ quét từ package class chính trở xuống.
 3. Thư viện dùng chung dùng auto-configuration.
 
-## 1. Phạm vi quét mặc định là gì?
+## 1. Boot chỉ quét từ package của class chính trở xuống
 
-Giống điểm danh trong một lớp: chỉ gọi tên học sinh lớp mình, học sinh lớp bên cạnh dù có mặt cũng không được điểm.
+App dừng lúc khởi động với dòng `required a bean of type 'com.acme.common.IdGenerator' that could not be found`. Mở `IdGenerator` ra vẫn thấy `@Service`. Khi đó hãy nhìn vào package:
 
 ```text
 com.acme.shop.ShopApplication      ← @SpringBootApplication
@@ -52,20 +49,20 @@ com.acme.shop.order.OrderService   ← được quét
 com.acme.common.IdGenerator        ← KHÔNG được quét
 ```
 
-## 2. Sửa thế nào?
+Class chính ở `com.acme.shop`, nên Spring chỉ tìm trong `com.acme.shop` và các package con. `com.acme.common` nằm ngang hàng, Spring không đọc tới annotation trong đó.
 
-Theo thứ tự nên dùng:
+## 2. Dời class chính lên package gốc `com.acme`
 
-- **Dời class chính** lên package gốc (`com.acme`).
-- **`@Import(IdGenerator.class)`** khi chỉ cần vài class.
-- **`scanBasePackages = "com.acme"`** khi thật sự cần quét rộng.
+Đây là cách nên thử trước. Class chính ở `com.acme` thì cả `shop` lẫn `common` đều được quét, entity và repository của Spring Data cũng được tìm từ đó.
 
-## 3. Thư viện dùng chung có nên dựa vào scan không?
+Nếu chỉ cần một hai class bên ngoài, đặt `@Import(IdGenerator.class)` lên một class cấu hình. Khi không dời được class chính, dùng `@SpringBootApplication(scanBasePackages = "com.acme")`.
 
-**Không.** Bắt service đặt đúng package là ràng buộc ngầm. Thư viện nên dùng **auto-configuration**: thêm dependency là chạy, vẫn ghi đè được.
+## 3. Thư viện dùng chung nên có auto-configuration
+
+Nếu thư viện trông vào scan, mọi service dùng nó phải đặt class chính đúng package, và người mới không có cách nào biết điều đó. Với auto-configuration, service chỉ cần thêm dependency là có bean, và vẫn khai báo bean khác để thay được.
 
 ## Câu hỏi nối tiếp
 
-- **Thêm `@ComponentScan` cạnh `@SpringBootApplication` có sao?** Nó thay filter mặc định của Boot; dùng `scanBasePackages`.
-- **Quét rộng có hại?** Khởi động chậm, tạo bean ngoài ý muốn.
-- **Bẫy:** "Có `@Service` là chắc thành bean." Chỉ khi class nằm trong phạm vi quét.
+- **Thêm `@ComponentScan` cạnh `@SpringBootApplication` có sao không?** Có, nó thay phần scan của Boot nên mất các filter mặc định. Dùng `scanBasePackages`.
+- **Quét rộng có hại gì?** Khởi động chậm hơn và có thể tạo ra bean ngoài ý muốn.
+- **Bẫy:** Thấy lỗi thiếu bean rồi thêm `@Component` cạnh `@Service` sẽ không đổi được gì, vì `@Service` đã là `@Component`. Kiểm tra package trước.

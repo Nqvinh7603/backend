@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Trade-off**: tốt lên chỗ này thì xấu đi chỗ khác, như cache nhanh nhưng dữ liệu có thể cũ. Senior so **bằng số**, chọn **đủ tốt, đơn giản nhất**.
+Trade-off là được chỗ này, mất chỗ khác: cache đọc nhanh nhưng dữ liệu có thể cũ. Phân tích là so bằng số rồi chốt một phương án.
 
 ```mermaid
 flowchart TD
@@ -35,35 +35,33 @@ flowchart TD
   P --> A["Ghi ADR,<br/>tín hiệu xem lại"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. So 2–3 phương án có trọng số.
-2. Chọn đơn giản nhất, ghi ADR.
+1. So 2–3 phương án theo tiêu chí có trọng số.
+2. Chọn cái đơn giản nhất đạt yêu cầu, ghi ADR.
 3. Đặt tín hiệu xem lại.
 
-## 1. Quy trình phân tích gọn?
+## 1. So ba phương án tăng tốc trang sản phẩm
 
-Giống chọn nhà thuê: so giá, khoảng cách, độ ồn theo nhu cầu của mình, không có căn "tốt nhất" cho mọi người.
+Giả sử trang sản phẩm phải trả về dưới 200 ms và giá không được cũ quá một phút. Ghi hai điều kiện đó trước. Có ba phương án: thêm index, đặt Redis với TTL 60 giây, hoặc tách bảng đọc riêng. Các bước tiếp theo:
 
-1. Xác định **mục tiêu và ràng buộc**.
-2. Liệt kê **2–3 phương án**.
-3. So theo tiêu chí: đúng, latency, chi phí vận hành, độ quen của team, **dễ đảo ngược**.
-4. Chọn, ghi **ADR** (tài liệu ngắn ghi quyết định và lý do).
-5. Định nghĩa **tín hiệu để xem lại**.
+1. Chọn tiêu chí và trọng số: đúng dữ liệu, latency, chi phí vận hành, độ quen của team, độ dễ đảo ngược.
+2. Đo thử từng phương án.
+3. Chốt một cái, viết ADR (tài liệu ngắn ghi quyết định và lý do).
+4. Ghi tín hiệu xem lại, ví dụ p95 vượt 200 ms suốt một tuần.
 
-## 2. "Boring technology" là gì?
+Thêm index đã đủ dưới 200 ms thì chưa cần Redis.
 
-Chọn công nghệ quen (Postgres, Redis, Kafka) vì **rủi ro đã biết**, có người vận hành. Hai phương án cùng đạt yêu cầu thì cái đơn giản **rẻ hơn để vận hành** và dễ đảo ngược.
+## 2. "Boring technology": ưu tiên công nghệ team đã vận hành
 
-## 3. Xoá mâu thuẫn thay vì thoả hiệp?
+PostgreSQL, Redis, Kafka có rủi ro đã biết và có người vận hành được. Khi hai phương án cùng đạt yêu cầu, cái đơn giản hơn vận hành rẻ hơn và dễ đảo ngược hơn.
 
-Khi được, đổi thiết kế để mâu thuẫn biến mất: vừa ghi nhanh vừa đọc nhanh thì **tách đường ghi và đọc** (CQRS).
+## 3. CQRS tách đường ghi khỏi đường đọc
+
+Bảng nhiều index đọc nhanh nhưng ghi chậm. CQRS giữ bảng ghi gọn và dựng bảng khác để đọc, nên được cả hai. Đổi lại, bảng đọc có thể trễ và phải vận hành thêm luồng đồng bộ.
 
 ## Câu hỏi nối tiếp
 
-- **Tín hiệu senior là gì?** Nêu chi phí đảo ngược và điều kiện khiến mình đổi ý.
-- **Kể một trade-off đã giải?** Chuẩn bị ví dụ thật có số trước/sau.
-- **Bẫy:** "Liệt kê ưu nhược là phân tích trade-off." Phải kết luận chọn gì, hy sinh gì.
+- **Tín hiệu senior là gì?** Nói được chi phí đảo ngược và điều kiện khiến mình đổi ý.
+- **Kể một trade-off bạn đã giải?** Chuẩn bị ví dụ thật, có số trước và sau.
+- **Bẫy:** Liệt kê ưu nhược rồi dừng thì chưa ai biết bạn chọn gì và chấp nhận mất gì.

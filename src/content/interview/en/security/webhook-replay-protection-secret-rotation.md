@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**A signature alone doesn't stop replays**: a captured valid request stays valid. **Sign the timestamp and a nonce too**, add **idempotency by event ID**, and rotate secrets with a **`kid`**.
+A signature only stops tampering; a captured request stays valid. Sign a timestamp and nonce too, make processing idempotent, and rotate secrets with a `kid`.
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,26 @@ flowchart TD
 2. Verify the signature before recording the nonce.
 3. One secret per partner.
 
-## 1. How do you check an incoming request?
+## 1. Sign a timestamp and nonce to block replayed webhooks
 
-Like a dated cheque: the signature proves it's genuine, but you check the date so nobody cashes an old cheque again.
+A webhook signed at 10:00 is sent again by an attacker at 11:00. No byte has changed, so the HMAC still matches. To stop this, the sender signs `timestamp + "." + nonce + "." + rawBody` and the receiver checks in order:
 
-- Verify the signature over `timestamp + "." + rawBody`.
-- Timestamp off by more than 5 minutes: reject.
-- Nonce already seen in Redis (TTL ≥ the window): reject.
-- Event ID already in `processed_events`: return 200, don't redo it.
+1. Timestamp off by more than 5 minutes: reject. The 11:00 copy ends here.
+2. Wrong HMAC: reject.
+3. Nonce already in Redis: reject, which stops copies sent within the 5 minutes.
 
-## 2. How do you rotate the secret with no downtime?
+Keep the nonce for 10 minutes, since the timestamp may be off by 5 in either direction. The nonce must be part of what is signed, or the attacker simply swaps in a new one.
 
-- Load both the old key `k1` and the new key `k2`, chosen by the `kid` header.
-- The sender switches to signing with `k2`.
-- Wait until no `k1`-signed requests remain, then remove the old key.
+## 2. A UNIQUE `event_id` prevents duplicates when the partner retries
 
-## 3. Why is idempotency still required?
+The network is slow, no 200 comes back, and the partner signs again with a new timestamp and nonce, so the request passes all three checks. Store a UNIQUE `event_id` in `processed_events`, in the same transaction as the work. If the ID is already there, return 200 and don't redo it.
 
-The sender retries when it doesn't get a 200 in time; the same event can legitimately arrive several times, so processing must be safe to repeat with the same result.
+## 3. Rotating the webhook signing key from `k1` to `k2`
+
+The receiver loads both keys first and picks one by the `kid` header; only then does the sender start signing with `k2`. Do it the other way round and every webhook signed with `k2` is rejected. When the logs show no more `kid=k1`, remove the old key. If `k1` has leaked, remove it at once and accept losing a few requests.
 
 ## Follow-up questions
 
 - **Does an RSA signature stop replays?** No, every kind of signature only stops tampering.
 - **Rotating a data-encryption key?** Store a `keyId` with the data and re-encrypt gradually in the background.
-- **Trap:** "Signed with HMAC, so nobody can replay it." A captured request still carries a valid signature.
+- **Trap:** Record the nonce before checking the signature and anyone can fill Redis with junk nonces, or use up a real request's nonce first.

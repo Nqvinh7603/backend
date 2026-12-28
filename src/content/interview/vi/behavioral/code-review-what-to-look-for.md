@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mình tìm thứ **test happy path không bắt được**: chạy đồng thời, lỗi khi dịch vụ ngoài chậm, bảo mật, hiệu năng, **tương thích ngược**. Đọc **thiết kế trước, chi tiết sau**; format để CI lo.
+Mình tìm lỗi mà test happy path bỏ qua: hai request cùng lúc, dịch vụ ngoài chậm, bảo mật, hiệu năng, tương thích ngược. Format để CI lo.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,37 @@ flowchart TD
 2. Soi rủi ro test bỏ sót.
 3. Comment kèm tác động.
 
-## 1. Đọc theo thứ tự nào?
+## 1. Lỗi concurrency và các rủi ro test bỏ sót
 
-Giống duyệt bản vẽ nhà: xem móng trước, màu sơn sau; đừng viết 20 comment tên biến cho một PR sai hướng.
-1. Mô tả và test: PR muốn làm gì?
-2. Hướng thiết kế có hợp không? Sai thì bàn lại trước.
-3. Rồi mới đến chi tiết.
+```java
+Product p = repo.findById(id).orElseThrow();
+if (p.getStock() >= qty) {
+    p.setStock(p.getStock() - qty);
+}
+```
 
-## 2. Soi những rủi ro nào?
+Test đặt một đơn thì đoạn này chạy đúng. Kho còn 1 mà hai request vào cùng lúc thì cả hai đều đọc ra 1, đều qua được `if`, và shop bán hai món trong khi chỉ có một. Entity không có `@Version`, câu đọc không khoá dòng thì không gì chặn được chuyện đó.
 
-- **Đồng thời**: hai request cùng lúc có ghi đè nhau? Kiểm rồi mới ghi có kẽ hở?
-- **Lỗi ngoài**: gọi API khác có timeout, retry, idempotent không?
-- **Bảo mật**: kiểm quyền, dữ liệu nhạy cảm trong log.
-- **Hiệu năng**: N+1 query, thiếu index, tải cả bảng vào bộ nhớ.
-- **Tương thích ngược**: đổi API, schema có làm hỏng client hoặc bản đang chạy?
-- **Vận hành**: đủ log để debug lúc 3 giờ sáng?
+Mấy chỗ khác test cũng hay bỏ sót:
 
-## 3. Viết comment thế nào?
+- Gọi API ngoài có timeout không, retry có chạy trùng không.
+- Thiếu kiểm quyền, dữ liệu nhạy cảm lọt vào log.
+- N+1 query, thiếu index, tải cả bảng vào bộ nhớ.
+- Đổi API hay schema làm hỏng client hoặc bản đang chạy.
+- Log quá ít để lần ra lỗi.
 
-**Vấn đề, tác động, đề xuất**: "Hai request cùng lúc có thể trừ kho hai lần (tác động: bán quá số hàng). Dùng `UPDATE ... WHERE stock >= ?` được không?" Ghi rõ comment nào chặn merge, comment nào là NIT.
+## 2. Đọc mô tả PR trước khi đọc code
+
+Mô tả và test cho biết PR định làm gì. Hướng thiết kế sai thì dừng lại bàn ngay, vì 20 comment về tên biến cho một PR sắp phải làm lại là phí công cả hai người. Hướng ổn rồi mới đọc từng dòng.
+
+## 3. Viết comment nêu vấn đề, tác động, đề xuất
+
+> Hai request cùng lúc đều thấy còn hàng, shop sẽ bán quá số đang có. Dùng `UPDATE ... SET stock = stock - ? WHERE id = ? AND stock >= ?` được không?
+
+Ghi rõ comment nào chặn merge, comment nào chỉ là NIT (góp ý nhỏ).
 
 ## Câu hỏi nối tiếp
 
 - **PR quá lớn để review kỹ?** Đề nghị tách; review lướt PR lớn nguy hiểm hơn chờ thêm một ngày.
 - **Khen trong review có cần không?** Có, chỉ ra chỗ làm tốt để team lặp lại.
-- **Bẫy:** chạy happy path thấy đúng là approve; lỗi thật nằm ở đồng thời, lỗi ngoài và tương thích ngược.
+- **Bẫy:** Kéo code về, bấm thử thấy chạy rồi approve thì đoạn trừ kho ở trên lọt thẳng lên production.

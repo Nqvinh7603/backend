@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`FOR UPDATE SKIP LOCKED`** khoá dòng nhưng **bỏ qua dòng người khác đang khoá** thay vì chờ, nên **nhiều worker** cùng lấy việc mà không giẫm chân nhau.
+Câu này khoá các dòng nó trả về và bỏ qua dòng người khác đang khoá, nên nhiều worker lấy việc cùng lúc mà không nhận trùng.
 
 ```mermaid
 flowchart TD
@@ -35,20 +35,15 @@ flowchart TD
   W2 -->|"bỏ qua dòng đã khoá"| B["Xử lý job 11–20"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Hợp cho hàng đợi job, outbox.
-2. Kết quả cố ý thiếu: không dùng để đếm.
-3. Job lâu: nhận việc, commit ngay, xử lý sau.
+2. Kết quả cố ý thiếu, đừng dùng để đếm.
+3. Job lâu thì commit trước, xử lý sau.
 
-## 1. Một worker lấy việc thế nào?
+## 1. Hai worker chia nhau bảng job
 
-Giống quầy nhận hồ sơ có nhiều nhân viên: hồ sơ ai đang cầm thì người khác bỏ qua, lấy hồ sơ tiếp theo.
+Bảng `job` có 20 dòng `PENDING`, hai worker cùng chạy câu này:
 
 ```sql
 SELECT id, payload FROM job
@@ -57,21 +52,24 @@ ORDER BY created_at LIMIT 10
 FOR UPDATE SKIP LOCKED;   -- worker khác nhận 10 việc khác
 ```
 
-## 2. Cạm bẫy là gì?
+Worker 1 khoá job 1 tới 10. Worker 2 gặp mười dòng đó thì đi tiếp và lấy job 11 tới 20. Nếu chỉ có `FOR UPDATE`, worker 2 phải chờ worker 1 commit. Nên có index theo `(status, created_at)`, vì worker chạy câu này liên tục.
 
-- **Kết quả cố ý không đầy đủ**: không dùng để đếm hay kiểm "còn chỗ không".
-- **Giữ khoá suốt lúc xử lý**: job lâu làm transaction dài.
-- **Không đúng thứ tự tuyệt đối** giữa các worker.
-- **Cần index** hợp với `WHERE` + `ORDER BY`.
+## 2. Vì sao không đếm ghế trống bằng `SKIP LOCKED`
 
-## 3. Job chạy lâu thì làm sao?
+Còn 5 ghế trống, 3 ghế đang bị khoá vì có khách đặt, câu truy vấn chỉ thấy 2. Ba khách kia có thể huỷ, nên con số 2 không cho biết còn bao nhiêu ghế. Thứ tự cũng không chắc: job tạo trước vẫn có thể xong sau.
 
-1. Chọn việc, đặt `status = 'PROCESSING'`, `locked_until = now() + 5 phút`, **commit ngay**.
-2. Xử lý ngoài transaction.
-3. Một job khác thu hồi việc quá `locked_until`.
+## 3. Job chạy vài phút thì commit trước khi xử lý
+
+Xử lý xong mới commit thì transaction kéo dài và giữ khoá suốt thời gian đó. Nên tách ra:
+
+1. Chọn job, đặt `status = 'PROCESSING'` và `locked_until = now() + 5 phút`, rồi commit.
+2. Xử lý ngoài transaction, xong thì đánh dấu hoàn thành.
+3. Một tác vụ định kỳ trả job quá `locked_until` về `PENDING`.
+
+Worker chạy quá 5 phút thì job có thể bị làm hai lần, nên phần xử lý phải chịu được việc chạy lại.
 
 ## Câu hỏi nối tiếp
 
-- **`NOWAIT` khác gì?** Báo lỗi ngay nếu dòng bị khoá, thay vì lặng lẽ bỏ qua.
-- **Sao không dùng Kafka?** Hàng đợi trong DB ghi job cùng transaction nghiệp vụ, không cần thêm hạ tầng.
-- **Bẫy:** "`SKIP LOCKED` an toàn cho mọi truy vấn." Nó cố ý bỏ sót dữ liệu.
+- **`NOWAIT` khác gì?** Gặp dòng bị khoá thì báo lỗi ngay, không lặng lẽ bỏ qua.
+- **Sao không dùng Kafka?** Bảng job ghi được cùng transaction với dữ liệu nghiệp vụ, không cần thêm hạ tầng.
+- **Bẫy:** Thêm `SKIP LOCKED` vào câu kiểm tồn kho cho đỡ chờ. Dòng đang bị khoá biến mất, khách thấy hết hàng khi kho vẫn còn.

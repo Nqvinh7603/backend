@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **`AbstractRoutingDataSource`** chọn primary/replica theo transaction `readOnly`, bọc trong **`LazyConnectionDataSourceProxy`**. **Đọc thấy cái mình vừa ghi** (read-your-writes): trả luôn dữ liệu vừa ghi, hoặc **ghim primary** vài giây.
+`AbstractRoutingDataSource` chọn primary hay replica theo `readOnly`, bọc ngoài bằng `LazyConnectionDataSourceProxy`. Người vừa ghi thì cho đọc primary vài giây để thấy dữ liệu của mình.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Vừa ghi thì đọc primary.
 3. Thanh toán, tồn kho đọc primary.
 
-## 1. Routing ghi thế nào?
+## 1. Chọn DataSource theo cờ `readOnly`
 
-Giống quầy giao dịch: việc gửi tiền đi quầy chính, việc tra cứu đi quầy phụ; nhân viên phải biết bạn làm việc gì trước khi chỉ quầy.
+`@Transactional(readOnly = true)` tự nó không chuyển câu query sang replica. Bạn phải viết một DataSource đọc cờ đó và trả về tên nơi cần kết nối:
 
 ```java
 class RoutingDs extends AbstractRoutingDataSource {
@@ -57,23 +57,22 @@ class RoutingDs extends AbstractRoutingDataSource {
 }
 ```
 
-## 2. Hay sai ở đâu?
+Thiếu `LazyConnectionDataSourceProxy` thì transaction lấy connection trước khi Spring đặt cờ `readOnly`, nên query nào cũng vào primary. Proxy hoãn việc lấy connection tới câu SQL đầu tiên, lúc cờ đã có.
 
-- **Thiếu `LazyConnectionDataSourceProxy`**: transaction lấy connection **trước** khi cờ `readOnly` được đặt, nên mọi truy vấn đi primary.
-- Quên `@Transactional(readOnly = true)`: cờ `readOnly` không bật nên truy vấn đi primary.
-- Đọc để quyết định ghi (kiểm số dư rồi trừ) mà đánh `readOnly`: đọc dữ liệu cũ.
-- User DB của replica có quyền ghi: routing sai mà không ai biết. Dùng user chỉ đọc.
+Replica nên dùng user DB chỉ có quyền đọc. Lệnh ghi đi nhầm sẽ báo lỗi ngay.
 
-## 3. Các mức read-your-writes?
+## 2. Replica trễ làm user không thấy dữ liệu vừa lưu
 
-| Cách | Ưu | Nhược |
-|---|---|---|
-| trả dữ liệu vừa ghi trong response | đơn giản nhất | chỉ giúp màn hình kế tiếp |
-| ghim primary N giây sau khi ghi | dễ làm | N phải lớn hơn lag thường gặp |
-| mang vị trí log (LSN/GTID), chọn replica đã tới | chính xác | phải theo dõi từng replica |
+User đổi địa chỉ, tải lại trang vẫn thấy địa chỉ cũ. Lệnh ghi vào primary, còn trang đọc từ replica chưa kịp nhận thay đổi. Trả luôn dữ liệu mới trong response là đơn giản nhất, nhưng chỉ giúp màn hình kế tiếp.
+
+Thường nên ghim user đó vào primary vài giây sau khi ghi, lâu hơn độ trễ replica hay gặp. Cần chính xác thì mang theo vị trí log (LSN hoặc GTID) và chỉ đọc replica đã tới đó.
+
+## 3. Kiểm số dư rồi trừ tiền phải đọc primary
+
+Đọc số dư từ replica có thể ra con số cũ, và quyết định trừ tiền sẽ sai theo. Đoạn đọc để quyết định ghi phải nằm trong transaction ghi, không đánh `readOnly`.
 
 ## Câu hỏi nối tiếp
 
-- **Đọc thấy dữ liệu "lùi về quá khứ" là sao?** Hai lần đọc rơi vào hai replica lag khác nhau; gắn mỗi user vào một replica cố định.
-- **Replica lag quá ngưỡng thì sao?** Tự động loại khỏi nhóm đọc.
-- **Bẫy:** "`readOnly = true` tự động đi replica." Chỉ khi bạn tự dựng routing datasource.
+- **Vì sao tải lại trang lại thấy dữ liệu cũ hơn lần trước?** Hai lần đọc vào hai replica trễ khác nhau; gắn mỗi user vào một replica.
+- **Replica trễ quá ngưỡng thì sao?** Tự động loại khỏi nhóm đọc.
+- **Bẫy:** Quên `readOnly = true` thì không có lỗi nào, nhưng replica gần như không nhận query và primary gánh hết.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-With `hash % N`, **changing N moves most keys**. The practical way: **pre-split into many logical shards** and move whole blocks. **Consistent hashing** moves only about **1/(N+1)** of keys when adding a machine.
+With `hash % N`, changing N moves most keys. In practice, pre-split into many logical shards and move whole blocks. Consistent hashing moves only about 1/(N+1) of the keys when you add one machine.
 
 ```mermaid
 flowchart TD
@@ -39,29 +39,30 @@ flowchart TD
 2. Pre-split into 1,024 logical shards.
 3. Virtual nodes even out the load.
 
-## 1. Why is `hash % N` hard to scale?
+## 1. `hash % N`: changing N moves most keys
 
-Like assigning students to classes by "student number mod number of classes": open one more class and nearly the whole school changes class.
+With 8 machines, a key with hash 13 lives on machine 5 because 13 % 8 = 5. Grow to 12 and the formula becomes `% 12`, so it belongs on machine 1.
 
-| Change in machines | Keys that move |
-|---|---|
-| 8 → 12 with `% N` | about 2/3 |
-| Consistent hashing, N → N+1 | about 1/(N+1) |
+In every 24 consecutive hash values, only 8 keep their machine. The other 2/3 have to move, though the 4 new machines only need 1/3.
 
-## 2. How do you reshard 8 → 12 with logical shards?
+## 2. Pre-splitting into 1,024 logical shards
 
-1. `logical = hash(user_id) % 1024`; each machine starts with 128 logical shards.
-2. Pick about 1/3 of the logical shards to move to the 4 new machines; copy with snapshot + CDC (reading the change log).
-3. Cut over group by group: block writes for a few seconds, wait to catch up, update the mapping, reopen writes.
+Use `logical = hash(user_id) % 1024` and never change the 1,024. A mapping records which machine holds which logical shard; with 8 machines, each holds 128. Growing to 12 goes in order:
 
-## 3. How do consistent hashing and virtual nodes work?
+1. Pick about 1/3 of the logical shards for the 4 new machines.
+2. Copy them with a snapshot, then run CDC (reading the change log).
+3. One group at a time: block writes for a few seconds, wait to catch up, update the mapping, reopen writes.
 
-- Machines and keys are hashed onto a **ring**; a key belongs to the first machine clockwise.
-- Adding a machine: only keys in its arc of the ring move to it.
-- **Virtual nodes**: each real machine becomes many points on the ring, so load is more even and a dead machine's share spreads across many machines.
+For a database, prefer this approach, because you decide which block moves and when.
+
+## 3. The hash ring and virtual nodes
+
+Consistent hashing puts both machines and keys on a ring, and a key belongs to the first machine clockwise. A ninth machine only takes the keys in the arc just before it, 1/9 of the total on average.
+
+With one point per machine, the arcs come out very uneven. Virtual nodes give each machine many points on the ring, so load is more even, and when a machine dies its share spreads over many others.
 
 ## Follow-up questions
 
-- **How many logical shards?** Plenty from the start (a power of 2): cheap now, saves you later.
-- **What about a hot key?** Consistent hashing spreads keys evenly, not load when one key is hot.
-- **Trap:** "Consistent hashing eliminates data movement." It only reduces how much moves.
+- **How many logical shards?** More than you need from the start, because raising the number later means rehashing.
+- **What about a hot key?** Consistent hashing doesn't help; one hot key still lands on one machine.
+- **Trap:** Thinking consistent hashing means no data has to move. A new machine still has to copy its share, which can clog the system just when you're short of machines.

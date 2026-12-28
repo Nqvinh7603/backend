@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@Valid`** cùng `@NotBlank`, `@Email` chặn dữ liệu **sai hình dạng** ở cửa, trả `400`. Chống trùng phải do **`UNIQUE` của database** chốt.
+`@Valid` cùng `@NotBlank`, `@Email` chặn dữ liệu sai định dạng và trả `400`. Nó không biết database đang có gì, nên chống trùng phải nhờ `UNIQUE`.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,15 @@ flowchart TD
   DB -->|"trùng"| E2["409 Conflict"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. `@Valid` chỉ kiểm hình dạng.
+1. `@Valid` chỉ kiểm định dạng.
 2. Quy tắc nghiệp vụ ở service.
 3. Chống trùng là `UNIQUE` ở DB.
 
-## 1. Validate DTO viết thế nào?
+## 1. `@Valid` trả `400` trước khi vào method controller
 
-Giống bảo vệ soát vé ở cửa: chỉ xem vé có đúng mẫu không, còn ghế có trống không là việc bên trong.
+Client gửi `{"email": "", "password": "123"}` tới endpoint này:
 
 ```java
 public record CreateUserRequest(
@@ -56,16 +53,20 @@ public record CreateUserRequest(
 ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest req) { ... } // sai → 400
 ```
 
-## 2. Đã `existsByEmail` sao vẫn cần UNIQUE?
+Jackson đọc JSON thành record, sau đó Spring kiểm các annotation. Email rỗng, mật khẩu có 3 ký tự, cả hai field đều sai nên client nhận `400` và thân method `create` không chạy. Quên `@Valid` thì các annotation trong record không được kiểm, dữ liệu sai đi thẳng xuống service.
 
-Hai request cùng email đến đồng thời có thể **cùng qua `existsByEmail`** rồi cùng insert. Chỉ **`UNIQUE` index** mới chặn chắc; bắt `DataIntegrityViolationException` rồi trả **`409`**.
+## 2. `existsByEmail` không chặn được hai request đồng thời
 
-## 3. Create và update dùng chung DTO không?
+Người dùng bấm đăng ký hai lần liền. Cả hai request gọi `existsByEmail` khi chưa bên nào commit, cùng nhận `false` rồi cùng insert. Chỉ `UNIQUE` index chặn được lần insert thứ hai. Spring ném `DataIntegrityViolationException`, bạn đổi nó thành `409`.
 
-Nên **tách hai DTO** (`CreateUserRequest`, `UpdateUserRequest`): constraint rõ ràng, sửa cái này không ảnh hưởng cái kia. Validation groups gom chung được nhưng khó đọc.
+Nên đổi trong `@RestControllerAdvice`, vì với JPA lỗi này có thể tới lúc commit mới xuất hiện, sau khi code trong service đã chạy xong. Vẫn giữ `existsByEmail` để báo lỗi dễ hiểu trong đa số trường hợp.
+
+## 3. Tách DTO cho create và update
+
+Tạo tài khoản bắt buộc có mật khẩu, còn sửa hồ sơ thì không. Dùng chung một DTO thì `@NotBlank` trên `password` luôn sai với một trong hai. Nên viết hai record riêng, chấp nhận lặp vài field. Validation groups gộp được về một class nhưng khó đọc hơn.
 
 ## Câu hỏi nối tiếp
 
 - **Validate tham số đường dẫn, query?** Spring 6.1+ (Boot 3.2+) tự kiểm `@Min` trên `@RequestParam`, lỗi trả `400`; bản cũ hơn cần `@Validated` trên class.
-- **Trả lỗi đẹp thế nào?** `@RestControllerAdvice` bắt lỗi validate, trả danh sách `{field, message}`.
-- **Bẫy:** "Frontend đã validate là đủ." Ai cũng gọi thẳng API được; server phải tự kiểm.
+- **Trả lỗi cho client thế nào?** `@RestControllerAdvice` bắt lỗi validate, trả danh sách `{field, message}`.
+- **Bẫy:** Form phía frontend đã kiểm thì server vẫn phải kiểm lại. Ai cũng có thể gọi thẳng API bằng `curl` và gửi dữ liệu sai.

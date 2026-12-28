@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **circuit breaker** sees a dependency failing or slow past a threshold, **opens**, and rejects calls at once so the other side can recover. A **bulkhead** caps concurrent calls to **each** dependency. Together they stop **cascading failure**.
+A circuit breaker counts failed and slow calls; past a threshold it opens and rejects at once. A bulkhead caps concurrent calls to each dependency. Together they keep one slow provider from holding every thread in the service.
 
 ```mermaid
 flowchart TD
@@ -40,18 +40,18 @@ flowchart TD
 2. A separate bulkhead per dependency.
 3. Add timeouts, one-layer retry, fallbacks.
 
-## 1. How does one slow provider take down everything?
+## 1. One slow dependency causes a cascading failure
 
-Like a ship with sealed compartments: a hole floods only that compartment. Without them, water spreads through the whole ship.
+The SMS provider returns no errors, it just answers after 30 seconds. Tomcat has 200 threads by default, so 7 SMS calls per second are enough to hold them all (7 × 30 = 210). The payment API has nothing to do with SMS, yet it has no thread left to run on.
 
 ```text
 SMS takes 30 s → all threads held → payment API hangs too
 → health checks slow → pods restarted → load piles onto the rest
 ```
 
-A bigger thread pool only delays it: new threads get held too.
+A bigger thread pool only makes this happen later.
 
-## 2. What does Resilience4j config look like?
+## 2. Configuring a circuit breaker and bulkhead with Resilience4j
 
 ```java
 CircuitBreakerConfig cb = CircuitBreakerConfig.custom()
@@ -61,16 +61,19 @@ CircuitBreakerConfig cb = CircuitBreakerConfig.custom()
 BulkheadConfig bh = BulkheadConfig.custom().maxConcurrentCalls(20).build();
 ```
 
-A slow dependency usually returns no error, it just **holds resources**; that is why slow calls must count.
+SMS holds at most 20 threads, and the other 180 keep serving payments.
 
-## 3. What else do you need?
+The breaker opens when at least 50% of calls fail, or at least 50% take longer than 2 seconds. Leave out the slow-call part and it stays closed through the whole incident above, because SMS never returned an error. After 30 seconds open, it lets a few trial calls through before deciding whether to close.
 
-- **Timeouts** based on p99, **retry at one layer** with jitter.
-- **Business fallbacks**: stale cache, "processing"; never fake a successful payment.
-- Virtual threads still need bulkheads: connection pools and third-party quotas are still finite.
+## 3. Fallbacks when a call is rejected
+
+A product list can come from a stale cache, and an SMS can be queued for later. A payment should say "processing"; never fake a success.
+
+Every call still needs a timeout, set with p99 in mind. Keep retries at one layer, with jitter.
 
 ## Follow-up questions
 
-- **Decorator order?** Retry wraps CircuitBreaker, so every attempt is counted by the breaker.
-- **Does Spring Framework 7 ship a circuit breaker?** It has `@Retryable` and `@ConcurrencyLimit`, but no breaker; keep Resilience4j.
-- **Trap:** "Liveness probes should check the DB and external services." A slow dependency makes Kubernetes restart many healthy pods.
+- **Retry or CircuitBreaker on the outside?** Retry, so the breaker counts every attempt.
+- **Can virtual threads replace the bulkhead?** No. Connection pools and third-party quotas are still finite.
+- **Does Spring Framework 7 ship a breaker?** No. It has `@Retryable` and `@ConcurrencyLimit`; for a breaker, keep Resilience4j.
+- **Trap:** If the liveness probe calls the DB and SMS, one slow SMS provider makes Kubernetes restart a whole set of healthy pods.

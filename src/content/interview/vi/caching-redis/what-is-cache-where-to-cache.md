@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Cache** là **bản sao tạm** của dữ liệu hay đọc, đặt ở chỗ **nhanh hơn** nguồn gốc. Được **nhanh, đỡ tải DB**; cái giá là dữ liệu có thể **cũ**, phải **invalidation**.
+Cache là bản sao tạm của dữ liệu hay đọc, đặt ở chỗ đọc nhanh hơn nguồn gốc. DB đỡ tải, bù lại bản sao có thể cũ nên phải xoá (invalidation).
 
 ```mermaid
 flowchart TD
@@ -41,24 +41,17 @@ flowchart TD
 2. Cái giá: dữ liệu cũ, phải invalidation.
 3. Cache có ở nhiều tầng.
 
-## 1. Hình dung thế nào cho dễ?
+## 1. Cache giảm tải cho DB như thế nào
 
-Quầy thu ngân hiệu sách có kệ nhỏ 10 cuốn bán chạy:
+Trang sản phẩm 123 cần một câu JOIN nặng, mất 50 ms. Có 1.000 người mở trang thì DB làm lại y nguyên 1.000 lần. Cất kết quả vào Redis sau lần đầu (cache miss), người sau lấy ra trong 0,2–0,5 ms (cache hit). Để trong bộ nhớ app bằng Caffeine thì cỡ 100 ns.
 
-- **Cache hit**: khách hỏi cuốn bán chạy, lấy ngay dưới quầy.
-- **Cache miss**: cuốn hiếm, phải vào kho (DB), lấy ra rồi để lên kệ cho lần sau.
-- Kệ có hạn nên cuốn ít người hỏi bị cất đi (**eviction**); sách tái bản thì phải thay bản trên kệ (**invalidation**).
+Query có index vốn chỉ mất 1–5 ms, thêm Redis lợi ít hơn nhiều.
 
-## 2. Nhanh hơn bao nhiêu?
+## 2. Dữ liệu cũ trong cache và invalidation
 
-| Đọc từ | Thời gian điển hình |
-|---|---|
-| Bộ nhớ trong app (Caffeine) | ~100 ns |
-| Redis cùng datacenter | ~0,2–0,5 ms |
-| Query có index | ~1–5 ms |
-| Query JOIN nặng | 50 ms trở lên |
+Admin đổi giá trong DB, bản sao trong Redis chưa biết gì. Lúc ghi phải xoá key (invalidation), kèm TTL phòng khi quên. Cache đầy thì tự đẩy bớt key ra (eviction). Mất key không mất dữ liệu, lần đọc sau lại nạp từ DB.
 
-## 3. Đặt cache ở tầng nào?
+## 3. Các tầng cache từ trình duyệt tới DB
 
 | Tầng | Ví dụ | Cache cái gì |
 |---|---|---|
@@ -68,8 +61,10 @@ Quầy thu ngân hiệu sách có kệ nhỏ 10 cuốn bán chạy:
 | Cache phân tán | Redis | object, session, counter |
 | Trong DB | buffer pool | trang dữ liệu (DB tự lo) |
 
+Càng gần người dùng càng nhanh nhưng càng khó xoá: server không với tới file trong trình duyệt của khách.
+
 ## Câu hỏi nối tiếp
 
-- **Đo hiệu quả thế nào?** Hit rate theo loại key, p99 trước/sau, tải DB giảm bao nhiêu.
+- **Đo hiệu quả thế nào?** Hit rate theo loại key, p99 trước và sau, tải DB giảm bao nhiêu.
 - **Cache chết thì sao?** DB phải trụ được ít nhất một lúc, hoặc có giới hạn tải.
-- **Bẫy:** "Chậm thì thêm cache." Xem query, index, N+1 trước; cache che vấn đề chứ không sửa nó.
+- **Bẫy:** Thấy chậm là thêm cache ngay thì query thiếu index hay lỗi N+1 vẫn còn đó, lộ ra đúng lúc cache trống.

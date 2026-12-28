@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tạo thread hệ điều hành **tốn bộ nhớ và thời gian**, còn `new Thread()` cho mỗi việc thì **không có giới hạn**. **Thread pool dùng lại thread**, có hàng đợi và cách từ chối khi quá tải.
+`new Thread()` cho mỗi việc vừa tốn bộ nhớ, thời gian tạo, vừa không có giới hạn. Thread pool dùng lại thread, có hàng đợi và cách từ chối khi quá tải.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. `submit` giấu lỗi trong `Future`.
 3. Tắt pool: `shutdown` rồi `awaitTermination`.
 
-## 1. Pool nhận task theo thứ tự nào?
+## 1. Thứ tự core, queue, max và từ chối
 
-Giống quán ăn: nhân viên chính (core) phục vụ trước; bận hết thì khách chờ trong hàng (queue); hàng đầy mới gọi thêm nhân viên thời vụ (max); vẫn quá tải thì từ chối khách.
+Pool dưới đây có core 2, max 10, hàng đợi 100 chỗ. Giả sử 111 task tới gần như cùng lúc và chưa task nào xong:
 
 ```java
 new ThreadPoolExecutor(2, 10, 60, SECONDS,
@@ -53,18 +53,23 @@ new ThreadPoolExecutor(2, 10, 60, SECONDS,
     new ThreadPoolExecutor.CallerRunsPolicy()); // quá tải: thread gọi tự chạy
 ```
 
-## 2. Ba interface/class khác gì?
+- Task 1 và 2 được tạo thread mới.
+- Task 3 tới 102 vào hàng đợi, dù pool mới có 2 thread.
+- Task 103 tới 110 thấy hàng đầy, pool tạo thêm 8 thread cho đủ 10.
+- Task 111 bị từ chối. `CallerRunsPolicy` bắt thread gửi task tự chạy, nhờ vậy bên gửi chậm lại.
 
-- **`Executor`**: chỉ có `execute`.
-- **`ExecutorService`**: thêm `submit`, `invokeAll`, `shutdown`.
-- **`ThreadPoolExecutor`**: bản cài đặt có core, max, queue, chính sách từ chối.
+Dùng `new Thread()` thì cũng lượng đó là 111 thread, và 10.000 request là 10.000 thread.
 
-## 3. Tắt pool đúng cách?
+## 2. `Executor`, `ExecutorService` và `ThreadPoolExecutor`
 
-`shutdown()` ngừng nhận task mới; `awaitTermination` chờ task đang chạy xong; quá hạn thì `shutdownNow()` để ngắt.
+`Executor` là interface chỉ có `execute`. `ExecutorService` mở rộng nó, thêm `submit`, `invokeAll`, `shutdown`; code của bạn nên khai báo biến theo kiểu này. `ThreadPoolExecutor` là class thật nằm dưới, nơi chỉnh core, max, queue và chính sách từ chối.
+
+## 3. Tắt thread pool an toàn khi deploy
+
+Gọi `shutdown()` để ngừng nhận task mới, rồi `awaitTermination(30, SECONDS)` chờ các task đang có chạy nốt. Quá hạn thì `shutdownNow()`: nó interrupt các thread đang chạy và trả về những task còn nằm trong hàng đợi. Task nào lờ interrupt thì vẫn chạy tiếp.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao tránh `Executors.newFixedThreadPool`?** Hàng đợi không giới hạn, tải cao thì bộ nhớ phình mãi.
-- **`execute` và `submit` khác gì khi lỗi?** `execute` để thread chết và in lỗi; `submit` cất lỗi trong `Future`.
-- **Bẫy:** "Pool tăng lên max trước rồi mới xếp hàng." Thread ngoài core chỉ được tạo khi queue đã đầy.
+- **Vì sao tránh `Executors.newFixedThreadPool`?** Hàng đợi của nó không giới hạn, tải cao kéo dài thì hết bộ nhớ.
+- **Task ném lỗi thì `execute` và `submit` khác gì?** `execute` để thread chết và in lỗi; `submit` cất lỗi trong `Future`, không gọi `get()` thì không ai thấy.
+- **Bẫy:** Đặt max 200 kèm hàng đợi không giới hạn thì con số 200 vô dụng. Hàng không bao giờ đầy nên pool đứng mãi ở số core.

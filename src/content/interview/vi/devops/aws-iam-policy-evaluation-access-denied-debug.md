@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mặc định là **từ chối ngầm** (implicit deny). Một **explicit deny** ở đâu cũng thắng. **SCP** và **permission boundary** không cấp quyền, chỉ đặt **trần**: phải lọt mọi trần và có ít nhất một Allow.
+Không ai cho phép thì mặc định là từ chối. Một explicit deny ở đâu cũng thắng. SCP và permission boundary không cấp quyền, chỉ đặt trần: request phải lọt mọi trần và có ít nhất một Allow.
 
 ```mermaid
 flowchart TD
@@ -46,29 +46,29 @@ flowchart TD
 2. SCP, boundary chỉ đặt trần.
 3. Đọc thông báo lỗi trước.
 
-## 1. Các lớp là gì?
+## 1. Explicit deny trong SCP chặn cả role admin
 
-Như vào toà nhà: bảo vệ tập đoàn (SCP), thẻ giới hạn tầng (boundary), giấy mời của phòng bạn đến (resource policy), thẻ nhân viên của bạn (identity policy).
+Role có `AdministratorAccess`, gọi `s3:PutObject` thì nhận AccessDenied kèm dòng `with an explicit deny in a service control policy`. Thêm quyền cho role không giải quyết được, vì Deny thắng mọi Allow. Phải nhờ người quản lý AWS Organizations sửa SCP.
 
-- **SCP** (Service Control Policy): đặt ở Organizations, áp cho cả account, kể cả admin. **RCP** (resource control policy) là trần tương tự, đặt ở phía tài nguyên.
-- **Permission boundary**: trần cho một user hoặc role, hay dùng khi cho dev tự tạo role.
-- **Resource policy** (bucket, KMS key, SQS): cho phép từ phía tài nguyên; chéo account thì **cả hai phía** phải Allow.
+## 2. Policy cấp quyền và policy giới hạn
 
-## 2. Gỡ AccessDenied theo thứ tự
+Quyền đến từ identity policy (gắn vào user, role) và resource policy (gắn vào bucket, KMS key, SQS queue). Trong cùng account thường chỉ cần một bên Allow, chéo account thì cả hai.
 
-1. `aws sts get-caller-identity`: đúng role chưa?
-2. Đọc thông báo: AWS ghi loại policy gây chặn ("explicit deny in a service control policy", "no identity-based policy allows").
-3. CloudTrail: action, ARN tài nguyên, điều kiện (`aws:SourceIp`, tag, region).
-4. **IAM Policy Simulator** hoặc Access Analyzer để thử lại.
+Phần còn lại là trần. SCP áp cho cả account con, kể cả admin; RCP tương tự ở phía tài nguyên. Permission boundary áp cho một user hoặc role, hay dùng khi dev tự tạo role.
 
-## 3. Thủ phạm hay bị quên
+## 3. Bốn bước tìm nguyên nhân AccessDenied
 
-- **KMS key policy** khi đọc object SSE-KMS.
-- Điều kiện VPC endpoint (`aws:SourceVpce`) trong bucket policy.
-- SCP chặn region không được duyệt.
+1. Chạy `aws sts get-caller-identity` xem đúng role chưa.
+2. Đọc hết câu báo lỗi, thường ghi loại policy đã chặn, ví dụ `no identity-based policy allows`.
+3. Mở CloudTrail lấy action, ARN và các điều kiện như `aws:SourceIp`, tag, region.
+4. Thử lại bằng IAM Policy Simulator hoặc Access Analyzer.
+
+## 4. AccessDenied do KMS, VPC endpoint hoặc region
+
+Object mã hoá SSE-KMS còn cần key policy cho phép. Bucket policy có thể chỉ nhận request qua một VPC endpoint (`aws:SourceVpce`), và SCP có thể chặn region bạn gọi.
 
 ## Câu hỏi nối tiếp
 
 - **Resource policy cấp quyền một mình được không?** Trong cùng account thì có thể; chéo account thì không.
-- **Vì sao SCP không chặn root của account quản lý?** SCP không áp cho account quản lý; giữ nó trống.
-- **Bẫy:** thêm Allow rộng hơn để "sửa" một explicit deny, vừa vô ích vừa mở thêm quyền.
+- **SCP có chặn được account quản lý không?** Không, nên đừng chạy workload ở đó.
+- **Bẫy:** Gặp explicit deny mà cứ thêm Allow rộng hơn. Lỗi còn nguyên mà role lại thừa quyền.

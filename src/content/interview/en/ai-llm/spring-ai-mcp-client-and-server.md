@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**MCP** (Model Context Protocol) is an open protocol that lets AI apps use tools other programs provide. An MCP server offers the tools; an MCP client sits inside the AI app and calls them.
+MCP (Model Context Protocol) is an open protocol that lets AI apps use tools other programs provide. An MCP server offers the tools; an MCP client inside the AI app calls them.
 
 | Role | Starter | Job |
 |---|---|---|
@@ -37,9 +37,23 @@ quiz:
 2. Spring AI has starters for client and server.
 3. An HTTP server must add its own authentication.
 
-## 1. What does the client side look like?
+## 1. Build an MCP server with `@McpTool`
 
-As in the Spring AI 2.1 docs:
+The orders team already has a method that looks up an order's status. The support chatbot needs it, and so does the internal assistant. To avoid copying it into each app, the team runs an MCP server and adds `@McpTool`:
+
+```java
+@Component
+class OrderTools {
+    @McpTool(name = "order-status", description = "Get the status of an order")
+    public String status(@McpToolParam(description = "Order id", required = true) String id) {
+        return orders.statusOf(id);
+    }
+}
+```
+
+## 2. Configure the MCP client and pass tools to ChatClient
+
+The AI app only declares the address (from the Spring AI 2.1 docs):
 
 ```yaml
 spring:
@@ -52,33 +66,22 @@ spring:
               url: http://localhost:8081
 ```
 
+Then it passes the tools it received to `ChatClient`:
+
 ```java
 @Autowired SyncMcpToolCallbackProvider mcpTools;
 
 chatClient.prompt().user(question).tools(mcpTools).call().content();
 ```
 
-## 2. What does the server side look like?
+## 3. Choose a transport and add authentication to the server
 
-```java
-@Component
-class OrderTools {
-    @McpTool(name = "order-status", description = "Get the status of an order")
-    public String status(@McpToolParam(description = "Order id", required = true) String id) {
-        return orders.statusOf(id);
-    }
-}
-```
+A server reached over the network uses Streamable HTTP; set `spring.ai.mcp.server.protocol=STREAMABLE`. By default this endpoint has no authentication, so anyone who can reach it can look up any customer's order. Put Spring Security in front before you open it.
 
-## 3. Which transport?
-
-- **STDIO:** the client starts the server as a child process; good for local tools.
-- **Streamable HTTP:** the server runs as a network service. Set `spring.ai.mcp.server.protocol=STREAMABLE`.
-
-SSE is marked deprecated.
+For a tool used only on your own machine, choose STDIO: the client starts the server as a child process and no port is opened. SSE is deprecated, so don't pick it for a new project.
 
 ## Follow-up questions
 
-- **How is this different from plain `@Tool`?** `@Tool` runs inside the app. MCP moves tools out of the process so several AI apps can share them.
+- **How is this different from plain `@Tool`?** `@Tool` runs inside the app, which is enough when one app uses it. MCP is for tools several apps share.
 - **Can you trust an unknown MCP server?** Not by default. Filter which tools may be used, for example with `McpToolFilter`.
-- **Trap:** "MCP replaces tool calling." The model still does tool calling as before; MCP is only how tools reach the app.
+- **Trap:** Saying MCP replaces tool calling mixes up two layers. The model still requests tool calls as before; MCP only gets the tools to the app.

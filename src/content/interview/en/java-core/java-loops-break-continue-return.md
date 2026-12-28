@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`while`** checks first and may run 0 times; **`do-while`** runs at least once; **`for`** is for a known number of iterations.
+`while` checks first and may run 0 times, `do-while` runs at least once, and `for` fits a known number of iterations. To stop partway, use `break` or `return`.
 
 ```mermaid
 flowchart TD
@@ -39,20 +39,15 @@ flowchart TD
 
 1. `continue` skips a turn, `break` leaves the nearest loop.
 2. `return` leaves the whole method, `finally` still runs.
-3. `System.exit` stops the whole JVM, `finally` does **not** run.
+3. `System.exit` stops the whole JVM, `finally` does not run.
 
-## 1. How do the three loops differ?
+## 1. Choosing `for`, `while` or `do-while`
 
-| Loop | Minimum runs | Good for |
-|---|---|---|
-| `while` | 0 | unknown number of runs |
-| `do-while` | 1 | act first, check after: re-ask until valid |
-| `for` | 0 | known number of runs |
-| for-each | 0 | walking an array or list |
+To read a file until it runs out of lines, use `while`: you don't know the line count in advance, and an empty file should run zero times. To keep asking a user until the input is valid, use `do-while`, because you have to ask once before there is anything to check.
 
-## 2. How do `continue` and `break` work?
+Use `for` when you know the count or need the index. If you only need to visit each element of an array or list, for-each is the shortest and leaves no index to get wrong.
 
-`continue` is skipping one song, `break` is stopping the whole playlist.
+## 2. `continue` skips one turn, `break` ends the loop
 
 ```java
 for (int i = 0; i < 5; i++) {
@@ -62,9 +57,11 @@ for (int i = 0; i < 5; i++) {
 }
 ```
 
-## 3. How do you leave nested loops?
+At `i = 1` control jumps straight to `i++`, so nothing is printed. At `i = 3` the loop ends and 4 is never looked at.
 
-`break` leaves only the nearest loop; to leave all of them use a label, or move the loops into a method and `return`, which reads better.
+## 3. Leaving two nested loops with a label or `return`
+
+A `break` in the inner loop leaves only the inner loop, and the outer one carries on. Put a label on the outer loop to leave both:
 
 ```java
 outer:
@@ -73,8 +70,10 @@ for (int[] row : grid)
         if (v < 0) break outer; // leaves both loops
 ```
 
+Better still, move this into a method and `return` when you find the value, so the next reader doesn't have to hunt for the label.
+
 ## Follow-up questions
 
-- **Can you remove items inside a for-each?** No, it throws `ConcurrentModificationException`; use `removeIf`.
-- **Why not call `System.exit` in a service?** One line stops the app for every request; only shutdown hooks run, `finally` blocks do not. Throw an exception instead.
-- **Trap:** "`break` leaves all nested loops." Only the nearest one, unless you use a label.
+- **Can you remove items inside a for-each?** Don't. `ArrayList` usually throws `ConcurrentModificationException` on the next turn. Use `removeIf`.
+- **Why not call `System.exit` in a service?** It shuts the app down for every request in flight. Shutdown hooks run, `finally` blocks do not. Throw an exception instead.
+- **Trap:** Expecting `break` to leave every nested loop. The code compiles, the outer loop keeps going and may overwrite the result you just found.

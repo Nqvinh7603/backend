@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Annotation** hợp câu ngắn, cố định; **SQL động** thì dùng **XML** (`<where>`, `<if>`, `<foreach>`). **`#{}` truyền tham số an toàn**, **`${}` chèn chuỗi thẳng**, dễ bị SQL injection.
+Câu ngắn, cố định thì dùng annotation; SQL động thì viết XML. `#{}` truyền giá trị an toàn, còn `${}` chèn thẳng chuỗi, dễ bị SQL injection.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. `${}` chỉ cho tên cột đã kiểm qua whitelist.
 3. `<choose>` chọn đúng một nhánh, nhiều `<if>` thì chọn mọi nhánh đúng.
 
-## 1. Tìm kiếm với điều kiện tuỳ chọn viết thế nào?
+## 1. Viết điều kiện tuỳ chọn bằng `<where>` và `<if>`
 
-Giống điền phiếu tìm kiếm: ô nào người dùng điền mới thêm điều kiện đó.
+Người dùng chỉ nhập tên thì câu SQL không được nhắc tới `status`. Viết bằng `@Select` thì phải nhét cả thẻ `<script>` vào chuỗi Java, đọc rất mệt, nên chỗ này dùng XML:
 
 ```xml
 <where>   <!-- tự bỏ AND thừa -->
@@ -52,19 +52,19 @@ Giống điền phiếu tìm kiếm: ô nào người dùng điền mới thêm 
 </where>
 ```
 
-`<foreach>` dựng `IN (...)`; danh sách rỗng thì sau `IN` không có gì, lỗi cú pháp, phải kiểm trước.
+Bỏ trống cả hai thì `<where>` không sinh ra gì. Đoạn nào nhiều câu dùng chung thì khai bằng `<sql>` rồi chèn lại bằng `<include>`.
 
-## 2. `#{}` khác `${}` thế nào?
+`<foreach>` dựng danh sách cho `IN (...)`. Gặp danh sách rỗng nó cũng không sinh ra gì, câu SQL cụt ở chữ `IN` và DB báo lỗi cú pháp, nên kiểm rỗng trước khi gọi mapper.
 
-| | `#{name}` | `${name}` |
-|---|---|---|
-| Cách làm | dấu `?` của `PreparedStatement` | chèn nguyên chuỗi |
-| SQL injection | an toàn | có thể bị |
-| Dùng cho | mọi giá trị | tên cột, tên bảng |
+## 2. `#{}` bind tham số, `${}` chèn thẳng chuỗi
 
-## 3. Sort động viết an toàn thế nào?
+Với `#{name}`, MyBatis đặt dấu `?` vào câu SQL và gửi giá trị riêng qua `PreparedStatement`. Ai gõ `' OR '1'='1` thì DB chỉ đi tìm người có cái tên đó.
 
-Đừng chèn tên cột thẳng từ request; ánh xạ qua whitelist:
+Với `${name}`, chuỗi ấy thành một phần của câu lệnh và được chạy. Vậy mà vẫn có lúc cần `${}`, vì dấu `?` không thay được tên cột hay tên bảng.
+
+## 3. Whitelist cột trong `ORDER BY` bằng `<choose>`
+
+Đừng lấy tên cột từ request rồi chèn thẳng. Để request gửi một từ khoá, còn tên cột nằm sẵn trong XML:
 
 ```xml
 ORDER BY <choose>
@@ -73,8 +73,10 @@ ORDER BY <choose>
 </choose>
 ```
 
+Giá trị lạ rơi vào `<otherwise>`, không chạm được vào SQL.
+
 ## Câu hỏi nối tiếp
 
 - **Update chỉ field khác null?** Dùng `<set>` + `<if>`, tự bỏ dấu phẩy thừa.
 - **Insert hàng chục nghìn dòng?** Dùng `ExecutorType.BATCH`, chia lô vài trăm đến vài nghìn dòng.
-- **Bẫy:** "MyBatis tự chống SQL injection." Chỉ với `#{}`; `${}` là nối chuỗi.
+- **Bẫy:** Tin rằng dùng MyBatis là hết lo SQL injection. Chỉ một `ORDER BY ${sort}` lấy từ query string là đủ để lộ dữ liệu.

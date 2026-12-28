@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-OpenFeign cho bạn gọi REST API bằng cách **khai báo một interface**: gắn `@FeignClient` và annotation Spring MVC, Spring sinh phần gọi HTTP. Tên client còn dùng để tìm instance qua load balancer.
+OpenFeign cho bạn gọi REST API bằng cách khai báo một interface có `@FeignClient`, Spring sinh phần gọi HTTP. Tên client còn dùng để tìm instance.
 
 | | OpenFeign | HTTP interface |
 |---|---|---|
@@ -38,7 +38,9 @@ OpenFeign cho bạn gọi REST API bằng cách **khai báo một interface**: g
 2. Tên client nối với load balancer.
 3. Code mới: cân nhắc HTTP interface.
 
-## 1. Code trông thế nào?
+## 1. Khai báo Feign client bằng interface
+
+Service đặt hàng cần gọi `GET /stock/{sku}` bên service kho. Với Feign, bạn chỉ viết chữ ký method:
 
 ```java
 @SpringBootApplication
@@ -52,13 +54,13 @@ public interface InventoryClient {
 }
 ```
 
-Service khác inject `InventoryClient` và gọi như một bean thường.
+`@EnableFeignClients` quét các interface này và tạo bean. Chỗ cần dùng thì inject `InventoryClient` rồi gọi `getStock("A1")`; Feign ghép URL, gửi request và đổi JSON thành `Stock`.
 
-## 2. Feign tìm địa chỉ service thế nào?
+Trong code không có host nào cả. Chữ `inventory` được đưa cho Spring Cloud LoadBalancer để chọn một instance đang chạy. Muốn gọi một địa chỉ cố định, ví dụ API của đối tác, thì thêm thuộc tính `url`.
 
-Tên `inventory` được đưa cho Spring Cloud LoadBalancer để chọn một instance. Muốn gọi địa chỉ cố định thì thêm thuộc tính `url`.
+## 2. Cấu hình timeout và fallback cho Feign
 
-## 3. Timeout và lỗi xử lý ra sao?
+Đặt timeout riêng cho từng client, tính bằng mili giây:
 
 ```yaml
 spring:
@@ -71,10 +73,10 @@ spring:
             readTimeout: 3000
 ```
 
-Bật `spring.cloud.openfeign.circuitbreaker.enabled=true` thì dùng được `fallback` trong `@FeignClient`.
+Ở đây chờ kết nối tối đa 2 giây, chờ dữ liệu tối đa 3 giây, quá thì ném exception. Muốn trả kết quả dự phòng thay vì lỗi thì khai `fallback` trong `@FeignClient` và bật `spring.cloud.openfeign.circuitbreaker.enabled=true`. Quên bật dòng này thì `fallback` không chạy.
 
 ## Câu hỏi nối tiếp
 
-- **Có phải bỏ Feign ngay không?** Không. Code cũ vẫn chạy; chỉ là không có tính năng mới.
-- **HTTP interface khác gì?** Cũng là interface, gắn `@GetExchange`, chạy trên `RestClient` hoặc `WebClient`.
-- **Bẫy:** "Gọi Feign giống gọi method local." Đó vẫn là lời gọi mạng: phải đặt timeout và chịu được lỗi.
+- **Có phải bỏ Feign ngay không?** Không. Code cũ vẫn chạy, chỉ là dự án không thêm tính năng mới. Service mới thì tài liệu của Feign khuyên dùng HTTP interface.
+- **HTTP interface khác gì?** Cũng khai báo interface, gắn `@GetExchange`, chạy trên `RestClient` hoặc `WebClient`, không cần Spring Cloud.
+- **Bẫy:** `getStock("A1")` nhìn như method local nên dễ bị gọi trong vòng lặp. 100 SKU là 100 request qua mạng, cái nào cũng có thể timeout.

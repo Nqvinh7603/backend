@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Run **two copies of the app** side by side: **blue** (serving) and **green** (new), each on its own internal port. Only when green is **healthy** do you switch Nginx's upstream and `reload`. Keep blue **running for a while**: rollback is switching back.
+Run the new version (green) on another port next to the one serving traffic (blue). Once green is healthy, switch Nginx's upstream and reload. Keep blue running for a while, so rollback means switching back.
 
 ```mermaid
 flowchart TD
@@ -40,36 +40,32 @@ flowchart TD
 **3 points to say:**
 
 1. Health-check green before switching.
-2. Switch with `nginx -s reload`; no dropped requests.
+2. `nginx -s reload` drops no requests.
 3. Migrations must work with both versions.
 
-## 1. What are the deploy steps?
+## 1. Four steps from port 8081 to 8082
 
-Like a guard shift change: the new guard arrives and checks in before the handover, and the old one does not leave right away.
+Blue is taking all requests on port 8081, and it keeps serving users while green starts up.
 
 1. `docker compose up -d app-green` with the new image tag.
 2. Wait until `curl -fsS localhost:8082/actuator/health/readiness` returns OK.
 3. Write `server 127.0.0.1:8082;` into the upstream file, then `nginx -t && nginx -s reload`.
-4. Watch errors for 5–10 minutes, then stop blue.
+4. Watch errors for 5–10 minutes, and stop blue only if all is well.
 
-The full script is in the post [Deploy Spring Boot to a Linux VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx/).
+If 500s climb during step 4, put `8081` back in the upstream and reload. It takes seconds because blue is still running. The full script is in the post [Deploy Spring Boot to a Linux VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx/).
 
-## 2. What are the trade-offs on one box?
+## 2. RAM and scheduled jobs while both versions run
 
-| Gain | Cost |
-|---|---|
-| Rollback in seconds | double RAM during a deploy |
-| No Kubernetes needed | if the box dies, both die |
-| Try the new version on its own port | scheduled jobs may run twice |
+During a deploy the machine has to hold two JVMs. Size `-Xmx` so both fit in RAM, or Linux may kill one of them midway. `@Scheduled` jobs can also run in both versions, so they need a lock such as ShedLock.
 
-Size `-Xmx` so both copies fit in RAM; scheduled jobs need a lock (ShedLock).
+None of this protects against hardware failure: if the VPS dies, both versions die.
 
-## 3. What about the database?
+## 3. Migrations must work for both blue and green
 
-Both versions share one DB, so migrations must be **backward compatible**: add columns first, drop them a release later. Details in [migrations during deploys](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
+Both versions share one PostgreSQL. This release only adds the new column; a later release drops the old one, when you no longer need to roll back to code that uses it. Details in [migrations during deploys](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Follow-up questions
 
-- **Are in-flight requests on blue cut?** No: `reload` lets old workers finish their requests before exiting.
-- **When do you outgrow this?** When you need several machines, autoscaling or automatic replacement: move to a load balancer + several VMs, or Kubernetes.
-- **Trap:** green's migration drops a column, so rolling back to blue fails on the missing column.
+- **Are requests in flight on blue cut off?** No. After `reload`, the old Nginx workers finish their requests before exiting.
+- **When do you outgrow this?** When you need several machines or autoscaling. Then use a load balancer with several VMs, or Kubernetes.
+- **Trap:** If green's migration drops a column, pointing Nginx back at blue doesn't stop the errors, because blue's code still reads that column.

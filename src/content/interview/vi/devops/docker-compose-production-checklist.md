@@ -26,13 +26,13 @@ quiz:
 
 ## Trả lời ngắn
 
-File Compose cho dev chưa đủ cho production. Cần thêm: **tự khởi động lại**, **healthcheck**, **trần RAM/CPU**, **trần log**, và **ghim tag image** để quay về được.
+Bổ sung vào file Compose cho dev: tự khởi động lại, healthcheck, trần RAM/CPU, trần log. Ghim tag image theo version để quay về bản trước được.
 
 ```mermaid
 flowchart TD
   P["Tag cố định: app:1.4.2"] --> U["docker compose up -d"]
   U --> H["healthcheck: healthy?"]
-  H -->|"chết"| R["restart: unless-stopped"]
+  U -->|"process thoát"| R["restart: unless-stopped"]
   H --> L["mem_limit, log max-size"]
 ```
 
@@ -42,32 +42,28 @@ flowchart TD
 2. Healthcheck chỉ gắn nhãn, không tự restart.
 3. `up -d` thay container gây gián đoạn ngắn.
 
-## 1. Khác file dev ở đâu?
+## 1. Những dòng cần thêm vào `compose.yaml`
 
-Giống xe đi đường dài: vẫn chiếc xe đó, nhưng phải có lốp dự phòng và đồng hồ xăng.
+VPS reboot sau khi cập nhật kernel, app không tự lên lại vì file Compose thiếu restart policy. Trên production, thêm:
 
-- **`restart: unless-stopped`**: container chết hay máy reboot thì tự chạy lại.
-- **`healthcheck`** + `depends_on: condition: service_healthy`: app chờ DB nhận kết nối thật.
-- **`mem_limit: 1g`, `cpus: 1.0`**: một service rò bộ nhớ không kéo sập cả máy.
-- **`logging`** với `max-size: 10m`, `max-file: 3`.
-- **`ports: ["127.0.0.1:8080:8080"]`**: chỉ Nginx thấy app.
+- `restart: unless-stopped` để chạy lại khi process chết hoặc máy reboot.
+- `healthcheck` cho DB, kèm `depends_on` với `condition: service_healthy` ở app, để chờ DB nhận kết nối.
+- `mem_limit: 1g` và `cpus: 1.0`, tránh một service rò bộ nhớ làm sập cả máy.
+- `logging` với `max-size: 10m`, `max-file: 3` để log không làm đầy ổ đĩa.
+- `ports: ["127.0.0.1:8080:8080"]` để chỉ Nginx trên máy gọi được app.
 
-## 2. Ghim tag image thế nào?
+## 2. Ghim tag image để rollback
 
-| Cách | Rollback |
-| --- | --- |
-| `app:latest` | không biết bản trước là gì |
-| `app:1.4.2` hoặc `app:<git-sha>` | đổi tag, `up -d` |
-| thêm `@sha256:...` | chắc chắn từng byte |
+Bản mới lỗi mà file ghi `app:latest` thì bạn không biết bản trước là tag nào, vì `latest` đã trỏ sang bản lỗi. Hãy dùng version hoặc git SHA: CI ghi `APP_TAG=1.4.2` vào `.env`, file Compose viết `image: app:${APP_TAG}`. Rollback là đổi lại tag rồi `docker compose up -d`.
 
-CI ghi tag vào `.env` (`APP_TAG=1.4.2`), file Compose dùng `image: app:${APP_TAG}`.
+Tag vẫn có thể bị ghi đè trên registry; thêm digest `@sha256:...` thì chắc chắn đúng image.
 
-## 3. Deploy có rớt request không?
+## 3. `docker compose up -d` làm rớt request vài giây
 
-Có. `docker compose pull && docker compose up -d` **dừng container cũ rồi mới chạy cái mới**: mất vài giây đến vài chục giây với app Java. Cần không gián đoạn thì chạy hai bản blue-green sau Nginx.
+Compose dừng container cũ rồi mới chạy container mới. App Java khởi động mất vài giây tới vài chục giây, trong lúc đó Nginx trả 502. Cần tránh thì chạy blue-green sau Nginx.
 
 ## Câu hỏi nối tiếp
 
 - **Secret để đâu?** File `.env` quyền 600, không vào Git; hoặc `secrets:` của Compose.
-- **Kiểm file trước khi chạy?** `docker compose config` in ra cấu hình cuối, báo lỗi cú pháp.
-- **Bẫy:** tưởng healthcheck sẽ cứu container treo. Docker chỉ gắn nhãn `unhealthy`; `restart:` chỉ chạy khi process thoát. Cần cảnh báo, hoặc một tiến trình giám sát restart hộ.
+- **Kiểm file trước khi chạy?** `docker compose config` in ra cấu hình cuối, báo lỗi cú pháp. Nó in cả secret, đừng để lọt vào log CI.
+- **Bẫy:** Chờ healthcheck cứu container bị treo. Docker chỉ gắn nhãn `unhealthy`, còn `restart:` chỉ chạy khi process thoát, nên cần cảnh báo hoặc một tiến trình giám sát.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Head sampling** decides at the first service: cheap, but it **can't know which traces will fail**. **Tail sampling** decides at the Collector **after seeing the whole trace**: it keeps every error and slow request, at a memory cost.
+With low traffic, keep everything. With high traffic, use tail sampling at the Collector: keep every failed or slow trace and a few percent of the rest. Head sampling is cheaper.
 
 ```mermaid
 flowchart TD
@@ -35,40 +35,32 @@ flowchart TD
   C -->|"the rest"| P["Keep a few %"]
 ```
 
-
-
 **3 points to say:**
 
 1. Head is cheap but blind to errors.
 2. Tail reliably keeps failed traces.
 3. Async flows must carry `traceparent`.
 
-## 1. How do head and tail differ?
+## 1. Head sampling decides at the first service
 
-Like choosing articles to save: head decides from the headline alone; tail reads the whole article first, so important ones are always kept.
+With head sampling, the first service to receive the request decides on the spot whether to keep the trace and writes a flag into `traceparent`. Later services follow it, so a kept trace has all its spans.
 
-| | Head | Tail |
-|---|---|---|
-| Decided at | the first service | the Collector, once spans arrive |
-| Always keeps failed traces | no | yes |
-| Cost | cheap | memory; all spans must reach one Collector |
+Spring Boot keeps 10% by default, so out of ten failed requests, nine on average have no trace to look at. The OpenTelemetry Java agent keeps 100% by default.
 
-- Head: the decision travels in `traceparent`, so **every service follows the first one**. Services deciding on their own break traces into pieces.
-- Defaults: Spring Boot keeps **10%**, the Java agent **100%**.
+## 2. Tail sampling decides at the Collector
 
-## 2. Which policy?
+Tail sampling sends every span to the Collector. It holds them in memory until `decision_wait` is over and then judges: traces that failed, ran slow or belong to a critical flow are kept, plus a few percent of the others.
 
-- **Low traffic**: keep 100%, delete after a few days.
-- **High traffic**: tail keeps **every error, slow request and critical flow**, plus a few percent of the rest.
+All spans of a trace must reach the same Collector, so you need a layer in front that balances by trace id. With low traffic, skip all this, keep 100% and delete after a few days.
 
-## 3. Context across async flows?
+## 3. Passing `traceparent` through Kafka and an outbox
 
-- **Kafka**: the producer puts `traceparent` in message headers; the consumer creates a child span.
-- **Outbox**: store `traceparent` in the outbox row, since the thread sending later has no context.
-- **Batch processing**: use **span links**, because a span can't have several parents.
+An HTTP client adds `traceparent` for you, but with a Kafka message something has to put it in the headers. The consumer reads the header and creates a child span.
+
+With an outbox, store `traceparent` in the row itself, because by the time another thread sends it the request's context is gone. A consumer that processes 100 messages in one go uses span links to point at each trace, since a span has only one parent.
 
 ## Follow-up questions
 
-- **Does a dead Collector slow requests?** No; spans are exported in async batches, and a full queue drops spans.
-- **Can you filter logs for unsampled spans?** Yes, logs still carry the trace id.
-- **Trap:** "Each service samples 1% on its own." Traces break into pieces.
+- **Does a dead Collector slow requests down?** No. Spans are sent in batches on a separate thread, and a full queue drops spans.
+- **If a trace wasn't kept, can you still find its logs?** Yes, logs still carry the trace id.
+- **Trap:** Let each service pick its own random 1% and a trace across two services has both halves in only 1 of 10,000 requests.

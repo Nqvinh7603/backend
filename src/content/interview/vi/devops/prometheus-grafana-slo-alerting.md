@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Micrometer** đo, **Actuator** mở `/actuator/prometheus`, **Prometheus** kéo về, **Grafana** vẽ. **SLI** là số đo trải nghiệm, **SLO** là mục tiêu (99,9%/30 ngày). Cảnh báo theo **SLO**, không theo CPU.
+Micrometer đo, Actuator mở `/actuator/prometheus`, Prometheus kéo về, Grafana vẽ. SLI là số đo trải nghiệm, SLO là mục tiêu (99,9% trong 30 ngày). Cảnh báo theo SLO, không theo CPU.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. SLO 99,9% = được lỗi 0,1%.
 3. Cảnh báo triệu chứng, không nguyên nhân.
 
-## 1. Bật metric trong Spring Boot thế nào?
+## 1. Metric từ Spring Boot tới Grafana
 
-Thêm `micrometer-registry-prometheus`, rồi mở endpoint:
+Mỗi lần `GET /orders` chạy xong, Micrometer cộng 1 vào `http_server_requests_seconds_count` kèm nhãn `status`, và cộng thời gian chạy vào `_sum`. Cứ 15–30 giây Prometheus đọc một lần, Grafana query lại để vẽ. App cần thêm `micrometer-registry-prometheus` và mở endpoint:
 
 ```properties
 management.endpoints.web.exposure.include=health,prometheus
@@ -50,28 +50,21 @@ management.endpoints.web.exposure.include=health,prometheus
 management.metrics.distribution.percentiles-histogram.http.server.requests=true
 ```
 
-Metric có sẵn: `http_server_requests_seconds` (độ trễ, status), JVM heap, GC, pool HikariCP.
+JVM heap, GC và pool HikariCP cũng có sẵn metric.
 
-## 2. SLI, SLO, error budget là gì?
+## 2. SLO 99,9% cho phép lỗi 43 phút mỗi tháng
 
-Giống cam kết giao hàng: "99,9% đơn tới đúng hẹn mỗi tháng". 0,1% còn lại là **error budget** (phần lỗi được phép).
+Chọn SLI trước, chẳng hạn tỉ lệ request trả 2xx/4xx dưới 300 ms. SLO đặt mục tiêu cho con số đó: 99,9% trong 30 ngày. Phần 0,1% còn lại là error budget, tức 43,2 phút hỏng hoàn toàn trong tháng. Budget gần cạn thì dừng release, lo độ ổn định.
 
-| | Ví dụ |
-| --- | --- |
-| SLI | tỉ lệ request trả 2xx/4xx dưới 300 ms |
-| SLO | 99,9% trong 30 ngày |
-| Error budget | ~43 phút lỗi mỗi tháng |
+## 3. Cảnh báo theo error budget
 
-## 3. Cảnh báo theo cái gì?
+CPU 85% lúc 2 giờ sáng mà khách vẫn đặt hàng được thì để sáng xem dashboard. Chỉ gọi người dậy khi budget cháy nhanh: tỉ lệ lỗi trong cả 1 giờ lẫn 5 phút đều gấp 14,4 lần mức cho phép, tức 1,44%. Giữ mức đó một giờ là mất 2% budget cả tháng. Budget cháy chậm vài ngày thì tạo ticket.
 
-- **Gọi người dậy**: budget cháy nhanh (burn rate cao), ví dụ tỉ lệ lỗi cả 1 giờ lẫn 5 phút đều gấp 14,4 lần mức cho phép.
-- **Tạo ticket**: budget cháy chậm trong vài ngày.
-- CPU, RAM, GC: để trên dashboard, dùng khi điều tra.
-- App chết hẳn thì không có series 5xx, tỉ lệ lỗi trông vẫn đẹp: đo thêm tại load balancer hoặc probe từ ngoài.
+App chết hẳn thì không ghi được lỗi 5xx nào, nên đo thêm ở load balancer hoặc probe từ ngoài.
 
 ## Câu hỏi nối tiếp
 
 - **Label nào không được đặt?** `userId`, URL thô: số chuỗi thời gian nổ tung (cardinality).
-- **Job batch chạy xong tắt, Prometheus kéo không kịp?** Đẩy qua Pushgateway hoặc OTLP.
-- **Alert tỉ lệ lỗi kêu mỗi đêm?** Đêm ít request, một lỗi đã vượt ngưỡng: dùng burn rate cửa sổ dài, đặt số request tối thiểu.
-- **Bẫy:** "Lấy trung bình độ trễ là đủ." Trung bình giấu đuôi chậm; nhìn p95, p99.
+- **Job batch tắt trước khi Prometheus kịp kéo?** Đẩy qua Pushgateway hoặc OTLP.
+- **Alert tỉ lệ lỗi kêu mỗi đêm?** Đêm ít request, một lỗi đã vượt ngưỡng. Dùng cửa sổ dài hơn và đặt số request tối thiểu.
+- **Bẫy:** Chỉ nhìn độ trễ trung bình thì không thấy nhóm request chậm nhất. Xem p95, p99.

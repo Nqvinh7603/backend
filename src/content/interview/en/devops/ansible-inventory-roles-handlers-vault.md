@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-One shared set of **roles**, one **inventory** per environment, secrets encrypted with **Vault**. **Handlers** restart only when config really changed.
+One shared set of roles, one inventory per environment, secrets encrypted with Vault. Handlers restart a service only when its config really changed.
 
 | Part | Used for |
 |---|---|
@@ -39,12 +39,9 @@ One shared set of **roles**, one **inventory** per environment, secrets encrypte
 2. Config changes roll out in batches with health checks.
 3. `--check` can't simulate `shell`.
 
-## 1. Scenario: one config line, the whole fleet restarts
+## 1. Rolling restarts with `serial` and handlers
 
-- **Symptom:** you edit `application.yml`, run the playbook, 20 servers restart at once, and the site returns 502 for minutes.
-- **Cause:** the restart handler runs on every host in parallel; there's no `serial`.
-- **Fix:** `serial: 2`, wait for readiness before the next batch; `any_errors_fatal: true` to stop on failure.
-- **What to say:** "Changes roll out in small batches and stop if the first batch fails."
+You change a timeout in `application.yml.j2` and run the playbook on 20 servers, so every host calls the restart handler. Ansible works on 5 hosts at a time by default, but the restart command returns before the app is up, so nearly the whole fleet boots together and the site returns 502. This playbook goes 2 hosts at a time:
 
 ```yaml
 - hosts: web
@@ -59,14 +56,18 @@ One shared set of **roles**, one **inventory** per environment, secrets encrypte
   systemd: { name: app, state: restarted }
 ```
 
-## 2. Vault and dynamic inventory
+`serial` can't tell whether the app takes requests yet. Add a `uri` task in `post_tasks` that calls the readiness endpoint and retries until it passes. If the first batch fails, `any_errors_fatal` stops the playbook and the other 18 hosts keep the old config.
 
-- One vault ID per environment: `--vault-id prod@prompt`. Staging can't open prod secrets.
-- The `amazon.aws.aws_ec2` plugin picks hosts by tag, no hand-edited IP lists.
-- Before a real run: `--check --diff --limit web01`.
+## 2. Separate inventory and Vault password per environment
+
+Both environments share `roles/` but have their own inventory and Vault password. A prod run adds `--vault-id prod@prompt`; the staging password alone won't open prod secrets. On AWS the `amazon.aws.aws_ec2` plugin finds hosts by tag, so nobody edits IP lists by hand.
+
+## 3. Dry runs with `--check --diff --limit`
+
+`--check --diff --limit web01` prints the lines that would change in each file. `shell` and `command` tasks are skipped, because Ansible can't predict what a script does. Prefer a dedicated module; without one, declare `creates:` or `removes:`.
 
 ## Follow-up questions
 
 - **How do you test a role?** Molecule runs it twice; the second run must be `changed=0`.
 - **Where do roles come from?** Ansible Galaxy or collections, pinned in `requirements.yml`.
-- **Trap:** trusting `--check` for `shell` tasks. See [Ansible basics and idempotency](https://steelreed.com/en/interview/devops/ansible-playbook-idempotency-vs-terraform/).
+- **Trap:** Going straight to the real run because `--check` was green, when `./migrate.sh` was never tried. See [Ansible basics and idempotency](https://steelreed.com/en/interview/devops/ansible-playbook-idempotency-vs-terraform/).

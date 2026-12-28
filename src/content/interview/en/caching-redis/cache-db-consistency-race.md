@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The goal is for the cache to **match the DB again quickly**: delete keys through an **outbox or CDC** with retries, and always keep a **TTL** as the safety net.
+Accept that the cache can be off for a short while, but make sure it catches up: delete keys through an outbox or CDC with retries, and always set a TTL.
 
 ```mermaid
 flowchart TD
@@ -37,32 +37,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. Delete keys through an outbox or CDC, with retries.
-2. Still seeing old data: suspect a lagging read replica.
-3. A slow reader overwriting with old data: stop it with versions.
+1. Delete keys through an outbox or CDC.
+2. Still seeing old data: suspect replica lag.
+3. Slow reader: stop it with versions.
 
-## 1. What if deleting the cache fails?
+## 1. Delete via outbox or CDC when `DEL` fails
 
-Like changing a price in the stock room but forgetting the price board at the till: customers see the old price until the board expires (TTL).
+If `DEL product:42` times out after the commit, Redis keeps the old price until the TTL ends. `@Transactional` can't save you, because Redis isn't part of the DB transaction. Retrying on the spot isn't enough either, as the process may die midway.
 
-| Approach | Verdict |
-|---|---|
-| Retry on the spot | not enough, the process may die |
-| **Outbox**: write an event in the same transaction, a worker deletes with retry | durable |
-| **CDC**: Debezium reads the binlog, a consumer deletes the key | catches every write path |
+With an outbox, you write an extra row, "product 42 changed", in the same transaction. A worker reads it and retries `DEL` until it succeeds. With CDC, Debezium reads the DB's log (the binlog in MySQL, the WAL in PostgreSQL) and a consumer deletes the key.
 
-Redis does **not take part** in the DB transaction, so `@Transactional` cannot cover the `DEL`.
+With one app writing, an outbox is enough. If several apps write, or people change data with raw SQL, use CDC and accept running Debezium too.
 
-## 2. Deleted, yet old data still shows?
+## 2. Four reasons the cache still holds the old price
 
-Suspect in this order: a lagging read replica reloading the old value; per-pod local caches not cleared; the wrong key deleted; a CDN in front.
+Check in this order:
 
-## 3. How does the "slow reader" race happen?
+1. A lagging replica feeding old data back.
+2. Local caches left in each pod.
+3. The wrong key name in the delete.
+4. A CDN holding the old copy.
 
-A reader reads the DB (version 1) → a writer writes version 2 and deletes the key → the reader sets version 1 into the cache. Stop it by storing a **version** and setting only when it is newer (a Lua script).
+## 3. Use versions to stop stale cache writes
+
+The reader gets version 1 from the DB, then stalls. The writer saves version 2 and deletes the key. Then the reader `SET`s version 1, and the cache is wrong until the TTL ends.
+
+To stop it, the writer deletes the data but leaves the latest version in a separate key with a short TTL. The reader writes through a Lua script that skips older versions.
 
 ## Follow-up questions
 
-- **What do you ask before designing?** How stale is acceptable: a product price for 5 seconds is not an account balance.
-- **The writer wants to see their change at once?** Read straight from the primary DB for that user.
-- **Trap:** "Deleting the cache inside the same `@Transactional` is atomic." Redis is not part of the DB transaction.
+- **What do you ask before designing?** How stale is acceptable. A price 5 seconds behind is nothing like an account balance.
+- **The person who made the change wants to see it at once?** Let that user read straight from the primary DB.
+- **Trap:** Putting the `DEL` inside `@Transactional` and calling it atomic. A rollback won't restore the key, and nobody reruns a failed `DEL`.

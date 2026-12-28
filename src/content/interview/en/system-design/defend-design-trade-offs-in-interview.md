@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Make the design **"run on paper"** with numbers, **name its weaknesses** before you're asked, and state trade-offs as **"I chose X because Y, accepting Z"**.
+Dry-run the design on paper with numbers and failure cases, name its weaknesses before you're asked, and state trade-offs as "I chose X because Y, accepting Z".
 
 ```mermaid
 flowchart TD
@@ -36,33 +36,30 @@ flowchart TD
   D --> E["If W changes,<br/>move to V"]
 ```
 
-
 **3 points to say:**
 
 1. Dry-run the design with numbers and failures.
 2. Name weaknesses first.
-3. When challenged: ask constraints, show the exit path.
+3. When challenged: ask for the constraint, name the alternative.
 
-## 1. How do you validate a design before code?
+## 1. Check the design against NFRs, numbers and failures
 
-Like an architect presenting plans: nothing is built yet, but they must show loads, fire exits, weak spots.
+The whiteboard shows an API, Redis and PostgreSQL, and the requirement says p99 < 100 ms. Point at Redis and say it is there to meet that number. Do the same for each NFR: one with no component behind it means the design has a gap.
 
-- **Trace requirements**: each NFR has a mechanism (p99 < 100 ms → cache).
-- **Check the numbers**: QPS, storage, connections fit the resources.
-- **Walk through failures**: Redis down, Kafka 10 minutes behind, a region offline.
+Next, compare QPS, storage and connection counts with what each component can take. Then say what users see when Redis is down, Kafka is 10 minutes behind or a region is offline.
 
-## 2. What does a convincing trade-off sound like?
+## 2. A good trade-off states the reason, the cost and the alternative
 
 > "I chose a cache because reads outnumber writes 100 to 1 and we need p99 < 100 ms. In exchange data can be a few seconds stale; if the business can't accept that, that flow reads the DB directly."
 
-Hiding a weakness and getting caught costs far more.
+If you hide the stale data and the interviewer finds it, you look as if you never considered it.
 
-## 3. Presenting to non-specialists?
+## 3. Give stakeholders the conclusion before the details
 
-**Conclusion first**, reasons with numbers, then **cost and risk**: "Propose a queue for email; checkout drops from 1.2 s to 300 ms; costs 3 days of work."
+Non-specialists need to know what you propose, what it gains and what it costs. For example: "I propose a queue for sending email. Checkout drops from 1.2 s to 300 ms. It takes 3 days of work, and emails may arrive a little later."
 
 ## Follow-up questions
 
-- **The clearest senior signal?** Naming weaknesses before being asked.
-- **An assumption turns out wrong?** Show the prepared exit path; don't start over.
-- **Trap:** "More boxes look more impressive." The simplest design that meets the NFRs is the good one.
+- **What if the interviewer disagrees with your choice?** Ask which constraint they have in mind, then re-examine the choice under it.
+- **What if an assumption turns out wrong?** Move to the alternative you named in the trade-off and change only the affected part.
+- **Trap:** Add Kafka or microservices to make the diagram look bigger and you have to explain why each box is needed. Pick the simplest design that meets the NFRs.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**CQRS** separates the **write model** (constraints, transactions) from the **read model** (data pre-shaped for screens). It pays off when reads and writes **differ sharply**; for simple CRUD it only **doubles the complexity**.
+CQRS separates the write model (constraints, transactions) from the read model (data pre-shaped for screens). Use it when reads and writes have clearly different needs. For simple CRUD it only adds work.
 
 ```mermaid
 flowchart TD
@@ -40,32 +40,24 @@ flowchart TD
 2. Pick the lowest level that works.
 3. The price: reads may lag a few seconds.
 
-## 1. Why separate them?
+## 1. Screens and write commands need data in different shapes
 
-Like a restaurant: the kitchen (writes) needs strict process, the menu (reads) needs to be easy to scan.
+An order list screen shows the customer name, the total and the delivery status, so its `SELECT` joins four tables. Placing an order needs normalized tables, constraints and a transaction so you don't oversell stock.
 
-- **Writes** need normalization, constraints, transactions.
-- **Reads** need speed, many filters, and usually pre-joined data.
+Tuning one set of tables for both usually helps one side at the other's cost: every index added for the screen makes each write slower. CQRS gives each side its own model.
 
-## 2. What levels are there?
+## 2. Split the classes first, the database later
 
-| Level | How | Fits |
-|---|---|---|
-| 1 | Same DB, separate read and write classes | Most projects |
-| 2 | Same DB, separate tables or views for reads | Reports, summary pages |
-| 3 | Two stores: PostgreSQL writes, Elasticsearch reads, synced via Kafka | Reads 100× writes, search needed |
-| 4 | Add event sourcing | Audit, rebuilding state |
+Most projects only need separate read and write classes on the same DB. When reports or summary pages get slow, add tables or views just for reading, still in that DB.
 
-## 3. Just placed an order but the list doesn't show it?
+Writing to PostgreSQL and reading from Elasticsearch is worth it only when reads far outnumber writes and you need search, because you then sync through Kafka and debug in two places. Event sourcing is a separate choice, for systems that need an audit trail or have to rebuild past state.
 
-That is **eventual consistency**: the read side updates a few seconds later. Ways to handle it:
+## 3. A new order is missing from the list
 
-- Return the written data right in the response.
-- For a few seconds after a write, route that user's reads to the write side.
-- Track sync lag as a metric with an alert.
+When events keep the two sides in sync, the read side can lag by a few seconds. This is eventual consistency. You can return the new order right in the response, or let that user read from the write side for a few seconds after ordering. Track the sync lag as a metric with an alert.
 
 ## Follow-up questions
 
 - **When not to use it?** Simple CRUD, a domain still changing constantly, or a business that cannot tolerate stale reads.
-- **What if the read model breaks?** Rebuild it by replaying events; have a rebuild tool ready.
-- **Trap:** "Using a read replica means we do CQRS." A replica has the same data model; CQRS is a **different model** for reads.
+- **What if the read model breaks?** Rebuild it by replaying events or reloading from the write DB; have a rebuild tool ready.
+- **Trap:** Having a read replica doesn't mean you do CQRS. A replica copies the primary's tables as they are, so a slow join is still a join there.

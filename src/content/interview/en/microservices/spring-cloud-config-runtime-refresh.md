@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Spring Cloud Config** reads configuration from **Git** and serves it to services; clients refresh at runtime without a restart. Change it safely: **review in Git**, **validate**, then refresh **in waves**.
+Spring Cloud Config reads configuration from Git and serves it to services; clients reload it at runtime without a restart. To do it safely, review the change in Git, validate it, then refresh in waves.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Validate so bad values are rejected.
 3. Refresh in waves, not all at once.
 
-## 1. How does runtime refresh work?
+## 1. `/actuator/refresh` puts new values into a running bean
 
-Like changing prices across a store chain: try the new price list in one store, and only roll it out to the chain once it works.
+A commit to the config repo raises the discount from 20 to 30. The Config Server can read it at once, but running services keep using 20 until something calls `/actuator/refresh`. Spring then calls this bean's setter with the new value:
 
 ```java
 @ConfigurationProperties("pricing") @Validated
@@ -54,17 +54,15 @@ public class PricingProps {                        // class with setters; record
 }
 ```
 
-- `@ConfigurationProperties` with setters are **rebound to new values** on refresh; records (constructor binding) are not.
-- `@RefreshScope` beans are **recreated** on next use.
-- **Spring Cloud Bus** (over Kafka, RabbitMQ) tells every instance to refresh.
+A record gets its values through the constructor, so it can't be rebound. A `@RefreshScope` bean is recreated the next time it is used.
 
-## 2. How do you refresh 50 instances safely?
+## 2. Refresh a few instances before all 50
 
-- **Canary**: refresh a few instances, watch metrics, then the rest. Broadcasting at once pushes a bad value to all 50.
-- Keep secrets in **Vault**, not in Git.
-- Know the limits: DataSource, port and pool size still need a restart.
+Call refresh on two or three instances and watch the metrics. If they look fine, continue in waves; if not, revert the commit and refresh again. Spring Cloud Bus sends the refresh to every instance over Kafka or RabbitMQ, which is handy, but a bad value also reaches all 50 at once.
 
-## 3. What else is in Spring Cloud?
+The port, the DataSource and pool sizes still need a restart. Keep passwords in Vault and out of Git.
+
+## 3. Spring Cloud components you will meet most
 
 | Problem | Component |
 |---|---|
@@ -73,10 +71,10 @@ public class PricingProps {                        // class with setters; record
 | Client-side balancing | Spring Cloud LoadBalancer |
 | Resilience | CircuitBreaker + Resilience4j |
 
-Ribbon, Hystrix and Zuul 1 are retired.
+Ribbon, Hystrix and Zuul 1 are no longer developed, so don't pick them for a new project.
 
 ## Follow-up questions
 
 - **Still need Config Server on Kubernetes?** Usually replaced by ConfigMaps and Secrets; Gateway and Resilience4j stay.
-- **Feature flags in Config Server?** Use a dedicated tool (Unleash): flags change often and target users.
-- **Trap:** "`@RefreshScope` can change anything without a restart." Infrastructure beans like connection pools don't safely re-initialize.
+- **Feature flags in Config Server?** Use a dedicated tool such as Unleash: flags change often and are switched on per user.
+- **Trap:** Put `@RefreshScope` on a connection pool and refresh under load, and the old pool is closed while queries may still be running on it.

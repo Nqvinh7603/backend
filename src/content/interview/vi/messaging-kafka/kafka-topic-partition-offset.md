@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Topic** chia thành **partition**; mỗi partition là **log chỉ ghi nối đuôi**, **offset** là vị trí record. Kafka **không xoá khi đọc**: chỉ xoá theo **retention** hoặc **compaction**.
+Topic chia thành các partition. Mỗi partition là một log chỉ ghi nối đuôi, offset là vị trí record trong đó. Đọc không làm mất message; Kafka chỉ xoá theo retention hoặc compaction.
 
 ```mermaid
 flowchart TB
@@ -44,26 +44,26 @@ flowchart TB
 2. Đọc không xoá, nhiều group đọc độc lập.
 3. Xoá theo retention hoặc compaction.
 
-## 1. Topic, partition, offset nằm ra sao?
+## 1. Mỗi consumer group có offset riêng
 
-Giống cuốn sổ nhật ký: chỉ viết thêm ở cuối, mỗi dòng có số thứ tự. Ai đọc thì tự kẹp thẻ đánh dấu chỗ mình đọc tới, sổ không bị xé trang.
+Record cuối của P0 trong hình có offset 41, record tiếp theo sẽ được ghi vào 42. Số này chỉ có nghĩa trong P0.
 
-- Offset chỉ có nghĩa **trong một partition**.
-- Mỗi group lưu offset riêng, nên group mới (`auto.offset.reset=earliest`) đọc lại được mọi thứ còn trong retention.
+Offset đã commit là record group sẽ đọc tiếp. `billing` ở 41 nên còn đúng một record, `analytics` ở 12 nên còn 30.
 
-## 2. Trên đĩa lưu thế nào?
+## 2. Group mới bắt đầu đọc từ offset nào
 
-Mỗi partition là một thư mục gồm nhiều **segment** (file log + index). Xoá dữ liệu cũ chỉ là xoá cả file segment, rất rẻ.
+Group chưa commit lần nào thì Kafka nhìn `auto.offset.reset`. Đặt `earliest` thì nó đọc từ record cũ nhất còn giữ, kể cả khi group khác đã đọc hết. Mặc định là `latest`, chỉ lấy record tới sau.
 
-## 3. Retention và compaction khác nhau ra sao?
+## 3. Partition lưu trên đĩa bằng các file segment
 
-| | Retention | Compaction |
-|---|---|---|
-| Giữ gì | dữ liệu trong N ngày hoặc N GB | bản mới nhất của mỗi key |
-| Hợp với | log sự kiện | trạng thái hiện tại (cấu hình, profile) |
+Mỗi partition là một thư mục, bên trong có nhiều segment, mỗi segment gồm file log và file index. Hết hạn thì Kafka xoá cả file segment cũ, rẻ hơn xoá từng record.
+
+## 4. Chọn retention hay log compaction
+
+Retention giữ dữ liệu trong N ngày hoặc N GB, mặc định 7 ngày, hợp với log sự kiện như `OrderPlaced`. Compaction giữ bản mới nhất của mỗi key, hợp với trạng thái hiện tại như cấu hình hay profile. Cần lịch sử thì chọn retention, vì compaction bỏ dần các bản cũ.
 
 ## Câu hỏi nối tiếp
 
-- **Đọc lại dữ liệu thế nào?** Reset offset: `kafka-consumer-groups --reset-offsets --to-datetime`.
-- **Retention nên dài bao nhiêu?** Đủ bù sự cố consumer lâu nhất có thể, ví dụ một kỳ nghỉ cuối tuần.
-- **Bẫy:** "Kafka xoá message khi consumer đã đọc, như một queue." Đọc không làm thay đổi log.
+- **Muốn đọc lại từ một thời điểm thì sao?** Dừng group rồi chạy `kafka-consumer-groups --reset-offsets --to-datetime`, thêm `--execute` để áp dụng thật.
+- **Retention nên dài bao nhiêu?** Dài hơn lần consumer chết lâu nhất bạn chịu được, ví dụ qua một kỳ nghỉ.
+- **Bẫy:** Nghĩ Kafka xoá message khi đã có người đọc, rồi đặt retention thật ngắn. Consumer chết lâu hơn hạn đó là mất phần chưa đọc.

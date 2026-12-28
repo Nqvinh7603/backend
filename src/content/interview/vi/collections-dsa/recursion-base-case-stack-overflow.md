@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Base case** là **điều kiện dừng** của đệ quy; mỗi lời gọi phải tiến gần nó hơn. Thiếu base case, hoặc đệ quy **quá sâu**, thì JVM ném **`StackOverflowError`**.
+Base case là điều kiện để đệ quy dừng, và mỗi lời gọi phải tiến gần nó hơn. Thiếu base case hoặc đệ quy quá sâu thì JVM ném `StackOverflowError`.
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,35 @@ flowchart TD
 2. Java không tối ưu tail call.
 3. Dữ liệu lớn thì đổi sang vòng lặp.
 
-## 1. Đệ quy tốn bao nhiêu bộ nhớ?
+## 1. Đệ quy quá sâu gây `StackOverflowError`
 
-Giống chồng đĩa: mỗi lời gọi đặt thêm một đĩa (frame), chỉ khi trả kết quả mới nhấc ra. Chồng quá cao (thread stack thường ~512 KB–1 MB) thì đổ.
+Dấu hiệu quen là log lặp mãi dòng `at Ledger.sum`. Hàm dưới đây cộng giá trị một linked list, và có base case: gặp `null` thì trả 0.
 
 ```java
 int sum(Node n) { return n == null ? 0 : n.value + sum(n.next); }   // 100.000 node: tràn stack
 ```
 
-## 2. Java có tối ưu tail call không?
+Lỗi nằm ở độ sâu. Lời gọi đầu phải giữ frame của nó để chờ kết quả từ lời gọi thứ hai, lời gọi thứ hai lại chờ thứ ba. Tới node cuối thì có 100.000 frame cùng nằm trên stack. Thread stack thường khoảng 1 MB, chia ra mỗi frame được chừng 10 byte, không đủ chứa nổi địa chỉ trả về và biến cục bộ.
 
-Không. Kể cả khi lời gọi đệ quy nằm cuối hàm, JVM vẫn giữ frame, nên list 100.000 node vẫn dễ tràn stack.
+Test ít khi bắt được, vì dữ liệu test chỉ có vài node.
 
-## 3. Sửa thế nào?
+## 2. Java không tối ưu tail call
 
-Đổi sang vòng lặp; cần quay lui (duyệt cây, đồ thị) thì dùng `ArrayDeque` làm stack tự quản lý.
+Có người sửa thành `sum(n.next, acc + n.value)` để lời gọi đệ quy nằm cuối hàm. Vài ngôn ngữ thấy vậy thì dùng lại frame cũ, còn JVM vẫn thêm frame mới mỗi lần gọi.
+
+## 3. Đổi đệ quy sang vòng lặp
+
+Cộng một list thì chỉ cần một biến chạy:
 
 ```java
 int total = 0;
 for (Node n = head; n != null; n = n.next) total += n.value;
 ```
 
+Duyệt cây hay đồ thị cần quay lui thì tự giữ một `ArrayDeque` làm stack. Nó nằm trên heap nên chứa được nhiều hơn hẳn. Cây cân bằng thì cứ đệ quy, một triệu node cũng chỉ sâu khoảng 20 tầng.
+
 ## Câu hỏi nối tiếp
 
-- **Vì sao test pass mà production sập?** Test dùng dữ liệu nhỏ; dữ liệu thật sâu hơn nhiều.
-- **Tăng `-Xss` có được không?** Chỉ hoãn lỗi; dữ liệu không giới hạn thì vẫn phải bỏ đệ quy.
-- **Bẫy:** "Viết dạng tail call thì Java tự đổi thành vòng lặp." Java không làm vậy.
+- **Tăng `-Xss` có được không?** Chỉ đẩy lỗi ra xa hơn. Dữ liệu còn lớn lên thì vẫn phải bỏ đệ quy.
+- **`catch (Exception e)` có bắt được không?** Không, `StackOverflowError` là `Error`.
+- **Bẫy:** Có base case rồi vẫn tràn được. Trả lời xong phần điều kiện dừng thì nói luôn độ sâu tối đa của dữ liệu là bao nhiêu.

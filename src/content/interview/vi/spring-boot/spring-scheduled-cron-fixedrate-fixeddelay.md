@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bật **`@EnableScheduling`** rồi đánh **`@Scheduled`** lên method. **`fixedRate`** tính từ lúc lần trước **bắt đầu**, **`fixedDelay`** tính từ lúc lần trước **kết thúc**, **`cron`** chạy theo giờ lịch.
+Bật `@EnableScheduling` rồi đặt `@Scheduled` lên method. `fixedRate` tính từ lúc lần trước bắt đầu, `fixedDelay` tính từ lúc lần trước kết thúc, `cron` chạy theo giờ trên lịch.
 
 ```mermaid
 flowchart TD
@@ -33,18 +33,15 @@ flowchart TD
   S -->|"cron 0 0 2 * * *"| C["Đúng 2 giờ sáng"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. `fixedDelay` tính từ lúc lần trước xong.
 2. Cron Spring có 6 field, thêm giây.
 3. Luôn đặt `zone`.
 
-## 1. Ba kiểu viết thế nào?
+## 1. `fixedDelay` tính từ lúc kết thúc, `fixedRate` từ lúc bắt đầu
 
-Giống lịch tưới cây: cứ đúng 7 giờ sáng (cron), mỗi 2 tiếng kể từ lần tưới trước bắt đầu (fixedRate), hay tưới xong nghỉ 2 tiếng rồi tưới tiếp (fixedDelay).
+`drainOutbox` bắt đầu lúc 10:00:00 và chạy mất 8 giây. Với `fixedDelay = 10_000`, nó nghỉ đủ 10 giây sau khi xong, nên lần sau bắt đầu lúc 10:00:18. Đổi sang `fixedRate = 10_000` thì lần sau là 10:00:10.
 
 ```java
 @Scheduled(fixedRate = 60_000)                         // từ lúc lần trước bắt đầu
@@ -55,20 +52,20 @@ void drainOutbox() { }
 void syncInventory() { }
 ```
 
-## 2. Đọc biểu thức cron ra sao?
+Xử lý hàng đợi thì chọn `fixedDelay`, vì sau lần chạy lâu vẫn có khoảng nghỉ. Lấy mẫu đều đặn như tỉ giá mỗi phút thì chọn `fixedRate`. Nếu một lần `fixedRate` chạy quá chu kỳ, scheduler mặc định đợi nó xong rồi chạy lần kế ngay.
 
-Sáu field: `giây phút giờ ngày tháng thứ`. `0 0/15 9-17 * * MON-FRI` là mỗi 15 phút từ 9:00 tới 17:45, thứ Hai tới thứ Sáu.
+## 2. Cron của Spring có thêm field giây
 
-## 3. Chọn loại nào?
+Thứ tự là giây, phút, giờ, ngày, tháng, thứ. Đọc `0 0/15 9-17 * * MON-FRI` từ trái sang: giây 0, mỗi 15 phút, trong các giờ 9 tới 17, từ thứ Hai tới thứ Sáu. Lần đầu trong ngày là 9:00, lần cuối là 17:45.
 
-| Loại | Hợp với |
-|---|---|
-| `fixedDelay` | Xử lý hàng đợi, không muốn chạy chồng |
-| `fixedRate` | Lấy mẫu đều đặn |
-| `cron` | Gắn giờ thật (2 giờ sáng, cuối tháng) |
+Dùng cron khi công việc gắn với giờ thật, như gửi báo cáo lúc 2 giờ sáng.
+
+## 3. Đặt `zone` vì server thường chạy giờ UTC
+
+Không có `zone`, Spring lấy múi giờ của máy chạy app. Trên server UTC, `0 0 2 * * *` chạy lúc 9 giờ sáng ở Việt Nam, giữa giờ làm việc. Máy dev đặt giờ Việt Nam nên chạy thử không thấy lỗi.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao phải đặt `zone`?** Server thường chạy UTC; không đặt thì job 2 giờ sáng thành 9 giờ sáng giờ Việt Nam.
-- **Thứ trong tuần ghi số được không?** Nên ghi tên (`MON`, `SUN`) để khỏi nhầm giữa Spring và Quartz.
-- **Bẫy:** "Copy cron từ crontab Linux là chạy." Thiếu field giây nên Spring từ chối và app lỗi ngay lúc khởi động.
+- **Thứ trong tuần ghi số được không?** Được, nhưng nên ghi `MON`, `SUN`: số 1 là thứ Hai với Spring và Chủ nhật với Quartz.
+- **Chạy hai instance thì sao?** Mỗi instance đều chạy job; cần khoá chung như ShedLock.
+- **Bẫy:** Chép nguyên một dòng `0 2 * * *` từ crontab Linux thì thiếu field giây. Spring từ chối biểu thức và app không khởi động được.

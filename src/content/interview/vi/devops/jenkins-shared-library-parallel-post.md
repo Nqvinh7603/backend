@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Shared library**: repo Groovy chung, nhiều Jenkinsfile gọi lại. **`parallel`** chạy nhiều stage cùng lúc. **`post`** chạy sau cùng theo kết quả: `always`, `success`, `failure`, rồi `cleanup` ở cuối.
+Shared library là repo Groovy chứa các bước chung, Jenkinsfile của từng repo gọi lại. `parallel` chạy nhiều stage cùng lúc. `post` chạy sau cùng, chọn khối theo kết quả build.
 
 | Khối | Dùng cho |
 |---|---|
@@ -36,13 +36,13 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Logic chung vào library, ghim tag.
-2. `parallel` rút ngắn pipeline.
-3. `post` báo kết quả và dọn dẹp.
+1. Bước chung đưa vào library, ghim tag.
+2. `parallel` rút ngắn pipeline khi đủ executor.
+3. `post` báo kết quả, dọn ở `cleanup`.
 
-## 1. Ví dụ
+## 1. Dùng chung bước deploy bằng shared library
 
-Shared library như công thức chung của chuỗi quán: đổi một lần, mọi chi nhánh làm theo.
+Ba mươi repo chép cùng một Jenkinsfile thì đổi bước deploy là ba mươi pull request. Đưa bước đó vào `vars/deployApp.groovy` của repo `ci-lib`, mỗi Jenkinsfile chỉ còn một dòng gọi:
 
 ```groovy
 @Library('ci-lib@v1.2') _
@@ -65,14 +65,20 @@ pipeline {
 }
 ```
 
-## 2. Lưu ý gì?
+`Unit` và `Lint` chạy cùng lúc, một bên đỏ thì `failFast` dừng bên kia. Build hỏng ở stage nào thì `post` cũng gửi tin rồi dọn workspace.
 
-- Ghim tag, đừng dùng `@main`: sửa thư viện không làm đỏ mọi repo cùng lúc.
-- Thư viện global chạy ngoài sandbox: chỉ người tin cậy được merge.
-- Hai nhánh `parallel` dùng chung workspace: đừng cùng ghi một file.
+## 2. Ghim phiên bản shared library bằng tag
+
+Trỏ vào `main` của thư viện thì một commit lỗi ở đó làm đỏ cả 30 repo ở lần build kế tiếp. Ghim tag thì mỗi repo tự chọn lúc nâng cấp, đổi lại phải đi nâng từng repo.
+
+Thư viện global chạy ngoài sandbox của Jenkins, nên chỉ cho người tin cậy merge vào.
+
+## 3. Xung đột workspace khi chạy `parallel`
+
+Hai nhánh trong ví dụ nằm trên cùng agent nên chung workspace. Ghi khác file thì không sao. Cùng ghi một file, hoặc một nhánh chạy `clean`, thì build đỏ lúc có lúc không. Khi đó cho mỗi nhánh một `agent` riêng.
 
 ## Câu hỏi nối tiếp
 
 - **Test shared library thế nào?** JenkinsPipelineUnit chạy test Groovy không cần Jenkins.
 - **`parallel` có luôn nhanh hơn?** Chỉ khi đủ executor và CPU; thiếu thì vẫn xếp hàng.
-- **Bẫy:** `cleanWs()` trong `always` rồi đọc báo cáo test trong `failure`: `always` chạy trước nên file đã mất; dọn trong `cleanup`.
+- **Bẫy:** Để `cleanWs()` trong `always` thì khối `failure` chạy sau không còn báo cáo test để đọc. Dọn trong `cleanup`, khối luôn chạy cuối.

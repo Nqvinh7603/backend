@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-WebSocket is a standard protocol. **Socket.IO** is a library with its own protocol on top: it adds automatic reconnection, an HTTP long-polling fallback, rooms and acknowledgements. A plain WebSocket client cannot connect to a Socket.IO server.
+WebSocket is a standard protocol. Socket.IO is a library with its own protocol, which can run over WebSocket. A Java backend can use it, but it has to run a Socket.IO server.
 
 | | WebSocket | Socket.IO |
 |---|---|---|
@@ -36,17 +36,19 @@ WebSocket is a standard protocol. **Socket.IO** is a library with its own protoc
 
 **3 points to say:**
 
-1. Socket.IO is not plain WebSocket.
+1. Socket.IO has its own protocol.
 2. Both ends must speak Socket.IO.
 3. Java has netty-socketio, written by the community.
 
-## 1. Why can the two not interconnect?
+## 1. A Socket.IO client cannot connect to a Spring WebSocket endpoint
 
-Socket.IO adds its own metadata to every packet. A plain WebSocket server does not understand those packets, and the other way round.
+The Spring app's log keeps showing 404 for `/socket.io/?EIO=4&transport=polling`. That is `socket.io-client` doing its own handshake: by default it opens with HTTP long-polling and upgrades to WebSocket afterwards. The app only has a plain WebSocket endpoint, so nothing answers that path.
 
-## 2. How do you use Socket.IO with a Java backend?
+Forcing the client straight to WebSocket doesn't help either. Socket.IO adds metadata to every packet, such as the packet type, and expects replies in the same format. It fails the other way round too: a plain WebSocket client cannot talk to a Socket.IO server.
 
-Use **netty-socketio**, a Socket.IO server written in Java on Netty and maintained by the community. It runs as its own server next to the Spring app:
+## 2. Running netty-socketio on its own port next to Spring
+
+netty-socketio is a Socket.IO server written in Java on Netty and maintained by the community. This code opens port 9092, receives `chat` events and sends them on to every client:
 
 ```java
 Configuration config = new Configuration();
@@ -57,13 +59,14 @@ server.addEventListener("chat", String.class,
 server.start();
 ```
 
-## 3. Which one do you pick?
+This server doesn't go through Spring's servlet container, so Spring Security filters do not run for it. You have to check the token yourself when a client connects.
 
-- The frontend already uses `socket.io-client`: run netty-socketio, or a Node server.
-- A new project on Spring: use WebSocket with STOMP, which Spring supports out of the box.
+## 3. A new Spring project should use WebSocket with STOMP
+
+Spring supports STOMP out of the box, with topics for sending to many people and Spring Security integration. Pick netty-socketio, or a Node server, only when the frontend already uses `socket.io-client` and is hard to change.
 
 ## Follow-up questions
 
-- **What is the long-polling fallback for?** When the WebSocket connection cannot be opened, Socket.IO falls back to HTTP long-polling.
+- **What is long-polling for?** It keeps messages flowing when a proxy or network blocks WebSocket.
 - **Does Spring have a similar fallback?** Yes, SockJS.
-- **Trap:** "Socket.IO is just another name for WebSocket." They are different protocols; a client for one cannot connect to a server for the other.
+- **Trap:** Enabling CORS or moving to HTTPS won't fix this connection error. The two ends still speak different protocols.

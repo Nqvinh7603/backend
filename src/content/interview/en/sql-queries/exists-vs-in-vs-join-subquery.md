@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Choose by **meaning**: need the other table's columns, use `JOIN`; only need "does one exist", use `EXISTS`/`IN` (no duplicated rows); "none exists", use `NOT EXISTS`. Modern databases often run **the same plan**.
+If you need columns from the other table, use `JOIN`. If you only need to know whether a match exists, use `EXISTS` or `IN`, which usually share a plan and don't multiply rows. For rows with no match, use `NOT EXISTS`.
 
 ```mermaid
 flowchart TD
@@ -33,25 +33,15 @@ flowchart TD
   Q -->|"no match"| N["NOT EXISTS<br/>NULL-safe"]
 ```
 
-
-
 **3 points to say:**
 
 1. Need columns: `JOIN`; check existence: `EXISTS`.
 2. Non-existence: `NOT EXISTS`, avoid `NOT IN`.
-3. Decide from the plan, not folklore.
+3. To know which is faster, read the plan.
 
-## 1. When do you use which?
+## 1. `JOIN orders` returns five rows for a customer with five orders
 
-Like a roll call: to know "has anyone arrived", seeing one person is enough (`EXISTS`); you don't list everyone (`JOIN`).
-
-| Need | Write | Why |
-|---|---|---|
-| Columns from the other table | `JOIN` | need data from both sides |
-| At least one exists | `EXISTS` / `IN` | stops at the first match, no duplicates |
-| None exists | `NOT EXISTS` | `NOT IN` is wrong with NULLs |
-
-## 2. Why not use `JOIN` to check existence?
+Marketing asks for a list of customers who have ever bought something. With `JOIN orders`, a customer with 5 orders appears 5 times. `EXISTS` asks exactly what you want to know:
 
 ```sql
 SELECT c.* FROM customer c
@@ -59,12 +49,20 @@ WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
 -- one row per customer; with JOIN a customer with 5 orders gives 5 rows, needing DISTINCT
 ```
 
-## 3. Why avoid `NOT IN`?
+Databases call this a semi-join: one matching order is enough and nothing more is joined on. `IN (SELECT customer_id FROM orders)` gives the same result. You need `JOIN` once the report also wants the date or amount of each order.
 
-If the subquery returns a single NULL, `NOT IN` **returns no rows at all**, because comparing with NULL is always "unknown". `NOT EXISTS` doesn't have that problem.
+## 2. Correlated subqueries usually become semi-joins
+
+The subquery above refers to `c.id` from the outer query, so it looks as if it must rerun for every customer. In practice the optimizer usually turns it into a semi-join, and can still use a hash join or the index on `orders.customer_id`.
+
+The kind that tends to be slow sits in the `SELECT` list, such as counting orders for each customer. PostgreSQL runs it once per row, so 10,000 customers means 10,000 runs. There, `GROUP BY` first and then join.
+
+## 3. `NOT IN` returns nothing when the subquery has a NULL
+
+One order with a NULL `customer_id` is enough for a `NOT IN` search for customers who never bought to return no rows. Comparing with NULL always gives "unknown", so no customer passes the condition. `NOT EXISTS` doesn't have this problem.
 
 ## Follow-up questions
 
-- **Are subqueries always slower than JOIN?** No; that comes from MySQL 5.x, and today's planners turn them into semi-joins.
-- **`IN` with tens of thousands of values from Java?** Use `= ANY(?)` with an array, or a temp table.
-- **Trap:** "`EXISTS` is always faster than `IN`." They usually get the same plan; check `EXPLAIN`.
+- **Are subqueries always slower than `JOIN`?** No. That advice dates from when MySQL had no semi-joins, before 5.6.
+- **What about `IN` with tens of thousands of values from Java?** In PostgreSQL use `= ANY(?)` with an array, or load them into a temp table.
+- **Trap:** Rewriting every `IN` as `EXISTS` usually gains nothing, because both get the same plan. Run `EXPLAIN` before changing the query.

@@ -8,7 +8,7 @@ tags: [collections, set, map]
 posts: [java-collections-list-set-map, treemap-comparator-va-iterator, cay-va-heap-cho-phong-van]
 related: [equals-hashcode-contract, hashmap-internals, comparable-vs-comparator, lru-cache-linkedhashmap]
 quiz:
-  question: "Cần map từ thời điểm sang sự kiện; sự kiện được chèn không theo thứ tự thời gian, và hay hỏi mọi sự kiện từ 9h đến 10h. Chọn gì?"
+  question: "Cần map từ thời điểm sang sự kiện; sự kiện được chèn không theo thứ tự thời gian, và hay hỏi mọi sự kiện từ 9h tới trước 10h. Chọn gì?"
   options:
     - "`HashMap`, vì tra cứu O(1) luôn nhanh nhất"
     - "`TreeMap` với `subMap(from, to)` trên khoá đã sắp"
@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Hash*`**: **O(1), không thứ tự**. **`Linked*`**: như Hash nhưng **giữ thứ tự chèn**. **`Tree*`**: **O(log n), sắp theo khoá**, hỏi được theo khoảng.
+Nhóm `Hash*` nhanh nhất, O(1) nhưng không giữ thứ tự. `Linked*` cũng O(1) và nhớ thứ tự chèn. `Tree*` tốn O(log n), đổi lại key luôn được sắp và hỏi được theo khoảng.
 
 ```mermaid
 flowchart TD
@@ -40,32 +40,34 @@ flowchart TD
 2. Cần giữ thứ tự chèn: `LinkedHashMap`.
 3. Cần sắp xếp hoặc hỏi khoảng: `TreeMap`.
 
-## 1. Ba loại khác nhau thế nào?
+## 1. Thứ tự key trong `HashMap`, `LinkedHashMap` và `TreeMap`
 
-Giống ba kiểu tủ đồ: `Hash` là tủ nhiều ngăn đánh mã, lấy cực nhanh nhưng không theo thứ tự; `Linked` ghi thêm sổ thứ tự cất vào; `Tree` xếp ngăn theo bảng chữ cái.
+Chèn `lan`, `binh`, `an` rồi in các key. `HashMap` in `[lan, an, binh]`, thứ tự do hash quyết định và có thể đổi khi table giãn. `LinkedHashMap` in `[lan, binh, an]`, đúng thứ tự chèn, vì các entry được nối thành danh sách. `TreeMap` in `[an, binh, lan]`, vì nó giữ key trong cây đỏ-đen.
 
-| Loại | Tốc độ | Thứ tự |
-|---|---|---|
-| `HashMap` | O(1) trung bình | không có |
-| `LinkedHashMap` | O(1) | thứ tự chèn (hoặc truy cập) |
-| `TreeMap` | O(log n) | sắp theo khoá |
+Ba loại `Set` cũng vậy, vì bên trong là `Map` tương ứng.
 
-## 2. Khi nào `TreeMap` hơn `HashMap` rồi sort?
+Cứ dùng `HashMap` trước. JSON phải đúng thứ tự đã thêm thì đổi sang `LinkedHashMap`.
 
-Khi cần hỏi theo khoảng nhiều lần, ví dụ "mọi sự kiện từ 9h đến 10h": `TreeMap.subMap(from, to)` chỉ tốn O(log n + k), còn `HashMap` phải quét hết.
+## 2. Truy vấn theo khoảng với `TreeMap`
+
+Cần mọi sự kiện từ 9h tới trước 10h thì `HashMap` phải quét hết. `TreeMap` đi thẳng tới 9h rồi đọc tới 10h, tốn O(log n + k) với k là số sự kiện lấy ra:
 
 ```java
 TreeMap<LocalTime, Event> byTime = new TreeMap<>();
-byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // các sự kiện 9h–10h
+byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // 9h ≤ giờ < 10h
 byTime.floorKey(LocalTime.of(9, 30));                     // khoá gần nhất ≤ 9h30
 ```
 
-## 3. Giao hai danh sách cho nhanh?
+`subMap(from, to)` bỏ mốc cuối; muốn lấy cả 10h thì gọi `subMap(from, true, to, true)`. Chỉ in danh sách đã sắp một lần thì `HashMap` rồi sort là đủ.
 
-Đưa một danh sách vào `HashSet`, rồi `list.retainAll(set)` trên danh sách kia: O(n + m) thay vì O(n × m). Gọi ngược `set.retainAll(list)` vẫn là O(n × m).
+## 3. Tìm phần tử chung bằng `retainAll`
+
+Tìm user có trong cả hai danh sách n và m phần tử. Đưa một cái vào `HashSet` rồi gọi `list.retainAll(set)` trên cái kia: mỗi phần tử hỏi set O(1), tổng O(n + m).
+
+Gọi `set.retainAll(list)` thì mỗi phần tử của set phải dò cả list, thành O(n × m).
 
 ## Câu hỏi nối tiếp
 
 - **`LinkedHashMap` dùng làm gì nữa?** Làm LRU cache với chế độ thứ tự truy cập.
 - **`TreeMap` cho key `null` không?** Không với thứ tự tự nhiên, vì phải so sánh key.
-- **Bẫy:** "`LinkedHashMap` sắp xếp theo khoá." Nó chỉ nhớ thứ tự chèn, không sắp.
+- **Bẫy:** Dùng `LinkedHashMap` để có key tăng dần thì chỉ đúng khi dữ liệu tình cờ được chèn theo thứ tự đó. Muốn sắp thì dùng `TreeMap`.

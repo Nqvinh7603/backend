@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Pessimistic** **khoá trước khi đọc** (`FOR UPDATE`); **optimistic** **không khoá**, chỉ **kiểm version lúc ghi**. Chọn theo **mức contention**.
+Pessimistic khoá dòng ngay khi đọc (`FOR UPDATE`). Optimistic không khoá lúc đọc, chỉ kiểm version lúc ghi. Chọn theo mức tranh chấp trên dòng đó.
 
 ```mermaid
 flowchart TD
@@ -33,44 +33,35 @@ flowchart TD
   Q -->|"bộ đếm nóng, flash sale"| U["UPDATE nguyên tử<br/>WHERE stock > 0"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Pessimistic khoá trước, người khác chờ.
 2. Optimistic không khoá, xung đột thì retry.
 3. Form sửa qua nhiều request chỉ dùng được optimistic.
 
-## 1. Hai cách khác nhau thế nào?
+## 1. Pessimistic bắt người sau chờ, optimistic bắt người sau làm lại
 
-Giống đặt bàn nhà hàng: pessimistic là gọi đặt trước (giữ chỗ chắc), optimistic là cứ tới, hết bàn thì đi chỗ khác.
+Admin An và admin Bình cùng sửa sản phẩm 15. Dùng pessimistic, An chạy `SELECT ... FOR UPDATE` và giữ khoá dòng tới khi commit. Câu `FOR UPDATE` của Bình đứng chờ, sau đó đọc được giá trị mới. Dùng optimistic, cả hai đọc ngay; ai ghi sau thì version không còn khớp và phải đọc lại từ đầu.
 
-| | Optimistic | Pessimistic |
-|---|---|---|
-| Cơ chế | Kiểm version khi ghi | Khoá dòng khi đọc |
-| Ít contention | Gần như miễn phí | Tốn chờ khoá |
-| Nhiều contention | Retry liên tục | Xếp hàng có trật tự |
-| Qua nhiều request | Được | Không |
+Khoá dòng chỉ sống trong một transaction. An mở form rồi 5 phút sau mới bấm lưu là hai request, nên chỉ optimistic dùng được.
 
-## 2. Ví dụ chọn thế nào?
+## 2. Chọn theo số người cùng ghi một dòng
 
-- **Sửa hồ sơ khách**: hiếm khi hai người sửa cùng lúc → optimistic.
-- **Flash sale** 1.000 request/giây vào một sản phẩm: optimistic làm phần lớn request thất bại. Dùng UPDATE nguyên tử:
+Hồ sơ khách hàng hiếm khi có hai người sửa cùng lúc, nên chọn optimistic, lâu lâu mới phải retry. Một dòng nhiều người cùng ghi và cần tính toán giữa lúc đọc với lúc ghi thì chọn pessimistic, vì xếp hàng chờ đỡ tốn hơn retry liên tục.
+
+Flash sale 1.000 request mỗi giây vào một sản phẩm thì gộp kiểm tra và ghi vào một câu:
 
 ```sql
 UPDATE product SET stock = stock - 1
 WHERE id = ? AND stock > 0;   -- 0 dòng = hết hàng
 ```
 
-## 3. Sao không dùng `synchronized`?
+## 3. `synchronized` chỉ khoá trong một JVM
 
-Nó chỉ khoá **trong một JVM**. Chạy 3 instance là 3 khoá riêng, còn job và service khác cùng ghi. **Chỗ đảm bảo đúng là database.**
+Chạy 3 instance là có 3 khoá riêng, hai request vào hai instance vẫn ghi đè nhau. Job và service khác không biết khoá này. Nên khoá hoặc kiểm version ở database, nơi mọi đường ghi đều đi qua.
 
 ## Câu hỏi nối tiếp
 
-- **Kết hợp được không?** Được: optimistic cho luồng thường, pessimistic cho vài điểm nóng.
-- **UPDATE có điều kiện thuộc loại nào?** Khoá dòng ngắn trong chính câu UPDATE, tốt nhất cho bộ đếm.
-- **Bẫy:** "Optimistic luôn nhanh hơn vì không khoá." Contention cao thì retry làm nó chậm hơn.
+- **Kết hợp được không?** Được: optimistic cho luồng thường, pessimistic cho vài dòng nhiều người ghi.
+- **UPDATE có điều kiện thuộc loại nào?** Database khoá dòng ngắn trong chính câu UPDATE, rất hợp với bộ đếm.
+- **Bẫy:** Optimistic không giữ khoá lúc đọc nhưng chưa chắc nhanh hơn. Nhiều người cùng ghi một dòng thì phần lớn phải retry.

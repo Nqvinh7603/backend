@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Hybrid search** runs **full-text** and **vector** search side by side, then merges the results. The two scores are **on different scales**, so merge by **rank** with **RRF**.
+Run full-text and vector search side by side, then merge the two lists. Their scores are on different scales, so RRF drops the scores and adds up ranks.
 
 ```mermaid
 flowchart TD
@@ -41,18 +41,15 @@ flowchart TD
 2. Vectors catch synonyms and rephrasing.
 3. RRF: score = sum of 1 / (60 + rank).
 
-## 1. Where does each branch miss?
+## 1. Full-text finds error codes, vectors find synonyms
 
-Like finding a library book: ask for the exact call number and the catalogue finds it at once; ask for "a book on cooking pho" and only a librarian who gets your meaning can help.
+Type `ERR-4021` and full-text goes straight to the document containing that string. Vectors often miss it, because an embedding records the general meaning of a passage and an error code carries almost none.
 
-| Query | Full-text | Vector |
-|---|---|---|
-| "error ERR-4021" | hits | often misses |
-| "can't log in" vs a doc saying "authentication failure" | misses | hits |
+Type "can't log in" when the document says "authentication failure" and it goes the other way. The two share no words, so full-text misses, while vectors see them as close. Users type both kinds.
 
-## 2. Why not add the scores?
+## 2. RRF combines ranks, not scores
 
-BM25 can be 0–25, cosine only 0–1; adding them lets one side dominate. RRF uses only **ranks**, so no normalization is needed:
+Say BM25 gives scores up to 25, while cosine tops out at 1. Add them and BM25 decides nearly everything. RRF only looks at where a document stands in each branch:
 
 ```sql
 -- fts, vec: two CTEs, each the top 50 (id, rank) of one branch
@@ -61,14 +58,14 @@ FROM (SELECT id, rank FROM fts UNION ALL SELECT id, rank FROM vec) t
 GROUP BY id ORDER BY score DESC LIMIT 10;
 ```
 
-## 3. How do you do it right?
+A document ranked 5th in both branches gets 2/65, about 0.031. One ranked first in one branch and absent from the other gets 1/61, about 0.016. Being found by both sides moves a document up, and one-sided results still keep a place.
 
-- Each branch fetches wide (top 50) before cutting.
-- Filter permissions in **both** branches.
-- Prove it with numbers: recall@k, MRR on real questions.
+## 3. Filter permissions and measure recall@k
+
+Let each branch fetch wide, around the top 50, before cutting to 10. The permission filter has to be in both branches; leave it out of one and documents leak. Then measure recall@k and MRR on real questions, against running one branch alone.
 
 ## Follow-up questions
 
-- **Where does `k = 60` come from?** The common value from the original paper, softening the weight of the very top ranks.
-- **Need a reranker?** You can add one after RRF on a small top set if the numbers show a gain.
-- **Trap:** "With vectors you can drop full-text." You lose exact matches on codes, numbers and names.
+- **Where does 60 come from?** The original RRF paper. It keeps ranks 1 and 2 close together, so one branch can't decide the result alone.
+- **Do you need a reranker?** Add one after RRF for the first few dozen results, if measurements show a real gain.
+- **Trap:** Dropping full-text once you have vectors. A user who pastes an order number or error code into the search box may well not find the document.

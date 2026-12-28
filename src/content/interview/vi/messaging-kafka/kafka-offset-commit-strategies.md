@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Auto-commit** commit định kỳ, **không biết đã xử lý xong chưa**, nên có thể mất hoặc lặp. Dữ liệu quan trọng: **tắt auto-commit, xử lý xong mới commit**.
+Auto-commit chạy theo chu kỳ, không biết record đã xử lý xong chưa, nên có thể mất hoặc lặp. Dữ liệu quan trọng thì tắt nó, xử lý xong mới tự commit.
 
 ```mermaid
 flowchart TD
@@ -40,16 +40,13 @@ flowchart TD
 2. Commit thủ công sau khi xử lý.
 3. `auto.offset.reset` chỉ dùng khi chưa có offset.
 
-## 1. Auto-commit nguy hiểm khi nào?
+## 1. Auto-commit làm mất record trong thread pool
 
-Giống đánh dấu "đã giao" ngay khi đưa hàng lên xe, chưa biết khách nhận chưa: xe hỏng giữa đường là hàng mất mà sổ vẫn ghi đã giao.
+`poll()` trả về 500 record, code đẩy hết sang thread pool rồi quay lại `poll()` tiếp. Tới chu kỳ (mặc định 5 giây), lần `poll()` này commit luôn cả 500. Lúc đó pool mới làm xong 200 thì service crash. Khởi động lại, consumer đọc từ record 501, còn 300 record kia không ai xử lý.
 
-- Đẩy record sang **thread pool** xử lý rồi auto-commit chạy: crash lúc đó thì record **chưa xử lý mà đã commit**, bị mất.
-- Xử lý xong nhưng crash trước lần commit kế: record bị **xử lý lại**.
+Nếu xử lý xong hết rồi mới gọi `poll()` lần sau thì auto-commit không làm mất, chỉ có thể lặp khi crash trước lần commit kế. Chấp nhận lặp được thì dùng kiểu đó vẫn ổn.
 
-Auto-commit chỉ ổn khi xử lý đồng bộ trong vòng `poll()` và chấp nhận lặp.
-
-## 2. Commit thủ công viết thế nào?
+## 2. Commit thủ công sau khi xử lý xong
 
 ```java
 while (running) {
@@ -60,14 +57,14 @@ while (running) {
 // khi đóng hoặc bị thu partition: commitSync() phần đã xử lý
 ```
 
-Không commit trong `onPartitionsLost`: partition đã thuộc consumer khác.
+`commitAsync()` không bắt vòng lặp đứng chờ. Một lần commit hỏng thì lần sau bù, nên chỉ lúc đóng hoặc bị thu partition mới cần `commitSync()` cho chắc. Đừng commit trong `onPartitionsLost`, vì partition có thể đã thuộc consumer khác.
 
-## 3. `auto.offset.reset` chọn gì?
+## 3. `auto.offset.reset` khi group chưa có offset
 
-Chỉ dùng khi group **chưa có offset** (hoặc offset đã hết retention): `earliest` đọc từ đầu, `latest` chỉ đọc message mới.
+Khi group chạy lần đầu và chưa có offset, Kafka mới dùng tới `auto.offset.reset`: `earliest` đọc từ record cũ nhất còn giữ, `latest` chỉ lấy record mới. Offset đã commit bị hết hạn hoặc trỏ vào record đã xoá thì cũng vậy. Bỏ sót dữ liệu là không được thì chọn `earliest`.
 
 ## Câu hỏi nối tiếp
 
-- **Có nên commit từng record?** Tốn request; commit theo batch hoặc theo thời gian.
-- **Exactly-once với DB?** Lưu offset trong cùng transaction DB với kết quả, khởi động thì `seek()` tới đó.
-- **Bẫy:** "`earliest` làm consumer đọc lại từ đầu mỗi lần restart." Nó chỉ có tác dụng khi chưa có offset đã commit.
+- **Có nên commit từng record?** Thường không, tốn request. Commit theo batch hoặc theo thời gian.
+- **Muốn exactly-once với DB?** Lưu offset cùng transaction với kết quả, khởi động thì `seek()` tới đó.
+- **Bẫy:** Tưởng `earliest` làm consumer đọc lại từ đầu mỗi lần restart. Group đã có offset thì cấu hình này bị bỏ qua; muốn đọc lại phải reset offset.

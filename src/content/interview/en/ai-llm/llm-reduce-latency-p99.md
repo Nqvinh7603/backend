@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Latency ≈ time to first token + output tokens × time per token.** Output tokens **are generated one after another**, so **cutting output tokens** is the clearest lever.
+The wait is the time to the first token, plus output tokens × time per token. Output tokens come out one at a time, so getting the model to write less is the clearest lever.
 
 ```mermaid
 flowchart TD
@@ -41,28 +41,24 @@ flowchart TD
 2. p99 is often a few very long outputs.
 3. Tasks over 30 seconds go async.
 
-## 1. What levers are there?
+## 1. Generation time grows with output tokens
 
-Like a dictation: the reader speaks word by word, so a longer text takes longer; to be quick, the text must be short. 1,000 tokens at 50 tokens/second is 20 seconds.
+Say the model produces 50 tokens per second and the answer is 400 tokens long. Writing alone takes 400 / 50 = 8 seconds, and the other second is the wait for the first token. Cut the answer to 150 tokens and writing takes 3 seconds, 4 in total, with no change of model or infrastructure.
 
-| Lever | Reduces |
-|---|---|
-| Ask for short answers, cap tokens | generation time |
-| Prompt caching, fewer input tokens | time to first token |
-| Streaming | perceived wait, not the total |
-| Smaller model | faster per token, measure quality |
+Say it in the prompt, "at most 5 sentences", or return JSON with a compact schema. Keep the token limit as a safety net, because an answer that hits it is cut off mid-sentence.
 
-## 2. How do you measure properly?
+## 2. Break down p99 by output tokens and tool rounds
 
-- Separate time to first token from generation time.
-- Look at p99 by output token count and number of tool rounds.
+Record time to first token and generation time separately, then sort the slow requests by output tokens and tool rounds. The slowest group is usually a few very long answers, or an agent running many rounds, each waiting for its first token all over again.
 
-## 3. Still too slow?
+If the first token is the slow part, use prompt caching and send fewer input tokens. A smaller model usually generates faster too, but you have to measure quality again.
 
-Move it to an async job: return a job ID at once, and the client polls or gets notified when done.
+## 3. Stream the answer or use an async job
+
+If users need the long text, stream it: they see words after 1 second instead of 9, though the total is the same. Anything still over 30 seconds should return a job ID at once, run in the background and notify when it is done.
 
 ## Follow-up questions
 
-- **How do tool rounds affect it?** Each round adds another time-to-first-token and generation time.
-- **Can you parallelize?** Independent calls yes, dependent steps no.
-- **Trap:** "Turning on streaming lowers p99." The total stays the same; only the first words arrive sooner.
+- **Can calls run in parallel?** Independent ones can. A step that needs the previous result still has to wait.
+- **What about retrying slow requests?** The new call generates again from the first token, so it usually takes even longer.
+- **Trap:** Turning on streaming and reporting a lower p99. Measured to the last token it is still 9 seconds; only the first words come sooner.

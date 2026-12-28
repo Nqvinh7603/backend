@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Fluent Bit** chạy **DaemonSet** trên mỗi node, đọc log container, gắn metadata pod, đẩy vào **Elasticsearch**, xem bằng **Kibana**.
+Fluent Bit chạy DaemonSet, đọc log container trên mỗi node, gắn metadata pod rồi đẩy vào Elasticsearch, xem bằng Kibana.
 
 | Agent | Viết bằng | RAM | Dùng khi |
 |---|---|---|---|
@@ -38,14 +38,15 @@ quiz:
 2. App ghi JSON một dòng là gọn nhất.
 3. Buffer ra đĩa, có giới hạn, theo dõi retry.
 
-## 1. Tình huống: mất log đúng lúc sự cố
+## 1. Đệm log ra đĩa khi Elasticsearch chậm
 
-- **Triệu chứng:** tải tăng đột biến, Kibana trống đúng 15 phút cần xem nhất.
-- **Nguyên nhân:** Elasticsearch quá tải, trả `429`. Fluent Bit đệm trong RAM, đầy thì dừng đọc; kubelet xoay file log nên phần chưa đọc mất.
-- **Sửa:** `storage.type filesystem`, giới hạn dung lượng buffer, cảnh báo theo số retry thất bại. Chịu sự cố hàng giờ thì thêm Kafka.
-- **Nói khi phỏng vấn:** "Pipeline log phải chịu được kho phía sau chậm."
+Tải tăng vọt, app ghi log dồn dập, Elasticsearch quá tải và trả `429`. Fluent Bit giữ log chưa gửi được trong RAM, chạm `Mem_Buf_Limit` thì ngừng đọc file. App vẫn ghi tiếp, kubelet thấy file đủ 10 MB thì xoay vòng rồi xoá dần file cũ. Dòng nào chưa kịp đọc là mất.
 
-## 2. Cấu hình chính
+Cách chữa là đệm ra đĩa bằng `storage.type filesystem`, đặt trần dung lượng để khỏi đầy node, và cảnh báo khi retry thất bại. Muốn chịu được Elasticsearch chết hàng giờ thì đặt Kafka ở giữa.
+
+## 2. Gom stack trace nhiều dòng thành một bản ghi
+
+Đọc từng dòng thì mỗi dòng `at com.shop…` thành một bản ghi, rất khó tìm trong Kibana. Ở dưới, parser `cri` ghép lại dòng bị container runtime cắt, còn filter `multiline` với parser `java` gom cả stack trace.
 
 ```ini
 [SERVICE]
@@ -68,14 +69,15 @@ quiz:
     Name              es
     Match             kube.*
     Host              elasticsearch
+    Suppress_Type_Name On
     Retry_Limit       10
     storage.total_limit_size 5G
 ```
 
-Filter `multiline` với parser `java` gom stack trace thành một bản ghi. Tốt hơn nữa: Spring Boot 3.4+ ghi JSON với `logging.structured.format.console=ecs`.
+App tự viết thì khỏi cần gom: Spring Boot 3.4+ đặt `logging.structured.format.console=ecs` là mỗi log, kể cả stack trace, thành một dòng JSON.
 
 ## Câu hỏi nối tiếp
 
 - **Index thiết kế sao?** Data stream + ILM: xoá sau 14–30 ngày; tránh mỗi app một index nhỏ vì quá nhiều shard.
 - **Theo dõi gì?** Metric `fluentbit_output_retries_failed_total` và lỗi `429` từ Elasticsearch.
-- **Bẫy:** để buffer RAM mặc định rồi nghĩ "không mất log". Xem [log tập trung cho hàng trăm service](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/).
+- **Bẫy:** Đệm ra đĩa vẫn có thể mất log. Quá 10 lần retry hoặc đầy 5 GB là Fluent Bit bỏ bớt dữ liệu, nên phải có cảnh báo. Xem [log tập trung cho hàng trăm service](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/).

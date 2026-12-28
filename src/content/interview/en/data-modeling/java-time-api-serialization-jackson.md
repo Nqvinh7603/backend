@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Moments** are returned as ISO 8601 strings **with an offset**, usually UTC (`"2023-09-25T09:20:52.342Z"`); **calendar dates** as `"2023-10-01"`. Don't return display formats: the frontend converts to local time.
+Return moments as ISO 8601 strings with an offset, usually UTC. Return calendar dates as `"2023-10-01"`. The frontend converts to local time and formats for display.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Use Spring Boot's `ObjectMapper`.
+1. Use the mapper Spring Boot configured.
 2. Jackson normalizes offsets to UTC.
 3. Truncate precision to match the DB.
 
-## 1. Which Java type?
+## 1. Choosing `Instant`, `LocalDate` or `LocalDateTime`
 
-Like telling apart "9:20 this morning in Hanoi" (a moment) and "1 October" (a square on the calendar, the same date everywhere).
+A response has `createdAt` and `birthday`. `createdAt` is a moment, and people in Hanoi and Tokyo see different clock times for it. `birthday` is a date on the calendar that stays the same everywhere, so converting its time zone can shift it by a day.
 
 | Data | Type | JSON |
 |---|---|---|
@@ -51,21 +51,20 @@ Like telling apart "9:20 this morning in Hanoi" (a moment) and "1 October" (a sq
 | birthday, holiday | `LocalDate` | `"2023-10-01"` |
 | future appointment | `LocalDateTime` + `ZoneId` | two fields |
 
-## 2. Why does `LocalDate` come out as `[2023,10,1]`?
+## 2. A hand-made `ObjectMapper` turns `LocalDate` into an array
 
-Spring Boot configures Jackson to write dates as ISO strings. Usually someone **built their own Jackson 2 `ObjectMapper`** and lost that configuration.
-- Jackson 2: with `JavaTimeModule` registered you get an array; without it, an exception.
-- Jackson 3 (Boot 4) writes ISO strings by default.
-- Inject Spring's mapper, or customize via Boot's customizer (Boot 4 uses Jackson 3: `JsonMapperBuilderCustomizer`).
-- Add a serialization test for DTOs with dates.
+When an API returns `[2023,10,1]`, some code is usually calling Jackson 2's `new ObjectMapper()`. That mapper has none of Spring Boot's configuration: with `JavaTimeModule` registered, dates come out as arrays, and without it you get an exception. Jackson 3, which ships with Boot 4, writes ISO strings by default.
 
-## 3. Two other common date bugs?
+The fix is to inject Spring's mapper. If you need changes, declare a `JsonMapperBuilderCustomizer` (Boot 4), and write a serialization test for DTOs that contain dates.
 
-- **Lost offset**: Jackson turns `"10:00+07:00"` into `03:00Z`. The moment is still right, but the original offset is gone; if local time matters, store **the zone as its own field**.
-- **Write then read isn't equal**: `Instant.now()` has nanoseconds, PostgreSQL keeps microseconds, MySQL rounds to the column. Truncate before saving: `Instant.now().truncatedTo(ChronoUnit.MICROS)`.
+## 3. Jackson drops the offset, the database drops nanoseconds
+
+A client sends the time `10:00+07:00`, and Jackson reads it into an `OffsetDateTime` as `03:00Z`. The moment is still right, but the original offset is gone. If you need the sender's local time, add a separate field for the zone.
+
+The other bug often shows up in tests: save `Instant.now()`, read it back, and `equals` returns `false`. Java can hold nanoseconds, PostgreSQL keeps microseconds, and MySQL rounds to whatever the column declares. Truncate before saving with `Instant.now().truncatedTo(ChronoUnit.MICROS)`.
 
 ## Follow-up questions
 
-- **How do you test time logic?** Inject a `Clock` and use `Clock.fixed(...)` instead of calling `now()` directly.
-- **What time zone should the JVM run in?** `-Duser.timezone=UTC` so results don't depend on the machine.
-- **Trap:** using `LocalDateTime` for system moments. It has no time zone, so it isn't a moment.
+- **How do you test time logic?** Inject a `Clock` and pass `Clock.fixed(...)` in the test.
+- **Which time zone should the JVM run in?** Set `-Duser.timezone=UTC` so results don't depend on the machine.
+- **Trap:** Storing an order's creation time as `LocalDateTime`. The type has no time zone, so two servers in different zones write two different values for the same moment.

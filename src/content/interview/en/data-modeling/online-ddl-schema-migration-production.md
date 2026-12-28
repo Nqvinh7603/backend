@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-"Online" DDL still needs **a brief exclusive lock**; it **waits for long transactions**, and **every new query queues behind it**: the whole table stalls. Prevent it with a **short `lock_timeout` + retry**.
+Online DDL still needs a brief exclusive lock. If a long transaction is running, the DDL waits, and every new query queues behind it. Set a short `lock_timeout` and retry.
 
 ```mermaid
 flowchart TD
@@ -42,14 +42,13 @@ flowchart TD
 2. Short `lock_timeout`, retry.
 3. Big changes: expand/contract.
 
-## 1. How does the pile-up happen?
+## 1. An `ALTER` waiting for its lock stalls `orders`
 
-Like a lorry waiting to turn in a narrow lane: it needs only seconds, but while it waits for the car ahead, every car behind is stuck.
-1. A reporting transaction reads `orders` for 10 minutes.
-2. `ALTER TABLE orders ...` waits for an exclusive lock.
-3. Every new `SELECT`/`INSERT` **queues behind the ALTER**: connections run out, the API times out.
+At 9:00 a report opens a transaction and reads `orders` for 10 minutes. At 9:02 a migration runs `ALTER TABLE orders ADD COLUMN`, which needs an exclusive lock and has to wait for the report. From then on every new `SELECT` and `INSERT` on `orders` queues behind the `ALTER`. The connection pool drains and the API times out, although the `ALTER` itself is very fast.
 
-## 2. How do you run it safely?
+## 2. Set `lock_timeout` before running DDL
+
+If the lock isn't granted within 3 seconds, the statement cancels itself, the queue clears and you try again later.
 
 ```sql
 -- PostgreSQL
@@ -61,17 +60,20 @@ SET SESSION lock_wait_timeout = 3;
 ALTER TABLE orders ADD COLUMN note TEXT, ALGORITHM=INSTANT;
 ```
 
-- Before running, look for long transactions (`pg_stat_activity`, `information_schema.innodb_trx`).
-- A failed `CREATE INDEX CONCURRENTLY` leaves an `INVALID` index: drop it and retry.
-- Adding a nullable column is near-instant; **changing a column type** rewrites the whole table: use gh-ost (MySQL) or expand/contract.
+Before you run it, look for long transactions in `pg_stat_activity` or `information_schema.innodb_trx`. If `CREATE INDEX CONCURRENTLY` fails halfway, it leaves an `INVALID` index that you must drop and create again.
 
-## 3. What is expand/contract?
+## 3. Changing a column type with expand/contract
 
-Rename or retype a column in several small steps, **each backward compatible**: add the new column, write both, copy old data in batches, switch reads to the new column, finally drop the old one. Details in [zero-downtime schema changes during rolling deploys](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
+Adding a nullable column is near-instant, but changing a column's type usually rewrites the whole table. On a big table, split the change into steps that the old code can live with:
+
+1. Add the new column and write to both.
+2. Copy old data in batches.
+3. Switch reads to the new column, then drop the old one.
+
+On MySQL, gh-ost is an option. Details in [zero-downtime schema changes during rolling deploys](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Follow-up questions
 
-- **Flyway when several instances start at once?** The tool has its own lock; better still, separate migration from app deploy.
 - **How does big DDL affect replicas?** It causes lag; copy data in batches and pause when lag passes a threshold.
 - **Adding an FK or `CHECK` to a big table (PostgreSQL)?** `ADD CONSTRAINT ... NOT VALID`, then `VALIDATE CONSTRAINT`: the scan of old rows doesn't block reads or writes.
-- **Trap:** "Online means no locks at all." There are still brief locks at the start and end.
+- **Trap:** Seeing the word "online" and running the DDL at peak hours with no timeout. The brief locks at the start and end are enough to block the table.

@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-CI runs the build and tests **on every PR**; **blocking the merge** is the job of **branch protection**: require a PR, require the CI job to pass, forbid direct pushes to `main`.
+CI runs the build and tests on every PR. To lock the merge button, the protection rules on `main` must require the CI job to pass and forbid direct pushes.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. The CI job is a required check.
 3. No direct pushes, admins included.
 
-## 1. How do you set it up?
+## 1. A red job alone doesn't lock GitHub's merge button
 
-Like a ticket gate: having a scanner (CI) isn't enough; the gate must stay shut for a bad ticket.
+By default GitHub shows a red mark next to the commit and still lets you merge. The first step is a job that runs on every PR:
 
 ```yaml
 # .github/workflows/ci.yml
@@ -59,17 +59,22 @@ jobs:
       - run: ./mvnw -B verify
 ```
 
-Then in **Settings → Branches/Rules** for `main`: require a pull request, require the `build` status check, optionally require the branch to be up to date.
+Then open **Settings → Branches** or **Rules** and add a rule for `main`:
 
-## 2. Keeping the gate trustworthy
+- Require a pull request.
+- Require the `build` status check to pass. That name is the job name in the YAML file.
+- Let nobody bypass the rule, admins included.
 
-- **Flaky tests**: fix or quarantine them; don't let the team get used to clicking re-run.
-- **Runs locally**: same `./mvnw verify` command and same JDK as CI.
-- **Fast**: under 10 minutes, cache Maven, run slow tests separately.
+From now on, a failing `./mvnw verify` locks the merge button.
+
+## 2. Flaky tests defeat the required check
+
+A test that passes and fails at random teaches the team to click re-run, and when it fails for a real bug nobody reads the log. Fix it, or move it out of the required job until it is fixed.
+
+The job should also finish in about 10 minutes: cache Maven and move slow tests to another job. Use the same command and the same JDK on dev machines so failures can be reproduced before a push.
 
 ## Follow-up questions
 
-- **Two green PRs, but `main` turns red after both merge?** Require up-to-date branches or use a merge queue to test the combined result.
-- **Can admins bypass it?** Preferably not; exceptions need a reason and a record.
-- **A workflow skipped by a `paths:` filter?** Its required check stays `Pending` and blocks the PR, while a skipped job counts as passing. Make one summary job with `if: always()` that checks the results of the jobs it `needs` the required check.
-- **Trap:** "A pre-commit hook is enough." Hooks run locally and `--no-verify` skips them; the real gate is CI.
+- **Two green PRs, but `main` turns red after both merge?** Require branches to be up to date with `main`, or use a merge queue to test the combined result.
+- **What if a `paths:` filter skips the workflow?** Its required check stays `Pending` and blocks the PR, while a skipped job counts as passing. Require one summary job with `if: always()` that checks the results of the jobs in `needs`.
+- **Trap:** Relying on a pre-commit hook to stop broken code. Hooks run on the dev's machine, and `--no-verify` skips them.

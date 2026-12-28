@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A JWT is **self-contained**, so it can't be "deleted", only invalidated by **some state the server checks**. The foundation: **short access tokens** (5–10 minutes) and **refresh tokens stored on the server**.
+The server can't delete a JWT it has issued; it can only reject it using some state it keeps itself. Keep access tokens short, 5–10 minutes, and store refresh tokens on the server.
 
 ```mermaid
 flowchart TD
@@ -42,31 +42,28 @@ flowchart TD
 2. One session: a denylist by `jti`.
 3. All devices: bump `token_version`.
 
-## 1. How does "log out of all devices" work?
+## 1. Revoke the refresh tokens and bump `token_version`
 
-Like changing your house locks: every old key stops working, without collecting each one.
-
-- Revoke all of the user's refresh tokens.
-- Bump the user's `token_version`; access tokens with the old version are rejected at once.
+A user loses their phone, opens the laptop and clicks "Log out of all devices". The server revokes all of the user's refresh tokens, then raises `token_version` from 3 to 4. The access token on the phone hasn't expired, but it carries `ver` = 3, so its next request is rejected at this line:
 
 ```java
 if (jwt.<Long>getClaim("ver") < userRepo.tokenVersion(userId)) throw new InvalidTokenException();
 ```
 
-## 2. How do the options compare?
+You need both steps. If you forget to revoke the refresh tokens, the phone just refreshes and gets a new access token with `ver` = 4.
 
-| Approach | Revocation | Cost per request |
-|---|---|---|
-| Wait for expiry | up to 10 minutes late | none |
-| `jti` denylist in Redis | instant, one token | one Redis lookup |
-| `token_version` | instant, all tokens | version lookup (cacheable) |
+## 2. Logging out one device with a `jti` denylist
 
-## 3. What's the trade-off?
+When the user only logs out of the current device, revoke that device's refresh token and put the access token's `jti` in a Redis denylist. Other devices stay logged in, because `token_version` hasn't changed. Each request costs one extra Redis lookup.
 
-Faster revocation means more lookups per request. Sensitive endpoints (transfers, password change) deserve the check; ordinary reads may accept waiting for expiry.
+## 3. Sensitive endpoints should check revocation on every request
+
+For revocation to take effect at once, every request has to do one more lookup. Transfers and password changes are worth that cost. Ordinary read endpoints can skip it and accept that an old token works for up to 10 more minutes.
+
+Between the two, the app can cache `token_version` for a few seconds to take load off Redis. Revocation is then late by those same few seconds.
 
 ## Follow-up questions
 
 - **How long does a denylist entry live?** The token's remaining lifetime, then it expires by itself.
-- **Should a password change log out every device?** Yes, bump `token_version`.
-- **Trap:** "Deleting the token from `localStorage` is logging out." A stolen token still works until it expires.
+- **Should a password change log out every device?** Yes, revoke the refresh tokens and bump `token_version`.
+- **Trap:** Deleting the token from `localStorage` only makes that browser forget it. A stolen copy can still call the API until it expires.

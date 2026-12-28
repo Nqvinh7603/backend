@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Vị trí phần tử **chốt lúc chèn** theo `hashCode` (`HashMap`) hoặc `compareTo` (`TreeSet`). Sửa field dùng để hash thì phần tử **lạc chỗ**, và **không có lỗi nào báo**.
+`HashMap` và `TreeSet` xếp chỗ cho phần tử một lần, lúc thêm vào. Sửa field dùng trong `hashCode` hay `compareTo` thì lần tìm sau đi nhầm chỗ, không có exception nào.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Entry vẫn nằm đó: rò rỉ bộ nhớ.
 3. Key phải immutable: `String`, `record`.
 
-## 1. Hỏng trông thế nào?
+## 1. `contains` trả `false` dù `Point` vẫn nằm trong set
 
-Giống cất áo vào ngăn ghi "áo đỏ", rồi nhuộm áo thành xanh: bạn đi tìm ở ngăn "áo xanh" nên không thấy, mà áo vẫn nằm trong ngăn cũ.
+`set.add(p)` tính hash từ (1, 2), chọn bucket và lưu luôn hash đó vào node. Dòng `p.x = 9` chỉ đổi object, còn set không hề hay biết.
 
 ```java
 Set<Point> set = new HashSet<>();
@@ -54,18 +54,20 @@ set.contains(p);         // false
 set.remove(p);           // false, phần tử vẫn chiếm chỗ
 ```
 
-## 2. `TreeSet` thì sao?
+`contains` tính hash từ (9, 2) nên thường tìm sang bucket khác. Có trúng bucket cũ thì hash lưu trong node cũng không khớp. `set.size()` vẫn là 1. Với `HashMap` thì `get` và `remove` hỏng y như vậy.
 
-Cây đã xếp theo giá trị cũ; sửa field dùng trong `compareTo` thì cây mất thứ tự, việc tìm kiếm đi nhầm nhánh và trả sai.
+## 2. `TreeSet` rẽ nhầm nhánh sau khi giá trị so sánh đổi
 
-## 3. Phòng tránh thế nào?
+`TreeSet` đang có 10, 20, 30 với 20 ở gốc. Sửa object 10 thành 40 thì nó vẫn nằm bên trái 20. Tìm 40, cây so với 20 rồi rẽ phải, qua 30 là hết đường và trả `false`. Duyệt set sẽ ra 40, 20, 30, sai thứ tự.
 
-- Dùng key immutable: `String`, `Integer`, `record` với field không đổi.
-- Cần đổi thì **remove → sửa → put** lại.
-- Đừng dùng entity JPA có id do database sinh làm key.
+## 3. Dùng key immutable, hoặc lấy ra trước khi sửa
+
+`String`, `Integer` hay `record` có các field immutable đều dùng làm key được. Buộc phải đổi giá trị thì `remove` trước, sửa, rồi thêm lại.
+
+Entity JPA có id do database sinh cũng dính lỗi này nếu `hashCode` tính theo id: trước khi lưu id là `null`, lưu xong thì hash đổi. Dùng chính id làm key, sau khi đã lưu, thì an toàn hơn.
 
 ## Câu hỏi nối tiếp
 
 - **Production có triệu chứng gì?** Bộ nhớ tăng dần, cache trả miss dù dữ liệu đã có.
-- **`record` có an toàn không?** An toàn nếu các field bên trong cũng immutable.
-- **Bẫy:** "Sửa key sẽ ném exception." Không có lỗi nào, nên rất khó phát hiện.
+- **`record` có an toàn không?** An toàn nếu các field bên trong cũng immutable; `record` chứa `List` sửa được thì vẫn hỏng.
+- **Bẫy:** Đừng chờ một exception báo rằng key đã bị sửa. Map chỉ trả `null`, nên lỗi này dễ bị tưởng là thiếu dữ liệu.

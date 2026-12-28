@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Tell it with **STAR** and **measurable results**: what the person could do on their own that they couldn't before, and after how long. Mentoring works when they need **fewer review rounds** and start **helping others**.
+Use STAR and end with what the person could do on their own, and after how long. Good signs are fewer review rounds and starting to help others.
 
 ```mermaid
 flowchart TD
@@ -37,32 +37,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. Measure results, not effort.
-2. Tasks get harder step by step.
-3. Ask rather than do it for them.
+1. Measure the mentee's results.
+2. Make tasks harder step by step.
+3. Ask guiding questions instead of doing it for them.
 
-## 1. A sample story?
+## 1. A STAR outline for a mentoring story
 
-Like teaching someone to ride a bike: first you hold the seat, then you just run alongside, finally you let go; success is when they can give someone else a ride.
-- **S**: a new junior whose PRs took 4–5 review rounds.
-- **T**: I was asked to mentor them for 3 months.
-- **A**: paired twice a week, gave gradually harder tasks; before each task they wrote a half-page design note so I could comment early.
-- **R**: after 3 months, 1–2 review rounds, a small feature delivered end to end on their own, and they began guiding the next newcomer.
+This is a template, so replace it with your own story and numbers:
 
-## 2. How do you mentor effectively?
+- Situation: a new junior whose PRs each took 4–5 review rounds.
+- Task: you were asked to mentor them for 3 months.
+- Action: pair twice a week, give gradually harder tasks, and have them write a half-page design for comments before each one.
+- Result: down to 1–2 review rounds, one small feature delivered entirely on their own, and they began guiding the next newcomer.
 
-- **Ask instead of answering**: "Where do you think the bug is?"
-- **Comment early** on the design, avoiding big rework in the PR.
-- **Clear goals** agreed together, reviewed monthly.
+Go deepest on the Action part, because that is what you did.
 
-## 3. How do you measure it?
+## 2. Comment on the half-page design
 
-- Review rounds, time to finish similar tasks.
-- Which new kinds of work they handle alone.
-- Whether they start helping others.
+A PR that comes back five times often started in the wrong direction. Changing course on half a page of design is much cheaper than reworking the PR. When they get stuck, ask "where do you think the bug is?" before giving a hint. Hand over the answer and they will need you again next time.
+
+## 3. Measure mentoring by review rounds and independent work
+
+Note the number of review rounds at the start so you have a baseline. Then go over it together each month: review rounds, time spent on similar tasks, new kinds of work they handled alone. Review rounds aren't enough by themselves, since they also drop when the tasks get easier.
 
 ## Follow-up questions
 
-- **The mentee isn't improving?** Ask why (tasks too hard, no time), change approach; if still stuck, talk with the manager.
-- **Mentoring several people at once?** Write shared docs and have them ask each other first.
-- **Trap:** proving it with the number of 1:1s or documents sent; that's effort, not results.
+- **What if the mentee isn't improving?** Find out why and change your approach. If that fails, talk to the manager.
+- **How do you mentor several people at once?** Write shared docs and have them ask each other first.
+- **Trap:** Offering the number of 1:1s and documents sent as proof. The interviewer will just ask "and what could they do afterwards?".

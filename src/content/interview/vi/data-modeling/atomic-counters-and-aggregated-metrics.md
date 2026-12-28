@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đừng đọc-sửa-ghi trong Java** (mất lượt vì **lost update**): cập nhật **nguyên tử** `SET cnt = cnt + 1`. Dashboard đọc **bảng tổng hợp sẵn**; đếm user khác nhau dùng **HyperLogLog**.
+Để DB tự cộng bằng `SET cnt = cnt + 1`, đừng đọc ra Java rồi ghi lại. Dashboard đọc bảng tổng hợp sẵn; đếm user khác nhau thì dùng HyperLogLog.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Dòng quá nóng thì chia slot hoặc dùng Redis.
 3. Dashboard đọc bảng tổng hợp.
 
-## 1. Lost update xảy ra thế nào?
+## 1. Lost update khi cộng `views` trong Java
 
-Giống hai người cùng xem bảng điểm ghi 100, mỗi người tự cộng 1 rồi ghi đè "101": mất một lượt.
+Cột `views` đang là 100, hai người mở bài cùng lúc. `SELECT` thường không khoá dòng nên cả hai request đều đọc được 100, cùng ghi 101, mất một lượt xem.
 
 ```java
 Post p = repo.findById(id).orElseThrow();   // SAI: hai request cùng đọc 100
@@ -54,25 +54,29 @@ p.setViews(p.getViews() + 1);               // cùng ghi 101
 int incrementViews(long id);                // ĐÚNG: DB tự cộng, không mất lượt
 ```
 
-## 2. Counter quá nóng thì sao?
+`UPDATE` thì khoá dòng: request sau chờ request trước commit, rồi cộng trên giá trị mới và ra 102.
 
-Bài viral làm **một dòng thành điểm tranh khoá**.
-- **Chia slot**: N dòng `(post_id, slot)`, cộng vào một slot ngẫu nhiên, đọc thì `SUM`.
-- **Đếm trong Redis** (`INCR`) rồi ghi xuống DB định kỳ.
+## 2. Chia slot khi mọi `UPDATE` dồn vào một dòng
 
-## 3. Vì sao dashboard cần bảng tổng hợp?
+Bài viral khiến các `UPDATE` xếp hàng chờ khoá của cùng một dòng. Có thể tách counter thành N dòng `(post_id, slot)`, ghi vào một slot ngẫu nhiên và `SUM` lại khi đọc. Với lượt xem, `INCR` trong Redis rồi định kỳ ghi xuống DB nhanh hơn, nhưng Redis sập là có thể mất phần chưa ghi.
 
-`COUNT(*)` trên hàng triệu click chậm dần theo dữ liệu. Gom theo phút:
+## 3. Bảng `click_minute` thay cho `COUNT(*)`
+
+`COUNT(*)` chậm dần khi dữ liệu tăng. Gom click trong bộ nhớ, mỗi phút ghi một lần:
 
 ```sql
 INSERT INTO click_minute VALUES (?, ?, ?)
 ON CONFLICT (link_id, minute) DO UPDATE SET cnt = click_minute.cnt + EXCLUDED.cnt;
 ```
 
-Dashboard một ngày chỉ cộng 1.440 dòng; đổi lại số liệu trễ tối đa một phút. Đếm user khác nhau không cộng dồn được giữa các ngày: dùng HyperLogLog (Redis `PFADD`), sai số khoảng 1%, vài KB bộ nhớ.
+Biểu đồ một ngày của một link chỉ đọc tối đa 1.440 dòng, đổi lại số liệu trễ khoảng một phút.
+
+## 4. HyperLogLog đếm user khác nhau qua nhiều ngày
+
+Một user click cả thứ Hai lẫn thứ Ba sẽ bị tính hai lần nếu cộng số của hai ngày. Dùng `PFADD` vào mỗi ngày một key, rồi `PFCOUNT` trên cả hai key. Sai số chuẩn 0,81%, mỗi key tối đa khoảng 12 KB.
 
 ## Câu hỏi nối tiếp
 
 - **Atomic update hay `@Version`?** Atomic cho counter đơn thuần; `@Version` khi sửa nhiều trường theo logic.
-- **Cần chính xác tuyệt đối (tính tiền)?** Chạy batch đếm chính xác, không dùng HyperLogLog.
-- **Bẫy:** "`synchronized` trong Java giải quyết lost update." Không, khi có nhiều instance ứng dụng.
+- **Cần chính xác tuyệt đối để tính tiền?** Chạy batch đếm từ dữ liệu gốc, không dùng HyperLogLog.
+- **Bẫy:** Bọc `synchronized` quanh đoạn đọc rồi ghi chỉ khoá trong một JVM. Chạy hai instance là vẫn mất lượt.

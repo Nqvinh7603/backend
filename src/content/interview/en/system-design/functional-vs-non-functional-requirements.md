@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Functional requirements** say what the system **does**; **non-functional requirements** (NFRs) say **how well**. Functional ones shape the **API and data model**, NFRs shape the **architecture**, and NFRs must be **measurable**.
+Functional requirements say what the system does, and they lead to the API and data model. Non-functional requirements (NFRs) say how well it does it; they drive the architecture and must be measurable.
 
 ```mermaid
 flowchart TD
@@ -35,36 +35,30 @@ flowchart TD
   N -->|"must be measurable"| M["p99 under 50 ms,<br/>99.99%"]
 ```
 
-
 **3 points to say:**
 
 1. Functional: what it does.
 2. NFR: how well, with a number.
 3. NFRs added later usually mean rework.
 
-## 1. How do the two differ?
+## 1. Separating functional requirements from NFRs in a URL shortener
 
-Like buying a car: "seats 5 people" is a function, "0–100 km/h in 8 seconds" is a quality.
+The brief has two lines: users can create a short link from a long URL, and redirects have a p99 under 100 ms at 10K QPS.
 
-| | Functional | Non-functional |
-|---|---|---|
-| Question | What does it do? | How well? |
-| Examples | Create short links, transfer money | p99 < 100 ms at 10K QPS |
-| Shapes | API, data model | Cache, replication, queues |
+The first line is functional. From it you can already write `POST /links` and a `links` table. The second is an NFR, and it is the one that makes you consider a cache and read replicas. At a few requests per minute, one app and one DB would do, with exactly the same features.
 
-## 2. Turning vague NFRs into measurable ones?
+## 2. Writing NFRs as numbers you can measure
 
-- "Must be fast" → "**p95 < 200 ms at 500 RPS**".
-- "Always up" → "**99.95% per month**".
+"Must be fast" can't be load tested, because nobody knows what counts as passing. Write p95 under 200 ms at 500 RPS and the test run gives you an answer.
 
-"Really fast and easy to scale" is an NFR but **not measurable**, so it can't be reviewed or load tested.
+The same goes for "always up". Written as 99.95% per month, everyone knows a 30-day month allows at most 21.6 minutes of downtime.
 
-## 3. An example of a missing NFR
+## 3. A transfer API with no idempotency requirement
 
-A transfer API always returns 200 but occasionally **debits twice**. The function is right, but the **idempotency** NFR is missing: a resend must give the same result.
+The money reaches the right wallet, the API returns 200 and every functional test is green. In production a client times out and resends, and the account is debited twice. The requirement nobody wrote down is idempotency: resending the same command must have the same result as sending it once.
 
 ## Follow-up questions
 
-- **Which NFR matters most?** Rank and justify; don't list them as equals.
-- **NFRs in conflict?** Say which one you sacrifice, e.g. consistency or availability.
-- **Trap:** "NFRs are extras for later." Adding idempotency later usually means reworking the architecture.
+- **Which NFR matters most?** It depends on the system. Rank them and give reasons; an e-wallet, for example, puts correct balances first.
+- **What if two NFRs conflict?** Say which one you give up, for example consistency or availability when the network splits.
+- **Trap:** Leaving NFRs for later is expensive. Adding idempotency to a live API means changing the clients, the API and the tables.

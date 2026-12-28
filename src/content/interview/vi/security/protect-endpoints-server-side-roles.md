@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ẩn nút chỉ là **giao diện**, không phải bảo mật: ai cũng gửi request thẳng được. Quyền phải được **kiểm ở server**, cho từng endpoint.
+Chưa đủ. Ẩn nút chỉ đổi giao diện, còn API vẫn nhận request gửi thẳng. Server phải kiểm quyền cho từng endpoint.
 
 | Request | Kết quả |
 |---|---|
@@ -38,14 +38,15 @@ quiz:
 2. 401: chưa biết là ai; 403: biết nhưng cấm.
 3. Mặc định chặn, mở từng đường.
 
-## 1. Cấu hình thế nào?
+## 1. Khai role cho từng endpoint trong `SecurityFilterChain`
 
-Giống toà nhà: lễ tân ẩn thang máy tầng giám đốc vẫn chưa đủ, cửa tầng phải tự quẹt thẻ.
+Mở DevTools, chép một request của chính mình thành lệnh curl, đổi thành `DELETE /api/products/7` là user thường đã gọi được API xoá. Luật chặn vì thế phải nằm ở backend:
 
 ```java
 @Bean
 SecurityFilterChain api(HttpSecurity http) throws Exception {
     return http
+        .csrf(csrf -> csrf.disable())   // API chỉ nhận Bearer token, không dùng cookie
         .authorizeHttpRequests(auth -> auth
             .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
             .requestMatchers(HttpMethod.DELETE, "/api/products/**").hasRole("ADMIN")
@@ -55,9 +56,9 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 }
 ```
 
-Muốn kiểm ngay ở method service: `@EnableMethodSecurity` và `@PreAuthorize("hasRole('ADMIN')")`.
+Spring xét luật từ trên xuống và dừng ở luật khớp đầu tiên. Dòng `anyRequest()` ở cuối giữ cho endpoint mới thêm không bị mở ngoài ý muốn. Cần kiểm ngay ở method service thì bật `@EnableMethodSecurity` và dùng `@PreAuthorize("hasRole('ADMIN')")`.
 
-## 2. Thử bằng request thật
+## 2. Gửi ba request để thấy 401, 403 và 204
 
 ```bash
 curl -i -X DELETE localhost:8080/api/products/7                          # 401
@@ -65,10 +66,10 @@ curl -i -X DELETE -H "Authorization: Bearer $USER_TOKEN" .../products/7   # 403
 curl -i -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" .../products/7  # 204
 ```
 
-Viết thành test với `MockMvc` và `@WithMockUser(roles = "USER")` để luật không bị gỡ nhầm.
+Dòng cuối ra 204 khi role trong token đã được đổi thành `ROLE_ADMIN`. Sau đó viết lại thành test `MockMvc` với `@WithMockUser(roles = "USER")`, để ai gỡ nhầm luật thì test đỏ.
 
 ## Câu hỏi nối tiếp
 
-- **Role đúng nhưng sửa đơn của người khác?** Đó là IDOR: phải kiểm chủ sở hữu bản ghi, không chỉ role.
-- **Sao `hasRole("ADMIN")` vẫn 403 với token admin?** `hasRole` tìm `ROLE_ADMIN`; JWT mặc định cho ra `SCOPE_...`, cần map lại claim.
-- **Bẫy:** "Ẩn route trên frontend là đủ an toàn." Postman, curl, DevTools vẫn gọi API được.
+- **Role đúng nhưng sửa đơn của người khác?** Đó là IDOR, phải kiểm thêm chủ sở hữu của bản ghi.
+- **Sao `hasRole("ADMIN")` vẫn 403 với token admin?** `hasRole` tìm `ROLE_ADMIN`, còn JWT mặc định cho ra `SCOPE_...`. Cần map claim chứa role bằng `JwtAuthenticationConverter`.
+- **Bẫy:** Chặn route `/admin` trong React rồi bỏ qua backend. Người dùng Postman không hề tải trang React, và lệnh xoá vẫn chạy.

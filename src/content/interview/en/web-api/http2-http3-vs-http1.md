@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**HTTP/1.1** runs **one request at a time per connection**. **HTTP/2** runs **many requests in parallel** on one connection; **HTTP/3** uses **QUIC (UDP)** so a lost packet doesn't block the others.
+HTTP/2 runs many requests in parallel on one TCP connection, where HTTP/1.1 handles them one after another. HTTP/3 replaces TCP with QUIC, so a lost packet no longer blocks every stream.
 
 ```mermaid
 flowchart TD
@@ -35,35 +35,33 @@ flowchart TD
   H3 --> I["HOL only per stream"]
 ```
 
-
 **3 points to say:**
 
 1. HTTP/1.1: one request at a time.
 2. HTTP/2: a lost TCP packet stalls everything.
 3. HTTP/3: only that stream waits.
 
-## 1. How do the three versions differ?
+## 1. HTTP/2 loads 30 images over one connection
 
-Like a one-lane road, a multi-lane road sharing one toll booth, and multiple lanes each with their own booth.
+Open the Network tab on a product page that serves 30 images over HTTP/1.1. Browsers usually open only 6 connections per host and each one loads a single image at a time, so the other 24 have to queue.
 
-| | HTTP/1.1 | HTTP/2 | HTTP/3 |
-|---|---|---|---|
-| Format | Text | Binary | Binary |
-| Parallel | 1 request/connection | Many streams | Many independent streams |
-| Runs on | TCP | TCP | QUIC (UDP) |
+With HTTP/2 all 30 requests share one connection. Each request is a stream, and its data is cut into binary frames labelled with the stream number, so the server can interleave them. Repeated headers such as `Cookie` are compressed with HPACK.
 
-## 2. Where does HTTP/2 still block?
+## 2. One lost TCP packet blocks every HTTP/2 stream
 
-TCP delivers bytes **strictly in order**: one lost packet makes **every stream** on the connection wait for the resend. QUIC keeps data order per stream, so a loss **blocks only that stream**.
+TCP has no idea there are streams inside. It delivers bytes in order, so if a packet carrying part of image 3 is lost, data for other images that arrives after it has to wait for the resend. This is called head-of-line (HOL) blocking.
 
-## 3. What does a backend engineer need to know?
+HTTP/3 runs on QUIC, a protocol that uses UDP and handles retransmission itself. QUIC keeps order per stream, so only image 3 waits.
 
-- **gRPC runs on HTTP/2**: long-lived connections need per-request load balancing.
-- **HTTP/2 server push** is effectively dropped; use `103 Early Hints`.
-- **Spring Boot**: enable with `server.http2.enabled=true`.
+## 3. Enabling HTTP/2 in Spring Boot and load balancing gRPC
+
+Spring Boot turns on HTTP/2 with `server.http2.enabled=true`. HTTP/3 is usually enabled at the CDN or reverse proxy.
+
+gRPC runs on HTTP/2 and keeps connections open for a long time. A load balancer that only spreads connections can pile requests onto one instance, so you need one that balances each request (L7).
 
 ## Follow-up questions
 
-- **Still need bundling and domain sharding with HTTP/2?** No, those tricks even backfire.
-- **Switching Wi-Fi to 4G keeps the connection?** With QUIC yes, since the connection ID isn't tied to the IP.
-- **Trap:** "HTTP/2 ends head-of-line blocking completely." It just moves it down to TCP.
+- **Do you still need bundling and domain sharding with HTTP/2?** Usually not. Sharding also throws away the benefit of sharing one connection.
+- **Does the connection survive a switch from Wi-Fi to 4G?** With QUIC it does, since the connection ID isn't tied to the IP.
+- **Is HTTP/2 server push still used?** Hardly; use `103 Early Hints`.
+- **Trap:** Saying HTTP/2 removed head-of-line blocking is only half right. At the TCP layer one lost packet still holds up the whole connection.

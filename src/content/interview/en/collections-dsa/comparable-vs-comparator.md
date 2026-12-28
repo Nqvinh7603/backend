@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`Comparable`** is the **natural order** written inside the class, one per class. **`Comparator`** is a way to compare **outside the class**, as many as you like.
+`Comparable` is the natural order, written inside the class, one per class. `Comparator` is a comparison written outside it, and you can create one for every ordering you need.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `Comparator`: many orderings, works for any class.
 3. Only the sign of the result matters: negative, 0, positive.
 
-## 1. How do you write each?
+## 1. `Comparable` for the default order, `Comparator` for the rest
 
-Like lining up students: "by student number" is the natural order; "by height" or "by score" is a one-off ordering.
+The staff directory is always sorted by name, so that order goes into `compareTo` on `Employee`. The payroll report groups people by department, highest salary first within each one. Only that screen needs it, so you build a `Comparator` on the spot:
 
 ```java
 record Employee(String dept, String name, int salary) implements Comparable<Employee> {
@@ -52,17 +52,17 @@ list.sort(Comparator.comparing(Employee::dept)
     .thenComparing(Employee::salary, Comparator.reverseOrder()));
 ```
 
-## 2. When to pick which?
+The directory calls `list.sort(null)` or `Collections.sort(list)`, and Java uses `compareTo`.
 
-| Situation | Pick |
-|---|---|
-| Obvious, single order (date, amount) | `Comparable` |
-| Library class you cannot change | `Comparator` |
-| Many orderings: by name, by salary | `Comparator` |
+## 2. Use a `Comparator` for classes you can't edit
 
-## 3. Why stay consistent with `equals`?
+`Comparable` means editing the class itself, and you can't edit a class that ships in a jar. A `Comparator` stays outside, so it can sort anything, including classes without a `compareTo`.
 
-Keep `compareTo == 0` exactly when `equals` is true; otherwise `TreeSet` and `HashSet` disagree.
+For your own class, check whether it has an order everyone would think of first, the way dates and amounts do. If so, implement `Comparable`. If people would ask "sorted by what?", leave it to a `Comparator`.
+
+## 3. Keep `compareTo` consistent with `equals`
+
+Whether the `BigDecimal` values `2.0` and `2.00` count as one element or two depends on the set:
 
 ```java
 var a = new BigDecimal("2.0"); var b = new BigDecimal("2.00");
@@ -70,8 +70,10 @@ new TreeSet<>(List.of(a, b)).size();   // 1 (compareTo = 0)
 new HashSet<>(List.of(a, b)).size();   // 2 (equals differs)
 ```
 
+`TreeSet` treats a `compareTo` of 0 as a duplicate and never calls `equals`. When you write your own `compareTo`, make it return 0 exactly when `equals` returns `true`. With the `Employee` above, two people with the same name in different departments would lose one of them in a `TreeSet`.
+
 ## Follow-up questions
 
 - **What about `null` elements?** Wrap with `Comparator.nullsLast(...)` or `nullsFirst`.
 - **Reverse the order?** Call `.reversed()` or use `Comparator.reverseOrder()`.
-- **Trap:** "The result must be exactly -1, 0, 1." Only the sign matters, so compare with 0.
+- **Trap:** `if (a.compareTo(b) == 1)` works some of the time and fails the rest, because `"d".compareTo("a")` returns 3. Always compare with 0.

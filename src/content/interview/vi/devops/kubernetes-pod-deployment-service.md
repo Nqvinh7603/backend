@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Pod** là đơn vị nhỏ nhất: một hoặc vài container **chung IP**. **Deployment** giữ **đủ N pod đúng phiên bản**. **Service** là **tên và IP ổn định** chia tải tới các pod, vì IP pod đổi liên tục.
+Pod gồm một hay vài container chung IP. Deployment giữ đủ số pod đúng phiên bản. Service cho một tên và IP cố định để gọi tới các pod đó.
 
 ```mermaid
 flowchart TD
@@ -38,22 +38,19 @@ flowchart TD
   R --> P2
 ```
 
-
-
 **3 ý phải nói:**
 
-1. Pod chết là IP đổi.
+1. Pod bị thay là IP đổi.
 2. Deployment giữ đủ số pod.
 3. Service cho tên ổn định.
 
-## 1. Ba thứ liên quan nhau thế nào?
+## 1. ReplicaSet tự tạo lại pod bị xoá
 
-Giống quán cà phê: nhân viên (pod) có thể nghỉ, người mới thay; quản lý (Deployment) luôn giữ đủ 3 người đứng quầy; số hotline (Service) không đổi dù ai đang trực.
+`kubectl delete pod` xong, vài giây sau đã có pod khác thế chỗ. ReplicaSet do Deployment tạo ra thấy thiếu một pod nên dựng thêm cho đủ. Pod mới có tên mới và IP mới, nên ai đang giữ IP cũ sẽ gọi không được.
 
-- Pod chết thì được thay bằng pod mới với **IP mới**.
-- Không tạo pod lẻ trên production; luôn qua Deployment (app không trạng thái), StatefulSet (cần danh tính ổn định) hoặc Job.
+Vì vậy trên production đừng tạo pod lẻ, nó chết là không ai dựng lại. App không giữ trạng thái thì dùng Deployment, cần tên và ổ đĩa cố định thì StatefulSet, chạy một lần rồi thôi thì Job.
 
-## 2. Service chọn pod thế nào?
+## 2. Service tìm pod bằng label
 
 ```yaml
 kind: Service
@@ -62,20 +59,22 @@ spec:
   ports: [{ port: 80, targetPort: 8080 }]
 ```
 
-- Service chọn pod theo **label** và chỉ gửi tới pod **ready**.
-- Không vào được: `kubectl get endpointslices -l kubernetes.io/service-name=order` xem có pod nào khớp label và ready không.
+Service này nhận ở cổng 80, chuyển tới cổng 8080 của các pod có label `app: order`, và chỉ chọn pod đã ready. Gọi không được thì xem danh sách pod nó đang thấy:
 
-## 3. Mở ra ngoài bằng cách nào?
+```bash
+kubectl get endpointslices -l kubernetes.io/service-name=order
+```
 
-| Cách | Dùng khi |
-|---|---|
-| `ClusterIP` (mặc định) | gọi nội bộ trong cluster |
-| `NodePort` | mở cổng trên mọi node, chủ yếu để thử |
-| `LoadBalancer` | cloud cấp một load balancer riêng, tốn tiền |
-| Ingress / Gateway API | một cửa vào chung, chia theo tên miền và đường dẫn |
+Danh sách rỗng nghĩa là label không khớp, hoặc chưa pod nào ready.
+
+## 3. Mở service ra ngoài bằng Ingress, LoadBalancer, NodePort
+
+Kiểu mặc định `ClusterIP` chỉ gọi được từ bên trong. Với API HTTP, mình chọn Ingress hoặc Gateway API: một cửa vào chung, chia theo tên miền và đường dẫn cho nhiều service.
+
+`LoadBalancer` xin cloud cấp riêng một load balancer cho từng service, nên càng nhiều service càng tốn tiền. `NodePort` mở một cổng trên mọi node, chủ yếu để thử.
 
 ## Câu hỏi nối tiếp
 
-- **Gọi service khác namespace?** Dùng `order-service.shop`, hoặc đầy đủ `order-service.shop.svc.cluster.local`.
-- **Khi nào chưa cần Kubernetes?** Vài service, một hai máy: Docker Compose hoặc dịch vụ container có sẵn rẻ hơn nhiều.
-- **Bẫy:** "Gọi thẳng IP pod cho nhanh." IP đổi mỗi lần pod bị thay; luôn gọi qua Service.
+- **Gọi service khác namespace thế nào?** Dùng `order.shop`, hoặc đầy đủ `order.shop.svc.cluster.local`, với `shop` là namespace.
+- **Khi nào chưa cần Kubernetes?** Vài service trên một hai máy thì Docker Compose hoặc dịch vụ container có sẵn rẻ hơn nhiều.
+- **Bẫy:** Ghi IP pod vào file cấu hình thì hôm nay chạy, lần thay pod kế tiếp là đứt. Luôn gọi qua tên Service.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mở connection DB **rất tốn** (TCP, TLS, đăng nhập); mượn từ **pool** gần như miễn phí. Pool còn **giới hạn số connection**: tải tăng thì app xếp hàng, DB không sập.
+Mở connection DB phải qua TCP, TLS, đăng nhập nên chậm; mượn từ pool thì rất nhanh. Pool còn giới hạn số connection, nên tải tăng thì DB không quá tải.
 
 ```mermaid
 flowchart TD
@@ -34,24 +34,19 @@ flowchart TD
   C -->|"trả lại"| P
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Mượn từ pool rẻ, pool bảo vệ DB.
 2. `maxLifetime` ngắn hơn mọi timeout trên đường.
 3. `connectionTimeout` ngắn để báo lỗi nhanh.
 
-## 1. Pool giống cái gì?
+## 1. Pool tránh việc mở connection mới cho mỗi request
 
-Ngân hàng có sẵn 10 quầy: khách tới vào quầy trống, hết quầy thì xếp hàng, chứ không xây quầy mới cho mỗi khách.
+Không có pool, app bắt tay TCP, bắt tay TLS rồi đăng nhập trước khi gửi được câu SQL đầu tiên. Qua mạng, phần này thường mất 10–50 ms, trong khi mượn connection có sẵn chỉ khoảng 0,05 ms.
 
-| Thao tác | Thời gian |
-|---|---|
-| Mượn từ pool | ~0,05 ms |
-| Mở mới qua mạng có TLS | 10–50 ms |
+Pool mặc định của HikariCP có tối đa 10 connection. Thread thứ 11 phải chờ tới lượt. Chạy 5 instance thì DB nhận nhiều nhất 50 connection.
 
-## 2. Cấu hình HikariCP nào quan trọng?
+## 2. Bốn thông số HikariCP nên đặt rõ
 
 ```yaml
 spring.datasource.hikari:
@@ -61,12 +56,18 @@ spring.datasource.hikari:
   keepalive-time: 120000     # kiểm connection rảnh mỗi 2 phút
 ```
 
-## 3. `maxLifetime` để làm gì?
+`connection-timeout` chỉ là thời gian chờ mượn. Nó không phát hiện được connection đã chết.
 
-Firewall, NAT, MySQL `wait_timeout` có thể **lặng lẽ cắt** connection rảnh. Pool phải tự thay connection **trước** lúc đó, nên đặt ngắn hơn giới hạn nhỏ nhất trên đường vài giây. Connection đang được mượn không bị đóng giữa chừng.
+## 3. `maxLifetime` phải ngắn hơn timeout của firewall
+
+Firewall, NAT hay `wait_timeout` của MySQL có thể cắt connection rảnh mà pool không hay biết. Request nào mượn trúng connection đó sẽ gặp lỗi.
+
+`maxLifetime` cho pool tự thay connection trước lúc ấy, nên đặt ngắn hơn giới hạn nhỏ nhất trên đường. Firewall cắt sau 10 phút thì 29 phút ở trên là quá dài, 9 phút mới hợp. Connection đang được mượn không bị đóng giữa chừng, pool đợi nó được trả về.
+
+`keepaliveTime` thì định kỳ kiểm tra connection rảnh. Việc này loại connection chết và giữ cho đường truyền không bị coi là rảnh.
 
 ## Câu hỏi nối tiếp
 
-- **Pool bao nhiêu là đủ?** Nhỏ hơn bạn nghĩ; theo số việc DB xử lý song song được.
-- **Bắt code quên trả connection?** Bật `leakDetectionThreshold` ở môi trường test.
-- **Bẫy:** "Pool to hơn thì nhanh hơn." Vượt sức song song của DB chỉ tăng contention.
+- **Pool bao nhiêu là đủ?** Thường nhỏ hơn bạn nghĩ, theo số việc DB xử lý song song được.
+- **Làm sao bắt code quên trả connection?** Bật `leakDetectionThreshold` ở môi trường test.
+- **Bẫy:** Tăng pool lên vài trăm để chạy nhanh hơn thường cho kết quả ngược lại: DB phải chia CPU và lock cho nhiều truy vấn cùng lúc, câu nào cũng chậm đi.

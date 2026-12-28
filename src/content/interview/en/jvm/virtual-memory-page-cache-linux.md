@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Virtual memory** gives each process its own address space. A **page fault** is cheap from RAM, very slow from disk. Free RAM becomes **page cache**, so read the **`available`** column.
+Virtual memory gives each process its own address space. Touching an unmapped page is a page fault: cheap if the page is already in RAM, very slow if it must come from disk. Free RAM is used as page cache, so read the `available` column.
 
 ```mermaid
 flowchart TD
@@ -34,17 +34,13 @@ flowchart TD
   T -->|"No, read from disk"| Ma["Major fault<br/>thousands × slower"]
 ```
 
-
-
 **3 points to say:**
 
 1. Virtual memory isolates processes.
 2. Free RAM is cache; read `available`.
 3. `write()` isn't durable until `fsync`.
 
-## 1. Should `free` showing little RAM worry you?
-
-Like a fridge: empty shelves hold leftovers for now (cache), cleared out the moment you need the space.
+## 1. Reading `free -h`: check `available`, not `free`
 
 ```text
 $ free -h
@@ -52,21 +48,24 @@ $ free -h
 Mem:     31Gi   12Gi  0.6Gi        18Gi        18Gi
 ```
 
-18 GiB is cache, and the kernel hands it back as soon as a process needs it. Worry only when `available` is low or the machine starts swapping (`si/so` in `vmstat` above 0).
+Going by the `free` column, RAM is nearly gone. In fact 18 GiB is holding the contents of recently read and written files, to save the next trip to disk. When a process needs more memory, the kernel takes it back from there.
 
-## 2. Why don't PostgreSQL and Kafka grab all the RAM?
+Worry when `available` gets low, or when `si` and `so` in `vmstat 1` stay above 0, which means the machine is swapping. Running `drop_caches` only makes later reads slower.
 
-Every normal file read and write goes through the page cache.
+## 2. How PostgreSQL and Kafka use the page cache
 
-- **PostgreSQL**: caches about 25% of RAM itself and relies on the page cache for the rest.
-- **Kafka**: writes its log sequentially and lets the page cache serve consumers reading new data.
+PostgreSQL usually has `shared_buffers` at about 25% of RAM. A page that isn't in there may still be in the page cache, which saves a disk read.
 
-## 3. What if the power fails right after `write()`?
+Kafka appends to the end of its log, and consumers mostly read what was just written, which is still in the page cache. That's why a broker gets a moderate heap and leaves RAM to the kernel.
 
-`write()` returns once the data **is in the page cache**, not yet on disk; a power cut loses it. For durability call `fsync` (Java: `FileChannel.force(true)`). Databases fsync their log on commit.
+## 3. Data from `write()` is durable only after `fsync`
+
+`write()` returns once the data is in the page cache. If the app crashes at that point nothing is lost, because the kernel still writes it out. If the whole machine loses power, that data is gone.
+
+To be sure, call `fsync`, which in Java is `FileChannel.force(true)`. By default databases fsync their log on commit.
 
 ## Follow-up questions
 
-- **A process asks for 10 GB but uses only 1 GB of RAM?** Lazy allocation: a page really exists only when first touched.
-- **JVM and swap?** The GC touches the whole heap; swapped-out pages turn millisecond pauses into seconds.
-- **Trap:** "Free RAM is good RAM." RAM not used as cache is wasted RAM.
+- **A process asks for 10 GB but uses only 1 GB of RAM?** The kernel has only handed out virtual addresses, not RAM. A page gets RAM the first time it is touched.
+- **Does swap hurt a JVM?** Yes. When the GC touches pages that went to disk they must be read back, so millisecond pauses can become seconds.
+- **Trap:** An alert on the `free` column fires almost all the time, because Linux uses up idle RAM on purpose. Alert on `available`.

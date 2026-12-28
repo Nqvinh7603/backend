@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ý vận hành giống Linux, chỉ khác công cụ. Quản nhiều máy vẫn phải tự động hoá, bằng **PowerShell** hoặc **Ansible qua WinRM**.
+Việc vận hành giống Linux, chỉ khác công cụ. Có nhiều máy thì vẫn phải tự động hoá, bằng PowerShell remoting hoặc Ansible qua WinRM.
 
 | Việc | Linux | Windows Server |
 |---|---|---|
@@ -36,16 +36,15 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Cùng các ý, khác công cụ.
-2. PowerShell trả object, không phải chữ.
-3. Patch thường reboot: rút máy khỏi load balancer trước.
+1. IIS trả 503 thì xem Application Pool trước.
+2. PowerShell trả object, lọc được theo thuộc tính.
+3. Patch hay reboot: rút máy khỏi load balancer trước.
 
-## 1. Tình huống: deploy xong, IIS trả 503
+## 1. IIS trả 503 vì Application Pool dừng
 
-- **Triệu chứng:** vừa deploy, mọi request trả `503 Service Unavailable`.
-- **Nguyên nhân:** app crash khi khởi động vì thiếu cấu hình. Crash vài lần liên tiếp, **rapid-fail protection** tự dừng Application Pool.
-- **Sửa:** đọc lỗi trong Event Viewer, sửa cấu hình, start lại pool. Thêm bước kiểm health vào pipeline deploy.
-- **Nói khi phỏng vấn:** "503 trên IIS thì xem Application Pool trước, rồi Event Viewer."
+IIS vẫn nhận request, nhưng Application Pool của site đã dừng nên không còn tiến trình nào xử lý. Hay gặp nhất là bản mới thiếu cấu hình làm tiến trình `w3wp` chết liên tục. Mặc định chết 5 lần trong 5 phút thì rapid-fail protection tự dừng pool.
+
+Đọc lỗi trong Event Viewer, sửa cấu hình rồi hãy start pool, không thì lát sau nó lại dừng.
 
 ```powershell
 Get-WinEvent -LogName Application -MaxEvents 20 | Where-Object LevelDisplayName -eq Error
@@ -54,14 +53,18 @@ Invoke-Command -ComputerName web01,web02 { Get-Service W3SVC }
 Get-NetTCPConnection -LocalPort 8080               # như ss -ltnp
 ```
 
-## 2. Khác gì cần để ý?
+App ASP.NET Core chỉ hỏng lúc khởi động thì thường trả 500.30, pool vẫn chạy. Bước kiểm health trong pipeline phải bắt được cả hai.
 
-- **Quyền:** Active Directory; chạy service bằng **gMSA** thay vì tài khoản có mật khẩu.
-- **File bị khoá:** không ghi đè được file đang chạy; deploy phải dừng pool hoặc dùng `app_offline.htm`.
-- **Ansible:** module `ansible.windows.*` như `win_service`, kết nối WinRM hoặc SSH.
+## 2. Khoá file, tài khoản AD, Ansible trên Windows
+
+File đang chạy bị khoá, chép đè lên là lỗi. Vì vậy script deploy phải dừng pool, hoặc đặt `app_offline.htm` vào thư mục site trước khi chép.
+
+Tài khoản thường nằm trong Active Directory. Nên cho service chạy bằng gMSA: AD tự đổi mật khẩu, script không phải cất mật khẩu nào.
+
+Đội đã dùng Ansible cho Linux thì dùng tiếp, với module `ansible.windows.*` như `win_service`.
 
 ## Câu hỏi nối tiếp
 
 - **WinRM có an toàn không?** Dùng HTTPS (cổng 5986) hoặc Kerberos trong domain, giới hạn IP nguồn.
-- **App Java trên Windows?** Bọc thành Windows Service (ví dụ bằng WinSW hoặc NSSM).
-- **Bẫy:** "RDP vào sửa tay cho nhanh." Không có lịch sử, không lặp lại được; tự động hoá như [service trên Linux](https://steelreed.com/interview/devops/spring-boot-systemd-service/).
+- **App Java trên Windows?** Bọc thành Windows Service, ví dụ bằng WinSW hoặc NSSM.
+- **Bẫy:** RDP vào sửa tay thì lần deploy sau không ai biết máy đó khác gì các máy còn lại. Đưa vào script như [service trên Linux](https://steelreed.com/interview/devops/spring-boot-systemd-service/).

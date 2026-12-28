@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không bật ghi toàn bộ.** Prompt **chứa dữ liệu khách**, nên thư viện **tắt ghi nội dung mặc định**. Lấy **1–5% mẫu đã lọc PII** vào **kho riêng có phân quyền**.
+Không bật cho toàn bộ. Prompt chứa dữ liệu khách, còn log chung thì nhiều người đọc được. Lấy 1–5% request, lọc thông tin cá nhân rồi cất vào kho riêng có phân quyền.
 
 ```mermaid
 flowchart TD
@@ -36,33 +36,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Log chung thì ai cũng đọc được.
+1. Log chung thì nhiều người đọc được.
 2. Lọc PII trước khi ghi.
 3. Nối mẫu với trace qua response id.
 
-## 1. Mặc định của các thư viện?
+## 1. Prompt chứa PII đi vào log chung
 
-Giống phòng khám: hồ sơ bệnh án không dán lên bảng tin chung, chỉ người có quyền mới xem trong phòng hồ sơ riêng.
+"Kiểm tra giúp chị đơn hàng, CCCD của chị là…". Câu này đi nguyên vào prompt. Nếu đang bật ghi nội dung, nó nằm luôn trong log chung, nơi team dev và vận hành tìm hằng ngày.
 
-- Spring AI: `log-prompt`, `log-completion` mặc định `false`.
-- OpenTelemetry GenAI: mặc định không ghi nội dung.
+Hạn lưu ở đó đặt cho log vận hành, không theo chính sách dữ liệu khách. Để ở mức DEBUG không giúp gì, vì bật lên là nội dung vẫn vào đúng chỗ đó.
 
-## 2. Vì sao không đẩy vào log chung?
+## 2. Spring AI, OpenTelemetry mặc định không ghi prompt
 
-| Vấn đề | Hậu quả |
-|---|---|
-| Ai cũng đọc được | lộ dữ liệu khách cho người không cần |
-| Hạn lưu theo chính sách log | giữ dữ liệu cá nhân quá lâu |
-| Không lọc PII | số điện thoại, CCCD nằm trong log |
+Spring AI để `log-prompt` và `log-completion` là `false`. OpenTelemetry GenAI cũng không ghi nội dung nếu bạn không bật. Cứ giữ vậy. Token, thời gian, model vẫn có đủ trong metric và trace.
 
-## 3. Kho mẫu riêng trông thế nào?
+## 3. Lưu mẫu đã lọc PII vào kho riêng
 
-- Lấy mẫu 1–5% request, lọc PII trước khi ghi.
-- Lưu biến của template và `prompt_version`, không lưu nguyên văn khi không cần.
-- Gắn `gen_ai.response.id` để nối với trace khi debug.
+Nhu cầu của team có thật, vì số token không nói được câu trả lời đúng hay sai. Chỉ cần làm ở chỗ khác:
+
+- Lấy 1–5% request, lọc PII rồi mới ghi.
+- Nếu đủ dùng thì lưu biến của template và `prompt_version`, khỏi lưu nguyên văn.
+- Kèm `gen_ai.response.id` để từ mẫu tìm về trace.
+- Giới hạn người đọc, tự xoá sau 14–30 ngày.
+
+Hạn chế là bộ lọc PII vẫn sót, và request bạn cần xem có thể không nằm trong mẫu.
 
 ## Câu hỏi nối tiếp
 
-- **Debug một sự cố cụ thể thì sao?** Bật ghi tạm theo user hoặc request, có hạn, có audit.
-- **Mẫu này dùng vào việc gì khác?** Làm tập vàng để chấm chất lượng.
-- **Bẫy:** "Bật ghi toàn bộ vào log chung cho dễ debug." Lộ dữ liệu khách và sai chính sách lưu trữ.
+- **Cần xem đúng một request đang lỗi thì sao?** Bật ghi tạm cho user hoặc request đó, có hạn giờ và có audit.
+- **Mẫu còn dùng làm gì?** Chọn ra tập vàng để chấm mỗi lần đổi prompt.
+- **Bẫy:** Ghi hết trước, lọc PII sau. Lúc job lọc chạy thì dữ liệu gốc đã nằm trong log và cả bản backup.

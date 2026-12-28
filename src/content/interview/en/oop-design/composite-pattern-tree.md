@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Composite** lets you treat **a single item and a group the same way**: both implement **the same interface**, and a group calls each child. It fits anything shaped like a **tree**.
+Composite has a single item and a group of items implement the same interface. A group does its work by calling each child, so outside code calls a whole tree the way it calls one object.
 
 ```mermaid
 flowchart TD
@@ -39,11 +39,11 @@ flowchart TD
 
 1. Leaves and groups implement one interface.
 2. Callers need no `instanceof`.
-3. Watch out for very deep trees and cycles.
+3. Guard against cycles and very deep trees.
 
-## 1. What does the code look like?
+## 1. Combining two discount rules with Composite
 
-Like a shipping box: ask a box for its price and it adds up each item, and an item may itself be a smaller box.
+A 100,000 order goes through a `RuleGroup` holding 10% off and then 20% off. The first rule returns 90,000; the second takes 90,000 and returns 72,000. The pricing code calls `apply` once and doesn't need to know whether it has one rule or a group.
 
 ```java
 sealed interface PriceRule permits Discount, RuleGroup { Money apply(Money p); }
@@ -53,20 +53,20 @@ record RuleGroup(List<PriceRule> rules) implements PriceRule {  // group
     public Money apply(Money p) { for (var r : rules) p = r.apply(p); return p; } }
 ```
 
-## 2. Where do you meet it in a backend?
+A `RuleGroup` is itself a `PriceRule`, so a group can contain another group.
 
-- **Categories, menus**: counting products, rendering the tree.
-- **Permission groups**: a group's permissions = its own + those of its child groups.
-- **Pricing and validation rules**: combine small rules into bigger ones.
-- **Spring**: `CompositeCacheManager` merges several cache managers into one.
+## 2. Categories, permission groups and `CompositeCacheManager`
 
-## 3. What are the recursion traps?
+A product category tree counts items this way: each category adds up the products of its child categories. Permission groups do the same, since a group's permissions are its own plus those of the groups inside it. Spring has `CompositeCacheManager`, which combines several cache managers and asks them in turn.
 
-- **Cycles**: group `ADMIN` contains `EDITOR`, `EDITOR` contains `ADMIN` → infinite recursion, `StackOverflowError`. Block it when adding a child, or keep a `visited` set while walking.
-- **Too deep**: user-built trees can be very deep; cap the depth or walk with a loop and a `Deque`.
+## 3. A cycle between groups causes `StackOverflowError`
+
+A misconfiguration makes `ADMIN` contain `EDITOR` while `EDITOR` contains `ADMIN`. Call `admin.permissions()` and the two groups keep calling each other until the stack overflows. Check for cycles when a child group is added, and keep a `visited` set during traversal to skip groups you have already seen.
+
+A tree without cycles can still overflow the stack if it is deep enough. For trees built by users, cap the depth or walk them with a loop and a `Deque`.
 
 ## Follow-up questions
 
-- **What if the tree lives in a database?** Don't lazy-load level by level (N+1); load the whole tree once with `WITH RECURSIVE` and build it in memory.
-- **Where does `add()` go?** Only on the group, so leaves have no meaningless methods.
-- **Trap:** "Composite reuses code through inheritance." It is composition: a group holds references to its children.
+- **How do you read a tree stored in a DB?** Fetch the whole tree with one `WITH RECURSIVE` query and build it in memory. Lazy loading level by level causes N+1.
+- **Where does `add()` go?** On the group. On the shared interface, leaves would have to implement a method they never use.
+- **Trap:** Calling Composite inheritance because leaves and groups share a type misses the point. The group holds a list of children and calls them, which is composition.

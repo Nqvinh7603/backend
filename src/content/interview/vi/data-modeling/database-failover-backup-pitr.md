@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Failover đúng**: xác nhận primary chết bằng nhiều node, **chặn hẳn primary cũ** (fencing), đưa replica mới nhất lên, chuyển client. **Replica không phải backup** vì nó chép cả lỗi.
+Failover: nhiều node xác nhận primary chết, chặn primary cũ (fencing), promote replica mới nhất, chuyển client. Replica chép cả lệnh xoá nhầm nên không thay được backup.
 
 ```mermaid
 flowchart TD
@@ -42,26 +42,28 @@ flowchart TD
 2. Backup = bản full + log liên tục.
 3. Backup chưa restore thử là chưa có.
 
-## 1. Failover gồm những bước nào?
+## 1. Fencing primary cũ trước khi promote replica
 
-Giống đổi tài xế khi xe đang chạy: tài xế cũ phải buông vô lăng trước, không thì hai người cùng lái.
-1. **Nhiều node cùng xác nhận** primary chết (Patroni + etcd, dịch vụ managed), không dựa một health check.
-2. **Fencing**: tắt máy hoặc thu hồi quyền ghi của primary cũ; nó có thể chỉ bị đứt mạng và vẫn nhận ghi (**split-brain**, hai primary).
-3. Promote replica mới nhất (bất đồng bộ thì có thể mất vài lần ghi cuối), chuyển client.
+Health check gọi primary và bị timeout. Primary có thể đã chết, hoặc chỉ đứt mạng và vẫn đang nhận ghi. Promote replica ngay thì dễ có hai primary cùng ghi (split-brain). Thứ tự đúng là:
 
-## 2. Vì sao replica không phải backup?
+1. Nhiều node cùng xác nhận primary chết, ví dụ Patroni với etcd hoặc dịch vụ managed.
+2. Tắt máy hoặc thu quyền ghi của primary cũ.
+3. Promote replica mới nhất rồi chuyển client sang.
 
-`DELETE` thiếu `WHERE` được chép sang replica **sau vài mili giây**. Backup thật là **bản full định kỳ + log liên tục**; khôi phục bằng cách restore bản full rồi phát lại log tới ngay trước sự cố (**PITR**, khôi phục theo thời điểm).
-- PostgreSQL: pgBackRest + WAL archive, `recovery_target_time`.
-- MySQL: XtraBackup + `mysqlbinlog --stop-datetime`.
+Nếu replication bất đồng bộ, vài lần ghi cuối có thể mất.
 
-## 3. RPO và RTO quyết định gì?
+## 2. PITR khôi phục về ngay trước lệnh DELETE nhầm
 
-- **RPO**: được phép mất bao nhiêu dữ liệu; quyết định log phải chép ra ngoài thường xuyên cỡ nào.
-- **RTO**: được phép sập bao lâu; quyết định kích thước bản full và tốc độ phát lại.
+10:00 có người chạy `DELETE` thiếu `WHERE`. Replica nhận lệnh đó sau vài mili giây, nên dữ liệu ở đó cũng mất. Phải restore bản full gần nhất rồi phát lại log tới ngay trước 10:00, gọi là PITR (point-in-time recovery).
+
+PostgreSQL dùng pgBackRest và WAL archive với `recovery_target_time`; MySQL dùng XtraBackup và `mysqlbinlog --stop-datetime`.
+
+## 3. RPO và RTO quyết định lịch backup
+
+RPO là lượng dữ liệu được phép mất: chép log ra ngoài 5 phút một lần thì mất tối đa khoảng 5 phút. RTO là thời gian được phép ngừng, gồm cả restore và phát lại log. Muốn RTO ngắn thì chụp bản full thường xuyên hơn.
 
 ## Câu hỏi nối tiếp
 
-- **Chống ransomware thế nào?** Backup ở tài khoản khác, không xoá được (object lock).
-- **Delayed replica (trễ 1 giờ) có thay backup?** Không, chỉ là lưới an toàn nhanh.
-- **Bẫy:** "Có 2 replica là đủ an toàn dữ liệu." Replica không chống được lỗi người dùng.
+- **Chống ransomware thế nào?** Để backup ở tài khoản khác và bật object lock để không ai xoá được.
+- **Replica cố ý trễ 1 giờ có thay được backup không?** Không. Quá 1 giờ mới phát hiện thì lỗi cũng đã chép sang.
+- **Bẫy:** Có hai replica nên bỏ qua backup. Replica cứu được khi hỏng máy, còn lệnh xoá nhầm thì cả hai cùng chạy theo.

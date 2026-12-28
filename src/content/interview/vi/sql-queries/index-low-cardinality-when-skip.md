@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Cardinality thấp**: index một cột thường vô ích; dùng composite hoặc partial index.
+Cột ít giá trị, chia đều thì index riêng thường vô ích. Đưa nó vào composite index, hoặc tạo partial index cho giá trị hiếm.
 
 ```mermaid
 flowchart LR
@@ -36,21 +36,17 @@ flowchart LR
 
 **3 ý phải nói:**
 
-1. Selectivity: tỷ lệ dòng còn lại sau điều kiện, không phải “có index là nhanh”.
-2. Composite: cột `=` trước, cột khoảng hoặc sort sau cùng; cardinality không quyết định thứ tự này.
+1. Điều kiện lọc càng nhiều, index càng có ích.
+2. Composite: cột `=` trước, cột khoảng hoặc sort sau.
 3. Đọc `EXPLAIN (ANALYZE, BUFFERS)` trước khi thêm index.
 
-## 1. Vì sao index trên `gender` / `is_deleted` hay thất vọng?
+## 1. Index riêng trên `status` vẫn phải đọc nửa bảng
 
-Giống danh bạ chỉ chia Nam/Nữ: mở mục lục theo giới tính vẫn phải lật gần nửa cuốn.
+Bảng `orders` có 10 triệu dòng, một nửa là `ACTIVE`. Với `WHERE status = 'ACTIVE'`, index trả về 5 triệu vị trí, rồi PostgreSQL còn phải vào bảng lấy từng dòng. Đọc tuần tự cả bảng thường rẻ hơn, nên planner chọn Seq Scan.
 
-- B-tree hữu ích khi predicate **loại được phần lớn** dòng.
-- Hai–ba giá trị chiếm đều → cost index + heap fetch có thể **cao hơn** seq scan.
-- Exception: bảng cực lớn + **partial index** trên giá trị hiếm (`WHERE is_deleted = true` khi 1% là deleted).
+Dữ liệu lệch thì khác. Nếu chỉ 1% số dòng có `is_deleted = true` và query cần đúng các dòng đó, partial index `WHERE is_deleted = true` vừa nhỏ vừa lọc tốt.
 
-## 2. Composite có cột cardinality thấp?
-
-Thứ tự chuẩn: **cột `=` trước**, rồi khoảng/sort; chi tiết [leftmost prefix](https://steelreed.com/interview/sql-queries/composite-index-leftmost-prefix/).
+## 2. Trong composite index, cột có điều kiện `=` đứng trước
 
 ```sql
 -- tenant_id selective, status ít giá trị
@@ -60,16 +56,16 @@ CREATE INDEX ON orders (tenant_id, status, created_at DESC);
 CREATE INDEX ON orders (created_at DESC) WHERE status = 'ACTIVE';
 ```
 
-`WHERE status = ?` một mình **không seek được** trong index `(tenant_id, status)`: cột đầu không có điều kiện. PostgreSQL 18 có skip scan, nhưng chỉ lợi khi `tenant_id` có ít giá trị phân biệt.
+Index đầu hợp với query lọc theo tenant và status rồi lấy đơn mới nhất. Nếu query nào cũng cố định `ACTIVE` thì index thứ hai gọn hơn.
 
-## 3. Phỏng vấn hay hỏi thêm?
+Chỉ có `WHERE status = ?` thì không seek được trong index đầu, vì `tenant_id` đứng trước mà không có điều kiện ([leftmost prefix](https://steelreed.com/interview/sql-queries/composite-index-leftmost-prefix/)). PostgreSQL 18 trở lên có skip scan, nhưng chỉ lợi khi `tenant_id` có ít giá trị phân biệt.
 
-- **Covering index** vẫn cần selectivity; index rộng mà quét nửa bảng tốn I/O.
-- **Histogram / statistics** lỗi thời: planner bỏ index oan; `ANALYZE` sau bulk load.
-- Mẫu chọn index: [how to choose indexes](https://steelreed.com/interview/sql-queries/how-to-choose-indexes/).
+## 3. Thống kê cũ làm planner bỏ qua index tốt
+
+Planner đoán số dòng khớp từ thống kê của bảng. Vừa nạp nhiều dữ liệu thì chạy `ANALYZE` rồi xem lại plan. Cách chọn index từ query thật nằm ở câu [how to choose indexes](https://steelreed.com/interview/sql-queries/how-to-choose-indexes/).
 
 ## Câu hỏi nối tiếp
 
-- **Index bitmap (Oracle) vs B-tree (PostgreSQL)?** Postgres không có bitmap như Oracle; partial + multicolumn thay thế.
-- **`IN (20 status)` thì sao?** Vẫn có thể seq scan; cân nhắc partial cho từng nhóm query thật.
-- **Bẫy:** "Query có `WHERE status` thì bắt buộc index `status`." Có thể làm chậm hơn seq scan; đo bằng plan.
+- **PostgreSQL có bitmap index như Oracle không?** Không. Nó dựng bitmap lúc chạy từ các B-tree; hay dùng partial và composite index thay thế.
+- **`IN` với 20 status thì sao?** Khớp nhiều dòng thì vẫn Seq Scan; cân nhắc partial index cho nhóm status hay được hỏi.
+- **Bẫy:** Thấy `WHERE status` là tạo ngay index `status`. Ghi chậm hơn, còn query có khi vẫn Seq Scan.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A transfer is **one ACID transaction**: **lock both accounts in id order**, check the balance, write two **double-entry** postings, store a **unique `Idempotency-Key`**; outgoing events go through an **outbox**.
+Each transfer is one ACID transaction: lock both accounts in id order, check the balance, write two double-entry postings and store the `Idempotency-Key` under a unique constraint. Outgoing events go through an outbox.
 
 ```mermaid
 flowchart TD
@@ -35,20 +35,19 @@ flowchart TD
   E --> O["Commit with outbox"]
 ```
 
-
 **3 points to say:**
 
 1. Lock in id order to avoid deadlock.
 2. Unique idempotency key in the DB.
 3. Money is an integer, never `double`.
 
-## 1. Why lock in id order?
+## 1. Locking both accounts in ascending id order prevents deadlock
 
-Like two people grabbing two chairs: if everyone must touch the lower-numbered chair first, nobody ends up waiting on the other.
+Account 7 sends money to account 12 just as 12 sends some back. If every transfer locks its sender first, one holds 7 and waits for 12 while the other holds 12 and waits for 7. They stay stuck until the database detects the deadlock and kills one of them.
 
-A→B locks A then waits for B, B→A locks B then waits for A: **deadlock**. Locking by ascending id makes both lock the smaller account first.
+With ascending id order both ask for account 7 first. The later one waits there without holding anything the other needs, so no cycle can form.
 
-## 2. Transfer code
+## 2. Balance, postings and outbox in the same transaction
 
 ```java
 @Transactional
@@ -64,14 +63,14 @@ public Transfer transfer(String key, long from, long to, long amount) {
 }
 ```
 
-**Double-entry**: each transfer has one debit and one credit posting, summing **to zero**.
+The balance is read after the lock is taken, so no other transfer can change it between the check and the debit. Double-entry means every transfer has one debit and one credit posting that sum to zero. Validate `amount > 0` and `from != to` before calling this method.
 
-## 3. Where does idempotency live?
+## 3. A unique constraint stops duplicate `Idempotency-Key` requests
 
-A **unique constraint** in the DB, so the DB itself blocks two parallel requests: the loser rolls back, and its retry gets the stored result. Validate first: `amount > 0`, `from != to`. Same key with different content returns **422**.
+A user taps twice, and two parallel requests may both find no key at the first `find`. The unique constraint lets only one of them insert. The loser rolls back completely, and when it retries it gets the stored result. The same key with a different amount or receiver returns 422.
 
 ## Follow-up questions
 
-- **Transfers between two banks?** Saga + outbox, end-of-day reconciliation.
-- **A very hot merchant wallet?** Split into sub-accounts.
-- **Trap:** "`@Transactional` is enough." Without locks or versions you still get lost updates.
+- **What about transfers between two banks?** They can't share one transaction, so use a saga with an outbox and reconcile at the end of the day.
+- **A merchant wallet receives money constantly and its lock is contended?** Split it into sub-accounts; the balance is their sum.
+- **Trap:** With `@Transactional` alone and no row lock or version check, two transfers read the same old balance and the later write overwrites the earlier one (a lost update).

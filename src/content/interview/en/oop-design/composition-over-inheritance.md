@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Prefer holding another object and delegating to it** (has-a) over **inheritance** (is-a). Inheritance **ties the child to the parent's internals**; composition is easy to swap and test.
+To reuse behaviour, prefer holding another object in a field and calling it (has-a) over inheriting from it (is-a). Inheritance ties the child to the parent's internal details.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,9 @@ flowchart TD
 2. The child breaks when the parent's internals change.
 3. Make classes not meant for inheritance `final`.
 
-## 1. How does inheritance hurt?
+## 1. `CountingSet` extends `HashSet` and counts twice
 
-Like renting a flat and nailing things into the landlord's wall: when the landlord fixes the wall, your things fall. This is the **fragile base class**.
+Add three elements with `addAll` and the counter says 6:
 
 ```java
 class CountingSet<E> extends HashSet<E> {
@@ -52,23 +52,22 @@ class CountingSet<E> extends HashSet<E> {
 // addAll(List.of(1,2,3)) → added = 6: HashSet.addAll calls add() inside
 ```
 
-Fix: a wrapper class holding a `Set` and forwarding calls.
+The subclass's `addAll` adds 3. Then `HashSet.addAll` calls `add` for each element, and since `add` is overridden, that adds 3 more. This is called the fragile base class problem: the child relies on a detail the parent never promised to keep.
 
-## 2. What about inheriting just to reuse code?
+The fix is a class that holds a `Set` in a field and forwards calls to it. The inner set's `addAll` only calls its own `add`, so nothing is counted a second time.
 
-`UpdateBuilder extends SelectBuilder` only to borrow a few methods:
-- it exposes meaningless `orderBy()`, `limit()`;
-- adding a new dimension (MySQL/Postgres) **doubles** the classes.
+## 2. Inheriting to borrow code exposes methods you don't want
 
-Extract the shared part into a component that each builder **holds**.
+Write `UpdateBuilder extends SelectBuilder` to borrow the `WHERE` part, and callers can also use `groupBy()` and `having()` on an UPDATE. Add MySQL and PostgreSQL variants through inheritance too, and two builders become four classes.
 
-## 3. When is inheritance still fine?
+Move the `WHERE` part into its own class and let each builder hold one. Each builder then exposes only the methods it needs.
 
-- A true behavioural is-a (the child can replace the parent everywhere).
-- A parent **designed for extension** (`AbstractList`), or a small sealed hierarchy.
+## 3. When inheritance is still the right choice
+
+The child must be able to replace the parent everywhere, and the parent must be written for others to extend, like `AbstractList`. A small sealed hierarchy is fine too, since you control every subclass.
 
 ## Follow-up questions
 
 - **What replaces Template Method?** Inject each step as a strategy: `new ReportJob(reader, formatter, sender)`.
 - **What does Spring encourage?** Composition out of the box: beans injected into beans via constructors.
-- **Trap:** "Inheritance is the main way to reuse code." It creates the tightest coupling between two classes.
+- **Trap:** Don't answer that inheritance is banned. Where the is-a relationship is real, avoiding it at all costs only adds forwarding code.

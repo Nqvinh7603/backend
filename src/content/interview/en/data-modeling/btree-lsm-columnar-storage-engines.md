@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **B-tree** updates in place: fast reads, random writes. An **LSM-tree** writes sequentially and later merges files (compaction): very fast writes, costlier reads. **Columnar** stores by column: very fast analytical scans.
+A B-tree updates in place: fast reads, random writes. An LSM-tree writes sequentially and merges files later: very fast writes, costlier reads. Columnar stores data by column, so analytical scans are very fast.
 
 ```mermaid
 flowchart TD
@@ -39,32 +39,24 @@ flowchart TD
 2. LSM writes fast and pays at read time.
 3. Columnar is for reporting, not OLTP.
 
-## 1. How do the three differ?
+## 1. How B-tree, LSM-tree and columnar storage write data
 
-Like three ways to keep a ledger: B-tree is a book with an index where you edit the right page; LSM appends to the end and periodically recopies it tidily; columnar keeps one book per column, so summing a column is very fast.
+A B-tree finds the page that holds the key and edits that page. Reading by key later follows one path from root to leaf, which makes it the default for OLTP.
 
-| Criterion | B-tree | LSM | Columnar |
-|---|---|---|---|
-| Writes | random, in place | sequential, very fast | in batches |
-| Reading one row | fast | may check several files | slow |
-| Analytical scans | medium | medium | very fast, compresses well |
-| Fits | OLTP | write-heavy, metrics | reporting |
+An LSM-tree writes a log entry and keeps the new row in memory, then flushes a whole batch into one sorted file. The disk only sees sequential writes, which suits hundreds of thousands of metrics per second.
 
-## 2. Why do inserts slow down on a heavily indexed table?
+Columnar storage keeps each column separately. Averaging one column of a 50-column table reads just that column, but inserting a single row touches all 50. Use it for reporting and load it in batches.
 
-Each index is a tree; each insert goes into **every tree**. Once indexes exceed RAM, each insert means random disk reads. Random keys (UUIDv4) are worse because they insert into the middle of the tree.
-- Drop secondary indexes you don't need.
-- Use increasing keys (UUIDv7).
-- Insert in batches.
+## 2. Why many secondary indexes slow down inserts
 
-## 3. Where does LSM pay?
+With five secondary indexes, every insert goes into the table and all five index trees. Once the trees outgrow RAM, many inserts wait for a page to be read from disk. UUIDv4 keys make it worse because they land at random all over the tree. Drop unused indexes first, then move to increasing keys such as UUIDv7 and insert in batches.
 
-- Reads may have to check several files; **bloom filters** skip files that don't contain the key.
-- **Compaction** takes IO and CPU and can spike latency.
-- Deletes leave "tombstones" that slow reads until compacted.
+## 3. Read and compaction costs of an LSM-tree
+
+A key can live in several files, so a read has to search through them; bloom filters skip files that certainly don't contain it. Compaction merges files in the background, takes IO and CPU, and can spike latency. A delete only writes a marker (a tombstone), and until it is merged away, reads still have to step over it.
 
 ## Follow-up questions
 
-- **A common architecture?** OLTP on a B-tree, streamed to columnar via CDC/Kafka for reporting.
-- **Does MySQL have an LSM?** MyRocks: still SQL, different engine.
-- **Trap:** "LSM is always faster." It trades write speed for read and compaction cost.
+- **A common architecture?** OLTP on a B-tree, streamed to columnar through CDC and Kafka for reporting.
+- **Does MySQL have an LSM?** Yes, MyRocks.
+- **Trap:** Switch to LSM because it's said to be fast, in an app that mostly reads, and you take on costlier reads and compaction without using the write speed.

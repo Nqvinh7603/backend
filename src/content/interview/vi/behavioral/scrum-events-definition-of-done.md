@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Scrum có 5 sự kiện, đều nằm trong một **Sprint** (tối đa một tháng, thường 2 tuần). **Definition of Done** là danh sách tiêu chí **chung cho mọi việc**: chưa đạt hết thì chưa xong.
+Scrum có 5 sự kiện: Sprint (tối đa một tháng) chứa bốn sự kiện trong bảng. Definition of Done (DoD) là tiêu chí chung cho mọi story.
 
 | Sự kiện | Để làm gì |
 |---|---|
@@ -36,28 +36,32 @@ Scrum có 5 sự kiện, đều nằm trong một **Sprint** (tối đa một th
 
 **3 ý phải nói:**
 
-1. Mọi sự kiện nằm trong Sprint.
+1. Sprint cũng là một sự kiện.
 2. DoD áp cho mọi story.
-3. Chưa qua test thì chưa done.
+3. Thiếu một tiêu chí là chưa done.
 
-## 1. Một DoD cho team backend
+## 1. Một Sprint hai tuần đi qua các sự kiện nào
 
-Giống checklist trước khi máy bay cất cánh: không phi công nào bỏ qua dù đang vội.
+Sáng thứ Hai, team họp Sprint Planning, chốt mục tiêu "khách huỷ được đơn" và chọn story. Mỗi ngày dev chỉnh kế hoạch ở Daily Scrum. Cuối tuần thứ hai, team nhận góp ý ở Sprint Review, rồi chọn một điểm cần cải tiến ở Retrospective.
 
-- Code đã review, CI xanh (unit test và integration test).
+## 2. DoD của một team backend
+
+Story "huỷ đơn" demo được trên máy dev nhưng chưa có test, chưa review thì chưa done theo danh sách này:
+
+- Code đã review, CI xanh cả unit test và integration test.
 - Đạt acceptance criteria của story.
-- Migration database đã chạy thử trên staging.
-- Log, metric cho luồng mới; tài liệu API cập nhật.
-- Deploy lên staging và kiểm lại.
+- Migration đã chạy thử trên staging.
+- Có log, metric cho luồng mới; tài liệu API cập nhật.
+- Đã deploy lên staging và kiểm lại.
 
-## 2. DoD khác acceptance criteria thế nào?
+Scrum không tính "xong 80%". Story chưa đạt DoD thì quay về Product Backlog, chưa có điểm.
 
-- **Acceptance criteria**: riêng từng story, "huỷ đơn trước khi giao thì hoàn tiền".
-- **DoD**: chung cho mọi story, "có test, đã review, đã lên staging".
-- Story chỉ xong khi đạt **cả hai**.
+## 3. Acceptance criteria riêng từng story, DoD dùng chung
+
+"Huỷ đơn trước khi giao thì được hoàn tiền" là acceptance criteria của riêng story huỷ đơn. "Có test, đã review" là DoD, story nào cũng phải đạt. Đủ cả hai mới xong.
 
 ## Câu hỏi nối tiếp
 
-- **Backlog refinement là sự kiện?** Không, đó là hoạt động liên tục để làm rõ và chia nhỏ việc.
-- **Daily Scrum là báo cáo cho sếp?** Không; là để dev phối hợp, ai cần bàn sâu thì bàn sau buổi.
-- **Bẫy:** "Code xong là done, test để QA lo." DoD có test thì phần đó là việc của cả team, tính trong story.
+- **Backlog refinement có phải sự kiện không?** Không, đó là việc làm thường xuyên để chia nhỏ story.
+- **Daily Scrum có phải buổi báo cáo cho sếp không?** Không, dev dùng nó để phối hợp với nhau.
+- **Bẫy:** Dời test sang sprint sau mà vẫn tính story là done. Velocity cao hơn thực tế, còn test thường không ai viết.

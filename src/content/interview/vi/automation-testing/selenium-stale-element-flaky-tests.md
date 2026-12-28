@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Stale**: phần tử đã tìm **không còn trong DOM** vì trang vẽ lại. Sửa bằng cách **tìm lại sau khi trang ổn định**, không giữ `WebElement` lâu.
+Exception này báo phần tử bạn từng tìm được đã bị gỡ khỏi DOM, thường vì trang vẽ lại. Đừng giữ `WebElement` lâu, cần thì tìm lại.
 
 | Nguyên nhân flaky | Sửa |
 |---|---|
@@ -35,13 +35,13 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Stale là tham chiếu hết hạn, không phải locator sai.
+1. Stale là tham chiếu hết hạn, locator vẫn đúng.
 2. Chờ trang ổn định rồi tìm lại.
-3. Flaky có nguyên nhân; retry không phải cách sửa.
+3. Flaky có nguyên nhân; retry chỉ che nó đi.
 
-## 1. Sửa ca lọc bảng
+## 1. Tìm lại phần tử sau khi trang vẽ lại
 
-Như số ghế trong rạp: rạp xếp lại ghế thì vé cũ không còn đúng chỗ.
+Biến `first` trỏ tới thẻ `<tr>` đầu bảng. Bấm Lọc, frontend dựng bảng mới và bỏ thẻ cũ. Dòng mới trông giống hệt, nhưng gọi `first.getText()` là gặp `StaleElementReferenceException`. Chờ thẻ cũ bị gỡ, rồi tìm lại bằng `By`:
 
 ```java
 WebElement first = driver.findElement(FIRST_ROW);
@@ -50,14 +50,20 @@ wait.until(ExpectedConditions.stalenessOf(first));                 // bảng cũ
 String text = wait.until(visibilityOfElementLocated(FIRST_ROW)).getText();
 ```
 
-## 2. Điều tra test flaky
+Trang nào giữ nguyên thẻ, chỉ thay chữ thì `stalenessOf` chờ tới hết giờ rồi fail. Khi đó hãy chờ bằng `textToBe(FIRST_ROW, "...")`.
 
-- Chạy lặp 20–50 lần một test để tái hiện.
-- Xem screenshot, log console, video lúc fail.
-- Ghi lại tỉ lệ fail mỗi test; test vượt ngưỡng thì đưa vào danh sách cách ly và sửa trong tuần.
+## 2. Các bước tìm nguyên nhân test flaky
+
+Chạy lại thấy xanh thì chưa biết được gì. Tìm nguyên nhân theo thứ tự:
+
+1. Chạy lặp riêng test đó 20–50 lần. Fail 3 trong 50 lần là 6%, ghi lại để so sau khi sửa.
+2. Mở screenshot, log console và video của lần fail, đối chiếu với bảng ở trên.
+3. Chưa sửa được ngay thì cách ly để không chặn người khác, và sửa trong tuần.
+
+Chạy riêng luôn xanh mà chạy cả suite lại đỏ thì hãy nghi dữ liệu dùng chung hoặc thứ tự test.
 
 ## Câu hỏi nối tiếp
 
-- **Bắt exception rồi thử lại có được không?** Chỉ trong wait (`ignoring`), không bọc cả bước bằng try-catch.
-- **Test chỉ fail trên CI?** Thường do máy chậm hơn, màn hình nhỏ hơn khi headless, hoặc chạy song song.
-- **Bẫy:** tăng timeout cho mọi chỗ. Test chậm đi mà gốc lỗi vẫn còn.
+- **Bắt exception rồi thử lại có được không?** Được trong wait, bằng `ignoring(...)`. Đừng bọc cả bước test trong try-catch.
+- **Test chỉ fail trên CI?** Thường do máy chậm hơn, cửa sổ headless nhỏ hơn, hoặc chạy song song.
+- **Bẫy:** Tăng timeout khắp nơi chỉ làm test fail chậm hơn. Tham chiếu đã hết hạn thì chờ bao lâu cũng vậy.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Synchronous** (REST, gRPC) when the caller **needs the result now**. **Asynchronous** (Kafka, RabbitMQ) when work **can happen later**, takes long, or **many parties need to know**. In exchange, data **updates later** and you must guard against duplicates.
+Call synchronously (REST, gRPC) when the caller needs the result now. Send a message (Kafka, RabbitMQ) when work can happen later, takes long, or many parties need to know; the price is data that arrives late.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,22 @@ flowchart TD
 2. Async trades for lagging data.
 3. Long jobs: queue, webhook, "processing".
 
-## 1. How do they compare?
+## 1. Choosing sync or async when placing an order
 
-A phone call means waiting for the other person to pick up; a text lets you send and move on while they read it later.
+For an order, the stock check has to finish right away, because the customer must hear if the item is gone. A confirmation email ten seconds later bothers nobody. The first is a synchronous call, the second an event.
 
-| | Sync | Async |
-|---|---|---|
-| Dependency | both sides must be up | only the broker must be up |
-| Latency | adds up along the chain | quick reply, processed later |
-| Consistency | result visible now | arrives later, needs idempotency |
+Don't make everything synchronous. Four services in series, each up 99.9% of the time, leave the flow at 0.999⁴ ≈ 99.6%, and their latencies add up. With messages, a receiver can be down for a while and the event waits in the broker. The cost is that customers may see old data briefly, and consumers must be idempotent because a message can arrive twice.
 
-A sync chain's availability is the **product**: 4 services at 99.9% in series give 0.999⁴ ≈ **99.6%**.
+## 2. Combining data from several services with a read model
 
-## 2. A screen needs data from 4 services?
+Calling four services on every screen load lowers availability the same way. Build a read model: one service listens to events from all four, stores a pre-joined table and answers with one query. Price and stock need the latest value, so fetch those synchronously with a timeout and a fallback.
 
-- Build a **read model**: one service listens to all 4 services' events, stores a pre-joined table, answers in one query.
-- Parts that must be live (stock, price) get a separate sync call with timeout and fallback.
+## 3. Handling long jobs with a queue and webhook
 
-## 3. A long third-party job (eKYC 5–60 s)?
-
-- Don't hold the user's request for 60 seconds: it ties up threads and load balancers cut it.
-- Send the request via **queue + worker**, receive the result via **webhook**.
-- The screen shows "verifying" and polls your backend.
+An eKYC check takes 5 to 60 seconds. Holding the user's request that long ties up a thread, and load balancers often cut it. Save the request, put it on a queue and reply at once. A worker calls the eKYC provider and the result comes back by webhook. The screen shows "verifying" and polls your backend.
 
 ## Follow-up questions
 
-- **Write DB then publish, crash in between?** Use a **transactional outbox**.
-- **Does async remove schema coupling?** No: events still need versions and a schema registry.
-- **Trap:** "Moving to messages removes failures." Failures just move to the consumer: retries, DLQ and bad messages still need design.
+- **The DB write succeeds, then a crash before publishing?** Use a transactional outbox: write the event in the same transaction and let another process send it.
+- **Do events remove schema coupling?** No. Changing a field still breaks consumers, so you need versions and a schema registry.
+- **Trap:** Moving to messages doesn't make failures disappear. They move to the consumer, and without retries and a DLQ nobody knows which orders were dropped.

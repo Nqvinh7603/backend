@@ -9,7 +9,7 @@ tags: [architecture, archunit, conways-law]
 posts: [kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, architecture-tradeoffs-with-business]
 quiz:
-  question: "A legacy codebase already has 200 violations of the rule that domain must not import JPA. How does the page say to bring the rule into CI?"
+  question: "A legacy codebase already has 200 violations of the rule that domain must not import JPA. How should you bring the rule into CI?"
   options:
     - "Do not enable the check until all 200 are fixed"
     - "Enable the check but only warn, never fail the build"
@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Turn architecture rules into tests that run in CI** (ArchUnit, Spring Modulith) instead of relying on memory. **Conway's law**: a system mirrors how its teams talk, so **module boundaries should match team boundaries**.
+Write the rules as ArchUnit tests that run in CI and block the merge. Conway's law says a system tends to mirror how its teams communicate.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Rules must be automated in CI.
+1. Rules must be checked automatically in CI.
 2. Legacy code full of violations: freeze old ones, block new ones.
 3. Modules match the team that owns them.
 
-## 1. Why automate it?
+## 1. ArchUnit blocks JPA imports in the domain package
 
-Like a "no parking" sign: without a camera people still park there. Code review misses things; a CI test does not.
+A PR touches 40 files, and one line, `import jakarta.persistence.Entity`, has slipped into the `domain` package. A reviewer focused on the logic will easily miss it. The test below reads the bytecode, sees that dependency and fails the build:
 
 ```java
 @ArchTest static final ArchRule domainIsPure = noClasses()
@@ -53,20 +53,19 @@ Like a "no parking" sign: without a camera people still park there. Code review 
 // domain imports JPA → red build
 ```
 
-## 2. What layers of protection exist, strongest first?
+## 2. Separate build modules make a violation fail to compile
 
-1. **Build**: the `domain` module does not declare JPA, so a wrong import does not compile.
-2. **Visibility**: package-private hides the internals.
-3. **Architecture tests** in CI.
-4. **ADRs** (records of architecture decisions and why) so newcomers understand the reason.
+If `domain` is its own Maven module and doesn't declare JPA, that import fails on the author's machine. This is the strongest barrier. Within one module, keep internal classes package-private so other packages can't call them.
+## 3. `FreezingArchRule` for 200 existing violations
 
-## 3. What if old code already has 200 violations?
+If you wait until all 200 are fixed, new violations keep landing in the meantime. Wrap the rule in `FreezingArchRule.freeze(...)`: the first run records the 200 old ones in a file, and later runs fail only on new ones. Commit that file to git; when you fix a violation, ArchUnit drops it from the list.
 
-- Use **`FreezingArchRule`**: record the 200 existing ones, **block only new violations**, then reduce them.
-- Don't wait to fix them all before enabling the rule: it will never get enabled.
+## 4. Conway's law and module boundaries
+
+Two teams editing one module wait for each other's reviews, so give each module to one team. If every API change needs a meeting between two teams, look again at the module boundary or at how the teams are split.
 
 ## Follow-up questions
 
-- **How does Conway's law apply in practice?** If two teams must meet for every API change, the boundary is wrong; organise teams around the modules you want.
-- **What is a fitness function?** An automated test for qualities such as latency or bundle size.
-- **Trap:** "Architecture docs are enough." A document never stopped anyone merging a bad import.
+- **What is a fitness function?** An automated test for an architectural quality, which can include latency or bundle size.
+- **What are ADRs for?** They record an architecture decision and its reason, so newcomers understand why a rule exists.
+- **Trap:** If the rules live only in a document, a bad import still gets merged.

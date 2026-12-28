@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Counter** chỉ tăng, **Gauge** lên xuống, **Timer** đo thời gian. Tag phải có **ít giá trị**; cảnh báo theo **triệu chứng người dùng thấy**.
+Counter chỉ tăng, Gauge lên xuống, Timer đo số lần và thời gian. Tag chỉ nên có ít giá trị. Cảnh báo theo điều người dùng gặp: lỗi nhiều, chờ lâu.
 
 ```mermaid
 flowchart TD
@@ -36,38 +36,37 @@ flowchart TD
   T --> L["Alert: latency so SLO"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Counter đếm, Gauge đo tức thời, Timer đo thời gian.
 2. Không gắn tag `userId`.
 3. Cảnh báo theo triệu chứng, không theo CPU.
 
-## 1. Ba loại metric khác nhau thế nào?
+## 1. Counter, Gauge và Timer trong một lần thanh toán
 
-Giống bảng điều khiển ô tô: đồng hồ km (Counter, chỉ tăng), kim xăng (Gauge, lên xuống), đồng hồ bấm giờ vòng đua (Timer).
+Cổng thanh toán trả lời sau 800 ms và báo lỗi. Timer `payment.latency` ghi thêm một lần gọi dài 800 ms, Counter đếm lỗi tăng 1. Gauge cho biết hàng đợi đối soát đang có bao nhiêu việc.
 
-| Loại | Giá trị | Ví dụ |
-|---|---|---|
-| Counter | Chỉ tăng | Số request, số lỗi |
-| Gauge | Lên xuống | Độ dài hàng đợi |
-| Timer | Số lần + thời gian | Độ trễ gọi cổng thanh toán |
+Cần tốc độ hoặc tổng số thì dùng Counter, cần giá trị ngay lúc này thì dùng Gauge. Timer đã đếm sẵn số lần gọi.
 
-## 2. Vì sao tag `userId` nguy hiểm?
+## 2. Tag `userId` làm số time series tăng vọt
 
-Mỗi tổ hợp giá trị tag là **một chuỗi số liệu riêng** (time series). `provider` × `outcome` vài chục chuỗi là ổn; thêm `userId` là **hàng triệu chuỗi**, Prometheus phình bộ nhớ. Dữ liệu theo user để vào **log và trace**.
+Prometheus lưu mỗi tổ hợp giá trị tag thành một time series. 5 `provider` và 4 `outcome` cho 20 tổ hợp. Thêm `userId` của 100.000 người dùng thì có thể lên tới 2 triệu, và series nào cũng tốn bộ nhớ.
 
-## 3. Cảnh báo cho API thanh toán đặt thế nào?
+Cần điều tra từng người dùng thì ghi `userId` vào log và trace.
 
-- **Tỉ lệ lỗi** > 2% trong 5 phút.
-- **Độ trễ p99** > 3 giây trong 10 phút.
-- **Tỉ lệ thanh toán thành công** giảm mạnh so với cùng giờ tuần trước.
-- **Job chết âm thầm**: báo khi lâu không có lần chạy thành công.
+## 3. Bốn cảnh báo cho API thanh toán
+
+Các ngưỡng khởi đầu, cần chỉnh theo SLO:
+
+- Tỉ lệ lỗi trên 2% trong 5 phút.
+- Độ trễ p99 trên 3 giây trong 10 phút.
+- Tỉ lệ thanh toán thành công giảm mạnh so với cùng giờ tuần trước.
+- Job đối soát quá lâu chưa có lần chạy thành công.
+
+CPU cao mà thanh toán vẫn nhanh thì chỉ cần theo dõi trên dashboard.
 
 ## Câu hỏi nối tiếp
 
-- **Percentile tính ở từng pod có gộp được không?** Không; dùng histogram rồi tính ở Prometheus.
-- **Thư viện tự thêm tag nhiều giá trị?** Chặn bằng `MeterFilter`.
-- **Bẫy:** "Độ trễ trung bình là đủ." Trung bình che nhóm request chậm; người dùng khổ ở p99.
+- **Percentile tính ở từng pod có gộp được không?** Không; xuất histogram rồi tính percentile ở Prometheus.
+- **Thư viện tự thêm tag nhiều giá trị?** Bỏ tag đó hoặc chặn metric bằng `MeterFilter`.
+- **Bẫy:** Chỉ nhìn độ trễ trung bình sẽ bỏ sót nhóm request chậm. 98 request 100 ms và 2 request 10 giây cho trung bình 298 ms, còn p99 là 10 giây.

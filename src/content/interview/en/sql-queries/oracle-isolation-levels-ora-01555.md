@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Oracle has **`READ COMMITTED`** (the default), **`SERIALIZABLE`** and `READ ONLY`. Reads and writes do not block each other: Oracle rebuilds old versions from **undo**. If a query runs so long that the old version is overwritten, you get **ORA-01555: snapshot too old**.
+Oracle has `READ COMMITTED` (the default), `SERIALIZABLE` and `READ ONLY`. Reads and writes don't block each other, thanks to old versions kept in undo. Once an old version is overwritten, you get ORA-01555: snapshot too old.
 
 | Level | Sees data as of | The price |
 |---|---|---|
@@ -38,7 +38,9 @@ Oracle has **`READ COMMITTED`** (the default), **`SERIALIZABLE`** and `READ ONLY
 2. There is no `REPEATABLE READ`.
 3. ORA-01555 loses the old version, not your data.
 
-## 1. Why does ORA-01555 happen?
+## 1. ORA-01555 means undo has overwritten the old version
+
+The report starts at 09:00, so it must see order 7 as it was at 09:00, even though the app changed it at 09:10. Oracle rebuilds that version from undo, and undo space is limited.
 
 ```mermaid
 sequenceDiagram
@@ -55,12 +57,12 @@ sequenceDiagram
 Fix it in this order:
 
 1. Shorten the report: add an index, split by day.
-2. Do not `COMMIT` while looping over a cursor: the job overwrites the undo it is about to need.
-3. Give undo more space and raise `UNDO_RETENTION`. Oracle tries to keep that long, it does not promise.
+2. Don't `COMMIT` while looping over a cursor, because the job can overwrite the undo it is about to need.
+3. Give undo more space and raise `UNDO_RETENTION`. Oracle tries to keep that long but doesn't promise it.
 
-## 2. What if Spring asks for `REPEATABLE_READ`?
+## 2. The Oracle driver refuses Spring's `REPEATABLE_READ`
 
-The Oracle driver refuses (ORA-17030). If two reads must match, use `SERIALIZABLE` and be ready to retry:
+Ask for that level and the driver throws ORA-17030. If two reads must match, use `SERIALIZABLE` and be ready to retry:
 
 ```java
 @Transactional(isolation = Isolation.SERIALIZABLE)
@@ -70,12 +72,14 @@ public void closeDay(LocalDate day) { /* read totals, write the ledger */ }
 
 You get ORA-08177 when you update a row that someone else changed and committed after your transaction began.
 
-## 3. What does `SERIALIZABLE` prevent?
+## 3. Oracle's `SERIALIZABLE` still allows write skew
 
-The whole transaction looks at one fixed copy of the data. Two transactions that read the same thing and update **two different rows** both succeed (write skew). Stop it with `SELECT … FOR UPDATE` on one shared row.
+Every shift needs at least one person on call. Two transactions both count two people, and each lets one of them go. They update different rows, so both commit, and the shift is empty.
+
+To stop it, make both `UPDATE` one shared row, such as the row for that shift. The later one gets ORA-08177 and has to run again.
 
 ## Follow-up questions
 
-- **Does PostgreSQL have this error?** Old versions stay in the table until `VACUUM` removes them. A long transaction bloats the table instead.
+- **Does PostgreSQL have this error?** No. Old versions stay in the table until `VACUUM`, so a long transaction bloats the table instead.
 - **Is Spring's `readOnly = true` enough?** By default it is a hint. Turn on `enforceReadOnly` in `JdbcTransactionManager` to send `SET TRANSACTION READ ONLY`.
-- **Trap:** "Use `SERIALIZABLE` to be safe." Write skew still gets through, and callers have to write the retry.
+- **Trap:** Setting `SERIALIZABLE` everywhere still lets write skew through, and any caller that forgets to retry shows ORA-08177 to a user.

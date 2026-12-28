@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Indexes follow **queries**, not tables: take the **real queries that run most**, build a **multi-column index** ordered **equality columns → range or sort columns → columns only read**, then verify with `EXPLAIN ANALYZE`.
+Start from the real queries that use the most time. Give each one a multi-column index in this order: equality columns, range or sort columns, then read-only columns. Verify with `EXPLAIN ANALYZE`.
 
 ```mermaid
 flowchart TD
@@ -42,35 +42,30 @@ flowchart TD
 2. Order: equality, range/sort, read-only columns.
 3. Index foreign keys on child tables.
 
-## 1. Where do you get the query list?
+## 1. Sort `pg_stat_statements` by total time
 
-Like adding a traffic lane: add it where traffic is heaviest all day, not by gut feeling.
+A query that takes 3 ms but runs 2 million times a day costs 6,000 seconds. A report that takes 40 seconds and runs 10 times a day costs 400. The first one deserves an index sooner, so sort the list by total time (`total_exec_time`). On MySQL, read the slow query log.
 
-- PostgreSQL: `pg_stat_statements`, sorted by **total time**.
-- MySQL: the slow query log.
-
-## 2. How do you order the columns?
+## 2. A multi-column index for customer and status
 
 ```sql
 SELECT id, total FROM orders
 WHERE customer_id = ? AND status = 'PAID'
 ORDER BY created_at DESC LIMIT 20;
-CREATE INDEX ON orders (customer_id, status, created_at DESC) INCLUDE (total);
+CREATE INDEX ON orders (customer_id, status, created_at DESC) INCLUDE (id, total);
 -- reads in the right order, stops after 20 rows, no sort
 ```
 
-For why this order works, see [composite index and leftmost prefix](https://steelreed.com/en/interview/sql-queries/composite-index-leftmost-prefix/).
+The two equality columns come first and take the database to the part of the index holding one customer's `PAID` orders. Rows there are already in `created_at` order, so it reads 20 and stops. `INCLUDE` carries the returned columns, which usually saves reading the table. There is more in [composite index and leftmost prefix](https://steelreed.com/en/interview/sql-queries/composite-index-leftmost-prefix/).
 
-## 3. Which columns don't need their own index?
+## 3. Columns that do and don't need their own index
 
-| Case | Do |
-|---|---|
-| Low-variety column (`is_deleted`) | partial index `WHERE is_deleted = false` |
-| Column wrapped in a function in `WHERE` | rewrite the condition or use an expression index |
-| `(a, b)` already exists | drop `(a)` |
+A column with two values, such as `is_deleted`, rarely earns an index. Build a partial index on the column you filter by, with `WHERE is_deleted = false`. A column wrapped in a function, such as `LOWER(email)`, can't use a plain index, so rewrite the condition or use an expression index. If `(a, b)` exists, `(a)` is usually redundant.
+
+Foreign keys on child tables should have one. PostgreSQL doesn't create it, and every parent delete then scans the whole child table.
 
 ## Follow-up questions
 
-- **How many indexes are enough?** No fixed number; keep few on write-heavy tables and drop ones with `idx_scan = 0`.
+- **How many indexes are enough?** There is no fixed number. Keep few on write-heavy tables and drop those with `idx_scan = 0`, except the ones behind `PRIMARY KEY` and `UNIQUE`.
 - **A query with `OR` across two columns?** Two separate indexes, or rewrite as `UNION` (`UNION ALL` returns a row twice when it matches both sides).
-- **Trap:** "Every column in `WHERE` gets its own index." Many single-column indexes rarely match one multi-column index built for the query.
+- **Trap:** Give every `WHERE` column its own index and each `INSERT` has to write to all of them, while reads rarely match one multi-column index built for the query.

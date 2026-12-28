@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bug đi từ **New** → **Assigned** → **Fixed** → **Retest** → **Closed**, hoặc **Reopened** nếu còn lỗi. **Severity** là mức hỏng về kỹ thuật (tester đánh giá). **Priority** là mức cần sửa gấp (PO quyết).
+Bug đi từ New, Assigned, Fixed, Retest tới Closed, còn lỗi thì Reopened. Severity là mức hỏng về kỹ thuật, tester đánh giá. Priority là mức cần sửa gấp, PO quyết.
 
 ```mermaid
 flowchart LR
@@ -40,21 +40,24 @@ flowchart LR
 2. Severity: hỏng nặng cỡ nào.
 3. Priority: sửa trước hay sau.
 
-## 1. Bốn tổ hợp
+## 1. Trạng thái bug từ New tới Closed
 
-| | Priority cao | Priority thấp |
-|---|---|---|
-| Severity cao | thanh toán lỗi | crash ở tính năng hiếm ai dùng |
-| Severity thấp | sai logo trước buổi demo | lỗi chính tả trang trợ giúp |
+Tester bấm Thanh toán, nhận lỗi 500 và tạo bug ở trạng thái New. Trưởng nhóm giao cho một dev, bug thành Assigned. Dev sửa, đưa bản mới lên môi trường test và chuyển sang Fixed.
 
-## 2. Trạng thái khác hay gặp
+Tester làm lại đúng các bước cũ (Retest), chạy được thì Closed, vẫn lỗi thì Reopened và bug quay về dev. Dev không tự đóng bug, vì chạy được trên máy mình chưa chắc chạy được trên môi trường test.
 
-- **Deferred**: để bản sau, có lý do.
-- **Duplicate**: trùng bug có sẵn, dẫn link.
-- **Cannot reproduce**: cần thêm bước, dữ liệu, log.
+## 2. Ví dụ severity và priority khác nhau
+
+Logo sai màu không làm hỏng chức năng nào, severity thấp. Nhưng chiều nay ra mắt với khách, nên priority cao.
+
+Ngược lại, một màn báo cáo cả năm mới có người mở mà bấm vào là crash: severity cao, priority có thể thấp. Thanh toán lỗi thì cao cả hai. Lỗi chính tả ở trang trợ giúp thì thấp cả hai.
+
+## 3. Trạng thái Deferred, Duplicate và Cannot reproduce
+
+Bug để lại bản sau thì chuyển Deferred, nhớ ghi lý do. Trùng bug đã có thì Duplicate, kèm link sang bug kia. Dev không làm lại được thì Cannot reproduce, tester bổ sung bước, dữ liệu, log.
 
 ## Câu hỏi nối tiếp
 
-- **Dev nói "not a bug"?** Đối chiếu đặc tả; mơ hồ thì hỏi PO, đừng cãi cảm tính.
-- **Bug mở lại nhiều lần nói lên gì?** Sửa vội, thiếu test tái hiện, hoặc báo bug chưa rõ.
-- **Bẫy:** cho rằng severity cao luôn sửa trước. Thứ tự sửa theo priority do kinh doanh quyết.
+- **Dev nói "not a bug" thì làm gì?** Mở đặc tả ra đối chiếu. Không rõ thì hỏi PO rồi ghi câu trả lời vào bug.
+- **Một bug bị mở lại nhiều lần nói lên điều gì?** Thường là sửa vội, thiếu test tái hiện lỗi, hoặc báo cáo chưa rõ bước.
+- **Bẫy:** Xếp việc sửa theo severity thì cả đội sửa màn báo cáo hiếm ai mở, còn khách tới vẫn thấy logo sai.

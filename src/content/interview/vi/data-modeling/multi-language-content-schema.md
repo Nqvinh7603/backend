@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai cách: **cột JSON** chứa bản dịch, gọn, không JOIN; hoặc **bảng dịch riêng**, đủ constraint và index theo ngôn ngữ. Cách nào cũng cần **dự phòng** khi thiếu bản dịch.
+Tách bản dịch sang bảng riêng, khoá chính `(product_id, locale)`, khi cần tìm kiếm hay ràng buộc theo ngôn ngữ. Chỉ để hiển thị thì một cột JSON là đủ.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Thiếu bản dịch thì lấy ngôn ngữ mặc định.
 3. Chỉ dịch trường hiển thị.
 
-## 1. Bảng dịch viết thế nào?
+## 1. Bảng dịch: mỗi ngôn ngữ một dòng
 
-Giống thực đơn song ngữ: món ăn và giá chỉ có một, chỉ tên món là có nhiều bản.
+Sản phẩm 42 mới có tên tiếng Việt, chưa ai dịch sang tiếng Anh, mà trang tiếng Anh vẫn phải hiện được tên. Câu SELECT dưới đây tìm dòng `en` trước, không thấy thì dùng dòng `vi`.
 
 ```sql
 CREATE TABLE product_translation (
@@ -57,24 +57,22 @@ LEFT JOIN product_translation t ON t.product_id = p.id AND t.locale = 'en'
 JOIN      product_translation d ON d.product_id = p.id AND d.locale = 'vi';
 ```
 
-## 2. Chọn JSON hay bảng dịch?
+`JOIN` cuối là inner join, nên sản phẩm thiếu cả dòng `vi` sẽ mất khỏi kết quả. Khi tạo sản phẩm, hãy lưu dòng `vi` trong cùng transaction.
 
-| Tiêu chí | Cột JSON | Bảng dịch |
-|---|---|---|
-| JOIN | không | có |
-| Constraint từng bản dịch | khó | `NOT NULL`, FK |
-| Index, tìm theo ngôn ngữ | khó | dễ |
+## 2. Cột JSON gọn hơn nhưng khó tìm theo tên
 
-Chỉ hiển thị thì JSON đủ; cần tìm theo tên ở từng ngôn ngữ thì bảng dịch.
+Cột `name` chứa `{"vi": "...", "en": "..."}` thì đọc một dòng là có đủ, khỏi JOIN. Đổi lại, khó bắt buộc từng bản dịch phải có tên, và muốn tìm nhanh thì phải tạo index cho từng ngôn ngữ.
 
-## 3. Còn lưu ý gì?
+Bảng dịch có sẵn `NOT NULL`, foreign key, và một index `(locale, name)` dùng cho mọi ngôn ngữ. Màn hình có ô tìm theo tên thì nên chọn bảng dịch.
 
-- **Chỉ dịch trường hiển thị**: mã, giá, tồn kho giữ ở bảng gốc.
-- Danh mục ít đổi (quốc gia, tiền tệ): để ở file i18n của ứng dụng.
-- Tìm kiếm đa ngôn ngữ: Elasticsearch, mỗi ngôn ngữ một field và bộ phân tích riêng.
+## 3. Giá và tồn kho ở lại bảng gốc
+
+Giá không đổi theo ngôn ngữ. Chép nó vào từng bản dịch thì sớm muộn hai bản cũng lệch nhau. Danh mục ít đổi như quốc gia, tiền tệ có thể để trong file i18n của ứng dụng.
+
+Cần tìm toàn văn thì đưa sang Elasticsearch, mỗi ngôn ngữ một field với bộ phân tích riêng.
 
 ## Câu hỏi nối tiếp
 
 - **Dự phòng `en-US` → `en` → mặc định làm ở đâu?** Một hàm dùng chung ở ứng dụng, hoặc `COALESCE`.
-- **Thêm ngôn ngữ có phải đổi schema?** Không, với cả hai cách.
-- **Bẫy:** Thêm cột `name_vi`, `name_en`...: mỗi ngôn ngữ mới là một migration và bảng phình theo số ngôn ngữ.
+- **Thêm ngôn ngữ có phải đổi bảng không?** Không, với cả hai cách.
+- **Bẫy:** Tạo cột `name_vi`, `name_en` thì lúc đầu nhanh, nhưng mỗi ngôn ngữ mới lại cần một migration và sửa mọi câu query.

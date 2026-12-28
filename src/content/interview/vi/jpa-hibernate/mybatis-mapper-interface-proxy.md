@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-MyBatis tạo một **proxy** (object đóng thế) cho interface. Gọi method thì proxy tìm câu SQL theo khoá **`namespace` + `id`**, rồi chạy nó.
+Lúc app khởi động, MyBatis tạo một proxy (object đóng thế) cho interface. Gọi method thì proxy tìm câu SQL theo khoá `namespace` + `id` rồi chạy.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `namespace` là tên đầy đủ của interface, `id` là tên method.
 3. Spring Boot tìm mapper qua `@Mapper` hoặc `@MapperScan`.
 
-## 1. Proxy làm gì khi bạn gọi method?
+## 1. Proxy tìm câu SQL theo `namespace` và `id`
 
-Giống tổng đài: bạn gọi tên phòng, tổng đài tra danh bạ rồi nối máy. Proxy tra câu SQL theo tên interface và method.
+Trong debugger, class của `userMapper` có tên kiểu `$Proxy…`, thứ bạn không hề viết. Proxy này nhận lời gọi, lấy tên interface và tên method ghép thành `com.shop.UserMapper.findById`, rồi tìm câu SQL mang đúng khoá ấy:
 
 ```xml
 <mapper namespace="com.shop.UserMapper">         <!-- tên đầy đủ của interface -->
@@ -52,18 +52,19 @@ Giống tổng đài: bạn gọi tên phòng, tổng đài tra danh bạ rồi 
 </mapper>
 ```
 
-## 2. Spring Boot nối mapper vào app thế nào?
+Số 7 được truyền vào `#{id}`, dòng kết quả được map thành `User`. Không có dòng nào thì method trả `null`.
 
-- **Starter**: `mybatis-spring-boot-starter` tạo `SqlSessionFactory` từ `DataSource`.
-- **Quét mapper**: interface có `@Mapper`, hoặc `@MapperScan("com.shop.mapper")` cho cả package.
-- **Tìm XML**: `mybatis.mapper-locations: classpath:mapper/*.xml`.
-- **Inject**: mapper là bean, dùng như mọi bean khác.
+## 2. Spring Boot đăng ký mapper thành bean
 
-## 3. Lỗi `Invalid bound statement (not found)` sửa thế nào?
+`mybatis-spring-boot-starter` lấy `DataSource` có sẵn để tạo `SqlSessionFactory`. Sau đó nó quét các interface có `@Mapper` và đăng ký mỗi cái thành một bean, nên service inject mapper như mọi bean khác. Nhiều mapper thì đặt một dòng `@MapperScan("com.shop.mapper")` cho cả package.
 
-Kiểm theo thứ tự:
+File XML để ngoài package của interface thì phải chỉ đường: `mybatis.mapper-locations: classpath:mapper/*.xml`.
 
-1. `namespace` khớp tên đầy đủ của interface.
+## 3. Sửa lỗi `Invalid bound statement (not found)`
+
+App khởi động bình thường, tới lúc gọi method mới báo lỗi này. Nó nói MyBatis không có câu SQL nào mang khoá vừa ghép, tức là chưa có gì gửi xuống DB. Kiểm theo thứ tự:
+
+1. `namespace` khớp tên đầy đủ của interface. Đổi package mà quên sửa XML là hay gặp.
 2. `id` khớp tên method, kể cả hoa thường.
 3. File XML nằm trong `mapper-locations` và có trong file jar.
 
@@ -71,4 +72,4 @@ Kiểm theo thứ tự:
 
 - **Hai method trùng tên (overload) được không?** Không nên. Khoá chỉ có tên method, nên đặt tên khác nhau.
 - **Một method có cả `@Select` và XML?** MyBatis báo lỗi trùng khoá lúc khởi động.
-- **Bẫy:** "Mapper giữ connection suốt đời app." Mỗi lần gọi mượn connection qua `SqlSessionTemplate` rồi trả lại pool.
+- **Bẫy:** Tưởng bean mapper sống suốt đời app thì cũng giữ connection suốt. Ngoài transaction, mỗi lần gọi mượn một connection qua `SqlSessionTemplate`, xong là trả lại pool.

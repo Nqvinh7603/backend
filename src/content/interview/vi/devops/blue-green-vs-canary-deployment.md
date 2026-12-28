@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Rolling** thay dần từng pod (rẻ), **blue-green** chuyển **toàn bộ traffic một lần** (rollback trong giây, tốn gấp đôi), **canary** cho **1–5% người dùng** dùng bản mới rồi tăng dần theo số đo.
+Rolling thay dần từng pod, rẻ. Blue-green chuyển hết traffic một lần, quay lại nhanh. Canary cho 1–5% người dùng thử trước rồi tăng theo số đo.
 
 ```mermaid
 flowchart TD
@@ -36,36 +36,32 @@ flowchart TD
   C -->|"metric xấu"| X["Tự rollback"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Canary giới hạn số người gặp lỗi.
 2. Blue-green rollback nhanh nhất.
-3. Mọi cách cần tương thích ngược.
+3. Cách nào cũng cần tương thích ngược.
 
-## 1. Ba chiến lược so với nhau thế nào?
+## 1. So sánh rolling, blue-green và canary
 
-Giống đổi món ăn ở nhà hàng: thay dần từng bàn (rolling), đổi cả thực đơn một lần nhưng giữ bếp cũ để quay lại (blue-green), cho vài bàn nếm thử trước (canary).
+Rolling update đổi pod thứ nhất trong bốn pod là khoảng 25% request đã vào bản mới. Pod mới qua readiness probe là Kubernetes thay tiếp, không xem tỉ lệ thanh toán có tụt không. Quay lại thì thay ngược từng pod, mất vài phút.
 
-| | Rolling | Blue-green | Canary |
-|---|---|---|---|
-| Chi phí | thấp | gấp đôi lúc chuyển | thấp – vừa |
-| Rollback | phút | giây | giây |
-| Số người gặp lỗi | tăng dần theo pod | 100% ngay | chỉ % canary |
+Blue-green dựng thêm bốn pod bản mới bên cạnh rồi chuyển hết traffic sang. Hỏng thì chuyển về trong vài giây, nhưng trước đó mọi người dùng đều dính lỗi, và tốn tiền hai cụm.
 
-## 2. Canary cho service thanh toán làm thế nào?
+Canary chia traffic ở ingress hoặc service mesh nên bản mới chỉ nhận 5%. Service thường thì rolling là đủ, thanh toán thì chọn canary.
 
-- Tăng **5% → 25% → 50% → 100%**, mỗi bước 10–15 phút (Argo Rollouts, Flagger).
-- So bản mới với bản cũ: tỉ lệ lỗi 5xx, latency, và **chỉ số nghiệp vụ** như tỉ lệ thanh toán thành công.
-- Vượt ngưỡng thì **tự rollback**.
+## 2. Canary cho service thanh toán
 
-## 3. Feature flag khác gì?
+Tăng 5% → 25% → 50% → 100%, mỗi bước 10–15 phút. Argo Rollouts hoặc Flagger so bản mới với bản cũ về lỗi 5xx, latency và tỉ lệ thanh toán thành công, vượt ngưỡng thì tự rollback.
 
-Feature flag **tách deploy khỏi release**: code đã lên production nhưng tính năng bật/tắt bằng cấu hình trong vài giây. Đổi lại, mỗi flag là thêm một nhánh code phải test và phải dọn khi xong.
+Đừng bỏ số cuối: cổng thanh toán từ chối thẻ mà API vẫn trả 200 thì biểu đồ 5xx không nhúc nhích.
+
+## 3. Feature flag tách deploy khỏi release
+
+Code của tính năng mới lên production ở trạng thái tắt. Bật hay tắt chỉ là đổi cấu hình trong vài giây. Bù lại mỗi flag thêm một nhánh code phải test và dọn.
 
 ## Câu hỏi nối tiếp
 
-- **Blue-green với DB thế nào?** Hai cụm thường dùng chung DB, nên thay đổi schema vẫn phải làm từng bước.
-- **Kết hợp thế nào?** Canary bắt lỗi kỹ thuật, feature flag kiểm soát rủi ro nghiệp vụ.
-- **Bẫy:** "Blue-green không downtime nên khỏi cần tương thích ngược." Vẫn cần, vì DB và message là chung.
+- **Blue-green với DB thế nào?** Hai cụm thường dùng chung DB, nên schema vẫn phải đổi từng bước.
+- **Kết hợp canary với flag?** Canary bắt lỗi kỹ thuật của bản mới, flag quyết định ai thấy tính năng.
+- **Bẫy:** Dùng blue-green rồi bỏ qua tương thích ngược thì lúc chuyển về, bản cũ đọc phải dữ liệu và message do bản mới ghi, và lỗi.

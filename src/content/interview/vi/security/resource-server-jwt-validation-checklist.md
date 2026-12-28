@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kiểm **chữ ký với thuật toán và khoá cố định ở server** (không tin `alg` trong header), **`exp`/`nbf`**, **`iss`**, **`aud`**. Nhiều service thì dùng **IdP**.
+Kiểm chữ ký bằng thuật toán và khoá cấu hình sẵn ở server, không theo `alg` trong header. Sau đó kiểm `exp`/`nbf`, `iss`, `aud`. Nhiều service thì dùng IdP.
 
 ```mermaid
 flowchart TD
@@ -42,31 +42,35 @@ flowchart TD
 2. Khoá lấy từ JWKS của issuer tin cậy.
 3. HS256 thì mọi bên kiểm đều ký được.
 
-## 1. Algorithm confusion là gì?
+## 1. Algorithm confusion: token RS256 bị đổi thành HS256
 
-Giống kiểm tra con dấu mà để người nộp tự chọn cách kiểm: họ chọn cách dễ nhất cho mình. Server lấy thuật toán từ header thì kẻ gian đổi RS256 sang HS256 và dùng public key (vốn công khai) làm secret để ký.
+Kẻ tấn công sửa header thành `"alg": "HS256"`, tự viết payload, rồi ký HMAC bằng public key của bạn. Public key ai cũng tải được. Server chọn thuật toán theo header sẽ lấy public key đó làm secret HMAC, tính ra cùng chữ ký và chấp nhận token giả.
+
+Cách chặn là khai cố định thuật toán ở server:
 
 ```java
 NimbusJwtDecoder.withJwkSetUri(jwksUri).jwsAlgorithm(SignatureAlgorithm.RS256).build();
 ```
 
-## 2. Checklist production gồm gì?
+Token ghi thuật toán khác, kể cả `none`, bị từ chối.
 
-- Chữ ký: thuật toán ghim sẵn, khoá theo `kid` từ JWKS.
-- `exp`, `nbf` với clock skew ≤ 60 giây.
-- `iss` đúng issuer, `aud` đúng API này.
-- HS256 thì secret ≥ 256 bit.
+## 2. Các trường phải kiểm trước khi tin token
 
-## 3. HS256 tự phát hay IdP?
+- Chữ ký: thuật toán đã ghim, khoá chọn theo `kid` trong JWKS.
+- `exp`, `nbf`: cho lệch đồng hồ tối đa 60 giây.
+- `iss`: đúng issuer mình tin.
+- `aud`: có tên API này, để token cấp cho API khác không dùng được ở đây.
 
-| | HS256 tự phát | IdP + RS256 |
-|---|---|---|
-| Hợp khi | một API + frontend của mình | nhiều service, SSO, MFA |
-| Rủi ro | lộ một service là ký được token | chỉ IdP giữ private key |
-| Xoay khoá | phải deploy | theo `kid`, không deploy |
+Decoder ở đoạn code trên chỉ kiểm chữ ký và thời hạn; phải thêm validator cho `iss` và `aud`.
+
+## 3. Tự phát token HS256 hay dùng IdP với RS256
+
+Một API phục vụ frontend của chính mình thì HS256 là đủ, với secret ngẫu nhiên ít nhất 256 bit. Nhược điểm: service nào biết secret để kiểm thì cũng phát được token.
+
+Khi có nhiều service, SSO hoặc MFA thì dùng IdP. Chỉ IdP giữ private key, các API lấy public key từ JWKS, xoay khoá không cần deploy lại.
 
 ## Câu hỏi nối tiếp
 
 - **Claim nào thành quyền?** `scope` thành `SCOPE_xxx`; claim tuỳ chỉnh cần `JwtAuthenticationConverter`.
-- **Vì sao cần clock skew?** Đồng hồ các máy lệch vài giây, không có thì token mới phát có thể bị từ chối.
-- **Bẫy:** "Giấu public key là chống được tấn công." Public key vốn công khai; phải ghim thuật toán.
+- **Vì sao cần clock skew?** Đồng hồ các máy lệch vài giây, token vừa phát có thể bị từ chối.
+- **Bẫy:** Giấu public key không chặn được algorithm confusion, lại làm các service khác không có khoá để kiểm token.

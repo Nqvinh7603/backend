@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**Not absolutely**: a failover or a GC pause longer than the TTL lets two processes both think they hold it. To be correct, use a **fencing token**: the store **rejects old tokens**.
+Not absolutely: a failover or a GC pause longer than the TTL lets two processes both think they hold it. To be correct, the store must reject old tokens.
 
 ```mermaid
 flowchart TD
@@ -42,32 +42,29 @@ flowchart TD
 2. Fencing token: an increasing number; old tokens are rejected.
 3. Data in the DB uses the DB's own locks.
 
-## 1. How does a fencing token work?
+## 1. After a GC pause, a client that lost the lock still overwrites data
 
-Like queue tickets at a bank: the counter only serves numbers newer than the last one called, so someone returning with an old ticket is turned away.
+A takes the lock with token 33, then its JVM stops for a GC longer than the TTL. The lock expires, B takes it with token 34 and writes the stock. A resumes without knowing it lost the lock and sends its own write.
+
+Redis cannot see any of this. Only the place receiving the write can stop it, by remembering the highest token it has seen:
 
 ```sql
 UPDATE inventory SET qty = :qty, fence = :token
 WHERE sku = :sku AND fence < :token;   -- 0 rows: old token, rejected
 ```
 
-| Step | Who | Token | Result |
-|---|---|---|---|
-| 1 | A takes the lock, then pauses | 33 | |
-| 2 | the lock expires, B takes it and writes | 34 | success |
-| 3 | A wakes up and writes | 33 | **rejected** |
+By the time A writes, `fence` is 34, so `34 < 33` is false and no row changes. This SQL allows one write per token; if one lock holder needs to write several times, use `<=`.
 
-## 2. What if the job runs longer than the TTL?
+## 2. A failover can also leave two lock holders
 
-- Renew automatically while the process lives (Redisson's watchdog): fewer false expiries, but no defence against pauses.
-- Very long jobs: keep state in the DB (`status`, `owner`, `heartbeat_at`) instead of a lock.
+Redis replicates asynchronously. If the master dies before copying the lock key, the promoted replica has no such lock and another client gets it at once. Redlock lowers this risk but does nothing for A in section 1.
 
-## 3. When do you use the DB's lock?
+## 3. For data in the DB, use `FOR UPDATE` or `version`
 
-When the data you protect lives in that DB: `SELECT ... FOR UPDATE` or a `version` column. Lock and data share one transaction, with no gap. A Redis lock fits avoiding costly duplicate work, such as a cron job that should run on one instance.
+If the stock lives in the DB, choose `SELECT ... FOR UPDATE` or a `version` column: lock and data share one transaction, so there is no gap. Keep the Redis lock for work where a duplicate is only wasteful, such as a cron job that should run on one instance.
 
 ## Follow-up questions
 
 - **What is Redlock?** Taking a lock on a majority of 5 independent Redis nodes; it reduces failover risk but does not stop pauses.
 - **Where do you get a safe increasing token?** ZooKeeper or etcd (they have increasing revision numbers).
-- **Trap:** "Redlock is an absolutely safe lock." Without fencing, a paused process can still overwrite data.
+- **Trap:** Raising the TTL only makes the bug rarer. One pause longer than the new TTL still gives you two writers.

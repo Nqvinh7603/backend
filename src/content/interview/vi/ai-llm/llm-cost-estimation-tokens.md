@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Chi phí = token vào × giá vào + token ra × giá ra**, nhân số tác vụ mỗi ngày. Tính theo **tác vụ hoàn thành**, gồm cả retry và các vòng gọi tool.
+Lấy token vào × giá vào, cộng token ra × giá ra, rồi nhân số tác vụ mỗi ngày. Đếm theo tác vụ đã xong, gồm mọi vòng tool và retry.
 
 ```mermaid
 flowchart TD
@@ -40,27 +40,33 @@ flowchart TD
 2. Mỗi vòng tool gửi lại toàn bộ ngữ cảnh.
 3. Token ra đắt hơn token vào vài lần.
 
-## 1. Một phép tính mẫu?
+## 1. Chi phí một tác vụ có ba vòng tool
 
-Giống tính tiền taxi: phải tính cả đoạn đường vòng và thời gian chờ, không chỉ khoảng cách đường chim bay.
+Khách hỏi "đơn của tôi đâu", model được gọi ba vòng. Mỗi vòng gửi khoảng 4.000 token, cả ba sinh ra khoảng 800.
 
-- Một tác vụ gồm 3 vòng gọi tool, mỗi vòng ~4.000 token vào, cả tác vụ ~800 token ra.
-- Token vào: 3 × 4.000 = 12.000; ra: 800.
-- Nhân giá từng loại, rồi nhân số tác vụ mỗi ngày.
+- Token vào: 3 × 4.000 = 12.000.
+- Token ra: 800. Nếu giá ra gấp 5 giá vào thì bằng tiền 4.000 token vào.
+- Cả tác vụ tương đương 16.000 token vào. Nhân giá, rồi nhân số tác vụ mỗi ngày.
 
-## 2. Token vào gồm những gì?
+Chỉ tính một lời gọi thì hụt hai phần ba token vào.
 
-System prompt, lịch sử hội thoại, mô tả tool, kết quả tool, tài liệu RAG: tất cả gửi lại mỗi vòng.
+## 2. Mỗi lời gọi gửi lại toàn bộ ngữ cảnh
 
-## 3. Giảm chi phí theo thứ tự nào?
+Model không nhớ gì giữa hai lời gọi. Vòng nào cũng phải gửi lại system prompt, lịch sử chat, mô tả tool, kết quả tool và tài liệu RAG.
 
-- Cache prompt (phần đầu cố định).
-- Batch cho việc không cần trả lời ngay.
-- Bớt token vào/ra: rút gọn ngữ cảnh, giới hạn độ dài trả lời.
-- Sau cùng mới đổi model nhỏ hơn, có đo chất lượng.
+Đừng đếm chữ của câu hỏi. Chạy vài chục tác vụ thật rồi đọc `usage`.
+
+## 3. Thứ tự giảm chi phí token
+
+Bắt đầu từ những chỗ không làm câu trả lời kém đi:
+
+1. Cache phần đầu cố định của prompt.
+2. Việc không cần trả lời ngay thì chạy batch.
+3. Rút gọn ngữ cảnh, giới hạn độ dài câu trả lời.
+4. Đổi sang model nhỏ hơn, khi đã có cách đo chất lượng.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao không ước theo số ký tự?** Tiếng Việt tốn nhiều token hơn tiếng Anh, mỗi tokenizer lại khác.
-- **Retry có tính tiền không?** Có, mỗi lần thử là trả token lại.
-- **Bẫy:** "Ước theo một lần gọi là đủ." Tác vụ có tool gọi nhiều vòng, mỗi vòng gửi lại toàn bộ ngữ cảnh.
+- **Lấy số ký tự chia 4 được không?** Đó là cách ước thô cho tiếng Anh. Tiếng Việt tốn nhiều token hơn, và mỗi tokenizer đếm một kiểu.
+- **Retry có tính tiền không?** Lần thử nào model đã chạy thì đều có thể bị tính, kể cả khi bên mình hết timeout trước.
+- **Bẫy:** Bỏ qua token ra vì thấy nó ít. Trong ví dụ trên, 800 token ra chiếm một phần tư số tiền.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đối soát** là so dữ liệu của mình với cổng, vì **IPN có thể mất, tới muộn**. IPN thành công tới muộn vẫn **ghi nhận**, giữ chỗ khác hoặc **hoàn tự động**.
+Đối soát là so dữ liệu của mình với cổng, vì IPN có thể mất hoặc tới muộn. IPN thành công tới muộn vẫn phải ghi nhận, rồi giữ chỗ khác hoặc hoàn tiền.
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,28 @@ flowchart TD
 2. Ba lớp đối soát.
 3. Hạn URL ngắn hơn hạn giữ chỗ.
 
-## 1. Ba lớp đối soát gồm gì?
+## 1. Ba lớp đối soát thanh toán
 
-Giống cuối ngày đếm két so với sổ bán hàng.
+Lớp đầu xử lý payment quá hạn còn `PENDING`. Khách bỏ ngang hay IPN bị lạc thì phải hỏi cổng mới biết. Job định kỳ lấy những payment này, gọi API truy vấn rồi dùng chung hàm cập nhật với IPN. Hàm đó idempotent nên hai bên tới cùng lúc chỉ ghi một lần.
 
-1. **Gần thời gian thực**: job lấy payment `PENDING` quá hạn, gọi API truy vấn của cổng; kết quả đi qua **cùng hàm cập nhật idempotent** với IPN.
-2. **Hằng ngày**: nạp sao kê, so với payment theo ngày giờ Việt Nam, phân loại chỗ lệch.
-3. **Settlement** (T+1, tiền về sau phí): ghi sổ kế toán kép.
+Lớp thứ hai chạy hằng ngày: `FULL JOIN` sao kê của cổng với bảng payment theo giờ Việt Nam để thấy bên nào thiếu, số nào lệch. Lớp thứ ba là settlement ở T+1, lúc tiền đã trừ phí về tài khoản, ghi sổ bằng bút toán kép.
 
-## 2. IPN thành công tới sau khi ghế đã bán?
+## 2. Xử lý IPN tới muộn khi ghế đã bán
 
-- Bỏ qua hay trả lỗi cho cổng **không làm tiền tự quay về**, chỉ để lại tiền treo.
-- **Ghi nhận payment**, thử giữ ghế cùng hạng với giá đã chốt.
-- Không được thì `REFUND_PENDING`, **hoàn tự động**, báo khách; có cảnh báo cho trạng thái này.
+Bỏ qua IPN hay trả lỗi thì tiền khách cũng không tự quay về. Thứ tự xử lý:
 
-## 3. Làm cho trường hợp đó hiếm thế nào?
+1. Ghi nhận payment.
+2. Thử giữ ghế khác cùng hạng với giá đã chốt.
+3. Hết ghế thì chuyển `REFUND_PENDING`, hoàn tự động và báo khách.
 
-- **Hạn URL thanh toán ngắn hơn hạn giữ chỗ**: URL 15 phút, ghế 20 phút, để cổng tự từ chối trước khi ghế bị nhả.
-- Job hết hạn hỏi cổng trước khi nhả ghế.
+Đơn nằm lâu ở `REFUND_PENDING` phải có cảnh báo.
+
+## 3. Hạn URL thanh toán ngắn hơn hạn giữ ghế
+
+Ví dụ URL hạn 15 phút, ghế giữ 20 phút, nhờ đó cổng từ chối thanh toán trước khi ghế bị nhả. Đơn còn payment đang mở thì job nhả ghế hỏi cổng trước. IPN muộn sẽ hiếm, nhưng vẫn phải có code xử lý.
 
 ## Câu hỏi nối tiếp
 
-- **Tiền lưu kiểu gì?** Số nguyên đơn vị nhỏ nhất (`BIGINT`) hoặc `NUMERIC`, không dùng `double`.
-- **Sửa sai trong sổ cái thế nào?** Sổ chỉ ghi thêm; sửa bằng **bút toán đảo**, không UPDATE.
-- **Bẫy:** "Có IPN và retry thì không cần đối soát." Chỉ đối soát mới bắt được "cổng đã thu mà mình chưa ghi".
+- **Tiền lưu kiểu gì?** `BIGINT` theo đơn vị nhỏ nhất hoặc `NUMERIC`, không dùng `double`.
+- **Sửa sai trong sổ cái thế nào?** Ghi thêm bút toán đảo, không UPDATE.
+- **Bẫy:** Bỏ đối soát thì không ai biết khoản cổng đã thu mà mình chưa ghi, tới khi khách gọi.

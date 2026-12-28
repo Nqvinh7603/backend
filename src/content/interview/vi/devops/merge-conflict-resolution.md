@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Conflict xảy ra khi hai nhánh **sửa cùng chỗ**. Mở file, **hiểu cả hai thay đổi**, viết bản kết hợp, xoá marker, **build và chạy test**, rồi `git add`.
+Hai nhánh sửa cùng chỗ thì Git dừng lại hỏi bạn. Đọc cả hai bản, viết bản đúng, xoá marker, build và test rồi `git add`.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Hết marker chưa phải là đúng.
 3. Rối quá thì `--abort` làm lại.
 
-## 1. Đọc marker thế nào?
+## 1. Đọc conflict marker trong file
 
-Giống hai người cùng sửa một câu trong tài liệu: bạn phải đọc cả hai rồi viết câu cuối.
+Chạy `git merge origin/main`, Git dừng giữa chừng và ghi thế này vào `OrderService.java`:
 
 ```text
 <<<<<<< HEAD
@@ -54,17 +54,22 @@ BigDecimal fee = shipping.fee(cart, customer.tier()); // main
 >>>>>>> origin/main
 ```
 
-Bản đúng thường gộp cả hai ý, không phải chọn một bên. Bật `git config merge.conflictStyle zdiff3` (Git 2.35+, bản cũ dùng `diff3`) để thấy thêm bản gốc chung, dễ đoán ý mỗi bên.
+Phần trên `=======` là của bạn, phần dưới là của `main`. Ở `main` đã có người đưa hạng khách hàng vào cách tính phí ship. Giữ dòng của mình thì code có thể vẫn chạy, nhưng khách hạng cao mất ưu đãi. Vì vậy phải biết mỗi bên định làm gì rồi viết một bản giữ được cả hai, chỗ nào không rõ thì hỏi người viết.
 
-## 2. Mẹo giảm conflict
+Bật `git config merge.conflictStyle zdiff3` (Git 2.35+, bản cũ dùng `diff3`) để thấy thêm bản gốc trước khi hai bên sửa.
 
-- Kéo `main` vào nhánh thường xuyên, giữ PR nhỏ.
-- Không trộn format lại cả file với thay đổi logic.
-- File sinh tự động, lock file: đừng sửa tay, chạy lại lệnh sinh.
+## 2. Build và test sau khi xoá marker
+
+Git không biết code có biên dịch được không. Build và chạy test ở máy trước, xanh rồi mới `git add` và `git commit`. Nếu lỡ sửa rối quá, `git merge --abort` đưa nhánh về như trước khi merge.
+
+## 3. Cách giảm merge conflict
+
+- Kéo `main` vào nhánh thường xuyên và giữ PR nhỏ.
+- Format lại cả file thì tách PR riêng.
+- Lock file và file sinh tự động: chạy lại lệnh sinh, đừng sửa tay.
 
 ## Câu hỏi nối tiếp
 
-- **Đang rebase thì khác gì?** Sửa xong từng commit thì `git add` rồi `git rebase --continue`; muốn bỏ thì `git rebase --abort`. Hai phía bị đảo: khi rebase, `ours` là nhánh đích (`main`), `theirs` là commit của bạn.
-- **Merge không conflict mà build vẫn hỏng?** Conflict ngữ nghĩa: một bên đổi tên hàm, bên kia thêm chỗ gọi tên cũ. Git không thấy; chỉ build và test bắt được.
-- **Conflict do AI tự giải?** Đọc lại diff như code mới và chạy test; AI hay giữ một bên, bỏ mất bên kia.
-- **Bẫy:** "Chọn 'Accept ours' cho nhanh." Bạn vừa xoá thay đổi của đồng nghiệp mà không ai biết.
+- **Đang rebase thì khác gì?** Sửa xong mỗi commit thì `git add` rồi `git rebase --continue`. Hai phía đảo nhau: `ours` là `main`, `theirs` là commit của bạn.
+- **Merge không conflict mà build hỏng?** Một bên đổi tên hàm, bên kia thêm chỗ gọi tên cũ. Git không thấy, chỉ build và test bắt được.
+- **Bẫy:** Bấm "Accept ours" cho nhanh là xoá phần đồng nghiệp vừa làm, và thường tới lúc lên production mới có người nhận ra.

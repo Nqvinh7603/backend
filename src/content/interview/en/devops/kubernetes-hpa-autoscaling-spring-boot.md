@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The **HPA** (Horizontal Pod Autoscaler) computes `ceil(pods × current / target)`, with CPU as a **% of requests**. It scales up fast; scale-down waits **5 minutes** to avoid flapping.
+The HPA (Horizontal Pod Autoscaler) computes `ceil(pods × current / target)`, with CPU as a percentage of requests. It scales up at once and waits 5 minutes before scaling down, so the pod count doesn't flap.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,15 @@ flowchart TD
 2. APIs: CPU or requests/second per pod.
 3. Queue workers: scale on lag.
 
-## 1. Which metric for Spring Boot?
+## 1. How the HPA computes pod count from CPU
 
-Like opening more checkout lanes: the queue length tells you more than how tired the cashiers look.
+With 4 pods, CPU at 90% and a 60% target, 4 × 90 / 60 = 6, so the HPA sets the Deployment to 6 pods. It ignores anything within 10% of the target: at 63% CPU the pod count stays put.
+
+That 90% is a share of `requests.cpu`. If the container declares no request, the HPA has nothing to divide by.
+
+## 2. Choosing an HPA metric by service type
+
+A thread waiting on the DB uses almost no CPU, so a CPU-based HPA won't move. Pick the metric by what the pod spends its time on:
 
 | Service type | Metric | Source |
 | --- | --- | --- |
@@ -51,11 +57,11 @@ Like opening more checkout lanes: the queue length tells you more than how tired
 | I/O-bound API (DB, external calls) | requests/second per pod | Micrometer → Prometheus Adapter |
 | Kafka / SQS worker | lag, queue length | KEDA |
 
-JVM memory rarely drops after GC, so **don't** scale on memory.
+Don't scale on memory: a JVM rarely gives RAM back after GC, so pods you add are hard to remove.
 
-## 2. How do you prevent flapping?
+## 3. The wait before scaling down
 
-Declare `behavior`; deviations under **10%** from the target are ignored (tolerance).
+If load dips for a minute and comes back, removing pods right away means waiting for new ones to start. So the HPA uses the highest count it computed over the last 5 minutes. You tune this in `behavior`:
 
 ```yaml
 behavior:
@@ -64,12 +70,12 @@ behavior:
                policies: [{ type: Percent, value: 50, periodSeconds: 60 }] }
 ```
 
-## 3. Why can't the HPA save a sudden spike?
+## 4. Adding pods before a flash sale
 
-Metrics lag 15–30 s, and a JVM pod needs another 20–60 s to become ready. Keep `minReplicas` high enough for base load, and scale on a schedule before known peaks (flash sales).
+Metrics lag by 15 to 30 seconds, and a JVM pod takes another 20 to 60 seconds to become ready. For the first 35 to 90 seconds the old pods carry everything. Keep `minReplicas` high enough for base load, and add pods on a schedule before the sale opens.
 
 ## Follow-up questions
 
-- **HPA and VPA both on CPU?** No; they fight over the same thing.
-- **What sets `maxReplicas`?** How many connections the database can take, not just CPU.
-- **Trap:** "Adding pods fixes slowness." If the database is the bottleneck, more pods just overload it faster.
+- **HPA and VPA both on CPU?** No; when the VPA changes the request, the HPA's division changes with it.
+- **What sets `maxReplicas`?** How many connections the database can take.
+- **Trap:** Letting the HPA add pods while the database is the bottleneck. Every pod opens more connections, and the DB gets overloaded sooner.

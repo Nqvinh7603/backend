@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-That's **IDOR**: the endpoint checks "may you call this API" but **forgets to check "is this record yours"**. Fix it by **filtering by the user in the token** right in the query.
+This is IDOR: the endpoint checks that the user may call the API but never checks that the order belongs to them. Fix it by adding the owner to the query, using the user ID from the token.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Check permission per record, not just per endpoint.
+1. Check permission per record as well as per endpoint.
 2. Never trust IDs sent by the client.
 3. UUIDs don't replace permission checks.
 
-## 1. How do you fix it?
+## 1. `findById(124)` returns the order to any logged-in user
 
-Like numbered lockers: knowing someone else's locker number doesn't let you open it; the guard must check your key matches your own locker.
+User A sends `GET /orders/124` with their own valid token. Spring Security lets it through because A is logged in, then `findById(124)` loads order 124, which is B's. No line asks whose order it is.
 
 ```java
 orderRepo.findById(id);                                   // bug: anyone changing id can read it
@@ -51,18 +51,22 @@ orderRepo.findByIdAndOwnerId(id, currentUser.id())        // right: filtered by 
     .orElseThrow(NotFoundException::new);                 // 404, doesn't reveal the record
 ```
 
-## 2. Where does IDOR hide?
+With the second version B's order doesn't match the condition, so A gets a 404. `currentUser.id()` must come from the authenticated token; if it came from the query string or body, A would simply send B's ID.
+
+## 2. Endpoints that often miss the owner check
+
+The detail endpoint is usually checked first. In a review, also look at:
 
 - Update and delete endpoints: `PUT /orders/{id}`, `DELETE /files/{id}`.
-- Parameters in the body: `{"accountId": 5}`.
-- Multi-tenant systems missing a `tenant_id` condition.
+- IDs inside the body: `{"accountId": 5}`.
+- Multi-tenant queries missing a `tenant_id` condition.
 
-## 3. Does switching to UUIDs fix it?
+## 3. Switching to UUIDs leaves the IDOR in place
 
-No. UUIDs only make guessing harder; an ID leaked via a link, log or email is still readable. Check permissions for real on the server.
+With UUIDs, walking through 123, 124, 125 stops working. The ID can still leak through a shared link, a log or an email, and whoever has it can open the order. UUIDs are fine to use as long as the query still filters by owner.
 
 ## Follow-up questions
 
-- **How do you test it?** Create users A and B; A calls every endpoint with B's IDs, expecting 404 or 403.
-- **Why 404 rather than 403?** So you don't confirm the record exists.
-- **Trap:** "We check the USER role, so it's safe." That's function-level; IDOR is missing the per-record check.
+- **How do you test it?** Create users A and B, have A call every endpoint with B's IDs, and expect 404 or 403.
+- **Why 404 rather than 403?** A 403 tells the caller that the record exists.
+- **Trap:** Adding `hasRole('USER')` and calling it fixed. A and B share that role, so A still reads B's order.

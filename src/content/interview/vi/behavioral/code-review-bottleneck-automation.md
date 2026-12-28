@@ -9,7 +9,7 @@ tags: [code-review, ci, team-process]
 posts: [code-review-hieu-qua]
 related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]
 quiz:
-  question: "Team hay tranh cãi về format và vị trí dấu ngoặc trong code review. Cách xử lý page khuyên là gì?"
+  question: "Team hay tranh cãi về format và vị trí dấu ngoặc trong code review. Nên xử lý thế nào?"
   options:
     - "Để senior chốt từng comment format cho dứt tranh cãi"
     - "Bắt buộc sửa mọi comment trước khi được merge"
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba hướng: **PR nhỏ**, **thời gian phản hồi có mục tiêu và được đo**, và **tự động hoá mọi thứ máy kiểm được**. Góp ý thuần khẩu vị gắn **NIT**, không chặn merge.
+Giữ PR nhỏ, đặt mục tiêu thời gian review và đo nó, để CI kiểm mọi thứ máy kiểm được. Góp ý khẩu vị gắn NIT, không chặn merge.
 
 ```mermaid
 flowchart TD
@@ -37,30 +37,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Format để máy lo.
-2. Đo thời gian chờ review.
-3. Góp ý khẩu vị là NIT.
+1. Format, lint chạy trong CI.
+2. Đo thời gian chờ review đầu.
+3. NIT thì tác giả tự quyết.
 
-## 1. Vì sao format không nên cãi trong review?
+## 1. Đưa format và luật kiến trúc vào CI
 
-Giống trận bóng có trọng tài: luật việt vị máy đo được thì không ai cãi tay đôi nữa. Formatter (Spotless, Prettier) và lint chạy trong CI; sai format thì CI đỏ, reviewer khỏi nhắc. Luật kiến trúc ("controller không gọi repository") cũng viết thành test (ArchUnit).
+PR sửa phí vận chuyển có 14 comment, 11 cái về dấu ngoặc và thứ tự import. Ba comment còn lại mới nói tới công thức tính phí, và rất dễ bị trôi.
 
-## 2. Giảm thời gian chờ thế nào?
+Cho Spotless hoặc Prettier cùng lint chạy trong CI, sai format thì CI đỏ, reviewer không cần nhắc nữa. Luật như "controller không gọi repository" cũng viết được thành test bằng ArchUnit.
 
-- **Đo** thời gian từ lúc mở PR tới review đầu; đặt mục tiêu, ví dụ dưới 1 ngày làm việc.
-- **PR nhỏ**, dưới khoảng 400 dòng: đọc nhanh, review kỹ.
-- **CODEOWNERS** tự gán đúng người; xoay vòng để không dồn vào một senior.
-- Dành giờ cố định trong ngày để review.
+## 2. Giảm thời gian từ lúc mở PR tới review đầu
 
-## 3. Góp ý thế nào cho khỏi tắc?
+PR chờ hai, ba ngày thì tác giả đã sang việc khác, quay lại phải đọc từ đầu. Đo khoảng chờ này rồi đặt mục tiêu, ví dụ dưới một ngày làm việc. Để đạt mục tiêu:
 
-Gắn nhãn cho comment:
-- **Chặn merge**: bug, bảo mật, sai nghiệp vụ.
-- **NIT**: đặt tên, khẩu vị; tác giả tự quyết.
-- **Hỏi**: "vì sao chọn cách này?", không ra lệnh.
+- Giữ PR dưới khoảng 400 dòng để đọc một lượt là xong.
+- Dùng CODEOWNERS để tự gán người review, xoay vòng cho khỏi dồn vào một senior.
+- Mỗi người dành một khung giờ cố định trong ngày để review.
+
+## 3. Phân biệt comment chặn merge và NIT
+
+Bug, lỗ hổng bảo mật và sai nghiệp vụ thì phải sửa mới được merge. Tên biến hay cách viết theo sở thích thì ghi `NIT:` ở đầu, tác giả sửa hay không đều được. Chưa hiểu thì hỏi "vì sao chọn cách này?".
 
 ## Câu hỏi nối tiếp
 
-- **Hai người cãi mãi một comment?** Quá hai lượt thì nói trực tiếp 5 phút; vẫn không xong thì ghi thành quy ước team.
-- **PR gấp lúc sự cố?** Cho merge với một người duyệt, review bổ sung sau.
-- **Bẫy:** bắt sửa mọi comment, kể cả NIT, trước khi merge: review chậm và mọi người ngại mở PR.
+- **Hai người tranh luận mãi một comment thì sao?** Quá hai lượt thì nói trực tiếp 5 phút, rồi ghi thành quy ước team.
+- **PR gấp lúc có sự cố?** Cho merge với một người duyệt, review bổ sung sau.
+- **Bẫy:** Bắt sửa cả NIT mới cho merge. PR nằm chờ lâu hơn, và mọi người gom việc thành PR lớn để đỡ phải mở nhiều lần.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Kafka **only keeps order within a partition**. For an order's events to stay in sequence: use **`orderId` as the key**, enable the **idempotent producer**, and have the consumer **never process same-key records in parallel**.
+Kafka only keeps order within a partition. To keep one order's events in sequence, use `orderId` as the key, enable the idempotent producer, and don't let the consumer process records with the same key in parallel.
 
 ```mermaid
 flowchart TD
@@ -39,25 +39,31 @@ flowchart TD
 2. The key is the entity that needs order.
 3. A version at the target is the last guard.
 
-## 1. Where does ordering break?
+## 1. Three causes of out-of-order events
 
-Like sending three letters to one person through three different post offices: the later one may arrive first. Send them through one office and they arrive in order.
+Work back from the consumer to the producer and there are three places that can swap them:
 
-- **Producer**: without a key, `Created`, `Paid`, `Shipped` scatter across partitions.
-- **Retries**: without idempotence, a resent batch can land after a newer one.
-- **Consumer**: parallel processing in a thread pool reorders records.
+1. The consumer hands records to a thread pool. `Paid` gets a slow thread and `Shipped` finishes first.
+2. The producer has idempotence off and several batches in flight. The first one fails, and its resend lands behind the second.
+3. The records have no key. The three events sit in three partitions, and whichever consumer is faster finishes first.
 
-## 2. Parallel yet ordered per key?
+Fix the third one first by sending with `orderId` as the key. Once events are scattered across partitions, they are hard to put back in order later. `acks=all` or more consumers won't help, because Kafka has no topic-wide order.
 
-- Route work by **key hash** into internal queues: same key, same thread.
-- Or use a library (Confluent Parallel Consumer, key-ordered mode).
+## 2. Parallel processing by key in the consumer
 
-## 3. Where is the last line of defense?
+Create a few queues inside the consumer, one thread each, and pick the queue by the hash of `orderId`. Different orders run in parallel, while one order's events always line up behind each other. If you'd rather not write the offset handling for this yourself, use Confluent Parallel Consumer in key-ordered mode.
 
-The target stores a **version**: drop events whose version is less than or equal to the stored one. Retry topics, replays or infrastructure glitches may reorder, and data still stays correct.
+Even so, a retry topic or a replay can deliver an old event late. So give each event an increasing version and let the SQL that saves the result check it:
+
+```sql
+UPDATE orders SET status = 'PAID', version = 2
+WHERE id = 7 AND version < 2;
+```
+
+If the order is already at version 3 (`Shipped`), this updates 0 rows and the status doesn't go backwards.
 
 ## Follow-up questions
 
-- **Is there global ordering?** Only with a single-partition topic, losing parallelism; rarely truly needed.
-- **Do retry topics break ordering?** Yes: a failed record takes a detour while later same-key records continue.
-- **Trap:** "A Kafka topic is ordered." Only each partition is.
+- **Is there global ordering?** Only with a single-partition topic, which gives up parallelism. It is rarely needed.
+- **Do retry topics break ordering?** Yes. The failed record takes a detour while later records with the same key go ahead.
+- **Trap:** Saying the whole topic is ordered. It looks true when you test with one partition, then events drift in production with many.

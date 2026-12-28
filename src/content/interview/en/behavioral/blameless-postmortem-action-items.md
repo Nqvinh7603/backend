@@ -9,7 +9,7 @@ tags: [postmortem, incident, on-call]
 posts: [xu-ly-su-co-va-postmortem]
 related: [incident-response-first-15-minutes, estimating-feature-work]
 quiz:
-  question: "An incident happened because a developer ran a delete command on production by mistake. Which action item is best per the page?"
+  question: "An incident happened because a developer ran a delete command on production by mistake. Which action item is best?"
   options:
     - "Remind that developer to be more careful on production"
     - "Block direct deletes and add a confirmation step; owner A, due Dec 15"
@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Blameless** means the postmortem asks "**how did the system allow this to happen**", not who was wrong. A good action item has **an owner and a date** and makes the mistake **impossible to repeat**.
+A blameless postmortem asks how the system let the mistake happen and leaves out who was wrong. A good action item has an owner and a date, can be verified, and stops the mistake from recurring.
 
 ```mermaid
 flowchart TD
@@ -38,34 +38,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. Ask about the system, not the person.
-2. Action items have an owner and a date.
-3. Fix the system, don't say "be careful".
+1. Look for the gap in the system.
+2. Every item has an owner and a date.
+3. Block it with tooling, not reminders.
 
-## 1. Why no blame?
+## 1. A DELETE run on production by mistake
 
-Like an air-crash investigation: investigators look for why the process let the pilot err, not just at punishing the pilot. Blame makes people hide mistakes next time, and someone else repeats the same one.
+A developer meant to clear test data on staging, but the terminal window was connected to production. If the postmortem concludes "the developer was careless", the same account can still delete real data next week, and someone else can still pick the wrong window.
 
-## 2. What goes in a postmortem?
+A blameless write-up asks why an everyday account has delete rights and why there was no confirmation step. The people involved also feel safe giving the full details, because nobody is going to hold it against them.
 
-1. **Impact**: how many users, how long, how much money.
-2. **Minute-by-minute timeline**: when it was detected, who did what.
-3. **Cause and contributing factors**: ask "why" repeatedly, stop where a system fix is possible.
-4. **Action items** and a check that they're done.
+## 2. The four parts of a postmortem
 
-## 3. What does a good action item look like?
+1. Impact: how many users, for how long, how much money.
+2. A minute-by-minute timeline: when it was detected, who did what.
+3. Cause and contributing factors: keep asking "why" until you reach something a system change can fix.
+4. Action items, with a date to check that they are done.
 
-Incident: a developer accidentally ran a delete command on production.
+## 3. An action item has to change the system
 
-| Weak | Good |
-|---|---|
-| "Remind the dev to be more careful" | "Block direct deletes on production, add a confirmation step; owner A, due 15/12" |
-| "More SQL training" | "Production access is read-only by default; owner B, due 20/12" |
+Neither "remind the dev to be careful" nor "more SQL training" stops the next slip. For this incident you could write:
 
-A few finished items beat many abandoned ones.
+- Block direct deletes on production and add a confirmation step. Owner A, due December 15.
+- Make production accounts read-only by default. Owner B, due December 20.
+
+On the due date, run a delete from an ordinary account; if it is refused, the item is verified.
 
 ## Follow-up questions
 
-- **Who writes the postmortem?** The incident lead drafts, the group reviews; share widely so other teams learn.
-- **How do you make sure action items get done?** Real tickets, tracked in the weekly meeting until closed.
-- **Trap:** naming the person as the "root cause". That's a symptom; the cause is the system that allowed it.
+- **Who writes the postmortem?** The person who led the response drafts it and the group reviews it.
+- **How do you make sure action items get done?** Create real tickets and go over them in the weekly meeting until they close.
+- **Trap:** Writing the name of whoever typed the command under root cause. Next time people hide mistakes, and the permission gap is still there.

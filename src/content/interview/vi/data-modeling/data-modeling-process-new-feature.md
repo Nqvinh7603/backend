@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Bắt đầu từ truy vấn, không từ bảng**: liệt kê đọc/ghi chính kèm **tần suất** và **độ trễ mục tiêu**, rồi mới dựng bảng, **normalize tới 3NF** và kiểm index.
+Bắt đầu từ truy vấn: liệt kê các lệnh đọc, ghi chính kèm tần suất và độ trễ mục tiêu. Sau đó mới dựng bảng, chuẩn hoá tới 3NF và kiểm index.
 
 ```mermaid
 flowchart TD
@@ -42,33 +42,30 @@ flowchart TD
 2. 3NF làm nền.
 3. Denormalize phải có số đo.
 
-## 1. Các bước theo thứ tự?
+## 1. Từ danh sách truy vấn tới bảng và index
 
-Giống thiết kế bếp: hỏi nhà hay nấu món gì trước, rồi mới chọn tủ và bếp.
-1. Liệt kê truy vấn đọc, lệnh ghi, tần suất, độ trễ mục tiêu.
-2. Gom trường thành bảng: entity (có lifecycle), bảng nối N–N, danh mục ít đổi.
-3. Normalize tới 3NF.
-4. Chọn khoá cho từng bảng.
-5. Kiểm từng truy vấn nóng với index.
+Tính năng là feed theo quốc gia. Viết ra trước câu "lấy 20 bài mới nhất của tác giả ở Việt Nam", kèm số lần gọi và thời gian cho phép. Từ đó mới suy ra bảng và index:
 
-## 2. Khoá tự nhiên hay khoá tự sinh?
+1. Liệt kê lệnh đọc, ghi, tần suất, độ trễ mục tiêu.
+2. Gom trường thành bảng entity, bảng nối N–N, danh mục.
+3. Chuẩn hoá tới 3NF.
+4. Chọn khoá.
+5. Đối chiếu từng truy vấn nóng với index.
 
-- **Mã sân bay IATA**: ngắn, ổn định, có nghĩa: làm primary key tốt.
-- **Chuyến bay**: số hiệu lặp mỗi ngày, giờ bay đổi khi delay: dùng `id` tự sinh + `UNIQUE (flight_no, departure_date)`.
+## 2. Primary key phải là giá trị không đổi
 
-Giá trị **có thể đổi** thì không nên làm primary key mà hàng triệu dòng tham chiếu tới.
+Mã sân bay IATA như `SGN` ngắn và ổn định, nên làm primary key được. Số hiệu chuyến bay thì lặp lại mỗi ngày, còn giờ bay đổi khi delay. Bảng chuyến bay vì vậy dùng `id` tự sinh kèm `UNIQUE (flight_no, departure_date)`.
 
-## 3. Khi nào denormalize?
+Primary key mà đổi thì mọi dòng tham chiếu phải sửa theo.
 
-Khi truy vấn nóng **lọc ở bảng này, sắp xếp ở bảng kia** và không index nào phục vụ trọn. Ví dụ feed theo quốc gia tác giả: thêm `post.author_country` + index `(author_country, created_at)`.
+## 3. Denormalize khi lọc và sắp xếp nằm ở hai bảng
 
-Điều kiện:
-- dữ liệu nguồn ít đổi;
-- **một** cơ chế đồng bộ duy nhất;
-- có job đối soát.
+Feed trên lọc ở bảng tác giả nhưng sắp xếp theo `created_at` của bảng bài viết, nên không index nào phủ được. Chép quốc gia sang `post.author_country` rồi tạo index `(author_country, created_at)` thì DB đọc thẳng 20 dòng đầu.
+
+Chỉ làm khi dữ liệu nguồn ít đổi, có một cơ chế đồng bộ duy nhất và job đối soát.
 
 ## Câu hỏi nối tiếp
 
-- **Checklist trước khi chốt?** Index cho truy vấn nóng, lượng dữ liệu sau 1–3 năm, `UNIQUE`/`CHECK`.
-- **Chứng minh denormalize đáng làm thế nào?** Số đo latency và số page đọc trước và sau.
-- **Bẫy:** denormalize "cho nhanh" mà không có cơ chế giữ đồng bộ.
+- **Kiểm gì trước khi chốt schema?** Index cho truy vấn nóng, lượng dữ liệu sau 1–3 năm, `UNIQUE`, `CHECK`.
+- **Chứng minh denormalize đáng làm thế nào?** So độ trễ và số page đọc trước và sau.
+- **Bẫy:** Chép thêm cột cho nhanh mà quên đồng bộ. Tác giả đổi quốc gia, bài cũ vẫn nằm ở feed cũ.

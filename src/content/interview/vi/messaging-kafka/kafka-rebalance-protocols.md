@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Eager** bắt mọi consumer **nhả hết partition**, cả group dừng. **Cooperative** và **KIP-848** (GA ở Kafka 4.0) chỉ dời **phần cần dời**. Rolling deploy mượt cần thêm **static membership** và tắt máy êm.
+Eager bắt mọi consumer nhả hết partition nên cả group dừng. Cooperative và KIP-848 (GA ở Kafka 4.0) chỉ dời partition cần dời. Rolling deploy mượt cần thêm static membership.
 
 ```mermaid
 flowchart TD
@@ -41,28 +41,26 @@ flowchart TD
 2. Cooperative chỉ dời phần cần.
 3. Static membership giữ chỗ khi restart.
 
-## 1. Ba giao thức khác nhau thế nào?
+## 1. Eager dừng cả group, cooperative giữ phần không đổi
 
-Giống đổi ca ở nhà máy: eager là cả xưởng dừng máy để xếp lại chỗ; cooperative là chỉ người rời đi bàn giao máy của mình.
+Pod đầu tiên trong 50 pod tắt để lên bản mới. Với eager, 49 pod còn lại cũng phải nhả hết partition rồi chờ chia lại. Pod mới vào thì cả group dừng thêm lần nữa, và cứ thế với từng pod.
 
-| | Eager | Cooperative | KIP-848 |
-|---|---|---|---|
-| Dừng | cả group | chỉ phần dời | chỉ phần dời |
-| Ai phân công | một consumer | một consumer | broker |
+Cooperative để các pod khác chạy tiếp, chỉ partition của pod vừa tắt phải tìm chủ mới. KIP-848 cũng dời từng phần, nhưng broker tính phân công thay cho một consumer. Nên chọn KIP-848 nếu broker và client đều hỗ trợ, còn lại dùng `CooperativeStickyAssignor`.
 
-## 2. Rolling deploy 10 pod cho mượt thế nào?
+## 2. Static membership cho rolling deploy 50 pod
 
-- Dùng cooperative assignor hoặc KIP-848.
-- **Static membership** (`group.instance.id`): pod quay lại với cùng tên thì **không rebalance**.
-- **Graceful shutdown**: commit rồi rời group gọn gàng.
-- Deploy từng ít pod một, theo dõi lag và số lần rebalance.
+1. Đặt `group.instance.id` riêng và cố định cho mỗi pod, chẳng hạn lấy tên pod của StatefulSet.
+2. Khi nhận `SIGTERM`, xử lý nốt batch, commit rồi đóng consumer.
+3. Thay từng ít pod một, theo dõi lag và số lần rebalance.
 
-## 3. Static membership đánh đổi gì?
+Pod quay lại với cùng id trước khi hết `session.timeout.ms` thì nhận lại partition cũ, các pod khác không bị ảnh hưởng.
 
-Pod chết thật thì partition của nó **đứng yên tới hết `session.timeout.ms`**, lag tăng trong khoảng đó. Đặt timeout vừa đủ thời gian restart.
+## 3. `session.timeout.ms` quyết định partition chờ bao lâu
+
+Trong lúc giữ chỗ, không ai đọc partition của pod đang tắt. Pod chết thật thì lag ở đó tăng tới khi hết timeout. Nên đặt timeout dài hơn thời gian restart một chút. Với KIP-848, ngưỡng này cấu hình ở broker (`group.consumer.session.timeout.ms`).
 
 ## Câu hỏi nối tiếp
 
-- **Đổi eager sang cooperative trên group đang chạy?** Hai lần rolling: thêm cả hai assignor, rồi bỏ cái cũ.
-- **Dùng KIP-848 cần gì?** Client và broker cùng hỗ trợ giao thức mới.
-- **Bẫy:** "Cooperative rebalance không có lúc dừng nào." Partition bị dời vẫn tạm dừng trong lúc chuyển chủ.
+- **Đổi eager sang cooperative trên group đang chạy thế nào?** Rolling hai lần: lần đầu khai cả hai assignor, lần sau bỏ cái cũ.
+- **Bật KIP-848 cần gì?** Broker 4.0 trở lên, client đặt `group.protocol=consumer`.
+- **Bẫy:** Cooperative vẫn có lúc dừng. Partition bị dời không ai đọc cho tới khi có chủ mới, nên restart liên tục vẫn làm lag tăng.

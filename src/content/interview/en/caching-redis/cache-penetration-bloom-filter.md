@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Penetration**: requests ask for **keys that do not exist**, the cache never hits, so **every request reaches the DB**. Fix it by **caching the empty result** or a **Bloom filter**.
+When requests ask for keys that don't exist, the cache never hits and each one reaches the DB. Fix it by caching the empty result or with a Bloom filter.
 
 ```mermaid
 flowchart TD
@@ -41,15 +41,17 @@ flowchart TD
 2. Cache empty results for 30–60 seconds.
 3. A Bloom filter is only certain when it says "no".
 
-## 1. How do you cache an empty result?
+## 1. Cache empty results with a short TTL
 
-Like an information desk with a sign "nobody called X works here": no running to the back office every time someone asks.
+`GET /products/999999999` asks for a product that doesn't exist. Redis misses, the DB returns nothing, so the code stores nothing. A thousand calls mean a thousand DB queries.
 
-Store a marker value (`"__NULL__"`) with a 30–60 second TTL. Risks: endless made-up ids fill the cache with junk keys; a record created afterwards still reads as "missing" until the TTL ends, so **delete the marker on insert**.
+Negative or malformed ids get a 400 right away. For an id that looks valid, like this one, store a marker `"__NULL__"` with a 30–60 second TTL, and Redis answers the next call. Remember to delete the marker on insert, or a record you just created is reported missing until the TTL ends.
 
-## 2. How does a Bloom filter work?
+## 2. Block non-existent ids with a Bloom filter
 
-An array of bits and a few hash functions: if any bit is 0 the item is **definitely absent**; if all are 1 it is only **maybe present**.
+When every request brings a new made-up id, markers only fill Redis with junk keys. Use a Bloom filter: an array of bits and a few hash functions. One bit at 0 means the item is definitely absent. All bits at 1 only means it may be there, so go on to the cache and then the DB.
+
+An example that checks usernames at sign-up:
 
 ```java
 BloomFilter<String> f = BloomFilter.create(Funnels.stringFunnel(UTF_8), 100_000_000, 0.01);
@@ -57,14 +59,14 @@ if (!f.mightContain(username)) return AVAILABLE;               // definitely fre
 return userRepo.existsByUsername(username) ? TAKEN : AVAILABLE;
 ```
 
-A 1% error rate costs only about 9.6 bits per item: 100 million usernames take about 120 MB.
+At a 1% error rate each item takes about 9.6 bits, so 100 million usernames need roughly 120 MB.
 
-## 3. What do you use with many instances?
+## 3. Share one Bloom filter through RedisBloom
 
-RedisBloom (`BF.ADD`, `BF.EXISTS`). A standard Bloom filter cannot delete items: use a Cuckoo filter or rebuild it periodically.
+The filter above lives in one JVM. With several instances, share a RedisBloom filter through `BF.ADD` and `BF.EXISTS`, and run `BF.ADD` for every record you insert. A standard Bloom filter can't delete items; if you need that, use a Cuckoo filter or rebuild it periodically.
 
 ## Follow-up questions
 
-- **Where do you block earliest?** Input validation: negative or malformed ids return 400.
-- **Is a "username free" check enough?** No, the unique constraint in the DB is the real guard at sign-up.
-- **Trap:** "A Bloom filter saying 'yes' means it is there." It is only certain when it says "no".
+- **The filter says the username is free. Is that enough?** No. Two people can sign up at the same moment; the unique constraint in the DB is the real guard.
+- **What harm does the 1% error do?** About 1% of made-up ids pass the filter and still reach the DB; the answer returned is still correct.
+- **Trap:** Trusting the filter when it says "yes". You could then reject a username nobody has taken.

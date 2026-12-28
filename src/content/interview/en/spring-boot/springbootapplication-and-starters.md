@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`@SpringBootApplication`** combines `@SpringBootConfiguration`, **`@EnableAutoConfiguration`** and **`@ComponentScan`**. A **starter** only brings libraries in; **auto-configuration** decides which beans to create based on the classpath.
+`@SpringBootApplication` combines `@SpringBootConfiguration`, `@EnableAutoConfiguration` and `@ComponentScan`. A starter only brings libraries in; auto-configuration looks at the classpath and decides which beans to create.
 
 ```mermaid
 flowchart TD
@@ -35,26 +35,23 @@ flowchart TD
   E -->|"creates beans"| B["DataSource, Tomcat..."]
 ```
 
-
 **3 points to say:**
 
 1. Three annotations in one.
 2. Starters bring libraries, auto-config makes beans.
 3. Switch Tomcat to Jetty by switching starters.
 
-## 1. Starter vs auto-configuration?
+## 1. `@SpringBootApplication` scans from the main class's package
 
-Like buying a hotpot ingredient kit (starter) and a chef looking at the ingredients to decide what to cook (auto-config).
+Put `ShopApplication` in `com.shop` and `@ComponentScan` finds `com.shop.order.OrderService`, while a class in `com.payment` never becomes a bean. As for the other two, `@SpringBootConfiguration` lets you declare `@Bean` methods right in the main class, and `@EnableAutoConfiguration` turns on bean creation based on the classpath.
 
-| | Starter | Auto-configuration |
-|---|---|---|
-| What | A pom bundling dependencies | A conditional class |
-| Job | Puts libraries on the classpath | Creates beans if conditions match |
-| Example | `spring-boot-starter-webmvc` (Boot 3: `spring-boot-starter-web`) | Creates `DispatcherServlet`, Tomcat |
+## 2. Starters pull in libraries, auto-configuration creates beans
 
-## 2. How do you switch Tomcat to Jetty?
+`spring-boot-starter-webmvc` (called `spring-boot-starter-web` in Boot 3) is little more than a pom that pulls in Spring MVC, Jackson and Tomcat. Creating the `DispatcherServlet` and starting Tomcat is done by auto-configuration classes. Each one has conditions attached, such as running only when Tomcat is on the classpath.
 
-Exclude `spring-boot-starter-tomcat`, add `spring-boot-starter-jetty`:
+## 3. Replacing Tomcat with Jetty in `pom.xml`
+
+Since the classpath decides the server, exclude Tomcat from the web starter:
 
 ```xml
 <artifactId>spring-boot-starter-webmvc</artifactId>
@@ -64,16 +61,16 @@ Exclude `spring-boot-starter-tomcat`, add `spring-boot-starter-jetty`:
 </exclusion></exclusions>
 ```
 
-Auto-config sees Jetty on the classpath and creates a Jetty server.
+Then add the `spring-boot-starter-jetty` dependency. On the next start, auto-config sees Jetty and builds a Jetty server. Boot has no annotation or property for choosing the server.
 
-## 3. Common tweaks?
+## 4. Startup settings you will use often
 
-- `server.port=8081` (0 means a random port).
-- `spring.main.web-application-type=none` for apps without a web server.
-- Disable an auto-config: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)`.
+- `server.port=8081` changes the port; 0 means a random one.
+- `spring.main.web-application-type=none` is for apps that need no web server.
+- `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)` turns off one auto-config.
 
 ## Follow-up questions
 
-- **See which auto-configs are on?** Run with `--debug`.
-- **Why no versions needed?** Spring Boot's BOM manages them.
-- **Trap:** "Starters contain configuration." A starter is little more than a pom.
+- **How do you see which auto-configs are on?** Run the app with `--debug`; the log lists each one and why it did or didn't apply.
+- **Why don't starters need a version?** Spring Boot's BOM manages it.
+- **Trap:** People open a starter looking for the Tomcat setup and find nothing. That code lives in auto-configuration; the starter only declares dependencies.

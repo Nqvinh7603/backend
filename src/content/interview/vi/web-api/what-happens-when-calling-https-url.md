@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Client **tra DNS** ra IP, mở **kết nối TCP** cổng 443, **TLS handshake**, rồi gửi **HTTP request**. Mỗi bước có thể chậm riêng nên cần **timeout riêng**.
+Client tra DNS để lấy IP, mở kết nối TCP tới cổng 443, làm TLS handshake rồi mới gửi HTTP request. Bước nào cũng có thể chậm, nên cần cả connect timeout lẫn timeout chờ response.
 
 ```mermaid
 flowchart TD
@@ -35,26 +35,23 @@ flowchart TD
   P["connection pool"] -->|"request sau bỏ qua DNS, TCP, TLS"| H
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. URL → DNS → TCP → TLS → HTTP.
 2. Pool bỏ qua DNS, TCP, TLS.
-3. Connect timeout ngắn.
+3. Đặt connect timeout ngắn.
 
-## 1. Các bước lần lượt là gì?
+## 1. Năm bước từ URL tới HTTP response
 
-Giống gửi bưu phẩm: tra địa chỉ (DNS), gọi xác nhận có người nhận (TCP), kiểm tra danh tính (TLS), rồi mới giao hàng (HTTP).
+Trong code chỉ có một dòng `client.send(...)`, nhưng client phải làm xong bốn việc trước khi gửi được request:
 
-1. **Phân tích URL**: `https`, host `api.example.com`, cổng 443, path `/orders`.
-2. **DNS**: tra cache của JVM/OS, rồi hỏi DNS server.
-3. **TCP**: 3-way handshake, tốn 1 lượt đi-về.
-4. **TLS**: kiểm certificate, thống nhất khoá; TLS 1.3 tốn 1 lượt đi-về.
-5. **HTTP**: gửi request, đọc response.
+1. Phân tích URL: giao thức `https`, host `api.example.com`, cổng 443, path `/orders`.
+2. Tra DNS: xem cache của JVM, OS rồi hỏi DNS server.
+3. Mở TCP: 3-way handshake, tốn 1 lượt đi-về (RTT).
+4. TLS handshake: kiểm tra certificate và thống nhất khoá. TLS 1.3 tốn 1 RTT.
+5. Gửi HTTP request, đọc response: ít nhất 1 RTT.
 
-## 2. Đặt timeout trong Java thế nào?
+## 2. Connect timeout và request timeout trong `HttpClient`
 
 ```java
 HttpClient client = HttpClient.newBuilder()
@@ -64,12 +61,16 @@ HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.example.com/ord
     .timeout(Duration.ofSeconds(5)).build();    // chờ response
 ```
 
-## 3. Vì sao connection pool quan trọng?
+Host tắt thì `connectTimeout` báo lỗi sau 2 giây. Server nhận kết nối nhưng không trả lời thì `timeout` dừng ở giây thứ 5. Không đặt cả hai thì thread có thể chờ rất lâu.
 
-Request sau dùng lại kết nối đã mở nên **bỏ qua DNS, TCP và TLS**, chỉ còn một lượt đi-về cho HTTP. Mỗi lời gọi tiết kiệm 2 lượt đi-về và CPU cho handshake.
+## 3. Connection pool bỏ qua DNS, TCP và TLS cho request sau
+
+Giả sử một RTT là 50 ms. Lời gọi đầu cần 3 lượt cho TCP, TLS và HTTP, tức 150 ms chưa kể DNS và lúc server xử lý. Lời gọi sau lấy kết nối đang mở trong pool nên chỉ còn 50 ms.
+
+`HttpClient` của Java tự giữ pool này, miễn là bạn dùng chung instance.
 
 ## Câu hỏi nối tiếp
 
-- **Connect timeout xảy ra khi nào?** Host tắt hoặc không tới được, firewall bỏ gói, hàng chờ đầy.
-- **Read timeout có đủ không?** Không; server nhả từng byte vẫn giữ request mãi, cần thêm deadline tổng.
-- **Bẫy:** "Server là cái máy." Server là chương trình nghe ở một cổng; một máy chạy nhiều server.
+- **Connect timeout xảy ra khi nào?** Khi host tắt hoặc không tới được, firewall bỏ gói, hoặc hàng chờ kết nối của server đầy.
+- **Chỉ đặt read timeout có đủ không?** Không. Server gửi nhỏ giọt từng byte thì read timeout không bao giờ hết, cần thêm deadline tổng.
+- **Bẫy:** Nghĩ server là cái máy thì khó giải thích số cổng. Server là chương trình nghe ở một cổng, một máy có thể chạy nhiều server.

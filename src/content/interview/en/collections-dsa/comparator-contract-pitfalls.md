@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A comparator must be **symmetric, transitive and stable**. Writing **`a - b`** easily **overflows**; violations make sort throw **"violates its general contract"**.
+`a - b` can overflow `int` and flip sign, so the sort returns a wrong order or throws "violates its general contract". A comparator must be symmetric, transitive and consistent.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. A contract violation makes sort throw, only sometimes.
 3. `TreeSet` treats `compare == 0` as a duplicate.
 
-## 1. What's wrong with `a - b`?
+## 1. `a - b` overflows `int` when the values are far apart
 
-Like a 12-hour clock: past 12 it wraps back to 1. An `int` does the same: past its limit it wraps to a negative number.
+Subtract 1 from `Integer.MIN_VALUE` and the result no longer fits in 32 bits, so it wraps to 2,147,483,647, a positive number. The comparator now claims the smallest `int` is larger than 1, and even a list holding only these two values comes out reversed.
 
 ```java
 Comparator<Integer> bad = (a, b) -> a - b;
@@ -53,15 +53,21 @@ bad.compare(Integer.MIN_VALUE, 1);   // overflows to a positive: wrong
 Comparator<Integer> good = Integer::compare;
 ```
 
-## 2. Which three properties must hold?
+`Integer.compare` uses `<` and `==` with no subtraction, so nothing can overflow.
 
-- **Symmetric**: `compare(a, b)` and `compare(b, a)` have opposite signs.
-- **Transitive**: a > b and b > c means a > c.
-- **Stable**: the same two elements always give the same result (no random, no changing fields).
+## 2. TimSort throws when comparisons contradict each other
 
-## 3. Why does a `TreeSet` keep only 1 element?
+The `Comparator` contract asks for three things:
 
-`TreeSet` never calls `equals`; it treats `compare == 0` as a duplicate.
+- Symmetric: `compare(a, b)` and `compare(b, a)` have opposite signs.
+- Transitive: a > b and b > c means a > c.
+- Consistent: the same pair always gives the same result, so don't compare random numbers or fields another thread is changing.
+
+TimSort only notices a contradiction while merging, and only for some input orders. The rest of the time it returns a wrongly ordered list and says nothing.
+
+## 3. `TreeSet` drops an element when `compare` returns 0
+
+Two employees work in IT, yet the set keeps only An. `TreeSet` never calls `equals`; the comparator looks at `dept` alone and returns 0, so Binh counts as a duplicate.
 
 ```java
 var set = new TreeSet<>(Comparator.comparing(Employee::dept));
@@ -74,4 +80,4 @@ set.size();   // 1 → add .thenComparing(Employee::name)
 
 - **How to debug a contract error?** Test the three properties on real data and log the violating pair.
 - **Do duplicates break `a - b`?** No, duplicates still give 0 correctly; the bug is overflow.
-- **Trap:** "A contract error shows up every time." It appears only with some data, so it slips past tests.
+- **Trap:** A green test on a handful of elements doesn't prove the comparator right. The contract error appears only with some data, so it easily reaches production.

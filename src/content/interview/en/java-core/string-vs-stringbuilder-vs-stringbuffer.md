@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`String`** cannot change; **`StringBuilder`** can change and is the fastest; **`StringBuffer`** is like Builder but with locks, rarely used now.
+A `String` can't be changed. A `StringBuilder` can, and is meant for repeated appends. `StringBuffer` is the same with locks, and is rarely used today.
 
 ```mermaid
 flowchart TD
@@ -36,37 +36,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. `s += x` in a loop copies the whole string every turn.
+1. `s += x` in a loop copies the whole string on every pass.
 2. For many appends use `StringBuilder`.
-3. `a + b + c` on one line is already optimised.
+3. `a + b + c` on one line is already optimized.
 
-## 1. How do the three differ?
+## 1. Why `s += item` in a loop is O(n²)
 
-| | `String` | `StringBuilder` | `StringBuffer` |
-|---|---|---|---|
-| Changeable | No | Yes | Yes |
-| Safe across threads | Yes | No | Yes (locks) |
-| Use when | fixed value | building strings | almost never |
-
-## 2. Why is `+=` in a loop slow?
-
-It is like copying a whole page by hand onto a new page every time you add one word: each turn copies more than the last.
+A `String` can't grow, so `s += item` has to create a new one and copy all the old text across. With 10,000 lines of 10 characters each, the passes add up to about 500 million characters copied, for a final string of 100,000.
 
 ```java
 String s = "";
 for (String item : items) s += item;          // slow, lots of garbage
 StringBuilder sb = new StringBuilder();
 for (String item : items) sb.append(item);    // fast
-String joined = String.join(",", items);      // simplest
+String joined = String.join(",", items);      // simplest when you need a separator
 ```
 
-## 3. What makes `StringBuilder` fast?
+Double the number of lines and the copying goes up four times, which is O(n²).
 
-- Inside is an array with spare room; appending just writes into the free space.
-- When full it grows to double the size, so each `append` is cheap on average.
+## 2. How `StringBuilder` grows its internal array
+
+`StringBuilder` keeps an array longer than the text it holds. `append` writes into the free space and leaves the old text alone. When space runs out it allocates an array about twice the size and copies once, so each `append` stays cheap on average.
+
+If you know the length, give it up front, as in `new StringBuilder(100_000)`, and it never has to grow.
+
+## 3. Why `StringBuffer` is rarely needed
+
+All `StringBuffer` methods are `synchronized`. But a string is usually built inside one method, in a local variable no other thread can see, so the lock is wasted. When you find one in old code you can switch it to `StringBuilder`, provided the variable isn't shared between threads.
 
 ## Follow-up questions
 
-- **How do you log without needless concatenation?** Use `log.debug("id={}", id)`: when the log level is off, nothing is concatenated.
-- **Can threads share one `StringBuilder`?** No; each thread creates its own.
-- **Trap:** "Every `+` is slow." Only appending in a loop is slow.
+- **How do you log without needless concatenation?** Use `log.debug("id={}", id)`: when the level is off, nothing is concatenated.
+- **Can threads share one `StringBuilder`?** No, text can be lost or mixed up; each thread creates its own.
+- **Trap:** Rewriting `"Hello " + name` with a `StringBuilder` only makes the code harder to read. The compiler already handles one-line concatenation; only the kind that piles up across a loop is worth fixing.

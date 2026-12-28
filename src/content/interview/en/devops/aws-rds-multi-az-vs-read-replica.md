@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-RDS is a database that AWS operates: backups, patching and failover come built in, and you only care about schema and queries. **Multi-AZ** is for fault tolerance, a **read replica** is for spreading reads.
+RDS is a database that AWS operates: backups, patching and failover are built in. Multi-AZ gives you a machine to take over when the primary dies; a read replica takes some of the read load.
 
 ```mermaid
 flowchart LR
@@ -37,30 +37,28 @@ flowchart LR
 **3 points to say:**
 
 1. Multi-AZ gives HA, a replica gives more reads.
-2. The standby of Multi-AZ instance takes no queries.
+2. The standby of a Multi-AZ instance takes no queries.
 3. A replica lags, so reads may be stale.
 
-## 1. RDS or self-managed on EC2?
+## 1. RDS vs self-managed PostgreSQL on EC2
 
-- Self-managed: full control of OS and extensions, but you handle backups, patching, failover and monitoring.
-- RDS: no SSH to the machine and extensions come from an allowed list, in exchange for far less operations work.
-- Small teams usually pick RDS (or Aurora).
+Postgres on EC2 runs right away; the work comes after that. You schedule backups and test restores, apply patches, build a standby, write the failover procedure and set up monitoring. In return you control the whole machine and can install any extension.
 
-## 2. Multi-AZ vs read replica
+RDS takes most of that off your hands. You can't SSH in, and extensions come from an allowed list. A small team should pick RDS or Aurora, unless it depends on an extension RDS doesn't offer.
 
-| | Multi-AZ | Read replica |
-|---|---|---|
-| Purpose | fault tolerance | more read capacity |
-| Replication | synchronous | asynchronous, with lag |
-| Failover | automatic | manual promotion |
+## 2. Failover: Multi-AZ vs read replica
 
-## 3. Using a replica in Spring Boot
+With Multi-AZ, every commit is written synchronously to a standby in another AZ. If the primary fails, RDS points the endpoint's DNS at the standby by itself, usually within one to two minutes, and the app keeps the same connection string.
 
-Split two datasources: write to the primary, and send reports and search to the replica. Never read from the replica right after a write.
+With only a read replica, someone has to promote it by hand. It receives data asynchronously, so the last few transactions may not have made it across.
+
+## 3. Moving report queries to a read replica
+
+In Spring Boot, define two datasources: writes go to the primary, reports and search read from the replica. Right after a write, read from the primary, because the replica may not have the row yet.
 
 ## Follow-up questions
 
-- **How long does failover take?** Usually one to two minutes; the DNS endpoint switches, so the app must retry and the pool must reconnect.
-- **How does restore work?** Point-in-time restore creates a new instance; it does not overwrite the old one. A wrong `DELETE` needs it too: the standby and replicas copy the mistake.
-- **How is a Multi-AZ DB cluster different?** One writer and two readable standbys, with faster failover. A Multi-AZ instance has a standby you can't read from.
-- **Trap:** "A replica means we have HA." A replica does not replace the primary by itself; HA is Multi-AZ's job.
+- **What saves you from a wrong `DELETE`?** Point-in-time restore, which creates a new instance and leaves the old one alone. The standby and replicas have already copied the mistake.
+- **What must the app do during failover?** Retry, and let the pool drop old connections and open new ones through the updated DNS.
+- **How is a Multi-AZ DB cluster different?** It has one writer and two readable standbys, with faster failover.
+- **Trap:** Feeling safe about HA because there is a replica. If the primary dies at midnight, the app stays down until someone wakes up and promotes it.

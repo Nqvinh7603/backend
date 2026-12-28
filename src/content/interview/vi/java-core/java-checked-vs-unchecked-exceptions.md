@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Checked exception** (như `IOException`) **bắt buộc `catch` hoặc khai báo `throws`**, không thì lỗi biên dịch. **Unchecked** (`RuntimeException` và lớp con) thì không bắt buộc.
+Checked exception (như `IOException`) phải `catch` hoặc khai báo `throws`, không thì lỗi biên dịch. Unchecked (`RuntimeException` và lớp con) thì compiler không ép.
 
 ```mermaid
 flowchart TD
@@ -40,22 +40,21 @@ flowchart TD
 2. Gói lỗi lại thì luôn giữ lỗi gốc (`cause`).
 3. `Error` như hết bộ nhớ thì không bắt.
 
-## 1. Hai loại khác nhau thế nào?
+## 1. Compiler bắt xử lý checked exception
 
-Checked giống biển báo "bắt buộc đội mũ bảo hiểm": compiler ép bạn xử lý. Unchecked giống ổ gà: không ai ép, nhưng gặp thì vẫn ngã.
+Gọi `Files.readString(path)` mà không làm gì thêm, `javac` dừng ở đúng dòng đó với thông báo `unreported exception IOException`. `IOException` kế thừa `Exception`, nên compiler bắt bạn chọn: `catch` tại chỗ, hoặc ghi `throws IOException` lên chữ ký method để người gọi lo. File có tồn tại hay không cũng vậy.
 
-| | Checked | Unchecked |
-|---|---|---|
-| Kế thừa | `Exception` | `RuntimeException` |
-| Compiler ép xử lý | Có | Không |
-| Ví dụ | `IOException` | `IllegalArgumentException` |
+`IllegalArgumentException` thì kế thừa `RuntimeException`. Bạn viết `throw new IllegalArgumentException("amount < 0")` ở đâu cũng được, không ai phải khai báo.
 
-## 2. `throw` và `throws` khác gì?
+Hai từ dễ lẫn: `throw` là lệnh ném ngay lúc đó, `throws` là lời báo trước trên chữ ký.
 
-- **`throw`**: lệnh ném lỗi ngay, `throw new IllegalArgumentException("amount < 0")`.
-- **`throws`**: ghi ở chữ ký method, báo trước method có thể ném lỗi gì.
+## 2. Chọn lớp cha cho exception tự viết
 
-## 3. Gói lỗi đúng cách thế nào?
+Hỏi xem người gọi có làm được gì với lỗi này không. Đọc file cấu hình hỏng thì còn file dự phòng, checked là hợp lý. Đơn hàng không đủ tồn kho thì các tầng giữa chỉ biết chuyền lên, nên chọn `RuntimeException` và để `@RestControllerAdvice` đổi thành response.
+
+Trong Spring còn một lý do nữa: `@Transactional` mặc định chỉ rollback khi gặp unchecked exception hoặc `Error`.
+
+## 3. Giữ lỗi gốc khi gói `SQLException`
 
 ```java
 try {
@@ -65,10 +64,10 @@ try {
 }
 ```
 
-Bắt lỗi con trước lỗi cha; dọn tài nguyên bằng try-with-resources.
+Tham số `e` ở cuối giữ stack trace gốc dưới dòng `Caused by`. Quên nó thì log chỉ còn "Cannot save", không biết sai cột nào.
 
 ## Câu hỏi nối tiếp
 
-- **Log lỗi ở đâu?** Một lần ở tầng xử lý chung (`@RestControllerAdvice`); log rồi ném lại sẽ trùng log.
-- **Dùng exception để rẽ nhánh bình thường được không?** Không: tạo exception tốn kém; "không tìm thấy" thì trả `Optional`.
-- **Bẫy:** "Bắt `Exception` chung cho chắc." Nó nuốt cả bug và che lỗi thật.
+- **Log lỗi ở đâu?** Một lần ở tầng xử lý chung; log rồi ném lại sẽ trùng log.
+- **Dùng exception để rẽ nhánh bình thường được không?** Không nên, tạo stack trace tốn kém. "Không tìm thấy" thì trả `Optional`.
+- **Bẫy:** `catch (Exception e)` cho chắc ăn sẽ nuốt luôn `NullPointerException` do code sai, và bug đó nằm im tới khi dữ liệu hỏng.

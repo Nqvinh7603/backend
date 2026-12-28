@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Tell a **real** failure with **STAR**: how you **detected** it, how long the **rollback** took, **which change** stops it recurring. Don't blame.
+Tell a real failure with STAR: how you detected it, how long the rollback took, and which change stops it recurring.
 
 ```mermaid
 flowchart TD
@@ -41,19 +41,21 @@ flowchart TD
 2. Roll back first, find the cause later.
 3. One concrete change so it doesn't recur.
 
-## 1. Which story to pick?
+## 1. A sample answer: rollback with blue-green
 
-Like telling about a flat tyre: the listener wants to know whether you had a spare and how you check tyres now.
+This sample shows the length and the order. The story itself has to be yours:
 
-- A failure with real impact (error pages, users couldn't log in).
-- You were there while it was handled.
-- The lesson became a concrete action.
+> I was on duty for a release to a VPS running Docker Compose and Nginx. Within minutes the health check and the logs both showed 5xx. Thanks to blue-green the old version was still running, so I pointed Nginx back at it, watched the 5xx stop and told the client we were restored. Then I looked for the cause: the app was missing a new environment variable. The outage lasted a few minutes. I added a required-variables check to the pipeline, before traffic switches.
 
-## 2. What does a sample answer sound like?
+STAR is situation, task, action, result. Follow that order and leave the labels unsaid.
 
-> **S**: a new release went to production on a VPS (Docker Compose, Nginx); the app was missing a new environment variable, so API calls returned 500. **T**: I was on duty for that deploy. **A**: the health check and 5xx logs flagged it within minutes; thanks to blue-green, I pointed Nginx back at the old version still running, then told the client it was restored. **R**: the outage lasted a few minutes; I added a required-variables check to the pipeline before traffic switches.
+## 2. Pick a failed deploy you handled yourself
 
-## 3. What stops it recurring?
+Choose one with real impact, such as error pages or users who couldn't log in. The interviewer will ask who saw it first, which command you ran and how you knew it was fixed. With a story you only heard about, you can't answer those. Look up how many minutes the rollback took, because that question is almost certain.
+
+## 3. Change the process so it doesn't recur
+
+Best if it's something that runs in the pipeline. "We'll be more careful" doesn't count.
 
 | Cause | Blocked by |
 |---|---|
@@ -65,4 +67,4 @@ Like telling about a flat tyre: the listener wants to know whether you had a spa
 
 - **What if you can't roll back?** With an irreversible migration, fix forward (hotfix) or turn the feature off with a feature flag.
 - **Did you tell the client?** Yes, briefly: impact, when it was restored, what you will do.
-- **Trap:** telling a failure someone else caused, or a story whose lesson never became an action.
+- **Trap:** Open with who wrote the bad code and blame is all the listener remembers, however well you handled the rest.

@@ -19,12 +19,12 @@ quiz:
   wrong:
     - "DB không khoá bảng vì rảnh. Lock gắn với transaction đang chạy, mà cả đêm không có transaction nào."
     - "Đúng là JVM cache DNS, nhưng đó là nguyên nhân của ca failover. Ở đây IP của DB không đổi."
-    - "HikariCP cấp connection idle ngay lập tức. Cái treo là query gửi trên một connection đã chết."
+    - "HikariCP mặc định chờ cấp connection tối đa 30 giây. Cái treo là query gửi trên một connection đã chết."
 ---
 
 ## Trả lời ngắn
 
-Đều là **connection chết nằm trong pool**: sau failover vẫn trỏ **database cũ**; sau đêm rảnh, **NAT/firewall đã xoá** mà không báo cho app.
+Cả hai đều do pool còn giữ connection hỏng. Sau failover, connection cũ vẫn nối tới database cũ. Sau đêm rảnh, firewall hoặc NAT đã xoá connection mà không báo app.
 
 ```mermaid
 flowchart TD
@@ -36,28 +36,25 @@ flowchart TD
   E --> X
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Failover: pool và cache DNS giữ IP cũ.
-2. Sau đêm rảnh: TCP gửi lại ~15 phút.
-3. Socket timeout, `maxLifetime` ngắn.
+2. Sau đêm rảnh: TCP gửi lại khoảng 15 phút.
+3. Đặt socket timeout, `maxLifetime` ngắn.
 
-## 1. Vì sao failover xong app vẫn lỗi?
+## 1. Sau failover, pool vẫn giữ connection tới primary cũ
 
-Giống chuyển nhà mà danh bạ vẫn ghi số cũ: gọi mãi không ai nghe.
+Failover trỏ tên host của DB sang IP mới, nhưng connection đã mở vẫn nối tới máy cũ. Máy cũ chết thì query đang chạy treo tới khi chạm timeout. Máy cũ thành replica chỉ đọc thì connection vẫn sống, pool không loại, và mọi lệnh ghi đều lỗi.
 
-- **JVM cache DNS**: tên host đã trỏ sang IP mới nhưng JVM còn nhớ IP cũ (mặc định 30 giây; chỉnh bằng `networkaddress.cache.ttl`).
-- **Pool giữ connection cũ**, chỉ phát hiện lỗi khi chạm timeout.
-- **Database cũ có thể thành chỉ-đọc**: lỗi ghi kéo dài.
+JVM còn cache DNS mặc định 30 giây (`networkaddress.cache.ttl`), nên connection mới cũng có thể đi nhầm trong lúc đó.
 
-## 2. Vì sao treo 15 phút sau một đêm rảnh?
+## 2. Firewall bỏ gói không báo, TCP gửi lại 15 phút
 
-NAT, load balancer, firewall **xoá connection im lặng quá lâu** (AWS NAT khoảng 350 giây) mà không gửi gói báo. App gửi lên connection đó, gói bị bỏ, TCP **gửi lại nhiều lần** tới khoảng **15 phút** mới bỏ cuộc.
+Nhiều firewall xoá connection rảnh quá lâu rồi bỏ gói mà không gửi RST. Linux cứ gửi lại khoảng 15 phút (`tcp_retries2`) mới báo lỗi. AWS NAT Gateway cũng xoá sau 350 giây nhưng có trả RST, nên app lỗi ngay.
 
-## 3. Cấu hình HikariCP ra sao?
+HikariCP kiểm tra connection rảnh trước khi cho mượn, tối đa 5 giây, nên kiểu treo này hay gặp ở pool không kiểm tra khi mượn.
+
+## 3. `max-lifetime` ngắn và `socketTimeout` giới hạn thời gian lỗi
 
 ```yaml
 spring.datasource.hikari:
@@ -66,10 +63,10 @@ spring.datasource.hikari:
   connection-timeout: 3000
 ```
 
-Thêm `socketTimeout` trên URL JDBC để không chờ vô hạn.
+`max-lifetime` 5 phút buộc pool bỏ connection tới primary cũ trong khoảng đó. Thêm `socketTimeout` vào URL JDBC, dài hơn query chậm nhất, để query không chờ vô hạn. PostgreSQL tính bằng giây, MySQL tính bằng mili giây.
 
 ## Câu hỏi nối tiếp
 
-- **Failover thì xoá pool thế nào?** HikariCP `softEvictConnections()`, hoặc dùng proxy như RDS Proxy.
-- **Chứng minh nguyên nhân?** `tcpdump` thấy gói gửi lại mà không có trả lời.
-- **Bẫy:** "DB failover 30 giây thì app cũng hồi phục sau 30 giây." Thiếu timeout đúng, app lỗi lâu hơn nhiều.
+- **Bỏ hết connection cũ ngay khi failover thế nào?** Gọi `softEvictConnections()` của HikariCP, hoặc đặt RDS Proxy ở giữa.
+- **Chứng minh nguyên nhân bằng gì?** `tcpdump` cho thấy một gói được gửi lại nhiều lần mà không có trả lời.
+- **Bẫy:** DB failover mất 30 giây, app có thể lỗi lâu hơn nhiều. `maxLifetime` mặc định 30 phút, nên lỗi ghi có thể kéo dài gần chừng đó.

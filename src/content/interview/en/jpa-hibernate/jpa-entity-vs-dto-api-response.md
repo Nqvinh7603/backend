@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **entity** is how data is stored, a **response** is a promise to the client; gluing them together causes **data leaks, N+1 and infinite loops**. Return a **DTO** (`record`), or query straight into a DTO with a **projection**.
+Returning entities straight from an API can leak data, cause N+1 and send Jackson into a loop. Return a DTO (a `record`), or query straight into one with a projection.
 
 ```mermaid
 flowchart TD
@@ -41,15 +41,15 @@ flowchart TD
 2. Projections for reads, entities for writes.
 3. `@JsonIgnore` is a patch; it does not separate the contract.
 
-## 1. What goes wrong when you return entities?
+## 1. Returning an entity leaks `passwordHash` in the JSON
 
-Like handing a customer the whole stock ledger instead of a receipt: they see things they should not.
+Open the browser's Network tab, look at the response of `GET /users/7`, and there is `passwordHash` right next to the email. The controller returned the `User` entity, and Jackson writes every property that has a getter. It has no idea which ones are secret.
 
-- Sensitive fields such as `passwordHash` leak.
-- Two-way relations (`Order` → `items` → `order`) loop forever in Jackson.
-- Every LAZY relation Jackson touches means one more SELECT or an exception.
+Relations add two more problems. `Order` has `items` and each item points back to its `order`, so Jackson goes round until it blows up. And every LAZY relation it touches means another SELECT, or a `LazyInitializationException` if the session is closed.
 
-## 2. How do you write a projection?
+## 2. Query straight into a DTO for list pages
+
+The page shows the order id, the customer name and the total. Declare a `record` with those three and let JPQL fill it:
 
 ```java
 public record OrderSummary(Long id, String customerName, BigDecimal total) {}
@@ -60,16 +60,14 @@ public record OrderSummary(Long id, String customerName, BigDecimal total) {}
 List<OrderSummary> findSummaries(Status status);   // 1 SQL statement, 3 columns
 ```
 
-## 3. When do you use an entity, when a projection?
+No unused columns are fetched, and Hibernate has no entities to keep watching for changes.
 
-| | Entity | Projection DTO |
-|---|---|---|
-| Used for | changing and saving | read screens, lists |
-| Change tracking | yes | no |
-| Columns fetched | all of them | only the needed ones |
+## 3. For writes, load the entity and map to a DTO
+
+Changing an order's status calls for the entity, since dirty checking only saves objects that are managed. Load the order, change the field, then map it to a DTO inside the service before returning. You pay for this with a few extra classes and some mapping code. In exchange, renaming a field in the entity doesn't break the client's app.
 
 ## Follow-up questions
 
-- **Where do you map entities to DTOs?** In the service, inside the transaction; MapStruct removes the hand-written code.
+- **Where do you map entities to DTOs?** In the service, while the transaction is open. With many fields, MapStruct saves the typing.
 - **Do requests need their own DTO?** Yes, so a client cannot send forbidden fields such as `role`.
-- **Trap:** "Adding `@JsonIgnore` is enough." Your database structure still becomes the API contract.
+- **Trap:** `@JsonIgnore` on `passwordHash` hides that one field. The next sensitive field someone adds without the annotation leaks again.

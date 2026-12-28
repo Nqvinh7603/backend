@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Lag** là số message chưa được xử lý: **log end offset trừ offset đã commit**, nên quy ra **giây**. Lag tăng thì **chẩn đoán trước rồi mới scale**; thêm consumer chỉ giúp khi tải chia đều.
+Lag là số message còn chờ, bằng log end offset trừ offset đã commit. Lag tăng thì xem nó dồn ở partition nào trước. Thêm consumer chỉ có ích khi tải chia đều và còn partition.
 
 ```mermaid
 flowchart TB
@@ -45,28 +45,26 @@ flowchart TB
 2. Chẩn đoán trước khi scale.
 3. Hot partition thì sửa key.
 
-## 1. Chẩn đoán thế nào?
+## 1. Đo consumer lag từng partition
 
-Giống hàng chờ ở siêu thị dài ra: có thể do thiếu quầy, nhưng cũng có thể một quầy kẹt vì một khách mua cả xe hàng.
+`kafka-consumer-groups --describe` in lag của từng partition. Với P1 trong hình, cuối log là 9.000, group mới commit tới 2.000, vậy còn 7.000 message chờ. Consumer xử lý 100 message mỗi giây thì cần 70 giây để hết, chưa kể message mới vào.
 
-- Xem lag **theo từng partition**: dồn một chỗ hay đều?
-- Có **rebalance** liên tục không?
-- **Downstream** (DB, API) có chậm đi không?
-- Lưu lượng vào có tăng thật không, hay có **message hỏng** làm kẹt?
+Theo dõi lâu dài thì lấy metric `records-lag-max` của consumer, hoặc dùng Burrow. Cảnh báo khi lag tăng liên tục nhiều phút, đừng theo ngưỡng cố định.
 
-## 2. Một key chiếm 40% lưu lượng thì sao?
+## 2. Tìm nguyên nhân lag trước khi thêm consumer
 
-Mọi message cùng key vào một partition, nên chỉ một consumer gánh. Thêm consumer hay partition đều không chia được.
+Lag tăng đều thì xem DB hoặc API phía sau có chậm đi không, group có rebalance liên tục không. Phía sau vẫn khoẻ và lưu lượng tăng thật thì mới thêm consumer, tối đa bằng số partition.
 
-- Đổi key mịn hơn, hoặc **salt** (thêm hậu tố ngẫu nhiên) nếu không cần thứ tự tuyệt đối.
-- Tách khách lớn sang topic riêng.
+Chỉ một partition lag thường do một message hỏng bị thử lại mãi, hoặc một key quá đông.
 
-## 3. Đo lag bằng gì?
+## 3. Xử lý hot partition
 
-`kafka-consumer-groups --describe`, Burrow, metric `records-lag-max`. Cảnh báo theo **xu hướng tăng liên tục**, không theo một ngưỡng cố định.
+Key là `customerId`, một khách chiếm 40% message thì cả 40% vào một partition. Tăng partition cũng không tách được, vì cùng key vẫn về cùng chỗ.
+
+Chỉ cần thứ tự trong từng đơn thì đổi key sang `orderId`. Cách khác là salt, thêm hậu tố vào key để rải ra vài partition, nhưng mất thứ tự của khách đó. Khách quá lớn thì tách topic.
 
 ## Câu hỏi nối tiếp
 
-- **Autoscale theo lag được không?** Được (KEDA), nhưng chặn trên bằng số partition và sức chịu downstream.
-- **Lag bằng 0 là tốt?** Chưa chắc: auto-commit với xử lý async có thể commit mà chưa xử lý.
-- **Bẫy:** "Lag tăng là thiếu consumer." Rất thường là downstream chậm hoặc phân bố lệch.
+- **Autoscale theo lag được không?** Được, KEDA làm việc này. Đặt trần bằng số partition và đừng vượt sức DB phía sau.
+- **Lag bằng 0 là tốt?** Chưa chắc. Đẩy việc sang thread khác mà để auto-commit thì offset có thể đi trước phần xử lý.
+- **Bẫy:** DB đang chậm mà thêm consumer thì DB càng chậm, lag càng tăng.

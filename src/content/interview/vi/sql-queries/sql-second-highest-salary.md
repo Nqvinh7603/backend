@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lấy các mức lương **khác nhau** (`DISTINCT`), xếp giảm dần, bỏ mức đầu và lấy một; **bọc trong subquery** để thiếu mức thì ra **NULL**. Cách tổng quát hơn là **`DENSE_RANK()`**.
+Lấy các mức lương khác nhau bằng `DISTINCT`, xếp giảm dần, bỏ mức đầu và lấy một. Bọc trong subquery để thiếu mức thì ra NULL. Cách tổng quát hơn là `DENSE_RANK()`.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   O -->|"không đủ mức"| N["Subquery vô hướng<br/>trả NULL"]
 ```
 
-
 **3 ý phải nói:**
 
 1. `DISTINCT` + `OFFSET`, bọc subquery.
 2. `DENSE_RANK` xử lý đồng hạng.
 3. Không có mức thứ hai thì trả NULL.
 
-## 1. Có những cách viết nào?
+## 1. Lấy mức lương thứ 2 bằng `OFFSET` hoặc `DENSE_RANK`
 
-Giống xếp giải cuộc thi: hai bạn cùng 100 điểm cùng hạng nhất, bạn 90 điểm là hạng nhì, không phải hạng ba.
+Ba nhân viên có lương 100, 100, 90. Đề hỏi mức lương cao thứ 2, nên đáp án là 90, dù dòng thứ 2 vẫn là 100.
 
 ```sql
 -- Cách 1: DISTINCT + OFFSET, bọc để ra NULL
@@ -55,22 +54,18 @@ SELECT MAX(salary) FROM
 WHERE rk = 2;
 ```
 
-## 2. Đồng hạng thì sao?
+Cách 1 ngắn, đủ cho đúng câu hỏi này. Nếu đề hỏi thêm theo phòng ban, hoặc ai nhận mức lương đó, cách 2 dễ sửa hơn. Muốn mức thứ N thì đổi `OFFSET` thành N − 1, hoặc `rk = N`.
 
-Lương `[100, 100, 90]`: cao thứ 2 là **90**.
+## 2. `ROW_NUMBER` và `RANK` cho kết quả sai khi đồng hạng
 
-| Hàm | Kết quả |
-|---|---|
-| `ROW_NUMBER` | 1, 2, 3 → hạng 2 là 100 (sai) |
-| `RANK` | 1, 1, 3 → không có hạng 2 |
-| `DENSE_RANK` | 1, 1, 2 → hạng 2 là 90 (đúng) |
+Với 100, 100, 90, `ROW_NUMBER` đánh số 1, 2, 3 nên hạng 2 là một người lương 100. `RANK` cho hai người đầu cùng hạng 1 rồi nhảy sang 3, lọc `rk = 2` không ra dòng nào. `DENSE_RANK` đánh 1, 1, 2, không bỏ số, nên hạng 2 đúng là 90.
 
-## 3. Không có mức thứ hai thì trả gì?
+## 3. Trả một dòng NULL khi chỉ có một mức lương
 
-Phải trả **một dòng NULL**. Subquery vô hướng rỗng và `MAX()` trên tập rỗng đều ra NULL; dùng `LIMIT/OFFSET` trần thì ra 0 dòng.
+Nếu cả công ty cùng lương 100, câu `LIMIT 1 OFFSET 1` để trần trả về 0 dòng. Đặt nó làm subquery trong `SELECT` thì tập rỗng thành một giá trị NULL. Ở cách 2, `MAX()` trên tập rỗng cũng ra NULL, đó là lý do có `MAX` dù mọi dòng `rk = 2` đều cùng một mức.
 
 ## Câu hỏi nối tiếp
 
-- **Cao thứ 2 của mỗi phòng ban?** `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC)`.
-- **Lương có NULL?** PostgreSQL xếp NULL lên đầu khi `DESC`; thêm `WHERE salary IS NOT NULL`.
-- **Bẫy:** "`ORDER BY salary DESC LIMIT 1 OFFSET 1` là đủ." Thiếu `DISTINCT` thì với `[100, 100, 90]` nó ra 100.
+- **Cao thứ 2 của mỗi phòng ban thì sao?** `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC)`.
+- **Cột lương có NULL thì sao?** PostgreSQL xếp NULL lên đầu khi `DESC`, nên NULL chiếm hạng 1. Thêm `WHERE salary IS NOT NULL`.
+- **Bẫy:** Quên `DISTINCT` thì `OFFSET 1` chỉ bỏ một dòng 100 và trả về dòng 100 còn lại. Test không có lương trùng sẽ không lộ lỗi.

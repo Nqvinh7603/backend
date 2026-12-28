@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-`synchronized` locks the **method body**, but Spring's proxy **commits after the method returns**. In that gap another request reads stale data. The lock also lives in **one JVM** only.
+`synchronized` only locks the method body, while Spring's proxy commits after the method returns. A request that gets in between the two reads the old stock.
 
 ```mermaid
 flowchart TD
@@ -39,18 +39,23 @@ flowchart TD
 **3 points to say:**
 
 1. The lock is released before the commit.
-2. It does not stop other instances.
-3. Let the database guard it: a `WHERE` condition, a version, `FOR UPDATE`.
+2. A JVM lock doesn't stop other instances.
+3. Let the database guard the stock.
 
-## 1. Why does the test still oversell?
+## 1. Spring's proxy commits after `synchronized` releases the lock
 
-Like handing back the room key before the cleaning is done: the next person walks into a messy room.
+A test has 50 threads buy a product with 10 left. It expects exactly 10 orders to succeed and gets more. This is the real order of one call:
 
-The real order: proxy begins the transaction → enters the method, takes the lock → subtracts stock → **releases the lock** → proxy **commits**. Request B takes the lock right after A releases it, but A has not committed, so B still reads `stock = 1`.
+1. The proxy opens a transaction.
+2. Thread A enters the method, takes the lock, reads the stock and subtracts 1.
+3. The method returns and releases the lock.
+4. The proxy commits.
 
-## 2. How do you fix it?
+Thread B can take the lock right after step 3. A hasn't committed yet, so B reads the same number A read, and both of them buy the same item.
 
-Let the database check and subtract in one statement:
+## 2. Subtract stock with one conditional UPDATE
+
+Move both the check and the subtraction into the database:
 
 ```java
 @Modifying
@@ -58,10 +63,12 @@ Let the database check and subtract in one statement:
 int decrease(long id);   // 0 means sold out
 ```
 
-If you must read and compute something more complex, use an **optimistic lock** (`@Version`) or `SELECT ... FOR UPDATE`.
+The database locks the row until commit, so two `UPDATE`s on the same row run one after the other. The later one checks `stock > 0` on the new value, and this stays correct with many pods.
+
+If you have to read, do a more complex calculation and then write, use `@Version` or `SELECT ... FOR UPDATE`.
 
 ## Follow-up questions
 
-- **Move `synchronized` to a caller outside the transaction?** The gap is gone in one JVM, but it still breaks with 2 pods.
+- **What if `synchronized` goes on a caller outside the transaction?** The commit then happens inside the lock, so one JVM is correct, but 2 pods still oversell.
 - **Optimistic or pessimistic?** See [Optimistic or pessimistic locking?](https://steelreed.com/en/interview/transactions/optimistic-vs-pessimistic-locking/).
-- **Trap:** "A single-threaded test passes, so it is correct." This bug only shows up in parallel, e.g. 50 threads buying an item with 10 left.
+- **Trap:** Seeing a single-threaded test pass and calling it fixed. The bug only shows when many threads buy at once.

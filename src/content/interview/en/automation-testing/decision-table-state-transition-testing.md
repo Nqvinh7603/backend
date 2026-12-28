@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**Decision tables** fit logic with **several combined conditions**. **State transition** fits objects with a **life cycle**: test both valid and **forbidden** transitions.
+Use a decision table when the result depends on several conditions combined. Use state transition testing for things with a life cycle, and try the forbidden transitions too.
 
 | Gold member | Order 500k+ | Discount |
 |---|---|---|
@@ -38,20 +38,32 @@ quiz:
 2. Draw the state diagram before writing cases.
 3. Forbidden transitions are test cases too.
 
-## 1. Decision tables
+## 1. Decision tables for combined conditions
 
-Like a cinema price table: adult or child, weekday or weekend; each cell has a price. 2 conditions give 4 combinations, 3 give 8. Drop combinations that can't happen; merge conditions that don't change the result.
+By the table above, a Gold member with a 600,000 order gets 15% off and pays 510,000. The code checks the order first and charges 540,000:
 
-## 2. State transitions
+```java
+if (total >= 500_000) return 10;
+if (gold) return 5;
+return 0;
+```
 
-For an order, list:
+A Gold member with a small order gets the right price, and so does a regular customer with a large one. The bug only shows when both conditions hold, and a decision table makes you write that row down.
 
-- Valid: New → Paid → Shipping → Completed; New → Cancelled.
+Two yes/no conditions give 4 rows, three give 8. Drop combinations that can't happen, and merge rows where a condition makes no difference to the result.
+
+## 2. Test forbidden state transitions
+
+The same Cancel button does different things depending on the order's state. Draw the state diagram first, then take cases from its arrows:
+
+- Valid: New → Paid → Shipping → Completed, and New → Cancelled.
 - Forbidden: Completed → Cancelled, New → Shipping.
-- Repeats: clicking Pay twice.
+- Repeated: clicking Pay twice.
+
+The forbidden group is the one people forget. Even if the screen hides the Cancel button, call the cancel API directly and check that the server refuses and the order's state stays put.
 
 ## Follow-up questions
 
-- **Too many conditions?** Use pairwise testing: cover every pair of values with far fewer cases.
-- **Where do states come from?** The spec, or ask devs for the status enum in code and the DB.
-- **Trap:** testing only the happy path. Money bugs often sit in transitions that should have been blocked.
+- **What if there are too many conditions?** Use pairwise testing: it covers every pair of values with far fewer cases than trying every combination.
+- **Where do you get the list of states?** From the spec. If it's missing there, ask a developer for the status enum in the code and the column in the DB.
+- **Trap:** Test only the happy path and nobody learns that unpaid orders can ship until accounting reconciles the books.

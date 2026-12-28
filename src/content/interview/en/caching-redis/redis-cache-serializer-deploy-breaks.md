@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The **default JDK serializer** ties stored values to the **class name and layout**. When a release changes the DTO, it **can't read the old values**.
+The default JDK serializer ties stored values to the class name and layout. When a release changes the DTO, it can't read the old values.
 
 | Serializer | When the DTO changes |
 |---|---|
@@ -39,15 +39,16 @@ The **default JDK serializer** ties stored values to the **class name and layout
 2. Rolling deploy: old and new versions read the same keys.
 3. Treat cache read errors as misses, not 500s.
 
-## 1. Why does a deploy break the cache?
+## 1. Finding the root cause under `SerializationException`
 
-Like frozen food boxes labelled with the old freezer's codes: get a new freezer and the codes don't match, so you can't find anything.
+The log after the deploy shows `SerializationException`. Scroll down to `Caused by` and you will usually find one of two errors:
 
-- Adding or removing fields without a fixed `serialVersionUID`: `InvalidClassException`.
-- Renaming the class or moving its package: `ClassNotFoundException`.
-- Caching JPA entities: lazy proxies and relationship cycles; cache DTOs instead.
+- `ClassNotFoundException`: the DTO was renamed or moved to another package, while the value in Redis still carries the old name.
+- `InvalidClassException`: the class gained or lost a field without declaring `serialVersionUID`, so Java computes a different number from the one stored.
 
-## 2. How to configure it
+The new release's logic is fine. It is reading data the previous release left behind, and the errors last until those keys expire.
+
+## 2. Storing typed JSON under a versioned prefix
 
 ```java
 RedisCacheConfiguration.defaultCacheConfig()
@@ -57,16 +58,14 @@ RedisCacheConfiguration.defaultCacheConfig()
         new JacksonJsonRedisSerializer<>(mapper, ProductDto.class)));  // no class name stored
 ```
 
-That is the Boot 4 class (Jackson 3). Boot 3 uses `Jackson2JsonRedisSerializer`, now deprecated.
+That is the Boot 4 class (Jackson 3). Boot 3 uses `Jackson2JsonRedisSerializer`, now deprecated. Because the serializer is bound to one type, each cache needs its own configuration through a `RedisCacheManagerBuilderCustomizer`.
 
-Give each cache its own configuration through a `RedisCacheManagerBuilderCustomizer`.
+## 3. A `CacheErrorHandler` keeps read errors from becoming 500s
 
-## 3. What about cache read errors?
-
-By default `SimpleCacheErrorHandler` rethrows and the API returns 500. Write your own `CacheErrorHandler`: `handleCacheGetError` only logs, and Spring treats it as a miss and calls the real method.
+By default `SimpleCacheErrorHandler` rethrows and the API returns 500. Write your own `CacheErrorHandler` whose `handleCacheGetError` only logs. Spring then treats the read as a miss, calls the real method and overwrites the broken value.
 
 ## Follow-up questions
 
 - **Rolling deploy with two versions live?** The versioned prefix gives each version its own keys, so they don't overwrite each other.
-- **Cache JPA entities?** Better not; cache small, stable DTOs.
-- **Trap:** "Just `FLUSHALL` after every deploy." An empty cache everywhere at once floods the DB; see [cache avalanche](https://steelreed.com/en/interview/caching-redis/cache-avalanche-breakdown/).
+- **Cache JPA entities?** Better not, because of lazy proxies and relationship cycles; cache small, stable DTOs.
+- **Trap:** Running `FLUSHALL` after every deploy empties the whole cache at once and floods the DB; see [cache avalanche](https://steelreed.com/en/interview/caching-redis/cache-avalanche-breakdown/).

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Turn on **JDBC batching** (`hibernate.jdbc.batch_size=50`), use **`SEQUENCE`** ids instead of `IDENTITY`, and **`flush()` + `clear()` per chunk**. `IDENTITY` forces Hibernate to INSERT each row immediately to get its id, so **batching is switched off**.
+Set `hibernate.jdbc.batch_size=50`, use `SEQUENCE` ids, and call `flush()` and `clear()` after each chunk. `IDENTITY` makes Hibernate INSERT every row at once to get its id, so batching is lost.
 
 ```mermaid
 flowchart TD
@@ -41,37 +41,31 @@ flowchart TD
 2. Use `SEQUENCE` or UUIDv7, not `IDENTITY`.
 3. For millions of rows use `COPY` or `JdbcTemplate.batchUpdate`.
 
-## 1. Why does a 1-million-row job slow down and run out of memory?
+## 1. A growing persistence context slows the import down
 
-Like stuffing letters into a bag you never empty: every saved entity **stays in the persistence context** (the session's in-memory cache), and each flush walks the whole bag again.
+A 1-million-row import starts fast, gets slower and slower, then runs out of memory. Every entity you `persist` stays in the persistence context, and each flush has to go through all of them looking for changes. So every 50 rows, write to the DB and clear the context:
 
 ```java
 for (int i = 0; i < rows.size(); i++) {
     em.persist(toEntity(rows.get(i)));
-    if (i % 50 == 49) { em.flush(); em.clear(); }   // empty the bag every 50 rows
+    if (i % 50 == 49) { em.flush(); em.clear(); }   // write to the DB, drop 50 entities from the context
 }
 ```
 
-## 2. Which id type should you pick?
+## 2. `IDENTITY` has no id until the INSERT has run
 
-| Id type | Batch insert | Note |
-|---|---|---|
-| `IDENTITY` (auto increment) | No | simple |
-| `SEQUENCE`, `allocationSize = 50` | Yes | one call gets 50 ids |
-| UUIDv7 generated in the app | Yes | time-ordered, keeps the index compact |
+Hibernate needs the id as soon as you call `persist`. With an auto-increment column only the DB knows it, and only after the INSERT, so each statement goes alone and `batch_size` has no effect.
 
-MySQL has no sequences: large imports go straight through JDBC batch with `rewriteBatchedStatements=true`. When inserts of several entity types interleave, add `hibernate.order_inserts=true` or the batches get cut short.
+`SEQUENCE` with `allocationSize = 50` fetches 50 ids in one call, and then 50 INSERTs can be grouped. UUIDv7 generated in the app can be grouped too, and being time-ordered it keeps the index compact. On PostgreSQL, go with `SEQUENCE`.
 
-## 3. How fast can it get?
+MySQL has no sequences, so run large imports through plain JDBC batch with `rewriteBatchedStatements=true`. If inserts of several entity types are interleaved, also set `hibernate.order_inserts=true` so the batches aren't cut short.
 
-| Approach | Rough speed |
-|---|---|
-| One statement each, autocommit | 1–3 thousand rows/s |
-| JDBC batch | 10–50 thousand rows/s |
-| `COPY` (PostgreSQL) | hundreds of thousands of rows/s |
+## 3. When to skip JPA and use `COPY`
+
+Rough figures, depending on the machine: single statements with autocommit reach 1–3 thousand rows/s, JDBC batch 10–50 thousand, PostgreSQL `COPY` hundreds of thousands. If the data only has to land in a table and needs no entity logic, use `COPY`.
 
 ## Follow-up questions
 
 - **What about reading big batches?** Read by keyset (`where id > :last limit 1000`), not `OFFSET`, and commit per chunk.
-- **How do you know batching really works?** Turn on driver logs or datasource-proxy: one round trip carries many rows.
-- **Trap:** "`saveAll()` is a batch insert." It just calls `save` in a loop; batching depends on config and the id type.
+- **How do you know batching really works?** Turn on driver logs or datasource-proxy and check that one send carries many rows.
+- **Trap:** `saveAll()` just calls `save` in a loop. Without `batch_size`, or with `IDENTITY`, 10,000 entities still mean 10,000 sends.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lấy lock bằng **một lệnh** `SET key token NX PX 30000`, token ngẫu nhiên, luôn có TTL. Nhả bằng **Lua chỉ xoá khi token khớp**.
+Lấy lock bằng một lệnh `SET key token NX PX 30000`: token ngẫu nhiên, luôn có TTL. Nhả bằng Lua script, chỉ xoá khi token đúng là của mình.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Nhả lock phải so token.
 3. Lock Redis không đảm bảo đúng tuyệt đối.
 
-## 1. Viết lấy và nhả lock thế nào?
+## 1. Lấy lock bằng `SET NX PX` kèm token
 
-Giống chìa khoá phòng họp có ghi tên người mượn: trả chìa thì kiểm tra đúng tên mình mới trả.
+Hai instance cùng chạy đoạn code này để xử lý đơn 42. `setIfAbsent` là `SET ... NX PX`, nên chỉ instance tới trước nhận `true`, instance kia ném lỗi.
 
 ```java
 String token = UUID.randomUUID().toString();
@@ -53,20 +53,20 @@ try { process(); } finally { redis.execute(UNLOCK_SCRIPT, List.of("lock:order:42
 // if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 ```
 
-## 2. Review hay bắt lỗi gì?
+TTL 30 giây để instance giữ lock chết thì lock tự mất. Tách thành `SETNX` rồi `EXPIRE` mà app chết đúng giữa hai lệnh thì key nằm đó mãi, không ai lấy được lock.
 
-| Lỗi | Hậu quả |
-|---|---|
-| `SETNX` rồi `EXPIRE` tách rời | crash giữa hai lệnh: lock vĩnh viễn |
-| `DEL` không kiểm token | A hết hạn, B lấy lock, A xoá lock của B |
-| `GET` rồi `DEL` ở client | không atomic, cùng lỗi trên |
+## 2. Nhả lock bằng Lua script so token
 
-## 3. Lấy nhiều lock cùng lúc thế nào?
+A chạy 40 giây, lock có TTL 30 giây. Tới giây 30 key hết hạn, B lấy được lock. Giây 40 A gọi `DEL`, xoá luôn lock của B, C lại vào được. Redis không nhớ ai tạo key nên không cản A.
 
-Luôn lấy theo **thứ tự cố định** (sort theo id) để tránh deadlock, có thời gian chờ tối đa, lấy thiếu thì nhả hết.
+Vì vậy key phải chứa token của người giữ, lúc nhả phải so trước. So và xoá nằm trong một script Lua để không lệnh nào chen vào giữa. Tách `GET` rồi `DEL` ở phía app thì vẫn dính lỗi cũ.
+
+## 3. Tránh deadlock khi khoá nhiều đơn
+
+Sắp id tăng dần rồi lấy lock theo thứ tự đó. Nếu một bên lấy 42 rồi 43, bên kia lấy 43 rồi 42, hai bên sẽ chờ nhau. Đặt thời gian chờ tối đa, lấy không đủ thì nhả hết lock đã có.
 
 ## Câu hỏi nối tiếp
 
 - **Việc chạy lâu hơn TTL?** Gia hạn tự động (watchdog của Redisson) kèm fencing token.
 - **Không lấy được lock thì làm gì?** Thử lại có giãn cách, hoặc trả 409.
-- **Bẫy:** "Có TTL là an toàn." GC pause hay mạng chậm có thể khiến hai process cùng tin mình đang giữ lock.
+- **Bẫy:** Có TTL và token rồi vẫn chưa chắc an toàn. GC pause hay mạng chậm có thể khiến hai process cùng tin mình đang giữ lock.

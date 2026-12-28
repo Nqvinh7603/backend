@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **topic** is a named stream of events, split into **partitions**; each partition is an **append-only log**, and the **offset** is a record's position in it. Kafka **doesn't delete on read**: it deletes only by **retention** or **compaction**.
+A topic is a named stream of events, split into partitions. Each partition is an append-only log, and the offset is a record's position in it. Messages stay after they are read; Kafka only deletes by retention or compaction.
 
 ```mermaid
 flowchart TB
@@ -44,26 +44,26 @@ flowchart TB
 2. Reading doesn't delete; groups read independently.
 3. Deletion is by retention or compaction.
 
-## 1. How do topic, partition and offset fit?
+## 1. Each consumer group has its own offset
 
-Like a diary: you only write at the end, and every line is numbered. Each reader keeps their own bookmark; no pages get torn out.
+The last record of P0 in the diagram has offset 41, and the next one will be written at 42. The number only means something inside P0, since P1 has an offset 12 of its own.
 
-- An offset only means something **within one partition**.
-- Each group stores its own offsets, so a new group (`auto.offset.reset=earliest`) can re-read everything still in retention.
+A committed offset is the record the group reads next. `billing` is at 41, so it has exactly one record left; `analytics` is at 12, so it has 30.
 
-## 2. How is it stored on disk?
+## 2. Which offset a new group starts from
 
-Each partition is a directory of **segments** (log file + index). Deleting old data just removes whole segment files, which is cheap.
+When a group has never committed, Kafka looks at `auto.offset.reset`. With `earliest` it reads from the oldest record still kept, even if other groups finished long ago. The default is `latest`, which only takes records that arrive afterwards.
 
-## 3. How do retention and compaction differ?
+## 3. Partitions are stored on disk as segment files
 
-| | Retention | Compaction |
-|---|---|---|
-| Keeps | data for N days or N GB | the latest record per key |
-| Fits | event logs | current state (config, profiles) |
+Each partition is a directory holding several segments, each with a log file and index files. When data expires Kafka deletes whole old segment files, far cheaper than removing records one by one.
+
+## 4. Choosing retention or log compaction
+
+Retention keeps data for N days or N GB, 7 days by default, and suits event logs such as `OrderPlaced`. Compaction keeps the latest record per key and suits current state such as config or profiles. If you need history, choose retention, because compaction gradually drops older versions.
 
 ## Follow-up questions
 
-- **How do you replay?** Reset offsets: `kafka-consumer-groups --reset-offsets --to-datetime`.
-- **How long should retention be?** Long enough to cover the longest consumer outage, e.g. a holiday weekend.
-- **Trap:** "Kafka deletes messages once consumed, like a queue." Reading doesn't change the log.
+- **How do you reread from a point in time?** Stop the group and run `kafka-consumer-groups --reset-offsets --to-datetime`, adding `--execute` to apply it for real.
+- **How long should retention be?** Longer than the worst consumer outage you plan for, such as a holiday weekend.
+- **Trap:** Thinking Kafka deletes messages once someone reads them, then setting a very short retention. A consumer that is down longer than that loses whatever it hadn't read.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **Filter** (Servlet API) runs **before `DispatcherServlet`**; an **Interceptor** (Spring MVC) runs **once the handling controller is known**. Exceptions thrown in a filter **never reach `@ControllerAdvice`**.
+A filter belongs to the Servlet API and runs before `DispatcherServlet`. An interceptor belongs to Spring MVC and runs once the controller is known. An exception thrown in a filter never reaches `@ControllerAdvice`.
 
 ```mermaid
 flowchart TD
@@ -36,33 +36,25 @@ flowchart TD
   F -->|"exception here"| X["Never reaches advice"]
 ```
 
-
 **3 points to say:**
 
 1. Filters: security, CORS, correlation id.
 2. Interceptors know which controller will run.
 3. Filter errors don't reach the advice.
 
-## 1. How do they differ?
+## 1. An exception in a filter never reaches `@ControllerAdvice`
 
-Like the building's front-gate guard (filter) and the receptionist at each office (interceptor): the guard doesn't know which office you're visiting, the receptionist does.
+A token has expired, the JWT filter throws `InvalidTokenException`, and the client gets a 500 even though the `@RestControllerAdvice` has a handler for exactly that exception. `DispatcherServlet` is what calls the advice, and the filter sits in front of it. The advice only receives errors raised inside, from controllers and interceptors.
 
-| | Filter | HandlerInterceptor |
-|---|---|---|
-| Layer | Servlet | Spring MVC |
-| Knows the controller | No | Yes |
-| Hooks | `doFilter` | `preHandle`, `postHandle`, `afterCompletion` |
+In Spring Security, `AuthenticationEntryPoint` writes the 401 and `AccessDeniedHandler` writes the 403. A custom JWT filter should catch the exception and call the `AuthenticationEntryPoint`.
 
-## 2. Who handles errors in a filter?
+## 2. An interceptor can read the controller method
 
-`@ControllerAdvice` only catches errors from controllers inside `DispatcherServlet`. With Spring Security, errors go through:
+`preHandle` receives a `handler` argument that says which method is about to run, so it can read the annotations there. After the controller come `postHandle` and `afterCompletion`. A filter only has `doFilter`, but it also covers requests that never enter Spring MVC. Write a filter for work every request needs, and an interceptor for work that depends on the controller.
 
-- **401** (not authenticated): `AuthenticationEntryPoint`.
-- **403** (not allowed): `AccessDeniedHandler`.
+## 3. `@PreAuthorize` returns 500 because of a generic `Exception` handler
 
-## 3. Why does `@PreAuthorize` return 500?
-
-`@PreAuthorize` runs **inside the controller call**, so `AccessDeniedException` reaches the advice; a generic `Exception` handler catches it and returns 500. Add a dedicated handler:
+`@PreAuthorize` checks permission when the method is called, which is already inside `DispatcherServlet`. `AccessDeniedException` therefore reaches the advice, where a generic `Exception` handler turns it into a 500. Add a dedicated handler:
 
 ```java
 @ExceptionHandler(AccessDeniedException.class)
@@ -73,4 +65,4 @@ ProblemDetail forbidden() { return ProblemDetail.forStatus(HttpStatus.FORBIDDEN)
 
 - **Stop a filter running twice?** Extend `OncePerRequestFilter`.
 - **Order filters?** `@Order` or `FilterRegistrationBean`.
-- **Trap:** "`@ControllerAdvice` catches every exception in the app." It only catches errors inside `DispatcherServlet`.
+- **Trap:** Trusting `@ControllerAdvice` with every error in the app. Filter errors come out in a different format, and clients end up handling two kinds of error response.

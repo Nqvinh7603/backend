@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai API: `POST /links` tạo mã, `GET /{code}` redirect. Mã **7 ký tự Base62** sinh từ **counter cấp theo khoảng**, lưu `code → long_url`, đọc qua **Redis cache-aside**.
+`POST /links` tạo mã 7 ký tự Base62 từ token range, `GET /{code}` redirect. Cặp `code → long_url` nằm trong kho key-value, đọc qua Redis cache-aside.
 
 ```mermaid
 flowchart TD
@@ -36,38 +36,32 @@ flowchart TD
   S -->|"302 redirect"| C
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Đọc gấp 100 lần ghi: Redis gánh đọc.
 2. Cache cả mã không tồn tại.
 3. Redirect 302, analytics qua Kafka.
 
-## 1. Ước lượng
+## 1. Ước lượng 116 lượt ghi/s và 35K lượt đọc/s
 
-Giống quầy gửi đồ: ghi phiếu thì ít, khách đến hỏi lấy đồ thì nhiều.
+Mỗi link tạo một lần nhưng có thể được bấm cả trăm lần, nên tính riêng hai đường. 10 triệu link mỗi ngày là khoảng 116 lượt ghi mỗi giây. Đọc gấp 100 lần là khoảng 11,6K, đỉnh gấp 3 thì khoảng 35K.
 
-| Đại lượng | Con số |
-|---|---|
-| Ghi | 10⁷/ngày ≈ 116/s |
-| Đọc (100:1) | ≈ 11,6K/s, đỉnh ~35K/s |
-| 7 ký tự Base62 | 62⁷ ≈ 3,5 × 10¹² mã |
+Bảy ký tự Base62 cho 62⁷ ≈ 3,5 × 10¹² mã, dùng 10 triệu mã một ngày thì hơn 900 năm mới hết.
 
-## 2. Sinh mã thế nào?
+## 2. Token range sinh mã không trùng
 
-- **Token range**: mỗi instance xin trước một khoảng số (ví dụ 1–1 triệu), cấp dần không cần gọi mạng, rồi đổi sang **Base62** (`a-zA-Z0-9`).
-- Không trùng, nhưng **tuần tự nên đoán được**.
+Mỗi instance xin trước một khoảng số, ví dụ từ 1 tới 1.000.000, rồi tự cấp dần trong bộ nhớ. Đổi mỗi số sang Base62 (`a-zA-Z0-9`) là ra mã. Các khoảng khác nhau nên mã không trùng, và không phải hỏi counter chung cho từng link.
 
-## 3. Đường đọc
+Mã đi theo thứ tự nên đoán được mã kế tiếp.
 
-CDN → service stateless → **Redis cache-aside** (tìm cache, miss thì đọc DB rồi lưu) → DB. Cache cả kết quả **"không tồn tại"** để kẻ dò mã không đâm vào DB.
+## 3. Redirect 302 đọc qua Redis cache-aside
 
-**302** thay vì 301: trình duyệt không nhớ, mọi click qua server nên đếm được, tắt link được.
+Service tìm `code` trong Redis, không có thì đọc kho key-value rồi cất lại. Mã không tồn tại cũng cất với TTL ngắn, để các lượt gọi lặp lại mã sai không xuống DB.
+
+Chọn 302 vì trình duyệt mặc định không nhớ nó. Mọi lượt bấm đều qua server, nên đếm và tắt link được. Với 301, lần sau trình duyệt có thể đi thẳng tới đích. Lượt bấm được đẩy vào Kafka để thống kê sau.
 
 ## Câu hỏi nối tiếp
 
-- **Mã bị đoán?** Xáo counter bằng hoán vị có khoá trước khi Base62.
-- **Một link cực nóng?** Thêm cache trong tiến trình vài giây.
-- **Bẫy:** "Cần database quan hệ phức tạp." Đây là bài key-value.
+- **Làm sao để mã khó đoán?** Xáo counter bằng một hoán vị có khoá trước khi đổi sang Base62.
+- **Một link được bấm quá nhiều thì sao?** Thêm cache vài giây trong bộ nhớ của service, trước Redis.
+- **Bẫy:** Vẽ nhiều bảng quan hệ và join là đi lạc. Đường đọc chỉ tra một key, kho key-value là đủ.

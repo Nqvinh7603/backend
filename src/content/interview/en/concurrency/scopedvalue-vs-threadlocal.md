@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **ScopedValue** binds an **immutable** value to **a block of code**; it's gone when the block ends. A **ThreadLocal** belongs to the **thread** and lives until `remove()`.
+A `ScopedValue` ties a value to a block of code and is gone when the block ends. A `ThreadLocal` belongs to the thread and lives until `remove()`.
 
 | | `ThreadLocal` | `ScopedValue` (Java 25) |
 | --- | --- | --- |
@@ -35,13 +35,13 @@ A **ScopedValue** binds an **immutable** value to **a block of code**; it's gone
 
 **3 points to say:**
 
-1. You can't forget `remove()`, so nothing leaks into the next request.
-2. Subtasks inherit it cheaply, with no map copy like `InheritableThreadLocal`.
+1. No `remove()` to forget, so nothing leaks into the next request.
+2. Subtasks inherit it without copying a map.
 3. Final since Java 25 (JEP 506).
 
-## 1. How do you write it?
+## 1. How `ScopedValue` prevents leaks between requests
 
-Like a visitor badge in an office building: once you walk out the door, the badge stops working.
+A filter calls `CURRENT_USER.set(an)` and forgets `remove()`. The thread goes back to the pool and picks up Binh's request, and any code that reads `CURRENT_USER` before it is set again sees An. `ScopedValue` has no `set()`; you put the whole handling step inside `run`:
 
 ```java
 static final ScopedValue<User> USER = ScopedValue.newInstance();
@@ -51,14 +51,14 @@ USER.get();      // inside the block: user; outside: NoSuchElementException
 USER.orElse(ANONYMOUS);
 ```
 
-## 2. When should you switch?
+`handle` and every method it calls can read `USER`. Whether `run` returns or throws, the value is gone afterwards.
 
-- **Switch**: your own context that is read often and never changes: user, tenant, trace id.
-- **Keep ThreadLocal**: Spring Security (`SecurityContextHolder`) and logback's MDC still read ThreadLocal.
-- **Keep ThreadLocal**: per-thread caches such as `SimpleDateFormat`; a ScopedValue has nowhere to cache.
+## 2. When to switch and when to keep `ThreadLocal`
+
+A user, tenant or trace id that your code sets once and then only reads is a good candidate. Spring Security's `SecurityContextHolder` and logback's MDC still read `ThreadLocal`, so leave those as they are. Keep per-thread caches such as `SimpleDateFormat` too: a `ScopedValue` disappears with its block, so it can't hold anything for long.
 
 ## Follow-up questions
 
-- **Does a task in an `ExecutorService` see the value?** No. Read it first and pass it in, or rebind inside the task.
+- **Does a task in an `ExecutorService` see the value?** No, `get()` throws `NoSuchElementException`. Read it first and pass it in, or rebind inside the task.
 - **Need a different value for an inner part?** Call `where` in a nested block; the old value comes back after it.
-- **Trap:** "ScopedValue is the new ThreadLocal and replaces it everywhere." Libraries that read ThreadLocal still need ThreadLocal.
+- **Trap:** Rip out every `ThreadLocal` in favour of `ScopedValue` and your logs lose their trace id, because MDC doesn't read `ScopedValue`.

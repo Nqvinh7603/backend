@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đọc không khoá**, **ghi chỉ khoá đúng một bucket**: bucket rỗng thì chèn bằng **CAS**, có sẵn node thì **khoá node đầu**.
+Đọc không khoá. Ghi chỉ khoá đúng một bucket: bucket rỗng thì chèn bằng CAS, có sẵn node thì khoá node đầu.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,33 @@ flowchart TD
 2. `compute`, `merge` nguyên tử, hàm truyền vào phải ngắn.
 3. Không cho `null` để `get` không mơ hồ.
 
-## 1. Java 7 và Java 8 khác gì?
+## 1. Java 8 khoá từng bucket thay cho 16 segment của Java 7
 
-Giống siêu thị: Java 7 chia 16 quầy cố định; Java 8 mỗi kệ hàng có khoá riêng, nhiều người lấy hàng cùng lúc hơn.
+Java 7 chia map thành các `Segment`, mặc định 16, mỗi segment một khoá. Hai thread ghi vào hai key khác nhau vẫn phải chờ nhau nếu chúng rơi vào cùng segment, và cùng lúc nhiều nhất 16 thread ghi được.
 
-| Tiêu chí | Java 7 | Java 8+ |
-|---|---|---|
-| Đơn vị khoá | 16 `Segment` cố định | từng bucket |
-| Mức song song | bằng số segment | gần bằng số bucket |
+Từ Java 8, khoá nằm ở từng bucket. Table càng lớn thì càng nhiều thread ghi song song được.
 
-## 2. `put` chạy ra sao?
+## 2. `put` dùng CAS cho bucket rỗng, `synchronized` cho bucket có node
 
-- Bucket rỗng: chèn bằng **CAS** (compare-and-swap: ghi nếu chưa ai đổi), không khoá.
-- Đang resize: thread giúp chuyển dữ liệu trước.
-- Còn lại: `synchronized` trên node đầu rồi chèn.
+Thread tính hash để tìm bucket rồi gặp một trong ba trường hợp:
+
+- Bucket rỗng: chèn bằng CAS (compare-and-swap, chỉ ghi nếu chưa ai đổi), không khoá.
+- Map đang resize: thread giúp chuyển dữ liệu sang table mới rồi mới ghi.
+- Bucket có node: `synchronized` trên node đầu rồi chèn.
+
+Đếm hay tạo giá trị khi thiếu thì gọi method có sẵn, vì `get` rồi `put` là hai bước và thread khác chen vào giữa được:
 
 ```java
 map.merge("a", 1, Integer::sum);         // cộng dồn nguyên tử
 map.computeIfAbsent(k, key -> load());   // load() phải ngắn, không gọi mạng
 ```
 
-## 3. Vì sao không cho `null`?
+## 3. `ConcurrentHashMap` cấm `null` để `get` chỉ có một nghĩa
 
-Để `get` trả `null` chỉ có một nghĩa: không có key. Map đồng thời không thể vừa `containsKey` vừa `get` atomic để phân biệt.
+`get` trả `null` tức là không có key. Nếu cho lưu `null`, bạn phải gọi thêm `containsKey` để phân biệt, mà giữa hai lời gọi thread khác có thể đã xoá hoặc thêm key đó.
 
 ## Câu hỏi nối tiếp
 
-- **`size()` có chính xác không?** Đếm phân tán kiểu `LongAdder`, chỉ là ước lượng khi đang có thread ghi.
-- **Vì sao `computeIfAbsent` gọi API chậm là nguy hiểm?** Nó giữ khoá bucket, các thread khác cùng bucket phải chờ.
-- **Bẫy:** "`ConcurrentHashMap` khoá cả map mỗi lần ghi." Nó chỉ khoá một bucket.
+- **`size()` có chính xác không?** Bộ đếm chia thành nhiều ô kiểu `LongAdder`, nên chỉ là ước lượng khi đang có thread ghi.
+- **Vì sao `computeIfAbsent` gọi API chậm là nguy hiểm?** Nó giữ khoá bucket, thread khác ghi vào cùng bucket phải chờ.
+- **Bẫy:** Dùng `ConcurrentHashMap` rồi vẫn viết `map.put(k, map.get(k) + 1)`. Từng lệnh thread-safe nhưng cả cụm thì không, hai thread cùng đếm là mất một lần cộng.

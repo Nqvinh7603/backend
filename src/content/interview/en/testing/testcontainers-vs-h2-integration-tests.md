@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**H2** is fast but **a different database**. **Testcontainers** runs the real PostgreSQL/MySQL **production version** in Docker, so pick it by default. `@Transactional` on an integration test cleans data but **hides bugs**.
+Default to Testcontainers: it runs the same PostgreSQL or MySQL version as production in Docker. H2 is fast but is a different database. Avoid rolling back with `@Transactional`, because a test that never commits leaves some bugs hidden.
 
 ```mermaid
 flowchart TD
@@ -34,46 +34,43 @@ flowchart TD
   T -->|"clean up data"| C["TRUNCATE, random IDs, @Sql"]
 ```
 
-
-
 **3 points to say:**
 
-1. H2 lacks `jsonb` operators, `ON CONFLICT DO UPDATE`, and locks differently.
+1. H2 lacks `jsonb` operators and locks differently.
 2. Use Testcontainers with one shared container.
 3. Clean data with TRUNCATE, not rollback.
 
-## 1. Why not trust H2?
+## 1. Some PostgreSQL statements don't run on H2
 
-Like learning to drive an automatic and taking the test in a manual: close enough, but the differences fail you.
+`INSERT ... ON CONFLICT DO UPDATE` works on PostgreSQL, but H2 reports a syntax error even in compatibility mode. The `jsonb` operators are missing too. Migrations written for PostgreSQL therefore often fail as soon as the tests start.
 
-- Different data types, syntax and row locking.
-- Migrations written for PostgreSQL often don't run on H2.
+Harder to spot are statements that run on both but lock rows differently: the test is green on H2 and the bug appears in production. H2 fits only when the application uses very basic SQL and the test machine has no Docker.
 
-## 2. How do you set up Testcontainers?
+## 2. Declaring a PostgreSQL container with `@ServiceConnection`
 
 ```java
 @SpringBootTest
 @Testcontainers
 class OrderFlowIT {
   @Container @ServiceConnection   // configures the DataSource for you
-  static PostgreSQLContainer pg = new PostgreSQLContainer("postgres:18-alpine");
+  static PostgreSQLContainer pg = new PostgreSQLContainer("postgres:19-alpine");
 }
 ```
 
-Pin the production version; `static` shares it across the class. Testcontainers 2 uses `org.testcontainers.postgresql.PostgreSQLContainer`, with no `<?>`; the old class in `org.testcontainers.containers` is deprecated.
+Write the exact version production runs. With `static`, every test in the class shares one container. From Testcontainers 2, import `org.testcontainers.postgresql.PostgreSQLContainer`, with no `<?>`; the old class in `org.testcontainers.containers` is deprecated.
 
-## 3. Why is `@Transactional` on a test dangerous?
+## 3. `@Transactional` on a test skips the commit
 
-The test rolls back, so it **never commits**:
+Each test ends in a rollback, so some paths behave differently from production:
 
-- Listeners that run after commit never run.
-- Lazy loading "works" because the session is still open; production fails.
-- Real HTTP requests (`RANDOM_PORT`) run on another thread, so the rollback doesn't apply.
+- Listeners that run after commit are never called.
+- Lazy loading works because the session is still open, while production throws.
+- Real HTTP requests (`RANDOM_PORT`) run on another thread and commit on their own, so the rollback can't clean them up.
 
-Use `TRUNCATE` in `@BeforeEach` or data with random IDs instead.
+Run `TRUNCATE` in `@BeforeEach`, or give each test data with random IDs.
 
 ## Follow-up questions
 
-- **Besides the DB?** Kafka, Redis: test against what runs in production. For AWS, LocalStack; new images need an auth token since 3/2026.
-- **CI slow because of container startup?** Share the container, use `-alpine` images, run in parallel.
-- **Trap:** "Passing on H2 means correct on PostgreSQL." Differences in strings, time zones and locks often show up only in production.
+- **What else is it used for besides the DB?** Kafka and Redis. For AWS there is LocalStack; new images need an auth token since 3/2026.
+- **CI is slow because of container startup?** Share containers across classes, pick `-alpine` images, run in parallel.
+- **Trap:** Passing on H2 isn't enough to say a query is right on PostgreSQL. String comparison, time zones and locks are three places where they often differ.

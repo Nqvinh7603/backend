@@ -24,9 +24,9 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai đủ dùng. **TestNG** có sẵn group, `@DataProvider`, song song trong `testng.xml`. **JUnit 5** hợp dự án Spring đã dùng JUnit.
+Cả hai đủ dùng. TestNG có sẵn group, `@DataProvider` và chạy song song trong `testng.xml`. JUnit hợp dự án Spring vốn đã dùng nó.
 
-| | TestNG | JUnit 5 |
+| | TestNG | JUnit 5 và 6 |
 |---|---|---|
 | Chạy trước | `@BeforeMethod`, `@BeforeSuite` | `@BeforeEach`, `@BeforeAll` (≈ `@BeforeClass`) |
 | Nhóm | `groups = "smoke"` | `@Tag("smoke")` |
@@ -39,9 +39,9 @@ Cả hai đủ dùng. **TestNG** có sẵn group, `@DataProvider`, song song tro
 2. Group/tag: smoke trên PR, regression ban đêm.
 3. Song song thì mỗi thread một WebDriver.
 
-## 1. Data provider
+## 1. Chạy một test với nhiều bộ dữ liệu bằng `@DataProvider`
 
-Như một công thức nấu thử với nhiều bộ nguyên liệu.
+TestNG gọi `badLogins()` trước, nhận về hai dòng, rồi chạy `showsError` cho từng dòng với email và câu báo lỗi tương ứng:
 
 ```java
 @DataProvider(parallel = true)
@@ -51,7 +51,11 @@ public Object[][] badLogins() { return new Object[][] {{"", "Nhập email"}, {"a
 public void showsError(String email, String message) { ... }
 ```
 
-## 2. Chạy song song an toàn
+Cần thêm ca thứ ba thì thêm một dòng. Bên JUnit, `@ParameterizedTest` với `@MethodSource` làm cùng việc đó. Ca này gắn group `regression` nên để chạy ban đêm, PR chỉ chạy `smoke` cho nhanh.
+
+## 2. Chạy song song với `ThreadLocal<WebDriver>`
+
+Bật song song lên và test này bấm vào trang của test kia. Thường là do một biến `static WebDriver` dùng chung cho cả suite, mà WebDriver không thread-safe. Cất driver trong `ThreadLocal` để mỗi thread có trình duyệt riêng:
 
 ```java
 private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
@@ -59,13 +63,14 @@ private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
 @AfterMethod(alwaysRun = true) public void close() { DRIVER.get().quit(); DRIVER.remove(); }
 ```
 
-## 3. Khác biệt đáng nhắc
+## 3. Khi nào chọn JUnit hay TestNG
 
-- TestNG có `dependsOnMethods`; dùng nhiều thì test dính nhau, khó chạy lẻ.
-- `IRetryAnalyzer` của TestNG; JUnit cần extension hoặc retry ở Maven Surefire.
+Unit test đã chạy bằng JUnit thì test giao diện dùng luôn, đỡ phải bảo trì hai framework. Bản hiện tại là JUnit 6, các annotation trong bảng vẫn y nguyên.
+
+Chọn TestNG khi bộ test UI đứng riêng một repo và cần retry có sẵn (`IRetryAnalyzer`); JUnit phải nhờ extension hoặc Maven Surefire. Dè chừng `dependsOnMethods` của TestNG: ca trước đỏ là ca sau bị bỏ qua, và khó chạy lẻ từng ca.
 
 ## Câu hỏi nối tiếp
 
-- **`alwaysRun = true` để làm gì?** Để `@AfterMethod` vẫn chạy khi test fail, không rò trình duyệt.
+- **`alwaysRun = true` để làm gì?** Để `@AfterMethod` vẫn chạy khi bước trước đó fail, không rò trình duyệt.
 - **Retry có tốt không?** Tối đa một lần và ghi lại; retry giấu flaky nếu không theo dõi.
-- **Bẫy:** test phụ thuộc thứ tự chạy. Bật song song là vỡ ngẫu nhiên.
+- **Bẫy:** Test sau dùng tài khoản do test trước tạo thì chạy tuần tự vẫn xanh. Bật song song là đỏ ngẫu nhiên, mỗi lần một chỗ.

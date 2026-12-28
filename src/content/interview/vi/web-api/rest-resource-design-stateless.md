@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-URL là **danh từ số nhiều** (`/orders/123/items`), **hành động là HTTP method**. **Stateless** là mỗi request đủ thông tin, **không có session trong bộ nhớ** một instance.
+URL là danh từ số nhiều (`/orders/123/items`), còn hành động do HTTP method nói. Stateless nghĩa là request mang đủ thông tin để instance nào cũng xử lý được.
 
 ```mermaid
 flowchart TD
@@ -35,33 +35,32 @@ flowchart TD
   B --> S
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Danh từ số nhiều, lồng 1–2 cấp.
-2. Không lộ tên service.
-3. Session trong heap là vi phạm.
+2. Không để lộ tên service trong URL.
+3. Session trong heap là vi phạm stateless.
 
-## 1. Đặt URL thế nào?
+## 1. URL chỉ tài nguyên, HTTP method chỉ hành động
 
-Giống địa chỉ nhà: chỉ ra "ở đâu" (`/users/42/orders`), còn "làm gì" là động từ đi kèm (GET, POST).
+`/getOrdersByUser?id=42` nhét động từ vào đường dẫn, nên thêm một thao tác là phải thêm một URL. Viết theo tài nguyên thì thành `GET /users/42/orders?status=PAID`: đường dẫn chỉ ra đơn hàng của user 42, `GET` nói là đọc.
 
-- `GET /users/42/orders?status=PAID`, không phải `/getOrdersByUser?id=42`.
-- Hành động ngoài CRUD: `POST /orders/123/cancellation`.
-- Chữ thường, gạch nối, không đuôi `.json`.
+Thao tác ngoài CRUD thì tạo một tài nguyên con, ví dụ huỷ đơn: `POST /orders/123/cancellation`. URL viết chữ thường, nối từ bằng gạch nối, không có đuôi `.json`.
 
-## 2. Sao không đặt tên service vào URL?
+## 2. Đừng để tên service nội bộ trong URL
 
-`/order-service/api/orders` buộc client theo **cách bạn chia microservice**. Tách hay gộp service là URL phải đổi. Gateway route theo tài nguyên (`/orders/**` → order-service) để bên trong tự do thay đổi.
+Client đang gọi `/order-service/api/orders`. Khi team tách `order-service` làm đôi, URL đó phải đổi và mọi client sửa theo.
 
-## 3. Stateless giúp scale thế nào?
+Client nên gọi `/orders/123`, còn gateway giữ luật `/orders/**` → `order-service`. Tách hay gộp service thì chỉ sửa luật ở gateway.
 
-Không có session dính một instance nên load balancer gửi request tới **instance nào cũng được**: thêm máy và deploy dễ. JWT hoặc session lưu ở Redis đều giữ app stateless. Vi phạm là **lưu session trong `HashMap`** của một instance.
+## 3. Session trong `HashMap` mất khi request sang instance khác
+
+User đăng nhập ở instance A và session nằm trong heap của A. Request kế tiếp được load balancer đưa sang B, B không có session đó nên trả `401`.
+
+Muốn stateless thì client gửi JWT kèm mỗi request, hoặc lưu session ở Redis dùng chung. Khi đó thêm máy hay restart lúc deploy đều không làm user bị đăng xuất.
 
 ## Câu hỏi nối tiếp
 
-- **Thêm nhiều phần tử một lần?** Chọn rõ all-or-nothing (lỗi là huỷ hết) hay thành công từng phần.
-- **REST có bắt buộc HATEOAS?** Không; hầu hết API dừng ở tài nguyên + method + status.
-- **Bẫy:** "Stateless nghĩa là app không lưu gì." Có database vẫn stateless; chỉ cấm trạng thái trong bộ nhớ một instance.
+- **Thêm nhiều phần tử trong một request thì sao?** Ghi rõ trong tài liệu: lỗi một phần tử là huỷ hết (all-or-nothing), hay vẫn lưu phần hợp lệ.
+- **REST có bắt buộc HATEOAS không?** Theo định nghĩa gốc thì có, nhưng hầu hết API thực tế dừng ở tài nguyên, method và status.
+- **Bẫy:** Đừng hiểu stateless là app không được lưu gì. App ghi vào database vẫn stateless, vì mọi instance đều đọc được dữ liệu đó.

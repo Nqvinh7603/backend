@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`List<Integer>` **không phải** `List<Number>`, dù `Integer` là `Number`. Muốn linh hoạt thì nhớ **PECS**: lấy ra dùng `extends`, bỏ vào dùng `super`.
+`Integer` là `Number`, nhưng `List<Integer>` không phải `List<Number>`. Muốn nhận nhiều kiểu list thì nhớ PECS: lấy ra dùng `extends`, bỏ vào dùng `super`.
 
 ```mermaid
 flowchart TD
@@ -37,11 +37,9 @@ flowchart TD
 
 1. Chỉ đọc ra: `List<? extends Number>`.
 2. Chỉ ghi vào: `List<? super Integer>`.
-3. Vừa đọc vừa ghi: dùng kiểu cụ thể `List<T>`.
+3. Vừa đọc vừa ghi: `List<T>`.
 
-## 1. Vì sao `List<Integer>` không phải `List<Number>`?
-
-Nếu cho phép, ta bỏ được `3.14` vào một list vốn chỉ chứa số nguyên, giống bỏ táo vào giỏ chỉ dành cho cam.
+## 1. Vì sao `List<Integer>` không gán được cho `List<Number>`
 
 ```java
 List<Integer> ints = new ArrayList<>();
@@ -49,25 +47,25 @@ List<Number> nums = ints;   // lỗi biên dịch
 nums.add(3.14);             // nếu được phép, list Integer chứa Double
 ```
 
-## 2. Mỗi kiểu đọc, ghi được gì?
+Dòng hai báo `List<Integer> cannot be converted to List<Number>`. Thử giả sử nó cho qua: `nums` và `ints` là cùng một list, dòng ba bỏ `3.14` vào, rồi đoạn code khác lấy `Integer` từ `ints` ra và nhận `ClassCastException`. Java chặn sớm để lỗi không trôi tới đó. Tính chất này gọi là invariant.
 
-| Kiểu | Đọc ra | Ghi vào |
-|---|---|---|
-| `List<? extends Number>` | `Number` | không được |
-| `List<? super Integer>` | `Object` | `Integer` |
-| `List<?>` | `Object` | không được |
+## 2. Dùng `? extends` để đọc, `? super` để ghi
 
 ```java
 double sum(List<? extends Number> xs) { ... }        // nhận List<Integer>, List<Double>
 void fill(List<? super Integer> out) { out.add(1); } // nhận List<Number>, List<Object>
 ```
 
-## 3. JDK áp dụng PECS ở đâu?
+`sum` chỉ đọc. Dù list thật là `Integer` hay `Double` thì lấy ra vẫn là `Number`, nên khai `? extends Number`. Đổi lại không `add` được gì ngoài `null`, vì compiler không biết list thật chứa kiểu nào.
 
-`Collections.copy(List<? super T> dest, List<? extends T> src)`: nguồn để đọc dùng `extends`, đích để ghi dùng `super`.
+`fill` chỉ ghi. List của `Integer`, `Number` hay `Object` đều chứa được số `1`, nên khai `? super Integer`. Lúc đọc ra thì chỉ chắc nó là `Object`. Nếu khai `List<Number>`, method vẫn `add` được nhưng không nhận `List<Object>`.
+
+## 3. PECS trong chữ ký của `Collections.copy`
+
+Chữ ký của method này là `copy(List<? super T> dest, List<? extends T> src)`. Nguồn để đọc nên là `extends`, đích để ghi nên là `super`. PECS viết tắt đúng chuyện này: producer extends, consumer super.
 
 ## Câu hỏi nối tiếp
 
-- **Mảng thì sao?** `Integer[]` lại là `Number[]`; sai kiểu chỉ lộ lúc chạy bằng `ArrayStoreException`.
-- **Có nên dùng wildcard ở kiểu trả về không?** Không, nó đẩy rắc rối sang người gọi.
-- **Bẫy:** "`List<?>` giống `List<Object>`." `List<?>` nhận list kiểu bất kỳ nhưng chỉ đọc; `List<Object>` chỉ nhận đúng `List<Object>`.
+- **Mảng thì sao?** `Integer[]` lại là `Number[]`; bỏ `3.14` vào thì biên dịch được, chạy mới ném `ArrayStoreException`.
+- **Có nên dùng wildcard ở kiểu trả về không?** Không, người gọi sẽ phải mang wildcard đó đi khắp code của họ.
+- **Bẫy:** Khai `List<Object>` để nhận list nào cũng được thì truyền `List<String>` vào là lỗi biên dịch. Cần nhận mọi list để đọc thì dùng `List<?>`.

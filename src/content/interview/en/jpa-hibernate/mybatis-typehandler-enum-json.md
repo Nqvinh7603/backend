@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **TypeHandler** converts between a Java type and a DB column type. MyBatis ships them for common types; enums with custom codes, JSON and arrays need your own.
+A TypeHandler converts between a Java type and a DB column type. MyBatis ships them for common types and enums; enums with custom codes, JSON and arrays need one you write.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,15 @@ flowchart TD
 2. Never store the ordinal: adding a constant breaks old data.
 3. JSON needs a custom handler that uses Jackson.
 
-## 1. How should an enum be stored?
+## 1. Storing an enum by ordinal corrupts old data
 
-Like an airport code: "SGN" stays the same even if the airport list is reordered.
+`EnumOrdinalTypeHandler` stores a constant's position, so `ACTIVE` in first place becomes 0. Someone inserts `PENDING` above it, and from that deploy on every old 0 reads as `PENDING`. The app reports no error.
 
-| Approach | Stores | Risk |
-| --- | --- | --- |
-| `EnumTypeHandler` (default) | `"ACTIVE"` | renaming a constant breaks it |
-| `EnumOrdinalTypeHandler` | `0` | inserting or reordering breaks it |
-| Custom handler | a fixed code `"A"` | the safest |
+The default `EnumTypeHandler` stores the text `"ACTIVE"`, so reordering is harmless and only renaming a constant breaks it. For most tables the default is enough. When another system shares the DB, or names change often, write a handler that stores a fixed code such as `"A"`.
 
-## 2. How do you write a handler for a JSON column?
+## 2. Write a TypeHandler for a JSON column
 
-Extend `BaseTypeHandler<T>`, write with `writeValueAsString`, read with `readValue`:
+Extend `BaseTypeHandler<Address>`. Writing turns the object into a string, reading does the reverse:
 
 ```java
 public void setNonNullParameter(PreparedStatement ps, int i, Address a, JdbcType t) throws SQLException {
@@ -63,15 +59,16 @@ public Address getNullableResult(ResultSet rs, String col) throws SQLException {
 }
 ```
 
-PostgreSQL `jsonb` needs `ps.setObject(i, json, Types.OTHER)`.
+`toJson` and `fromJson` call Jackson's `writeValueAsString` and `readValue`. There are two more `getNullableResult` overloads, by column index and from a `CallableStatement`, written the same way.
 
-## 3. Where do you register a handler?
+A PostgreSQL `jsonb` column does not accept `setString`; use `ps.setObject(i, json, Types.OTHER)`.
 
-- App-wide: `mybatis.type-handlers-package: com.shop.handler`.
-- One column: `#{address, typeHandler=com.shop.AddressHandler}` or on a `<result>` in a `resultMap`.
+## 3. Register a TypeHandler with MyBatis
+
+Set `mybatis.type-handlers-package: com.shop.handler` and every `Address` field in the app uses it. If only one column needs it, name it on the spot: `#{address, typeHandler=com.shop.AddressHandler}` for writes, and `typeHandler` on the `<result>` in the `resultMap` for reads.
 
 ## Follow-up questions
 
 - **Does the handler deal with `null`?** `BaseTypeHandler` handles `null`; you only write the non-`null` part.
-- **Jackson exceptions?** Wrap them in `SQLException` so the error names the column.
-- **Trap:** "Ordinals save space, so they are better." You save a few bytes and pay with wrong reads.
+- **Jackson exceptions?** Jackson 3 (Spring Boot 4) throws unchecked ones, and `BaseTypeHandler` reports them with the column name. Jackson 2 throws checked ones, so wrap them in `SQLException`.
+- **Trap:** Choosing ordinals to save a few bytes per row. When the enum order changes, the data is wrong and no log tells you.

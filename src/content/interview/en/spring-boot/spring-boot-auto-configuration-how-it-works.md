@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`@EnableAutoConfiguration` loads the classes listed in every jar's **`AutoConfiguration.imports`**; each one creates beans **only when its conditions match**. It runs **after your beans**, so if you declare a bean yourself it **backs off**.
+Spring Boot reads the classes listed in every jar's `AutoConfiguration.imports`. Each one creates beans only when its conditions match, and backs off when you have declared the bean yourself.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   M -->|"you declared one"| U["Use your bean"]
 ```
 
-
 **3 points to say:**
 
 1. The list lives in `AutoConfiguration.imports`.
 2. Your bean wins via `@ConditionalOnMissingBean`.
 3. Debug with `--debug`.
 
-## 1. What does an auto-config look like?
+## 1. `JdbcTemplate` is created when the library and a `DataSource` exist
 
-Like a hotel room with toiletries provided: bring your own toothbrush and the hotel doesn't add another.
+Add `spring-boot-starter-jdbc`, set the database URL, and you can inject `JdbcTemplate` without writing a single `@Bean`. It comes from a class inside Spring Boot's jar, shortened here:
 
 ```java
 @AutoConfiguration(after = DataSourceAutoConfiguration.class)
@@ -56,19 +55,18 @@ public class JdbcTemplateAutoConfiguration {
 }
 ```
 
-## 2. Common conditions?
+`@ConditionalOnClass` asks whether the library is on the classpath, and `@ConditionalOnSingleCandidate` asks whether exactly one `DataSource` can be picked. Some other classes use `@ConditionalOnProperty`, so a setting can switch them on or off.
 
-- **`@ConditionalOnClass`**: a class is on the classpath.
-- **`@ConditionalOnMissingBean`**: no bean of that type yet.
-- **`@ConditionalOnSingleCandidate`**: exactly one candidate.
-- **`@ConditionalOnProperty`**: a property is enabled.
+## 2. Auto-config backs off for beans you declare
 
-## 3. Adding a second DataSource, why does JPA stop working?
+Spring processes the application's beans first and auto-config after them. By the time it reaches `@ConditionalOnMissingBean`, it can see your bean and skips the default one. `DataSource` works the same way, so to replace it you just declare your own and turn nothing off.
 
-JPA needs **exactly one** `DataSource`. Two without a `@Primary` means the condition fails and JPA isn't configured. **Fix**: mark the main datasource `@Primary` and configure the second one yourself.
+## 3. Two `DataSource` beans without `@Primary` stop JPA from working
+
+JPA's auto-config also has to pick exactly one `DataSource`. With two equal ones the condition fails and JPA isn't configured. Mark the main database `@Primary` and configure the second one yourself.
 
 ## Follow-up questions
 
-- **Is `spring.factories` still used?** Not for registering auto-configs: since Boot 3 only `AutoConfiguration.imports`; it still serves other things like `EnvironmentPostProcessor`.
+- **Is `spring.factories` still used?** Since Boot 3 it no longer registers auto-configs; it still serves other things like `EnvironmentPostProcessor`.
 - **See why a bean was created?** `--debug` or `/actuator/conditions`.
-- **Trap:** "Auto-config is uncontrollable magic." It's just `@Configuration` with conditions.
+- **Trap:** Adding a `@Bean` the moment one is missing. That can hide the real fault, such as a missing library; the `--debug` report names the condition that failed.

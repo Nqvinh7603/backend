@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Oracle treats an **empty string as NULL**. So `note = ''` is really `note = NULL`: the result is UNKNOWN and no row passes `WHERE`. Search with **`IS NULL`**.
+Oracle stores an empty string as NULL. So `note = ''` is really `note = NULL`: the result is UNKNOWN and no row passes `WHERE`. Search with `IS NULL`.
 
 | You write | Oracle | PostgreSQL |
 |---|---|---|
@@ -38,9 +38,9 @@ Oracle treats an **empty string as NULL**. So `note = ''` is really `note = NULL
 2. Search with `IS NULL`.
 3. Java reads back `null`, not `""`.
 
-## 1. Why does the comparison find nothing?
+## 1. Oracle stores `''` as NULL, so `=` never matches
 
-Think of a blank box on a form: Oracle cannot tell "left empty on purpose" from "not filled in yet".
+The `INSERT` below succeeds, yet the `SELECT` right after it returns 0 rows.
 
 ```sql
 INSERT INTO customer (id, note) VALUES (1, '');
@@ -49,9 +49,9 @@ SELECT * FROM customer WHERE note IS NULL;    -- finds row 1
 SELECT * FROM customer WHERE note <> 'VIP';   -- misses row 1 too
 ```
 
-A comparison with NULL is UNKNOWN, and `WHERE` keeps only TRUE.
+The value became NULL when it was stored, and the `''` written in `WHERE` is NULL as well. Comparing anything with NULL gives UNKNOWN, and `WHERE` keeps only rows that are TRUE. The last query misses customer 1 for the same reason; add `OR note IS NULL` to get everyone.
 
-## 2. What does a Java app run into?
+## 2. Java writes `""` and reads back `null`
 
 ```java
 customer.setNote("");                   // request 1 saves it to Oracle
@@ -59,12 +59,13 @@ String note = found.getNote();          // request 2 reads it back: note == null
 note.isBlank();                         // NullPointerException
 ```
 
-- A `NOT NULL` column rejects `""` with `ORA-01400: cannot insert NULL`.
-- Stop it at the door with `@NotBlank`, or turn `""` into `null` in code so it matches the database.
+No code ever set `null`, and request 2 still throws a `NullPointerException`. On a `NOT NULL` column the error comes sooner, at save time: `ORA-01400: cannot insert NULL`.
 
-## 3. What changes when you move to PostgreSQL?
+For a required field, validate with `@NotBlank` when the request arrives. For an optional one, turn `""` into `null` before saving, so Java and the database hold the same value.
 
-Old data only has NULL. But from that day on the app writes `""`, PostgreSQL keeps it as `''`, and the filter `note IS NULL` starts to miss rows.
+## 3. PostgreSQL keeps `''` and NULL apart
+
+Data moved over from Oracle only has NULL. From that day on the app writes `""`, PostgreSQL keeps it as `''`, and the filter `note IS NULL` starts to miss the new rows.
 
 Joining strings differs too: `'a' || NULL` is `a` in Oracle and NULL in PostgreSQL.
 
@@ -72,4 +73,4 @@ Joining strings differs too: `'a' || NULL` is `a` in Oracle and NULL in PostgreS
 
 - **Can `IS NULL` use an index?** An Oracle B-tree index skips a row when every indexed column is NULL. Add a column that is never NULL to the index, such as `(note, id)`.
 - **Does `NVL(note, '')` help?** No, it still returns NULL. Use a value that is not empty, such as `NVL(note, '-')`.
-- **Trap:** "Make it `UNIQUE` and there is only one empty row." Oracle allows many NULL rows in a `UNIQUE` column.
+- **Trap:** `UNIQUE` won't limit you to one empty row. In Oracle they are all NULL, and a `UNIQUE` column accepts any number of NULL rows.

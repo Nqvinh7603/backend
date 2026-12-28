@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đã xử lý thì **lưu và trả lại đúng kết quả**, kể cả lỗi; chỉ **nhả key** khi lỗi xảy ra **trước mọi tác dụng phụ**.
+Đã xử lý thì lưu kết quả và trả lại y như cũ, kể cả lỗi. Chỉ xoá key khi lỗi xảy ra trước mọi tác dụng phụ.
 
 ```mermaid
 flowchart TD
@@ -44,9 +44,9 @@ flowchart TD
 2. Tiếp quản `PROCESSING` phải hỏi cổng trước.
 3. Sau TTL, UNIQUE theo đơn chặn trừ hai lần.
 
-## 1. Lỗi có lưu lại không?
+## 1. Lưu hay xoá key tuỳ lỗi xảy ra trước hay sau khi gọi cổng
 
-Giống quầy giao dịch: chưa đụng tới tài khoản thì khách cứ quay lại làm lại; đã chuyển tiền rồi thì phải trả đúng biên lai cũ.
+DB lỗi trước khi gọi cổng thì chưa trừ tiền, chạy lại là an toàn. Lỗi sau khi gọi thì có thể đã trừ, nên phải giữ key.
 
 | Lỗi xảy ra lúc | Làm gì với key |
 |---|---|
@@ -54,7 +54,7 @@ Giống quầy giao dịch: chưa đụng tới tài khoản thì khách cứ qu
 | Trước khi gọi cổng thanh toán (DB tạm lỗi) | xoá key, cho retry chạy lại |
 | Sau khi đã gọi cổng | giữ key, trạng thái `UNKNOWN`, hỏi cổng hoặc đối soát |
 
-## 2. Key kẹt `PROCESSING`
+## 2. `locked_until` cho retry tiếp quản key kẹt `PROCESSING`
 
 ```sql
 INSERT INTO idem_keys (client_id, key, req_hash, status, locked_until)
@@ -62,16 +62,18 @@ VALUES (:c, :k, :h, 'PROCESSING', now() + interval '30 seconds')
 ON CONFLICT (client_id, key) DO NOTHING;
 ```
 
-- Pod chết, `locked_until` đã qua: retry **tiếp quản**, nhưng trước tiên **hỏi cổng** theo mã tham chiếu xem đã trừ chưa.
-- Gọi cổng **luôn kèm key**, để gọi lại cũng không trừ hai lần.
+Pod chết thì key nằm lại ở `PROCESSING`. Sau 30 giây, retry tiếp quản key bằng câu `UPDATE` có điều kiện `locked_until < now()`, nên chỉ một request giành được.
 
-## 3. TTL bao lâu, hết hạn thì sao?
+Request đó hỏi cổng xem đã trừ tiền chưa rồi mới gọi lại. Luôn gửi kèm key để cổng cũng chặn trùng.
 
-- Thường **24 giờ**, dài hơn cửa sổ retry của client; job dọn key cũ theo lô.
-- Retry sau TTL là **request mới**. Lớp chặn cuối, trước khi gọi cổng: `UNIQUE (order_id) WHERE status IN ('PROCESSING', 'SUCCEEDED')`.
+## 3. Hết TTL 24 giờ, ràng buộc theo `order_id` chặn trừ tiền lần hai
+
+TTL phải dài hơn khoảng thời gian client còn retry. Sau đó key đã bị xoá, nên retry thành request mới.
+
+Lớp chặn còn lại là partial unique index trên bảng thanh toán: `(order_id) WHERE status IN ('PROCESSING', 'UNKNOWN', 'SUCCEEDED')`. Insert dòng thanh toán trước khi gọi cổng, trùng đơn thì dừng.
 
 ## Câu hỏi nối tiếp
 
 - **Redis hay DB?** DB: lưu key và kết quả cùng transaction. Redis nhanh nhưng có thể mất key khi failover.
 - **Gọi ra cổng ngoài bị timeout?** Xem [claim key khi có lời gọi ra ngoài](https://steelreed.com/interview/microservices/idempotency-key-external-call-timeout/).
-- **Bẫy:** "Lỗi 500 thì xoá key cho client thử lại." Nếu cổng đã trừ tiền, lần thử lại trừ thêm lần nữa.
+- **Bẫy:** Cứ gặp 500 là xoá key thì có lúc cổng đã trừ tiền, và retry trừ thêm lần nữa.

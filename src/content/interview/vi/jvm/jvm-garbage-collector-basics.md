@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**GC** tự dọn object trên **heap** mà chương trình **không còn với tới** từ GC root (biến local, static field). Hết tham chiếu chỉ là **đủ điều kiện**; **JVM quyết lúc nào** dọn.
+GC dọn object trên heap mà chương trình không còn đường đi tới từ GC root (biến local, static field). Hết tham chiếu mới là đủ điều kiện, JVM quyết lúc dọn.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,7 @@ flowchart TD
 2. Hết tham chiếu chưa bị xoá ngay.
 3. `System.gc()` chỉ là gợi ý.
 
-## 1. Thế nào là "không còn với tới"?
-
-Giống bóng bay buộc dây: dây còn nối về tay người cầm (GC root) thì giữ được; dây đứt thì bóng bay mất.
+## 1. Khi nào object được coi là rác
 
 ```java
 Order a = new Order();   // a trỏ tới object 1
@@ -50,21 +48,22 @@ List<Order> list = new ArrayList<>();
 list.add(a);             // object 2 còn sống: a và list vẫn trỏ tới
 ```
 
-## 2. Khi nào GC chạy?
+Biến `a` là một GC root. Sau dòng thứ hai, đi từ `a` chỉ tới được object 2, nên object 1 thành rác, dù còn nằm trên heap thêm một lúc. Giờ có gán `a = null` thì object 2 vẫn sống, vì đi qua `list` vẫn tới.
 
-- **Heap gần đầy** (thường là vùng young, nơi object mới sinh ra): GC tự chạy.
-- Phần lớn object chết trẻ, nên một lần dọn vùng young thường chỉ vài ms.
-- **`System.gc()`**: JVM có thể bỏ qua; code thật không gọi.
-- Dọn xong vẫn không đủ chỗ thì báo `OutOfMemoryError`.
+## 2. Khi nào JVM chạy GC
 
-## 3. Có GC rồi lập trình viên còn phải lo gì?
+Object mới sinh ra ở vùng young. Vùng này hết chỗ, JVM tự chạy GC, chép các object còn sống sang chỗ khác rồi lấy lại phần còn lại. Đa số object chết rất sớm nên thường ít thứ phải chép, và lần dọn này ngắn.
 
-- Đừng giữ tham chiếu không cần: cache static lớn dần là rò rỉ bộ nhớ.
-- GC không đóng file hay connection: dùng try-with-resources.
-- `finalize()` đã deprecated, đừng dùng để dọn tài nguyên.
+Gọi `System.gc()` thì JVM có quyền bỏ qua, code thật không nên dựa vào. Dọn rồi vẫn thiếu chỗ thì bạn nhận `OutOfMemoryError`.
+
+## 3. GC không xử lý memory leak, file, connection
+
+Một `static Map` làm cache mà chỉ thêm không xoá sẽ giữ mọi object bên trong sống mãi. GC thấy vẫn có người trỏ nên để yên, và đó là rò rỉ bộ nhớ.
+
+File và connection cũng phải tự đóng bằng try-with-resources. Đừng trông vào `finalize()`, nó đã deprecated từ Java 9.
 
 ## Câu hỏi nối tiếp
 
-- **GC có làm app dừng không?** Có, những đoạn ngắn gọi là stop-the-world (dừng mọi thread); xem thêm [GC xác định object nào là rác thế nào?](https://steelreed.com/interview/jvm/java-gc-reachability-generations-references/).
-- **Hai object trỏ vòng vào nhau có bị dọn không?** Có, nếu cả cụm không với tới từ GC root; Java không đếm tham chiếu.
-- **Bẫy:** "Gán `null` là object bị xoá ngay." Chỉ là đủ điều kiện; lúc nào dọn do JVM quyết.
+- **GC có làm app dừng không?** Có, những đoạn ngắn gọi là stop-the-world, mọi thread của app đứng lại. Xem [GC xác định object nào là rác thế nào?](https://steelreed.com/interview/jvm/java-gc-reachability-generations-references/).
+- **Hai object trỏ vòng vào nhau có bị dọn không?** Có, nếu từ GC root không tới được chúng. Java không đếm tham chiếu.
+- **Bẫy:** Gán `null` khắp nơi để "giải phóng bộ nhớ" chỉ làm code rối. Object vẫn nằm đó chờ GC, còn biến local thì method xong là hết.

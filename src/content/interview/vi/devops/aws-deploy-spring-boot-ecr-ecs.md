@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Pipeline build image, đẩy lên **ECR** (kho image của AWS), rồi bảo **ECS** thay task cũ bằng task chạy image mới.
+CI build image, đẩy lên ECR (kho image của AWS), rồi bảo ECS thay task cũ bằng task chạy image mới.
 
 ```mermaid
 flowchart LR
@@ -35,29 +35,32 @@ flowchart LR
 
 **3 ý phải nói:**
 
-1. Mỗi commit build một image gắn tag commit SHA.
-2. ECS thay dần task cũ bằng task mới.
-3. Health check lỗi thì tự rollback.
+1. Mỗi commit một image, tag là commit SHA.
+2. ECS thay dần task cũ.
+3. Bật circuit breaker để tự rollback.
 
-## 1. Các bước
+## 1. CI đẩy image lên ECR và deploy ECS
 
-- Test, build image (Dockerfile multi-stage), push lên ECR với tag SHA, không dùng `latest`.
-- Đăng ký task definition mới trỏ image đó, rồi update service.
-- CI đăng nhập AWS bằng OIDC role, không lưu access key.
+CI chạy test, build image bằng Dockerfile multi-stage rồi push lên ECR với tag `a1b2c3d`. Sau đó nó đăng ký một task definition mới trỏ vào đúng image này và update service. CI vào AWS bằng role qua OIDC, nên không phải lưu access key nào.
 
-## 2. Rolling hay blue/green
+Nhìn tag trong task definition là biết code nào đang chạy. Muốn quay lại thì trỏ service về task definition trước.
 
-- **Rolling** (mặc định): `minimumHealthyPercent` và `maximumPercent` quyết định thay bao nhiêu task một lúc. Rẻ, đơn giản.
-- **Blue/green**: dựng bản mới song song, chuyển traffic ở ALB, rollback bằng chuyển lại. Tạm thời tốn gấp đôi tài nguyên.
+## 2. So sánh rolling và blue/green trên ECS
 
-## 3. Điều kiện để deploy êm
+ECS mặc định chạy rolling. Service 4 task với `minimumHealthyPercent` 100 và `maximumPercent` 200 thì lúc deploy có thể lên tới 8 task, và ECS giữ ít nhất 4 task khỏe. Đa số service vậy là đủ.
 
-Health check đúng, graceful shutdown, migration DB tương thích với cả bản cũ lẫn mới.
+Blue/green dựng nguyên bản mới bên cạnh rồi chuyển traffic ở ALB. Có lỗi thì chuyển ngược lại rất nhanh, nhưng tạm tốn gấp đôi tài nguyên. Chọn khi vài phút lỗi đã là đắt, như service thanh toán.
 
-Hay gặp: task mới bị ALB đánh unhealthy rồi bị thay liên tục vì JVM chưa lên kịp. Đặt `healthCheckGracePeriodSeconds` của service dài hơn thời gian khởi động.
+## 3. Task mới lỗi: grace period và circuit breaker
+
+Task mới bị tắt thường do JVM chưa lên kịp mà ALB đã đánh unhealthy. Đặt `healthCheckGracePeriodSeconds` của service dài hơn thời gian khởi động.
+
+Nếu bản mới hỏng thật, ECS cứ thử lại hoài. Deployment circuit breaker có bật rollback sẽ dừng và đưa service về bản ổn định gần nhất.
+
+Lúc deploy, hai bản dùng chung DB nên migration phải hợp với cả hai. App cũng cần graceful shutdown để không cắt request dở.
 
 ## Câu hỏi nối tiếp
 
 - **Chống ghi đè tag?** Bật immutable tags trên ECR.
-- **Quét lỗ hổng image?** ECR image scanning.
-- **Bẫy:** deploy tag `latest`. Không biết đang chạy bản nào và rollback không rõ về đâu.
+- **Quét lỗ hổng image?** Dùng ECR image scanning.
+- **Bẫy:** Deploy bằng tag `latest` thì lúc có sự cố không biết bản nào đang chạy, và rollback cũng không có đích rõ ràng.

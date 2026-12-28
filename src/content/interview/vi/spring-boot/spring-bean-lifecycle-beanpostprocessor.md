@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bean đi qua: **định nghĩa** → **khởi tạo** → **inject** → `@PostConstruct` → **tạo proxy** → sẵn sàng → `@PreDestroy`. **`BeanFactoryPostProcessor`** sửa định nghĩa trước khi có bean; **`BeanPostProcessor`** xử lý từng object.
+Bean được tạo, inject, chạy `@PostConstruct`, rồi mới bọc proxy. `BeanFactoryPostProcessor` sửa định nghĩa trước khi có bean; `BeanPostProcessor` xử lý từng object.
 
 ```mermaid
 flowchart TD
@@ -35,44 +35,37 @@ flowchart TD
   P --> R["Sẵn sàng, rồi @PreDestroy"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Proxy tạo sau `@PostConstruct`.
 2. BFPP sửa định nghĩa, BPP sửa object.
 3. Việc nặng lúc khởi động đặt ở runner.
 
-## 1. Các bước theo thứ tự?
+## 1. Từ bean definition tới lúc đóng context
 
-Giống lắp ráp xe: bản vẽ → khung xe → gắn linh kiện → kiểm tra → sơn và dán tem (proxy) → giao xe.
+Khi context bắt đầu khởi động, `ReportService` mới chỉ là một bean definition gồm tên class, scope và dependency. Từ đó Spring đi lần lượt:
 
-1. Nạp định nghĩa bean; `BeanFactoryPostProcessor` được sửa chúng.
-2. Gọi constructor, inject dependency.
-3. `postProcessBeforeInitialization` → `@PostConstruct`.
-4. `postProcessAfterInitialization`: **proxy cho `@Transactional`, `@Async` tạo ở đây**.
-5. Đóng context: `@PreDestroy`.
+1. `BeanFactoryPostProcessor` sửa các definition.
+2. Spring gọi constructor và inject dependency.
+3. `BeanPostProcessor` chạy bước before-init, gọi `@PostConstruct`.
+4. `BeanPostProcessor` chạy bước after-init, tạo proxy cho `@Transactional`, `@Async`.
+5. Context đóng thì `@PreDestroy` chạy.
 
-## 2. Gọi method `@Transactional` trong `@PostConstruct` có transaction không?
-
-**Không.** `@PostConstruct` chạy trên **object gốc**, proxy chưa được tạo.
+## 2. Gọi `@Transactional` trong `@PostConstruct` không có transaction
 
 ```java
 @PostConstruct
 void init() { this.loadDefaults(); }   // loadDefaults là @Transactional: không có transaction
 ```
 
-## 3. Việc nặng lúc khởi động đặt ở đâu?
+`init()` chạy ở bước 3, còn proxy tới bước 4 mới có, nên code đang chạy trên object gốc. Lời gọi qua `this` cũng không bao giờ đi qua proxy.
 
-| Hook | Lúc chạy |
-|---|---|
-| `@PostConstruct` | Bean vừa xong, context chưa xong |
-| `ApplicationRunner` | Sau khi cả context sẵn sàng |
-| `ApplicationReadyEvent` | App sẵn sàng nhận request |
+## 3. Nạp dữ liệu lúc khởi động bằng `ApplicationRunner`
+
+`ApplicationRunner` chạy khi cả context đã sẵn sàng. Gọi `loadDefaults()` của bean được inject vào runner thì có transaction. Việc cần chờ app sẵn sàng nhận request thì đặt ở `ApplicationReadyEvent`, phát sau các runner. `@PostConstruct` chỉ nên giữ việc nhẹ của riêng bean.
 
 ## Câu hỏi nối tiếp
 
-- **Ví dụ BeanFactoryPostProcessor?** `PropertySourcesPlaceholderConfigurer` thay `${...}`.
+- **Ví dụ `BeanFactoryPostProcessor`?** `PropertySourcesPlaceholderConfigurer` thay `${...}`.
 - **Khai báo BPP bằng `@Bean`?** Để method `static`, tránh tạo bean khác quá sớm.
-- **Bẫy:** "`@PostConstruct` chạy khi app đã sẵn sàng." Nó chạy giữa lúc tạo bean, trước khi có proxy.
+- **Bẫy:** Coi `@PostConstruct` là lúc app đã sẵn sàng. Lúc đó có thể bean khác còn chưa được tạo, và chính bean này chưa có proxy.

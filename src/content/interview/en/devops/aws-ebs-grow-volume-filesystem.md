@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-Growing the volume is only the first step. Then extend the **partition** and the **filesystem**; all three work while the machine runs.
+`df -h` measures the filesystem, and so far AWS has only grown the volume. Extend the partition and then the filesystem; the machine keeps running throughout.
 
 ```mermaid
 flowchart LR
@@ -39,9 +39,9 @@ flowchart LR
 2. Three layers: volume, partition, filesystem.
 3. You can grow, never shrink.
 
-## 1. The exact commands
+## 1. Commands to grow the root disk from 20 to 50 GiB
 
-Like buying the land next door: the plot is bigger, but the fence and the house stay the same until you move them.
+The first three commands call AWS from your machine; the rest run on the EC2 instance itself. When you reach `lsblk`, the disk already shows 50G while the partition inside it is still 20G.
 
 ```bash
 aws ec2 create-snapshot --volume-id vol-0abc --description "before growing the disk"
@@ -55,16 +55,16 @@ sudo resize2fs /dev/nvme0n1p1     # ext4: point at the partition
 sudo xfs_growfs -d /              # xfs: point at the mount point
 ```
 
-Run only one of the last two, depending on the filesystem.
+`growpart` stretches the partition to the end of the disk. Run only one of the last two commands, going by the Type column of `df -hT`: `resize2fs` for ext4, `xfs_growfs` for xfs. Then run `df -hT` again to see the new size.
 
-## 2. When is it different?
+## 2. Disks with no partition, with LVM, or already full
 
-- No partition (a data disk formatted directly): skip `growpart`.
-- With LVM: extend the physical and logical volumes before the filesystem.
-- Disk at 100%: `growpart` needs temporary space in `/tmp`, so free some first.
+A data disk is sometimes formatted directly, and `lsblk` shows no partition under it. Skip `growpart` then and go straight to the filesystem command. With LVM you also have to extend the physical volume and the logical volume before the filesystem.
+
+On a disk that is 100% full, `growpart` can fail because it needs temporary space in `/tmp`. Delete a few files and run it again.
 
 ## Follow-up questions
 
 - **Can you grow it again right away?** Wait until the previous change is `completed`; at most 4 changes in 24 hours.
-- **Need a smaller disk?** Create a smaller volume, copy the data, then swap.
-- **Trap:** growing the disk without finding what filled it. Logs with no rotation fill it again in weeks.
+- **Need a smaller disk?** Create a smaller volume, copy the data over, then swap.
+- **Trap:** Grow the disk without finding what filled it, such as logs with no rotation, and in a few weeks it is full again while you pay for a bigger one.

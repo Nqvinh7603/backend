@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Use Spring Data JPA **auditing**. Turn it on with `@EnableJpaAuditing`, put `AuditingEntityListener` on the entity, then mark the fields. The "current user" comes from an `AuditorAware` bean.
+Use Spring Data JPA auditing: turn it on with `@EnableJpaAuditing`, put `AuditingEntityListener` on the entity and mark the fields. The user name comes from an `AuditorAware` bean.
 
 | Annotation | Fills in |
 |---|---|
@@ -39,7 +39,9 @@ Use Spring Data JPA **auditing**. Turn it on with `@EnableJpaAuditing`, put `Aud
 2. The entity needs `AuditingEntityListener`.
 3. `@CreatedBy` needs an `AuditorAware` bean.
 
-## 1. What does the entity look like?
+## 1. Declare the audit columns in `BaseEntity`
+
+When `orderRepository.save(order)` reaches the INSERT, `AuditingEntityListener` writes the current time into `createdAt` and `updatedAt`, and the logged-in user's name into `createdBy`. The service sets nothing. Put the three fields in a parent class so every entity that `extends BaseEntity` has them:
 
 ```java
 @MappedSuperclass
@@ -56,9 +58,11 @@ abstract class BaseEntity {
 }
 ```
 
-Any entity that `extends BaseEntity` gets all three columns.
+On later edits only `updatedAt` moves, and only if a field on the entity really changed.
 
-## 2. Who is the "current user"?
+## 2. Supply the user name for `createdBy` with `AuditorAware`
+
+The listener knows nothing about Spring Security. It asks the `AuditorAware` bean, and that bean reads the user from `SecurityContextHolder`:
 
 ```java
 @Configuration
@@ -73,8 +77,10 @@ class JpaConfig {
 }
 ```
 
+A scheduled job has nobody logged in, so `createdBy` ends up null; return a name such as `system` if you want that to be clear. A request that isn't logged in still carries an anonymous authentication from Spring Security, and the column will say `anonymousUser`.
+
 ## Follow-up questions
 
-- **Why not set the fields in the service?** It is easy to forget one place. Auditing runs on every entity save.
-- **Does a `@Modifying` update set `updatedAt`?** No. A bulk update goes straight to the DB and skips the entity listener.
-- **Trap:** forgetting `@EnableJpaAuditing`. There is no error; the fields are just silently null.
+- **Why not set the fields in the service?** With ten places that save, one gets forgotten sooner or later. Auditing runs on every entity save.
+- **Does a `@Modifying` update set `updatedAt`?** No, it goes straight to the DB and skips the listener. Set `updatedAt` in the update statement yourself.
+- **Trap:** Forget `@EnableJpaAuditing` and the app still runs without a single error. You find out when you open the table and every `created_at` is null.

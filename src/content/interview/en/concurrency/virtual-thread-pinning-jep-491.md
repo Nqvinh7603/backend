@@ -19,12 +19,12 @@ quiz:
   wrong:
     - "True on JDK 24 and later, or when sleeping outside `synchronized`. On JDK 21, sleeping inside it holds the carrier."
     - "Each task has its own lock, so nothing contends. The limit is the 4 carriers: 4 tasks at a time, not 1."
-    - "Virtual threads can use `synchronized`. On JDK 21 they just get pinned and slow down; nothing hangs."
+    - "Virtual threads can use `synchronized`. In this example on JDK 21 they just get pinned and slow down; nothing hangs."
 ---
 
 ## Short answer
 
-**Pinning**: a virtual thread blocks but **can't release its carrier thread**. On JDK 21–23, blocking inside `synchronized` pins; **JDK 24 (JEP 491)** fixed that. Native calls still pin.
+Pinning is when a virtual thread blocks but can't release its carrier thread. JDK 21–23 pin when blocking inside `synchronized`; JDK 24 (JEP 491) fixed that. Native calls still pin.
 
 ```mermaid
 flowchart TD
@@ -41,23 +41,20 @@ flowchart TD
 2. Move to Java 25 instead of rewriting every `synchronized`.
 3. Measure with JFR `jdk.VirtualThreadPinned`.
 
-## 1. How much does pinning cost?
+## 1. Running 100 tasks on JDK 21 and JDK 25
 
-Measured with 100 tasks, 4 carriers, each task doing `synchronized` then `sleep(100)`:
+Measured with 4 carriers, each task taking its own lock and calling `sleep(100)` inside `synchronized`. JDK 21 needs 2,606 ms, JDK 25 needs 116 ms.
 
-| JDK | Time |
-| --- | --- |
-| 21 | 2,606 ms (only 4 tasks per round) |
-| 25 | 116 ms |
+On JDK 21 a sleeping task keeps its carrier, so only 4 tasks fit in a round and it takes 25 rounds of 100 ms. From JDK 24 a sleeping task hands its carrier to another one, so all 100 sleep at nearly the same time.
 
-## 2. How do you find pinning?
+## 2. Finding pinned threads with JFR
 
-- **JFR**: the `jdk.VirtualThreadPinned` event has a stack trace; by default it records pins longer than 20 ms.
-- **JDK 21–23**: `-Djdk.tracePinnedThreads=full` prints a stack on pinning; JDK 24 removed this flag.
-- **Symptoms**: low CPU, high latency, a thread dump full of waiting virtual threads while every carrier is busy.
+Low CPU with high latency is the usual sign: every carrier is held and other virtual threads queue up. To find the line that pins, record with JFR and look for the `jdk.VirtualThreadPinned` event. It comes with a stack trace, and by default only pins longer than 20 ms are recorded.
+
+JDK 21–23 also have `-Djdk.tracePinnedThreads=full`, which prints the stack on each pin. JDK 24 removed the flag, so if an old start script still sets it, switch to JFR.
 
 ## Follow-up questions
 
-- **Stuck on JDK 21?** Replace `synchronized` around I/O with `ReentrantLock`, or upgrade to a driver that already did.
-- **What about native calls that pin?** Isolate them: cap them with a `Semaphore` or run them on a separate platform-thread pool.
-- **Trap:** "Pinning is a deadlock." No, it just cuts parallelism down to the number of carriers.
+- **Stuck on JDK 21?** Replace `synchronized` around I/O with `ReentrantLock`, or upgrade to a driver version that already did.
+- **What about native calls that pin?** Cap them with a `Semaphore`, or run them on a separate platform-thread pool.
+- **Trap:** Don't treat pinning as a speed problem only. If every carrier is pinned waiting for a lock, and the virtual thread next in line for it has no carrier to run on, the app hangs for good.

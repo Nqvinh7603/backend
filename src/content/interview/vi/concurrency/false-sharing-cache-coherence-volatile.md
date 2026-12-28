@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Phần cứng giữ nhất quán **cache line** nhưng không ngăn **JIT cache biến** hay **đổi thứ tự lệnh**, nên vẫn cần **`volatile`**. **False sharing**: hai biến khác nhau **chung một cache line**.
+Cache coherence đồng bộ cache line giữa các core. Nó không cản JIT giữ biến trong thanh ghi hay đổi thứ tự lệnh, nên vẫn cần `volatile`. False sharing là hai biến chung một line.
 
 ```mermaid
 flowchart TD
@@ -39,33 +39,32 @@ flowchart TD
 **3 ý phải nói:**
 
 1. `volatile` lo visibility và thứ tự.
-2. False sharing chậm dù không chia sẻ dữ liệu.
-3. Chỉ sửa khi profiler chỉ ra.
+2. False sharing: khác biến, chung line, chậm.
+3. Profiler chỉ ra mới sửa.
 
-## 1. Thiếu `volatile` thì hỏng thế nào?
+## 1. Thiếu `volatile`, vòng lặp không thấy `running = false`
 
 ```java
-boolean running = true;               // thiếu volatile
-while (running) { work(); }           // JIT có thể đọc running một lần rồi lặp mãi
-volatile boolean running = true;      // mỗi lần đọc đều thấy giá trị mới
+boolean running = true;                        // field, thiếu volatile
+void loop() { while (running) { work(); } }    // có thể lặp mãi
+void stop() { running = false; }
+// sửa: volatile boolean running = true;
 ```
 
-## 2. False sharing trông thế nào?
+Thread A chạy `loop()`, thread B gọi `stop()`, vậy mà A có thể không bao giờ dừng. JIT thấy trong vòng lặp không có lệnh nào đổi `running`, nên được phép đọc một lần rồi dùng mãi giá trị đó. Với `volatile`, mỗi vòng A phải đọc lại và thấy giá trị mới.
 
-Giống hai người viết hai dòng khác nhau trên cùng một tờ giấy: mỗi lần một người viết, tờ giấy phải chuyền qua tay người kia.
+## 2. Hai field `long` cạnh nhau tranh một cache line
 
-- Hai thread mỗi thread tăng field `long` riêng, nhưng hai field nằm cạnh nhau.
-- Mỗi lần ghi, cả cache line bị chuyền giữa hai core, nên chậm bất thường.
-- Không có race và không có lock, chỉ là chung "tờ giấy".
+Field `a` và `b` nằm sát nhau trong một object, mỗi field 8 byte, nên thường chung một line 64 byte. Core 1 chỉ tăng `a`, core 2 chỉ tăng `b`. Mỗi lần core 1 ghi `a`, bản sao của cả line ở core 2 bị huỷ và core 2 phải lấy lại line trước khi ghi `b`, rồi ngược lại.
 
-## 3. Sửa thế nào?
+Kết quả cuối vẫn đúng vì không ai ghi đè ai, cũng không có lock nào. Chương trình chỉ chậm bất thường.
 
-- Dùng `LongAdder` cho counter nhiều thread ghi.
-- `@Contended` hoặc padding để tách field ra line riêng.
-- Chỉ làm khi profiler cho thấy đây là nút thắt.
+## 3. `LongAdder` và `@Contended` tách biến ra line riêng
+
+Counter nhiều thread cùng ghi thì dùng `LongAdder`: nó chia thành nhiều ô và đã tách line sẵn. Với field tự viết, dùng `@Contended` hoặc chèn padding, đổi lại object to hơn. Vì vậy chỉ làm khi profiler cho thấy đây là chỗ chậm.
 
 ## Câu hỏi nối tiếp
 
-- **Cache line bao lớn?** Thường 64 byte trên x86 và ARM phổ biến.
-- **`@Contended` dùng ngay được không?** Ngoài JDK cần cờ `-XX:-RestrictContended`.
-- **Bẫy:** "Có cache coherence rồi thì không cần `volatile`." Coherence không chặn JIT cache biến hay đổi thứ tự lệnh.
+- **Cache line bao lớn?** Thường 64 byte trên x86 và nhiều chip ARM; chip Apple M dùng 128 byte.
+- **`@Contended` dùng ngay được không?** Ngoài JDK cần cờ `-XX:-RestrictContended`, và phải export package `jdk.internal.vm.annotation`.
+- **Bẫy:** Bỏ `volatile` vì tin vào cache coherence thì code có thể chạy đúng lúc dev rồi treo trên prod, khi JIT đã tối ưu vòng lặp.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đánh số trong từng nhóm** bằng `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)`, rồi lọc `rn <= 3` ở **truy vấn bọc ngoài**. Mỗi khách rất nhiều đơn thì dùng `LATERAL` với index.
+Dùng `ROW_NUMBER()` đánh số đơn trong từng khách, mới nhất là 1, rồi lọc `rn <= 3` ở truy vấn bọc ngoài. Khi ít khách mà mỗi khách rất nhiều đơn thì dùng `LATERAL` kèm index.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   L --> R["Đọc 3 entry<br/>mỗi khách rồi dừng"]
 ```
 
-
 **3 ý phải nói:**
 
 1. `ROW_NUMBER`, lọc ở truy vấn ngoài.
 2. Nhiều dòng mỗi nhóm: `LATERAL` + index.
 3. Thêm `id` vào `ORDER BY`.
 
-## 1. Viết bằng window function thế nào?
+## 1. `ROW_NUMBER` đánh số trong từng khách, lọc ở truy vấn ngoài
 
-Giống chọn 3 bạn điểm cao nhất mỗi lớp: xếp hạng trong từng lớp trước, rồi mới lấy hạng 1–3.
+Viết `WHERE rn <= 3` cùng cấp với `ROW_NUMBER()` thì PostgreSQL báo cột `rn` không tồn tại. `WHERE` chạy trước bước tính window function, nên lúc lọc chưa có số thứ tự nào. Vì vậy phải bọc câu đánh số thành subquery hoặc CTE:
 
 ```sql
 SELECT *
@@ -53,22 +52,24 @@ FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY customer_id
 WHERE rn <= 3;
 ```
 
-Phải bọc: window function tính **sau** `WHERE`, nên không lọc `rn` cùng cấp được.
+`PARTITION BY` làm số đếm quay về 1 ở mỗi khách. Có thêm `id DESC` thì hai đơn cùng `created_at` vẫn có thứ tự cố định, chạy lại không ra đơn khác.
 
-## 2. Viết bằng `LATERAL` thế nào?
+## 2. `LATERAL` với index chỉ đọc 3 đơn mỗi khách
+
+Câu trên phải đọc cả bảng `orders`, kể cả khi một khách có hàng chục nghìn đơn mà ta chỉ cần 3. `LATERAL` chạy subquery một lần cho từng khách và dừng khi đủ `LIMIT`:
 
 ```sql
 SELECT c.id, o.*
 FROM customer c
 CROSS JOIN LATERAL (
   SELECT * FROM orders o WHERE o.customer_id = c.id
-  ORDER BY created_at DESC LIMIT 3) o;   -- mỗi khách một lần tìm index
+  ORDER BY created_at DESC, id DESC LIMIT 3) o;   -- mỗi khách một lần tìm index
 ```
 
-Cần index `(customer_id, created_at DESC)`. Cách này chỉ đọc 3 dòng mỗi khách, còn window function đọc và sắp xếp cả bảng.
+Cách này cần index `(customer_id, created_at DESC, id DESC)`. Thiếu index thì mỗi khách lại quét bảng một lần, chậm hơn hẳn window function. Nên chọn `ROW_NUMBER` khi báo cáo cần hầu hết khách, và `LATERAL` khi số khách ít hoặc mỗi khách có rất nhiều đơn.
 
 ## Câu hỏi nối tiếp
 
-- **N = 1 thì sao?** PostgreSQL có `DISTINCT ON (customer_id)`.
-- **`ROW_NUMBER` hay `RANK`?** `ROW_NUMBER` cho đúng 3 dòng; `RANK` có thể cho nhiều hơn khi đồng hạng.
-- **Bẫy:** "`GROUP BY customer_id ... LIMIT 3`." `LIMIT` áp cho cả kết quả, không theo nhóm.
+- **Chỉ cần 1 đơn mới nhất thì sao?** PostgreSQL có `DISTINCT ON (customer_id)`, đi kèm `ORDER BY customer_id, created_at DESC`.
+- **`ROW_NUMBER` hay `RANK`?** `ROW_NUMBER` cho tối đa 3 dòng mỗi khách; `RANK` có thể cho nhiều hơn khi đồng hạng.
+- **Bẫy:** `GROUP BY customer_id` kèm `LIMIT 3` chỉ trả về 3 khách, vì `LIMIT` cắt trên toàn bộ kết quả.

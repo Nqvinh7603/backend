@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`@EnableAutoConfiguration` nạp các class trong file **`AutoConfiguration.imports`** của mọi jar; mỗi class chỉ tạo bean **khi điều kiện khớp**. Nó chạy **sau bean của bạn**, nên bạn tự khai báo bean thì nó **lùi lại**.
+Spring Boot đọc danh sách class trong `AutoConfiguration.imports` của mọi jar. Mỗi class chỉ tạo bean khi điều kiện khớp, và nhường bean bạn đã khai báo.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,15 @@ flowchart TD
   M -->|"bạn đã khai báo"| U["Dùng bean của bạn"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Danh sách nằm trong `AutoConfiguration.imports`.
 2. Bean của bạn thắng nhờ `@ConditionalOnMissingBean`.
 3. Debug bằng `--debug`.
 
-## 1. Một auto-config trông thế nào?
+## 1. `JdbcTemplate` được tạo khi có thư viện và `DataSource`
 
-Giống phòng khách sạn có sẵn đồ dùng: bạn mang theo bàn chải riêng thì khách sạn không đặt thêm.
+Thêm `spring-boot-starter-jdbc`, khai URL của database là inject được `JdbcTemplate`, dù bạn chưa viết `@Bean` nào. Bean đó đến từ một class trong jar của Spring Boot, rút gọn như sau:
 
 ```java
 @AutoConfiguration(after = DataSourceAutoConfiguration.class)
@@ -58,19 +55,18 @@ public class JdbcTemplateAutoConfiguration {
 }
 ```
 
-## 2. Các điều kiện hay gặp?
+`@ConditionalOnClass` hỏi thư viện có trên classpath không, `@ConditionalOnSingleCandidate` hỏi có chọn ra được đúng một `DataSource` không. Một số class khác dùng `@ConditionalOnProperty` để bật tắt bằng cấu hình.
 
-- **`@ConditionalOnClass`**: có class trên classpath.
-- **`@ConditionalOnMissingBean`**: chưa có bean cùng kiểu.
-- **`@ConditionalOnSingleCandidate`**: có đúng một ứng viên.
-- **`@ConditionalOnProperty`**: property được bật.
+## 2. Auto-config nhường bean bạn tự khai báo
 
-## 3. Thêm DataSource thứ hai, vì sao JPA ngừng chạy?
+Spring xử lý bean của ứng dụng trước, auto-config sau. Tới `@ConditionalOnMissingBean`, nó đã thấy bean của bạn và bỏ qua bean mặc định. `DataSource` cũng vậy, nên muốn thay thì chỉ cần khai báo, không phải tắt gì.
 
-JPA cần **đúng một** `DataSource`. Có hai mà không cái nào `@Primary` thì điều kiện không khớp, JPA không được cấu hình. **Sửa**: đánh `@Primary` cho datasource chính, cái thứ hai tự cấu hình riêng.
+## 3. Hai `DataSource` không có `@Primary` làm JPA ngừng chạy
+
+Auto-config của JPA cũng cần chọn ra đúng một `DataSource`. Có hai cái ngang hàng thì điều kiện không khớp và JPA không được cấu hình. Đánh `@Primary` cho database chính, cái thứ hai tự cấu hình riêng.
 
 ## Câu hỏi nối tiếp
 
-- **`spring.factories` còn dùng không?** Để đăng ký auto-config thì không, từ Boot 3 chỉ còn `AutoConfiguration.imports`; nó vẫn dùng cho thứ khác như `EnvironmentPostProcessor`.
+- **`spring.factories` còn dùng không?** Từ Boot 3 không dùng để đăng ký auto-config nữa; vẫn dùng cho thứ khác như `EnvironmentPostProcessor`.
 - **Xem vì sao bean được tạo?** `--debug` hoặc `/actuator/conditions`.
-- **Bẫy:** "Auto-config là phép màu khó kiểm soát." Nó chỉ là `@Configuration` có điều kiện.
+- **Bẫy:** Thiếu bean thì thêm `@Bean` ngay cho xong. Làm vậy dễ che mất lỗi thật, như thiếu thư viện; báo cáo `--debug` ghi rõ điều kiện nào không khớp.

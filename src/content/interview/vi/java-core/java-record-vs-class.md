@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Record** (từ Java 16) là class chỉ để **mang dữ liệu không đổi**: khai báo các field một lần, compiler tự sinh phần còn lại.
+Record (từ Java 16) là class chuyên chở dữ liệu không đổi. Bạn khai các field một lần, compiler viết phần còn lại.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Rất hợp làm DTO, không nên làm JPA entity.
 3. Chỉ shallow immutable: list bên trong vẫn sửa được.
 
-## 1. Record sinh sẵn những gì?
+## 1. Record tự sinh constructor, getter, `equals`, `hashCode`
 
-Giống mua đồ ăn làm sẵn: khai báo `record Money(amount, currency)` là có đủ mọi thứ.
+Viết tay `Money` bằng class thường thì phải gõ hai field, constructor, hai getter, `equals`, `hashCode`, `toString`. Thêm field thứ ba là sửa lại gần hết, và quên sửa `equals` thì không ai báo. Record gom tất cả vào dòng khai báo:
 
 ```java
 record Money(BigDecimal amount, String currency) {
@@ -54,21 +54,19 @@ record Money(BigDecimal amount, String currency) {
 new Money(BigDecimal.TEN, "VND").amount(); // getter là amount(), không có get
 ```
 
-## 2. Record khác class thường ở đâu?
+Khối `Money { ... }` là compact constructor. Nó chạy trước khi gán field, nên không tạo được `Money` âm.
 
-| | Record | Class thường |
-|---|---|---|
-| Kế thừa class khác | Không | Có |
-| Thêm field riêng | Không | Có |
-| Implement interface | Có | Có |
+## 2. Khi nào dùng class thường thay vì record
 
-## 3. Vì sao không làm JPA entity?
+Record không kế thừa class khác, và không có field nào ngoài những field ở dòng khai báo (trừ `static`). Cần một trong hai thứ đó, hoặc dữ liệu phải đổi theo thời gian, thì viết class. Request, response, kết quả query thì cứ dùng record. Nó vẫn implement interface và có method riêng được.
 
-- Hibernate cần constructor không tham số và tạo class con (proxy); record là `final`.
-- Entity thay đổi trạng thái liên tục, record thì không đổi.
+## 3. Vì sao record không làm JPA entity được
+
+Hibernate tạo entity bằng constructor không tham số rồi mới đổ giá trị vào field. Khi cần lazy loading, nó sinh thêm lớp con làm proxy. Record không có sẵn constructor rỗng, field `final`, class cũng `final`, nên không đáp ứng được bước nào ở trên. Để entity là class thường, rồi trả dữ liệu ra ngoài bằng record.
 
 ## Câu hỏi nối tiếp
 
-- **Làm sao cho list trong record không sửa được?** Dùng `List.copyOf` trong constructor.
+- **Làm sao cho list trong record không sửa được?** Gọi `List.copyOf` trong compact constructor.
 - **Jackson đọc record được không?** Được, từ Jackson 2.12.
-- **Bẫy:** "Record chỉ là cú pháp rút gọn." Nó còn cho phép tách dữ liệu trong pattern matching (`switch`).
+- **Record còn tiện ở đâu?** Trong `switch` từ Java 21: `case Money(var amount, var currency)` tách luôn hai field ra biến.
+- **Bẫy:** `equals` của record gọi `equals` của từng field. `BigDecimal` coi `10` và `10.0` là khác nhau, nên hai `Money` cùng số tiền vẫn có thể không bằng nhau.

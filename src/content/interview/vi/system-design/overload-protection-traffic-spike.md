@@ -13,7 +13,7 @@ quiz:
   question: "Đợt sale dự kiến làm traffic tăng gấp 10 lần lúc 0 giờ. Về capacity, nên làm gì trước sự kiện?"
   options:
     - "Chờ autoscaling tự tăng instance khi traffic tới"
-    - "Load test 10–15 lần, pre-scale và warm cache trước giờ G"
+    - "Load test 10–15 lần, pre-scale và warm cache trước giờ mở bán"
     - "Deploy thêm tính năng mới ngay trước sale cho kịp"
     - "Tắt rate limit để không phải từ chối khách nào"
   answer: 1
@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Trước sự kiện**: load test, **scale sẵn**, warm cache. **Trong sự kiện**: rate limit, hàng đợi, **load shedding** ưu tiên thanh toán, tắt tính năng phụ. Mục tiêu: **từ chối một phần, không sập toàn bộ**.
+Trước sự kiện thì load test, scale sẵn, warm cache. Trong sự kiện thì rate limit, xếp hàng và từ chối bớt request ít quan trọng để hệ thống không sập toàn bộ.
 
 ```mermaid
 flowchart TD
@@ -36,41 +36,32 @@ flowchart TD
   D --> E["Load shedding,<br/>ưu tiên thanh toán"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Load test 10–15 lần, pre-scale.
 2. Load shedding, bulkhead cho thanh toán.
 3. Trừ tồn kho atomic trong Redis.
 
-## 1. Chuẩn bị trước sự kiện gồm gì?
+## 1. Load test 10–15 lần rồi scale sẵn trước giờ mở bán
 
-Giống chuẩn bị đám cưới: đặt đủ bàn trước, không đợi khách tới mới đi mượn ghế.
+Ngày thường checkout nhận 200 QPS thì lúc sale có thể lên 2.000. Load test ở mức 2.000–3.000 QPS với dữ liệu giống thật để tìm nút thắt, thường là DB hoặc cổng thanh toán.
 
-- **Load test với dữ liệu thật** gấp 10–15 lần, tìm nút thắt đầu tiên (thường là DB hoặc cổng thanh toán).
-- **Pre-scale** instance và DB, warm cache, **đóng băng deploy**.
+Trước giờ mở bán, tăng sẵn instance và DB, nạp cache, ngừng deploy. Autoscaling cần vài phút để thêm máy, còn traffic sale tăng trong vài giây.
 
-Autoscaling cần vài phút, traffic sale tăng trong vài giây.
+## 2. Rate limit, waiting room, load shedding và bulkhead
 
-## 2. Bảo vệ khi quá tải bằng gì?
+Rate limit đứng ngoài cùng, chặn bot và người bấm liên tục. Waiting room cho khách vào dần theo tốc độ hệ thống chịu được.
 
-| Kỹ thuật | Tác dụng |
-|---|---|
-| Rate limit | Chặn bot, người bấm liên tục |
-| Waiting room | San demand đột biến thành tốc độ đều |
-| Load shedding | Trả 503 sớm cho request ít quan trọng |
-| Bulkhead | Pool riêng cho thanh toán |
+Service vẫn quá tải thì load shedding trả 503 ngay cho request ít quan trọng, như gợi ý sản phẩm. Bulkhead cho thanh toán một pool riêng, API khác không chiếm được.
 
-## 3. Tồn kho flash sale xử lý sao?
+## 3. Trừ tồn kho flash sale bằng lệnh atomic trong Redis
 
-- Trừ trong Redis bằng **lệnh atomic** (`DECR` hoặc Lua).
-- Ghi đơn **qua hàng đợi**, có **đối soát** với DB.
-- Thà báo hết hàng sai vài giây còn hơn **bán vượt tồn kho**.
+Hai request cùng đọc "còn 1" rồi cùng trừ là bán vượt tồn kho. `DECR` đọc và trừ trong một bước: kết quả âm là đã hết hàng. Muốn kiểm tra trước khi trừ thì dùng Lua script.
+
+Trừ xong thì đẩy đơn vào hàng đợi để ghi DB, kèm job đối soát hai bên. Báo hết hàng nhầm vài giây vẫn hơn huỷ đơn đã bán.
 
 ## Câu hỏi nối tiếp
 
-- **Retry storm là gì?** Client retry không jitter nhân tải đúng lúc hệ thống yếu nhất.
-- **Sự cố đang diễn ra?** Giảm thiệt hại trước (rollback, tắt flag), phân tích sau.
-- **Bẫy:** "Tắt rate limit để không từ chối khách nào." Không chặn thì sập toàn bộ, mất cả khách.
+- **Retry storm là gì?** Client cùng retry ngay, không có jitter, làm tải tăng đúng lúc hệ thống đang yếu.
+- **Đang có sự cố thì làm gì trước?** Giảm thiệt hại (rollback, tắt flag), tìm nguyên nhân sau.
+- **Bẫy:** Tắt rate limit để khỏi từ chối khách thì mọi request cùng timeout, không ai mua được hàng.

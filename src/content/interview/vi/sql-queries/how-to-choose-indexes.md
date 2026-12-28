@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Index đi **theo truy vấn**: lấy **truy vấn thật hay chạy nhất**, làm index nhiều cột theo thứ tự **`=` → khoảng/sắp xếp → cột chỉ đọc**, rồi kiểm bằng `EXPLAIN ANALYZE`.
+Lấy những truy vấn thật tốn thời gian nhất, làm index nhiều cột theo thứ tự: cột `=`, cột khoảng hoặc sắp xếp, cột chỉ đọc. Kiểm lại bằng `EXPLAIN ANALYZE`.
 
 ```mermaid
 flowchart TD
@@ -42,35 +42,30 @@ flowchart TD
 2. Bằng, khoảng/sắp xếp, cột đọc.
 3. Index foreign key ở bảng con.
 
-## 1. Lấy danh sách truy vấn ở đâu?
+## 1. Lấy truy vấn từ `pg_stat_statements`, xếp theo tổng thời gian
 
-Giống mở thêm làn đường: mở ở đoạn đông xe nhất cả ngày, không mở theo cảm giác.
+Một câu chạy 3 ms nhưng được gọi 2 triệu lần mỗi ngày tốn 6.000 giây. Báo cáo chạy 40 giây, mỗi ngày 10 lần, chỉ tốn 400 giây. Câu đầu đáng đánh index trước, nên xếp theo tổng thời gian (`total_exec_time`). MySQL thì xem slow query log.
 
-- PostgreSQL: `pg_stat_statements`, xếp theo **tổng thời gian**.
-- MySQL: slow query log.
-
-## 2. Xếp cột thế nào?
+## 2. Index nhiều cột cho câu lọc theo khách và trạng thái
 
 ```sql
 SELECT id, total FROM orders
 WHERE customer_id = ? AND status = 'PAID'
 ORDER BY created_at DESC LIMIT 20;
-CREATE INDEX ON orders (customer_id, status, created_at DESC) INCLUDE (total);
+CREATE INDEX ON orders (customer_id, status, created_at DESC) INCLUDE (id, total);
 -- đọc sẵn đúng thứ tự, dừng sau 20 dòng, khỏi sắp xếp
 ```
 
-Chi tiết thứ tự cột xem câu [composite index và leftmost prefix](https://steelreed.com/interview/sql-queries/composite-index-leftmost-prefix/).
+Hai cột so sánh bằng đứng đầu đưa database tới đúng đoạn index chứa đơn `PAID` của một khách, đã xếp sẵn theo `created_at`. `INCLUDE` chứa cột trả về nên thường khỏi đọc bảng. Xem thêm [composite index và leftmost prefix](https://steelreed.com/interview/sql-queries/composite-index-leftmost-prefix/).
 
-## 3. Cột nào không cần index riêng?
+## 3. Cột nào nên và không nên có index riêng
 
-| Trường hợp | Làm gì |
-|---|---|
-| Cột ít giá trị (`is_deleted`) | partial index `WHERE is_deleted = false` |
-| Cột bị bọc hàm trong `WHERE` | viết lại điều kiện hoặc index theo biểu thức |
-| Đã có `(a, b)` | bỏ `(a)` |
+Cột chỉ có hai giá trị như `is_deleted` ít khi đáng một index riêng; nên tạo partial index trên cột hay lọc, kèm `WHERE is_deleted = false`. Cột bị bọc hàm như `LOWER(email)` thì viết lại điều kiện hoặc tạo index theo biểu thức. Đã có `(a, b)` thì index `(a)` thường là thừa.
+
+Foreign key ở bảng con nên có index, vì PostgreSQL không tự tạo. Thiếu nó, mỗi lần xoá dòng cha phải quét cả bảng con.
 
 ## Câu hỏi nối tiếp
 
-- **Bao nhiêu index là đủ?** Không có số cố định; bảng ghi nhiều giữ ít, và xoá index có `idx_scan = 0`.
+- **Bao nhiêu index là đủ?** Không có số cố định. Bảng ghi nhiều nên giữ ít; xoá index có `idx_scan = 0`, trừ index của `PRIMARY KEY` và `UNIQUE`.
 - **Truy vấn có `OR` giữa hai cột?** Hai index riêng, hoặc viết lại thành `UNION` (`UNION ALL` trả hai lần dòng khớp cả hai vế).
-- **Bẫy:** "Cột nào có trong `WHERE` thì đánh một index riêng." Nhiều index một cột hiếm khi bằng một index nhiều cột khớp truy vấn.
+- **Bẫy:** Đánh index riêng cho từng cột trong `WHERE` làm `INSERT` chậm, mà đọc hiếm khi nhanh bằng một index nhiều cột khớp truy vấn.

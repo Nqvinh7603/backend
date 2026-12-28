@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Contract test thay phần E2E **chỉ kiểm hai service còn hiểu nhau** (field, kiểu, status code). E2E giữ **vài luồng chính** để kiểm cả hệ thống ghép lại.
+Contract test thay phần E2E chỉ kiểm hai service còn hiểu nhau: field, kiểu, status code. E2E giữ vài luồng chính để kiểm cả hệ thống ghép lại.
 
 ```mermaid
 flowchart LR
@@ -40,32 +40,27 @@ flowchart LR
 2. Contract không kiểm nghiệp vụ hay giao diện.
 3. E2E chỉ giữ vài luồng quan trọng nhất.
 
-## 1. Mỗi loại bắt được lỗi gì?
+## 1. Contract test bắt đổi API trong PR
 
-Giống lắp ổ cắm: contract kiểm phích và ổ còn khớp chân; E2E là cắm thử cả căn nhà xem đèn có sáng.
+Team Order đổi `totalPrice` thành `total`, unit test của họ xanh nên merge. Đêm đó E2E báo giỏ hàng hiện giá trống, sáng hôm sau phải lần từ màn hình ngược về Order.
 
-| Lỗi | Contract | E2E |
-|---|---|---|
-| Đổi tên, xoá field, đổi kiểu | bắt sớm, chỉ đúng field | bắt muộn, chỉ thấy triệu chứng |
-| Đổi status code, URL | có | có |
-| Tính sai tiền, sai nghiệp vụ | không | có |
-| Sai cấu hình môi trường, sai dữ liệu | không | có |
-| Lỗi giao diện | không | có |
+Nếu có contract, PR của Order đã đỏ từ chiều với đúng tên field bị thiếu. Unit test bên Checkout không giúp được, vì response giả do Checkout tự viết vẫn còn `totalPrice`.
 
-## 2. Contract test chạy thế nào?
+## 2. Contract test với Pact
 
-1. Consumer (Checkout) viết test gọi **mock của Pact**, khai báo các field mình cần.
-2. Pact sinh **file contract**, đẩy lên **Pact Broker**.
-3. Provider (Order) chạy contract với **code thật** trong CI; dữ liệu cần thì dựng bằng **provider state**.
-4. Trước deploy, `can-i-deploy` hỏi broker: còn khớp mọi consumer không.
+1. Checkout viết test gọi mock của Pact, khai các field mình cần.
+2. Pact sinh file contract, đẩy lên Pact Broker.
+3. CI của Order chạy contract đó với code thật; ca nào cần dữ liệu thì dựng bằng provider state.
+4. Trước khi deploy, `can-i-deploy` hỏi broker bản này còn khớp với các consumer không.
 
-## 3. Đề xuất cho bộ E2E 2 giờ
+## 3. Lỗi chỉ E2E phát hiện được
 
-- Test nào chỉ kiểm **hình dạng API** thì chuyển sang contract, chạy vài giây trong PR.
-- Giữ 5–10 luồng E2E: đăng nhập, đặt hàng, thanh toán.
+Order tính sai tổng tiền nhưng vẫn trả đúng field, đúng kiểu thì contract vẫn xanh. Nút bấm bị che, URL cấu hình sai ở staging cũng vậy. Mấy lỗi này cần E2E.
+
+Với bộ 2 giờ, test nào chỉ kiểm hình dạng API thì chuyển sang contract, chạy vài giây ngay trong PR. Giữ lại 5–10 luồng như đăng nhập, đặt hàng, thanh toán.
 
 ## Câu hỏi nối tiếp
 
-- **Tester làm gì?** Soát contract có đủ ca lỗi (404, 422), viết provider state, gắn `can-i-deploy` vào pipeline.
-- **Khác [REST Assured](https://steelreed.com/interview/automation-testing/rest-assured-api-vs-ui-tests/)?** REST Assured gọi một service đang chạy; contract kiểm hai bên khớp mà không dựng cả hệ.
-- **Bẫy:** "Có contract test thì bỏ hết E2E." Contract không biết tiền tính đúng hay nút bấm được.
+- **Tester làm gì ở đây?** Soát contract có đủ ca lỗi (404, 422), viết provider state, gắn `can-i-deploy` vào pipeline.
+- **Khác [REST Assured](https://steelreed.com/interview/automation-testing/rest-assured-api-vs-ui-tests/) chỗ nào?** REST Assured gọi một service đang chạy. Contract kiểm hai bên khớp nhau mà không phải dựng cả hệ thống.
+- **Bẫy:** Bỏ hết E2E sau khi có contract thì không còn test nào biết khách có thanh toán được không.

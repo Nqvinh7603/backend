@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Cost = input tokens × input price + output tokens × output price**, times tasks per day. Count per **completed task**, including retries and tool-call rounds.
+Take input tokens × input price, add output tokens × output price, then multiply by tasks per day. Count per finished task, including every tool round and every retry.
 
 ```mermaid
 flowchart TD
@@ -38,29 +38,35 @@ flowchart TD
 
 1. Measure real tokens from the `usage` field.
 2. Every tool round resends the whole context.
-3. Output tokens usually cost several times input tokens.
+3. Output tokens cost several times more than input.
 
-## 1. A sample calculation?
+## 1. The cost of one task with three tool rounds
 
-Like a taxi fare: count the detours and waiting time, not just the straight-line distance.
+A customer asks "where is my order", and answering takes three rounds with the model. Each round sends about 4,000 input tokens, and the three together produce about 800 output tokens.
 
-- One task has 3 tool rounds, each ~4,000 input tokens, ~800 output tokens for the whole task.
-- Input: 3 × 4,000 = 12,000; output: 800.
-- Multiply by each price, then by tasks per day.
+- Input: 3 × 4,000 = 12,000 tokens.
+- Output: 800. If the output price is 5 times the input price, that costs as much as 4,000 input tokens.
+- The whole task equals 16,000 input tokens. Multiply by the price, then by tasks per day.
 
-## 2. What goes into input tokens?
+Count a single call and the input shrinks to 4,000, which misses two thirds of it.
 
-The system prompt, conversation history, tool descriptions, tool results, RAG documents: all resent every round.
+## 2. Every call resends the whole context
 
-## 3. In what order do you cut costs?
+The model remembers nothing between calls. Every round has to resend the system prompt, chat history, tool descriptions, tool results and RAG documents. The customer's sentence is a small piece of that.
 
-- Prompt caching (the fixed prefix).
-- Batch work that doesn't need an instant answer.
-- Fewer input/output tokens: trim context, cap answer length.
-- Only then a smaller model, with quality measured.
+So don't count the words in the question. Run a few dozen real tasks and read `usage`.
+
+## 3. How to cut token costs, in order
+
+Start with the changes that don't make answers worse:
+
+1. Cache the fixed start of the prompt.
+2. Batch the work that can wait.
+3. Trim the context and cap the answer length.
+4. Move to a smaller model, once you can measure quality.
 
 ## Follow-up questions
 
-- **Why not estimate from character counts?** Vietnamese takes more tokens than English, and tokenizers differ.
-- **Are retries billed?** Yes, every attempt pays for its tokens again.
-- **Trap:** "Estimating from a single call is enough." Tool-using tasks call many rounds, each resending the whole context.
+- **Can you divide the character count by 4?** That is a rough rule for English. Vietnamese takes more tokens, and every tokenizer counts differently.
+- **Are retries billed?** Any attempt the model ran can be billed, even if your side timed out first.
+- **Trap:** Ignoring output tokens because there are few of them. In the example above, those 800 tokens are a quarter of the cost.

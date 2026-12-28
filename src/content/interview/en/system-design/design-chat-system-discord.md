@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Clients hold a **WebSocket to a gateway node**; the message service assigns a **Snowflake id** (server-issued, time-ordered), writes to **Cassandra/ScyllaDB** by channel, then sends **one copy per gateway node**.
+Each client holds a WebSocket to a gateway node. The message service assigns a Snowflake id (server-issued, increasing over time), writes the message to Cassandra/ScyllaDB by channel, then sends one copy to each gateway node with members of that channel.
 
 ```mermaid
 flowchart TD
@@ -36,16 +36,15 @@ flowchart TD
   GW -->|"WebSocket"| U["Channel members"]
 ```
 
-
 **3 points to say:**
 
 1. Snowflake ids decide order.
 2. Fan out per gateway node, not per user.
 3. Node down: jittered reconnect, catch up.
 
-## 1. How are messages stored?
+## 1. Partition messages by channel and time range
 
-Like a post office: it doesn't deliver each letter to each house from the centre, it sends one bag to each local branch.
+When someone opens a channel, the client needs the newest messages, then older ones as they scroll up. The table is laid out for exactly that read:
 
 ```sql
 CREATE TABLE messages (
@@ -54,21 +53,22 @@ CREATE TABLE messages (
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 ```
 
-- **`bucket`** (e.g. 10 days) stops partitions growing forever.
-- Scrolling history reads one contiguous range, cursor `?before=`.
+Within a partition, messages sit next to each other, newest first, so a page of history is one contiguous read with the cursor `?before=<message_id>`. `bucket` is a time range, for example 10 days. Without it, a busy channel's partition would keep growing forever.
 
-## 2. Fan-out for a channel with 100K online?
+## 2. 200 copies reach a channel with 100K users online
 
-- 100K users across ~200 gateway nodes: send **~200 copies**, each node pushes to its own connections.
-- **Lazy presence**: online status only goes to people viewing the member list.
+The 100K users are spread over about 200 gateway nodes, 500 per node on average. The guild service sends only 200 copies, and each node pushes the message over the WebSockets it already holds. Sending to each user separately would turn one message into 100K copies through the broker.
 
-## 3. A gateway node dies (50K connections)?
+The online status of 100K people changes constantly, so it only goes to those who have the member list open.
 
-- Clients reconnect with **jittered backoff** (growing, randomized waits) so they don't stampede.
-- Resume with session id + last sequence; otherwise catch up with `?after=`.
+## 3. A dead gateway node makes 50K clients reconnect
+
+If all 50K clients came back at once, the surviving nodes could overload too. Clients therefore wait with jittered backoff: delays that grow and are randomized.
+
+Once reconnected, the client sends its session id and the last sequence it received to pick up what it missed. If the session is gone, it calls the API with `?after=<message_id>` to catch up.
 
 ## Follow-up questions
 
-- **Need global ordering?** No, only within a channel.
-- **Message search?** Index asynchronously into Elasticsearch via Kafka.
-- **Trap:** "Sort by client timestamp." Client clocks drift; use server ids.
+- **Do you need global ordering?** No, only the order within a channel matters.
+- **How does message search work?** Index asynchronously into Elasticsearch via Kafka.
+- **Trap:** Sort by client timestamp and a device with a wrong clock can put a reply above its question. Sort by the id the server issued.

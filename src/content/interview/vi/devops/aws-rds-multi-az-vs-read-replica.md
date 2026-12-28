@@ -15,16 +15,16 @@ quiz:
     - "Snapshot hằng đêm rồi restore thủ công"
     - "Tăng instance type của primary"
   answer: 1
-  why: "Multi-AZ ghi đồng bộ sang standby ở AZ khác và tự failover bằng cách đổi DNS endpoint. Read replica đồng bộ không đồng thời nên có lag và không tự thay primary."
+  why: "Multi-AZ ghi đồng bộ sang standby ở AZ khác và tự failover bằng cách đổi DNS endpoint. Read replica nhận dữ liệu bất đồng bộ nên có lag và không tự thay primary."
   wrong:
-    - "Read replica đồng bộ không đồng thời nên có thể trễ, và muốn thay primary phải promote bằng tay."
+    - "Read replica nhận dữ liệu bất đồng bộ nên có thể trễ, và muốn thay primary phải promote bằng tay."
     - "Restore tay mất nhiều thời gian, không tự chuyển, và mất mọi dữ liệu ghi sau snapshot."
     - "Máy to hơn vẫn là một máy: phần cứng hỏng thì không có gì để chuyển sang."
 ---
 
 ## Trả lời ngắn
 
-RDS là database do AWS vận hành: backup, vá lỗi, failover có sẵn, bạn chỉ lo schema và query. **Multi-AZ** để chịu lỗi, **read replica** để chia tải đọc.
+RDS là database do AWS vận hành: backup, vá lỗi, failover có sẵn. Multi-AZ để primary chết thì có máy thay, read replica để chia bớt tải đọc.
 
 ```mermaid
 flowchart LR
@@ -40,27 +40,25 @@ flowchart LR
 2. Standby của Multi-AZ instance không nhận query.
 3. Replica có lag, đọc có thể cũ.
 
-## 1. RDS hay tự cài trên EC2?
+## 1. RDS và PostgreSQL tự cài trên EC2
 
-- Tự cài: toàn quyền OS và extension, nhưng tự lo backup, vá, failover, giám sát.
-- RDS: không SSH vào máy, extension theo danh sách cho phép, đổi lại bớt hẳn việc vận hành.
-- Team nhỏ thường chọn RDS (hoặc Aurora).
+Postgres trên EC2 chạy được ngay, việc còn lại mới nhiều: đặt lịch backup và thử restore, vá bản mới, dựng standby, viết cách failover, gắn giám sát. Đổi lại bạn có toàn quyền trên máy và cài extension nào cũng được.
 
-## 2. Multi-AZ và read replica
+RDS làm hộ gần hết phần đó. Bạn không SSH được và chỉ dùng extension trong danh sách cho phép. Team nhỏ nên chọn RDS hoặc Aurora, trừ khi cần extension RDS không có.
 
-| | Multi-AZ | Read replica |
-|---|---|---|
-| Mục đích | chịu lỗi | tăng khả năng đọc |
-| Đồng bộ | đồng bộ | bất đồng bộ, có lag |
-| Failover | tự động | thăng cấp thủ công |
+## 2. Failover: Multi-AZ khác read replica
 
-## 3. Dùng replica trong Spring Boot
+Có Multi-AZ thì mỗi lần commit đều được ghi đồng bộ sang standby ở AZ khác. Primary hỏng thì RDS tự trỏ DNS của endpoint sang standby, thường mất một đến hai phút, app giữ nguyên chuỗi kết nối.
 
-Tách hai datasource: ghi vào primary, báo cáo và tìm kiếm đọc từ replica. Không đọc replica ngay sau khi ghi.
+Chỉ có read replica thì phải tự promote. Replica nhận dữ liệu bất đồng bộ, nên vài giao dịch cuối có thể chưa kịp sang.
+
+## 3. Chuyển query báo cáo sang read replica
+
+Trong Spring Boot, khai hai datasource: ghi vào primary, báo cáo và tìm kiếm đọc từ replica. Vừa ghi xong thì đọc lại ở primary, vì replica có thể chưa có dòng đó.
 
 ## Câu hỏi nối tiếp
 
-- **Failover mất bao lâu?** Thường một đến hai phút; endpoint DNS đổi, app cần retry và pool tự tạo lại connection.
-- **Backup khôi phục thế nào?** Point-in-time restore tạo ra một instance mới, không ghi đè instance cũ. Lỡ `DELETE` nhầm cũng phải dùng nó: standby và replica chép luôn lệnh sai.
-- **Multi-AZ DB cluster khác gì?** Một writer và hai standby đọc được, failover nhanh hơn. Multi-AZ instance thì standby không đọc được.
-- **Bẫy:** "Có replica là đã HA." Replica không tự thay primary; HA là việc của Multi-AZ.
+- **Lỡ `DELETE` nhầm thì cứu bằng gì?** Point-in-time restore, ra một instance mới, không ghi đè cái cũ. Standby và replica đã chép luôn lệnh sai.
+- **App cần làm gì khi failover?** Retry, và để pool mở connection mới theo DNS mới.
+- **Multi-AZ DB cluster khác gì?** Có một writer và hai standby đọc được, failover nhanh hơn.
+- **Bẫy:** Thấy có replica là yên tâm về HA. Primary chết lúc nửa đêm thì app đứng chờ có người dậy promote.

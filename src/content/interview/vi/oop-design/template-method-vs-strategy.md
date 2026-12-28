@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Template Method**: lớp cha giữ **khung thuật toán cố định** trong method **`final`**, lớp con **điền từng bước**. **Strategy**: **thay cả thuật toán** bằng object khác lúc chạy.
+Template Method: lớp cha giữ khung thuật toán trong method `final`, lớp con điền từng bước. Strategy: thay cả thuật toán bằng object khác lúc chạy.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Hook là bước tuỳ chọn có mặc định.
 3. Strategy thay cả thuật toán lúc chạy.
 
-## 1. Template Method trông thế nào?
+## 1. `run()` giữ thứ tự các bước cho mọi loại file
 
-Giống công thức nấu phở: các bước ninh xương, trụng bánh, chan nước là cố định; mỗi quán chỉ đổi gia vị ở từng bước.
+Import CSV và import Excel khác nhau ở cách đọc file, còn thứ tự thì giống: đọc, xử lý trước khi lưu, rồi lưu. `ImportJob` viết thứ tự đó một lần trong `run()`.
 
 ```java
 public abstract class ImportJob {
@@ -57,23 +57,18 @@ public abstract class ImportJob {
 }
 ```
 
-`run()` là `final` để lớp con không bỏ được bước hay đổi thứ tự.
+Lớp con buộc phải viết `parse` và `save`. `beforeSave` là hook method: lớp nào cần lọc dòng lỗi thì override, không cần thì bỏ qua. `run()` là `final` để lớp con không bỏ bước hay đổi thứ tự.
 
-## 2. Khác Strategy ở đâu?
+## 2. Template Method dùng kế thừa, Strategy nhận object từ ngoài
 
-| Tiêu chí | Template Method | Strategy |
-|---|---|---|
-| Cơ chế | kế thừa | composition |
-| Đổi khi | compile | runtime |
-| Phạm vi đổi | từng bước | cả thuật toán |
-| Test | phải dựng lớp con | mock từng strategy |
+Với Template Method, cách làm gắn vào lớp con từ lúc compile, và muốn test một bước thì phải dựng một lớp con. Strategy là object truyền vào nên đổi được lúc chạy, test riêng từng cái. Mọi loại phải đi cùng một thứ tự thì chọn Template Method. Cách làm thay đổi theo từng request thì chọn Strategy.
 
-## 3. Spring kết hợp hai cái thế nào?
+## 3. `JdbcTemplate` giữ khung cố định và nhận `RowMapper`
 
-`JdbcTemplate` là khung cố định (mở connection, xử lý lỗi, đóng), còn bạn **truyền `RowMapper` vào như một strategy**.
+`JdbcTemplate` lo mở connection, chạy câu SQL, xử lý lỗi rồi đóng. Nó không biết một dòng kết quả phải thành object nào, nên bạn truyền `RowMapper` vào. Khung cố định là ý của Template Method, `RowMapper` đóng vai Strategy, và bạn không phải viết lớp con nào.
 
 ## Câu hỏi nối tiếp
 
 - **Khi nào bỏ Template Method?** Các bước biến thiên độc lập (nguồn × định dạng) làm số lớp nhân lên; chuyển sang composition.
 - **Ví dụ trong JDK?** `InputStream.read(byte[])` gọi `read()` trừu tượng. Ở Servlet API: `HttpServlet.service` gọi `doGet`, `doPost`.
-- **Bẫy:** "`@Transactional` trên một bước của template sẽ có hiệu lực." Gọi nội bộ qua `this` không qua proxy nên bị bỏ qua.
+- **Bẫy:** Đặt `@Transactional` lên `run()` đang `final` thì không có transaction nào mở, vì proxy CGLIB của Spring không override được method `final`.

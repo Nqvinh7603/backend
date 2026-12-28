@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`BlockingQueue` gói sẵn khoá và chờ: **`put` chờ khi đầy**, **`take` chờ khi rỗng**. Hàng đợi **có giới hạn** tạo **backpressure** thay vì làm đầy heap.
+`BlockingQueue` lo sẵn phần khoá và chờ: `put` chờ khi hàng đợi đầy, `take` chờ khi rỗng. Có giới hạn thì producer quá nhanh sẽ bị chặn lại (backpressure), heap không đầy.
 
 ```mermaid
 flowchart TD
@@ -38,12 +38,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Không cần tự viết `wait`/`notify`.
-2. Luôn đặt giới hạn: vô hạn là OOM chậm.
+2. Luôn đặt capacity, không thì dễ OOM.
 3. Dừng bằng poison pill hoặc `interrupt`.
 
-## 1. Code tối thiểu?
+## 1. `put` chặn producer khi hàng đợi đủ 1.000 đơn
 
-Giống băng chuyền sushi có số đĩa cố định: đầy chỗ thì đầu bếp chờ, hết đĩa thì khách chờ.
+Producer đọc đơn từ file rồi `put` vào hàng đợi, consumer `take` ra để ghi DB. Consumer ghi chậm hơn thì hàng đợi dần đủ 1.000 đơn, và lần `put` kế tiếp đứng chờ tới khi có chỗ trống.
 
 ```java
 BlockingQueue<Order> queue = new ArrayBlockingQueue<>(1000);
@@ -55,7 +55,9 @@ while (true) {                          // consumer
 }
 ```
 
-## 2. Đầy thì mỗi hàm làm gì?
+Tự viết bằng `wait`/`notify` thì phải giữ đúng khoá, kiểm tra lại điều kiện trong vòng `while` và đánh thức đúng thread. Sai một bước là có thread chờ mãi, rất khó tái hiện.
+
+## 2. Hàng đợi đầy: `put`, `offer` và `add` phản ứng khác nhau
 
 | Hàm | Khi đầy |
 |---|---|
@@ -64,14 +66,14 @@ while (true) {                          // consumer
 | `offer(x)` | trả `false` ngay |
 | `add` | ném `IllegalStateException` |
 
-## 3. Chọn loại hàng đợi nào?
+Job chạy nền dùng `put` là hợp. Trong một HTTP request thì nên dùng `offer` có hạn, để người dùng nhận lỗi sớm thay vì chờ mãi.
 
-- **`ArrayBlockingQueue`**: mảng cố định, một khoá; luôn có giới hạn.
-- **`LinkedBlockingQueue`**: hai khoá, put và take chạy song song; nhớ truyền capacity.
-- **`SynchronousQueue`**: không chứa gì, trao tay thẳng từ producer sang consumer.
+## 3. Chọn `ArrayBlockingQueue` trước
+
+Constructor của nó bắt truyền capacity nên bạn không thể quên. Khi nhiều thread tranh nhau khoá duy nhất của nó, hãy thử `LinkedBlockingQueue`: `put` và `take` dùng hai khoá riêng nên chạy song song được, nhưng phải nhớ truyền capacity. `SynchronousQueue` không chứa phần tử nào, `put` chờ tới khi có consumer nhận trực tiếp.
 
 ## Câu hỏi nối tiếp
 
-- **Nhiều consumer thì gửi mấy poison pill?** Mỗi consumer một viên; hoặc dùng [ExecutorService](https://steelreed.com/interview/concurrency/executorservice-thread-pool-basics/), vốn cũng là producer-consumer.
-- **Khi nào dùng Kafka thay vì `BlockingQueue`?** Khi cần qua nhiều process hoặc sống sót khi restart; `BlockingQueue` mất hết khi JVM tắt.
-- **Bẫy:** "`new LinkedBlockingQueue<>()` là đủ." Không truyền capacity thì giới hạn là `Integer.MAX_VALUE`: producer nhanh làm đầy heap.
+- **Nhiều consumer thì gửi mấy poison pill?** Mỗi consumer một viên. Hoặc dùng [ExecutorService](https://steelreed.com/interview/concurrency/executorservice-thread-pool-basics/), bên trong cũng là producer-consumer.
+- **Khi nào dùng Kafka thay vì `BlockingQueue`?** Khi việc phải qua nhiều process hoặc còn nguyên sau restart; `BlockingQueue` mất hết khi JVM tắt.
+- **Bẫy:** Viết `new LinkedBlockingQueue<>()` không kèm capacity thì giới hạn là `Integer.MAX_VALUE`. `put` gần như không bao giờ chờ, producer nhanh sẽ làm đầy heap.

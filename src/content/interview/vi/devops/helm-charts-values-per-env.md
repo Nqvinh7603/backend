@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Helm** là trình quản lý gói cho Kubernetes: **chart** là template YAML, **values** điền chỗ trống, mỗi lần cài là một **release** rollback được. Vài service đơn giản thì **Kustomize** đủ.
+Helm là trình quản lý gói cho Kubernetes. Chart chứa template YAML, values điền vào chỗ trống, mỗi lần cài thành một release rollback được. Vài service đơn giản thì Kustomize đủ.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Release có lịch sử, rollback được.
 3. Template phức tạp thì khó đọc.
 
-## 1. Dùng thế nào cho nhiều môi trường?
+## 1. Tách file values cho staging và production
 
-Giống mẫu hợp đồng có chỗ trống: một mẫu chung, mỗi khách điền tên và số tiền riêng.
+Hai môi trường dùng chung Deployment, Service, Ingress; chỉ khác số replica, domain và request CPU. Phần chung nằm trong template, giá trị mặc định nằm trong `values.yaml`, còn `values-prod.yaml` chỉ ghi vài dòng khác đi. File đứng sau ghi đè file đứng trước:
 
 ```bash
 helm upgrade --install order ./chart \
@@ -52,24 +52,18 @@ helm upgrade --install order ./chart \
 helm rollback order 6                     # về revision 6
 ```
 
-File sau ghi đè file trước, nên `values-prod.yaml` chỉ cần ghi phần khác.
+Copy chart thành hai thư mục thì sớm muộn có người sửa một bên mà quên bên kia. Viết `if env == prod` trong template thì thêm môi trường nào cũng phải sửa template.
 
-## 2. Helm hay Kustomize?
+## 2. Khi nào dùng Kustomize thay cho Helm
 
-| | Helm | Kustomize |
-| --- | --- | --- |
-| Cách làm | template + values | YAML gốc + overlay vá |
-| Mạnh khi | phát hành chart cho người khác, cài phần mềm có sẵn | vài service nội bộ |
-| Yếu khi | template nhiều `if`, khó đọc | logic phức tạp |
+Kustomize giữ YAML gốc nguyên vẹn rồi vá thêm theo môi trường, có sẵn trong `kubectl apply -k`. Service của team mình, khác nhau vài con số, thì nên bắt đầu ở đây vì đọc file nào cũng ra YAML thật. Khi chart phải đưa cho team khác cài với nhiều tuỳ chọn, Helm mới đáng cái giá là template khó đọc hơn.
 
-Kustomize có sẵn trong `kubectl apply -k`, không cần cài thêm.
+## 3. Khi nào chưa cần viết Helm chart
 
-## 3. Khi nào không đáng dùng?
-
-Chỉ 2–3 manifest, một môi trường: thêm Helm là thêm một lớp phải học và debug. Vẫn nên dùng Helm để **cài phần mềm của người khác** (cert-manager, Prometheus) vì chart chính thức đã có sẵn.
+Một môi trường, hai ba manifest thì `kubectl apply -f` là xong. Thêm Helm lúc này là thêm một lớp phải debug. Riêng phần mềm của người khác như cert-manager hay Prometheus thì vẫn nên cài bằng Helm, vì đã có người làm và bảo trì chart sẵn.
 
 ## Câu hỏi nối tiếp
 
-- **Xem YAML Helm sẽ gửi?** `helm template`, hoặc plugin `helm diff` để so với bản đang chạy.
-- **Secret trong values?** Không commit; dùng External Secrets hoặc SOPS.
-- **Bẫy:** "`helm rollback` lùi được cả database." Nó chỉ lùi object Kubernetes.
+- **Xem trước YAML Helm sẽ gửi thế nào?** `helm template`, hoặc plugin `helm diff` để so với bản đang chạy.
+- **Secret để trong values được không?** Đừng commit dạng thô; dùng External Secrets, hoặc mã hoá bằng SOPS.
+- **Bẫy:** Tưởng `helm rollback` kéo cả database về. Nó chỉ lùi object Kubernetes, nên code cũ sẽ chạy trên schema mới.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **sealed interface** lists exactly which classes may implement it (`permits`), creating **a closed set of types**. With a `switch`, **forgetting to handle one kind is a compile error**.
+A sealed interface lists exactly which classes may implement it. That lets the compiler reject a `switch` that forgets one of them.
 
 ```mermaid
 flowchart TD
@@ -37,12 +37,12 @@ flowchart TD
 **3 points to say:**
 
 1. A `switch` on a sealed type needs no `default`.
-2. Cases with a `when` condition go before the general case.
+2. Cases with `when` go before the general case.
 3. `null` still throws unless you write `case null`.
 
-## 1. How do you model a payment result?
+## 1. Four payment results, one record each
 
-Like a survey with exactly 4 boxes to tick: the compiler knows every box and complains at once if one is missing.
+A payment gateway can approve, decline, say it is still pending, or fail. Each result carries different data: an approval has a transaction id, a decline has a reason.
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, Pending, GatewayError {}
@@ -58,19 +58,20 @@ String handle(PaymentResult r) { return switch (r) {
     case GatewayError e -> retryLater(); }; }
 ```
 
-## 2. Why is it better than the old way?
+Swap the two `Declined` lines and the code won't compile: the general case already takes everything, so the one with `when` could never run.
 
-- Versus a class with a `boolean` flag and many `null` fields: every state is visible in the type.
-- Versus throwing exceptions for business results: errors and normal results don't mix.
-- Add `Refunded` to `permits`: every `switch` that doesn't handle it stops compiling.
+## 2. Adding `Refunded` breaks every `switch` that lacks it
 
-## 3. Which rules should you remember?
+With a chain of `if (r instanceof ...)`, a new kind still builds and only goes wrong at runtime. With a sealed type, the build stops at each `switch` that doesn't handle `Refunded`.
 
-- Subclasses of a sealed type must be `final`, `sealed` or `non-sealed`.
-- When to choose sealed over enum: see [Sealed interface or enum](https://steelreed.com/en/interview/java-core/sealed-interface-vs-enum/).
+The older style, one class with an `approved` flag and several nullable fields, also allows states that make no sense, such as approved with a decline reason. With separate records you can't build that object.
+
+## 3. Subclasses must be `final`, `sealed` or `non-sealed`
+
+Records are already `final`, so they need nothing extra. `non-sealed` opens that branch to inheritance again. If the kinds have no data of their own, an enum is shorter; see [Sealed interface or enum](https://steelreed.com/en/interview/java-core/sealed-interface-vs-enum/).
 
 ## Follow-up questions
 
-- **Compared with the Visitor pattern?** An exhaustive `switch` replaces Visitor with far less code.
-- **What happens when already-built code meets a new kind?** It throws `MatchException` at runtime.
-- **Trap:** "Sealed is just for blocking inheritance." Its main value is that the compiler checks every case is covered.
+- **Compared with the Visitor pattern?** An exhaustive `switch` does the same job without `accept` methods and a visitor interface.
+- **What if already-built code meets a new kind?** It throws `MatchException` at runtime until it is recompiled.
+- **Trap:** Adding a `default` to be safe turns the check off. When `Refunded` arrives, the build still passes and it falls into `default`.

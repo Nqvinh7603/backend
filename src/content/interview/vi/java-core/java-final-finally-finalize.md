@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba thứ chỉ giống tên: **`final`** khoá không cho đổi, **`finally`** là khối dọn dẹp luôn chạy sau `try`, **`finalize()`** là method cũ đã **deprecated, sắp bị xoá**.
+Ba từ này chỉ giống nhau cái tên. `final` khoá biến, `finally` là khối dọn dẹp sau `try`, `finalize()` là method cũ đang chờ xoá.
 
 | | Là gì | Phải nhớ |
 |---|---|---|
@@ -38,9 +38,9 @@ Ba thứ chỉ giống tên: **`final`** khoá không cho đổi, **`finally`** 
 2. `finally` chạy cả khi `try` có `return`.
 3. Đừng `return` trong `finally`: nó nuốt lỗi gốc.
 
-## 1. `final` khoá cái gì?
+## 1. `final` khoá tham chiếu, không khoá nội dung
 
-`final` khoá **cái nhãn**, không khoá **đồ trong hộp**: không dán nhãn sang hộp khác được, nhưng vẫn bỏ đồ vào hộp được.
+Dòng `items = new ArrayList<>()` ở dưới bị `javac` chặn, còn `items.add("a")` ngay trên nó chạy bình thường. `final` chỉ giữ cho `items` trỏ mãi vào một list, còn list chứa gì thì nó không quản.
 
 ```java
 final List<String> items = new ArrayList<>();
@@ -48,11 +48,11 @@ items.add("a");              // OK
 items = new ArrayList<>();   // lỗi biên dịch
 ```
 
-Đặt ở method thì lớp con không override được; đặt ở class thì không kế thừa được (như `String`).
+Đặt ở method, `final` cấm lớp con override. Đặt ở class thì không ai kế thừa được, như `String`.
 
-## 2. `finally` có luôn chạy không?
+## 2. `return` trong `finally` ghi đè `return` của `try`
 
-Chạy sau `try` và `catch`, kể cả khi có `return`. Chỉ không chạy khi gọi `System.exit()` hoặc JVM bị tắt đột ngột.
+`return 1` đã tính xong giá trị, nhưng `finally` phải chạy trước khi method thoát. Ở đây `finally` lại có `return` của riêng nó, nên 2 đè lên 1.
 
 ```java
 int f() {
@@ -61,13 +61,14 @@ int f() {
 }
 ```
 
-## 3. Dùng gì thay `finalize`?
+Nếu `try` ném exception thì exception cũng mất y như vậy, không còn stack trace để xem. `finally` chỉ bị bỏ qua khi gọi `System.exit()`, JVM bị kill, hoặc `try` treo mãi.
 
-- **try-with-resources**: tự đóng tài nguyên đúng lúc.
-- `finalize` bị đánh dấu sẽ xoá (Java 18, JEP 421) vì không biết lúc nào chạy và làm chậm GC.
+## 3. Dùng try-with-resources thay cho `finalize`
+
+Không ai biết GC gọi `finalize()` lúc nào, và trong lúc chờ thì file vẫn mở. Nó còn làm GC chậm đi, nên Java 18 (JEP 421) đánh dấu sẽ xoá. Hãy dùng try-with-resources, ra khỏi khối là đóng ngay.
 
 ## Câu hỏi nối tiếp
 
-- **`static final` khác `final` thế nào?** Là hằng số của cả class, dùng chung một giá trị.
-- **Muốn list không sửa được thì làm sao?** Dùng `List.copyOf(...)`.
-- **Bẫy:** "`final List` là list immutable." Chỉ biến bị khoá, nội dung vẫn đổi được.
+- **`static final` khác `final` thế nào?** Nó thuộc về class, mọi object dùng chung, nên hay làm hằng số.
+- **Muốn list không sửa được thì làm sao?** Dùng `List.copyOf(...)`; gọi `add` vào đó sẽ ném `UnsupportedOperationException`.
+- **Bẫy:** Khai `private final List` rồi trả thẳng ra getter, tưởng vậy là an toàn. Nơi gọi vẫn `clear()` được list bên trong object của bạn.

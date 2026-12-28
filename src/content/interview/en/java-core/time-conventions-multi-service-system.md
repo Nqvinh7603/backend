@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Store and send moments in UTC** (`Instant`, a `timestamptz` column), **convert to local time only for display**. Calendar dates use `LocalDate` with **the time zone of the right subject**.
+Store and send moments in UTC and convert to local time only for display. Calendar dates use `LocalDate` with the time zone of the place or person they belong to.
 
 ```mermaid
 flowchart TD
@@ -37,25 +37,26 @@ flowchart TD
 
 **3 points to say:**
 
-1. Never rely on the server's default time zone.
+1. Never rely on the server's time zone.
 2. "Today" must say whose today it is.
 3. Inject a `Clock` so time can be tested.
 
-## 1. What are the conventions?
+## 1. `LocalDate.now()` returns yesterday at 3 a.m. in Hanoi
 
-Like an airport: internal schedules use one standard time, the screens for passengers show local time.
+A guest checks in at a Hanoi hotel at 3 a.m. on December 29, and the system records December 28. The server runs in UTC, where it is still 20:00 on the 28th, and `LocalDate.now()` takes the JVM's default zone. It happens every day until 7 a.m. Vietnam time.
 
-- Code uses `Instant`, the database uses `timestamptz`, APIs use ISO-8601 with `Z`.
-- Containers run with `TZ=UTC`; never use `ZoneId.systemDefault()` in business logic.
-- Logs print UTC so services can be compared.
+The fix is to store a `ZoneId` per hotel and compute `LocalDate.now(clock.withZone(hotelZone))`. Add tests for far-off zones such as +14 and −11, and for daylight-saving change days.
 
-## 2. Case: "today" is wrong for a guest abroad?
+## 2. UTC rules for code, database, APIs and logs
 
-- **Bug**: `LocalDate.now()` uses the server's time zone.
-- **Fix**: store a `ZoneId` per hotel, compute `LocalDate.now(clock.withZone(hotelZone))`.
-- **Test**: far-off zones (+14, −11) and daylight-saving change days.
+- Code holds moments as `Instant`, the database uses `timestamptz`.
+- APIs and events use ISO-8601 with `Z`.
+- Containers set `TZ=UTC`, and logs print UTC so lines from several services can be lined up.
+- `ZoneId.systemDefault()` is banned from business logic.
 
-## 3. How do you test time-dependent code?
+The last rule still matters with UTC containers, because developer laptops usually run on local time.
+
+## 3. Injecting a `Clock` to test token expiry
 
 ```java
 class TokenService {
@@ -66,8 +67,10 @@ class TokenService {
 var clock = Clock.fixed(Instant.parse("2024-03-31T00:30:00Z"), ZoneOffset.UTC);
 ```
 
+The test passes `Clock.fixed`, so it gives the same result on any day. The moment in this example is half an hour before Paris moves to summer time.
+
 ## Follow-up questions
 
-- **Can you order events across services by machine time?** Not reliably: machine clocks drift; use sequence numbers or versions.
-- **A cron at 2 a.m. in a zone with daylight saving?** Some days it won't run or runs twice; run it in UTC or make the job safe to repeat.
-- **Trap:** "Make everything UTC and you're done." Calendar dates and future schedules still need the right subject's time zone.
+- **Can you order events across services by machine time?** Not reliably, because machine clocks drift apart. Use sequence numbers or versions.
+- **A cron at 2 a.m. in a zone with daylight saving?** Some days it is skipped or runs twice. Schedule it in UTC, or make the job safe to repeat.
+- **Trap:** Converting everything to UTC is not enough. A 9 a.m. appointment next month stored only in UTC will be off if that region changes its time rules.

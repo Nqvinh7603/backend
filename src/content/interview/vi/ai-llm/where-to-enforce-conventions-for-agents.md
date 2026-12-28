@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đặt quy tắc ở **mức rẻ nhất mà đủ chắc**. Quy ước chỉ nằm trong đầu reviewer thì **với agent nó không tồn tại**; nhắc lần ba thì viết check.
+Quy tắc luôn đúng thì thành check tự động, kèm cách sửa. Điều cần giải thích để trong AGENTS.md. Quy ước chỉ nằm trong đầu reviewer thì agent không biết.
 
 ```mermaid
 flowchart TD
@@ -40,18 +40,9 @@ flowchart TD
 2. `because(...)` biến lỗi thành hướng dẫn sửa.
 3. Check phải nhanh để agent chạy trong vòng lặp.
 
-## 1. Bốn mức đặt quy tắc?
+## 1. Viết quy ước bằng ArchUnit
 
-Giống dạy người mới: điều cần hiểu thì ghi vào sổ tay; điều luôn đúng thì gắn vào máy (máy tự báo); điều cấm thì khoá cửa; điều cần phán đoán thì hỏi người có kinh nghiệm.
-
-| Loại quy tắc | Đặt ở |
-|---|---|
-| Cần hiểu ngữ cảnh | AGENTS.md |
-| Luôn đúng | check tự động: ArchUnit, linter |
-| Tuyệt đối cấm | hook, quyền, CI chặn |
-| Cần phán đoán | người review |
-
-## 2. ArchUnit có lý do trông thế nào?
+`OrderController` gọi thẳng `OrderRepository`. Reviewer nhắc ở PR đầu, agent sửa, rồi hai PR sau lại y như vậy vì agent không nhớ comment của PR cũ. Ghi lên wiki cũng thế, lúc viết code nó không mở wiki ra đọc. Tới lần thứ ba thì viết thành test:
 
 ```java
 noClasses().that().resideInAPackage("..controller..")
@@ -59,14 +50,22 @@ noClasses().that().resideInAPackage("..controller..")
     .because("controller gọi service; truy cập dữ liệu nằm ở tầng service");
 ```
 
-Code cũ còn vi phạm thì dùng `FreezingArchRule` để chỉ chặn vi phạm mới.
+Test đỏ in luôn câu trong `because(...)`, agent đọc là biết phải gọi qua service.
 
-## 3. Vì sao tốc độ của check quan trọng?
+## 2. Bỏ qua vi phạm cũ bằng FreezingArchRule
 
-Agent sửa và chạy check nhiều vòng; check chậm thì agent bỏ qua hoặc tốn nhiều thời gian. Đo bằng tỉ lệ PR merge không cần sửa và số vòng CI mỗi PR.
+Vừa bật rule đã đỏ hàng loạt thì bọc nó bằng `FreezingArchRule`. Các vi phạm đang có được ghi vào một danh sách, từ đó chỉ vi phạm mới làm test đỏ. Sửa chỗ cũ nào thì chỗ đó tự rời danh sách.
+
+## 3. Quy tắc đặt ở AGENTS.md, hook, CI
+
+Vì sao module thanh toán tách riêng là chuyện cần giải thích, nên để trong AGENTS.md. Việc tuyệt đối cấm, như push thẳng vào main, thì chặn bằng quyền, hook hoặc CI. Thiết kế nào hợp hơn thì người review quyết.
+
+## 4. Giữ check dưới 60 giây
+
+Agent sửa rồi chạy lại nhiều vòng trong một PR, check chậm thì dễ bị bỏ qua. Muốn biết cách này có tác dụng, theo dõi tỉ lệ PR merge không phải sửa và số vòng CI mỗi PR.
 
 ## Câu hỏi nối tiếp
 
-- **AGENTS.md có đủ không?** Chỉ là nhắc nhở; điều luôn đúng phải thành check.
-- **Quy tắc trong wiki thì sao?** Agent không đọc, coi như không tồn tại.
-- **Bẫy:** "Nhắc agent trong review mỗi lần là được." Nhắc mãi tốn công; lần thứ ba thì viết thành check.
+- **AGENTS.md có đủ không?** Không. Agent có thể đọc rồi vẫn làm sai, còn check thì chặn được PR.
+- **Ai viết rule mới?** Agent viết được, nhưng phải thấy rule đỏ trên một vi phạm thật rồi mới merge.
+- **Bẫy:** Trả lời "reviewer nhắc kỹ hơn" thì tuần sau vẫn 40% PR bị trả về, reviewer tốn giờ.

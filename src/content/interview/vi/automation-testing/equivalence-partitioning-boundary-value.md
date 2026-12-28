@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Phân vùng tương đương**: chia đầu vào thành nhóm xử lý giống nhau, mỗi nhóm thử **một giá trị**. **Giá trị biên**: thử **tại và sát biên**.
+Phân vùng tương đương chia đầu vào thành nhóm được xử lý giống nhau, mỗi nhóm thử một giá trị. Giá trị biên thử ngay tại biên và sát ngoài biên.
 
 | Vùng (tuổi 18–60) | Đại diện | Biên |
 |---|---|---|
@@ -37,19 +37,34 @@ quiz:
 2. Lỗi hay nằm ở biên (`>` thay vì `>=`).
 3. Nhớ vùng sai kiểu: rỗng, chữ, số âm.
 
-## 1. Vì sao hiệu quả?
+## 1. Giá trị biên bắt lỗi thiếu dấu `=`
 
-Như thử nước tắm: không cần thử từng độ, chỉ thử lạnh, vừa, nóng và đúng chỗ chuyển từ vừa sang nóng.
+Đặc tả nhận từ 18 tới 60, còn code viết thiếu một dấu `=`:
 
-100 giá trị tuổi rút còn khoảng 7 ca mà vẫn bắt được lỗi phổ biến.
+```java
+boolean valid = age > 18 && age <= 60;
+```
 
-## 2. Đừng quên vùng không hợp lệ
+Thử 10, 35 và 75, mỗi vùng một giá trị, thì cả ba đều ra kết quả đúng. Chỉ khi nhập đúng 18 lỗi mới lộ. Vì vậy sau ba giá trị đại diện, thử thêm 17, 18, 60 và 61.
 
-- Rỗng, khoảng trắng, chữ `abc`, số thập phân `18.5`, số rất lớn.
-- Thông báo lỗi có đúng, có giữ dữ liệu đã nhập không.
+Giả sử code viết `age <= 61` thì 60 vẫn đúng, chỉ có 61 cho thấy form nhận nhầm.
+
+## 2. Phân vùng tương đương giúp giảm số ca test
+
+Tuổi từ 0 tới 100 có 101 số. Code xử lý 25 và 40 theo cùng một đường, nên thử cả hai không cho biết thêm gì. Ba giá trị đại diện cộng bốn giá trị biên là 7 ca, đủ bắt lỗi so sánh ở cả hai đầu.
+
+## 3. Thêm vùng cho dữ liệu nhập sai kiểu
+
+Mỗi kiểu nhập sai là thêm một vùng:
+
+- Để trống hoặc chỉ có khoảng trắng.
+- Chữ `abc`, số âm, số thập phân `18.5`.
+- Số rất lớn, vượt cả `int`.
+
+Xem thông báo có nói đúng lỗi không, các ô khác có còn nguyên không.
 
 ## Câu hỏi nối tiếp
 
-- **Biên của chuỗi?** Độ dài: 0, 1, max, max+1 ký tự.
-- **Ngày tháng?** Cuối tháng, 29/02, đổi năm, múi giờ.
-- **Bẫy:** chỉ thử giá trị hợp lệ. Lỗi thật thường ở đầu vào sai mà hệ thống vẫn nhận.
+- **Biên của một chuỗi là gì?** Là độ dài: 0, 1, tối đa và tối đa cộng 1 ký tự.
+- **Ngày tháng thì thử gì?** Ngày cuối tháng, 29/02, lúc sang năm và lúc đổi múi giờ.
+- **Bẫy:** Chỉ thử giá trị hợp lệ thì form có nhận cả tuổi `-5` bạn cũng không biết.

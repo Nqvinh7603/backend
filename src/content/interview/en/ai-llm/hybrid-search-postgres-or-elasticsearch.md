@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Look at **which search features you need** and **where permissions live**. Internal RAG with complex permissions → **PostgreSQL**; need **facets, search-as-you-type, typo tolerance** → **Elasticsearch**.
+Internal RAG with complex permissions stays in PostgreSQL. Facets, search-as-you-type and typo tolerance call for Elasticsearch.
 
 ```mermaid
 flowchart TD
@@ -36,33 +36,29 @@ flowchart TD
 
 **3 points to say:**
 
-1. PostgreSQL: filter permissions in the same transaction.
-2. Elasticsearch lags a few seconds behind via CDC.
-3. Decide with numbers on real questions.
+1. PostgreSQL filters permissions inside the query.
+2. Elasticsearch gets data through CDC, seconds late.
+3. Decide with measurements on real questions.
 
-## 1. What can PostgreSQL do?
+## 1. PostgreSQL filters permissions inside the query
 
-Like cooking at home: a home kitchen is enough for family meals; a restaurant with a long menu needs a professional kitchen.
+An employee changes department, an admin revokes their access to payroll documents, and a few seconds later they ask the bot about salaries. If the search runs in PostgreSQL, the query joins the permission table and sees the change as soon as that transaction commits.
 
-- Full-text with `tsvector`, vectors with pgvector.
-- RRF merging in one SQL query.
-- Permission tables in the same database, correct the moment they change.
+If it runs in Elasticsearch, the change is still travelling through CDC, and for those few seconds the payroll documents still show up. For an internal bot like this, choose PostgreSQL: `tsvector` handles full-text, pgvector handles vectors, and one SQL query merges the two lists with RRF.
 
-## 2. What does Elasticsearch give you out of the box?
+## 2. Elasticsearch has built-in facets, suggestions and typo correction
 
-| Feature | PostgreSQL | Elasticsearch |
-|---|---|---|
-| Typo tolerance (fuzzy) | limited | built in |
-| Facets, counts per group | hand-written | built in |
-| Search-as-you-type | hand-written | built in |
-| Operations | no extra system | one more cluster |
+A shop is a different case. Typing "ipohne" must still find iPhones, suggestions appear after three letters, and the left column counts phones by brand. Elasticsearch has all three built in. PostgreSQL has `pg_trgm` for moderate typo matching, but you write facets and suggestions yourself. If you need these, Elasticsearch is worth its cost.
 
-## 3. What does a second system cost?
+## 3. The cost of running an extra Elasticsearch cluster
 
-Data sync (CDC), backfills on schema changes, handling drift, and permissions that update a few seconds late.
+- Running and watching the CDC sync.
+- Reloading data when the mapping changes.
+- Finding and fixing places where the two sides differ.
+- Copying permissions into each document, and living with the delay.
 
 ## Follow-up questions
 
-- **At what scale isn't PostgreSQL enough?** There's no universal number; measure latency and recall on real data.
-- **Filtering permissions in Elasticsearch?** Sync permissions into documents or re-filter after fetching.
-- **Trap:** "Search means Elasticsearch." Many internal RAG systems run fine on PostgreSQL.
+- **How many documents are too many for PostgreSQL?** There is no universal number. Measure p95 and recall@k on your own data, then decide.
+- **How do you filter permissions in Elasticsearch?** Put them in the document and filter at search time, then check against the database before returning results.
+- **Trap:** Setting up Elasticsearch on day one because search is supposed to need it. A small team takes on a cluster and a sync pipeline before anyone uses facets or suggestions.

@@ -8,7 +8,7 @@ tags: [restclient, webclient, resttemplate]
 posts: [spring-mvc-dispatcherservlet-va-view]
 related: [spring-mvc-vs-webflux-when-to-use, spring-boot-embedded-tomcat-thread-per-request]
 quiz:
-  question: "App mới dùng Spring Boot 3.2, Spring MVC và JPA. Cần gọi một REST API của service khác theo kiểu đồng bộ. Nên chọn client nào?"
+  question: "App mới dùng Spring Boot 4, Spring MVC và JPA. Cần gọi một REST API của service khác theo kiểu đồng bộ. Nên chọn client nào?"
   options:
     - "`RestTemplate`, vì nó là client duy nhất chạy đồng bộ"
     - "`WebClient` rồi gọi `.block()`, vì nó luôn nhanh hơn"
@@ -17,14 +17,14 @@ quiz:
   answer: 2
   why: "`RestClient` có từ Spring Framework 6.1 (Boot 3.2): chạy đồng bộ như `RestTemplate` nhưng API fluent như `WebClient`. Đây là lựa chọn cho code mới trong app Spring MVC."
   wrong:
-    - "`RestClient` cũng chạy đồng bộ, còn `RestTemplate` chỉ được bảo trì, không thêm tính năng mới."
+    - "`RestClient` cũng chạy đồng bộ, còn `RestTemplate` không có thêm tính năng mới và đã deprecated từ Spring 7.1."
     - "`.block()` vẫn giữ một thread chờ như client đồng bộ, lại phải kéo thêm thư viện WebFlux."
     - "Tự viết thì mất chuyển JSON, xử lý lỗi và interceptor mà Spring đã có sẵn."
 ---
 
 ## Trả lời ngắn
 
-Cả ba đều gọi HTTP sang service khác. **RestTemplate**: đồng bộ, API cũ, chỉ còn bảo trì. **WebClient**: non-blocking, reactive. **RestClient** (Spring 6.1): đồng bộ, API fluent, hợp cho code mới trong app Spring MVC.
+Cả ba đều gọi HTTP sang service khác. App Spring MVC viết mới thì dùng `RestClient`. `WebClient` dành cho code reactive, còn `RestTemplate` đã deprecated từ Spring 7.1.
 
 | | RestTemplate | WebClient | RestClient |
 |---|---|---|---|
@@ -38,7 +38,9 @@ Cả ba đều gọi HTTP sang service khác. **RestTemplate**: đồng bộ, AP
 2. `WebClient` cho WebFlux hoặc streaming.
 3. Luôn tự đặt timeout.
 
-## 1. Code trông thế nào?
+## 1. Gọi API thanh toán bằng `RestClient`
+
+Trước khi giao hàng, service đơn hàng hỏi API thanh toán xem giao dịch đã xong chưa. Thread đứng chờ, rồi nhận về object `Payment` đã chuyển sẵn từ JSON:
 
 ```java
 RestClient client = RestClient.builder().baseUrl("https://api.pay.example").build();
@@ -49,18 +51,18 @@ Payment payment = client.get()
     .body(Payment.class);
 ```
 
-Response 4xx/5xx mặc định ném exception; đổi cách xử lý bằng `.onStatus(...)`.
+API trả 4xx hoặc 5xx thì đoạn này ném exception; đổi cách xử lý bằng `.onStatus(...)`.
 
-## 2. Khi nào chọn WebClient?
+## 2. `WebClient` hợp với WebFlux và streaming
 
-Khi app chạy **WebFlux**, cần streaming hoặc gọi nhiều API song song. Trong app MVC, `WebClient` kèm `.block()` vẫn chạy nhưng phải thêm thư viện `spring-webflux`.
+`WebClient` không giữ thread trong lúc chờ response. Chọn nó khi app chạy WebFlux, nhận dữ liệu dạng stream hoặc gọi nhiều API song song. App MVC gọi `.block()` cũng được, nhưng thread lại đứng chờ như thường và phải thêm thư viện `spring-webflux`.
 
-## 3. Có phải bỏ RestTemplate ngay không?
+## 3. `RestTemplate` sẽ bị xoá ở Spring 8
 
-Không. Code cũ vẫn chạy, chỉ là không có tính năng mới. `RestClient.create(restTemplate)` giúp chuyển dần.
+Spring Framework 7.1 đánh dấu nó `@Deprecated` và dự kiến xoá ở bản 8.0. Code cũ vẫn chạy, nhưng nên chuyển dần: `RestClient.create(restTemplate)` tạo client mới từ cấu hình đang có.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao phải đặt timeout?** Không có timeout, một API treo sẽ giữ thread của bạn mãi. Đặt cả connect và read timeout.
-- **HTTP interface là gì?** Một interface gắn `@GetExchange`; Spring sinh client chạy trên `RestClient` hoặc `WebClient`.
-- **Bẫy:** "`WebClient` luôn nhanh hơn." Gọi `.block()` trong app MVC thì vẫn giữ một thread như `RestClient`.
+- **Vì sao phải đặt timeout?** API bên kia treo thì thread của bạn chờ mãi. Đặt cả connect và read timeout.
+- **HTTP interface là gì?** Một interface có method gắn `@GetExchange`; Spring sinh client chạy trên `RestClient` hoặc `WebClient`.
+- **Bẫy:** Chọn `WebClient` cho app MVC vì nghĩ nó nhanh hơn. Đã gọi `.block()` thì mỗi request vẫn giữ một thread, y như `RestClient`.

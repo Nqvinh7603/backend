@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Giữ trạng thái limit trong **Redis**, cập nhật bằng **một Lua script atomic**, **timeout rất ngắn**, và chọn trước **chặn hay cho qua** khi Redis lỗi.
+Giữ số token trong Redis, trừ bằng một Lua script atomic, timeout rất ngắn. Chọn trước chặn hay cho qua khi Redis lỗi.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. Timeout 5–10 ms.
 3. Login, OTP thì chặn khi Redis lỗi.
 
-## 1. Vì sao phải dùng Lua?
+## 1. `GET` rồi `SET` cho lọt request khi có hai gateway
 
-Giống hai thu ngân cùng nhìn thấy "còn 1 vé" rồi cùng bán: `GET` rồi `SET` để hai gateway cùng cho qua. Lua chạy trọn trên Redis, không lệnh nào chen giữa.
+Khách còn đúng 1 token. Gateway 1 `GET` ra 1, gateway 2 cũng `GET` ra 1 trước khi bên kia kịp ghi. Cả hai cho request đi qua rồi cùng `SET` về 0, vậy là lọt thừa một request. Lua chạy trọn trên Redis nên không lệnh nào chen vào giữa lúc đọc và lúc trừ:
 
 ```lua
 local t = tonumber(redis.call('HGET', KEYS[1], 't')) or tonumber(ARGV[1])
@@ -55,20 +55,20 @@ redis.call('HSET', KEYS[1], 't', t)
 return ok and 1 or 0
 ```
 
-Bản đầy đủ thêm bước nạp lại token theo thời gian trôi qua (token bucket).
+Script này mới chỉ trừ. Bản đầy đủ nạp lại token theo thời gian trôi qua (token bucket) và đặt TTL để key của khách ngừng gọi tự mất.
 
-## 2. 200 nghìn request/giây thì sao?
+## 2. Chia tải 200 nghìn request/giây
 
-- Redis Cluster, chia key theo `rl:{apiKey}`.
-- Giữ sẵn kết nối, gom lệnh (pipeline).
-- Khách cực lớn: mỗi gateway xin sẵn một lô 100 token thay vì hỏi từng request.
+Dùng Redis Cluster với key `rl:{apiKey}` để các khách nằm rải trên nhiều node. Gateway giữ sẵn kết nối và gom lệnh bằng pipeline.
 
-## 3. Nhiều region thì sao?
+Một khách cực lớn vẫn dồn vào một node. Với khách đó, mỗi gateway xin một lô 100 token rồi tự trừ trong bộ nhớ, nên 100 request chỉ hỏi Redis một lần. Đổi lại, gateway chết thì mất phần token chưa dùng.
 
-Gọi Redis xuyên region thêm 50–150 ms, không chấp nhận được. Mỗi region giữ quota riêng theo tỉ lệ traffic, chấp nhận vượt nhẹ vài giây.
+## 3. Mỗi region giữ quota riêng
+
+Gọi Redis xuyên region thêm 50–150 ms vào mọi request, quá chậm cho một bước kiểm tra. Chia quota cho từng region theo tỉ lệ traffic, và chấp nhận có lúc vượt nhẹ vài giây.
 
 ## Câu hỏi nối tiếp
 
 - **Limit để bảo vệ hệ thống hay để tính tiền?** Tính tiền cần chính xác hơn và nên đếm bền.
 - **Bị chặn trả gì?** 429 kèm `Retry-After`, log khách bị chặn để chỉnh quota.
-- **Bẫy:** "`INCR` rồi `EXPIRE` ở hai lệnh là đủ." Crash giữa hai lệnh để lại counter không bao giờ hết hạn.
+- **Bẫy:** Gọi `INCR` rồi `EXPIRE` thành hai lệnh rời. Process chết ở giữa thì counter không bao giờ hết hạn, và khách bị chặn mãi.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-An **ALB** balances HTTP at layer 7 (reads path and host). An **NLB** forwards TCP/UDP at layer 4, very fast, with **static IPs**. **API Gateway** manages APIs: auth, request limits, billing **per request**. A Spring Boot service running all day usually sits behind an ALB.
+An ALB balances HTTP by path and host. An NLB forwards TCP/UDP and has static IPs. API Gateway handles auth and request limits, and bills per request.
 
 | | ALB | NLB | API Gateway |
 |---|---|---|---|
@@ -40,26 +40,22 @@ An **ALB** balances HTTP at layer 7 (reads path and host). An **NLB** forwards T
 2. Static IP, TCP/UDP, TLS passthrough: NLB.
 3. Lambda, API keys, low traffic: API Gateway.
 
-## 1. Which question decides?
+## 1. API Gateway and ALB timeouts
 
-Like choosing a building entrance: a receptionist who reads papers (ALB), a turnstile that only counts people (NLB), a ticket desk that charges per visit (API Gateway).
+Take a report that runs for 40 seconds. Behind API Gateway the client gets a 504 at second 29 while the service is still working (a Regional REST API can request a higher limit). Behind an ALB it gets through, because the default idle timeout is 60 seconds. For anything longer, return a job id right away and do the work asynchronously.
 
-- Route `/api/*` and `/admin/*`, attach WAF, OIDC login at the edge: ALB.
-- IP allowlists, keeping the client IP, unusual TCP (MQTT, DB proxy): NLB.
-- APIs for Lambda, per-customer usage plans, no servers to babysit: API Gateway.
+## 2. Static IPs with an NLB and Elastic IPs
 
-## 2. Common traps
+When a partner must allowlist your IPs, use an NLB with an Elastic IP in each AZ and give the partner that list. ALB and API Gateway addresses change over time, so anyone who hardcodes them will lose the connection one day.
 
-- **Timeout**: API Gateway cuts integrations at 29 s (a Regional REST API can request more). Longer work becomes an async job.
-- **Cost**: for steady, heavy traffic, per-request billing costs far more than an ALB.
-- **IPs**: ALB IPs change; customers who hardcode them break.
+If you still need to route `/api/*` and `/admin/*`, put the NLB in front and point it at an ALB. WAF and OIDC login also attach to the ALB.
 
-## 3. Can you chain them?
+## 3. Comparing ALB and API Gateway costs
 
-Yes: CloudFront → ALB, or NLB → ALB when you need both a static IP and HTTP routing. API Gateway reaches a private ALB through a **VPC link**.
+For a Spring Boot service running all day under heavy, steady traffic, an ALB is far cheaper. API Gateway pays off with few requests, with Lambda behind it, or when you need usage plans per customer. It can also reach a private ALB through a VPC link.
 
 ## Follow-up questions
 
-- **Which supports WebSocket?** ALB and API Gateway (WebSocket API) both do; long-lived connections usually fit ALB better.
-- **How do health checks differ?** ALB checks an HTTP path; an NLB checks TCP by default (port open) and can also use HTTP or HTTPS.
-- **Trap:** routing large file uploads through API Gateway and hitting the 10 MB payload limit.
+- **Which supports WebSocket?** ALB and API Gateway both do; long-lived connections usually fit ALB better, since API Gateway cuts each one after 2 hours.
+- **How do health checks differ?** ALB checks an HTTP path; an NLB checks TCP by default and can also use HTTP or HTTPS.
+- **Trap:** Sending large uploads through API Gateway hits the 10 MB payload limit. Let clients upload straight to S3 with a presigned URL.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Store jobs in a **table indexed by `run_at`**; a poller takes due jobs with **`SKIP LOCKED`**, sets a **lease** (a time-limited claim) and pushes them to a queue. Jobs must be **idempotent**.
+Jobs live in a table indexed by `run_at`. Every second a poller takes due jobs, records a time-limited claim (a lease) and pushes them to a queue for the workers.
 
 ```mermaid
 flowchart TD
@@ -37,32 +37,40 @@ flowchart TD
 
 **3 points to say:**
 
-1. SKIP LOCKED: pollers don't fight over rows.
-2. An expired lease is retaken: no lost jobs.
-3. At-least-once, so jobs are idempotent.
+1. `SKIP LOCKED`: pollers never fight over the same job.
+2. A job with an expired lease is taken again.
+3. Delivery is at-least-once, so jobs must be idempotent.
 
-## 1. Why not a `@Scheduled` table scan?
+## 1. 115 jobs/s on average, 10 times that at 8 a.m.
 
-Like a reminder box with a slot per day: each morning you open only today's slot. 10 million jobs a day ≈ 115 jobs/s, with an 8 a.m. peak 10× higher. `@Scheduled` on every instance runs jobs twice; on one instance, its crash stops everything.
+10 million reminders over 86,400 seconds is about 115 jobs per second. Many people pick 8 a.m., so assuming a 10× peak, the system has to handle about 1,150 per second.
 
-## 2. How are jobs taken?
+If a single instance scans the table with `@Scheduled`, nobody gets reminded once that instance dies. Turn it on everywhere without locking rows and two machines read the same job, so the user gets two messages. So run many pollers in parallel and let the database divide the rows among them.
+
+## 2. Taking jobs with `SKIP LOCKED` and a 5-minute lease
 
 ```sql
+-- in one transaction
 SELECT id FROM job WHERE status = 'PENDING' AND run_at <= now()
 ORDER BY run_at LIMIT 500 FOR UPDATE SKIP LOCKED;
--- then UPDATE status = 'RUNNING', lease_until = now() + 5 minutes
+UPDATE job SET status = 'RUNNING', lease_until = now() + interval '5 minutes'
+WHERE id = ANY(:ids);
+
+-- run periodically: put jobs with an expired lease back in line
+UPDATE job SET status = 'PENDING'
+WHERE status = 'RUNNING' AND lease_until < now();
 ```
 
-## 3. At larger scale?
+The `SELECT` skips rows another poller has locked, so it never waits. The last statement rescues jobs whose worker died, as well as jobs that changed status but never reached the queue.
 
-| Problem | How |
-| --- | --- |
-| Table too large | partition by day, drop old partitions |
-| Jobs due soon | Redis sorted set by run time, read with `ZRANGEBYSCORE` |
-| Cancel, reschedule | update `run_at` conditionally on `version` |
+## 3. Partitioning by day once the job table grows
+
+The table gains 10 million rows a day, so partition it by the day of `run_at` and drop old partitions whole. If scanning every second is still too heavy, load the next few minutes of jobs into a Redis sorted set scored by run time and read them with `ZRANGE ... BYSCORE`.
+
+When a user reschedules, update `run_at` with a condition on `version` and `status = 'PENDING'`, so a running job is left alone.
 
 ## Follow-up questions
 
-- **GC pause longer than the lease?** Use a fencing token; see [leases and fencing](https://steelreed.com/en/interview/microservices/distributed-batch-job-lease-fencing/).
-- **How late is acceptable?** A reminder a few seconds late is fine; OTPs don't take this path.
-- **Trap:** "Kafka has delays built in." Kafka can't schedule single messages; you need a scheduling layer.
+- **What if a GC pause outlasts the lease?** Two workers may hold the same job. Use a fencing token; see [leases and fencing](https://steelreed.com/en/interview/microservices/distributed-batch-job-lease-fencing/).
+- **How late is acceptable?** A few seconds is fine for a reminder. OTPs must go out at once, so they don't take this path.
+- **Trap:** Planning to let Kafka do the scheduling gets you stuck, because Kafka has no delivery time per message. You still need a scheduling layer in front of it.

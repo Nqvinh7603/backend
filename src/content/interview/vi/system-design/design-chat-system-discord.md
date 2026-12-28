@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Client giữ **WebSocket tới gateway node**; message service gán **Snowflake id** (id do server cấp, tăng theo thời gian), ghi vào **Cassandra/ScyllaDB** theo kênh, rồi gửi **một bản cho mỗi gateway node**.
+Client giữ WebSocket tới gateway node. Message service gán Snowflake id (server cấp, tăng theo thời gian), ghi vào Cassandra/ScyllaDB theo kênh, rồi gửi một bản cho mỗi gateway node.
 
 ```mermaid
 flowchart TD
@@ -36,18 +36,15 @@ flowchart TD
   GW -->|"WebSocket"| U["Người trong kênh"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Snowflake id quyết định thứ tự.
 2. Fan-out theo gateway node, không theo user.
 3. Node chết: reconnect có jitter, tải bù.
 
-## 1. Lưu tin nhắn thế nào?
+## 1. Partition tin nhắn theo kênh và khoảng thời gian
 
-Giống bưu điện chia thư: không giao từng lá tới từng nhà, mà gửi một bao cho mỗi bưu cục khu vực.
+Mở một kênh ra, client cần các tin mới nhất, rồi mới tới tin cũ hơn. Bảng xếp theo đúng thứ tự đó:
 
 ```sql
 CREATE TABLE messages (
@@ -56,21 +53,22 @@ CREATE TABLE messages (
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 ```
 
-- **`bucket`** (ví dụ 10 ngày) để partition không phình mãi.
-- Cuộn lịch sử là đọc một đoạn liên tiếp, cursor `?before=`.
+Trong một partition, tin nằm liền nhau và mới nhất đứng đầu, nên một trang lịch sử là một đoạn đọc liên tiếp với cursor `?before=<message_id>`. `bucket` là một khoảng thời gian, ví dụ 10 ngày. Thiếu nó thì partition của kênh đông người lớn lên mãi.
 
-## 2. Kênh 100K người online fan-out sao?
+## 2. Fan-out 200 bản cho kênh 100K người online
 
-- 100K người rải trên ~200 gateway node: gửi **~200 bản**, mỗi node tự đẩy cho kết nối nó giữ.
-- **Presence lazy**: trạng thái online chỉ gửi cho người đang xem danh sách.
+100K người rải trên khoảng 200 gateway node, trung bình 500 người mỗi node. Guild service chỉ gửi 200 bản, mỗi node tự đẩy tin qua các WebSocket nó đang giữ. Gửi riêng cho từng người thì một tin thành 100K bản qua broker.
 
-## 3. Gateway node chết (50K kết nối)?
+Trạng thái online của 100K người đổi liên tục, nên chỉ gửi cho người đang mở danh sách thành viên.
 
-- Client reconnect với **backoff có jitter** (chờ tăng dần, lệch ngẫu nhiên) để không dồn cùng lúc.
-- Resume bằng session id + sequence cuối; không được thì tải bù `?after=`.
+## 3. Gateway node chết làm 50K client reconnect
+
+Nếu cả 50K client nối lại ngay, các node còn sống dễ quá tải theo. Client phải chờ theo backoff có jitter, tức thời gian chờ tăng dần và lệch ngẫu nhiên.
+
+Nối lại xong, client gửi session id và sequence cuối đã nhận để lấy tiếp phần thiếu. Phiên không còn thì gọi API với `?after=<message_id>` để tải bù.
 
 ## Câu hỏi nối tiếp
 
-- **Cần thứ tự toàn cục không?** Không, chỉ trong một kênh.
+- **Cần thứ tự toàn cục không?** Không, chỉ cần đúng thứ tự trong một kênh.
 - **Tìm kiếm tin nhắn?** Index bất đồng bộ sang Elasticsearch qua Kafka.
-- **Bẫy:** "Sắp theo timestamp của client." Đồng hồ client lệch; dùng id server cấp.
+- **Bẫy:** Sắp tin theo timestamp của client thì máy nào lệch giờ có thể chèn câu trả lời lên trước câu hỏi. Sắp theo id do server cấp.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-JDBC is **autocommit** by default: every SQL statement commits on its own. To group statements into one transaction, call `setAutoCommit(false)`, then **`commit()`** when done or **`rollback()`** on error, all on **the same connection**.
+By default JDBC commits each SQL statement as soon as it finishes. To group two of them, turn autocommit off, call `commit()` once both are done, and `rollback()` on any error.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. On error, roll back and rethrow.
 3. Parameters go through `PreparedStatement`.
 
-## 1. What does the code look like?
+## 1. Turn autocommit off so both UPDATEs share a transaction
 
-Like a bank teller: the transfer is stamped only after both entries are written.
+With autocommit on, the debit commits right away. If the credit then fails, the sender has lost the money, the receiver has nothing, and `rollback()` can't bring it back. So it has to be off before the first statement:
 
 ```java
 try (Connection con = dataSource.getConnection()) {
@@ -54,7 +54,7 @@ try (Connection con = dataSource.getConnection()) {
         debit.setBigDecimal(1, amount); debit.setLong(2, fromId); debit.setBigDecimal(3, amount);
         if (debit.executeUpdate() != 1) throw new InsufficientFundsException(fromId);
         credit.setBigDecimal(1, amount); credit.setLong(2, toId);
-        credit.executeUpdate();
+        if (credit.executeUpdate() != 1) throw new IllegalStateException("No such account " + toId);
         con.commit();
     } catch (SQLException | RuntimeException e) {
         con.rollback();
@@ -63,14 +63,16 @@ try (Connection con = dataSource.getConnection()) {
 }
 ```
 
-## 2. Common mistakes?
+Remember to check the row count `executeUpdate()` returns. With too little money or a wrong receiving account, SQL raises no error; it just changes 0 rows.
 
-- **A new connection for the second statement**: two connections are two transactions; rolling back one can't undo the other.
-- **`catch` and only log**: the transaction hangs until the connection closes, and the caller thinks it worked.
-- **Not restoring autocommit**: a pool like HikariCP resets it when the connection is returned, but `DriverManager` does not.
+## 2. Three mistakes that break a JDBC transaction
+
+- Opening a new connection for the second statement. Two connections are two transactions, and rolling back one doesn't undo the other.
+- Catching the exception and only logging it. The transaction stays open and holds its locks until the connection closes, while the caller believes the transfer worked.
+- Reusing a connection without turning autocommit back on. HikariCP resets it on return to the pool; with `DriverManager` you do it yourself.
 
 ## Follow-up questions
 
-- **Where does Spring do this?** `@Transactional` opens, commits, rolls back and binds the connection to the thread for you.
-- **Why check `executeUpdate() != 1`?** If `balance >= ?` doesn't match, zero rows change: not enough money, so abort.
-- **Trap:** "Two statements in one Java method are one transaction." Without `setAutoCommit(false)`, each one has already committed.
+- **Where does Spring do this?** `@Transactional` handles begin, commit and rollback, and binds the connection to the current thread.
+- **Why does the debit include `balance >= ?`?** So the database checks and subtracts in one statement, with no gap for anyone to slip into.
+- **Trap:** Putting two SQL statements in one Java method doesn't make them one transaction. Forget `setAutoCommit(false)` and each still commits on its own.

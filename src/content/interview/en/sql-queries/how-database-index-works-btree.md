@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **index** is a **pre-sorted** copy of some columns plus row pointers, found in **a few reads** instead of a full scan. A **B+tree** is short and wide: a billion rows need **3–4 levels**.
+An index is a pre-sorted copy of some columns plus pointers to the rows, so a lookup takes a few reads instead of a full table scan. Databases use a B+tree because it is short and wide: a billion rows need only 3–4 levels.
 
 ```mermaid
 flowchart TD
@@ -34,26 +34,21 @@ flowchart TD
   L1 -->|"pointer"| D["Row in the table"]
 ```
 
-
-
 **3 points to say:**
 
 1. Sorted values + row pointers.
 2. Linked leaves: cheap ranges.
 3. Indexes slow down writes.
 
-## 1. Why a B+tree and not a binary tree?
+## 1. A B+tree finds one key in a billion rows through 3–4 levels
 
-Like a book's table of contents: chapter, then section, then page, only a few steps however thick the book.
+For `WHERE id = 734512`, the database reads the root page, compares keys to pick a child page, goes down to a leaf and follows the pointer to the row in the table. Each level is one page read.
 
-| Tree | Branches per node | Height for 1 billion rows |
-|---|---|---|
-| Binary | 2 | ~30 levels |
-| B+tree | ~500 | 3–4 levels |
+A page holds hundreds of keys. Take 500 to keep the math easy: three levels cover 500 × 500 × 500 = 125 million keys, and a fourth takes that to 62.5 billion. A binary tree has only two branches per node, so a billion rows need about 30 levels, or about 30 page reads.
 
-Each level can be one disk read, so shorter means faster.
+## 2. Conditions a B+tree can and can't serve well
 
-## 2. Which conditions can a B+tree serve?
+Keys are in order and the leaves are linked. A range such as `BETWEEN` only needs to find the starting point and read on into the next leaf.
 
 | Good | Poor |
 |---|---|
@@ -61,17 +56,19 @@ Each level can be one disk read, so shorter means faster.
 | `LIKE 'abc%'` | a function around the column, like `lower(email)` |
 | `ORDER BY`, `MIN/MAX` | `<>` |
 
-Leaves are linked in a list, so a range just finds the start and walks forward.
+In PostgreSQL, `LIKE 'abc%'` needs an index with the `C` collation or one declared with `text_pattern_ops`.
 
-## 3. When should you not add an index?
+## 3. When not to add an index
 
-- **Write-heavy** tables: every write updates every index.
-- **Low-variety** columns like `is_active` (95% true).
-- **Small** tables of a few thousand rows.
-- **Duplicate** indexes: with `(a, b)`, `(a)` is redundant.
+Every `INSERT` also has to write to the table's indexes. Think twice when you have:
+
+- A table that is written a lot and read little.
+- A column with few values, like `is_active` where 95% of rows are `true`.
+- A small table of a few thousand rows.
+- A duplicate: with `(a, b)` in place, `(a)` is usually redundant.
 
 ## Follow-up questions
 
 - **How big is a page?** 8 KB in PostgreSQL, 16 KB in InnoDB.
-- **Finding unused indexes?** `pg_stat_user_indexes` with `idx_scan = 0`.
-- **Trap:** "B+trees get unbalanced, so rebuild them regularly." A B+tree is always balanced; rebuilds only fix bloat.
+- **How do you find unused indexes?** Look in `pg_stat_user_indexes` for rows with `idx_scan = 0`.
+- **Trap:** Scheduling a weekly index rebuild for fear of an unbalanced tree wastes resources. A B+tree keeps itself balanced on every write; rebuild only when the index is bloated.

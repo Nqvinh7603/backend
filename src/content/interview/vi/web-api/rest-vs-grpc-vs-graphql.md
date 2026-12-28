@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**REST** là mặc định cho API công khai; **gRPC** hợp **gọi nội bộ**; **GraphQL** hợp khi **nhiều loại client** cần dữ liệu khác nhau.
+Mặc định chọn REST, nhất là cho API công khai. Dùng gRPC khi service nội bộ gọi nhau nhiều, GraphQL khi nhiều loại client cần dữ liệu khác nhau.
 
 ```mermaid
 flowchart TD
@@ -36,27 +36,19 @@ flowchart TD
   R -->|"mobile cần 5 API"| B["BFF gom lại"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. REST đơn giản, có HTTP cache.
 2. gRPC nhỏ, nhanh, kiểu chặt.
 3. GraphQL phải chống N+1.
 
-## 1. Ba lựa chọn so với nhau thế nào?
+## 1. REST cho đối tác, gRPC giữa các service nội bộ
 
-Giống ba kiểu gọi món: thực đơn cố định (REST), gọi thẳng vào bếp bằng mã món (gRPC), tự chọn từng món lên một khay (GraphQL).
+Đối tác cần tra một đơn hàng thì `GET /orders/42` là đủ. Họ thử được bằng `curl`, và response cache được nhờ header `Cache-Control`. OpenAPI là tuỳ chọn nên tài liệu dễ lệch với code.
 
-| | REST | gRPC | GraphQL |
-|---|---|---|---|
-| Hợp với | API công khai | Service gọi service | Nhiều client, UI phức tạp |
-| Hợp đồng | OpenAPI (tuỳ chọn) | `.proto` bắt buộc | Schema bắt buộc |
-| Cache | HTTP cache sẵn | Không | Khó |
-| Rủi ro | Thừa/thiếu dữ liệu | Cần LB L7 | N+1, query đắt |
+Khi `order-service` gọi `inventory-service`, công ty nắm cả hai đầu nên gRPC có lợi hơn. File `.proto` bắt buộc phải có và sinh code cho hai bên, dữ liệu nhị phân thường nhỏ hơn JSON. Đổi lại, gRPC không có HTTP cache, khó đọc khi debug, và cần load balancer L7 vì kết nối HTTP/2 sống lâu.
 
-## 2. Thêm field vào Protobuf mà không vỡ client cũ?
+## 2. Field Protobuf mới phải dùng số mới
 
 ```protobuf
 message Order {
@@ -66,13 +58,16 @@ message Order {
 }
 ```
 
-## 3. Màn hình mobile phải gọi 5 API thì sao?
+Dữ liệu gửi đi chỉ mang số của field, không mang tên. Nếu dùng lại số 3 cho field khác, client cũ có thể đọc giá trị mới theo nghĩa cũ, nên số đã xoá phải khai `reserved`.
 
-- **BFF** (Backend for Frontend): gom 5 lời gọi thành một endpoint cho màn hình đó. Đơn giản, giữ HTTP cache.
-- **GraphQL**: khi nhiều màn hình, nhiều client cùng gặp; cần DataLoader và giới hạn độ sâu query.
+## 3. BFF hoặc GraphQL khi màn hình mobile gọi 5 API
+
+Nếu chỉ một vài màn hình bị vậy, viết một BFF (Backend for Frontend): một endpoint gọi 5 API kia rồi trả đúng dữ liệu màn hình cần. Cách này đơn giản, giữ được HTTP cache.
+
+GraphQL đáng dùng khi nhiều màn hình trên nhiều client cùng cần chọn field riêng. Server phải dùng DataLoader để tránh N+1, và giới hạn chi phí query.
 
 ## Câu hỏi nối tiếp
 
-- **Kiến trúc hay gặp?** REST/GraphQL ở ngoài, gRPC bên trong.
-- **Chọn dựa trên gì?** Đội ngũ, công cụ, kỹ năng debug, không chỉ benchmark.
-- **Bẫy:** "gRPC luôn nhanh hơn REST nên thay hết." Khi DB chiếm phần lớn độ trễ, khác biệt không đáng kể.
+- **Kiến trúc hay gặp?** REST hoặc GraphQL ở ngoài, gRPC bên trong.
+- **Ngoài benchmark còn xét gì?** Kỹ năng của đội, công cụ sẵn có và khả năng debug.
+- **Bẫy:** Đổi hết REST sang gRPC để giảm độ trễ thường không đáng công. Nếu phần lớn thời gian nằm ở DB, người dùng khó thấy khác.

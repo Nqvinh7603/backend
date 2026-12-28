@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Poison pill** là record luôn lỗi; retry mãi thì **partition kẹt**. Phân loại lỗi: **tạm thời** thì retry có giới hạn, **vĩnh viễn** thì đẩy sang **dead letter topic** (DLT) rồi đi tiếp.
+Record luôn lỗi gọi là poison pill, retry mãi thì kẹt cả partition. Lỗi tạm thì retry có giới hạn, lỗi vĩnh viễn thì sang dead letter topic (DLT) rồi đọc tiếp.
 
 ```mermaid
 flowchart TB
@@ -44,13 +44,13 @@ flowchart TB
 2. Lỗi vĩnh viễn thì sang DLT.
 3. Cần thứ tự thì cùng key phải chờ.
 
-## 1. Vì sao một record làm kẹt cả partition?
+## 1. Poison pill chặn các record phía sau
 
-Giống băng chuyền hành lý: một vali kẹt ở cửa thì mọi vali phía sau đứng im.
+Log lặp đi lặp lại một lỗi parse JSON ở offset 41. Consumer đọc tuần tự, chưa qua được 41 thì chưa tới 42, nên mọi đơn phía sau đứng chờ.
 
-Consumer đọc **tuần tự** trong partition. Record JSON hỏng retry bao nhiêu cũng không qua, nên lag tăng mãi.
+JSON đã hỏng thì thử lần thứ một trăm vẫn hỏng. DB đang khởi động lại thì khác, vài giây sau thử lại là được. Code phải tách hai loại này.
 
-## 2. Cấu hình trong Spring Kafka thế nào?
+## 2. Retry và DLT trong Spring Kafka
 
 ```java
 var recoverer = new DeadLetterPublishingRecoverer(template);   // gửi sang <topic>-dlt
@@ -58,14 +58,16 @@ var handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3));
 handler.addNotRetryableExceptions(ValidationException.class);  // lỗi vĩnh viễn: sang DLT ngay
 ```
 
-Lỗi deserialize xảy ra trước code của bạn: dùng **`ErrorHandlingDeserializer`** để nó thành lỗi xử lý được.
+Lỗi tạm được thử lại 3 lần, cách nhau 1 giây, rồi mới sang DLT. Trong lúc đó partition vẫn đứng chờ. Không muốn chờ thì chuyển record sang retry topic như trong hình.
 
-## 3. Cần thứ tự theo key thì sao?
+JSON hỏng gây lỗi trước khi listener được gọi. Bọc deserializer bằng `ErrorHandlingDeserializer` thì handler ở trên mới bắt được.
 
-Bỏ qua một event có thể làm sai mọi event sau của cùng key. Record sau **cùng key** phải chờ (ghi chú key vào bảng "đang đỗ"), sửa xong thì **phát lại đúng thứ tự**.
+## 3. Giữ thứ tự theo key với DLT
+
+`Paid` của đơn 7 vào DLT, cần thứ tự thì `Shipped` phải chờ. Ghi `order-7` vào bảng key đang tạm dừng, record sau cùng key gặp bảng này thì cất lại chờ. Sửa xong `Paid`, phát lại các event của đơn 7 theo thứ tự cũ rồi gỡ key. Đơn khác vẫn chạy.
 
 ## Câu hỏi nối tiếp
 
-- **DLT cần gì để không thành nơi mất dữ liệu?** Người phụ trách, cảnh báo, công cụ phát lại; header lưu lỗi, offset gốc, số lần thử.
-- **Retry chặn hay không chặn?** Chặn giữ thứ tự nhưng kẹt; retry topic không chặn nhưng đảo thứ tự.
-- **Bẫy:** "Cứ đưa vào DLQ là xong." Nghiệp vụ cần thứ tự thì bỏ qua một event có thể làm sai mọi event sau của cùng key.
+- **DLT cần gì để không bị bỏ quên?** Người phụ trách, cảnh báo, công cụ phát lại, và header ghi lỗi, offset gốc, số lần thử.
+- **Retry tại chỗ hay qua retry topic?** Tại chỗ giữ thứ tự nhưng kẹt partition; retry topic không kẹt nhưng đảo thứ tự.
+- **Bẫy:** Đẩy vào DLQ rồi coi như xong. Bỏ qua một event có thể làm sai mọi event sau của cùng key, như giao hàng cho đơn chưa ghi nhận thanh toán.

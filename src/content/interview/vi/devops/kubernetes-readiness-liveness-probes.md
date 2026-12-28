@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Readiness** fail thì pod bị **gỡ khỏi Service** nhưng vẫn chạy; **liveness** fail thì Kubernetes **khởi động lại container**. **Startup probe** chặn hai probe kia tới khi app khởi động xong, để JVM chậm không bị giết oan.
+Readiness fail thì pod rời Service nhưng vẫn chạy. Liveness fail thì container bị restart. Startup probe giữ hai probe kia lại tới khi app khởi động xong.
 
 ```mermaid
 flowchart TD
@@ -38,25 +38,15 @@ flowchart TD
   L -->|"có"| K["Restart container"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Readiness: có nhận traffic không.
 2. Liveness: có kẹt cần restart không.
 3. Liveness không kiểm DB.
 
-## 1. Mỗi probe trả lời câu hỏi gì?
+## 1. Startup probe cho app khởi động chậm
 
-Giống nhân viên quầy: readiness là "đang rảnh nhận khách không" (bận thì tạm úp biển); liveness là "còn tỉnh không" (ngất thì gọi người thay).
-
-| Probe | Câu hỏi | Fail thì |
-|---|---|---|
-| Readiness | có nên gửi request cho tôi không? | gỡ khỏi Service |
-| Liveness | tôi có bị kẹt không tự hồi phục được? | restart container |
-| Startup | tôi khởi động xong chưa? | chưa chạy hai probe kia |
-
-## 2. Cấu hình mẫu
+Giả sử app khởi động mất 40 giây. Liveness trong cấu hình dưới đây fail 3 lần, cách nhau 10 giây, là restart. Nếu nó chạy ngay từ đầu thì app bị giết ở khoảng giây thứ 30 và không bao giờ lên nổi. Startup probe lo đoạn này: nó cho app tối đa 5 × 30 = 150 giây, và chỉ khi nó thành công thì hai probe kia mới bắt đầu.
 
 ```yaml
 startupProbe:
@@ -71,14 +61,20 @@ livenessProbe:
   failureThreshold: 3
 ```
 
-Spring Boot có sẵn hai endpoint này; khi tắt, readiness chuyển sang từ chối traffic trước.
+Spring Boot có sẵn hai endpoint này. Khi app tắt, readiness chuyển sang từ chối traffic trước.
 
-## 3. Lỗi kinh điển là gì?
+## 2. Chọn readiness hay liveness
 
-Liveness kiểm cả DB. DB chậm 30 giây thì **mọi pod cùng bị restart**, pod mới mở lại kết nối làm DB càng quá tải: sập dây chuyền. Liveness chỉ kiểm **trạng thái bên trong** app.
+App tạm thời chưa phục vụ được, ví dụ đang nạp cache, thì để readiness fail. Pod ngừng nhận request mới, xong việc lại tự vào Service.
+
+Liveness dành cho lúc app kẹt tới mức chỉ restart mới cứu được, như deadlock. Restart làm rớt các request đang chạy dở, nên phân vân giữa hai cái thì chọn readiness.
+
+## 3. Liveness không nên kiểm tra DB
+
+Giả sử liveness kiểm cả DB và DB chậm 30 giây. Mọi pod chung DB đó nên cùng fail, cùng restart, rồi cùng mở lại kết nối làm DB càng quá tải. Trong khi app chẳng hỏng gì. Liveness chỉ nên nhìn trạng thái bên trong app, và `/actuator/health/liveness` mặc định làm đúng như vậy.
 
 ## Câu hỏi nối tiếp
 
-- **Bao lâu thì bị restart?** Khoảng `periodSeconds × failureThreshold`, ở trên là ~30 giây.
-- **Readiness có nên kiểm DB?** Cân nhắc: DB chung chết thì mọi pod cùng không ready, cả hệ trả 503.
-- **Bẫy:** "Khởi động chậm thì tăng `initialDelaySeconds` của liveness." Dùng startup probe thay vì nới liveness.
+- **Bao lâu thì bị restart?** Khoảng `periodSeconds × failureThreshold`, ở trên là 30 giây.
+- **Readiness có nên kiểm DB?** Cân nhắc kỹ: DB chung chết thì mọi pod cùng rời Service, cả hệ trả 503.
+- **Bẫy:** App khởi động chậm mà tăng `initialDelaySeconds` của liveness thì phải đoán một con số, đoán thiếu là app lại bị giết. Dùng startup probe.

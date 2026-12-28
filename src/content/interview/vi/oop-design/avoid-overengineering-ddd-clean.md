@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đừng áp đủ DDD hay clean architecture** cho CRUD đơn giản hay sản phẩm còn thử nghiệm: chúng tốn nhiều lớp. **Chỉ module hoá theo nghiệp vụ từ đầu**.
+CRUD đơn giản hay sản phẩm thử nghiệm chưa cần đủ DDD hay clean architecture, vì mỗi lớp đều tốn công bảo trì. Vẫn nên chia module theo nghiệp vụ từ đầu.
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,30 @@ flowchart TD
 2. Làm ngay thứ rẻ mà khó sửa sau.
 3. Modular monolith trước, microservice sau.
 
-## 1. Over-engineering trông thế nào?
+## 1. Form CRUD có ba mapper là dấu hiệu over-engineering
 
-Giống xây móng nhà 20 tầng cho một ki-ốt bán nước: tốn mà không dùng tới.
-- `OrderService` + `OrderServiceImpl` + `OrderPort` + 3 mapper **cho một form CRUD**.
-- Thêm interface "lỡ sau này đổi DB" mà không bao giờ đổi.
-- Microservice cho team 4 người.
+Giả sử cần thêm field `note` vào một form chỉ có thêm, sửa, xoá đơn hàng. Phía sau form là `OrderService`, `OrderServiceImpl`, `OrderPort` và ba mapper, nên field phải khai lại qua từng lớp dù không có quy tắc nghiệp vụ nào.
 
-## 2. DDD nào đáng làm?
+Interface viết phòng khi đổi DB, microservice cho team bốn người cũng vậy.
 
-| Phần | Gồm | Khi nào |
-|---|---|---|
-| Chiến lược | ranh giới nghiệp vụ, ngôn ngữ chung với nghiệp vụ | gần như luôn đáng, chi phí thấp |
-| Chiến thuật | aggregate, domain event, value object | chỉ ở **core domain** quy tắc phức tạp |
+## 2. DDD chiến lược và DDD chiến thuật có chi phí khác nhau
 
-Phần phụ như quản lý user, gửi mail: CRUD hoặc dùng sẵn.
+Phần chiến lược gồm ranh giới nghiệp vụ và ngôn ngữ chung với người làm nghiệp vụ. Nó ít tốn code nên gần như luôn đáng làm.
 
-## 3. Đơn giản mà không tự đóng cửa thế nào?
+Phần chiến thuật gồm aggregate, value object, domain event. Chỉ dùng ở core domain có quy tắc phức tạp, ví dụ duyệt khoản vay. Quản lý user, gửi mail thì viết CRUD hoặc dùng dịch vụ có sẵn.
 
-| Làm ngay (rẻ, khó sửa sau) | Để sau (đắt, dễ thêm sau) |
-|---|---|
-| Chia package theo nghiệp vụ | Tách microservice |
-| Không dùng chung bảng giữa module | Event sourcing, CQRS |
-| Port cho hệ ngoài (thanh toán, mail) | Interface cho mọi service nội bộ |
-| DTO tách khỏi entity | Cache phân tán, sharding |
+## 3. Ranh giới module làm ngay, microservice để sau
+
+Vài việc lúc đầu rất rẻ nhưng để lâu thì khó sửa:
+
+- chia package theo nghiệp vụ, module này không đọc bảng của module kia;
+- tách DTO khỏi entity;
+- đặt port trước hệ ngoài như thanh toán, mail.
+
+Microservice, CQRS, event sourcing, sharding thì đắt và thêm sau được. Module nào cần scale riêng thì tách ra sau.
 
 ## Câu hỏi nối tiếp
 
 - **YAGNI là bỏ qua chất lượng?** Không: test và ranh giới module vẫn cần.
 - **Quyết định nào phải nghĩ kỹ?** Thứ khó đảo ngược: schema dữ liệu, API công khai.
-- **Bẫy:** "Kiến trúc tốt là linh hoạt cho mọi thay đổi." Linh hoạt mọi chiều rất đắt; chỉ chuẩn bị cho thay đổi có khả năng xảy ra.
+- **Bẫy:** Làm kiến trúc linh hoạt cho mọi thay đổi thì tốn công cho cả những thứ không bao giờ tới. Chỉ chuẩn bị cho thay đổi dễ xảy ra.

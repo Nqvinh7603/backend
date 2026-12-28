@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Let's Encrypt** cấp chứng chỉ TLS miễn phí, hạn **90 ngày**, xác minh domain qua **port 80**. Nginx dùng **certbot** xin và gia hạn; **Caddy** tự làm hết. Port 80 chỉ còn **redirect 301**.
+Let's Encrypt cấp chứng chỉ miễn phí, hạn 90 ngày. Nginx cần certbot để xin và gia hạn, Caddy tự làm cả hai. Port 80 vẫn mở để xác minh domain và redirect 301.
 
 | | Nginx + certbot | Caddy 2 |
 |---|---|---|
@@ -40,9 +40,9 @@ quiz:
 2. Gia hạn tự động, kiểm bằng `--dry-run`.
 3. Mỗi subdomain một khối `server`.
 
-## 1. Với Nginx làm thế nào?
+## 1. Certbot xin chứng chỉ cho Nginx qua port 80
 
-Giống làm lại căn cước: cơ quan cấp phải kiểm bạn đang ở đúng địa chỉ (port 80) mới cấp.
+Khi bạn chạy certbot cho `api.example.com`, Let's Encrypt gọi vào domain đó ở port 80 để tìm mã certbot vừa đặt. Thấy đúng mã thì mới cấp chứng chỉ. Cách kiểm này gọi là HTTP-01, cần DNS trỏ đúng và firewall mở port 80.
 
 ```bash
 sudo apt install certbot python3-certbot-nginx
@@ -51,9 +51,9 @@ systemctl list-timers | grep certbot   # timer gia hạn đã có
 sudo certbot renew --dry-run           # thử gia hạn
 ```
 
-certbot sửa sẵn `server` 443 và thêm khối 80 với `return 301 https://$host$request_uri;`. Let's Encrypt đã công bố rút hạn chứng chỉ xuống 64 ngày (2/2027) rồi 45 ngày (2/2028): gia hạn bắt buộc phải tự động.
+Certbot tự thêm chứng chỉ vào khối `server` 443 và tạo redirect 301 ở port 80. Gia hạn cũng cần xác minh, nên port 80 phải mở lâu dài. Hạn chứng chỉ sẽ rút xuống 64 ngày (2/2027) rồi 45 ngày (2/2028).
 
-## 2. Với Caddy gọn hơn?
+## 2. Caddyfile cho hai subdomain
 
 ```text
 api.example.com {
@@ -64,17 +64,17 @@ admin.example.com {
 }
 ```
 
-Caddy tự xin, tự gia hạn, tự redirect. Đổi lại: ít người quen hơn Nginx, cấu hình nâng cao ít ví dụ hơn.
+Caddy đọc tên domain trong file rồi tự xin, gia hạn và redirect. Máy mới, cấu hình đơn giản thì nên chọn Caddy; team đã quen Nginx thì giữ Nginx.
 
-## 3. Kiểm sau khi bật?
+## 3. Kiểm redirect và ngày hết hạn
 
-- `curl -I http://api.example.com` trả `301` về `https://`.
-- `openssl s_client -connect api.example.com:443 -servername api.example.com` xem ngày hết hạn.
-- Spring Boot đọc `X-Forwarded-Proto`, xem [Nginx trước Spring Boot](https://steelreed.com/interview/devops/nginx-in-front-of-spring-boot/).
+- `curl -I http://api.example.com` phải trả `301` về `https://`.
+- `openssl s_client -connect api.example.com:443 -servername api.example.com` cho xem ngày hết hạn.
+- Spring Boot phải đọc `X-Forwarded-Proto`, xem [Nginx trước Spring Boot](https://steelreed.com/interview/devops/nginx-in-front-of-spring-boot/).
 
 ## Câu hỏi nối tiếp
 
-- **Wildcard `*.example.com`?** Cần xác minh DNS-01 (tạo bản ghi TXT), không dùng HTTP-01 được.
-- **Thử nhiều lần bị chặn?** Let's Encrypt giới hạn số lần cấp; thử với `--staging` trước.
-- **Đã gia hạn mà trình duyệt vẫn báo hết hạn?** Nginx còn giữ chứng chỉ cũ trong RAM. Xin bằng `certonly` thì thêm `--deploy-hook "systemctl reload nginx"`.
-- **Bẫy:** đóng port 80 "cho an toàn", ba tháng sau chứng chỉ hết hạn.
+- **Chứng chỉ wildcard `*.example.com`?** Phải xác minh bằng DNS-01, tức tạo bản ghi TXT.
+- **Thử nhiều lần rồi bị chặn?** Số lần cấp có giới hạn, nên thử với `--staging` trước.
+- **Đã gia hạn mà trình duyệt vẫn báo hết hạn?** Nginx còn giữ chứng chỉ cũ trong RAM. Nếu xin bằng `certonly`, thêm `--deploy-hook "systemctl reload nginx"`.
+- **Bẫy:** Đóng hẳn port 80 thì HTTPS vẫn chạy, nhưng gia hạn lỗi âm thầm tới ngày chứng chỉ hết hạn.

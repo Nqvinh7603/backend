@@ -8,7 +8,7 @@ tags: [debugging, behavioral, star]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, transaction-gay-hai-va-cach-tim]
 related: [incident-response-first-15-minutes, blameless-postmortem-action-items, ramp-up-on-existing-codebase]
 quiz:
-  question: "Được hỏi kể về bug bạn nhớ nhất, câu chuyện nào ghi điểm nhất theo page?"
+  question: "Được hỏi kể về bug bạn nhớ nhất, câu chuyện nào ghi điểm nhất?"
   options:
     - "Bug ly kỳ nhất, kể chi tiết từng dòng code đã thử"
     - "Bug do người khác gây ra, nhấn mạnh mình sửa rất nhanh"
@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Người phỏng vấn chấm **cách suy luận**, không chấm độ ly kỳ. Chọn bug **khó tái hiện**, kể theo **STAR**: ảnh hưởng có số, **thu hẹp** bằng dữ kiện, **nguyên nhân gốc**, sửa và **chặn tái diễn**.
+Chọn bug khó tái hiện, kể theo STAR: ảnh hưởng có số, cách thu hẹp, nguyên nhân gốc, cách sửa. Họ chấm cách bạn suy luận.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,24 @@ flowchart TD
 2. Thu hẹp bằng thí nghiệm.
 3. Kết bằng cách chặn tái diễn.
 
-## 1. STAR là gì?
+## 1. Câu mẫu: đơn bị trừ tiền hai lần
 
-Giống kể một ca bệnh: triệu chứng, xét nghiệm gì, chẩn đoán ra sao, điều trị và phòng tái phát.
-- **S**ituation (bối cảnh), **T**ask (nhiệm vụ của bạn), **A**ction (bạn làm gì), **R**esult (kết quả có số).
+Câu mẫu, đi theo STAR (bối cảnh, nhiệm vụ, hành động, kết quả):
 
-## 2. Câu chuyện mẫu?
+> Khoảng 0,5% đơn bị trừ tiền hai lần, chỉ vào giờ cao điểm. Mình phụ trách luồng thanh toán nên phải chặn mất tiền trước: tắt retry tự động. Log cho thấy đơn lỗi nào cũng có hai request cùng `orderId`, cái sau tới ngay khi cái trước hết timeout. Mình viết test với cổng thanh toán giả trả lời chậm hơn timeout, và lỗi hiện ra: client tưởng hỏng nên gửi lại, còn server thiếu idempotency key nên trừ tiền lần nữa. Thêm key và unique constraint thì lỗi về 0.
 
-- **S**: khoảng 0,5% đơn bị trừ tiền hai lần, chỉ vào giờ cao điểm.
-- **T**: mình phụ trách luồng thanh toán, cần dừng mất tiền và tìm gốc.
-- **A**: tắt retry tự động để ổn định trước. Log cho thấy hai request cùng `orderId` cách nhau 30 ms. Tái hiện bằng test gửi đồng thời: lỗi xuất hiện khi cổng thanh toán chậm quá timeout và client gửi lại. Gốc: thiếu idempotency key.
-- **R**: thêm idempotency key + unique constraint; lỗi về 0; thêm test đồng thời và alert khi có giao dịch trùng.
+## 2. Thu hẹp nguyên nhân bằng log và test
 
-## 3. Ghi điểm ở đâu?
+Người phỏng vấn nghe kỹ nhất đoạn giữa. Lỗi chỉ có lúc đông gợi ý chuyện chậm. Log thu hẹp tiếp còn những request gửi lại. Test với cổng giả thì xác nhận, vì bật chậm là lỗi, tắt chậm là hết.
 
-- Mỗi bước dựa trên **dữ kiện**, không đoán mò.
-- **Ổn định trước**, sửa sau.
-- Sửa **gốc**, không chỉ triệu chứng, và có thứ **chặn lặp lại**.
+Nếu đoạn này của bạn chỉ có "mình thử nhiều cách rồi tự nhiên hết", nên chọn bug khác.
+
+## 3. Chặn tái diễn bằng test và alert
+
+Bật lại retry, giờ đã an toàn vì có key. Giữ test tái hiện trong bộ test để ai lỡ bỏ key thì CI đỏ. Đặt alert khi một `orderId` có hai giao dịch trừ tiền.
 
 ## Câu hỏi nối tiếp
 
 - **Nếu làm lại, bạn làm gì khác?** Nêu thật: ví dụ đáng lẽ có metric giao dịch trùng từ đầu.
 - **Bug do người khác gây ra?** Kể không đổ lỗi, tập trung vào hệ thống.
-- **Bẫy:** kể chi tiết từng dòng code đã thử mà không có số liệu, nguyên nhân gốc hay bài học.
+- **Bẫy:** Đọc lại từng dòng code đã thử thì hết năm phút người nghe vẫn chưa biết nguyên nhân gốc là gì.

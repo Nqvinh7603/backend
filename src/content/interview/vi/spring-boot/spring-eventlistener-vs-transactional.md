@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@EventListener`** chạy **ngay khi publish, trong cùng transaction**; **`@TransactionalEventListener`** (mặc định `AFTER_COMMIT`) **chỉ chạy khi đã commit**. Gửi sang service khác hoặc **không được mất** thì dùng **Kafka qua outbox**.
+`@EventListener` chạy ngay khi publish, trong cùng transaction. `@TransactionalEventListener` mặc định chờ commit xong mới chạy. Event không được mất thì ghi outbox rồi gửi Kafka.
 
 ```mermaid
 flowchart TD
@@ -34,26 +34,17 @@ flowchart TD
   A -->|"crash: mất event"| K["Cần bền: outbox + Kafka"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. `@EventListener` chạy ngay, trước commit.
+1. `@EventListener` chạy trước commit.
 2. `AFTER_COMMIT` chạy sau commit, crash vẫn mất.
 3. Khác service hoặc phải bền: outbox + Kafka.
 
-## 1. Khác nhau ở đâu?
+## 1. Email đã gửi nhưng transaction rollback
 
-Giống báo tin vui: `@EventListener` là gọi điện báo ngay khi vừa nộp hồ sơ (lỡ bị trả hồ sơ thì báo sai), `@TransactionalEventListener` là chờ có kết quả mới báo.
+Khách đặt chỗ, `book()` lưu booking, publish `BookingCreated`, rồi commit thất bại. Nếu listener dùng `@EventListener`, email xác nhận đã đi cho một booking không tồn tại trong DB. Listener kiểu này chạy đồng bộ ngay tại dòng publish, nên exception của nó cũng có thể làm rollback cả việc đặt chỗ.
 
-| | `@EventListener` | `@TransactionalEventListener` |
-|---|---|---|
-| Chạy khi | Ngay lúc publish | Sau commit |
-| Transaction rollback | Đã chạy rồi | Không chạy |
-| Lỗi listener | Có thể rollback nghiệp vụ | Không ảnh hưởng commit |
-
-## 2. Code trông thế nào?
+## 2. Gửi email sau commit bằng `@TransactionalEventListener`
 
 ```java
 @Transactional
@@ -66,15 +57,16 @@ public Booking book(BookCmd cmd) {
 void sendEmail(BookingCreated e) { mailer.confirm(e.bookingId()); }
 ```
 
-## 3. Khi nào dùng Kafka?
+Spring giữ event lại tới khi commit xong mới gọi `sendEmail`; rollback thì bỏ qua. Mail server lỗi lúc này không ảnh hưởng booking đã lưu. `@Async` đưa việc gửi sang thread khác để người dùng khỏi chờ.
 
-- **Spring event**: trong cùng app, mất cũng không sao (xoá cache, email không quan trọng).
-- **Kafka**: giữa các service, phải bền và retry được.
+## 3. Chọn Spring event hay Kafka kèm outbox
 
-Đừng gửi Kafka **ngay trong transaction DB**; ghi event vào bảng **outbox** cùng transaction, rồi một tiến trình đẩy sang Kafka.
+Spring event chỉ sống trong bộ nhớ của một app. Nó hợp với việc mất cũng chấp nhận được, như xoá cache hay gửi email phụ. Khi service khác cần nhận event, hoặc event phải được gửi lại tới khi thành công, hãy dùng Kafka.
+
+Gửi Kafka ngay trong transaction DB lại gặp đúng lỗi ở mục 1: message đã đi mà DB rollback. Vì vậy ghi event vào bảng outbox trong cùng transaction, rồi một tiến trình riêng đọc bảng đó và đẩy sang Kafka.
 
 ## Câu hỏi nối tiếp
 
-- **Có cách bền trong cùng app không?** Spring Modulith lưu event tới khi listener xong.
-- **Listener `AFTER_COMMIT` muốn ghi DB?** Phải mở transaction mới (`REQUIRES_NEW`).
-- **Bẫy:** "`@TransactionalEventListener` đảm bảo không mất event." App crash sau commit vẫn mất.
+- **Có cách bền trong cùng app không?** Spring Modulith lưu event vào DB tới khi listener chạy xong.
+- **Listener `AFTER_COMMIT` muốn ghi DB?** Mở transaction mới bằng `REQUIRES_NEW`, vì transaction cũ đã commit.
+- **Bẫy:** `@TransactionalEventListener` vẫn có thể mất event. App crash ngay sau commit thì booking còn đó nhưng email không bao giờ được gửi.

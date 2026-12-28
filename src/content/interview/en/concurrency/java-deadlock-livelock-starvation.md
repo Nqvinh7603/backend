@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Deadlock** is threads **waiting on each other in a circle**: each holds a lock the other needs. Prevent it by **taking locks in a fixed order** or **`tryLock` with a timeout**.
+In a deadlock, threads wait on each other in a circle, each holding a lock the other needs. Prevent it by taking locks in a fixed order, or by using `tryLock` with a timeout.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,15 @@ flowchart TD
 2. Livelock: running but making no progress.
 3. Starvation: one thread never gets its turn.
 
-## 1. The classic example and its fix?
+## 1. Detecting a deadlock with a thread dump
 
-Like two people meeting on a narrow bridge, each waiting for the other to back off. A rule like "cars from the north always yield" ends the jam.
+The transfer API stops answering, the CPU is nearly idle, the log shows no errors, and the thread pool slowly runs dry. Run `jstack <pid>`. A deadlock shows up as "Found one Java-level deadlock", with the lock each thread is waiting for and who holds it.
+
+To hear about it early, have a job call `ThreadMXBean.findDeadlockedThreads()` at intervals and send an alert when the result isn't `null`.
+
+## 2. Preventing deadlock with a fixed lock order
+
+Thread 1 moves money from A to B, so it locks A and asks for B. Thread 2 goes the other way, locks B and asks for A. Neither lets go. The fix is to always lock the account with the smaller id first, whichever way the money goes:
 
 ```java
 // Thread 1: lock(A) then lock(B); Thread 2: lock(B) then lock(A) → deadlock
@@ -49,22 +55,16 @@ Object first = a.id() < b.id() ? a : b, second = first == a ? b : a;
 synchronized (first) { synchronized (second) { transfer(a, b); } }   // always the same order
 ```
 
-## 2. How do you detect it?
+Now both threads ask for the same lock first, so one waits until the other finishes. When there is no natural order, use `ReentrantLock.tryLock` with a timeout: if you can't get the second lock, release the first and try again.
 
-- `jstack <pid>`: the JVM prints "Found one Java-level deadlock".
-- Monitor with `ThreadMXBean.findDeadlockedThreads()`.
-- Symptoms: hanging requests, low CPU, exhausted thread pool.
+## 3. Livelock and starvation
 
-## 3. How do livelock and starvation differ?
+If two threads release and retry in step, they keep colliding. That is a livelock: the CPU is busy and nothing gets done. Having each side wait a random time before retrying breaks it up.
 
-| Problem | Looks like | Fix |
-|---|---|---|
-| Deadlock | frozen, waiting on each other | lock order, `tryLock` |
-| Livelock | running, endlessly yielding | random wait before retrying |
-| Starvation | one thread never gets a turn | fair lock |
+In starvation only one thread suffers: the lock is released regularly, but others always grab it first. `new ReentrantLock(true)` hands the lock out in waiting order, at the cost of speed.
 
 ## Follow-up questions
 
-- **The four conditions for deadlock?** Mutual exclusion, hold and wait, no preemption, circular wait; break one and it's gone.
-- **Do databases deadlock?** Yes; the DB detects it and aborts one transaction, so code must retry.
-- **Trap:** "A fair lock removes deadlock." Fairness only fights starvation; the two threads still wait forever.
+- **What four conditions does a deadlock need?** Mutual exclusion, hold and wait, no preemption, circular wait. Break one and it can't happen.
+- **Do databases deadlock?** Yes. The database detects it and aborts one transaction, and your code has to retry.
+- **Trap:** Switching to a fair lock doesn't clear a deadlock. Fairness only orders the queue for a released lock, and here nobody releases one.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**KMS** keeps the **root key** in hardware; it never leaves KMS. **Envelope encryption**: KMS generates a **data key**, data is encrypted locally with the data key, and the data key is **wrapped** with the root key and stored next to the data.
+KMS holds the root key and never lets it out. With envelope encryption, KMS generates a data key; the data is encrypted with the data key, and the data key is itself encrypted (wrapped) by the root key and stored next to the data.
 
 ```mermaid
 flowchart TD
@@ -40,24 +40,28 @@ flowchart TD
 2. Data keys encrypt large data.
 3. Lose key access and you lose the data.
 
-## 1. Why the envelope?
+## 1. Encrypting large files with a data key
 
-Like a bank safe for your key: you lock the box with a small key, then put the small key in the safe. KMS `Encrypt` takes at most 4 KB and each call costs time and money. A data key encrypts gigabytes locally.
+`kms:Encrypt` takes at most 4 KB per call. For a 2 GB file, the app calls `GenerateDataKey` and gets the data key in two forms. The plain one encrypts the file locally and is wiped from memory; the wrapped one is stored with the file. To read, the app has KMS unwrap the key, then decrypts the file itself.
 
-## 2. How do S3 and RDS use it?
+## 2. How SSE-KMS differs from SSE-S3
 
-- **S3**: encrypted by default with SSE-S3. **SSE-KMS** adds key-policy control and CloudTrail logs. Turn on **S3 Bucket Keys** to cut KMS calls sharply.
-- **RDS**: set only at creation. Existing DB: snapshot → KMS copy → restore.
-- Sharing snapshots across accounts needs a **customer managed key**; AWS managed keys can't be shared.
+New S3 objects use SSE-S3 by default. SSE-KMS adds a key policy that controls who can decrypt, and CloudTrail entries for key use. Turn on S3 Bucket Keys as well; without them every object read is a KMS call, and heavy reads run into `ThrottlingException`.
 
-## 3. Common incidents
+## 3. Encrypting a running RDS database through a snapshot
 
-- **AccessDenied** with enough IAM: the **key policy** doesn't allow that principal.
-- **ThrottlingException**: heavy SSE-KMS reads without Bucket Keys.
-- **Key deletion**: a 7–30 day wait, then gone forever; a disabled key makes data unreadable at once.
+Modify has no switch for encryption. Take a snapshot, copy it with a KMS key selected, restore the copy as a new DB and move the app over. Anything written after the snapshot isn't in it, so stop writes first.
+
+Sharing a snapshot with another account requires a customer managed key.
+
+## 4. Key policies, disabling and deleting keys
+
+A key has its own policy. If the key policy neither allows that principal nor delegates to IAM, you get AccessDenied even if IAM allows it.
+
+With a disabled key the data is unreadable until you enable it again. Deletion gives you 7 to 30 days to cancel, and after that the key is gone for good.
 
 ## Follow-up questions
 
 - **Does key rotation re-encrypt data?** No; KMS keeps old key material to decrypt old data.
 - **When encrypt columns in the app?** When data must stay hidden even from people who can read the DB.
-- **Trap:** granting `kms:ScheduleKeyDeletion` widely, so one mistaken command locks every backup.
+- **Trap:** Handing `kms:ScheduleKeyDeletion` to many people. One mistaken command nobody notices, and every backup under that key is lost.

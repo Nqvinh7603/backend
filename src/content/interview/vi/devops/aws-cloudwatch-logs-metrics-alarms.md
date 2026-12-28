@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-CloudWatch là nơi AWS gom log và số đo của hệ thống, rồi báo động khi có vấn đề. **Logs** là chữ, **metrics** là số, **alarm** theo dõi metric.
+CloudWatch gom log và số đo của hệ thống trên AWS. Logs là chữ, metrics là số theo thời gian, alarm theo dõi metric và báo khi vượt ngưỡng.
 
 ```mermaid
 flowchart LR
@@ -36,28 +36,28 @@ flowchart LR
 
 **3 ý phải nói:**
 
-1. App ghi log ra stdout, agent đẩy vào Logs.
-2. Metric có sẵn (CPU) và custom (Micrometer).
-3. Alarm gửi SNS tới email hoặc Slack.
+1. App ghi stdout, agent đẩy vào Logs.
+2. Metric có sẵn hoặc tự gửi.
+3. Alarm báo qua SNS.
 
-## 1. Logs
+## 1. Tìm log theo `traceId` bằng Logs Insights
 
-- Log group theo app, log stream theo instance hoặc task.
-- Retention mặc định là không bao giờ xoá: nhớ đặt, vì tính tiền theo dung lượng.
-- **Logs Insights** để query log, ví dụ lọc theo `traceId`.
+Khách báo đơn hàng lỗi, bạn có `traceId` trong response. Mỗi app thường có một log group, bên trong mỗi instance hay task ghi một log stream. Mở Logs Insights trên group đó, lọc theo `traceId` là ra các dòng của đúng request ấy, dù nó chạy ở máy nào.
 
-## 2. Metrics
+Log group mới tạo giữ log mãi mãi. Bạn trả tiền lưu theo dung lượng, nên đặt retention ngay từ đầu.
 
-- Có sẵn: CPU của EC2, request count và 5xx của ALB.
-- Memory không có sẵn, cần CloudWatch agent.
-- Số đo riêng (đơn hàng mỗi phút) đẩy từ Micrometer.
+## 2. Metric có sẵn và metric phải tự gửi
 
-## 3. Alarm
+CPU của EC2, số request và số lỗi 5xx của ALB có sẵn. Memory của EC2 thì không, phải cài CloudWatch agent mới thấy. Số riêng của nghiệp vụ, như đơn hàng mỗi phút, thì app gửi lên bằng Micrometer.
 
-Đặt ngưỡng cùng số điểm liên tiếp để tránh báo nhảy. Trạng thái: OK, ALARM, INSUFFICIENT_DATA. Metric thưa như 5xx chỉ có điểm khi có lỗi: đặt `TreatMissingData` là `notBreaching`, nếu không alarm kẹt ở INSUFFICIENT_DATA hoặc không tự về OK.
+## 3. Alarm 5xx kẹt ở INSUFFICIENT_DATA
+
+Alarm có ba trạng thái: OK, ALARM và INSUFFICIENT_DATA. Đặt ngưỡng kèm số điểm liên tiếp, chẳng hạn 5 điểm mỗi điểm một phút, để một phút lỗi lẻ không gửi cảnh báo.
+
+Metric 5xx của ALB chỉ có điểm khi có lỗi. Lúc mọi thứ êm thì không có dữ liệu, alarm sẽ nằm ở INSUFFICIENT_DATA hoặc không tự về OK. Đặt `TreatMissingData` là `notBreaching` để coi khoảng trống đó là bình thường.
 
 ## Câu hỏi nối tiếp
 
-- **Trace request qua nhiều service?** X-Ray hoặc OpenTelemetry.
-- **Log tốn tiền vì đâu?** Tính theo GB ghi vào, nên đừng bật DEBUG trên production.
-- **Bẫy:** chỉ đặt alarm CPU mà không có alarm 5xx và latency. CPU thấp vẫn có thể hỏng.
+- **Theo một request qua nhiều service?** Dùng X-Ray hoặc OpenTelemetry.
+- **Log tốn tiền vì đâu?** Chủ yếu vì số GB ghi vào, nên đừng bật DEBUG trên production.
+- **Bẫy:** Chỉ đặt alarm CPU thì lúc DB treo, request lỗi hàng loạt mà CPU vẫn thấp và không ai được báo. Cần thêm alarm 5xx và latency.

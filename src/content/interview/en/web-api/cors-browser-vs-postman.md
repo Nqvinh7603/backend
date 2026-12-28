@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**CORS** is a **browser** rule: JS on site A may only read server B's response if B allows it with **`Access-Control-Allow-Origin`**. Postman isn't blocked, so **CORS doesn't protect your API**.
+CORS is a browser rule: JS on origin A can only read server B's response if B allows it with `Access-Control-Allow-Origin`. Postman doesn't apply the rule.
 
 ```mermaid
 flowchart TD
@@ -36,24 +36,25 @@ flowchart TD
   P["Postman / curl"] -->|"no CORS"| S
 ```
 
-
 **3 points to say:**
 
-1. The request still reaches the server.
+1. A simple request still reaches the server.
 2. Complex requests send an `OPTIONS` preflight first.
 3. Real protection is authentication and authorization.
 
-## 1. What is an origin?
+## 1. The server returns `200` but JS can't read the response
 
-**Origin = scheme + host + port.** `https://app.example.com` and `https://api.example.com` are two different origins.
+A page on `https://app.example.com` calls `fetch("https://api.example.com/products")`. The server log says `200`, while the browser console reports a CORS error.
 
-Like a school rule: pupils (the browser) may not open letters from another school without permission; outsiders (Postman) aren't bound by the rule at all.
+An origin is the scheme, host and port together. These two addresses have different hosts, so they are different origins, and the browser looks for `Access-Control-Allow-Origin` in the response. Without a header that allows it, JS doesn't get the result. Postman sends the same request but never checks that header, so you see the data as usual.
 
-## 2. What is a preflight?
+A plain form POST works the same way: the server has already processed it and written the data by the time the browser stops JS from reading the result.
 
-For `PUT`, `DELETE`, `Content-Type: application/json` or an `Authorization` header, the browser **asks first with `OPTIONS`**. If the server doesn't answer with the allow headers, the real request **is never sent**.
+## 2. The `OPTIONS` preflight runs before `PUT`, `DELETE` and JSON
 
-## 3. How do you configure it in Spring?
+For `PUT`, `DELETE`, `Content-Type: application/json` or an `Authorization` header, the browser sends `OPTIONS` to ask whether the server allows it. If the answer lacks the allow headers, the real request is never sent, so the log only shows the `OPTIONS` line.
+
+## 3. Configuring CORS alongside Spring Security
 
 ```java
 var c = new CorsConfiguration();
@@ -63,10 +64,10 @@ c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
 c.setAllowCredentials(true);
 ```
 
-With Spring Security, enable **`http.cors(...)`**, or the preflight is blocked by the auth filter. **Never use `*` with credentials.**
+Pass this configuration to `http.cors(...)`. A preflight carries no token, so unless CORS is handled first, the authentication filter blocks it. When `allowCredentials` is `true`, name the origins explicitly and don't use `*`.
 
 ## Follow-up questions
 
-- **Can you avoid CORS entirely?** Serve the frontend and API from one origin through a reverse proxy (`/api` → backend).
+- **Can you avoid CORS entirely?** Yes, if the frontend and API share one origin through a reverse proxy (`/api` → backend).
 - **Does CORS stop CSRF?** No; use `SameSite` cookies and CSRF tokens.
-- **Trap:** "Strict CORS makes the API safe." Only browsers follow CORS.
+- **Trap:** Allowing a single origin doesn't make the API safe. Scripts outside a browser can still call it, and an endpoint that forgets to check permissions still leaks data.

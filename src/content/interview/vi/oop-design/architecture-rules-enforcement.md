@@ -9,7 +9,7 @@ tags: [architecture, archunit, conways-law]
 posts: [kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, architecture-tradeoffs-with-business]
 quiz:
-  question: "Codebase cũ đã có 200 chỗ vi phạm quy tắc \"domain không import JPA\". Cách đưa quy tắc vào CI mà page khuyên là gì?"
+  question: "Codebase cũ đã có 200 chỗ vi phạm quy tắc \"domain không import JPA\". Nên đưa quy tắc này vào CI thế nào?"
   options:
     - "Chưa bật kiểm tra cho tới khi sửa hết 200 chỗ"
     - "Bật kiểm tra nhưng chỉ cảnh báo, không bao giờ làm fail build"
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Biến quy tắc kiến trúc thành test chạy trong CI** (ArchUnit). **Conway's law**: hệ thống giống cách các đội làm việc, nên **module khớp với đội**.
+Viết quy tắc thành test ArchUnit chạy trong CI để chặn merge. Theo Conway's law, hệ thống thường giống cách các đội trao đổi với nhau.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Code cũ vi phạm nhiều: freeze cái cũ, chặn cái mới.
 3. Module khớp với đội sở hữu nó.
 
-## 1. Vì sao phải tự động?
+## 1. ArchUnit chặn import JPA trong package domain
 
-Giống biển "cấm đỗ xe": có biển mà không có camera thì vẫn có người đỗ. Code review dễ sót, test trong CI thì không.
+PR sửa 40 file, trong đó có một dòng `import jakarta.persistence.Entity` lọt vào package `domain`. Reviewer đang tập trung vào logic nên rất dễ bỏ qua. Test dưới đây đọc bytecode, thấy phụ thuộc đó và làm build đỏ:
 
 ```java
 @ArchTest static final ArchRule domainIsPure = noClasses()
@@ -53,20 +53,20 @@ Giống biển "cấm đỗ xe": có biển mà không có camera thì vẫn có
 // domain import JPA → build đỏ
 ```
 
-## 2. Có những lớp bảo vệ nào, từ mạnh tới yếu?
+## 2. Tách module build để vi phạm không compile được
 
-1. **Build**: module `domain` không khai báo JPA, viết sai là không compile được.
-2. **Visibility**: dùng package-private để giấu phần bên trong.
-3. **Test kiến trúc** trong CI.
-4. **ADR** (ghi lại quyết định kiến trúc và lý do) cho người mới hiểu vì sao.
+Nếu `domain` là một module Maven riêng và không khai báo JPA, dòng import kia báo lỗi ngay trên máy người viết. Đây là lớp chặn mạnh nhất. Trong cùng một module thì để class nội bộ ở package-private, package khác sẽ không gọi được.
 
-## 3. Code cũ đã vi phạm 200 chỗ thì sao?
+## 3. `FreezingArchRule` cho 200 vi phạm có sẵn
 
-- Dùng **`FreezingArchRule`**: ghi nhận 200 chỗ cũ, **chỉ chặn vi phạm mới**, rồi giảm dần.
-- Đừng đợi sửa hết mới bật: sẽ không bao giờ bật được.
+Đợi sửa hết 200 chỗ rồi mới bật quy tắc thì trong lúc đó vi phạm mới vẫn vào. Bọc quy tắc bằng `FreezingArchRule.freeze(...)`: lần chạy đầu ghi 200 chỗ cũ vào file, các lần sau chỉ báo lỗi khi có vi phạm mới. Commit file đó vào git; sửa xong chỗ nào thì ArchUnit tự bỏ chỗ đó.
+
+## 4. Conway's law và ranh giới module
+
+Hai đội cùng sửa một module sẽ phải chờ nhau review, nên giao mỗi module cho một đội. Nếu lần nào đổi API hai đội cũng phải họp, hãy xem lại ranh giới module hoặc cách chia đội.
 
 ## Câu hỏi nối tiếp
 
-- **Conway's law áp vào thực tế thế nào?** Hai đội phải họp mỗi lần đổi API là ranh giới đang sai; tổ chức đội theo module mong muốn.
-- **Fitness function là gì?** Test tự động cho cả tiêu chí như độ trễ, kích thước bundle.
-- **Bẫy:** "Có tài liệu kiến trúc là đủ." Tài liệu không chặn được ai merge một import sai.
+- **Fitness function là gì?** Test tự động cho một tiêu chí kiến trúc, gồm cả độ trễ hay kích thước bundle.
+- **ADR dùng để làm gì?** Ghi quyết định kiến trúc và lý do, để người mới hiểu vì sao có quy tắc.
+- **Bẫy:** Chỉ viết quy tắc trong tài liệu thì import sai vẫn được merge.

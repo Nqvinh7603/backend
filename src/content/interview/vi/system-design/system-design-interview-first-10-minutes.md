@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không vẽ hộp ngay.** Dành **5–10 phút hỏi** để chốt phạm vi, quy mô và **NFR quan trọng nhất**, viết giả định lên bảng, xin xác nhận, rồi mới ước lượng và thiết kế.
+Dành 5–10 phút hỏi để chốt phạm vi, quy mô và NFR quan trọng nhất. Viết giả định lên bảng, xin xác nhận, rồi mới ước lượng và vẽ sơ đồ.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,29 @@ flowchart TD
   N --> W["Viết giả định,<br/>xin xác nhận"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Chốt 2–3 tính năng cốt lõi.
 2. Hỏi quy mô và NFR số một.
 3. Ghi giả định lên bảng.
 
-## 1. Chia 45–60 phút thế nào?
+## 1. Thu hẹp đề "thiết kế Twitter" còn hai tính năng
 
-Giống thợ may: đo người trước rồi mới cắt vải.
+Twitter có đăng bài, timeline, tìm kiếm, tin nhắn, quảng cáo. Một buổi 45 phút không đủ cho chừng đó, nên hãy nói rõ bạn chọn phần nào:
+
+> "Mình tập trung vào đăng tweet và đọc timeline; tìm kiếm, quảng cáo để ngoài phạm vi. Giả sử 100 triệu DAU."
+
+Viết lên bảng rồi hỏi người phỏng vấn có đồng ý không. Nếu họ chỉ muốn 10 triệu user, sửa một con số lúc này dễ hơn nhiều so với sửa cả sơ đồ.
+
+## 2. Ba câu hỏi làm thay đổi thiết kế
+
+- Hành động nào xảy ra nhiều nhất? Đọc nhiều hơn ghi hẳn thì nghĩ tới cache và read replica.
+- Dữ liệu nào không được sai? Số dư cần transaction, còn số lượt thích trễ vài giây vẫn ổn.
+- Có cần realtime không? Nếu có thì phải tính tới WebSocket.
+
+Câu nào trả lời thế nào thiết kế cũng vậy thì bỏ qua.
+
+## 3. Phân bổ thời gian cho buổi 45–60 phút
 
 | Giai đoạn | Thời gian |
 |---|---|
@@ -56,22 +67,8 @@ Giống thợ may: đo người trước rồi mới cắt vải.
 | Thiết kế tổng thể | 10–15' |
 | Đào sâu 1–2 nút thắt | 10–15' |
 
-## 2. Hỏi những câu gì?
-
-- **Ai** dùng? Hành động nào **xảy ra nhiều nhất**?
-- Dữ liệu nào **không được sai**?
-- Có cần **realtime** không?
-
-Mỗi câu nên **làm thay đổi thiết kế**; đừng hỏi dàn trải 20 câu.
-
-## 3. Đề rộng như "thiết kế Twitter"?
-
-Chọn **một lát cắt** và nói rõ:
-
-> "Mình tập trung vào đăng tweet và đọc timeline; tìm kiếm, quảng cáo để ngoài phạm vi. Giả sử 100 triệu DAU."
-
 ## Câu hỏi nối tiếp
 
-- **Người phỏng vấn nói "tuỳ bạn"?** Tự chọn giả định hợp lý và nói lý do.
-- **Họ chấm gì nhiều nhất?** Cách bạn dẫn dắt và nói to suy nghĩ.
-- **Bẫy:** "Hỏi nhiều là thiếu tự tin." Nhảy vào giải pháp khi chưa chốt yêu cầu mới là tín hiệu xấu.
+- **Người phỏng vấn nói "tuỳ bạn" thì sao?** Tự chọn một giả định hợp lý, nói lý do rồi đi tiếp.
+- **Họ chấm gì nhiều nhất?** Cách bạn dẫn dắt buổi nói chuyện và nói ra suy nghĩ của mình.
+- **Bẫy:** Sợ hỏi nhiều bị coi là thiếu tự tin nên vẽ luôn, tới phút 30 mới biết mình thiết kế sai phạm vi.

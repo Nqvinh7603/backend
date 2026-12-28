@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **process** is a running program with **its own memory**; a **thread** is a line of execution **inside a process**, **sharing the heap** but with **its own stack**.
+A process is a running program with its own memory. A thread is a line of execution inside a process: threads share the heap, and each has its own stack.
 
 ```mermaid
 flowchart TD
@@ -42,27 +42,24 @@ flowchart TD
 2. Threads are cheaper but need synchronization.
 3. Concurrency is not parallelism.
 
-## 1. How do processes and threads differ?
+## 1. Processes have their own memory, threads share a heap
 
-Like companies and employees: each company (process) has its own office; employees (threads) of one company share the document store (heap) but each has their own desk (stack).
+Run `java -jar app.jar` twice and the operating system creates two processes, each with its own JVM. Change a `static` variable in one and the other never knows; to talk they need a socket, a file or some other form of IPC.
 
-| | Process | Thread |
-|---|---|---|
-| Memory | own, isolated by the OS | shared heap, own stack |
-| Communication | IPC, sockets | shared variables |
-| Creation cost | high | lower |
+Inside each JVM there are many threads. Two threads holding the same `List` on the heap are changing that very `List`, so they need synchronization. Local variables sit on each thread's own stack, where other threads can't reach them.
 
-## 2. Where do Java threads fit?
+Inside one app, use threads, which are cheaper; split into processes when one side must survive the other crashing.
 
-One JVM is one process. Each platform thread maps to an OS thread (~1 MB stack); virtual threads are managed by the JVM and run on a few real threads.
+## 2. Platform threads, virtual threads and OS threads
 
-## 3. Concurrency vs parallelism?
+Each platform thread maps to one OS thread, with a default stack of about 1 MB on 64-bit Linux. Virtual threads are managed by the JVM, and a great many run on a few OS threads.
 
-- **Concurrency**: many tasks making progress, possibly interleaved on one core (one cook juggling several dishes).
-- **Parallelism**: many tasks truly running at once on several cores (several cooks).
+## 3. How concurrency differs from parallelism
+
+On a single-core machine two threads take turns in short slices, so both jobs move forward. That is concurrency. Add a second core so both run at the same instant, and you have parallelism. A web server that mostly waits on a DB gains from concurrency even with few cores; compressing video needs more real cores.
 
 ## Follow-up questions
 
-- **What does a context switch cost?** Saving and reloading registers, a cold cache; cheaper between threads than processes but not free.
-- **Does one crashing thread kill the JVM?** An exception only ends that thread; a native crash can kill the whole process.
-- **Trap:** "Two threads have separate memory, so no synchronization is needed." They share the heap, so shared data must be synchronized.
+- **What does a context switch cost?** Saving and reloading registers, plus a cold cache. It's cheaper between threads of one process than between processes.
+- **Does one crashing thread kill the JVM?** An exception only ends that thread; a crash in native code can take the whole process down.
+- **Trap:** Seeing that each thread has its own stack and deciding synchronization isn't needed. Objects still live on the shared heap, and two threads changing one will corrupt the data.

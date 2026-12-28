@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**OAuth 2.0** is **delegation**: it issues an **access token** for calling APIs. **OpenID Connect** adds **authentication**: an **ID token** says who logged in. **PKCE** makes a **leaked authorization code useless**.
+OAuth 2.0 issues an access token so an app can call APIs on a user's behalf. OpenID Connect adds an ID token that says who just logged in. With PKCE, a leaked code can't be exchanged for a token.
 
 ```mermaid
 sequenceDiagram
@@ -43,29 +43,28 @@ sequenceDiagram
 2. `state` stops CSRF, `nonce` stops replays.
 3. Implicit and password grants are gone.
 
-## 1. How does authorization code + PKCE work?
+## 1. PKCE stops a leaked code from being exchanged
 
-Like a coat check: you keep half the ticket (verifier), the counter keeps its imprint (challenge). Someone who picks up the claim slip (code) without your half can't collect the coat.
+After login the IdP returns the code in a redirect URL such as `/callback?code=abc&state=xyz`. That URL can end up in a proxy log. If the client has no secret, whoever finds an unused code can exchange it for a token. PKCE stops that:
 
-- The app makes a random `code_verifier` and sends `code_challenge = SHA256(verifier)`.
-- The user logs in at the IdP; the app gets a `code` via redirect.
-- The app exchanges `code` + `code_verifier` for tokens; the IdP checks the hash matches.
+1. The app creates a random `code_verifier` and sends its SHA-256 hash as `code_challenge` to `/authorize`.
+2. The app receives the `code` through the redirect.
+3. The app sends the `code` and `code_verifier` to `/token`; the IdP hashes the verifier and compares it with the challenge.
 
-## 2. What are `state` and `nonce` for?
+The verifier never appears in the redirect URL.
 
-| Parameter | Stops |
-|---|---|
-| `state` | CSRF on the callback: an attacker planting their code in your session |
-| `nonce` | replaying an old ID token |
+## 2. `state` protects the callback, `nonce` protects the ID token
 
-## 3. Which grants are still used?
+An attacker can trick your browser into opening a callback with their code in it. The app stops this by comparing `state` on the callback with the value it saved in the session.
 
-- **Authorization code + PKCE**: every app with users.
-- **Client credentials**: service to service.
-- Implicit and password grants: dropped in OAuth 2.1.
+`nonce` is sent to `/authorize` and comes back inside the ID token. The app rejects a token whose `nonce` doesn't match, so an old ID token can't be replayed.
+
+## 3. Choose the grant by whether there is a user
+
+Web, mobile and SPA logins use authorization code with PKCE. Service-to-service calls have no user and use client credentials. OAuth 2.1 drops the implicit and password grants: implicit puts tokens in the URL, and the password grant makes the app handle the user's password.
 
 ## Follow-up questions
 
 - **How does Spring Security use it?** `oauth2Login(...)` for login, `oauth2ResourceServer(...)` for APIs accepting tokens.
-- **Can an access token identify the user?** It shouldn't; use the ID token or the userinfo endpoint.
-- **Trap:** "Knowing the `code_challenge` lets you redeem the code." The verifier can't be derived back from the hash.
+- **Can an access token identify the user?** Better not, since it is meant for the API. Use the ID token or the userinfo endpoint.
+- **Trap:** Worrying that a leaked `code_challenge` breaks PKCE. It is a SHA-256 hash, and the verifier can't be computed back from it.

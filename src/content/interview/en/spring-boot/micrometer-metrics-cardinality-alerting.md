@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **Counter** only goes up, a **Gauge** goes up and down, a **Timer** measures duration. Tags must have **few values**; alert on **symptoms users can see**.
+A Counter only goes up, a Gauge goes up and down, and a Timer records count and duration. Keep the number of tag values small. For a payment API, alert on what users run into: many errors, long waits.
 
 ```mermaid
 flowchart TD
@@ -36,36 +36,37 @@ flowchart TD
   T --> L["Alert: latency vs SLO"]
 ```
 
-
 **3 points to say:**
 
 1. Counter counts, Gauge samples, Timer times.
 2. Never tag with `userId`.
 3. Alert on symptoms, not CPU.
 
-## 1. How do the three metric types differ?
+## 1. Counter, Gauge and Timer during one payment
 
-Like a car dashboard: the odometer (Counter, only goes up), the fuel gauge (Gauge, up and down), the lap stopwatch (Timer).
+The payment gateway answers after 800 ms with an error. The `payment.latency` Timer records one more call of 800 ms, and the error Counter goes up by 1. Meanwhile a Gauge shows how many jobs are waiting in the reconciliation queue, a number that drops as jobs finish.
 
-| Type | Value | Example |
-|---|---|---|
-| Counter | Only increases | Requests, errors |
-| Gauge | Up and down | Queue length |
-| Timer | Count + duration | Payment gateway latency |
+Use a Counter for rates and totals, and a Gauge for the value right now. A Timer already includes the number of calls, so you don't need a separate Counter just to count requests.
 
-## 2. Why is a `userId` tag dangerous?
+## 2. A `userId` tag blows up the number of time series
 
-Each combination of tag values is **its own series** (time series). `provider` × `outcome` gives a few dozen series, fine; adding `userId` gives **millions**, and Prometheus runs out of memory. Per-user data belongs in **logs and traces**.
+Prometheus stores each combination of tag values as its own time series. With 5 `provider` values and 4 `outcome` values you have 20 combinations. Add the `userId` of 100,000 users and that can reach 2 million, and Prometheus spends memory on every series.
 
-## 3. What alerts for a payment API?
+To investigate one particular user, put the `userId` in logs and traces.
 
-- **Error rate** > 2% over 5 minutes.
-- **p99 latency** > 3 seconds over 10 minutes.
-- **Payment success rate** drops sharply versus the same hour last week.
-- **Silent job death**: alert when there has been no successful run for too long.
+## 3. Four alerts for a payment API
+
+These thresholds are a starting point; adjust them to your SLO:
+
+- Error rate above 2% over 5 minutes.
+- p99 latency above 3 seconds over 10 minutes.
+- Payment success rate well below the same hour last week.
+- The reconciliation job has gone too long without a successful run.
+
+High CPU while payments are still fast doesn't need an alert; watching it on a dashboard is enough.
 
 ## Follow-up questions
 
-- **Can per-pod percentiles be combined?** No; publish histograms and compute in Prometheus.
-- **A library adds a high-cardinality tag?** Block it with a `MeterFilter`.
-- **Trap:** "Average latency is enough." Averages hide the slow requests; users suffer at p99.
+- **Can per-pod percentiles be combined?** No; publish histograms and compute the percentile in Prometheus.
+- **A library adds a tag with many values?** Drop the tag or deny the metric with a `MeterFilter`.
+- **Trap:** Watching only average latency misses the slow requests. 98 requests at 100 ms and 2 at 10 seconds average 298 ms, while p99 is 10 seconds.

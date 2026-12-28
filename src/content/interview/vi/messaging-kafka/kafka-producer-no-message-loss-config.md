@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Không mất message cần ba lớp: producer **`acks=all`**, topic **RF=3 + `min.insync.replicas=2`**, consumer **xử lý xong mới commit**. Retry không gây trùng nhờ **`enable.idempotence=true`** (mặc định từ Kafka 3.0).
+Để không mất message, producer đặt `acks=all`, topic có 3 bản sao với `min.insync.replicas=2`, consumer xử lý xong mới commit. Retry không tạo bản trùng nhờ `enable.idempotence=true`, bật sẵn từ Kafka 3.0.
 
 ```mermaid
 flowchart TD
@@ -39,23 +39,23 @@ flowchart TD
 2. Idempotence loại bản trùng khi retry.
 3. Giới hạn retry bằng thời gian.
 
-## 1. Các mức `acks` khác nhau thế nào?
+## 1. Chọn `acks` để không mất message
 
-Giống gửi thư bảo đảm: `acks=0` là bỏ thùng thư rồi đi, `acks=1` là bưu cục nhận, `acks=all` là bưu cục đã sao lưu xong mới ký nhận.
+Với `acks=1`, leader ghi xong là trả ACK. Nếu nó chết trước khi follower kịp chép, broker lên thay không có record đó, còn producer thì tưởng đã gửi xong. `acks=all` chờ các replica trong ISR (nhóm đang theo kịp leader) có đủ record rồi mới ACK.
 
-| `acks` | Chờ gì | Rủi ro |
+| `acks` | Chờ gì | Mất khi |
 |---|---|---|
-| 0 | không chờ | mất bất kỳ lúc nào |
+| 0 | không chờ | gửi lỗi mà không hay |
 | 1 | leader ghi | leader chết trước khi follower chép |
-| all | mọi replica trong ISR | an toàn nhất |
+| all | mọi replica trong ISR | mất hết các bản đã ghi |
 
-## 2. Idempotent producer chống trùng thế nào?
+## 2. Idempotent producer loại bản trùng khi retry
 
-Broker ghi xong nhưng ACK mất trên mạng, producer gửi lại. Mỗi batch mang **producer id + sequence number**; broker thấy sequence đã có thì **bỏ bản trùng và vẫn ACK**.
+Broker đã ghi batch nhưng ACK không về tới nơi, producer đành gửi lại. Mỗi batch mang producer id và sequence number, nên broker nhận ra số này đã ghi, bỏ bản gửi lại và vẫn trả ACK.
 
-Nó chỉ chống trùng do producer retry, không chống consumer xử lý lặp.
+Cơ chế này chỉ lo phần retry của producer. Consumer crash rồi đọc lại thì vẫn xử lý lặp.
 
-## 3. Cấu hình cho dữ liệu tài chính?
+## 3. Cấu hình cho topic thanh toán
 
 ```properties
 # producer
@@ -68,8 +68,10 @@ min.insync.replicas=2
 unclean.leader.election.enable=false
 ```
 
+Sau 120 giây chưa gửi được thì producer báo lỗi qua callback hoặc `Future`. Code phải bắt lỗi đó, bỏ qua là mất message mà không ai biết.
+
 ## Câu hỏi nối tiếp
 
-- **Chỉ còn một replica thì sao?** Producer nhận `NotEnoughReplicas`: chọn bền thay vì sẵn sàng.
-- **`acks=all` chậm hơn bao nhiêu?** Thường thêm vài ms trong cùng region; đo p99.
-- **Bẫy:** "`acks=all` là ghi vào tất cả replica." Chỉ là các replica đang trong ISR.
+- **ISR chỉ còn một replica thì sao?** Producer nhận `NotEnoughReplicas`. Topic tạm ngừng nhận ghi để đổi lấy độ bền.
+- **`acks=all` chậm hơn bao nhiêu?** Thường thêm vài ms trong cùng region, nên đo p99 trên hệ thống của bạn.
+- **Bẫy:** Đặt `acks=all` mà quên `min.insync.replicas`. Mặc định là 1, nên khi ISR chỉ còn leader thì ACK vẫn về, và leader chết là mất.

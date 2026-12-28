@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Site-to-Site VPN** nối cả mạng văn phòng với VPC. **Client VPN** nối từng laptop. **Direct Connect** là đường truyền riêng, không đi qua internet.
+Site-to-Site VPN nối cả mạng văn phòng với VPC, Client VPN nối từng laptop. Direct Connect là đường truyền riêng, không đi qua internet.
 
 | | Nối gì | Đường đi | Mã hoá |
 |---|---|---|---|
@@ -37,30 +37,29 @@ quiz:
 2. Route phải có ở hai phía.
 3. Dải IP không được trùng.
 
-## 1. Site-to-Site gồm những gì?
+## 1. Đường đi của gói tin qua Site-to-Site VPN
 
-Như xây hầm nối hai toà nhà: mỗi đầu một cửa, và biển chỉ đường ở cả hai bên.
+Gói tin từ máy văn phòng tới router công ty, AWS gọi là customer gateway. Router mã hoá rồi đẩy qua tunnel. Đầu bên kia là virtual private gateway nếu có một VPC, Transit Gateway nếu có nhiều.
 
-- **Customer gateway**: khai báo thiết bị phía văn phòng.
-- **Virtual private gateway** (một VPC) hoặc **Transit Gateway** (nhiều VPC).
-- Mỗi kết nối có **2 tunnel** để dự phòng; một tunnel thường tối đa 1,25 Gbps.
-- Route tĩnh hoặc **BGP** (hai bên tự báo route cho nhau).
+Mỗi kết nối VPN có hai tunnel để dự phòng, một tunnel thường tối đa 1,25 Gbps. Route khai tĩnh, hoặc chạy BGP để hai bên tự báo route cho nhau.
 
-## 2. Tunnel Up mà không thông?
+## 2. Tunnel Up nhưng không ping được
 
-Kiểm lần lượt:
+Up chỉ cho biết hai đầu đã bắt tay xong. Kiểm tiếp:
 
-1. Route table của subnet: dải văn phòng trỏ tới gateway VPN chưa?
-2. Phía văn phòng: có route về CIDR của VPC không?
-3. Security group và NACL: cho dải IP văn phòng chưa? Ping cần mở ICMP.
+1. Route table của subnet có đường về `192.168.1.0/24` qua gateway VPN chưa?
+2. Router văn phòng có route tới CIDR của VPC chưa?
+3. Security group và NACL có cho dải văn phòng vào chưa? Ping cần mở ICMP.
 4. Hai bên có trùng CIDR không?
 
-## 3. Khi nào chọn Direct Connect?
+EC2 không cần public IP, vì hai bên gọi nhau bằng IP private.
 
-Khi cần băng thông lớn và độ trễ ổn định, chờ được thời gian kéo đường. Cần mã hoá thì chạy VPN bên trên, hoặc dùng MACsec.
+## 3. Khi nào dùng Direct Connect
+
+Nên bắt đầu bằng VPN vì dựng nhanh. Cần băng thông lớn, độ trễ ổn định và chờ kéo đường được thì chuyển sang Direct Connect. Cần mã hoá thì chạy VPN bên trên hoặc dùng MACsec.
 
 ## Câu hỏi nối tiếp
 
 - **Chỉ cần vào một EC2?** Dùng [Session Manager](https://steelreed.com/interview/devops/ssm-session-manager-vs-ssh-bastion/), không cần VPN.
 - **Tunnel Down thì xem gì?** Pre-shared key, tham số IKE, firewall có cho UDP 500 và ESP (UDP 4500 nếu đi qua NAT).
-- **Bẫy:** chỉ cấu hình một tunnel. AWS bảo trì tunnel đó là mất kết nối.
+- **Bẫy:** Cấu hình một tunnel thấy chạy rồi bỏ đó. Hôm AWS bảo trì tunnel ấy, cả văn phòng mất kết nối.

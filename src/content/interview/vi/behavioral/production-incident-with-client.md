@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Báo **sớm**, kể cả khi chưa biết nguyên nhân: **ảnh hưởng, việc đang làm, giờ cập nhật tiếp**. Giữ **nhịp cập nhật cố định**, chốt bằng **báo cáo sự cố** ngắn.
+Báo sớm dù chưa biết nguyên nhân: ai bị ảnh hưởng, đang làm gì, mấy giờ có tin tiếp. Xong thì gửi báo cáo ngắn.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,30 @@ flowchart TD
 2. Cập nhật đúng hẹn, một đầu mối.
 3. Báo cáo có việc phòng ngừa.
 
-## 1. Tin đầu tiên gồm gì?
+## 1. Báo khách khi chưa rõ nguyên nhân
 
-Giống chuyến bay bị trễ: hành khách cần biết trễ bao lâu và khi nào có thông báo mới, chưa cần biết hỏng bộ phận nào.
+Trang của khách không vào được từ 10:00. Năm phút sau team mới biết lỗi nằm ở server. Chừng đó đã đủ để nhắn:
 
-- **Ảnh hưởng**: tính năng nào, ai bị, từ lúc nào.
-- **Đang làm gì**: ví dụ đang rollback.
-- **Giờ cập nhật tiếp**, và giữ đúng giờ đó.
+> "Trang web không vào được từ 10:00, mọi người dùng đều bị. Bên em đã khoanh vùng ở server và đang rollback. 10:30 em cập nhật tiếp."
 
-Phần xử lý kỹ thuật bên trong ở câu [15 phút đầu của sự cố](https://steelreed.com/interview/behavioral/incident-response-first-15-minutes/).
+Khách biết phải nói gì với sếp và khi nào có tin mới. Phần kỹ thuật bên trong ở câu [15 phút đầu của sự cố](https://steelreed.com/interview/behavioral/incident-response-first-15-minutes/).
 
-## 2. Câu trả lời mẫu?
+## 2. Cập nhật đúng giờ đã hẹn
 
-> **S**: trang web của khách không vào được trong giờ làm việc. **T**: tôi là đầu mối kỹ thuật. **A**: vài phút sau tôi nhắn: "trang đang lỗi, đã khoanh vùng ở server, cập nhật lúc 10:30"; đồng nghiệp khôi phục, tôi giữ nhịp cập nhật. **R**: dịch vụ chạy lại trong buổi sáng; hôm sau tôi gửi báo cáo, khách đồng ý thêm cảnh báo sớm.
+10:30 chưa sửa xong vẫn nhắn, dù chỉ để nói đã rollback, trang chưa lên, 11:00 báo tiếp. Lỡ hẹn một lần là khách gọi thẳng cho người đang sửa.
 
-## 3. Báo cáo sự cố cho khách viết gì?
+## 3. Gửi báo cáo sự cố hôm sau
 
-Dòng thời gian (phát hiện, khôi phục), nguyên nhân bằng lời thường, việc phòng ngừa có người làm và hạn.
+Một trang là đủ: dòng thời gian từ lúc phát hiện tới lúc khôi phục, nguyên nhân bằng lời thường, việc phòng ngừa kèm người làm và hạn.
+
+## 4. Câu trả lời mẫu về sự cố
+
+Kể sự cố bạn thật sự có mặt:
+
+> "Trang của khách sập trong giờ làm việc, em là đầu mối kỹ thuật. Vài phút sau em báo ảnh hưởng và hẹn giờ cập nhật, đồng nghiệp lo khôi phục. Trang chạy lại trong buổi sáng, hôm sau em gửi báo cáo, khách đồng ý thêm cảnh báo sớm."
 
 ## Câu hỏi nối tiếp
 
-- **Lỗi do phía bạn?** Nhận thẳng, kèm việc sẽ làm; né tránh mất tin hơn là lỗi.
-- **Khách gọi liên tục?** Một đầu mối trả lời, người sửa lỗi không bị ngắt.
-- **Bẫy:** im lặng tới khi sửa xong, hoặc hứa giờ khôi phục khi chưa biết nguyên nhân.
+- **Lỗi do phía bạn thì sao?** Nhận thẳng, kèm việc sẽ làm. Khách tự phát hiện thì khó nói hơn.
+- **Khách gọi liên tục?** Chuyển hết về một đầu mối, để người sửa lỗi không bị ngắt.
+- **Bẫy:** Hứa giờ khôi phục khi chưa biết nguyên nhân. Trễ giờ đó thì khách không tin các tin sau nữa.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`must` and `filter` both **must match**, but only `must` **scores**; `filter` doesn't score and is cached. **`nested`** is for conditions that must match **the same array element**. After a write you wait for a **refresh** before it's searchable.
+`must` and `filter` both require a match, but only `must` scores. Use `nested` when conditions have to match the same array element. A new write is searchable only after a refresh.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,7 @@ flowchart TD
 2. `nested` for the same array element.
 3. Search lags about 1 second.
 
-## 1. How do `must` and `filter` differ?
-
-Like searching a rental app: "in Da Lat, under 1.5 million" is a yes/no filter; only "nice hill view" needs relevance scoring.
+## 1. `must` scores, `filter` only filters
 
 ```json
 { "query": { "bool": {
@@ -51,20 +49,20 @@ Like searching a rental app: "in Da Lat, under 1.5 million" is a yes/no filter; 
                 { "range": { "price": { "lte": 1500000 } } } ] } } }
 ```
 
-`filter` skips scoring, so it's faster and cached; putting city, price or status in `must` scores for nothing.
+A homestay name can match well or poorly, so it goes in `must` and Elasticsearch ranks by it. City and price either pass or they don't. In `filter` they skip scoring, and the results of frequently used filters can be cached.
 
-## 2. Why do you need `nested`?
+## 2. Using `nested` for arrays of objects
 
-Object arrays are **flattened** by default: `rooms.type = [double, single]`, `rooms.price = [900, 400]`. Asking "double room under 500" matches across elements, **wrong**. `nested` stores each element as its own hidden document so it's correct, at the cost of slower queries and rewriting the whole parent to change one element.
+A hotel has a double at 900 and a single at 400. Object arrays are flattened by default into `rooms.type = [double, single]` and `rooms.price = [900, 400]`, which loses track of which price goes with which room. Search for a double under 500: "double" matches the first room, "under 500" matches the second, and the hotel wrongly ends up in the results.
 
-## 3. Why isn't a new write searchable yet?
+Map `rooms` as `nested` and each room becomes its own hidden document, so both conditions must match the same room. The cost is slower queries, and changing one room rewrites the whole parent document.
 
-The new document sits in a buffer; a **refresh** (every 1 second by default) makes it searchable.
-- Don't force `refresh=true` on every write: it creates many small pieces that must be merged.
-- If needed, use `refresh=wait_for` for that one request, or read back from the DB.
+## 3. Refresh: when a new document becomes searchable
+
+A new document sits in a buffer and becomes searchable at the next refresh, every second by default. If a screen must show it right away, send `refresh=wait_for` on that one request or read back from the database. Don't put `refresh=true` on every write: it creates many small segments that then have to be merged.
 
 ## Follow-up questions
 
 - **Does `GET` by `_id` wait for refresh?** No, only search is affected.
-- **Bulk loading?** Set `refresh_interval: -1`, then turn it back on.
-- **Trap:** "`refresh` is `flush`." Refresh makes data searchable; flush commits it to Lucene and starts a new translog. Durability does not wait for flush: by default the translog is synced before a write is acknowledged.
+- **Bulk loading?** Set `refresh_interval: -1`, then turn it back on when the load is done.
+- **Trap:** Mixing up `refresh` and `flush`. Refresh makes data searchable; flush commits it to Lucene and starts a new translog. Durability doesn't wait for flush, because by default the translog is synced to disk before a write is acknowledged.

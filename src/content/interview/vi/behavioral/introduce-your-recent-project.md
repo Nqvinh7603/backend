@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Nói trong **60–90 giây**: dự án **làm gì, cho ai**, **kiến trúc** một câu, **phần của bạn**, **một kết quả có số**. Rồi dừng để người hỏi chọn chỗ đào sâu.
+Nói trong 60–90 giây: dự án làm gì cho ai, kiến trúc một câu, phần của bạn, một kết quả có số. Rồi dừng.
 
 ```mermaid
 flowchart TD
@@ -39,25 +39,29 @@ flowchart TD
 2. Phần mình làm, tách khỏi phần của team.
 3. Một con số làm bằng chứng.
 
-## 1. Khung 60–90 giây
+## 1. Câu mẫu giới thiệu MiniWallet
 
-- **Làm gì, cho ai** (10 giây): một câu nghiệp vụ.
-- **Kiến trúc** (20 giây): các khối chính, DB, hàng đợi.
-- **Phần của bạn** (30 giây): một hai việc bạn làm chính.
-- **Kết quả** (15 giây): một con số hoặc bài học, rồi dừng.
+> Dự án gần nhất của em là MiniWallet, một ví điện tử: người dùng mở ví, nạp tiền qua cổng thanh toán và chuyển tiền cho nhau. Đây là pet project em làm một mình bằng Java 25, Spring Boot 4, PostgreSQL, Redis và Kafka. Phần em đầu tư nhất là chuyển tiền đúng khi chạy đồng thời: khoá dòng ví, Idempotency-Key và outbox. Test nghiệm thu chạy 40 lệnh chuyển đồng thời không lệch số dư.
 
-## 2. Câu trả lời mẫu với MiniWallet
+Câu đầu chưa có tên công nghệ nào.
 
-"Dự án gần nhất của em là MiniWallet, một ví điện tử: người dùng mở ví, nạp tiền qua cổng thanh toán và chuyển tiền cho nhau. Đây là pet project em làm một mình bằng Java 25, Spring Boot 4, PostgreSQL, Redis và Kafka. Phần em đầu tư nhất là chuyển tiền đúng khi chạy đồng thời: khoá dòng ví, Idempotency-Key và outbox. Test nghiệm thu chạy 40 lệnh chuyển đồng thời không lệch số dư."
+## 2. Chia câu trả lời thành bốn phần
 
-## 3. Lỗi hay gặp
+1. Làm gì, cho ai: 10 giây, một câu nghiệp vụ.
+2. Kiến trúc: 20 giây, các khối chính, DB, hàng đợi.
+3. Phần của bạn: 30 giây, một hai việc bạn làm chính.
+4. Kết quả: 15 giây, một con số hoặc một bài học.
 
-- Kể theo dòng thời gian hoặc đọc danh sách công nghệ.
-- Nói quá 2 phút, người nghe mất mạch.
-- Giấu chuyện đây là pet project; nói thẳng thì không ai trừ điểm.
+Hết phần bốn thì dừng thật, để người hỏi chọn chỗ đào sâu. Chỗ nào bạn không giải thích được thì đừng nhắc tới.
+
+## 3. Lỗi hay gặp khi giới thiệu dự án
+
+Kể từ ngày đầu vào dự án thì nói quá hai phút người nghe vẫn chưa biết app làm gì. Dự án công ty mà cứ "bên em làm" thì họ không biết bạn làm phần nào.
+
+Pet project thì nói thẳng, không ai trừ điểm.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao dùng Kafka?** Payment và notification cần chạy tiếp khi service kia sập; event tới trễ chứ không mất.
 - **Phần khó nhất là gì?** Chuyển sang câu chuyện khó khăn kỹ thuật theo STAR.
-- **Bẫy:** mở đầu bằng "dự án dùng Spring Boot, React, Docker…" mà chưa nói nó giải quyết bài toán gì.
+- **Bẫy:** Mở đầu bằng "dự án dùng Spring Boot, React, Docker…" thì câu hỏi kế tiếp sẽ là "nhưng nó làm gì?".

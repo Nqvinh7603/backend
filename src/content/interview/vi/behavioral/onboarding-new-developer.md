@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mục tiêu là người mới **tự giao giá trị càng sớm càng tốt**: môi trường chạy được **ngày đầu**, một PR nhỏ lên production **tuần đầu**, một **buddy** cố định và kế hoạch **30-60-90 ngày**.
+Giúp người mới tự làm được việc sớm: chạy được app ngày đầu, một PR nhỏ lên production tuần đầu, có buddy và mốc 30-60-90 ngày.
 
 ```mermaid
 flowchart TD
@@ -39,33 +39,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Setup xong trong ngày đầu.
-2. PR đầu lên production tuần đầu.
-3. Đo thời gian tới PR đầu.
+1. Setup bằng một lệnh.
+2. Ticket nhỏ đi hết quy trình.
+3. Đo số ngày tới PR đầu.
 
-## 1. Tuần đầu gồm gì?
+## 1. Ngày đầu chạy được app bằng một lệnh
 
-Giống đón học sinh chuyển trường: có bạn ngồi cạnh chỉ đường (buddy), có sẵn sách vở, và được làm bài nhỏ ngay để thấy mình theo kịp.
-- **Buddy cố định**, nói chuyện 15 phút mỗi ngày.
-- **Setup bằng một lệnh** (script, Docker Compose). Mất quá một ngày là **lỗi của team**: người mới sửa luôn script, ghi lại chỗ vướng.
-- **Ticket nhỏ chọn sẵn**, đi hết review, CI, deploy để học cả quy trình.
+9 giờ sáng, người mới clone repo và chạy script setup. Script báo lỗi vì cần một biến môi trường mà chỉ người cũ biết. Setup quá một ngày là lỗi của team, nên cùng họ sửa luôn script cho người vào sau.
 
-## 2. 30-60-90 ngày là gì?
+Buddy nên là một người cố định, mỗi ngày dành 15 phút hỏi "đang kẹt chỗ nào?". Người mới thường ngại hỏi trước.
 
-- **30 ngày**: làm được việc nhỏ trong một module, biết hỏi ai.
-- **60 ngày**: tự làm tính năng vừa, tham gia review.
-- **90 ngày**: tham gia trực sự cố, góp ý thiết kế.
+## 2. Tuần đầu đưa một PR nhỏ lên production
 
-Xem lại với người mới cuối mỗi mốc, điều chỉnh nếu quá nhanh hoặc chậm.
+Chọn sẵn ticket trước ngày họ vào, ví dụ sửa một thông báo lỗi. Code chỉ vài dòng, nhưng họ phải đi qua review, CI, deploy và xem log sau khi lên. Tới ticket sau, họ chỉ còn phải lo phần nghiệp vụ.
 
-## 3. Đo thành công thế nào?
+## 3. Kế hoạch 30-60-90 ngày và cách đo
 
-- **Số ngày tới PR đầu** lên production.
-- Mức **tự chủ**: còn hỏi buddy những gì sau 1 tháng.
-- Hỏi người mới: chỗ nào trong tài liệu sai hay thiếu, rồi sửa ngay.
+- 30 ngày: làm việc nhỏ trong một module, biết hỏi ai.
+- 60 ngày: tự làm tính năng vừa, tham gia review.
+- 90 ngày: tham gia trực sự cố, góp ý thiết kế.
+
+Cuối mỗi mốc, cùng họ xem lại và chỉnh kế hoạch. Hai thứ đáng theo dõi là số ngày tới PR đầu trên production và những việc còn phải hỏi buddy sau một tháng. Hỏi thêm tài liệu nào sai hay thiếu, rồi sửa ngay.
 
 ## Câu hỏi nối tiếp
 
-- **Người mới ngại hỏi?** Buddy chủ động hỏi "đang kẹt chỗ nào?" mỗi ngày; nói rõ hỏi là được mong đợi.
-- **Team không có thời gian onboard?** Onboard tốt là đầu tư: người mới hiệu quả sớm hơn vài tuần.
-- **Bẫy:** đo bằng số trang tài liệu đã đọc; đọc nhiều không có nghĩa là làm được việc.
+- **Team không có thời gian onboard thì sao?** Giữ lại ba thứ rẻ nhất: buddy 15 phút mỗi ngày, script setup, một ticket chọn sẵn.
+- **PR đầu bị chậm thì xem gì?** Xem kẹt ở setup, chờ review hay ticket quá lớn, rồi sửa đúng bước đó.
+- **Bẫy:** Giao một tuần chỉ đọc tài liệu rồi đếm số trang. Tới ticket đầu tiên họ vẫn chưa biết chạy test hay deploy.

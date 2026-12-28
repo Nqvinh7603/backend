@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**12-Factor** is a set of principles for apps that run well in the cloud; the key ones: **config from the environment**, **separate build and run**, **stateless processes**, **fast startup, graceful shutdown**, **logs to stdout**. Kubernetes assumes apps follow them.
+12-Factor is a set of principles for apps that run in the cloud: config from the environment, stateless processes, fast startup, graceful shutdown, and logs to stdout.
 
 ```mermaid
 flowchart TD
@@ -36,34 +36,35 @@ flowchart TD
   P --> L["Logs to stdout"]
 ```
 
-
-
 **3 points to say:**
 
 1. Config lives outside the image.
 2. No state kept in the pod.
-3. DBs and Redis can fail any time.
+3. The DB and Redis can fail at any time.
 
-## 1. Where does config go?
+## 1. One image runs in both staging and production
 
-Like a coffee machine using one recipe in every branch, only the milk and prices differ: the recipe (image) is fixed, the differences are on a label outside (environment variables).
+```bash
+docker run -e SPRING_DATASOURCE_URL=jdbc:postgresql://staging-db/shop shop:1.8.0
+docker run -e SPRING_DATASOURCE_URL=jdbc:postgresql://prod-db/shop shop:1.8.0
+```
 
-- Things that **differ between deploys** (DB URL, passwords) must be **outside the image**.
-- Spring Boot reads env vars like `SPRING_DATASOURCE_URL`.
-- An `application-prod.yml` holding passwords breaks the rule.
+Both commands use the same `shop:1.8.0`; only the DB address differs. Spring Boot maps `SPRING_DATASOURCE_URL` to `spring.datasource.url`, and environment variables take priority over the `application.yml` in the jar. So the build tested in staging is exactly the build that reaches production.
 
-## 2. What does a stateless process mean?
+A password in `application-prod.yml` breaks this principle: anyone who can pull the image sees it, and changing it means a rebuild.
 
-- Nothing that must outlive a request stays in the pod's memory or disk.
-- Sessions in **Redis or JWTs**, uploads to **S3**.
-- So any pod can handle any request; keep sessions in the pod and scaling to 3 pods logs users out at random.
+## 2. Sessions in pod memory log users out
 
-## 3. What do backing services need?
+With one pod nobody notices. Scale to 3, and a user who logged in on pod 1 has the next request land on pod 2, which has no session for them, so they are asked to log in again.
 
-DBs, Redis, Kafka attach by URL and **can slow down or die at any time**: short timeouts, limited retries, circuit breakers.
+Anything that must outlive a request belongs outside the pod: sessions in Redis or a JWT, uploads in S3. Then any pod can serve any request.
+
+## 3. Timeouts and retries for the DB, Redis and Kafka
+
+12-Factor treats the DB, Redis and Kafka as services attached by URL, so moving to another host is only a config change. They run outside the app, so at times they will be slow or down. Set short timeouts, limit retries, and add a circuit breaker so one slow service doesn't hold every thread.
 
 ## Follow-up questions
 
-- **`@Scheduled` in a service with 6 replicas?** The job runs 6 times; use ShedLock or a Kubernetes CronJob.
-- **Changed a ConfigMap but the app uses old config?** Env vars are read only at startup; roll the pods out again.
-- **Trap:** "12-Factor is a Heroku thing, irrelevant to Kubernetes." Kubernetes assumes exactly these principles.
+- **`@Scheduled` in a service with 6 replicas?** The job runs 6 times. Use ShedLock or a Kubernetes CronJob.
+- **Changed a ConfigMap but the app still uses the old config?** Environment variables are set only when the container starts, so roll the pods out again.
+- **Trap:** 12-Factor came from Heroku, so people often write it off as outdated. Kubernetes still assumes apps follow it; one that writes uploads to the pod's disk loses them when the pod is replaced.

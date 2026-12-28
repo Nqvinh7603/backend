@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Each saga step **commits on its own**, so another saga can **see or overwrite half-done state**. Guard with a **semantic lock**, **versions**, or **TCC** when the resource **can be reserved** (money, stock, seats).
+Each saga step commits on its own, so another saga can see or overwrite half-done state. Guard with a semantic lock or a version check; use TCC when the resource can be reserved.
 
 ```mermaid
 flowchart TD
@@ -42,17 +42,15 @@ flowchart TD
 2. Semantic lock: a `*_PENDING` status with a timeout.
 3. TCC: reserve, then confirm or cancel.
 
-## 1. What countermeasures exist?
+## 1. An `APPROVAL_PENDING` status keeps other sagas off the order
 
-Like hanging an "under repair" sign on a door: others see it and wait instead of barging in.
+Order 42 has just been created and the payment step is still running when the customer hits cancel. The cancel saga sets the order to `CANCELLED`, and seconds later the order saga overwrites it with `APPROVED`. The customer cancelled and still gets charged.
 
-- **Semantic lock**: the first step sets `order.status = APPROVAL_PENDING`; another saga seeing it waits or refuses. It needs a **timeout** so it can't stick forever.
-- **Commutative update**: `balance = balance - 100` instead of overwriting a balance you read.
-- **Version**: `UPDATE … WHERE version = ?`; on mismatch, reread.
+A semantic lock prevents this: the saga's first step sets `status = APPROVAL_PENDING`, and any other saga that sees it waits or refuses. That status needs a timeout, or the order stays stuck when the saga dies.
 
-Raising each DB's isolation level doesn't help: the half-done state sits **between** transactions.
+For balances, write `balance = balance - 100` instead of overwriting a value you read earlier. For other data, add `WHERE version = ?` and reread on a mismatch. Raising each DB's isolation level has no effect, because the sagas collide between transactions that have already committed.
 
-## 2. How does TCC work?
+## 2. TCC reserves first and deducts later
 
 ```text
 Try:     available -= 100, frozen += 100   // only if available >= 100
@@ -60,16 +58,14 @@ Confirm: frozen -= 100                     // really deduct
 Cancel:  frozen -= 100, available += 100   // release the hold
 ```
 
-Others **never see money "deducted then refunded"**, only the held part.
+A saga deducts right away and refunds if a later step fails. With TCC the money is only held until every party agrees. Choose TCC for balances, stock and seats. For a step that can't reserve, such as a partner API call, use a saga.
 
-## 3. Which hard cases must TCC handle?
+## 3. Cancel can arrive before Try
 
-- **Cancel arrives but Try never ran** (Try timed out): record it and return success.
-- **Try arrives after Cancel**: refuse it, or the resource stays held forever.
-- Confirm and Cancel called repeatedly: they must be idempotent.
+Try times out, the coordinator sends Cancel, and Cancel gets there first. The service must record the Cancel and return success. When the late Try arrives it must be refused, or those 100 stay held forever. Confirm and Cancel may both be called again, so they must be idempotent.
 
 ## Follow-up questions
 
-- **When a saga instead of TCC?** Steps that can't reserve (calling a partner API), or when visible half-done state is acceptable.
-- **Apply every countermeasure to every saga?** No: choose by business risk.
-- **Trap:** "TCC is 2PC, so it's as slow as 2PC." TCC holds no DB locks across the network; it reserves at the business level.
+- **When is a saga enough?** When the business accepts half-done state being visible for a while.
+- **Apply every countermeasure to every saga?** No, choose by business risk.
+- **Trap:** TCC looks like 2PC but holds no DB locks across the network. It reserves through business data, and each step is a short transaction.

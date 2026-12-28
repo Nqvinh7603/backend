@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba cách thread-safe: **enum** (an toàn nhất), **holder class**, **double-checked locking** với **`volatile`**. **Singleton của Spring** là **một bean mỗi container**, không phải một instance mỗi JVM.
+Có ba cách viết thread-safe: enum (an toàn nhất), holder class, và double-checked locking với `volatile`. Singleton của Spring thì khác: mỗi container giữ một bean, trong một JVM vẫn có thể có nhiều bản.
 
 ```mermaid
 flowchart TD
@@ -43,13 +43,13 @@ flowchart TD
 2. Double-checked locking bắt buộc `volatile`.
 3. Spring không lo thread-safety thay bạn.
 
-## 1. Singleton là gì?
+## 1. Hai thread cùng gọi `getInstance()` tạo hai singleton
 
-Giống chủ tịch nước: cả nước chỉ có một người, ai cần thì liên hệ qua đúng một địa chỉ. Constructor `private` để không ai `new` thêm được. Dùng cho thứ đắt hoặc phải dùng chung: cấu hình, bộ sinh id, connection pool.
+App vừa khởi động, hai thread cùng gọi `getInstance()`. Cả hai thấy `instance == null` nên mỗi bên `new` một `IdGenerator`, và hai bộ đếm đều bắt đầu từ 1. Hai đơn hàng cùng mang id 1.
 
-`if (instance == null) instance = new X()` **không thread-safe**: hai thread cùng thấy `null` và tạo hai bản.
+Constructor `private` chỉ ngăn code bên ngoài gọi `new`. Dòng `if (instance == null) instance = new IdGenerator()` nằm bên trong class, nên phải tự lo nhiều thread.
 
-## 2. Ba cách viết thread-safe?
+## 2. Ba cách viết singleton an toàn với nhiều thread
 
 ```java
 public enum IdGenerator { INSTANCE; public long next() { ... } }   // 1. enum
@@ -58,20 +58,20 @@ private static volatile Registry instance;   // 3. DCL: thiếu volatile thì
 // thread khác có thể thấy object chưa khởi tạo xong
 ```
 
-## 3. Phá singleton bằng cách nào?
+Cứ bắt đầu bằng enum. Enum không `extends` được class khác, khi cần thì dùng holder: JVM chỉ tạo `Config` ở lần gọi đầu và tự khoá khi tạo. Double-checked locking dài hơn, chủ yếu cần hiểu để đọc code cũ.
 
-| Cách phá | Chống |
-|---|---|
-| Reflection gọi constructor `private` | constructor ném lỗi nếu đã có bản; enum bị JVM cấm |
-| Serialize rồi deserialize | `readResolve()` trả bản cũ; enum tự xử lý |
-| Nhiều classloader | khó chống; mỗi classloader một bản |
+## 3. Reflection và serialization tạo được singleton thứ hai
 
-## 4. Singleton của Spring khác gì?
+Reflection gọi `setAccessible(true)` là vượt qua `private`. Serialize rồi deserialize cũng ra object thứ hai, trừ khi class có `readResolve()` trả lại bản cũ. Với enum, JVM chặn cả hai đường này.
 
-Một bean cho mỗi định nghĩa trong mỗi `ApplicationContext`: khai báo hai bean cùng class là có hai bản. Bean được tiêm qua constructor nên dễ thay bằng mock khi test. Dùng chung giữa các thread nên phải stateless; xem [Bean scope và singleton có thread-safe không](https://steelreed.com/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
+Nhiều classloader thì khó chặn, vì mỗi cái có bản riêng.
+
+## 4. Singleton trong Spring tính theo bean
+
+Spring giữ một object cho mỗi định nghĩa bean trong mỗi `ApplicationContext`. Mọi thread dùng chung bean đó, vì vậy đừng để state thay đổi trong field; xem [Bean scope và singleton có thread-safe không](https://steelreed.com/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 
 ## Câu hỏi nối tiếp
 
-- **Có nên tự viết singleton trong app Spring?** Hiếm khi; để container quản lý.
-- **Vì sao singleton bị chê?** Là biến toàn cục: dependency ẩn, khó test.
-- **Bẫy:** "Spring singleton là thread-safe." Spring chỉ bảo đảm một bản; thread-safety là việc của bạn.
+- **Có nên tự viết singleton trong app Spring?** Hiếm khi. Để container quản lý.
+- **Vì sao singleton hay bị chê?** Nó là biến toàn cục: dependency bị ẩn, khó thay khi test.
+- **Bẫy:** Để một `HashMap` hay biến đếm trong bean Spring vì tin rằng singleton đã thread-safe. Nhiều request ghi cùng lúc là mất dữ liệu.

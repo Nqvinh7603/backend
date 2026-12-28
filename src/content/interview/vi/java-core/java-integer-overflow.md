@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Số nguyên vượt giới hạn **không báo lỗi** mà **quay vòng** thành số âm. Phòng: **ép `long` trước khi nhân** hoặc **`Math.multiplyExact`**.
+Vượt giới hạn thì số nguyên quay vòng, ra số sai mà không báo lỗi. Ép `long` trước khi nhân, hoặc dùng `Math.multiplyExact`.
 
 ```mermaid
 flowchart TD
@@ -37,12 +37,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. `Integer.MAX_VALUE + 1` ra số âm nhỏ nhất.
-2. Viết `(long) a * b`, không phải `(long) (a * b)`.
+2. Viết `(long) a * b`, đừng viết `(long) (a * b)`.
 3. Tiền, thời gian ms, ID lâu năm dùng `long`.
 
-## 1. Tràn số trông thế nào?
+## 1. Vì sao `int * int` tràn trước khi gán vào `long`
 
-Giống đồng hồ quá 12 giờ quay về 1. Phép nhân chạy trên `int` và tràn trước, gán vào `long` sau đó vẫn sai.
+100.000 × 100.000 đúng ra là 10 tỉ, mà `int` chỉ chứa tới khoảng 2,1 tỉ. Java nhân hai `int` trong 32 bit, bỏ phần thừa, rồi mới gán số còn lại vào `long`. Tới lúc đó biến nhận rộng bao nhiêu cũng muộn rồi.
 
 ```java
 int a = 100_000, b = 100_000;
@@ -51,24 +51,27 @@ long right = (long) a * b;   // 10000000000
 Integer.MAX_VALUE + 1;       // -2147483648
 ```
 
-## 2. Phòng tránh thế nào?
+Để ý `wrong` là số dương. Tràn không phải lúc nào cũng ra số âm, nên nhìn lướt log rất dễ bỏ qua.
+
+## 2. Dùng `Math.multiplyExact` để ném lỗi khi tràn
+
+Biết chắc kết quả vừa `long` thì ép một vế sang `long` là đủ. Còn chỗ nào thà dừng hơn là chạy tiếp với số sai, như tính tiền, thì gọi các method `Exact`:
 
 ```java
 Math.multiplyExact(a, b);         // ném ArithmeticException khi tràn
 Math.toIntExact(3_000_000_000L);  // ném lỗi thay vì ra số sai
 ```
 
-- Chọn `long` cho tiền (đơn vị nhỏ nhất), counter, ID.
-- Thời gian dùng `Duration` thay vì tự nhân `days * 24 * 60 * 60 * 1000`.
+Với thời gian, `Duration.ofDays(30).toMillis()` trả sẵn `long`, khỏi tự nhân `days * 24 * 60 * 60 * 1000`.
 
-## 3. Production hay tràn ở đâu?
+## 3. Ba lỗi tràn số hay gặp trên production
 
-- Thời gian tính bằng ms với `int`: tràn khi khoảng 25 ngày.
-- Tìm kiếm nhị phân: `(low + high) / 2`.
-- Cột ID `int` tự tăng hết 2,1 tỉ: bảng log nên dùng `BIGINT` từ đầu.
+- Mili giây cất trong `int`: quá khoảng 25 ngày là tràn.
+- Tìm kiếm nhị phân viết `(low + high) / 2`: mảng rất lớn thì tổng tràn, đổi thành `low + (high - low) / 2`.
+- Cột ID kiểu `INT` tự tăng: hết số ở 2,1 tỉ, bảng log nên dùng `BIGINT` từ đầu.
 
 ## Câu hỏi nối tiếp
 
-- **`double` tràn thì sao?** Thành `Infinity`; cần chính xác dùng `BigInteger`, `BigDecimal`.
-- **`Math.abs(Integer.MIN_VALUE)` ra gì?** Vẫn là số âm, vì không có số dương tương ứng.
-- **Bẫy:** "Gán kết quả vào `long` là đủ." Phép tính vẫn chạy trên `int` nếu hai số đều là `int`.
+- **`double` tràn thì sao?** Thành `Infinity`. Cần chính xác thì dùng `BigInteger`, `BigDecimal`.
+- **`Math.abs(Integer.MIN_VALUE)` ra gì?** Vẫn ra số âm đó, vì `int` không có số dương tương ứng.
+- **Bẫy:** `(long) (a * b)` trông như đã ép kiểu, nhưng phép nhân trong ngoặc tràn trước rồi, cast chỉ mang số sai sang `long`.

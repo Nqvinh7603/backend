@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi service lo **một năng lực nghiệp vụ**, **gắn kết chặt** bên trong, **phụ thuộc lỏng** ra ngoài: **dữ liệu riêng**, **deploy độc lập**.
+Mỗi service lo trọn một năng lực nghiệp vụ, giữ dữ liệu riêng và deploy được một mình. Bên trong gắn kết chặt (cohesion cao), ra ngoài phụ thuộc ít (coupling lỏng).
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,26 @@ flowchart TD
 2. Deploy cùng nhau là sai ranh giới.
 3. Thiết kế cho lỗi từ ngày đầu.
 
-## 1. "Một việc" là việc cỡ nào?
+## 1. Chia theo bảng tạo distributed monolith
 
-Giống quán ăn: bếp, thu ngân, giao hàng mỗi bên tự làm trọn phần mình.
+Một đội chia mỗi bảng thành một service: `orders`, `order_items`, `coupons`, `prices`, `customers`. Tới lúc làm mã giảm giá, họ mở năm pull request và phải deploy cả năm cùng lúc. Đó vẫn là một khối, chỉ thêm mạng ở giữa, gọi là distributed monolith.
 
-- Một service là **một năng lực nghiệp vụ**, không phải một bảng hay một thao tác CRUD.
-- Chia mỗi bảng một service thì một tính năng phải sửa và deploy 5 service cùng lúc: đó là **distributed monolith**.
+Gom theo nghiệp vụ thì đơn hàng, dòng hàng và cách tính giảm giá nằm chung service đặt hàng. Chỉ còn một pull request.
 
-## 2. Cohesion và coupling khác nhau thế nào?
+## 2. Kiểm tra ranh giới bằng cohesion và coupling
 
-| | Cohesion cao | Coupling lỏng |
-|---|---|---|
-| Nói về | bên trong một service | quan hệ giữa các service |
-| Dấu hiệu tốt | logic đơn hàng nằm cùng chỗ | đổi Payment không phải deploy Order |
-| Dấu hiệu xấu | một tính năng sửa ba service | đọc thẳng bảng của service khác |
+Hỏi trước: logic của đơn hàng có nằm cùng một chỗ không? Có thì cohesion cao. Nếu một tính năng nhỏ phải sửa ba service, logic đang bị xé ra.
 
-## 3. Những luật cụ thể nào đi theo?
+Rồi hỏi tiếp: đổi service thanh toán có phải deploy lại service đặt hàng không? Không phải thì coupling lỏng. Chỗ hay làm nó chặt lại là đọc thẳng bảng của service khác.
 
-- **DB riêng**: cần dữ liệu thì gọi API hoặc giữ bản sao từ event.
-- **Hợp đồng có version**: OpenAPI, `.proto`, schema event; thay đổi phải tương thích ngược.
-- **Thiết kế cho lỗi**: timeout, retry có giới hạn, circuit breaker, consumer idempotent.
+## 3. Giữ cho các service deploy riêng được
+
+- Cần dữ liệu của bên khác thì gọi API, hoặc giữ bản sao dựng từ event.
+- Hợp đồng (OpenAPI, `.proto`, schema event) có version, thay đổi phải tương thích ngược.
+- Lời gọi ra ngoài có timeout, retry có giới hạn và circuit breaker. Consumer phải chịu được message trùng.
 
 ## Câu hỏi nối tiếp
 
-- **Hai service luôn đổi cùng nhau thì sao?** Gộp lại; ranh giới đang sai.
-- **Dùng chung thư viện được không?** Thư viện kỹ thuật thì được; thư viện chứa entity nghiệp vụ thì không.
-- **Bẫy:** "Có circuit breaker là hết phụ thuộc chặt." Breaker chống lỗi lan, không sửa được ranh giới sai.
+- **Hai service lúc nào cũng phải sửa cùng nhau thì sao?** Gộp lại, ranh giới đang sai chỗ.
+- **Các service dùng chung thư viện được không?** Thư viện kỹ thuật như logging thì được. Đừng dùng chung entity nghiệp vụ, sửa một field là phải nâng cấp mọi nơi.
+- **Bẫy:** Thêm circuit breaker để chữa phụ thuộc chặt thì lỗi bớt lan, nhưng một tính năng vẫn phải sửa năm service.

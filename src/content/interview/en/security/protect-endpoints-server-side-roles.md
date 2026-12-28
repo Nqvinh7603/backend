@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Hiding a button is **UI**, not security: anyone can send the request directly. Permissions must be **checked on the server**, for every endpoint.
+No. Hiding a button only changes the UI, while the API still accepts requests sent directly. The server has to check permissions on every endpoint.
 
 | Request | Result |
 |---|---|
@@ -38,14 +38,15 @@ Hiding a button is **UI**, not security: anyone can send the request directly. P
 2. 401: we don't know who you are; 403: we do, and it's forbidden.
 3. Deny by default, open paths one by one.
 
-## 1. How do you configure it?
+## 1. Set the role per endpoint in `SecurityFilterChain`
 
-Like an office building: the receptionist hiding the director's floor button isn't enough; the floor door must check badges itself.
+Open DevTools, copy one of your own requests as curl, change it to `DELETE /api/products/7`, and a normal user is calling the delete API. So the rule has to live in the backend:
 
 ```java
 @Bean
 SecurityFilterChain api(HttpSecurity http) throws Exception {
     return http
+        .csrf(csrf -> csrf.disable())   // Bearer tokens only, no cookies
         .authorizeHttpRequests(auth -> auth
             .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
             .requestMatchers(HttpMethod.DELETE, "/api/products/**").hasRole("ADMIN")
@@ -55,9 +56,9 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 }
 ```
 
-To check at a service method: `@EnableMethodSecurity` and `@PreAuthorize("hasRole('ADMIN')")`.
+Spring reads the rules from top to bottom and stops at the first match. The final `anyRequest()` keeps a newly added endpoint from being open by accident. To check at a service method, turn on `@EnableMethodSecurity` and use `@PreAuthorize("hasRole('ADMIN')")`.
 
-## 2. Try it with real requests
+## 2. Send three requests to see 401, 403 and 204
 
 ```bash
 curl -i -X DELETE localhost:8080/api/products/7                          # 401
@@ -65,10 +66,10 @@ curl -i -X DELETE -H "Authorization: Bearer $USER_TOKEN" .../products/7   # 403
 curl -i -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" .../products/7  # 204
 ```
 
-Turn these into `MockMvc` tests with `@WithMockUser(roles = "USER")` so nobody removes the rule by accident.
+The last line gives 204 once the role in the token is mapped to `ROLE_ADMIN`. Then turn these into `MockMvc` tests with `@WithMockUser(roles = "USER")`, so a test fails if someone removes the rule by mistake.
 
 ## Follow-up questions
 
-- **Right role, but editing someone else's order?** That's IDOR: check the record's owner, not just the role.
-- **Why does `hasRole("ADMIN")` return 403 for an admin token?** `hasRole` looks for `ROLE_ADMIN`; a JWT gives `SCOPE_...` by default, so map the claim.
-- **Trap:** "Hiding routes on the frontend is safe enough." Postman, curl and DevTools still reach the API.
+- **Right role, but editing someone else's order?** That's IDOR; you also have to check who owns the record.
+- **Why does `hasRole("ADMIN")` return 403 for an admin token?** `hasRole` looks for `ROLE_ADMIN`, while a JWT gives `SCOPE_...` by default. Map the role claim with a `JwtAuthenticationConverter`.
+- **Trap:** Guarding the `/admin` route in React and skipping the backend. Someone using Postman never loads the React page, and the delete still runs.

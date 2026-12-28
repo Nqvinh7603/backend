@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Code review isn't only for catching bugs: it **keeps code consistent** and **spreads knowledge**. Before sending, **review your own diff**, keep the PR **small with one purpose**, write a clear description, and get CI green.
+Review catches bugs, keeps code consistent and gets more people to understand it. Before sending, read your own diff, keep the PR small and write a clear description.
 
 ```mermaid
 flowchart TD
@@ -40,26 +40,32 @@ flowchart TD
 2. One PR, one purpose.
 3. Self-review before asking.
 
-## 1. What is code review for?
+## 1. Code review catches bugs and spreads knowledge
 
-Like asking a friend to read your essay before submitting: they catch typos, but more importantly they understand it and suggest better ways to write it.
-- Catch logic, security and edge-case bugs.
-- Keep code to the team's shared standard.
-- At least two people understand each part of the code.
+The diff has a line `if (amount < 0)` and the reviewer asks "what if the amount is 0?". An edge case is caught before the merge. The reviewer also had to understand the transfer code to ask, so the team now has two people who can fix it.
 
-## 2. How do you prepare a PR?
+Beyond logic, a reviewer looks at security and at whether the code follows the team's shared standard. Leave spacing and import order to a tool.
 
-1. **Read your diff** in the review UI as a stranger would: remove debug logs and leftovers.
-2. **One PR, one purpose**, about 100–400 lines. A rename across a module goes in its own PR, before the behaviour change.
-3. **Description**: why, how it was tested, risks, screenshots for UI.
-4. **Green CI** before adding reviewers.
+## 2. Read your own diff and write the PR description
 
-## 3. Example: a 1,500-line feature plus refactor?
+Open the PR as a draft and read it in the review UI as if someone else had written it. Forgotten debug logs tend to show up here. Then write the description:
 
-Split it: PR 1 renames (no behaviour change, quick approval); PR 2 adds the new classes with tests; PR 3 wires them into the main flow behind a feature flag. A mixed 1,500-line PR usually gets a rubber-stamp review.
+- Why the change is needed.
+- How it was tested.
+- Risks, and screenshots if there is UI.
+
+Ask once CI is green. If a reviewer finishes reading and CI is red, the code changes again and they have to reread it.
+
+## 3. Split a large PR into smaller ones
+
+When a new feature comes with a module-wide rename, the renamed lines hide the ones that change behavior, and a PR that size usually gets rubber-stamped. Split it by purpose and aim for about 100 to 400 lines each:
+
+1. The rename, with no behavior change. It may be long but reads fast.
+2. The new classes with their tests.
+3. The wiring into the main flow, behind a feature flag.
 
 ## Follow-up questions
 
 - **You disagree with a comment?** Reply with reasons and data; if unsure, ask a third person.
 - **Small PRs for a big feature?** Use a feature flag to merge piece by piece without turning it on for users.
-- **Trap:** sending one huge PR "so the reviewer has full context". Context belongs in the description, not the size.
+- **Trap:** Send one huge PR "for full context" and the reviewer skims it and clicks approve. Put the context in the description.

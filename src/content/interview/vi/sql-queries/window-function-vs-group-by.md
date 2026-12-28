@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`GROUP BY` **gộp nhiều dòng thành một** dòng mỗi nhóm. **Window function** tính trên một nhóm dòng liên quan nhưng **giữ nguyên từng dòng**, nên hiện được chi tiết cạnh tổng, thứ hạng, tổng luỹ kế.
+`GROUP BY` gộp các dòng cùng nhóm thành một dòng. Window function cũng tính trên một nhóm dòng nhưng giữ nguyên từng dòng, nên hiện được chi tiết cạnh tổng, thứ hạng, tổng luỹ kế.
 
 ```mermaid
 flowchart TD
@@ -32,16 +32,15 @@ flowchart TD
   R -->|"OVER PARTITION BY khách"| W["Giữ mọi dòng<br/>+ tổng, hạng, luỹ kế"]
 ```
 
-
 **3 ý phải nói:**
 
 1. `GROUP BY` gộp dòng, window giữ dòng.
 2. `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
 3. Tổng luỹ kế: ghi rõ `ROWS`.
 
-## 1. Một câu dùng window function?
+## 1. Window function thêm cột tính toán vào từng đơn hàng
 
-Giống bảng điểm lớp: mỗi bạn vẫn một dòng, nhưng có thêm cột "điểm trung bình lớp" và "hạng trong lớp".
+Khách 7 có hai đơn, đơn đầu 300 và đơn sau 200. `GROUP BY customer_id` trả một dòng với tổng 500. Câu dưới đây vẫn trả hai dòng:
 
 ```sql
 SELECT id, customer_id, amount,
@@ -51,22 +50,20 @@ SELECT id, customer_id, amount,
 FROM orders;
 ```
 
-`PARTITION BY` chia nhóm, `ORDER BY` xếp thứ tự trong nhóm, `LAG` lấy dòng liền trước.
+Cả hai dòng đều có `customer_total` là 500. Đơn 300 có `rn` bằng 1, đơn 200 có `rn` bằng 2. `LAG` lấy đơn liền trước theo thời gian, nên đơn 200 nhận 300, đơn đầu nhận `NULL`.
 
-## 2. Ba hàm xếp hạng khác nhau thế nào?
+## 2. `ROW_NUMBER`, `RANK`, `DENSE_RANK` xử lý đồng hạng khác nhau
 
-| Hàm | Điểm `[90, 90, 80]` |
-|---|---|
-| `ROW_NUMBER` | 1, 2, 3 |
-| `RANK` | 1, 1, 3 |
-| `DENSE_RANK` | 1, 1, 2 |
+Với điểm 90, 90, 80, `ROW_NUMBER` đánh 1, 2, 3 dù hai người bằng điểm. `RANK` cho 1, 1, 3, bỏ qua hạng nhì. `DENSE_RANK` cho 1, 1, 2, không bỏ số nào.
 
-## 3. Vì sao tổng luỹ kế ra số lạ?
+Cần đúng một dòng mỗi nhóm thì dùng `ROW_NUMBER`. Tìm mức lương cao thứ hai thì dùng `DENSE_RANK`, vì `RANK` có thể không có hạng 2.
 
-Có `ORDER BY` mà không ghi khung thì mặc định là `RANGE`: các dòng **cùng giá trị** sắp xếp được cộng một lượt. Hai giao dịch cùng ngày cùng nhận tổng cả ngày. Sửa: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` và `ORDER BY day, id`.
+## 3. Tổng luỹ kế cần ghi rõ `ROWS`
+
+Hai giao dịch 100 và 200 cùng một ngày, chạy `SUM(amount) OVER (ORDER BY day)` thì cả hai dòng đều ra 300. Khung mặc định là `RANGE`, cộng một lượt mọi dòng có cùng giá trị sắp xếp. Muốn ra 100 rồi 300, viết `ORDER BY day, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.
 
 ## Câu hỏi nối tiếp
 
-- **Lọc theo kết quả window function?** Bọc subquery, vì window tính sau `WHERE`.
-- **Tăng trưởng so với tháng trước?** `LAG` trên tổng theo tháng.
-- **Bẫy:** "Window function thay được `GROUP BY` mọi lúc." Chỉ cần một dòng mỗi nhóm thì `GROUP BY` rẻ hơn.
+- **Lọc theo kết quả window function thế nào?** Bọc trong subquery rồi lọc bên ngoài, vì window function tính sau `WHERE`.
+- **Tính tăng trưởng so với tháng trước?** Gom doanh thu từng tháng, rồi dùng `LAG` trên các tổng đó.
+- **Bẫy:** Dùng `SUM() OVER` rồi thêm `DISTINCT` để còn một dòng mỗi khách là làm thừa việc. `GROUP BY` ra cùng kết quả và rẻ hơn.

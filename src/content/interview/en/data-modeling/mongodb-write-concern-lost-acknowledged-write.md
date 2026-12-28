@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The write ran with **write concern `w: 1`**: the primary says OK once it has the write itself. If the primary fails before a secondary copies it, the write is **rolled back**. For data you cannot lose, use `w: "majority"`.
+The write ran with write concern `w: 1`: the primary says OK once it has the write itself. If the primary dies before a secondary copies it, the write is rolled back.
 
 | | `w: 1` | `w: "majority"` |
 |---|---|---|
@@ -38,9 +38,11 @@ The write ran with **write concern `w: 1`**: the primary says OK once it has the
 2. A `majority` write is not rolled back.
 3. Reads have levels too: `local`, `majority`.
 
-## 1. The default is `majority`, so how was it lost?
+## 1. Why a `w: 1` write is lost after failover
 
-Since 5.0 the default write concern is `majority` for most deployments. Two roads still lead to `w: 1`. One: the code or the connection string sets `w=1` for speed. Two: the set has an arbiter. With 2 data-bearing members and 1 arbiter, the default is `w: 1`.
+`insertOne` for order 1001 finishes on the primary, the app gets OK and tells the customer they have paid. Right after that the primary dies. The secondary that takes over never received this payment, so when the old machine comes back it has to remove it to match.
+
+Wait for a majority, and the payment survives the failover:
 
 ```js
 db.payments.insertOne(
@@ -49,16 +51,16 @@ db.payments.insertOne(
 )
 ```
 
-## 2. Where does read concern come in?
+## 2. The default write concern with an arbiter
 
-The default read concern is `local`: a read can return data that has not reached a majority, so it may be rolled back later. The app sees an order, sends an email, then the order is gone. `majority` returns only majority-committed data.
+Since MongoDB 5.0 most deployments default to `majority`. A set with 2 data-bearing members and 1 arbiter defaults to `w: 1`, because the arbiter only votes and holds no data. Also search the code and the connection string for `w=1`.
 
-## 3. What about reading from secondaries?
+## 3. Read concern `local` versus `majority`
 
-The default read preference is `primary`. Moving reads to secondaries to spread load means a read can return stale data.
+The default read concern is `local`, which can return data that is later rolled back. With `majority` you only read what a majority has confirmed. Reading from secondaries to spread load can also return stale data.
 
 ## Follow-up questions
 
-- **So use `majority` everywhere?** For money and orders, yes. Logs or view counts can use `w: 1` for speed and accept losing a few.
-- **Does the write get undone when `wtimeout` passes?** No. The app gets an error, but data already written stays. Treat the result as unknown and make the retry idempotent.
-- **Trap:** "We have a replica set, so no data loss." A replica set only keeps copies. Whether a write survives depends on its write concern.
+- **So use `majority` everywhere?** For money and orders, yes. Losing a few log lines or view counts is fine, so `w: 1` works there and is faster.
+- **Does the write get undone when `wtimeout` passes?** No. The app gets an error but data already written stays. Treat the result as unknown and make the retry idempotent.
+- **Trap:** Assuming a replica set means no data loss. A copy only saves what has already reached it.

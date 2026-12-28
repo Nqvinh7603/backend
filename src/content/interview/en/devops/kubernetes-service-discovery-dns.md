@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**CoreDNS** turns a Service name into a **ClusterIP** (a virtual IP); network rules on **each node** (kube-proxy or eBPF) rewrite that IP to a **ready** pod's IP. No proxy sits in the middle, and no Eureka is needed.
+CoreDNS turns the Service name into a ClusterIP, a virtual IP. Network rules on each node (kube-proxy or eBPF) rewrite that virtual IP to the IP of a ready pod.
 
 ```mermaid
 flowchart TD
@@ -36,37 +36,35 @@ flowchart TD
   E["EndpointSlice:<br/>ready pods matching selector"] --> K
 ```
 
-
-
 **3 points to say:**
 
 1. DNS: name → ClusterIP.
 2. Node rules: ClusterIP → pod.
 3. Load spreads per connection, not per request.
 
-## 1. Where does a call to `http://order/orders` go?
+## 1. The steps from DNS name to pod IP
 
-Like dialing a switchboard: you call one shared number (ClusterIP), and it connects you to a free clerk (a ready pod).
+The code calls `http://order/orders`. The name `order` takes four steps to become a connection to the right pod:
 
-1. The app looks up `order`, expanded to `order.shop.svc.cluster.local`.
-2. **CoreDNS** returns the ClusterIP, say `10.96.12.7`.
+1. The app does a DNS lookup, and `order` is expanded to `order.shop.svc.cluster.local`.
+2. CoreDNS returns the ClusterIP, say `10.96.12.7`.
 3. The app opens a connection to `10.96.12.7:80`.
-4. A rule on the node **picks a ready pod** and rewrites the target to `10.244.3.15:8080`.
+4. A rule on the node picks a ready pod and rewrites the target to `10.244.3.15:8080`.
 
-## 2. How do Service types differ?
+Step 4 happens on the caller's own node, with no central proxy in the path. The pod list comes from EndpointSlices that Kubernetes keeps up to date, so the app has no need to register with Eureka.
 
-| Type | DNS returns | Use when |
-|---|---|---|
-| ClusterIP | one virtual IP | normal internal calls |
-| Headless (`clusterIP: None`) | **each pod's** IP | StatefulSets, clients choosing pods |
-| ExternalName | another domain name | an internal name for an outside service |
+## 2. Why gRPC sends every request to one pod
 
-## 3. A common production trap?
+The pod is chosen when the connection opens. gRPC opens one HTTP/2 connection and keeps using it, so every request from that client goes to the same pod. With 5 pods, the other four sit idle.
 
-The pod is chosen **when the connection opens**. gRPC uses **one long-lived HTTP/2 connection**, so all requests pile onto one pod even with 5 pods. Fix: a headless Service with client-side load balancing, or a service mesh.
+The simplest fix is a headless Service (`clusterIP: None`): DNS returns each pod's IP and the gRPC client spreads calls itself with `round_robin`. If many services have this problem, a service mesh is worth the effort, since it balances per request without touching each client.
+
+## 3. `ExternalName` Services for addresses outside the cluster
+
+An `ExternalName` Service has no pods. DNS returns another domain name, which is handy for giving an external database or API an internal name.
 
 ## Follow-up questions
 
-- **Can't reach the service?** Check `kubectl get endpointslice`: empty means a wrong label or no ready pod.
-- **What happens when a pod dies?** It's removed from the list, and every node's rules update within seconds.
-- **Trap:** "5 pods means each gets 20% of requests." Only if every request opens a new connection.
+- **Can't reach a service, where do you look?** `kubectl get endpointslice`. Empty means a wrong label or no ready pod.
+- **What happens when a pod dies?** It is removed from the EndpointSlice, and the rules on each node follow within seconds.
+- **Trap:** Planning capacity as 5 pods at 20% each goes wrong when clients hold connections open. That figure is roughly right only if every request opens a new one.

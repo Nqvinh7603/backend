@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Gắn `@Tool` lên method Java rồi đưa object vào `ChatClient` bằng `.tools(...)`. Model chỉ **yêu cầu** gọi tool; app của bạn chạy method và gửi kết quả lại.
+Gắn `@Tool` lên method Java rồi đưa object vào `ChatClient` bằng `.tools(...)`. Model chỉ yêu cầu gọi tool; app chạy method và gửi kết quả lại.
 
 | API | Việc |
 |---|---|
@@ -39,13 +39,15 @@ Gắn `@Tool` lên method Java rồi đưa object vào `ChatClient` bằng `.too
 2. `description` giúp model chọn đúng tool.
 3. Tool nguy hiểm: kiểm quyền trong app.
 
-## 1. Code trông thế nào?
+## 1. Khai báo tool bằng `@Tool` và luồng gọi
+
+Model không có đồng hồ nên câu "Mai là thứ mấy?" nó chỉ đoán được. Đưa cho nó một method biết giờ:
 
 ```java
 class DateTimeTools {
-    @Tool(description = "Get the current date and time in the user's timezone")
+    @Tool(description = "Get the current date and time in Vietnam")
     String getCurrentDateTime() {
-        return LocalDateTime.now().toString();
+        return LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).toString();
     }
 }
 
@@ -55,21 +57,25 @@ String answer = chatClient.prompt("What day is tomorrow?")
     .content();
 ```
 
-## 2. Vòng lặp tool chạy thế nào?
+Một lần `.call()` này thường gọi model hai lượt:
 
-1. App gửi prompt kèm định nghĩa các tool.
-2. Model trả về yêu cầu gọi tool, kèm tham số.
-3. Spring AI chạy method và gửi kết quả lại cho model.
-4. Lặp lại cho tới khi model trả lời mà không gọi tool nữa.
+1. App gửi câu hỏi kèm định nghĩa tool.
+2. Model yêu cầu gọi `getCurrentDateTime`.
+3. Spring AI chạy method, gửi ngày giờ lại cho model.
+4. Model tính ra ngày mai và trả lời.
 
-Với `ChatClient`, Spring AI tự chạy cả vòng này.
+Model cần thêm tool thì vòng này lặp tiếp, `ChatClient` lo hết.
 
-## 3. Vì sao `description` quan trọng?
+## 2. Model chọn tool nhờ phần mô tả
 
-Model chỉ đọc tên và mô tả để quyết định gọi tool nào. Thiếu mô tả thì chỉ còn tên method, hiếm khi đủ rõ.
+Nó không đọc được thân method, chỉ thấy tên, `description` và tham số. Hai tool `getOrder` và `findOrder` mà không có mô tả thì model dễ chọn nhầm. Hãy ghi rõ tool trả về gì, và mô tả tham số bằng `@ToolParam`.
+
+## 3. `.tools(...)` cộng thêm vào `.defaultTools(...)`
+
+Client có sẵn tool đơn hàng, một lời gọi thêm tool thời tiết thì model thấy cả hai. Vì thế đừng để tool hoàn tiền ở mặc định, chỉ đưa nó vào đúng lời gọi cần tới.
 
 ## Câu hỏi nối tiếp
 
 - **`returnDirect` là gì?** Kết quả tool được trả thẳng cho người gọi, không đưa lại cho model.
 - **Tham số tuỳ chọn khai báo thế nào?** `@ToolParam(required = false)`; mặc định mọi tham số là bắt buộc.
-- **Bẫy:** "Model tự gọi API của bạn." Model không chạm được hệ thống; app chạy tool nên app phải kiểm quyền và tham số.
+- **Bẫy:** Tin luôn tham số model gửi. Người dùng có thể dụ model gửi mã đơn của người khác, nên method phải tự kiểm quyền như với một request thường.

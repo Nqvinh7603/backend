@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Kafka delivers **at-least-once**, so messages can **repeat**. A consumer must give the **same result when a message repeats**: store the **`eventId`** in a unique dedup table **in the same transaction** as the processing.
+Kafka consumers usually run at-least-once, so a message can arrive twice. Store its `eventId` in a table with a unique key, in the same transaction as the work. Keep that table at least as long as the topic's retention.
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,31 @@ flowchart TD
 2. Dedup in the same transaction as the work.
 3. External calls get an idempotency key.
 
-## 1. How do you write an idempotent consumer?
+## 1. Prevent double processing with a dedup table
 
-Like a cashier stamping "paid" on a voucher: handed the same voucher again, they see the stamp and don't pay twice.
+The consumer dies: the DB has committed a 200,000 debit, but the offset isn't committed. The partition moves to another consumer, which reads from the old offset and meets the same `PaymentCaptured`. With nothing to stop it, the customer loses 400,000.
 
 ```sql
-INSERT INTO processed_event(consumer, event_id) VALUES ('wallet', :eventId);
--- unique violation means skip; otherwise debit in the same transaction
+INSERT INTO processed_event(consumer, event_id) VALUES ('wallet', :eventId)
+ON CONFLICT DO NOTHING;
+-- 1 row: new event, debit in the same transaction
+-- 0 rows: already processed, skip and commit the offset
 ```
 
-If the consumer crashes before committing the offset, the message is redelivered; the dedup row committed with the debit, so the second run is blocked.
+This row commits together with the debit, so the second attempt inserts 0 rows and stops there. If the first attempt rolls back, the row goes with it, and the redelivered message is still processed.
 
-## 2. What other options exist?
+## 2. When you don't need a dedup table
 
-- Naturally idempotent operations: **upsert**, `SET status = 'PAID'` instead of adding.
-- **Versions**: only apply events with a version above the stored one.
-- External APIs (email, payment gateway): send `eventId` as an **idempotency key**.
+`UPDATE orders SET status = 'PAID'` gives the same result however often it runs, and so does an upsert. If events carry a version number, apply one only when it is higher than the version you have stored.
 
-## 3. How long do you keep the dedup table?
+A DB transaction can't cover an email or a payment gateway call. Send the `eventId` along as an idempotency key so the other side can drop the repeat, if it supports that.
 
-At least the **topic's retention**, since messages older than retention can't be redelivered. Clean up with a time-based delete job.
+## 3. How long to keep the dedup table
+
+With 7-day topic retention, keep it at least 7 days, because a message still in the topic can be read again. Add a few days on top: Kafka deletes whole segments, so a message can outstay its limit. If you replay from a dead letter topic, go by that topic's retention. A daily job deletes the old rows.
 
 ## Follow-up questions
 
-- **Where is `eventId` generated?** At the producer, stable across retries; the dedup key should include the consumer name.
-- **Is `enable.idempotence` on the producer enough?** No: it only removes duplicates from producer retries, not redelivery to consumers.
-- **Trap:** "Check whether it was processed, then process." Without atomicity, two concurrent consumers both see "not yet".
+- **Where is `eventId` generated?** On the sending side, once per event, and it stays the same across retries.
+- **Is `enable.idempotence` on the producer enough?** No, it only blocks duplicates from producer retries.
+- **Trap:** If you `SELECT` to see whether an event was processed and then process it, two consumers running close together both see "not yet" and the money is taken twice. Let the unique key decide.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**WireMock** runs a **fake HTTP server** inside the test. Your real client calls it over the network, so the test checks **JSON, timeouts and error handling**.
+WireMock starts a fake HTTP server inside the test. Your real client calls it over HTTP, so the test covers the JSON sent and received, timeouts, and what happens when the API fails.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. It tests the client's network side: timeouts, status codes, JSON.
+1. It tests the client's HTTP side: timeouts, status codes, JSON.
 2. Failures on demand: 503, slow responses, dropped connections.
-3. No calls to the real API in CI.
+3. CI never calls the real API.
 
-## 1. How do you write it?
+## 1. Testing a 2-second timeout with `withFixedDelay(3000)`
 
-Like a rehearsal with an actor playing the customer: you write the script.
+The payment gateway accepts the request and answers three seconds later, but the client may only wait two. A real sandbox won't be slow exactly when you need it to be. WireMock will:
 
 ```java
 @WireMockTest(httpPort = 8089)
@@ -54,14 +54,16 @@ class PaymentClientTest {
 }
 ```
 
-## 2. Which cases should you cover?
+`client` is the real `PaymentClient` with its base URL set to `localhost:8089`. If someone removes the timeout setting by accident, the client waits the full 3 seconds, gets a 200, and the test fails because nothing was thrown.
 
-- **Success**: check the request body with `verify(postRequestedFor(...).withRequestBody(...))`.
-- **4xx and 5xx**: the client turns them into business errors instead of leaking raw HTTP errors.
-- **Slow or dropped connections**: `withFixedDelay`, `withFault(Fault.CONNECTION_RESET_BY_PEER)`.
+## 2. Covering success, 4xx, 5xx and dropped connections
+
+The success case should check the outgoing side too: `verify(postRequestedFor(...).withRequestBody(...))` tells you whether the amount and order id are in the right place in the JSON.
+
+For 4xx and 5xx, the client should turn the response into a business error such as "card declined" or "gateway unavailable", so callers don't have to read HTTP codes. Simulate a connection that drops midway with `withFault(Fault.CONNECTION_RESET_BY_PEER)`. A timeout deserves its own exception, because at that point you don't know whether the money was taken.
 
 ## Follow-up questions
 
 - **How do you point Spring Boot at WireMock?** Set the base URL with `@DynamicPropertySource` or a test-only property.
-- **What if the stub drifts from the real API?** Add contract tests, see [contract testing](https://steelreed.com/en/interview/testing/consumer-driven-contract-testing/).
-- **Trap:** "Mocking `PaymentClient` is enough." It doesn't test timeouts, JSON or error mapping, exactly where things break.
+- **What if the stub drifts from the real API?** Tests stay green although the API has changed. For internal services add [contract tests](https://steelreed.com/en/interview/testing/consumer-driven-contract-testing/); for a third party, run a few tests against its sandbox on a schedule.
+- **Trap:** Mocking `PaymentClient` with Mockito replaces the very part you need to test. A wrong timeout setting or a mismatched JSON field name still reaches production.

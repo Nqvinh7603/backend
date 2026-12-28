@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Thread trong pool **sống rất lâu**, nên `ThreadLocal` không `remove()` sẽ **ở lại** cho request sau: rò bộ nhớ và **lộ dữ liệu**. Ngược lại, context như trace id **không tự sang thread khác**.
+Thread trong pool được dùng lại, nên `ThreadLocal` quên `remove()` sẽ lộ sang request sau và giữ bộ nhớ. Ngược lại, trace id không tự sang thread khác.
 
 ```mermaid
 flowchart TD
@@ -39,11 +39,11 @@ flowchart TD
 
 1. `remove()` trong `finally`.
 2. Chụp context lúc submit, đặt lại trên worker.
-3. Java 25: `ScopedValue` cho context immutable.
+3. Java 25: `ScopedValue` cho context bất biến.
 
-## 1. Vì sao `ThreadLocal` rò trong pool?
+## 1. Quên `remove()`, request B đọc được user của request A
 
-Giống tủ đồ khách sạn: khách cũ quên lấy đồ ra, khách mới nhận phòng lại thấy đồ của người trước.
+Filter đặt user A vào `CURRENT_USER` trên thread `http-nio-8080-exec-3`, trả response xong mà không xoá. Sau đó Tomcat giao đúng thread này cho request B. Nếu B vào một endpoint công khai, không có bước đặt user, thì `CURRENT_USER.get()` trả về user A.
 
 ```java
 try {
@@ -54,19 +54,20 @@ try {
 }
 ```
 
-## 2. Vì sao log async mất trace id?
+GC cũng không dọn được giá trị cũ, vì thread còn sống và còn giữ nó.
 
-MDC và `SecurityContext` nằm trong `ThreadLocal` của thread request. Task chạy trên executor là thread khác, nên không có chúng.
+## 2. MDC trống khi task chạy trên executor
 
-- Spring: `TaskDecorator` chụp MDC lúc submit rồi đặt lại trên worker.
-- Micrometer Context Propagation tự làm việc này cho nhiều thư viện.
+Log ở controller có trace id, tới dòng log trong method `@Async` thì trống. MDC và `SecurityContext` nằm trong `ThreadLocal` của thread request, còn task chạy trên thread khác.
 
-## 3. Virtual thread thay đổi gì?
+Trong Spring, viết một `TaskDecorator`: chụp MDC lúc submit, đặt lại trên worker, chạy xong thì xoá. Spring có sẵn `ContextPropagatingTaskDecorator`, dựa trên Micrometer Context Propagation, để mang theo các context đã đăng ký.
 
-Mỗi task một thread mới nên ít rò kiểu "khách cũ", nhưng hàng nghìn thread thì `ThreadLocal` lớn tốn bộ nhớ. `ScopedValue` (Java 25) gắn giá trị theo phạm vi, tự hết khi ra khỏi phạm vi.
+## 3. Virtual thread và `ScopedValue` trong Java 25
+
+Mỗi task có một virtual thread mới nên không còn giá trị sót lại từ task trước. Đổi lại, 10.000 thread mà mỗi thread giữ một buffer 100 KB trong `ThreadLocal` là tốn khoảng 1 GB. `ScopedValue` gắn giá trị vào một đoạn code, chạy hết đoạn đó thì giá trị tự mất, không cần `remove()`.
 
 ## Câu hỏi nối tiếp
 
-- **`InheritableThreadLocal` có giải quyết được không?** Chỉ copy lúc tạo thread; pool dùng lại thread nên không đúng.
-- **Rò bộ nhớ ở redeploy?** Giá trị giữ class của ứng dụng cũ, classloader không được dọn.
-- **Bẫy:** "Request kết thúc thì `ThreadLocal` tự xoá." Thread trong pool không chết, giá trị vẫn còn.
+- **`InheritableThreadLocal` có giải quyết được không?** Không, nó chỉ copy lúc tạo thread, mà pool thì dùng lại thread cũ.
+- **Vì sao redeploy gây rò bộ nhớ?** Giá trị còn trên thread giữ class của ứng dụng cũ, nên classloader không được dọn.
+- **Bẫy:** Đặt `remove()` ở cuối method mà không có `finally`. Request nào ném exception sẽ bỏ qua dòng đó, và user cũ ở lại trên thread.

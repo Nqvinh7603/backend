@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Code quanh LLM** test bằng **unit test mock model**; **hành vi của prompt** đo bằng **tỉ lệ đạt trên tập vàng** 100–300 case, so với **bản đang chạy**.
+Code quanh LLM thì unit test với model giả. Prompt thì chạy trên tập vàng 100–300 case, đo tỉ lệ đạt rồi so với bản đang chạy.
 
 ```mermaid
 flowchart TD
@@ -37,31 +37,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Không đòi 100%, đòi không tệ hơn bản cũ.
-2. Tập vàng lấy từ log thật, do người duyệt.
-3. Kiểm từ rẻ tới đắt.
+1. Chỉ đòi không tệ hơn bản đang chạy.
+2. Tập vàng lấy từ log thật, có người duyệt.
+3. Kiểm cách rẻ trước, cách đắt sau.
 
-## 1. Vì sao test truyền thống bất lực?
+## 1. Vì sao `assertEquals` không hợp với output LLM
 
-Giống chấm bài văn: không có một đáp án đúng duy nhất để so `assertEquals`. Output tự do và thay đổi mỗi lần chạy, nên phải chấm theo tiêu chí trên nhiều bài.
+Cùng một email khiếu nại, lần đầu model viết "Khách đòi hoàn 200.000 đồng vì giao thiếu", lần sau viết "Đơn giao thiếu, khách yêu cầu hoàn 200.000 đồng". `assertEquals` với câu nào thì câu kia cũng đỏ.
 
-## 2. Tập vàng xây thế nào?
+Nên kiểm thứ khác: có đủ số tiền, đúng lý do, và có bịa thêm gì không. Chấm nhiều case rồi lấy tỉ lệ.
 
-- Lấy câu hỏi thật từ log, các sự cố đã gặp, ca biên.
-- Mỗi case có tiêu chí đạt do người duyệt.
-- Chia theo nhóm (slice): ngôn ngữ, độ dài, loại câu hỏi, để thấy chỗ tụt.
+## 2. Lấy tập vàng từ log thật
 
-## 3. Các tầng kiểm, từ rẻ tới đắt?
+Lấy câu hỏi người dùng đã gửi thật (che dữ liệu cá nhân trước), các sự cố đã gặp và vài ca biên. Mỗi case ghi tiêu chí đạt, do người duyệt. Gắn nhãn ngôn ngữ, độ dài, loại câu hỏi, vì tỉ lệ chung có thể đứng yên trong khi riêng nhóm tiếng Anh tụt hẳn.
 
-| Tầng | Ví dụ | Chi phí |
-|---|---|---|
-| Kiểm cứng | JSON hợp lệ, có trường bắt buộc | rất rẻ |
-| So tham chiếu | chứa ý chính, không chứa từ cấm | rẻ |
-| LLM chấm (judge) | đánh giá theo rubric | vừa |
-| Người chấm mẫu | duyệt một phần kết quả | đắt |
+## 3. Thứ tự chấm: code, LLM-as-judge, người
+
+1. Code kiểm JSON hợp lệ, đủ trường bắt buộc.
+2. Code so với đáp án tham chiếu: đúng số tiền, đúng mã đơn, không có từ cấm.
+3. Một LLM khác chấm theo rubric những thứ code không đọc được, như giọng văn.
+4. Người đọc lại một phần nhỏ.
+
+Case đã trượt ở bước 1 thì khỏi tốn tiền gọi LLM chấm.
 
 ## Câu hỏi nối tiếp
 
-- **Cổng merge đặt thế nào?** Tỉ lệ đạt không thấp hơn bản đang chạy quá ngưỡng cho phép.
-- **Unit test mock model kiểm được gì?** Parse output, xử lý lỗi, timeout; không kiểm chất lượng prompt.
-- **Bẫy:** "Mock model rồi assert là đã test prompt." Mock chỉ kiểm code quanh LLM, không kiểm hành vi của prompt.
+- **Đặt cổng merge ở mức nào?** So với bản đang chạy, cho dao động trong một ngưỡng nhỏ. Đòi 100% thì vài case khó sẽ chặn cả bản tốt hơn.
+- **Unit test với model giả kiểm được gì?** Parse output, xử lý lỗi, timeout.
+- **Bẫy:** Mock model trả về câu mẫu rồi assert câu mẫu đó. Prompt vừa sửa chưa hề được chạy, sửa hỏng cũng vẫn xanh.

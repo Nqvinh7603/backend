@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**Selenium**: W3C standard, many languages, real browsers. **Playwright**: auto-waiting, good traces, has a Java version. **Cypress**: easy to use but JavaScript only.
+If you already have a stable Selenium suite, keep it. For a new Java project, try Playwright first, because it waits by itself and records traces. Cypress suits teams that write JavaScript or TypeScript.
 
 | | Selenium | Playwright | Cypress |
 |---|---|---|---|
@@ -38,18 +38,22 @@ quiz:
 2. Have a stable Selenium suite: don't rewrite it for taste.
 3. New Java project: consider Playwright for Java.
 
-## 1. Real strengths and weaknesses
+## 1. Keep Selenium for Safari on real iPhones
 
-- Selenium: you write your own waits and helpers; in return it has the largest ecosystem.
-- Playwright: `page.getByTestId("pay").click()` waits for the element to be ready; the trace viewer replays each step on failure.
-- Cypress: runs inside the browser with a very visual step-by-step replay; struggles with multiple tabs and domains.
+If your 800 Selenium tests are green, leave them alone and also run them on a Grid or a cloud service with real iPhones. Selenium follows the W3C standard and can drive real Safari through `safaridriver`. Playwright's WebKit is its own desktop build, and Cypress doesn't run on an iPhone. Rewriting 800 tests would take months and still leave this requirement open.
 
-## 2. Is switching tools worth it?
+## 2. Choose Playwright for a new Java project
 
-Count the cost: rewriting, training, running two suites side by side for a while. Worth it when the old suite is chronically flaky or slow enough to drag CI. Switch gradually: new tests in the new tool, old tests moved only when touched.
+Playwright is less work here. `page.getByTestId("pay").click()` waits for the button by itself, where Selenium needs you to write the wait. When a test fails, you open the trace viewer and step through what happened. What Selenium has in return is the largest ecosystem.
+
+Cypress shows each step very clearly, but it struggles when a flow crosses several tabs or domains, and a Java team would be writing tests in another language.
+
+## 3. When to move away from Selenium
+
+When the old suite is slow enough to drag CI out, or flaky because of waits the new tool would handle. You'll run two suites side by side for a while, so do it gradually: new tests go in the new tool, old ones move when they need fixing anyway.
 
 ## Follow-up questions
 
-- **Interviewer asks "which is best"?** Ask back about context: language, browsers, existing suite.
-- **Can Playwright replace Grid?** It has built-in parallelism; very large suites still need multiple machines.
-- **Trap:** switching tools to end flakiness. Shared data and interdependent tests are flaky in every tool.
+- **Interviewer asks "which is best"?** Ask about the team's language, the browsers to support and the existing suite.
+- **Can Playwright replace Grid?** The Node version has parallel runs and sharding built in; the Java version relies on JUnit or TestNG.
+- **Trap:** Switching tools in the hope of ending flakiness. Shared data and interdependent tests move to the new tool with you.

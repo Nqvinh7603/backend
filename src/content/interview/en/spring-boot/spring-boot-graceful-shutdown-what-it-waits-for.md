@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The web server **stops accepting new requests** and waits for running ones up to **`timeout-per-shutdown-phase`** (30 seconds). Since Spring 6.1 (Boot 3.2), **running** `@Async` and `@Scheduled` tasks are waited for too; **queued tasks are dropped**.
+The web server stops accepting new requests and waits for running ones up to `timeout-per-shutdown-phase` (30 seconds by default). Since Spring 6.1 (Boot 3.2), running `@Async` and `@Scheduled` tasks are waited for too, while queued tasks are dropped.
 
 ```mermaid
 flowchart TD
@@ -43,33 +43,31 @@ flowchart TD
 2. Past the timeout, work is still cut.
 3. Queued tasks are dropped.
 
-## 1. In what order does it stop?
+## 1. Stop order: Kafka, web server, executors, then the DB pool
 
-Like a restaurant closing: lock the door first, serve the guests already seated, then turn off the kitchen and send staff home.
+When SIGTERM arrives, the app is handling two requests: one needs 5 more seconds, the other 40. Kafka listeners stop first, then the web server stops accepting new requests. The 5-second request gets its normal response. The 40-second one passes the 30-second mark and is cut.
 
-- `SmartLifecycle` beans stop by phase: Kafka listeners, then **the web server**, then executors.
-- Requests past `spring.lifecycle.timeout-per-shutdown-phase` are **cut** and shutdown carries on.
-- Only then are beans destroyed: background work still running is interrupted, queues are cleared, the DB pool closes.
+Next the executors wait for their running tasks. The DB pool closes last, when beans are destroyed, so the work before it still has connections to use.
 
-Since Spring Boot 3.4 graceful is the **default**; older versions need `server.shutdown=graceful`.
+Since Spring Boot 3.4 graceful is the default. Older versions need `server.shutdown=graceful`.
 
-## 2. What is not waited for?
-
-Before Spring 6.1, background tasks are interrupted at once.
+## 2. How long shutdown waits for each kind of work by default
 
 | Work | Default | Config |
 |---|---|---|
 | HTTP request | waits up to the timeout | `server.shutdown=graceful` |
-| `@Async` | running tasks wait up to the timeout; the queue is dropped | to run the queue too: `spring.task.execution.shutdown.await-termination=true` + `await-termination-period` |
+| `@Async` | waits for running tasks up to the timeout; drops the queue | `spring.task.execution.shutdown.await-termination=true` and `await-termination-period` to run the queue too |
 | `@Scheduled` | same as `@Async` | `spring.task.scheduling.shutdown.await-termination=true` |
-| Hand-made `new Thread()` | killed when the JVM exits | use a Spring-managed executor |
+| Hand-made `new Thread()` | not waited for | move it to a Spring-managed executor |
 
-## 3. The total must fit the platform
+Store work you can't afford to lose in the DB or a message broker.
 
-Kubernetes waits `terminationGracePeriodSeconds` (30 seconds by default), then sends **SIGKILL**. A 30-second graceful phase plus a 10-second `preStop` goes over: the pod is killed halfway (exit 137). Set the grace period above the sum of the steps.
+## 3. The Kubernetes grace period must exceed the total shutdown time
+
+Kubernetes waits `terminationGracePeriodSeconds`, 30 seconds by default, then sends SIGKILL. Time spent in `preStop` counts too. A 10-second `preStop` plus a 30-second graceful phase is 40 seconds, so the pod may be killed halfway with exit code 137. Here you need more than 40 seconds, plus the time executors may wait.
 
 ## Follow-up questions
 
-- **A request longer than the timeout, like a 2-minute export?** Move it to a background job with a status the client polls; don't raise the timeout to minutes.
+- **A request longer than the timeout, like a 2-minute export?** Move it to a background job with a status the client can poll; don't raise the timeout to minutes.
 - **How do you verify it?** Run steady load, send `kill -TERM`, and the error count must be 0.
-- **Trap:** "Graceful means all running work finishes." It only waits up to the timeout, and queued tasks are dropped.
+- **Trap:** If you send email with `@Async` and trust graceful shutdown to cover it, every deploy can lose the emails still in the queue.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Redis** is an **in-RAM** key-value store with **many built-in data types**. Pick the right type and each job becomes **one command on the server**: fast and never interleaved.
+Redis is an in-RAM key-value store with many data types built in. Pick the right one and each job is a single command on the server, fast and never interleaved with other commands.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,15 @@ flowchart TD
 2. A hash when you edit single fields.
 3. A sorted set for ranking, O(log N).
 
-## 1. Which type for which job?
+## 1. Use a Hash and `HINCRBY` to avoid lost updates
 
-Like a toolbox: screwdriver for screws, hammer for nails. Pick the wrong type and you must pull the whole value into the app to work on it.
+A user has 50 points, stored inside a JSON string. Two requests each add 10: both read 50, both compute 60, both write it back. It should have been 70.
+
+Store the user as a hash and each request just calls `HINCRBY user:42 points 10`. Redis runs the commands one after another, so the result is 70 and the other fields are left alone. A JSON string still fits when the object is nested and always read and written whole.
+
+Small hashes also take less RAM: by default, up to 512 fields with short values are kept in the compact `listpack` form.
+
+## 2. Redis data types and their typical uses
 
 | Type | Typical use | Key commands |
 |---|---|---|
@@ -54,19 +60,12 @@ Like a toolbox: screwdriver for screws, hammer for nails. Pick the wrong type an
 | Sorted set | Leaderboard, delayed queue | `ZADD`, `ZREVRANK` |
 | Stream | Event log with consumer groups | `XADD`, `XREADGROUP` |
 
-## 2. Hash or JSON string for a user?
+## 3. Use a Sorted set to get a player's rank
 
-- **Hash**: you edit **single fields** (`HINCRBY` reward points) without overwriting the whole object.
-- **JSON string**: you always read and write it **whole**, nested objects.
-
-Small hashes (≤ 512 fields by default) are stored in compact `listpack` form, which saves a lot of RAM.
-
-## 3. Why is a sorted set fast?
-
-Inside it is a **skiplist + hashtable**: `ZADD` and `ZREVRANK` are both O(log N), and fetching the top 10 is O(log N) too. A leaderboard of tens of millions of players still runs fine on one sorted set.
+With 10 million scores in a hash, finding one player's rank means pulling them all and sorting. A sorted set keeps the order ready in a skiplist, with a hashtable beside it to look up a score by name. `ZADD` to change a score and `ZREVRANK` to get a rank are both O(log N): around 24 steps for 10 million members.
 
 ## Follow-up questions
 
 - **When not to use Redis?** You need ad-hoc queries, joins, durable transactions, or data much larger than RAM.
 - **How much RAM does a key use?** `MEMORY USAGE key`, `OBJECT ENCODING key`.
-- **Trap:** "Redis is just a string cache." Its biggest value is data structures updated atomically on the server.
+- **Trap:** Describing Redis only as a place to keep JSON. Read, edit and write back that way, and two requests at once lose an update.

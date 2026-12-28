@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`while`** kiểm tra trước, có thể chạy 0 lần; **`do-while`** chạy ít nhất 1 lần; **`for`** dùng khi biết số lần lặp.
+`while` kiểm tra trước nên có thể chạy 0 lần, `do-while` chạy ít nhất 1 lần, `for` dùng khi biết số lần lặp. Muốn dừng giữa chừng thì có `break`, `return`.
 
 ```mermaid
 flowchart TD
@@ -39,20 +39,15 @@ flowchart TD
 
 1. `continue` bỏ lượt, `break` thoát vòng gần nhất.
 2. `return` thoát cả method, `finally` vẫn chạy.
-3. `System.exit` dừng cả JVM, `finally` **không** chạy.
+3. `System.exit` dừng cả JVM, `finally` không chạy.
 
-## 1. Ba kiểu vòng lặp khác gì?
+## 1. Chọn `for`, `while` hay `do-while`
 
-| Vòng | Tối thiểu | Hợp khi |
-|---|---|---|
-| `while` | 0 lần | chưa biết số lần |
-| `do-while` | 1 lần | làm rồi mới hỏi: nhập lại tới khi đúng |
-| `for` | 0 lần | biết số lần |
-| for-each | 0 lần | duyệt mảng, danh sách |
+Đọc file tới khi hết dòng thì dùng `while`, vì không biết trước file có bao nhiêu dòng và file rỗng thì không chạy lượt nào. Hỏi người dùng nhập lại tới khi đúng thì dùng `do-while`, vì phải hỏi ít nhất một lần rồi mới có gì để kiểm tra.
 
-## 2. `continue` và `break` chạy thế nào?
+Biết số lần lặp hoặc cần chỉ số thì dùng `for`. Chỉ cần đi qua từng phần tử của mảng hay danh sách thì for-each gọn nhất và không lo sai chỉ số.
 
-`continue` như bỏ qua một bài hát, `break` như tắt cả playlist.
+## 2. `continue` bỏ một lượt, `break` dừng cả vòng
 
 ```java
 for (int i = 0; i < 5; i++) {
@@ -62,9 +57,11 @@ for (int i = 0; i < 5; i++) {
 }
 ```
 
-## 3. Thoát nhiều vòng lồng nhau thế nào?
+Lượt `i = 1` nhảy thẳng tới `i++` nên không in. Tới `i = 3` thì vòng lặp kết thúc, giá trị 4 không bao giờ được xét.
 
-`break` chỉ thoát vòng gần nhất; muốn thoát hết thì dùng label, hoặc tách method rồi `return` cho dễ đọc.
+## 3. Thoát hai vòng lồng nhau bằng label hoặc `return`
+
+`break` trong vòng trong chỉ thoát vòng trong, vòng ngoài vẫn chạy tiếp. Đặt label cho vòng ngoài thì thoát được cả hai:
 
 ```java
 outer:
@@ -73,8 +70,10 @@ for (int[] row : grid)
         if (v < 0) break outer; // thoát cả hai vòng
 ```
 
+Nên tách đoạn này thành một method rồi `return` khi tìm thấy, người đọc sau không phải dò label.
+
 ## Câu hỏi nối tiếp
 
-- **Xoá phần tử trong for-each được không?** Không, sẽ lỗi `ConcurrentModificationException`; dùng `removeIf`.
-- **Vì sao không gọi `System.exit` trong service?** Một dòng code tắt cả ứng dụng của mọi request; chỉ shutdown hook chạy, `finally` thì không. Hãy ném exception.
-- **Bẫy:** "`break` thoát hết các vòng lồng nhau." Chỉ thoát vòng gần nhất, trừ khi có label.
+- **Xoá phần tử trong for-each được không?** Đừng làm, `ArrayList` thường ném `ConcurrentModificationException` ở lượt kế tiếp. Dùng `removeIf`.
+- **Vì sao không gọi `System.exit` trong service?** Nó tắt ứng dụng của mọi request đang chạy. Shutdown hook có chạy, `finally` thì không. Hãy ném exception.
+- **Bẫy:** Tưởng `break` thoát hết các vòng lồng nhau. Code vẫn biên dịch, vòng ngoài chạy tiếp và có thể ghi đè kết quả vừa tìm được.

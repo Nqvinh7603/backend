@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **Adapter** turns the interface of something existing (often an outside SDK) into the **interface your code needs**. A **Facade** simplifies a group of classes; a **Decorator** keeps the interface and **adds behaviour**.
+An Adapter turns an outside SDK's interface into the one your code needs. A Facade hides several classes behind a simpler interface. A Decorator keeps the interface and adds behaviour.
 
 ```mermaid
 flowchart TD
@@ -38,20 +38,11 @@ flowchart TD
 
 1. Adapter changes the interface, Decorator adds behaviour.
 2. Vendor types never leak out of the adapter.
-3. A payment timeout is UNKNOWN, not a failure.
+3. A payment timeout is UNKNOWN; don't call it failed yet.
 
-## 1. How do the four differ?
+## 1. The adapter translates Stripe's results and exceptions
 
-An adapter is like a **travel plug adapter**: the plug stays the same, it just fits the socket.
-
-| Pattern | Interface in/out | Purpose |
-|---|---|---|
-| Adapter | different | make it compatible |
-| Facade | new, simpler | hide many complex classes |
-| Decorator | the same | add retry, logging, caching |
-| ACL (anti-corruption layer) | translates the model | keep outside concepts out |
-
-## 2. How do you wrap a vendor SDK?
+A customer's card is declined and the SDK throws `CardException`. The ordering code has no need to know that class; it only needs a `ChargeResult` that says declined. The adapter does the translation:
 
 ```java
 class StripeGatewayAdapter implements PaymentGateway {   // your own interface
@@ -63,17 +54,22 @@ class StripeGatewayAdapter implements PaymentGateway {   // your own interface
 }
 ```
 
-Switching vendor or upgrading the SDK changes only this class.
+`PaymentGateway` is an interface your own code defines. Switching vendor or upgrading the SDK changes only this class.
 
-## 3. What does the adapter return on a timeout?
+## 2. How Facade, Decorator and an anti-corruption layer differ from Adapter
 
-Not "failed": the money may already be taken.
-- Return **UNKNOWN**, then reconcile: query the transaction status or wait for the webhook.
-- Retry with the **same idempotency key** (a key that prevents doing it twice).
-- Put timeouts and the circuit breaker in a **decorator** around the adapter.
+Compare the interface before and after wrapping. An Adapter changes it into the one the caller needs. A Facade offers a new, simpler one so the caller doesn't deal with many classes. A Decorator keeps it the same, so you can add retries, logging or caching without touching the caller.
+
+An anti-corruption layer (ACL) is broader than all three: it translates the whole model so the other system's concepts stay out of your domain, and it usually contains several adapters. If only method names and types differ, one adapter is enough.
+
+## 3. A payment timeout returns UNKNOWN, then gets reconciled
+
+When the connection drops midway, nobody knows whether the gateway took the money. Report a failure now and the customer pays again, possibly getting charged twice.
+
+The adapter returns UNKNOWN, then the system queries the transaction status or waits for the webhook. If you resend, use the same idempotency key so the gateway recognizes the same payment. Retries and the circuit breaker belong in a decorator around the adapter.
 
 ## Follow-up questions
 
 - **Examples in the JDK?** `InputStreamReader` is an adapter (bytes to chars), `BufferedInputStream` a decorator.
 - **Object adapter or class adapter?** Almost always an object adapter: hold the SDK as a field instead of `extends`.
-- **Trap:** "A timeout means the payment failed." For payments a timeout means the result is unknown.
+- **Trap:** Letting `CardException` travel up to business code defeats the adapter: a vendor change then means editing every place that catches it.

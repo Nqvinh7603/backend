@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ConfigMap** chứa cấu hình; **Secret** chứa mật khẩu, chỉ **base64**, không mã hoá. Nạp qua **env** thì đổi config phải **tạo lại pod**; qua **volume** thì file tự đổi sau ~1 phút.
+ConfigMap chứa cấu hình. Secret chứa mật khẩu, nhưng chỉ base64 chứ không mã hoá. Nạp qua env thì phải tạo lại pod mới thấy giá trị mới, qua volume thì file tự đổi.
 
 | Cách nạp | Đổi config thì | Hợp với |
 | --- | --- | --- |
@@ -39,9 +39,9 @@ quiz:
 2. Env đọc một lần lúc start.
 3. Đổi config thì chủ động rollout.
 
-## 1. Tạo và dùng thế nào?
+## 1. Env không cập nhật khi sửa ConfigMap
 
-Giống bảng thông báo (ConfigMap) và két nhỏ (Secret) trong văn phòng: ai cũng đọc được bảng, két chỉ người có quyền mở.
+`DB_POOL_SIZE` là 10, nằm trong ConfigMap `order-config`, container nạp thành biến môi trường:
 
 ```yaml
 envFrom:
@@ -49,20 +49,22 @@ envFrom:
   - secretRef:    { name: order-db }       # DB_PASSWORD
 ```
 
-## 2. Đổi config thì pod có restart không?
+Bạn `kubectl apply` giá trị 20. Biến môi trường chỉ được đọc lúc container khởi động, nên pod đang chạy vẫn giữ 10. Kubernetes không tự restart pod.
 
-Không. Kubernetes không restart pod khi ConfigMap đổi. Cách hay dùng:
+Mount qua volume thì kubelet đổi file sau khoảng một phút. Đọc lại file đó là việc của app.
 
-- `kubectl rollout restart deployment/order` sau khi sửa.
-- Helm ghi **hash của config** vào annotation của pod, Kustomize gắn hash vào tên ConfigMap: config đổi là rollout.
-- ConfigMap `immutable: true` kèm tên theo phiên bản (`order-config-v7`): rollback dễ, không sửa nhầm.
+## 2. Tự động rollout khi ConfigMap thay đổi
 
-## 3. Secret an toàn tới đâu?
+Chạy `kubectl rollout restart deployment/order` sau khi sửa là đủ, nhưng dễ quên. Nên để công cụ lo: chart Helm ghi hash của config vào annotation của pod, Kustomize gắn hash vào tên ConfigMap. Hash đổi thì pod được tạo lại.
 
-Ai đọc được Secret qua API là có mật khẩu. Cần **RBAC** chặt, **mã hoá etcd**, và tốt hơn là đồng bộ từ kho ngoài (Vault, AWS Secrets Manager) bằng External Secrets.
+Muốn rollback dễ thì đặt tên theo phiên bản như `order-config-v7`, kèm `immutable: true` để không ai sửa nhầm.
+
+## 3. Bảo vệ Secret bằng RBAC và mã hoá etcd
+
+`kubectl get secret order-db -o yaml` rồi giải base64 là ra `DB_PASSWORD`. Vì vậy phải siết RBAC, và mã hoá etcd để người lấy được bản backup không đọc nổi. Tốt hơn nữa: giữ mật khẩu ở Vault hay AWS Secrets Manager, đồng bộ bằng External Secrets.
 
 ## Câu hỏi nối tiếp
 
 - **Giới hạn kích thước?** Mỗi ConfigMap hay Secret tối đa 1 MiB.
 - **Spring Boot đọc Secret dạng file?** `spring.config.import=configtree:/etc/secrets/`.
-- **Bẫy:** "Commit Secret YAML lên Git cũng được vì đã base64." Ai cũng giải được base64 trong một giây.
+- **Bẫy:** Commit Secret YAML lên Git là lộ mật khẩu. Base64 giải trong một giây, và xoá file đi thì lịch sử Git vẫn còn.

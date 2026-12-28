@@ -15,16 +15,16 @@ quiz:
     - "Một, nhưng chỉ khi `common()` được đánh `@Lazy`"
     - "Khởi động lỗi vì gọi chéo method `@Bean` bị cấm"
   answer: 1
-  why: "`@Configuration` được CGLIB proxy chặn lời gọi chéo và trả singleton trong context. Chỉ khi là `@Component` (lite mode) thì mới thành hai instance."
+  why: "`@Configuration` được CGLIB proxy chặn lời gọi chéo và trả singleton trong context. Nếu là `@Component` (lite mode) thì thành ba: một cho container, một cho mỗi lời gọi."
   wrong:
-    - "Điều đó chỉ đúng ở lite mode (`@Component`). Trong `@Configuration`, proxy chặn lời gọi và trả bean đã có."
+    - "Mỗi lời gọi là một lần `new` chỉ đúng ở lite mode (`@Component`). Trong `@Configuration`, proxy chặn lời gọi và trả bean đã có."
     - "`@Lazy` chỉ hoãn thời điểm tạo bean. Số instance là một nhờ proxy của `@Configuration`, có `@Lazy` hay không cũng vậy."
     - "Gọi chéo method `@Bean` trong `@Configuration` là cách nối bean được Spring hỗ trợ, không gây lỗi."
 ---
 
 ## Trả lời ngắn
 
-**`@Service`, `@Repository`, `@Controller`** là `@Component` có vai trò, scan tự tạo bean. **`@Bean`** đặt trên method, cho class không sửa được. **`@Configuration`** được **proxy CGLIB** nên gọi chéo method `@Bean` vẫn ra một object.
+`@Service`, `@Repository`, `@Controller` là `@Component` có vai trò, đặt lên class của bạn. `@Bean` đặt lên method, cho class thư viện. `@Configuration` có proxy CGLIB nên method `@Bean` gọi nhau vẫn ra một object.
 
 ```mermaid
 flowchart TD
@@ -33,25 +33,19 @@ flowchart TD
   B -->|"gọi chéo method @Bean"| P["CGLIB proxy<br/>giữ singleton"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Stereotype đặt trên class, `@Bean` trên method.
 2. `@Repository` dịch lỗi DB sang `DataAccessException`.
 3. `@Configuration` giữ singleton khi gọi chéo.
 
-## 1. Khi nào dùng cái nào?
+## 1. `@Service` cho class của mình, `@Bean` cho class thư viện
 
-Giống đăng ký nhân viên: nhân viên của mình thì ghi danh luôn (stereotype), người thuê ngoài thì phải làm hợp đồng riêng (`@Bean`).
+`RestClient` nằm trong jar của Spring, bạn không sửa được source để thêm `@Service`. Vì vậy phải viết một method tạo ra nó, cấu hình base URL, timeout rồi trả về, và đánh `@Bean` lên method đó.
 
-| Cách | Dùng khi |
-|---|---|
-| `@Component`/`@Service`/`@Repository` | Class của bạn, khởi tạo đơn giản |
-| `@Bean` | Class bên ngoài (`ObjectMapper`, `RestClient`), cần cấu hình |
+Với `OrderService` của mình thì đặt `@Service` lên class là đủ. Ba stereotype đều được scan như `@Component`. Riêng `@Repository` còn giúp Spring đổi lỗi của JDBC hay JPA thành `DataAccessException`.
 
-## 2. Vì sao `@Configuration` khác `@Component`?
+## 2. `@Configuration` chặn lời gọi giữa các method `@Bean`
 
 ```java
 @Configuration
@@ -61,14 +55,14 @@ class AppConfig {
 }
 ```
 
-CGLIB chặn lời gọi `dataSource()` và trả bean đã có. Đổi sang `@Component` thì đây là lời gọi Java thường: **tạo thêm pool thứ hai**.
+Nhìn code thì có vẻ `dataSource()` chạy hai lần. Thực tế Spring tạo class con của `AppConfig` bằng CGLIB, chặn lời gọi trong `jdbc()` và trả bean đã có. Đổi `@Configuration` thành `@Component` thì không còn proxy, `jdbc()` tạo thêm một connection pool thứ hai.
 
-## 3. Viết an toàn trong mọi trường hợp?
+## 3. Nhận dependency qua tham số của method `@Bean`
 
-Inject qua **tham số method**: `@Bean JdbcTemplate jdbc(DataSource ds)`. Auto-config của Boot dùng `proxyBeanMethods = false` theo cách này, khởi động nhanh hơn.
+Viết `@Bean JdbcTemplate jdbc(DataSource ds)` thì Spring tự truyền bean vào, có proxy hay không cũng đúng. Auto-configuration của Boot viết theo cách này và đặt `proxyBeanMethods = false` để khởi động nhanh hơn.
 
 ## Câu hỏi nối tiếp
 
-- **Class `@Configuration` để `final` được không?** Không, CGLIB cần tạo subclass.
-- **Interface Spring Data có cần `@Repository`?** Không, đã có sẵn.
-- **Bẫy:** "`@Service` có thêm tính năng transaction." Không; transaction đến từ `@Transactional`.
+- **Class `@Configuration` để `final` được không?** Không, vì CGLIB cần tạo class con. Đặt `proxyBeanMethods = false` thì được.
+- **Interface Spring Data có cần `@Repository`?** Không, Spring Data tự tạo bean và tự dịch lỗi.
+- **Bẫy:** `@Service` không mở transaction. Method ghi hai bảng mà thiếu `@Transactional` thì lỗi ở bảng thứ hai vẫn để lại dữ liệu ở bảng thứ nhất.

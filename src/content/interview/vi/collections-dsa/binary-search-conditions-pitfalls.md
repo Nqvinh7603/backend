@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cần dữ liệu **đã sắp xếp**, truy cập index **O(1)**; mỗi bước bỏ một nửa nên **O(log n)**.
+Dữ liệu phải sắp xếp sẵn và lấy phần tử theo index phải tốn O(1). Mỗi bước bỏ được một nửa nên chỉ mất O(log n).
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Viết `mid = lo + (hi - lo) / 2` để tránh tràn số.
 3. Cập nhật biên sai sẽ lặp vô hạn.
 
-## 1. Cài đặt chuẩn trông thế nào?
+## 1. Cài đặt binary search bằng vòng lặp
 
-Giống đoán số từ 1 đến 100: đoán 50, nghe "lớn hơn" thì bỏ nửa dưới, cứ thế chia đôi.
+Tìm 25 trong `{10, 20, 30}`: `mid` đầu tiên là 1, gặp 20 nhỏ hơn 25 nên `lo` nhảy lên 2. Lần sau `mid` là 2, gặp 30 lớn hơn nên `hi` lùi về 1. `lo` vượt `hi`, vòng lặp dừng.
 
 ```java
 int lo = 0, hi = a.length - 1;
@@ -55,16 +55,19 @@ while (lo <= hi) {
 return -(lo + 1);   // giống Arrays.binarySearch
 ```
 
-## 2. Những bẫy nào hay gặp?
+Mảng chưa sắp thì code vẫn chạy và trả kết quả sai. Tìm 30 trong `{30, 10, 20}` ra −4, tức "không có", dù nằm ngay ô đầu.
 
-- **Tràn số**: `(lo + hi) / 2` với mảng rất lớn làm tổng vượt `Integer.MAX_VALUE`, thành số âm.
-- **Biên**: trộn `[lo, hi]` với `[lo, hi)` dẫn tới bỏ sót hoặc lặp vô hạn; chọn một quy ước và giữ nguyên.
-- **Phần tử trùng**: bản chuẩn trả một vị trí bất kỳ; cần vị trí đầu tiên thì tìm "lower bound".
-- **Chưa sắp xếp**: kết quả sai mà không báo lỗi.
+## 2. Lỗi tràn số và lỗi cập nhật biên
 
-## 3. Không tìm thấy thì `Arrays.binarySearch` trả gì?
+Với `lo` = 1,5 tỷ và `hi` = 2 tỷ, tổng vượt `Integer.MAX_VALUE` (khoảng 2,1 tỷ), nên `(lo + hi) / 2` ra −397.483.648 và truy cập mảng ném exception. Viết `lo + (hi - lo) / 2` thì được đúng 1,75 tỷ.
 
-`-(vị trí chèn) - 1`: luôn âm, kể cả khi vị trí chèn là 0.
+Lỗi thứ hai là biên. Code trên tính cả `hi` vào vùng tìm nên dùng `lo <= hi` và `hi = mid - 1`. Kiểu kia lấy `hi = a.length`, không tính `hi`. Trộn hai kiểu thì bỏ sót phần tử hoặc lặp mãi.
+
+Có phần tử trùng thì code trả vị trí bất kỳ. Cần vị trí đầu tiên thì viết lower bound.
+
+## 3. `Arrays.binarySearch` trả số âm khi không tìm thấy
+
+Không tìm thấy thì `Arrays.binarySearch` trả `-(vị trí chèn) - 1`. Trừ thêm 1 để vị trí chèn 0 vẫn ra số âm.
 
 ```java
 int[] a = {10, 20, 30};
@@ -76,4 +79,4 @@ Arrays.binarySearch(a, 25);   // -3 (chèn ở 2)
 
 - **Vì sao không binary search trên `LinkedList`?** Lấy phần tử `mid` mất O(n), mất hết lợi thế.
 - **Dùng ngoài mảng được không?** Được, miễn điều kiện đơn điệu: tìm phiên bản đầu tiên gây lỗi (`git bisect`).
-- **Bẫy:** "`binarySearch` trả `-1` khi không thấy." Nó trả số âm mã hoá vị trí chèn; `-1` chỉ là một trường hợp.
+- **Bẫy:** Viết `if (index == -1)` để kiểm tra không thấy thì `-3` lọt qua, rồi code dùng nó làm index. So `index < 0` mới đủ.

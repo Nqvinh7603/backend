@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Every file has an **owner (user)**, a **group** and **r/w/x** permissions for three classes: owner, group, others. Give the app its **own user** and `chown` its folders to that user; **777** means anyone can write.
+Every file has an owner, a group, and read, write and execute permissions for each of them and for everyone else. Create a separate user for the app and `chown` its folders to that user.
 
 | Number | Permissions | Use for |
 |---|---|---|
@@ -36,19 +36,21 @@ Every file has an **owner (user)**, a **group** and **r/w/x** permissions for th
 **3 points to say:**
 
 1. The app runs as its own user, never root.
-2. Fix the owner with `chown` instead of loosening modes.
+2. Fix the owner with `chown`; don't loosen modes.
 3. 777 lets any process modify your files.
 
-## 1. How do you read permissions?
+## 1. Converting `-rw-r-----` to the number 640
 
-Like keys to a shared flat: the landlord (user) has every key, flatmates (group) can come in and look, strangers (others) get none. Each digit is a sum: **r**ead = 4, **w**rite = 2, e**x**ecute = 1.
+Skip the first character and split the other nine into three groups: owner, group, others. In each group `r` is 4, `w` is 2 and `x` is 1, and they add up to one digit.
 
 ```bash
 ls -l /opt/order-api
 # -rw-r----- 1 app app  52M app.jar   → 640: app reads/writes, group app reads
 ```
 
-## 2. How do you create the app user and grant access?
+Here the owner has `rw-`, which is 6, the group has `r--`, which is 4, and others have nothing, so 0.
+
+## 2. Creating the `app` user and running `chown` on its folders
 
 ```bash
 sudo useradd --system --shell /usr/sbin/nologin app   # cannot log in
@@ -58,17 +60,14 @@ sudo chmod 750 /opt/order-api
 sudo chmod 600 /etc/order-api/app.env                  # DB password
 ```
 
-Add the deploy user to the group with `sudo usermod -aG app deploy` (without `-a` it loses its other groups; it takes effect at the next login).
+The app can write its logs because it owns the folder, and nobody else needed wider access. If the person deploying has to look inside, add them to the group with `sudo usermod -aG app deploy`; it takes effect at the next login. Forget the `a` and that user drops out of their other supplementary groups, possibly losing `sudo` too.
 
-## 3. Why is 777 dangerous?
+## 3. Why you should not use `chmod 777`
 
-- Every user and every process **can modify** the file, including one an attacker took over.
-- Someone replaces `app.jar` and foreign code runs with the app's rights.
-- SSH refuses keys with loose permissions; many tools do the same.
+With 777, every user and process on the machine can write there, including some other service that was just taken over. It overwrites `app.jar`, and after the next restart foreign code runs with the app's rights and reads the DB password. SSH goes further and refuses any private key that others can read.
 
 ## Follow-up questions
 
-- **`sudo` vs logging in as root?** `sudo` is per command and logs who ran what; a root login hides who it was.
-- **Why does a folder need `x`?** To enter it (`cd`) and open files inside.
-- **Modes look right but still Permission denied?** A parent folder lacks `x` (`namei -l <file>`), or SELinux/AppArmor blocks it.
-- **Trap:** "Permission denied? Just `chmod 777`." Find the user actually running it (`ps -o user= -p <pid>`) and `chown`.
+- **Why does a folder need `x`?** So you can `cd` into it and open files inside.
+- **Modes look right but still Permission denied?** A parent folder lacks `x` (check with `namei -l <file>`), or SELinux/AppArmor blocks it.
+- **Trap:** Typing `chmod 777` at the first Permission denied means you don't know which user the app runs as. Check `ps -o user= -p <pid>`, then `chown`.

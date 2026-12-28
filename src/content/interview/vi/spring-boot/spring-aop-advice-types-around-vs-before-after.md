@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Có 5 loại advice. `@Before` chạy trước method. `@AfterReturning`, `@AfterThrowing` và `@After` chạy sau. `@Around` bọc cả method và tự quyết có gọi method thật hay không.
+Spring AOP có 5 loại advice. `@Before` và `@After` chỉ chạy thêm code ở trước hoặc sau method. `@Around` bọc cả method và tự quyết có gọi nó hay không.
 
 | Advice | Chạy khi nào |
 |---|---|
@@ -40,7 +40,9 @@ Có 5 loại advice. `@Before` chạy trước method. `@AfterReturning`, `@Afte
 2. `@After` chạy cả khi có exception.
 3. Chọn loại yếu nhất đủ dùng.
 
-## 1. `@Around` viết thế nào?
+## 1. Đo thời gian chạy bằng `@Around`
+
+Để đo một method, bạn lấy giờ trước khi nó chạy và lấy lại sau khi nó xong. `@Around` giữ được biến `start` qua cả hai thời điểm:
 
 ```java
 @Around("execution(* com.shop.service.*.*(..))")
@@ -52,17 +54,14 @@ public Object time(ProceedingJoinPoint pjp) throws Throwable {
 }
 ```
 
-Kiểu trả về nên là `Object`. Khai báo `void` thì caller luôn nhận `null`.
+Method thật chỉ chạy tại `pjp.proceed()`. Quên dòng đó thì app vẫn khởi động, nhưng method bị bỏ qua và caller nhận thứ advice trả về. Advice khai báo `void` thì caller luôn nhận `null`.
 
-## 2. Khi nào dùng loại nào?
+## 2. Chọn advice theo việc cần làm
 
-- `@Before`: log đầu vào, kiểm điều kiện.
-- `@AfterReturning`: log kết quả.
-- `@AfterThrowing`: đếm lỗi, gửi cảnh báo.
-- `@Around`: đo thời gian, retry, cache.
+Kiểm điều kiện hoặc log đầu vào thì `@Before` là đủ. Đọc kết quả dùng `@AfterReturning`, đếm lỗi dùng `@AfterThrowing`, dọn dẹp dùng `@After`. Chỉ lấy `@Around` khi phải can thiệp vào chính lời gọi, như đo thời gian, retry hoặc cache.
 
 ## Câu hỏi nối tiếp
 
 - **Sao không dùng `@Around` cho mọi việc?** Loại yếu hơn ít chỗ sai hơn: không thể quên `proceed()` hay quên trả kết quả.
 - **`@Before` chặn method được không?** Được, bằng cách ném exception.
-- **Bẫy:** "`@After` chỉ chạy khi method thành công." Nó chạy cả khi method ném exception, giống `finally`.
+- **Bẫy:** Đặt log "thành công" trong `@After`. Method ném exception thì advice này vẫn chạy nên log báo sai; hãy dùng `@AfterReturning`.

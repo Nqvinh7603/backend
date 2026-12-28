@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **poison pill** is a record that always makes the consumer fail; retrying it forever **blocks the partition**. Classify errors: **transient** ones get bounded retries, **permanent** ones go to a **dead letter topic** (DLT) and processing moves on.
+A record that always fails is called a poison pill, and retrying it forever blocks its whole partition. Give temporary errors a limited number of retries. Send permanent ones to a dead letter topic (DLT) and read on.
 
 ```mermaid
 flowchart TB
@@ -44,13 +44,13 @@ flowchart TB
 2. Permanent errors go to the DLT.
 3. If order matters, same-key records wait.
 
-## 1. Why does one record block a whole partition?
+## 1. A poison pill blocks the records behind it
 
-Like a baggage belt: one suitcase stuck at the gate and every bag behind it stops.
+The log repeats the same JSON parse error at offset 41. The consumer reads in order, so until it gets past 41 it never reaches 42, and every order behind it waits.
 
-Consumers read a partition **sequentially**. A broken JSON record never passes however often it's retried, so lag keeps growing.
+Broken JSON is still broken on the hundredth try. A DB that is restarting is different: try again a few seconds later and it works. So the first job in the code is to separate these two kinds of error.
 
-## 2. How do you configure Spring Kafka?
+## 2. Configuring retries and a DLT in Spring Kafka
 
 ```java
 var recoverer = new DeadLetterPublishingRecoverer(template);   // publish to <topic>-dlt
@@ -58,14 +58,16 @@ var handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3));
 handler.addNotRetryableExceptions(ValidationException.class);  // permanent: straight to DLT
 ```
 
-Deserialization errors happen before your code runs: use **`ErrorHandlingDeserializer`** so they become handleable errors.
+A temporary error is retried 3 times, 1 second apart, before it goes to the DLT. The partition waits during that time. If you can't afford the wait, move the record to a retry topic as in the diagram.
 
-## 3. What if you need per-key ordering?
+Broken JSON fails before your listener is called. Wrap the deserializer in `ErrorHandlingDeserializer` so the handler above can catch it.
 
-Skipping one event can corrupt every later event for that key. Later records **with the same key** must wait (note the key in a "parked" table), then **replay in order** once fixed.
+## 3. Keeping per-key order with a DLT
+
+Say the `Paid` event of order 7 is in the DLT. If that order needs its events in sequence, `Shipped` can't go ahead yet. Put `order-7` in a table of paused keys, and hold back any later record whose key is in it. Once `Paid` is fixed, replay order 7's events in their original order and remove the key. Other orders keep running as usual.
 
 ## Follow-up questions
 
-- **What keeps a DLT from becoming a data graveyard?** An owner, alerts, a replay tool; headers with the error, original offset and attempt count.
-- **Blocking or non-blocking retries?** Blocking keeps order but stalls; retry topics don't stall but reorder.
-- **Trap:** "Just send it to the DLQ and you're done." When order matters, skipping one event can corrupt every later event for that key.
+- **What keeps a DLT from being forgotten?** An owner, alerts, a replay tool, and headers with the error, original offset and attempt count.
+- **Retry in place or through a retry topic?** In place keeps order but blocks the partition; a retry topic doesn't block but reorders.
+- **Trap:** Sending the record to the DLQ and calling it done. Skipping one event can corrupt every later event for that key, such as shipping an order whose payment was never recorded.

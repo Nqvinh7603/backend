@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`GROUP BY` **collapses many rows into one** per group. A **window function** computes over a set of related rows but **keeps every row**, so you can show details next to totals, ranks and running sums.
+`GROUP BY` collapses the rows of a group into one. A window function also computes over a group of rows but keeps each of them, so you can show order details next to a total, a rank or a running sum.
 
 ```mermaid
 flowchart TD
@@ -32,16 +32,15 @@ flowchart TD
   R -->|"OVER PARTITION BY customer"| W["Every row kept<br/>+ total, rank, running sum"]
 ```
 
-
 **3 points to say:**
 
 1. `GROUP BY` collapses rows, windows keep them.
 2. `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
 3. Running totals: write `ROWS` explicitly.
 
-## 1. A query with window functions?
+## 1. A window function adds computed columns to each order
 
-Like a class score sheet: each student still has one row, plus columns for "class average" and "rank in class".
+Customer 7 has two orders, the first for 300 and the next for 200. `GROUP BY customer_id` returns one row with a total of 500. This query still returns two rows:
 
 ```sql
 SELECT id, customer_id, amount,
@@ -51,22 +50,20 @@ SELECT id, customer_id, amount,
 FROM orders;
 ```
 
-`PARTITION BY` splits groups, `ORDER BY` orders rows within a group, `LAG` reads the previous row.
+Both rows show a `customer_total` of 500. The 300 order gets `rn` 1 and the 200 order gets `rn` 2. `LAG` reads the previous order in time, so the 200 order gets 300 and the first order gets `NULL`.
 
-## 2. How do the three ranking functions differ?
+## 2. `ROW_NUMBER`, `RANK` and `DENSE_RANK` treat ties differently
 
-| Function | Scores `[90, 90, 80]` |
-|---|---|
-| `ROW_NUMBER` | 1, 2, 3 |
-| `RANK` | 1, 1, 3 |
-| `DENSE_RANK` | 1, 1, 2 |
+For scores 90, 90, 80, `ROW_NUMBER` gives 1, 2, 3 even though two people are tied. `RANK` gives 1, 1, 3, skipping second place. `DENSE_RANK` gives 1, 1, 2 and skips nothing.
 
-## 3. Why does a running total look odd?
+Use `ROW_NUMBER` when you need exactly one row per group. For the second-highest salary use `DENSE_RANK`, since `RANK` may have no rank 2.
 
-With `ORDER BY` but no frame, the default is `RANGE`: rows with **the same sort value** are added in one go. Two transactions on the same day both get the whole day's total. Fix: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` and `ORDER BY day, id`.
+## 3. Running totals need an explicit `ROWS` frame
+
+Take two transactions of 100 and 200 on the same day. `SUM(amount) OVER (ORDER BY day)` shows 300 on both rows, because the default frame is `RANGE`, which adds all rows with the same sort value at once. To get 100 and then 300, write `ORDER BY day, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.
 
 ## Follow-up questions
 
-- **Filtering on a window result?** Wrap it in a subquery, since windows run after `WHERE`.
-- **Growth versus last month?** `LAG` over monthly totals.
-- **Trap:** "Window functions can always replace `GROUP BY`." If you need one row per group, `GROUP BY` is cheaper.
+- **How do you filter on a window result?** Wrap the query in a subquery and filter outside, since window functions run after `WHERE`.
+- **How do you get growth versus last month?** Sum by month first, then use `LAG` over those totals.
+- **Trap:** Using `SUM() OVER` and then `DISTINCT` to get back to one row per customer is wasted work. `GROUP BY` gives the same result for less.

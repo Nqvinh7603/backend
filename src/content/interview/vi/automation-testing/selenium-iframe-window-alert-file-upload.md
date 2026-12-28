@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Selenium làm việc với **một ngữ cảnh** mỗi lúc: iframe, tab, alert phải **switchTo()** sang rồi quay lại. Upload thì **sendKeys đường dẫn** vào `input[type=file]`.
+Driver chỉ đứng ở một ngữ cảnh mỗi lúc. Cần iframe, tab hay alert thì `switchTo()` sang đó rồi quay về. Upload thì `sendKeys` đường dẫn vào `input[type=file]`.
 
 | Tình huống | Lệnh |
 |---|---|
@@ -38,9 +38,9 @@ Selenium làm việc với **một ngữ cảnh** mỗi lúc: iframe, tab, alert
 2. Chờ bằng điều kiện rồi mới switch.
 3. Hộp chọn file của hệ điều hành nằm ngoài Selenium.
 
-## 1. iframe và tab
+## 1. Chuyển vào iframe để tìm phần tử
 
-Như đọc trang báo có khung quảng cáo: muốn đọc chữ trong khung phải nhìn vào khung trước.
+`findElement(By.name("cardNumber"))` ném `NoSuchElementException`, dù mở DevTools vẫn thấy ô đó. Trang thanh toán đặt ô số thẻ trong iframe, còn driver đang tìm ở trang bên ngoài.
 
 ```java
 wait.until(ExpectedConditions.frameToBeAvailableAndSwitchToIt(By.cssSelector("iframe#payment")));
@@ -48,22 +48,29 @@ driver.findElement(By.name("cardNumber")).sendKeys("4111111111111111");
 driver.switchTo().defaultContent();
 ```
 
-Tab mới: lưu handle cũ, chờ `numberOfWindowsToBe(2)`, chuyển sang handle còn lại, xong thì đóng và quay về handle cũ.
+Quên dòng cuối thì các lệnh sau vẫn tìm trong iframe và lại báo không thấy.
 
-## 2. Alert
+## 2. Chuyển sang tab mới bằng window handle
+
+Mắt bạn thấy tab mới, còn driver vẫn ở tab cũ. Lưu handle hiện tại trước khi bấm, chờ `numberOfWindowsToBe(2)`, rồi chuyển sang handle còn lại. Xong việc thì `close()` và quay về handle đã lưu.
+
+## 3. Xử lý alert trước khi gọi lệnh khác
+
+Gọi `findElement` khi alert đang mở là gặp `UnhandledAlertException`. Xử lý alert trước:
 
 ```java
 Alert alert = wait.until(ExpectedConditions.alertIsPresent());
 alert.accept();   // hoặc dismiss(), getText()
 ```
 
-## 3. Upload và download
+## 4. Upload file trên Grid với `LocalFileDetector`
 
-- Upload: `input.sendKeys(file.getAbsolutePath())`. Trên Grid thêm `((RemoteWebDriver) driver).setFileDetector(new LocalFileDetector())`.
-- Download: đặt thư mục tải trong `ChromeOptions`, hoặc gọi thẳng URL file bằng HTTP client rồi kiểm nội dung.
+`sendKeys` vào input file chỉ gửi đường dẫn. Trên Grid, Chrome nằm ở máy khác và máy đó không có file. Thêm `((RemoteWebDriver) driver).setFileDetector(new LocalFileDetector())` để client gửi file sang node trước.
+
+Chiều download thì đặt thư mục tải trong `ChromeOptions`, hoặc tải thẳng URL bằng HTTP client rồi kiểm nội dung.
 
 ## Câu hỏi nối tiếp
 
-- **Input file bị ẩn?** Dùng JavaScript bỏ `display:none` rồi sendKeys; đừng bấm nút giả.
+- **Input file bị ẩn?** Cứ `sendKeys` vào nó; mặc định WebDriver không đòi input file phải hiện, trừ khi bật `strictFileInteractability`.
 - **iframe lồng iframe?** Switch từng lớp; `parentFrame()` lùi một lớp.
-- **Bẫy:** dùng `Robot` hay AutoIt để chọn file. Chạy headless và trên Grid là hỏng.
+- **Bẫy:** Chọn file bằng `Robot` hay AutoIt chạy được trên máy bạn, rồi hỏng khi chạy headless hoặc trên Grid vì ở đó không có hộp thoại để bấm.

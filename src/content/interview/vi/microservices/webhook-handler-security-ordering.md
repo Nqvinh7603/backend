@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Webhook** là bên thứ ba gọi vào endpoint của mình; có thể **mất, trùng, sai thứ tự**. Handler **kiểm chữ ký**, **chống trùng theo event id**, trả 2xx nhanh, và trạng thái **chỉ đi tiến**.
+Webhook là bên thứ ba gọi vào mình khi có việc, polling là mình hỏi họ định kỳ. Webhook nhanh hơn nhưng có thể mất, trùng, sai thứ tự.
 
 ```mermaid
 flowchart TD
@@ -41,34 +41,35 @@ flowchart TD
 2. Kiểm chữ ký, chống trùng.
 3. UPDATE có điều kiện, chỉ đi tiến.
 
-## 1. Vì sao handler phải chống trùng?
+## 1. Chống xử lý trùng bằng unique event id
 
-Giống shipper giao hàng: không ai ký nhận thì họ quay lại giao lần nữa, có khi hai shipper cùng tới.
+Handler xử lý xong nhưng trả lời chậm thì bên gửi tưởng hỏng và gửi lại cùng event id. Code mà cộng tiền cả hai lần thì khách được cộng đôi.
 
-- Bên gửi không nhận phản hồi hợp lệ kịp thì **gửi lại** (số lần và khoảng cách tuỳ từng cổng).
-- Không chống trùng thì cộng tiền hai lần, trừ kho hai lần.
+Đặt unique constraint trên cột event id. Lần thứ hai insert bị trùng thì trả 2xx. Để ít bị gửi lại, handler chỉ lưu nguyên văn và trả lời, phần nghiệp vụ để worker làm.
 
-## 2. Checklist bảo vệ endpoint?
+## 2. Xác thực webhook bằng chữ ký và timestamp
 
-- Kiểm chữ ký trên **body thô** (chưa parse), so trong thời gian hằng, kèm **timestamp** để chặn gửi lại bản cũ.
-- **Chống trùng theo event id** bằng unique constraint.
-- **Lưu nguyên văn, trả 2xx nhanh**, xử lý ở worker.
-- Lọc IP nguồn chỉ là lớp phụ.
+Ai cũng gọi được URL webhook, nên phải kiểm:
 
-## 3. `refunded` tới trước `succeeded`?
+1. Tính chữ ký trên body thô. Parse JSON rồi ghi lại có thể đổi khoảng trắng, chữ ký sẽ sai.
+2. So bằng hàm có thời gian hằng như `MessageDigest.isEqual`.
+3. Timestamp quá cũ thì từ chối, chặn kẻ chép request thật gửi lại.
 
-Không áp theo thứ tự nhận; chuyển trạng thái bằng UPDATE có điều kiện:
+Lọc thêm theo IP nguồn cũng tốt, nhưng đừng chỉ dựa vào nó.
+
+## 3. UPDATE có điều kiện cho event sai thứ tự
+
+Đơn đang `PENDING` thì nhận event hoàn tiền. Câu UPDATE này cho đi thẳng sang `REFUNDED`:
 
 ```sql
 UPDATE payment SET status = 'REFUNDED', version = version + 1
 WHERE id = ? AND status IN ('SUCCEEDED', 'PENDING');
 ```
 
-- `succeeded` tới sau khi đã `REFUNDED` bị **bỏ qua**, không kéo lùi trạng thái.
-- Event lệch trạng thái thì **hỏi lại nhà cung cấp**. Trả 500 không làm họ gửi đúng thứ tự.
+`succeeded` tới sau chỉ được đổi đơn đang `PENDING`, nên không khớp dòng nào, trạng thái không lùi. Event không khớp thì gọi API hỏi nhà cung cấp. Trả 500 chỉ làm họ gửi lại đúng event đó.
 
 ## Câu hỏi nối tiếp
 
-- **Endpoint chết 1 giờ?** Họ retry có giới hạn; job polling, đối soát lấp phần mất.
-- **Handler chậm vì logic nghiệp vụ?** Tách nhận (ghi inbox) và xử lý (worker); handler không chờ nghiệp vụ.
-- **Bẫy:** "Webhook có thứ tự và chỉ tới một lần." Hầu như không nhà cung cấp nào cam kết điều đó.
+- **Endpoint chết một giờ thì sao?** Họ gửi lại có giới hạn, phần mất do job polling và đối soát bù.
+- **Trả 2xx rồi mà worker lỗi?** Bản nguyên văn đã nằm trong DB nên worker chạy lại từ đó.
+- **Bẫy:** Viết như thể event nào cũng tới một lần, đúng thứ tự thì chạy thử vẫn ổn, lên prod mới cộng tiền hai lần.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ACID** là bốn lời hứa của transaction: **tất cả hoặc không**, **luôn hợp lệ**, **không thấy việc dở của nhau**, **commit rồi không mất**.
+ACID là bốn tính chất của transaction: làm hết hoặc không làm gì, giữ đúng ràng buộc, không lộ thay đổi dở dang, đã commit thì không mất.
 
 ```mermaid
 flowchart TD
@@ -34,41 +34,35 @@ flowchart TD
   L -->|"ROLLBACK hoặc crash"| A["Huỷ thay đổi chưa commit"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Bốn chữ: A, C, I, D.
-2. Bền nhờ **WAL**: ghi log xuống đĩa trước dữ liệu.
-3. Tất cả hoặc không nhờ **undo log** (InnoDB).
+2. Bền nhờ WAL: ghi log xuống đĩa trước dữ liệu.
+3. Tất cả hoặc không nhờ undo log (InnoDB).
 
-## 1. Bốn chữ nghĩa là gì?
+## 1. Bốn tính chất trong một lần chuyển khoản
 
-Giống chuyển khoản ở ngân hàng: tiền rời tài khoản A thì phải tới tài khoản B, không có chuyện "mất giữa đường".
+Chuyển 200.000 đồng từ A sang B gồm hai câu `UPDATE`: trừ A, rồi cộng B. Đặt chúng trong một transaction thì:
 
-- **Atomicity**: trừ A xong mà lỗi trước khi cộng B thì huỷ cả hai.
-- **Consistency**: luôn giữ constraint (foreign key, unique, `CHECK`).
-- **Isolation**: transaction khác không thấy trạng thái dở dang.
-- **Durability**: báo commit thành công là dữ liệu đã an toàn.
+- Atomicity: lỗi trước khi cộng B thì số dư của A trở lại như cũ.
+- Consistency: commit xong, các constraint (foreign key, unique, `CHECK`) vẫn đúng.
+- Isolation: transaction khác không thấy lúc A bị trừ mà B chưa được cộng, chặt tới đâu tuỳ isolation level.
+- Durability: đã commit thì server sập cũng không mất.
 
-## 2. Mất điện ngay sau commit thì sao?
+## 2. WAL giữ lại thay đổi khi mất điện sau commit
 
-Database dùng **write-ahead log (WAL)**: trước khi sửa file dữ liệu, nó ghi "nhật ký thay đổi" xuống đĩa. Commit chỉ trả về khi nhật ký đã `fsync` (ép ghi xuống đĩa). Mất điện thì lúc khởi động lại, nó **phát lại nhật ký (redo)** nên thay đổi vẫn còn.
+Lúc commit, trang dữ liệu vừa sửa thường vẫn ở RAM. Database ghi thay đổi vào write-ahead log (WAL), gọi `fsync` để ép log xuống đĩa, rồi `COMMIT` mới trả về.
 
-## 3. Redo log khác undo log ra sao?
+Khởi động lại sau khi mất điện, database đọc WAL và làm lại (redo) các thay đổi chưa vào file bảng.
 
-| | Redo log / WAL | Undo log |
-|---|---|---|
-| Ghi gì | Giá trị mới | Giá trị cũ |
-| Dùng để | Phục hồi sau crash | Rollback, đọc bản cũ |
+## 3. Undo log dùng để rollback, redo log dùng để phục hồi
 
-PostgreSQL không có undo log: bản cũ nằm trong bảng, `VACUUM` dọn.
+Redo log (InnoDB) hay WAL (PostgreSQL) ghi thay đổi mới để làm lại sau crash. Undo log của InnoDB giữ giá trị cũ để rollback và cho transaction khác đọc bản cũ.
+
+PostgreSQL không có undo log. Bản dòng cũ nằm lại trong bảng tới khi `VACUUM` dọn.
 
 ## Câu hỏi nối tiếp
 
-- **Bỏ `fsync` lúc commit để nhanh hơn được không?** Được (`synchronous_commit = off`, `innodb_flush_log_at_trx_commit = 2`), nhưng máy sập có thể mất tới khoảng 1 giây transaction cuối.
+- **Bỏ `fsync` lúc commit để nhanh hơn được không?** Được (`synchronous_commit = off`, `innodb_flush_log_at_trx_commit = 2`), nhưng máy sập có thể mất tới khoảng 1 giây cuối.
 - **Ai giữ "số dư không âm"?** Ứng dụng, hoặc `CHECK (balance >= 0)` ở database.
-- **Bẫy:** "C của ACID giống C của CAP." C của CAP nói về các node thấy cùng dữ liệu, khác hẳn.
+- **Bẫy:** Lấy chữ C của CAP giải thích cho ACID là trả lời sai. C của CAP là các node cùng thấy một dữ liệu.

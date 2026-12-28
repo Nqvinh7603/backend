@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The default scheduler has only **1 thread**: one slow job blocks all others. Exceptions are **logged and dropped**, missed runs are **not caught up**, and no `zone` means daylight-saving surprises.
+The default scheduler has 1 thread, so one slow job delays all the others. Exceptions are only logged, missed runs are not caught up, and without `zone` the job follows the machine's clock.
 
 ```mermaid
 flowchart TD
@@ -34,24 +34,21 @@ flowchart TD
   S -->|"pool.size = 5<br/>or virtual threads"| F["Jobs run in parallel"]
 ```
 
-
 **3 points to say:**
 
 1. 1 thread by default; raise the pool size.
 2. Missed runs are not caught up.
 3. Set `zone`, keep jobs idempotent.
 
-## 1. A slow job delays others, how to fix?
+## 1. Raising `pool.size` so a slow job stops blocking others
 
-Like one employee doing every task: while on a 5-minute report, the 1-minute task waits.
+Job A exports a report in 5 minutes, job B scans orders every minute. If A starts at 9:00, B gets no thread until 9:05. Set `spring.task.scheduling.pool.size=5` and they stop waiting for each other.
 
-- Raise the pool: `spring.task.scheduling.pool.size=5`.
-- Or hand heavy work to a separate executor (`@Async`).
-- Enable `spring.threads.virtual.enabled=true`: each `cron` or `fixedRate` run gets a virtual thread, so a job can **overlap itself**. `fixedDelay` jobs **still share one thread**, and `pool.size` no longer applies.
+`spring.threads.virtual.enabled=true` also works, but behavior then depends on the schedule type. Each `cron` or `fixedRate` run gets its own virtual thread, so a long job can overlap itself. `fixedDelay` jobs still share one thread, and `pool.size` no longer applies.
 
-## 2. What if a run is missed?
+## 2. Catching up missed days with state in the DB
 
-`@Scheduled` lives only in memory; a miss is gone. Important jobs should be **state-based**, with state stored in the DB:
+`@Scheduled` keeps its schedule in memory. If the app is being deployed at 2 a.m., that run is gone. An important job should ask the DB which day it last processed:
 
 ```java
 @Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")
@@ -61,13 +58,14 @@ void reconcile() {
 }   // miss a night and the next night catches up
 ```
 
-## 3. What do exceptions and clock changes cause?
+## 3. Exceptions that stay in the log, cron in the wrong timezone
 
-- **Exceptions** get swallowed: add logs, an error metric, track the last successful run.
-- **Daylight saving** (foreign customers): a 2:30 a.m. job may skip or run twice; set `zone`, keep the job **idempotent**.
+When a job throws, Spring logs it and waits for the next run, and nobody is told. Keep a metric for the last successful run and alert when it gets too old.
+
+On a UTC server without `zone`, a 2 a.m. cron fires at 9 a.m. in Vietnam. In zones with daylight saving, a 2:30 job may also be skipped or run twice, so it has to be idempotent.
 
 ## Follow-up questions
 
-- **Several instances?** Each instance runs it once; you need ShedLock or a Quartz cluster.
-- **When to drop `@Scheduled`?** Dynamic schedules, catch-up, run history: use Quartz, JobRunr.
-- **Trap:** "Each `@Scheduled` gets its own thread." By default they all share one.
+- **What about several instances?** Each instance runs the job once; you need ShedLock or a Quartz cluster.
+- **When do you drop `@Scheduled`?** When you need dynamic schedules, catch-up or run history; use Quartz or JobRunr.
+- **Trap:** Many people assume each `@Scheduled` has its own thread, so when a job runs late they go looking for a mistake in the cron expression.

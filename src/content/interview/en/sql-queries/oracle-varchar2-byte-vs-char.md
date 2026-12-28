@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`VARCHAR2(50)` means **50 bytes, not 50 characters**, by default. In UTF-8 an accented Vietnamese letter takes **2 or 3 bytes**. Declare **`VARCHAR2(50 CHAR)`**.
+By default `VARCHAR2(50)` holds 50 bytes. In UTF-8 an accented Vietnamese letter takes 2 or 3 bytes, so 40 characters can exceed 50 bytes. Declare `VARCHAR2(50 CHAR)` to count characters.
 
 | String | Characters | Bytes |
 |---|---|---|
@@ -39,17 +39,17 @@ quiz:
 2. Declare `VARCHAR2(50 CHAR)`.
 3. The app and the column must count the same unit.
 
-## 1. Why did tests not catch it?
+## 1. A 40-character address takes 52 bytes in UTF-8
 
-Test data is usually `test` or `abc`: plain letters, one byte each. A real customer types an address with accents:
+The address in the last table row has two 2-byte letters (`đ`, `ư`) and five 3-byte letters (`ố`, `ờ`, `ễ`, `ị`, `ậ`). That adds 12 bytes on top of the 40 characters, 52 in total, and Oracle rejects the write:
 
 ```text
 ORA-12899: value too large for column "APP"."CUSTOMER"."ADDRESS" (actual: 52, maximum: 50)
 ```
 
-PostgreSQL and MySQL count `varchar(50)` in characters, so the bug only shows up on Oracle.
+Test data tends to be `test` or `abc`, one byte per letter, so it never exposes the problem. PostgreSQL and MySQL count `varchar(50)` in characters, which makes this error common when a schema moves from them to Oracle.
 
-## 2. How do you fix it?
+## 2. Change the column to `VARCHAR2(50 CHAR)`
 
 ```sql
 ALTER TABLE customer MODIFY (address VARCHAR2(50 CHAR));
@@ -60,15 +60,14 @@ FROM user_tab_columns
 WHERE data_type = 'VARCHAR2' AND char_used = 'B';
 ```
 
-Going from bytes to characters only widens the column, so existing data always fits.
+This `ALTER` only widens the column, so existing data still fits. The second query lists the other columns to fix at the same time.
 
-## 3. How does the Java side match?
+## 3. `@Size(max = 50)` in Java does not count bytes
 
-- `@Size(max = 50)` counts `String.length()`, not bytes. With a byte column the app says yes and the database says no.
-- When Hibernate creates the table it writes `varchar2(50 char)` itself. Hand-written Flyway scripts often forget `CHAR`.
+`@Size` goes by `String.length()`. If the column counts bytes, a 40-character address passes validation and is then refused by the database. When Hibernate generates the table it writes `varchar2(50 char)` for you. Hand-written Flyway scripts often leave out `CHAR`, so check for it in review.
 
 ## Follow-up questions
 
-- **Set `NLS_LENGTH_SEMANTICS = CHAR` for the whole database?** Oracle's documentation advises against it at instance level. Write `CHAR` in each column.
+- **Can you set `NLS_LENGTH_SEMANTICS = CHAR` for the whole database?** Oracle's documentation advises against it at instance level. Write `CHAR` in each column.
 - **Does `VARCHAR2(4000 CHAR)` hold 4,000 accented letters?** No. The ceiling is still 4,000 bytes, or 32,767 bytes with `MAX_STRING_SIZE = EXTENDED`. Beyond that, use `CLOB`.
-- **Trap:** switching to `NVARCHAR2` to be safe. If the database is already `AL32UTF8`, `VARCHAR2` stores Vietnamese fine; only the unit of counting was wrong.
+- **Trap:** Switching to `NVARCHAR2` fixes the wrong thing. An `AL32UTF8` database already stores Vietnamese in `VARCHAR2`; only the counting unit was off.

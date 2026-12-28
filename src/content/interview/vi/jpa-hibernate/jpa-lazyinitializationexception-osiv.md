@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lỗi xảy ra khi code chạm quan hệ LAZY **sau khi session với DB đã đóng**, thường lúc Jackson tạo JSON. **OSIV** giữ session mở để giấu lỗi, đổi lại **N+1 ngầm**; nên tắt.
+Lỗi xảy ra khi code chạm quan hệ LAZY sau khi session đã đóng, thường lúc Jackson tạo JSON. OSIV giữ session mở để giấu lỗi, đổi lại là N+1 ngầm, nên tắt.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,33 @@ flowchart TD
 2. Tắt OSIV: `spring.jpa.open-in-view=false`.
 3. Đổi sang EAGER là sửa sai.
 
-## 1. Lỗi xảy ra thế nào?
+## 1. Truy cập quan hệ LAZY sau khi session đóng
 
-Giống mượn sách ở thư viện: ra khỏi thư viện rồi mới đòi xem phụ lục thì không còn ai lấy cho.
+Log báo `LazyInitializationException` ở `Order.items`, stack trace lại nằm trong controller hoặc Jackson. Service đã return từ trước:
 
 ```java
 @Transactional
-public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // phiên đóng khi return
+public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // session đóng khi return
 
 order.getItems().size();   // ở controller: LazyInitializationException
 ```
 
-## 2. Sửa đúng thế nào?
+`findById` chỉ đọc bảng đơn, còn `items` để đó chờ ai hỏi mới tải. Tới lúc controller hỏi thì session đã đóng cùng transaction, không đọc DB được nữa.
 
-- `JOIN FETCH` hoặc `@EntityGraph` cho truy vấn cần quan hệ.
-- Query thẳng ra DTO (projection).
-- Map sang DTO ngay trong service, bên trong transaction.
+## 2. Nạp `items` trong transaction bằng `JOIN FETCH`
 
-## 3. Vì sao OSIV có hại?
+Viết query có `JOIN FETCH o.items` hoặc gắn `@EntityGraph`, rồi map sang DTO ngay trong method `@Transactional`. Controller nhận một `record` đầy đủ, chẳng còn gì để tải thêm. API chỉ đọc thì query thẳng ra DTO còn gọn hơn.
 
-- **N+1 ngầm**: query chạy lúc serialize, không ai thấy trong service.
-- **Cạn connection**: giữ connection suốt request; HikariCP mặc định chỉ có 10.
-- Spring Boot **bật OSIV mặc định**, nên phải tắt chủ động.
+Chuyển `items` sang EAGER cũng làm lỗi biến mất, nhưng từ đó mọi chỗ đọc `Order` đều phải tải `items`, và query danh sách thành N+1.
+
+## 3. OSIV giấu lỗi và giữ connection quá lâu
+
+Spring Boot bật open-session-in-view mặc định và có in một dòng cảnh báo lúc khởi động. Khi nó bật, session sống tới hết request, Jackson chạm LAZY là thêm SELECT mà đọc service không thấy.
+
+Request còn giữ luôn connection từ câu SQL đầu tiên tới khi trả xong response. HikariCP mặc định có 10 connection, nên 10 request chậm là đủ để request thứ 11 phải chờ.
 
 ## Câu hỏi nối tiếp
 
-- **Tắt OSIV ở dự án cũ thế nào?** Bật test đếm query, sửa từng endpoint lỗi, rồi mới tắt.
-- **`enable_lazy_load_no_trans` thì sao?** Mở connection mới mỗi lần load ngầm; là anti-pattern.
-- **Bẫy:** "Bật OSIV là sửa được lỗi này." Nó chỉ biến lỗi thành vấn đề hiệu năng.
+- **Tắt OSIV ở dự án cũ thế nào?** Tắt ở môi trường test trước cho lỗi lộ ra, sửa từng endpoint, thêm test đếm query rồi mới tắt trên prod.
+- **`enable_lazy_load_no_trans` thì sao?** Mỗi lần chạm LAZY nó mở một session tạm, lấy thêm connection. Nên tránh.
+- **Bẫy:** Bật lại OSIV thì hết exception, nhưng N+1 quay lại và lần này không có gì báo cho bạn biết.

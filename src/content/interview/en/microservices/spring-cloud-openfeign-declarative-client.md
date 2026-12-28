@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-OpenFeign lets you call a REST API by **declaring an interface**: add `@FeignClient` and Spring MVC annotations, and Spring generates the HTTP call. The client name is also used to find an instance through the load balancer.
+OpenFeign lets you call a REST API by declaring an interface with `@FeignClient`; Spring generates the HTTP call. The client name is also used to find an instance.
 
 | | OpenFeign | HTTP interface |
 |---|---|---|
@@ -38,7 +38,9 @@ OpenFeign lets you call a REST API by **declaring an interface**: add `@FeignCli
 2. The client name ties into discovery and load balancing.
 3. New code: consider HTTP interface.
 
-## 1. What does the code look like?
+## 1. Declaring a Feign client as an interface
+
+The order service needs `GET /stock/{sku}` from the inventory service. With Feign you only write the method signature:
 
 ```java
 @SpringBootApplication
@@ -52,13 +54,13 @@ public interface InventoryClient {
 }
 ```
 
-Other services inject `InventoryClient` and call it like any bean.
+`@EnableFeignClients` scans for these interfaces and creates the beans. Inject `InventoryClient` where you need it and call `getStock("A1")`; Feign builds the URL, sends the request and turns the JSON into a `Stock`.
 
-## 2. How does Feign find the service address?
+No host appears anywhere in the code. The name `inventory` goes to Spring Cloud LoadBalancer, which picks a running instance. To call a fixed address, such as a partner's API, add the `url` attribute.
 
-The name `inventory` goes to Spring Cloud LoadBalancer, which picks an instance. For a fixed address, add the `url` attribute.
+## 2. Configuring timeouts and fallback in Feign
 
-## 3. How are timeouts and errors handled?
+Set timeouts per client, in milliseconds:
 
 ```yaml
 spring:
@@ -71,10 +73,10 @@ spring:
             readTimeout: 3000
 ```
 
-With `spring.cloud.openfeign.circuitbreaker.enabled=true` you can use `fallback` in `@FeignClient`.
+This waits at most 2 seconds to connect and 3 seconds for data, then throws. To return a backup result instead of an error, declare `fallback` in `@FeignClient` and set `spring.cloud.openfeign.circuitbreaker.enabled=true`. Without that setting the `fallback` never runs.
 
 ## Follow-up questions
 
-- **Must Feign be removed now?** No. Old code keeps working; it just gets no new features.
-- **How is HTTP interface different?** It is also an interface, annotated with `@GetExchange`, running on `RestClient` or `WebClient`.
-- **Trap:** "A Feign call is like a local method call." It is still a network call: set timeouts and survive failures.
+- **Must Feign be removed now?** No. Old code keeps working; the project just adds no new features. For a new service, Feign's own docs suggest HTTP interface.
+- **How is HTTP interface different?** You still declare an interface, annotate it with `@GetExchange`, and it runs on `RestClient` or `WebClient` without Spring Cloud.
+- **Trap:** `getStock("A1")` looks like a local method, so it easily ends up in a loop. 100 SKUs means 100 network requests, and any of them can time out.

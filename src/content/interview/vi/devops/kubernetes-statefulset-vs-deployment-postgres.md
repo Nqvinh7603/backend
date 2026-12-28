@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Deployment** coi pod như nhau. **StatefulSet** cho mỗi pod **tên cố định** và **ổ đĩa riêng** (PVC). Postgres production: mặc định dùng **managed** (RDS); trong Kubernetes thì qua **operator**.
+Deployment coi pod như nhau. StatefulSet cho mỗi pod tên cố định và ổ đĩa riêng. Postgres production nên dùng bản managed như RDS.
 
 | | Deployment | StatefulSet |
 | --- | --- | --- |
@@ -39,28 +39,22 @@ quiz:
 2. Managed DB là mặc định an toàn.
 3. Trong Kubernetes thì dùng operator.
 
-## 1. StatefulSet cho thêm gì?
+## 1. StatefulSet giữ tên pod và PVC
 
-Giống ghế có tên trong lớp: học sinh nghỉ rồi quay lại vẫn ngồi đúng ghế, đúng ngăn bàn của mình.
+Xoá `postgres-0`, pod mới vẫn tên đó và gắn lại đúng ổ cũ, dữ liệu còn nguyên. Được vậy là nhờ `volumeClaimTemplates`: mỗi pod có một PVC riêng, xoá pod không xoá PVC.
 
-- **Tên DNS ổn định** qua headless Service: `postgres-0.postgres.db.svc`.
-- **`volumeClaimTemplates`**: mỗi pod một PVC, xoá pod không xoá ổ.
-- **Thứ tự**: `0` chạy xong mới tới `1`; tắt ngược lại.
+Headless Service cho nó địa chỉ cố định, ví dụ `postgres-0.postgres.db.svc`, để các pod tìm được nhau. Pod cũng lên theo thứ tự: `0` ready rồi mới tới `1`, tắt thì ngược lại.
 
-## 2. Vì sao StatefulSet chưa đủ cho database?
+## 2. StatefulSet không lo failover và backup
 
-Nó không biết Postgres là gì. Ai lo **failover** (chuyển primary), **backup** liên tục, khôi phục tới một thời điểm, nâng phiên bản? Tự viết là tự gánh trực đêm.
+StatefulSet chỉ biết dựng lại pod. Nó không biết Postgres là gì, nên việc đưa replica lên làm primary, backup liên tục, khôi phục về một thời điểm hay nâng phiên bản đều chưa ai lo. Tự viết thì team phải trực khi nó hỏng.
 
-## 3. Chọn thế nào?
+## 3. Chọn managed database hay operator
 
-| Tình huống | Chọn |
-| --- | --- |
-| Trên cloud, team nhỏ | RDS / Cloud SQL |
-| On-premise, có người hiểu Postgres | operator (CloudNativePG) |
-| Môi trường dev, test | StatefulSet đơn giản là đủ |
+Trên cloud, nhất là team nhỏ, chọn RDS hoặc Cloud SQL: tốn tiền hơn nhưng failover và backup có người lo. On-premise và có người hiểu Postgres thì dùng operator như CloudNativePG để tự động hoá các việc ở mục 2. Dev, test thì một StatefulSet đơn giản là đủ.
 
 ## Câu hỏi nối tiếp
 
-- **Xoá StatefulSet thì PVC còn không?** Mặc định còn; phải xoá riêng.
-- **Node chết, pod `db-0` có sang node khác ngay?** Không. Pod kẹt `Terminating`: StatefulSet không tạo bản thứ hai khi chưa chắc bản cũ đã dừng (tránh hai Postgres ghi cùng ổ). Phải xoá node hoặc force delete pod khi chắc node đã tắt.
-- **Bẫy:** "Dùng StatefulSet là có high availability." Ba pod Postgres không tự sao chép dữ liệu cho nhau nếu không có replication.
+- **Xoá StatefulSet thì PVC còn không?** Mặc định còn, phải xoá riêng.
+- **Node chết, `db-0` có sang node khác ngay không?** Không, pod kẹt `Terminating`, vì StatefulSet tránh để hai Postgres ghi cùng ổ. Chắc chắn node đã tắt thì xoá node hoặc force delete pod.
+- **Bẫy:** Tăng `replicas: 3` rồi tưởng đã có high availability. Chưa cấu hình replication thì đó là ba database rời nhau, mỗi cái một dữ liệu.

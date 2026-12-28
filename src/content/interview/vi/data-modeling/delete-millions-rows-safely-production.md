@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Không chạy một câu `DELETE` lớn: xoá **theo lô nhỏ** đi theo index, mỗi lô một **transaction ngắn**, theo dõi độ trễ replica. Có **partition theo thời gian** thì `DROP PARTITION` là tốt nhất.
+Xoá theo lô nhỏ đi theo index, mỗi lô một transaction ngắn, theo dõi replica lag. Bảng đã partition theo thời gian thì `DROP PARTITION`.
 
 ```mermaid
 flowchart TD
@@ -44,14 +44,13 @@ flowchart TD
 2. Theo dõi replica lag, dừng được.
 3. Partition theo thời gian từ đầu.
 
-## 1. Một câu DELETE lớn hại gì?
+## 1. Một câu DELETE lớn giữ khoá và làm replica trễ
 
-Giống dọn kho bằng cách đóng cửa cả ngày: dọn xong thật, nhưng không ai lấy được hàng.
-- **Giữ khoá lâu**: chặn các lệnh ghi khác.
-- **Phình log** (undo/WAL): tốn đĩa, replica trễ nặng.
-- Bị huỷ giữa chừng thì **rollback rất lâu**.
+`DELETE FROM audit_log WHERE created_at < ...` chạm 50 triệu dòng trong một transaction. Dòng đã xoá bị khoá tới lúc commit, lệnh ghi khác vào đó phải chờ. Undo và WAL phình theo, tốn đĩa và làm replica trễ nặng. Huỷ giữa chừng trên MySQL thì rollback rất lâu. Chạy lúc nửa đêm chỉ giảm số người bị ảnh hưởng.
 
-## 2. Một lô an toàn trông thế nào?
+## 2. Mỗi lô DELETE 5.000 dòng trong một transaction
+
+50 triệu dòng chia lô 5.000 là 10.000 lô. Mỗi lô commit xong là nhả khoá:
 
 ```sql
 -- PostgreSQL
@@ -66,16 +65,16 @@ WHERE created_at < now() - INTERVAL 180 DAY
 ORDER BY id LIMIT 5000;
 ```
 
-- Mỗi lô dưới khoảng 1 giây; bắt đầu 1.000–5.000 dòng, tự giảm khi replica trễ.
-- Cần index trên `created_at`.
-- Có công tắc dừng, chạy tiếp được; cần archive thì archive và xoá **cùng transaction**.
+Giữ mỗi lô dưới khoảng 1 giây. Bắt đầu với 1.000–5.000 dòng, replica trễ thì giảm cỡ lô hoặc nghỉ. Cột `created_at` cần có index.
 
-## 3. Partition giúp gì?
+Job phải có công tắc dừng và chạy tiếp được từ chỗ dở. Cần lưu trữ thì chép sang bảng archive và xoá trong cùng transaction.
 
-Bảng log, audit chia partition theo tháng từ đầu thì giữ 180 ngày chỉ là drop partition cũ mỗi tháng: không khoá dòng, không log lớn, xong trong tích tắc.
+## 3. DROP PARTITION thay cho xoá từng dòng
+
+Bảng log chia partition theo tháng thì muốn giữ 180 ngày chỉ cần drop partition đã quá hạn mỗi tháng. DB bỏ nguyên phần dữ liệu đó nên gần như không sinh log và xong rất nhanh.
 
 ## Câu hỏi nối tiếp
 
-- **Phải xoá 90% bảng?** Tạo bảng mới chứa 10% giữ lại rồi đổi tên; đang có ghi thì đồng bộ sang bảng mới (trigger hoặc CDC) cho tới lúc đổi tên. `gh-ost` và `pg_repack` copy mọi dòng nên không lọc giúp được.
-- **Xoá xong dung lượng có tự về?** Không. PostgreSQL: `VACUUM` chỉ cho dùng lại chỗ trống, trả đĩa cần `pg_repack` hoặc `VACUUM FULL` (khoá bảng); MySQL cần `OPTIMIZE TABLE`.
-- **Bẫy:** "Xoá theo `OFFSET`." Mỗi lô sau phải quét lại phần đã qua; luôn đi theo khoá (`id > :last`) hoặc cột có index.
+- **Phải xoá 90% bảng thì sao?** Tạo bảng mới chứa 10% giữ lại, đồng bộ các lệnh ghi mới bằng trigger hoặc CDC, rồi đổi tên. `gh-ost` và `pg_repack` chép mọi dòng nên không lọc giúp được.
+- **Xoá xong đĩa có trống ra không?** Không. PostgreSQL `VACUUM` chỉ cho dùng lại chỗ trống; trả đĩa cần `pg_repack` hoặc `VACUUM FULL` (khoá bảng). MySQL cần `OPTIMIZE TABLE`.
+- **Bẫy:** Chia lô bằng `OFFSET` thì lô sau phải quét lại phần đã qua. Đi theo khoá (`id > :last`) hoặc cột có index.

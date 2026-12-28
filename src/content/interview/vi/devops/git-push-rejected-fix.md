@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đọc lỗi trước**. Hay gặp nhất là **remote có commit bạn chưa có** (`non-fast-forward`): `git pull --rebase`, chạy test, push lại. Nguyên nhân khác: **nhánh được bảo vệ**, **hook server**, **quyền**, **file quá lớn**.
+Đọc dòng lỗi trước. Hay gặp nhất là remote có commit bạn chưa có (`non-fast-forward`): `git pull --rebase`, chạy test, push lại. Còn lại là nhánh được bảo vệ, hook server, quyền hoặc file quá lớn.
 
 ```mermaid
 flowchart TD
@@ -36,22 +36,22 @@ flowchart TD
   M -->|"403, Large files"| A["Sửa quyền / dùng Git LFS"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Đọc lỗi trước khi làm gì.
 2. Non-fast-forward: `pull --rebase`, test, push lại.
 3. Không force push nhánh chung.
 
-## 1. "Non-fast-forward" nghĩa là gì?
+## 1. Lỗi `fetch first` và `non-fast-forward`
 
-Giống nộp bài vào sổ chung khi bạn cùng lớp đã viết thêm trang mới: phải đọc trang mới đó và viết tiếp bên dưới, không được xé trang của bạn.
+Dòng `! [rejected] main -> main (fetch first)` nghĩa là remote có commit mà máy bạn chưa tải về. Nếu đã fetch rồi mà vẫn push thì chữ trong ngoặc đổi thành `non-fast-forward`, nguyên nhân y hệt:
 
 ```text
 remote main:  A ─ B ─ C        (đồng nghiệp đã push C)
 local main:   A ─ B ─ D        (bạn commit D trên B)
 ```
+
+Nhận push này thì nhánh trên remote mất C, nên Git từ chối. Lấy C về, đặt D lên trên rồi đẩy lại:
 
 ```bash
 git pull --rebase origin main   # D phát lại lên trên C
@@ -59,7 +59,9 @@ git pull --rebase origin main   # D phát lại lên trên C
 git push
 ```
 
-## 2. Các lỗi khác đọc ra sao?
+Đừng bỏ bước test. Hai người sửa hai file khác nhau thì không có conflict, nhưng ghép lại vẫn có thể hỏng.
+
+## 2. Các lỗi push khác và cách xử lý
 
 | Thông báo | Nguyên nhân | Xử lý |
 |---|---|---|
@@ -68,12 +70,12 @@ git push
 | `Permission denied`, `403` | sai tài khoản, token hết hạn | kiểm credential |
 | `Large files` | file quá 100 MB trên GitHub | gỡ file khỏi các commit chưa push (amend, rebase), rồi dùng Git LFS |
 
-## 3. Khi nào được force push?
+## 3. Khi nào được force push
 
-Chỉ trên **nhánh của riêng bạn** sau khi rebase, và dùng `--force-with-lease`; chi tiết ở câu [Merge và rebase khác nhau thế nào](https://steelreed.com/interview/devops/git-merge-vs-rebase/).
+Sau khi rebase một nhánh chỉ mình bạn dùng, push thường sẽ bị từ chối và force là đúng. Dùng `--force-with-lease`, lý do nằm ở câu [Merge và rebase khác nhau thế nào](https://steelreed.com/interview/devops/git-merge-vs-rebase/).
 
 ## Câu hỏi nối tiếp
 
-- **Lỡ `--force` xoá commit người khác?** Họ vẫn có commit ở máy họ; tìm trong `git reflog` rồi push lại.
-- **Bị chặn vì có secret?** Sửa commit chứa secret và **thu hồi secret**, vì có thể đã lộ.
-- **Bẫy:** "`pull` lỗi thì `push -f` cho nhanh." Đó là cách nhanh nhất để xoá việc của đồng nghiệp.
+- **Lỡ `--force` xoá commit người khác?** Máy họ vẫn còn commit đó; tìm trong `git reflog` rồi push lại.
+- **Bị chặn vì có secret?** Sửa commit chứa secret và thu hồi luôn secret đó, vì có thể đã lộ.
+- **Bẫy:** Thấy `pull` báo conflict liền `push -f` cho xong thì commit C của đồng nghiệp biến mất khỏi `main`, và có khi hôm sau mới có người nhận ra.

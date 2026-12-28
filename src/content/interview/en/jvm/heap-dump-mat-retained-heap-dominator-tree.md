@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Retained heap** is the memory freed if an object were collected. Open the **dominator tree**, sort by retained, then check the **path to GC roots** to see **who is holding** it.
+Retained heap is the memory freed if an object were collected. Open the dominator tree, sort by retained, then check the path to GC roots to see what is holding that object.
 
 ```mermaid
 flowchart TD
@@ -41,25 +41,20 @@ flowchart TD
 2. The dominator tree finds the biggest holder.
 3. The path to GC roots shows why.
 
-## 1. Shallow vs retained
+## 1. `PriceCache` has 24 bytes shallow, 1.3 GB retained
 
-Like a key ring: the ring itself is light, but holding it means holding every key on it.
+Shallow heap is the object's own header and fields. `PriceCache` has only a few references, so it is tiny. Retained heap also counts the `HashMap` it holds and every value in it, as long as only `PriceCache` keeps them alive. Collect `PriceCache` and you get 1.3 GB back.
 
-| | Shallow heap | Retained heap |
-|---|---|---|
-| Measures | the object's own header and fields | every object alive only because of it |
-| `HashMap` with 2 million entries | a few dozen bytes | can be gigabytes |
+The dominator tree is built on this relation: X dominates Y when every path from a GC root to Y goes through X.
 
-**Dominator**: X dominates Y if every path from a GC root to Y goes through X.
+## 2. Steps to find a leak in MAT
 
-## 2. Steps in MAT
+1. Run `jcmd <pid> GC.heap_dump /tmp/app.hprof`, which dumps only live objects by default.
+2. Open the dominator tree and sort by retained. The top entry is usually a very large map or list.
+3. Right-click it, choose Path to GC Roots, exclude weak/soft references, and read the chain of references holding it.
+4. For a slow leak, take two dumps a few hours apart and compare histograms to see which class grows.
 
-1. `jcmd <pid> GC.heap_dump /tmp/app.hprof` (live objects only).
-2. **Dominator tree**, sorted by retained: usually a huge map or list.
-3. **Path to GC roots → exclude weak/soft references**: the holding chain, e.g. `PriceCache` → `static MAP`.
-4. Slow leak: take **two dumps a few hours apart** and compare histograms.
-
-## 3. Common holding paths
+## 3. Reading the cause from the path to GC roots
 
 | Path to GC roots | Cause |
 |---|---|
@@ -71,5 +66,5 @@ Like a key ring: the ring itself is light, but holding it means holding every ke
 ## Follow-up questions
 
 - **Dump bigger than your laptop's RAM?** Run MAT headless (`ParseHeapDump.sh`) on a bigger machine.
-- **Does taking a dump hurt prod?** The JVM pauses while writing: pull the instance from the load balancer first; the file holds sensitive data.
-- **Trap:** "The class with the most instances is the culprit." Millions of `String` and `byte[]` are just victims; find the object **holding** them.
+- **Does taking a dump hurt prod?** The JVM pauses while writing, so pull the instance from the load balancer first. The file holds sensitive data.
+- **Trap:** `String` and `byte[]` top the histogram almost every time. Stop there and you have nothing to fix; look for the object that holds them.

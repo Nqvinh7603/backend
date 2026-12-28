@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Ansible** configures many servers over SSH with no agent installed. The **inventory** lists hosts; a **playbook** is YAML describing the **desired state** ("Java 25 installed, user app exists, service running"). Modules only act when a host drifts, so reruns are safe (**idempotent**).
+Ansible configures many servers over SSH. The inventory lists the hosts, and a playbook is YAML describing the desired state. A host that already matches is left alone (idempotent).
 
 | | Bash script | Ansible | Terraform |
 |---|---|---|---|
@@ -39,9 +39,9 @@ quiz:
 2. No agent; it runs over SSH.
 3. Terraform creates machines; Ansible configures them.
 
-## 1. What does a playbook look like?
+## 1. Idempotent playbooks: a rerun reports `changed=0`
 
-Like a hotel room checklist: "towels, water, lights work". Add whatever is missing, move on when all is there.
+This playbook installs Java 25, creates the `app` user and puts a service file in place. On a new host the recap line says `changed=4`: three tasks plus one restart.
 
 ```yaml
 - hosts: app_servers
@@ -56,7 +56,9 @@ Like a hotel room checklist: "towels, water, lights work". Add whatever is missi
       ansible.builtin.systemd_service: { name: order-api, state: restarted, daemon_reload: true }
 ```
 
-## 2. Inventory and running it?
+Run it again right away and you get `changed=0`: the user exists, so it is skipped, and the service file is the same, so the handler doesn't restart anything. A Bash script that calls `useradd app` a second time fails unless you write the check yourself.
+
+## 2. Adding a server to the inventory
 
 ```ini
 [app_servers]
@@ -64,16 +66,16 @@ app1.example.com
 app2.example.com
 ```
 
-`ansible-playbook -i inventory.ini site.yml --check --diff` shows what would change; drop `--check` to apply.
+Add the host here and leave the playbook as it is. `ansible-playbook -i inventory.ini site.yml --check --diff` shows what would change; drop `--check` to apply it.
 
-## 3. When do you not need Ansible?
+## 3. When to use Terraform and when to use Ansible
 
-- One host, a few commands: a safe Bash script is enough.
-- Everything in containers on ECS or Kubernetes: config lives in images and manifests.
-- Creating cloud resources: use [Terraform](https://steelreed.com/en/interview/devops/aws-terraform-state-plan-apply/).
+To create a VPC, EC2 or RDS, use [Terraform](https://steelreed.com/en/interview/devops/aws-terraform-state-plan-apply/): it keeps state, so it knows what it created. Once the machine is up, Ansible takes care of the packages, users and config files inside it.
+
+For one host and a few commands, a careful Bash script is enough. If everything runs in containers on ECS or Kubernetes, the config already lives in images and manifests.
 
 ## Follow-up questions
 
 - **Secrets in playbooks?** `ansible-vault encrypt` the variables file, or fetch from Secrets Manager at run time.
 - **What are handlers for?** Restarting a service only when its config file actually changed.
-- **Trap:** writing everything with `shell:`, losing idempotency and reporting `changed` on every run.
+- **Trap:** Write everything with `shell:` and every run reports `changed`, so you can no longer tell which host was really modified.

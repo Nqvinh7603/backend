@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Create a `@LogTime` annotation, then write an `@Aspect` class with an `@Around` advice on an `@annotation(...)` pointcut. Any method carrying `@LogTime` gets wrapped by the advice, with no change to business code.
+Create a `@LogTime` annotation, then write an aspect with an `@Around` advice on an `@annotation(...)` pointcut. Every method carrying `@LogTime` gets timed.
 
 | Step | What you do |
 |---|---|
@@ -38,7 +38,9 @@ Create a `@LogTime` annotation, then write an `@Aspect` class with an `@Around` 
 2. The aspect must be a bean: add `@Component`.
 3. Only Spring bean methods get wrapped.
 
-## 1. What does the annotation look like?
+## 1. Declaring `@LogTime` with `RUNTIME`
+
+Two `System.nanoTime()` lines and a log line, copied into twenty methods, make sixty lines that have nothing to do with the business. Replace them with one annotation:
 
 ```java
 @Target(ElementType.METHOD)
@@ -46,7 +48,9 @@ Create a `@LogTime` annotation, then write an `@Aspect` class with an `@Around` 
 public @interface LogTime { }
 ```
 
-## 2. How do you write the aspect?
+Without `RUNTIME`, Java falls back to `CLASS` and Spring can't read the annotation while the app runs.
+
+## 2. The aspect that times `@LogTime` methods
 
 ```java
 @Aspect
@@ -65,14 +69,14 @@ class LogTimeAspect {
 }
 ```
 
-Usage: put `@LogTime` on a method of a `@Service`.
+`proceed()` runs the real method. The log line sits in `finally`, so a method that throws is logged too. To change the log format, you edit only this aspect.
 
-## 3. Why not log inside the method?
+## 3. Without `@Component` the advice never runs
 
-Logging, timing and auditing repeat across many methods. One aspect keeps business code clean, and a change happens in one place.
+`@Aspect` only marks the class; component scanning doesn't turn it into a bean. The app starts normally and logs nothing. Add `@Component`, or declare the aspect as a `@Bean`.
 
 ## Follow-up questions
 
 - **How do you read the annotation's attributes?** Write `@annotation(logTime)` and add a `LogTime logTime` parameter to the advice method.
 - **What else is this used for?** Auditing, permission checks, retry, rate limiting.
-- **Trap:** "The annotation works on any method." A `private` method, or one called with `this.` inside the same class, does not go through the proxy.
+- **Trap:** Putting `@LogTime` on a `private` method, or calling the method with `this.` inside the same class. The call doesn't go through the proxy, so nothing is logged.

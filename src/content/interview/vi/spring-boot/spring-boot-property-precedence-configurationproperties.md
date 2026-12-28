@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring Boot gộp nhiều **nguồn property** và **nguồn cao hơn thắng**; file trong jar **thấp nhất**. Nhóm cấu hình thì dùng **`@ConfigurationProperties`** (có kiểu, validate được); **`@Value`** chỉ cho giá trị lẻ.
+Spring Boot gộp nhiều nguồn property, nguồn ưu tiên cao hơn thắng, file trong jar thấp nhất. Một nhóm cấu hình thì dùng `@ConfigurationProperties`; `@Value` hợp với một giá trị lẻ.
 
 ```mermaid
 flowchart TD
@@ -35,34 +35,23 @@ flowchart TD
   E --> F["File trong jar<br/>thấp nhất"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Biến môi trường thắng file trong jar.
 2. Điều tra bằng `/actuator/env/<key>`.
 3. Nhóm cấu hình dùng `@ConfigurationProperties`.
 
-## 1. Giá trị bị ghi đè, kiểm tra gì?
+## 1. Tìm nguồn đang ghi đè `app.timeout`
 
-Giống quy định công ty và lệnh của sếp: file trong jar là quy định chung, biến môi trường là lệnh riêng, lệnh riêng thắng.
+File `application.yml` ghi `app.timeout=5s`, deploy xong app vẫn chờ 30 giây. Mở `/actuator/env/app.timeout`, response cho biết giá trị đang dùng đến từ nguồn nào. Endpoint này phải được expose, và từ Boot 3 giá trị bị che thành `******` nếu chưa chỉnh `show-values`, nhưng tên nguồn vẫn hiện.
 
-Gọi **`/actuator/env/my.prop`** để thấy giá trị cuối và nguồn của nó. Hay gặp:
+Thường là một trong ba nguồn sau:
 
-- **Biến môi trường**: `APP_TIMEOUT` ghi đè `app.timeout`.
-- **Profile** đang bật khác dự kiến.
-- **File cấu hình ngoài** mount cạnh jar (ConfigMap).
+- Biến môi trường `APP_TIMEOUT`, được Spring hiểu là `app.timeout` (relaxed binding).
+- File của một profile đang bật ngoài ý muốn.
+- File cấu hình đặt ngoài jar, ví dụ mount từ ConfigMap.
 
-## 2. `@Value` hay `@ConfigurationProperties`?
-
-| | `@Value("${x}")` | `@ConfigurationProperties("x")` |
-|---|---|---|
-| Kiểu | Đơn giản | Record có kiểu, `Duration`, list |
-| Validate | Không | `@Validated` |
-| Gợi ý trong IDE | Không | Có |
-
-## 3. Viết `@ConfigurationProperties` thế nào?
+## 2. Gom nhóm cấu hình bằng `@ConfigurationProperties`
 
 ```java
 @Validated
@@ -70,10 +59,14 @@ Gọi **`/actuator/env/my.prop`** để thấy giá trị cuối và nguồn c�
 public record PaymentProps(@NotBlank String baseUrl, Duration timeout, int maxRetries) {}
 ```
 
-Thiếu giá trị bắt buộc thì **app lỗi ngay lúc khởi động**, không đợi lỗi trên production.
+Ba giá trị `payment.*` nằm chung một record có kiểu rõ ràng, `timeout: 5s` tự thành `Duration`. Thiếu `baseUrl` thì app dừng ngay lúc khởi động. Riêng `timeout` không có ràng buộc nên thiếu sẽ là `null`; bắt buộc thì thêm `@NotNull`. Record cần được đăng ký bằng `@ConfigurationPropertiesScan` hoặc `@EnableConfigurationProperties`.
+
+## 3. `@Value` hợp với một giá trị dùng ở một chỗ
+
+`@Value("${app.name}")` viết nhanh, nhưng không validate được, và cùng một key dễ bị chép ra nhiều class. Khi có từ hai key cùng tiền tố, nên chuyển sang `@ConfigurationProperties`.
 
 ## Câu hỏi nối tiếp
 
-- **Secret để đâu?** Biến môi trường hoặc secret manager (Vault), không để trong file.
-- **Đổi cấu hình lúc đang chạy?** `@RefreshScope` của Spring Cloud làm được nhưng dễ rối.
-- **Bẫy:** "File trong jar là nguồn sự thật." Nó có ưu tiên thấp nhất.
+- **Secret để đâu?** Biến môi trường hoặc secret manager (Vault), đừng commit vào file cấu hình.
+- **Đổi cấu hình lúc đang chạy?** `@RefreshScope` của Spring Cloud làm được, nhưng khó theo dõi hơn restart.
+- **Bẫy:** Sửa file trong jar rồi tin là prod đã đổi. File đó có ưu tiên thấp nhất, chỉ cần một biến môi trường cũ còn sót là giá trị mới không được dùng.

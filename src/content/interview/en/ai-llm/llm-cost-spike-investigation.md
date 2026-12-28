@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Split tokens by **feature, model, prompt version**, then look at **the distribution of input tokens per request**, not just totals. Usual culprits: **bloated context** and **agents looping on tools**.
+Split tokens by feature, model and prompt version, then look at how input tokens are spread across requests. The usual finding is a bloated context, or an agent going round and round on tools.
 
 ```mermaid
 flowchart TD
@@ -36,34 +36,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. Totals hide where it bloats.
+1. The total hides where it bloats.
 2. Measure input and output tokens separately.
 3. Alert against a daily budget.
 
-## 1. In what order do you investigate?
+## 1. Look at p50 and p95, not the average
 
-Like an electricity bill up 8×: the total tells you nothing, you look at which device and which hours rose.
+Take a feature with 1,000 requests. 900 of them use 2,000 input tokens and 100 use 60,000. The average is 7,800, a bit high but nothing odd. Put p50 at 2,000 next to p95 at 60,000 and it shows: a tenth of the requests eat 77% of the tokens.
 
-- Split by `feature` and `prompt_version`: which deploy did it start with?
-- Look at the input tokens per request distribution (p50, p95), not just the average.
-- Open a few requests at p95 and above to see what's inside.
+So first split by `feature` and `prompt_version`, and see which line starts climbing and from which deploy. Then check p50 and p95 for that group, and open a few requests at p95 or above to read them.
 
-## 2. Common culprits?
+## 2. Three causes of rising input tokens
 
 | Cause | Sign |
 |---|---|
-| Whole conversation history stuffed in | input tokens grow with session length |
+| Whole chat history sent each time | input tokens grow with session length |
 | RAG fetching too many chunks | input tokens jump after a top-k change |
-| Agent looping on tools | tool rounds per request rise, tokens grow almost quadratically |
+| Agent looping on tools | tool rounds per request go up |
 
-## 3. How do you prevent it next time?
+A looping agent costs more than people expect, because each round resends the earlier ones. If every round adds 2,000 tokens, 5 rounds send 30,000 in total and 10 rounds send 110,000.
 
-- Alert when daily cost exceeds the budget.
-- Ship prompt changes via configuration for quick rollback.
-- Cap tool rounds and the history length you send.
+## 3. Budget alerts and tool-round limits
+
+Alert when the daily cost passes the budget, so you don't learn it from the monthly bill. Cap the tool rounds and the length of history you send. Make prompts switchable through configuration, so rolling back needs no deploy.
 
 ## Follow-up questions
 
-- **Where do you measure to catch everything?** Wrap the whole tool loop so every round is counted.
-- **Does switching to a cheaper model fix it?** It only lowers the unit price; the context still bloats.
-- **Trap:** "Total tokens per endpoint will reveal the culprit." Totals hide bloated requests; look at the distribution.
+- **Where do you put the measurement?** Around the whole tool loop, so no call is missed.
+- **Could the cache be the cause?** Yes. If the cache-read ratio falls after a deploy, the same tokens cost more.
+- **Trap:** Moving everything to a cheap model before finding the cause. The unit price drops, the context stays bloated, and now quality is a worry too.

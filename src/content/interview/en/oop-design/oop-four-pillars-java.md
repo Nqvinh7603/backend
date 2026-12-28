@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The four pillars: **encapsulation**, **abstraction**, **inheritance**, **polymorphism**. Java lets a class **`extends` only one class** but **implement many interfaces**.
+The four pillars are encapsulation, abstraction, inheritance and polymorphism. A class can `extends` only one class but implement many interfaces.
 
 | Pillar | What it does | Java keyword |
 |---|---|---|
@@ -35,40 +35,41 @@ The four pillars: **encapsulation**, **abstraction**, **inheritance**, **polymor
 
 **3 points to say:**
 
-1. Encapsulation exposes behaviour, not getters and setters.
+1. Encapsulation exposes behavior and hides state.
 2. One parent class, many interfaces.
 3. Polymorphism through interfaces is what Spring uses most.
 
-## 1. What does real encapsulation mean?
+## 1. Encapsulation: keeping balance rules inside `Account`
 
-Like an ATM: you press "withdraw" and the machine checks your balance; you can't open the safe and help yourself.
+Withdraw 500,000 from a balance of 300,000: `withdraw` checks the balance first, finds it short and throws, so the account stays as it was. Outside code has no other way to take money out.
 
 ```java
 class Account {
     private BigDecimal balance = BigDecimal.ZERO;
     void withdraw(BigDecimal amount) {
+        if (amount.signum() <= 0) throw new IllegalArgumentException("amount must be positive");
         if (balance.compareTo(amount) < 0) throw new InsufficientFundsException();
         balance = balance.subtract(amount);   // the rule always holds
     }
 }
 ```
 
-A public `setBalance()` for everyone is no better than a `public` field.
+Now add a public `setBalance()`. Anyone can write any balance, even a negative one, and those two checks are worth nothing. To put money in, add a `deposit()` with checks of its own.
 
-## 2. What does each pillar look like in a backend?
+## 2. Abstraction, inheritance and polymorphism in Spring
 
-- **Abstraction**: a `PaymentGateway` interface; the service doesn't know VNPay from Stripe.
-- **Inheritance**: `AbstractAuditableEntity` holding shared `createdAt`, `updatedAt`.
-- **Polymorphism**: a `List<Notifier>` of Email and SMS; calling `notify()` runs each one's own version.
+The payment service knows only the `PaymentGateway` interface and doesn't care whether VNPay or Stripe is behind it: that is abstraction. Inheritance often shows up in entities, where the shared `createdAt` and `updatedAt` live in `AbstractAuditableEntity`.
 
-## 3. Does Java have multiple inheritance?
+For polymorphism, look at a `List<Notifier>`. The loop just calls `send(message)`; the Email version sends an email and the SMS version sends a text. A new channel needs no change to the loop.
 
-- **Classes**: no, one `extends` only, to avoid two parents with clashing state (the diamond problem).
-- **Interfaces**: implement many; `default` methods give inherited behaviour but no state.
-- Clashing default methods: the class must override and pick with `A.super.m()`.
+## 3. Multiple inheritance and `default` method conflicts
+
+Java won't let you `extends` two classes, which avoids having two parents with clashing state (the diamond problem). Interfaces hold no object state, so you can implement as many as you like.
+
+If `A` and `B` both have `default void m()`, a class implementing both must override `m()` itself. To use the version from `A`, call `A.super.m()`.
 
 ## Follow-up questions
 
 - **How many kinds of polymorphism?** Overloading (the compiler picks) and overriding (the JVM picks at runtime); interviews usually mean the latter.
-- **How do you answer to impress?** Real project examples instead of `Animal`/`Dog`.
-- **Trap:** "Getters and setters for every field is encapsulation." That's just a public field by a detour.
+- **How do you answer to impress?** Use examples from a real project instead of `Animal`/`Dog`.
+- **Trap:** Generating a getter and setter for every field and calling it encapsulation loses points. Anyone can change the state, much as with a `public` field.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đặt **traceId vào MDC** (vùng lưu riêng của từng thread) đầu request, in trong mọi dòng log. **Spring Boot 3 và 4** làm sẵn; sang **thread khác** thì phải **chép context** theo.
+Đầu request, đưa traceId vào MDC (vùng nhớ riêng của từng thread) để dòng log nào cũng in ra. Spring Boot làm sẵn khi có Micrometer Tracing.
 
 ```mermaid
 flowchart TD
@@ -36,19 +36,17 @@ flowchart TD
   T --> H["Trả traceId trong header"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. TraceId vào MDC.
 2. MDC là `ThreadLocal`, phải chép.
 3. Trả traceId cho client.
 
-## 1. Vì sao `@Async` mất traceId?
+## 1. Vì sao `@Async` làm mất traceId
 
-Giống thẻ tên đeo trên áo một nhân viên: việc giao sang người khác thì người đó không tự có thẻ, phải đưa thẻ kèm theo.
+Controller ghi "đã nhận đơn" kèm traceId, rồi gọi một method `@Async` để gửi mail. Dòng "gửi mail lỗi" lại không có traceId, nên lọc theo request sẽ không thấy nó.
 
-MDC là `ThreadLocal`, nên task chạy trên thread của executor không thấy traceId. Gắn **`ContextPropagatingTaskDecorator`** vào executor: tracing context đi theo, tracer điền lại traceId vào MDC (khoá MDC tự đặt thì không được chép):
+MDC là `ThreadLocal`, mà `@Async` chạy trên thread khác của executor, và ở đó MDC đang trống. Gắn `ContextPropagatingTaskDecorator` để tracing context đi theo task, tracer sẽ điền lại traceId:
 
 ```java
 @Bean
@@ -59,20 +57,20 @@ ThreadPoolTaskExecutor asyncExecutor() {
 }
 ```
 
-Tự viết thì nhớ **`MDC.clear()` trong `finally`**, nếu không request sau mang traceId của request trước. Chi tiết ở câu [ThreadLocal rò rỉ trong thread pool](https://steelreed.com/interview/concurrency/threadlocal-leak-context-propagation/).
+Khoá MDC bạn tự đặt, như `userId`, thì không được chép theo. Nếu tự viết decorator, gọi `MDC.clear()` trong `finally`, kẻo task sau in traceId của task trước. Xem thêm [ThreadLocal rò rỉ trong thread pool](https://steelreed.com/interview/concurrency/threadlocal-leak-context-propagation/).
 
-## 2. Log request an toàn thế nào?
+## 2. Log request và response an toàn
 
-- Log **thông tin chung**: method, path, status, thời gian, traceId; **không log cả body** mặc định.
-- **Che dữ liệu nhạy cảm**: `Authorization`, cookie, mật khẩu, số thẻ; dùng **danh sách trường được phép log**.
+Method, path, status, thời gian xử lý và traceId là đủ cho phần lớn lần gỡ lỗi. Body thì mặc định đừng ghi, vì trong đó có thể có mật khẩu hay số thẻ. Header cũng vậy: che `Authorization` và cookie.
 
-## 3. traceId giúp gì khi khách báo lỗi?
+Khi cần ghi vài trường trong body, lập danh sách trường được phép. Sau này ai thêm trường nhạy cảm mới, nó không tự lọt vào log.
 
-Trả traceId trong **header response** để bộ phận hỗ trợ tra cứu, rồi từ một dòng log nhảy sang cả trace.
+## 3. Trả traceId cho client trong header
+
+Trả traceId trong header response, client hiện nó ở màn hình lỗi. Bộ phận hỗ trợ dán mã đó vào ô tìm log là ra đúng request, rồi mở được cả trace.
 
 ## Câu hỏi nối tiếp
 
-- **Kafka consumer thì sao?** Trace context đi trong header của message; listener khôi phục lại.
-- **Vì sao danh sách cho phép tốt hơn danh sách cấm?** Trường nhạy cảm mới thêm sẽ không tự lọt vào log.
-- **`CompletableFuture.supplyAsync` thì sao?** Chạy trên ForkJoinPool chung, không có decorator: truyền executor đã gắn decorator.
-- **Bẫy:** "MDC tự lan sang mọi thread." Nó là `ThreadLocal`, phải chép tường minh.
+- **Kafka consumer thì sao?** Trace context đi trong header của message, listener khôi phục lại.
+- **`CompletableFuture.supplyAsync` thì sao?** Nó chạy trên ForkJoinPool chung, không có decorator. Truyền vào executor đã gắn decorator.
+- **Bẫy:** Thử một request thấy log đủ traceId rồi tin là xong thì sót các dòng chạy ở thread khác, như dòng gửi mail lỗi ở trên.

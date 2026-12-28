@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Code phức tạp khi **sửa một ý phải sửa nhiều chỗ** hoặc **phải nhớ quá nhiều** mới hiểu. **DRY áp cho tri thức bị lặp**, không cho code chỉ **trông giống nhau**.
+Đo số nhánh và độ khó đọc, rồi sửa trước chỗ vừa phức tạp vừa hay đổi. DRY chỉ áp dụng khi cùng một quy tắc bị viết lặp.
 
 ```mermaid
 flowchart TD
@@ -37,36 +37,32 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Đo bằng cyclomatic và cognitive complexity.
-2. Chỉ gộp code đổi vì cùng lý do.
-3. Trùng lặp rẻ hơn trừu tượng sai.
+2. Chỉ gộp code thay đổi vì cùng một lý do.
+3. Code lặp dễ sửa hơn một abstraction sai.
 
-## 1. Đo độ phức tạp thế nào?
+## 1. Cyclomatic và cognitive chấm điểm `if` lồng nhau
 
-| Chỉ số | Đo gì | Dùng cho |
-|---|---|---|
-| Cyclomatic | số nhánh (+1 mỗi `if`, `case`, `&&`) | ước lượng số test cần |
-| Cognitive | độ khó đọc, phạt `if` lồng nhau | ngưỡng review (Sonar mặc định 15/hàm) |
+Ba lệnh `if` viết nối tiếp có cyclomatic là 4: bắt đầu từ 1, mỗi nhánh cộng 1. Lồng vào nhau thì vẫn là 4, dù khó đọc hơn. Cognitive thì phân biệt được: nối tiếp là 3 điểm, lồng nhau là 1 + 2 + 3 = 6.
 
-Ưu tiên refactor chỗ **vừa phức tạp vừa hay bị sửa** (xem lịch sử commit), đừng biến chỉ số thành KPI.
+Dùng cyclomatic để ước lượng số test, cognitive để tìm hàm khó đọc. Sonar mặc định cảnh báo khi hàm vượt 15 điểm cognitive.
 
-## 2. DRY sai ở đâu?
+## 2. Giảm độ phức tạp ở file hay bị sửa
 
-Giống hai đứa trẻ mặc đồng phục giống nhau: nhìn giống nhưng là hai người, lớn lên sẽ khác.
+Hàm 30 điểm mà hai năm không ai sửa thì để đó. Xem lịch sử commit để tìm file vừa điểm cao vừa sửa liên tục. Ở đó, `return` sớm để bớt lồng nhau và gom logic liên quan vào một class ít method công khai.
+
+## 3. Không gộp hai hàm giống nhau của hai bộ phận khác nhau
 
 ```java
 void validateCustomerEmail(String e) { ... }   // hôm nay giống hệt nhau
 void validateSupplierEmail(String e) { ... }   // nhưng do hai bộ phận khác quyết định
 ```
 
-Gộp sớm sẽ sinh tham số `boolean isSupplier` và `if` bên trong: coupling sai.
+Sau khi gộp, bộ phận mua hàng yêu cầu nhà cung cấp dùng email công ty. Hàm chung phải thêm tham số `boolean isSupplier` và một `if`; sửa cho bên này phải test cả bên kia.
 
-## 3. Khi nào mới gộp?
-
-- **Rule of three**: đợi lần lặp thứ ba **và** chắc cùng lý do thay đổi.
-- **Trong test**: lặp lại cho mỗi test tự đọc hiểu thường tốt hơn DRY.
+Nên đợi lần lặp thứ ba (rule of three), và chỉ gộp khi các chỗ đó đổi vì cùng lý do.
 
 ## Câu hỏi nối tiếp
 
-- **Dấu hiệu đã gộp sai?** Cờ boolean truyền vào, `if` theo loại đối tượng ngày càng nhiều.
-- **Giảm độ phức tạp thế nào?** Module có interface nhỏ giấu nhiều logic; xử lý lỗi ở một chỗ.
-- **Bẫy:** "DRY là không bao giờ có hai dòng code giống nhau." DRY nói mỗi mẩu tri thức chỉ có một nguồn.
+- **Dấu hiệu đã gộp sai?** Hàm chung có ngày càng nhiều cờ boolean và `if` theo loại đối tượng.
+- **Có nên DRY trong test không?** Vừa phải. Lặp vài dòng để mỗi test tự đọc hiểu thường tốt hơn.
+- **Bẫy:** Thấy code giống nhau là gộp thì sẽ gộp cả quy tắc không liên quan. DRY chỉ yêu cầu mỗi quy tắc có một nơi định nghĩa.

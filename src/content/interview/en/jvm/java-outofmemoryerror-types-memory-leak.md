@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-`OutOfMemoryError` **isn't only a full heap**: the message says **which area ran out**. For a leak, check if **the heap after GC keeps growing**, then take a **heap dump** to see who holds the objects.
+The JVM has several areas outside the heap, so read the error message to see which one ran out. For a suspected leak, check the heap after GC, then take a heap dump to see who holds the objects.
 
 ```mermaid
 flowchart TD
@@ -44,9 +44,9 @@ flowchart TD
 2. Leak: heap after GC keeps growing.
 3. Metaspace growing per redeploy: classloader leak.
 
-## 1. What does each OOM message mean?
+## 1. Types of `OutOfMemoryError` and their causes
 
-Like dashboard lights in a car: the oil light differs from the temperature light, so read which one is on.
+The chart says the heap is only 40% used, yet the app died with `OutOfMemoryError`. Leave `-Xmx` alone for now and read what follows the colon:
 
 | Message | Usual cause |
 |---|---|
@@ -55,21 +55,23 @@ Like dashboard lights in a car: the oil light differs from the temperature light
 | `Cannot reserve ... bytes of direct buffer memory` | off-heap buffers (Netty) over the limit |
 | `unable to create native thread` | too many threads |
 
-## 2. How do you investigate a leak?
+The last three can happen with heap to spare.
 
-1. **Confirm**: the heap **right after each GC** grows over hours.
-2. **Turn on** `-XX:+HeapDumpOnOutOfMemoryError` in advance.
-3. **Take a dump**: `jcmd <pid> GC.heap_dump /tmp/h.hprof` (it pauses; pull the instance from the load balancer first).
-4. **Open it in Eclipse MAT**: see which objects take the most and their path to a GC root.
+## 2. Steps to find a memory leak with a heap dump
 
-Usual suspects: an unbounded `static Map` cache, `ThreadLocal` without `remove()`, listeners never removed.
+1. Watch the heap right after each GC for a few hours. If it keeps growing, suspect a leak.
+2. Run `jcmd <pid> GC.class_histogram` twice, some time apart, and see which classes grew.
+3. Pull the instance from the load balancer before running `jcmd <pid> GC.heap_dump /tmp/h.hprof`, because it pauses the app.
+4. Open the file in Eclipse MAT and go from the objects taking the most space back to a GC root.
 
-## 3. Metaspace grows after every redeploy?
+That path often ends at an unbounded `static Map` or a `ThreadLocal` without `remove()`. With `-XX:+HeapDumpOnOutOfMemoryError` already on, you get a dump from the very first crash.
 
-Each redeploy creates a new classloader. If anything outside still holds a reference (a JDBC driver, a thread the app started, a `ThreadLocal`), the old classloader and all its classes **are never reclaimed**.
+## 3. Classloader leaks fill Metaspace on redeploy
+
+On each redeploy Tomcat creates a new classloader. The old classes unload only when their whole classloader is collected. A JDBC driver still registered, a thread the app started and never stopped, or a `ThreadLocal` that still has a value is enough to keep it.
 
 ## Follow-up questions
 
 - **Catch `OutOfMemoryError` and keep going?** No; let the process die and restart (`-XX:+ExitOnOutOfMemoryError`).
 - **Risks of a heap dump?** It contains sensitive data (tokens, personal data); treat it as production data.
-- **Trap:** "Raising `-Xmx` fixes OOM." With a leak it only delays the next crash.
+- **Trap:** Raising `-Xmx` on a leaking app only postpones the crash, and the heap dump you get then is bigger and harder to open.

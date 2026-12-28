@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Yes.** Java validation protects **one entry point**; database constraints protect **every entry point** and are the only thing that stops two **concurrent** requests from both writing.
+Yes. Java validation guards one entry point. Database constraints guard every entry point, including two requests writing at the same moment.
 
 ```mermaid
 sequenceDiagram
@@ -43,30 +43,29 @@ sequenceDiagram
 2. Check-then-insert breaks under concurrency.
 3. `CASCADE` only within one unit of data.
 
-## 1. How does check-then-insert break?
+## 1. `UNIQUE` stops duplicates from concurrent requests
 
-Like two drivers both seeing one free parking spot and both pulling in: only painted lines (a constraint) settle it.
+Two requests with the same email reach the server almost together. Both call `existsByEmail`, both hear "not there", and both insert. Without `UNIQUE` the table now has two users with one email. [Check-then-act and get-or-create](https://steelreed.com/en/interview/transactions/check-then-act-race-get-or-create/) goes deeper into this gap.
 
-Two requests both call `existsByEmail`, both see "not there", both insert: a duplicate email. Details in [check-then-act and get-or-create](https://steelreed.com/en/interview/transactions/check-then-act-race-get-or-create/). Manual scripts and other services also write straight to the DB, skipping Java validation.
+Manual scripts and other services that write straight to the database skip Java validation too. The database can also hold more complex rules:
 
 ```sql
 -- "a book has at most one open loan" (PostgreSQL)
 CREATE UNIQUE INDEX uq_open_loan ON loan(book_id) WHERE returned_at IS NULL;
 ```
 
-MySQL has no conditional index: use a generated column with a unique key.
+MySQL has no conditional index, so add a generated column and put the unique key on that.
 
-## 2. How do you report the error to the user?
+## 2. Turning a constraint error into a 409
 
-Just insert; catch `DataIntegrityViolationException` and return a 409 with a clear message. Keep Java validation to reject malformed data early.
+Just insert. On a duplicate Spring throws `DataIntegrityViolationException`; catch it and return a 409 with a clear message. The same exception covers `NOT NULL` and FK failures, so check the constraint name before saying "email already used". Keep the Java validation, so a malformed email is rejected before it reaches the database.
 
-## 3. When do you use `ON DELETE CASCADE`?
+## 3. Choosing `ON DELETE CASCADE` or `RESTRICT`
 
-- **Use** it when a child row is meaningless without its parent: `order → order_item`.
-- **Don't** for important data (`user → payment`): use `RESTRICT` to avoid chain deletes.
+With `ON DELETE CASCADE` on `user → payment`, deleting a user also wipes their payment history. Use `RESTRICT` there so the database blocks the delete. `CASCADE` fits `order → order_item`, where a child row means nothing without its parent.
 
 ## Follow-up questions
 
-- **Drop FKs for speed?** Only in very large or sharded systems, compensated with reconciliation jobs.
-- **How do you store a status?** `varchar` + `CHECK (status IN (...))`; if it needs attributes, a lookup table + FK.
-- **Trap:** "Check-then-insert inside `@Transactional` is enough." Under READ COMMITTED both transactions still see "not there".
+- **Drop FKs for speed?** Only in very large or sharded systems, and make up for it with reconciliation jobs.
+- **How do you store a status?** `varchar` with `CHECK (status IN (...))`. If a status needs its own attributes, use a lookup table and an FK.
+- **Trap:** Wrapping the check and the insert in `@Transactional` still lets duplicates in. Under READ COMMITTED, neither transaction sees the other's uncommitted row.

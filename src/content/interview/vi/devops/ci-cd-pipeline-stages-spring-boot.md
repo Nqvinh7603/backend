@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CI** tự build và test mỗi commit; **continuous delivery** giữ `main` luôn deploy được, lên production bằng **một thao tác có người duyệt**; **continuous deployment** bỏ cả bước duyệt.
+CI build và test mỗi commit. Continuous delivery giữ `main` luôn deploy được, có người duyệt mới lên production. Continuous deployment bỏ luôn bước duyệt.
 
 ```mermaid
 flowchart TD
@@ -36,35 +36,38 @@ flowchart TD
   E -->|"duyệt hoặc tự động"| F["Production cùng digest"]
 ```
 
-
 **3 ý phải nói:**
 
 1. CI bắt lỗi tích hợp sớm.
 2. Build image một lần, promote cùng digest.
-3. Feedback dưới 10 phút.
+3. Có kết quả dưới 10 phút.
 
-## 1. Pipeline gồm những bước nào?
+## 1. CI từ `git push` tới staging
 
-Giống dây chuyền đóng hộp: kiểm từng chi tiết, lắp thử, đóng hộp một lần, rồi đưa đúng hộp đó qua các cửa kiểm tra.
+Push xong, CI chạy lần lượt:
 
-1. **Build + unit test** (`./mvnw verify`) mỗi lần push.
-2. **Integration test** với **Testcontainers** (PostgreSQL, Kafka thật) thay vì H2.
-3. **Phân tích tĩnh** và quét thư viện có lỗ hổng.
-4. **Build image một lần**, gắn tag theo commit, quét image.
-5. **Staging** + smoke test; **production** qua rolling hoặc canary.
+1. `./mvnw test`: biên dịch và chạy unit test, sai là dừng.
+2. `./mvnw verify`: integration test với PostgreSQL, Kafka thật do Testcontainers dựng. H2 hiểu SQL khác PostgreSQL.
+3. Phân tích tĩnh, quét thư viện có lỗ hổng.
+4. Build image, gắn tag theo commit, quét rồi push lên registry.
+5. Deploy lên staging, chạy smoke test gọi vài API chính.
 
-## 2. Vì sao build một lần rồi promote?
+## 2. Continuous delivery và continuous deployment
 
-Production chạy **đúng image đã test** (cùng digest `sha256:...`), chỉ đổi cấu hình. Build lại từ cùng commit có thể ra image khác vì base image hay thư viện đã đổi. Rollback chỉ là deploy lại digest cũ.
+Tới đây image đã sẵn sàng. Nếu phải có người bấm duyệt thì đó là continuous delivery, còn test xanh là tự lên production thì gọi là continuous deployment. Đội mới nên giữ bước duyệt tới khi test đã đáng tin và rollback nhanh.
 
-## 3. Giữ pipeline nhanh thế nào?
+## 3. Build một image, dùng chung digest
 
-- **Cache** `~/.m2` và layer Docker.
-- Chạy **song song** các job độc lập.
-- Đẩy test chậm (E2E, hiệu năng) sang chạy hằng đêm.
+Dockerfile ghi `FROM eclipse-temurin:25-jre`. Sáng build cho staging, chiều build lại cho production, giữa hai lần tag đó có thể đã trỏ sang bản vá mới. Thế là production chạy thứ chưa ai test.
+
+Nên chỉ build một lần, rồi đưa đúng digest `sha256:...` ấy qua từng môi trường và chỉ đổi cấu hình. Rollback cũng gọn: deploy lại digest cũ.
+
+## 4. Giữ pipeline dưới 10 phút
+
+Cache `~/.m2` và layer Docker, chạy song song các job không chờ nhau. Test E2E và test hiệu năng để chạy ban đêm.
 
 ## Câu hỏi nối tiếp
 
-- **Có pre-commit hook rồi bỏ check trên CI?** Không; hook bỏ qua được bằng `--no-verify`, CI mới là cổng.
-- **"Máy tôi chạy được" mà CI fail?** Thường do khác bản JDK, file chưa commit, hoặc test phụ thuộc giờ và locale.
-- **Bẫy:** "CI là có Jenkins." CI là thói quen merge thường xuyên vào nhánh chính với build luôn xanh.
+- **Có pre-commit hook rồi thì bỏ check trên CI?** Không, `--no-verify` là bỏ qua được hook.
+- **Máy mình chạy được mà CI fail?** Thường do khác bản JDK, quên commit file, hoặc test phụ thuộc giờ và locale.
+- **Bẫy:** Cài Jenkins xong chưa phải là có CI. Nhánh nào cũng hai tuần mới merge thì lỗi vẫn dồn về cuối.

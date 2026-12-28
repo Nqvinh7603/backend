@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **OWASP Top 10** lists **the most common web risk categories**; the current edition is **2025**, and **Broken Access Control** is still first. Each item maps to a **coding habit** in Spring Boot.
+The OWASP Top 10 ranks ten common categories of web security risk. The 2025 edition still puts Broken Access Control first. In Spring Boot, start with permission checks, parameterized queries, Actuator settings and dependency scanning.
 
 ```mermaid
 flowchart TD
@@ -41,31 +41,35 @@ flowchart TD
 2. Expose only `health`, `info` on Actuator.
 3. Always parameterize queries, never concatenate.
 
-## 1. Which items show up in Spring Boot?
+## 1. Four risk categories to check in a pull request
 
-Like a home safety check: lock the doors (access control), don't leave the key under the mat (configuration), don't open the door to strangers (SSRF).
+A PR that adds `GET /invoices/{id}` already touches at least two categories: who may see this invoice, and whether the query concatenates strings. The table lists what to do, using the 2025 codes:
 
-| Risk | Spring Boot habit |
+| Risk | What to do in Spring Boot |
 |---|---|
-| Broken Access Control | `@PreAuthorize`, owner checks in queries |
-| Injection | `PreparedStatement`, JPA parameters |
-| Security Misconfiguration | disable sensitive Actuator endpoints, hide stack traces |
-| Software Supply Chain (new in 2025) | scan dependencies, pin versions |
+| A01 Broken Access Control | `@PreAuthorize`, owner checks in queries |
+| A02 Security Misconfiguration | close sensitive Actuator endpoints, never return stack traces |
+| A03 Software Supply Chain Failures | scan dependencies, pin versions |
+| A05 Injection | `PreparedStatement`, JPA parameters |
 
-## 2. Why is Actuator dangerous?
+## 2. `/actuator/heapdump` leaks tokens from memory
 
-`/actuator/heapdump` holds tokens and passwords from memory; `/actuator/env` leaks config names, and values too if `show-values` is turned on (Boot 3 masks them by default). Expose only `health`, `info`; renaming the path is just hiding.
+A heap dump is a copy of the JVM's memory, so tokens and passwords in use can be read from it. `/actuator/env` reveals configuration names, and values too if someone turned on `show-values`; since Boot 3 values are masked by default.
+
+The usual cause is an `include: "*"` added while debugging. List the open endpoints explicitly:
 
 ```yaml
 management.endpoints.web.exposure.include: health,info
 ```
 
-## 3. How do you prevent SSRF?
+Moving `/actuator` to another path isn't enough, because anyone who finds it can still call it.
 
-If the server fetches a URL the user typed, an attacker points it at internal addresses. Allow only a fixed list of domains and block internal IPs.
+## 3. Block SSRF when the server fetches a user's URL
+
+A feature that imports an image from a link will call whatever address the user sends, including `http://169.254.169.254`, where cloud VMs serve temporary credentials. Allow only domains you have listed, block internal IPs after DNS resolution, and don't follow redirects automatically. The 2025 edition folds SSRF into A01.
 
 ## Follow-up questions
 
-- **What's new in 2025?** Software Supply Chain Failures and Mishandling of Exceptional Conditions (fail closed, not open).
+- **What's new in 2025?** Software Supply Chain Failures, expanded from the outdated components item, and Mishandling of Exceptional Conditions: if a permission check errors out, deny.
 - **What about logging?** Never log tokens, passwords or personal data.
-- **Trap:** "The OWASP Top 10 is a complete safety checklist." It's just the most common risk categories.
+- **Trap:** Going through all ten items and declaring the app safe. The list only covers common categories; business logic flaws, such as using one coupon twice, are still yours to find.

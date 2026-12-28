@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **frontier** (the store of URLs waiting to be fetched) keeps **one queue per host**, each with its own pace. Seen URLs are blocked with a **Bloom filter**, duplicate pages with a **content hash**.
+The frontier is the store of URLs waiting to be fetched. It keeps one queue per host and releases URLs at that host's pace.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,24 @@ flowchart TD
 2. A Bloom filter blocks seen URLs, a hash blocks duplicate pages.
 3. ~400 pages/s, ~100 TB/month.
 
-## 1. What numbers come out of the estimate?
+## 1. Estimating 400 pages/s and 100 TB a month
 
-Like handing out flyers: you don't knock on one door 100 times a minute. 1 billion pages a month ≈ **400 pages/s**; at ~100 KB a page ≈ **100 TB/month**: object storage, not a DB.
+A month has about 2.6 million seconds, so 1 billion pages is close to 400 per second. At roughly 100 KB a page, a month takes about 100 TB. So the HTML goes to object storage such as S3 and the DB keeps only URLs and their status.
 
-## 2. What is in the frontier?
+## 2. Per-host queues in the frontier keep sites from going down
 
-- **Priority**: pages that change often or matter most are fetched first.
-- **Per host**: one queue per host; a worker takes only hosts whose turn has come (1–5 seconds apart).
-- **robots.txt**: cached per host; respect `Disallow` and `Crawl-delay`.
+Suppose one shared queue holds 2 million URLs from a single domain. If 500 workers all call that site, it may go down and your crawler's IPs get banned.
 
-## 3. Dedup and traps?
+So each host gets its own queue and one connection, with fetches 1–5 seconds apart. Cache robots.txt per host and follow `Disallow` and `Crawl-delay`. Pages that matter most or change often are fetched first.
 
-| Problem | How |
-| --- | --- |
-| URL already seen | normalise URLs, Bloom filter (rare false "seen", accepted) |
-| Duplicate content | content hash; near-duplicates use SimHash |
-| Endless calendar pages | cap depth and pages per host |
+## 3. Dropping duplicate URLs, duplicate content and endless pages
+
+`example.com/a` and `example.com/a#top` are the same page, so normalise the URL before asking the Bloom filter. The filter uses little RAM but now and then wrongly says "seen", in which case the crawler misses a page, and that is acceptable.
+
+Two different URLs can still return the same content. Compare hashes to avoid storing it twice, and use SimHash for pages that differ by a few words. Calendar pages have a "next month" link that never ends, so cap the depth and the number of pages per host.
 
 ## Follow-up questions
 
-- **A worker dies mid-fetch?** Taken URLs carry a lease; when it expires they go back to the frontier.
-- **When to refetch?** By how often a page changes: news hourly, static pages monthly.
-- **Trap:** "More workers means faster." The limit is the pace per host; you need many hosts in parallel.
+- **What if a worker dies mid-fetch?** Each URL is taken with a lease. If it expires before the work is done, the URL goes back to the frontier.
+- **When do you refetch a page?** By how often it changes: news pages hourly, static pages monthly.
+- **Trap:** More workers may not make it faster, because each host has its own pace. At one page every 2 seconds per host, reaching 400 pages/s takes about 800 hosts in parallel.

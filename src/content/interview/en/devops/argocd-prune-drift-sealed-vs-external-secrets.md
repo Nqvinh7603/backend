@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Self-heal** pulls the cluster back to Git after hand edits (**drift**). **Prune** deletes what was removed from Git. Raw secrets never go into Git.
+Self-heal pulls the cluster back to Git after hand edits (drift). Prune deletes what was removed from Git. Raw secrets never go into Git.
 
 | | Sealed Secrets | External Secrets Operator |
 |---|---|---|
@@ -39,12 +39,15 @@ quiz:
 2. Block pruning for precious resources.
 3. Git holds only encrypted secrets or references.
 
-## 1. Scenario: a kubectl hotfix quietly disappears
+## 1. Self-heal overwrites changes made with `kubectl`
 
-- **Symptom:** during an incident an engineer runs `kubectl set env` to switch a feature off. Seconds later the errors are back.
-- **Cause:** self-heal saw the cluster drift from Git and put it back.
-- **Fix:** change it through Git (a small commit, merged fast). If it's truly urgent, pause auto-sync on that one app, then commit and re-enable.
-- **What to say:** "With GitOps, hotfixes go through Git too."
+During an incident an engineer flips a feature variable from `true` to `false` directly on the cluster. Git still says `true`, so seconds later self-heal sets it back.
+
+A hotfix has to be a commit too: small and merged fast. If it can't wait, pause auto-sync on that one app, then commit and turn it back on.
+
+## 2. HPA and self-heal conflict over `replicas`
+
+HPA scales to 8 and self-heal pulls it back to 3. Let HPA own `replicas`: remove the field from the manifest, or tell Argo CD to ignore it.
 
 ```yaml
 syncPolicy:
@@ -58,13 +61,12 @@ metadata:
   annotations: { argocd.argoproj.io/sync-options: Prune=false }
 ```
 
-## 2. Read the drift before fixing it
+## 3. Protecting a PVC from pruning with `Prune=false`
 
-- `argocd app diff` shows where it drifts: a human edit, another controller, or default values.
-- Renaming a resource in Git means delete old, create new. With prune on, the old one really goes.
+To Argo CD, renaming a PVC in Git means deleting the old one and creating a new one. With prune on, the old PVC really is deleted and its data may go with it, which is why it carries `Prune=false`. Before you sync, run `argocd app diff` to see whether the drift comes from a person, another controller or default values.
 
 ## Follow-up questions
 
-- **Sealed Secrets with many clusters?** One key per cluster, so you encrypt per cluster; that's why larger teams move to External Secrets.
+- **Sealed Secrets with many clusters?** One key per cluster, so you encrypt separately for each.
 - **What about SOPS?** Files encrypted with KMS or age, decrypted by an Argo CD plugin.
-- **Trap:** the App of Apps parent has prune on and someone deletes a child Application file from Git: the child app is deleted with it (and its workloads, if it has the resources finalizer). See [App of Apps and sync waves](https://steelreed.com/en/interview/devops/argocd-app-of-apps-sync-waves/).
+- **Trap:** The parent app has prune on and someone deletes a child Application file from Git: the child app goes too, with its workloads if it has the finalizer. See [App of Apps and sync waves](https://steelreed.com/en/interview/devops/argocd-app-of-apps-sync-waves/).

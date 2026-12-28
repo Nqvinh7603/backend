@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kafka **chỉ giữ thứ tự trong một partition**. Muốn event của một đơn đúng thứ tự: dùng **`orderId` làm key**, bật **idempotent producer**, và consumer **không xử lý song song các record cùng key**.
+Kafka chỉ giữ thứ tự trong một partition. Để event của một đơn đi đúng thứ tự, dùng `orderId` làm key, bật idempotent producer, và consumer không xử lý song song record cùng key.
 
 ```mermaid
 flowchart TD
@@ -39,25 +39,31 @@ flowchart TD
 2. Key là entity cần thứ tự.
 3. Version ở đích là lớp cuối.
 
-## 1. Thứ tự vỡ ở những chặng nào?
+## 1. Ba nguyên nhân làm đảo thứ tự event
 
-Giống gửi ba lá thư cho cùng một người qua ba bưu cục khác nhau: lá gửi sau có thể tới trước. Gửi cùng một bưu cục thì đúng thứ tự.
+Đi ngược từ consumer về producer, có ba chỗ làm đảo được:
 
-- **Producer**: không key thì `Created`, `Paid`, `Shipped` rải ra nhiều partition.
-- **Retry**: không idempotent thì batch gửi lại có thể chen sau batch mới.
-- **Consumer**: xử lý song song bằng thread pool làm đảo thứ tự.
+1. Consumer đẩy record vào thread pool. `Paid` gặp thread chậm, `Shipped` xong trước.
+2. Producer tắt idempotence và có nhiều batch đang gửi cùng lúc. Batch đầu lỗi, gửi lại thì rơi vào sau batch thứ hai.
+3. Record không có key. Ba event nằm ở ba partition, consumer nào đọc nhanh thì xong trước.
 
-## 2. Muốn song song mà vẫn giữ thứ tự theo key?
+Sửa chỗ thứ ba trước, bằng cách gửi với key `orderId`. Event đã rải ra nhiều partition thì phía sau khó xếp lại, thêm consumer hay `acks=all` đều không giúp.
 
-- Chia việc theo **hash của key** vào các hàng đợi nội bộ: cùng key cùng một thread.
-- Hoặc dùng thư viện có sẵn (Confluent Parallel Consumer, chế độ theo key).
+## 2. Xử lý song song theo key trong consumer
 
-## 3. Lớp phòng thủ cuối ở đâu?
+Tạo sẵn vài hàng đợi trong consumer, mỗi hàng một thread, rồi chọn hàng theo hash của `orderId`. Hai đơn khác nhau chạy song song, còn event của một đơn luôn xếp sau nhau. Confluent Parallel Consumer có sẵn chế độ này.
 
-Đích lưu **version**: bỏ event có version nhỏ hơn hoặc bằng bản đã ghi. Retry topic, replay hay lỗi hạ tầng có làm đảo thứ tự thì dữ liệu vẫn đúng.
+Retry topic hoặc đọc lại vẫn có thể đưa event cũ tới muộn, nên mỗi event mang version tăng dần và câu SQL tự kiểm:
+
+```sql
+UPDATE orders SET status = 'PAID', version = 2
+WHERE id = 7 AND version < 2;
+```
+
+Đơn đã ở version 3 (`Shipped`) thì câu này sửa 0 dòng, trạng thái không bị kéo lùi.
 
 ## Câu hỏi nối tiếp
 
-- **Có thứ tự toàn cục không?** Chỉ khi topic có một partition, đổi lại mất song song; hiếm khi thật sự cần.
-- **Retry topic có phá thứ tự không?** Có: record lỗi đi đường vòng trong khi record sau cùng key đi tiếp.
-- **Bẫy:** "Một topic Kafka có thứ tự." Chỉ từng partition có thứ tự.
+- **Có thứ tự toàn cục không?** Chỉ khi topic có một partition, và khi đó mất song song. Hiếm khi thật sự cần.
+- **Retry topic có phá thứ tự không?** Có. Record lỗi đi đường vòng, record sau cùng key vẫn đi tiếp.
+- **Bẫy:** Trả lời rằng cả topic có thứ tự. Chạy thử với một partition thì đúng, lên prod nhiều partition mới thấy event lệch.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Page Object Model**: each page is a class holding **locators** and **actions**; the test just calls `loginAs(user)`. **Page Factory** initializes elements with `@FindBy`; many teams have dropped it.
+The Page Object Model puts a page's locators and actions in one class, so the test just calls `loginAs(user)`. Page Factory is a way to declare elements with `@FindBy`. For new code, keep `By` with explicit waits.
 
 ```mermaid
 flowchart LR
@@ -39,9 +39,9 @@ flowchart LR
 2. The Page Object returns data; the test asserts.
 3. Keep `By`, find elements when needed.
 
-## 1. A lean Page Object
+## 1. Writing a page object for the login page
 
-Like a TV remote: you press "channel 5" without knowing the circuits inside.
+A login test calls `loginPage.loginAs(user)` and gets a `HomePage` back. How the email field is found and which button gets clicked is none of its business:
 
 ```java
 public class LoginPage extends BasePage {   // BasePage: driver, type(), click()
@@ -55,16 +55,22 @@ public class LoginPage extends BasePage {   // BasePage: driver, type(), click()
 }
 ```
 
-## 2. What is wrong with Page Factory?
+If a dev changes the button's `data-testid`, you edit the `SUBMIT` constant and every login test stays as it is.
 
-`@FindBy` + `PageFactory.initElements` creates **proxies**: elements are looked up on every call, and the lookup time is hidden. Waiting at the right moment is hard; add `@CacheLookup` and stale errors are common on React pages. `By` + explicit waits is clearer.
+## 2. How Page Factory creates proxies for `@FindBy`
 
-## 3. What about large pages?
+With Page Factory you declare `@FindBy(css = "...") WebElement submit` and call `PageFactory.initElements`. The `submit` field now holds a proxy, which goes looking for the element each time you call `submit.click()`. That lookup is nowhere to be seen in the code, so it's hard to tell where an explicit wait should go.
 
-Extract **component objects** for repeated parts: header, table, dialog. Pages are composed of components.
+Add `@CacheLookup` and the proxy keeps the first element it found. Once React rebuilds that button, you get a `StaleElementReferenceException`.
+
+Selenium 4 still ships Page Factory, so an old suite that runs well doesn't need it ripped out.
+
+## 3. Extract a shared header into a component object
+
+Copy the header's locators into each page object and a header change means edits everywhere again. Pull it out into a component object, and let `HomePage` and `CartPage` both hold a `HeaderComponent`. Shared tables and dialogs get the same treatment.
 
 ## Follow-up questions
 
-- **What should methods return?** The next page, so the test reads in one flow.
-- **Use a `BasePage` parent class?** Yes, for click, type, wait; don't stuff business logic into it.
-- **Trap:** asserting inside the Page Object. One page serves many tests, and each test checks something different.
+- **What should methods return?** The next page when the action navigates, so the test reads in one flow.
+- **Use a `BasePage` parent class?** Yes, for click, type and wait. Business logic belongs elsewhere.
+- **Trap:** With asserts inside the Page Object, the next test that checks something else needs an extra parameter or a copied method. Return the data and let each test assert.

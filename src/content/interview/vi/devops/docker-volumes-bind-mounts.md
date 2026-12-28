@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-File ghi trong container nằm ở **lớp ghi tạm** và **mất khi xoá container**. Dữ liệu cần giữ đặt trong **volume**, sống ngoài container. Ba kiểu: **named volume**, **bind mount**, **tmpfs**.
+Xoá container là mất file ghi trong đó, nên dữ liệu cần giữ phải nằm ngoài. Named volume do Docker quản lý, bind mount là một thư mục của host, tmpfs nằm trong RAM.
 
 ```mermaid
 flowchart TD
@@ -35,41 +35,37 @@ flowchart TD
   Q -->|"không cần giữ"| L["Layer ghi, mất khi rm"]
 ```
 
-
 **3 ý phải nói:**
 
 1. Named volume cho dữ liệu DB.
 2. Bind mount cho code, config khi dev.
 3. `down` giữ volume, `down -v` xoá.
 
-## 1. Ba kiểu khác nhau thế nào?
+## 1. Giữ dữ liệu Postgres bằng named volume
 
-Giống phòng khách sạn và tủ gửi đồ: đồ để trong phòng (container) bị dọn khi trả phòng; đồ gửi tủ (volume) vẫn còn khi bạn quay lại.
-
-| | Named volume | Bind mount | tmpfs |
-|---|---|---|---|
-| Nằm ở đâu | vùng Docker quản lý | thư mục bạn chỉ định trên host | RAM |
-| Còn sau `docker rm` | có | có | không |
-| Hợp với | dữ liệu DB, file upload | code, config khi dev | file tạm, secret |
+Không gắn volume có tên thì bảng và dữ liệu đi theo container Postgres. Xoá nó, chạy container mới là gặp một database trống. Dòng đầu dưới đây đưa dữ liệu ra named volume `pgdata`, container sau gắn lại là thấy đủ.
 
 ```bash
-docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
+docker run -d -v pgdata:/var/lib/postgresql postgres:19                         # named volume
 # postgres 17 trở xuống mount /var/lib/postgresql/data; từ 18 là /var/lib/postgresql (mount sai chỗ là mất dữ liệu)
 docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app   # bind mount
 ```
 
-## 2. Gắn vào thư mục đã có file trong image thì sao?
+Dòng cuối là bind mount: sửa file trong `config` trên máy, container thấy ngay. Nó dính vào đường dẫn và quyền file của từng máy, nên dữ liệu DB cứ để named volume. Còn tmpfs dành cho file tạm hay secret, container dừng là hết.
 
-- **Named volume rỗng**: Docker chép nội dung có sẵn trong image vào volume lần đầu.
-- **Bind mount**: **che hết** nội dung trong image; thư mục host rỗng thì app thấy rỗng.
+## 2. Bind mount che file trong image
 
-## 3. Dọn volume?
+Image có sẵn `/app/config/application.yml`, bạn bind mount một thư mục host rỗng vào `/app/config`, app báo không thấy file. Bind mount che toàn bộ nội dung cũ của thư mục đích.
 
-`docker volume ls` để xem, `docker volume rm pgdata` để xoá hẳn dữ liệu. Với compose, `docker compose down` giữ volume, chỉ `down -v` mới xoá.
+Named volume thì khác: volume đang rỗng thì lần gắn đầu Docker chép file từ image sang.
+
+## 3. Xoá volume mà không mất database
+
+`docker volume ls` liệt kê, `docker volume rm pgdata` xoá hẳn. Với Compose, `docker compose down` giữ named volume, lần `up` sau dữ liệu vẫn còn. Thêm `-v` mới xoá.
 
 ## Câu hỏi nối tiếp
 
 - **Backup volume PostgreSQL thế nào?** Dùng `pg_dump`; chép file thô khi DB đang chạy dễ ra bản hỏng.
 - **Hai container dùng chung một volume?** Được, nhưng hai PostgreSQL chung một thư mục dữ liệu là hỏng.
 - **Bind mount báo Permission denied?** UID chạy trong container khác chủ thư mục trên host; `chown` thư mục theo UID đó.
-- **Bẫy:** "`docker compose down` làm mất dữ liệu DB." Chỉ `down -v` mới xoá; nhưng mount sai đường dẫn thì dữ liệu vẫn có thể mất.
+- **Bẫy:** Có khai volume chưa chắc đã an toàn. Gắn sai đường dẫn thì Postgres ghi ra chỗ khác, và xoá container xong mới biết mất dữ liệu.

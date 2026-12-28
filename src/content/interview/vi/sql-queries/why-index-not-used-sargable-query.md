@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai nhóm lý do: index **không dùng được** (hàm bọc cột, ép kiểu ngầm, `LIKE '%abc'`), hoặc planner **chọn không dùng** (quá nhiều dòng, bảng nhỏ). Đọc phần lớn bảng thì **quét cả bảng là đúng**.
+Hoặc điều kiện viết theo cách index không dùng được (bọc hàm quanh cột, ép kiểu ngầm, `LIKE '%abc'`), hoặc planner thấy đọc cả bảng rẻ hơn. Khi cần phần lớn bảng, Seq Scan là đúng.
 
 ```mermaid
 flowchart TD
@@ -34,17 +34,15 @@ flowchart TD
   P --> P1["Quá nhiều dòng, bảng nhỏ,<br/>thống kê sai"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Không bọc hàm quanh cột.
 2. Kiểu tham số khớp kiểu cột.
 3. Đọc nhiều thì quét là đúng.
 
-## 1. "Sargable" là gì?
+## 1. Điều kiện sargable so sánh trực tiếp trên cột
 
-**Sargable** nghĩa là điều kiện so sánh **trực tiếp trên cột**, nên dùng được index. Giống tra danh bạ theo tên: tìm "tên bắt đầu bằng An" thì nhanh, tìm "tên viết ngược bắt đầu bằng nA" thì phải đọc hết.
+Index trên `created_at` xếp các mốc thời gian theo thứ tự tăng dần. Trong đó không có giá trị `DATE(created_at)`, nên với điều kiện đầu tiên, database phải tính hàm cho từng dòng. Viết lại thành khoảng thì nó nhảy thẳng tới đầu ngày 1/5 và đọc tới hết ngày.
 
 ```sql
 WHERE DATE(created_at) = '2024-05-01'                       -- không dùng được index
@@ -52,22 +50,23 @@ WHERE created_at >= '2024-05-01'
   AND created_at <  '2024-05-02'                            -- dùng được
 ```
 
-## 2. Những dạng nào làm mất index?
+Kiểu viết thứ hai gọi là sargable, tức là dùng được để tìm trong index.
 
-- **Phép tính hoặc hàm trên cột**: `amount * 1.1 > 100`, `lower(email) = ?`.
-- **Ép kiểu ngầm**: `phone = 0912...` khi `phone` là `varchar` (MySQL; PostgreSQL thì báo lỗi luôn).
-- **Wildcard đầu**: `LIKE '%abc'`.
-- Buộc phải dùng hàm: tạo **index theo biểu thức**, như `CREATE INDEX ON users (lower(email))`.
+## 2. Các cách viết làm index mất tác dụng
 
-## 3. Khi nào quét cả bảng là đúng?
+- `amount * 1.1 > 100`: đổi thành `amount > 100 / 1.1`.
+- `lower(email) = ?`: tạo index theo biểu thức `CREATE INDEX ON users (lower(email))`.
+- `phone = 0912...` khi `phone` là `varchar`: MySQL ép cả cột sang số nên bỏ index, PostgreSQL báo lỗi luôn.
+- `LIKE '%abc'`: không biết ký tự đầu nên không có chỗ bắt đầu tìm.
 
-- Điều kiện khớp **hơn khoảng 5–10%** bảng.
-- Bảng chỉ vài trang dữ liệu.
+## 3. Planner chọn Seq Scan khi phải đọc nhiều dòng
 
-Sai khi `rows` ước lượng trong `EXPLAIN ANALYZE` **lệch xa thực tế**: chạy `ANALYZE` để cập nhật thống kê.
+Đọc qua index, mỗi dòng có thể tốn thêm một lần nhảy tới trang dữ liệu. Khi điều kiện khớp hơn khoảng 5–10% bảng, hoặc bảng chỉ có vài trang, đọc lần lượt thường rẻ hơn. Ngưỡng này tuỳ ổ đĩa và dữ liệu.
+
+Planner chọn sai khi nó đoán sai số dòng. Chạy `EXPLAIN ANALYZE`, thấy `rows` ước lượng lệch xa thực tế thì chạy `ANALYZE` để cập nhật thống kê.
 
 ## Câu hỏi nối tiếp
 
-- **Ép planner dùng index được không?** Được để thử, nhưng phải sửa nguyên nhân gốc.
-- **`CAST(created_at AS date)` có ổn không?** Không, vẫn là bọc hàm quanh cột.
-- **Bẫy:** "Thấy quét cả bảng là thêm index." Báo cáo đọc 60% bảng thì index chỉ làm chậm hơn.
+- **Ép planner dùng index được không?** Được để thử (`SET enable_seqscan = off`), nhưng vẫn phải sửa nguyên nhân gốc.
+- **`CAST(created_at AS date)` có ổn không?** Không, trong PostgreSQL đó vẫn là bọc quanh cột.
+- **Bẫy:** Thêm index cho báo cáo đọc 60% bảng không giúp nó nhanh hơn, mà mỗi lần ghi còn tốn thêm.

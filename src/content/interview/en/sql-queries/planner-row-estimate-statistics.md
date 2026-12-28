@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The planner chooses index or full scan, nested loop or hash join, from **estimated row counts**. Wrong estimates mean wrong plans: **fix the statistics**, don't force the planner with `enable_seqscan = off`.
+The planner picks indexes and join types from estimated row counts, so a wrong estimate easily leads to a wrong plan. Fix the statistics. Keep `enable_seqscan = off` for diagnosis in a single session.
 
 ```mermaid
 flowchart TD
@@ -35,21 +35,19 @@ flowchart TD
   B -->|"fix"| F["ANALYZE,<br/>CREATE STATISTICS"]
 ```
 
-
-
 **3 points to say:**
 
-1. Plan quality depends on estimates.
+1. The planner chooses a plan from estimated rows.
 2. Find the lowest node off by more than 10×.
-3. Fix statistics, never disable seqscan globally.
+3. Fix statistics; don't disable seqscan globally.
 
-## 1. Where do estimates come from?
+## 1. An estimate of 10 rows leads to a nested loop
 
-Like guessing party guests from last year's notebook: if the notebook is old or wrong, you order the wrong amount of food.
+With 10 outer rows, a nested loop looks up the inner table just 10 times, which is a reasonable choice. At run time the outer side returns 1 million rows and that lookup repeats 1 million times.
 
-Statistics are gathered by `ANALYZE` (or autovacuum): NULL fraction, number of distinct values, most common values, value distribution.
+That 10 was computed from statistics gathered by `ANALYZE` or autovacuum: the `NULL` fraction, the number of distinct values, the most common values and the distribution of the rest.
 
-## 2. Why are estimates off?
+## 2. Three reasons the row estimate is off
 
 | Cause | Fix |
 |---|---|
@@ -57,12 +55,16 @@ Statistics are gathered by `ANALYZE` (or autovacuum): NULL fraction, number of d
 | Related columns (city, district) | `CREATE STATISTICS ... ON city, district` |
 | Skewed data, sample too small | `ALTER COLUMN ... SET STATISTICS 1000` |
 
-## 3. How do you find the bad estimate?
+On the second row: by default the planner treats columns as independent and multiplies their fractions. If a city holds 10% of the rows and one of its districts holds 1%, the planner guesses 0.1% when the truth is 1%.
 
-In `EXPLAIN ANALYZE`, find the **lowest node** whose estimated `rows` is off **more than 10×** from actual; the error spreads to every node above it.
+The last two fixes only take effect after you run `ANALYZE` again.
+
+## 3. Read the plan from the lowest node up
+
+Run `EXPLAIN ANALYZE` and compare estimated `rows` with actual `rows` at each node, starting from the innermost. The first node off by more than 10× is the one to fix. The nodes above it build on that wrong number, so they are usually off as well.
 
 ## Follow-up questions
 
-- **When is `enable_seqscan = off` OK?** Only in one session to diagnose; globally it breaks other queries.
-- **Is lowering `random_page_cost` a hack?** No; 1.1–1.5 on SSDs correctly describes the hardware.
-- **Trap:** "The planner chose wrong, so force it." Usually the planner is right for the information it has; the information is wrong.
+- **When is `enable_seqscan = off` useful?** In a single session, for diagnosis.
+- **Should you lower `random_page_cost`?** Yes, on SSDs. A value of 1.1–1.5 describes the hardware better than the default of 4.
+- **Trap:** Disabling seqscan globally because of one slow query. The estimate is still wrong, and queries that need a full scan get slower.

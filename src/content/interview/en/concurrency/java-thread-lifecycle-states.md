@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A thread has **6 states**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **Only `start()` creates a new thread**; calling **`run()` directly** is just a normal method call.
+A thread has six states, from `NEW` to `TERMINATED`. Only `start()` creates a new thread. Call `run()` directly and the code runs right there on the calling thread.
 
 ```mermaid
 flowchart TD
@@ -42,11 +42,22 @@ flowchart TD
 2. `sleep` keeps the lock, `wait` releases it.
 3. Hand work to an executor.
 
-## 1. What are the six states?
+## 1. Reading thread states in a thread dump
 
-Like an employee: just hired (`NEW`), working or ready to work (`RUNNABLE`), waiting at a locked meeting-room door (`BLOCKED`), waiting for the boss to call (`WAITING`), waiting with a deadline (`TIMED_WAITING`), left the company (`TERMINATED`).
+The app hangs, you run `jstack <pid>`, and every thread comes with a `java.lang.Thread.State` line. Look it up here:
 
-## 2. How does `start()` differ from `run()`?
+| State | What the thread is doing |
+|---|---|
+| `NEW` | created, `start()` not called yet |
+| `RUNNABLE` | running, or waiting for a CPU |
+| `BLOCKED` | waiting to enter a `synchronized` block |
+| `WAITING` | waiting with no limit: `wait()`, `join()` |
+| `TIMED_WAITING` | waiting with a limit: `sleep(1000)` |
+| `TERMINATED` | `run()` has finished |
+
+If many threads are `BLOCKED` on one lock, go and find the thread that holds it.
+
+## 2. `start()` creates a new thread, `run()` doesn't
 
 ```java
 Thread t = new Thread(() -> System.out.println(Thread.currentThread().getName()));
@@ -55,16 +66,14 @@ t.start();   // prints "Thread-0": a new thread
 t.start();   // IllegalThreadStateException: never start twice
 ```
 
-## 3. `sleep()` vs `wait()`?
+`t.run()` is an ordinary method call, and `t` is still `NEW` when it returns. That's why the `start()` right after it is legal.
 
-| | `sleep` | `wait` |
-|---|---|---|
-| Holds the lock | yes | releases it |
-| Called where | anywhere | inside `synchronized` |
-| Wakes up | time's up | `notify` or time's up |
+## 3. `sleep()` keeps the lock, `wait()` releases it
+
+Call `Thread.sleep(1000)` inside a `synchronized` block and nobody else gets in for that whole second, because `sleep` doesn't release the lock. `lock.wait()` releases it first, then waits for a `notify` or a timeout. In return, you may only call `wait` while holding that same object's lock. To wait for a condition another thread will create, use `wait`.
 
 ## Follow-up questions
 
-- **How many ways to create a thread?** `extends Thread`, `Runnable`, `Callable`; in practice give a `Runnable` to an executor.
-- **What state is a thread waiting on socket I/O in?** `RUNNABLE`, because the JVM doesn't distinguish waiting on I/O.
-- **Trap:** "`run()` also runs in parallel." It runs only on the calling thread.
+- **How many ways to create a thread?** Extend `Thread`, or pass a `Runnable` to one. At work you mostly hand a `Runnable` or `Callable` to an executor.
+- **What state is a thread waiting on socket I/O in?** A platform thread shows `RUNNABLE`, because the JVM can't tell it is waiting inside an OS call.
+- **Trap:** Type `run()` by mistake and the code still works and gives the right result, only one task after another. No error tells you.

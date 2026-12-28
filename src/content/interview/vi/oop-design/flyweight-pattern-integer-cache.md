@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Flyweight** tiết kiệm bộ nhớ bằng cách **dùng chung object cho phần giống nhau**, phần riêng truyền qua tham số. Ví dụ: `Integer.valueOf` (-128..127), String pool.
+Flyweight dùng chung một object cho các giá trị giống nhau để tiết kiệm bộ nhớ. `Integer.valueOf` làm vậy từ -128 tới 127, nên `==` chỉ đúng trong khoảng này.
 
 ```mermaid
 flowchart TD
@@ -39,22 +39,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Phần dùng chung phải immutable.
-2. `==` chỉ tình cờ đúng, so giá trị dùng `equals`.
-3. Chỉ đáng khi có hàng triệu object trùng.
+2. So giá trị `Integer` bằng `equals`, không dùng `==`.
+3. Chỉ đáng tự viết khi có rất nhiều object trùng.
 
-## 1. Flyweight gồm những gì?
+## 1. `Integer` cache làm `==` đúng với 127, sai với 128
 
-Giống thư viện cho mượn sách: cả lớp đọc chung một cuốn, mỗi người tự nhớ mình đang đọc tới trang nào.
-
-```java
-record Font(String family, int size) {}            // dùng chung, bất biến
-record Glyph(char c, Font font) {}                 // chỉ vài trăm cái
-void draw(Glyph g, int x, int y) { }               // x, y là phần riêng, truyền vào
-```
-
-Một triệu ký tự trên trang chỉ cần vài trăm `Glyph`.
-
-## 2. Vì sao `==` lúc đúng lúc sai?
+Test so hai id kiểu `Integer` bằng `==`, dữ liệu mẫu toàn id nhỏ nên test xanh. Lên production, id vượt 127 và phép so trả `false` dù hai số bằng nhau.
 
 ```java
 Integer a = 127, b = 127;  a == b;   // true (cùng object trong cache)
@@ -62,15 +52,26 @@ Integer c = 128, d = 128;  c == d;   // false (hai object mới)
 c.equals(d);                         // true
 ```
 
-Autoboxing gọi `Integer.valueOf`. Test với id nhỏ thì qua, lên production id lớn thì hỏng. Chi tiết: [autoboxing và Integer cache](https://steelreed.com/interview/java-core/java-wrapper-autoboxing-integer-cache/).
+Khi gán `127` cho biến `Integer`, compiler gọi `Integer.valueOf(127)` và nhận object có sẵn trong cache. Số 128 nằm ngoài cache nên mỗi lần gọi tạo một object mới. Vì `==` so tham chiếu, kết quả phụ thuộc vào cache. Xem thêm [autoboxing và Integer cache](https://steelreed.com/interview/java-core/java-wrapper-autoboxing-integer-cache/).
 
-## 3. Khi nào đáng tự viết?
+## 2. Tách phần dùng chung khỏi toạ độ của từng ký tự
 
-- **Đáng**: hàng triệu object lặp lại cùng giá trị, đã đo heap thấy chúng chiếm phần lớn bộ nhớ.
-- **Không đáng**: vài nghìn object. Cache thêm độ phức tạp, phải thread-safe, cache không giới hạn sẽ rò bộ nhớ.
+Một văn bản triệu ký tự chỉ có vài trăm cặp ký tự và font khác nhau. Mỗi cặp giữ một `Glyph`, còn toạ độ thì truyền vào lúc vẽ:
+
+```java
+record Font(String family, int size) {}            // dùng chung, bất biến
+record Glyph(char c, Font font) {}                 // chỉ vài trăm cái
+void draw(Glyph g, int x, int y) { }               // x, y là phần riêng, truyền vào
+```
+
+`Glyph` phải immutable. Nếu sửa được cỡ chữ trên một `Glyph`, mọi vị trí đang dùng nó đều đổi theo.
+
+## 3. Đo heap trước khi tự viết cache
+
+Mở heap dump xem các object trùng giá trị chiếm bao nhiêu. Nếu có hàng triệu cái và chúng chiếm phần lớn heap thì nên làm. Vài nghìn object thì bỏ qua, vì cache phải thread-safe và cần giới hạn kích thước để không rò bộ nhớ.
 
 ## Câu hỏi nối tiếp
 
-- **Flyweight khác Singleton?** Singleton là một instance cho cả class; flyweight là một instance cho mỗi giá trị.
-- **JDK còn dùng ở đâu?** `Boolean.valueOf` (chỉ `TRUE`, `FALSE`), enum, String literal.
-- **Bẫy:** "`Double.valueOf` cũng cache." Không: `Float` và `Double` không có cache.
+- **Flyweight khác Singleton?** Singleton có một instance cho cả class. Flyweight có một instance cho mỗi giá trị.
+- **JDK còn dùng ở đâu?** `Boolean.valueOf` chỉ trả `TRUE` hoặc `FALSE`; String literal giống nhau dùng chung object trong String pool.
+- **Bẫy:** Đừng suy từ `Integer` ra mọi wrapper. `Float` và `Double` không có cache, nên hai lần boxing `1.0` có thể cho hai object khác nhau.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`-Xmx` chỉ giới hạn heap**; bộ nhớ thật (RSS) còn gồm metaspace, stack, phần của GC. Heap 1 GB thường dùng **1,4–1,8 GB**. Vượt limit là **OOMKilled**, exit **137**.
+`-Xmx` chỉ giới hạn heap. Bộ nhớ thật (RSS) còn có metaspace, stack và phần của GC, nên heap 1 GB thường dùng 1,4–1,8 GB. Vượt limit thì container bị OOMKilled, exit 137.
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,15 @@ flowchart TD
   R -->|"+ 10–20% headroom"| L["Memory limit<br/>requests = limits"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. RSS = heap + nhiều thứ ngoài heap.
 2. OOMKilled do kernel, không có log Java.
 3. Heap 60–75% limit.
 
-## 1. RSS gồm những gì?
+## 1. RSS của một service chạy `-Xmx1500m`
 
-Giống thuê kho: diện tích chứa hàng (heap) chưa phải tất cả, còn lối đi, bàn làm việc, tủ đồ.
+`kubectl top pod` báo khoảng 2.000 MB trong khi heap chỉ được phép tới 1.500 MB. Phần chênh là bộ nhớ JVM dùng ngoài heap:
 
 | Thành phần | Ví dụ |
 |---|---|
@@ -53,17 +51,15 @@ Giống thuê kho: diện tích chứa hàng (heap) chưa phải tất cả, cò
 | Metaspace + code đã JIT | 200 MB |
 | Stack của 200 thread | ~100 MB |
 | Phần của GC, buffer ngoài heap | ~200 MB |
-| **Tổng** | **~2.000 MB** → limit 2,2–2,5 GiB |
+| Tổng | ~2.000 MB |
 
-## 2. `OutOfMemoryError` khác `OOMKilled` ra sao?
+Service này nên có limit khoảng 2,2–2,5 GiB.
 
-| | `OutOfMemoryError` | `OOMKilled` |
-|---|---|---|
-| Ai gây | JVM | kernel |
-| Khi nào | một vùng JVM cạn | tổng RSS vượt limit |
-| Dấu vết | stack trace | không log, pod restart, exit 137 |
+## 2. `OutOfMemoryError` do JVM ném, `OOMKilled` do kernel
 
-## 3. Đặt limit thế nào?
+Khi heap hay metaspace cạn, JVM ném `OutOfMemoryError` và bạn có stack trace để đọc. Khi tổng bộ nhớ của container vượt limit, kernel gửi `SIGKILL`. JVM dừng ngay, không kịp ghi log. Lúc đó phải xem `kubectl describe pod`: lý do `OOMKilled`, exit code 137 (128 + 9).
+
+## 3. Đặt heap theo phần trăm memory limit
 
 ```text
 -XX:MaxRAMPercentage=70          # heap = 70% limit container
@@ -71,10 +67,10 @@ Giống thuê kho: diện tích chứa hàng (heap) chưa phải tất cả, cò
 -XX:NativeMemoryTracking=summary # xem: jcmd <pid> VM.native_memory summary
 ```
 
-Đặt `requests` bằng `limits` cho memory, load test rồi chừa thêm 10–20%.
+Chạy load test, đọc số từ Native Memory Tracking rồi chừa thêm 10–20%. Đặt memory `requests` bằng `limits` để node luôn dành đủ chỗ cho pod.
 
 ## Câu hỏi nối tiếp
 
-- **OOMKilled mà heap không đầy?** Nghi số thread tăng mãi, buffer ngoài heap, hoặc malloc của glibc (thử `MALLOC_ARENA_MAX=2`).
-- **Cho pod Java dùng swap được không?** Không; GC chạm cả heap, phần bị swap làm pause tăng vọt.
-- **Bẫy:** "Đặt `-Xmx` bằng memory limit." Chắc chắn OOMKilled vì phần ngoài heap không còn chỗ.
+- **OOMKilled mà heap không đầy thì xem gì?** Số thread tăng mãi, buffer ngoài heap, hoặc malloc của glibc (thử `MALLOC_ARENA_MAX=2`).
+- **Cho pod Java dùng swap được không?** Không nên. GC phải duyệt heap, gặp phần đã bị swap thì pause tăng vọt.
+- **Bẫy:** Đặt `-Xmx` bằng memory limit thì phần ngoài heap không còn chỗ. Pod chạy ổn lúc đầu rồi bị OOMKilled khi heap lớn dần.

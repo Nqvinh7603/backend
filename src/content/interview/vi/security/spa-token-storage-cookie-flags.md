@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-An toàn nhất là **token không vào JavaScript**: dùng **BFF**, trình duyệt chỉ giữ session cookie **`HttpOnly; Secure; SameSite=Lax`**. Token trong **`localStorage`** thì XSS nào cũng đọc được.
+An toàn nhất là không để token vào JavaScript: backend (BFF) giữ token, trình duyệt chỉ có session cookie `HttpOnly; Secure; SameSite=Lax`. Token trong `localStorage` thì script XSS nào cũng đọc được.
 
 ```mermaid
 flowchart TD
@@ -41,30 +41,29 @@ flowchart TD
 2. SPA tự giữ: access token trong bộ nhớ.
 3. `HttpOnly` không chặn được XSS.
 
-## 1. Các nơi lưu so với nhau thế nào?
+## 1. `localStorage`, biến JavaScript và cookie `HttpOnly`
 
-Giống để chìa khoá nhà: `localStorage` là để dưới thảm, ai vào được sân cũng lấy được; cookie `HttpOnly` là két mà chỉ người đưa thư (trình duyệt) mở được.
+`localStorage.getItem("access_token")` là tất cả những gì một script độc cần để lấy token. Token còn đó cả khi đã đóng tab, nên chỗ này tiện nhất nhưng rủi ro nhất.
 
-| Nơi lưu | XSS đọc được? | Ghi chú |
-|---|---|---|
-| `localStorage` | có | dễ nhất, rủi ro nhất |
-| Bộ nhớ JS | có, khi trang đang mở | mất khi tải lại trang |
-| Cookie `HttpOnly` | không đọc được | phải chống CSRF |
-| BFF | JS không thấy token | backend giữ token |
+Giữ access token trong biến JavaScript thì đỡ hơn: script chỉ lấy được khi trang đang mở. Refresh token sống lâu hơn nên để trong cookie `HttpOnly`. Trình duyệt tự gửi cookie, vì vậy phải chống thêm CSRF.
 
-## 2. Các cờ cookie làm gì?
+Dựng được BFF thì chọn BFF, vì cả hai loại token đều ở lại server.
 
-- `HttpOnly`: JavaScript không đọc được.
+## 2. Các cờ của session cookie
+
+- `HttpOnly`: JavaScript không đọc được cookie.
 - `Secure`: chỉ gửi qua HTTPS.
-- `SameSite=Lax`: hạn chế gửi từ site khác.
-- Tiền tố `__Host-`: chỉ đúng host, `Path=/`, không gán domain.
+- `SameSite=Lax`: không gửi kèm request POST từ site khác, vẫn gửi khi người dùng bấm link sang trang bạn.
+- Tiền tố `__Host-`: buộc cookie có `Secure`, `Path=/` và không có `Domain`, nên subdomain khác không ghi đè được.
 
-## 3. `HttpOnly` có chặn được XSS không?
+Cookie refresh token đặt `Path=/auth/refresh` thì không dùng được tiền tố `__Host-`.
 
-Không. Script độc vẫn gọi API từ trang, trình duyệt tự kèm cookie; nó chỉ không **lấy trộm** cookie mang đi nơi khác được.
+## 3. XSS vẫn gửi được request dù cookie có `HttpOnly`
+
+Script độc chạy trong trang của bạn gọi `fetch("/api/orders")`, trình duyệt tự kèm cookie, server không phân biệt được với thao tác thật. `HttpOnly` chỉ ngăn nó chép giá trị cookie mang sang máy khác. Muốn chặn XSS phải escape dữ liệu khi hiển thị và đặt CSP.
 
 ## Câu hỏi nối tiếp
 
-- **BFF là gì?** Backend-for-frontend: server nhỏ đứng trước API, giữ token và cấp cookie cho trình duyệt.
-- **Refresh token để đâu?** Cookie `HttpOnly` với `Path` chỉ tới `/auth/refresh`.
-- **Bẫy:** "Cookie `HttpOnly` là hết lo XSS." XSS vẫn gửi request thay người dùng; phải chống XSS tận gốc.
+- **BFF là gì?** Backend-for-frontend: server nhỏ đứng trước API, giữ token và cấp session cookie cho trình duyệt.
+- **Tải lại trang mất access token thì sao?** SPA gọi `/auth/refresh` kèm cookie để lấy token mới.
+- **Bẫy:** Chuyển token sang cookie mà quên chống CSRF thì site khác có thể khiến trình duyệt gửi request kèm cookie của người dùng.

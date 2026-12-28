@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Remote state** is state shared in S3. A **lock** lets only one command write state at a time. S3 locks natively with **`use_lockfile = true`** (added in Terraform 1.10, generally available in 1.11); DynamoDB locking is **deprecated** since 1.11 (to be removed).
+State is shared in S3, and a lock lets one command write it at a time. Turn on `use_lockfile = true` (added in Terraform 1.10, generally available in 1.11); DynamoDB locking is deprecated.
 
 ```mermaid
 flowchart TD
@@ -40,11 +40,13 @@ flowchart TD
 2. `use_lockfile` replaces the DynamoDB table.
 3. Without a lock, two applies overwrite state.
 
-## 1. What breaks without a lock?
+## 1. Two `apply` runs at once overwrite state
 
-Like two people editing one spreadsheet and saving over each other. Two concurrent `apply` runs read the same old state and each writes its own. Result: resources exist on AWS but **vanish from state** (orphans that still cost money), or get created twice.
+Dev A and Dev B run `apply` at almost the same time, and both read the same old state. A finishes creating a load balancer and writes state. Seconds later B writes their own copy over it, and that copy has no load balancer.
 
-## 2. Minimal config
+It still runs on AWS and still costs money, but Terraform no longer knows about it. The next `apply` will try to create another one.
+
+## 2. Locking state with `use_lockfile`
 
 ```hcl
 terraform {
@@ -58,14 +60,16 @@ terraform {
 }
 ```
 
-## 3. What does the state bucket need?
+Terraform writes the `.tflock` object on the condition that it doesn't exist yet. If A gets it, S3 refuses B and B stops; A deletes the object when done. The old way locks just as well but needs a DynamoDB table on the side, so use `use_lockfile` in new projects.
 
-- **Versioning**: roll back a corrupted state.
-- **Encryption** (SSE-KMS) and Block Public Access: state holds passwords in plain text.
-- IAM access for CI and a few people only; one `key` per environment. The role needs `s3:GetObject`, `PutObject` and `DeleteObject` on the `<key>.tflock` object too.
+## 3. Securing the state bucket
+
+State can hold the DB password in plain text. So the bucket needs Block Public Access, SSE-KMS encryption, and access for CI and a few people only. Turn on versioning so you can go back when a state gets corrupted. Use one `key` per environment.
+
+The role running Terraform needs `s3:GetObject`, `PutObject` and `DeleteObject` on `<key>.tflock` as well.
 
 ## Follow-up questions
 
 - **Lock stuck because CI died mid-run?** Confirm nobody is running, then `terraform force-unlock <LOCK_ID>`.
 - **Migrating from DynamoDB to the lockfile?** Enable both for a while, then remove `dynamodb_table`.
-- **Trap:** `force-unlock` while another apply is still running, so both overwrite state.
+- **Trap:** Run `force-unlock` while someone else's apply is still going and you have let both of them overwrite state.

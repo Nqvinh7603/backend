@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mock các **phụ thuộc**, dùng **object thật** cho class đang test. Viết **ca thành công**, **từng ca lỗi**, và ở ca lỗi **kiểm không có tác dụng phụ** bằng `verify(..., never())`.
+Dùng object thật cho class đang test và mock các phụ thuộc của nó. Viết một test cho ca thành công và mỗi ca lỗi một test. Ca lỗi kiểm cả exception lẫn `verify(..., never())`.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Ca lỗi quan trọng ngang ca đúng.
 3. `never()` chứng minh không ghi.
 
-## 1. Hai test trông thế nào?
+## 1. Test thanh toán thành công và thanh toán bị từ chối
 
-Giống thử phanh xe: không chỉ thử xe chạy được, mà thử cả lúc phanh thì xe phải dừng.
+Khi cổng thanh toán từ chối thẻ, `placeOrder` phải ném `PaymentDeclinedException` và không được lưu đơn nào. Đó là hai điều riêng, nên test thứ hai có hai dòng kiểm.
 
 ```java
 @ExtendWith(MockitoExtension.class)
@@ -65,14 +65,17 @@ class OrderServiceTest {
 }
 ```
 
-## 2. Chọn ca test thế nào?
+`service` là object thật, chỉ `payment` và `orders` là mock. `verify` chỉ dùng được trên mock hoặc spy.
 
-- **Ca đúng**: kết quả trả về và dữ liệu được lưu.
-- **Ca lỗi**: đầu vào sai, phụ thuộc ném lỗi, hết hàng. Mỗi ca một test có tên nói rõ hành vi.
-- **Ranh giới**: giỏ rỗng, số lượng 0, đúng hạn mức.
+## 2. Chọn ca test từ các nhánh của `placeOrder`
+
+Đọc method từ trên xuống, mỗi chỗ có thể dừng sớm là một ca: giỏ không hợp lệ, hết hàng, thanh toán ném lỗi. Mỗi ca một test, đặt tên theo hành vi như `savesNothingWhenPaymentDeclined`, để khi đỏ chỉ cần đọc tên là biết hỏng gì.
+
+Sau đó thêm các giá trị biên: giỏ rỗng, số lượng 0, tổng tiền đúng bằng hạn mức.
 
 ## Câu hỏi nối tiếp
 
-- **`@InjectMocks` hay `new`?** `new OrderService(payment, orders)` rõ hơn và báo lỗi khi constructor đổi.
+- **`@InjectMocks` hay `new`?** `new OrderService(payment, orders)` rõ hơn, và constructor đổi thì test báo lỗi biên dịch.
 - **Kiểm "không gửi email" thế nào?** `verifyNoInteractions(mailer)`.
-- **Bẫy:** "`spy(service)` rồi stub vài method của nó cho dễ." Khi đó bạn đang test bản đã sửa, không phải code thật.
+- **Có nên `spy(service)` rồi stub vài method của nó?** Không, phần bị stub là code thật không còn được test.
+- **Bẫy:** Ca lỗi chỉ có `assertThrows` là chưa đủ. Code gọi `save` trước rồi mới `charge` vẫn ném đúng exception, và test không phát hiện ra.

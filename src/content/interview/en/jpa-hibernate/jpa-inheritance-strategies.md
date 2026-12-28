@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-JPA has three ways to store inheritance: **`SINGLE_TABLE`** (one shared table), **`JOINED`** (one table per class, joined by primary key), **`TABLE_PER_CLASS`**. **`@MappedSuperclass`** only shares fields and has **no parent table**.
+`SINGLE_TABLE` keeps all subclasses in one table. `JOINED` gives each class its own table, linked by primary key. `TABLE_PER_CLASS` uses independent tables. `@MappedSuperclass` only shares fields.
 
 ```mermaid
 flowchart TD
@@ -41,17 +41,9 @@ flowchart TD
 2. `JOINED` is stricter, but reads need joins.
 3. `@MappedSuperclass` is only Java inheritance.
 
-## 1. How do the three compare?
+## 1. `SINGLE_TABLE` stores every payment type in one table
 
-Like a filing cabinet: one drawer for every kind of paper (`SINGLE_TABLE`), or one drawer per kind linked by a number (`JOINED`).
-
-| Strategy | Pro | Con |
-|---|---|---|
-| `SINGLE_TABLE` | no joins, fast | subclass columns nullable, wide table |
-| `JOINED` | keeps `NOT NULL` | reads need joins |
-| `TABLE_PER_CLASS` | independent tables | shared queries use `UNION ALL`, rarely used |
-
-## 2. How do you write `SINGLE_TABLE`?
+The query `select p from Payment p` has to return card payments and bank transfers alike. With `SINGLE_TABLE`, Hibernate reads a single table and looks at the `type` column to decide which class to create:
 
 ```java
 @Entity @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
@@ -62,12 +54,20 @@ abstract class Payment { @Id Long id; BigDecimal amount; }
 class CardPayment extends Payment { String last4; }   // rows with type = 'CARD'
 ```
 
-## 3. When do you use `@MappedSuperclass`?
+A bank transfer row has no `last4`, so that column can't be `NOT NULL`. When subclasses add only a few columns, pick this one, because reads need no join.
 
-When you just want to share fields such as `id` and `createdAt` across entities. Each child table has those columns itself; you cannot query "all of them" through the parent.
+## 2. `JOINED` keeps `NOT NULL` at the cost of joins
+
+Each subclass has a table with its own columns, sharing the primary key of the `payment` table. `last4` lives in `card_payment`, so it can be `NOT NULL`. In return, reading a `CardPayment` joins two tables, and reading every `Payment` joins all the subclass tables. Choose `JOINED` when subclasses differ a lot and the DB has to enforce strict constraints.
+
+`TABLE_PER_CLASS` is rarely used: each subclass table holds all the columns, and fetching every `Payment` means a `UNION ALL` across them.
+
+## 3. `@MappedSuperclass` creates no parent table
+
+`BaseEntity` has `id` and `createdAt`, and `Order` and `Product` extend it. The DB has only `orders` and `products`, each with those two columns. `BaseEntity` isn't an entity, so you can't query everything through it. Use it when all you want is to reuse fields.
 
 ## Follow-up questions
 
 - **What is a polymorphic query?** `select p from Payment p` returns every subclass.
 - **Is there an option besides inheritance?** Composition, or one table with a JSON column for per-type attributes.
-- **Trap:** "`@MappedSuperclass` is an inheritance strategy." It creates no relationship in the database at all.
+- **Trap:** Make `Payment` a `@MappedSuperclass`, then find you need a `@ManyToOne Payment`, and it can't be mapped: the parent has no table to point to.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Check-then-act** ("check, then do") is **two separate steps**, so two concurrent requests both see "not there yet" and create a duplicate. Let **the database check and write in one operation**.
+Check-then-act means checking first and acting afterwards, in two separate steps. Two concurrent requests both see "not there" and both create. Let the database check and write in one statement.
 
 ```mermaid
 flowchart TD
@@ -37,16 +37,15 @@ flowchart TD
   S --> R
 ```
 
-
 **3 points to say:**
 
-1. Two separate steps race under concurrency.
-2. Use a **unique constraint + upsert**.
+1. Another request can slip in between the check and the write.
+2. Use a unique constraint with an upsert.
 3. `@Transactional` or `synchronized` doesn't fix it.
 
-## 1. How does the race happen?
+## 1. Two sign-ups with the same email create two customers
 
-Like two people who both see an empty seat and sit down at once: each "saw correctly", but together it's wrong.
+A user double-clicks "Sign up", and the two requests land on two different instances:
 
 ```text
 A: SELECT email = x  → none
@@ -54,7 +53,9 @@ B: SELECT email = x  → none
 A: INSERT x;  B: INSERT x  → duplicate
 ```
 
-## 2. How do you write get-or-create correctly?
+When B reads, A hasn't written anything, so "none" is correct. By the time B writes, that answer is out of date. Testing alone on a dev machine, you will almost never see this bug.
+
+## 2. Get-or-create with `ON CONFLICT DO NOTHING`
 
 ```sql
 INSERT INTO customer(email, name) VALUES (?, ?)
@@ -62,16 +63,14 @@ ON CONFLICT (email) DO NOTHING;        -- PostgreSQL
 SELECT id FROM customer WHERE email = ?;
 ```
 
-**The unique constraint is the real guard**: the database makes sure only one side wins. A check in code only gives a nicer error.
+The `email` column needs a unique constraint; without one this statement fails with an error. When two `INSERT`s arrive together, one writes the row and the other waits for it to commit, then skips. At READ COMMITTED, the default level, the following `SELECT` sees the row just committed, so both get the same `id`. You can still check first in code to give a friendlier message, but the constraint is what stops duplicates.
 
-## 3. Which fixes are wrong?
+## 3. Why `@Transactional`, `synchronized` and `FOR UPDATE` don't stop it
 
-- **SELECT then INSERT in `@Transactional`**: a transaction doesn't merge two steps into one.
-- **`synchronized`**: locks inside one JVM only, useless with several instances.
-- **`FOR UPDATE` on a row that doesn't exist**: there's no row to lock.
+At the default isolation level, two transactions can't see each other's uncommitted rows, so with `@Transactional` both still read nothing. `synchronized` locks inside one JVM only, which is no help with 3 instances. `SELECT ... FOR UPDATE` locks rows that exist, and this email has none yet.
 
 ## Follow-up questions
 
-- **What about counters (seats, stock)?** `UPDATE ... SET n = n - 1 WHERE id = ? AND n > 0`, 0 rows means sold out.
-- **What if the client resends the request?** Add an idempotency key (a "do it once" code).
-- **Trap:** "Wrapping it in a transaction removes the race." A transaction doesn't turn read-then-write into one step.
+- **What about decrementing seats or stock?** `UPDATE ... SET n = n - 1 WHERE id = ? AND n > 0`; 0 rows updated means sold out.
+- **What if the client resends the request?** Add an idempotency key, which lets the server recognize a request it has already handled.
+- **Trap:** With a unique constraint but still `SELECT` then `INSERT`, there are no duplicates, but the losing request gets a unique violation and the user sees a 500 unless the code catches it.

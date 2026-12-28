@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Class được **nạp lần đầu khi dùng tới**. **Parent delegation**: classloader **hỏi cha trước**, nên class lõi như `String` luôn do JDK nạp, không bị thay thế.
+JVM nạp class khi code cần tới nó. Theo parent delegation, classloader hỏi loader cha trước rồi mới tự tìm, nên class lõi như `String` luôn lấy từ JDK.
 
 ```mermaid
 flowchart TD
@@ -34,27 +34,19 @@ flowchart TD
   B -->|"không có"| C["Loader con tự nạp<br/>từ classpath"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Nạp, kiểm tra, chạy static block một lần.
 2. Hỏi cha trước để bảo vệ class lõi.
 3. Danh tính class = tên + classloader.
 
-## 1. Delegation hoạt động thế nào?
+## 1. Thứ tự tìm class theo parent delegation
 
-Giống xin giấy tờ: nhân viên hỏi cấp trên trước, cấp trên không có mới tự làm.
+Lần đầu chạy tới `new Order()`, JVM giao tên class cho application loader. Loader này hỏi platform loader, platform loader hỏi bootstrap, nơi giữ class lõi trong `java.base`. Không ai có `Order`, lúc đó nó mới tìm trong classpath của bạn.
 
-- **Bootstrap** nạp class lõi (`java.base`).
-- **Platform** nạp phần mở rộng của JDK.
-- **Application** nạp class của bạn từ classpath.
+Nhờ vậy, một file `java/lang/String.class` lạ trong classpath không thay được `String` của JDK. Tomcat đảo thứ tự cho từng webapp, tìm trong `WEB-INF` trước, để hai app dùng được hai version của cùng một thư viện. Class của JDK thì vẫn lấy từ JDK.
 
-Tomcat cố ý làm ngược (con trước) để mỗi webapp dùng version thư viện riêng.
-
-## 2. Static block chạy khi nào?
-
-Đúng **một lần**, lần đầu class được dùng thật: `new`, gọi static method, đọc static field (không phải hằng), `Class.forName`.
+## 2. Static block chỉ chạy một lần
 
 ```java
 class Config { static { System.out.println("init"); } }
@@ -62,16 +54,16 @@ new Config();   // in "init"
 new Config();   // không in nữa
 ```
 
-## 3. Vì sao `Order cannot be cast to Order`?
+Static block chạy ở lần dùng thật đầu tiên. Gọi static method, đọc static field không phải hằng, hay `Class.forName("Config")` cũng tính là dùng.
 
-JVM nhận diện class bằng **(tên đầy đủ, classloader nạp nó)**. Hai loader cùng nạp `com.acme.Order` tạo ra **hai kiểu khác nhau**.
+## 3. `ClassCastException` do hai classloader nạp trùng class
 
-- Hay gặp: JAR nằm cả trong webapp lẫn `tomcat/lib`; DevTools restart.
-- Debug: in `obj.getClass().getClassLoader()` ở hai phía.
-- Sửa: bỏ JAR trùng, để class dùng chung ở loader cha.
+Lỗi này xuất hiện khi hai loader cùng nạp `com.acme.Order`. JVM phân biệt class theo tên đầy đủ kèm loader đã nạp, nên với nó đây là hai kiểu khác nhau.
+
+In `getClassLoader()` của class ở hai phía là thấy. Nguyên nhân thường là một JAR nằm cả trong webapp lẫn `tomcat/lib`, bỏ một bản là hết. Ở máy dev, DevTools restart cũng gây lỗi này.
 
 ## Câu hỏi nối tiếp
 
-- **`ClassNotFoundException` khác `NoClassDefFoundError`?** Cái đầu: nạp động không thấy class; cái sau: lúc compile có, lúc chạy thiếu hoặc static init từng lỗi.
-- **Đọc `static final int X = 5` có chạy static block không?** Không, compiler đã chép hằng vào chỗ dùng.
-- **Bẫy:** "Mọi class được nạp hết lúc khởi động." JVM nạp khi cần; `-verbose:class` cho thấy class nào nạp lúc nào.
+- **`ClassNotFoundException` khác `NoClassDefFoundError`?** Cái đầu: nạp theo tên mà không thấy. Cái sau: lúc compile có, lúc chạy thiếu, hoặc static block từng lỗi.
+- **Đọc `static final int X = 5` có chạy static block không?** Không, compiler đã chép số 5 vào chỗ dùng.
+- **Bẫy:** Tưởng mọi class được nạp lúc khởi động thì thấy app lên là yên tâm, nhưng JAR thiếu có thể tới request đầu tiên mới lộ. Xem thứ tự nạp bằng `-verbose:class`.

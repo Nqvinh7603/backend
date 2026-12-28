@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **fail-fast** iterator remembers **how many times the collection was modified** (`modCount`) when created. If the collection is changed **not through that iterator**, `next()` throws **`ConcurrentModificationException`**, even with **just one thread**.
+A fail-fast iterator remembers how many times the collection had been modified (`modCount`) when it was created. If anything is added or removed behind its back, `next()` throws `ConcurrentModificationException` (CME), even with a single thread. A fail-safe iterator carries on without throwing.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Use `removeIf` or `iterator.remove()`.
 3. Fail-fast does not protect multithreading.
 
-## 1. How do you remove while iterating?
+## 1. Removing inside a for-each causes a CME
 
-Like counting a queue while someone slips out: the counter notices the number changed and stops.
+The log says `ConcurrentModificationException` and points at a harmless-looking for-each. A for-each really runs on an iterator. `list.remove(s)` raises the list's `modCount` while the iterator still holds the old number, so the next `next()` sees the mismatch and throws.
 
 ```java
 for (String s : list) if (s.isEmpty()) list.remove(s);   // CME
@@ -52,19 +52,20 @@ Iterator<String> it = list.iterator();
 while (it.hasNext()) if (it.next().isEmpty()) it.remove();   // correct
 ```
 
-## 2. Fail-fast vs fail-safe?
+Prefer `removeIf` because it is shorter. Use `it.remove()` when the loop has other work to do with the element.
 
-| Kind | Example | When modified during iteration |
-|---|---|---|
-| Fail-fast | `ArrayList`, `HashMap` | throws CME |
-| Fail-safe | `CopyOnWriteArrayList`, `ConcurrentHashMap` | iterates a snapshot or current data, no throw |
+## 2. `CopyOnWriteArrayList` and `ConcurrentHashMap` don't throw CME
 
-## 3. Does fail-fast protect multithreading?
+`CopyOnWriteArrayList` iterates over a snapshot taken when the iterator was created, so elements added later don't show up. Every write copies the whole array, which only suits lists that are read a lot and rarely written.
 
-No. CME is a best-effort check, not a guarantee. Many threads writing need a thread-safe collection.
+`ConcurrentHashMap` iterates over the live data, so a change made halfway through may or may not be seen. The Java docs call this weakly consistent; "fail-safe" is just the name people use in interviews.
+
+## 3. Fail-fast does not protect multithreaded code
+
+The `modCount` check is best effort. Two threads changing one `ArrayList` may cause a CME, or may quietly lose elements. If several threads write, use a thread-safe collection from the start, and never write code that catches CME to carry on.
 
 ## Follow-up questions
 
-- **Why does removing the second-to-last element not fail?** `hasNext()` returns `false` at once, so the loop ends before `next()` checks.
+- **Why does removing the second-to-last element not fail?** The size drops to exactly the current position, so `hasNext()` returns `false` and the loop ends before `next()` checks. The last element is skipped.
 - **Does `synchronizedList` fix this?** No, this is not a multithreading bug.
-- **Trap:** "CME only happens with many threads." One thread removing in a for-each causes it too.
+- **Trap:** The word "Concurrent" sends people looking for a second thread and adding locks, and the error stays. Check the for-each first.

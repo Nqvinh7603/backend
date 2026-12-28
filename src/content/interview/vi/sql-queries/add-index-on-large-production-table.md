@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chọn index bằng **số liệu** (truy vấn tốn tổng thời gian nhất), rồi tạo index **không khoá ghi**: `CREATE INDEX CONCURRENTLY` ở PostgreSQL, online DDL hoặc gh-ost ở MySQL.
+Chọn index cho truy vấn tốn tổng thời gian nhất, rồi tạo mà không khoá ghi: `CREATE INDEX CONCURRENTLY` ở PostgreSQL, online DDL hoặc gh-ost ở MySQL.
 
 ```mermaid
 flowchart TD
@@ -35,22 +35,19 @@ flowchart TD
   C -->|"hỏng, INVALID"| E["DROP INDEX<br/>CONCURRENTLY"]
 ```
 
-
 **3 ý phải nói:**
 
 1. Chọn theo tổng thời gian, kiểm bằng `EXPLAIN ANALYZE`.
 2. PostgreSQL: `CONCURRENTLY` kèm `lock_timeout`.
-3. Theo dõi khi chạy, có sẵn kế hoạch rollback.
+3. Theo dõi khi chạy, có kế hoạch rollback.
 
-## 1. Lấy gì để quyết định?
+## 1. Chọn truy vấn cần index từ `pg_stat_statements`
 
-Giống sửa đường: sửa đoạn nhiều xe kẹt nhất trong ngày, không phải đoạn có một vụ kẹt lâu nhất.
+Một báo cáo chạy 40 giây, ngày ba lần, tốn 120 giây. Một câu tra thanh toán chỉ 5 ms nhưng chạy 2 triệu lần, tốn 10.000 giây. Xếp theo tổng thời gian thì câu thứ hai đáng làm trước.
 
-- Lấy truy vấn từ `pg_stat_statements`, xếp theo **số lần gọi × thời gian**.
-- Thử index trên staging có dữ liệu cỡ thật, so `EXPLAIN ANALYZE` trước và sau.
-- Nhớ: thêm index là ghi chậm hơn một chút.
+Thử index trên staging có lượng dữ liệu tương đương và so `EXPLAIN ANALYZE` trước, sau. Mỗi index thêm vào đều làm ghi chậm đi một chút.
 
-## 2. Tạo trên PostgreSQL thế nào?
+## 2. Tạo bằng `CREATE INDEX CONCURRENTLY` trên PostgreSQL
 
 ```sql
 SET lock_timeout = '5s';
@@ -58,19 +55,16 @@ CREATE INDEX CONCURRENTLY idx_payment_ref ON payment (provider_ref);
 -- hỏng giữa chừng: index INVALID → DROP INDEX CONCURRENTLY rồi làm lại
 ```
 
-- Không chạy trong transaction (tách khỏi migration Flyway thường).
-- Một transaction treo lâu sẽ chặn nó.
-- Index unique: dọn dữ liệu trùng trước.
+Lệnh này không chạy được trong transaction, nên tách thành một migration Flyway riêng. Nó còn phải chờ các transaction cũ kết thúc; chờ quá 5 giây thì lệnh bị huỷ và có thể để lại index INVALID. Xem `pg_stat_activity` trước khi chạy.
 
-## 3. Còn MySQL?
+Với index unique, dọn dữ liệu trùng trước. Còn một cặp trùng là lệnh hỏng.
 
-| Cách | Ghi trong lúc tạo | Lưu ý |
-|---|---|---|
-| `ALGORITHM=INPLACE, LOCK=NONE` | Có | Vẫn cần khoá metadata ngắn |
-| gh-ost / pt-osc | Có | Chép sang bảng mới, tránh replica bị trễ |
+## 3. Online DDL và gh-ost trên MySQL
+
+`ALGORITHM=INPLACE, LOCK=NONE` cho ghi bình thường trong lúc tạo, chỉ cần khoá metadata ngắn. Nhược điểm là replica phải chạy lại cả lệnh nên có thể trễ lâu. Bảng 200 triệu dòng có replica phục vụ đọc thì nên dùng gh-ost: nó chép dần sang bảng mới và tự chậm lại khi replica trễ.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao cần `lock_timeout`?** Lệnh DDL chờ khoá sẽ chặn mọi truy vấn xếp sau; timeout ngắn giúp bỏ cuộc sớm rồi thử lại.
+- **Vì sao cần `lock_timeout`?** DDL cần khoá mạnh như `ALTER TABLE` mà đứng chờ thì mọi truy vấn đến sau phải chờ theo. Timeout ngắn giúp bỏ cuộc sớm rồi thử lại.
 - **Xoá index thừa an toàn thế nào?** `DROP INDEX CONCURRENTLY`; MySQL 8 có invisible index để thử ẩn trước.
-- **Bẫy:** "`CONCURRENTLY` là không rủi ro." Nó chậm hơn, tốn I/O, có thể để lại index INVALID.
+- **Bẫy:** Chạy `CONCURRENTLY` rồi không kiểm lại. Nếu lệnh hỏng, index INVALID không giúp truy vấn nào nhưng vẫn có thể làm chậm lệnh ghi.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Secret **không bao giờ nằm trong code hay image**. Pipeline dùng **OIDC** lấy quyền cloud **sống vài phút** thay key dài hạn. Kubernetes Secret **chỉ là base64**, nên nguồn gốc nên là **kho secret** riêng.
+Không để secret trong code hay image. CI dùng OIDC để lấy quyền cloud ngắn hạn. Secret gốc nằm ở Vault hoặc secret manager, vì Kubernetes Secret chỉ là base64.
 
 ```mermaid
 flowchart TD
@@ -34,36 +34,36 @@ flowchart TD
   KS -->|"mount dạng file"| P["Pod"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. CI dùng OIDC.
-2. K8s Secret không phải mã hoá.
+1. CI dùng OIDC, không giữ key dài hạn.
+2. Base64 không phải mã hoá.
 3. Lộ secret: thu hồi trước.
 
-## 1. Bảo vệ secret trong pipeline thế nào?
+## 1. Job deploy lấy quyền cloud bằng OIDC
 
-Giống thẻ khách ra vào toà nhà: phát cho từng lần, hết giờ là vô hiệu, thay vì đưa chìa khoá chính.
+Job deploy cần quyền đẩy image lên cloud. Access key lưu trong CI dùng được tới khi có người thu hồi. Với OIDC, job xin GitHub một token có chữ ký ghi rõ repo và nhánh. Cloud kiểm token rồi cấp credential sống vài phút tới một giờ.
 
-- **OIDC**: job xin token có chữ ký, cloud đổi lấy quyền **sống vài phút**. Không còn key nào để lộ.
-- **Ghim action bên thứ ba theo commit SHA**, không theo tag, vì tag có thể bị dời sang mã độc.
-- `permissions:` tối thiểu; **không đưa secret** vào job chạy code từ PR của người ngoài.
+Để code lạ không đọc được secret còn lại trong CI, hãy ghim action bên thứ ba theo commit SHA, đặt `permissions:` tối thiểu, và không đưa secret vào job chạy code từ PR của người ngoài.
 
-## 2. Vì sao Kubernetes Secret chưa đủ?
+## 2. Kubernetes Secret đọc ra được bằng một lệnh
 
-- **Base64 không phải mã hoá**: ai đọc được Secret trong namespace là có giá trị.
-- Cải thiện: bật **mã hoá khi lưu**, phân quyền chặt, **mount dạng file** thay vì biến môi trường, đồng bộ từ **Vault hoặc secret manager của cloud** (có audit và xoay vòng).
+```bash
+kubectl get secret db -o jsonpath='{.data.password}' | base64 -d
+```
 
-## 3. Lỡ push secret lên `main` thì làm gì?
+Ai có quyền đọc Secret trong namespace đều chạy được. Vì vậy cần siết RBAC và bật mã hoá etcd.
 
-1. **Thu hồi và thay key mới ngay**: bot quét GitHub công khai trong vài phút.
-2. Kiểm **log truy cập** xem key đã bị dùng chưa.
-3. Rồi mới xoá khỏi lịch sử Git; bản clone và fork vẫn giữ bản sao.
+Secret gốc nên đặt ở Vault hoặc secret manager, nơi có log truy cập và đổi key định kỳ, rồi External Secrets đồng bộ vào cụm. Pod nên mount secret dạng file. Biến môi trường dễ bị in ra log và không đổi được khi container đang chạy.
+
+## 3. Xử lý API key đã push lên `main`
+
+1. Thu hồi và cấp key mới ngay. Bot quét GitHub có thể tìm ra key trong vài phút.
+2. Xem log truy cập để biết key đã bị dùng chưa.
+3. Sau đó mới xoá key khỏi lịch sử Git; bản clone và fork vẫn còn nó.
 
 ## Câu hỏi nối tiếp
 
-- **Đổi mật khẩu DB không downtime?** Cho hai mật khẩu cùng hợp lệ một thời gian.
-- **Spring Boot đọc secret mount file?** `spring.config.import=configtree:/etc/secrets/`.
-- **Bẫy:** "Xoá commit chứa secret là đủ." Key đã lên Git phải coi như đã lộ và thay mới.
+- **Đổi mật khẩu DB mà không downtime?** Cho hai credential cùng hợp lệ, chuyển app sang cái mới rồi khoá cái cũ.
+- **Spring Boot đọc secret mount dạng file?** `spring.config.import=configtree:/etc/secrets/`.
+- **Bẫy:** Force push xoá commit rồi coi như xong thì key vẫn còn hiệu lực, ai đã chép vẫn dùng được.

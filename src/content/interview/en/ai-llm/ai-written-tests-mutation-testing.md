@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Use **mutation testing**: a tool (for Java, **PIT**) **makes small code changes** and reruns the tests; still green means **that behaviour isn't checked**. The share of **killed mutants** is more honest than line coverage.
+Run mutation testing, which for Java means PIT. It makes a small change to the code (a mutant) and reruns the tests; if they stay green, nobody is checking that behavior.
 
 ```mermaid
 flowchart TD
@@ -36,18 +36,19 @@ flowchart TD
 
 **3 points to say:**
 
-1. A surviving mutant: no test checks that behaviour.
+1. A surviving mutant means that behavior is unchecked.
 2. Line coverage doesn't measure assertion quality.
-3. Write tests from the spec before letting AI implement.
+3. Write tests from the spec before the AI implements.
 
-## 1. Signs of weak tests?
+## 1. A mutant survives when the boundary is untested
 
-Like checking a safe by walking past it: "visited" (coverage) doesn't mean you tried to open it. If PIT changes `>` to `>=` and every test stays green, no assertion tells the two cases apart.
+The spec says orders above 500,000 ship free, and the code has `total > 500_000`. The AI wrote two tests, one order of 100,000 and one of 600,000. The line is covered and both are green.
 
-- Tests asserting exactly what the mock just returned.
-- Tests that only check "no exception thrown".
+PIT changes `>` to `>=` and reruns them, still green. The two versions differ only for an order of exactly 500,000, and no test tries that number. Add one that expects shipping to be charged and the mutant dies.
 
-## 2. How do you configure PIT?
+Two other useless kinds turn up often in AI-written tests: asserting the value a mock just returned, and checking only that nothing was thrown.
+
+## 2. Configure PIT and `mutationThreshold` in Maven
 
 ```xml
 <plugin>
@@ -56,12 +57,14 @@ Like checking a safe by walking past it: "visited" (coverage) doesn't mean you t
 </plugin>
 ```
 
-## 3. How do you avoid tests "derived from the code"?
+A `mutationThreshold` of 70 fails the build when fewer than 70% of mutants are killed. Tests on JUnit 5 or later also need the `pitest-junit5-plugin` dependency on this plugin; without it PIT can't run them.
 
-Write tests from the spec (Given/When/Then) first, then let AI implement. Tests the same agent writes after the code tend to confirm the code's bugs too.
+## 3. Write tests from the spec before the code
+
+When an agent writes the code and then its tests, it reads the code to work out the expected result. If the boundary is wrong in the code, the test demands the same wrong answer. Write the Given/When/Then cases from the spec, review them, and only then let the AI implement.
 
 ## Follow-up questions
 
-- **Run PIT on the whole project?** Slow; run it on key modules or only changed code.
-- **Which mutants can you ignore?** Equivalent mutants that don't change real behaviour.
-- **Trap:** "95% coverage means good tests." A line being executed doesn't mean it's checked.
+- **Can you run PIT on the whole project?** Yes, but it is slow. Start with the billing module, or run it only on changed code.
+- **Are there mutants you can ignore?** Equivalent mutants, where the edit doesn't change behavior, can't be killed by any test.
+- **Trap:** Quoting 95% coverage as proof of good tests. Delete every assertion and that number barely moves.

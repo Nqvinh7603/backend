@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The default scope is **singleton**: one object for the whole container. A singleton is **not thread-safe by itself**: many requests run on the same object at once, so the bean must **hold no state** (stateless).
+The default scope is singleton: one object for the whole container. Many requests share that object, so don't keep a request's data in its fields.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   S -->|"stateless, local variables"| Y["Safe"]
 ```
 
-
 **3 points to say:**
 
-1. Singleton is one object, not thread-safe.
+1. Singleton is one object, not thread-safe by itself.
 2. Request data travels through parameters.
 3. Prototype in a singleton: use `ObjectProvider`.
 
-## 1. What does the bug look like?
+## 1. Another request overwrites a field in the singleton
 
-Like one shared notebook for the whole office: everyone overwrites the same page and the information gets mixed up.
+User 1 downloads a report and gets user 2's. The bug only shows when two requests run at the same time:
 
 ```java
 @Service class ReportService {
@@ -54,9 +53,11 @@ Like one shared notebook for the whole office: everyone overwrites the same page
 }
 ```
 
-**Fix**: pass it as a **parameter** or local variable; for shared state use `AtomicLong`, `ConcurrentHashMap`.
+Thread A sets 1, thread B sets 2, then A reads the field back and sees 2. Spring adds no locking to a bean. Drop the field and pass `userId` as a parameter, because parameters belong to one thread.
 
-## 2. Which scopes does Spring have?
+Fields that hold injected dependencies are safe, since they don't change after startup. For a shared counter or map, use `AtomicLong` or `ConcurrentHashMap`.
+
+## 2. The scopes and how many objects each creates
 
 | Scope | Number of objects |
 |---|---|
@@ -64,12 +65,12 @@ Like one shared notebook for the whole office: everyone overwrites the same page
 | `prototype` | A new one per lookup |
 | `request` / `session` | One per request / session |
 
-## 3. What's wrong with injecting a prototype into a singleton?
+## 3. A prototype injected into a singleton is created once
 
-Injection happens **only once**, so the singleton keeps one prototype object forever. For a fresh one each time, use **`ObjectProvider<T>.getObject()`**.
+Spring injects exactly once, when it creates the singleton, so the singleton keeps the same prototype object forever. To get a new object each time, inject `ObjectProvider<T>` and call `getObject()`.
 
 ## Follow-up questions
 
 - **`ThreadLocal` in a singleton?** Fine, but call `remove()` because threads are reused.
-- **A real bug example?** `SimpleDateFormat` as a field; use `DateTimeFormatter` instead.
-- **Trap:** "Spring's singleton is the Singleton pattern." Spring means one per container, not one per ClassLoader.
+- **Which JDK class often causes this bug?** `SimpleDateFormat` as a field; use `DateTimeFormatter` instead.
+- **Trap:** Equating it with the Singleton pattern. Spring keeps one object per bean in a container; declare two `@Bean` methods of the same class and you have two objects.

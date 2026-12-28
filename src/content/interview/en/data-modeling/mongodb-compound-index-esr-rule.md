@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Follow **ESR**: Equality fields first, then the Sort field, then the Range field. With the range before the sort, MongoDB may have to sort in memory.
+Follow ESR: Equality fields, then the Sort field, then the Range field. With the range before the sort, MongoDB may have to sort in memory.
 
 | Position | Kind | Example |
 |---|---|---|
@@ -38,7 +38,9 @@ Follow **ESR**: Equality fields first, then the Sort field, then the Range field
 2. Range before sort: likely an in-memory sort.
 3. Check with `explain("executionStats")`.
 
-## 1. How does it apply to a real query?
+## 1. Building a compound index in ESR order
+
+An admin page needs `PAID` orders of 500,000 or more, ordered by creation date. The query and the index that goes with it:
 
 ```js
 db.orders.find({ status: "PAID", total: { $gte: 500000 } })
@@ -47,27 +49,25 @@ db.orders.find({ status: "PAID", total: { $gte: 500000 } })
 db.orders.createIndex({ status: 1, createdAt: -1, total: 1 })
 ```
 
-In the index, `PAID` orders sit next to each other, already ordered by `createdAt`. MongoDB reads them in that order and does not sort again.
+In this index the `PAID` orders form one continuous run, already ordered from newest to oldest. MongoDB walks along it and skips orders under 500,000 right there in the index. Results come out in order, so nothing needs sorting.
 
-## 2. What if the range comes before the sort?
+## 2. Range before sort causes an in-memory sort
 
-With `{ status: 1, total: 1, createdAt: -1 }`, matching orders are ordered by `total`, not by `createdAt`. MongoDB has to collect the results and sort them in memory.
+With `{ status: 1, total: 1, createdAt: -1 }`, the `PAID` run is ordered by amount instead. MongoDB can jump straight to 500,000, but the creation dates are mixed up, so it has to collect every result and sort in memory.
 
-Put the range before the sort only when the range is very selective.
+This order is still worth using when the range is very selective: with a few dozen orders left, the sort hardly matters.
 
-## 3. How do you read explain?
+## 3. Checking the index with `explain`
 
 ```js
 db.orders.find(filter).sort({ createdAt: -1 }).explain("executionStats")
 ```
 
-- `COLLSCAN`: a scan of the whole collection. `IXSCAN`: an index scan.
-- A `SORT` stage: an in-memory sort.
-- `totalKeysExamined` and `totalDocsExamined` close to `nReturned` is good.
+A `SORT` stage means an in-memory sort. `COLLSCAN` is a scan of the whole collection, `IXSCAN` goes through an index. Then compare `totalKeysExamined` and `totalDocsExamined` with `nReturned`: the closer they are, the less was read for nothing.
 
 ## Follow-up questions
 
-- **Is `$in` equality or range?** With a sort: a short list behaves like equality, a list of about 200 items or more like a range. The threshold may change between versions.
+- **Is `$in` equality or range?** With a sort, a short list is treated like equality and a list of about 200 items or more like a range. The threshold may change between versions.
 - **Can an aggregation use an index?** Yes, when `$match` is at the start of the pipeline.
 - **`@Indexed` is there, so why still `COLLSCAN`?** Since Spring Data MongoDB 3.0, index creation from annotations is off by default. Set `spring.data.mongodb.auto-index-creation` or create the index yourself.
-- **Trap:** "The most selective field goes first." ESR orders fields by the kind of condition, not by selectivity.
+- **Trap:** Putting the most selective field first out of habit. ESR goes by the kind of condition; going by selectivity can easily bring back a `SORT` stage.

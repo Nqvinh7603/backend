@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`stages`**: run in turns; a stage waits for **every** job in the previous stage. **`needs`**: a job starts as soon as the jobs it needs finish (a DAG). **`rules`** decide whether a job runs at all.
+`stages` run in turns: a stage waits for every job in the previous one. `needs` lets a job start as soon as the jobs it depends on finish (a DAG). `rules` decide whether a job joins the pipeline at all.
 
 | Keyword | What it does |
 |---|---|
@@ -36,13 +36,13 @@ quiz:
 
 **3 points to say:**
 
-1. Stages are fences, `needs` are arrows.
+1. A stage waits for everyone, `needs` for named jobs.
 2. Use `rules`, drop `only/except`.
 3. Production: manual job plus a protected environment.
 
-## 1. What does a production deploy need?
+## 1. Use `needs` to avoid waiting for the whole stage
 
-Stages are like a class waiting for the slowest student to hand in; `needs` lets anyone go once the parts they depend on are done.
+The test stage has two jobs: `unit-test` takes 3 minutes and `lint` takes 10. With `stages` alone, deploy waits the full 10 although it uses nothing from `lint`. With `needs` its turn comes after 3:
 
 ```yaml
 deploy-prod:
@@ -55,7 +55,13 @@ deploy-prod:
       when: manual
 ```
 
-## 2. What about a monorepo?
+The price is that `deploy-prod` can run even when `lint` is red. Any job that must be green before production belongs in `needs`.
+
+## 2. Use `rules` to deploy only from `main`
+
+The `rules` above are read top-down and the first match wins. On `main` the job appears and waits for a click. On other branches nothing matches, so the job is left out of the pipeline. To limit who can click, make `production` a protected environment, with approvers if you want them.
+
+## 3. Use `rules: changes` in a monorepo
 
 ```yaml
 api-test:
@@ -65,11 +71,10 @@ api-test:
         compare_to: refs/heads/main
 ```
 
-Only the changed part is tested, so pipelines are faster. Without `compare_to`, a branch pipeline compares with the previous push and can miss changes; on a new branch, a tag or a scheduled pipeline `changes` always counts as changed.
+A frontend change doesn't run `api-test`. Remember `compare_to`. Without it, a branch pipeline compares only with the previous push and can miss changes, while new branches, tags and scheduled pipelines always count as changed.
 
 ## Follow-up questions
 
-- **Who may click deploy to production?** A protected environment: only allowed groups, optionally with approvers.
 - **One pipeline per service?** Parent-child pipelines with `trigger: include:`.
 - **Two pipelines for every push?** Jobs match both branch and merge request rules; add `workflow: rules` to keep one kind.
-- **Trap:** mixing `only` and `rules` in one job: GitLab rejects the config.
+- **Trap:** Add `rules` to an old job, forget to delete its `only`, and GitLab rejects the config, so the whole pipeline doesn't run.

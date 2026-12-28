@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Interrupt là **yêu cầu dừng lịch sự**: một thread đặt cờ, thread kia **tự quyết định dừng**. Bắt `InterruptedException` thì **cờ đã bị xoá**, nên phải **ném tiếp** hoặc **đặt lại cờ**.
+Interrupt là yêu cầu dừng, thread nhận được tự quyết định dừng. Khi `InterruptedException` được ném thì cờ đã bị xoá, nên phải ném tiếp hoặc đặt lại cờ.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,11 @@ flowchart TD
 2. Không bao giờ để catch rỗng.
 3. Vòng lặp tính toán tự kiểm tra cờ.
 
-## 1. Xử lý đúng trông thế nào?
+## 1. Đặt lại cờ interrupt trong catch
 
-Giống người quản lý gõ cửa nhắc "nghỉ thôi": bạn tự cất đồ rồi về, không ai lôi bạn ra. Nhưng nếu bạn nghe rồi quên, sẽ không ai nhắc lại.
+Ứng dụng đang tắt, pool gọi `shutdownNow()` đúng lúc worker nằm trong `Thread.sleep(1000)`. `sleep` dừng chờ ngay, xoá cờ interrupt rồi ném `InterruptedException`.
+
+Method khai báo được `throws InterruptedException` thì cứ để exception đi tiếp lên trên. Không khai báo được, ví dụ trong `Runnable.run()`, thì làm thế này:
 
 ```java
 try { Thread.sleep(1000); }
@@ -54,18 +56,20 @@ catch (InterruptedException e) {
 }
 ```
 
-## 2. Ai phản hồi interrupt?
+Nhờ cờ được đặt lại, code gọi bên ngoài vẫn biết có yêu cầu dừng.
 
-- `sleep`, `wait`, `join`, `BlockingQueue.take`: ném `InterruptedException` ngay.
-- Vòng lặp tính toán thuần: không tự dừng, phải kiểm tra `Thread.currentThread().isInterrupted()`.
-- I/O socket cũ: thường không phản hồi, phải đóng socket hoặc đặt timeout.
+## 2. Code nào phản hồi interrupt, code nào không
 
-## 3. Vì sao chuyện này quan trọng?
+- `sleep`, `wait`, `join`, `BlockingQueue.take` ném `InterruptedException` ngay.
+- Vòng lặp chỉ tính toán thì không tự dừng, phải kiểm tra `Thread.currentThread().isInterrupted()` ở mỗi vòng.
+- Đọc `java.net.Socket` trên platform thread thì không phản hồi, phải đóng socket hoặc đặt read timeout.
 
-`shutdownNow()` của pool và huỷ `Future` đều dựa vào interrupt. Nuốt cờ thì task không dừng, ứng dụng tắt chậm hoặc treo.
+## 3. Nuốt interrupt làm `shutdownNow()` mất tác dụng
+
+`shutdownNow()` và `Future.cancel(true)` đều chỉ gửi interrupt, không có cách nào ép task dừng. Task bắt exception rồi chạy tiếp thì thread của pool còn sống và JVM không thoát. Trên Kubernetes, pod sẽ chờ hết 30 giây mặc định rồi bị kill, việc đang làm dở bị cắt ngang.
 
 ## Câu hỏi nối tiếp
 
-- **`Thread.interrupted()` khác `isInterrupted()` gì?** `interrupted()` đọc rồi **xoá** cờ; `isInterrupted()` chỉ đọc.
-- **Method không được ném checked exception thì sao?** Đặt lại cờ rồi trả về, hoặc bọc trong exception runtime.
-- **Bẫy:** "Catch rỗng là xong." Cờ đã bị xoá, yêu cầu dừng bị mất.
+- **`Thread.interrupted()` khác `isInterrupted()` gì?** `interrupted()` đọc rồi xoá cờ; `isInterrupted()` chỉ đọc.
+- **Muốn báo lỗi lên trên mà không được ném checked exception?** Đặt lại cờ trước, rồi bọc trong một runtime exception.
+- **Bẫy:** Để catch rỗng rồi trông vào điều kiện `while (!isInterrupted())` ở ngoài. Cờ đã bị xoá nên điều kiện đó luôn đúng và vòng lặp chạy tiếp.

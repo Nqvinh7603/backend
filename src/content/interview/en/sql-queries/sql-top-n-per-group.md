@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Number rows within each group** with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)`, then filter `rn <= 3` in an **outer query**. When each customer has very many orders, use `LATERAL` with an index.
+Use `ROW_NUMBER()` to number each customer's orders, newest first, then filter `rn <= 3` in an outer query. If you only need a few customers and each has very many orders, use `LATERAL` with an index.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   L --> R["Read 3 entries<br/>per customer, stop"]
 ```
 
-
 **3 points to say:**
 
 1. `ROW_NUMBER`, filter in the outer query.
 2. Many rows per group: `LATERAL` + index.
 3. Add `id` to `ORDER BY`.
 
-## 1. How do you write it with a window function?
+## 1. `ROW_NUMBER` numbers each customer's orders, the outer query filters
 
-Like picking the top 3 students in each class: rank within each class first, then take ranks 1–3.
+Put `WHERE rn <= 3` at the same level as `ROW_NUMBER()` and PostgreSQL says column `rn` does not exist. `WHERE` runs before window functions are computed, so there are no row numbers to filter on yet. That is why the numbering query goes inside a subquery or CTE:
 
 ```sql
 SELECT *
@@ -53,22 +52,24 @@ FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY customer_id
 WHERE rn <= 3;
 ```
 
-It must be wrapped: window functions run **after** `WHERE`, so you can't filter `rn` at the same level.
+`PARTITION BY` restarts the count at 1 for each customer. With `id DESC` added, two orders sharing a `created_at` still have a fixed order, so a rerun returns the same rows.
 
-## 2. How do you write it with `LATERAL`?
+## 2. `LATERAL` with an index reads only 3 orders per customer
+
+The query above reads the whole `orders` table, even if a customer has tens of thousands of orders and we want 3. `LATERAL` runs the subquery once per customer and stops when `LIMIT` is reached:
 
 ```sql
 SELECT c.id, o.*
 FROM customer c
 CROSS JOIN LATERAL (
   SELECT * FROM orders o WHERE o.customer_id = c.id
-  ORDER BY created_at DESC LIMIT 3) o;   -- one index seek per customer
+  ORDER BY created_at DESC, id DESC LIMIT 3) o;   -- one index seek per customer
 ```
 
-It needs an index on `(customer_id, created_at DESC)`. This reads only 3 rows per customer, while the window function reads and sorts the whole table.
+It needs an index on `(customer_id, created_at DESC, id DESC)`. Without one, every customer triggers another table scan, which is far slower than the window function. Pick `ROW_NUMBER` when a report covers most customers, and `LATERAL` when there are few customers or each has a very long order history.
 
 ## Follow-up questions
 
-- **What if N = 1?** PostgreSQL has `DISTINCT ON (customer_id)`.
-- **`ROW_NUMBER` or `RANK`?** `ROW_NUMBER` gives exactly 3 rows; `RANK` may give more on ties.
-- **Trap:** "`GROUP BY customer_id ... LIMIT 3`." `LIMIT` applies to the whole result, not per group.
+- **What if you only need the latest order?** PostgreSQL has `DISTINCT ON (customer_id)`, used with `ORDER BY customer_id, created_at DESC`.
+- **`ROW_NUMBER` or `RANK`?** `ROW_NUMBER` gives at most 3 rows per customer; `RANK` may give more on ties.
+- **Trap:** `GROUP BY customer_id` with `LIMIT 3` returns just 3 customers, because `LIMIT` cuts the whole result.

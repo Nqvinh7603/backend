@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Metric** trả lời "**có vấn đề không, lớn cỡ nào**" và dùng để cảnh báo; **trace** trả lời "**chậm ở đâu**"; **log** trả lời "**chuyện gì xảy ra**". Điều tra theo thứ tự đó, nối bằng **traceId**.
+Xem metric trước để biết chậm từ lúc nào, mở trace để thấy chậm ở đâu, rồi đọc log theo traceId để biết vì sao.
 
 ```mermaid
 flowchart TD
@@ -33,37 +33,30 @@ flowchart TD
   L --> C["Nguyên nhân: timeout, pool"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Metric để cảnh báo.
 2. Trace khoanh vùng, log chi tiết.
 3. 5 giây tròn thường là timeout.
 
-## 1. Điều tra theo các bước nào?
+## 1. Metric cho biết chậm từ lúc nào
 
-Giống khám bệnh: đo nhiệt độ (metric) để biết có sốt; chụp phim (trace) để biết chỗ nào; xét nghiệm chi tiết (log) để biết bệnh gì.
+Biểu đồ cho thấy p99 tăng từ 10:05, hãy xem lúc đó có gì: một lần deploy, GC dừng lâu, hay pool hết kết nối. Tách theo pod nữa. Chỉ một pod chậm thì nghi pod đó hoặc node của nó, tất cả cùng chậm thì nghi thứ dùng chung như DB.
 
-1. **Metric**: p99 tăng lúc nào; trùng lúc deploy, GC, pool chờ kết nối không? **Một pod hay tất cả?**
-2. **Trace**: lọc trace trên 3 giây; span chậm là DB, cổng thanh toán, hay **khoảng trống không có span** (chờ thread, GC)?
-3. **Log**: lọc theo traceId xem thử lại, timeout, câu SQL.
+Metric chỉ là con số gộp nên rẻ, đếm được mọi request và hợp để đặt cảnh báo.
 
-## 2. Con số 5 giây gợi ý gì?
+## 2. Tìm bước chậm bằng trace và log
 
-Thường là **một timeout**, không phải xử lý chậm thật: DNS thử lại (resolver Linux chờ 5 giây), timeout kết nối, hoặc thử lại sau timeout.
+Lọc trace trên 3 giây trong khoảng đó, rồi tìm span dài nhất, như câu SQL hay lời gọi cổng thanh toán. Có khi trace có một khoảng trống không span nào phủ, lúc ấy request đang chờ thread hoặc JVM đang GC.
 
-## 3. Ba loại tín hiệu khác nhau thế nào?
+Lấy traceId của trace này đi lọc log, thấy đúng các dòng của request đó: lần thử lại, lỗi timeout, câu SQL đã chạy. Log chi tiết nhất nhưng lưu cũng tốn nhất, nên để cuối, khi đã biết tìm gì.
 
-| | Metric | Trace | Log |
-|---|---|---|---|
-| Câu hỏi | bao nhiêu, xu hướng | ở đâu trong chuỗi gọi | chi tiết gì |
-| Chi phí | thấp | vừa (lấy mẫu) | cao |
-| Dùng cảnh báo | chính | hiếm | hạn chế |
+## 3. Chậm đúng 5 giây thường do timeout
+
+Xử lý chậm thật thì thời gian lúc 3 giây, lúc 7 giây. Lần nào cũng 5 giây thì gần như chắc có một timeout đứng sau. Nghi DNS trước: resolver Linux mặc định chờ 5 giây rồi mới hỏi lại. Sau đó mới tới timeout của HTTP client và pool.
 
 ## Câu hỏi nối tiếp
 
-- **Cảnh báo theo gì?** Theo SLO (tỉ lệ request dưới 300 ms), không theo ngưỡng CPU.
-- **Vì sao nhìn p99 mà không nhìn trung bình?** Trung bình che mất số ít request rất chậm.
-- **Request chậm không có trace?** Head sampling đã bỏ nó: dùng tail sampling hoặc exemplar.
-- **Bẫy:** "Có log tập trung là đủ." Thiếu metric và trace thì không biết bắt đầu tìm từ đâu.
+- **Đặt cảnh báo theo gì?** Theo SLO, ví dụ tỉ lệ request dưới 300 ms.
+- **Request chậm không có trace?** Head sampling đã bỏ nó. Dùng tail sampling để giữ trace chậm.
+- **Bẫy:** Chỉ có log tập trung thì bạn sẽ grep cả hệ thống mà không biết tìm ở service nào, lúc mấy giờ.

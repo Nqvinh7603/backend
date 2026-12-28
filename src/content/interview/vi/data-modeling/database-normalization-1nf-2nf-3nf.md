@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Normalization** là chia bảng sao cho **mỗi sự thật chỉ lưu một lần**, để thêm, sửa, xoá không làm dữ liệu mâu thuẫn.
+Normalization là chia bảng để mỗi sự thật chỉ lưu một lần. Nhờ vậy thêm, sửa, xoá không làm dữ liệu mâu thuẫn nhau.
 
 ```mermaid
 flowchart TD
@@ -39,26 +39,26 @@ flowchart TD
 2. 2NF: phụ thuộc cả khoá ghép.
 3. 3NF: không phụ thuộc qua cột khác.
 
-## 1. Câu dễ nhớ là gì?
+## 1. 1NF: mỗi ô chỉ chứa một giá trị
 
-Giống danh bạ: tên công ty ghi ở từng người thì công ty đổi tên phải sửa trăm chỗ; ghi một lần ở bảng công ty thì sửa một chỗ.
+Cột `tags` đang chứa `'java,sql,kafka'`, nên phải tìm bằng `LIKE '%sql%'` và nó khớp luôn `mysql`. Nhóm cột `phone1, phone2, phone3` cũng kẹt tương tự: ai có số thứ tư thì phải `ALTER TABLE`.
 
-Mọi cột phụ thuộc vào **"the key, the whole key, and nothing but the key"**: có khoá, phụ thuộc cả khoá, và chỉ khoá thôi.
+1NF đòi mỗi ô một giá trị. Tách tag sang bảng nối `post_tag`, số điện thoại sang bảng con `user_phone(user_id, phone)`.
 
-## 2. Vi phạm 1NF trông thế nào?
+## 2. 2NF: không phụ thuộc một phần khoá ghép
 
-Cột `tags = 'java,sql,kafka'` hoặc nhóm cột `phone1, phone2, phone3`.
-`LIKE '%sql%'` khớp nhầm `mysql`; thêm số thứ tư phải `ALTER TABLE`. Sửa: bảng con `user_phone(user_id, phone)` hoặc bảng nối `post_tag`.
+Bảng `order_items(order_id, product_id, product_name, qty)` có khoá ghép `(order_id, product_id)`. `qty` cần cả hai cột khoá mới xác định được, còn `product_name` chỉ cần `product_id`.
 
-## 3. Vi phạm 2NF và 3NF?
+Một cột phụ thuộc vào nửa khoá như vậy là vi phạm 2NF. Chuyển `product_name` sang bảng `product`. Khoá chỉ có một cột thì không gặp lỗi này.
 
-- **2NF** chỉ xảy ra với **khoá ghép**. `order_items(order_id, product_id, product_name, qty)`: `product_name` chỉ phụ thuộc `product_id`, một phần của khoá; tách sang `product`.
-- **3NF**: `employee(id, dept_id, dept_name)`: `dept_name` phụ thuộc `dept_id`, không phụ thuộc thẳng `id`. Đổi tên phòng phải sửa hàng nghìn dòng; quên một dòng là dữ liệu mâu thuẫn.
+## 3. 3NF: bỏ phụ thuộc bắc cầu
 
-Dữ liệu lặp giữa các dòng là dấu hiệu vi phạm 2NF/3NF, **không phải 1NF**.
+Trong `employee(id, dept_id, dept_name)`, `dept_name` đi theo `dept_id` chứ không đi thẳng theo `id`. Phòng có 200 người thì đổi tên phải sửa 200 dòng, sót một dòng là phòng đó có hai tên. 3NF bỏ kiểu phụ thuộc bắc cầu này: để tên phòng trong bảng `department`.
+
+Muốn nhớ cả ba thì có câu tiếng Anh: "the key, the whole key, and nothing but the key".
 
 ## Câu hỏi nối tiếp
 
-- **Normalization có làm chậm không?** Đọc cần nhiều JOIN hơn, nhưng ghi gọn và nhất quán. OLTP thường dừng ở 3NF.
-- **Rating học viên cho khoá học đặt ở đâu?** Ở bảng nối `user_course`, vì nó phụ thuộc cả cặp (user, course).
-- **Bẫy:** "PostgreSQL có kiểu mảng nên lưu list trong một cột là ổn." Được về kỹ thuật, nhưng mất FK; chỉ hợp với tag đơn giản.
+- **Normalization có làm chậm không?** Đọc cần nhiều JOIN hơn, ghi thì gọn và nhất quán. OLTP thường dừng ở 3NF.
+- **Rating học viên cho khoá học đặt ở đâu?** Ở bảng nối `user_course`, vì nó phụ thuộc cả cặp user và course.
+- **Bẫy:** Thấy tên sản phẩm lặp ở nhiều dòng rồi kết luận hỏng 1NF là sai. Mỗi ô vẫn chỉ có một giá trị, chỗ hỏng là 2NF hoặc 3NF.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The default fix: **move the method to another bean**. Need a transaction around **part** of a method: use **`TransactionTemplate`**. Self-injection, `AopContext` or AspectJ work, but use them only with a reason.
+By default, move the method to another bean. Self-injection, `AopContext` and AspectJ also work, but save them for code that is hard to split.
 
 ```mermaid
 flowchart TD
@@ -37,23 +37,17 @@ flowchart TD
 
 **3 points to say:**
 
-1. A separate bean is the cleanest fix.
-2. `TransactionTemplate` gives a small, explicit boundary.
+1. A separate bean is the default fix.
+2. `TransactionTemplate` when only part of a method needs a transaction.
 3. Write a test that checks the transaction is real.
 
-## 1. Comparing the options
+## 1. Move the method to another bean so the call goes through the proxy
 
-Like getting past the front desk (the proxy): either use the front door, or have the desk walk you in.
+When `importFile()` calls `this.saveRows()`, the call goes straight to the original object and the `@Transactional` on `saveRows()` is ignored. Move `saveRows()` to its own bean, say `OrderWriter`, and the call goes through a proxy again. It costs one more class, and anyone can see where the transaction starts.
 
-| Option | Pros | Cons |
-|---|---|---|
-| Separate bean (`OrderWriter`) | clear, easy to test | one more class |
-| `TransactionTemplate` | boundary around exactly what needs it | more code than an annotation |
-| `@Lazy` self-injection | quick fix | hard to read, close to a cycle |
-| `AopContext.currentProxy()` | no restructuring | ties code to Spring AOP |
-| AspectJ mode | works for self-calls and private methods | needs build-time or load-time weaving |
+## 2. `TransactionTemplate` wraps only the database write
 
-## 2. What TransactionTemplate looks like
+The partner API below takes 5 seconds. With `@Transactional` on the whole method, each import would hold a connection all that time. `TransactionTemplate` needs no proxy and opens the transaction only on the last line:
 
 ```java
 public void importFile(Path file) {
@@ -62,16 +56,22 @@ public void importFile(Path file) {
 }
 ```
 
-## 3. How do you check a transaction is active?
+## 3. Self-injection, `AopContext` and AspectJ for code that's hard to split
+
+Injecting the bean into itself with `@Lazy` is quick but hard to read. `AopContext.currentProxy()` needs `exposeProxy` turned on and ties the code to Spring AOP. AspectJ handles self-calls and `private` methods too, at the price of setting up weaving at build time or class-load time.
+
+## 4. Check in a test that a transaction is open
+
+Call this line from inside the method that needs the transaction:
 
 ```java
 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
 ```
 
-Put it inside the method under test, or turn on DEBUG logging for `org.springframework.transaction`.
+Don't put `@Transactional` on that test itself, because the test's own transaction would make the check always pass. You can also turn on DEBUG logging for `org.springframework.transaction`.
 
 ## Follow-up questions
 
 - **Do `@Async`, `@Cacheable`, `@Retryable` have the same issue?** Yes, they all go through a proxy; see [@Async pitfalls](https://steelreed.com/en/interview/concurrency/spring-async-pitfalls/).
 - **Why does a self-call skip the proxy?** See [self-invocation and rollback rules](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/).
-- **Trap:** "Make the method `public` and it works." A public method called through `this` still skips the proxy.
+- **Trap:** Changing the method from `private` to `public` and still calling it through `this`. The call still skips the proxy, so there is still no transaction.

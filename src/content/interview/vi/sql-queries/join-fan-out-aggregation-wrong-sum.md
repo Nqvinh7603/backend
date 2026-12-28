@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Fan-out**: join dòng cha với **hai bảng con cùng lúc** thì mỗi dòng cha bị nhân **m × n** lần, `SUM` và `COUNT` **sai**. Sửa: **gộp từng nhánh** trước rồi mới join.
+Join một dòng cha với hai bảng con cùng lúc thì ra m × n dòng, nên `SUM` và `COUNT` cộng lặp. Gộp từng bảng con về một dòng cho mỗi cha rồi mới join.
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,15 @@ flowchart TD
   P --> X
 ```
 
-
-
 **3 ý phải nói:**
 
-1. Hai nhánh con: nhân m × n.
-2. Gộp từng nhánh trước.
-3. `DISTINCT` không sửa `SUM`.
+1. Hai nhánh con cho ra m × n dòng.
+2. Gộp từng nhánh trước, join sau.
+3. `DISTINCT` không sửa được `SUM`.
 
-## 1. Sai ở đâu?
+## 1. Đơn thu 600.000 đồng nhưng `SUM` ra 1.800.000
 
-Giống chụp ảnh nhóm: 3 bạn nam và 2 bạn nữ ghép cặp thì ra 6 ảnh; đếm người qua ảnh là đếm sai.
+Khách trả đơn 1 làm hai lần, 400.000 và 200.000 đồng. Đơn này có 3 dòng `order_item`. Câu dưới đây ghép mỗi item với mỗi payment, nên mỗi payment xuất hiện ba lần:
 
 ```sql
 SELECT o.id, SUM(i.amount), SUM(p.amount)
@@ -55,7 +53,9 @@ JOIN payment   p ON p.order_id = o.id    -- 2 dòng → 6 dòng
 GROUP BY o.id;   -- SUM(i) bị nhân 2, SUM(p) bị nhân 3
 ```
 
-## 2. Sửa thế nào?
+Câu này không báo lỗi gì, `GROUP BY` lại gom hết về một dòng nên nhìn kết quả khó nhận ra.
+
+## 2. Gộp từng bảng con trong CTE rồi mới join
 
 ```sql
 WITH items AS (SELECT order_id, SUM(amount) s FROM order_item GROUP BY order_id),
@@ -64,15 +64,14 @@ SELECT o.id, COALESCE(i.s, 0), COALESCE(p.s, 0)
 FROM orders o LEFT JOIN items i ON i.order_id = o.id LEFT JOIN pays p ON p.order_id = o.id;
 ```
 
-Mỗi nhánh chỉ còn một dòng cho mỗi đơn trước khi join.
+Lúc join, mỗi nhánh chỉ còn một dòng cho một đơn nên không có gì để nhân lên. `LEFT JOIN` giữ lại đơn chưa thanh toán, `COALESCE` đổi `NULL` của nó thành 0.
 
-## 3. Phát hiện thế nào?
+## 3. Dữ liệu test phải có nhiều dòng con ở cả hai bảng
 
-- So số dòng **trước và sau** join; tăng ngoài dự kiến là có fan-out.
-- Test với dữ liệu có **nhiều con ở cả hai nhánh**; mỗi nhánh một con sẽ che lỗi.
+Đơn mẫu có một item và một payment thì 1 × 1 vẫn bằng 1, test xanh dù câu SQL sai. Tạo đơn có 3 item và 2 payment rồi kiểm cả hai tổng. Khi soi một câu có sẵn, bỏ `GROUP BY` và đếm dòng trước và sau từng `JOIN`; số dòng tăng ngoài dự tính là có fan-out.
 
 ## Câu hỏi nối tiếp
 
-- **`SUM(DISTINCT amount)` có sửa được?** Không; hai khoản cùng số tiền bị gộp làm một.
+- **`SUM(DISTINCT amount)` có sửa được không?** Không. Hai khoản cùng số tiền sẽ bị tính một lần.
 - **Đếm số chương và số bài trong một câu?** `COUNT(DISTINCT ch.id)` cho chương, `COUNT(l.id)` cho bài.
-- **Bẫy:** "Thêm `DISTINCT` vào `SELECT` là hết trùng." Tổng đã sai trước khi `DISTINCT` chạy.
+- **Bẫy:** Thêm `DISTINCT` vào `SELECT` để hết trùng. `DISTINCT` chạy sau khi `SUM` đã cộng xong, nên tổng vẫn sai như cũ.

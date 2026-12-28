@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Nạp tài liệu vào `VectorStore`. Khi có câu hỏi, `QuestionAnswerAdvisor` tìm những đoạn giống câu hỏi nhất rồi chèn vào prompt, để LLM trả lời dựa trên đó.
+Nạp tài liệu vào `VectorStore`. Khi có câu hỏi, `QuestionAnswerAdvisor` tìm những đoạn giống nhất rồi chèn vào prompt, để LLM trả lời dựa trên đó.
 
 | Bước | API |
 |---|---|
@@ -38,7 +38,9 @@ Nạp tài liệu vào `VectorStore`. Khi có câu hỏi, `QuestionAnswerAdvisor
 2. Advisor chèn tài liệu tìm được vào prompt.
 3. Chỉnh `topK` và `similarityThreshold`.
 
-## 1. Code trông thế nào?
+## 1. Nạp tài liệu và hỏi đáp với QuestionAnswerAdvisor
+
+Dòng `add` bên dưới chạy trước, lúc chưa ai hỏi gì. `VectorStore` nhờ `EmbeddingModel` đổi từng đoạn tài liệu thành vector (embedding) rồi lưu lại.
 
 ```java
 vectorStore.add(documents);                    // nạp một lần
@@ -50,9 +52,11 @@ String answer = chatClient.prompt()
     .content();
 ```
 
-`VectorStore` là interface chung; bên dưới có thể là PGvector, Redis, Elasticsearch hay Qdrant.
+Lúc có câu hỏi, câu hỏi cũng được đổi thành vector để tìm các đoạn gần nhất. Advisor chèn chúng vào prompt, chat model đọc rồi viết câu trả lời. `VectorStore` là interface, bên dưới là PGvector, Redis, Elasticsearch hay Qdrant thì đoạn code này vẫn vậy.
 
-## 2. Chỉnh kết quả tìm kiếm thế nào?
+## 2. Chỉnh `topK` và `similarityThreshold`
+
+Bot trả lời lạc đề thì in các đoạn tìm được ra log trước khi đổ lỗi cho model. Thiếu đoạn đúng thì tăng `topK`, số đoạn lấy tối đa. Lẫn nhiều đoạn không liên quan thì tăng `similarityThreshold` để bỏ những đoạn giống dưới ngưỡng.
 
 ```java
 QuestionAnswerAdvisor.builder(vectorStore)
@@ -60,14 +64,14 @@ QuestionAnswerAdvisor.builder(vectorStore)
     .build();
 ```
 
-`topK`: lấy tối đa bao nhiêu đoạn. `similarityThreshold`: bỏ những đoạn giống dưới ngưỡng.
+Ngưỡng cao quá thì có câu không tìm được đoạn nào, nên thử với câu hỏi thật rồi hãy chốt.
 
-## 3. `RetrievalAugmentationAdvisor` là gì?
+## 3. Tuỳ biến từng bước RAG với RetrievalAugmentationAdvisor
 
-Một advisor RAG chia thành nhiều khối ghép được, ví dụ `VectorStoreDocumentRetriever`. Mặc định, khi không tìm thấy tài liệu nào, nó bảo model không trả lời; đổi bằng `allowEmptyContext(true)`.
+`RetrievalAugmentationAdvisor` cho bạn thay từng phần, ví dụ `VectorStoreDocumentRetriever` lo việc tìm. Không tìm thấy tài liệu nào thì mặc định nó dặn model đừng trả lời; đổi bằng `allowEmptyContext(true)` trên `ContextualQueryAugmenter`. Mới làm thì `QuestionAnswerAdvisor` là đủ.
 
 ## Câu hỏi nối tiếp
 
-- **Không tìm thấy gì thì nên làm gì?** Trả lời "không biết" thay vì để model tự bịa.
-- **Lọc theo quyền thế nào?** Lọc ngay trong câu tìm kiếm bằng metadata, không lọc sau khi đã đưa vào prompt.
-- **Bẫy:** "RAG là train lại model." Model không đổi; tài liệu chỉ được chèn vào prompt lúc hỏi.
+- **Không tìm thấy gì thì nên làm gì?** Trả lời "không biết", đừng để model tự bịa.
+- **Lọc theo quyền thế nào?** Lọc bằng metadata ngay trong câu tìm kiếm, trước khi đoạn nào vào prompt.
+- **Bẫy:** Nói RAG là train lại model. Model không đổi gì cả; sửa tài liệu mà quên nạp lại thì bot vẫn trả lời theo bản cũ.

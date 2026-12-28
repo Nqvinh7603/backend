@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Write-through**: ghi cache và DB **cùng lúc**. **Write-back**: **chỉ ghi cache**, DB cập nhật theo lô sau. **Write-around**: ghi thẳng DB, **bỏ qua cache**. **Read-through**: cache tự nạp từ DB khi miss.
+Write-through ghi cache và DB cùng lúc. Write-back chỉ ghi cache, DB cập nhật theo lô sau. Write-around ghi thẳng DB, bỏ qua cache. Read-through: cache tự nạp DB khi miss.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,24 @@ flowchart TD
 2. Write-through vẫn có thể lệch DB.
 3. Với Redis, mặc định là cache-aside.
 
-## 1. Các chiến lược khác nhau thế nào?
+## 1. Write-through và write-back khi đếm lượt xem
 
-Giống ghi chép ở quán: ghi sổ cái ngay mỗi đơn (write-through), ghi giấy nháp rồi cuối ngày mới chép (write-back), hay chỉ ghi sổ cái (write-around).
+Một bài viết có 1.000 lượt xem trong 5 giây. Ghi theo kiểu write-through thì mỗi lượt xem là một lần ghi cache cộng một câu `UPDATE`, DB chạy đủ 1.000 câu. Write-back cộng dồn trong Redis, tới giây thứ 5 mới chạy một câu `UPDATE ... SET views = views + 1000`.
 
-| Chiến lược | Tốc độ ghi | Rủi ro |
-|---|---|---|
-| Write-through | chậm (2 lần ghi) | cache chứa cả dữ liệu không ai đọc |
-| Write-back | rất nhanh | mất dữ liệu nếu cache chết trước khi đẩy xuống DB |
-| Write-around | bằng ghi DB | đọc ngay sau ghi sẽ miss |
+Đổi lại, Redis chết trước lúc đẩy xuống thì phần đang cộng dồn mất luôn. Lượt xem hay số liệu analytics chịu được chuyện đó.
 
-## 2. Khi nào write-back đáng giá?
+## 2. Khi nào dùng write-through, khi nào dùng write-around
 
-Khi lượng ghi quá lớn để DB chịu từng lần: đếm like/view, số liệu analytics. Gộp nhiều thay đổi thành một lần ghi DB mỗi vài giây; muốn không mất thì đẩy qua hàng đợi bền như Kafka.
+Dữ liệu ghi xong luôn có người đọc lại ngay thì write-through hợp: cấu hình hệ thống sửa một lần, mọi request đều đọc. Cái giá là phải ghi hai nơi, và cache giữ cả thứ chẳng ai đọc.
 
-## 3. Redis có tự làm read-through không?
+Log thì ngược lại, ghi nhiều mà hiếm khi mở ra. Cho nó đi thẳng xuống DB (write-around), ai cần đọc thì chịu một lần miss.
 
-Không, Redis không biết đọc DB. Read-through cần thư viện như Caffeine `LoadingCache`; với Redis, ứng dụng làm cache-aside.
+## 3. Redis không tự nạp từ DB: dùng cache-aside
+
+Redis chỉ trả về nil khi miss. Muốn cache tự nạp thì cần một lớp biết gọi DB, ví dụ `LoadingCache` của Caffeine chạy trong app. Dùng Redis thì code của bạn tự đọc DB khi miss và xoá key khi ghi, tức cache-aside. Cứ bắt đầu từ cách này.
 
 ## Câu hỏi nối tiếp
 
 - **Ví dụ cho từng chiến lược?** Write-back cho counter, write-around cho log, write-through cho cấu hình đọc rất nhiều.
 - **Write-back làm sao không mất dữ liệu?** Đẩy sự kiện vào Kafka để consumer ghi DB.
-- **Bẫy:** "Write-through đảm bảo cache và DB luôn khớp." Hai lần ghi không chung transaction nên vẫn có thể lệch.
+- **Bẫy:** Tin rằng write-through thì cache và DB luôn khớp. Hai lần ghi không chung transaction, một bên lỗi giữa chừng là lệch.

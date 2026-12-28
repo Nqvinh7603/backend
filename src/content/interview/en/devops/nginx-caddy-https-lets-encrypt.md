@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**Let's Encrypt** issues free TLS certificates valid for **90 days** and checks you control the domain over **port 80**. Nginx uses **certbot** to issue and renew; **Caddy** does it all itself. Port 80 then only does a **301 redirect** to HTTPS.
+Let's Encrypt issues free certificates valid for 90 days. Nginx needs certbot to get and renew them; Caddy does both itself. Port 80 stays open for domain validation and a 301 redirect.
 
 | | Nginx + certbot | Caddy 2 |
 |---|---|---|
@@ -38,11 +38,11 @@ quiz:
 
 1. Keep port 80 open for validation.
 2. Renewal is automatic; test it with `--dry-run`.
-3. One `server` per subdomain; they can share a certificate.
+3. One `server` block per subdomain.
 
-## 1. How do you do it with Nginx?
+## 1. Certbot gets a certificate for Nginx over port 80
 
-Like renewing an ID card: the office checks you really live at the address (port 80) before issuing it.
+When you run certbot for `api.example.com`, a Let's Encrypt server calls that domain back on port 80, looking for a token certbot just placed there. Only when it finds the token does it issue the certificate. This check is called HTTP-01, so DNS must already point at the machine and the firewall must allow port 80.
 
 ```bash
 sudo apt install certbot python3-certbot-nginx
@@ -51,9 +51,9 @@ systemctl list-timers | grep certbot   # the renewal timer is there
 sudo certbot renew --dry-run           # rehearse a renewal
 ```
 
-certbot edits the 443 `server` block and adds a port-80 block with `return 301 https://$host$request_uri;`. Let's Encrypt has announced lifetimes dropping to 64 days (Feb 2027) and then 45 days (Feb 2028), so renewal has to be automatic.
+Certbot adds the certificate to the 443 `server` block and sets up the 301 redirect on port 80. Renewal needs validation too, so port 80 has to stay open. Lifetimes will drop to 64 days (Feb 2027) and then 45 days (Feb 2028).
 
-## 2. Is Caddy simpler?
+## 2. A Caddyfile for two subdomains
 
 ```text
 api.example.com {
@@ -64,17 +64,17 @@ admin.example.com {
 }
 ```
 
-Caddy issues, renews and redirects on its own. The cost: fewer people know it than Nginx, and advanced setups have fewer examples.
+Caddy reads the domain names in the file, then issues, renews and redirects on its own. For a new machine with a simple setup, choose Caddy. If the team already knows Nginx or needs a complex setup, stay with Nginx, which has more documentation and more people who know it.
 
-## 3. What do you check afterwards?
+## 3. Checking the redirect and the expiry date
 
-- `curl -I http://api.example.com` returns `301` to `https://`.
+- `curl -I http://api.example.com` must return a `301` to `https://`.
 - `openssl s_client -connect api.example.com:443 -servername api.example.com` shows the expiry date.
-- Spring Boot reads `X-Forwarded-Proto`, see [Nginx in front of Spring Boot](https://steelreed.com/en/interview/devops/nginx-in-front-of-spring-boot/).
+- Spring Boot must read `X-Forwarded-Proto`, see [Nginx in front of Spring Boot](https://steelreed.com/en/interview/devops/nginx-in-front-of-spring-boot/).
 
 ## Follow-up questions
 
-- **Wildcard `*.example.com`?** Needs DNS-01 validation (a TXT record); HTTP-01 cannot do it.
-- **Blocked after many attempts?** Let's Encrypt rate-limits issuance; rehearse with `--staging` first.
-- **Renewed, yet browsers still say expired?** Nginx still holds the old certificate in memory. If you issued with `certonly`, add `--deploy-hook "systemctl reload nginx"`.
-- **Trap:** closing port 80 "for safety", and the certificate expires three months later.
+- **A wildcard `*.example.com` certificate?** It needs DNS-01 validation, a TXT record; HTTP-01 can't issue it.
+- **Blocked after many attempts?** Let's Encrypt limits how often it issues, so try with `--staging` first.
+- **Renewed, but browsers still say expired?** Nginx holds the old certificate in memory. If you used `certonly`, add `--deploy-hook "systemctl reload nginx"`.
+- **Trap:** Close port 80 for safety and HTTPS keeps working, until the certificate expires because every renewal failed and nobody noticed.

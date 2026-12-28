@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-A VPC is your private network on AWS, split into subnets. A subnet with a route to an **internet gateway** is public; without one it is private.
+A VPC is your private network on AWS, split into subnets. A subnet with a route to an internet gateway is public; without one it is private.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,24 @@ flowchart TD
 2. Private instances reach the internet through a NAT gateway.
 3. A security group guards an instance, a NACL guards a subnet.
 
-## 1. Public and private subnets
+## 1. The route table makes a subnet public or private
 
-- Public: the route table sends `0.0.0.0/0` to the internet gateway, and instances have public IPs.
-- Private: no such route, so nobody on the internet can reach them.
-- Each subnet lives in exactly one AZ, so you need subnets in several AZs.
+AWS doesn't ask whether you want a public or private subnet when you create one. The route table decides: with a `0.0.0.0/0` line pointing at an internet gateway the subnet is public, and if you remove that line it becomes private.
 
-## 2. NAT gateway
+A machine in a public subnet also needs a public IP to talk to the internet. A machine in a private one can't be reached from outside, so the app and RDS go there. Each subnet belongs to exactly one AZ, so create subnets in at least two.
 
-Apps in a private subnet still need to call out (updates, third-party APIs). A NAT gateway in a public subnet allows outbound traffic and blocks inbound. It is billed per hour and per GB.
+## 2. Private subnets reach the internet through a NAT gateway
 
-## 3. Security group vs NACL
+The app still has to call outside APIs. Point the private subnet's `0.0.0.0/0` at a NAT gateway in a public subnet: the app can open connections out, while nobody outside can open one in. NAT is billed per hour and per GB.
 
-| | Security group | NACL |
-|---|---|---|
-| Attached to | instance (network interface) | subnet |
-| State | stateful: allowed in means allowed back | stateless: open both directions |
-| Rules | allow only | allow and deny, evaluated by number |
+## 3. Stateful security groups, stateless NACLs
+
+A NACL is stateless. After letting the request in on port 443, you also have to open the way out for the reply. A security group is stateful, so whatever it lets in may answer.
+
+A security group attaches to a network interface and has only allow rules. A NACL covers the whole subnet, has deny rules too, and is evaluated by rule number. Use security groups day to day and leave the NACL at its default until you need to block a whole IP range.
 
 ## Follow-up questions
 
 - **How do you let only the app reach the DB?** Inbound 5432 with the app's security group as source, not an IP range.
 - **Do security group rules have an order?** No, one matching rule is enough.
-- **Trap:** opening `0.0.0.0/0` on port 22 or a DB port. The whole internet scans it within minutes.
+- **Trap:** Opening port 22 or a DB port to `0.0.0.0/0` "just for a while" is long enough for internet scanners to find it.

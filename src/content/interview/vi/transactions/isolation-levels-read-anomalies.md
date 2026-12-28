@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Isolation level** quyết định transaction **thấy bao nhiêu thay đổi** của người khác: càng cao càng ít đọc sai, nhưng chậm hơn. Mặc định: **PostgreSQL READ COMMITTED**, **MySQL REPEATABLE READ**.
+Isolation level quyết định transaction thấy thay đổi của người khác tới đâu. PostgreSQL mặc định READ COMMITTED, InnoDB mặc định REPEATABLE READ.
 
 ```mermaid
 flowchart TD
@@ -33,26 +33,19 @@ flowchart TD
   RR -->|"chặn mọi hiện tượng"| S["SERIALIZABLE"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Dirty: đọc dữ liệu chưa commit.
 2. Non-repeatable: cùng dòng đọc lại ra giá trị khác.
 3. Phantom: cùng điều kiện, số dòng thay đổi.
 
-## 1. Ba kiểu đọc sai là gì?
+## 1. Ba kiểu đọc sai khi hai transaction chạy song song
 
-Giống đọc bảng tin đang có người sửa: lúc thì thấy bản nháp, lúc đọc lại thì chữ đã khác, lúc thì có thêm dòng mới.
+Transaction B trừ 200 từ tài khoản đang có 500 nhưng chưa commit, vậy mà A đã đọc ra 300. Nếu B rollback, A vừa dùng một số dư chưa từng tồn tại. Đó là dirty read.
 
-- **Dirty read**: thấy dữ liệu người khác **chưa commit** (có thể bị huỷ).
-- **Non-repeatable read**: đọc lại **cùng một dòng**, giá trị đã đổi.
-- **Phantom read**: đếm lại **cùng điều kiện**, thấy thêm hoặc bớt dòng.
+Nếu A đọc thấy 500, B commit, rồi A đọc lại đúng dòng đó ra 300 thì là non-repeatable read. Còn phantom read xảy ra trên một tập dòng. A đếm `WHERE status = 'NEW'` được 5, B thêm một đơn rồi commit, A đếm lại ra 6.
 
-## 2. Mức nào chặn kiểu nào?
+## 2. Mức isolation nào chặn hiện tượng nào
 
 | Mức | Dirty | Non-repeatable | Phantom |
 |---|---|---|---|
@@ -61,12 +54,14 @@ Giống đọc bảng tin đang có người sửa: lúc thì thấy bản nháp
 | REPEATABLE READ | Chặn | Chặn | Chuẩn cho phép; MySQL, PG chặn |
 | SERIALIZABLE | Chặn | Chặn | Chặn |
 
-## 3. Đặt isolation thế nào cho an toàn?
+Riêng PostgreSQL không có dirty read ở mức nào cả: khai READ UNCOMMITTED thì nó chạy như READ COMMITTED.
 
-Dùng `@Transactional(isolation = ...)` cho **từng transaction**. Đừng `SET SESSION` khi dùng connection pool: connection trả về pool vẫn mang setting đó.
+## 3. Đặt isolation cho từng transaction, tránh `SET SESSION`
+
+Báo cáo cần hai câu SELECT khớp số nhau thì khai `@Transactional(isolation = Isolation.REPEATABLE_READ)` trên đúng method đó. Transaction xong, Spring trả connection về mức cũ. Nếu tự chạy `SET SESSION`, connection về pool vẫn mang mức mới và request sau mượn trúng sẽ chạy sai mức.
 
 ## Câu hỏi nối tiếp
 
-- **Có nên đặt cả hệ thống SERIALIZABLE?** Không; chọn theo nghiệp vụ, khoá tường minh ở chỗ cần.
-- **Bảng chuẩn thiếu lỗi nào?** Lost update và write skew, hai lỗi hay gặp nhất.
-- **Bẫy:** "REPEATABLE READ là an toàn với mọi race." Lost update và write skew vẫn có thể xảy ra.
+- **Có nên đặt cả hệ thống SERIALIZABLE?** Không; transaction sẽ chờ nhau hoặc bị huỷ nhiều hơn. Chỉ dùng ở nghiệp vụ cần.
+- **Bảng chuẩn thiếu lỗi nào?** Lost update và write skew, hai lỗi hay gặp khi code đọc rồi mới ghi.
+- **Bẫy:** REPEATABLE READ chưa chống hết race. Write skew vẫn lọt; lost update vẫn xảy ra trên InnoDB, còn PostgreSQL báo lỗi buộc bạn chạy lại transaction.

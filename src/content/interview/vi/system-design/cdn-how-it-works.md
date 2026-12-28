@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CDN** là mạng **máy chủ biên** (edge) giữ **bản sao nội dung** gần người dùng, thay vì mọi request về **origin**. Lợi ích: **nhanh hơn**, **origin nhẹ đi**, chắn **DDoS**.
+CDN là mạng máy chủ đặt gần người dùng (edge), giữ bản sao nội dung để bớt request về server gốc (origin). Trang tải nhanh hơn, origin nhẹ tải, chắn bớt DDoS.
 
 ```mermaid
 flowchart TD
@@ -34,24 +34,22 @@ flowchart TD
   O -->|"lưu theo Cache-Control"| R
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Hit trả từ edge, miss hỏi origin.
 2. File có hash trong tên cache một năm.
 3. Response cá nhân: `private` hoặc `no-store`.
 
-## 1. Một request đi qua CDN thế nào?
+## 1. Edge trả bản sao khi hit, hỏi origin khi miss
 
-Giống chuỗi cửa hàng tiện lợi: hàng có sẵn ở cửa hàng gần nhà, hết mới gọi kho tổng.
+Trình duyệt ở Hà Nội tải `app.3f9a.js`, còn origin đặt ở Singapore. CDN đưa request tới cụm máy chủ gần nhất, gọi là PoP:
 
-1. Người dùng được đưa tới **PoP** (điểm đặt máy chủ) gần nhất.
-2. **Hit**: edge có bản còn hạn → trả ngay.
-3. **Miss**: edge hỏi origin, lưu lại theo header **`Cache-Control`**, rồi trả.
+1. Edge tìm bản sao còn hạn. Có (hit) thì trả ngay.
+2. Không có (miss) thì edge hỏi origin, lưu lại theo header `Cache-Control` rồi trả cho trình duyệt.
 
-## 2. Cache cái gì, bao lâu?
+Người sau tải cùng file sẽ được hit.
+
+## 2. Header `Cache-Control` cho từng loại nội dung
 
 | Nội dung | Header |
 |---|---|
@@ -59,16 +57,16 @@ Giống chuỗi cửa hàng tiện lợi: hàng có sẵn ở cửa hàng gần 
 | Trang công khai | `s-maxage=60` |
 | Response theo người dùng | `private` hoặc `no-store` |
 
-CDN cache **chung cho mọi người**: response cá nhân bị cache là người này thấy dữ liệu người kia.
+Cache của CDN dùng chung cho mọi người. Nếu `/account` bị đặt `public, max-age=60`, trong 60 giây đó người khác mở trang có thể thấy thông tin của bạn. Bỏ trống header thì CDN theo cấu hình mặc định, có thể cache nhầm.
 
-## 3. Đổi nội dung thì xoá cache thế nào?
+## 3. Đổi tên file chắc chắn hơn purge cache
 
-- **Đổi tên file** (có hash): chắc nhất.
-- **Purge** (xoá) qua API của CDN, mất vài giây tới vài phút.
-- **TTL ngắn** cho nội dung khó đoán lúc nào đổi.
+Sửa code JS thì hash trong tên đổi theo, trình duyệt xin một URL mới nên không thể nhận bản cũ. Vì vậy file có hash được cache cả năm.
+
+Trang HTML phải giữ nguyên URL, nên dùng TTL ngắn hoặc gọi API purge của CDN sau khi cập nhật. Purge mất vài giây tới vài phút và không xoá được bản trong trình duyệt.
 
 ## Câu hỏi nối tiếp
 
-- **CDN cache API được không?** Được với GET công khai, giống nhau cho mọi người, TTL ngắn.
-- **Hit rate thấp vì sao?** Cache key chứa query vô nghĩa như `?utm_source=`.
-- **Bẫy:** "Có CDN thì origin khỏi chịu tải." Purge toàn bộ là dồn hết traffic về origin.
+- **CDN cache API được không?** Được, với GET công khai giống nhau cho mọi người và TTL ngắn.
+- **Vì sao hit rate thấp?** Thường do cache key chứa query thừa như `?utm_source=`.
+- **Bẫy:** Purge toàn bộ giữa giờ cao điểm làm mọi request cùng miss và dồn về origin. Chỉ purge những URL vừa đổi.

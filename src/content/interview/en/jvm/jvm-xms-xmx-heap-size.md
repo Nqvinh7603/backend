@@ -23,13 +23,13 @@ quiz:
 
 ## Short answer
 
-**`-Xms`** is the heap **at startup**, **`-Xmx`** is the **maximum** heap. If you set neither, the default ceiling is **1/4 of the RAM** the JVM sees (the memory limit in a container).
+`-Xms` is the heap at startup and `-Xmx` is its ceiling. Set neither and the ceiling is 1/4 of the RAM the JVM sees, which in a container means the memory limit.
 
 | Flag | Meaning | Default |
 |---|---|---|
 | `-Xms` | heap at startup | 1/64 of RAM |
 | `-Xmx` | maximum heap | 1/4 of RAM |
-| `-Xss` | stack per thread | 1 MB (64-bit Linux) |
+| `-Xss` | stack per thread | 1 MB (Linux x64) |
 | `-XX:MaxRAMPercentage` | heap ceiling as % of RAM | 25 |
 
 **3 points to say:**
@@ -38,29 +38,29 @@ quiz:
 2. Not set: the ceiling is 1/4 of RAM.
 3. The process is always bigger than Xmx.
 
-## 1. How do you set them?
+## 1. Set the heap ceiling for an app in a container
 
-Like renting a warehouse: `-Xms` is the space you rent now, `-Xmx` is the most the owner lets you expand to.
+With no flags in a 1 GB container, `java -jar app.jar` gets at most 256 MB of heap. The app can fail with `OutOfMemoryError: Java heap space` while the container still has RAM left. Set the ceiling in one of two ways:
 
 ```bash
 java -Xms512m -Xmx512m -jar app.jar        # fixed 512 MB heap
 java -XX:MaxRAMPercentage=75 -jar app.jar  # container: heap ceiling = 75% of the limit
 ```
 
-## 2. Should Xms equal Xmx?
+For containers pick the second, because the heap follows when the limit is raised.
 
-- **A server running one service**: usually yes, so the heap does not grow and shrink as load changes.
-- **A dev machine running many things**: keep Xms small to save RAM.
-- Needing more heap than Xmx: `OutOfMemoryError: Java heap space`.
+## 2. Leave RAM for memory outside the heap
 
-## 3. Can you set Xmx to all of the RAM?
+The JVM also needs room for metaspace, each thread's stack, the code cache and native buffers. Set Xmx to the whole limit and the total goes over it, so the kernel kills the process. Kubernetes records `OOMKilled`, and the Java log has no error at all.
 
-- No. Besides the heap, the JVM uses metaspace, a stack per thread, the code cache and native buffers.
-- In a container, a process over the memory limit is killed (OOMKilled) before Java can report anything.
-- A safe mark: heap at about 50–75% of RAM or the limit.
+Start with a heap of about 50–75% of the limit. Lean towards 50% if the app has many threads or uses a lot of native buffers.
+
+## 3. When to set Xms equal to Xmx
+
+On a server running a single service, set them equal so the heap doesn't grow and shrink with load. On a busy dev machine, keep Xms small to save RAM.
 
 ## Follow-up questions
 
-- **How do you see the values in use?** `java -XX:+PrintFlagsFinal -version | grep MaxHeapSize`, or `jcmd <pid> VM.flags` for a running app.
-- **Out of heap, so just raise Xmx?** Only if you are sure it is not a memory leak; with a leak, raising it only delays the error.
-- **Trap:** "Xmx 2 GB means the process uses at most 2 GB." The process is always bigger; see [Why is the JVM's RSS bigger than -Xmx?](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+- **How do you see the values in use?** `jcmd <pid> VM.flags` for a running app; `java -XX:+PrintFlagsFinal -version | grep MaxHeapSize` for the default.
+- **Out of heap, so just raise Xmx?** Only if you are sure there is no memory leak. With a leak, raising it only delays the error.
+- **Trap:** Xmx of 2 GB in a container limited to exactly 2 GB will be killed sooner or later, since the process is always bigger than its heap. See [Why is the JVM's RSS bigger than -Xmx?](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).

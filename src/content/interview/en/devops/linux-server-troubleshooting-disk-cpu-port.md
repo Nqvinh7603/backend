@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Go from **cheap to expensive**: disk (`df -h`, `du`), then CPU and RAM (`uptime`, `top`, `free -h`), then ports (`ss -ltnp`). At each step find **the process causing it**; never reboot before you know why.
+Check the disk first (`df -h`), then CPU and RAM (`top`, `free -h`), then ports (`ss -ltnp`). Don't reboot until you know which process is causing it.
 
 ```mermaid
 flowchart TD
@@ -38,13 +38,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. A full disk breaks the app, DB and logs at once.
+1. A full disk breaks the app, DB and logs.
 2. Compare load with the core count (`nproc`).
-3. Find the PID responsible before acting.
+3. Find the PID before acting.
 
-## 1. The disk is full: how do you find the culprit?
+## 1. Finding what fills the disk with `df`, `du` and `lsof`
 
-Like a wardrobe that will not close: open each drawer and see which one is biggest.
+With no space left the DB can't write, the app can't log, and errors show up in places that look unrelated. That is why the disk comes first. These four commands go from the partition down to whatever is taking the space:
 
 ```bash
 df -h                                    # which partition is full
@@ -53,27 +53,27 @@ sudo journalctl --vacuum-size=500M       # trim the journal
 sudo lsof +L1                            # deleted files still open
 ```
 
-## 2. High load: what do you look at?
+If you deleted a 5 GB log and `df` didn't move, run the last one. The space isn't returned while a process holds the file open, so restart that process.
 
-- **Load average** (processes running, waiting for CPU or waiting on I/O) of 8 on a 2-core box is overload; 8 on 8 cores is fine.
-- `top` (press `P` for CPU, `M` for memory) shows the heaviest process.
-- `free -h`: `available` near 0 and growing swap means low RAM; `dmesg | grep -i oom` shows OOM kills.
-- High load with idle CPU and high `wa` (waiting on disk) means a disk bottleneck, not a CPU shortage.
+## 2. Reading load average against the core count
 
-## 3. Port already in use?
+Whether a load of 8 is high depends on the cores. Load average counts processes that are running, waiting for CPU or waiting on disk, so 8 is overload on a 2-core box and just about full on 8 cores.
 
-The app fails with `Address already in use` when an old copy still runs or another service holds the port.
+Open `top` and press `P` to sort by CPU or `M` by memory. If the CPU is idle but `wa` is high, the machine is waiting on the disk and more cores won't help. If `available` in `free -h` is near 0 you are short of RAM; `dmesg | grep -i oom` tells you whether the kernel has already killed something.
+
+## 3. Finding the process behind `Address already in use`
+
+Usually the old copy is still running, or another service took the port.
 
 ```bash
 sudo ss -ltnp | grep :8080   # LISTEN ... users:(("java",pid=4123,...))
 sudo lsof -i :8080           # same answer, other tool
 ```
 
-Once you have the PID, stop the right service (`systemctl stop`) instead of a blind `kill -9`.
+With PID 4123 in hand, find its service and use `systemctl stop`. `kill -9` gives the app no time to close connections, and systemd may start it right back up.
 
 ## Follow-up questions
 
-- **Out of inodes?** Too many small files; `df -h` shows free space but you cannot create files, check `df -i`.
-- **How do you stop a repeat?** Logrotate, a journal size cap, an alert when the disk passes 80%.
-- **`df` says full but `du` adds up to far less?** Deleted files still held open (`lsof +L1`), or data hidden underneath a mount point.
-- **Trap:** "Just reboot." You lose the evidence, and it comes back because the cause is still there.
+- **`df -h` shows space but you can't create a file?** You are out of inodes from too many small files; check `df -i`.
+- **`df` says full but `du` adds up to far less?** Deleted files still held open, or data hidden underneath a mount point.
+- **Trap:** Rebooting straight away gets the machine running, but the evidence is gone and the fault returns a few days later.

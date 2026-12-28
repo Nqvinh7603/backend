@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**App of Apps**: một Application gốc trỏ tới thư mục chứa nhiều Application con. **ApplicationSet** sinh Application từ một mẫu (theo thư mục, cluster). **Sync wave** đặt thứ tự trong một lần sync.
+App of Apps là một Application gốc quản lý các Application con. ApplicationSet sinh Application từ một mẫu. Sync wave đặt thứ tự trong một lần sync.
 
 | Công cụ | Giải quyết |
 |---|---|
@@ -40,9 +40,9 @@ quiz:
 2. ApplicationSet tránh copy YAML.
 3. Wave và hook cho thứ tự.
 
-## 1. ApplicationSet theo thư mục
+## 1. ApplicationSet sinh Application từ thư mục Git
 
-Như mẫu hợp đồng: viết một bản, điền tên từng khách.
+Merge thư mục `apps/prod/payment` vào `main`, ApplicationSet dưới đây sẽ sinh Application `payment-prod` và deploy vào namespace `payment`.
 
 ```yaml
 kind: ApplicationSet
@@ -62,14 +62,22 @@ spec:
       syncPolicy: { automated: { prune: true, selfHeal: true } }
 ```
 
-## 2. Rủi ro khi lớn
+Cách này hợp khi các app có cấu trúc giống nhau. Dựng cluster với cert-manager, monitoring, ingress, mỗi thứ cấu hình một kiểu, thì App of Apps dễ đọc hơn.
 
-- Mỗi team một AppProject: không deploy nhầm sang namespace của team khác.
-- Wave sau chỉ chạy khi wave trước healthy: health check phải đúng, không thì sync kẹt. Với app con thì ngược lại: từ Argo CD 1.8, kiểu `Application` mặc định không có health check, nên wave giữa các app con không chờ nhau nếu chưa bật lại.
-- PR vào repo cấu hình cần review như code, vì merge là deploy.
+## 2. Sync wave tạo Secret trước Deployment
+
+External Secrets chưa tạo xong Secret mà Deployment đã chạy thì pod lỗi. Gắn annotation `argocd.argoproj.io/sync-wave`: Secret `-1`, Job migration `0`, Deployment `1`. Wave trước healthy thì wave sau mới chạy, nên health check sai là sync kẹt.
+
+Hook PreSync chạy trước mọi wave, kể cả `-1`. Migration cần Secret kia thì để ở wave.
+
+Giữa các app con, wave mặc định không chờ nhau: từ Argo CD 1.8, kiểu `Application` không có sẵn health check, phải tự bật lại.
+
+## 3. Phân quyền nhiều team bằng AppProject
+
+Mỗi team một AppProject để không deploy nhầm sang namespace của team khác. PR vào repo cấu hình phải review như code, vì merge là deploy.
 
 ## Câu hỏi nối tiếp
 
-- **App of Apps hay ApplicationSet?** App of Apps cho nhiều app khác nhau; ApplicationSet cho cùng một app nhân ra nhiều nơi.
+- **App of Apps hay ApplicationSet?** App of Apps cho nhiều app khác nhau; ApplicationSet cho một mẫu nhân ra nhiều nơi.
 - **GitOps cơ bản?** Xem [GitOps: Argo CD khác pipeline push](https://steelreed.com/interview/devops/gitops-argocd-vs-push-deploy/).
-- **Bẫy:** generator đọc sai đường dẫn sau một lần đổi tên thư mục: ApplicationSet thấy không còn app nào và xoá hết app con. Chặn bằng `syncPolicy.applicationsSync: create-update` (không xoá Application) hoặc `preserveResourcesOnDeletion: true` (giữ workload).
+- **Bẫy:** Đổi tên thư mục mà quên sửa generator, ApplicationSet không thấy app nào và xoá hết app con. Chặn bằng `syncPolicy.applicationsSync: create-update` (không xoá Application) hoặc `preserveResourcesOnDeletion: true` (giữ workload).

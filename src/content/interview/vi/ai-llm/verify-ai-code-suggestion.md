@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Coi gợi ý của AI là **bản nháp của người lạ**: hiểu từng dòng, **kiểm API với docs chính thức** đúng phiên bản, và **có test tái hiện bug**.
+Coi gợi ý của AI là bản nháp của người lạ: hiểu từng dòng, tra API trong docs đúng phiên bản, và có test tái hiện bug chuyển từ đỏ sang xanh.
 
 ```mermaid
 flowchart TD
@@ -41,23 +41,25 @@ flowchart TD
 2. Test đỏ trước, xanh sau.
 3. Docs của đúng phiên bản là chuẩn.
 
-## 1. Kiểm những gì?
+## 1. Tra API trong docs đúng phiên bản
 
-Giống chép bài của bạn cùng lớp: phải tự hiểu, vì người bị hỏi là bạn.
+AI bảo thêm `.retryPolicy(...)` vào `RestClient.Builder`, dán vào thì IDE báo không có method này. AI hay bịa ra những cái tên nghe hợp lý như vậy, hoặc lấy API của bản khác.
 
-- **API có thật không**: method, annotation, property có trong bản bạn dùng không.
-- **Sửa đúng gốc chưa**: hay chỉ che triệu chứng, như bọc `try/catch` nuốt lỗi.
-- **Ca biên**: `null`, danh sách rỗng, hai request cùng lúc.
-- **Bảo mật**: nối chuỗi SQL, log lộ token, tắt kiểm tra SSL.
+Mở `pom.xml` xem đang dùng Spring bản nào rồi tra docs của đúng bản đó. Spring Framework 7 chẳng hạn đã có sẵn `@Retryable` và `RetryTemplate`. Hỏi lại AI tới khi compile được thì dễ nhận một cách vòng vèo mà bạn không hiểu.
 
-## 2. Vì sao cần test trước?
+## 2. Viết test tái hiện bug trước khi dán code
 
-- Test đỏ chứng minh bạn đã hiểu bug.
-- Test xanh sau khi sửa chứng minh gợi ý thật sự sửa nó.
-- Chạy cả bộ test để chắc không làm hỏng chỗ khác; diff càng nhỏ càng dễ kiểm.
+Ví dụ giỏ hàng rỗng làm API trả 500. Viết test gửi giỏ rỗng và đòi 400, chạy lên phải đỏ, thế là bạn đã nắm được bug. Dán gợi ý vào mà test xanh thì bug đó đã hết. Sau cùng chạy cả bộ test xem có hỏng chỗ khác không.
+
+## 3. Bốn thứ cần tìm trong diff
+
+- Lỗi bị giấu: `try/catch` nuốt exception cũng làm test xanh.
+- Ca biên: `null`, danh sách rỗng, hai request cùng lúc.
+- Lỗ bảo mật: SQL nối chuỗi, log lộ token, tắt kiểm tra SSL.
+- Phần sửa không liên quan tới bug, bỏ ra cho diff nhỏ lại.
 
 ## Câu hỏi nối tiếp
 
-- **AI viết luôn cả test?** Kiểm test đó có đỏ khi bỏ phần sửa không; test không bao giờ đỏ là vô dụng.
-- **Phỏng vấn hỏi "bạn có dùng AI không"?** Trả lời thật và kể cách bạn kiểm chứng, đó mới là điều họ muốn nghe.
-- **Bẫy:** "Compile được và chạy được ở máy là đúng." Code chạy được vẫn có thể sai logic, sai ca biên hoặc mở lỗ bảo mật.
+- **AI viết luôn cả test thì sao?** Bỏ phần sửa ra rồi chạy lại. Test vẫn xanh thì nó không kiểm được bug này.
+- **Phỏng vấn hỏi "bạn có dùng AI không"?** Trả lời thật, rồi kể cách bạn kiểm chứng theo các bước trên.
+- **Bẫy:** Compile được, chạy trên máy mình cũng được, thế là push. Máy bạn chỉ có một người dùng, nên lỗi khi hai request cùng lúc lên production mới lộ.

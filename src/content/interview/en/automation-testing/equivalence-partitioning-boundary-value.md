@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**Equivalence partitioning**: split inputs into groups handled the same way and test **one value** per group. **Boundary values**: test **at and just beside the boundaries**.
+Equivalence partitioning splits inputs into groups the system handles the same way and tests one value from each. Boundary values test right at each boundary and just outside it.
 
 | Partition (age 18–60) | Representative | Boundary |
 |---|---|---|
@@ -37,19 +37,34 @@ quiz:
 2. Bugs often sit at boundaries (`>` instead of `>=`).
 3. Remember wrong-type partitions: empty, letters, negatives.
 
-## 1. Why does it work?
+## 1. Boundary values catch a missing `=`
 
-Like testing bath water: you don't try every degree, just cold, warm, hot and the exact point where warm turns hot.
+The spec accepts 18 to 60, and the code is missing one `=`:
 
-100 age values shrink to about 7 cases and still catch the common bugs.
+```java
+boolean valid = age > 18 && age <= 60;
+```
 
-## 2. Don't forget invalid partitions
+Try 10, 35 and 75, one value per partition, and all three give the right result. The bug only appears when you enter exactly 18. So after the three representatives, also try 17, 18, 60 and 61.
 
-- Empty, whitespace, letters `abc`, decimals `18.5`, very large numbers.
-- Is the error message correct, and is the entered data kept?
+Suppose the code said `age <= 61`: 60 would still behave, and only 61 would show that the form accepts too much.
+
+## 2. Equivalence partitioning cuts the number of cases
+
+Ages 0 to 100 make 101 numbers. The code handles 25 and 40 the same way, so trying both teaches you nothing new. Three representatives plus four boundary values is 7 cases, enough to catch a comparison mistake at either end.
+
+## 3. Add partitions for wrong input types
+
+Each kind of wrong input is another partition:
+
+- Empty, or only spaces.
+- Letters `abc`, negative numbers, decimals like `18.5`.
+- Very large numbers, beyond what an `int` can hold.
+
+For each one, check that the message names the right problem and that the other fields keep what was entered.
 
 ## Follow-up questions
 
-- **Boundaries for strings?** Length: 0, 1, max, max+1 characters.
-- **Dates?** End of month, Feb 29, year change, time zones.
-- **Trap:** testing only valid values. Real bugs are often bad input the system still accepts.
+- **What are the boundaries of a string?** Its length: 0, 1, the maximum, and the maximum plus 1 character.
+- **What do you try for dates?** The last day of a month, February 29, the turn of the year and time zone changes.
+- **Trap:** Test only valid values and you won't notice the form accepting an age of `-5`, which then goes straight into the DB.

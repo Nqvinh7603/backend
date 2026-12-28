@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-SSO đúng là **IdP trung tâm** (Keycloak, Okta) với **OIDC + PKCE**, mỗi app **session riêng**. **Đăng xuất** xoá cả session app lẫn session IdP; **không gộp tài khoản theo email**.
+Dùng IdP trung tâm (Keycloak, Okta) với OIDC + PKCE, mỗi app giữ session riêng. Đăng xuất phải xoá session của cả app lẫn IdP. Không tự gộp tài khoản theo email.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,28 @@ flowchart TD
 2. Định danh là `(iss, sub)`, không phải email.
 3. Liên kết tài khoản do user chủ động.
 
-## 1. SSO bằng cookie domain cha có gì sai?
+## 1. Cookie `Domain=example.com` bị lộ qua một subdomain
 
-Giống dùng một chìa khoá mở mọi phòng trong toà nhà: một phòng bị chiếm (subdomain bị takeover) là kẻ gian đọc và ghi đè được cookie của mọi app.
+Bản ghi DNS của `promo.example.com` còn trỏ tới một dịch vụ đã huỷ. Ai đăng ký lại dịch vụ đó sẽ chiếm được subdomain. Nếu SSO dùng cookie `Domain=example.com`, trình duyệt gửi cookie đăng nhập tới đó, dù có `HttpOnly`.
 
-## 2. Đăng xuất gồm mấy lớp?
+Dùng IdP thì mỗi app có cookie host-only riêng, không gửi sang app khác.
 
-| Lớp | Phải làm gì |
-|---|---|
-| Session app | xoá session của app |
-| Session IdP | gọi endpoint logout của IdP, không thì đăng nhập lại ngay |
-| Token | thu hồi refresh token |
+## 2. Đăng xuất phải xoá session app, session IdP và token
 
-Back-channel logout (IdP gọi server-to-server) đáng tin hơn front-channel bằng iframe, vì trình duyệt hay chặn cookie bên thứ ba.
+1. Huỷ session của app và xoá cookie.
+2. Chuyển user tới `end_session_endpoint` của IdP. Bỏ bước này thì bấm "Đăng nhập" là vào thẳng, không hỏi mật khẩu.
+3. IdP báo các app khác huỷ session, và refresh token bị thu hồi.
 
-## 3. Google và GitHub cùng email: có gộp không?
+Ở bước 3 nên chọn back-channel logout: IdP gọi thẳng server của từng app. Front-channel dùng iframe, dễ hỏng khi cookie bên thứ ba bị chặn.
 
-Không gộp tự động. Gộp theo email mở đường chiếm tài khoản qua một IdP kém tin cậy. User phải đăng nhập tài khoản cũ trước, rồi chủ động bấm liên kết.
+## 3. Không tự gộp tài khoản Google và GitHub có cùng email
+
+Email trùng chưa chứng minh được cùng một người. Nếu một IdP không xác minh email, kẻ tấn công khai email của nạn nhân ở đó là vào được tài khoản đã gộp.
+
+Mỗi danh tính cần lưu theo cặp `(iss, sub)`. Email trùng thì user phải đăng nhập tài khoản cũ rồi tự bấm liên kết.
 
 ## Câu hỏi nối tiếp
 
-- **Mỗi app một cookie thế nào?** Cookie host-only cho từng app, đăng nhập lại qua IdP rất nhanh nhờ session IdP.
-- **`email_verified` có đủ để gộp không?** Không; mỗi IdP kiểm email khác nhau.
-- **Bẫy:** "Cùng email thì chắc chắn cùng người." Định danh thật là `(iss, sub)` của từng IdP.
+- **Mỗi app một cookie thì phải nhập mật khẩu nhiều lần?** Không; session IdP còn thì đăng nhập app khác không hỏi lại.
+- **`email_verified` có đủ để gộp không?** Không; mỗi IdP kiểm email theo cách khác nhau.
+- **Bẫy:** Lấy email làm khoá định danh thì user đổi email ở Google là mất tài khoản, ai nhận lại email cũ sẽ vào được.

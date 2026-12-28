@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`Optional` là **kiểu trả về** cho method có thể "không có kết quả". **`orElse(x)` luôn tính `x`**, **`orElseGet` chỉ tính khi rỗng**.
+`Optional` là kiểu trả về cho method có thể không tìm thấy gì. `orElse(x)` lúc nào cũng tính `x`, `orElseGet` chỉ tính khi rỗng.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,24 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Chỉ dùng làm kiểu trả về, không làm field hay tham số.
+1. Chỉ làm kiểu trả về, không làm field hay tham số.
 2. Giá trị mặc định đắt (query DB) thì dùng `orElseGet`.
 3. Trong service hay dùng `orElseThrow`.
 
-## 1. Dùng `Optional` đúng chỗ thế nào?
+## 1. `orElse` luôn tính tham số, `orElseGet` thì không
 
-Giống hộp quà có thể rỗng: phải mở ra kiểm tra trước khi dùng.
+Bật log SQL lên sẽ thấy: cache đã trả về giá trị, DB vẫn bị query. Lỗi nằm ở dòng đầu.
+
+```java
+cache.find(key).orElse(loadFromDb(key));         // query DB cả khi cache có sẵn
+cache.find(key).orElseGet(() -> loadFromDb(key)); // chỉ query khi rỗng
+```
+
+Java tính xong tham số rồi mới gọi method, nên `loadFromDb(key)` chạy trước cả khi `orElse` kịp xem có giá trị hay không. `orElseGet` nhận một lambda và chỉ gọi nó khi rỗng. Mặc định là hằng số như `"UNKNOWN"` thì cứ `orElse` cho ngắn.
+
+## 2. Dùng `Optional` làm kiểu trả về
+
+Kiểu trả về của `findByEmail` nói trước với người gọi là có thể không có ai. Người gọi phải chọn: ném lỗi, hay lấy một giá trị mặc định.
 
 ```java
 Optional<User> findByEmail(String email);        // đúng chỗ: kiểu trả về
@@ -52,23 +63,16 @@ User u = repo.findById(id)
 String city = repo.findByEmail(email).map(User::city).orElse("UNKNOWN");
 ```
 
-## 2. `orElse` khác `orElseGet` thế nào?
+Field và tham số thì để kiểu thường. `Optional` không `Serializable`, và làm tham số thì người gọi phải bọc giá trị lại mà vẫn truyền `null` được.
 
-```java
-cache.find(key).orElse(loadFromDb(key));         // query DB cả khi cache có sẵn
-cache.find(key).orElseGet(() -> loadFromDb(key)); // chỉ query khi rỗng
-```
+## 3. Những cách dùng `Optional` nên sửa khi review
 
-Tham số của `orElse` được tính trước khi gọi, nên lúc nào cũng chạy.
-
-## 3. Anti-pattern nào hay gặp?
-
-- `opt.isPresent() ? opt.get() : null`: chỉ là kiểm tra `null` dài hơn; dùng `map`, `orElse`.
-- Trả `null` từ method có kiểu `Optional`.
-- Trả `Optional<List<T>>`: hãy trả list rỗng.
+- `opt.isPresent() ? opt.get() : null` chỉ là kiểm tra `null` viết dài ra; nối tiếp bằng `map`, `orElse`.
+- Method khai `Optional` mà `return null`: nơi gọi `.map(...)` sẽ ném `NullPointerException`. Trả `Optional.empty()`.
+- `Optional<List<T>>` bắt kiểm tra hai lần; trả list rỗng là đủ.
 
 ## Câu hỏi nối tiếp
 
-- **`map` khác `flatMap` thế nào?** Dùng `flatMap` khi hàm bên trong cũng trả `Optional`, tránh `Optional<Optional<T>>`.
+- **`map` khác `flatMap` thế nào?** Hàm bên trong cũng trả `Optional` thì dùng `flatMap`, tránh `Optional<Optional<T>>`.
 - **Spring Data dùng ở đâu?** `findById` trả `Optional`.
-- **Bẫy:** "`Optional` diệt hết `NullPointerException`." Nó chỉ làm rõ ở kiểu trả về, chỗ khác vẫn có thể `null`.
+- **Bẫy:** Gọi `opt.get()` mà không kiểm thì gặp `Optional` rỗng là ném `NoSuchElementException`. Chỉ khác tên exception, request vẫn lỗi.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi lệnh của test thành một **HTTP request** theo chuẩn **W3C WebDriver**, gửi tới **driver**; driver điều khiển trình duyệt rồi trả JSON.
+Thư viện Selenium đổi mỗi lệnh trong test thành một HTTP request theo chuẩn W3C WebDriver, gửi tới driver. Driver điều khiển trình duyệt rồi trả JSON.
 
 ```mermaid
 flowchart LR
@@ -39,9 +39,9 @@ flowchart LR
 2. W3C: mọi trình duyệt hiểu cùng lệnh.
 3. Mỗi lệnh là một lượt gọi mạng.
 
-## 1. Một lệnh đi qua những đâu?
+## 1. Mỗi lệnh Selenium là một HTTP request
 
-Giống gọi món qua người phục vụ: bạn (test) nói món, người phục vụ (driver) vào bếp (trình duyệt) làm.
+Dòng `new ChromeDriver()` bật process chromedriver trên máy bạn. Process này mở một cổng HTTP rồi chờ, và từ đó mỗi dòng Java là một request gửi tới cổng ấy:
 
 ```java
 WebDriver driver = new ChromeDriver();      // khởi động chromedriver, mở session
@@ -50,18 +50,20 @@ driver.findElement(By.id("email"));         // POST /session/{id}/element
 driver.quit();                               // DELETE /session/{id}
 ```
 
-## 2. Driver lấy ở đâu?
+Với `findElement`, chromedriver tìm trong DOM đang sống của trang, kể cả phần JavaScript vẽ thêm, rồi trả về mã của phần tử. Lệnh `click()` sau đó gửi kèm mã này.
 
-Từ Selenium 4.6, **Selenium Manager** tự tải driver khớp phiên bản trình duyệt. Không cần tải tay hay thêm thư viện quản lý driver như trước.
+## 2. Selenium Manager tự tải chromedriver khớp phiên bản
 
-## 3. Chuẩn W3C mang lại gì?
+Chromedriver phải khớp phiên bản chính với Chrome, nên ngày trước cứ Chrome lên bản mới là phải đi tải driver mới. Từ Selenium 4.6, Selenium Manager tự tải bản khớp. Dự án mới không cần thêm thư viện quản lý driver.
 
-- Một API cho Chrome, Firefox, Edge, Safari.
-- Chạy local hay qua Grid đều cùng giao thức (`RemoteWebDriver`).
-- Mới hơn có **WebDriver BiDi** (WebSocket hai chiều): nghe log console, chặn request mạng.
+## 3. Chuẩn W3C giúp đổi trình duyệt dễ dàng
+
+Chrome, Firefox, Edge và Safari cùng nhận bộ lệnh W3C. Bạn thay `ChromeDriver` bằng `FirefoxDriver`, phần còn lại để yên. Muốn chạy trên máy khác thì dùng `RemoteWebDriver` trỏ tới Grid, giao thức vẫn vậy.
+
+Kiểu hỏi đáp qua HTTP có một hạn chế: trình duyệt không tự báo gì về cho test. Muốn nghe log console hay chặn request mạng thì dùng WebDriver BiDi, chạy trên WebSocket hai chiều.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao test Selenium chậm hơn unit test?** Mỗi bước là một lượt gọi mạng và trình duyệt phải vẽ trang thật.
 - **Quên `driver.quit()` thì sao?** Process trình duyệt và driver còn chạy, máy CI dần hết RAM.
-- **Bẫy:** "Selenium là công cụ test." Selenium chỉ điều khiển trình duyệt; assert và báo cáo là việc của TestNG, JUnit.
+- **Bẫy:** Gọi Selenium là framework test thì sẽ bị hỏi assert nằm ở đâu. Nó chỉ điều khiển trình duyệt; assert và báo cáo là việc của TestNG hay JUnit.

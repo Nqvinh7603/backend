@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Fluent Bit** runs as a **DaemonSet** on every node, tails container logs, adds pod metadata and ships to **Elasticsearch**; you read it in **Kibana**.
+Fluent Bit runs as a DaemonSet on every node, reads container logs, adds pod metadata and ships them to Elasticsearch, and you read them in Kibana.
 
 | Agent | Written in | RAM | Use when |
 |---|---|---|---|
@@ -38,14 +38,15 @@ quiz:
 2. One-line JSON from the app is the cleanest.
 3. Buffer on disk, with limits, and watch retries.
 
-## 1. Scenario: logs missing right when you need them
+## 1. Buffer logs on disk when Elasticsearch is slow
 
-- **Symptom:** a traffic spike, and Kibana is empty for exactly the 15 minutes you need.
-- **Cause:** Elasticsearch is overloaded and returns `429`. Fluent Bit buffers in memory, stops reading when full; the kubelet rotates the log file and the unread part is gone.
-- **Fix:** `storage.type filesystem`, a cap on buffer size, an alert on failed retries. For hour-long outages, add Kafka.
-- **What to say:** "A log pipeline has to survive a slow store behind it."
+Traffic jumps, the apps log heavily, and an overloaded Elasticsearch answers `429`. Fluent Bit holds the unsent logs in memory and stops reading files once it hits `Mem_Buf_Limit`. The apps keep writing, so the kubelet rotates each file at 10 MB and gradually deletes the old ones. Any line Fluent Bit hadn't read by then is gone.
 
-## 2. Key config
+The fix is to buffer on disk with `storage.type filesystem`, cap the size so the node doesn't fill up, and alert on failed retries. To survive an Elasticsearch outage of several hours, put Kafka in between.
+
+## 2. Merge a multi-line stack trace into one record
+
+Read line by line, every `at com.shop…` becomes its own record, which is painful to search in Kibana. In the config below, the `cri` parser rejoins lines the container runtime split, and the `multiline` filter with the `java` parser merges the whole stack trace.
 
 ```ini
 [SERVICE]
@@ -68,14 +69,15 @@ quiz:
     Name              es
     Match             kube.*
     Host              elasticsearch
+    Suppress_Type_Name On
     Retry_Limit       10
     storage.total_limit_size 5G
 ```
 
-The `multiline` filter with the `java` parser merges a stack trace into one record. Better still: Spring Boot 3.4+ logs JSON with `logging.structured.format.console=ecs`.
+For apps you write yourself, avoid the merging altogether: on Spring Boot 3.4+, `logging.structured.format.console=ecs` makes each log event, stack trace included, one line of JSON.
 
 ## Follow-up questions
 
 - **Index design?** Data streams + ILM: delete after 14–30 days; avoid a small index per app, which means too many shards.
 - **What to watch?** The `fluentbit_output_retries_failed_total` metric and `429` errors from Elasticsearch.
-- **Trap:** keeping the default memory buffer and assuming "no logs are lost". See [central logging for hundreds of services](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/).
+- **Trap:** A disk buffer can still lose logs. Past 10 retries or 5 GB, Fluent Bit drops data, so you need that alert. See [central logging for hundreds of services](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/).

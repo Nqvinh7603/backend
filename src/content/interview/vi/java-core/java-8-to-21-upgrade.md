@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Coi đây là **đổi nền tảng**: **nâng thư viện trước**, chạy test trên JDK mới, thử một máy (canary), ổn rồi mới dùng tính năng mới.
+Nâng thư viện trước, chạy test trên JDK mới, thử một máy (canary), ổn rồi mới dùng tính năng mới.
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,34 @@ flowchart TD
 2. Spring Boot 3 cần Java 17, đổi `javax` sang `jakarta`.
 3. Đo latency, GC, RAM trước và sau.
 
-## 1. Mỗi mốc phá vỡ gì?
+## 1. Flag và API bị xoá từ Java 8 tới 21
 
-Giống chuyển nhà: đồ đạc cũ (thư viện) hay không vừa nhà mới hơn là chính bạn.
+Container vừa bật đã tắt, log báo `Unrecognized VM option 'UseConcMarkSweepGC'`. Lỗi ở flag cũ trong script khởi động. Các mốc dễ lỗi:
 
 | Mốc | Thay đổi | Hậu quả hay gặp |
 |---|---|---|
 | 9 | che API nội bộ JDK | cảnh báo truy cập trái phép |
 | 11 | xoá JAXB, JAX-WS | thiếu class, phải thêm dependency |
-| 14 | xoá bộ GC CMS | JDK 14 cảnh báo rồi bỏ qua flag cũ; JDK 17, 21 không chạy với flag đó |
-| 17 | khoá chặt API nội bộ | `InaccessibleObjectException` |
+| 14 | xoá bộ GC CMS | JDK 14 bỏ qua flag cũ, từ 15 không khởi động |
+| 16, 17 | khoá API nội bộ, bỏ `--illegal-access` | `InaccessibleObjectException` |
 
-## 2. Thư viện nào hay vỡ?
+## 2. Nâng Lombok, Mockito, Spring Boot trước khi nâng JDK
 
-- **Spring Boot 3**: cần Java 17, đổi `javax.*` sang `jakarta.*`.
-- **Lombok, Mockito, agent giám sát**: phải lên bản hỗ trợ JDK mới.
+Lombok, Mockito và agent giám sát đụng sâu vào bytecode hoặc API nội bộ, nên bản cũ hay lỗi trên JDK 21. Phải lên bản mới, không còn cờ nào mở khoá hàng loạt.
 
-## 3. Kế hoạch từng bước?
+Spring Boot thì đi hai bước: lên 2.7 trước, rồi mới sang 3 và đổi `javax.*` thành `jakarta.*`.
+
+## 3. Các bước nâng từ Java 8 lên 21
 
 1. Kiểm kê: `jdeps --jdk-internals`, danh sách thư viện, JVM flags.
-2. Nâng công cụ build và thư viện, chạy test.
-3. Canary một máy, so p99, GC pause, RAM.
-4. Rồi mới dùng record, virtual thread.
+2. Nâng công cụ build và thư viện, chạy test trên JDK mới.
+3. Canary một máy, so p99, GC pause, RAM với máy cũ.
+4. Đổi hết các máy, rồi mới dùng record, virtual thread.
 
-Cuối 2026, dự án mới thường nhắm **Java 25 + Spring Boot 4**.
+Cuối 2026, dự án mới thường nhắm Java 25 và Spring Boot 4.
 
 ## Câu hỏi nối tiếp
 
 - **Nhảy thẳng 8 lên 21 được không?** Được, nhưng vẫn phải đọc hướng dẫn nâng cấp của 9, 11, 17.
 - **Rollback thế nào?** Giữ sẵn image cũ; tính năng rủi ro bật bằng cờ (feature flag).
-- **Bẫy:** "Chỉ cần đổi số `sourceCompatibility`." Phần lớn công sức là thư viện và flags lúc chạy.
+- **Bẫy:** Tính công theo việc đổi số `sourceCompatibility` thì dễ trễ hạn. Phần lớn công sức nằm ở thư viện và flag.

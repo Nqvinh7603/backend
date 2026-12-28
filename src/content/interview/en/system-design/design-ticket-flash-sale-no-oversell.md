@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Absorb load with a **waiting room** and **holds in Redis**, but confirm the ticket with a **conditional UPDATE in the DB**. A hold expires after 10 minutes.
+A waiting room admits buyers gradually, Redis keeps load off the DB, and a ticket is only confirmed once a conditional `UPDATE` in the DB succeeds.
 
 ```mermaid
 flowchart TD
@@ -42,26 +42,30 @@ flowchart TD
 2. Redis gates load, the DB is the source of truth.
 3. Holds expire, payment is idempotent.
 
-## 1. Why not let everyone hit the DB?
+## 1. A waiting room limits how many people buy at once
 
-Like a big sale at a shop: the guard hands out numbers and lets in 500 people at a time. 200k people click in the same second for 5k tickets: **97% of requests will fail anyway** and shouldn't touch the DB. A **waiting room** hands out queue positions and admits people at the rate the DB can handle.
+Sales open at 10:00 and 200,000 people press the button at once for 5,000 tickets. Even at one ticket each, 97.5% of them will leave without one, so there is no point letting all those requests reach the DB.
 
-## 2. How do you prevent overselling?
+The waiting room hands out queue positions and admits people in groups, say 500 at a time, at a pace the DB can handle.
 
-- **Redis**: a Lua script checks stock and decrements atomically (nothing can run in between); sold out returns at once.
-- **DB**: `UPDATE show SET sold = sold + 1 WHERE id = ? AND sold < capacity`; 0 rows means sold out.
-- **Picking a specific seat**: see [the seat-hold schema](https://steelreed.com/en/interview/data-modeling/flight-booking-schema-seat-inventory/).
+## 2. A conditional `UPDATE` in the DB prevents overselling
 
-## 3. Holds and payment?
+Admitted buyers go through Redis first. A Lua script checks the stock and decrements it with nothing able to run in between. Only those who pass reach the DB:
 
-| Step | How |
-| --- | --- |
-| Hold | status `HELD`, `expires_at` +10 minutes |
-| Expired | a job releases the seat, adds it back in Redis |
-| Payment | idempotency key, a duplicate callback never charges twice |
+```sql
+UPDATE show SET sold = sold + 1 WHERE id = ? AND sold < capacity;
+```
+
+Zero rows updated means sold out. A Redis failover can lose the last few writes and leave it believing there are tickets left, but this statement still refuses ticket 5,001. If buyers pick specific seats, see [the seat-hold schema](https://steelreed.com/en/interview/data-modeling/flight-booking-schema-seat-inventory/).
+
+## 3. A 10-minute hold and idempotent payment
+
+After the `UPDATE`, the order is `HELD` with `expires_at` 10 minutes ahead. A job moves expired orders to `EXPIRED` and lowers `sold` in the same transaction, then adds the tickets back in Redis.
+
+The payment gateway may call back twice. Each order has an idempotency key, so the second call just gets the earlier result. If money arrives after the order expired, refund it.
 
 ## Follow-up questions
 
-- **Bots buy everything?** Cap 4 tickets per account, CAPTCHA at the waiting-room gate.
-- **Redis failover loses counts?** Reconcile from the DB; the DB still refuses to oversell.
-- **Trap:** "Atomic `DECR` is enough." Without the DB as final check, Redis drift means overselling.
+- **What if bots buy everything?** Cap purchases at 4 tickets per account and put a CAPTCHA at the waiting-room gate.
+- **A Redis failover leaves the counter wrong?** Recompute the remaining tickets from the DB and overwrite the value in Redis.
+- **Trap:** Relying on `DECR` because it is atomic can still oversell, since the Redis counter may drift from the DB. `@Transactional` doesn't help, because a rollback never undoes `DECR`.

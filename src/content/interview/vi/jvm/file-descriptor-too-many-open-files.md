@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**File descriptor** (fd) là số kernel cấp để process cầm **file, socket**. "Too many open files" là chạm giới hạn **`ulimit -n`**, thường do **mở mà không đóng**.
+File descriptor (fd) là số kernel cấp cho mỗi file hay socket mà process đang mở. "Too many open files" là đã chạm `ulimit -n`, thường vì mở mà không đóng.
 
 ```mermaid
 flowchart TD
@@ -39,24 +39,24 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. fd là tay cầm tới file và socket.
+1. fd đại diện cho file, socket đang mở.
 2. Nhiều `CLOSE_WAIT`: mình quên đóng.
 3. Tăng `ulimit` chỉ che triệu chứng.
 
-## 1. Cái gì tốn fd?
+## 1. Những gì chiếm file descriptor
 
-Giống thẻ gửi xe: mỗi lần mở file hay kết nối là nhận một thẻ, không trả thì bãi hết thẻ.
+`java.io.IOException: Too many open files` hiện trong log, và từ phút đó service không nhận thêm được kết nối nào. Process đã dùng hết số fd được cấp, thường cho:
 
 - Mỗi kết nối TCP, cả vào lẫn ra.
 - Mỗi file đang mở: log, file upload, `Files.lines`.
-- Mỗi JAR trên classpath.
+- Mỗi file JAR mà JVM đã mở.
 
-## 2. Điều tra theo thứ tự nào?
+## 2. Các bước tìm rò rỉ file descriptor
 
-1. **Giới hạn và mức dùng**: `ls /proc/<pid>/fd | wc -l`, so với `/proc/<pid>/limits`.
-2. **Loại fd**: `lsof -p <pid>` xem là file hay socket.
-3. **Socket**: `ss -tanp`; nhiều `CLOSE_WAIT` là phía kia đã đóng mà app mình chưa `close()`.
-4. **File**: tìm chỗ mở không dùng try-with-resources.
+1. Đếm bằng `ls /proc/<pid>/fd | wc -l`, so với giới hạn trong `/proc/<pid>/limits`.
+2. Chạy `lsof -p <pid>` xem phần lớn là file hay socket.
+3. Nếu là socket, chạy `ss -tanp`. Nhiều `CLOSE_WAIT` nghĩa là phía kia đã đóng mà app mình chưa gọi `close()`.
+4. Nếu là file, tìm chỗ thiếu try-with-resources, hay gặp nhất với `Files.lines`:
 
 ```java
 try (Stream<String> lines = Files.lines(path)) {  // giữ fd tới khi close
@@ -64,12 +64,14 @@ try (Stream<String> lines = Files.lines(path)) {  // giữ fd tới khi close
 }
 ```
 
-## 3. Server port 8080 có bị giới hạn 65.535 kết nối không?
+Biểu đồ số fd tăng đều cả ngày là rò rỉ. Chỉ tăng lúc lưu lượng cao rồi giảm lại thì mới nên nâng `ulimit`.
 
-Không. Kết nối được nhận diện bằng 4 thứ (IP và port hai đầu), nên một port server nhận được rất nhiều client. Giới hạn 65.535 port áp dụng **phía client** khi gọi nhiều kết nối tới cùng một đích.
+## 3. Giới hạn 65.535 port khi gọi ra
+
+Kernel phân biệt kết nối bằng IP và port của cả hai đầu, nên cùng port 8080 vẫn chứa được rất nhiều client. Con số 65.535 chỉ chặn bạn ở chiều gọi ra: một IP mở quá nhiều kết nối tới cùng một đích thì hết port nguồn.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao hay nổ lúc 3 giờ sáng?** Batch job mở nhiều file cùng lúc, hoặc service phía sau chậm làm kết nối dồn lại.
-- **Dựa vào GC để đóng file được không?** Không; đóng trong try-with-resources.
-- **Bẫy:** "fd chỉ dành cho file." Socket cũng là fd, nên server nhiều kết nối là đối tượng chính.
+- **Vì sao hay lỗi lúc 3 giờ sáng?** Batch job mở nhiều file cùng lúc, hoặc service phía sau chậm làm kết nối dồn lại.
+- **Dựa vào GC để đóng file được không?** Không, chẳng biết lúc nào GC mới chạy.
+- **Bẫy:** Thấy chữ "files" rồi chỉ đi tìm file thì dễ lạc hướng. Socket cũng tốn fd, và ở server đông khách thì thường chiếm phần lớn.

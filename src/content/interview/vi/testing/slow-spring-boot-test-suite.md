@@ -12,7 +12,7 @@ quiz:
   question: "Log của bộ test cho thấy Spring context được dựng lại hơn 40 lần. Nguyên nhân hay gặp nhất là gì?"
   options:
     - "Các class khác nhau ở `@MockitoBean`, property, profile"
-    - "JUnit 5 mặc định dựng lại context cho mỗi method test"
+    - "JUnit mặc định dựng lại context cho mỗi method test"
     - "Spring chỉ cache context khi test chạy song song"
     - "Testcontainers bắt mỗi class có context riêng"
   answer: 0
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đo trước khi sửa**. Thủ phạm hay gặp nhất: Spring **dựng lại context** liên tục. Sửa bằng gom cấu hình, dùng chung container, đẩy logic xuống unit test.
+Đo trước khi sửa. Nguyên nhân hay gặp là Spring dựng lại context nhiều lần. Gom cấu hình test, dùng chung container, chuyển logic sang unit test.
 
 ```mermaid
 flowchart TD
@@ -36,28 +36,19 @@ flowchart TD
   U --> P["Chạy song song trên CI"]
 ```
 
-
-
 **3 ý phải nói:**
 
-1. Đo số context và class chậm nhất.
+1. Đếm context, tìm class chậm nhất.
 2. Cấu hình test khác nhau sinh context mới.
-3. Container dùng chung, chạy song song.
+3. Dùng chung container, rồi chạy song song.
 
-## 1. Vì sao context bị dựng lại?
+## 1. Đếm số context Spring đã dựng
 
-Spring nhớ (cache) context theo cấu hình. Giống quán ăn nấu sẵn một nồi: khách nào cũng gọi món lạ thì phải nấu nồi mới.
+Bật log `org.springframework.test.context.cache=DEBUG` rồi chạy lại cả bộ. Log in số lần dùng lại context và số lần phải dựng mới. Giả sử có 40 lần dựng, mỗi lần 15 giây: riêng việc khởi động đã mất 10 trong 15 phút.
 
-- Mỗi tổ hợp `@MockitoBean`, profile, property khác nhau là một context mới.
-- `@DirtiesContext` bắt dựng lại ngay.
-- Xem bằng log `org.springframework.test.context.cache=DEBUG`.
+Spring giữ context lại và dùng chung cho các class có cấu hình giống hệt nhau. Class này thêm một `@MockitoBean`, class kia đổi một property hay profile là thành context mới. `@DirtiesContext` thì bỏ context đang có, class sau phải dựng lại.
 
-## 2. Sửa theo thứ tự nào?
-
-1. **Một meta-annotation chung** cho mọi integration test, bỏ `@DirtiesContext`.
-2. **Đúng tầng**: logic nghiệp vụ là unit test thuần, controller dùng `@WebMvcTest`.
-3. **Một container cho cả bộ test**, không mỗi class một cái.
-4. **Chạy song song** trên CI, mỗi luồng một schema riêng.
+## 2. Gom cấu hình về một annotation `@IntegrationTest`
 
 ```java
 @SpringBootTest @ActiveProfiles("test") @Import(SharedContainers.class)
@@ -65,14 +56,21 @@ Spring nhớ (cache) context theo cấu hình. Giống quán ăn nấu sẵn m�
 public @interface IntegrationTest {}   // mọi class dùng chung một context
 ```
 
-## 3. Giữ nhanh lâu dài thế nào?
+Làm lần lượt, đo lại sau mỗi bước:
 
-- Đặt **ngân sách thời gian** cho pipeline.
-- Theo dõi **số context** trong CI.
-- Review annotation test khi review code.
+1. Mọi integration test dùng annotation trên, bỏ `@DirtiesContext` và hạn chế `@MockitoBean` riêng từng class.
+2. Cả bộ test dùng chung một container.
+3. Logic nghiệp vụ chuyển sang unit test không cần Spring, controller dùng `@WebMvcTest`.
+4. Chạy song song bằng nhiều tiến trình test, mỗi tiến trình một schema riêng.
+
+Cũng với 15 giây một lần, từ 40 context xuống 5 là từ 10 phút còn 75 giây.
+
+## 3. Chặn số context tăng lại trên CI
+
+Đặt giới hạn thời gian cho pipeline và ghi số context sau mỗi lần chạy. Khi review, để ý test mới có `@MockitoBean` hay `@TestPropertySource`, vì mỗi cái có thể thêm một context.
 
 ## Câu hỏi nối tiếp
 
-- **Kết quả thường thấy?** Từ 40 context xuống 5 thường cắt hơn một nửa thời gian.
-- **Chạy song song bị chập chờn?** Thường do dữ liệu dùng chung; dùng ID ngẫu nhiên và schema riêng.
-- **Bẫy:** "Chậm vì có quá nhiều test." Thường do số lần khởi động context, không phải số test.
+- **Chạy song song thì test chập chờn?** Thường do dùng chung dữ liệu; cho mỗi test ID ngẫu nhiên.
+- **Sao không để mỗi class một container?** Mỗi container phải khởi động và chạy migration lại từ đầu.
+- **Bẫy:** Xoá bớt test vì nghĩ có quá nhiều thì mất lưới kiểm mà vẫn chậm, nếu 40 context còn nguyên.

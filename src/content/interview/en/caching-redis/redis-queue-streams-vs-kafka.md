@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **List** is simple but **loses messages** when a worker dies after taking one; **Streams** have consumer groups and acknowledgements (ack). For **long retention, replay and very high volume**, use **Kafka**.
+A List is simple but loses jobs when a worker dies. Streams have consumer groups and acks. For long retention, replay and very high volume, use Kafka.
 
 ```mermaid
 flowchart TD
@@ -41,33 +41,29 @@ flowchart TD
 2. Streams have acks and a pending list.
 3. Long retention and big scale mean Kafka.
 
-## 1. How do you make a List safer?
+## 1. `BRPOP` loses the job, `BLMOVE` keeps a copy
 
-Like a postman who carries a letter out of the office and then falls off the bike: the letter is gone. `BRPOP` takes the job out; if the worker dies midway, the job vanishes.
+A worker calls `BRPOP`, receives a send-email job, and is killed in the middle of a deploy. The email was never sent but the job is already gone from the list, so nobody retries it. `BLMOVE` moves the job to a second list in the same command:
 
 ```text
 BLMOVE queue processing RIGHT LEFT 0   # move to the "in progress" list
 LREM processing 1 <msg>                # remove when done
 ```
 
-A cleanup process moves jobs stuck too long in `processing` back to the queue.
+You also need a cleanup process that moves jobs stuck too long in `processing` back to `queue`.
 
-## 2. What can Streams do?
+## 2. Streams come with acks and recovery of stuck jobs
 
-- `XREADGROUP`: each message goes to **one consumer** in the group, then `XACK`.
-- Unacked messages sit in a pending list (PEL); `XAUTOCLAIM` hands stuck ones to another consumer.
-- Delayed jobs use a Sorted Set scored by run time.
+`XREADGROUP` gives each message to one consumer in the group, which calls `XACK` when it is done. Unacked messages sit in a pending list (PEL), and `XAUTOCLAIM` hands the ones stuck for long to another consumer. Once you need acks, choose Streams and skip writing the cleanup process from section 1.
 
-## 3. Redis Streams or Kafka?
+Jobs that run at a set time fit a Sorted Set better: the score is the run time, and workers take the jobs that are due.
 
-| | Redis Streams | Kafka |
-|---|---|---|
-| Stored in | RAM | disk, kept for days |
-| Scale | one stream per node | many partitions, many brokers |
-| Operations | free if you already run Redis | a separate cluster |
+## 3. When to move from Streams to Kafka
+
+Streams live in RAM, and each stream sits on one node. If you already run Redis and the volume is moderate, Streams are enough. When you need to keep messages for days to replay them, or one node can't carry the load, move to Kafka, which stores data on disk and splits it over many partitions. The price is one more cluster to operate.
 
 ## Follow-up questions
 
 - **Where does Pub/Sub fit?** Realtime notifications, local cache invalidation: places where losing a few messages is fine.
 - **Jobs may run twice: what then?** Consumers must be safe to rerun (idempotent), with a dead-letter queue for jobs that keep failing.
-- **Trap:** "Redis has AOF, so it queues as durably as Kafka." Async replication can still lose acked messages on failover.
+- **Trap:** Turning on AOF and treating Redis as durable as Kafka. Replication is asynchronous, so a failover can still lose messages Redis had confirmed as written.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Treat **the current time as a dependency**: inject a `java.time.Clock` and call `Instant.now(clock)`. Production uses `Clock.systemUTC()`; tests use **`Clock.fixed(...)`** or a clock you move by hand. Tests run instantly and **give the same result every time**.
+Treat the current time as a dependency: inject a `Clock` into the class and call `Instant.now(clock)`. Production uses `Clock.systemUTC()`, tests use `Clock.fixed(...)`, so the result is the same whenever they run.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. No argument-less `now()` in business logic.
-2. The Clock is a Spring bean; tests swap in a fixed one.
-3. Never `Thread.sleep` to wait for time to pass.
+1. Business code never calls `now()` without an argument.
+2. The `Clock` is a Spring bean, so tests can replace it.
+3. Never use `Thread.sleep` to wait for time to pass.
 
-## 1. How do you write it?
+## 1. Testing a 30-minute order expiry with `Clock.fixed`
 
-Like a timer in a lab: the scientist turns the dial instead of sitting and waiting.
+An order created at 10:00 has expired once it's past 10:30. If `isExpired` reads the machine's clock, the test has to wait half an hour or backdate the order, and near the limit the result depends on how fast the machine is. When the service takes a `Clock`, the test just sets the time to 10:31:
 
 ```java
 @Bean Clock clock() { return Clock.systemUTC(); }
@@ -56,14 +56,14 @@ var svc = new OrderService(Clock.fixed(t0.plus(31, MINUTES), ZoneOffset.UTC));
 assertTrue(svc.isExpired(orderCreatedAt(t0)));   // always green
 ```
 
-## 2. Which cases usually break?
+## 2. The exact 30-minute mark and the `Clock`'s time zone
 
-- **Boundaries**: is exactly 30 minutes expired? Test 29:59, 30:00 and 30:01.
-- **Time zones**: `LocalDate.now(clock)` depends on the clock's zone; fix the zone in tests.
-- **Month ends, DST changes**: set the clock to 31 January or the night the clocks change.
+`isAfter` returns `false` when the two instants are equal, so an order at exactly 30:00 is still valid. Write three tests, at 29:59, 30:00 and 30:01, so that anyone who changes the comparison gets a red test.
+
+`LocalDate.now(clock)` also depends on the clock's zone. At 18:00 UTC on 9 December it is already 1 a.m. on 10 December in Vietnam, so one instant gives two different dates. State the zone explicitly in tests. Two more dates are worth trying: 31 January, when code adds a month, and the night the clocks change, if you have customers in a country with DST.
 
 ## Follow-up questions
 
-- **Need only the instant, not a zone?** Use `InstantSource` (Java 17), narrower than `Clock`.
-- **Test needs time to pass?** Write a test clock you advance by hand (`advance(Duration)`).
-- **Trap:** "Mock `Instant.now()` with Mockito static mocks." It works but hides the design; injecting a `Clock` is clearer and faster.
+- **Need only the instant, not a zone?** Use `InstantSource` (Java 17), which is narrower than `Clock`.
+- **What if time has to pass during the test?** Write a test clock with an `advance(Duration)` method and move it yourself.
+- **Trap:** Mockito can mock the static `Instant.now()`, but the class still hides its dependency on time and every test has to repeat the mock. Injecting a `Clock` is clearer and runs faster.

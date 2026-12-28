@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The tool **doesn't move money**, it only **creates a refund proposal**; money moves only when **the customer confirms**. The tool is **idempotent by a business key**, so repeated calls still give one proposal.
+The tool only creates a refund proposal, and money moves when the customer confirms. Each order has at most one pending proposal, so repeated calls from the model add nothing.
 
 ```mermaid
 flowchart TD
@@ -36,31 +36,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. The agent never holds the payout endpoint.
+1. The agent has no access to the payout endpoint.
 2. `tool_call_id` can't be the key.
 3. Add money limits and an audit trail.
 
-## 1. Why does the tool get called twice?
+## 1. Why `tool_call_id` can't prevent duplicate refunds
 
-Like ordering by message on a flaky network: no "sent" tick, so you send again and the shop gets two orders. The service resends the conversation after a timeout, the model generates a new call with a **new id**, so a key based on `tool_call_id` misses the duplicate.
+On the first pass the model calls `refund`, the tool runs and the money leaves. Then the call that writes the reply times out, and the service resends the conversation from the start. Nothing in that conversation says a refund happened, so the model calls `refund` again.
 
-## 2. A business idempotency key
+The log shows two different `tool_call_id` values, because each generation makes new ones. A duplicate check built on that id sees two separate jobs.
 
-At most one pending refund proposal per order:
+## 2. Prevent duplicates with a unique index per order
+
+What stays the same across both passes is the order number. Put the rule in the database:
 
 ```sql
 CREATE UNIQUE INDEX one_pending_refund ON refund_proposal(order_id) WHERE status = 'PENDING';
 -- second call: the INSERT conflicts → return the existing proposal
 ```
 
-## 3. Separate proposal from execution
+Even if two calls arrive at the same moment, the index lets only one `PENDING` row in.
 
-- The `proposeRefund` tool only records a `PENDING` proposal.
-- The customer confirms in the UI → a normal REST endpoint with an `Idempotency-Key` moves the money.
-- The agent never has permission to call the payout endpoint.
+## 3. The tool proposes, the customer confirms the refund
+
+Turn the tool into `proposeRefund`, which only records a proposal. The UI shows the amount, the customer confirms, and the browser calls a normal REST endpoint with an `Idempotency-Key`. A double click still pays once. The agent's token can't call that endpoint.
+
+The price is one more click for the customer. For money, that is worth it.
 
 ## Follow-up questions
 
-- **What other limits?** Tool calls per session, maximum amount per proposal.
-- **What does the audit record?** Who asked, which conversation, which tool, parameters, result.
-- **Trap:** "Using `tool_call_id` as the idempotency key is enough." Resending the conversation creates a new id, so you still get two commands.
+- **What else do you limit?** Tool calls per session and the maximum amount per proposal.
+- **What goes in the audit log?** Who asked, which conversation, which tool, the parameters and the result.
+- **Trap:** Adding the unique index and skipping the check at payout. Once the first proposal is done it is no longer `PENDING`, so the model can create a second one. The endpoint must compare the total refunded with the order amount.

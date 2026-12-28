@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Prometheus **detects** and sends alerts; **Alertmanager** decides **who gets them, how they're grouped, and what's suppressed**. **Routes** match labels, **grouping** merges many alerts into one message, **inhibition** hides consequence alerts, **silences** mute during maintenance.
+Prometheus detects problems and sends alerts. Alertmanager decides who gets them, how they are grouped and which ones are held back.
 
 | Feature | Example |
 |---|---|
@@ -40,9 +40,9 @@ Prometheus **detects** and sends alerts; **Alertmanager** decides **who gets the
 2. Group and inhibit to avoid storms.
 3. Critical pages a human, warnings go to chat.
 
-## 1. Sample config
+## 1. An inhibit rule mutes pod alerts when a node dies
 
-Like a call centre: one incident brings 40 calls, the operator bundles them and passes one to the engineer.
+At 3 a.m. `NodeDown` fires as critical, along with 40 pod alerts at warning level. With the config below, the on-call phone rings only for `NodeDown`. The pod alerts carry the same `node` label, so the inhibit rule holds them back.
 
 ```yaml
 route:
@@ -60,17 +60,18 @@ inhibit_rules:
     equal: [node]
 ```
 
-A label in `equal` that both alerts lack still counts as equal: without `node`, unrelated warnings get muted.
+If both sides lack the `node` label they still count as equal, so unrelated warnings can get muted by mistake.
 
-## 2. What does a good rule look like?
+## 2. How `group_wait`, `group_interval` and `repeat_interval` work
 
-- `for: 5m` so short spikes don't fire.
-- `severity` and `team` labels so it routes to the right people.
-- A `runbook_url`: on-call knows the first step.
+Suppose the node is fine and 40 pods fail because of a bad deploy. They share `alertname` and `cluster`, so they form one group. Alertmanager collects them for 30 seconds and sends one message. If more pods fail, the next update comes at least 5 minutes later. If nobody fixes it, the reminder comes after 4 hours.
+
+## 3. `severity`, `team` and `runbook_url` in the rule
+
+The rule has to set `severity` and `team` for the alert to reach the right people. Add `for: 5m` so a short spike doesn't page on-call, and a `runbook_url` so on-call knows the first step.
 
 ## Follow-up questions
 
-- **Rotations and escalation?** Alertmanager sends to PagerDuty or Grafana IRM, which handle schedules.
 - **Running several Alertmanagers?** They form a cluster and de-duplicate; Prometheus sends to all of them.
-- **Grouped, yet 40 pods page one by one?** `group_by` includes `pod`, so each pod is its own group: group by `alertname, cluster`.
-- **Trap:** every alert is `critical`: on-call learns to ignore them, and when a real incident hits nobody wakes up.
+- **Grouped, yet 40 pods page one by one?** `group_by` includes `pod`, so each pod is its own group. Remove that label.
+- **Trap:** Marking every alert `critical`. On-call gets used to ignoring them, and nobody wakes up for the real incident.

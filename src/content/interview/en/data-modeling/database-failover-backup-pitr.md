@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**Correct failover**: several nodes confirm the primary is dead, **fully block the old primary** (fencing), promote the freshest replica, redirect clients. **A replica is not a backup** because it copies mistakes too.
+Failover: several nodes confirm the primary is dead, the old primary is blocked (fencing), the freshest replica is promoted, clients are redirected. Replicas also copy a mistaken delete, so they can't replace backups.
 
 ```mermaid
 flowchart TD
@@ -42,28 +42,28 @@ flowchart TD
 2. Backup = full copy + continuous log.
 3. An untested restore isn't a backup.
 
-## 1. What are the failover steps?
+## 1. Fence the old primary before promoting a replica
 
-Like swapping drivers in a moving car: be sure the old driver has let go of the wheel before the new one takes it, or two people steer.
-1. **Several nodes confirm** the primary is dead (Patroni + etcd, a managed service), not one health check.
-2. **Fencing**: power off or revoke write access of the old primary; it may only have lost network and still accept writes (**split-brain**, two primaries).
-3. Promote the freshest replica and redirect clients through a stable endpoint.
+A health check calls the primary and times out. The primary may be dead, or it may only have lost its network and still be accepting writes. Promote a replica now and you risk two primaries (split-brain). The right order is:
 
-Asynchronous replication can **lose the last few writes**.
+1. Several nodes agree that the primary is dead, for example Patroni with etcd or a managed service.
+2. Power off the old primary or revoke its write access.
+3. Promote the freshest replica and redirect clients to it.
 
-## 2. Why isn't a replica a backup?
+With asynchronous replication, the last few writes may be lost.
 
-A `DELETE` without `WHERE` reaches the replica **in milliseconds**. A real backup is **a periodic full copy + continuous log**; you restore the full copy and replay the log up to just before the incident (**PITR**, point-in-time recovery).
-- PostgreSQL: pgBackRest + WAL archive, `recovery_target_time`.
-- MySQL: XtraBackup + `mysqlbinlog --stop-datetime`.
+## 2. PITR restores to just before a mistaken DELETE
 
-## 3. What do RPO and RTO decide?
+At 10:00 someone runs a `DELETE` without its `WHERE`. The replica receives it within milliseconds, so the data is gone there too. You have to restore the latest full copy and replay the log up to just before 10:00, which is PITR (point-in-time recovery).
 
-- **RPO**: how much data you may lose; it decides how often the log is shipped out.
-- **RTO**: how long you may be down; it decides full-copy size and replay speed.
+PostgreSQL uses pgBackRest and a WAL archive with `recovery_target_time`; MySQL uses XtraBackup and `mysqlbinlog --stop-datetime`.
+
+## 3. RPO and RTO set the backup schedule
+
+RPO is how much data you may lose: ship the log every 5 minutes and you can lose up to about 5 minutes. RTO is how long you may be down, including the restore and the log replay. For a shorter RTO, take full copies more often.
 
 ## Follow-up questions
 
-- **Protecting against ransomware?** Backups in another account/region, immutable (object lock).
-- **Does a delayed replica (1 hour behind) replace backups?** No, it's only a quick safety net.
-- **Trap:** "Two replicas keep our data safe." Replicas don't protect against user mistakes.
+- **How do you protect backups from ransomware?** Keep them in another account and turn on object lock so nobody can delete them.
+- **Can a replica deliberately kept 1 hour behind replace backups?** No. If you notice after more than an hour, the mistake has been copied too.
+- **Trap:** Skipping backups because there are two replicas. Replicas help when a machine fails, but both of them will replay a mistaken delete.

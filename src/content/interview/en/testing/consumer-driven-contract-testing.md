@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **contract test** checks that **the provider still returns what the consumer needs**, **without starting the whole system**. The consumer records its expectations (request, fields it reads) as a **contract**; the provider's CI replays that contract before deploying.
+A contract test checks that the provider still returns what the consumer needs, without starting the whole system. The consumer records its expectations as a contract, and the provider's CI replays that contract before deploying.
 
 ```mermaid
 sequenceDiagram
@@ -40,26 +40,26 @@ sequenceDiagram
 
 **3 points to say:**
 
-1. Breaking changes fail in the provider's PR.
-2. Much faster and steadier than multi-service E2E.
-3. It checks the shape of the conversation, not business logic.
+1. A change that breaks a consumer fails in the provider's own PR.
+2. Faster and steadier than E2E.
+3. It checks the shape of requests and responses, not business logic.
 
-## 1. Pact or Spring Cloud Contract?
+## 1. Renaming `total` to `amount` breaks the Checkout service
 
-| | Pact | Spring Cloud Contract |
-| --- | --- | --- |
-| Who writes the contract | the consumer, from its own tests | usually the provider (Groovy, YAML) |
-| Polyglot | yes (JS, Go, Java…) | mostly JVM |
-| Blocking deploys | Pact Broker + `can-i-deploy` | stub jar + Stub Runner |
+The Order team's PR renames the field and updates Order's tests along with it. CI is green, so it gets merged. Checkout still reads `total` and fails in production.
 
-## 2. How is it different from other tests?
+With Pact, Checkout's tests produce a contract file: for this request, I need a numeric `total`. Order's CI downloads it from the Pact Broker and runs it against the real code. If `total` is missing, the PR turns red. Before a deploy, `can-i-deploy` asks the Broker whether this version works with the consumers currently running.
 
-- **WireMock**: stubs the consumer writes itself, which can drift from the real API; contracts keep stubs and provider in sync.
-- **Integration tests**: one service with a real database and broker.
-- **E2E**: every service running, slow and often flaky; keep only a few main flows.
+## 2. Choosing Pact or Spring Cloud Contract
+
+With several languages (JavaScript, Go, Java), choose Pact; each consumer writes the contract in its own tests. If everything is Spring, Spring Cloud Contract is a neater fit: contracts are written in Groovy or YAML and usually live in the provider's repo. From them it generates provider tests and a stub jar that consumers run with Stub Runner. It has no built-in equivalent of `can-i-deploy`.
+
+## 3. Contract tests next to WireMock, integration tests and E2E
+
+The consumer writes its own WireMock stubs, so they can drift from the real API without anyone noticing; a contract keeps both sides in step. An integration test checks one service with a real database and broker. E2E starts every service, is slow and often flaky; keep a few main flows.
 
 ## Follow-up questions
 
-- **The consumer uses 3 of 20 fields?** The contract records only those 3; the provider can add fields and stay green.
-- **Contracts for Kafka events?** Pact has message pacts; check the event schema like a response.
-- **Trap:** "With contract tests we can drop integration tests." Contracts don't check the provider computes the right answer, only that it returns the right shape.
+- **What if the consumer uses 3 of 20 fields?** The contract records only those 3, so the provider can add fields and stay green.
+- **Can Kafka events have contracts?** Yes, Pact has message pacts, which check an event's content like a response.
+- **Trap:** Drop integration tests because you have contracts, and Order can compute the wrong total and stay green. The contract only sees that `total` is a number.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-You delete a **parent** row and the foreign key in the **child** table has no index: Oracle **locks the whole child table**. Writes to the child queue up. The fix: **index the foreign key**.
+When you delete a parent row and the foreign key in the child table has no index, Oracle locks the whole child table. The fix is to index the foreign key.
 
 ```mermaid
 flowchart TD
@@ -37,15 +37,15 @@ flowchart TD
 2. Only when a parent is deleted or its key changes.
 3. Oracle does not create this index.
 
-## 1. Why lock the whole table?
+## 1. Oracle locks all of `orders` to delete one customer
 
-Before deleting customer 5, Oracle must be sure nobody is adding an order for customer 5. With an index it only looks at the spot for customer 5. Without one it holds the whole table, and scans all of it to check.
+`DELETE FROM customer WHERE id = 5` removes one row, but Oracle must be sure nobody is adding an order for customer 5. If `orders.customer_id` has an index, it checks the spot for customer 5 in that index. If not, it locks the whole `orders` table and scans all of it.
 
-Changing the parent's primary key, or `MERGE` into the parent, does the same.
+One transaction with an uncommitted new order is enough to make the delete wait. Every later write to `orders` then queues behind the delete. Changing the parent's primary key, or `MERGE` into the parent, takes the same lock.
 
-## 2. How do you find it in production?
+## 2. Spotting `enq: TM - contention` and the missing index
 
-Many sessions wait on **`enq: TM - contention`**. Then look for foreign keys without an index:
+In production you will see many sessions waiting on the event `enq: TM - contention`. This query lists the foreign keys without an index:
 
 ```sql
 SELECT c.table_name, cc.column_name, c.constraint_name
@@ -61,14 +61,12 @@ WHERE c.constraint_type = 'R'
 
 To add the index while the app runs, use `ONLINE` (Enterprise Edition). On other editions pick a quiet hour.
 
-## 3. When can you skip the index?
+## 3. A parent that is never deleted can go without
 
-When the parent key is never deleted or changed, as in a table of provinces. Otherwise index it.
-
-JPA's `@JoinColumn` creates the foreign key, not an index.
+Take a table of provinces: its keys are never deleted or changed, so `orders.province_id` never triggers this lock. Index the other foreign keys. JPA's `@JoinColumn` only creates the foreign key, so declare the index yourself in a migration.
 
 ## Follow-up questions
 
 - **How long is the lock held?** Only for the delete statement. But to get it, the statement waits for every transaction writing to the child table.
 - **Do PostgreSQL and MySQL have this?** PostgreSQL does not lock the whole table, but scans all of it on every parent delete. MySQL creates the index itself.
-- **Trap:** "There is a foreign key, so there is an index." Oracle only creates indexes for `PRIMARY KEY` and `UNIQUE`.
+- **Trap:** Oracle only creates indexes for `PRIMARY KEY` and `UNIQUE`. Assume foreign keys get one too, and you find out when somebody deletes a customer in production.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Locator tốt **không đổi khi giao diện đổi**. Ưu tiên **`data-testid` hoặc id ổn định**, rồi **CSS ngắn**, cuối cùng **XPath tương đối**.
+Locator tốt vẫn đúng khi giao diện đổi. Ưu tiên `data-testid` hoặc id ổn định, sau đó tới CSS ngắn, cuối cùng mới là XPath tương đối.
 
 | Locator | Độ bền | Dùng khi |
 |---|---|---|
@@ -39,9 +39,9 @@ Locator tốt **không đổi khi giao diện đổi**. Ưu tiên **`data-testid
 2. Xin dev gắn `data-testid` cho phần tử test cần.
 3. Giữ locator ở một chỗ (Page Object).
 
-## 1. Ví dụ tốt và xấu
+## 1. Độ bền của `data-testid`, id và XPath
 
-Như tìm nhà theo số nhà thay vì "căn thứ ba sau cây xăng": cây xăng dời đi là lạc.
+Form được bọc thêm một `div` để căn giữa. Người dùng vẫn đăng nhập bình thường, nhưng `/html/body/div[2]/form/button` không còn trỏ tới nút nữa. Bốn cách tìm dưới đây xếp từ bền tới dễ vỡ:
 
 ```java
 By.cssSelector("[data-testid='login-submit']");   // tốt: hợp đồng với dev
@@ -50,16 +50,18 @@ By.xpath("//tr[td[text()='ORD-42']]//button");     // tạm được: tìm theo 
 By.xpath("/html/body/div[2]/form/button");         // xấu: thêm một div là vỡ
 ```
 
-## 2. Khi nào XPath đáng dùng?
+`data-testid` là thuộc tính dev gắn riêng cho test. Đổi CSS hay dịch sang tiếng khác đều không đụng tới nó. Class do công cụ build sinh, kiểu `.css-1x2y3z`, thì lần build sau có thể đã khác.
 
-Khi cần **tìm theo chữ** hoặc **đi từ con lên cha** (CSS chỉ có `:has()`, không tìm theo chữ được), ví dụ nút "Huỷ" trong đúng dòng có mã đơn `ORD-42`. Viết tương đối, ngắn, bắt đầu bằng `//`.
+## 2. Tìm nút trong bảng bằng XPath
 
-## 3. Kiểm locator trước khi viết code
+Bảng có mười đơn, mười nút Huỷ giống nhau. Muốn đúng nút thì tìm ô có chữ `ORD-42`, lấy dòng chứa nó rồi xuống nút trong dòng đó. XPath làm được trong một biểu thức. CSS có `:has()` để chọn thẻ cha nhưng không tìm theo chữ được. Viết XPath thì giữ ngắn và bắt đầu bằng `//`.
 
-Mở DevTools, gõ `$$("[data-testid='login-submit']")` hoặc `$x("//button")`. Phải ra **đúng một** phần tử.
+## 3. Kiểm tra locator trong DevTools
+
+Mở Console, gõ `$$("[data-testid='login-submit']")` cho CSS hoặc `$x("//button")` cho XPath. Kết quả phải có đúng một phần tử. Ra ba thì `findElement` lặng lẽ lấy cái đầu tiên, có thể nhầm nút.
 
 ## Câu hỏi nối tiếp
 
-- **CSS hay XPath nhanh hơn?** Chênh lệch nhỏ; độ bền quan trọng hơn tốc độ.
-- **Trang không có id, dev bận?** Mở PR nhỏ thêm `data-testid`; rẻ hơn sửa test vỡ mỗi tuần.
-- **Bẫy:** copy XPath từ DevTools. Nó bám vị trí thẻ (`div[2]/form/button`), vỡ ngay lần đổi layout tiếp theo.
+- **CSS hay XPath nhanh hơn?** Chênh lệch nhỏ, độ bền đáng quan tâm hơn.
+- **Trang không có id, dev bận?** Tự mở PR nhỏ thêm `data-testid`; rẻ hơn sửa test vỡ mỗi tuần.
+- **Bẫy:** XPath copy từ DevTools thường bám vị trí thẻ, kiểu `div[2]/form/button`. Lúc copy thì chạy, lần đổi bố cục sau là vỡ.

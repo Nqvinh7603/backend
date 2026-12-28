@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-GC đi từ **GC roots** (biến local, static), đánh dấu object **tới được**; **còn lại là rác**, kể cả object trỏ vòng. Heap chia **young/old** vì đa số object **chết trẻ**.
+GC đi từ các GC root như biến local, static và giữ object tới được, còn lại là rác. Heap chia young/old vì đa số object chết sớm.
 
 ```mermaid
 flowchart TD
@@ -43,29 +43,23 @@ flowchart TD
 2. Young dọn thường; full GC là sự cố.
 3. Soft, weak, phantom: mức thu hồi khác.
 
-## 1. GC roots là gì?
+## 1. GC tìm object còn sống từ GC root
 
-Giống thả dây từ cửa hang: chỗ nào dây với tới là còn dùng, chỗ không với tới thì dọn.
+Trong hình trên, C và D trỏ lẫn nhau nhưng không root nào dẫn tới chúng, nên cả hai là rác. GC của Java không đếm tham chiếu. Nó đi từ các root, gặp gì thì giữ nấy. Root thường gặp:
 
 - Biến local trên stack của các thread.
 - Static field.
 - Object đang bị `synchronized`.
 
-Hai object trỏ lẫn nhau nhưng không tới được từ root vẫn là rác.
+## 2. Vì sao heap chia young và old
 
-## 2. Vì sao chia young và old?
+Mỗi request tạo ra DTO, chuỗi JSON, list tạm, rồi bỏ hết. JVM đặt object mới ở vùng young và dọn riêng vùng này thường xuyên. Minor GC chỉ copy số ít object còn sống nên dừng ngắn. Object qua được nhiều lần (tối đa 15) thì chuyển sang old.
 
-Đa số object chỉ sống trong một request (DTO, chuỗi tạm).
+G1 còn có mixed GC, dọn young kèm một phần old. Full GC dọn cả heap và dừng lâu, thấy trong log là phải điều tra.
 
-| Loại GC | Dọn gì | Đặc điểm |
-|---|---|---|
-| Minor | young | ngắn, chỉ copy object còn sống |
-| Mixed (G1) | young + một phần old | vừa phải |
-| Full | cả heap | dừng lâu, cần điều tra |
+## 3. Bốn loại reference: strong, soft, weak, phantom
 
-Object sống qua nhiều lần minor GC (tối đa 15) thì lên old.
-
-## 3. Bốn loại reference khác nhau ra sao?
+Biến bình thường là strong. Ba loại còn lại nằm trong `java.lang.ref`, không cấm GC thu object:
 
 | Loại | GC thu hồi khi | Dùng cho |
 |---|---|---|
@@ -78,4 +72,4 @@ Object sống qua nhiều lần minor GC (tối đa 15) thì lên old.
 
 - **Dùng soft reference làm cache được không?** Không nên; dùng Caffeine có giới hạn kích thước.
 - **Vì sao `ThreadLocal` rò trong thread pool?** Key weak nhưng value strong, thread sống mãi; nhớ gọi `remove()`.
-- **Bẫy:** "Gán `null` cho biến giúp GC nhanh hơn." Hầu như không cần, trừ field sống lâu giữ object lớn.
+- **Bẫy:** Rải `x = null` khắp method chỉ làm code rối, method xong là biến local cũng hết. Chỉ đáng làm với field sống lâu giữ object lớn.

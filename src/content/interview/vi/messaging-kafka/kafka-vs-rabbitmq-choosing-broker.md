@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Kafka** là **log phân tán**: giữ message theo retention, consumer tự nhớ offset nên **đọc lại được**. **RabbitMQ** là **hàng đợi thông minh**: broker routing qua exchange, **đẩy** cho consumer và **xoá sau ack**.
+Kafka là log phân tán: giữ message theo retention, mỗi group nhớ offset riêng nên đọc lại được. RabbitMQ là hàng đợi: broker định tuyến qua exchange, đẩy cho consumer và xoá sau ack.
 
 ```mermaid
 flowchart TB
@@ -48,27 +48,28 @@ flowchart TB
 2. Chọn theo ngữ nghĩa trước.
 3. Có thể dùng cả hai.
 
-## 1. Hai mô hình khác nhau thế nào?
+## 1. Đọc lại event cũ trên Kafka và RabbitMQ
 
-Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **sổ cái** (ghi mãi, ai cũng đọc lại được).
+Service analytics mới cần event tuần trước. Trên Kafka, nó dùng một group mới và đọc từ offset cũ nhất còn giữ. Retention từ 7 ngày là đủ, `billing` vẫn đọc tiếp ở chỗ của nó.
 
-| | Kafka | RabbitMQ |
-|---|---|---|
-| Lưu trữ | log, giữ theo retention | queue, xoá sau ack |
-| Giao | consumer kéo (pull) | broker đẩy (push) |
-| Đọc lại | có, theo offset | không (trừ RabbitMQ Streams) |
-| Routing | theo topic, key | exchange: direct, topic, fanout |
+Trên RabbitMQ, bạn tạo queue mới rồi bind vào exchange, và queue chỉ nhận message tới sau lúc bind. Event tuần trước đã bị xoá khi `billing` ack. Muốn đọc lại phải dùng RabbitMQ Streams.
 
-## 2. Chọn theo thứ tự nào?
+## 2. Định tuyến bằng exchange của RabbitMQ
 
-1. **Ngữ nghĩa**: cần đọc lại, nhiều nhóm đọc độc lập? Hay cần routing, ưu tiên, task queue?
+RabbitMQ định tuyến gọn hơn. Exchange `direct`, `topic`, `fanout` chọn queue theo routing key, nên đơn hoàn tiền và đơn mới đi hai đường mà consumer không phải tự lọc. Nó cũng có priority và ack từng message, hợp với task queue.
+
+Kafka chỉ chia theo topic và key. Consumer cần một phần nhỏ vẫn phải kéo hết về.
+
+## 3. Tiêu chí chọn message broker
+
+1. Cách dùng message: cần đọc lại và nhiều group độc lập thì Kafka, cần routing và chia việc thì RabbitMQ.
 2. Độ bền, thứ tự, quy mô.
-3. Cuối cùng mới là đội có vận hành được không.
+3. Đội có vận hành nổi không.
 
-Service mới cần dựng lại dữ liệu từ event 7 ngày qua: Kafka làm được sẵn, còn queue RabbitMQ mới chỉ nhận message đến sau khi được bind.
+Có cả hai nhu cầu thì chạy cả hai, chịu thêm chi phí vận hành.
 
 ## Câu hỏi nối tiếp
 
-- **SQS, Pulsar ở đâu?** SQS không cần vận hành nhưng thứ tự chỉ có ở FIFO queue; Pulsar tách lưu trữ khỏi xử lý.
-- **Biện minh lựa chọn thế nào?** Nêu chi phí đổi broker về sau, đừng chỉ nói "Kafka nhanh hơn".
-- **Bẫy:** "RabbitMQ không bền." Quorum queue với publisher confirm vẫn bền; khác biệt là mô hình, không phải độ tin cậy.
+- **SQS, Pulsar nằm ở đâu?** SQS không phải vận hành, nhưng chỉ FIFO queue mới giữ thứ tự. Pulsar tách phần lưu trữ khỏi phần phục vụ.
+- **Bảo vệ lựa chọn thế nào?** Nói cả chi phí đổi broker về sau; "Kafka nhanh hơn" chưa đủ.
+- **Bẫy:** Loại RabbitMQ vì cho rằng nó làm mất message. Quorum queue kèm publisher confirm vẫn bền, nên lý do đó bị bác ngay.

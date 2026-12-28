@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**GitOps**: the cluster's state lives in **Git**; an agent inside the cluster (**Argo CD**) keeps **pulling** Git and fixing the cluster to match. With push, CI holds cluster admin rights and **never sees** manual edits.
+With GitOps, the desired state of the cluster lives in Git. Argo CD runs inside the cluster, keeps pulling Git to compare, and fixes the cluster to match. With push, CI holds the cluster credentials and never learns about manual edits.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,28 @@ flowchart TD
 2. CI needs no cluster access.
 3. Rollback is `git revert`.
 
-## 1. How do pull and push differ?
+## 1. How Argo CD self-heal corrects drift
 
-Like an air conditioner: you set 25 degrees and it keeps measuring and adjusting, rather than someone switching a fan on once and walking away.
+Git says `replicas: 3` and someone runs `kubectl scale` to 10. The API server accepts the command and pods start to appear. Argo CD sees that the cluster no longer matches Git (drift), and with self-heal on it goes back to 3. It never writes back to Git, so to keep 10, change it there.
 
-| | Push (CI runs `kubectl`) | Pull (Argo CD) |
-| --- | --- | --- |
-| Cluster credentials | inside CI | only the in-cluster agent |
-| Manual edits | nobody notices | drift detected, reverted |
-| Rollback | rerun an old job | `git revert` |
-| Fits | 1–2 simple services | many services, many clusters |
+With a pipeline that runs `kubectl apply`, that 10 stays until the next deploy and nobody is told.
 
-## 2. What does a typical deploy flow look like?
+## 2. Deploying a new image with GitOps
 
-1. CI builds the image, tagged with the git SHA.
-2. CI (or Argo CD Image Updater) updates the tag in a separate **config repo**, opening a PR for production.
-3. After merge, Argo CD sees the new commit and rolls out.
+1. CI builds the image and tags it with the git SHA.
+2. CI updates the tag in a separate config repo, through a PR for production. Argo CD Image Updater can do the tag update instead.
+3. The PR is merged, Argo CD sees the new commit and rolls out.
 
-## 3. What do you need to watch out for?
+CI only needs write access to the config repo and never holds the production kubeconfig. If a deploy goes bad, `git revert` that commit. For one or two services, push still works fine; Argo CD pays off with many services or clusters.
 
-- Secrets never go into Git as-is: use External Secrets or Sealed Secrets.
-- Database migrations still need a place to run: a Job with a `PreSync` hook.
-- Telling people a deploy finished: Argo CD notifications, since there's no CI job log any more.
+## 3. Secrets, migrations and notifications when moving to GitOps
+
+- Secrets don't go into Git as they are: use External Secrets or Sealed Secrets.
+- Database migrations run as a Job with a `PreSync` hook.
+- The CI job ends before the rollout does, so set up Argo CD notifications to learn how the deploy went.
 
 ## Follow-up questions
 
-- **Argo CD or Flux?** Argo CD has a web UI; Flux is lighter and CLI-only. Same idea.
-- **Canary with GitOps?** Add Argo Rollouts.
+- **Argo CD or Flux?** Same idea. Argo CD comes with a web UI; Flux is lighter and mostly used from the CLI.
 - **What about an HPA?** Drop `replicas` from the manifest in Git (or use `ignoreDifferences`), or Argo CD and the HPA fight over the pod count.
-- **Trap:** "Hotfix with `kubectl` and sort it out later." Self-heal reverts it almost at once (seconds by default); it does not wait for the 3-minute Git poll.
+- **Trap:** Hotfixing with `kubectl` during an incident and planning to commit later. Self-heal reverts it within seconds by default.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Proper SSO is **a central IdP** (Keycloak, Okta) with **OIDC + PKCE**, each app keeping **its own session**. **Logout** must clear both the app session and the IdP session; **never merge accounts by email alone**.
+SSO should go through a central IdP (Keycloak, Okta) using OIDC + PKCE, with each app keeping its own session. Logout has to end both the app session and the IdP session. Never merge accounts automatically by email.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,28 @@ flowchart TD
 2. Identity is `(iss, sub)`, not email.
 3. Users link accounts themselves.
 
-## 1. What's wrong with SSO via a parent-domain cookie?
+## 1. A `Domain=example.com` cookie leaks through one subdomain
 
-Like one key opening every room in the building: once one room is taken over (a subdomain takeover), the attacker reads and overwrites every app's cookie.
+The DNS record of `promo.example.com` still points at a cancelled service. Someone else registers that service and now controls the subdomain. If SSO relies on a shared cookie with `Domain=example.com`, browsers send the login cookie there too, even with `HttpOnly`.
 
-## 2. How many layers does logout have?
+With an IdP, each app has its own host-only cookie. If one app is taken over, it doesn't receive the others' cookies.
 
-| Layer | What to do |
-|---|---|
-| App session | delete the app's session |
-| IdP session | call the IdP's logout endpoint, or the user is logged straight back in |
-| Tokens | revoke the refresh token |
+## 2. Logout must clear the app session, the IdP session and the tokens
 
-Back-channel logout (the IdP calls servers directly) is more reliable than front-channel iframes, since browsers often block third-party cookies.
+1. End the app's session and clear its cookie.
+2. Send the user to the IdP's `end_session_endpoint`. Skip this and the next click on "Log in" goes straight through without a password.
+3. The IdP tells the other apps to end their sessions, and the refresh tokens are revoked.
 
-## 3. Google and GitHub with the same email: merge?
+For step 3 choose back-channel logout, where the IdP calls each app's server directly. Front-channel logout uses iframes and easily fails when third-party cookies are blocked.
 
-Not automatically. Merging by email opens account takeover through a less trustworthy IdP. The user must log into the old account first, then choose to link.
+## 3. Don't merge Google and GitHub accounts just because the email matches
+
+A matching email doesn't prove it is the same person. If one IdP lets people register an email without verifying it, an attacker only has to enter the victim's address there to get into the merged account.
+
+Store each identity by its `(iss, sub)` pair. When the email matches an existing account, have the user log into that account first and then choose to link.
 
 ## Follow-up questions
 
-- **One cookie per app?** A host-only cookie per app; logging in again through the IdP is quick thanks to the IdP session.
-- **Is `email_verified` enough to merge?** No; each IdP verifies email differently.
-- **Trap:** "The same email means the same person." The real identity is each IdP's `(iss, sub)`.
+- **Does one cookie per app mean typing the password many times?** No; the app redirects to the IdP, whose session is still alive, and the user comes straight back.
+- **Is `email_verified` enough to merge?** No; each IdP verifies email in its own way.
+- **Trap:** If email is the identity key, a user who changes their Google email loses the account, and whoever gets the old address can get in.

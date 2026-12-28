@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Ưu tiên chứa object khác và uỷ quyền cho nó** (has-a) thay vì **kế thừa** (is-a). Kế thừa **gắn chặt lớp con vào bên trong lớp cha**.
+Muốn dùng lại hành vi, ưu tiên giữ object khác trong field rồi gọi nó hơn là kế thừa. Kế thừa buộc lớp con vào chi tiết lớp cha.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,9 @@ flowchart TD
 2. Lớp con vỡ khi cha đổi bên trong.
 3. Class không định cho kế thừa thì để `final`.
 
-## 1. Kế thừa gây hại thế nào?
+## 1. `CountingSet` kế thừa `HashSet` nên đếm đôi
 
-Giống thuê nhà mà đóng đinh vào tường của chủ: chủ sửa tường là đồ của mình rơi. Đây là **fragile base class**.
+Thêm ba phần tử bằng `addAll`, bộ đếm lại ra 6:
 
 ```java
 class CountingSet<E> extends HashSet<E> {
@@ -52,23 +52,22 @@ class CountingSet<E> extends HashSet<E> {
 // addAll(List.of(1,2,3)) → added = 6: HashSet.addAll gọi add() bên trong
 ```
 
-Sửa: class bọc chứa một `Set` và chuyển tiếp lời gọi.
+`addAll` của lớp con cộng 3. Sau đó `HashSet.addAll` gọi `add` cho từng phần tử, mà `add` đã bị override nên cộng thêm 3 nữa. Lỗi này có tên là fragile base class: lớp con dựa vào một chi tiết mà lớp cha không hứa giữ nguyên.
 
-## 2. Kế thừa để dùng lại code thì sao?
+Cách sửa là viết class giữ một `Set` trong field và chuyển tiếp lời gọi. `addAll` của `Set` bên trong chỉ gọi `add` của chính nó, bộ đếm không bị cộng lần hai.
 
-`UpdateBuilder extends SelectBuilder` chỉ để mượn vài method:
-- lộ cả `orderBy()`, `limit()` vô nghĩa;
-- thêm một chiều mới (MySQL/Postgres) là **nhân đôi** số lớp.
+## 2. Kế thừa để mượn code làm lộ method thừa
 
-Tách phần chung thành component, mỗi builder **chứa** nó.
+Cho `UpdateBuilder extends SelectBuilder` để mượn phần dựng `WHERE` thì người dùng cũng gọi được `groupBy()`, `having()` trên một câu UPDATE. Thêm biến thể MySQL và PostgreSQL bằng kế thừa nữa thì hai builder thành bốn class.
 
-## 3. Khi nào kế thừa vẫn hợp lý?
+Tách phần `WHERE` thành một class riêng, mỗi builder giữ một object của class đó. Builder nào cần gì thì chỉ mở ra đúng method ấy.
 
-- Is-a đúng về hành vi (lớp con thay được cha ở mọi chỗ).
-- Lớp cha **thiết kế sẵn để mở rộng** (`AbstractList`), hoặc sealed hierarchy nhỏ.
+## 3. Trường hợp vẫn nên kế thừa
+
+Lớp con phải thay được lớp cha ở mọi chỗ, và lớp cha được viết ra để người khác mở rộng, như `AbstractList`. Một sealed hierarchy nhỏ cũng ổn, vì mọi lớp con đều do bạn kiểm soát.
 
 ## Câu hỏi nối tiếp
 
 - **Template Method thay bằng gì?** Tiêm từng bước như strategy: `new ReportJob(reader, formatter, sender)`.
 - **Spring khuyến khích gì?** Composition sẵn: bean tiêm vào bean khác qua constructor.
-- **Bẫy:** "Kế thừa là cách chính để tái sử dụng code." Nó tạo ràng buộc chặt nhất giữa hai class.
+- **Bẫy:** Đừng trả lời là cấm kế thừa. Khi quan hệ is-a đúng thật, tránh nó bằng mọi giá chỉ sinh thêm code chuyển tiếp.

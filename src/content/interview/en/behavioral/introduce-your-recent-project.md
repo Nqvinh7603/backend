@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Talk for **60–90 seconds**: **what it does and for whom**, the **architecture** in one sentence, **your part**, **one result with a number**. Then stop and let the interviewer pick where to dig.
+Talk for 60–90 seconds: what the project does and for whom, the architecture in one sentence, your part, one result with a number. Then stop.
 
 ```mermaid
 flowchart TD
@@ -39,25 +39,29 @@ flowchart TD
 2. Your work, separated from the team's.
 3. One number as evidence.
 
-## 1. The 60–90 second frame
+## 1. A sample answer with MiniWallet
 
-- **What and for whom** (10 s): one business sentence.
-- **Architecture** (20 s): the main blocks, the DB, the queue.
-- **Your part** (30 s): one or two things you mainly built.
-- **Result** (15 s): a number or a lesson, then stop.
+> My most recent project is MiniWallet, an e-wallet: users open a wallet, top up through a payment gateway and send money to each other. It's a pet project I built alone with Java 25, Spring Boot 4, PostgreSQL, Redis and Kafka. Where I went deepest is correct transfers under concurrency: wallet row locks, an Idempotency-Key and an outbox. The acceptance tests run 40 concurrent transfers with no balance drift.
 
-## 2. Sample answer with MiniWallet
+Notice that the first sentence names no technology. Once the interviewer has heard it, locking a wallet row makes sense.
 
-"My most recent project is MiniWallet, an e-wallet: users open a wallet, top up through a payment gateway and send money to each other. It's a pet project I built alone with Java 25, Spring Boot 4, PostgreSQL, Redis and Kafka. Where I went deepest is correct transfers under concurrency: wallet row locks, an Idempotency-Key and an outbox. The acceptance tests run 40 concurrent transfers with no balance drift."
+## 2. Split a 75-second answer into four parts
 
-## 3. Common mistakes
+1. What and for whom: 10 seconds, one business sentence.
+2. Architecture: 20 seconds, the main blocks, the DB, the queue.
+3. Your part: 30 seconds, one or two things you mainly built.
+4. Result: 15 seconds, a number or a lesson.
 
-- Telling it as a timeline or reading out a tech list.
-- Going past 2 minutes; the listener loses the thread.
-- Hiding that it's a pet project; saying so plainly costs you nothing.
+After part four, really stop and let the interviewer pick where to dig. If you can't explain something, leave it out.
+
+## 3. Common mistakes when introducing a project
+
+Start from your first day on the project and two minutes later the listener still doesn't know what the app does. On a company project, saying "we built" all the way through hides which part was yours.
+
+If it's a pet project, say so; it costs you nothing.
 
 ## Follow-up questions
 
 - **Why Kafka?** Payment and notification must keep working when the other service is down; events arrive late but aren't lost.
 - **What was the hardest part?** Move into your technical-challenge story with STAR.
-- **Trap:** opening with "it uses Spring Boot, React, Docker…" before saying what problem it solves.
+- **Trap:** Opening with "it uses Spring Boot, React, Docker…" sounds like everyone else's CV, and the next question will be "but what does it do?".

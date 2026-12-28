@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-An **offset** (`+07:00`) is just the difference from UTC **at one moment**. A **`ZoneId`** (`Europe/Paris`) is **a region with rules**, including daylight saving time (DST).
+An offset (`+07:00`) is the difference from UTC at one moment. A `ZoneId` (`Europe/Paris`) is a region with time rules, including daylight saving time (DST).
 
 ```mermaid
 flowchart TD
@@ -36,19 +36,16 @@ flowchart TD
 **3 points to say:**
 
 1. `plusDays(1)` keeps the wall-clock time.
-2. Adding a 24-hour `Duration` is 24 real hours.
-3. A DST change day has only 23 or 25 hours.
+2. Adding a `Duration` adds real hours.
+3. A DST change day has 23 or 25 hours.
 
-## 1. How is an offset different from a ZoneId?
+## 1. `Europe/Paris` changes its offset twice a year
 
-An offset is like writing "one hour ahead of UTC"; a ZoneId is like writing "Paris time", which knows when Paris changes its clocks.
+In winter Paris is at `+01:00`. At the end of March it moves to `+02:00`, and at the end of October it goes back. A `ZoneId` knows those dates, while `+01:00` stays one hour ahead forever.
 
-| | Offset `+01:00` | ZoneId `Europe/Paris` |
-|---|---|---|
-| Knows daylight saving | No | Yes |
-| Used for | moments that already happened | future meetings, reminders |
+So for a moment that has already happened, an offset is clear enough. Future meetings and reminders need a `ZoneId`, because the offset on that day has to be looked up in the rules.
 
-## 2. Why is `plusDays(1)` different from adding 24 hours?
+## 2. `plusDays(1)` gives 9:00, adding 24 hours gives 10:00
 
 ```java
 ZonedDateTime t = ZonedDateTime.of(2024, 3, 30, 9, 0, 0, 0, ZoneId.of("Europe/Paris"));
@@ -56,16 +53,16 @@ t.plusDays(1);                 // 31/03 09:00 (keeps the clock time)
 t.plus(Duration.ofHours(24));  // 31/03 10:00 (that day has only 23 hours)
 ```
 
-- Daily reminders use `plusDays` (calendar).
-- Timeouts and token expiry use `Duration` (real time).
+Early on March 31 the clocks in Paris jump from 2:00 to 3:00. Only 23 real hours pass between 9:00 one day and 9:00 the next, so after a full 24 the clock already says 10:00.
 
-## 3. How do you store future schedules?
+For a pill reminder at 9:00 every morning, use `plusDays`. For a token that lives 24 hours, use `Duration`.
 
-- Store `LocalDateTime` + `ZoneId`, don't convert to UTC in advance.
-- Governments can change time rules; once the JDK, OS and database are updated, it is correct again.
+## 3. Future appointments: store `LocalDateTime` with a `ZoneId`
+
+If a customer books 9 a.m. in Paris, store exactly "9:00" and `Europe/Paris`. Convert it to UTC in advance and the appointment will be off if the country changes its time rules. Stored this way, you only need to update the time zone data in the JDK, the OS and the database.
 
 ## Follow-up questions
 
-- **Vietnam has no DST; can you use a fixed offset?** Vietnam changed its offset in the past; don't assume fixed offsets for every region.
-- **Can you use `EST`, `CST`?** No, abbreviations are ambiguous; use `America/New_York`.
-- **Trap:** "A day always has 24 hours." A DST change day has 23 or 25 hours.
+- **Vietnam has no DST; can you use a fixed offset?** `Asia/Ho_Chi_Minh` is still better, since Vietnam has changed its offset in the past.
+- **Can you use `EST`, `CST`?** No. `CST` is both US Central time and China time. Use `America/Chicago`.
+- **Trap:** Writing `plusHours(24)` to get to tomorrow. It passes tests almost all year, then on the change day every reminder is an hour off.

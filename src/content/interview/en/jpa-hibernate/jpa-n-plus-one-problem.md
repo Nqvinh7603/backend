@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**N+1** is when 1 query fetches N records, then reading each record's relation fires **N more queries**: 100 orders become 101 SQL statements. Fix it by **fetching everything in one go**.
+N+1 is one query that fetches N records, followed by one more query per record to read a relation. 100 orders from 100 customers become 101 SQL statements. Fix it by fetching in bulk.
 
 ```mermaid
 flowchart TD
@@ -39,37 +39,36 @@ flowchart TD
 2. Fix it with `JOIN FETCH`, `@EntityGraph` or `@BatchSize`.
 3. Switching to EAGER does not remove N+1.
 
-## 1. What does N+1 look like?
+## 1. Spotting N+1 in the SQL log
 
-Like buying 100 groceries with one trip per item instead of one trip with a list.
+Turn on the `org.hibernate.SQL` log and open the order list. The first statement reads the order table, then comes a long run of identical customer SELECTs that differ only in the id. The code behind it looks harmless:
 
 ```java
 List<Order> orders = orderRepo.findAll();         // 1 query
 orders.forEach(o -> o.getCustomer().getName());   // +N queries
 ```
 
-Each query takes a few ms; together they add hundreds of ms to one request.
+If each round trip takes 2 ms, 100 of them already cost 200 ms. A dev machine with 5 orders in the table gives no hint of it.
 
-## 2. How do you fix it?
+## 2. Fix N+1 with `JOIN FETCH` or `@BatchSize`
 
-| Fix | When |
-|---|---|
-| `JOIN FETCH` / `@EntityGraph` | a to-one relation or one collection → 1 statement |
-| `@BatchSize(size = 50)` | several collections → 1 + N/50 `IN (...)` statements |
-| Projection DTO | read-only screens |
-| Two steps | paging: fetch ids first, then load |
+For a to-one relation like `customer`, reach for `JOIN FETCH` first:
 
 ```java
 @Query("select o from Order o join fetch o.customer")
 List<Order> findAllWithCustomer();   // 1 query
 ```
 
-## 3. Does switching to EAGER fix it?
+`@EntityGraph` gives a similar result without writing JPQL. When several collections are needed, joining them all multiplies the rows, so use `@BatchSize(size = 50)`: Hibernate packs 50 ids into one `IN (...)` statement, and 100 orders cost 2 extra statements per collection.
 
-No. With JPQL, EAGER still runs one extra query per row, just earlier, and it applies to every query.
+For a read-only page, query straight into a DTO. For paging together with a collection, fetch the page's ids first and the details after.
+
+## 3. Switching to EAGER does not remove N+1
+
+`findAll()` runs as JPQL, and EAGER does not rewrite that into a JOIN. Hibernate still reads the order table first, then SELECTs each customer during loading rather than waiting for the loop. It is worse than before, since pages that never show a customer name now run those statements too.
 
 ## Follow-up questions
 
-- **How do you detect it?** Log `org.hibernate.SQL`, write query-count tests, look for repeated statements in APM.
-- **Does N+1 happen outside the ORM?** Yes: HTTP or Redis calls in a loop; the fix is still batching.
-- **Trap:** "N+1 only comes from LAZY." EAGER causes N+1 too.
+- **How do you keep N+1 from coming back?** Write tests that count SQL statements on important endpoints.
+- **Does N+1 happen outside the ORM?** Yes, HTTP or Redis calls inside a loop do the same, and batching fixes those too.
+- **Trap:** Blaming LAZY for all of it is a misdiagnosis: people switch to EAGER and the statement count stays the same.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`Collectors.toMap(key, value)` **ném lỗi `Duplicate key`** khi hai phần tử trùng key; muốn xử lý thì truyền thêm **hàm gộp** (tham số thứ ba).
+`Collectors.toMap(key, value)` ném `IllegalStateException: Duplicate key` khi hai phần tử trùng key. Muốn chấp nhận trùng thì truyền thêm hàm gộp ở tham số thứ ba.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. `reduce` gộp thành một giá trị, như tổng tiền.
 3. `Stream.toList()` trả list không sửa được.
 
-## 1. Key trùng trong `toMap` thì xử lý sao?
+## 1. `toMap` ném `Duplicate key` khi hai user trùng email
 
-Giống danh bạ: hai người trùng số điện thoại thì phải quyết định giữ ai.
+Code gom user theo email chạy ổn ở máy dev, lên production thì ném `IllegalStateException: Duplicate key an@example.com`. `toMap` hai tham số không tự chọn giữ ai, nên phải nói rõ bằng hàm gộp:
 
 ```java
 Map<String, User> byEmail = users.stream()
@@ -52,7 +52,9 @@ Map<String, User> byEmail = users.stream()
              LinkedHashMap::new));     // giữ đúng thứ tự
 ```
 
-## 2. `reduce` dùng khi nào?
+Trước khi thêm `(a, b) -> a`, hỏi xem email có được phép trùng không. Nếu không thì cứ để nó ném lỗi, vì hàm gộp sẽ giấu dữ liệu sai. Muốn giữ cả hai user thì dùng `groupingBy(User::email)`, mỗi key có một `List`.
+
+## 2. `reduce` để tính tổng, `collect` để gom phần tử
 
 ```java
 BigDecimal total = orders.stream()
@@ -60,18 +62,14 @@ BigDecimal total = orders.stream()
     .reduce(BigDecimal.ZERO, BigDecimal::add); // tổng; rỗng thì ra 0
 ```
 
-Gom vào list, map hay nối chuỗi thì dùng `collect` (`toList()`, `joining()`), không dùng `reduce`.
+`reduce` lấy hai giá trị, trả ra một giá trị mới, cứ thế tới hết. Đem nó đi gom list thì mỗi bước phải tạo một list mới, còn sửa thẳng list cũ thì chạy song song sẽ sai. Việc gom vào list, map hay nối chuỗi là của `collect`, vì nó đổ dần vào một container có thể sửa.
 
-## 3. `toList()` khác `Collectors.toList()` ở đâu?
+## 3. `Stream.toList()` trả list không `add` được
 
-| | `Stream.toList()` | `Collectors.toList()` |
-|---|---|---|
-| Sửa được | Không | Hiện là có |
-
-Đổi hàng loạt sang `toList()` có thể làm hỏng code đang `add` vào list kết quả.
+Đổi hàng loạt `collect(Collectors.toList())` sang `toList()` cho gọn thì code nào đang `add` vào kết quả sẽ ném `UnsupportedOperationException`. Mặc định chọn `toList()`; cần sửa list thì ghi rõ `Collectors.toCollection(ArrayList::new)`.
 
 ## Câu hỏi nối tiếp
 
-- **Key trùng là lỗi hay bình thường?** Hỏi lại nghiệp vụ; đôi khi ném lỗi mới đúng.
-- **Value `null` trong `toMap` thì sao?** Ném `NullPointerException`; lọc bỏ hoặc thay bằng giá trị mặc định trước.
-- **Bẫy:** "`Collectors.toList()` luôn trả `ArrayList`." Spec không hứa kiểu cụ thể, chỉ bản hiện tại là vậy.
+- **Value `null` trong `toMap` thì sao?** Ném `NullPointerException`, có hàm gộp cũng vậy. Lọc bỏ hoặc thay bằng giá trị mặc định trước.
+- **`reduce` không có giá trị đầu thì trả gì?** Trả `Optional`, vì stream có thể rỗng.
+- **Bẫy:** Dựa vào việc `Collectors.toList()` trả `ArrayList`. Tài liệu không hứa kiểu cụ thể hay việc sửa được, chỉ bản hiện tại là vậy.

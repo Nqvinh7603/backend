@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Covering index** chứa **đủ mọi cột** truy vấn cần, nên database trả kết quả từ index mà **không đọc bảng**: PostgreSQL hiện `Index Only Scan`, MySQL hiện `Using index`.
+Covering index chứa đủ mọi cột truy vấn cần, nên database trả kết quả từ index mà không đọc bảng. PostgreSQL hiện `Index Only Scan`, MySQL hiện `Using index`.
 
 ```mermaid
 flowchart TD
@@ -34,39 +34,40 @@ flowchart TD
   I -->|"nhiều dòng hơn"| B["Bitmap Heap Scan<br/>đọc bảng theo page"]
 ```
 
-
 **3 ý phải nói:**
 
 1. Đủ cột thì không cần đọc bảng.
 2. `SELECT *` gần như luôn phá covering.
 3. PostgreSQL thêm cột phủ bằng `INCLUDE`.
 
-## 1. Các kiểu scan khác nhau ra sao?
+## 1. Thêm `total` vào `INCLUDE` để có Index Only Scan
 
-Giống tra từ điển: phần mục lục đã có nghĩa thì khỏi lật vào trang (covering); mục lục chỉ có số trang thì phải lật (index scan).
-
-| Kiểu scan | Cách làm | Hợp khi |
-|---|---|---|
-| `Index Scan` | duyệt index, mỗi dòng đọc bảng một lần | ít dòng |
-| `Index Only Scan` | chỉ đọc index | index đủ cột |
-| `Bitmap Scan` | gom vị trí rồi đọc bảng theo thứ tự | vài nghìn tới vài trăm nghìn dòng |
-| `Seq Scan` | đọc cả bảng | lấy phần lớn bảng |
-
-## 2. Làm index phủ đủ cột thế nào?
+Khách 42 có 300 đơn. Nếu index chỉ có `(customer_id, created_at)`, câu dưới đây tìm ra 300 entry rồi còn phải sang bảng lấy `total` cho từng đơn. Đưa `total` vào index thì bỏ được bước đó:
 
 ```sql
 CREATE INDEX idx_orders_cust ON orders (customer_id, created_at) INCLUDE (total);
 SELECT created_at, total FROM orders WHERE customer_id = 42;  -- Index Only Scan
 ```
 
-Cột trong `INCLUDE` chỉ "chở theo" ở lá, không dùng để tìm. MySQL không có `INCLUDE`, phải thêm cột vào khoá.
+Cột trong `INCLUDE` chỉ được lưu kèm ở lá, không dùng để tìm. Truy vấn lấy thêm một cột ngoài index, hoặc viết `SELECT *`, là phải đọc bảng. MySQL không có `INCLUDE` nên phải thêm cột vào khoá của index.
 
-## 3. `Index Only Scan` có chắc không đọc bảng?
+## 2. Bốn kiểu scan trong `EXPLAIN` của PostgreSQL
 
-Không chắc. Trang nào chưa được `VACUUM` đánh dấu "mọi dòng đều thấy được" thì vẫn phải đọc bảng. Xem `Heap Fetches` trong `EXPLAIN ANALYZE`; số lớn thì cần `VACUUM` thường hơn.
+| Kiểu scan | Cách làm | Hợp khi |
+|---|---|---|
+| `Index Scan` | duyệt index, sang bảng theo từng dòng | ít dòng |
+| `Index Only Scan` | đọc index, chỉ sang bảng khi cần kiểm tra dòng | index đủ cột |
+| `Bitmap Heap Scan` | gom vị trí rồi đọc bảng theo thứ tự page | số dòng trung bình |
+| `Seq Scan` | đọc cả bảng | lấy phần lớn bảng |
+
+Với bitmap, nhiều dòng chung một page thì page đó chỉ đọc một lần.
+
+## 3. `Heap Fetches` cao vì bảng chưa được `VACUUM`
+
+Index không ghi dòng nào đang nhìn thấy được. Page nào chưa được `VACUUM` đánh dấu là mọi dòng đều thấy được thì PostgreSQL vẫn phải mở bảng ra kiểm tra. `EXPLAIN ANALYZE` đếm số lần này ở `Heap Fetches`. Số lớn thì cần `VACUUM` thường hơn.
 
 ## Câu hỏi nối tiếp
 
-- **Có nên biến mọi index thành covering?** Không: index to, ghi chậm, tốn bộ nhớ.
-- **Khi nào planner chọn bitmap?** Số dòng trung bình, hoặc ghép điều kiện trên hai index.
-- **Bẫy:** "Index Only Scan nghĩa là chắc chắn không đọc bảng." Còn tuỳ trang đã được `VACUUM` đánh dấu chưa.
+- **Có nên biến mọi index thành covering?** Không. Index to hơn và ghi chậm hơn.
+- **Planner còn dùng bitmap khi nào?** Khi ghép điều kiện nằm trên hai index khác nhau.
+- **Bẫy:** Plan ghi `Index Only Scan` vẫn có thể đọc bảng hàng loạt nếu bảng vừa cập nhật nhiều. Xem cả `Heap Fetches`.

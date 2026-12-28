@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Don't log everything.** Prompts and answers **contain customer data**, so libraries **disable content logging by default**. Instead sample **1–5%, PII-filtered**, into **a separate store with access control**.
+Not for everything. Prompts contain customer data, and many people can read the shared log. Sample 1–5% of requests, filter out personal data, and keep them in a separate store with access control.
 
 ```mermaid
 flowchart TD
@@ -36,33 +36,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. Everyone can read the shared logs.
+1. Many people can read the shared logs.
 2. Filter PII before writing.
 3. Link samples to traces via the response id.
 
-## 1. What do libraries do by default?
+## 1. PII in prompts ends up in shared logs
 
-Like a clinic: medical records aren't pinned to the public noticeboard; only authorized staff see them in a separate records room.
+A customer types: "Can you check my order, my ID number is…". That sentence goes into the prompt as it is. With content logging on, it also lands in the shared log, which developers and operations search every day.
 
-- Spring AI: `log-prompt`, `log-completion` default to `false`.
-- OpenTelemetry GenAI: content isn't recorded by default.
+Retention there was set for operational logs, with no regard for customer-data policy. Logging at DEBUG doesn't help, because once enabled the content ends up in the same place.
 
-## 2. Why not push it into the shared logs?
+## 2. Spring AI and OpenTelemetry skip content by default
 
-| Problem | Consequence |
-|---|---|
-| Everyone can read them | customer data exposed to people who don't need it |
-| Log retention policy | personal data kept too long |
-| No PII filtering | phone numbers and ID numbers sit in logs |
+Spring AI sets `log-prompt` and `log-completion` to `false`. OpenTelemetry GenAI records no content unless you opt in. Leave it that way in production. Tokens, duration and model are still there in metrics and traces.
 
-## 3. What does a separate sample store look like?
+## 3. Keep PII-filtered samples in a separate store
 
-- Sample 1–5% of requests, filter PII before writing.
-- Store template variables and `prompt_version`, not full text unless needed.
-- Attach `gen_ai.response.id` to link with the trace when debugging.
+The team's need is real, since token counts can't tell a right answer from a wrong one. It just belongs somewhere else:
+
+- Take 1–5% of requests and filter PII before writing.
+- Where it is enough, store the template variables and `prompt_version` without the full text.
+- Attach `gen_ai.response.id` to get from a sample to its trace.
+- Restrict who can read it and delete after 14–30 days.
+
+It has weak spots: a PII filter still misses things, and the request you want may not be in the sample.
 
 ## Follow-up questions
 
-- **Debugging one specific incident?** Temporarily enable logging per user or request, time-limited and audited.
-- **What else are the samples for?** Building a golden set for quality checks.
-- **Trap:** "Log everything to the shared logs for easy debugging." It leaks customer data and breaks retention policy.
+- **What if you need to see one failing request?** Turn logging on for that user or request only, with a time limit and an audit entry.
+- **What else are the samples good for?** Picking a golden set to score every prompt change.
+- **Trap:** Logging everything now and scrubbing PII later. By the time the cleanup job runs, the raw data is in the log and in its backups.

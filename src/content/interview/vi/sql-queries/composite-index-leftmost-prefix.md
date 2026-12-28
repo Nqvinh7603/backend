@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Index `(a, b, c)` sắp theo `a`, rồi `b`, rồi `c`, như **danh bạ xếp theo họ rồi tên**. Nó chỉ dùng được cho **phần đầu bên trái**.
+Index `(a, b, c)` sắp theo `a`, cùng `a` thì theo `b`, cùng `b` thì theo `c`. Nó tìm nhanh khi điều kiện bắt đầu từ cột trái.
 
 ```mermaid
 flowchart TD
@@ -33,17 +33,15 @@ flowchart TD
   R --> X["Cột sau cột khoảng<br/>chỉ còn để lọc"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Dùng được cho tiền tố trái nhất.
 2. Sau cột so sánh khoảng, cột sau chỉ để lọc.
 3. Cột `=` trước, cột khoảng hoặc sắp xếp sau.
 
-## 1. Index `(a, b, c)` dùng cho truy vấn nào?
+## 1. Index `(a, b, c)` cần điều kiện trên cột `a`
 
-Danh bạ xếp theo họ: tìm "họ Nguyễn" rất nhanh, nhưng tìm "tên Vinh" thì phải lật cả cuốn.
+Giả sử index có bốn entry `(1,2,9)`, `(1,5,3)`, `(2,2,1)`, `(3,2,4)`. Các entry `a = 1` nằm liền nhau nên đọc một đoạn là đủ. Các entry `b = 2` nằm ở vị trí 1, 3 và 4 nên không nhảy thẳng tới được.
 
 | Truy vấn | Dùng index? |
 |---|---|
@@ -53,21 +51,25 @@ Danh bạ xếp theo họ: tìm "họ Nguyễn" rất nhanh, nhưng tìm "tên V
 | `b = 2` | Không tìm thẳng được |
 | `a = 1 ORDER BY b` | Có, khỏi phải sắp xếp |
 
-## 2. Vì sao cột so sánh khoảng đặt cuối?
+## 2. Cột so sánh khoảng đặt sau cột so sánh bằng
 
-Sau `>`, `<`, `BETWEEN`, các cột phía sau không còn xếp liền mạch nên chỉ lọc được.
+Câu lấy đơn đã thanh toán trong 7 ngày:
 
 ```sql
 WHERE status = 'PAID' AND created_at > now() - interval '7 days'
 CREATE INDEX ON orders (status, created_at);  -- đúng: = trước, khoảng sau
 ```
 
-## 3. Chỉ lọc theo `b` thì sao?
+Index này nhảy tới `PAID` ở mốc 7 ngày trước rồi đọc một mạch. Đảo hai cột thì phải đọc đơn ở mọi trạng thái trong 7 ngày.
 
-Không tìm thẳng được. **Skip scan** (MySQL 8.0.13+, PostgreSQL 18+) nhảy qua từng giá trị `a` rồi tìm `b`, chỉ đáng khi `a` có ít giá trị.
+Với `a = 1 AND b > 10 AND c = 5`, index thu hẹp theo `a` và khoảng `b`. Trong khoảng đó `c` không còn xếp thứ tự nên chỉ để lọc.
+
+## 3. Skip scan khi truy vấn chỉ lọc theo `b`
+
+MySQL 8.0.13+ và PostgreSQL 18+ có thể đi qua từng giá trị `a` rồi tìm `b`, chỉ đáng khi `a` có ít giá trị. Truy vấn chạy nhiều thì nên có index riêng cho `b`.
 
 ## Câu hỏi nối tiếp
 
-- **Cột chọn lọc cao có phải luôn đặt đầu?** Không hẳn; cột luôn có mặt dạng `=` quan trọng hơn, như `(tenant_id, created_at)`.
+- **Cột chọn lọc cao có phải luôn đặt đầu?** Không hẳn; ưu tiên cột luôn có mặt dạng `=`, như `(tenant_id, created_at)`.
 - **`ORDER BY a ASC, b DESC` cần index gì?** `(a, b DESC)`.
-- **Bẫy:** "Thứ tự điều kiện trong `WHERE` phải khớp thứ tự cột index." Optimizer không quan tâm thứ tự viết.
+- **Bẫy:** Đảo điều kiện trong `WHERE` cho khớp index là vô ích, optimizer tự sắp. Thứ tự cột lúc tạo index mới quan trọng.

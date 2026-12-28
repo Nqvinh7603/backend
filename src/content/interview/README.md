@@ -60,13 +60,17 @@ Chủ dự án: "nội dung phỏng vấn phải cô đọng, không lan man, ki
 độ dài bên dưới cho mọi chủ đề đã viết lại (danh sách `cờ `concise: true` trong `_index.md` của chủ đề (test đọc cờ này)` trong `content.test.ts`; bắt đầu bằng `java-core`).
 Chủ đề chưa viết lại vẫn theo chuẩn cũ cho tới khi được thêm vào danh sách.
 
-- **Người đọc là người mất gốc.** Tiếng Việt bình dân, câu ngắn; thuật ngữ nào cũng giải nghĩa vài chữ ngay lần đầu
-  ("immutable (không đổi được)"); mỗi câu có **một ví dụ đời thường** ở mục đầu tiên (đồng hồ quay về 1, hộp có nhãn, tủ thư nhiều ngăn…).
+- **Người đọc là người mất gốc.** Tiếng Việt bình dân; thuật ngữ nào cũng giải nghĩa vài chữ ngay lần đầu
+  ("immutable (không đổi được)").
+- **Giọng theo `docs/writing-voice.md` (28/12/2026).** Mục 1 mở bằng một việc cụ thể trong nghề (một request, một dòng log, một test đỏ, một
+  con số), không mở bằng phép so đời thường kiểu "Giống tủ thư nhiều ngăn": 650 trên 778 câu từng mở như vậy và người đọc nhận ra ngay là
+  máy viết. Tiêu đề mục gọi tên chuyện xảy ra ("Sáng 28/11 test tự đỏ"), không nhất thiết là câu hỏi. Mẫu: `collections-dsa/hashmap-internals`,
+  `caching-redis/cache-aside-pattern`, `testing/unit-test-aaa-junit5`.
 - **Thẻ chốt ("Trả lời ngắn")**: 1–2 câu trả lời thẳng + đúng một hình (sơ đồ hoặc bảng, như cũ) + "3 ý phải nói", mỗi ý ≤ 1 dòng
   hiển thị. Phần chữ của thẻ (không tính hình) **≤ 60 từ** (bản en ≤ 70).
 - **2–4 mục đánh số**, mỗi mục: một câu trả lời + **một** thứ: code ≤ 6 dòng có kết quả ở comment / danh sách 3–5 dòng / bảng nhỏ.
 - **"Câu hỏi nối tiếp"**: 2–3 câu hỏi + đúng một dòng **Bẫy**, mỗi dòng một câu.
-- **Cả câu ≤ 300 từ hiển thị** (bản en ≤ 330; `count-words.mjs`, cột `visible`).
+- **Cả câu ≤ 340 từ hiển thị** (bản en ≤ 370; `count-words.mjs`, cột `visible`).
 - **Không dùng `::::deep`**: thứ không vừa thì **xoá**, không gập (quy tắc của chủ dự án: "delete, don't fold"). Sự kiện thật sự
   quan trọng thì nén vào phần chính. Không bao giờ bỏ tính đúng; sửa sự kiện lỗi thời (Java 25 LTS, Spring Boot 4.x).
 - Câu `pro` giữ giá trị "bí kíp" (playbook, đánh đổi) nhưng cùng dạng ngắn này.
@@ -93,7 +97,7 @@ Bản thử đầu tiên (12 câu, dùng làm mẫu khi viết lại các câu c
 
 ## Trả lời ngắn                      ← en: ## Short answer
 
-1–2 câu bình dân, nói được trong 10 giây. **In đậm** từ khoá.
+1–2 câu bình dân, nói được trong 10 giây. In đậm nhiều nhất một từ khoá.
 
 ```mermaid                           ← MỘT hình: sơ đồ HOẶC bảng (xem "Thẻ chốt")
 flowchart TD
@@ -106,7 +110,7 @@ flowchart TD
 2. ...
 3. ...
 
-## 1. <câu hỏi con người đọc sẽ hỏi>?
+## 1. <chuyện cụ thể xảy ra>
 ## 2. ...                            ← 2–5 mục đánh số "## N. "
 
 ## Câu hỏi nối tiếp                  ← en: ## Follow-up questions
@@ -123,7 +127,7 @@ Chi tiết nâng cao còn đúng mà không vừa phần trên.
 Mục "Trả lời ngắn" là thẻ chốt: thứ người ôn nhìn trước tiên, và cũng là mặt sau của thẻ trong Ôn lại / Phỏng vấn thử.
 Người ôn phản hồi bản cũ "lan man, khó hình dung": không có hình, ý chính nằm tận cuối bài (Tóm tắt). Nên thẻ chốt có đúng ba phần:
 
-1. **1–2 câu trả lời thẳng** (từ khoá in đậm).
+1. **1–2 câu trả lời thẳng**.
 2. **Một hình**, chọn theo loại câu:
    - cơ chế, luồng chạy, kiến trúc → sơ đồ ```` ```mermaid ````: `flowchart TD` (dọc, đọc được trên điện thoại) hoặc `sequenceDiagram`
      cho luồng request giữa các bên; tối đa ~6 ô, nhãn ngắn (≤ 5 từ), luôn để nhãn trong `"..."`;
@@ -137,11 +141,11 @@ Mẫu: `collections-dsa/hashmap-internals` (sơ đồ), `collections-dsa/map-com
 
 ### Mỗi mục đánh số
 
-- Tiêu đề là câu hỏi con thật: "1. `==` so cái gì?", "3. Inject prototype vào singleton có gì sai?". Không đặt tiêu đề kiểu "Tổng quan".
+- Tiêu đề gọi tên chuyện của chính mục đó: "1. Đường đi của `put("cat", 1)`", "2. Entry thứ 13 làm table gấp đôi". Không đặt tiêu đề kiểu "Tổng quan".
 - 1–2 câu ngắn, mỗi câu một ý. Thuật ngữ tiếng Anh giữ nguyên, lần đầu kèm giải nghĩa trong ngoặc: "immutable (không đổi được)".
-- Sau đó là một trong ba thứ:
+- Sau đó có thể là một trong ba thứ (không bắt buộc, đoạn văn tự đứng được thì thôi):
   - code nhỏ 3–8 dòng, kết quả ghi ở comment cuối dòng: `a == b;  // false (hai object khác nhau)`;
-  - danh sách `- **Từ khoá**: giải thích ngắn`;
+  - danh sách thật (các bước, các lệnh, các nguyên nhân), không mở dòng bằng từ khoá in đậm;
   - bảng so sánh `| Tiêu chí | A | B |`, 3–6 dòng.
 - Không đoạn văn dày thuật ngữ. Câu nào dài quá hai dòng thì tách.
 

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **application service coordinates one use case** (load, call the domain, save, transaction); it is thin and holds no rules. A **domain service holds business rules** that belong to no single entity.
+An application service coordinates one use case: load, call the domain, save, hold the transaction. A domain service contains business rules that belong to no single entity.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Rules spanning several aggregates go to a domain service.
 3. Repository interfaces live in the domain.
 
-## 1. What do the two services look like?
+## 1. `feeFor` computes the fee, `transfer` coordinates
 
-Like a restaurant: the **manager** (application service) takes the order, calls the kitchen, takes payment; the **chef** (domain service) knows the recipe.
+Transfer 1,000,000 VND to another bank with a 0.1% fee, which is 1,000. The sender is debited 1,001,000 and the receiver gets the full 1,000,000.
 
 ```java
 public Money feeFor(Account from, Account to, Money amount) {      // domain: pure rule
@@ -54,20 +54,22 @@ public Money feeFor(Account from, Account to, Money amount) {      // domain: pu
 }
 ```
 
-## 2. Signs of misplaced logic?
+The fee depends on both banks, so it fits awkwardly in either `Account`. It becomes a domain service that takes objects and calculates, and its test needs no DB. `transfer` is the application service: it opens the transaction, loads both accounts and calls the domain. With JPA, the changes are written at commit.
 
-- **An application service full of business `if`s**: entities left with only getters and setters (anemic model).
-- **A domain service calling repositories or HTTP**: infrastructure leaking into the domain.
-- Put logic in **entities and value objects first**; use a domain service when there is no natural home.
+## 2. Signs that a business rule sits in the wrong layer
 
-## 3. Why do repository interfaces live in the domain?
+When an application service has many `if`s about balances and limits, the entities are usually left with only getters and setters (an anemic model). The balance check belongs in `Account.withdraw`.
 
-- The domain says "I need to save and find an `Order`" in its own language; infrastructure (JPA) implements it.
-- Changing storage does not touch the domain; tests use an in-memory fake.
-- **One repository per aggregate root**, none for child entities.
+On the other side, a domain service that calls HTTP or reads the DB itself has pulled infrastructure into the domain. Let the application service load the data and pass it in. For a new rule, try an entity or value object first and create a domain service only if neither fits.
+
+## 3. Repository interface in the domain, JPA version in infrastructure
+
+The domain declares `OrderRepository` with exactly what it needs, such as saving and finding an `Order`. Infrastructure implements it with JPA. Changing the storage leaves the domain alone, and tests use an in-memory fake.
+
+Each aggregate root has one repository. `OrderLine` has none, because changing it has to go through `Order`.
 
 ## Follow-up questions
 
 - **Can a repository return screen DTOs?** It should return aggregates; complex read queries take a separate path.
 - **Does simple CRUD need this split?** No, writing it straight in the service is enough.
-- **Trap:** "Putting all logic in a `@Service` is proper DDD." DDD puts behaviour in the domain model.
+- **Trap:** The `@Service` annotation doesn't tell you which kind a class is. Put every rule there and the domain model is empty, with rules soon copied into other services.

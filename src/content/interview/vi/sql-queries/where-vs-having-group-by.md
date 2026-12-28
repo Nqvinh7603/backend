@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`WHERE` lọc **từng dòng trước** khi gom nhóm, nên **không dùng được hàm gộp**. `HAVING` lọc **từng nhóm sau** `GROUP BY`, nên điều kiện trên `COUNT`, `SUM`, `AVG` đặt ở đây.
+`WHERE` lọc từng dòng trước khi gom nhóm nên không dùng được hàm gộp. `HAVING` lọc từng nhóm sau `GROUP BY`, nên điều kiện trên `COUNT`, `SUM`, `AVG` đặt ở đây.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   H --> S["SELECT"]
 ```
 
-
 **3 ý phải nói:**
 
 1. `WHERE` lọc dòng trước khi gom.
 2. `HAVING` lọc nhóm sau khi gom.
-3. Cột `SELECT` phải nằm trong `GROUP BY`.
+3. Cột ngoài hàm gộp phải có trong `GROUP BY`.
 
-## 1. Ví dụ dùng cả hai?
+## 1. `WHERE` lọc đơn hàng, `HAVING` lọc khách hàng
 
-Giống chấm thi đua lớp: loại bài nộp muộn trước (`WHERE`), rồi chỉ khen những lớp có hơn 10 bài đạt (`HAVING`).
+Phòng kinh doanh cần danh sách khách đã đặt hơn 5 đơn kể từ đầu năm 2026. Ngày đặt là thông tin của từng đơn, còn "hơn 5 đơn" chỉ biết được sau khi đếm.
 
 ```sql
 SELECT customer_id, COUNT(*) AS orders
@@ -53,17 +52,18 @@ GROUP BY customer_id
 HAVING COUNT(*) > 5;               -- điều kiện trên nhóm
 ```
 
-## 2. Sao không dồn hết vào `HAVING`?
+Nếu viết `WHERE COUNT(*) > 5`, database báo lỗi ngay, vì lúc `WHERE` chạy chưa có nhóm nào để đếm.
 
-- `WHERE` dùng được index và loại dòng **trước** khi gom; `HAVING` gom mọi thứ rồi mới vứt bớt.
-- `WHERE COUNT(*) > 5` báo lỗi, vì lúc `WHERE` chạy chưa có nhóm nào.
+## 2. Điều kiện trên dòng nên đặt ở `WHERE` để dùng được index
 
-## 3. Quy tắc `GROUP BY` là gì?
+Muốn bỏ một khách ra khỏi báo cáo thì `HAVING customer_id <> 7` vẫn cho kết quả đúng. Tuy vậy, theo thứ tự xử lý, đơn của khách 7 được gom và đếm rồi mới bị bỏ. Đặt ở `WHERE` thì các dòng đó bị loại từ đầu, và điều kiện như khoảng ngày có thể dùng index. Chỉ đưa vào `HAVING` những điều kiện cần hàm gộp.
 
-Mọi cột trong `SELECT` phải **nằm trong `GROUP BY` hoặc trong hàm gộp**. PostgreSQL và MySQL mặc định báo lỗi; MySQL tắt `ONLY_FULL_GROUP_BY` thì trả một giá trị ngẫu nhiên của nhóm, bug khó thấy.
+## 3. Cột ngoài hàm gộp phải có trong `GROUP BY`
+
+Thêm `status` vào `SELECT` của câu trên sẽ bị báo lỗi: một khách có nhiều đơn với nhiều trạng thái, database không biết lấy giá trị nào. PostgreSQL và MySQL đều chặn theo mặc định. MySQL tắt `ONLY_FULL_GROUP_BY` thì trả về một giá trị bất kỳ trong nhóm, rất khó phát hiện vì câu lệnh vẫn chạy.
 
 ## Câu hỏi nối tiếp
 
-- **Có `HAVING` mà không có `GROUP BY` được không?** Được, cả bảng là một nhóm.
-- **Dùng alias trong `HAVING` được không?** PostgreSQL không (vì `HAVING` chạy trước `SELECT`), MySQL có; viết lại biểu thức là chạy mọi nơi.
-- **Bẫy:** "`HAVING` chỉ là `WHERE` viết sau `GROUP BY`." Chúng chạy ở hai bước khác nhau, trên dòng và trên nhóm.
+- **Có `HAVING` mà không có `GROUP BY` được không?** Được, khi đó cả bảng là một nhóm.
+- **Dùng alias trong `HAVING` được không?** MySQL cho, PostgreSQL thì không. Viết lại `COUNT(*)` thì chạy ở cả hai.
+- **Bẫy:** Chuyển điều kiện ngày từ `WHERE` sang `HAVING created_at >= …` sẽ báo lỗi, vì sau khi gom mỗi khách không còn một `created_at` duy nhất.

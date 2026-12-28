@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**CI** builds and tests every commit automatically; **continuous delivery** keeps `main` always deployable, going to production with **one approved action**; **continuous deployment** drops even the approval.
+CI builds and tests every commit. Continuous delivery keeps `main` always deployable, with a person approving the step to production. Continuous deployment drops that approval.
 
 ```mermaid
 flowchart TD
@@ -36,35 +36,38 @@ flowchart TD
   E -->|"approve or automatic"| F["Production, same digest"]
 ```
 
-
 **3 points to say:**
 
 1. CI catches integration bugs early.
 2. Build the image once, promote the same digest.
-3. Feedback under 10 minutes.
+3. Feedback in under 10 minutes.
 
-## 1. What stages does the pipeline have?
+## 1. CI steps from `git push` to staging
 
-Like a packing line: check each part, test the assembly, box it once, then send that same box through every checkpoint.
+As soon as you push, CI runs these in order:
 
-1. **Build + unit tests** (`./mvnw verify`) on every push.
-2. **Integration tests** with **Testcontainers** (real PostgreSQL, Kafka) instead of H2.
-3. **Static analysis** and scanning libraries for vulnerabilities.
-4. **Build the image once**, tag it by commit, scan it.
-5. **Staging** + smoke tests; **production** via rolling or canary.
+1. `./mvnw test`: compile and run unit tests; a failure stops everything here.
+2. `./mvnw verify`: integration tests against real PostgreSQL and Kafka started by Testcontainers. H2 reads SQL differently from PostgreSQL.
+3. Static analysis and a scan for vulnerable libraries.
+4. Build the image, tag it by commit, scan it and push it to the registry.
+5. Deploy to staging and run smoke tests against a few key APIs.
 
-## 2. Why build once and promote?
+## 2. Continuous delivery vs deployment: the approval step
 
-Production runs **exactly the image that was tested** (same digest `sha256:...`), only the config changes. Rebuilding from the same commit can produce a different image because the base image or libraries changed. Rollback is just redeploying the old digest.
+By now the image is ready. If someone has to approve it, that is continuous delivery; if green tests send it to production by themselves, that is continuous deployment. A new team should keep the approval until the tests are trusted and rollback is fast.
 
-## 3. How do you keep the pipeline fast?
+## 3. Build the image once and reuse the same digest
 
-- **Cache** `~/.m2` and Docker layers.
-- Run independent jobs **in parallel**.
-- Move slow tests (E2E, performance) to nightly runs.
+The Dockerfile says `FROM eclipse-temurin:25-jre`. You build for staging in the morning and again for production in the afternoon, and in between that tag may have moved to a newer patch. Production is now running something nobody tested.
+
+So build once, carry that exact `sha256:...` digest through each environment and change only the config. Rollback gets simple too: redeploy the old digest.
+
+## 4. Keeping the pipeline under 10 minutes
+
+Cache `~/.m2` and the Docker layers, and run jobs in parallel when they don't wait on each other. Leave E2E and performance tests to a nightly run.
 
 ## Follow-up questions
 
-- **Pre-commit hooks, so skip CI checks?** No; hooks can be skipped with `--no-verify`; CI is the gate.
-- **"Works on my machine" but CI fails?** Usually a different JDK, an uncommitted file, or tests depending on time and locale.
-- **Trap:** "CI means having Jenkins." CI is the habit of merging to the main branch often with a build that stays green.
+- **We have pre-commit hooks, so can we skip the CI checks?** No, `--no-verify` skips the hooks.
+- **Works on my machine but fails in CI?** Usually a different JDK, a file you forgot to commit, or a test that depends on time or locale.
+- **Trap:** Installing Jenkins doesn't give you CI. If every branch waits two weeks to merge, integration bugs still pile up at the end.

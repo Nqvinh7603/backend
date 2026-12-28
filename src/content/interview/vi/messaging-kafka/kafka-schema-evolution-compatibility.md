@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Message cũ còn trong topic, service deploy lệch giờ, nên schema phải **tương thích**. **Schema Registry** chặn thay đổi phá vỡ **ngay lúc ghi**.
+Message cũ còn trong topic, service deploy lệch giờ, nên schema phải tương thích. Schema Registry từ chối thay đổi phá vỡ lúc đăng ký.
 
 | Mode | Bảo đảm | Deploy trước |
 |---|---|---|
@@ -39,30 +39,24 @@ Message cũ còn trong topic, service deploy lệch giờ, nên schema phải **
 2. Mode quyết định nâng consumer hay producer trước.
 3. Phá vỡ thật thì sang topic `v2`.
 
-## 1. Đổi kiểu nào an toàn?
+## 1. Đổi tên field `amount` là xoá field cũ và thêm field mới
 
-Giống in lại mẫu đơn: thêm một ô "không bắt buộc" thì người cầm mẫu cũ vẫn nộp được; đổi tên ô là người xử lý tìm không ra.
+Producer đổi field `amount` của event `OrderCreated` thành `total` rồi deploy, trong khi consumer vẫn dùng schema cũ. Avro khớp field theo tên nên consumer không tìm thấy `amount`. Field này có default thì consumer nhận default và tính sai tiền, không có thì lỗi giải mã.
 
-| Thay đổi | Kết quả |
-|---|---|
-| Thêm field có default | an toàn |
-| Xoá field có default | an toàn |
-| Đổi tên field | phá vỡ (xoá + thêm) |
-| Đổi kiểu `int` sang `string` | phá vỡ |
+Thêm field có default thì an toàn: gặp message cũ thiếu `discount`, consumer mới tự điền default. Xoá field vốn có default cũng an toàn. Đổi kiểu `int` sang `string` thì phá vỡ.
 
-## 2. Schema Registry chặn thế nào?
+## 2. Schema Registry so schema mới với bản trước
 
-- Producer đăng ký schema; registry so theo mode, không hợp thì từ chối.
-- Message chỉ mang **schema id**; consumer tra id ra đúng schema đã ghi.
-- Kiểm tương thích ngay trong CI, đừng đợi lên prod.
+Producer đăng ký schema trước khi gửi. Registry so nó với bản trước theo mode đã đặt, không hợp thì trả lỗi và message không được ghi. Nên kiểm cả trong CI.
 
-## 3. Bắt buộc phải đổi phá vỡ thì sao?
+Mỗi message chỉ mang schema id. Consumer dùng id để lấy đúng schema lúc ghi.
 
-- Tạo topic `orders.v2`, producer ghi cả hai topic.
-- Consumer chuyển dần sang `v2`; hết người đọc thì bỏ topic cũ.
+## 3. Thay đổi phá vỡ cần topic `orders.v2`
+
+Cho producer ghi cả hai topic trong lúc consumer chuyển dần sang `v2`. Không còn ai đọc topic cũ thì bỏ nó.
 
 ## Câu hỏi nối tiếp
 
 - **Chỉ có JSON, không có registry?** Consumer bỏ qua field lạ, field mới luôn optional, thêm contract test.
-- **`BACKWARD` khác `BACKWARD_TRANSITIVE`?** `TRANSITIVE` so với mọi bản cũ, không chỉ bản ngay trước; cần khi topic giữ dữ liệu lâu.
-- **Bẫy:** "Đổi tên field chỉ là refactor." Với consumer, field cũ biến mất; xem [poison pill và DLQ](https://steelreed.com/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).
+- **`BACKWARD` khác `BACKWARD_TRANSITIVE`?** `TRANSITIVE` so với mọi bản cũ thay vì chỉ bản ngay trước. Cần khi topic giữ dữ liệu lâu.
+- **Bẫy:** Đổi tên field như refactor nội bộ thì consumer kẹt ở message không giải mã được; xem [poison pill và DLQ](https://steelreed.com/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).

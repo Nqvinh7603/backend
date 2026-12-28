@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Containers on **the same network** talk directly, and on a **user-created network** they can call each other **by name** through Docker's internal DNS. Common drivers: **bridge** (one machine), **host**, **none**, **overlay** (many machines).
+Containers on the same network can call each other directly. On a user-created network they can use names, thanks to Docker's internal DNS. The usual driver is bridge.
 
 ```mermaid
 flowchart TD
@@ -37,45 +37,39 @@ flowchart TD
   A -->|"localhost"| A2["The app container itself"]
 ```
 
-
-
 **3 points to say:**
 
 1. The default bridge can't resolve names.
 2. `localhost` in a container is itself.
 3. Same network needs no `-p`.
 
-## 1. Why does `db:5432` sometimes fail?
+## 1. `UnknownHostException: db` on the default bridge
 
-Like an office phone system: only departments with a directory (user-created network) can call by name; the shared line without a directory needs numbers (IPs).
-
-| | Default bridge | User-created bridge |
-|---|---|---|
-| Call by name | no, IP only | yes |
-| Isolation | every container shares it | only attached containers |
+A Spring Boot app logs this when both containers were started by `docker run` without `--network`. They share the default bridge, where containers reach each other only by IP, and that IP can change when a container restarts. Create a network and attach both:
 
 ```bash
 docker network create shop
-docker run -d --name db --network shop -e POSTGRES_PASSWORD=dev postgres:18
+docker run -d --name db --network shop -e POSTGRES_PASSWORD=dev postgres:19
 docker run -d --name order --network shop \
   -e SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/postgres shop/order:1.4.0
 ```
 
-Docker Compose creates its own network, so service names work inside compose.
+Now Docker's DNS turns `db` into an IP. Containers that aren't attached to `shop` can't reach these two, so a separate network also isolates them better. Docker Compose creates a network like this for you, which is why service names work there.
 
-## 2. How do the drivers differ?
+## 2. Choosing between bridge, host, none and overlay
 
-- **bridge**: a private network on one machine; `-p` lets outsiders reach in.
-- **host**: shares the machine's network, no `-p` needed.
-- **none**: no network.
-- **overlay**: connects containers across machines. Kubernetes uses its own network plugins (CNI).
+For a web app on one machine, use bridge and open ports to the outside with `-p`. The other drivers cover special needs:
 
-## 3. Where does `localhost` go inside a container?
+- `host`: uses the machine's network directly, no `-p` needed, port clashes are likely.
+- `none`: no external network, fine for a job that only processes files.
+- `overlay`: connects containers across machines in Docker Swarm. Kubernetes uses its own network plugins (CNI).
 
-To **that container itself**, not the host. To reach a service on the host, use `host.docker.internal`: built into Docker Desktop, while on Linux you must add `--add-host=host.docker.internal:host-gateway`.
+## 3. `localhost` in a container is that container
+
+An app calling `localhost:5432` looks for Postgres inside its own container and gets `Connection refused`. To call a service running on the host, use `host.docker.internal`. Docker Desktop has that name built in; on Linux you must add `--add-host=host.docker.internal:host-gateway`.
 
 ## Follow-up questions
 
-- **Can containers on two different networks talk?** No, unless one is attached to both.
-- **DNS resolves but the connection fails?** The app inside may listen only on `127.0.0.1` instead of `0.0.0.0`.
-- **Trap:** "Containers need `-p` to talk to each other." `-p` is only for callers outside the machine.
+- **Can containers on two different networks call each other?** No, unless one is attached to both.
+- **DNS resolves but the connection fails?** The target app may listen only on `127.0.0.1` instead of `0.0.0.0`.
+- **Trap:** Adding `-p 5432:5432` so the app can reach the DB. Inside one network it isn't needed, and it opens the DB port to the outside.

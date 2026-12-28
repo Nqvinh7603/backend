@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Three thread-safe ways: **enum** (safest), **holder class**, **double-checked locking** with **`volatile`**. **Spring's singleton** is **one bean per container**, not one instance per JVM.
+There are three thread-safe ways: an enum (the safest), a holder class, and double-checked locking with `volatile`. Spring's singleton is different: each container keeps one bean, so one JVM can still hold several copies.
 
 ```mermaid
 flowchart TD
@@ -43,13 +43,13 @@ flowchart TD
 2. Double-checked locking needs `volatile`.
 3. Spring does not make your bean thread-safe.
 
-## 1. What is a singleton?
+## 1. Two threads calling `getInstance()` create two singletons
 
-Like a head of state: one per country, reached through one known address. The constructor is `private` so nobody can `new` another. Use it for expensive or must-share things: configuration, an id generator, a connection pool.
+The app has just started and two threads call `getInstance()` together. Both see `instance == null`, so each creates its own `IdGenerator`, and both counters start at 1. Two orders end up with id 1.
 
-`if (instance == null) instance = new X()` is **not thread-safe**: two threads both see `null` and create two copies.
+A `private` constructor only stops outside code from calling `new`. The line `if (instance == null) instance = new IdGenerator()` sits inside the class, so it has to deal with threads itself.
 
-## 2. Three thread-safe ways?
+## 2. Three thread-safe ways to write a singleton
 
 ```java
 public enum IdGenerator { INSTANCE; public long next() { ... } }   // 1. enum
@@ -58,20 +58,20 @@ private static volatile Registry instance;   // 3. DCL: without volatile another
 // may see a half-constructed object
 ```
 
-## 3. How is a singleton broken?
+Start with the enum. It can't extend another class, so when you need that, use the holder: the JVM creates `Config` on the first call and does the locking. Double-checked locking is longer and buys you nothing extra; you mostly need it to read old code.
 
-| Attack | Defence |
-|---|---|
-| Reflection calling the `private` constructor | throw if an instance exists; the JVM forbids it for enums |
-| Serialize then deserialize | `readResolve()` returns the existing one; enums handle it |
-| Several classloaders | hard to stop; one copy per classloader |
+## 3. Reflection and serialization can create a second singleton
 
-## 4. How does Spring's singleton differ?
+Reflection gets past `private` with `setAccessible(true)`. Serializing and deserializing also gives you a second object, unless the class has a `readResolve()` that returns the existing one. For enums the JVM blocks both routes.
 
-One bean per definition in each `ApplicationContext`: declare two beans of the same class and you get two. Beans are injected through constructors, so tests swap in mocks easily. They are shared across threads, so keep them stateless; see [Bean scopes and whether singletons are thread-safe](https://steelreed.com/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
+Several classloaders are hard to stop, since each one loads its own class and holds its own copy.
+
+## 4. Two bean definitions of one class give two objects
+
+Spring keeps one object per bean definition in each `ApplicationContext`. Every thread shares that bean, so don't keep changing state in its fields; see [Bean scopes and whether singletons are thread-safe](https://steelreed.com/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 
 ## Follow-up questions
 
-- **Should you write singletons in a Spring app?** Rarely; let the container manage it.
-- **Why are singletons criticised?** They are globals: hidden coupling, hard to test.
-- **Trap:** "Spring singletons are thread-safe." Spring guarantees one copy; thread-safety is your job.
+- **Should you write your own singleton in a Spring app?** Rarely. Declare a bean and let the container manage it.
+- **Why do people criticize singletons?** They are globals: the constructor doesn't show that a class depends on one, and they are hard to replace in tests.
+- **Trap:** Keeping a `HashMap` or a counter in a Spring bean on the belief that singletons are thread-safe. Concurrent requests write over each other and data is lost.

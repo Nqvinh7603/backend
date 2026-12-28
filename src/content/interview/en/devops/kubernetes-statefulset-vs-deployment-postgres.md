@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **Deployment** treats pods as interchangeable. A **StatefulSet** gives each pod a **fixed name** and **its own disk** (PVC). For production Postgres, default to **managed** (RDS); inside Kubernetes, use an **operator**.
+A Deployment treats pods as interchangeable. A StatefulSet gives each pod a fixed name and its own disk. For production Postgres, default to a managed one such as RDS.
 
 | | Deployment | StatefulSet |
 | --- | --- | --- |
@@ -39,28 +39,22 @@ A **Deployment** treats pods as interchangeable. A **StatefulSet** gives each po
 2. Managed DB is the safe default.
 3. Inside Kubernetes, use an operator.
 
-## 1. What does a StatefulSet add?
+## 1. StatefulSets keep pod names and PVCs
 
-Like named seats in a classroom: a student who comes back sits in the same seat with the same drawer.
+A recreated `postgres-0` keeps its name and gets its old disk back with the data intact. That comes from `volumeClaimTemplates`: each pod has its own PVC, and deleting the pod doesn't delete the PVC.
 
-- **Stable DNS names** via a headless Service: `postgres-0.postgres.db.svc`.
-- **`volumeClaimTemplates`**: one PVC per pod; deleting the pod keeps the disk.
-- **Ordering**: `0` is up before `1` starts; shutdown goes in reverse.
+A fixed name brings a fixed address through a headless Service, such as `postgres-0.postgres.db.svc`, so the pods can find each other. Pods also start in order: `0` is ready before `1` starts, and shutdown goes the other way.
 
-## 2. Why isn't a StatefulSet enough for a database?
+## 2. StatefulSets don't handle failover or backups
 
-It knows nothing about Postgres. Who handles **failover** (promoting a new primary), continuous **backups**, point-in-time restore, version upgrades? Building that yourself means owning the on-call.
+All a StatefulSet can do is start the pod again. It knows nothing about Postgres, so it won't promote a replica, take continuous backups, restore to a point in time or handle version upgrades. If you write those parts yourself, your team is also on call when they break.
 
-## 3. How do you choose?
+## 3. Choosing a managed database or an operator
 
-| Situation | Choose |
-| --- | --- |
-| In the cloud, small team | RDS / Cloud SQL |
-| On-prem, someone knows Postgres well | an operator (CloudNativePG) |
-| Dev and test environments | a plain StatefulSet is fine |
+In the cloud, and especially with a small team, choose RDS or Cloud SQL: it costs more, but someone else handles failover and backups. On-premise, with a person who knows Postgres well, use an operator such as CloudNativePG, which automates the work in section 2. In dev and test, where losing data is acceptable, a plain StatefulSet is enough.
 
 ## Follow-up questions
 
 - **Does deleting a StatefulSet delete its PVCs?** Not by default; delete them separately.
-- **Node dies: does `db-0` move at once?** No. The pod hangs in `Terminating`: a StatefulSet never starts a second copy until it knows the old one stopped (so two Postgres never write the same disk). Delete the node or force delete the pod once you are sure the node is off.
-- **Trap:** "A StatefulSet gives high availability." Three Postgres pods don't copy data to each other without replication.
+- **A node dies: does `db-0` move at once?** No, the pod hangs in `Terminating`. The StatefulSet can't be sure the old copy stopped, so it won't start a second one and risk two Postgres writing the same disk. Once you are certain the node is off, delete the node or force delete the pod.
+- **Trap:** Setting `replicas: 3` and assuming high availability. Without replication configured, those are three separate databases, each with its own data.

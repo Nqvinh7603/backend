@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Two groups of reasons: the index **can't be used** (a function around the column, an implicit cast, `LIKE '%abc'`), or the planner **chooses not to** (too many rows, tiny table). **A full scan isn't bad** when reading most of the table.
+Either the condition is written so the index can't be used (a function around the column, an implicit cast, `LIKE '%abc'`), or the planner finds a full read cheaper. When you need most of the table, a Seq Scan is right.
 
 ```mermaid
 flowchart TD
@@ -34,17 +34,15 @@ flowchart TD
   P --> P1["Too many rows, small table,<br/>bad statistics"]
 ```
 
-
-
 **3 points to say:**
 
 1. Don't wrap the column in a function.
 2. Parameter types must match the column.
 3. Reading most of the table, a scan is right.
 
-## 1. What does "sargable" mean?
+## 1. A sargable condition compares the column directly
 
-**Sargable** means the condition compares **directly on the column**, so an index can be used. Like a phone book: "names starting with An" is quick, "names spelled backwards starting with nA" means reading everything.
+An index on `created_at` keeps timestamps in ascending order. It holds no `DATE(created_at)` values, so for the first condition below the database must compute the function for every row. Rewritten as a range, it jumps to the start of May 1 and reads until the day ends.
 
 ```sql
 WHERE DATE(created_at) = '2024-05-01'                       -- can't use the index
@@ -52,22 +50,23 @@ WHERE created_at >= '2024-05-01'
   AND created_at <  '2024-05-02'                            -- can
 ```
 
-## 2. What patterns lose the index?
+The second form is called sargable, meaning it can be used to search an index.
 
-- **Math or functions on the column**: `amount * 1.1 > 100`, `lower(email) = ?`.
-- **Implicit casts**: `phone = 0912...` when `phone` is `varchar` (MySQL; PostgreSQL raises an error instead).
-- **Leading wildcard**: `LIKE '%abc'`.
-- If you must use a function: create an **expression index**, like `CREATE INDEX ON users (lower(email))`.
+## 2. Ways of writing a condition that lose the index
 
-## 3. When is a full scan right?
+- `amount * 1.1 > 100`: write `amount > 100 / 1.1`.
+- `lower(email) = ?`: create an expression index, `CREATE INDEX ON users (lower(email))`.
+- `phone = 0912...` when `phone` is `varchar`: MySQL casts the column to a number and skips the index, PostgreSQL raises an error.
+- `LIKE '%abc'`: the first characters are unknown, so the search has nowhere to start.
 
-- The condition matches **more than about 5–10%** of the table.
-- The table is only a few pages.
+## 3. The planner picks a Seq Scan when many rows match
 
-It's wrong when estimated `rows` in `EXPLAIN ANALYZE` are **far from actual**: run `ANALYZE` to refresh statistics.
+Through an index, each row may cost an extra jump to its data page. When the condition matches more than about 5–10% of the table, or the table is only a few pages, reading straight through is usually cheaper. The threshold shifts with the disk and the data.
+
+The planner chooses badly when it misjudges the row count. Run `EXPLAIN ANALYZE`, and if the estimated `rows` are far from the actual ones, run `ANALYZE` to refresh the statistics.
 
 ## Follow-up questions
 
-- **Can you force the index?** To experiment, yes, but fix the root cause.
-- **Is `CAST(created_at AS date)` OK?** No, it still wraps the column in a function.
-- **Trap:** "A full scan means add an index." For a report reading 60% of the table, an index only makes it slower.
+- **Can you force the index?** To experiment, yes, with `SET enable_seqscan = off`, but still fix the root cause.
+- **Is `CAST(created_at AS date)` OK?** No, in PostgreSQL it is still an expression around the column.
+- **Trap:** Adding an index for a report that reads 60% of the table won't speed it up, and every write now has one more index to update.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Use **expand/contract** across releases so the schema **fits both old and new code**, since both run during a rolling deploy. Migrations run **once, before new code takes traffic**; fix mistakes with a **new migration**.
+Change the schema with expand/contract over several releases, so old and new code can both run on it. Migrations run once, before the new code; fix a mistake with a new migration.
 
 ```mermaid
 flowchart TD
@@ -34,35 +34,34 @@ flowchart TD
   S --> C["Contract: drop old column"]
 ```
 
-
-
 **3 points to say:**
 
 1. Add new, copy, switch, drop old.
 2. Each step is its own release.
 3. Rolling back code doesn't roll back the DB.
 
-## 1. How do you rename `name` → `full_name`?
+## 1. Renaming a column with expand/contract
 
-Like moving house while still getting mail: register the new address, receive at both for a while, then give up the old house.
+Old pods throw `column "name" does not exist` the moment `RENAME COLUMN` finishes, because they still `SELECT name`. To get to `full_name`, go step by step:
 
-1. **Expand**: add `full_name`; code **writes both**, still reads `name`.
-2. **Copy data in batches** (a few thousand rows at a time) to avoid long table locks.
-3. Code **reads `full_name`**, still writes both.
-4. **Stop writing** `name`.
-5. **Contract**: drop `name` in a later release.
+1. Expand: add a nullable `full_name` column, then deploy code that writes both columns and still reads `name`.
+2. Once every pod writes both, copy the old data in batches of a few thousand rows so locks stay short.
+3. Switch the code to read `full_name`, still writing both. Rolling back here loses no data.
+4. Drop `NOT NULL` on `name`, then deploy code that stops writing it.
+5. Contract: drop `name` in a later release.
 
-## 2. Where do migrations run?
+## 2. Running migrations in their own Job
 
-In **a separate Job or pipeline step**, exactly once. Running them at app startup makes pods queue on Flyway's lock, and a long migration pushes pods past their startup probe, so they are restarted mid-migration.
+If the app runs Flyway at startup, the first pod holds the lock and the others wait. When a migration outlasts the startup probe, Kubernetes restarts the pod halfway through. Move it into a Job or a pipeline step, and start the rollout only when it is done.
 
-## 3. What do online migrations need?
+## 3. `CREATE INDEX` and `ALTER TABLE` without long write locks
 
-- PostgreSQL: `CREATE INDEX CONCURRENTLY`, set `lock_timeout` so waiting for a lock doesn't block everything. `CONCURRENTLY` cannot run inside a transaction, so that migration must run outside one (with Flyway, also set `flyway.postgresql.transactional.lock=false`); if it is interrupted the index is left `INVALID`: drop it and create it again.
-- MySQL: `ALGORITHM=INSTANT`, or gh-ost for big tables.
+On PostgreSQL a plain `CREATE INDEX` blocks writes until it finishes, so use `CREATE INDEX CONCURRENTLY`. It can't run inside a transaction; with Flyway, also set `flyway.postgresql.transactional.lock=false`. If it is interrupted the index is left `INVALID`: drop it and create it again.
+
+Give `ALTER TABLE` statements a `lock_timeout`. Without one, a statement waiting on a long transaction makes every later query queue too. On MySQL try `ALGORITHM=INSTANT` first, and use gh-ost for big tables where it isn't supported.
 
 ## Follow-up questions
 
 - **Can you edit a migration that already ran?** No, Flyway's checksum check fails; always add a new file.
 - **A logic bug after deploy?** Turn off the feature flag first, roll back code second.
-- **Trap:** "Rolling back the deploy rolls back the DB." Data written under the new schema doesn't revert by itself.
+- **Trap:** Rolling back the deploy only brings the old code back. A dropped column stays dropped, and old code that needs it fails.

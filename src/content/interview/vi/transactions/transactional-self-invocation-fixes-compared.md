@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cách mặc định: **tách method sang bean khác**. Cần transaction cho **một đoạn** trong method: dùng **`TransactionTemplate`**. Tự inject chính mình, `AopContext` hay AspectJ chạy được nhưng chỉ dùng khi có lý do.
+Mặc định nên tách method sang bean khác. Tự inject chính mình, `AopContext` hay AspectJ cũng chạy được, nhưng chỉ dùng khi khó tách code.
 
 ```mermaid
 flowchart TD
@@ -37,23 +37,17 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Tách bean là cách sạch nhất.
-2. `TransactionTemplate` cho ranh giới nhỏ, rõ.
+1. Tách bean là cách mặc định.
+2. `TransactionTemplate` khi chỉ một đoạn cần transaction.
 3. Viết test kiểm transaction có thật.
 
-## 1. So các cách
+## 1. Tách method sang bean khác để lời gọi đi qua proxy
 
-Giống muốn qua lễ tân (proxy): hoặc đi cửa trước, hoặc nhờ lễ tân dẫn vào.
+`importFile()` gọi `this.saveRows()` thì lời gọi chạy thẳng vào object gốc, `@Transactional` trên `saveRows()` bị bỏ qua. Chuyển `saveRows()` sang một bean riêng như `OrderWriter` thì lời gọi lại qua proxy. Thêm một class, đổi lại nhìn vào là biết transaction bắt đầu ở đâu.
 
-| Cách | Ưu | Nhược |
-|---|---|---|
-| Tách bean (`OrderWriter`) | rõ, dễ test | thêm một class |
-| `TransactionTemplate` | ranh giới đúng đoạn cần | code dài hơn annotation |
-| `@Lazy` inject chính mình | sửa nhanh | khó đọc, gần vòng phụ thuộc |
-| `AopContext.currentProxy()` | không đổi cấu trúc | gắn code vào Spring AOP |
-| AspectJ mode | chạy cả self-call, private | cần weaving lúc build/load |
+## 2. `TransactionTemplate` chỉ bọc đoạn ghi database
 
-## 2. TransactionTemplate trông thế nào?
+API đối tác dưới đây mất 5 giây. Đặt `@Transactional` lên cả method thì mỗi lần import giữ một connection suốt thời gian đó. `TransactionTemplate` không cần proxy và chỉ mở transaction ở dòng cuối:
 
 ```java
 public void importFile(Path file) {
@@ -62,16 +56,22 @@ public void importFile(Path file) {
 }
 ```
 
-## 3. Kiểm thế nào là đã có transaction?
+## 3. Self-inject, `AopContext` và AspectJ khi khó tách code
+
+Inject chính bean đó với `@Lazy` thì sửa nhanh nhưng khó đọc. `AopContext.currentProxy()` phải bật `exposeProxy` và buộc code vào Spring AOP. AspectJ xử lý được cả self-call lẫn method `private`, đổi lại phải cấu hình weaving lúc build hoặc lúc load class.
+
+## 4. Kiểm trong test rằng transaction đang mở
+
+Gọi dòng này từ bên trong method cần transaction:
 
 ```java
 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
 ```
 
-Đặt trong method cần transaction khi test, hoặc bật log `org.springframework.transaction` mức DEBUG.
+Đừng gắn `@Transactional` lên chính test đó, vì transaction của test làm phép kiểm luôn đúng. Cũng có thể bật log DEBUG cho `org.springframework.transaction`.
 
 ## Câu hỏi nối tiếp
 
 - **`@Async`, `@Cacheable`, `@Retryable` có bị giống vậy không?** Có, đều qua proxy; xem [bẫy @Async](https://steelreed.com/interview/concurrency/spring-async-pitfalls/).
 - **Vì sao self-call bỏ qua proxy?** Xem [self-invocation và rollback](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/).
-- **Bẫy:** "Đổi method sang `public` là xong." Public vẫn bỏ qua proxy khi gọi bằng `this`.
+- **Bẫy:** Đổi method từ `private` sang `public` rồi vẫn gọi bằng `this`. Lời gọi vẫn không qua proxy nên vẫn không có transaction.

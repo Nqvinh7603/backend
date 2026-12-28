@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Don't apply full DDD or clean architecture** to simple CRUD, an unproven product or a small team: they cost many layers and mappings. **Just modularize by business area from day one**.
+Simple CRUD or an unproven product doesn't need full DDD or clean architecture yet, because every extra layer has to be written and maintained. Still split modules by business area from day one.
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,30 @@ flowchart TD
 2. Do now what is cheap but hard to change later.
 3. Modular monolith first, microservices later.
 
-## 1. What does over-engineering look like?
+## 1. Three mappers behind a CRUD form is over-engineering
 
-Like pouring foundations for a 20-storey tower under a drinks kiosk: expensive and never used.
-- `OrderService` + `OrderServiceImpl` + `OrderPort` + 3 mappers **for one CRUD form**.
-- An interface "in case we change the DB" that never changes.
-- Microservices for a team of 4.
+Say you add a `note` field to an order screen that only creates, edits and deletes. Behind it sit `OrderService`, `OrderServiceImpl`, `OrderPort` and three mappers, so one field is declared again layer by layer, with no business rule to protect.
 
-## 2. Which DDD is worth it?
+An interface written in case the DB changes, or microservices for a team of four, are signs of the same thing.
 
-| Part | Includes | When |
-|---|---|---|
-| Strategic | business boundaries, a shared language with the business | almost always, cheap |
-| Tactical | aggregates, domain events, value objects | only in a **core domain** with complex rules |
+## 2. Strategic and tactical DDD have different costs
 
-Supporting parts like user management or email: plain CRUD or off the shelf.
+The strategic part is business boundaries and a language shared with the business people. It takes a few conversations and little code, so almost every project should do it.
 
-## 3. How do you stay simple without closing doors?
+The tactical part is aggregates, value objects and domain events. Keep it for the core domain, where rules are complex and change often, such as fee calculation or loan approval. For user management or email, write plain CRUD or use an existing service.
 
-| Do now (cheap, hard to change later) | Later (expensive, easy to add later) |
-|---|---|
-| Packages by business area | Splitting microservices |
-| No tables shared between modules | Event sourcing, CQRS |
-| Ports for outside systems (payments, mail) | Interfaces for every internal service |
-| DTOs separate from entities | Distributed cache, sharding |
+## 3. Module boundaries now, microservices later
+
+A few things cost almost nothing early and are very hard to fix once left alone:
+
+- packages by business area, with no module reading another module's tables;
+- DTOs separate from entities;
+- ports in front of outside systems such as payments and mail.
+
+Microservices, CQRS, event sourcing and sharding are expensive and can be added later. When one module really needs to scale on its own, the existing boundary lets you take just that module out of the monolith.
 
 ## Follow-up questions
 
 - **Does YAGNI mean skipping quality?** No: tests and module boundaries still matter.
 - **Which decisions need careful thought?** Hard-to-reverse ones: data schema, public APIs.
-- **Trap:** "Good architecture is flexible for any change." Flexibility in every direction is expensive; prepare only for likely changes.
+- **Trap:** An architecture flexible enough for any change makes you pay for changes that never come. Prepare only for the likely ones.

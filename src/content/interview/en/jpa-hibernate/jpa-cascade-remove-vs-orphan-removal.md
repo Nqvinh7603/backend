@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`CascadeType.REMOVE`** deletes children **when the parent is deleted**. **`orphanRemoval = true`** deletes a child **when it is detached from the parent**, even though the parent stays.
+`CascadeType.REMOVE` deletes children when the parent is deleted. `orphanRemoval = true` also deletes a child when it is taken out of the parent, even though the parent stays.
 
 ```mermaid
 flowchart TD
@@ -37,36 +37,34 @@ flowchart TD
 **3 points to say:**
 
 1. Use `orphanRemoval` only when a child belongs to one parent.
-2. With `orphanRemoval`, `clear()` + `addAll()`; never assign a new list.
-3. Cascade is Hibernate behaviour, not a database constraint.
+2. To replace the list, `clear()` + `addAll()`; don't assign a new one.
+3. Cascade is Hibernate's work; the database doesn't know about it.
 
-## 1. What does each operation do?
+## 1. `CascadeType.ALL` doesn't delete a child removed from the list
 
-Think of an order and its lines: cancel the whole order and the lines go with it (REMOVE); strike one line off the order and that line goes (orphanRemoval).
+The code calls `order.getItems().remove(item)` and commits without an error. Look in the database and the item's row is still there, because `items` only has `CascadeType.ALL`. `ALL` does include REMOVE, but REMOVE waits until the `order` itself is deleted.
 
-| Operation | REMOVE | orphanRemoval |
-|---|---|---|
-| `em.remove(order)` | deletes items | deletes items |
-| `order.getItems().remove(i)` | item row stays | DELETE item |
-| assign `new ArrayList<>()` | no delete | error "collection was no longer referenced" |
+Add `orphanRemoval = true` and at flush Hibernate sees that the item left the list and sends a `DELETE`. For `em.remove(order)` the two behave the same: the items go too.
 
-## 2. Why does assigning a new collection fail?
+## 2. Replace the child list with `clear()` and `addAll()`
 
-Hibernate tracks **that exact old list**; assign another one and it loses track.
+An edit form sends back a new list of items, and the natural thing to write is `order.setItems(newItems)`. With `orphanRemoval`, Hibernate throws "collection was no longer referenced", because it is tracking the very list it loaded. Keep that list and replace what is inside:
 
 ```java
 order.getItems().clear();          // do not assign a new list
 order.getItems().addAll(newItems);
 ```
 
-## 3. What are the cascade traps?
+## 3. Don't put cascade REMOVE on `@ManyToMany`
 
-- A parent with 10,000 children means 10,000 DELETEs; for big data use a bulk delete or `ON DELETE CASCADE` in the DB.
-- Never cascade REMOVE on `@ManyToMany` or from child to parent: deleting one student could delete a shared course.
-- `CascadeType.ALL` only fits when children live and die with the parent (order and order lines).
+Put cascade REMOVE on a `@ManyToMany` and deleting one student can take away a course that others are attending. Putting it from child to parent is just as dangerous. `CascadeType.ALL` only fits children that exist only with their parent, such as the lines of an order.
+
+## 4. Use a bulk delete for a parent with many children
+
+For a parent with 10,000 children, Hibernate sends 10,000 `DELETE` statements. At that size use a single bulk delete, or let `ON DELETE CASCADE` in the database handle it.
 
 ## Follow-up questions
 
 - **When do you use cascade PERSIST?** When saving a parent should save its new children too.
-- **What about soft delete?** `@SQLDelete` turns DELETE into an UPDATE of `deleted_at`, which changes the cascade story entirely.
-- **Trap:** "Cascade is a database constraint." It only runs inside Hibernate; plain SQL never triggers it.
+- **What about soft delete?** `@SQLDelete` turns `DELETE` into an `UPDATE` of `deleted_at`, so `ON DELETE CASCADE` in the database never fires.
+- **Trap:** Running `DELETE FROM orders` in plain SQL and expecting cascade to clean up the items. Hibernate isn't involved, so you get a foreign key error or orphaned rows.

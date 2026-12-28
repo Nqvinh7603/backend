@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Functional interface** là interface có **đúng một method chưa cài** (abstract), nên một **lambda** viết ngắn gọn thay được cho nó.
+Functional interface là interface có đúng một method chưa cài (abstract), nên viết một lambda là đủ để cài nó.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,13 @@ flowchart TD
 2. Hay gặp: `Function`, `Predicate`, `Consumer`, `Supplier`.
 3. Lambda chỉ gọi lại method có sẵn thì viết `User::getName`.
 
-## 1. Những interface nào hay dùng nhất?
+## 1. Lambda cài method abstract của functional interface
 
-Lambda giống tờ giấy ghi "việc cần làm" đưa cho người khác chạy sau.
+Viết `orders.stream().filter(o -> o.isPaid())` thì `filter` đang chờ một `Predicate<Order>`. Interface này có đúng một method abstract là `test`, nên compiler biết ngay đoạn `o -> o.isPaid()` là thân của `test`. Có hai method abstract thì nó không biết bạn đang viết cái nào, và báo lỗi.
+
+Method `default` và `static` đã có thân nên không tính. `Predicate` có cả `and`, `or`, `negate` mà vẫn nhận lambda.
+
+Bốn interface gặp hằng ngày:
 
 | Interface | Nhận vào → trả ra | Ví dụ |
 |---|---|---|
@@ -50,7 +54,7 @@ Lambda giống tờ giấy ghi "việc cần làm" đưa cho người khác ch�
 | `Consumer<T>` | T → không gì | `forEach(log::info)` |
 | `Supplier<T>` | không gì → T | `orElseGet(User::new)` |
 
-## 2. Viết lambda thế nào?
+## 2. Khi nào dùng method reference thay lambda
 
 ```java
 Runnable r = () -> log.info("hi");               // không tham số
@@ -59,13 +63,10 @@ BinaryOperator<Integer> add = (a, b) -> a + b;   // hai tham số
 Function<String, Integer> len2 = String::length; // method reference
 ```
 
-## 3. Khi nào dùng method reference?
-
-- Lambda chỉ chuyển tham số sang method có sẵn: dùng `Class::method`, ngắn và dễ đọc.
-- Cần biến đổi hay nhiều lệnh: viết lambda.
+Dòng hai và dòng bốn làm cùng một việc. Khi lambda chỉ chuyển tham số sang một method có sẵn, dùng method reference: đọc tên method là hiểu, khỏi đặt tên biến. Cần biến đổi thêm hay viết nhiều lệnh thì để lambda. Lambda dài quá ba bốn dòng thì tách thành method có tên, rồi trỏ tới nó.
 
 ## Câu hỏi nối tiếp
 
-- **`@FunctionalInterface` để làm gì?** Nhờ compiler báo lỗi nếu ai thêm method abstract thứ hai.
-- **Comparator `(a, b) -> a.getAge() - b.getAge()` có sao không?** Phép trừ có thể tràn số; dùng `Comparator.comparingInt(User::getAge)`.
-- **Bẫy:** "Lambda chỉ là cách viết ngắn của anonymous class." `this` trong lambda là class bao ngoài, cách sinh code cũng khác.
+- **`@FunctionalInterface` để làm gì?** Nhờ compiler báo lỗi nếu ai thêm method abstract thứ hai. Không gắn thì lambda vẫn chạy.
+- **Comparator `(a, b) -> a - b` có sao không?** Phép trừ có thể tràn số: `Integer.MIN_VALUE - 1` ra số dương. Dùng `Comparator.comparingInt`.
+- **Bẫy:** Đổi anonymous class sang lambda mà bên trong có `this` là đổi nghĩa code. Trong lambda, `this` là object của class bao ngoài.

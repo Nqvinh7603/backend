@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tự động hoá ca **lặp nhiều lần, ổn định, đúng sai rõ ràng**. Giữ **manual** cho thứ cần con người: khám phá, trải nghiệm, tính năng đang đổi.
+Tự động hoá ca chạy lặp nhiều lần, ổn định, đúng sai rõ ràng. Giữ manual cho việc cần con người nhìn và phán đoán.
 
 | Tự động | Manual |
 |---|---|
@@ -39,21 +39,25 @@ Tự động hoá ca **lặp nhiều lần, ổn định, đúng sai rõ ràng**
 2. Chi phí gồm cả bảo trì, không chỉ viết.
 3. Manual vẫn cần cho khám phá.
 
-## 1. Tính lợi ích
+## 1. Tính số lần chạy để automation hoà vốn
 
-Như mua máy rửa bát: đáng nếu rửa mỗi ngày, phí nếu cả tháng nấu một lần.
+Giả sử làm tay ca đặt hàng mất 20 phút, viết script mất 6 giờ, và bảo trì tính ra 2 phút cho mỗi lần chạy. Mỗi lần chạy máy lãi 18 phút, 360 phút viết script chia cho 18 là 20 lần. Chạy mỗi ngày làm việc thì khoảng một tháng là hoà.
 
-Lợi ích ≈ (thời gian làm tay × số lần chạy) − (thời gian viết + bảo trì). Ca regression 20 phút chạy mỗi ngày: sau vài tuần đã hoàn vốn. Ca vỡ mỗi lần đổi UI: có thể không bao giờ hoàn vốn.
+Công thức chung: lợi ích ≈ (thời gian làm tay × số lần chạy) − (thời gian viết + bảo trì). Thay số của đội bạn vào.
 
-## 2. Thứ tự nên làm
+## 2. Chưa tự động hoá khi giao diện còn đổi
 
-- Smoke tự động chạy mỗi lần deploy.
-- Logic nghiệp vụ qua API.
-- Vài luồng UI quan trọng nhất.
-- Phần còn lại: manual theo rủi ro, chuyển dần khi ổn định.
+Cũng ca 20 phút, chạy 5 lần một tuần, tiết kiệm 100 phút. Nếu tuần nào cũng mất 2 giờ sửa test vì nút bấm đổi chỗ thì mỗi tuần lỗ 20 phút, chưa tính công viết. Cứ làm tay, chờ giao diện ổn định đã.
+
+## 3. Thứ tự tự động hoá khi bắt đầu từ đầu
+
+1. Smoke, chạy sau mỗi lần deploy.
+2. Logic nghiệp vụ, kiểm qua API.
+3. Vài luồng UI quan trọng nhất.
+4. Phần còn lại làm tay, ổn định rồi mới chuyển.
 
 ## Câu hỏi nối tiếp
 
-- **Mục tiêu "tự động 100%"?** Không thực tế; đo bằng thời gian phản hồi và bug lọt, không bằng phần trăm.
+- **Mục tiêu "tự động 100%"?** Không thực tế; đo bằng thời gian phản hồi và bug lọt, đừng đo bằng phần trăm.
 - **Ai bảo trì test tự động?** Cả đội; test đỏ chặn merge thì người đổi code sửa.
-- **Bẫy:** tự động hoá cả quy trình manual tệ. Tự động một quy trình rối chỉ ra kết quả rối nhanh hơn.
+- **Bẫy:** Đem nguyên bộ ca manual lộn xộn đi viết script. Ca trùng vẫn còn đó, giờ thêm công bảo trì.

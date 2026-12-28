@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Helm** is a package manager for Kubernetes: a **chart** is YAML templates, **values** fill the blanks, and each install is a **release** you can roll back. For a few simple services, **Kustomize** is enough.
+Helm is a package manager for Kubernetes. A chart holds YAML templates, values fill in the blanks, and each install becomes a release you can roll back. For just a few simple services, Kustomize is enough.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Releases have history and roll back.
 3. Complex templates get hard to read.
 
-## 1. How do you use it across environments?
+## 1. Separate values files for staging and production
 
-Like a contract template with blanks: one shared form, each client fills in their own name and amount.
+Both environments share the Deployment, Service and Ingress; only the replica count, domain and CPU request differ. The shared part lives in the templates, defaults live in `values.yaml`, and `values-prod.yaml` holds just the few lines that change. Later files override earlier ones:
 
 ```bash
 helm upgrade --install order ./chart \
@@ -52,24 +52,18 @@ helm upgrade --install order ./chart \
 helm rollback order 6                     # back to revision 6
 ```
 
-Later files override earlier ones, so `values-prod.yaml` only lists the differences.
+Copy the chart into two folders and sooner or later someone fixes one and forgets the other. Put `if env == prod` in the templates and every new environment means editing them again.
 
-## 2. Helm or Kustomize?
+## 2. When to use Kustomize instead of Helm
 
-| | Helm | Kustomize |
-| --- | --- | --- |
-| Approach | templates + values | plain YAML + patch overlays |
-| Strong when | publishing charts, installing third-party software | a few internal services |
-| Weak when | templates full of `if`, hard to read | complex logic |
+Kustomize leaves the base YAML untouched and patches it per environment, and it is built into `kubectl apply -k`. For your own team's services that differ by a few numbers, start here, because every file you open is real YAML. Once other teams have to install the chart with many options, Helm is worth its harder-to-read templates.
 
-Kustomize ships in `kubectl apply -k`, nothing extra to install.
+## 3. When you don't need a Helm chart yet
 
-## 3. When isn't it worth it?
-
-Two or three manifests in one environment: Helm adds one more layer to learn and debug. Still use Helm to **install other people's software** (cert-manager, Prometheus), since official charts already exist.
+With one environment and two or three manifests, `kubectl apply -f` does the job, and Helm would only be another layer to debug. Other people's software, such as cert-manager or Prometheus, is still best installed with Helm, since someone already maintains the chart.
 
 ## Follow-up questions
 
-- **See the YAML Helm will send?** `helm template`, or the `helm diff` plugin to compare with what is running.
-- **Secrets in values?** Don't commit them; use External Secrets or SOPS.
-- **Trap:** "`helm rollback` also rolls back the database." It only reverts Kubernetes objects.
+- **How do you preview the YAML Helm will send?** `helm template`, or the `helm diff` plugin to compare with what is running.
+- **Can secrets go in values?** Don't commit them in plain text; use External Secrets, or encrypt them with SOPS.
+- **Trap:** Expecting `helm rollback` to take the database back too. It only reverts Kubernetes objects, so the old code will run on the new schema.

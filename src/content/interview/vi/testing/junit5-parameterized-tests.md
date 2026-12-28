@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Parameterized test** chạy **một method test với nhiều bộ dữ liệu**, mỗi bộ là **một lần chạy riêng**. Dùng `@ParameterizedTest` cùng một nguồn dữ liệu.
+Parameterized test chạy một method test với nhiều bộ dữ liệu, mỗi bộ là một lần chạy riêng. Dùng `@ParameterizedTest` kèm một nguồn dữ liệu:
 
 | Nguồn | Dùng khi |
 | --- | --- |
@@ -36,13 +36,13 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Mỗi bộ dữ liệu báo đỏ hay xanh riêng.
+1. Mỗi bộ dữ liệu báo xanh hay đỏ riêng.
 2. Đặt tên lần chạy bằng `name = "{0} kg -> {1}"`.
-3. Không thay được test cho từng hành vi khác nhau.
+3. Hành vi khác nhau vẫn cần test riêng.
 
-## 1. Viết thế nào?
+## 1. Test bảng phí ship với `@CsvSource`
 
-Giống chấm bài theo đáp án: cùng một cách chấm, nhiều bài.
+Phí ship cho 0,5 kg là 15.000 đồng, 2 kg là 25.000, 10 kg là 60.000. Ba trường hợp chỉ khác số, nên viết một method và để số vào `@CsvSource`:
 
 ```java
 @ParameterizedTest(name = "{0} kg -> {1}")
@@ -52,14 +52,18 @@ void shippingFee(double kg, long expected) {
 }
 ```
 
-## 2. Khi nào không dùng?
+JUnit tự đổi chữ `"0.5"` sang `double` và chạy method ba lần. Mức 2 kg tính sai thì chỉ lần đó đỏ, hai lần kia vẫn chạy. Thêm mức phí mới chỉ là thêm một dòng.
 
-- Các trường hợp cần setup và assert khác nhau: tách thành test riêng.
-- Bảng 50 dòng không ai đọc nổi: giữ ranh giới (0, biên, quá biên) và vài giá trị đại diện.
-- Ca `null` và chuỗi rỗng: thêm `@NullAndEmptySource` thay vì viết tay.
+## 2. Đổi sang `@MethodSource` khi dữ liệu là object
+
+Một giỏ hàng có ba món và một mã giảm giá thì khó viết thành dòng CSV. Lúc đó viết một method `static` trả `Stream<Arguments>` rồi trỏ `@MethodSource` tới nó. Dữ liệu còn viết được thành chữ thì `@CsvSource` dễ đọc hơn, vì nằm ngay trên test.
+
+## 3. Tách test riêng khi setup hoặc assert khác nhau
+
+Method test bắt đầu có `if` theo tham số là dấu hiệu nên tách. Bảng dài 50 dòng cũng khó đọc: giữ giá trị 0, tại mốc, ngay sau mốc và vài giá trị đại diện. Với test nhận một chuỗi, thêm `@NullAndEmptySource` để có luôn ca `null` và rỗng.
 
 ## Câu hỏi nối tiếp
 
 - **Cần thư viện gì?** `junit-jupiter-params`, có sẵn trong `spring-boot-starter-test`.
-- **`@MethodSource` trả về gì?** Method `static` trả `Stream<Arguments>`, mỗi phần tử một bộ tham số.
-- **Bẫy:** "Vòng `for` trong một `@Test` cũng vậy." Nó dừng ở lỗi đầu tiên và không nói bộ nào sai.
+- **JUnit 6 có khác không?** Các annotation trên vẫn dùng như ở JUnit 5.
+- **Bẫy:** Vòng `for` trong một `@Test` dừng ngay ở bộ sai đầu tiên, các bộ sau không chạy, và báo cáo chỉ có một test đỏ.

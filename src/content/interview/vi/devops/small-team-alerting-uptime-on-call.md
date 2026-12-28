@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cảnh báo theo **thứ người dùng thấy** (site sập, 5xx, chậm) và **thứ sắp gây sập** (đĩa, RAM, chứng chỉ, backup). Alert nào không cần ai làm gì thì **xoá**.
+Báo theo thứ người dùng thấy (site sập, 5xx, chậm) và thứ sắp gây sập (đĩa, RAM, chứng chỉ). Alert nào không cần ai làm gì thì xoá.
 
 | Loại | Alert | Ngưỡng ví dụ |
 | --- | --- | --- |
@@ -40,27 +40,24 @@ Cảnh báo theo **thứ người dùng thấy** (site sập, 5xx, chậm) và *
 2. Mỗi alert có việc làm và runbook.
 3. Chỉ gọi người khi người dùng bị ảnh hưởng.
 
-## 1. Uptime check đặt thế nào?
+## 1. Uptime check từ bên ngoài
 
-Giống chuông báo khói: đặt ở chỗ khói đi qua, không đặt trong bếp lúc nấu ăn.
+App hết connection tới DB, request nào cũng đứng chờ, CPU thì rảnh. Chỉ có alert CPU thì tới khi khách gọi mới biết. Uptime check từ ngoài bắt được ca này.
 
-- Gọi từ **bên ngoài** (Route 53 health check, Uptime Kuma), không từ chính server.
-- Gọi endpoint có kiểm DB (`/actuator/health`), không chỉ trang tĩnh.
+Dùng Route 53 health check, hoặc Uptime Kuma đặt trên máy khác. Cho nó gọi `/actuator/health` để kiểm cả DB; trang tĩnh vẫn trả 200 khi DB chết.
 
-## 2. Tránh cảnh báo dồn dập?
+## 2. Giảm cảnh báo nhiễu
 
-- Thêm **thời gian kéo dài**: "> 85% trong 10 phút".
-- Chia mức: **gọi người** (site sập) và **ticket** (đĩa 85%, xử lý giờ hành chính).
-- Mỗi tuần xem lại: alert nào kêu mà không ai làm gì thì sửa hoặc xoá.
+Kênh nhận 200 tin mỗi ngày, phần lớn là "CPU > 70%" rồi tự hết sau một phút. Cả team quen lướt qua, tin thật cũng trôi (alert fatigue). Bắt alert kéo dài mới kêu, như trên 85% suốt 10 phút.
 
-## 3. Trực sự cố (on-call) cho team nhỏ?
+Site sập thì gọi điện bất kể giờ nào, đĩa 85% thì tạo ticket sáng làm. Mỗi tuần rà lại, bỏ alert thừa.
 
-- Trực luân phiên theo tuần, có người dự phòng.
-- Bấm **acknowledge** để người khác biết đã có người nhận.
+## 3. Chia lịch trực on-call
+
+Mỗi tuần một người trực, một người dự phòng. Ai nhận thì bấm acknowledge; vài phút chưa ai bấm thì gọi người dự phòng.
 
 ## Câu hỏi nối tiếp
 
 - **Trên AWS nối thế nào?** CloudWatch alarm → SNS → email, Slack hoặc điện thoại.
-- **Alert chính hệ thống giám sát chết?** Dùng heartbeat: không nhận tín hiệu trong 10 phút thì báo.
-- **CPU 20% mà site chậm?** Máy burstable chế độ standard hết credit: đặt alarm `CPUCreditBalance`.
-- **Bẫy:** chỉ đặt alert CPU; app treo do hết connection DB mà CPU vẫn 5%.
+- **CPU 20% mà site chậm?** Có thể máy burstable (standard) đã hết credit. Đặt alarm `CPUCreditBalance`.
+- **Bẫy:** Chạy công cụ giám sát trên chính server nó canh. Server chết thì nó chết theo, không ai nhận được tin. Đặt ở ngoài, thêm heartbeat: 10 phút im lặng thì báo.

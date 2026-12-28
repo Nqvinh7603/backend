@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Low cardinality** hurts single-column indexes; composite order and partial indexes fix real queries.
+When a column has few values spread evenly, an index on it alone is usually useless. Put the column in a composite index, or build a partial index for the rare value.
 
 ```mermaid
 flowchart LR
@@ -36,21 +36,17 @@ flowchart LR
 
 **3 points to say:**
 
-1. Selectivity is the fraction of rows left after the predicate, not “index = fast”.
-2. Composite order: equality columns first, range or sort column last; cardinality does not decide this.
+1. The fewer rows a condition keeps, the more an index helps.
+2. Composite: `=` columns first, range or sort column after.
 3. Read `EXPLAIN (ANALYZE, BUFFERS)` before adding an index.
 
-## 1. Why do indexes on `gender` / `is_deleted` disappoint?
+## 1. An index on `status` alone still reads half the table
 
-Like a phone book split only into two sections: an index on gender still leaves you flipping through roughly half the book.
+The `orders` table has 10 million rows and half of them are `ACTIVE`. For `WHERE status = 'ACTIVE'` the index returns 5 million locations, and PostgreSQL still has to visit the table for those rows. Reading the whole table in order is usually cheaper, so the planner picks a Seq Scan.
 
-- B-trees help when the predicate **eliminates most rows**.
-- Two or three values with even distribution → index + heap fetch can **cost more** than a seq scan.
-- Exception: huge tables + **partial index** on the rare value (`WHERE is_deleted = true` when 1% are deleted).
+Skewed data is different. If 1% of rows have `is_deleted = true` and some query looks for exactly those, a partial index with `WHERE is_deleted = true` is small and filters well.
 
-## 2. Composite indexes with a low-cardinality column?
-
-Standard order: **equality columns first**, then range/sort; see [leftmost prefix](https://steelreed.com/en/interview/sql-queries/composite-index-leftmost-prefix/).
+## 2. In a composite index, the `=` columns go first
 
 ```sql
 -- tenant_id is selective, status is not
@@ -60,16 +56,16 @@ CREATE INDEX ON orders (tenant_id, status, created_at DESC);
 CREATE INDEX ON orders (created_at DESC) WHERE status = 'ACTIVE';
 ```
 
-`WHERE status = ?` alone **cannot seek** in `(tenant_id, status)`: the leading column has no condition. PostgreSQL 18 can skip scan, but that only pays off when `tenant_id` has few distinct values.
+The first index suits a query that filters by tenant and status, then takes the newest orders. If every query fixes `ACTIVE`, the second one is smaller.
 
-## 3. What else do interviewers ask?
+`WHERE status = ?` on its own can't seek in the first index, because `tenant_id` leads and has no condition ([leftmost prefix](https://steelreed.com/en/interview/sql-queries/composite-index-leftmost-prefix/)). PostgreSQL 18 and later have skip scan, but it only pays off when `tenant_id` has few distinct values.
 
-- **Covering indexes** still need selectivity; a wide index scanning half the table wastes I/O.
-- Stale **histograms / statistics**: planner skips a good index; run `ANALYZE` after bulk loads.
-- Index design workflow: [how to choose indexes](https://steelreed.com/en/interview/sql-queries/how-to-choose-indexes/).
+## 3. Stale statistics make the planner skip a good index
 
-## Follow-ups
+The planner guesses how many rows match from the table's statistics. After a big load, run `ANALYZE` and look at the plan again before you decide the index is useless. For choosing indexes from real queries, see [how to choose indexes](https://steelreed.com/en/interview/sql-queries/how-to-choose-indexes/).
 
-- **Bitmap indexes (Oracle) vs B-tree (PostgreSQL)?** Postgres does not use Oracle-style bitmap indexes on arbitrary columns; partial and multicolumn indexes cover similar cases.
-- **`IN (20 statuses)`?** Seq scan may still win; consider partial indexes per real query shape.
-- **Trap:** “Any `WHERE status` needs an index on `status`.” It can be slower than a seq scan; prove it with the plan.
+## Follow-up questions
+
+- **Does PostgreSQL have bitmap indexes like Oracle?** No. It builds bitmaps at run time from B-trees; partial and composite indexes usually fill the gap.
+- **What about `IN` with 20 statuses?** If many rows match it is still a Seq Scan; consider a partial index for the group people actually query.
+- **Trap:** Creating an index on `status` the moment you see `WHERE status`. Every write now maintains one more index, and the query may still use a Seq Scan.

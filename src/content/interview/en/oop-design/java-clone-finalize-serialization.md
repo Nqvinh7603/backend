@@ -25,13 +25,13 @@ quiz:
 
 ## Short answer
 
-All three **create or destroy objects around the constructor** and break easily. Replace them with **copy constructors**, **try-with-resources** and **JSON/Protobuf**.
+All three create or destroy objects without going through a constructor, so they break easily. Use copy constructors, try-with-resources and JSON or Protobuf instead.
 
 | Mechanism | Main problem |
 |---|---|
-| `clone()` | shallow copy by default, `Cloneable` is an odd marker, clashes with `final` fields |
+| `clone()` | shallow copy by default, awkward with `final` fields |
 | `finalize()` | unknown when it runs, may never run, slows down GC |
-| Java serialization | large attack surface, format tied to class structure |
+| Java serialization | easy to attack, format tied to class structure |
 
 **3 points to say:**
 
@@ -39,16 +39,15 @@ All three **create or destroy objects around the constructor** and break easily.
 2. `finalize()` is going away: use try-with-resources.
 3. Java serialization is dangerous: use JSON.
 
-## 1. What's wrong with `clone()`?
+## 1. `clone()` is shallow, so two objects share one list
 
-Like photocopying a folder but clipping in the same original sheet: edit that sheet in the copy and the original changes too. `clone()` copies shallowly by default; the inner list is still shared.
-- Use a copy constructor or factory instead: `Order.copyOf(original)`.
-- Best of all, use immutable objects (records, `List.copyOf`) and skip copying.
+`Order` has an `items` field holding an `ArrayList`. Call `clone()`, add an item to the copy, and the original order has it too, because `clone()` only copied the reference.
 
-## 2. What's wrong with `finalize()`?
+Write a copy constructor or a factory such as `Order.copyOf(original)` and decide for yourself what gets copied. Immutable objects (records, `List.copyOf`) can simply be shared.
 
-- It runs on a separate finalizer thread, **at an unknown time**, maybe never.
-- Objects with finalizers live longer; creating many can exhaust memory. Deprecated for removal (Java 18).
+## 2. `finalize()` doesn't guarantee the file gets closed
+
+Only after the GC finds that nobody uses an object does it hand it to a separate thread that calls `finalize()`. That can be very late, or the JVM may exit first. Meanwhile the object still takes up heap. The method has been marked for removal since Java 18. Open files and connections in try-with-resources; have your own classes implement `AutoCloseable`:
 
 ```java
 try (var in = Files.newInputStream(path)) {   // closed on leaving the block, even on error
@@ -56,14 +55,14 @@ try (var in = Files.newInputStream(path)) {   // closed on leaving the block, ev
 }
 ```
 
-## 3. What's wrong with Java serialization?
+## 3. Deserializing untrusted data can run an attacker's code
 
-- **Security**: deserializing untrusted data can lead to remote code execution. If you must use it, set an `ObjectInputFilter`.
-- **Versioning**: add a method without a `serialVersionUID` and old data fails to load.
-- Use **JSON** (Jackson) or **Protobuf** instead: schemas, many languages.
+`readObject()` builds objects from class names written in the incoming data itself. By chaining classes already on your classpath, an attacker can run code remotely. If you have to use it, set an `ObjectInputFilter` that only lets listed classes through.
+
+The format also depends on the class structure: without a `serialVersionUID`, adding one public method is enough for old data to fail with `InvalidClassException`. JSON or Protobuf is safer.
 
 ## Follow-up questions
 
-- **Is a Redis cache with `JdkSerializationRedisSerializer` a problem?** Change the class and old cache entries fail to load; switch to JSON.
+- **Is a Redis cache with `JdkSerializationRedisSerializer` a problem?** Change the class and old cache entries can easily fail to load; switch to JSON.
 - **Shallow vs deep copy?** See [Prototype pattern, shallow and deep copy](https://steelreed.com/en/interview/oop-design/prototype-pattern-shallow-deep-copy/).
-- **Trap:** "`finalize()` is like a C++ destructor." It is not guaranteed when it runs, or that it runs at all.
+- **Trap:** `finalize()` differs from a C++ destructor: nothing guarantees when it runs, or that it runs at all.

@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**REST** is the default for public APIs; **gRPC** fits **internal service calls**; **GraphQL** fits when **many kinds of clients** need differently shaped data.
+Default to REST, above all for public APIs. Use gRPC when internal services call each other a lot, and GraphQL when many kinds of clients need differently shaped data.
 
 ```mermaid
 flowchart TD
@@ -36,25 +36,19 @@ flowchart TD
   R -->|"mobile needs 5 APIs"| B["BFF aggregates"]
 ```
 
-
 **3 points to say:**
 
 1. REST is simple and uses HTTP caching.
 2. gRPC is small, fast and strictly typed.
 3. GraphQL must guard against N+1.
 
-## 1. How do the three compare?
+## 1. REST for partners, gRPC between internal services
 
-Like three ways to order food: a fixed menu (REST), calling the kitchen by dish code (gRPC), picking each item onto one tray yourself (GraphQL).
+A partner looking up an order needs nothing more than `GET /orders/42`. They can try it with `curl`, and a `Cache-Control` header makes the response cacheable. Describing the API in OpenAPI is optional, so the docs can drift from the code if nobody checks them.
 
-| | REST | gRPC | GraphQL |
-|---|---|---|---|
-| Fits | Public APIs | Service to service | Many clients, complex UIs |
-| Contract | OpenAPI (optional) | `.proto` required | Schema required |
-| Cache | Built-in HTTP cache | No | Hard |
-| Risk | Over/under-fetching | Needs an L7 LB | N+1, expensive queries |
+When `order-service` calls `inventory-service`, the company owns both ends and gRPC pays off. The `.proto` file is required and generates code for both sides, and the binary payload is usually smaller than JSON. In return you lose HTTP caching, payloads are hard to read while debugging, and you need an L7 load balancer because HTTP/2 connections live long.
 
-## 2. Adding Protobuf fields without breaking old clients?
+## 2. A new Protobuf field needs a new number
 
 ```protobuf
 message Order {
@@ -64,13 +58,16 @@ message Order {
 }
 ```
 
-## 3. A mobile screen needs 5 API calls?
+The data on the wire carries field numbers and leaves the names out. An old client that meets the unknown number 4 skips it. If you reused number 3 for another field, old clients could read the new value with the old meaning, so mark removed numbers as `reserved`.
 
-- **BFF** (Backend for Frontend): combine the 5 calls into one endpoint for that screen. Simple, keeps HTTP caching.
-- **GraphQL**: when many screens and clients hit the same problem; needs DataLoader and query depth limits.
+## 3. BFF or GraphQL when a mobile screen calls 5 APIs
+
+If only a few screens have this problem, write a BFF (Backend for Frontend): one endpoint that calls the 5 APIs and returns exactly what the screen needs. It is simple and keeps HTTP caching.
+
+GraphQL is worth it when many screens across many clients each need their own set of fields. The server then has to batch lookups with DataLoader to avoid N+1, and limit query depth and cost.
 
 ## Follow-up questions
 
-- **A common architecture?** REST/GraphQL outside, gRPC inside.
-- **What should the choice rest on?** The team, tools and debugging skills, not just benchmarks.
-- **Trap:** "gRPC is always faster than REST, replace everything." When the DB dominates latency, the difference is negligible.
+- **What is a common architecture?** REST or GraphQL outside, gRPC inside.
+- **What matters besides benchmarks?** The team's skills, the tools at hand and how easy it is to debug.
+- **Trap:** Moving every REST call to gRPC to cut latency is rarely worth the work. If most of the time is spent in the DB, users will barely notice.

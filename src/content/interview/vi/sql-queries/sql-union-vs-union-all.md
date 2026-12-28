@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai **nối kết quả nhiều câu `SELECT` theo chiều dọc** (thêm dòng). **`UNION`** loại dòng trùng nên phải sắp xếp hoặc hash toàn bộ kết quả; **`UNION ALL`** chỉ nối lại nên **nhanh hơn**.
+Cả hai nối kết quả của nhiều câu `SELECT` theo chiều dọc. `UNION` loại dòng trùng nên phải sort hoặc hash toàn bộ. `UNION ALL` giữ mọi dòng nên nhanh hơn.
 
 ```mermaid
 flowchart TD
@@ -34,19 +34,15 @@ flowchart TD
   U -->|"UNION"| D["Sort/hash loại trùng<br/>chậm hơn"]
 ```
 
-
 **3 ý phải nói:**
 
 1. UNION nối dòng, JOIN nối cột.
 2. Cùng số cột, ghép theo vị trí.
 3. Mặc định dùng `UNION ALL`.
 
-## 1. Điều kiện để ghép được?
+## 1. `UNION` và `UNION ALL` ghép cột theo vị trí
 
-Giống chồng hai xấp phiếu lên nhau: các cột phải cùng thứ tự, nếu không tên nằm vào ô email.
-
-- **Cùng số cột** ở mọi nhánh, ghép **theo vị trí**, không theo tên.
-- Tên cột kết quả lấy từ câu `SELECT` đầu tiên.
+Câu dưới đây chạy không báo lỗi, nhưng với các khách năm 2024, cột `email` lại chứa họ tên:
 
 ```sql
 SELECT id, email, full_name FROM customers_2023
@@ -54,18 +50,16 @@ UNION ALL
 SELECT id, full_name, email FROM customers_2024;   -- vẫn chạy, nhưng email và tên bị tráo
 ```
 
-## 2. Chọn cái nào?
+Database chỉ kiểm hai nhánh có cùng số cột và kiểu dữ liệu tương thích. Nó ghép cột thứ hai với cột thứ hai, không nhìn tên, và lấy tên cột kết quả từ câu `SELECT` đầu tiên. Vì vậy nên liệt kê rõ từng cột.
 
-| Bài toán | Dùng | Vì sao |
-|---|---|---|
-| Doanh thu từ `online_orders` và `store_orders` | `UNION ALL` | `UNION` có thể xoá mất hai đơn trùng mọi cột |
-| Danh sách user từng mua hoặc đánh giá | `UNION` | cần mỗi `user_id` một lần |
-| Gộp log nhiều bảng | `UNION ALL` | mỗi dòng là một sự kiện |
+## 2. `UNION` xoá cả những dòng trùng hợp lệ
 
-`UNION` so **cả dòng**, và loại trùng cả trong cùng một bảng.
+Giả sử cần cộng doanh thu từ `online_orders` và `store_orders`, mỗi nhánh chỉ lấy ngày và số tiền. Hai đơn 200.000 đồng trong cùng một ngày sẽ thành hai dòng giống hệt nhau. `UNION` so cả dòng nên chỉ giữ một, tổng doanh thu thiếu 200.000 đồng. Hai dòng nằm trong cùng một bảng cũng bị gộp như vậy.
+
+Với đơn hàng, log hay giao dịch, mỗi dòng là một sự kiện riêng, nên dùng `UNION ALL`. `UNION` hợp với bài toán cần tập giá trị duy nhất, ví dụ danh sách `user_id` từng mua hoặc từng đánh giá, mỗi người một lần. Nếu đã biết dữ liệu không trùng, `UNION` vẫn tốn công sort hoặc hash mà kết quả không đổi.
 
 ## Câu hỏi nối tiếp
 
 - **`ORDER BY` và `LIMIT` áp cho phần nào?** Cho toàn bộ kết quả; muốn áp riêng một nhánh thì bọc nhánh đó trong ngoặc.
-- **Còn phép tập hợp nào?** `INTERSECT` (có ở cả hai) và `EXCEPT` (có bên này, không có bên kia).
-- **Bẫy:** "`UNION` an toàn hơn vì không lặp dữ liệu." Nó có thể âm thầm xoá dòng hợp lệ, và chậm hơn.
+- **Còn phép tập hợp nào?** `INTERSECT` lấy dòng có ở cả hai bên, `EXCEPT` lấy dòng có bên này mà không có bên kia.
+- **Bẫy:** Chọn `UNION` cho chắc ăn dễ làm báo cáo thiếu tiền mà không báo lỗi. Mặc định nên viết `UNION ALL`.

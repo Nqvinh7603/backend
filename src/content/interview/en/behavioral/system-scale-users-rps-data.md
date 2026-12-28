@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Give **three numbers**: users, **peak RPS**, **data size**, each with its **source**. If the system is small, **say so** and give numbers from a **load test**.
+Give three numbers with their sources: active users, peak RPS and data size. If there are no users yet, say so and give load-test numbers.
 
 | What | Where it comes from |
 | --- | --- |
@@ -35,28 +35,34 @@ Give **three numbers**: users, **peak RPS**, **data size**, each with its **sour
 
 **3 points to say:**
 
-1. Peak numbers, not just averages.
-2. A source for every number.
-3. Small? Say so, with load-test numbers.
+1. Peak RPS, together with p99.
+2. The source of each number.
+3. The bottleneck you saw while measuring.
 
-## 1. Which numbers, measured where
+## 1. Peak RPS is far from the daily average
 
-- **Peak RPS** matters more than the daily average; pair it with **p99 latency**.
-- **Data**: rows in the biggest table and growth per month.
-- Tie each number to a source: "Grafana last week", "`pg_total_relation_size`".
+A million requests a day spread over 86,400 seconds is about 12 RPS. If 20% of them arrive in one lunchtime hour, that hour has to carry about 56 RPS. Give the second number, along with that hour's p99.
 
-## 2. Sample answer with MiniWallet
+For users, give the active count, because registered accounts that nobody uses create no load.
 
-"MiniWallet is a pet project, so it has no real users yet. I measure in two places. First, the acceptance tests: 40 concurrent transfers with no balance drift, and 20 requests with one Idempotency-Key move money once. Second, Micrometer metrics on `/actuator/prometheus`: I ran k6 on my laptop and read RPS and p99 there. The bottleneck I saw was a hot wallet row lock."
+## 2. Data size and how fast it grows
 
-## 3. Common mistakes
+Say how many rows the biggest table has, how much space it takes and how much it gains each month. In PostgreSQL one query gives you the size, indexes included:
 
-- Making up big numbers, then failing to name the source.
-- Quoting the daily average RPS and skipping the peak.
-- Confusing registered users with active users.
+```sql
+SELECT pg_size_pretty(pg_total_relation_size('orders'));
+```
+
+## 3. Answering when a pet project has no users
+
+Say only what you have run yourself, for example:
+
+"MiniWallet is a pet project, so it has no real users yet. The acceptance tests run 40 concurrent transfers with no balance drift, and 20 requests with the same Idempotency-Key move money once. I ran k6 on my laptop, then looked at RPS and p99 in Prometheus, taken from the app's Micrometer metrics. The bottleneck I saw was the row lock on a hot wallet."
+
+Add that a laptop doesn't represent a real server.
 
 ## Follow-up questions
 
-- **What breaks first at 10× load?** Name the bottleneck you measured, e.g. the DB connection pool or a hot row lock.
-- **How much data in a year?** Quick estimate: rows per day × row size × 365.
-- **Trap:** quoting "millions of users" for a pet project; one question about the source exposes it.
+- **What overloads first at 10 times the traffic?** Name the bottleneck you measured, such as the DB connection pool.
+- **How much data will there be in a year?** Rows per day × row size × 365. At 50,000 rows of 200 bytes a day, that is about 3.65 GB before indexes.
+- **Trap:** Claiming "millions of users" for a pet project. The next question is "how did you measure that?", and without an answer they stop trusting what you said earlier.

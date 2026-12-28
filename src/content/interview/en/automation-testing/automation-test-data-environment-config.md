@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-Keep **config** out of code and pick the environment with one variable. Each test **creates its own data** (ideally via API), never sharing accounts.
+Config lives outside the code and one variable picks the environment. Each test creates its own data, ideally through the API, and no two tests share an account.
 
 | What | Where |
 |---|---|
@@ -38,9 +38,9 @@ Keep **config** out of code and pick the environment with one variable. Each tes
 2. Each test creates and cleans up its own data.
 3. Never commit passwords to the repo.
 
-## 1. Reading config
+## 1. Pick the environment with `-Denv`
 
-Like a travel suitcase: same suitcase, different clothes per destination.
+`mvn test -Denv=staging` runs the same tests you run on dev; only the config file being loaded is different. Leave `env` out and the code below falls back to `dev`:
 
 ```java
 String env = System.getProperty("env", "dev");
@@ -49,18 +49,20 @@ String baseUrl = p.getProperty("baseUrl");
 String password = System.getenv("TEST_USER_PASSWORD");
 ```
 
-## 2. How to create data?
+The password takes a separate route, through an environment variable. On CI it sits in a secret, so the `.properties` files can be committed without leaking anything.
 
-- Call the API to create users and orders before opening the browser: fast, less brittle.
-- Add a unique suffix: `lan+` + UUID + `@test.local`.
-- Use a **builder** (`aUser().gold().build()`) so the test states only what it cares about.
+## 2. Each test creates its own data
 
-## 3. Cleanup
+Two tests sign up as `lan@test.local`. Run alone, each one passes. Run in parallel, whichever comes second gets a duplicate email error, and a different test fails each time. Wiping the database beforehand doesn't help, because both tests are in the same run.
 
-Delete the data you created in `@AfterMethod`, or tag it `autotest` and run a nightly cleanup job.
+The root fix is for each test to create its own user with a unique suffix, like `lan+<UUID>@test.local`. Doing it through the API before the browser opens is faster than filling in the sign-up form and breaks less often. Add a builder and the test states only what it cares about, for example `aUser().gold().build()`.
+
+## 3. Clean up test data
+
+Deleting in `@AfterMethod` is the tidiest way, but it won't run if the process is killed halfway. So also tag the data `autotest` and have a nightly job remove it.
 
 ## Follow-up questions
 
-- **Read data from Excel?** Fine for input tables; data-creation logic still belongs in code.
-- **Other teams change staging data?** Don't rely on existing data; create your own.
-- **Trap:** one test account shared by the whole suite. In parallel, tests log each other out and mix up carts.
+- **Can data come from Excel?** Yes, for tables of inputs. Creating users and orders stays in code.
+- **What if another team changes data on staging?** Tests that create their own data aren't affected. Rely on existing data only for things that hardly change, such as catalogs.
+- **Trap:** Let the whole suite log in with one account and parallel tests will log each other out and mix up their carts.

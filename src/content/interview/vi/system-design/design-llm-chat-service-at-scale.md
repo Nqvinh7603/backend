@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Stream qua SSE** (server đẩy từng đoạn chữ) để chữ đầu hiện sau ~1 giây. Trước GPU đặt **giới hạn theo token** và **hàng đợi theo gói**.
+Chat API đẩy từng đoạn chữ về client qua SSE. Trước GPU có giới hạn token theo gói và hàng đợi ưu tiên gói trả phí.
 
 ```mermaid
 flowchart TD
@@ -38,31 +38,31 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Stream để chữ đầu hiện sớm.
-2. Giới hạn theo token, không theo request.
-3. Hàng đợi theo gói che GPU khan hiếm.
+2. Giới hạn theo token, không theo số request.
+3. Hàng đợi theo gói bảo vệ GPU khi quá tải.
 
-## 1. Vì sao stream?
+## 1. Stream câu trả lời qua SSE
 
-Giống người kể chuyện nói từng câu thay vì im 30 giây rồi đọc một mạch. Câu trả lời 500 token mất 10–20 giây; stream thì chữ đầu tiên hiện sau ~1 giây. Kết nối SSE giữ lâu nên dùng virtual thread hoặc WebFlux, không chiếm thread cổ điển.
+Model cần 10–20 giây để sinh xong 500 token. Chờ đủ mới trả thì người dùng nhìn màn hình trống suốt lúc đó. Đẩy từng đoạn qua SSE thì khoảng 1 giây là họ đọc được chữ đầu.
 
-## 2. Chi phí tính thế nào?
+Đổi lại, mỗi câu trả lời giữ kết nối 10–20 giây. Dùng virtual thread hoặc WebFlux để các kết nối này không chiếm hết thread.
 
-| Thứ đo | Ví dụ |
-| --- | --- |
-| Token mỗi lượt | 2.000 vào + 500 ra |
-| Lượt mỗi ngày | 1 triệu người × 10 = 10 triệu |
-| Token mỗi ngày | ~25 tỷ: con số quyết định hoá đơn |
+## 2. Ước lượng 25 tỷ token mỗi ngày
 
-Giảm: cắt bớt lịch sử dài (tóm tắt), **prompt caching** phần hệ thống, model nhỏ cho câu dễ.
+Giả sử một lượt chat có 2.000 token vào, gồm cả lịch sử, và 500 token ra. 1 triệu người, mỗi người 10 lượt là 10 triệu lượt, tức 25 tỷ token. Hoá đơn đi theo con số này, nên giới hạn phải đếm token vào và ra mỗi phút theo từng gói.
 
-## 3. GPU quá tải thì sao?
+Có ba cách giảm:
 
-- Hàng đợi có hạn; đầy thì trả `429` kèm thời gian chờ.
-- Gói trả phí ưu tiên; gói miễn phí có thể chuyển model rẻ.
-- Nhà cung cấp lỗi: chuyển nhà dự phòng, xem [provider sập](https://steelreed.com/interview/ai-llm/llm-provider-outage-fallback/).
+- Tóm tắt lịch sử dài.
+- Bật prompt caching cho system prompt.
+- Chuyển câu hỏi dễ sang model nhỏ.
+
+## 3. Hàng đợi có giới hạn khi GPU quá tải
+
+Hàng đợi vô hạn chỉ làm mọi người chờ tới lúc timeout. Đặt giới hạn, đầy thì trả `429` kèm `Retry-After`. Gói trả phí được ưu tiên, gói miễn phí có thể chuyển sang model rẻ hơn. Nhà cung cấp model lỗi thì chuyển sang bên dự phòng, xem [khi provider sập](https://steelreed.com/interview/ai-llm/llm-provider-outage-fallback/).
 
 ## Câu hỏi nối tiếp
 
 - **Người dùng đóng tab giữa chừng?** Huỷ lời gọi model để khỏi trả tiền token thừa.
-- **Lưu tin nhắn lúc nào?** Lưu câu hỏi ngay, câu trả lời khi stream xong hoặc bị ngắt.
-- **Bẫy:** "Giới hạn số request là đủ." Một prompt 100k token tốn bằng hàng trăm request thường.
+- **Lưu tin nhắn lúc nào?** Câu hỏi lưu ngay, câu trả lời lưu khi stream xong hoặc bị ngắt.
+- **Bẫy:** Chỉ giới hạn số request thì prompt 100k token vẫn lọt qua, dù nó tốn token bằng 40 lượt chat ở ví dụ trên.

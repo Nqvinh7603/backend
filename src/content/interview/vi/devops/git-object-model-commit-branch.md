@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Git lưu mọi thứ thành **object gọi theo hash**: **blob** là nội dung file, **tree** là thư mục, **commit** trỏ tới tree và commit cha. **Branch** chỉ là **file nhỏ chứa hash** commit mới nhất.
+Git lưu object theo hash: blob là nội dung file, tree là thư mục, commit trỏ tới tree gốc và commit cha. Branch là một file nhỏ chứa hash của commit mới nhất.
 
 ```mermaid
 flowchart TD
@@ -37,38 +37,36 @@ flowchart TD
   T --> F["blob: nội dung file"]
 ```
 
-
-
 **3 ý phải nói:**
 
-1. Blob, tree, commit theo hash.
-2. Commit lưu ảnh chụp, không diff.
+1. Blob, tree, commit gọi theo hash.
+2. Commit lưu snapshot, không lưu diff.
 3. Branch là con trỏ.
 
-## 1. Commit lưu ảnh chụp hay diff?
+## 1. Commit lưu snapshot và dùng lại blob cũ
 
-Giống album ảnh chụp nhà theo từng ngày: mỗi tấm là cả căn nhà, nhưng đồ không đổi thì dùng lại đúng tấm ảnh nhỏ cũ, nên album không phình.
-
-- Commit lưu **ảnh chụp** cả cây thư mục.
-- File không đổi thì tree mới **trỏ lại đúng blob cũ** (cùng hash).
-- Nén khác biệt giữa các file chỉ xảy ra khi Git đóng gói, là tối ưu lưu trữ.
+Repo có 500 file ở thư mục gốc, bạn sửa một file rồi commit. Git ghi một blob cho nội dung mới, một tree mới và một commit. Trong tree mới, 499 file còn lại vẫn trỏ về blob cũ, vì nội dung không đổi thì hash không đổi.
 
 ```bash
 git cat-file -p HEAD        # xem commit: tree, parent, tác giả, message
 ```
 
-## 2. Branch và HEAD là gì?
+Git có nén phần giống nhau khi đóng packfile, nhưng chỉ để tiết kiệm đĩa.
 
-- `refs/heads/main` chứa **một hash**; commit mới chỉ dịch con trỏ này, nên tạo branch trong repo 2 GB vẫn tức thì.
-- **HEAD** trỏ tới branch đang đứng.
-- Checkout thẳng một commit thì HEAD trỏ vào hash (**detached HEAD**); commit tạo lúc đó cần `git switch -c` để giữ lại.
+## 2. Branch là file chứa một hash trong `refs/heads`
 
-## 3. Staging area để làm gì?
+`refs/heads/main` chỉ giữ hash của một commit. Tạo branch là ghi thêm một file như vậy, nên repo 2 GB cũng xong ngay. Khi bạn commit, Git ghi hash mới vào branch đang dùng.
 
-Chọn thay đổi nào vào commit: `git add -p` chọn **từng đoạn**, tách một đống sửa đổi thành nhiều commit có nghĩa.
+## 3. HEAD và trạng thái detached HEAD
+
+HEAD thường trỏ tới branch đang dùng. Checkout thẳng một commit thì HEAD giữ luôn hash, gọi là detached HEAD. Commit tạo lúc này không thuộc branch nào, muốn giữ thì chạy `git switch -c ten-nhanh`.
+
+## 4. Staging area quyết định nội dung commit kế tiếp
+
+`git commit` chỉ ghi những gì đã được `git add` vào staging area. Khi một file có cả sửa lỗi lẫn đổi tên biến, `git add -p` cho chọn từng đoạn để tách thành hai commit.
 
 ## Câu hỏi nối tiếp
 
-- **Hash commit tính từ gì?** Tree, cha, tác giả, thời gian, message; đổi bất kỳ thứ gì là commit mới.
-- **Git khác GitHub?** Git là công cụ chạy ở máy; GitHub là dịch vụ lưu repo kèm pull request, review, CI.
-- **Bẫy:** "Commit lưu diff so với commit trước." Thực ra lưu ảnh chụp.
+- **Hash commit tính từ gì?** Tree, commit cha, tác giả, người commit, thời gian và message. Đổi một thứ là ra commit mới.
+- **Git khác GitHub thế nào?** Git là công cụ chạy ở máy bạn; GitHub lưu repo, có thêm pull request, review và CI.
+- **Bẫy:** `git show` in ra diff nên nhiều người tưởng commit lưu diff. Thật ra Git so hai snapshot lúc bạn xem.

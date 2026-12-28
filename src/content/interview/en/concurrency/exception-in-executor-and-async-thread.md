@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-An exception **doesn't travel back to the calling thread**: it stays in the thread running the task. Where it goes depends on **how you ran the task**.
+The exception doesn't return to the calling thread. `execute()` hands it to the `UncaughtExceptionHandler`, `submit()` stores it in the `Future`, and `@Async void` has its own Spring handler.
 
 ```mermaid
 flowchart TD
@@ -39,24 +39,24 @@ flowchart TD
 
 **3 points to say:**
 
-1. `execute()`: the thread dies, the error goes to `System.err`.
+1. `execute()`: the worker dies, the error goes to `System.err`.
 2. `submit()`: the error sits silently in the `Future`.
-3. A scheduled task that throws stops its schedule.
+3. `scheduleAtFixedRate` stops its schedule after an error.
 
-## 1. Why doesn't the error reach the caller?
+## 1. `submit()` returns before the task throws
 
-Like handing a parcel to a courier: if the courier drops it, the problem happens with the courier, and you only find out if you ask or they report back.
+A report job never finishes, yet the log has no error line. The code turns out to call `executor.submit(...)`, and nobody calls `get()` on the returned `Future`.
 
-## 2. How do the ways of running differ?
+By the time the task throws, the calling thread has moved on, so a `try/catch` around `submit()` catches nothing. The exception only travels up the stack of the thread running the task. Where it stops depends on how you handed the task over:
 
 | How it runs | Where the error goes |
 |---|---|
-| `execute()` | `UncaughtExceptionHandler`, by default printed to `System.err`, maybe not in your logs |
+| `execute()` | `UncaughtExceptionHandler`, by default printed to `System.err`, maybe not in your log file |
 | `submit()` | stored in the `Future`, rethrown only by `get()` |
 | `CompletableFuture` | in the future, needs `exceptionally`/`handle` |
-| `@Async void` | `AsyncUncaughtExceptionHandler` |
+| `@Async void` | `AsyncUncaughtExceptionHandler`, logs at ERROR by default |
 
-## 3. How do you catch it in the right place?
+## 2. Catch and log the exception inside the task
 
 ```java
 executor.submit(() -> {
@@ -65,10 +65,10 @@ executor.submit(() -> {
 });
 ```
 
-Always wrap scheduled tasks (`scheduleAtFixedRate`) in `try/catch`, or one failure stops all later runs.
+This works for every row in the table. For `scheduleAtFixedRate` it is a must: a single exception stops all later runs, again with nothing in the log. Spring's `@Scheduled` is different; by default it logs the error and still runs the next time.
 
 ## Follow-up questions
 
-- **Setting a handler for a pool?** Use a `ThreadFactory` that sets an `UncaughtExceptionHandler` that logs.
-- **A `CompletableFuture` nobody reads?** The error is lost; attach `whenComplete` to log it.
-- **Trap:** "A `submit()` error reaches the `UncaughtExceptionHandler`." That's the `execute()` path; `submit()` hides it in the `Future`.
+- **How do you set a handler for a whole pool?** Use a `ThreadFactory` that sets an `UncaughtExceptionHandler` that logs. It only helps with `execute()`.
+- **What about a `CompletableFuture` nobody reads?** The error is lost, so attach `whenComplete` to log it.
+- **Trap:** Switch from `execute()` to `submit()` without reading the `Future` and the `UncaughtExceptionHandler` is no longer called. The error vanishes from the log while the task fails as before.

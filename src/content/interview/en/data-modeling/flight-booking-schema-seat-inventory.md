@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Seat inventory has two forms: a **per-class counter** (can oversell, but one hot row) or **per seat** (seat selection possible). Airlines usually **combine** the two.
+Selling from a per-class counter allows overbooking. Storing each seat lets customers pick one. Airlines usually sell from the counter and assign seats at check-in.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Check and decrement in one `UPDATE`.
 3. Store flight times as instants.
 
-## 1. What is overbooking, and how is it written correctly?
+## 1. Overbooking with a conditional UPDATE on `sell_limit`
 
-Like a restaurant taking 105 bookings for 100 tables because it knows a few guests won't show. The sell limit `sell_limit` is above the real seat count; booking `q` seats is valid only if **`booked + q ≤ sell_limit`**:
+Economy has 100 seats, but `sell_limit` is set to 105 because the airline expects a few no-shows. With 104 sold, a group of three would bring it to 107 and has to be refused:
 
 ```sql
 UPDATE flight_class SET booked = booked + :q
@@ -51,23 +51,22 @@ WHERE flight_id = :f AND class = 'Y'
   AND booked + :q <= sell_limit;   -- 0 rows = sold out
 ```
 
-The condition sits inside the `UPDATE`, so check and decrement are one step; check first in Java and two buyers both get through.
+The condition is inside the `UPDATE`, so the DB checks and adds in one step. If Java runs `SELECT booked` first and `UPDATE` afterwards, two buyers at the same moment both see space and both add to it.
 
-## 2. Counter or per seat?
+## 2. A class counter for selling, a seat table for check-in
 
-| Criterion | Per-class counter | Per seat |
-|---|---|---|
-| Seat selection | no | yes |
-| Overselling | possible | no |
-| Preventing double sale | condition in the `UPDATE` | primary key `(flight_id, seat_no)` |
+Use the counter for sales: each class on a flight is a single row, and tickets sold may exceed the seat count. The downside is that every purchase in that class competes for the lock on that row.
 
-## 3. Flight times and the search index?
+At check-in the customer needs a specific seat, so store each assigned seat as a row with primary key `(flight_id, seat_no)`. If two people pick 12A, the second gets a duplicate key error. Sell tickets from this table and you could never sell more than the real number of seats.
 
-- A flight spans **two time zones**: store an **instant** (`timestamptz`), keep the zone on the `airport` table, convert to local time for display.
-- Search index `(departure_airport, arrival_airport, departure_time)`: the two equality columns first, the time range last.
+## 3. Flight times in `timestamptz` and the search index
+
+A flight can leave and arrive in two different time zones. Store its times as instants (`timestamptz`), keep the zone on the `airport` table, and convert to local time only for display.
+
+Customers search by origin, destination and date, so the index is `(departure_airport, arrival_airport, departure_time)`. The two equality columns come first and the range column last.
 
 ## Follow-up questions
 
-- **Counter too hot in peak season?** Split the class into several parts, or hold seats through a queue.
-- **Is business class overbooked?** Usually not: the rate is set per flight and class.
-- **Trap:** checking `booked < sell_limit` and then adding: a group booking overshoots the limit.
+- **What if the counter gets too hot in peak season?** Split the class into several counter rows, or send holds through a queue.
+- **Is business class overbooked?** Usually not. `sell_limit` is set per flight and class.
+- **Trap:** Writing the condition as `booked < sell_limit` and then adding `q`. At 104 of 105, a group of three still gets through and makes it 107.

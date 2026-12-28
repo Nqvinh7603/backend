@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**VU** (virtual user, người dùng ảo) là một vòng lặp gọi API. k6 dùng **stages** để **tăng tải dần**, **thresholds** để **fail** khi p95 hay lỗi vượt ngưỡng. Lúc chạy, xem **CloudWatch**: load balancer, máy, database.
+VU là người dùng ảo, lặp lại việc gọi API. `stages` tăng tải dần, `thresholds` đánh fail khi p95 hay tỉ lệ lỗi vượt ngưỡng. Lúc chạy, xem CloudWatch của ALB, EC2, RDS.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Vượt ngưỡng p95 là fail.
 3. Xem ALB, EC2, RDS cùng lúc.
 
-## 1. Script k6 trông thế nào?
+## 1. Viết script k6 với `stages` và `thresholds`
 
-Giống thử quán ăn: khách vào từ từ, đông dần, giữ đông một lúc, đo thời gian chờ món.
+Script dưới đây đi từ 0 lên 100 VU trong hai phút, giữ mười phút, rồi hạ trong một phút. Tăng từ từ thì thấy được p95 bắt đầu xấu ở mức tải nào.
 
 ```javascript
 import http from 'k6/http';
@@ -58,9 +58,11 @@ export default function () {
 }
 ```
 
-Chạy `k6 run load.js`; ngưỡng vượt thì lệnh thoát mã khác 0, CI biết là fail.
+Ngưỡng là p95 dưới 300 ms và lỗi dưới 1%. Vượt thì `k6 run load.js` thoát mã khác 0, CI đỏ.
 
-## 2. Xem gì trên CloudWatch?
+## 2. Tìm lớp đang nghẽn bằng metric CloudWatch
+
+k6 chỉ biết API chậm. Chậm ở đâu thì xem ba lớp này cạnh nhau:
 
 | Lớp | Metric | Dấu hiệu |
 |---|---|---|
@@ -68,16 +70,14 @@ Chạy `k6 run load.js`; ngưỡng vượt thì lệnh thoát mã khác 0, CI bi
 | EC2 | `CPUUtilization`, `CPUCreditBalance` (t3) | CPU 90%, credit cạn |
 | RDS | `CPUUtilization`, `DatabaseConnections` | connection chạm giới hạn pool |
 
-RAM của EC2 không có sẵn; cần CloudWatch agent hoặc metric từ app (Micrometer).
+Máy t3 chế độ `standard` hết credit thì bị ghìm ở mức nền, nên CPU báo 20% mà API vẫn chậm. RAM của EC2 không có sẵn, phải cài CloudWatch agent hoặc lấy từ Micrometer.
 
-## 3. Chạy ở đâu?
+## 3. Chạy k6 trên máy riêng
 
-- Môi trường **staging giống production** (cùng type máy, cùng cấu hình DB), không bắn vào production khi chưa báo.
-- Máy chạy k6 đặt ngoài máy app, và theo dõi CPU của nó luôn.
-- Loại test và cách đặt mục tiêu xem [load, stress, soak](https://steelreed.com/interview/testing/load-stress-soak-test-types/).
+k6 cũng tốn CPU, chạy chung máy với app thì số đo lẫn vào nhau. Để nó ở máy riêng và theo dõi CPU máy đó. Chạy test vào staging cùng loại máy, cùng cấu hình DB với production. Cách chọn loại test xem [load, stress, soak](https://steelreed.com/interview/testing/load-stress-soak-test-types/).
 
 ## Câu hỏi nối tiếp
 
-- **`sleep(1)` để làm gì?** Mô phỏng người thật nghỉ giữa hai thao tác; bỏ nó thì 100 VU bắn nhiều request hơn hẳn người thật.
+- **`sleep(1)` để làm gì?** Giả lúc người thật nghỉ giữa hai thao tác. API trả trong 50 ms mà bỏ `sleep` thì mỗi VU gọi 20 lần mỗi giây.
 - **Muốn đúng số request mỗi giây?** Dùng executor `constant-arrival-rate` thay cho stages theo VU.
-- **Bẫy:** test trên máy t3 15 phút thấy ổn, rồi production chạy cả ngày bị hết credit (standard thì chậm, unlimited thì tốn thêm tiền).
+- **Bẫy:** Test 15 phút trên t3 thấy ổn rồi yên tâm. Production chạy cả ngày có thể hết credit: `standard` thì chậm, `unlimited` thì tốn thêm tiền.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **CDN** is a network of **edge servers** holding **copies of content** near users, instead of every request going to the **origin**. Benefits: **faster**, **lighter origin**, **DDoS** shielding.
+A CDN is a network of servers close to users (the edge) that keep copies of content, so fewer requests reach the original server (the origin). Pages load faster, the origin carries less load, and DDoS traffic meets an extra layer.
 
 ```mermaid
 flowchart TD
@@ -34,22 +34,22 @@ flowchart TD
   O -->|"store per Cache-Control"| R
 ```
 
-
 **3 points to say:**
 
 1. Hits served at the edge, misses ask origin.
 2. Hashed file names cache for a year.
 3. Personal responses: `private` or `no-store`.
 
-## 1. How does a request pass through a CDN?
+## 1. The edge serves its copy on a hit and asks the origin on a miss
 
-Like a convenience-store chain: the item is stocked at the shop near you, and only when it runs out does the shop call the central warehouse.
+A browser in Hanoi loads `app.3f9a.js` while the origin sits in Singapore. The CDN sends the request to the nearest group of servers, called a PoP:
 
-1. The user is routed to the nearest **PoP** (server location).
-2. **Hit**: the edge has a fresh copy → returns it.
-3. **Miss**: the edge asks the origin, stores it per the **`Cache-Control`** header, then returns it.
+1. The edge looks for a fresh copy. If it has one (a hit), it returns it right away.
+2. If not (a miss), the edge asks the origin, stores the response according to the `Cache-Control` header, then returns it.
 
-## 2. What to cache, and for how long?
+The next person who loads that file gets a hit.
+
+## 2. The `Cache-Control` header for each kind of content
 
 | Content | Header |
 |---|---|
@@ -57,16 +57,16 @@ Like a convenience-store chain: the item is stocked at the shop near you, and on
 | Public pages | `s-maxage=60` |
 | Per-user responses | `private` or `no-store` |
 
-A CDN cache is **shared by everyone**: cache a personal response and one user sees another's data.
+Everyone shares the CDN's cache. If `/account` goes out with `public, max-age=60`, then for those 60 seconds someone else opening the page may see your details. With no header, the CDN follows its default rules and may cache it too.
 
-## 3. How do you clear cache after changes?
+## 3. Renaming a file is more reliable than purging the cache
 
-- **Rename the file** (with a hash): most reliable.
-- **Purge** via the CDN API, taking seconds to minutes.
-- **Short TTLs** for content that changes unpredictably.
+Change the JS and the hash in its name changes too, so the browser asks for a new URL and cannot get the old version. That is why hashed files can be cached for a year.
+
+An HTML page has to keep its URL, so give it a short TTL or call the CDN's purge API after an update. A purge takes seconds to minutes and can't remove copies in browsers.
 
 ## Follow-up questions
 
-- **Can a CDN cache APIs?** Yes for public GETs identical for everyone, with short TTLs.
-- **Why a low hit rate?** Cache keys with junk query strings like `?utm_source=`.
-- **Trap:** "With a CDN the origin carries no load." A full purge sends all traffic back to origin.
+- **Can a CDN cache an API?** Yes, for public GETs that return the same thing to everyone, with a short TTL.
+- **Why would the hit rate be low?** Often the cache key includes junk query strings like `?utm_source=`.
+- **Trap:** Purging everything at peak hour makes every request miss and hit the origin together. Purge only the URLs that changed.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Spring Boot merges many **property sources** and the **higher one wins**; the file inside the jar is the **lowest**. For groups of settings use **`@ConfigurationProperties`** (typed, validated); **`@Value`** is for single values.
+Spring Boot merges many property sources and the higher-priority one wins; files inside the jar rank lowest. Use `@ConfigurationProperties` for a group of settings; `@Value` suits a single value.
 
 ```mermaid
 flowchart TD
@@ -35,32 +35,23 @@ flowchart TD
   E --> F["Files inside jar<br/>lowest"]
 ```
 
-
 **3 points to say:**
 
-1. Environment variables beat the jar file.
+1. Environment variables beat the file in the jar.
 2. Investigate with `/actuator/env/<key>`.
 3. Groups of settings: `@ConfigurationProperties`.
 
-## 1. A value got overridden, what do you check?
+## 1. Finding which source overrides `app.timeout`
 
-Like company policy versus your manager's direct order: the jar file is the general policy, an environment variable is the direct order, and the direct order wins.
+`application.yml` says `app.timeout=5s`, yet after the deploy the app still waits 30 seconds. Open `/actuator/env/app.timeout` and the response names the source of the value in use. The endpoint has to be exposed, and since Boot 3 the value is masked as `******` unless you change `show-values`, but the source name is still shown.
 
-Call **`/actuator/env/my.prop`** to see the final value and its source. Usual suspects:
+It is usually one of these:
 
-- **Environment variables**: `APP_TIMEOUT` overrides `app.timeout`.
-- **An unexpected active profile**.
-- **An external config file** mounted next to the jar (ConfigMap).
+- The environment variable `APP_TIMEOUT`, which Spring reads as `app.timeout` (relaxed binding).
+- The file of a profile you didn't mean to activate.
+- A config file outside the jar, for example mounted from a ConfigMap.
 
-## 2. `@Value` or `@ConfigurationProperties`?
-
-| | `@Value("${x}")` | `@ConfigurationProperties("x")` |
-|---|---|---|
-| Types | Simple | Typed record, `Duration`, lists |
-| Validation | No | `@Validated` |
-| IDE hints | No | Yes |
-
-## 3. How do you write `@ConfigurationProperties`?
+## 2. Grouping settings with `@ConfigurationProperties`
 
 ```java
 @Validated
@@ -68,10 +59,14 @@ Call **`/actuator/env/my.prop`** to see the final value and its source. Usual su
 public record PaymentProps(@NotBlank String baseUrl, Duration timeout, int maxRetries) {}
 ```
 
-A missing required value **fails at startup**, not later in production.
+The three `payment.*` values live in one typed record, and `timeout: 5s` becomes a `Duration`. If `baseUrl` is missing, the app stops at startup. `timeout` has no constraint, so a missing one is `null`; add `@NotNull` if it is required. Register the record with `@ConfigurationPropertiesScan` or `@EnableConfigurationProperties`.
+
+## 3. `@Value` suits one value used in one place
+
+`@Value("${app.name}")` is quick to write, but it can't be validated and the same key tends to get copied into several classes. Once two keys share a prefix, move them to `@ConfigurationProperties`.
 
 ## Follow-up questions
 
-- **Where do secrets go?** Environment variables or a secret manager (Vault), not files.
-- **Change config at runtime?** Spring Cloud's `@RefreshScope` can, but it gets messy.
-- **Trap:** "The jar file is the source of truth." It has the lowest priority.
+- **Where do secrets go?** In environment variables or a secret manager (Vault); don't commit them in config files.
+- **Change config at runtime?** Spring Cloud's `@RefreshScope` can do it, but it is harder to follow than a restart.
+- **Trap:** Editing the file in the jar and assuming prod has changed. That file has the lowest priority, so one leftover environment variable keeps the new value from being used.

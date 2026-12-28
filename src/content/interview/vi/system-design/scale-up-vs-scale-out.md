@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Scale up** là nâng cấp một máy; **scale out** là thêm máy và chia tải. Scale up **đơn giản** nhưng có trần; scale out gần như vô hạn nhưng cần **stateless**.
+Scale up là nâng cấu hình một máy, đơn giản nhưng có trần. Scale out là thêm máy rồi chia tải, đi được xa hơn nhưng app phải stateless.
 
 ```mermaid
 flowchart TD
@@ -35,39 +35,33 @@ flowchart TD
   R --> S["Shard sau cùng"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Scale up có trần, vẫn một điểm chết.
 2. Scale out cần stateless.
 3. App scale out sớm, DB scale up lâu nhất.
 
-## 1. Hai cách so với nhau thế nào?
+## 1. Đổi sang máy 16 core hay chạy bốn máy 4 core
 
-Giống chở hàng: mua xe tải to hơn (scale up) hay thuê thêm nhiều xe nhỏ (scale out).
+Giờ cao điểm, CPU của máy 4 core đứng ở 100%. Đổi sang máy 16 core thì code giữ nguyên, nhưng cỡ máy có giới hạn, và máy đó hỏng là cả hệ thống dừng.
 
-| | Scale up | Scale out |
-|---|---|---|
-| Cách làm | Máy to hơn | Nhiều máy hơn |
-| Đổi code | Không | Cần stateless |
-| Giới hạn | Phần cứng có hạn | Phức tạp phân tán |
-| Availability | Một điểm chết | Chịu được mất node |
+Chạy bốn máy 4 core sau load balancer cũng được 16 core, mất một máy vẫn còn ba. Đổi lại, bạn phải lo chuyện của hệ phân tán, như session và job chạy trùng. Với tầng app nên chọn cách này từ sớm.
 
-## 2. Vì sao cần stateless?
+## 2. Session trong RAM cản trở scale out
 
-Session nằm trong RAM từng máy thì request sau tới máy khác là **mất đăng nhập**. Đưa session ra **Redis** hoặc dùng **JWT** để máy nào cũng xử lý được mọi request. Load balancer không tự đồng bộ session.
+Người dùng đăng nhập ở máy A, request sau vào máy B. Máy B không có session đó nên bắt đăng nhập lại. Load balancer chỉ chuyển request, nó không chép session giữa các máy. Đưa session ra Redis hoặc dùng JWT thì app thành stateless, máy nào cũng xử lý được mọi request.
 
-## 3. Database scale theo thứ tự nào?
+## 3. Thứ tự scale database
 
-1. Tối ưu query, index.
+Database giữ dữ liệu nên khó nhân bản hơn app. Làm theo thứ tự này, bước nào đủ thì dừng:
+
+1. Tối ưu query, thêm index.
 2. Scale up.
-3. Read replica, cache.
-4. Shard, làm sau cùng vì mất join và transaction chung.
+3. Thêm read replica và cache cho tải đọc.
+4. Shard, để sau cùng vì mất join và transaction chung giữa các shard.
 
 ## Câu hỏi nối tiếp
 
-- **Scalability khác performance?** Performance là một request nhanh cỡ nào; scalability là giữ được tốc độ khi tải tăng.
-- **Scale up có downtime?** Thường có, vì phải khởi động lại máy.
-- **Bẫy:** "Scale out luôn tốt hơn." Với dữ liệu cần transaction mạnh, scale up rẻ và an toàn rất lâu.
+- **Scalability khác performance chỗ nào?** Performance là một request nhanh cỡ nào. Scalability là giữ được tốc độ đó khi tải tăng.
+- **Scale up có downtime không?** Thường có, vì phải khởi động lại máy hoặc chuyển sang máy mới.
+- **Bẫy:** Shard sớm vì nghĩ scale out luôn tốt hơn thì mất transaction chung, trong khi một DB cấu hình mạnh vẫn chịu được tải rất lâu.

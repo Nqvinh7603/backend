@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **record** (since Java 16) is a class only for **carrying data that doesn't change**: declare the fields once and the compiler generates the rest.
+A record (since Java 16) is a class made for carrying data that doesn't change. You declare the fields once and the compiler writes the rest.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Great as a DTO, not as a JPA entity.
 3. Only shallowly immutable: a list inside can still change.
 
-## 1. What does a record generate?
+## 1. A record generates the constructor, getters, `equals`, `hashCode`
 
-Like a ready meal: declare `record Money(amount, currency)` and you get everything.
+Written by hand as a normal class, `Money` needs two fields, a constructor, two getters, `equals`, `hashCode` and `toString`. Add a third field and you touch nearly all of it, and nothing warns you if you forget `equals`. A record puts everything in the declaration:
 
 ```java
 record Money(BigDecimal amount, String currency) {
@@ -54,21 +54,19 @@ record Money(BigDecimal amount, String currency) {
 new Money(BigDecimal.TEN, "VND").amount(); // getter is amount(), no get prefix
 ```
 
-## 2. How does a record differ from a normal class?
+The `Money { ... }` block is a compact constructor. It runs before the fields are set, so a negative `Money` can't be created.
 
-| | Record | Normal class |
-|---|---|---|
-| Extends another class | No | Yes |
-| Extra fields | No | Yes |
-| Implements interfaces | Yes | Yes |
+## 2. When to use a normal class instead of a record
 
-## 3. Why not use it as a JPA entity?
+A record can't extend another class, and it has no fields beyond the ones in its declaration (except `static`). If you need either of those, or data that changes over time, write a class. For requests, responses and query results, go with a record. It can still implement interfaces and have its own methods.
 
-- Hibernate needs a no-arg constructor and creates subclasses (proxies); a record is `final`.
-- An entity changes state all the time, a record does not.
+## 3. Why a record can't be a JPA entity
+
+Hibernate creates an entity through a no-arg constructor and then fills in the fields. For lazy loading it also generates a subclass as a proxy. A record has no empty constructor by default, its fields are `final` and so is the class, so it fails at every one of those steps. Keep the entity a normal class and hand data out as records.
 
 ## Follow-up questions
 
-- **How do you make a list inside a record unchangeable?** Use `List.copyOf` in the constructor.
+- **How do you make a list inside a record unchangeable?** Call `List.copyOf` in the compact constructor.
 - **Can Jackson read records?** Yes, since Jackson 2.12.
-- **Trap:** "A record is just shorter syntax." It also lets you take data apart in pattern matching (`switch`).
+- **Where else are records handy?** In a `switch` since Java 21: `case Money(var amount, var currency)` pulls both fields into variables.
+- **Trap:** A record's `equals` calls `equals` on each field. `BigDecimal` treats `10` and `10.0` as different, so two `Money` objects with the same amount may not be equal.

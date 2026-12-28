@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tên miền đi qua **nhiều lớp cache** rồi mới tới **name server gốc**. Hỏi từng lớp xem ai còn giữ IP cũ; cache giữ tới hết **TTL** (thời gian sống của bản ghi).
+Tên miền đi qua vài lớp cache rồi mới tới name server gốc. Hỏi từng lớp xem ai còn giữ IP cũ. TTL là thời gian một bản ghi được nằm trong cache.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Hỏi thẳng name server gốc.
 3. Cache giữ IP cũ tới hết TTL.
 
-## 1. Kiểm từng lớp bằng lệnh gì?
+## 1. Tìm lớp DNS còn giữ IP cũ
 
-Giống hỏi đường: hỏi người gần nhất trước, sai thì hỏi tới tận người lập bản đồ.
+Route 53 đã có IP mới mà dòng `Trying` của `curl -v` vẫn là IP cũ. `curl` và app hỏi qua resolver của hệ thống, nơi `/etc/hosts` được đọc trước DNS. Chạy các lệnh dưới từ trên xuống, tới lệnh nào ra IP mới thì chỗ kẹt nằm ở lớp trước nó.
 
 ```bash
 getent hosts api.example.com            # đúng như app thấy, gồm /etc/hosts
@@ -53,21 +53,21 @@ dig api.example.com @ns-123.awsdns-15.com  # name server gốc: bản ghi thật
 dig +trace api.example.com              # đi từ root xuống
 ```
 
-## 2. Lớp nào hay giữ IP cũ?
+## 2. Xoá cache DNS ở từng lớp
 
-- **`/etc/hosts`**: dòng ai đó thêm lúc test rồi quên.
-- **Cache máy**: `resolvectl flush-caches` trên Ubuntu.
-- **Resolver bên ngoài**: không xoá được, chờ hết TTL (cột thứ hai trong kết quả `dig`).
-- **JVM**: mặc định chỉ cache 30 giây (`networkaddress.cache.ttl`). Thủ phạm thường là **connection pool** hay keep-alive còn giữ kết nối tới IP cũ: đặt max lifetime hoặc restart app.
+Mở `/etc/hosts` trước, vì hay có dòng ai đó thêm lúc test rồi quên. Sau đó xoá cache máy, Ubuntu dùng `resolvectl flush-caches`. Resolver bên ngoài thì đành chờ, cột thứ hai của `dig` là số giây còn lại.
 
-## 3. Domain không phân giải được?
+Nếu `getent` đã ra IP mới mà app Java vẫn gọi IP cũ, xem connection pool hoặc keep-alive: kết nối đang mở thì không hỏi lại DNS. Đặt max lifetime cho pool hoặc restart app. Cache DNS của JVM mặc định chỉ 30 giây (`networkaddress.cache.ttl`), ít khi do nó.
 
-- `dig` trả `NXDOMAIN`: bản ghi không tồn tại, hoặc sai **hosted zone**.
-- Name server của domain (`dig NS example.com`) phải trùng NS của hosted zone.
+## 3. Lỗi NXDOMAIN và SERVFAIL
+
+Khi `dig` không trả IP nào, đọc chữ sau `status:`
+
+- `NXDOMAIN`: bản ghi không tồn tại, hoặc được tạo nhầm hosted zone. So `dig NS example.com` với NS của hosted zone, hai bên phải trùng.
 - `SERVFAIL`: thường do lỗi DNSSEC hoặc name server không trả lời.
 
 ## Câu hỏi nối tiếp
 
 - **Sắp đổi IP thì làm gì trước?** Hạ TTL xuống 60 giây, chờ hết TTL cũ, rồi mới đổi.
-- **Vì sao "lần đầu lỗi, chờ lại được"?** Kết quả không tồn tại cũng bị cache (negative cache).
-- **Bẫy:** thấy `dig @8.8.8.8` đúng là kết luận "DNS ổn", quên app đọc `/etc/hosts` trước.
+- **Vì sao vừa tạo bản ghi thì lỗi, chờ một lúc lại được?** Câu trả lời "không tồn tại" cũng bị cache (negative cache).
+- **Bẫy:** Thấy `dig @8.8.8.8` ra IP mới rồi dừng ở đó thì sót dòng cũ trong `/etc/hosts`, và app vẫn gọi nhầm server.

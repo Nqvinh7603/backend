@@ -25,23 +25,25 @@ quiz:
 
 ## Short answer
 
-**`count`** numbers resources 0, 1, 2; **`for_each`** tracks them by **key** (a name). Remove a middle item and `count` shifts numbers and replaces the wrong resources; `for_each` deletes only that key.
+`count` identifies resources by position, `for_each` by key. Remove an item from the middle and `count` renumbers everything after it, while `for_each` deletes only that key.
 
 | | `count` | `for_each` |
 |---|---|---|
 | Address | `aws_iam_user.u[0]` | `aws_iam_user.u["an"]` |
-| Remove a middle item | indexes shift, wrong replaces | only that key goes |
+| Remove a middle item | indexes shift, wrong ones change | only that key goes |
 | Good for | on/off: `count = var.on ? 1 : 0` | named collections |
 
 **3 points to say:**
 
 1. Named collections: use `for_each`.
-2. `count` is for switching one resource on or off.
-3. `prevent_destroy` can't save you if the block is deleted.
+2. Switching one resource on or off: `count`.
+3. Delete the block and `prevent_destroy` goes too.
 
-## 1. Why is `count` risky?
+## 1. `count` shifts indexes when you remove an item
 
-Like a queue by ticket number: number 0 leaves, everyone moves up and "changes number". For a DB or bucket, a shifted index means delete and recreate.
+With `count`, the list `["an", "binh", "chi"]` sits in state as `u[0]`, `u[1]`, `u[2]`. Take "an" out and two items are left: `u[0]` now has to be "binh", `u[1]` has to be "chi", and `u[2]` is deleted. A user can at least be renamed. For an S3 bucket, a new name means deleting the old bucket and creating another.
+
+With `for_each` the address follows the name, so the other two are left alone:
 
 ```hcl
 resource "aws_iam_user" "u" {
@@ -50,18 +52,20 @@ resource "aws_iam_user" "u" {
 }
 ```
 
-## 2. When do you use `lifecycle`?
+## 2. Three settings in `lifecycle`
 
-- **`prevent_destroy = true`**: any plan that destroys this resource fails. Good for DBs and the state bucket.
-- **`create_before_destroy`**: create the new one first, delete the old after; names must differ, so use `name_prefix`.
-- **`ignore_changes = [desired_count]`**: autoscaling owns that field; Terraform shouldn't pull it back.
+Put `prevent_destroy = true` on databases and the state bucket: any plan that would destroy them fails.
 
-## 3. What doesn't `prevent_destroy` protect?
+`create_before_destroy` builds the new one before removing the old. Both exist for a moment, so their names must differ, usually through `name_prefix`.
 
-Delete the whole resource block and the flag goes with it, so Terraform destroys normally. The real guard lives in AWS: `deletion_protection = true` on RDS, backups, and reviewing `destroy` lines in the plan.
+`ignore_changes = [desired_count]` is for a field that autoscaling adjusts, so Terraform doesn't pull it back to the number in the code.
+
+## 3. `prevent_destroy` stops working when the block is deleted
+
+`prevent_destroy` lives inside the resource block. Delete the block and it is gone, so Terraform plans the destroy as usual. For RDS, also set `deletion_protection = true` so AWS refuses the delete, keep backups, and read the `destroy` lines closely when you review a plan.
 
 ## Follow-up questions
 
-- **Already on `count` and want `for_each`?** Write a `moved` block per address so the plan has no destroy.
-- **`for_each` keys from another resource's ID?** Not allowed: keys must be known at plan time.
-- **Trap:** trusting `prevent_destroy` alone, then a PR deletes the block and the DB with it.
+- **Already on `count` and want `for_each`?** Write a `moved` block per address and the plan no longer destroys anything.
+- **Can `for_each` keys come from the ID of a resource not created yet?** No, keys must be known at plan time.
+- **Trap:** If `prevent_destroy` is all you have, one cleanup PR that removes the wrong block is enough to lose the DB.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`readOnly = true` is an **optimization hint**: Hibernate **skips snapshots and flushing**, and the DB runs a **READ ONLY** transaction. Entity changes inside it are **silently lost**.
+`readOnly = true` is an optimization hint: Hibernate skips snapshots and automatic flushing, and the database runs a read-only transaction. Entity changes made inside it are lost without an error.
 
 | Layer | What `readOnly = true` does |
 |---|---|
@@ -38,15 +38,9 @@ quiz:
 2. Changing an entity: no error, no save.
 3. No automatic replica; you route it yourself.
 
-## 1. What does it save?
+## 1. `setName` in a readOnly transaction produces no UPDATE
 
-Like reading a library book in the reading room: the librarian doesn't record its condition, because you aren't taking it home.
-
-- **Snapshots**: normally Hibernate keeps a copy of each entity to compare at flush; readOnly drops them.
-- **Flush**: no flush, so no field-by-field comparison at commit.
-- With a list of 10,000 entities the difference shows up in heap and CPU.
-
-## 2. What if you write inside a readOnly transaction?
+A user changes their name, the API returns 200, and after a reload the old name is still there. The log shows no error, because the method was marked `readOnly` by mistake:
 
 ```java
 @Transactional(readOnly = true)
@@ -56,12 +50,18 @@ public void rename(long id, String name) {
 // a native UPDATE on PostgreSQL: ERROR: cannot execute UPDATE in a read-only transaction
 ```
 
-## 3. Does it read from a replica automatically?
+Spring sets the flush mode to `MANUAL`, so Hibernate doesn't flush at commit. The database receives no write to reject. A native UPDATE does reach the database and fails.
 
-No. You need an `AbstractRoutingDataSource` that checks `TransactionSynchronizationManager.isCurrentTransactionReadOnly()`, wrapped in a `LazyConnectionDataSourceProxy` so the connection is fetched after the readOnly flag is set.
+## 2. Hibernate drops snapshots for read-only work
+
+Normally each entity is loaded with a copy of its original values, and at flush Hibernate compares every field against it. Load 10,000 entities and the heap holds 10,000 extra copies. With readOnly, both the copies and the comparison go away. The entities still sit in the persistence context, so large lists still need paging.
+
+## 3. Reading from a replica takes an `AbstractRoutingDataSource`
+
+The routing DataSource calls `TransactionSynchronizationManager.isCurrentTransactionReadOnly()` to choose the primary or the replica. Wrap it in a `LazyConnectionDataSourceProxy` so the connection is only fetched at the first SQL statement, once the readOnly flag has been set. Without that wrapper, a readOnly transaction can still end up on the primary.
 
 ## Follow-up questions
 
 - **A readOnly method called from a write method?** It joins the outer transaction (`REQUIRED`) and its readOnly flag is ignored.
-- **Where to put it?** `@Transactional(readOnly = true)` on the service class, write methods override with `@Transactional`; Spring Data's `SimpleJpaRepository` does exactly that.
-- **Trap:** "readOnly blocks every write." Entity changes are just silently lost; see [dirty checking and flush](https://steelreed.com/en/interview/jpa-hibernate/jpa-dirty-checking-flush-commit/).
+- **Where to put it?** `@Transactional(readOnly = true)` on the service class, with `@Transactional` again on write methods; Spring Data's `SimpleJpaRepository` does the same.
+- **Trap:** Use readOnly as a guard against writes and nobody notices when an entity is changed by mistake; the data just isn't saved. See [dirty checking and flush](https://steelreed.com/en/interview/jpa-hibernate/jpa-dirty-checking-flush-commit/).

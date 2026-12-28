@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Drift** (lệch) là khi hạ tầng thật khác state, thường do sửa tay trên console. Bắt bằng **plan định kỳ**. Sửa state bằng block trong code: **`import`**, **`moved`**, **`removed`**.
+Drift là khi hạ tầng thật lệch với state, thường do ai đó sửa tay trên console. Chạy plan theo lịch để bắt.
 
 | Tình huống | Block | Từ bản |
 |---|---|---|
@@ -39,13 +39,15 @@ quiz:
 2. Refactor dùng `moved`, không destroy.
 3. Block thay lệnh `terraform state` tay.
 
-## 1. Phát hiện drift thế nào?
+## 1. Phát hiện drift bằng `plan` chạy theo lịch
 
-Như kiểm kho: sổ ghi 10 thùng, kho còn 9. Job hằng đêm chạy `terraform plan -detailed-exitcode` (exit 2 nghĩa là có thay đổi) rồi báo vào chat. `plan -refresh-only` cho thấy AWS đã đổi gì so với state.
+Buổi chiều có người mở thêm một port trên console để thử rồi quên đóng. Đêm đó job chạy `terraform plan -detailed-exitcode`, trả về 2, nghĩa là plan có thay đổi, và nhắn vào chat. Muốn xem riêng phần AWS đã đổi so với state thì chạy `terraform plan -refresh-only`.
 
-Gặp drift: sửa tay đúng thì đưa vào code; sai thì `apply` kéo về.
+Port đó cần thật thì viết nó vào code. Mở nhầm thì `apply` để đưa về như cũ.
 
-## 2. `import` và `moved` trông thế nào?
+## 2. Dùng block `import` và `moved`
+
+Bucket `acme-logs` được tạo tay từ trước, còn DB đang ở root, cần chuyển vào `module.db`:
 
 ```hcl
 import {
@@ -58,13 +60,13 @@ moved {
 }
 ```
 
-## 3. Vì sao block tốt hơn lệnh tay?
+Thiếu `moved`, Terraform coi địa chỉ mới là một DB khác, nên định xoá DB cũ và tạo một DB trống.
 
-`terraform import` hay `terraform state mv` sửa state ngay, không ai review, môi trường khác phải gõ lại. Block nằm trong PR, chạy giống nhau ở dev và prod, plan cho thấy trước.
+Lệnh `terraform import` và `terraform state mv` cũng làm được, nhưng chúng sửa state ngay lúc gõ, không ai kịp review, và mỗi môi trường phải gõ lại. Nên chọn block, vì nó nằm trong PR và hiện ra ở plan trước khi chạy.
 
 ## Câu hỏi nối tiếp
 
-- **Xoá `moved` block lúc nào?** Khi mọi state (và người dùng module) đã apply qua; module chia sẻ nên giữ lâu.
-- **Chặn sửa tay từ gốc?** Bỏ quyền ghi console của người, chỉ role CI được đổi.
-- **Dời resource sang state khác (tách project)?** `moved` chỉ chạy trong một state. Dùng `removed` với `destroy = false` ở state cũ và `import` ở state mới.
-- **Bẫy:** sửa code cho khớp drift mà không đọc plan, giữ luôn một thay đổi sai.
+- **Xoá `moved` block lúc nào?** Khi mọi state đã apply qua; module dùng chung thì giữ lâu hơn.
+- **Chặn sửa tay từ gốc?** Bỏ quyền ghi của người trên console, chỉ role CI được đổi.
+- **Dời resource sang state khác?** `moved` chỉ chạy trong một state. Dùng `removed` với `destroy = false` ở state cũ và `import` ở state mới.
+- **Bẫy:** Thấy drift là chép luôn vào code cho plan sạch thì có khi bạn vừa hợp thức hoá một port mở nhầm. Đọc plan trước đã.

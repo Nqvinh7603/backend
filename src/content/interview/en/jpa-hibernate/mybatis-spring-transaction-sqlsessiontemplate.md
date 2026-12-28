@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Mappers go through **`SqlSessionTemplate`**. With `@Transactional`, the template shares **one `SqlSession` and one connection** across the method; Spring commits or rolls back.
+Mappers go through `SqlSessionTemplate`. With `@Transactional`, the whole method shares one `SqlSession` and one connection, and Spring takes care of commit or rollback.
 
 ```mermaid
 sequenceDiagram
@@ -42,30 +42,28 @@ sequenceDiagram
 
 1. Every mapper in one transaction shares the connection.
 2. Without a transaction, each statement auto-commits.
-3. By default only a `RuntimeException` triggers rollback.
+3. By default a `RuntimeException` or an `Error` triggers rollback.
 
-## 1. What problem does SqlSessionTemplate solve?
+## 1. `SqlSessionTemplate` picks the current transaction's session
 
-A plain `SqlSession` is not safe to share across threads. The template is: on each call it picks the session bound to the current thread's transaction.
+`orderMapper` is a singleton, but a plain MyBatis `SqlSession` is not safe to share across threads. `SqlSessionTemplate` solves this: on every mapper call it finds the session bound to the current thread's transaction and runs the SQL there.
 
-Like a bank counter: every customer gets their own ticket, even at the same counter.
+That is why `orderMapper.insert` and `paymentMapper.insert` in the same method both use connection A. If the second one throws a `RuntimeException`, Spring rolls back connection A and the order row goes with it.
 
-## 2. What happens without `@Transactional`?
+## 2. Without `@Transactional`, each statement commits on its own
 
-- Each SQL statement opens a new session and auto-commits when done.
-- Two `insert`s in a row: the first is saved even if the second fails.
-- The first-level cache does nothing between two calls.
+Now each mapper call opens its own session and commits as soon as it finishes. `INSERT order` is already in the DB when `INSERT payment` fails, and there is nothing left to roll back. The first-level cache does nothing between the two calls either, since each one gets a new session.
 
-## 3. Common traps?
+## 3. Why `@Transactional` sometimes does not roll back
 
-| Situation | Result |
-| --- | --- |
-| Calling a `@Transactional` method in the same class | skips the proxy, no transaction |
-| Throwing a checked exception | Spring commits unless `rollbackFor` is set |
-| Calling `openSession()` on `SqlSessionFactory` yourself | Spring does not manage the session: you must flush and close it yourself |
+The most common cause is calling `this.save()` from another method in the same class. The call skips Spring's proxy, so no transaction was ever opened. Move that method to another bean.
+
+Next comes the checked exception. Throw an `IOException` and Spring still commits, unless you declare `rollbackFor = Exception.class`.
+
+And if you call `sqlSessionFactory.openSession()` yourself, Spring does not manage that session. You have to flush and close it, so in a Spring app just inject the mapper.
 
 ## Follow-up questions
 
 - **Share a transaction with JPA?** Yes, with the same `DataSource` and a `JpaTransactionManager`.
 - **Check that the transaction runs?** Log `org.springframework.jdbc` at `DEBUG` (Spring Boot uses `JdbcTransactionManager`, in the `jdbc.support` package).
-- **Trap:** "Mappers manage their own transactions." Spring does; a mapper only borrows the connection.
+- **Trap:** Catching the exception inside the method and only logging it. Spring sees no error and commits, leaving an order with no payment.

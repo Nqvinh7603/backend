@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **array** has a **fixed size** and can hold `int`. An **`ArrayList`** **grows by itself** but **holds objects only**, so numbers get **boxed** (wrapped into `Integer`).
+An array has a fixed number of slots and can hold `int` directly. An `ArrayList` grows as you add, but it holds objects only, so every number has to be wrapped in an `Integer` (boxing).
 
 ```mermaid
 flowchart TD
@@ -41,24 +41,9 @@ flowchart TD
 2. `ArrayList`: grows by itself, numbers get boxed.
 3. Default to `ArrayList`; for lots of numbers use an array.
 
-## 1. How do they differ?
+## 1. Arrays have a fixed size, `ArrayList` grows
 
-An array is an egg box with exactly 10 slots: when full, you buy a new box. An `ArrayList` is a bag that stretches as you add things.
-
-| Criterion | Array | `ArrayList` |
-|---|---|---|
-| Size | fixed at creation | grows ~1.5x |
-| Primitives | yes (`int[]`) | no, must be `Integer` |
-| Length | `arr.length` | `list.size()` |
-| Methods | use the `Arrays` class | `add`, `remove`, `contains` |
-
-## 2. How costly is boxing?
-
-- `int[]` with 1 million numbers: about **4 MB**, numbers side by side.
-- `ArrayList<Integer>` with 1 million numbers: each number is its own `Integer` object on the heap, usually **4–5x** the memory.
-- `ArrayList<int>` does not compile: generics do not accept primitives.
-
-## 3. What does fixed size mean?
+`new int[3]` has slots 0, 1 and 2. Writing to slot 3 throws right away, and getting more room means creating another array and copying:
 
 ```java
 int[] arr = new int[3];
@@ -68,8 +53,22 @@ List<Integer> list = new ArrayList<>();
 list.add(1);                   // grows, no size needed up front
 ```
 
+`ArrayList` keeps an array inside too and does that copy for you. Each time it fills up, the new array is about 1.5 times bigger.
+
+## 2. Memory use of `int[]` and `ArrayList<Integer>`
+
+An `int` takes 4 bytes, so an `int[]` with a million numbers needs about 4 MB, all side by side.
+
+Generics don't accept primitive types, so `ArrayList<int>` doesn't compile. You have to use `ArrayList<Integer>`, where each number becomes its own object, typically 16 bytes, plus a 4-byte reference pointing to it. That is about 20 MB, five times as much. Summing them also makes the CPU follow each reference to reach the number.
+
+## 3. When to use `ArrayList` and when to use an array
+
+With orders, users or lines in a file you rarely know the count in advance, and `ArrayList` comes with `add`, `remove` and `contains`. An array only has `arr.length`; anything else goes through the `Arrays` class.
+
+Switch to an array when you hold a great many primitive numbers, when the size really is fixed, or when an API deals in arrays, the way `String.split` returns a `String[]`.
+
 ## Follow-up questions
 
 - **Array to list?** `Arrays.asList(arr)` for object arrays; for `int[]` use `Arrays.stream(arr).boxed().toList()`.
 - **The list holds `null` and you unbox it?** You get a `NullPointerException`.
-- **Trap:** "`Arrays.asList(intArray)` gives a list of numbers." It gives a `List<int[]>` with a single element.
+- **Trap:** Call `Arrays.asList` on an `int[]` of three numbers and `size()` is 1. The whole array counts as one element, and the type you get is `List<int[]>`.

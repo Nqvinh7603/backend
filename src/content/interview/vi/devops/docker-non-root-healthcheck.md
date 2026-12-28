@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chạy **root** thì app bị chiếm là kẻ tấn công có root, gần hơn một bước tới node; hãy dùng **user thường**. **HEALTHCHECK** chỉ dùng cho Docker, Compose; Kubernetes **bỏ qua** nó, dùng **probe**.
+Chạy root thì kẻ chiếm được app có luôn root trong container, dễ thoát ra node hơn. HEALTHCHECK dành cho Docker và Compose; Kubernetes bỏ qua nó, dùng probe.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Kubernetes thêm `runAsNonRoot`.
 3. HEALTHCHECK cho Compose, probe cho Kubernetes.
 
-## 1. Chạy non-root thế nào?
+## 1. Khai `USER` trong Dockerfile
 
-Giống phát thẻ nhân viên thay vì chìa khoá tổng: mất thẻ thì chỉ mở được vài phòng.
+`docker run --rm --entrypoint id my-app` in ra `uid=0(root)` nếu cả Dockerfile lẫn base image đều không khai `USER`. Khi app có lỗ hổng cho chạy lệnh tuỳ ý, lệnh đó chạy bằng root. Nếu kernel có lỗi hoặc ai đó mount nhầm thư mục của máy, root trong container có thể thành root trên node.
 
 ```dockerfile
 RUN useradd --uid 10001 --no-create-home app
@@ -54,9 +54,11 @@ USER 10001
 EXPOSE 8080
 ```
 
-## 2. Kubernetes khoá thêm gì?
+Đặt các dòng này sau những bước cần root như cài gói. File app chỉ cần user `10001` đọc được.
 
-`securityContext` (cấu hình bảo mật của pod) chặn pod chạy sai ngay lúc start.
+## 2. `runAsNonRoot` chặn image chạy root trên Kubernetes
+
+Dockerfile có thể bị sửa sai, nên khai thêm ở manifest để cluster tự kiểm:
 
 ```yaml
 securityContext:
@@ -66,13 +68,16 @@ securityContext:
   capabilities: { drop: ["ALL"] }
 ```
 
-## 3. Khi nào cần HEALTHCHECK?
+Image chạy root sẽ dừng ở trạng thái `CreateContainerConfigError`. `USER` viết bằng tên cũng bị từ chối, vì kubelet không biết tên đó có phải root không.
 
-Khi chạy bằng **Docker Compose**: `depends_on` với `condition: service_healthy` chờ Postgres sẵn sàng mới start app. Image distroless (không shell, không curl) thì lệnh kiểm phải là chương trình có sẵn trong image.
+## 3. HEALTHCHECK cho Compose, probe cho Kubernetes
+
+Trong Compose, app khai `depends_on` với `condition: service_healthy` để chờ Postgres qua healthcheck rồi mới chạy. Lên Kubernetes, bạn phải khai liveness và readiness probe trong manifest, nếu không pod treo vẫn nhận traffic.
+
+Image distroless không có shell hay curl, nên lệnh HEALTHCHECK phải gọi một chương trình có sẵn trong image.
 
 ## Câu hỏi nối tiếp
 
 - **`readOnlyRootFilesystem` làm Spring Boot lỗi?** Tomcat cần ghi `/tmp`; mount `emptyDir` vào đó.
-- **Ép cả cluster chạy non-root?** Pod Security Admission mức `restricted` cho namespace.
-- **Container `unhealthy` thì Docker có restart không?** Không: Docker và Compose chỉ đổi trạng thái. Swarm, hoặc probe của Kubernetes, mới thay container.
-- **Bẫy:** "Container đã cô lập nên root bên trong vô hại." Lỗi kernel hay mount sai là root trong container thành root trên node.
+- **Ép cả cluster chạy non-root?** Pod Security Admission mức `restricted` cho từng namespace.
+- **Bẫy:** Tin rằng Docker sẽ restart container `unhealthy`. Docker và Compose chỉ đổi trạng thái; Swarm hoặc liveness probe của Kubernetes mới thay container.

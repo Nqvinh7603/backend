@@ -16,7 +16,7 @@ quiz:
     - "Lua script không xoá được key TTL dài"
     - "Redisson không hỗ trợ TTL > 30s"
   answer: 1
-  why: "TTL dài làm chậm failover khi holder chết im. Hai process vẫn có thể chạy chồng nếu pause > TTL ngắn; TTL dài chỉ hoãn lỗi. Watchdog gia hạn có kiểm soát + fencing tốt hơn TTL cố định quá lớn."
+  why: "Process giữ lock chết thì worker khác phải chờ hết TTL, nên TTL càng dài càng lâu mới có người làm thay. Pause dài hơn TTL vẫn làm hai worker chạy chồng, TTL dài chỉ khiến lỗi hiếm hơn. Nên dùng TTL ngắn có watchdog gia hạn, kèm fencing."
   wrong:
     - "Một key lock chỉ vài chục byte, sống 30 hay 120 giây cũng không đáng kể với RAM."
     - "Lua xoá key bằng `DEL` như mọi client. TTL dài hay ngắn không ảnh hưởng."
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**TTL ngắn** + **watchdog** (Lua, token), không TTL khổng lồ. Ghi quan trọng vẫn cần **fencing**.
+Được. Đặt TTL ngắn rồi để watchdog gia hạn bằng Lua có kiểm token. Ghi dữ liệu quan trọng vẫn cần fencing.
 
 ```mermaid
 flowchart TD
@@ -37,39 +37,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. TTL ngắn + renew an toàn hơn một TTL rất dài.
-2. Renew phải **atomic** và chỉ khi token còn là của mình.
-3. Renew không thay **fencing token** khi ghi storage.
+1. TTL ngắn kèm gia hạn, hơn TTL rất dài.
+2. Gia hạn atomic, chỉ khi token còn là của mình.
+3. Gia hạn không thay fencing token.
 
-## 1. Watchdog (Redisson) làm gì?
+## 1. Watchdog của Redisson gia hạn 10 giây một lần
 
-Giống gia hạn thuê phòng: chỉ gia hạn khi vẫn ở trong phòng (thread còn chạy, token đúng), không khoá vĩnh viễn khi đã bỏ đi.
+```java
+RLock lock = redisson.getLock("job:report");
+lock.lock();                 // không truyền leaseTime: TTL 30 giây, watchdog tự gia hạn
+try {
+    report.run();
+} finally {
+    lock.unlock();
+}
+```
 
-- Thread nền gọi Lua: `if GET == token then PEXPIRE`.
-- Process crash → không renew → lock mở sau TTL.
-- **Không renew vô hạn** trên job không có timeout: đặt deadline nghiệp vụ.
+Job chạy 90 giây vẫn giữ được lock, vì cứ 10 giây watchdog lại đưa TTL về 30 giây. Process chết thì không còn ai gia hạn, và lock tự mở sau tối đa 30 giây; đặt cứng TTL 120 giây thì worker khác có thể phải chờ đủ 120 giây. Gọi `lock.lock(60, SECONDS)` thì watchdog tắt, lock hết hạn đúng sau 60 giây.
 
-Cơ bản `SET NX PX`: [distributed lock basics](https://steelreed.com/interview/caching-redis/redis-distributed-lock-basics/).
+## 2. Tự viết gia hạn: kiểm token và `PEXPIRE` trong một Lua
 
-## 2. Bẫy hay gặp?
+Lấy lock bằng `SET NX PX` ([cách cơ bản](https://steelreed.com/interview/caching-redis/redis-distributed-lock-basics/)) thì phải tự gia hạn. Gọi `GET` rồi `EXPIRE` thành hai lệnh, lock có thể đổi chủ ở giữa và bạn gia hạn hộ người khác. Script Lua kiểm token rồi mới `PEXPIRE` thì không bị.
 
-| Bẫy | Hậu quả |
-|---|---|
-| TTL >> thời gian chạy | Holder chết: lock kẹt lâu |
-| Client `EXPIRE` tách `GET` | Gia hạn nhầm lock của người khác |
-| Renew khi job đã xong (quên unlock) | Lock sống thêm TTL |
-| Chỉ lock Redis, ghi DB | GC pause: hai worker ghi chồng |
+## 3. Job treo làm watchdog giữ lock mãi
 
-Pause/failover: [fencing token](https://steelreed.com/interview/caching-redis/redis-lock-fencing-token/).
+Watchdog chỉ biết process còn sống. Job kẹt ở một lời gọi mạng không timeout, hoặc code quên `unlock()`, thì lock vẫn được gia hạn và worker khác chờ mãi. Vì vậy job phải có thời hạn tối đa, việc quá dài thì chia thành nhiều lô.
 
-## 3. Khi nào không dùng renew?
-
-- Công việc **phải** có upper bound; scheduler chia nhỏ batch.
-- **DB lock** (`FOR UPDATE`) hoặc optimistic version đủ cho dữ liệu trong một DB.
-- Chỉ **giảm thundering herd** (một node build cache): lock ngắn, miss thì chấp nhận duplicate work.
+Nếu dữ liệu nằm trong một DB, `FOR UPDATE` hoặc cột `version` thường đủ và khỏi cần gia hạn gì.
 
 ## Câu hỏi nối tiếp
 
-- **Redlock có thay watchdog?** Redlock giảm rủi ro multi-master; không chống pause, không thay fencing.
-- **Renew mỗi giây?** Tải Redis; thường renew sau mỗi 1/3 TTL (Redisson: 10 giây một lần với TTL 30 giây).
-- **Bẫy:** "Watchdog làm lock an toàn tuyệt đối." Vẫn cần fencing hoặc lock trong DB cho dữ liệu quan trọng.
+- **Redlock có thay watchdog?** Không. Redlock giảm rủi ro mất lock khi failover, không gia hạn hộ và không chống pause.
+- **Gia hạn mỗi giây được không?** Được nhưng tốn tải Redis; thường gia hạn sau mỗi 1/3 TTL.
+- **Bẫy:** GC pause dừng luôn cả thread watchdog, nên lock vẫn hết hạn và hai worker ghi chồng. Chặn bằng [fencing token](https://steelreed.com/interview/caching-redis/redis-lock-fencing-token/).

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**RDB** snapshots all data periodically: compact, fast to load, but **loses every change** since the last snapshot. **AOF** **logs every write command**: with `everysec` you lose at most about **1 second**.
+RDB takes a snapshot of all the data now and then: quick to load, but everything since the last snapshot is lost. AOF logs every write command; with `everysec` you lose at most about 1 second.
 
 ```mermaid
 flowchart TD
@@ -39,30 +39,22 @@ flowchart TD
 2. Taking a snapshot can nearly double RAM use.
 3. Never use Redis as the primary store for money.
 
-## 1. How do the two differ?
+## 1. How much data RDB and AOF lose in a crash
 
-Like photographing a room every hour (RDB) versus logging every item you move (AOF).
+Snapshot at 10:00, power cut at 10:04. With RDB alone, Redis comes back with the 10:00 file, and four minutes of carts and sessions are gone.
 
-| | RDB | AOF |
-|---|---|---|
-| Content | a point-in-time snapshot | a log of write commands |
-| Lost on crash | since the last snapshot (minutes) | `everysec`: about 1 second |
-| Restore | fast | slower (replays commands) |
+With AOF as well, the writes from those four minutes were already appended to a log file. Under `appendfsync everysec` Redis forces the data to disk once a second, so only the last second is at risk. Restarting from a plain log is slower because each command is replayed. Turn on both: AOF to lose less, the RDB file to copy away as a backup.
 
-## 2. Does taking a snapshot slow Redis down?
+## 2. An RDB snapshot can nearly double RAM use
 
-A little. The `fork()` call can block for tens to hundreds of ms with 20–30 GB of data. Afterwards, every memory page changed during the snapshot gets copied, so RAM can **nearly double**: leave headroom.
+To take one, Redis calls `fork()` to create a child process. With 20–30 GB of data that call can block for tens to hundreds of ms, and p99 rises. After that, any memory page changed while the child is still writing the file has to be copied by the operating system. Under heavy writes that means nearly all of them, so a machine already close to its RAM limit can get Redis killed mid-snapshot.
 
-## 3. Can Redis be the primary store?
+## 3. When Redis can be the primary data store
 
-Yes, if the data fits in RAM and losing about 1 second on a crash is acceptable.
-
-| Fits | Does not fit |
-|---|---|
-| sessions, shopping carts, leaderboards | account balances, orders |
+Redis works as the primary store when the data fits in RAM and nobody is hurt by losing the last second. Sessions, shopping carts and leaderboards belong there. Keep account balances and orders in PostgreSQL and let Redis hold only a cached copy.
 
 ## Follow-up questions
 
-- **Is `appendfsync always` slow?** Yes, one disk sync per write command; throughput drops sharply.
+- **Is `appendfsync always` slow?** Yes, each write waits for a disk sync, and throughput drops sharply.
 - **How do you back it up?** Copy the RDB file to object storage regularly, and test a real restore.
-- **Trap:** "AOF with `everysec` never loses data." It still loses up to about 1 second, plus whatever had not reached a replica at failover.
+- **Trap:** Turning on AOF `everysec` and promising no data loss. About 1 second can still go, plus whatever had not reached a replica at failover.

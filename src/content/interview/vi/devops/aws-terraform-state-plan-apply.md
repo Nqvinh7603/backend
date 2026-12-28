@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-IaC là mô tả hạ tầng bằng code thay vì bấm tay trên console. Terraform so code với **state file** rồi tạo, sửa, xoá resource cho khớp.
+IaC là mô tả hạ tầng bằng code thay cho bấm tay trên console. Terraform so code với state file rồi tạo, sửa, xoá resource cho khớp.
 
 ```mermaid
 flowchart LR
@@ -40,23 +40,24 @@ flowchart LR
 2. State là sổ ghi resource đang quản lý.
 3. State ở remote backend có lock, không ở Git.
 
-## 1. Vì sao dùng IaC
+## 1. Quy trình plan và apply qua pull request
 
-- Dev, staging, prod cùng một code, lặp lại được.
-- Thay đổi qua pull request, có review và lịch sử.
-- Sự cố nặng thì dựng lại từ code. Bấm tay gây drift mà không ai nhớ.
+Bạn khai bucket S3 trong `.tf` rồi mở PR. CI chạy `terraform plan`, in ra `Plan: 1 to add, 0 to change, 0 to destroy.` Người review đọc dòng đó, đồng ý thì merge, rồi `apply` mới tạo bucket thật.
 
-## 2. State
+Nhờ vậy ai đổi gì đều có lịch sử. Staging và prod dựng từ cùng một code, và khi mất cả môi trường thì còn code để dựng lại.
 
-- State ghép resource trong code với resource thật trên AWS.
-- State có thể chứa secret dạng chữ thường: đặt ở S3 bật mã hoá, có lock, và hạn chế người đọc.
+## 2. State file và remote backend
 
-## 3. Quy trình nhóm
+State file nối resource tên `logs` trong code với bucket thật trên AWS. Mất state, Terraform tưởng bucket chưa có và đòi tạo lại.
 
-CI chạy `plan` trên pull request, người review xem. Merge xong mới `apply`. Chú ý dòng replace (`-/+`) vì có thể xoá rồi tạo lại DB.
+Hai người mỗi người giữ một state trên máy cũng vậy: người này không biết resource của người kia, tạo trùng hoặc ghi đè nhau. Để state ở S3 và bật lock, lúc một người đang `apply` thì người kia không chạy được. State có thể chứa mật khẩu dạng chữ thường, nên bật mã hoá và hạn chế người đọc.
+
+## 3. Ký hiệu `-/+`: xoá rồi tạo lại
+
+Có thay đổi không sửa tại chỗ được, Terraform phải xoá resource cũ rồi tạo cái mới. `plan` đánh dấu bằng `-/+` kèm chữ `must be replaced`. Thấy nó ở một RDS thì dừng lại, vì `apply` có thể xoá luôn dữ liệu.
 
 ## Câu hỏi nối tiếp
 
 - **Resource đã có sẵn thì sao?** `terraform import` đưa nó vào state.
 - **Terraform khác CloudFormation?** CloudFormation chỉ cho AWS, AWS giữ state giúp; Terraform dùng được nhiều cloud.
-- **Bẫy:** commit `terraform.tfstate` lên Git hoặc sửa tay trên console rồi apply đè.
+- **Bẫy:** Mở port tay trên console lúc có sự cố rồi quên ghi vào code. Lần `apply` sau Terraform có thể đóng lại đúng port đó.

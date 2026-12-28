@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Every object has a **header** (mark word plus class pointer). **Compact object headers** (JEP 519, Java 25) fold it into **8 bytes instead of 12**. **Off** by default in JDK 25, **on** from JDK 27.
+Every object has a header made of a mark word and a class pointer. Compact object headers (JEP 519) fold both into 8 bytes. Off by default in JDK 25, on by default from JDK 27.
 
 | | JDK 25 default | Compact |
 | --- | --- | --- |
@@ -36,26 +36,26 @@ Every object has a **header** (mark word plus class pointer). **Compact object h
 
 **3 points to say:**
 
-1. Biggest win for small objects: DTOs, map entries.
-2. JDK 25: a regular flag, no longer experimental.
+1. Small objects gain the most.
+2. JDK 25: no longer experimental.
 3. Turn it on in a canary; measure heap and p99.
 
-## 1. How much does it save?
+## 1. `Point` goes from 24 to 16 bytes
 
-Like packaging: a thinner box helps small items the most.
+Add up a `Point` with two `int`s: a 12-byte header and 8 bytes of data make 20. The JVM aligns objects to a multiple of 8, so it takes 24. With an 8-byte header the total is exactly 16. Measuring 5 million `Point`s on JDK 25 gives the same result, about 40 MB less.
 
-- Measured on JDK 25: 5 million `Point`s drop from about 24 to 16 bytes per object (a third less).
-- Large objects (byte arrays of a few KB) barely change.
-- A heap that fills more slowly means fewer GCs and less GC CPU.
+Some small objects don't shrink. An `Integer` has 4 bytes of data: 12 + 4 = 16 before, and 8 + 4 = 12 after, which is aligned back up to 16. For a byte array of a few KB, saving a few bytes hardly matters.
 
-## 2. When to hold off?
+When the heap fills more slowly, GC runs less often and uses less CPU.
 
-- You have no baseline numbers: you won't know whether it helped.
-- You run JDK 21–23: the flag doesn't exist; on JDK 24 it was experimental.
-- A library computes field offsets with `Unsafe` assuming a 12-byte header: test carefully.
+## 2. Turning the flag on in JDK 25 needs before and after numbers
+
+Record heap after GC, GC frequency and p99 with the flag off, then enable it on one canary instance and compare. Without the earlier numbers you can't tell whether it helped.
+
+JDK 21–23 don't have the flag, and in JDK 24 it was experimental. If a library computes field offsets with `Unsafe` assuming a 12-byte header, test carefully, because a wrong offset reads and writes the wrong place in memory.
 
 ## Follow-up questions
 
-- **Is it on by default?** Not in JDK 25; from JDK 27 (JEP 534) it is, and `-XX:-UseCompactObjectHeaders` turns it off.
+- **How do you turn it off in JDK 27?** JEP 534 makes it the default; use `-XX:-UseCompactObjectHeaders` to disable it.
 - **Does it affect `hashCode` or `synchronized`?** Behavior is the same; only the bit layout inside the header changes.
-- **Trap:** "Smaller headers cut the heap by a third." Only small objects gain that much; an app full of large arrays saves little.
+- **Trap:** Don't take the one-third saving on `Point` and promise it for the whole heap. An app full of large arrays saves very little, and cutting `-Xmx` by that number can cause an OOM.

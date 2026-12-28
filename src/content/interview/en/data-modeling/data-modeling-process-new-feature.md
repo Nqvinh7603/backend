@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Start from queries, not tables**: list the main reads and writes with their **frequency** and **target latency**, then build tables, **normalize to 3NF** and check indexes.
+Start from the queries: list the main reads and writes with their frequency and target latency. Then build the tables, normalize to 3NF and check the indexes.
 
 ```mermaid
 flowchart TD
@@ -42,33 +42,30 @@ flowchart TD
 2. 3NF as the base.
 3. Denormalize only with measurements.
 
-## 1. What are the steps in order?
+## 1. From a list of queries to tables and indexes
 
-Like designing a kitchen: first ask what dishes the family cooks and for how many, then choose cupboards and stoves.
-1. List reads, writes, frequency, target latency.
-2. Group fields into tables: entities (with a lifecycle), N–N join tables, rarely-changing lookups.
+The feature is a feed by country. First write down "get the 20 newest posts by authors in Vietnam", with how often it runs and how long it may take. Tables and indexes follow from that:
+
+1. List reads, writes, frequency and target latency.
+2. Group fields into entity tables, N–N join tables and lookups.
 3. Normalize to 3NF.
 4. Choose a key for each table.
-5. Check every hot query against indexes.
+5. Check every hot query against the indexes.
 
-## 2. Natural key or generated key?
+## 2. A primary key should be a value that never changes
 
-- **IATA airport code**: short, stable, meaningful: a good primary key.
-- **A flight**: the number repeats daily, times change with delays: use a generated `id` + `UNIQUE (flight_no, departure_date)`.
+An IATA airport code such as `SGN` is short, stable and readable, so it works as a primary key. A flight number repeats every day, and the departure time moves when there is a delay. So the flight table uses a generated `id` plus `UNIQUE (flight_no, departure_date)`.
 
-A value that **can change** shouldn't be a primary key referenced by millions of rows.
+When a primary key changes value, every row that references it has to change too.
 
-## 3. When do you denormalize?
+## 3. Denormalize when the filter and the sort are on two tables
 
-When a hot query **filters on one table and sorts on another** and no index serves it fully. Example: a feed by author country: add `post.author_country` + index `(author_country, created_at)`.
+The feed above filters on the author table but sorts by `created_at` on the post table, so no single index covers it. Copy the country into `post.author_country`, index `(author_country, created_at)`, and the DB reads the first 20 rows directly.
 
-Conditions:
-- the source data rarely changes;
-- **one** sync mechanism only;
-- a reconciliation job.
+Do this only when the source data rarely changes, with a single sync mechanism and a reconciliation job.
 
 ## Follow-up questions
 
-- **Checklist before signing off?** Indexes for hot queries, data volume in 1–3 years, `UNIQUE`/`CHECK` for business rules.
-- **How do you prove denormalization is worth it?** Latency and pages read, before and after.
-- **Trap:** denormalizing "for speed" without a way to keep copies in sync.
+- **What do you check before signing off on a schema?** Indexes for hot queries, data volume in 1–3 years, `UNIQUE` and `CHECK` for business rules.
+- **How do you prove denormalizing is worth it?** Compare latency and pages read before and after.
+- **Trap:** Copying a column for speed and forgetting to sync it. An author moves country, and their old posts still show up in the previous country's feed.

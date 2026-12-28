@@ -25,12 +25,12 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **Redis sorted set** (tập có điểm, luôn sắp sẵn): cộng điểm, lấy top, lấy hạng đều **O(log N)**. DB giữ lịch sử điểm.
+Dùng Redis sorted set, tập hợp luôn được sắp theo điểm. DB giữ lịch sử điểm.
 
 | Câu hỏi | Lệnh | Chi phí |
 | --- | --- | --- |
 | Cộng điểm | `ZINCRBY lb 50 u42` | O(log N) |
-| Top 100 | `ZREVRANGE lb 0 99` | O(log N + 100) |
+| Top 100 | `ZRANGE lb 0 99 REV` | O(log N + 100) |
 | Hạng của tôi | `ZREVRANK lb u42` | O(log N) |
 
 **3 ý phải nói:**
@@ -39,23 +39,24 @@ Dùng **Redis sorted set** (tập có điểm, luôn sắp sẵn): cộng điể
 2. Bằng điểm: gộp thời gian vào score.
 3. DB là nguồn sự thật, Redis dựng lại được.
 
-## 1. Vì sao không `ORDER BY score` trong SQL?
+## 1. `COUNT(*)` để tính hạng phải đếm mọi người đứng trên
 
-Giống bảng điểm thi đấu: hỏi "tôi hạng mấy" mà phải đếm tay mọi người phía trên. `COUNT(*) WHERE score > ?` trên 10 triệu dòng, mỗi lần mở app, quá đắt. Sorted set giữ thứ tự sẵn nên hỏi hạng chỉ là đi xuống cây.
+Câu `SELECT COUNT(*) FROM player WHERE score > 900` tính được hạng. Nhưng với người đứng thứ 5 triệu, database phải đếm gần 5 triệu dòng mỗi lần họ mở app, kể cả khi `score` có index.
 
-## 2. Ước lượng và bộ nhớ?
+Sorted set giữ sẵn thứ tự nên `ZREVRANK` ra hạng rất nhanh, tính từ 0.
 
-- 10 triệu member × ~100 byte ≈ **1 GB RAM**: một node Redis chứa được.
-- 50k lượt cộng điểm mỗi giây: một node chịu được; nhiều hơn thì gom điểm theo lô 1 giây.
+## 2. Xếp người đạt điểm trước lên trên khi bằng điểm
 
-## 3. Bảng theo tuần, theo vùng?
+Hai người cùng 900 điểm thì Redis xếp theo thứ tự chữ của member. Gộp thời gian vào score: `điểm × 10^10 + (MAX − thời gian)`, thời gian tính bằng giây. Người đạt sớm có phần đuôi lớn hơn nên đứng trên.
 
-- Key riêng: `lb:2026-w50`, `lb:vn`; đặt TTL khi mùa kết thúc.
-- Bảng quá lớn: chia theo vùng, top toàn cầu = gộp top 100 của từng vùng.
+Score là số double, chỉ chính xác tới 2^53, nên công thức này chịu được khoảng 900.000 điểm. Mỗi lần cộng điểm phải tính lại cả score rồi `ZADD` thay cho `ZINCRBY`.
+
+## 3. Bộ nhớ khoảng 1 GB và cách chia bảng theo mùa, theo vùng
+
+10 triệu member, mỗi member khoảng 100 byte, vừa một node Redis. Bảng tuần hay vùng dùng key riêng như `lb:2026-w50`, `lb:vn`, đặt TTL khi mùa kết thúc. Nhiều node thì chia theo vùng, gộp top 100 từng vùng ra top toàn cầu.
 
 ## Câu hỏi nối tiếp
 
-- **Redis mất dữ liệu?** Dựng lại từ bảng điểm trong DB hoặc từ log sự kiện.
-- **Người hạng 5 triệu cần chính xác?** Không; hiện "top 50%" là đủ, chính xác chỉ cần ở top.
-- **Score gộp có giới hạn gì?** Score là double, chỉ chính xác tới 2^53; cộng điểm phải tính lại cả score rồi `ZADD`, không `ZINCRBY` thẳng.
-- **Bẫy:** "Cache kết quả `ORDER BY` là đủ." Điểm đổi liên tục, cache cũ ngay.
+- **Redis mất dữ liệu thì sao?** Dựng lại từ bảng điểm trong DB.
+- **Người hạng 5 triệu có cần số chính xác không?** Không, hiện "top 50%" là đủ.
+- **Bẫy:** Cache kết quả `ORDER BY` chỉ đỡ được top 100 và cũ rất nhanh. Hạng từng người vẫn phải đếm lại.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Java 25 (9/2025) is the **LTS after 21**. Code barely changes; the gains are at **runtime**: no pinning, plus faster startup and a smaller heap **once you turn on the flags**.
+Java 25 (9/2025) is the LTS after 21. Code barely changes and the main gains are at runtime. Faster startup and a smaller heap need extra flags.
 
 | Area | What's new (release it became final) |
 | --- | --- |
@@ -39,9 +39,13 @@ Java 25 (9/2025) is the **LTS after 21**. Code barely changes; the gains are at 
 2. The gains are at runtime, not in syntax.
 3. Structured concurrency is still a preview.
 
-## 1. What do the language changes look like?
+## 1. No more virtual thread pinning, AOT cache and compact headers
 
-Like a phone upgrade: faster, longer battery, a few new shortcuts.
+On Java 21, a virtual thread waiting for I/O inside a `synchronized` block also holds the OS thread that carries it, which is called pinning. When many requests do this, no threads are left for other work. Since JDK 24 the virtual thread releases its carrier while it waits, with no code change.
+
+The other two you turn on yourself. The AOT cache stores classes already loaded during a training run; start the app with `-XX:AOTCache=app.aot` next time and it comes up faster. `-XX:+UseCompactObjectHeaders` cuts each object's header from 12 bytes to 8, which helps when the heap holds many small objects.
+
+## 2. The `_` variable and code before `super(...)`
 
 ```java
 for (var _ : items) count++;              // unused variable: _ (Java 22)
@@ -52,14 +56,17 @@ Child(String s) {
 }
 ```
 
-## 2. What breaks when you upgrade?
+Before Java 25, `super(...)` had to be the first statement in the constructor.
 
-- **Old JVM flags**: `-XX:+ZGenerational` is ignored; `-Djava.security.manager` **stops the JVM from starting** (since 24).
-- **Old libraries** calling `sun.misc.Unsafe`: JDK 24+ prints a warning; upgrade the library.
-- **Previews**: `StructuredTaskScope` needs `--enable-preview`, and still does in Java 27.
+## 3. JVM flags and libraries to check before upgrading
+
+- `-Djava.security.manager` stops the JVM from starting, since JDK 24.
+- `-XX:+ZGenerational` is ignored, so remove it from your scripts.
+- Old libraries that access memory through `sun.misc.Unsafe` make JDK 24+ print a warning; upgrade them.
+- `StructuredTaskScope` needs `--enable-preview`, and still does in Java 27.
 
 ## Follow-up questions
 
-- **Why wait for an LTS?** A non-LTS release (26, 27) gets 6 months of fixes; an LTS gets years. The next LTS is planned to be 29 (9/2027).
+- **Why do many companies wait for an LTS?** Non-LTS releases such as 26 and 27 get 6 months of fixes; an LTS gets years. The next one is planned to be 29 (9/2027).
 - **Which Java does Spring Boot 4 need?** At least 17, and it runs well on 25.
-- **Trap:** "Java 25 added virtual threads." They've been final since 21; 24 removed pinning on `synchronized`.
+- **Trap:** Virtual threads are often listed as new in Java 25. They have been final since 21; the news is that JDK 24 removed pinning on `synchronized`.

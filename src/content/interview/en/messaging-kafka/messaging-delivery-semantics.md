@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**At-most-once** may **lose** messages, **at-least-once** may **repeat** them, and **exactly-once** means the end result is **as if** each message was processed once. The default choice is **at-least-once + an idempotent consumer**.
+At-most-once can lose messages, at-least-once can repeat them. Exactly-once means the end result looks as if each message was processed once. Default to at-least-once with an idempotent consumer, one where processing a message again gives the same result.
 
 ```mermaid
 flowchart TD
@@ -40,27 +40,28 @@ flowchart TD
 2. Default: at-least-once + idempotent.
 3. Exactly-once needs offsets in the same transaction.
 
-## 1. How do they differ?
+## 1. Commit order decides whether messages are lost or repeated
 
-Like crossing names off a call list: cross off first, then call, and if the line drops that person is never called (lost). Call first, then cross off, and if you forget you call twice (repeated).
+```java
+consumer.commitSync();   // at-most-once: a crash on the next line loses records
+process(records);
 
-| Semantics | How | On crash |
-|---|---|---|
-| At-most-once | commit, then process | lost |
-| At-least-once | process, then commit | repeated |
-| Exactly-once | state + offset in one transaction | one effect |
+process(records);        // at-least-once: a crash before the commit repeats work
+consumer.commitSync();
+```
 
-## 2. When is exactly-once achievable?
+Committing tells Kafka "I have read up to here". In the first pair, if the process dies while working, the offset has already moved on, and after a restart nobody reads the unfinished part.
 
-- **Kafka transactions**: read, process and write entirely within Kafka.
-- Store the **offset in the same DB transaction** as the result, and read it from the DB on startup.
+In the second pair it dies before committing, so Kafka redelivers and finished work is done again. For orders or money, pick the second: a duplicate can be spotted by its event id, while a skipped message is hard to even notice.
 
-## 3. What about external side effects?
+## 2. Putting the result and the offset in one transaction
 
-Emails and payment APIs aren't in any of your transactions: send an **idempotency key** so the other side deduplicates.
+For exactly-once, the result and the offset must be saved together or not at all. If you read from and write to Kafka only, use Kafka transactions. If the result lives in a DB, store the offset in that same DB transaction, then on startup read it back and `seek()` to it.
+
+Emails and payment APIs sit outside any transaction of yours. When you call an API, send an idempotency key so the other side recognises a repeated call.
 
 ## Follow-up questions
 
-- **Does Kafka have exactly-once?** Yes within Kafka, not for external side effects.
-- **Is "exactly-once delivery" the right phrase?** Say "exactly-once processing": delivery over a network can't be guaranteed exactly once.
-- **Trap:** "`enable.idempotence=true` gives end-to-end exactly-once." It only prevents duplicates from producer retries.
+- **Does Kafka have exactly-once?** Yes, within Kafka. External side effects aren't covered.
+- **Can you call it "exactly-once delivery"?** Better to say "exactly-once processing", since nobody can guarantee a single delivery over a network.
+- **Trap:** Turning on `enable.idempotence=true` and assuming duplicates are gone. It only filters duplicates from producer retries; a consumer that crashes before committing still processes again.

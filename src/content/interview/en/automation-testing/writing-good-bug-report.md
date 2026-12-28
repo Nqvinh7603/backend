@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-A good bug report lets **someone else reproduce it without asking back**: a clear title, **steps to reproduce**, **data**, **expected and actual**, environment, evidence.
+A good bug report is one that somebody else can follow and hit the same bug without asking you anything.
 
 | Part | Example |
 |---|---|
@@ -39,21 +39,22 @@ A good bug report lets **someone else reproduce it without asking back**: a clea
 2. The title states the symptom and the condition.
 3. Include the request ID so devs can find logs.
 
-## 1. Good and bad titles
+## 1. Write a clear title and steps to reproduce
 
-Like calling emergency services: say where, what happened, who is affected; don't just shout "something's wrong".
+The dev opens a ticket titled "Cart bug", adds an item to the cart, applies a code once, sees the right total and closes it. The bug is still there, because the ticket never said to click Apply twice.
 
-- Bad: "Cart bug".
-- Good: "Applying a discount code twice doubles the discount (orders over 500k)".
+Retitle it "Applying SAVE10 twice takes 20% off (orders over 500k)" and the dev knows what size of order to use and what to click. The body carries all the parts in the table above. The request ID leads the dev to the log lines for that exact click, so they don't have to search by time.
 
-## 2. Habits before sending
+## 2. Check the bug again before sending the report
 
-- Reproduce it at least once more, note the frequency (3/5 times).
-- Search for duplicates before creating a new one.
-- Narrow the conditions: Safari only? new accounts only?
+- Repeat it from the start at least once and note the frequency, for example 3/5 times.
+- Search for an existing report of the same bug.
+- Narrow the conditions: another browser, another account, an order under 500k.
+
+Narrowing takes the longest, but knowing "only on Safari" saves the dev a lot of guessing. If you've tried for a while and can't pin it down, send it anyway and list what you tried.
 
 ## Follow-up questions
 
 - **Bug happens only sometimes?** Note the frequency, time and request ID so devs can match the logs.
 - **Should you write your guess at the cause?** Yes, on a separate "notes" line, not mixed into the actual result.
-- **Trap:** bundling several defects into one report. If only part is fixed, it can't be closed and the status gets messy.
+- **Trap:** Putting three defects in one ticket to keep things tidy. The dev fixes two, the ticket can't be closed, and the third is easily forgotten.

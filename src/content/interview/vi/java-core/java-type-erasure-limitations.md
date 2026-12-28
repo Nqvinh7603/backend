@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Type erasure**: compiler **kiểm tra kiểu generic rồi xoá đi**. Lúc chạy, `List<String>` và `List<Integer>` **là cùng một class**.
+Type erasure nghĩa là compiler kiểm tra kiểu generic xong thì xoá đi. Lúc chạy, object `ArrayList<String>` và `ArrayList<Integer>` là cùng một class.
 
 ```mermaid
 flowchart TD
@@ -41,15 +41,9 @@ flowchart TD
 2. Vì vậy không viết được `new T()` hay `new T[n]`.
 3. Cần kiểu lúc chạy thì truyền `Class<T>` hoặc `Supplier<T>`.
 
-## 1. Erasure gây những hạn chế nào?
+## 1. `T` bị xoá nên `new T()` không biên dịch được
 
-Giống nhãn hộp chỉ dán lúc đóng gói ở kho, tới tay người dùng thì nhãn đã bị bóc.
-
-| Không làm được | Cách thay |
-|---|---|
-| `List<int>` | `List<Integer>` hoặc `int[]` |
-| `new T()` | truyền `Supplier<T>` |
-| `obj instanceof List<String>` | `obj instanceof List<?>` |
+Sau khi `javac` chạy xong, `T` trong `Repo<T>` chỉ còn là `Object`; nếu khai báo `T extends Number` thì còn `Number`. JVM không biết phải tạo object của class nào, nên bên gọi phải đưa cách tạo vào:
 
 ```java
 class Repo<T> {
@@ -59,20 +53,30 @@ class Repo<T> {
 }
 ```
 
-## 2. Raw type nguy hiểm thế nào?
+Gọi `new Repo<>(User::new)` là xong. Vài giới hạn khác cùng nguyên nhân (`obj` ở đây có kiểu `Object`):
 
-`List` không ghi kiểu tắt hết kiểm tra. Một `List<String>` có thể bị lẻn vào `Integer`, rồi lỗi `ClassCastException` nổ ở chỗ đọc, xa chỗ gây lỗi.
+| Không làm được | Cách thay |
+|---|---|
+| `List<int>` | `List<Integer>` hoặc `int[]` |
+| `new T()` | truyền `Supplier<T>` |
+| `obj instanceof List<String>` | `obj instanceof List<?>` |
 
-## 3. Vậy Jackson biết `List<User>` bằng cách nào?
+## 2. Raw type để lọt `Integer` vào `List<String>`
 
-Kiểu khai báo của field, method, class cha vẫn còn trong file class. Jackson dùng mẹo class cha:
+Một method cũ nhận tham số `List` không ghi kiểu rồi `add(42)`. Compiler chỉ cảnh báo, và lúc chạy cũng không ai chặn vì list không biết mình chứa `String`. Tới khi code khác viết `String s = list.get(0)`, phép ép mà compiler chèn sẵn mới ném `ClassCastException`, cách xa chỗ gây lỗi. Bật `-Xlint:unchecked` để thấy các chỗ này khi build.
+
+## 3. Jackson đọc `List<User>` từ class cha của `TypeReference`
+
+Object lúc chạy mất kiểu, nhưng khai báo của field, method và class cha vẫn được ghi trong file class. Jackson lấy kiểu từ đó:
 
 ```java
 mapper.readValue(json, new TypeReference<List<User>>() {});
 ```
 
+Cặp `{}` tạo một class con không tên, có class cha được ghi lại là `TypeReference<List<User>>`.
+
 ## Câu hỏi nối tiếp
 
 - **C# có giống vậy không?** Không, C# giữ kiểu generic lúc chạy.
-- **Cặp `{}` trong `TypeReference` để làm gì?** Tạo class con ẩn danh, ghi lại `List<User>` vào class cha.
-- **Bẫy:** "Mọi thông tin generic đều mất." Chỉ kiểu của object lúc chạy mất; khai báo trong file class vẫn còn.
+- **Truyền `List.class` cho Jackson thì sao?** Mỗi phần tử thành `LinkedHashMap`, tới lúc dùng như `User` mới ném `ClassCastException`.
+- **Bẫy:** Nói mọi thông tin generic đều mất thì không giải thích được Jackson hay Spring. Chỉ object mất kiểu, khai báo trong file class vẫn còn.

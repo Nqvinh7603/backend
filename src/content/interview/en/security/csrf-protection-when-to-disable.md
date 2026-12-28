@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**CSRF** only happens when **the browser sends credentials by itself**, like cookies. An API using **`Authorization: Bearer`** set by JS **can disable CSRF**; one using a **session cookie** must **keep it on**.
+CSRF happens when the browser sends credentials by itself, as it does with cookies. An API that takes `Authorization: Bearer` set by JS can disable CSRF protection. One that uses a session cookie must keep it on.
 
 ```mermaid
 flowchart TD
@@ -40,29 +40,41 @@ flowchart TD
 2. CORS does not stop CSRF.
 3. GET must never change data.
 
-## 1. How does CSRF happen?
+## 1. A CSRF attack through a hidden form on another site
 
-Like someone tricking you into stamping a paper while you carry the company seal: the seal (cookie) goes with you automatically, the attacker just needs you to click a link.
+You are logged in to `bank.com`, then you open another page that contains this HTML:
 
-- A malicious page builds a form posting to `bank.com/transfer`.
-- The browser attaches `bank.com`'s cookie by itself.
-- The server thinks you sent it.
+```html
+<form action="https://bank.com/transfer" method="post">
+  <input type="hidden" name="to" value="attacker">
+  <input type="hidden" name="amount" value="5000000">
+</form>
+<script>document.forms[0].submit()</script>
+```
 
-## 2. How does Spring Security prevent it?
+The browser submits the form and attaches the `bank.com` cookie by itself, unless the `SameSite` flag stops it. The server sees a valid session and moves the money.
 
-Every state-changing request must carry a **CSRF token** that the malicious page can't read (thanks to the Same-Origin Policy).
+## 2. A CSRF token blocks forms sent from another site
+
+Spring Security requires a CSRF token on every request that changes data. The attacking page can send a form, but it can't read the token from `bank.com`, so the request gets a 403.
 
 ```java
 http.csrf(c -> c.spa());   // SPA with a session cookie (Spring Security 7)
 http.csrf(c -> c.disable());   // only when authenticating with Bearer tokens
 ```
 
-## 3. Why doesn't CORS stop CSRF?
+With `spa()` the token sits in an `XSRF-TOKEN` cookie; your JS reads it and sends it back in the `X-XSRF-TOKEN` header.
 
-CORS only stops other pages from **reading** the response; a request with cookies still reaches the server and is processed.
+The second line is only right when JS sets the `Authorization` header itself. Put the JWT in a cookie and the browser sends it automatically again, so CSRF protection has to stay.
+
+## 3. CORS doesn't stop a form POST from another site
+
+CORS decides whether another page's JS may read the response. The form POST above needs no preflight request, so it reaches the server and is processed as usual.
+
+Accepting only JSON isn't a guarantee either: a `text/plain` form can send a body that looks like JSON, and a server that doesn't check `Content-Type` will take it.
 
 ## Follow-up questions
 
-- **Is `SameSite=Lax` enough?** It cuts much of the risk but doesn't fully replace a CSRF token.
-- **What does XSS do?** XSS can read the token, breaking every CSRF defense.
-- **Trap:** "REST APIs don't need CSRF protection." It depends on how credentials are sent, not the API style.
+- **Is `SameSite=Lax` enough?** It stops form POSTs from other sites, but GET links still carry the cookie and subdomains count as the same site. Keep the CSRF token too.
+- **What if the page has an XSS hole?** The attacker's script runs inside your own page and can read the token, so the CSRF token no longer helps.
+- **Trap:** Disabling CSRF because "this API is REST" while users log in with a session cookie. Look at how credentials are sent; the API style doesn't matter.

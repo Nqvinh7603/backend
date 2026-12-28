@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The model **runs nothing**: it only returns **a proposal to call a tool** (name + arguments). **Your application code** decides whether to run it, runs it, sends the result back, and loops until the model finishes.
+The model only returns a proposal: a tool name and arguments. Your code decides whether to run it, runs it, and sends the result back so the model can write the answer.
 
 ```mermaid
 sequenceDiagram
@@ -40,18 +40,16 @@ sequenceDiagram
 **3 points to say:**
 
 1. The application is what calls the API.
-2. Tool descriptions decide what the model picks.
-3. Permissions and argument checks live in tool code.
+2. The model picks a tool from its description.
+3. Check permissions and arguments in the tool code.
 
-## 1. How does the loop run?
+## 1. The model returns `tool_calls`, the app calls the API
 
-Like a boss writing a note "call the supplier for a price": the boss doesn't call, the assistant (the application) calls and reports back.
+A user asks "What's Hanoi like today?". The app sends that to the model with a list of tools: name, description, argument schema. The model returns a `tool_calls` entry naming `getWeather` with `city` set to `Hanoi`, and stops.
 
-- The app sends the question + a list of tools (name, description, argument schema).
-- The model returns `tool_calls`: `getWeather(city=Hanoi)`.
-- The app runs the tool and sends the result back; the model answers or proposes another tool.
+No weather API has been called yet. The app reads the entry, calls the API itself, adds the result to the conversation and asks the model again. This time the model writes the answer or asks for another tool.
 
-## 2. What does it look like in Spring AI?
+## 2. Spring AI runs the tool-calling loop
 
 ```java
 class WeatherTools {
@@ -61,13 +59,15 @@ class WeatherTools {
 chatClient.prompt("What's Hanoi like today?").tools(new WeatherTools()).call().content();
 ```
 
-## 3. Why does this matter for design?
+Reading this, you might think the model calls `getWeather`. In fact Spring AI receives the proposal and calls that Java method inside your own process, over your network and with your credentials.
 
-Because the model can propose anything, including under prompt injection. Permission checks, argument validation, idempotency and audit must live in the tool code.
+## 3. Check permissions and arguments in tool code
+
+The model can propose anything, especially when some text in the conversation carries hidden instructions (prompt injection). So tool code has to check permissions and arguments the way a public endpoint does. A tool that writes data also needs protection against duplicate calls, and an audit log.
 
 ## Follow-up questions
 
-- **What is an agent?** This same loop, with the model deciding many steps in a row.
-- **How do you write tool descriptions?** Say clearly when to use it, what arguments mean, and the limits.
-- **Does the provider never run tools?** Provider-hosted tools (web search, code execution) do run on the provider side; tools you define always run in your code. Field names differ too: OpenAI `tool_calls`, Anthropic `tool_use` blocks.
-- **Trap:** "The model calls the weather API itself." The model only proposes; the application calls.
+- **How is an agent different?** It is the same loop, with the model deciding step after step until the job is done.
+- **What goes in a tool description?** When to use it, what each argument means, and its limits.
+- **Does the provider ever run tools?** Yes, the ones it hosts, such as web search or code execution. Field names vary too: OpenAI uses `tool_calls`, Anthropic uses `tool_use` blocks.
+- **Trap:** Saying the model calls the weather API. People who believe that forget permission checks, because they assume the model's side took care of it.

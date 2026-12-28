@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`PriorityQueue` là **min-heap**: phần tử nhỏ nhất luôn ở đỉnh, `offer`/`poll` **O(log n)**. **Top K lớn nhất**: giữ **min-heap K phần tử**, gặp số lớn hơn đỉnh thì thay.
+`PriorityQueue` là min-heap: phần tử nhỏ nhất ở đỉnh, `offer` và `poll` tốn O(log n). Lấy K số lớn nhất thì giữ min-heap K phần tử, gặp số lớn hơn đỉnh thì thay.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Max-heap: truyền `Comparator.reverseOrder()`.
 3. Median luồng số dùng hai heap.
 
-## 1. Top 100 trong 1 tỷ số viết thế nào?
+## 1. Top 100 của 1 tỷ số chỉ cần heap 100 phần tử
 
-Giống giữ 100 ghế VIP: ai yếu nhất trong ghế VIP ngồi ở cửa; người mới mạnh hơn thì người ở cửa phải ra.
+1 tỷ số `int` chiếm khoảng 4 GB. Đề chỉ hỏi 100 số lớn nhất nên không cần giữ hết. Đỉnh của min-heap là số nhỏ nhất trong 100 số đang giữ, cũng là số duy nhất phải so với số mới tới.
 
 ```java
 PriorityQueue<Integer> heap = new PriorityQueue<>();   // min-heap
@@ -54,18 +54,20 @@ for (int x : stream) {
 }
 ```
 
-## 2. Gộp K danh sách đã sắp thế nào?
+Code thêm trước rồi bỏ số nhỏ nhất, kết quả giống hình. Xét đỉnh trước thì đỡ tốn công hơn.
 
-Heap chứa phần tử đầu của mỗi danh sách; lấy nhỏ nhất ra rồi nạp phần tử kế tiếp của danh sách đó. Tổng O(N log K).
+## 2. Gộp K danh sách đã sắp: heap giữ K phần tử đầu
 
-## 3. `PriorityQueue` có bẫy gì?
+Số nhỏ nhất luôn đứng đầu một danh sách nào đó. Cho K phần tử đầu vào heap, `poll` số nhỏ nhất ra, rồi nạp phần tử kế tiếp của đúng danh sách ấy. Heap không bao giờ quá K phần tử, nên gộp N phần tử tốn O(N log K).
 
-- Duyệt bằng for-each **không theo thứ tự ưu tiên**; phải `poll` dần mới ra đúng thứ tự.
-- Không an toàn đa luồng; đa luồng dùng `PriorityBlockingQueue`.
-- Sửa field dùng để so sánh sau khi đã cho vào heap thì heap sai.
+## 3. Duyệt `PriorityQueue` bằng for-each không ra thứ tự đã sắp
+
+Thêm lần lượt 3, 2, 1 rồi in heap ra sẽ thấy `[1, 3, 2]`. Mảng bên trong chỉ bảo đảm cha nhỏ hơn hoặc bằng con; muốn đúng thứ tự phải `poll` từng phần tử.
+
+Đừng sửa field dùng để so sánh khi object đang trong heap, vì heap không tự xếp lại. Nhiều thread thì dùng `PriorityBlockingQueue`.
 
 ## Câu hỏi nối tiếp
 
-- **Median của luồng số?** Max-heap giữ nửa nhỏ, min-heap giữ nửa lớn, cân bằng hai bên.
+- **Median của luồng số?** Max-heap giữ nửa nhỏ, min-heap giữ nửa lớn, kích thước lệch nhau tối đa 1; median nằm ở đỉnh.
 - **Vì sao không sort hết rồi lấy 100?** Tốn O(n log n) và phải chứa hết dữ liệu.
-- **Bẫy:** "Top K lớn nhất thì dùng max-heap chứa hết." Tốn O(n) bộ nhớ; min-heap K phần tử chỉ tốn O(K).
+- **Bẫy:** Nghe "lớn nhất" rồi chọn max-heap chứa hết dữ liệu thì tốn O(n) bộ nhớ, luồng 1 tỷ số dễ gây `OutOfMemoryError`.

@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Test strategy**: cách tiếp cận chung, ít đổi (cấp độ test, tự động hoá, môi trường). **Test plan**: kế hoạch cho **một release**: phạm vi, người, lịch, rủi ro.
+Test strategy là cách test chung của dự án, ít đổi. Test plan là kế hoạch cho một release: test gì, ai làm, khi nào, rủi ro ở đâu.
 
 | | Test strategy | Test plan |
 |---|---|---|
@@ -33,25 +33,29 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Strategy là luật chơi, plan là trận đấu.
+1. Strategy dùng lâu dài, plan theo từng release.
 2. Plan xếp ưu tiên theo rủi ro.
 3. Ghi rõ phần không test.
 
-## 1. Test plan gọn
+## 1. Xếp ưu tiên test theo rủi ro
 
-Như kế hoạch chuyến đi: điểm đến, ngày, ai lái, đồ dự phòng; còn "luôn đi đường cao tốc, nghỉ mỗi 2 giờ" là chiến lược.
+Ngày release đã chốt, đội test có hai tuần, danh sách tính năng thì đủ việc cho bốn. Strategy đã định sẵn dự án test ở những cấp nào, tự động phần nào, chạy trên môi trường nào, nên không phải bàn lại. Plan lo phần riêng của đợt này là chọn cái gì test trước.
 
-- Phạm vi trong và ngoài.
-- Rủi ro chính và cách giảm.
+Chấm mỗi tính năng bằng khả năng hỏng × thiệt hại khi hỏng. Thanh toán, phân quyền và dữ liệu khách được test sâu, trang giới thiệu chỉ cần smoke. Phần nào không kịp thì viết thẳng vào plan để PO quyết định có chấp nhận rủi ro không.
+
+## 2. Nội dung cần có trong test plan
+
+Với một sprint, plan dài một trang là vừa:
+
+- Phạm vi: test gì và không test gì.
+- Rủi ro chính, kèm cách giảm.
 - Môi trường, dữ liệu, người, lịch.
-- Tiêu chí bắt đầu và kết thúc (entry, exit criteria).
+- Điều kiện để bắt đầu và để dừng test (entry, exit criteria).
 
-## 2. Ưu tiên theo rủi ro
-
-Rủi ro = khả năng hỏng × thiệt hại khi hỏng. Thanh toán, phân quyền, dữ liệu khách: test sâu. Trang giới thiệu: smoke là đủ.
+Dòng "không test gì" hay bị bỏ quên nhất. Thiếu nó, lúc bug lọt ra cả đội cãi nhau xem phần đó đã test chưa.
 
 ## Câu hỏi nối tiếp
 
 - **Exit criteria ví dụ?** Không còn bug nghiêm trọng mở, regression chính đạt, rủi ro còn lại được PO ký nhận.
 - **Đội agile có cần test plan?** Cần, nhưng ngắn: một trang cho sprint hoặc release.
-- **Bẫy:** test plan dày 40 trang không ai đọc. Giá trị nằm ở phạm vi và rủi ro, không ở độ dài.
+- **Bẫy:** Khoe test plan 40 trang dễ bị hỏi ngược là ai đọc. Không ai đọc thì phần chưa test tới lúc hỏng mới lộ ra.

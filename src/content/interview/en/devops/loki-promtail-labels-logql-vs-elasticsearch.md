@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Elasticsearch** indexes the **whole content** of each log: fast search, but heavy on disk and RAM. **Loki** indexes only **a few labels** and keeps compressed content on object storage, so it's cheap.
+Elasticsearch indexes the full content of every log, so search is fast but heavy on hardware. Loki indexes only a few labels and keeps compressed content on object storage, which is cheap.
 
 | | Elasticsearch | Loki |
 |---|---|---|
@@ -39,14 +39,15 @@ quiz:
 2. High-variety values (`user_id`) stay in the line.
 3. Filter by label first, then by text.
 
-## 1. Scenario: Loki slows down after a small change
+## 1. A `user_id` label creates too many Loki streams
 
-- **Symptom:** Grafana queries time out, ingesters eat RAM, logs report the stream limit being exceeded.
-- **Cause:** someone added a `user_id` label in the log agent's config. Every user became its own stream.
-- **Fix:** drop the label, keep `user_id` in the JSON line, filter with `| json`.
-- **What to say:** "Labels are only for low-variety values like app, namespace and level."
+Grafana queries time out, ingesters eat RAM, and Loki's own logs say the stream limit was exceeded. Trace it back to the latest change and you find a `user_id` label in the agent config, added to make filtering by user easier.
 
-## 2. LogQL basics
+Loki groups logs into streams by label combination. An app with 3 pods and 4 levels has at most 12 streams. Add `user_id` with 100,000 users and that can reach 1,200,000, each holding a few lines, so compression is poor and the index swells.
+
+The fix is to drop the label, keep `user_id` in the JSON line and filter at query time. Labels should have few values, like app, namespace and level.
+
+## 2. Writing LogQL queries: pick streams, then filter content
 
 ```logql
 {namespace="prod", app="order-api"} |= "timeout"            # pick streams, filter text
@@ -55,10 +56,10 @@ quiz:
 sum by (app) (rate({namespace="prod"} |= "ERROR" [5m]))      # errors per second, as a metric
 ```
 
-The narrower the `{...}` selector, the faster the query. `{namespace="prod"} |= "abc"` over 7 days scans nearly everything.
+The `{...}` part picks streams through the index, so the narrower it is, the less data gets read. That is why `{namespace="prod"} |= "abc"` over 7 days is so slow: it reads the logs of every app in prod. Add `app` and shorten the time range first, then filter text.
 
 ## Follow-up questions
 
-- **When is Elasticsearch still the pick?** Fast full-text search over large volumes, complex aggregations, or logs that security and audit teams treat as data.
-- **Is Promtail still a thing?** No: it reached end of life on 2 March 2026. Use **Grafana Alloy** (`alloy convert` migrates the config); Fluent Bit and Vector can also ship to Loki. The label rules don't change.
-- **Trap:** "Loki is cheap, so label freely." It's cheap only when labels are few; see [central logging for hundreds of services](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/).
+- **When is Elasticsearch still the pick?** When you must find arbitrary text fast in large volumes, or security and audit teams need complex aggregations.
+- **Is Promtail still in use?** It shouldn't be: it reached end of life on 2 March 2026. Move to Grafana Alloy, whose `alloy convert` command migrates the config.
+- **Trap:** Adding labels freely because Loki is cheap is how it stops being cheap. See [central logging for hundreds of services](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/).

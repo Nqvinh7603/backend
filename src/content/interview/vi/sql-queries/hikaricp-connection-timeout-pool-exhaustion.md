@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Pool **hết connection rảnh** và thread chờ quá `connectionTimeout` (mặc định 30 giây). Gần như luôn do connection **bị giữ quá lâu**, không phải pool nhỏ: transaction dài, gọi HTTP trong `@Transactional`, quên trả.
+Pool hết connection rảnh và thread đã chờ quá `connectionTimeout`, mặc định 30 giây. Nguyên nhân thường là connection bị giữ quá lâu: transaction dài, gọi HTTP trong `@Transactional`, hoặc code quên trả.
 
 ```mermaid
 flowchart TD
@@ -34,21 +34,19 @@ flowchart TD
   W --> X["Lỗi timeout,<br/>waiting tăng"]
 ```
 
-
 **3 ý phải nói:**
 
 1. Thời gian giữ quyết định throughput.
 2. Không gọi mạng trong `@Transactional`.
 3. Timeout ngắn để báo lỗi nhanh.
 
-## 1. Vì sao giữ lâu lại nghẽn?
+## 1. Dòng log HikariCP cho biết pool đang cạn
 
-Giống bãi xe 10 chỗ: mỗi xe đỗ 1 giờ thì mỗi giờ chỉ phục vụ được 10 xe, xây thêm cổng cũng vậy.
+Các bản HikariCP gần đây in thêm trạng thái pool ngay sau thông báo lỗi, dạng `total=10, active=10, idle=0, waiting=25`. Cả 10 connection đang bị giữ và 25 thread đang chờ.
 
-- 10 connection, mỗi cái giữ 1 giây: chỉ được **10 request/giây** (định luật Little).
-- Xem metric `hikaricp.connections.usage` (giữ bao lâu) và `pending` (bao nhiêu thread chờ).
+Tiếp theo, xem chúng bị giữ bao lâu ở metric `hikaricp.connections.usage`, và số thread chờ ở `hikaricp.connections.pending`.
 
-## 2. Nguyên nhân hay gặp nhất?
+## 2. Gọi cổng thanh toán trong `@Transactional` giữ connection 800 ms
 
 ```java
 @Transactional
@@ -58,18 +56,22 @@ public void checkout(Order o) {
 }
 ```
 
-Sửa: gọi bên ngoài trước hoặc sau, chỉ mở transaction ngắn để ghi. Đặt `spring.jpa.open-in-view=false` vì nó giữ connection suốt request.
+Mười connection, mỗi cái bận ít nhất 0,8 giây, thì pool phục vụ tối đa 10 / 0,8 = 12,5 request mỗi giây (định luật Little). Khách vào nhanh hơn mức đó là hàng chờ dài dần, dù DB gần như không có việc.
 
-## 3. Còn cách phòng nào?
+Cách sửa là tách làm ba bước: lưu đơn ở trạng thái chờ rồi commit, gọi cổng thanh toán, sau đó mở transaction ngắn thứ hai để ghi kết quả.
 
-| Cách | Tác dụng |
+`spring.jpa.open-in-view` mặc định bật, nên connection có thể bị giữ từ câu SQL đầu tiên tới hết request. Đặt `false` cho API.
+
+## 3. Ba thông số chặn việc giữ connection quá lâu
+
+| Thông số | Tác dụng |
 |---|---|
 | `connectionTimeout` 1–3 giây | báo lỗi nhanh thay vì treo thread |
-| `statement_timeout` phía DB | một truy vấn tệ không chiếm mãi |
-| `leakDetectionThreshold` | log chỗ code quên trả |
+| `statement_timeout` phía PostgreSQL | huỷ truy vấn chạy quá lâu |
+| `leakDetectionThreshold` | log chỗ code giữ connection quá ngưỡng |
 
 ## Câu hỏi nối tiếp
 
-- **Có nên tăng pool lên 100?** Chỉ khi có người chờ và DB còn dư sức; nếu không chỉ dồn nghẽn xuống DB.
-- **Vì sao 30 giây là quá dài?** API nên báo lỗi trong 1–3 giây; chờ 30 giây làm cạn thread cả server.
-- **Bẫy:** "Timeout pool nghĩa là DB chết." Thường DB vẫn sống; app mới là bên giữ connection.
+- **Có nên tăng pool lên 100?** Chỉ khi có thread chờ, thời gian giữ đã ngắn và DB còn dư sức. Nếu không, tải chỉ dồn xuống DB.
+- **Vì sao 30 giây là quá dài?** Người dùng đã bỏ đi, còn thread vẫn bị chiếm và server cạn thread theo.
+- **Bẫy:** Khởi động lại DB khi thấy lỗi này là tìm sai chỗ. DB thường vẫn khoẻ, còn app sẽ lại cạn pool.

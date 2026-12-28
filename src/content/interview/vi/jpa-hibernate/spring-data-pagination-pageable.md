@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring Data nhận **`Pageable`** (trang **đếm từ 0**, cỡ trang, sắp xếp) rồi sinh `LIMIT`/`OFFSET`. **`Page`** thêm `COUNT` để biết tổng; **`Slice`** chỉ biết còn trang sau không.
+Spring Data nhận `Pageable` rồi sinh `LIMIT`/`OFFSET`. Trả `Page` thì chạy thêm `COUNT` để biết tổng; trả `Slice` thì chỉ biết còn trang sau không.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Giới hạn cỡ trang, whitelist cột sort.
 3. Sắp xếp luôn kết thúc bằng khoá duy nhất như `id`.
 
-## 1. Controller nhận Pageable thế nào?
+## 1. `Pageable` đổi `page` và `size` thành `OFFSET`
 
-Giống chia sách thành từng trang: `size` là số dòng mỗi trang, `page` là đang ở trang nào.
+Client gọi `/products?page=2&size=10`. Spring đếm từ 0 nên đây là trang thứ ba, và DB phải bỏ qua 2 × 10 = 20 dòng đầu. Controller chỉ cần khai một tham số `Pageable`; client không gửi gì thì lấy 20 dòng, xếp theo `createdAt`:
 
 ```java
 @GetMapping("/products")
@@ -51,17 +51,15 @@ Page<ProductDto> list(@PageableDefault(size = 20, sort = "createdAt") Pageable p
 }
 ```
 
-## 2. `Page` khác `Slice` ra sao?
+## 2. Khi nào trả `Page`, khi nào trả `Slice`
 
-| | `Page` | `Slice` |
-|---|---|---|
-| Truy vấn | dữ liệu + `COUNT(*)` | dữ liệu, lấy dư 1 dòng |
-| Biết tổng số | có | không, chỉ `hasNext()` |
-| Hợp với | bảng admin có số trang | feed, cuộn vô hạn |
+Bảng admin hiện "trang 3 trên 52" thì phải trả `Page`, vì muốn biết tổng thì phải `COUNT(*)`. Trên bảng lớn, câu đếm này có khi chậm hơn cả câu lấy dữ liệu.
 
-## 3. Vì sao một dòng hiện ở cả hai trang?
+Feed cuộn vô hạn chỉ cần biết còn nữa hay hết, nên trả `Slice`. Xin 20 dòng thì Spring lấy 21, thấy dòng thứ 21 là `hasNext()` trả về true. Màn hình không hiện tổng số thì cứ chọn `Slice`.
 
-Các dòng **cùng giá trị sắp xếp** (cùng `createdAt`) không có thứ tự cố định, mỗi lần truy vấn có thể xếp khác. Thêm khoá duy nhất ở cuối:
+## 3. Thêm `id` vào sort để tránh trùng dòng
+
+Import 500 sản phẩm một lượt thì chúng có thể cùng `createdAt`. Với những dòng bằng nhau như vậy DB không hứa thứ tự nào, nên câu lấy trang đầu và câu lấy trang sau có thể xếp khác nhau. Kết quả là có dòng hiện hai lần, có dòng không bao giờ hiện. Thêm khoá duy nhất vào cuối là hết:
 
 ```java
 Sort.by("createdAt").descending().and(Sort.by("id"))
@@ -69,6 +67,6 @@ Sort.by("createdAt").descending().and(Sort.by("id"))
 
 ## Câu hỏi nối tiếp
 
-- **Chặn gì từ tham số URL?** `max-page-size=100`, và chỉ cho sắp xếp theo các cột trong whitelist.
+- **Chặn gì từ tham số URL?** Hạ `max-page-size` xuống 100 (mặc định 2.000), và chỉ cho sắp xếp theo các cột trong whitelist.
 - **Trang sâu chậm dần?** `OFFSET` lớn phải đọc rồi bỏ nhiều dòng; dùng keyset pagination.
-- **Bẫy:** "Trang trong Spring Data đếm từ 1." Mặc định đếm từ 0, trừ khi bật `one-indexed-parameters`.
+- **Bẫy:** Giao diện ghi "trang 1" rồi gửi luôn `page=1` thì người dùng không bao giờ thấy trang đầu. Trừ đi 1, hoặc bật `one-indexed-parameters`.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Lưu và truyền thời điểm bằng UTC** (`Instant`, `timestamptz`), **chỉ đổi sang giờ địa phương khi hiển thị**. Ngày lịch dùng `LocalDate` kèm **múi giờ của chủ thể**.
+Lưu và truyền thời điểm bằng UTC, chỉ đổi sang giờ địa phương khi hiển thị. Ngày lịch dùng `LocalDate` kèm múi giờ của chủ thể.
 
 ```mermaid
 flowchart TD
@@ -37,25 +37,26 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Không dựa vào múi giờ mặc định của server.
-2. "Hôm nay" phải rõ là của ai.
-3. Inject `Clock` để test được thời gian.
+1. Không dựa vào múi giờ của server.
+2. "Hôm nay" phải rõ của ai.
+3. Inject `Clock` để test thời gian.
 
-## 1. Bộ quy ước gồm những gì?
+## 1. `LocalDate.now()` ra ngày hôm qua lúc 3 giờ sáng ở Hà Nội
 
-Giống sân bay: lịch bay nội bộ ghi theo một giờ chuẩn, màn hình cho khách mới đổi sang giờ địa phương.
+Khách nhận phòng ở Hà Nội lúc 3 giờ sáng 29/12, hệ thống lại ghi ngày 28/12. Server chạy UTC, lúc đó mới 20 giờ ngày 28, và `LocalDate.now()` lấy múi giờ mặc định của JVM. Ngày nào cũng vậy, cho tới 7 giờ sáng giờ Việt Nam.
 
-- Code dùng `Instant`, database dùng `timestamptz`, API dùng chuẩn ISO-8601 có `Z`.
-- Container chạy `TZ=UTC`; không dùng `ZoneId.systemDefault()` cho logic nghiệp vụ.
-- Log in giờ UTC để so giữa các service.
+Cách sửa là lưu `ZoneId` cho từng khách sạn rồi tính `LocalDate.now(clock.withZone(hotelZone))`. Test thêm múi giờ xa như +14, −11 và ngày đổi giờ mùa hè.
 
-## 2. Case: "hôm nay" sai cho khách ở nước ngoài?
+## 2. Quy ước UTC cho code, database, API và log
 
-- **Lỗi**: `LocalDate.now()` lấy múi giờ của server.
-- **Sửa**: lưu `ZoneId` cho mỗi khách sạn, tính `LocalDate.now(clock.withZone(hotelZone))`.
-- **Test**: múi giờ lệch nhiều (+14, −11) và ngày đổi giờ mùa hè.
+- Code giữ thời điểm bằng `Instant`, database dùng `timestamptz`.
+- API và event dùng ISO-8601 có `Z`.
+- Container đặt `TZ=UTC`, log in giờ UTC để ghép được log của nhiều service.
+- Cấm `ZoneId.systemDefault()` trong logic nghiệp vụ.
 
-## 3. Test code phụ thuộc thời gian thế nào?
+Dòng cuối vẫn cần dù container đã là UTC, vì máy của dev thường để giờ Việt Nam.
+
+## 3. Inject `Clock` để test token hết hạn
 
 ```java
 class TokenService {
@@ -66,8 +67,10 @@ class TokenService {
 var clock = Clock.fixed(Instant.parse("2024-03-31T00:30:00Z"), ZoneOffset.UTC);
 ```
 
+Test truyền `Clock.fixed` nên chạy ngày nào cũng cùng kết quả. Mốc trong ví dụ là nửa tiếng trước khi Paris chuyển sang giờ mùa hè.
+
 ## Câu hỏi nối tiếp
 
-- **So thứ tự sự kiện giữa các service bằng giờ máy được không?** Không chắc: đồng hồ các máy lệch nhau; dùng số thứ tự hoặc version.
-- **Cron chạy 2 giờ sáng ở vùng có đổi giờ mùa hè?** Có ngày không chạy hoặc chạy hai lần; chạy theo UTC hoặc làm job chạy lặp vẫn an toàn.
-- **Bẫy:** "Để mọi thứ UTC là xong." Ngày lịch và lịch tương lai vẫn cần múi giờ của đúng chủ thể.
+- **So thứ tự sự kiện giữa các service bằng giờ máy được không?** Không chắc, vì đồng hồ các máy lệch nhau. Dùng số thứ tự hoặc version.
+- **Cron 2 giờ sáng ở vùng có giờ mùa hè?** Có ngày bị bỏ qua hoặc chạy hai lần. Đặt lịch theo UTC, hoặc làm job chạy lặp vẫn an toàn.
+- **Bẫy:** Đổi mọi thứ sang UTC vẫn chưa đủ. Lịch hẹn 9 giờ sáng tháng sau mà chỉ lưu UTC thì sẽ lệch khi vùng đó đổi luật giờ.

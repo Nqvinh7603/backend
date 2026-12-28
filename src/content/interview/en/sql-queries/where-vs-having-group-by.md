@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`WHERE` filters **each row before** grouping, so it **can't use aggregates**. `HAVING` filters **each group after** `GROUP BY`, so conditions on `COUNT`, `SUM`, `AVG` go there.
+`WHERE` filters individual rows before grouping, so it can't use aggregates. `HAVING` filters whole groups after `GROUP BY`, so conditions on `COUNT`, `SUM` or `AVG` go there.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   H --> S["SELECT"]
 ```
 
-
 **3 points to say:**
 
 1. `WHERE` filters rows before grouping.
 2. `HAVING` filters groups after grouping.
-3. `SELECT` columns must be in `GROUP BY`.
+3. Columns outside an aggregate must be in `GROUP BY`.
 
-## 1. An example using both?
+## 1. `WHERE` filters orders, `HAVING` filters customers
 
-Like a class competition: throw out late submissions first (`WHERE`), then praise only classes with more than 10 passing papers (`HAVING`).
+The sales team wants every customer with more than 5 orders since the start of 2026. The date belongs to each order, while "more than 5 orders" is only known after counting.
 
 ```sql
 SELECT customer_id, COUNT(*) AS orders
@@ -53,17 +52,18 @@ GROUP BY customer_id
 HAVING COUNT(*) > 5;               -- condition on groups
 ```
 
-## 2. Why not put everything in `HAVING`?
+Write `WHERE COUNT(*) > 5` instead and the database raises an error, because no groups exist to count when `WHERE` runs.
 
-- `WHERE` can use indexes and drops rows **before** grouping; `HAVING` groups everything and then throws some away.
-- `WHERE COUNT(*) > 5` fails, because no groups exist yet when `WHERE` runs.
+## 2. Row conditions belong in `WHERE`, where they can use an index
 
-## 3. What's the `GROUP BY` rule?
+To leave one customer out of the report, `HAVING customer_id <> 7` does give the right result. In processing order, though, customer 7's orders are grouped and counted first and thrown away afterwards. In `WHERE` those rows are dropped at the start, and conditions such as a date range can use an index. Keep `HAVING` for conditions that need an aggregate.
 
-Every column in `SELECT` must be **in `GROUP BY` or inside an aggregate**. PostgreSQL and MySQL reject violations by default; MySQL with `ONLY_FULL_GROUP_BY` off returns an arbitrary value from the group, a hard-to-see bug.
+## 3. Columns outside an aggregate must be in `GROUP BY`
+
+Add `status` to the `SELECT` above and the query is rejected: one customer has many orders with different statuses, and the database can't tell which value to return. PostgreSQL and MySQL both reject this by default. With `ONLY_FULL_GROUP_BY` turned off, MySQL returns an arbitrary value from the group, which is hard to notice because the query still runs.
 
 ## Follow-up questions
 
-- **`HAVING` without `GROUP BY`?** Allowed; the whole table is one group.
-- **Aliases in `HAVING`?** Not in PostgreSQL (`HAVING` runs before `SELECT`), yes in MySQL; repeating the expression works everywhere.
-- **Trap:** "`HAVING` is just `WHERE` written after `GROUP BY`." They run at different steps, on rows versus groups.
+- **Can you use `HAVING` without `GROUP BY`?** Yes, the whole table is then one group.
+- **Can `HAVING` use an alias?** MySQL allows it, PostgreSQL doesn't. Repeating the `COUNT(*)` expression works in both.
+- **Trap:** Moving the date condition from `WHERE` to `HAVING created_at >= …` fails, because after grouping a customer no longer has a single `created_at`.

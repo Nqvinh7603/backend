@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Trunk-based**: merge **nhánh ngắn** (vài giờ tới 1–2 ngày) vào `main`, `main` **luôn deploy được**, việc dở ẩn sau **feature flag**. **Git Flow** chỉ hợp khi **duy trì nhiều phiên bản song song**.
+Web service chỉ chạy một bản thì dùng trunk-based: nhánh sống tối đa 1–2 ngày, merge vào `main`, việc dở để sau feature flag. Git Flow dành cho sản phẩm duy trì nhiều phiên bản.
 
 ```mermaid
 flowchart TD
@@ -36,39 +36,33 @@ flowchart TD
   M --> F["Việc dở sau feature flag"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Nhánh sống giờ tới ngày.
 2. Vẫn có PR review, CI bắt buộc.
 3. Git Flow cho nhiều phiên bản.
 
-## 1. Hai cách so với nhau thế nào?
+## 1. Trunk-based chia tính năng lớn thành PR nhỏ
 
-Giống viết chung một cuốn sách: góp từng đoạn nhỏ mỗi ngày thì ít đụng nhau; mỗi người viết riêng một chương suốt một tháng rồi mới ghép thì sửa nhau mệt.
+Nếu nhánh `feature/voucher` sống ba tuần, `main` nhận thêm nhiều code và conflict dồn hết vào ngày merge.
 
-| | Trunk-based | Git Flow |
-|---|---|---|
-| Tuổi nhánh | giờ – ngày | tuần |
-| Conflict | nhỏ, thường xuyên | lớn, dồn cục |
-| Phát hành | liên tục từ `main` | theo đợt qua `release/*` |
+Trunk-based chia phần voucher thành nhiều PR nhỏ, mỗi nhánh merge trong một hai ngày. Conflict vẫn có nhưng mỗi lần chỉ một ít. Code voucher chưa xong vẫn vào `main`, nằm sau một flag đang tắt nên khách không thấy.
 
-Chọn theo **cách phát hành**, không theo sở thích.
+## 2. Khi nào nên dùng Git Flow
 
-## 2. Trunk-based đòi hỏi gì?
+Git Flow có thêm nhánh `develop` và gom thay đổi thành từng đợt qua `release/*`. Thư viện hay app mobile cần vậy, vì bản 2.x đã ra mà bản 1.x còn người dùng và vẫn phải vá lỗi.
 
-- CI **dưới 10 phút** và đáng tin, vì mỗi lần merge đều phải deploy được.
-- **Branch protection**: bắt buộc review và check xanh.
-- Test chập chờn (flaky) phải bị tách riêng ngay.
+API deploy hằng ngày thì không có bản cũ nào phải duy trì. Thêm nhánh chỉ làm code lên production chậm hơn, nên chọn trunk-based.
 
-## 3. Commit message có quan trọng không?
+## 3. Yêu cầu về CI khi merge hằng ngày
 
-**Conventional Commits** (`feat:`, `fix:`, `feat!:` cho thay đổi phá vỡ) giúp đọc lịch sử dễ và cho công cụ tự sinh changelog, tự tăng version.
+Mỗi lần merge là một lần có thể deploy. CI nên xong dưới 10 phút, branch protection bắt buộc có review và check xanh, test chập chờn (flaky) thì tách riêng ngay.
+
+Commit message viết theo Conventional Commits (`feat:`, `fix:`, `feat!:` khi phá tương thích) thì công cụ tự sinh được changelog và tự tăng version.
 
 ## Câu hỏi nối tiếp
 
-- **Tính năng làm 3 tuần?** Chia nhỏ, merge liên tục sau feature flag, không giữ nhánh dài.
+- **Tính năng làm 3 tuần?** Chia nhỏ, merge liên tục sau feature flag.
 - **Hotfix trong trunk-based?** Sửa trên `main` rồi deploy; có nhánh release thì cherry-pick xuống.
-- **Feature flag có giá gì?** Flag cũ không gỡ thành nợ: thêm nhánh code, tổ hợp bật/tắt không ai test hết. Gỡ flag ngay khi đã bật cho 100%.
-- **Bẫy:** "Trunk-based là push thẳng lên `main` không review." Vẫn có PR ngắn và CI bắt buộc.
+- **Feature flag có giá gì?** Flag cũ để lại nhánh code và tổ hợp bật/tắt không ai test. Bật 100% rồi thì gỡ.
+- **Bẫy:** Hiểu trunk-based là push thẳng lên `main` thì mất review và CI, một commit hỏng chặn cả team.

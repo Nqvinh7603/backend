@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**No fan-out for celebrities**: the post only goes into the author's cache; opening a feed **pulls celebrity posts** and **merges them with the precomputed inbox**, all from cache, under 100 ms.
+Don't fan out a celebrity's post: it only goes into the author's own cache. When a feed opens, the service fetches those posts and merges them with the reader's precomputed inbox, all from cache, which keeps it under 100 ms.
 
 ```mermaid
 flowchart TD
@@ -37,20 +37,19 @@ flowchart TD
   H --> F["Filter unfollows, blocks"]
 ```
 
-
 **3 points to say:**
 
 1. Push for normal users, pull for celebrities.
 2. The read path only touches cache.
-3. Unfollows and deletes: filter lazily on read.
+3. Unfollows and deletes: filter on read.
 
-## 1. Why not push for celebrities?
+## 1. Fan-out on write needs 100 million writes for one post
 
-Like a famous singer releasing a song: they don't mail a disc to every fan; fans visit the singer's page to listen.
+For a normal user, a worker writes the new post's id into each follower's inbox. With 100 million followers, at 10,000 inboxes per second, that takes 10,000 seconds, close to 2 hours 50 minutes, and everyone else's posts wait behind it.
 
-Pushing to 100 million inboxes = **100 million writes** for one post, jamming the queue for hours. Authors with **> ~10K followers** are flagged "pull".
+So authors above about 10K followers are flagged "pull": their post is written once, into their own cache.
 
-## 2. Read-path budget (p99 < 100 ms)
+## 2. Reading a feed uses about 18 ms of the 100 ms budget
 
 | Step | Time |
 |---|---|
@@ -59,15 +58,16 @@ Pushing to 100 million inboxes = **100 million writes** for one post, jamming th
 | Merge, cut to 20 ids | < 1 ms |
 | Fetch content with parallel `MGET` | ~10 ms |
 
-Querying the main DB on every feed open won't hit 100 ms.
+These are estimates; the rest of the budget covers the network and slow calls at p99. Querying the main DB on every feed open makes it hard to stay under 100 ms at high load.
 
-## 3. Unfollows and inactive users?
+## 3. Filter unfollowed authors and skip inactive users
 
-- Unfollows, deletes: **filter at read time**, a background job cleans up.
-- Only fan out to users **active in the last 30 days**; returning users get an inbox rebuilt by pull.
+After an unfollow, old post ids are still in the inbox. Removing them right away is costly, so the service filters them on read and a background job cleans up later. Deleted posts are handled the same way.
+
+Fan-out also runs only for users active in the last 30 days. When someone returns after a long break, their inbox is rebuilt by pulling from the authors they follow.
 
 ## Follow-up questions
 
-- **Redis dies?** Inboxes are derived data, rebuildable from follows and posts.
-- **A viral post at 50K likes/s?** Batch counters in Redis before writing to the DB.
-- **Trap:** "The feed must be perfectly consistent." Missing a post for seconds is fine; slow or failing isn't.
+- **What if Redis dies?** Inboxes are derived data, rebuildable from the follow and post tables.
+- **How do you count 50K likes/s on a viral post?** Add them up in Redis and write to the DB in batches.
+- **Trap:** Insist on a perfectly consistent feed and every read waits on the main DB. A feed that misses one post for a few seconds is acceptable; a slow one isn't.

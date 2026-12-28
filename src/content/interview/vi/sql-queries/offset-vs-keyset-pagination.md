@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`OFFSET 100000` buộc database **đọc rồi vứt** 100.000 dòng trước khi trả kết quả. **Keyset** nhớ dòng cuối trang trước, lọc `WHERE (created_at, id) < (?, ?)`: mỗi trang **một lần tìm index**.
+`OFFSET 100000` bắt database đọc rồi bỏ 100.000 dòng. Keyset lọc từ dòng cuối trang trước, `WHERE (created_at, id) < (?, ?)`, nên mỗi trang chỉ một lần tìm index.
 
 ```mermaid
 flowchart TD
@@ -40,35 +40,32 @@ flowchart TD
 2. Keyset lọc theo dòng cuối trang trước.
 3. Luôn thêm `id` cho thứ tự duy nhất.
 
-## 1. Hai cách khác nhau thế nào?
+## 1. `OFFSET 100000` đọc 100.020 dòng để trả 20
 
-Giống đọc sách: OFFSET là đếm lại từ trang 1 mỗi lần tìm chỗ đang đọc; keyset là kẹp bookmark rồi mở thẳng tới đó.
+`LIMIT` là số dòng trả về, `OFFSET` là số dòng bỏ qua. Mỗi trang 20 dòng thì trang 5001 phải bỏ qua 5.000 × 20 = 100.000 dòng, và database vẫn đi qua từng dòng trong số đó.
 
 ```sql
--- Offset: trang 5000 đọc 100.020 dòng
+-- Offset: trang 5001 đọc 100.020 dòng
 SELECT id, title FROM post ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 100000;
 -- Keyset: luôn đọc khoảng 20 dòng
 SELECT id, title FROM post WHERE (created_at, id) < (:lastAt, :lastId)
 ORDER BY created_at DESC, id DESC LIMIT 20;
 ```
 
-Cần index `(created_at DESC, id DESC)`.
+Câu keyset cần index `(created_at DESC, id DESC)` để nhảy thẳng tới sau dòng cuối của trang trước.
 
-## 2. So sánh?
+## 2. Dòng mới chèn vào làm OFFSET lặp bài
 
-| | Offset | Keyset |
-|---|---|---|
-| Trang sâu | chậm dần | ổn định |
-| Nhảy tới trang N | được | chỉ trước/sau |
-| Dữ liệu thêm giữa chừng | lặp hoặc sót dòng | ổn định |
+Người dùng vừa đọc xong trang 1 thì có một bài mới đăng. Mọi bài lùi xuống một chỗ, nên bài cuối trang 1 hiện lại ở đầu trang 2. Keyset tránh được lỗi này vì nó bắt đầu từ một dòng cụ thể. Đổi lại, keyset chỉ đi tới trang trước hoặc trang sau, không nhảy tới trang 37 được.
 
-## 3. Dùng trong sản phẩm thế nào?
+## 3. Keyset cho API, OFFSET cho trang quản trị
 
-- **API, cuộn vô hạn**: keyset, trả cho client một **cursor** mã hoá (base64 của `created_at,id`). Spring Data có `ScrollPosition` / `Window`.
-- **Trang quản trị cần số trang**: dùng offset nhưng giới hạn số trang tối đa.
+Với API và danh sách cuộn vô hạn, nên chọn keyset. Server gói `created_at,id` của dòng cuối thành một cursor base64, client gửi lại cursor đó để lấy trang kế. Spring Data có sẵn `ScrollPosition` và `Window`.
+
+Trang quản trị cần số trang thì dùng `OFFSET`, kèm giới hạn số trang tối đa.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao phải thêm `id`?** Nhiều dòng cùng `created_at` thì thứ tự không duy nhất, trang có thể lặp hoặc sót.
 - **Có index thì OFFSET có nhanh không?** Chỉ khỏi sắp xếp; vẫn phải đi qua mọi dòng bị bỏ.
-- **Bẫy:** "Cursor cho client đọc được là tiện." Nên mã hoá để client không tự chế và bạn đổi cách sắp xếp mà không vỡ API.
+- **Bẫy:** Base64 không bảo vệ được cursor, client giải ra và sửa được. Vẫn phải kiểm quyền ở mỗi request; muốn phát hiện cursor bị sửa thì ký thêm HMAC.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`@EventListener`** runs **right at publish, inside the same transaction**; **`@TransactionalEventListener`** (default `AFTER_COMMIT`) **runs only after commit**. For other services or events that **must not be lost**, use **Kafka via an outbox**.
+`@EventListener` runs at publish time, inside the same transaction. `@TransactionalEventListener` waits for the commit by default. If an event must not be lost, write it to an outbox and send it through Kafka.
 
 ```mermaid
 flowchart TD
@@ -34,24 +34,17 @@ flowchart TD
   A -->|"crash: event lost"| K["Needs durability: outbox + Kafka"]
 ```
 
-
 **3 points to say:**
 
-1. `@EventListener` runs immediately, before commit.
+1. `@EventListener` runs before commit.
 2. `AFTER_COMMIT` runs after commit; a crash still loses it.
 3. Other services or durability: outbox + Kafka.
 
-## 1. Where do they differ?
+## 1. The email went out but the transaction rolled back
 
-Like sharing good news: `@EventListener` phones everyone the moment you submit the application (wrong if it gets rejected), `@TransactionalEventListener` waits for the result.
+A customer books, `book()` saves the booking and publishes `BookingCreated`, then the commit fails. With `@EventListener`, the confirmation email has already gone out for a booking that isn't in the DB. This listener runs synchronously at the publish line, so an exception inside it can also roll back the booking.
 
-| | `@EventListener` | `@TransactionalEventListener` |
-|---|---|---|
-| Runs | At publish | After commit |
-| Transaction rolls back | Already ran | Doesn't run |
-| Listener error | Can roll back the business work | Doesn't affect the commit |
-
-## 2. What does the code look like?
+## 2. Sending the email after commit with `@TransactionalEventListener`
 
 ```java
 @Transactional
@@ -64,15 +57,16 @@ public Booking book(BookCmd cmd) {
 void sendEmail(BookingCreated e) { mailer.confirm(e.bookingId()); }
 ```
 
-## 3. When Kafka?
+Spring holds the event until the commit is done, then calls `sendEmail`; on rollback it skips the call. A mail server failure at this point can't touch the saved booking. `@Async` moves the sending to another thread so the user doesn't wait for it.
 
-- **Spring events**: within one app, fine to lose (cache eviction, non-critical email).
-- **Kafka**: between services, must be durable and retryable.
+## 3. Choosing Spring events or Kafka with an outbox
 
-Don't send to Kafka **inside the DB transaction**; write the event to an **outbox** table in the same transaction, then a separate process pushes it to Kafka.
+A Spring event lives only in one app's memory. That suits work you can afford to lose, such as clearing a cache or sending a minor email. When another service needs the event, or it must be retried until it succeeds, use Kafka.
+
+Sending to Kafka inside the DB transaction brings back the problem from section 1: the message is out and the DB rolls back. So write the event to an outbox table in the same transaction, and let a separate process read that table and push to Kafka.
 
 ## Follow-up questions
 
-- **Durable within one app?** Spring Modulith stores events until listeners finish.
-- **An `AFTER_COMMIT` listener needs to write to the DB?** It must open a new transaction (`REQUIRES_NEW`).
-- **Trap:** "`@TransactionalEventListener` guarantees no lost events." A crash right after commit still loses it.
+- **Is there a durable option within one app?** Spring Modulith stores the event in the DB until its listener finishes.
+- **What if an `AFTER_COMMIT` listener needs to write to the DB?** Open a new transaction with `REQUIRES_NEW`, because the old one has already committed.
+- **Trap:** `@TransactionalEventListener` can still lose events. If the app crashes right after the commit, the booking is there but the email never goes out.

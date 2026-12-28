@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bốn method khác nhau ở hai chỗ: **có ghi vào map không** và **giá trị được tạo lúc nào**.
+Bốn method khác nhau ở chỗ có ghi vào map không và giá trị được tạo lúc nào.
 
 | Bạn cần | Dùng |
 |---|---|
@@ -40,9 +40,9 @@ Bốn method khác nhau ở hai chỗ: **có ghi vào map không** và **giá tr
 2. `computeIfAbsent` chỉ tạo giá trị khi thiếu key.
 3. `merge` gộp với giá trị cũ, hợp để đếm.
 
-## 1. Mỗi method dùng thế nào?
+## 1. Đếm từ bằng `merge`, gom nhóm bằng `computeIfAbsent`
 
-Giống sổ điểm danh: `getOrDefault` chỉ nhìn; `putIfAbsent` ghi tên dù đã chuẩn bị sẵn giấy; `computeIfAbsent` chỉ lấy giấy khi chưa có tên; `merge` cộng thêm vào số cũ.
+Đếm từ trong câu "java redis java": lần đầu gặp `java`, `merge` ghi 1; lần sau nó gọi `Integer.sum(1, 1)` và ghi 2. Không cần `if (containsKey)`.
 
 ```java
 map.getOrDefault("a", 0);                                // đọc, không ghi
@@ -50,19 +50,22 @@ map.computeIfAbsent(dept, k -> new ArrayList<>()).add(e); // multimap một dòn
 counts.merge(word, 1, Integer::sum);                     // đếm số lần xuất hiện
 ```
 
-## 2. `putIfAbsent` khác `computeIfAbsent` ở đâu?
+Dòng giữa gom nhân viên theo phòng. Phòng chưa có list thì tạo, có rồi thì lấy list cũ, sau đó `add` luôn.
 
-- `putIfAbsent(k, new ArrayList<>())`: đối số được tính **trước khi gọi**, nên list luôn bị tạo dù key đã có.
-- `computeIfAbsent(k, x -> new ArrayList<>())`: chỉ gọi hàm **khi thiếu key**, và trả về giá trị hiện tại.
+## 2. `putIfAbsent` tạo list mới dù key đã có
 
-## 3. Chi tiết nào dễ sai?
+Java tính đối số trước khi gọi method, nên `new ArrayList<>()` trong `putIfAbsent(k, new ArrayList<>())` chạy ở mọi lần gọi, key có sẵn thì list đó bị bỏ đi. `computeIfAbsent` nhận một lambda và chỉ gọi khi thiếu key.
 
-- Hàm trong `compute`/`merge` trả `null` thì entry **bị xoá**.
-- Không sửa chính map bên trong hàm truyền vào.
-- Trên `ConcurrentHashMap` các method này nguyên tử, nên hàm phải ngắn.
+Giá trị trả về cũng khác. Key chưa có thì `putIfAbsent` trả `null`, nên nối `.add(e)` ngay sau nó sẽ ném `NullPointerException`. `computeIfAbsent` trả về list vừa tạo.
+
+## 3. Hàm truyền vào không được sửa chính map đó
+
+Từ Java 9, `HashMap` phát hiện hàm của `computeIfAbsent` thêm bớt entry trong map đang gọi và ném `ConcurrentModificationException`. Hàm của `compute` hay `merge` mà trả `null` thì entry bị xoá.
+
+Trên `ConcurrentHashMap`, `computeIfAbsent` và `merge` chạy nguyên tử. Thread khác ghi vào cùng bucket có thể phải chờ, nên đừng gọi HTTP hay query database trong hàm đó.
 
 ## Câu hỏi nối tiếp
 
 - **`getOrDefault` có thêm key không?** Không, map giữ nguyên.
 - **Đếm từ bằng stream?** `groupingBy(w -> w, counting())` cũng được, nhưng `merge` hợp khi đếm dần.
-- **Bẫy:** "`putIfAbsent` chỉ tạo object khi thiếu key." Đối số luôn được tính trước, nên object luôn bị tạo.
+- **Bẫy:** Viết `putIfAbsent(id, loadFromDb(id))` thì lần nào cũng query database, kể cả khi map đã có `id`.

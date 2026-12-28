@@ -9,7 +9,7 @@ tags: [code-review, ci, team-process]
 posts: [code-review-hieu-qua]
 related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]
 quiz:
-  question: "The team keeps arguing about formatting and brace placement in code review. How does the page say to handle it?"
+  question: "The team keeps arguing about formatting and brace placement in code review. What is the best way to handle it?"
   options:
     - "Have a senior settle each formatting comment to end the debate"
     - "Require every comment to be fixed before merge"
@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Three moves: **small PRs**, **a measured response-time target**, and **automating everything a machine can check**. Pure-taste comments are tagged **NIT** and don't block merging.
+Keep PRs small, set a review-time target and measure it, and let CI check everything a machine can check. Taste comments are tagged NIT and don't block the merge.
 
 ```mermaid
 flowchart TD
@@ -37,30 +37,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. Let machines handle formatting.
-2. Measure review wait time.
-3. Taste comments are NITs.
+1. Formatting and lint run in CI.
+2. Measure the wait for the first review.
+3. On a NIT, the author decides.
 
-## 1. Why shouldn't formatting be argued in review?
+## 1. Move formatting and architecture rules into CI
 
-Like a football match with a referee: once a machine measures offside, nobody argues it face to face. Formatters (Spotless, Prettier) and linters run in CI; bad formatting turns CI red and reviewers needn't mention it. Architecture rules ("controllers don't call repositories") become tests too (ArchUnit).
+A PR that fixes shipping fees has 14 comments, and 11 of them are about braces and import order. The other three are about the fee formula, and they are easy to miss in that crowd.
 
-## 2. How do you cut waiting time?
+Run Spotless or Prettier plus a linter in CI. Bad formatting turns the build red, so reviewers no longer have to mention it. A rule such as "controllers don't call repositories" can be a test too, written with ArchUnit.
 
-- **Measure** time from opening a PR to first review; set a target, e.g. under one working day.
-- **Small PRs**, under about 400 lines: quick to read, reviewed properly.
-- **CODEOWNERS** auto-assigns the right people; rotate so it doesn't all land on one senior.
-- Set fixed review time each day.
+## 2. Cut the time from opening a PR to the first review
 
-## 3. How do you comment without blocking?
+When a PR waits two or three days, its author has moved on and has to reread everything on return. Measure that wait first, then set a target, for example under one working day. These help you reach it:
 
-Label your comments:
-- **Blocking**: bugs, security, wrong business logic.
-- **NIT**: naming, taste; the author decides.
-- **Question**: "why this approach?", not an order.
+- Keep PRs under about 400 lines so they can be read in one sitting.
+- Use CODEOWNERS to assign reviewers automatically, rotating so they don't all land on one senior.
+- Have each person reserve a fixed slot in the day for reviews.
+
+## 3. Separate blocking comments from NITs
+
+Bugs, security holes and wrong business logic must be fixed before merging. For variable names or style preferences, start the comment with `NIT:` and the author may take it or leave it. When you don't follow something, ask "why this approach?".
 
 ## Follow-up questions
 
-- **Two people argue a comment endlessly?** After two rounds, talk for 5 minutes; if still stuck, write it up as a team convention.
-- **An urgent PR during an incident?** Allow merging with one approval, review fully afterwards.
-- **Trap:** requiring every comment, NITs included, to be fixed before merging: reviews slow down and people avoid opening PRs.
+- **What if two people keep arguing over one comment?** After two rounds, talk for 5 minutes, then record the outcome as a team convention.
+- **An urgent PR during an incident?** Allow the merge with one approval and complete the review afterwards.
+- **Trap:** Requiring NITs to be fixed before merging. PRs wait longer, and people start bundling work into big PRs so they have to open fewer of them.

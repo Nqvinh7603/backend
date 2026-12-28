@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Partition** chia bảng **trên cùng một server**: lọc nhanh hơn, xoá dữ liệu cũ rẻ, nhưng **không tăng sức ghi**. **Shard** chia ra **nhiều server**: tăng sức ghi, đổi lại mất transaction và JOIN chung.
+Partition chia bảng trên cùng một server: xoá dữ liệu cũ rẻ, sức ghi vẫn thế. Shard chia ra nhiều server nên ghi được nhiều hơn, đổi lại mất transaction và JOIN chung.
 
 ```mermaid
 flowchart TD
@@ -40,35 +40,29 @@ flowchart TD
 2. Replica chỉ giúp đọc.
 3. Shard là bước cuối cùng.
 
-## 1. Hai cách khác nhau ở đâu?
+## 1. Vì sao replica và partition không giảm tải ghi
 
-Giống chia hồ sơ: partition là chia thành nhiều ngăn trong cùng một tủ; shard là chia ra nhiều tủ ở nhiều phòng, mỗi phòng một người ghi.
+Mọi `INSERT` vẫn vào một primary, rồi từng replica phát lại đủ các lệnh đó. Có thêm máy để đọc, còn tải ghi không giảm.
 
-| Tiêu chí | Partition | Shard |
-|---|---|---|
-| Nằm ở | một server | nhiều server |
-| Tăng sức ghi | không | có |
-| Transaction, JOIN chung | giữ nguyên | mất hoặc rất đắt |
-| Xoá dữ liệu cũ | `DROP PARTITION` rẻ | theo từng shard |
+Partition bảng cũng không giảm tải ghi. Các mảnh vẫn dùng chung CPU, đĩa và log ghi của một instance. Nó hợp với bảng phình theo thời gian: bỏ dữ liệu tháng cũ bằng cách drop cả partition, transaction và JOIN vẫn như trước.
 
-## 2. Thứ tự scale hợp lý là gì?
+Chỉ có shard mới đưa bớt lệnh ghi sang máy khác, vì mỗi shard có primary riêng. Đổi lại, transaction và JOIN chạm hai shard rất đắt.
+
+## 2. Những việc làm trước khi shard
 
 1. Sửa query và index.
-2. Cache cho đọc lặp lại.
-3. Replica cho đọc; kho phân tích cho báo cáo nặng.
-4. Partition cho bảng lớn theo thời gian.
+2. Cache những gì đọc lặp lại.
+3. Thêm replica cho đọc, đưa báo cáo nặng sang kho phân tích.
+4. Partition bảng lớn theo thời gian.
 5. Giảm ghi: gom lô, đẩy việc không gấp qua hàng đợi.
-6. Shard khi ghi hoặc dung lượng vượt một máy.
+6. Shard khi lượng ghi hoặc dung lượng vượt một máy.
 
-Replica **không giúp ghi**: nó vẫn phát lại mọi lệnh ghi.
+## 3. Chia theo hash hay theo khoảng thời gian
 
-## 3. Chia theo khoảng hay theo hash?
-
-- **Hash**: chia đều tải; nên là mặc định.
-- **Khoảng theo thời gian**: hợp để xoá dữ liệu cũ, nhưng mọi lệnh ghi dồn vào mảnh mới nhất.
+Shard thì nên bắt đầu với hash, vì nó rải lệnh ghi đều ra các máy. Chia theo thời gian dồn hết đơn mới vào mảnh mới nhất, nên để dành cho partition.
 
 ## Câu hỏi nối tiếp
 
-- **Partition PostgreSQL có giới hạn gì?** Primary key và unique phải chứa cột partition; truy vấn thiếu cột đó quét mọi partition.
-- **Biện minh việc shard thế nào?** Nêu ngưỡng cụ thể: TB dữ liệu, số lệnh ghi mỗi giây, thời gian restore.
-- **Bẫy:** "Partition giúp scale ghi." Mọi partition vẫn nằm trên một máy.
+- **Partition PostgreSQL có giới hạn gì?** Primary key và unique phải chứa cột partition; truy vấn thiếu cột đó phải xem mọi partition.
+- **Biện minh việc shard thế nào?** Đưa ngưỡng cụ thể: bao nhiêu TB, bao nhiêu lệnh ghi mỗi giây, restore mất bao lâu.
+- **Bẫy:** Đề xuất partition để chữa nghẽn ghi. Làm xong một đợt migration lớn, primary vẫn nhận đúng từng ấy lệnh ghi.

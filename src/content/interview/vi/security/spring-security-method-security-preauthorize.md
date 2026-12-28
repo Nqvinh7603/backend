@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`@PreAuthorize` kiểm quyền ngay trên method bằng một biểu thức, trước khi method chạy. Bật bằng `@EnableMethodSecurity`. Rule URL chặn theo đường dẫn; `@PreAuthorize` chặn theo nghiệp vụ và đọc được cả tham số.
+`@PreAuthorize` kiểm một biểu thức quyền trước khi method chạy, đọc được cả tham số. Rule URL chỉ nhìn đường dẫn và HTTP method.
 
 | | Rule URL | `@PreAuthorize` |
 |---|---|---|
@@ -38,7 +38,7 @@ quiz:
 2. Biểu thức đọc được tham số: `#id`.
 3. Bị từ chối: `AccessDeniedException`, trả 403.
 
-## 1. Code trông thế nào?
+## 1. `@PreAuthorize` so tham số với người đang đăng nhập
 
 ```java
 @Configuration
@@ -55,23 +55,27 @@ class AccountService {
 }
 ```
 
-## 2. `@PostAuthorize` dùng khi nào?
+`nam` gọi `find("lan")`. `nam` đã đăng nhập nên qua được rule URL. Tới `find`, Spring so `#username` là `lan` với người đang đăng nhập là `nam`, thấy lệch thì ném `AccessDeniedException`, thân method không chạy.
 
-Khi phải đọc kết quả mới biết có quyền hay không:
+Bỏ `@EnableMethodSecurity` đi thì code vẫn biên dịch, app vẫn chạy, nhưng hai annotation kia không kiểm gì cả.
+
+## 2. `@PostAuthorize` kiểm chủ sở hữu sau khi đọc bản ghi
+
+Với `read(id)`, chủ tài khoản nằm trong bản ghi, nên phải kiểm sau khi có kết quả:
 
 ```java
 @PostAuthorize("returnObject.owner == authentication.name")
 public Account read(Long id) { }
 ```
 
-Method vẫn chạy xong rồi mới bị chặn, nên chỉ hợp cho thao tác đọc.
+Lúc bị chặn thì method đã chạy xong. Chỉ đặt `@PostAuthorize` lên thao tác đọc, vì email đã gửi không rút lại được.
 
-## 3. Nên dùng cái nào?
+## 3. Dùng cả rule URL và `@PreAuthorize`
 
-Cả hai. Rule URL chặn sớm ở filter. `@PreAuthorize` bảo vệ service kể cả khi được gọi từ job hay consumer, không qua HTTP.
+Rule URL chặn thô ngay ở filter, như `/admin/**` cần role ADMIN. `@PreAuthorize` đặt ở service cho rule nghiệp vụ, và vẫn có hiệu lực khi job hay consumer gọi vào. Ở đó không có ai đăng nhập, nên job phải tự đặt một `Authentication` trước, thiếu nó Spring ném exception.
 
 ## Câu hỏi nối tiếp
 
 - **Bật sẵn những gì?** `@PreAuthorize`, `@PostAuthorize`, `@PreFilter`, `@PostFilter`.
 - **`hasRole` hay `hasAuthority`?** `hasRole('ADMIN')` kiểm authority `ROLE_ADMIN`; `hasAuthority` kiểm đúng chuỗi bạn ghi.
-- **Bẫy:** method security chạy bằng Spring AOP. Gọi `this.close(id)` trong cùng class thì không có kiểm quyền nào.
+- **Bẫy:** Gọi `this.close(id)` trong cùng class thì lời gọi không qua proxy của Spring AOP, user thường cũng đóng được tài khoản.

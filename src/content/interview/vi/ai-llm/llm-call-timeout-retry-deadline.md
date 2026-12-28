@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đặt **một deadline tổng** cho request (ví dụ 15 s), **timeout mỗi lời gọi LLM nhỏ hơn nó**, và giữ **một lớp retry** sao cho **số lần thử × timeout < deadline**.
+Chốt trước request được chờ tối đa bao lâu, ví dụ 15 giây. Chỉ để một lớp retry, và số lần thử × timeout mỗi lời gọi phải dưới 15 giây.
 
 ```mermaid
 flowchart TD
@@ -39,17 +39,15 @@ flowchart TD
 
 1. Nhiều lớp retry là nhân số lần gọi.
 2. Không retry 4xx, trừ 429.
-3. Mỗi lần thử là trả tiền token lại.
+3. Mỗi lần thử lại tốn thêm token.
 
-## 1. Vì sao cấu hình mặc định nguy hiểm?
+## 1. Nhiều lớp retry nhân số lần gọi LLM
 
-Giống ba người cùng được dặn "gọi không được thì gọi lại": mỗi người gọi lại 3 lần, tổng thành 9 cuộc gọi, ai cũng tốn tiền.
+Provider trả 503 đúng lúc người dùng bấm "Tóm tắt". SDK của Anthropic tự gọi lại 2 lần, vậy là 3 lời gọi. Bên ngoài có `@Retryable` chạy 3 lần nữa, thành 3 × 3 = 9. Nếu mỗi lời gọi được chờ 60 giây thì thread có thể bị giữ tới 9 phút, còn người dùng đã đóng tab từ lâu.
 
-- SDK của nhà cung cấp tự retry: SDK Anthropic retry 2 lần, thành 3 lần gọi.
-- Spring AI 2 dùng retry của SDK cho OpenAI và Anthropic; với Ollama, Mistral thì mặc định retry 10 lần (`spring.ai.retry`).
-- Bọc thêm `@Retryable` 3 lần: tới 9 lần gọi, mỗi lần 1–60 giây và tốn token.
+Rắc rối là ít ai biết SDK đang tự retry. Spring AI 2 dùng luôn retry của SDK cho OpenAI và Anthropic. Với Ollama và Mistral thì nó tự làm, mặc định tới 10 lần, chỉnh ở `spring.ai.retry`.
 
-## 2. Cấu hình gọn thế nào?
+## 2. Chia deadline 15 giây cho hai lần gọi
 
 ```yaml
 spring.ai.anthropic.max-retries: 1   # OpenAI: spring.ai.openai.max-retries
@@ -57,13 +55,14 @@ spring.ai.anthropic.max-retries: 1   # OpenAI: spring.ai.openai.max-retries
 # timeout mỗi call 6 s × 2 lần < deadline 15 s
 ```
 
-## 3. Streaming cần gì thêm?
+Hai lần gọi hết nhiều nhất 12 giây, còn 3 giây cho quãng nghỉ ở giữa. Nên để SDK giữ phần retry vì nó biết đọc `retry-after`. Nhưng provider bảo chờ 30 giây thì SDK có thể chờ thật, nên deadline tổng vẫn phải canh riêng.
 
-- Timeout cho **token đầu tiên** và cho **khoảng lặng** giữa các chunk.
-- Câu bị cắt giữa chừng vẫn là HTTP 200: phải kiểm lý do dừng (`finish_reason`, Anthropic gọi là `stop_reason`).
+## 3. Timeout và `finish_reason` khi stream
+
+Khi stream, một timeout chung không đủ. Đặt một cái cho token đầu tiên, một cái cho khoảng lặng giữa hai chunk. Nhận xong thì xem `finish_reason` (Anthropic gọi là `stop_reason`), vì câu bị cắt giữa chừng vẫn mang HTTP 200.
 
 ## Câu hỏi nối tiếp
 
-- **429 do hết hạn mức thì sao?** Retry vài lần có giãn cách; hết hạn mức tháng thì retry vô ích.
-- **Hết deadline thì làm gì?** Trả lỗi rõ ràng hoặc câu trả lời dự phòng, không chờ thêm.
-- **Bẫy:** "Tăng deadline lên là hết lỗi." Chỉ làm người dùng chờ lâu hơn và tốn thêm token.
+- **Gặp 429 thì sao?** Gọi quá nhanh thì giãn ra rồi thử lại. Hết hạn mức tháng thì retry vô ích.
+- **Hết deadline thì trả gì?** Một lỗi rõ ràng hoặc câu dự phòng, trả ngay.
+- **Bẫy:** Nâng deadline lên 60 giây cho đỡ lỗi. Người dùng chờ lâu gấp bốn, còn chín lời gọi vẫn là chín lời gọi.

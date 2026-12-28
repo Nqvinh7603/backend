@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Head sampling** quyết định ở service đầu: rẻ nhưng **chưa biết trace nào sẽ lỗi**. **Tail sampling** quyết định ở Collector **sau khi thấy cả trace**: giữ được mọi lỗi, nhưng tốn bộ nhớ.
+Tải nhỏ thì giữ hết. Tải lớn thì tail sampling ở Collector: giữ mọi trace lỗi, chậm và vài phần trăm còn lại. Head sampling rẻ hơn.
 
 ```mermaid
 flowchart TD
@@ -35,40 +35,32 @@ flowchart TD
   C -->|"còn lại"| P["Giữ vài %"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Head rẻ nhưng không biết lỗi.
 2. Tail giữ chắc trace lỗi.
 3. Bất đồng bộ mang `traceparent`.
 
-## 1. Head và tail khác nhau thế nào?
+## 1. Head sampling quyết định ở service đầu tiên
 
-Giống chọn bài báo để lưu: head là quyết định lưu hay không khi mới đọc tiêu đề; tail là đọc hết bài rồi mới quyết, nên chắc chắn giữ được bài quan trọng.
+Với head sampling, service nhận request đầu tiên quyết định luôn có giữ trace hay không, rồi ghi cờ vào `traceparent`. Các service sau làm theo, nên trace được giữ thì đủ span.
 
-| | Head | Tail |
-|---|---|---|
-| Quyết định ở | service đầu tiên | Collector, khi đủ span |
-| Giữ chắc trace lỗi | không | có |
-| Chi phí | rẻ | bộ nhớ, mọi span phải về cùng một Collector |
+Spring Boot mặc định giữ 10%, nên trung bình mười request lỗi thì chín cái không có trace. OpenTelemetry Java agent mặc định giữ 100%.
 
-- Head: quyết định đi theo `traceparent`, nên **mọi service làm theo service đầu**. Mỗi service tự quyết riêng thì trace bị đứt khúc.
-- Mặc định: Spring Boot giữ **10%**, Java agent giữ **100%**.
+## 2. Tail sampling quyết định ở Collector
 
-## 2. Chọn chính sách nào?
+Tail sampling gửi hết span về Collector. Collector giữ chúng trong bộ nhớ, đợi hết `decision_wait` rồi mới xét: có lỗi, chậm hoặc thuộc luồng quan trọng thì giữ, còn lại lấy vài phần trăm.
 
-- **Tải nhỏ**: giữ 100%, xoá sau vài ngày.
-- **Tải lớn**: tail giữ **mọi lỗi, request chậm, luồng quan trọng** và vài phần trăm còn lại.
+Mọi span của một trace phải về cùng một Collector, nên phía trước cần một lớp chia tải theo trace id. Tải nhỏ thì khỏi dựng thứ này, giữ 100% và xoá sau vài ngày.
 
-## 3. Truyền context qua luồng bất đồng bộ?
+## 3. Truyền `traceparent` qua Kafka và outbox
 
-- **Kafka**: producer đặt `traceparent` vào header message, consumer tạo span con.
-- **Outbox**: lưu `traceparent` trong bản ghi outbox, vì thread gửi đi sau không có context.
-- **Xử lý theo lô**: dùng **span link**, vì một span không có nhiều cha.
+HTTP client tự gắn `traceparent`, còn message Kafka thì phải có ai đó đặt nó vào header. Consumer đọc header và tạo span con.
+
+Dùng outbox thì lưu `traceparent` ngay trong bản ghi, vì lúc thread khác gửi đi thì context của request đã hết. Consumer gom 100 message xử lý một lượt thì dùng span link trỏ về từng trace, do một span chỉ có một cha.
 
 ## Câu hỏi nối tiếp
 
-- **Collector chết có làm chậm request?** Không; span gửi theo lô bất đồng bộ, hàng đợi đầy thì span bị bỏ.
-- **Span không được lấy mẫu thì còn lọc log được?** Được, log vẫn có trace id.
-- **Bẫy:** "Mỗi service lấy mẫu 1% độc lập." Trace sẽ bị đứt khúc.
+- **Collector chết có làm chậm request không?** Không. Span gửi theo lô ở luồng riêng, hàng đợi đầy thì span bị bỏ.
+- **Trace bị bỏ thì còn tìm log được không?** Được, log vẫn có trace id.
+- **Bẫy:** Cho mỗi service tự bốc ngẫu nhiên 1% thì trace qua hai service chỉ còn đủ cả hai đoạn ở 1 trên 10.000 request.

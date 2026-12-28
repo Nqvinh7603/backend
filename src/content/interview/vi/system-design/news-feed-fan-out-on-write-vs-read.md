@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Fan-out on write** (push) chèn post id vào **inbox** của từng follower khi đăng: đọc rất nhanh, ghi tốn. **Fan-out on read** (pull) gom bài khi mở feed: ghi rẻ, đọc chậm. Hệ thống thật dùng **hybrid**.
+Fan-out on write (push) chèn post id vào inbox từng follower lúc đăng: đọc nhanh, ghi tốn. Fan-out on read (pull) gom bài lúc mở feed. Hệ thống lớn dùng cả hai.
 
 ```mermaid
 flowchart TD
@@ -35,35 +35,28 @@ flowchart TD
   R --> F
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Push đọc nhanh, ghi O(số follower).
 2. Inbox chỉ lưu post id.
 3. Phân trang bằng cursor.
 
-## 1. Hai cách so với nhau thế nào?
+## 1. Push ghi 5.000 inbox cho một bài đăng
 
-Giống phát báo: push là giao báo tận nhà mỗi sáng, pull là mỗi người tự ra sạp gom báo.
+Tác giả có 5.000 follower bấm đăng. Với push, worker chèn post id vào 5.000 inbox, mỗi follower mở feed chỉ cần đọc một inbox. Với pull, bài chỉ được ghi một lần, nhưng ai theo dõi 300 người thì mỗi lần mở feed phải lấy bài từ 300 nguồn rồi trộn.
 
-| | Fan-out on write | Fan-out on read |
-|---|---|---|
-| Khi đăng | O(số follower) lần ghi | 1 lần ghi |
-| Khi đọc | 1 lần đọc inbox | Gom từ N người, trộn |
-| Hợp với | User thường, đọc nhiều | Celebrity |
+Đa số người dùng đọc nhiều, đăng ít, nên chọn push. Riêng celebrity có 10 triệu follower thì một bài thành 10 triệu lần ghi, nhóm này để pull.
 
-## 2. Vì sao inbox chỉ lưu post id?
+## 2. Inbox trong Redis chỉ lưu post id
 
-Một bài nằm trong hàng nghìn inbox: lưu cả nội dung tốn **gấp nghìn lần**, sửa bài phải sửa nghìn chỗ. Inbox là Redis sorted set `feed:{user_id}` ~800 id; lúc đọc mới lấy nội dung.
+Inbox là sorted set `feed:{user_id}`, giữ khoảng 800 id mới nhất. Nếu lưu cả nội dung thì bài trên có 5.000 bản sao, tác giả sửa một chữ là phải sửa 5.000 chỗ. Lưu id thì chỉ sửa bản gốc, đổi lại lúc đọc phải lấy thêm nội dung theo danh sách id.
 
-## 3. Vì sao cursor thay vì offset?
+## 3. `OFFSET` làm trang 2 lặp bài
 
-Bài mới liên tục chèn lên đầu: với `OFFSET 20`, trang 2 bị lệch, người dùng **thấy lại** hoặc **bỏ sót** bài. Cursor là id bài cuối của trang trước.
+Người dùng đang đọc 20 bài đầu thì có 3 bài mới chèn lên trên. `OFFSET 20` đếm lại từ đầu danh sách, nên trang 2 hiện lại 3 bài đã xem. Nếu có bài bị xoá thì lại sót bài. Cursor là id bài cuối của trang trước, lấy tiếp các bài cũ hơn id đó nên không bị lệch.
 
 ## Câu hỏi nối tiếp
 
-- **Fan-out chạy ở đâu?** Bất đồng bộ: sự kiện Kafka → worker ghi inbox theo lô.
-- **Cuộn sâu hơn 800 bài?** Chuyển sang pull.
-- **Bẫy:** "Chọn một trong hai cho cả hệ thống." Gần như mọi mạng xã hội lớn dùng hybrid.
+- **Fan-out chạy ở đâu?** Chạy bất đồng bộ: đăng bài phát sự kiện Kafka, worker đọc rồi ghi inbox theo lô.
+- **Cuộn quá 800 bài thì sao?** Chuyển sang pull cho phần cũ hơn.
+- **Bẫy:** Chỉ dùng push cho mọi tác giả thì một bài của celebrity làm nghẽn hàng đợi, và bài của người khác cũng tới muộn.

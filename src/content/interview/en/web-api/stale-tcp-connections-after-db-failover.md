@@ -19,12 +19,12 @@ quiz:
   wrong:
     - "A DB does not lock tables for being idle. Locks belong to running transactions, and there were none all night."
     - "True, the JVM caches DNS, but that explains the failover case. Here the DB's IP did not change."
-    - "HikariCP hands out an idle connection at once. What hangs is the query sent on a dead connection."
+    - "HikariCP waits at most 30 seconds by default to hand out a connection. What hangs is the query sent on a dead connection."
 ---
 
 ## Short answer
 
-Both are **dead connections sitting in the pool**: after failover they still point at **the old database**; after a quiet night, **NAT or a firewall dropped them** without telling the app.
+In both cases the pool is holding broken connections. After failover, old connections still lead to the old database. After a quiet night, a firewall or NAT has dropped the connection without telling the app.
 
 ```mermaid
 flowchart TD
@@ -36,26 +36,25 @@ flowchart TD
   E --> X
 ```
 
-
 **3 points to say:**
 
 1. Failover: the pool and DNS cache keep the old IP.
-2. After a quiet night: TCP resends for ~15 minutes.
-3. Socket timeout, short `maxLifetime`.
+2. After a quiet night: TCP resends for about 15 minutes.
+3. Set a socket timeout and a short `maxLifetime`.
 
-## 1. Why does the app still fail after failover?
+## 1. After failover the pool still holds connections to the old primary
 
-Like moving house while your contacts still have the old number: calls go nowhere.
+Failover points the DB host name at a new IP, but connections already open still lead to the old machine. If that machine is dead, running queries hang until they hit a timeout. If it becomes a read-only replica, the connection stays alive, the pool keeps it and every write fails.
 
-- **The JVM caches DNS**: the host name points to the new IP but the JVM still remembers the old one (30 seconds by default; tune with `networkaddress.cache.ttl`).
-- **The pool keeps old connections**, which only fail when they hit a timeout.
-- **The old database may become read-only**: write errors drag on.
+The JVM also caches DNS for 30 seconds by default (`networkaddress.cache.ttl`), so new connections can go to the wrong place during that time.
 
-## 2. Why does it hang 15 minutes after a quiet night?
+## 2. A firewall drops packets silently and TCP resends for 15 minutes
 
-NAT, load balancers and firewalls **drop connections idle too long** (AWS NAT about 350 seconds) without sending a reset. The app writes to that connection, the packet is dropped, and TCP **resends again and again** for about **15 minutes** before giving up.
+Many firewalls forget connections that stay idle too long, then drop packets without sending an RST. Linux keeps resending for about 15 minutes (`tcp_retries2`) before it reports an error. AWS NAT Gateway also forgets after 350 seconds but answers with an RST, so the app fails at once.
 
-## 3. How do you configure HikariCP?
+HikariCP checks an idle connection before lending it, for at most 5 seconds, so this hang is more common with pools that don't check on borrow.
+
+## 3. A short `max-lifetime` and a `socketTimeout` limit how long errors last
 
 ```yaml
 spring.datasource.hikari:
@@ -64,10 +63,10 @@ spring.datasource.hikari:
   connection-timeout: 3000
 ```
 
-Add `socketTimeout` to the JDBC URL so nothing waits forever.
+A 5-minute `max-lifetime` makes the pool drop connections to the old primary within about that time. Add `socketTimeout` to the JDBC URL, longer than your slowest query, so nothing waits forever. PostgreSQL reads it in seconds, MySQL in milliseconds.
 
 ## Follow-up questions
 
-- **How do you clear the pool on failover?** HikariCP `softEvictConnections()`, or a proxy like RDS Proxy.
-- **How do you prove the cause?** `tcpdump` shows resent packets with no reply.
-- **Trap:** "A 30-second DB failover means the app recovers in 30 seconds." Without the right timeouts, the app fails far longer.
+- **How do you drop all old connections right at failover?** Call HikariCP's `softEvictConnections()`, or put RDS Proxy in between.
+- **How do you prove the cause?** `tcpdump` shows one packet resent many times with no reply.
+- **Trap:** The DB may fail over in 30 seconds while the app keeps failing far longer. `maxLifetime` defaults to 30 minutes, so write errors can last nearly that long.

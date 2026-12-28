@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-There are 5 advice types. `@Before` runs before the method. `@AfterReturning`, `@AfterThrowing` and `@After` run after it. `@Around` wraps the whole method and decides whether the real method runs.
+Spring AOP has 5 advice types. `@Before` and `@After` only run extra code before or after the method. `@Around` wraps the whole method and decides whether to call it at all.
 
 | Advice | Runs when |
 |---|---|
@@ -40,7 +40,9 @@ There are 5 advice types. `@Before` runs before the method. `@AfterReturning`, `
 2. `@After` runs on exceptions too.
 3. Pick the weakest type that does the job.
 
-## 1. What does `@Around` look like?
+## 1. Timing a method with `@Around`
+
+To time a method you read the clock before it runs and again once it is done. `@Around` keeps the `start` variable across both moments:
 
 ```java
 @Around("execution(* com.shop.service.*.*(..))")
@@ -52,17 +54,14 @@ public Object time(ProceedingJoinPoint pjp) throws Throwable {
 }
 ```
 
-The return type should be `Object`. Declared as `void`, the caller always gets `null`.
+The real method runs only at `pjp.proceed()`. Forget that line and the app still starts, but the method is skipped and the caller gets whatever the advice returns. If the advice is declared `void`, the caller always gets `null`.
 
-## 2. Which type for which job?
+## 2. Picking the advice for the job
 
-- `@Before`: log inputs, check a precondition.
-- `@AfterReturning`: log the result.
-- `@AfterThrowing`: count errors, send an alert.
-- `@Around`: timing, retry, caching.
+`@Before` is enough to check a precondition or log the input. Use `@AfterReturning` to read the result, `@AfterThrowing` to count errors and `@After` for cleanup. Keep `@Around` for work that has to control the call itself, such as timing, retry or caching.
 
 ## Follow-up questions
 
 - **Why not use `@Around` for everything?** A weaker type has fewer ways to go wrong: you cannot forget `proceed()` or forget to return the result.
 - **Can `@Before` stop the method?** Yes, by throwing an exception.
-- **Trap:** "`@After` runs only when the method succeeds." It also runs when the method throws, like `finally`.
+- **Trap:** Logging "success" in `@After`. It still runs when the method throws, so the log is wrong; use `@AfterReturning`.

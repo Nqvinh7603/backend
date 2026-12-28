@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**WireMock** dựng **server HTTP giả** trong test. Client thật gọi tới nó qua mạng, nên test kiểm được **JSON, timeout và xử lý lỗi**.
+WireMock dựng một server HTTP giả ngay trong test. Client thật gọi tới đó, nên test kiểm được JSON, timeout và cách xử lý lỗi.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Kiểm được phần mạng của client: timeout, mã lỗi, JSON.
-2. Tạo lỗi theo ý: 503, chậm, đứt kết nối.
-3. Không gọi API thật trong CI.
+1. Kiểm phần HTTP của client: timeout, mã lỗi, JSON.
+2. Tạo lỗi theo ý: 503, trả lời chậm, đứt kết nối.
+3. CI không gọi API thật.
 
-## 1. Viết thế nào?
+## 1. Test timeout 2 giây với `withFixedDelay(3000)`
 
-Giống diễn tập với diễn viên đóng vai khách hàng: kịch bản do mình viết.
+Cổng thanh toán nhận yêu cầu rồi ba giây sau mới trả lời, trong khi client chỉ được chờ hai giây. Sandbox thật không chậm đúng lúc mình cần, còn WireMock thì đặt được:
 
 ```java
 @WireMockTest(httpPort = 8089)
@@ -54,14 +54,16 @@ class PaymentClientTest {
 }
 ```
 
-## 2. Nên viết những ca nào?
+`client` là `PaymentClient` thật, có base URL trỏ tới `localhost:8089`. Ai lỡ xoá cấu hình timeout thì client chờ đủ 3 giây, nhận 200, và test đỏ vì không có exception.
 
-- **Thành công**: kiểm body gửi đi bằng `verify(postRequestedFor(...).withRequestBody(...))`.
-- **Lỗi 4xx, 5xx**: client đổi thành lỗi nghiệp vụ, không ném lỗi HTTP thô ra ngoài.
-- **Chậm, đứt kết nối**: `withFixedDelay`, `withFault(Fault.CONNECTION_RESET_BY_PEER)`.
+## 2. Các ca thành công, 4xx, 5xx và đứt kết nối
+
+Ca thành công cần kiểm cả chiều gửi: `verify(postRequestedFor(...).withRequestBody(...))` cho biết số tiền và mã đơn có nằm đúng trong JSON không.
+
+Với 4xx và 5xx, client phải đổi thành lỗi nghiệp vụ như "thẻ bị từ chối" hay "cổng đang lỗi", để code bên ngoài không phải đọc mã HTTP. Đứt kết nối giữa chừng thì giả bằng `withFault(Fault.CONNECTION_RESET_BY_PEER)`. Timeout nên có exception riêng, vì lúc đó chưa biết tiền đã trừ hay chưa.
 
 ## Câu hỏi nối tiếp
 
 - **Trỏ Spring Boot tới WireMock thế nào?** Đặt base URL bằng `@DynamicPropertySource` hoặc property riêng cho test.
-- **Stub lệch API thật thì sao?** Thêm contract test, xem [contract test](https://steelreed.com/interview/testing/consumer-driven-contract-testing/).
-- **Bẫy:** "Mock `PaymentClient` là đủ." Nó không kiểm timeout, JSON hay mapping lỗi, đúng chỗ hay vỡ nhất.
+- **Stub lệch với API thật thì sao?** Test vẫn xanh dù API đã đổi. Với service nội bộ thì thêm [contract test](https://steelreed.com/interview/testing/consumer-driven-contract-testing/); với bên thứ ba thì chạy định kỳ vài test với sandbox.
+- **Bẫy:** Mock `PaymentClient` bằng Mockito là thay luôn phần cần kiểm. Timeout cấu hình sai hay JSON lệch tên field vẫn lọt lên production.

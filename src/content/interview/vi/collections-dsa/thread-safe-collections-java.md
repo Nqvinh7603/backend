@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`HashMap` không an toàn** khi nhiều thread ghi. **`synchronizedMap`** an toàn nhưng **khoá cả map**. **`ConcurrentHashMap`** khoá từng bucket: **lựa chọn mặc định**.
+`HashMap` hỏng khi nhiều thread cùng ghi. `Hashtable` và `synchronizedMap` an toàn nhưng khoá cả map. `ConcurrentHashMap` khoá từng bucket, nên chọn mặc định.
 
 ```mermaid
 flowchart TD
@@ -36,36 +36,35 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Dùng `merge`, `compute` cho thao tác nguyên tử.
+1. Đếm, cộng dồn: `merge`, `compute`.
 2. `CopyOnWriteArrayList`: đọc nhiều, ghi hiếm.
-3. Producer–consumer dùng `BlockingQueue` có giới hạn.
+3. Producer–consumer: `BlockingQueue` có giới hạn.
 
-## 1. Các lựa chọn khác nhau thế nào?
+## 1. Đếm bằng `merge` để tránh race condition
 
-Giống phòng họp: `synchronizedMap` khoá cả phòng, mỗi lần một người; `ConcurrentHashMap` khoá từng ghế, nhiều người làm cùng lúc.
-
-| Loại | Cách an toàn | Hợp khi |
-|---|---|---|
-| `synchronizedMap` | một khoá cho cả map | ít thread |
-| `ConcurrentHashMap` | khoá từng bucket | mặc định |
-| `CopyOnWriteArrayList` | copy mảng khi ghi | đọc nhiều, ghi rất ít |
-| `ArrayBlockingQueue` | khoá + chờ | producer–consumer |
-
-## 2. Vẫn bị race ở đâu?
-
-Từng method an toàn, nhưng ghép hai method thì không: giữa `get` và `put`, thread khác có thể chen vào.
+Bài viết số 7 đang có 41 lượt xem, hai người mở cùng lúc. Thread nào cũng đọc ra 41 và ghi lại 42, thế là mất một lượt. Đổi sang `ConcurrentHashMap` mà giữ nguyên dòng đầu dưới đây thì vẫn mất:
 
 ```java
-map.put(k, map.get(k) + 1);       // race: mất lượt đếm
-map.merge(k, 1, Integer::sum);    // đúng, nguyên tử
+map.put(k, map.getOrDefault(k, 0) + 1);   // race: mất lượt đếm
+map.merge(k, 1, Integer::sum);            // đúng, nguyên tử
 ```
 
-## 3. Producer–consumer dùng queue nào?
+Từng method an toàn, còn khoảng giữa lúc đọc và lúc ghi thì không ai giữ. `merge` làm cả hai việc trong một lần khoá bucket.
 
-`ArrayBlockingQueue` hoặc `LinkedBlockingQueue` **có giới hạn**: đầy thì producer chờ, nên bộ nhớ không phình mãi.
+## 2. Khoá cả map và khoá từng bucket
+
+`Hashtable` có từ Java 1.0, method nào cũng `synchronized`. `Collections.synchronizedMap` bọc một map có sẵn và cũng dùng một khoá chung. Với cả hai, một thread đang đọc thì các thread khác phải chờ.
+
+`ConcurrentHashMap` đọc không cần khoá, ghi chỉ khoá bucket đang sửa, nên hai key ở hai bucket ghi song song được. Code mới cứ chọn nó. Đổi lại, nó không nhận key hay value `null`.
+
+## 3. `CopyOnWriteArrayList` và `BlockingQueue`
+
+`CopyOnWriteArrayList` chép lại cả mảng mỗi lần ghi, còn người đọc thì khỏi khoá. Danh sách listener đăng ký lúc khởi động rất hợp, danh sách ghi liên tục thì đừng.
+
+Một bên tạo việc, một bên xử lý thì dùng `ArrayBlockingQueue`, hoặc `LinkedBlockingQueue` có truyền sức chứa. Hàng đầy thì bên tạo việc phải chờ ở `put`, bộ nhớ không phình mãi.
 
 ## Câu hỏi nối tiếp
 
-- **`HashMap` nhiều thread ghi bị gì?** Mất entry, sai `size`; Java 7 còn có thể lặp vô hạn khi resize.
-- **Duyệt `synchronizedList` cần gì?** Bọc vòng lặp trong `synchronized (list)`.
-- **Bẫy:** "Collection thread-safe thì code dùng nó cũng an toàn." Ghép nhiều method vẫn race.
+- **Nhiều thread ghi `HashMap` thì bị gì?** Mất entry, sai `size`. Java 7 còn có thể lặp vô hạn khi resize.
+- **Duyệt `synchronizedList` cần gì?** Bọc cả vòng lặp trong `synchronized (list)`.
+- **Bẫy:** Đổi sang collection thread-safe rồi yên tâm luôn. Chỗ nào gọi hai method nối nhau vẫn race, phải tìm method gộp như `merge`, `putIfAbsent`.

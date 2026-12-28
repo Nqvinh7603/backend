@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**State**: object đổi **hành vi theo trạng thái hiện tại**; mỗi trạng thái là một class **tự quyết bước chuyển** (`PENDING → PAID → SHIPPED`). **Strategy** cùng cấu trúc nhưng **người gọi chọn thuật toán**.
+State: object đổi hành vi theo trạng thái hiện tại, mỗi trạng thái là một class tự quyết bước chuyển. Strategy có cấu trúc giống vậy nhưng người gọi chọn thuật toán.
 
 | | State | Strategy |
 |---|---|---|
@@ -39,9 +39,9 @@ quiz:
 2. Strategy do người gọi chọn.
 3. Ít trạng thái thì enum là đủ.
 
-## 1. State pattern trông thế nào?
+## 1. Mỗi trạng thái đơn hàng là một class có `cancel()` riêng
 
-Giống đèn giao thông: đèn đỏ tự biết sau nó là xanh, không ai phải hỏi `if`.
+Khách bấm huỷ, `Order` không kiểm tra `status` mà chạy `state = state.cancel();`. Đơn đang `Pending` thì nhận về `Cancelled`. Đơn đã `Shipped` thì `cancel()` ném lỗi và state giữ nguyên.
 
 ```java
 sealed interface OrderState permits Pending, Paid, Shipped, Cancelled {
@@ -51,15 +51,11 @@ record Pending() implements OrderState { public OrderState cancel() { return new
 record Shipped() implements OrderState {}   // cancel(): ném lỗi
 ```
 
-`Order` chỉ giữ `state` và uỷ quyền: `state = state.cancel();`. Đơn `SHIPPED` thì chính `Shipped` từ chối.
+## 2. Strategy do request chọn, State tự trả về trạng thái kế
 
-## 2. Khác Strategy ở đâu?
+Sơ đồ class gần như giống nhau, nên hãy xem ai chọn implementation. Khách chọn ship GHN hay GHTK thì request quyết định cách tính phí, class GHN không cần biết có GHTK. Đó là [Strategy pattern trong Spring](https://steelreed.com/interview/oop-design/strategy-pattern-spring/). Ở State, `Pending` tự trả về `Cancelled`.
 
-- Strategy: phí ship GHN hay GHTK do **request quyết định**; xem [Strategy pattern trong Spring](https://steelreed.com/interview/oop-design/strategy-pattern-spring/).
-- State: `Pending` **trả về** trạng thái kế; logic bên trong quyết định.
-- Sơ đồ class giống hệt; hỏi "**ai chọn implementation tiếp theo?**".
-
-## 3. Khi nào enum + switch là đủ?
+## 3. Enum kèm bảng chuyển là đủ khi chỉ kiểm tra được phép hay không
 
 ```java
 enum Status { PENDING, PAID, SHIPPED, CANCELLED;
@@ -67,11 +63,10 @@ enum Status { PENDING, PAID, SHIPPED, CANCELLED;
     boolean canMoveTo(Status to) { return NEXT.getOrDefault(this, Set.of()).contains(to); } }
 ```
 
-- **Enum + bảng chuyển**: vài trạng thái, khác nhau chủ yếu ở "được phép hay không".
-- **State class**: mỗi trạng thái có hành vi riêng đáng kể.
+Vài trạng thái chỉ khác nhau ở bước được chuyển thì chọn enum, quy tắc nằm một chỗ và dễ test. Khác nhau thêm một hai dòng xử lý thì `switch` trên enum vẫn ổn. Khi mỗi trạng thái có cách tính phí, gửi thông báo và xử lý huỷ riêng thì tách thành State class.
 
 ## Câu hỏi nối tiếp
 
 - **Lưu DB thế nào?** Lưu enum `status`, nạp lên thì map sang object State.
 - **Hai request cùng chuyển trạng thái?** `UPDATE ... WHERE id=? AND status='PENDING'` rồi kiểm số dòng, hoặc `@Version`.
-- **Bẫy:** "Có State pattern thì không cần lo đồng thời." Hai instance nạp từ DB vẫn tranh nhau.
+- **Bẫy:** State pattern không xử lý đồng thời. Hai request nạp cùng một đơn thành hai object, cả hai đều thấy `Pending` và cùng chuyển được.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-SQL has groups: **DDL** (table structure), **DML** (data), **DCL** (permissions), **TCL** (transactions). `DELETE` removes **row by row**, `TRUNCATE` **empties the data but keeps the table**, `DROP` **removes the whole table**.
+DDL defines tables, DML reads and writes data, DCL handles permissions, TCL controls transactions. `DELETE` removes row by row, `TRUNCATE` empties the table but keeps it, `DROP` removes the table itself.
 
 ```mermaid
 flowchart TD
@@ -34,33 +34,37 @@ flowchart TD
   S --> D["TCL: transactions<br/>COMMIT, ROLLBACK, SAVEPOINT"]
 ```
 
-
 **3 points to say:**
 
 1. `TRUNCATE` is DDL and fast.
 2. `DELETE` has `WHERE` and fires triggers.
 3. Delete large volumes in batches.
 
-## 1. How do the three differ?
+## 1. `DELETE`, `TRUNCATE` and `DROP` on the same `access_log` table
 
-Like clearing a cupboard: take items out one by one (`DELETE`), empty it but keep the cupboard (`TRUNCATE`), throw out the cupboard itself (`DROP`).
+Say `access_log` is full of test data and has to be cleared before launch. `DELETE FROM access_log` does it, but the database marks and logs every row, so the bigger the table the longer it takes. `TRUNCATE access_log` releases the data storage at once and finishes very quickly, with columns, indexes and permissions intact. `DROP TABLE access_log` removes the table too, and the next `INSERT` fails.
 
-| | `DELETE` | `TRUNCATE` | `DROP` |
-|---|---|---|---|
-| Group | DML | DDL | DDL |
-| `WHERE` | yes | no | no |
-| Speed | slow, logs each row | very fast | fast |
-| Rollback | yes | PostgreSQL yes; MySQL no | like `TRUNCATE` |
+Here `TRUNCATE` is the right pick. To remove only part of the data you need `DELETE`, since the other two take no `WHERE`. `TRUNCATE` is also refused when another table has a foreign key pointing to this one.
 
-## 2. Is deleting 100 million rows with `DELETE` a problem?
+## 2. `TRUNCATE` can be rolled back on PostgreSQL but not on MySQL
 
-Yes. It produces a huge log, holds locks for a long time and leaves the table bloated.
+PostgreSQL lets DDL run inside a transaction, so after a `TRUNCATE` or `DROP` a `ROLLBACK` brings everything back. MySQL and Oracle commit implicitly on both commands, and a later `ROLLBACK` recovers nothing. `DELETE` can be rolled back on all three.
 
-- To remove everything: use `TRUNCATE`.
-- To remove a large part: **delete in batches** (say 10,000 rows per round), or **partition** by time and drop whole partitions.
+## 3. Deleting old logs from a 100-million-row table in batches
+
+One `DELETE` over tens of millions of rows writes a huge amount of log, holds its locks until commit and leaves the table bloated. Split it up, one transaction per batch:
+
+```sql
+-- PostgreSQL: repeat until it deletes 0 rows
+DELETE FROM access_log
+WHERE id IN (SELECT id FROM access_log
+             WHERE created_at < DATE '2026-01-01' LIMIT 10000);
+```
+
+If this happens every month, partition by month and `DROP` the old partition, which is far lighter.
 
 ## Follow-up questions
 
-- **Does `TRUNCATE` fire `ON DELETE` triggers?** It doesn't fire row-level triggers.
-- **Can you name columns `order` or `user`?** You'd have to quote them everywhere, which is error-prone; use names like `sort_order`.
-- **Trap:** "`TRUNCATE` is a faster `DELETE` and can always be rolled back." On MySQL it commits implicitly.
+- **Does `TRUNCATE` fire `ON DELETE` triggers?** No, because it doesn't process individual rows.
+- **Can you name a column `order`?** Yes, if you put it in double quotes every time (backticks in MySQL), which is easy to forget. `sort_order` saves the trouble.
+- **Trap:** Treating `TRUNCATE` as a fast `DELETE`. On MySQL it also commits whatever the transaction had changed before it.

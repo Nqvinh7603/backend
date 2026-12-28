@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-`S3Presigner` signs the URL inside your app with the IAM role's credentials, so the URL dies when those temporary credentials expire.
+`S3Presigner` signs the URL inside your app with the IAM role's credentials. Those are temporary, so when they expire the URL stops working too.
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,9 @@ flowchart LR
 2. The role needs `s3:PutObject` on the right prefix.
 3. Real expiry = min(expiry you set, remaining role session).
 
-## 1. The code
+## 1. Signing presigned URLs with an `S3Presigner` bean
+
+The `presignPut` method only computes a signature in memory and hands back a URL string, without calling S3. The SDK picks up credentials from the role of the machine or task, so there is no access key in the code.
 
 ```java
 @Bean(destroyMethod = "close")
@@ -64,14 +66,16 @@ String presignGet(String key) {   // download
 }
 ```
 
-## 2. URL expiry
+Since S3 was never asked, a role without the permission still gets a normal-looking URL, and the client sees the 403 when it tries to use it. A PUT must also send the exact `Content-Type` that was signed, or the signature check fails.
 
-- A SigV4 signature lasts at most 7 days, and only when signed with an IAM user's long-term key.
-- A role gives temporary credentials (ECS, EC2 instance profile, Lambda): the URL dies when they expire, possibly before `signatureDuration`.
-- If `Content-Type` was signed into the request, the client must send exactly that header.
+## 2. URL expiry depends on the IAM role session
+
+On ECS with a task role, a URL set to 12 hours can stop working after about 6. The URL carries the role's session token, and S3 checks the token as well as the expiry on the URL. If the token runs out first, the URL stops working, even with hours left on `signatureDuration`. EC2 instance profiles and Lambda behave the same way.
+
+SigV4 allows up to 7 days, but reaching that takes an IAM user's long-term key, which shouldn't live in an app. It is simpler to set a few minutes and issue a new URL whenever the client needs one.
 
 ## Follow-up questions
 
-- **Does the presigner call S3?** No, it only computes the signature; a URL with missing permissions fails only when the client uses it.
-- **What permissions are needed?** The app's role needs the matching object permission; the URL can do only what the role can do.
-- **Trap:** creating a new `S3Presigner` per request, or embedding a long-term access key just to get longer-lived URLs.
+- **Can the URL do more than the role?** No. If the role can only read `reports/`, the URLs it signs can only download from there.
+- **Why share one `S3Presigner` bean?** A new one per request rebuilds the credentials lookup each time, which is wasteful, and it is easy to forget to close.
+- **Trap:** Embedding a long-term access key so URLs live longer. If the key leaks, someone holds all of that user's permissions until you disable it.

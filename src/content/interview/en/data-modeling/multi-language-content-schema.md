@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Two options: a **JSON column** holding translations, compact, no JOINs; or a **separate translation table** with full constraints and per-language indexes. Either way you need a **fallback** when a translation is missing.
+Put translations in their own table, with primary key `(product_id, locale)`, when you need to search or enforce constraints per language. If you only display the text, one JSON column is enough.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Missing translation: use the default language.
 3. Translate display fields only.
 
-## 1. What does a translation table look like?
+## 1. Translation table: one row per language
 
-Like a bilingual menu: each dish and its price exist once; only the dish name has several versions.
+Product 42 has a Vietnamese name and nobody has translated it yet, but the English page still has to show something. The SELECT below looks for the `en` row first and uses the `vi` row when there is none.
 
 ```sql
 CREATE TABLE product_translation (
@@ -57,24 +57,22 @@ LEFT JOIN product_translation t ON t.product_id = p.id AND t.locale = 'en'
 JOIN      product_translation d ON d.product_id = p.id AND d.locale = 'vi';
 ```
 
-## 2. JSON or a translation table?
+The last `JOIN` is an inner join, so a product with no `vi` row disappears from the result. Save the `vi` row in the same transaction that creates the product.
 
-| Criterion | JSON column | Translation table |
-|---|---|---|
-| JOIN | no | yes |
-| Constraints per translation | hard | `NOT NULL`, FK |
-| Index, search per language | hard | easy |
+## 2. A JSON column is compact but harder to search
 
-For display only, JSON is enough; to search by name in each language, use a translation table.
+With `{"vi": "...", "en": "..."}` in the `name` column, one row holds everything and no JOIN is needed. In return, it is hard to require a name in every translation, and fast search needs a separate index for each language.
 
-## 3. What else to watch?
+The translation table gives you `NOT NULL`, foreign keys, and one `(locale, name)` index that serves every language. If the screen has a search-by-name box, choose the table.
 
-- **Translate display fields only**: codes, prices, stock stay in the base table.
-- Rarely-changing lookups (countries, currencies): keep them in the app's i18n files.
-- Multilingual search: Elasticsearch, one field and analyzer per language.
+## 3. Price and stock stay in the base table
+
+Price doesn't depend on language. Copy it into each translation and sooner or later two copies disagree. Lookups that rarely change, such as countries and currencies, can live in the app's i18n files.
+
+For full-text search, send the data to Elasticsearch with one field and one analyzer per language.
 
 ## Follow-up questions
 
 - **Where does the `en-US` → `en` → default fallback live?** One shared function in the app, or `COALESCE`.
-- **Does adding a language change the schema?** No, with either option.
-- **Trap:** adding columns `name_vi`, `name_en`...: every new language is a migration and the table grows with the language count.
+- **Does adding a language change the tables?** No, with either option.
+- **Trap:** Columns named `name_vi` and `name_en` are quick to add at first, but every new language then needs a migration and an edit to every query.

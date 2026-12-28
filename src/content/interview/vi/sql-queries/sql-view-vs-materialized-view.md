@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**View** chỉ **lưu câu truy vấn**: mỗi lần đọc chạy lại trên bảng gốc, luôn mới nhưng **không nhanh hơn**. **Materialized view** **lưu sẵn kết quả**: đọc nhanh nhưng **trễ** tới lần `REFRESH` kế tiếp.
+View chỉ lưu câu truy vấn, mỗi lần đọc chạy lại nên luôn mới mà không nhanh hơn. Materialized view lưu kết quả, đọc nhanh nhưng trễ tới lần `REFRESH` kế tiếp.
 
 ```mermaid
 flowchart TD
@@ -34,26 +34,19 @@ flowchart TD
   M -->|"REFRESH"| B["Tính lại<br/>từ bảng gốc"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. View lưu câu, bản kia lưu kết quả.
-2. `REFRESH` thường chặn người đọc.
-3. Kiểm quyền theo chủ view.
+1. View không làm query nhanh hơn.
+2. `REFRESH` thiếu `CONCURRENTLY` chặn người đọc.
+3. View kiểm quyền theo chủ view.
 
-## 1. Hai loại khác nhau thế nào?
+## 1. View tính lại doanh thu mỗi lần dashboard mở
 
-Giống công thức nấu ăn và hộp cơm nấu sẵn: công thức mỗi lần phải nấu lại (luôn nóng), hộp cơm ăn ngay nhưng nấu từ sáng.
+Dashboard đọc doanh thu theo ngày từ bảng `payment`. Đặt câu `GROUP BY` đó trong view thì code gọn hơn, nhưng mỗi lần mở trang PostgreSQL vẫn cộng lại từ đầu.
 
-| | View | Materialized view |
-|---|---|---|
-| Lưu gì | câu truy vấn | kết quả |
-| Độ mới | luôn mới | tới lần `REFRESH` gần nhất |
-| Tốc độ đọc | như chạy câu gốc | nhanh, đánh index được |
+Materialized view cất kết quả ra đĩa như một bảng và đánh index được. Dashboard chỉ đọc vài dòng đã tính sẵn, số liệu dừng ở lần `REFRESH` gần nhất. Báo cáo nặng mà trễ vài phút không sao thì chọn cách này. Cần số mới tới từng giao dịch thì dùng view.
 
-## 2. Refresh có chặn ai không?
+## 2. `REFRESH` chặn người đọc, thêm `CONCURRENTLY` thì không
 
 ```sql
 CREATE MATERIALIZED VIEW daily_revenue AS
@@ -62,16 +55,16 @@ CREATE UNIQUE INDEX ON daily_revenue(day);            -- bắt buộc cho CONCUR
 REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;
 ```
 
-- `REFRESH` thường **chặn cả người đọc**.
-- `CONCURRENTLY` không chặn người đọc, nhưng cần unique index và chậm hơn.
-- Không có refresh từng phần: dữ liệu lớn thì tự làm bảng tổng hợp cập nhật theo lô.
+Khi chạy `REFRESH` không kèm `CONCURRENTLY`, mọi `SELECT` vào `daily_revenue` phải chờ. Bản `CONCURRENTLY` để người đọc dùng tiếp dữ liệu cũ, đổi lại cần unique index và thường chậm hơn.
 
-## 3. View làm lớp phân quyền có bẫy gì?
+Cả hai đều tính lại toàn bộ. Khi `payment` quá lớn, hãy tự tạo bảng tổng hợp và chỉ cập nhật ngày có thay đổi.
 
-Mặc định view **kiểm quyền theo chủ view**: người chỉ có quyền trên view vẫn đọc được bảng gốc qua nó. PostgreSQL 15+ có `security_invoker = true` để kiểm quyền người gọi.
+## 3. View kiểm quyền bảng gốc theo chủ view
+
+Nhân viên được cấp quyền trên một view đã giấu cột lương sẽ đọc được view dù không có quyền trên bảng gốc. PostgreSQL kiểm quyền bảng gốc bằng tài khoản chủ view, và row-level security cũng áp theo tài khoản đó. Muốn kiểm theo người gọi thì đặt `security_invoker = true`, có từ PostgreSQL 15.
 
 ## Câu hỏi nối tiếp
 
-- **View dùng tốt vào việc gì?** Giữ tên cũ trong lúc đổi cấu trúc bảng.
+- **View còn dùng tốt vào việc gì?** Giữ tên cũ trong lúc đổi cấu trúc bảng.
 - **MySQL có materialized view không?** Không; tự làm bảng tổng hợp và cập nhật bằng job.
-- **Bẫy:** "View lưu dữ liệu nên nhanh hơn." View thường chỉ chạy lại câu gốc.
+- **Bẫy:** Bọc câu chậm vào view để nó nhanh lên. View chạy lại đúng câu đó nên vẫn chậm.

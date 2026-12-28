@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Set **one total deadline** for the request (say 15 s), a **per-call LLM timeout below it**, and keep **one retry layer** so that **attempts × timeout < deadline**.
+First decide how long the request may take, say 15 seconds. Each LLM call gets a smaller timeout, and only one layer retries, so that attempts × timeout stays under those 15 seconds.
 
 ```mermaid
 flowchart TD
@@ -39,17 +39,15 @@ flowchart TD
 
 1. Stacked retry layers multiply the calls.
 2. Don't retry 4xx errors, except 429.
-3. Every attempt pays for tokens again.
+3. Every retry costs more tokens.
 
-## 1. Why are the defaults dangerous?
+## 1. Stacked retries multiply the LLM calls
 
-Like three people each told "if the call fails, call again": each redials 3 times, making 9 calls, all costing money.
+The provider returns a 503 just as a user clicks "Summarize". Anthropic's SDK retries twice on its own, which makes 3 calls. Around it sits `@Retryable` with 3 attempts, so 3 × 3 = 9. If each call may wait 60 seconds, the thread can be held for 9 minutes, long after the user closed the tab.
 
-- The provider SDK retries by itself: Anthropic's retries twice, so 3 calls.
-- Spring AI 2 uses the SDK's retries for OpenAI and Anthropic; for Ollama or Mistral it retries 10 times by default (`spring.ai.retry`).
-- Wrap that in `@Retryable` with 3 attempts: up to 9 calls, each 1–60 seconds and costing tokens.
+The trouble is that few people know the SDK is already retrying. Spring AI 2 relies on the SDK's retries for OpenAI and Anthropic. For Ollama and Mistral it does its own, up to 10 by default, configured under `spring.ai.retry`.
 
-## 2. What does a lean configuration look like?
+## 2. Split a 15-second deadline across two attempts
 
 ```yaml
 spring.ai.anthropic.max-retries: 1   # OpenAI: spring.ai.openai.max-retries
@@ -57,13 +55,14 @@ spring.ai.anthropic.max-retries: 1   # OpenAI: spring.ai.openai.max-retries
 # per-call timeout 6 s × 2 attempts < 15 s deadline
 ```
 
-## 3. What else does streaming need?
+Two attempts take at most 12 seconds, which leaves 3 for the pause between them. Let the SDK own the retry, since it reads `retry-after`. If the provider asks for 30 seconds, though, the SDK may really wait that long, so the total deadline still needs its own guard.
 
-- A timeout for **the first token** and for **silences** between chunks.
-- An answer cut off midway is still HTTP 200: check the stop reason (`finish_reason`; Anthropic calls it `stop_reason`).
+## 3. Timeouts and `finish_reason` when streaming
+
+For a streamed answer, a single timeout is not enough. Set one for the first token and another for silence between two chunks. When the stream ends, look at `finish_reason` (`stop_reason` at Anthropic), because an answer cut off halfway still arrives as HTTP 200.
 
 ## Follow-up questions
 
-- **What about a 429 from rate limits?** Retry a few times with backoff; a monthly quota exhausted won't be fixed by retrying.
-- **What when the deadline passes?** Return a clear error or a fallback answer, don't keep waiting.
-- **Trap:** "Raise the deadline and the errors go away." Users just wait longer and you burn more tokens.
+- **What about a 429?** If you called too fast, back off and try again. If the monthly quota is gone, retrying is useless.
+- **What do you return once the deadline passes?** A clear error or a fallback answer, right away.
+- **Trap:** Raising the deadline to 60 seconds to get fewer errors. Users wait four times longer and nine calls are still nine calls.

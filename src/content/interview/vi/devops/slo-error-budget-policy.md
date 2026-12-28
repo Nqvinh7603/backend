@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**SLI**: số đo thật (tỉ lệ request thành công). **SLO**: mục tiêu, ví dụ 99,9% trong 30 ngày. **Error budget** = 100% − SLO. Sắp hết budget thì **ưu tiên ổn định**.
+SLI là số đo, như tỉ lệ thành công. SLO là mục tiêu, ví dụ 99,9% trong 30 ngày. Error budget là 100% − SLO, gần hết thì lo ổn định.
 
 | SLO 30 ngày | Error budget | Tương đương downtime |
 |---|---|---|
@@ -39,11 +39,15 @@ quiz:
 2. Budget là phần rủi ro được phép tiêu.
 3. Policy viết trước, product cũng đồng ý.
 
-## 1. Cảnh báo theo tốc độ đốt budget
+## 1. Tính error budget còn lại
 
-Như tiền tiêu vặt tháng: tiêu chậm thì thoải mái, giữa tháng đã hết 80% thì phải thắt lưng.
+SLO 99,9% cho cả 30 ngày khoảng 43 phút lỗi. Ngày 15, một bản deploy hỏng làm sập 35 phút, tiêu khoảng 80%. Còn chừng 8 phút, hỏng lần nữa là vỡ SLO.
 
-Đừng báo mỗi khi lỗi vượt 0,1% trong một phút. Báo theo **burn rate**: đốt nhanh gấp 14,4 lần (hết budget trong khoảng 2 ngày) thì gọi người; gấp 1 đến 3 lần thì tạo ticket.
+Dev và product cùng nhìn con số đó để quyết. Còn nhiều thì cứ ra tính năng. Gần hết thì hoãn việc rủi ro, sửa nguyên nhân tới khi budget hồi.
+
+## 2. Cảnh báo theo burn rate
+
+Lỗi vượt 0,1% trong một phút chưa đáng gọi ai. Nhìn burn rate, tốc độ tiêu so với mức tiêu đều 30 ngày. Ở mức 14,4 thì khoảng 2 ngày là hết budget, phải gọi người. Mức 1 đến 3 thì tạo ticket.
 
 ```promql
 (sum(rate(http_server_requests_seconds_count{status=~"5.."}[1h]))
@@ -52,15 +56,16 @@ Như tiền tiêu vặt tháng: tiêu chậm thì thoải mái, giữa tháng đ
 
 Nối `and` với cùng biểu thức trên `[5m]` để alert tắt sớm khi hết lỗi.
 
-## 2. Error budget policy gồm gì?
+## 3. Viết error budget policy trước sự cố
+
+Con số do team chọn, ví dụ:
 
 - Còn dưới 25% budget: đóng băng tính năng lớn, chỉ deploy bản sửa lỗi.
-- Một sự cố tiêu hơn 20% budget: bắt buộc viết postmortem.
-- Ai được duyệt ngoại lệ (CTO, trưởng product).
+- Một sự cố tiêu hơn 20% budget: phải viết [postmortem](https://steelreed.com/interview/behavioral/blameless-postmortem-action-items/).
+- Ai được duyệt ngoại lệ, như CTO.
 
 ## Câu hỏi nối tiếp
 
-- **SLA khác SLO?** SLA là hợp đồng với khách, vi phạm thì đền; SLO nội bộ đặt chặt hơn SLA.
-- **Viết postmortem thế nào?** Xem [Postmortem không đổ lỗi](https://steelreed.com/interview/behavioral/blameless-postmortem-action-items/).
-- **SLO 99,95% mà khách vẫn kêu?** SLI gộp mọi endpoint, health check làm loãng lỗi thanh toán: tách SLI theo luồng chính.
-- **Bẫy:** "SLO càng cao càng tốt." Mỗi số 9 thêm vào tốn gấp nhiều lần và làm chậm mọi lần deploy.
+- **SLA khác SLO?** SLA là hợp đồng với khách, vi phạm thì đền. SLO nội bộ đặt chặt hơn SLA.
+- **SLO đạt 99,95% mà khách vẫn kêu?** SLI gộp cả health check nên lỗi thanh toán bị loãng. Tách SLI theo luồng chính.
+- **Bẫy:** Đặt SLO càng cao càng tốt. 99,99% chỉ cho khoảng 4 phút, một lần rollback chậm là hết, team sẽ ngại deploy.

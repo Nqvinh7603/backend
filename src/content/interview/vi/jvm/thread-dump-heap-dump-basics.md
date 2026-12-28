@@ -23,13 +23,13 @@ quiz:
 
 ## Trả lời ngắn
 
-**Thread dump** chụp **mọi thread đang làm gì**: dùng khi app **treo, chậm, CPU cao**. **Heap dump** chụp **mọi object trong heap**: dùng khi **đầy bộ nhớ, nghi leak**. Cả hai lấy bằng `jcmd`.
+Thread dump cho biết từng thread đang ở dòng code nào, lấy khi app treo, chậm hoặc CPU cao. Heap dump ghi lại object trong heap, lấy khi đầy bộ nhớ. Cả hai dùng `jcmd`.
 
 | | Thread dump | Heap dump |
 |---|---|---|
-| Chụp gì | stack trace từng thread | mọi object trong heap |
+| Chụp gì | stack trace từng thread | object trong heap |
 | Khi nào | treo, chậm, CPU cao | OOM, nghi leak |
-| Kích thước | vài trăm KB | gần bằng heap |
+| Kích thước | vài trăm KB | có thể gần bằng heap |
 | Xem bằng | đọc text | Eclipse MAT, VisualVM |
 
 **3 ý phải nói:**
@@ -38,9 +38,9 @@ quiz:
 2. Heap dump: object nào chiếm bộ nhớ.
 3. Bật sẵn dump khi OOM.
 
-## 1. Lấy bằng lệnh nào?
+## 1. Lấy thread dump, heap dump bằng `jcmd`
 
-Thread dump như ảnh chụp mọi nhân viên đang làm gì lúc 10 giờ; heap dump như kiểm kê toàn bộ hàng trong kho.
+App không trả lời, CPU gần 0%, log đứng yên. Restart lúc này là mất dấu vết. Tìm pid rồi lấy dump trước:
 
 ```bash
 jcmd                                     # liệt kê process Java và pid
@@ -48,20 +48,22 @@ jcmd <pid> Thread.print > threads.txt    # thread dump (hoặc jstack <pid>)
 jcmd <pid> GC.heap_dump /tmp/heap.hprof  # heap dump
 ```
 
-## 2. Đọc thread dump thế nào?
+Ca treo này chỉ cần lệnh thứ hai. Chạy nó ba lần, cách nhau 5 giây.
 
-- Lấy **3 lần, cách nhau ~5 giây**: thread đứng yên một chỗ qua cả 3 lần là chỗ kẹt.
-- `BLOCKED`: chờ lock; `WAITING`: chờ thread khác hoặc chờ việc; `RUNNABLE`: đang chạy hoặc đang chờ I/O mạng.
-- Nhiều thread cùng kẹt một dòng (ví dụ chờ connection DB) là manh mối chính.
+## 2. So sánh nhiều bản thread dump
 
-## 3. Heap dump cần lưu ý gì?
+Tìm những thread đứng nguyên một dòng ở cả ba bản. Nếu cả loạt cùng chờ lấy connection DB thì pool đã cạn, và việc tiếp theo là tìm ai đang giữ connection.
 
-- Lúc lấy, app **dừng** vài giây tới vài chục giây; file to gần bằng heap.
-- Chứa dữ liệu thật (mật khẩu, token, thông tin khách): giữ kín, xoá sau khi phân tích.
-- Bật sẵn `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` để có dump ngay lúc OOM.
+`BLOCKED` là đang chờ lock, `WAITING` là chờ thread khác hoặc chờ việc. `RUNNABLE` dễ hiểu nhầm: thread có thể đang tính toán, cũng có thể đang chờ dữ liệu từ mạng.
+
+## 3. Rủi ro khi lấy heap dump
+
+Lúc ghi file, app đứng lại, heap càng lớn càng lâu. Trên prod nên rút máy đó khỏi load balancer trước. File chứa cả token và thông tin khách, nên giữ kín, phân tích xong thì xoá.
+
+OOM hay tới lúc không ai trực. Bật sẵn `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` để JVM tự ghi.
 
 ## Câu hỏi nối tiếp
 
-- **App chạy trong Docker thì lấy thế nào?** `docker exec <container> jcmd 1 Thread.print`; image phải có JDK (có `jcmd`).
-- **Spring Boot có sẵn không?** Actuator có `/actuator/threaddump` và `/actuator/heapdump`; phải bảo vệ, đừng mở public.
-- **Bẫy:** "Một thread dump là đủ." Một lần chỉ là một khoảnh khắc; so nhiều lần mới biết thread kẹt hay chỉ đi ngang.
+- **App chạy trong Docker thì lấy thế nào?** `docker exec <container> jcmd 1 Thread.print`, image phải có `jcmd` (thuộc JDK).
+- **Spring Boot có sẵn không?** Actuator có `/actuator/threaddump` và `/actuator/heapdump`. Đừng để lộ ra ngoài.
+- **Bẫy:** Kết luận từ một bản thread dump rất dễ sai, vì thread có thể chỉ vừa đi ngang dòng đó.

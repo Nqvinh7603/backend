@@ -42,26 +42,26 @@ sequenceDiagram
 2. URL có hạn, gắn một key và một method.
 3. Bật Block Public Access cho bucket.
 
-## 1. Luồng upload
+## 1. Upload thẳng lên S3 bằng presigned URL
 
-- File không đi qua Spring Boot, tiết kiệm băng thông và CPU.
-- Key do backend đặt (UUID), không tin tên file client gửi.
-- Giới hạn kích thước và loại file bằng presigned POST với điều kiện `content-length-range`.
-- Sau khi upload, sự kiện S3 đẩy vào SQS hoặc Lambda để kiểm tra file.
+Upload file 200 MB qua Spring Boot thì server nhận 200 MB từ client rồi lại gửi 200 MB lên S3. Nhiều người cùng upload là nghẽn băng thông. Dùng presigned URL thì API chỉ trả một đoạn text, còn file đi thẳng từ trình duyệt lên S3. Nhớ khai CORS trên bucket cho domain web.
 
-## 2. Khoá bucket
+## 2. Kiểm soát tên, dung lượng và loại file
 
-- Bật **Block Public Access** ở mức account và bucket.
-- Mã hoá mặc định (SSE-S3 hoặc SSE-KMS), bật versioning.
-- Cho đọc công khai qua CloudFront (OAC), không mở bucket.
-- Cấu hình CORS cho domain web của bạn.
+Backend tự đặt key, ví dụ một UUID. Lấy luôn tên client gửi thì hai người cùng đặt `avatar.png` là ghi đè nhau.
 
-## 3. URL hết hạn thế nào
+Chặn file quá lớn thì dùng presigned POST với điều kiện `content-length-range`, S3 sẽ từ chối file vượt mức. Upload xong, sự kiện S3 đẩy sang SQS hoặc Lambda để kiểm có đúng là ảnh không.
 
-URL ký bằng credentials tạm thì chết khi credentials hết hạn, dù hạn ghi trong URL dài hơn.
+## 3. Ảnh công khai qua CloudFront và OAC
+
+Bật Block Public Access ở cả account lẫn bucket. Ảnh cần cho mọi người xem thì đi qua CloudFront, dùng OAC để chỉ CloudFront đọc được bucket. Mã hoá mặc định bằng SSE-S3 hoặc SSE-KMS, bật versioning để lấy lại được file bị ghi đè.
+
+## 4. Presigned URL hết hạn sớm do credentials tạm
+
+Ký hạn 12 giờ mà vài giờ sau link đã hỏng. Backend ký bằng credentials tạm của IAM role, credentials hết hạn thì URL hỏng theo.
 
 ## Câu hỏi nối tiếp
 
-- **URL bị lộ thì sao?** Không thu hồi từng URL được, nên đặt hạn vài phút.
-- **Download riêng tư thì sao?** Presigned GET, hoặc CloudFront signed URL.
-- **Bẫy:** để bucket public "cho dễ", hoặc ký URL hạn nhiều ngày. Ai có link đều dùng được.
+- **URL bị lộ thì sao?** Không thu hồi riêng một URL được, nên đặt hạn vài phút.
+- **Download riêng tư thì sao?** Kiểm quyền ở backend rồi trả presigned GET, hoặc dùng CloudFront signed URL.
+- **Bẫy:** Ký link hạn nhiều ngày cho đỡ phải ký lại. Link bị chuyển tiếp vào nhóm chat thì ai bấm cũng mở được.

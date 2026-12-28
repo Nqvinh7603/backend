@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Both are **reentrant locks**. **`synchronized`** is short and releases itself; **`ReentrantLock`** adds **`tryLock` with a timeout**, interruptible waits, fairness, but **you must `unlock()` yourself**.
+Both let one thread in at a time and are reentrant. `synchronized` releases itself. `ReentrantLock` adds a timeout, interruptible waiting and fair queueing, but you must call `unlock()` yourself.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Always `unlock()` in `finally`.
 3. Many reads, few writes: `ReadWriteLock`.
 
-## 1. What does `tryLock` give you?
+## 1. Waiting for a lock with a timeout: `tryLock`
 
-Like waiting for a lift: `synchronized` waits forever; `tryLock` waits at most 100 ms, then takes the stairs (returns an error) instead of getting stuck.
+A thread holding the lock calls an outside API and hangs there. Threads waiting on `synchronized` wait forever, and requests pile up until no threads are left. `tryLock` lets a thread stop waiting after a set time, here 100 ms:
 
 ```java
 if (lock.tryLock(100, MILLISECONDS)) {
@@ -51,21 +51,22 @@ if (lock.tryLock(100, MILLISECONDS)) {
 } else throw new BusyException();
 ```
 
-## 2. How do they differ?
+After 100 ms the user gets a "busy" error and can try again.
 
-| | `synchronized` | `ReentrantLock` |
-|---|---|---|
-| Timeout | no | `tryLock` |
-| Interrupt while waiting | no | `lockInterruptibly` |
-| Fairness | no | optional |
-| Releases itself | yes | must `unlock()` |
+## 2. `lockInterruptibly()` and fair locks
 
-## 3. When do you use `ReadWriteLock`?
+`lockInterruptibly()` lets you interrupt a thread that is waiting for the lock; an interrupt can't pull a thread out of waiting on `synchronized`. `new ReentrantLock(true)` lets the longest waiter go first, at the cost of throughput.
 
-When reads dominate: many threads read at once, writes are exclusive. You can't upgrade a read lock to a write lock.
+If you need none of that, write `synchronized`. Leaving the block releases the lock, even on an exception, so there is nothing to forget.
+
+## 3. `ReadWriteLock` and `StampedLock` for read-heavy data
+
+Take a price list that is read all the time and rarely changed: threads that only read have no reason to block each other. `ReentrantReadWriteLock` lets many threads read together while a writer works alone. Ask for the write lock while holding the read lock and the thread hangs itself; release the read lock first.
+
+`StampedLock` adds optimistic reads: read without locking, then call `validate(stamp)`, and read again if someone wrote in between. It isn't reentrant and is hard to get right, so use it only when you have measured the read lock to be the bottleneck.
 
 ## Follow-up questions
 
-- **How is `StampedLock` different?** It has optimistic reads (no lock, validate later), but it isn't reentrant.
 - **Forget `unlock()`?** The lock is held forever and other threads get stuck.
-- **Trap:** "`synchronized` can wait at most N ms." It waits forever; for a timeout use `tryLock`.
+- **Is `ReentrantLock` faster?** Don't pick it for speed. Pick it when you need `tryLock`, interruption or fairness.
+- **Trap:** Calling `tryLock` and ignoring a `false` result. The code goes on to change the data without the lock, then `unlock()` throws `IllegalMonitorStateException`.

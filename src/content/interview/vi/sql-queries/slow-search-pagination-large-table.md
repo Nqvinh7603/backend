@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba nguồn chậm hay gặp: **`LIKE '%từ%'`** không dùng được B-tree, **`OFFSET` lớn** đọc rồi bỏ rất nhiều dòng, **`COUNT(*)`** chạy lại mỗi trang. Đo bằng `EXPLAIN ANALYZE` trước, rồi sửa từng nguồn.
+Đo bằng `EXPLAIN ANALYZE` trước. Thường có ba chỗ chậm: `LIKE '%từ%'` không dùng được B-tree, `OFFSET` lớn đọc rồi bỏ rất nhiều dòng, và `COUNT(*)` chạy lại ở mỗi trang.
 
 ```mermaid
 flowchart TD
@@ -34,32 +34,30 @@ flowchart TD
   S --> C["COUNT(*) mỗi trang<br/>→ bỏ, ước lượng, cache"]
 ```
 
-
 **3 ý phải nói:**
 
 1. Đo trước khi sửa.
 2. `%x%` cần trigram; trang sâu dùng keyset.
 3. Bỏ `COUNT(*)` mỗi trang.
 
-## 1. Tìm kiếm chậm thì đổi sang gì?
+## 1. `LIKE '%phone%'` quét cả bảng dù `name` có B-tree
 
-Giống tìm chữ trong từ điển: tra theo chữ đầu thì nhanh, tìm chữ nằm giữa từ thì phải lật cả cuốn, trừ khi có một bảng tra riêng cho từng mảnh chữ.
+Người dùng gõ `phone`, backend chạy `WHERE name LIKE '%phone%'`. B-tree xếp tên theo ký tự đầu, `%` đứng đầu thì không có điểm bắt đầu, nên PostgreSQL đọc hết bảng.
 
-| Cách | Hợp khi |
-|---|---|
-| `LIKE 'abc%'` + B-tree | tìm theo đầu chuỗi (mã đơn, số điện thoại) |
-| `pg_trgm` + GIN | chứa chuỗi con, vài triệu dòng |
-| Full-text, Elasticsearch | tìm theo từ, gõ sai, bỏ dấu, quy mô lớn |
+Đổi thành `'phone%'` thì index phục vụ được, nhưng kết quả thiếu `iphone 15`. Cách này hợp với mã đơn, số điện thoại.
 
-Đổi `'%phone%'` thành `'phone%'` thì nhanh nhưng **đổi nghĩa**: bỏ sót tên có `phone` ở giữa.
+Tìm chuỗi con trên bảng vài triệu dòng thì tạo index GIN với `pg_trgm`, nó tra theo cụm ba ký tự. Tìm theo từ, bỏ dấu, chịu gõ sai ở quy mô lớn thì chuyển sang full-text search hoặc Elasticsearch.
 
-## 2. OFFSET lớn và câu đếm?
+## 2. `OFFSET 200000` đọc rồi bỏ 200.000 dòng
 
-- `OFFSET 200000` đọc rồi bỏ 200.000 dòng; **keyset** lọc theo dòng cuối trang trước. Chi tiết ở câu [OFFSET lớn chậm và thay bằng gì](https://steelreed.com/interview/sql-queries/offset-vs-keyset-pagination/).
-- Thay `COUNT(*)` bằng **`Slice`** (chỉ biết còn trang sau), hiện "hơn 10.000 kết quả", hoặc cache số đếm.
+Database phải đi qua 200.000 dòng đầu rồi mới tới trang cần trả. Keyset pagination nhớ dòng cuối của trang trước và lọc tiếp từ đó, nên trang sâu vẫn nhanh như trang đầu nếu có index đúng thứ tự. Đổi lại, người dùng không nhảy tới trang bất kỳ được. Chi tiết ở câu [OFFSET lớn chậm và thay bằng gì](https://steelreed.com/interview/sql-queries/offset-vs-keyset-pagination/).
+
+## 3. `Page` của Spring Data chạy thêm `COUNT(*)`
+
+Trả về `Page` thì Spring Data thường phải đếm tổng số dòng khớp, có khi chậm hơn cả câu lấy dữ liệu. Nếu giao diện chỉ cần nút "Trang sau", trả về `Slice` là đủ. Cần con số thì ghi "hơn 10.000 kết quả" hoặc cache số đếm.
 
 ## Câu hỏi nối tiếp
 
-- **Người dùng có thật sự lật tới trang 5.000?** Thường là bot; giới hạn số trang tối đa.
+- **Có ai lật tới trang 5.000 không?** Thường là bot; nên giới hạn số trang tối đa.
 - **Index trigram tốn gì?** Ghi chậm hơn và tốn dung lượng.
-- **Bẫy:** "Thêm index cho `name` là `LIKE '%x%'` nhanh." B-tree không giúp được khi `%` đứng đầu.
+- **Bẫy:** Thêm B-tree cho `name` để `LIKE '%x%'` nhanh lên. Plan vẫn quét cả bảng, còn ghi thì chậm hơn.

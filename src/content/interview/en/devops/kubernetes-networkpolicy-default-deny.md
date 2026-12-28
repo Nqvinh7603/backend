@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-By default every pod in a cluster **can reach every other**. A **NetworkPolicy** is a firewall by pod and namespace labels. The standard approach: **deny everything** in the namespace, then open each path you need. The CNI (Calico, Cilium) must enforce it.
+By default every pod in a cluster can reach every other. A NetworkPolicy is a firewall by pod and namespace labels. Deny everything in the namespace, then open each path you need. The CNI (Calico, Cilium) must enforce it.
 
 | Policy | Meaning |
 |---|---|
@@ -39,9 +39,9 @@ By default every pod in a cluster **can reach every other**. A **NetworkPolicy**
 2. Deny all, then open each path.
 3. The CNI must enforce it.
 
-## 1. Only `api` into Postgres
+## 1. Allowing only `api` pods to reach Postgres
 
-Like an office building: lock every room, hand out key cards for the right people to the right rooms.
+With no policy, any pod in the cluster can open a connection to Postgres and only the password stands in the way. This policy selects the `postgres` pods and accepts connections only from `api` pods in the same namespace:
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -57,15 +57,24 @@ spec:
         - { protocol: TCP, port: 5432 }
 ```
 
-## 2. What to watch?
+Once a policy selects a pod, any incoming traffic that isn't allowed is blocked. Several policies on one pod add up. Other pods in `shop` are still open, so add a `podSelector: {}` policy with no rules to close the whole namespace.
 
-- Once a policy selects a pod, only allowed traffic gets in; policies add up.
-- When blocking egress, open port 53 to CoreDNS.
-- `podSelector` and `namespaceSelector` in **one** `from` entry mean AND; as two entries (two `-`) they mean OR, which opens more than intended.
-- Test from a throwaway pod: `kubectl run t --rm -it --image=nicolaka/netshoot -- nc -zv postgres 5432`.
+## 2. Checking that the CNI enforces NetworkPolicy
+
+A successful `kubectl apply` only means the declaration was stored. The blocking is done by the CNI: Calico and Cilium do it, plain Flannel doesn't. Check from a throwaway pod without the `api` label:
+
+```bash
+kubectl run t -n shop --rm -it --image=nicolaka/netshoot -- nc -zv -w 3 postgres 5432
+```
+
+If it fails to connect within 3 seconds, the policy is working.
+
+## 3. Combining `podSelector` and `namespaceSelector` in `from`
+
+With `podSelector` and `namespaceSelector` in a single entry, a pod has to match both. Split them into two entries, each with its own `-`, and matching either one is enough. Every pod in that other namespace can now reach Postgres.
 
 ## Follow-up questions
 
 - **Permissions on the Kubernetes API?** That's RBAC, not NetworkPolicy; see [Namespaces, RBAC and ServiceAccounts](https://steelreed.com/en/interview/devops/kubernetes-namespace-rbac-serviceaccount/).
 - **Filtering by HTTP path?** NetworkPolicy works on IPs and ports only; use Cilium or a service mesh.
-- **Trap:** denying egress and forgetting DNS: the app says "unknown host" and everyone blames CoreDNS.
+- **Trap:** Block egress without opening port 53 to CoreDNS and the app reports "unknown host", so the team goes off to fix a CoreDNS that works fine.

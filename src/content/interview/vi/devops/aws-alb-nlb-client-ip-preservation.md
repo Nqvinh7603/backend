@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ALB** mở kết nối mới tới app, nên IP thật nằm trong **`X-Forwarded-For`**. **NLB** chuyển gói tin, **giữ IP client** (target instance) hoặc gửi qua **Proxy Protocol v2**.
+ALB mở kết nối mới tới app, nên IP thật nằm trong `X-Forwarded-For`. NLB giữ được IP client, hoặc gửi nó qua Proxy Protocol v2.
 
 ```mermaid
 flowchart LR
@@ -40,34 +40,29 @@ flowchart LR
 2. NLB: giữ IP hoặc Proxy Protocol.
 3. Giữ IP thì security group mở theo IP client.
 
-## 1. Lấy IP sau ALB
+## 1. Lấy IP client từ `X-Forwarded-For` sau ALB
 
-Giống thư đi qua bưu điện trung gian: phong bì mới ghi địa chỉ bưu điện, người gửi thật ghi ở trong thư.
+`10.0.1.5` trong log là IP của ALB. ALB nhận kết nối của client, đọc HTTP, rồi mở một kết nối khác tới app, nên `getRemoteAddr()` chỉ thấy ALB. Spring Boot cần một dòng để lấy IP client từ header:
 
 ```properties
 # Tomcat RemoteIpValve, tin dải IP nội bộ
 server.forward-headers-strategy=native
 ```
 
-Sau đó `getRemoteAddr()` trả IP client. Đọc header **từ phải sang**, bỏ các IP proxy của mình; phần tử đầu tiên client tự giả được.
+## 2. Chống giả mạo header `X-Forwarded-For`
 
-## 2. NLB: giữ IP hay Proxy Protocol?
+Client tự gửi header giả `9.9.9.9`, ALB nối IP thật vào cuối thành `9.9.9.9, 1.2.3.4`. Code nào lấy phần tử đầu sẽ nhận IP giả. Đọc từ phải sang, bỏ các proxy của mình, IP đầu tiên còn lại là client. `RemoteIpValve` làm đúng như vậy.
 
-| Cách | Khi nào |
-|---|---|
-| Client IP preservation | target instance: mặc định bật. Target IP với TCP/TLS: mặc định tắt, bật được khi target cùng VPC (hoặc VPC peering cùng region) |
-| Proxy Protocol v2 | không giữ được IP: traffic qua PrivateLink hay Transit Gateway, hoặc đã tắt preservation |
+## 3. NLB giữ IP client và Proxy Protocol v2
 
-Proxy Protocol thêm một header nhị phân ở đầu kết nối: phía nhận (Nginx `listen 443 proxy_protocol;`) phải bật, không thì mọi request lỗi.
+Target là instance thì giữ IP bật sẵn. Target là IP với TCP/TLS thì mặc định tắt, bật được khi target cùng VPC hoặc ở VPC peering cùng region.
 
-## 3. Chọn ALB hay NLB?
+Traffic qua PrivateLink hay Transit Gateway không giữ được IP, lúc đó dùng Proxy Protocol v2. Nó chèn một header nhị phân vào đầu kết nối, nên phía nhận cũng phải bật (Nginx: `listen 443 proxy_protocol;`), không thì mọi request lỗi.
 
-- **ALB**: HTTP, route theo path/host, WAF, xác thực OIDC.
-- **NLB**: TCP/UDP, IP tĩnh, gRPC hoặc TLS đi thẳng tới app, PrivateLink.
-- Cần cả hai: NLB phía trước (IP tĩnh) trỏ vào ALB.
+Đừng chọn NLB chỉ để thấy IP. HTTP cần route theo path, WAF hay OIDC thì dùng ALB; NLB dành cho TCP/UDP, IP tĩnh, TLS đi thẳng tới app.
 
 ## Câu hỏi nối tiếp
 
 - **So đủ ALB, NLB, API Gateway?** Xem [ALB, NLB hay API Gateway](https://steelreed.com/interview/devops/aws-alb-vs-nlb-vs-api-gateway/).
 - **Bật giữ IP xong health check vẫn đạt mà client timeout?** Security group của target chỉ mở cho dải VPC, chưa mở cho IP client.
-- **Bẫy:** giữ IP client, máy tự gọi chính nó qua NLB thì kết nối treo (gói trả lời không về NLB).
+- **Bẫy:** Khi giữ IP client, một máy gọi chính nó qua NLB sẽ treo, vì gói trả lời không quay về NLB.

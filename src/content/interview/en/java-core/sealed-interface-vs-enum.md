@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-An **enum** fits when every value **has the same data** (order status). A **sealed interface + records** fits when **each kind has its own data** (payment type).
+When all values have the same shape of data, use an enum. When each kind carries its own data, use a sealed interface with records.
 
 ```mermaid
 flowchart TD
@@ -37,25 +37,22 @@ flowchart TD
 
 **3 points to say:**
 
-1. Enum: fixed constants, easy to store.
+1. Enum: fixed constants, easy to store in a database.
 2. Sealed + record: each kind has its own fields.
 3. Add a kind and the compiler points at what to update.
 
-## 1. Which one to choose?
+## 1. An enum constant is one object shared by every order
 
-An enum is like a fixed colour palette with names only; sealed + records are like payment cards, each type printed with different details.
+There is a single `OrderStatus.PAID` object in the JVM, and every paid order points to it. A status needs nothing beyond its name, so an enum is enough.
 
-| | Enum | Sealed + record |
-|---|---|---|
-| Data | shared fields | per kind |
-| Objects | one per constant | many |
-| Example | `OrderStatus` | `Card`, `BankTransfer`, `Wallet` |
+Payment details are different. Put a card token in a field of a `CARD` constant and the next customer overwrites the previous one. Each payment needs its own object, and `Card` and `BankTransfer` need different fields. That is where sealed + records is the right choice.
 
-## 2. What does sealed + record look like?
+## 2. Computing a fee with a `switch` on `Payment`
 
 ```java
 sealed interface Payment permits Card, BankTransfer, Wallet {}
 record Card(String token, BigDecimal amount) implements Payment {}
+record BankTransfer(String iban, BigDecimal amount) implements Payment {}
 record Wallet(String walletId, BigDecimal amount) implements Payment {}
 BigDecimal fee(Payment p) {
     return switch (p) { case Card c -> c.amount().multiply(RATE);
@@ -63,14 +60,18 @@ BigDecimal fee(Payment p) {
 }
 ```
 
-## 3. How do you refactor an if/else chain on "type"?
+Each case hands you the exact type, so there is no casting and no `null` field to check. A `switch` expression over an enum must cover every constant too, so the attached data is what decides.
 
-- **Polymorphism**: each kind has its own method; easy to add kinds.
-- **`Map<Type, Handler>`**: new kinds arrive often, maybe from other modules.
-- **Sealed + switch**: a fixed set of kinds, many operations on the same data.
+## 3. Replacing an if/else chain on type
+
+Look at which part keeps changing, then choose:
+
+- New kinds arrive steadily, few operations: put the method in each class (polymorphism).
+- New kinds come from other modules: register them in a `Map<Type, Handler>`.
+- Fixed kinds, many operations (fees, invoices, reconciliation): sealed + `switch`.
 
 ## Follow-up questions
 
-- **Refactor every if/else you see?** No; three simple branches read better than a whole strategy framework.
-- **Can sealed types model results?** Yes: `Success | Failure` instead of a class with many `null` fields and a `type` flag.
-- **Trap:** "Sealed interfaces replace enums." They complement each other; enums are still best for constants without their own data.
+- **Refactor every if/else you see?** No. Three simple branches read better than an interface with three classes.
+- **Can sealed types model results?** Yes, `Success | Failure` replaces a class with a `type` flag and many `null` fields.
+- **Trap:** Turning every enum into a sealed type costs you `values()`, `EnumMap` and simple one-column storage, and `OrderStatus` gains nothing from it.

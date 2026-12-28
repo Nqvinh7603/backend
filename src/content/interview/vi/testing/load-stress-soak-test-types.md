@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Load**: tải dự kiến, có đạt mục tiêu không. **Stress**: tăng tới khi hỏng, tìm **giới hạn**. **Soak**: tải thường **nhiều giờ**, lộ lỗi tích tụ.
+Load test chạy tải dự kiến để kiểm mục tiêu. Stress test tăng tải tới khi hỏng, tìm giới hạn. Soak test giữ tải thường nhiều giờ để lộ lỗi tích tụ.
 
 ```mermaid
 flowchart TD
@@ -35,30 +35,15 @@ flowchart TD
   K --> X["Memory leak, rò connection"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Load kiểm mục tiêu ở tải thật.
 2. Soak bắt memory leak, rò connection.
 3. Mục tiêu bằng số: req/s, p95, lỗi.
 
-## 1. Các loại khác nhau thế nào?
+## 1. Đặt ngưỡng p95 và tỉ lệ lỗi cho load test
 
-Giống thử một cây cầu: cho xe chạy bình thường (load), chất tải tới khi nứt (stress), cho xe chạy liên tục cả ngày (soak).
-
-| Loại | Tải | Thời gian | Tìm gì |
-|---|---|---|---|
-| Load | Dự kiến, giờ cao điểm | 15–60 phút | Đạt mục tiêu không |
-| Stress | Tăng vượt cao điểm | Tới khi hỏng | Điểm gãy, cách hỏng |
-| Spike | Nhảy đột ngột | Vài phút | Tự mở rộng kịp không |
-| Soak | Bình thường | 4–24 giờ | Leak, pool cạn dần |
-
-## 2. Đặt mục tiêu thế nào?
-
-- Lấy **số thật từ production** (req/s giờ cao điểm), nhân hệ số dự phòng.
-- Tiêu chí rõ: 1.500 req/s trong 30 phút, **p95** (95% request nhanh hơn mức này) < 200 ms, lỗi < 0,1%.
-- Gắn ngưỡng vào CI để chặn chậm đi:
+Mục tiêu "chịu tải tốt" không cho biết khi nào là đạt. Lấy số từ production: giờ cao điểm 1.000 req/s, nhân dự phòng 1,5 thành 1.500 req/s, giữ trong 30 phút. Rồi ghi ngưỡng vào script k6:
 
 ```javascript
 export const options = {
@@ -66,8 +51,18 @@ export const options = {
 };   // k6: vượt ngưỡng thì build fail
 ```
 
+`p(95)<200` nghĩa là 95% request phải xong trong 200 ms. Chạy script này trong CI thì bản nào làm chậm đi sẽ bị chặn.
+
+## 2. Stress test tìm mức tải làm service hỏng
+
+Load test đạt rồi thì tăng tải dần qua 1.500 req/s tới khi hỏng, ghi lại mức tải và cách hỏng. Trả 503 rồi tự hồi phục là chấp nhận được; treo tới khi có người restart thì phải sửa. Spike test cũng vượt tải, nhưng tăng vọt trong vài phút để xem autoscaling có kịp không.
+
+## 3. Soak test chạy 4–24 giờ để lộ leak
+
+Có service chạy ổn 30 phút ở tải bình thường, sau 8 tiếng thì heap đầy và hết connection. Mỗi request chỉ rò một ít nên test ngắn không thấy. Khi chạy soak, xem mức heap còn lại sau mỗi lần GC: nếu nó cứ tăng dần thì nhiều khả năng có leak.
+
 ## Câu hỏi nối tiếp
 
-- **Theo dõi gì song song?** CPU, heap, GC, connection pool, DB.
-- **Máy tạo tải có thể là nút thắt?** Có; máy chạy k6 nghẽn CPU thì số liệu sai, kiểm cả nó.
-- **Bẫy:** "Chạy trên laptop với 10 user là đủ." Không đủ tải đồng thời thì không lộ lock contention hay pool.
+- **Theo dõi gì trong lúc chạy?** CPU, heap, GC, connection pool và DB.
+- **Máy tạo tải có thể là nút thắt không?** Có. Máy chạy k6 hết CPU thì số đo sai, nên theo dõi cả nó.
+- **Bẫy:** Chạy 10 user ảo trên laptop, mỗi request 200 ms, chỉ tạo tối đa 50 req/s. Mức đó chưa đủ để lộ lock contention hay cạn pool.

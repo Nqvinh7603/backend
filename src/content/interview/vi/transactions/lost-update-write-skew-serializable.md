@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Lost update**: hai bên **ghi đè cùng một dòng**, mất một cập nhật. **Write skew**: mỗi bên ghi **dòng khác nhau** nhưng cộng lại phá luật chung; chỉ **SERIALIZABLE hoặc explicit lock** chặn được.
+Lost update làm mất một lần cập nhật. Write skew phá quy tắc chung dù không ai ghi đè ai, muốn chặn thì dùng SERIALIZABLE hoặc khoá cả tập đã đọc.
 
 ```mermaid
 flowchart TD
@@ -36,39 +36,30 @@ flowchart TD
   Z -->|"chặn bằng"| F["SERIALIZABLE hoặc<br/>FOR UPDATE cả tập"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Lost update: ghi đè cùng dòng.
 2. Write skew: ghi khác dòng.
 3. SERIALIZABLE huỷ một bên, phải retry.
 
-## 1. Hai lỗi trông thế nào?
+## 1. Lost update: rút 100 và 200 từ số dư 500
 
-Giống hai người cùng xem lịch trực rồi cùng xin nghỉ: ai cũng thấy "còn người khác trực", kết quả không còn ai.
+Hai giao dịch cùng đọc ra 500. Một bên ghi 400, bên kia ghi đè 300. Số dư cuối là 300, đúng ra là 200.
 
-- **Lost update**: số dư 500, hai bên cùng đọc 500, một bên ghi 400, bên kia ghi 300. Kết quả 300 thay vì 200.
-- **Write skew**: luật "ít nhất một bác sĩ trực". Hai bác sĩ cùng thấy còn 2, mỗi người sửa dòng của mình thành nghỉ: còn 0.
+Gọn nhất là để database tự trừ: `UPDATE ... SET balance = balance - 100`. Phải tính trong Java thì đọc bằng `FOR UPDATE` hoặc dùng cột version. Ở REPEATABLE READ, PostgreSQL báo lỗi cho bên ghi sau, còn MySQL cứ để ghi đè.
 
-## 2. Chống thế nào?
+## 2. Write skew: hai bác sĩ cùng xin nghỉ trực
 
-| Lỗi | Cách chống |
-|---|---|
-| Lost update | `UPDATE ... SET balance = balance - 100`, `FOR UPDATE` hoặc version |
-| Write skew | `FOR UPDATE` cả tập đã đọc, hoặc SERIALIZABLE |
+Ca trực phải luôn còn ít nhất một người. Hai bác sĩ cùng đọc thấy còn 2, mỗi người sửa dòng của mình thành nghỉ rồi commit. Ca trực còn 0 người, mà version trên từng dòng không phát hiện được vì không dòng nào bị ghi đè.
 
-MySQL REPEATABLE READ **không** chặn lost update; PostgreSQL REPEATABLE READ thì báo lỗi.
+Biết rõ cần khoá những dòng nào thì `FOR UPDATE` tất cả bác sĩ đang trực trước khi đếm. Khó xác định thì dùng SERIALIZABLE.
 
-## 3. Dùng SERIALIZABLE thì retry thế nào?
+## 3. Retry cả transaction khi gặp lỗi `40001`
 
-PostgreSQL huỷ một bên với mã **`40001`**. Retry **cả transaction**, vòng retry nằm **ngoài** transaction, giới hạn số lần, chờ ngẫu nhiên giữa các lần. Việc không lặp được (gửi email) để sau commit.
+PostgreSQL huỷ một bên với SQLSTATE `40001`. Dữ liệu bên đó đã đọc không còn đúng, nên phải chạy lại từ câu SELECT đầu tiên. Giới hạn số lần và chờ ngẫu nhiên giữa các lần. Email thì gửi sau commit, kẻo mỗi lần retry lại thêm một thư.
 
 ## Câu hỏi nối tiếp
 
-- **Retry trong Spring đặt ở đâu?** Bọc ngoài method `@Transactional`, ví dụ `@Retryable` của Spring Framework 7.
-- **Tỉ lệ huỷ cao?** Thu hẹp transaction, khoá tường minh ở điểm nóng.
-- **Bẫy:** "SERIALIZABLE là chạy lần lượt từng transaction." Nó chỉ đảm bảo kết quả giống như chạy lần lượt.
+- **Trong Spring đặt retry ở đâu?** Bọc ngoài method `@Transactional`, ví dụ bằng `@Retryable` của Spring Framework 7.
+- **Tỉ lệ bị huỷ cao thì sao?** Rút ngắn transaction, khoá tường minh những dòng hay tranh chấp.
+- **Bẫy:** Hiểu SERIALIZABLE là chạy lần lượt từng transaction rồi bỏ qua retry. PostgreSQL vẫn chạy song song, và người dùng sẽ nhận lỗi `40001`.

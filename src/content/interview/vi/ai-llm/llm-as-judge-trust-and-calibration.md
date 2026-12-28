@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chỉ dùng LLM chấm bài (judge) làm cổng merge **sau khi hiệu chỉnh** với nhãn của người: khớp dưới khoảng **80%** thì sửa rubric trước. Judge có **thiên lệch đã biết**.
+Tin tới mức nó khớp với người. So judge với nhãn người trên 50–100 câu; khớp dưới khoảng 80% thì sửa rubric, chưa cho làm cổng merge.
 
 ```mermaid
 flowchart TD
@@ -37,32 +37,28 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Hiệu chỉnh lại khi đổi model judge.
-2. Judge nên khác họ model sinh câu trả lời.
+1. Đổi model judge thì hiệu chỉnh lại.
+2. Judge nên khác họ với model trả lời.
 3. Ghim phiên bản model judge.
 
-## 1. Hiệu chỉnh thế nào?
+## 1. Hiệu chỉnh judge bằng nhãn của người
 
-Giống giám khảo mới vào nghề: trước khi cho chấm thi thật, cho chấm thử 50–100 bài đã có điểm của giám khảo lâu năm, lệch nhiều thì hướng dẫn lại.
+Mở một bảng tính, mỗi dòng một câu trả lời của bot. Hai người chấm đạt hay trượt, chỗ nào lệch nhau thì bàn lại cho thống nhất. Cột bên cạnh là điểm của judge cho cùng câu đó.
 
-- Hai người gán đạt/trượt cho 50–100 câu.
-- So với judge; khớp dưới ~80% thì sửa rubric.
-- Thêm vài case chắc chắn sai để kiểm judge biết nói "trượt".
+Khớp 70 trên 100 dòng thì đọc 30 dòng lệch. Thường rubric viết mơ hồ, ví dụ "trả lời đầy đủ" mà không nói đầy đủ gồm những gì. Sửa rubric, chấm lại, tới khi qua ngưỡng.
 
-## 2. Thiên lệch nào và cách giảm?
+## 2. Ba kiểu thiên vị của LLM-as-judge
 
-| Thiên lệch | Giảm bằng |
-|---|---|
-| Thích câu của chính họ model mình | dùng judge khác họ |
-| Thích câu dài | rubric có/không rõ ràng |
-| Thích phương án đứng trước | chấm cả hai thứ tự khi so A/B |
+- Nương tay với câu do model cùng họ viết. Dùng judge của họ khác.
+- Cho câu dài điểm cao. Viết rubric thành các câu có/không, như "có nêu đúng số tiền không?".
+- Khi so A với B, thích phương án đứng trước. Chấm hai lượt, lượt sau đảo thứ tự.
 
-## 3. Duy trì judge thế nào?
+## 3. Ghim phiên bản model judge
 
-Ghim phiên bản cụ thể, không dùng alias kiểu "latest"; đổi model judge là chạy hiệu chỉnh lại.
+Không ai sửa prompt mà điểm vẫn có thể tụt, khi judge trỏ vào một alias kiểu "latest": nhà cung cấp đổi model phía sau, cách chấm đổi theo. Ghim phiên bản cụ thể. Muốn nâng cấp judge thì chạy lại bộ 50–100 câu trước.
 
 ## Câu hỏi nối tiếp
 
-- **Đưa dữ liệu cho judge hay sai chỗ nào?** Thiếu ngữ cảnh gốc hoặc đáp án tham chiếu, judge đoán mò.
-- **Thang điểm 1–10 có tốt không?** Kém ổn định; câu hỏi có/không dễ hiệu chỉnh hơn.
-- **Bẫy:** "Judge là model mạnh nhất nên tin được ngay." Chưa hiệu chỉnh với người thì không biết nó lệch thế nào.
+- **Judge cần được đưa những gì?** Câu hỏi, ngữ cảnh gốc và đáp án tham chiếu nếu có. Thiếu thì nó phải đoán.
+- **Chấm thang 1–10 có hơn không?** Kém ổn định hơn, vì khó nói rõ điểm 6 khác điểm 7 ở đâu. Đạt/trượt dễ hiệu chỉnh.
+- **Bẫy:** Chỉ nhìn tỉ lệ khớp. Nếu 90 trên 100 câu vốn đạt, judge lúc nào cũng nói "đạt" vẫn khớp 90%. Phải trộn đủ câu sai và xem nó bắt được mấy câu.

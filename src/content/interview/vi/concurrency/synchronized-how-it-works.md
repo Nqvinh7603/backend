@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi object Java có một **monitor** (khoá). `synchronized` **lấy khoá** khi vào và **nhả khi ra**, kể cả khi có exception. Nó cho **một thread một lúc** và **thấy được thay đổi**.
+Mỗi object Java có một monitor, tức một cái khoá. `synchronized` lấy khoá khi vào, nhả khi ra, kể cả khi có exception. Thread vào sau thấy hết thay đổi của thread trước.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Nên khoá vào `private final Object`.
 3. `wait` luôn trong vòng `while`.
 
-## 1. Mỗi kiểu khoá vào đâu?
+## 1. `synchronized` khoá vào object nào
 
-Giống phòng thay đồ: ai cầm chìa khoá phòng nào thì chỉ người đó vào phòng đó, phòng khác vẫn có người dùng.
+Khoá gắn với object, nên muốn biết hai thread có chặn nhau không thì nhìn xem chúng khoá vào object nào:
 
 | Cách viết | Khoá vào |
 |---|---|
@@ -51,13 +51,15 @@ Giống phòng thay đồ: ai cầm chìa khoá phòng nào thì chỉ người 
 | `static synchronized void b()` | object `Class` |
 | `synchronized (lock) { }` | `lock` |
 
-Vì vậy `a()` và `b()` không chặn nhau: hai khoá khác nhau.
+`a()` khoá instance, `b()` khoá object `Class`, hai khoá khác nhau nên chạy cùng lúc được. Nếu cả hai cùng sửa một field `static` thì field đó coi như chưa được bảo vệ. Hai instance khác nhau cùng gọi `a()` cũng không chặn nhau.
 
-## 2. Nên khoá vào object nào?
+## 2. Vì sao nên khoá vào `private final Object`
 
-Một field `private final Object lock = new Object()`. Khoá vào `this` thì code bên ngoài cũng khoá được object đó và gây kẹt ngoài ý muốn.
+Khoá vào `this` thì bất kỳ ai có object đó đều viết được `synchronized (service) { ... }`. Họ giữ khoá bao lâu, các method của bạn đứng chờ bấy lâu. Khai `private final Object lock = new Object()` rồi khoá vào đó thì chỉ code trong class chạm tới được.
 
-## 3. `wait`/`notify` dùng thế nào?
+## 3. Gọi `wait()` trong vòng lặp `while`
+
+Thread lấy việc giữ khoá, thấy hàng đợi rỗng. Nó phải nhả khoá ra thì thread khác mới bỏ việc vào được, và `wait()` làm đúng việc đó.
 
 ```java
 synchronized (lock) {
@@ -66,8 +68,10 @@ synchronized (lock) {
 }
 ```
 
+Dùng `while` vì lúc thức dậy, việc có thể đã bị thread khác lấy mất. Viết `if` thì `poll()` trả `null`.
+
 ## Câu hỏi nối tiếp
 
-- **`synchronized` có chậm không?** Không có contention thì rất nhẹ; contention cao mới đáng lo.
+- **`synchronized` có chậm không?** Không ai tranh thì rất nhẹ. Nhiều thread cùng chờ một khoá mới đáng lo.
 - **Một thread vào lại khoá đang giữ được không?** Được, `synchronized` là reentrant.
-- **Bẫy:** "Method static và method thường cùng `synchronized` nên chặn nhau." Chúng khoá hai object khác nhau.
+- **Bẫy:** Thêm `synchronized` vào mỗi method ghi rồi để method đọc trống. Thread đọc không lấy khoá nên có thể thấy giá trị cũ.

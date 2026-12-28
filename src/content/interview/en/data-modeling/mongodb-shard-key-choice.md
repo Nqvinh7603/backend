@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A good shard key **spreads writes evenly** and **appears in the most frequent query**. An ever-increasing key sends inserts to one shard. A hashed key spreads them, but range queries on it go to many shards.
+A good shard key spreads writes evenly and appears in the most frequent query. An ever-increasing key sends every insert to one shard. A hashed key spreads them, but range queries on it are likely to ask every shard.
 
 | Shard key | Inserts | Queries |
 |---|---|---|
@@ -38,11 +38,11 @@ A good shard key **spreads writes evenly** and **appears in the most frequent qu
 2. Hashed spreads writes, weak for range queries.
 3. A query without the shard key hits every shard.
 
-## 1. Why does an increasing key make a hot shard?
+## 1. An increasing shard key creates a hot shard
 
-A timestamp, an ObjectId or a counter is always higher than the last value. Every insert goes to one shard. Adding shards does nothing for writes.
+Four shards use the key `{ createdAt: 1 }`, and each holds a range of time. A new order always has the latest timestamp, so it always lands on the shard holding the last range. A fifth shard wouldn't help. ObjectIds and increasing counters behave the same way.
 
-## 2. What does a hashed key give and take?
+## 2. A hashed shard key on `customerId`
 
 ```js
 sh.shardCollection("shop.orders", { customerId: "hashed" })
@@ -52,14 +52,16 @@ db.orders.find({ customerId: 42 })
 db.orders.find({ status: "PENDING" })
 ```
 
-Inserts are spread evenly. In return, a range query on that same key is likely to go to every shard. So pick the key from the most frequent query: for `orders` that is usually "this customer's orders".
+Two customers with neighbouring ids hash to very different places, so inserts spread out. The most frequent query on `orders` is usually "this customer's orders", and it already carries the shard key.
 
-## 3. What limits apply to unique indexes?
+The weak spot is a range query on `customerId`, which is likely to visit every shard. Also, all orders of one customer live on the same shard, so a customer who buys far more than most still makes that shard heavier.
 
-On a ranged-sharded collection, a unique index must start with the shard key (or be `_id`). A hashed index cannot be unique. So settle the unique rules, such as the order code, before choosing the shard key.
+## 3. Unique index limits with sharding
+
+A hashed index cannot be unique. On a ranged-sharded collection, a unique index must start with the shard key, except for `_id`. So with the key above, you can't have a unique index on the order code alone. Settle these rules before choosing the shard key.
 
 ## Follow-up questions
 
 - **Can you fix a wrong choice?** Since 5.0, `reshardCollection` changes the shard key. `refineCollectionShardKey` adds fields to the end of the existing key.
 - **What about an admin page that filters by `status`?** That query goes to every shard. Fine if it is rare; if it is frequent, move it to a search system or a separate summary table.
-- **Trap:** "Hashed `_id` is the safest." Inserts are even, but a query by `customerId` has no shard key, so it becomes scatter-gather.
+- **Trap:** Picking hashed `_id` to be safe. Inserts do spread evenly, but a query by `customerId` asks every shard each time.

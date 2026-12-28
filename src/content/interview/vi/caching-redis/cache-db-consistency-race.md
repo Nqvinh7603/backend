@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mục tiêu là cache **khớp lại DB trong thời gian ngắn**: xoá key qua **outbox hoặc CDC** có thử lại, luôn có **TTL** làm lưới an toàn.
+Chấp nhận cache lệch trong thời gian ngắn, nhưng phải chắc chắn nó khớp lại: xoá key qua outbox hoặc CDC có thử lại, luôn đặt TTL.
 
 ```mermaid
 flowchart TD
@@ -38,31 +38,34 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Xoá key qua outbox hoặc CDC.
-2. Vẫn thấy bản cũ: nghi replica bị trễ.
+2. Vẫn thấy bản cũ: nghi replica trễ.
 3. Reader chậm: chặn bằng version.
 
-## 1. Xoá cache thất bại thì sao?
+## 1. Xoá key qua outbox hoặc CDC
 
-Giống sửa giá trong kho nhưng quên thay bảng giá ở quầy: khách vẫn thấy giá cũ tới khi bảng hết hạn (TTL).
+DB commit xong mà `DEL product:42` timeout thì Redis giữ giá cũ tới hết TTL. `@Transactional` không cứu được vì Redis không thuộc transaction của DB. Thử lại tại chỗ cũng chưa đủ, vì process có thể chết giữa chừng.
 
-| Cách | Đánh giá |
-|---|---|
-| Thử lại ngay tại chỗ | không đủ, process có thể chết |
-| **Outbox**: ghi sự kiện trong cùng transaction, worker xoá có retry | bền |
-| **CDC**: Debezium đọc binlog, consumer xoá key | bắt được mọi đường ghi |
+Với outbox, bạn ghi thêm dòng "product 42 đã đổi" trong cùng transaction. Worker đọc dòng đó và gọi `DEL`, lỗi thì thử lại. Với CDC, Debezium đọc log của DB (binlog ở MySQL, WAL ở PostgreSQL) rồi consumer xoá key.
 
-Redis **không tham gia** transaction của DB, nên `@Transactional` không lo được lệnh `DEL`.
+Một app ghi thì outbox là đủ. Nhiều app ghi hoặc hay sửa thẳng bằng SQL thì dùng CDC, đổi lại phải vận hành thêm Debezium.
 
-## 2. Đã xoá mà vẫn thấy dữ liệu cũ?
+## 2. Bốn nguyên nhân cache vẫn giữ giá cũ
 
-Nghi theo thứ tự: read replica bị trễ rồi nạp lại bản cũ; local cache ở từng pod chưa xoá; xoá sai key; CDN phía trước.
+Kiểm tra theo thứ tự:
 
-## 3. Race "reader chậm" xảy ra thế nào?
+1. Read replica trễ, reader nạp lại bản cũ.
+2. Local cache ở từng pod chưa được xoá.
+3. Xoá sai tên key.
+4. CDN còn giữ bản cũ.
 
-Reader đọc DB (bản 1) → writer ghi bản 2 và xoá key → reader set bản 1 vào cache. Chặn bằng cách lưu kèm **version** và chỉ set khi version mới hơn (script Lua).
+## 3. Chặn reader ghi bản cũ bằng version
+
+Reader đọc được bản 1 rồi khựng lại. Writer ghi bản 2 và xoá key. Sau đó reader mới `SET` bản 1, cache sai tới hết TTL.
+
+Để chặn, writer xoá dữ liệu nhưng để lại version mới ở key riêng, TTL ngắn. Reader ghi qua script Lua, version cũ hơn thì bỏ qua.
 
 ## Câu hỏi nối tiếp
 
-- **Hỏi gì trước khi thiết kế?** Dữ liệu cũ bao lâu là chấp nhận được: giá sản phẩm 5 giây khác số dư tài khoản.
-- **Người vừa ghi muốn thấy ngay?** Đọc thẳng DB chính cho người đó.
-- **Bẫy:** "Xoá cache trong cùng `@Transactional` là atomic." Redis không thuộc transaction của DB.
+- **Trước khi thiết kế nên hỏi gì?** Dữ liệu cũ bao lâu thì chấp nhận được. Giá lệch 5 giây khác hẳn số dư tài khoản.
+- **Người vừa sửa muốn thấy ngay?** Cho riêng người đó đọc thẳng DB chính.
+- **Bẫy:** Đặt `DEL` trong `@Transactional` rồi coi như atomic. DB rollback thì key vẫn mất, `DEL` lỗi thì không ai chạy lại.

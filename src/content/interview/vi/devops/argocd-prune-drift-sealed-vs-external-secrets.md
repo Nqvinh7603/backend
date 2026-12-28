@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Self-heal** kéo cluster về đúng Git khi bị sửa tay (**drift**). **Prune** xoá thứ đã bị xoá khỏi Git. Secret không để thô trong Git.
+Self-heal kéo cluster về đúng Git khi bị sửa tay (drift). Prune xoá thứ đã bị xoá khỏi Git. Secret không để thô trong Git.
 
 | | Sealed Secrets | External Secrets Operator |
 |---|---|---|
@@ -39,12 +39,15 @@ quiz:
 2. Chặn prune cho tài nguyên quý.
 3. Git chỉ chứa secret mã hoá hoặc tham chiếu.
 
-## 1. Tình huống: hotfix bằng kubectl tự biến mất
+## 1. Self-heal ghi đè thay đổi bằng `kubectl`
 
-- **Triệu chứng:** đang sự cố, kỹ sư chạy `kubectl set env` để tắt một tính năng. Vài giây sau lỗi quay lại.
-- **Nguyên nhân:** self-heal thấy cluster lệch Git và đưa về như cũ.
-- **Sửa:** sửa qua Git, commit nhỏ, merge nhanh. Thật gấp thì tạm tắt auto-sync của riêng app đó.
-- **Nói khi phỏng vấn:** "Với GitOps, hotfix cũng đi qua Git."
+Đang sự cố, kỹ sư đổi biến bật một tính năng từ `true` sang `false` ngay trên cluster. Git vẫn ghi `true`, nên self-heal đưa nó về `true`.
+
+Hotfix cũng phải là một commit nhỏ, merge nhanh. Gấp quá thì tạm tắt auto-sync của riêng app đó, commit xong bật lại.
+
+## 2. HPA và self-heal tranh nhau trường `replicas`
+
+HPA tăng lên 8, self-heal lại kéo về 3. Để HPA giữ `replicas`: bỏ trường đó khỏi manifest, hoặc bảo Argo CD bỏ qua nó.
 
 ```yaml
 syncPolicy:
@@ -58,13 +61,12 @@ metadata:
   annotations: { argocd.argoproj.io/sync-options: Prune=false }
 ```
 
-## 2. Đọc drift trước khi sửa
+## 3. Chặn prune xoá PVC bằng `Prune=false`
 
-- `argocd app diff` cho biết lệch ở đâu: người sửa tay, controller khác, hay giá trị mặc định.
-- Đổi tên tài nguyên trong Git là xoá cũ, tạo mới. Có prune thì cái cũ bị xoá thật.
+Với Argo CD, đổi tên PVC trong Git là xoá cái cũ và tạo cái mới. Có prune thì PVC cũ bị xoá thật, dữ liệu có thể mất theo, nên mới cần `Prune=false`. Trước khi sync, chạy `argocd app diff` xem lệch do người sửa, controller khác hay giá trị mặc định.
 
 ## Câu hỏi nối tiếp
 
 - **Sealed Secrets khi có nhiều cluster?** Mỗi cluster một khoá, phải mã hoá riêng từng nơi.
 - **Còn SOPS?** Mã hoá file bằng KMS hoặc age, Argo CD giải mã qua plugin.
-- **Bẫy:** app cha trong App of Apps bật prune, ai đó xoá nhầm file Application con khỏi Git: app con bị xoá theo (cả workload, nếu có finalizer). Xem [App of Apps và sync wave](https://steelreed.com/interview/devops/argocd-app-of-apps-sync-waves/).
+- **Bẫy:** App cha bật prune mà ai đó xoá nhầm file Application con khỏi Git thì app con bị xoá theo, cả workload nếu có finalizer. Xem [App of Apps và sync wave](https://steelreed.com/interview/devops/argocd-app-of-apps-sync-waves/).

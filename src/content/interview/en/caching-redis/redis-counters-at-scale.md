@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Do not count with `UPDATE ... SET count = count + 1`**: every request fights over the lock of **the same row**. **Batch it**: merge for a few seconds, `INCRBY` into Redis, write to the DB periodically.
+Don't run one `UPDATE` per like, because every request fights over the lock on the same row. Merge likes for a few seconds, `INCRBY` into Redis, and write to the DB periodically.
 
 ```mermaid
 flowchart TD
@@ -38,32 +38,25 @@ flowchart TD
 **3 points to say:**
 
 1. One locked row jams at a few thousand updates per second.
-2. Split a very hot key into several sub-counters.
+2. Split a very hot key into sub-counters.
 3. "Who liked" is exact; "how many" may lag.
 
-## 1. How do you count under heavy load?
+## 1. `UPDATE likes = likes + 1` jams on the row lock
 
-Like counting votes: each table counts its own pile and reports a total; nobody runs to the board for every single ballot.
+`UPDATE posts SET likes = likes + 1 WHERE id = 42` works well at a few likes per second. When a viral post gets 50,000 likes per second, all 50,000 statements queue for the lock on row 42. Adding pods doesn't help.
 
-1. Likes go to Kafka, keyed by `postId`.
-2. A consumer merges by `postId` for a few seconds, then `INCRBY post:{id}:likes n`.
-3. For a viral post use `likes:{id}:0..N-1`; write to a random one and add them up on read.
-4. A periodic job writes the total to the DB.
+## 2. Turning 100,000 likes into one `INCRBY`
 
-## 2. Where does each question live?
+Likes go to Kafka keyed by `postId`, so every like for post 42 reaches the same consumer. It adds them up for 2 seconds and calls `INCRBY likes:42 100000`, one command in place of 100,000. A periodic job writes the total to the DB.
 
-| Question | Stored in | Accuracy |
-|---|---|---|
-| Has this user liked it | DB, unique `(user_id, post_id)` | exact |
-| Total likes | Redis + DB | a few seconds behind |
-| Distinct viewers | HyperLogLog, 12 KB | ~0.81% error |
+If every request runs `INCR` on Redis directly, a viral post lands entirely on one node. Then split the key into `likes:42:0` through `likes:42:15`, write to a random one and add them up on read. Don't write `{42}`: Redis Cluster treats it as a hash tag and sends all 16 keys to one node.
 
-## 3. Unread notifications for 10 million users?
+## 3. Storing "who liked" and "how many viewers" separately
 
-Do not write 10 million rows. Store the shared notification once; each user only keeps `last_read_id`. The unread count is the number of notifications with a higher id.
+Whether a user has liked the post must be exactly right, so keep it in the DB with a unique `(user_id, post_id)`. The total comes from Redis and may be a few seconds behind. For distinct viewers use HyperLogLog: at most 12 KB per post, with an error of about 0.81%.
 
 ## Follow-up questions
 
-- **What if Redis loses data?** Rebuild from the DB and replay Kafka from the last written point; that write must be safe to repeat without double counting.
-- **Must the displayed number be exact?** Usually not; 5 seconds of lag is fine.
-- **Trap:** "Redis `INCR` is enough at any scale." One hot key still lands on one node.
+- **What if Redis loses data?** Take the total from the DB and resume Kafka from the offset saved with that total, so nothing is counted twice.
+- **Unread notifications for 10 million users?** Store the shared notification once and keep only `last_read_id` per user; the unread count is the number of notifications with a higher id.
+- **Trap:** Adding cluster nodes to rescue one hot key. The key still lives on one node, so its load stays the same.

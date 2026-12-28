@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Rundeck** biến thao tác vận hành (restart, dọn log, chạy playbook) thành **job có nút bấm**. Nó thêm ba thứ mà script không có: **self-service**, **ACL**, **audit**.
+Rundeck biến thao tác vận hành (restart, dọn log, chạy playbook) thành job có nút bấm. So với script trần, nó có thêm self-service, ACL và audit.
 
 | | cron | Rundeck | Ansible AWX |
 |---|---|---|---|
@@ -39,12 +39,9 @@ quiz:
 2. ACL theo nhóm và môi trường.
 3. Mỗi lần chạy đều có dấu vết.
 
-## 1. Tình huống: job restart làm sập cả cụm
+## 1. Job Rundeck restart lần lượt từng máy
 
-- **Triệu chứng:** dev bấm job restart một máy, cả 6 máy `order-api` cùng restart.
-- **Nguyên nhân:** job cho gõ tự do tên máy, ai đó nhập `order-*`; job không kiểm health, chạy song song.
-- **Sửa:** tham số chọn từ danh sách, chạy lần lượt từng máy, bước cuối gọi readiness.
-- **Nói khi phỏng vấn:** "Job self-service phải khó dùng sai hơn SSH tay."
+Dev chỉ định restart một máy `order-api`. Job lại cho gõ tự do tên máy, chạy song song và không kiểm health, nên khi dev gõ `order-*` thì cả 6 máy sập cùng lúc. Bản sửa cho chọn môi trường từ danh sách, đi lần lượt từng máy, máy này sẵn sàng mới sang máy kế:
 
 ```yaml
 - name: restart-order-api
@@ -56,17 +53,17 @@ quiz:
   sequence:
     commands:
       - exec: sudo systemctl restart order-api
-      - exec: curl -fsS localhost:8080/actuator/health/readiness
+      - exec: curl -fsS --retry 30 --retry-delay 2 --retry-connrefused localhost:8080/actuator/health/readiness
 ```
 
-## 2. ACL và audit
+`curl` phải thử lại vì `systemctl restart` thường trả về trước khi Spring Boot mở cổng.
 
-- Nhóm `dev` chạy được job restart, không sửa được job; nhóm `ops` được sửa.
-- Khoá SSH để trong **Key Storage**, người bấm không thấy.
-- Lịch sử chạy gửi về log tập trung; định nghĩa job export ra YAML, lưu Git.
+## 2. Phân quyền job bằng ACL và lưu lịch sử chạy
+
+Nhóm `dev` chạy được job restart nhưng không sửa được job, nhóm `ops` thì sửa được. Khoá SSH nằm trong Key Storage, người bấm không nhìn thấy. Mỗi lần chạy lưu người, giờ, tham số và output; đẩy lịch sử này về log tập trung. Định nghĩa job thì export ra YAML và để trong Git.
 
 ## Câu hỏi nối tiếp
 
-- **Rundeck và Ansible chia việc thế nào?** Ansible lo "làm gì trên máy", Rundeck lo "ai bấm, khi nào"; job Rundeck gọi playbook.
-- **Khi nào chọn AWX?** Gần như mọi thứ đã là playbook.
-- **Bẫy:** job chỉ là `ssh` + script dài không kiểm kết quả. Xem [Ansible cho nhiều môi trường](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/).
+- **Rundeck và Ansible chia việc thế nào?** Ansible lo làm gì trên máy, Rundeck lo ai bấm và khi nào. Job Rundeck gọi playbook.
+- **Khi nào chọn AWX?** Khi gần như mọi thứ của team đã là playbook.
+- **Bẫy:** Job chỉ gọi `ssh` với một script dài, không kiểm kết quả, thì vẫn báo xanh khi app không lên. Xem [Ansible cho nhiều môi trường](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/).

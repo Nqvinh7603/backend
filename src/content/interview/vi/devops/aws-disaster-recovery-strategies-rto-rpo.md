@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**RTO** là bao lâu thì chạy lại; **RPO** là mất tối đa bao nhiêu phút dữ liệu. Bốn chiến lược đi từ rẻ, chậm tới đắt, nhanh. Chọn cái **rẻ nhất vẫn đạt** mức business ký.
+RTO là bao lâu thì chạy lại, RPO là mất tối đa bao nhiêu dữ liệu. Chọn cách rẻ nhất vẫn đạt hai số đó.
 
 | Chiến lược | Region phụ có gì | RTO / RPO gần đúng |
 |---|---|---|
@@ -40,28 +40,28 @@ quiz:
 2. Rẻ nhất mà vẫn đạt.
 3. Chưa diễn tập thì chưa có DR.
 
-## 1. Mỗi cái hợp khi nào?
+## 1. Chọn chiến lược DR theo RPO và RTO
 
-Như dự phòng điện: hộp nến (backup), máy phát chưa nổ (pilot light), máy phát chạy không tải (warm standby), hai lưới điện cùng cấp (multi-site).
+Region mất lúc 13:00, snapshot cuối lúc 2:00 thì mất 11 giờ đơn hàng. Chấp nhận được thì backup & restore là đủ: AWS Backup copy sang region khác, Terraform dựng lại.
 
-- **Backup & restore**: AWS Backup copy sang region khác, dựng lại bằng Terraform.
-- **Pilot light**: RDS cross-region read replica hoặc Aurora Global Database, S3 Cross-Region Replication.
-- **Warm standby**: ASG ở region phụ chạy min nhỏ, failover xong thì scale lên.
+Chỉ được mất một phút dữ liệu thì DB phải replicate liên tục, bằng RDS cross-region read replica hoặc Aurora Global Database; file thì có S3 Cross-Region Replication. App chưa bật: đây là pilot light, hợp RTO cỡ 30 phút.
 
-## 2. Failover thế nào?
+Cần quay lại trong vài phút thì chạy sẵn ASG nhỏ ở region phụ (warm standby). Multi-site chạy đủ hai region, chỉ đáng khi gần như không được dừng.
 
-- Route 53 **failover routing** với health check, hoặc người bấm theo runbook.
-- Promote replica thành DB chính, ghi thời điểm để đối soát.
-- Đừng dựa vào API của region đang sập: chuẩn bị sẵn ở region phụ.
+## 2. Failover sang region phụ
 
-## 3. Bẫy làm DR không chạy
+Promote replica thành DB chính, ghi thời điểm để đối soát phần chưa kịp chép. Scale app rồi chuyển traffic bằng Route 53 failover routing, theo health check hoặc người trực bấm theo runbook.
 
-- Chưa restore thử: backup hỏng, thiếu quyền KMS ở region phụ.
-- Quota region phụ thấp, không đủ máy khi cần.
+Đừng để bước nào cần API của region đang sập.
+
+## 3. Lỗi thường phát hiện khi diễn tập DR
+
+- Backup restore không được, hoặc thiếu quyền KMS ở region phụ.
+- Quota ở region phụ quá thấp, không mở đủ máy.
 - Secret, AMI, image ECR chỉ có ở region chính.
 
 ## Câu hỏi nối tiếp
 
-- **Multi-AZ có phải DR?** Không; nó chỉ chống mất một AZ.
-- **Xoá nhầm dữ liệu?** Replicate chép cả lỗi; cần point-in-time restore.
-- **Bẫy:** chọn multi-site cho hệ thống nội bộ, trả tiền gấp đôi cho RTO không ai cần.
+- **Multi-AZ có phải DR?** Không, nó chỉ chống mất một AZ.
+- **Xoá nhầm dữ liệu?** Replica chép luôn cả lệnh xoá; cần point-in-time restore.
+- **Bẫy:** Chọn multi-site cho hệ thống nội bộ thì trả gần gấp đôi cho mức RTO không ai cần.

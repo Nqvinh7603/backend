@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-EC2 is a virtual machine rented on demand and billed per second. An **ALB** spreads requests across instances, and an **Auto Scaling Group** (ASG) keeps the right number of instances and scales them.
+EC2 is a virtual machine rented on demand. An ALB spreads requests across machines, and an Auto Scaling Group (ASG) keeps enough of them running and adds or removes them.
 
 ```mermaid
 flowchart TD
@@ -38,28 +38,27 @@ flowchart TD
 **3 points to say:**
 
 1. Instances come from a launch template.
-2. ALB health checks remove broken instances.
-3. A stateless app can add and remove instances freely.
+2. The ALB stops sending requests to broken machines.
+3. Only a stateless app scales in and out freely.
 
-## 1. The pieces
+## 1. How the ASG launches new instances
 
-- **Launch template**: AMI, instance type, security group, user data that starts the app.
-- **ASG** spans subnets in several AZs, with min, desired and max.
-- The ALB **target group** runs health checks, for example `/actuator/health`.
-- By default the ASG only looks at EC2 status checks. Turn on the **ELB** health check type so an instance failing the ALB check gets replaced.
+The ASG reads the launch template for the AMI, instance type, security group and the user data that starts the app. It spreads machines across AZs and keeps the total between min and max. The machine is registered in the target group, the ALB calls `/actuator/health`, and requests arrive only once that passes.
 
-## 2. How does it scale?
+By default the ASG looks only at EC2 status checks. If the app dies while the machine keeps running, nothing gets replaced until you turn on the ELB health check type.
 
-- Target tracking: hold CPU near 60%, or a request count per instance.
-- A JVM starts slowly, so set warm-up and a long enough health check grace period.
-- Scale-in must be graceful: ALB deregistration delay plus Spring Boot graceful shutdown.
+## 2. Health check grace period and target tracking
 
-## 3. Deploying a new version
+Once ELB health checks are on, watch the health check grace period. If the JVM needs 90 seconds and the grace period is 60, the machine is likely to be judged broken and replaced, and so is the next one. Set it longer than startup.
 
-Instance refresh replaces instances gradually with a new AMI or launch template. Keep sessions in Redis or use JWT so any instance can serve any user.
+Scaling usually means target tracking, holding CPU near 60% or a request count per machine. On scale-in, ALB deregistration delay and Spring Boot graceful shutdown protect requests in flight.
+
+## 3. Deploying with instance refresh and a stateless app
+
+Create a new launch template version with the new AMI and run an instance refresh; the ASG replaces machines gradually. Any machine can disappear, so keep sessions in Redis or JWT, and files on S3.
 
 ## Follow-up questions
 
-- **ALB vs NLB?** ALB works at layer 7 (HTTP, routing by path and host); NLB at layer 4 (TCP), fast and with static IPs.
-- **What if an instance disappears?** Keep no data on instance disks; use S3 or RDS.
-- **Trap:** a check that is too shallow (`/` always returns 200) keeps sending traffic to a broken app; one that is too deep (it queries the DB) fails on every instance when the DB hiccups, and the ASG replaces the whole fleet. Check the app itself (readiness) only.
+- **ALB vs NLB?** ALB works at layer 7, understands HTTP and routes by path and host. NLB works at layer 4 (TCP), is fast and has static IPs.
+- **What if an instance disappears?** The ASG launches another; the data must already be in S3 or RDS.
+- **Trap:** If the health check queries the DB, one DB hiccup fails every machine at once and the ASG replaces the whole fleet. If it hits `/`, which always returns 200, a broken app keeps getting traffic. Check the app itself (readiness) only.

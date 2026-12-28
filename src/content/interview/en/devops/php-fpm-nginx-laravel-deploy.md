@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**Nginx** takes the request, serves static files itself and passes `.php` to **PHP-FPM** (a pool of PHP processes) over **FastCGI**. Laravel adds two background parts: the **queue worker** (kept alive by systemd/supervisor) and the **scheduler** (cron every minute).
+Nginx serves static files itself and passes PHP requests to PHP-FPM over FastCGI. The queue worker runs in the background under systemd, and cron calls the scheduler every minute.
 
 ```mermaid
 flowchart TD
@@ -43,34 +43,45 @@ flowchart TD
 2. A 502 is usually PHP-FPM down or a wrong socket.
 3. Run `queue:restart` after each deploy.
 
-## 1. How does Nginx talk to PHP-FPM?
+## 1. `GET /orders/42` from Nginx to PHP-FPM
 
-Like a front desk and a kitchen: the desk hands out water itself (static files) and sends cooked orders to the kitchen (PHP-FPM).
+```nginx
+root /var/www/app/public;
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
+location ~ \.php$ {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+    fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+}
+```
 
-- `root /var/www/app/public;` so `.env` and code are not served.
-- `try_files $uri $uri/ /index.php?$query_string;`
-- `fastcgi_pass unix:/run/php/php8.3-fpm.sock;`
-- `pm.max_children` in the pool sets the process count; when all are busy, requests wait.
+There is no file called `orders/42` in `public/`, so `try_files` falls through to `index.php`. Nginx sends the request over the socket to a PHP-FPM process, where Laravel runs and returns the response. A CSS file that does exist in `public/` is served by Nginx directly.
 
-## 2. What are the deploy steps?
+The maximum number of PHP processes is `pm.max_children`. When all of them are busy, new requests wait.
+
+## 2. The deploy commands, and why `queue:restart` comes last
 
 1. `composer install --no-dev --optimize-autoloader`
 2. `php artisan migrate --force`
-3. `php artisan config:cache && php artisan route:cache` (from now on `env()` called outside config files returns `null`)
-4. `systemctl reload php8.3-fpm` (clears OPcache), then `php artisan queue:restart`
+3. `php artisan config:cache && php artisan route:cache`
+4. `systemctl reload php8.3-fpm` to clear OPcache
+5. `php artisan queue:restart`
 
-`storage/` and `bootstrap/cache/` must be writable by the FPM user (`www-data`).
+A worker is a long-lived process that keeps the code it loaded in RAM. The last command tells it to exit after its current job, and systemd starts it again on the new code. After step 3, `env()` called outside config files returns `null`. The FPM user (`www-data`) needs write access to `storage/` and `bootstrap/cache/`.
 
-## 3. Where do the queue and cron run?
+## 3. The queue worker runs under systemd, the scheduler under cron
 
-| Job | How it runs |
-| --- | --- |
-| Queue worker | `php artisan queue:work`, a systemd unit with `Restart=always` |
-| Scheduler | cron: `* * * * * php /var/www/app/artisan schedule:run` |
+Create a systemd unit that runs `php artisan queue:work` with `Restart=always`. The scheduler needs only one cron line; the timing of each task is declared in Laravel code:
+
+```text
+* * * * * php /var/www/app/artisan schedule:run
+```
 
 ## Follow-up questions
 
-- **502 or 504?** 502: FPM did not answer (down, wrong socket path); 504: the script ran past `fastcgi_read_timeout`.
-- **In Docker?** Two containers, `nginx` and `php-fpm`, sharing the code volume, with `fastcgi_pass php:9000`.
-- **Symlink deploys (`current`) still serve old code?** OPcache caches by path; use `$realpath_root` in Nginx, or reload FPM after each switch.
-- **Trap:** pointing `root` at the project root, so anyone can download `/.env`.
+- **How does a 502 differ from a 504?** 502 means FPM could not answer; 504 means the script ran past `fastcgi_read_timeout`.
+- **In Docker?** Two containers, `nginx` and `php-fpm`, sharing the code volume, with `fastcgi_pass php-fpm:9000` in Nginx.
+- **Switched the `current` symlink but old code still runs?** OPcache caches by path. Use `$realpath_root` as above, or reload FPM after each switch.
+- **Trap:** Point `root` at the project folder and anyone can download `/.env`, with the DB password in it.

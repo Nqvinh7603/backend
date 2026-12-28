@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ScopedValue** gắn giá trị **bất biến** vào **một khối code**, ra khỏi khối là hết. **ThreadLocal** gắn vào **thread**, sống tới khi `remove()`.
+`ScopedValue` gắn một giá trị vào một khối code, ra khỏi khối là hết. `ThreadLocal` gắn vào thread, sống tới khi `remove()`.
 
 | | `ThreadLocal` | `ScopedValue` (Java 25) |
 | --- | --- | --- |
@@ -35,13 +35,13 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Không quên được `remove()`, nên không rò sang request sau.
-2. Task con kế thừa giá trị rẻ, không chép map như `InheritableThreadLocal`.
+1. Không cần `remove()`, không rò sang request sau.
+2. Task con kế thừa mà không chép map.
 3. Chính thức từ Java 25 (JEP 506).
 
-## 1. Viết thế nào?
+## 1. `ScopedValue` tránh rò dữ liệu giữa các request
 
-Giống thẻ khách treo cổ trong một toà nhà: ra khỏi cửa là thẻ tự hết hiệu lực.
+Filter gọi `CURRENT_USER.set(an)` rồi quên `remove()`. Thread quay về pool, nhận request của Bình, và chỗ nào đọc `CURRENT_USER` trước khi gán lại sẽ thấy An. `ScopedValue` không có `set()`, bạn đưa cả đoạn xử lý vào trong `run`:
 
 ```java
 static final ScopedValue<User> USER = ScopedValue.newInstance();
@@ -51,14 +51,14 @@ USER.get();      // trong khối: user; ngoài khối: NoSuchElementException
 USER.orElse(ANONYMOUS);
 ```
 
-## 2. Khi nào nên đổi?
+`handle` và mọi method nó gọi đều đọc được `USER`. `run` trả về hay ném lỗi thì giá trị cũng hết theo.
 
-- **Đổi**: context của chính bạn, đọc nhiều, không đổi: user, tenant, trace id.
-- **Giữ ThreadLocal**: Spring Security (`SecurityContextHolder`), MDC của logback vẫn đọc ThreadLocal.
-- **Giữ ThreadLocal**: cache theo thread kiểu `SimpleDateFormat`; với ScopedValue không có chỗ để cache.
+## 2. Khi nào đổi sang `ScopedValue`, khi nào giữ `ThreadLocal`
+
+User, tenant, trace id do code của bạn gán một lần rồi chỉ đọc thì nên đổi. `SecurityContextHolder` của Spring Security và MDC của logback vẫn đọc `ThreadLocal`, nên phần đó giữ nguyên. Cache theo thread kiểu `SimpleDateFormat` cũng giữ, vì `ScopedValue` hết khối là mất, không cất gì lâu được.
 
 ## Câu hỏi nối tiếp
 
-- **Task trong `ExecutorService` có thấy giá trị không?** Không. Đọc trước rồi truyền vào, hoặc gán lại trong task.
+- **Task trong `ExecutorService` có thấy giá trị không?** Không, `get()` ném `NoSuchElementException`. Đọc ra trước rồi truyền vào, hoặc gán lại trong task.
 - **Muốn đổi giá trị cho một đoạn con?** Gọi `where` lồng bên trong; ra khỏi đó giá trị cũ quay lại.
-- **Bẫy:** "ScopedValue là ThreadLocal mới, thay hết được." Thư viện nào còn đọc ThreadLocal thì vẫn cần ThreadLocal.
+- **Bẫy:** Xoá sạch `ThreadLocal` để thay bằng `ScopedValue` thì log mất trace id, vì MDC không đọc `ScopedValue`.

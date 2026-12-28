@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Planner** chia việc thành chunk, **worker giành chunk bằng lease** (quyền giữ có hạn). Worker pause quá lease thì **fencing** chặn nó ghi, **khoá `UNIQUE`** chặn gửi trùng.
+Planner chia việc thành chunk, worker giành chunk bằng lease, tức quyền giữ có hạn giờ. Lease hết mà worker cũ còn chạy thì fencing chặn nó ghi, khoá `UNIQUE` chặn gửi trùng.
 
 ```mermaid
 flowchart TD
@@ -40,14 +40,13 @@ flowchart TD
 2. Fencing chặn worker cũ ghi kết quả.
 3. Khoá `UNIQUE` chặn tác dụng trùng.
 
-## 1. Gửi email cho 10 triệu user mất 2 ngày: nút thắt ở đâu?
+## 1. Tính số worker theo quota nhà cung cấp
 
-Giống chia việc phát tờ rơi: mỗi người nhận một khu, ghi tên lên bảng kèm giờ hết hạn. Quá giờ chưa xong thì người khác nhận lại khu đó.
+Gửi 10 triệu email mất 2 ngày, tức 17 ms một email. Phần lớn là chờ mạng, nên gửi song song sẽ nhanh lên nhiều.
 
-- 2 ngày / 10 triệu ≈ 17 ms/email: chủ yếu là **chờ mạng**, song song hoá là đúng.
-- Giới hạn thật là **quota nhà cung cấp**: 1.000 email/s thì mất gần 3 giờ.
+Trước khi thêm worker, hỏi quota của nhà cung cấp. Họ cho 1.000 email/s thì nhanh nhất cũng mất 10.000 giây, gần 3 giờ. Thêm worker quá mức đó chỉ nhận về lỗi quá tải.
 
-## 2. Worker giành chunk thế nào?
+## 2. Giành chunk bằng một câu `UPDATE`
 
 ```sql
 UPDATE chunk SET status = 'RUNNING', owner = :me, lease_until = now() + interval '5 min'
@@ -57,18 +56,18 @@ WHERE id = (SELECT id FROM chunk WHERE status = 'PENDING'
 RETURNING id;
 ```
 
-`SKIP LOCKED` cho mỗi worker bỏ qua chunk đang bị người khác khoá, nên không ai chờ ai.
+Câu này lấy một chunk chưa ai làm, hoặc chunk đã quá hạn. Hai worker chạy cùng lúc thì `SKIP LOCKED` cho bên thứ hai bỏ qua dòng đang khoá, lấy chunk kế tiếp.
 
-## 3. GC pause 6 phút mà lease chỉ 5 phút thì sao?
+## 3. Fencing chặn worker đã hết lease
 
-Lease hết hạn **không dừng được** worker cũ; nó tỉnh dậy vẫn chạy tiếp.
+Lease 5 phút, worker A bị GC pause 6 phút, B nhận lại chunk. A tỉnh dậy không biết đã mất lease, cứ làm tiếp. Phải chặn A ở chỗ ghi: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`. `owner` giờ là B nên A sửa 0 dòng. Đó là fencing.
 
-- **Fencing**: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`; worker cũ ghi không được.
-- **Heartbeat**: gia hạn lease định kỳ.
-- Fencing không thu hồi email đã gửi: bảng `UNIQUE (campaign_id, user_id)` chặn lần gửi thứ hai.
+Worker khoẻ gia hạn lease định kỳ (heartbeat) để không bị lấy mất chunk.
+
+Email đã gửi thì fencing không kéo về được. Trước mỗi lần gửi, chèn một dòng vào bảng có `UNIQUE (campaign_id, user_id)`; bị trùng thì bỏ qua người đó.
 
 ## Câu hỏi nối tiếp
 
-- **Sao không dùng Kafka?** Được: mỗi chunk một message, consumer group thay lease; vẫn cần chống trùng.
-- **Chunk lỗi mãi thì sao?** Quá N lần thì chuyển `FAILED` để người xem, không retry mãi.
-- **Bẫy:** "Redis lock có TTL đảm bảo chỉ một worker chạy." Pause dài hơn TTL phá vỡ điều đó; cần fencing.
+- **Sao không dùng Kafka?** Dùng được. Mỗi chunk là một message, consumer group thay cho lease, nhưng vẫn phải chống trùng.
+- **Chunk cứ lỗi mãi thì sao?** Quá N lần thử thì chuyển `FAILED` cho người xem.
+- **Bẫy:** Dựa vào Redis lock có TTL thì chỉ một lần pause dài hơn TTL là có hai worker cùng ghi. Vẫn cần fencing.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-App ghi **log JSON ra stdout**, một agent trên mỗi node (Fluent Bit, Vector) thu log, đẩy qua **Kafka** làm bộ đệm, rồi ghi vào **Elasticsearch** hoặc **Loki**. Chi phí kiểm soát bằng **xoá log cũ theo tuổi**.
+App ghi log JSON ra stdout, agent trên mỗi node gom lại, đẩy qua Kafka rồi ghi vào Elasticsearch hoặc Loki. Log cũ xoá theo tuổi.
 
 ```mermaid
 flowchart TD
@@ -35,37 +35,39 @@ flowchart TD
   S --> U["Kibana / Grafana"]
 ```
 
-
 **3 ý phải nói:**
 
 1. stdout → agent → Kafka → kho.
 2. Kafka chịu đột biến log.
 3. Mọi service dùng chung định dạng.
 
-## 1. Luồng dữ liệu trông thế nào?
+## 1. Log đi từ app tới Kibana
 
-Giống bưu điện: mỗi nhà bỏ thư vào hộp (stdout), bưu tá gom (agent), thư dồn ở kho trung chuyển khi quá tải (Kafka), rồi mới phân loại vào tủ (Elasticsearch).
+`log.error("payment failed")` trong service Order chỉ in một dòng JSON ra stdout. Container runtime ghi nó vào file trên node, Fluent Bit đọc rồi gửi đi:
 
 ```text
 app (stdout JSON) → Fluent Bit → Kafka → Logstash/Vector → Elasticsearch → Kibana
 ```
 
-- **Kafka** giữ log khi kho phía sau chậm; không có nó, đợt log tăng vọt làm mất log hoặc kéo app chậm theo.
-- **Định dạng chung**: `service`, `level`, `traceId`, thời gian UTC giống nhau ở mọi service.
+Log hay tăng vọt đúng lúc có sự cố. Elasticsearch ghi không kịp thì log nằm chờ trong Kafka. Nếu app gửi thẳng, kho chậm sẽ kéo app chậm theo hoặc app phải bỏ log.
 
-## 2. Elasticsearch đầy đĩa thì sao?
+Mọi service dùng cùng tên trường (`service`, `level`, `traceId`, giờ UTC) thì lọc một `traceId` mới ra log của cả chuỗi.
 
-1. **Cầm máu**: xoá index cũ nhất; ES tự chuyển sang chỉ đọc khi đĩa đầy 95%.
-2. **Giảm đầu vào**: tìm service ghi nhiều nhất, tắt DEBUG, bỏ trường thừa.
-3. **Phân tầng theo tuổi**: log mới ở ổ nhanh, log cũ chuyển ổ rẻ, xoá sau 7–30 ngày.
+## 2. Xử lý đĩa Elasticsearch đầy 95%
 
-## 3. Khi nào chọn Loki?
+Tới mức này Elasticsearch tự chuyển các index trên node đó sang chỉ đọc, vẫn cho xoá. Log mới bị từ chối, nên làm theo thứ tự:
 
-Loki chỉ đánh index nhãn (service, thời gian), nội dung lưu ở object storage nên **rẻ hơn nhiều**. Hợp khi chủ yếu lọc theo service và thời gian.
+1. Xoá index cũ nhất để có chỗ ghi ngay.
+2. Tìm service ghi nhiều nhất, tắt DEBUG, bỏ trường thừa.
+3. Đặt vòng đời cho index (ILM): vài ngày đầu ở ổ nhanh, sau đó sang ổ rẻ, xoá sau 7–30 ngày.
+
+## 3. Chọn Loki hay Elasticsearch
+
+Elasticsearch đánh index cả nội dung nên tìm chữ rất nhanh nhưng tốn đĩa. Loki chỉ index nhãn, nội dung để ở object storage, rẻ hơn nhiều. Đội bạn thường lọc theo service và khoảng giờ thì chọn Loki.
 
 ## Câu hỏi nối tiếp
 
-- **Sao không SSH vào máy rồi `grep`?** Nhiều service, nhiều bản; pod chết là log mất theo.
+- **Sao không SSH vào máy rồi `grep`?** Quá nhiều pod, mà pod bị xoá là mất log.
 - **Đếm lỗi để cảnh báo bằng log?** Nên dùng metric, rẻ và nhanh hơn.
-- **Một service mất log?** Trường sai kiểu nên ES từ chối: dùng chung schema, cảnh báo khi bị từ chối.
-- **Bẫy:** "Giữ mọi log ở ổ nhanh cho chắc." Phần lớn log không ai đọc sau vài ngày.
+- **Một service bỗng mất log?** Thường do trường sai kiểu nên Elasticsearch từ chối; dùng chung schema, cảnh báo khi bị từ chối.
+- **Bẫy:** Giữ mọi log ở ổ nhanh cho chắc thì tốn tiền cho thứ hiếm ai đọc sau vài ngày.

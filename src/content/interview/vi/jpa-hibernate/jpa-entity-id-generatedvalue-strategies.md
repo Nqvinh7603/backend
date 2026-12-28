@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@Entity`** map class sang một bảng, **`@Id`** là primary key, **`@GeneratedValue`** chọn cách sinh id. MySQL dùng **`IDENTITY`**, PostgreSQL dùng **`SEQUENCE`**; **đừng để `AUTO` trên MySQL**.
+`@Entity` map class sang bảng, `@Id` là primary key, `@GeneratedValue` chọn cách sinh id. MySQL dùng `IDENTITY`, PostgreSQL dùng `SEQUENCE`.
 
 ```mermaid
 flowchart TD
@@ -36,12 +36,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. `IDENTITY` đơn giản nhưng làm mất batch insert.
-2. `SEQUENCE` lấy sẵn 50 id một lần, nhanh nhất.
+2. `SEQUENCE` mặc định lấy sẵn 50 id một lần.
 3. `AUTO` trên MySQL giả lập sequence bằng bảng, chậm.
 
-## 1. Entity tối thiểu trông thế nào?
+## 1. `SEQUENCE` lấy id trước khi `INSERT`
 
-Giống phát số thứ tự ở ngân hàng: `@Id` là con số, `@GeneratedValue` là máy phát số.
+Trên PostgreSQL, bạn tạo `User` với `id` là `null` rồi gọi `persist`. Hibernate hỏi sequence lấy số, gán vào `id`, và để tới lúc flush mới gửi `INSERT`.
 
 ```java
 @Entity @Table(name = "users")
@@ -53,21 +53,25 @@ public class User {
 }
 ```
 
-## 2. Các cách sinh id khác nhau thế nào?
+Vì mỗi lần hỏi được 50 id, lưu 1.000 user chỉ tốn khoảng 20 lần hỏi, và các câu `INSERT` gom thành batch được.
+
+## 2. So sánh `IDENTITY`, `SEQUENCE`, `UUID` và `AUTO`
 
 | Cách | Sinh ở đâu | Lưu ý |
 |---|---|---|
 | `IDENTITY` | DB, lúc INSERT | phải INSERT ngay để biết id, mất batch |
 | `SEQUENCE` | sequence của DB, trước INSERT | `allocationSize` phải khớp `INCREMENT BY` |
 | `UUID` | ứng dụng | 16 byte; UUID ngẫu nhiên làm index phân mảnh |
-| `AUTO` | Hibernate tự chọn | MySQL không có sequence nên dùng bảng `*_seq` |
+| `AUTO` | Hibernate tự chọn | id số trên MySQL dùng bảng `*_seq` |
 
-## 3. Id có lỗ hổng (1, 2, 51…) có sao không?
+Dòng `AUTO` hay làm người ta bất ngờ. MySQL không có sequence, nên Hibernate 6 trở lên tạo một bảng đếm và mọi lượt xin id phải tranh nhau một dòng. Ghi rõ `IDENTITY` để dùng `AUTO_INCREMENT`.
 
-Không. Restart, rollback và việc lấy sẵn 50 id đều tạo lỗ hổng. Đừng dùng id làm số thứ tự liên tục.
+## 3. Vì sao id từ sequence bị nhảy số
+
+App lấy sẵn 50 id, mới dùng 2 mà restart thì 48 số còn lại bỏ luôn. Transaction rollback cũng làm mất số đã lấy. Chuyện này vô hại, vì id chỉ cần không trùng.
 
 ## Câu hỏi nối tiếp
 
 - **Id kiểu `Long` hay `long`?** `Long`: `null` nghĩa là entity mới, Spring Data dựa vào đó chọn `persist` hay `merge`.
-- **Có nên lộ id trên URL?** Id tăng dần cho người ngoài đoán và đếm bản ghi; vẫn phải kiểm quyền.
-- **Bẫy:** "Id do DB sinh thì luôn liên tục." Rollback và restart đều tạo lỗ hổng.
+- **Có nên lộ id trên URL?** Id tăng dần cho người ngoài đoán và đếm bản ghi; dùng kiểu nào vẫn phải kiểm quyền.
+- **Bẫy:** Lấy id làm số hoá đơn. Kế toán cần số liên tục, còn id thì sớm muộn cũng hổng; số hoá đơn phải có bộ đếm riêng.

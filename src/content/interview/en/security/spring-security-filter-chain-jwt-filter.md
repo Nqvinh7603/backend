@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A request passes **the security filter chain before reaching `DispatcherServlet`**. Token errors happen in a filter, so **`@RestControllerAdvice` never sees them**; respond with **`AuthenticationEntryPoint`** and **`AccessDeniedHandler`**.
+A request goes through the whole security filter chain before it reaches `DispatcherServlet`. A bad token is rejected inside a filter, so `@RestControllerAdvice` never sees it.
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,31 @@ flowchart TD
 2. A catch-all `Exception` handler turns 403 into 500.
 3. Prefer `oauth2ResourceServer` over a hand-written filter.
 
-## 1. What does a request pass through?
+## 1. `@RestControllerAdvice` can't catch JWT errors thrown in a filter
 
-Like an airport: security screening (filters) comes before the boarding gate (controller). If you're stopped at security, the gate never knows.
+Call the API with an expired token and you get a 401 with an empty body, even though your advice has an error JSON ready. `DelegatingFilterProxy` hands the request to `FilterChainProxy`, which picks the `SecurityFilterChain` matching the URL, and the filter that reads the Bearer token rejects it right there. `DispatcherServlet` sits behind the whole chain, and advice only hears about errors from that point inwards.
 
-- `DelegatingFilterProxy` → `FilterChainProxy` → the `SecurityFilterChain` matching the URL.
-- Only after the filters does it reach `DispatcherServlet` and the controller.
+## 2. Return the error JSON from `AuthenticationEntryPoint`
 
 ```java
-http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
-    .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(denied));
+http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
+        .authenticationEntryPoint(entryPoint))                      // bad or expired token
+    .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint)  // no token sent
+        .accessDeniedHandler(denied));                              // lacks permission
 ```
 
-## 2. Why do users lacking permission get a 500?
+Set the entry point in both places. With only `exceptionHandling`, an expired token still returns an empty body, because the filter that reads the token uses its own entry point.
 
-`@PreAuthorize` throws `AccessDeniedException` inside the controller; an `@ExceptionHandler(Exception.class)` catches it and returns 500. Catch specific exceptions, or rethrow `AccessDeniedException`.
+## 3. `@PreAuthorize` returns 500 instead of 403 because of a generic `Exception` handler
 
-## 3. Where do hand-written JWT filters go wrong?
+`@PreAuthorize` throws `AccessDeniedException` once the request is already inside `DispatcherServlet`, so this time the advice does catch it, and an `@ExceptionHandler(Exception.class)` returns 500. Add a separate handler for `AccessDeniedException` that rethrows it, and the filter chain answers 403.
 
-- Annotated `@Component`, the filter is registered twice: once in the security chain, once as a servlet filter.
-- Forgetting to check `exp`, `aud`, or swallowing exceptions and letting the request through.
+## 4. Common mistakes in a hand-written JWT filter
+
+Put `@Component` on the filter and Spring Boot registers it a second time with the servlet container, outside the security chain. Hand-written code also tends to forget `exp` and `aud`, or swallows an exception and lets the request through.
 
 ## Follow-up questions
 
 - **Separate chains for API and web?** Declare several `SecurityFilterChain`s with `securityMatcher` and `@Order`.
 - **Seeing which filters run?** Turn on DEBUG logging for `org.springframework.security`.
-- **Trap:** "`@RestControllerAdvice` catches JWT errors." The error happens in a filter, before Spring MVC.
+- **Trap:** Adding `@ExceptionHandler(JwtException.class)` and calling it done. That method never runs when the filter rejects a token, and clients still get an empty body.

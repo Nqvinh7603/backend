@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Kafka transaction** gộp **ghi nhiều partition + commit offset** thành một khối atomic; consumer **`read_committed`** chỉ thấy phần đã commit. Exactly-once **chỉ đúng trong Kafka**; ghi DB hay gọi API thì **vẫn phải idempotent**.
+Kafka transaction gộp việc ghi nhiều partition và commit offset thành một khối atomic. Consumer `read_committed` chỉ thấy phần đã commit. Exactly-once chỉ đúng bên trong Kafka; ghi DB hay gọi API vẫn phải idempotent.
 
 ```mermaid
 flowchart TD
@@ -43,24 +43,24 @@ flowchart TD
 2. Consumer phải `read_committed`.
 3. Ngoài Kafka vẫn cần idempotent.
 
-## 1. Bên dưới chạy ra sao?
+## 1. Transaction gộp message kết quả và offset đã đọc
 
-Giống chuyển khoản trong cùng một ngân hàng: trừ bên này, cộng bên kia, hoặc cả hai hoặc không. Nhưng ngân hàng không gỡ được tin nhắn đã gửi cho bạn.
+Một service đọc đơn hàng từ topic A, tính hoá đơn rồi ghi sang topic B. Nếu nó chết sau khi ghi B mà chưa commit offset của A, lần chạy lại sẽ đọc đúng đơn đó và ghi hoá đơn thứ hai.
 
-- Producer có `transactional.id`, gọi `beginTransaction`, ghi, `sendOffsetsToTransaction`, rồi `commitTransaction`.
-- Broker ghi dấu commit hoặc abort vào log; `read_committed` bỏ qua phần abort, còn `read_uncommitted` vẫn thấy.
+Transaction đóng khoảng hở này. Producer có `transactional.id` gọi `beginTransaction`, ghi vào B, gọi `sendOffsetsToTransaction` để đưa offset của A vào cùng transaction, rồi `commitTransaction`. Broker ghi dấu commit hoặc abort vào log. Consumer `read_committed` bỏ qua record đã abort, còn `read_uncommitted` (mặc định) vẫn đọc thấy.
 
-## 2. Zombie producer bị chặn thế nào?
+## 2. Epoch chặn producer cũ còn sống sót
 
-Instance cũ bị coi là chết nhưng vẫn chạy. Mỗi lần khởi động với cùng `transactional.id`, **epoch** tăng; broker từ chối producer mang epoch cũ.
+Có lúc instance cũ bị coi là đã chết nhưng vẫn chạy và ghi tiếp. Khi instance mới gọi `initTransactions` với cùng `transactional.id`, broker tăng epoch. Từ đó mọi lệnh ghi mang epoch cũ đều bị từ chối.
 
-## 3. Vì sao vẫn cần idempotent?
+## 3. Database không rollback theo Kafka
 
-- Transaction abort sau khi đã ghi DB: DB **vẫn giữ** bản ghi, xử lý lại sẽ lặp.
-- Email, API thanh toán không rollback được.
+Nếu bước xử lý còn insert một dòng vào PostgreSQL rồi transaction Kafka abort, dòng đó vẫn nằm trong DB. Message được đọc lại và insert lần nữa. Cách chặn thường dùng là lưu id của message với ràng buộc `UNIQUE`, trong cùng transaction DB với dữ liệu nghiệp vụ.
+
+Email đã gửi và API thanh toán đã gọi cũng không thu lại được, nên cần idempotency key riêng.
 
 ## Câu hỏi nối tiếp
 
-- **Lag tăng trên topic transactional mà consumer không lỗi?** Một transaction treo chặn `read_committed` đọc qua (kẹt LSO).
+- **Lag tăng trên topic transactional mà consumer không lỗi?** Một transaction treo giữ LSO (last stable offset) đứng yên, nên `read_committed` không đọc qua được.
 - **Kafka Streams bật thế nào?** `processing.guarantee=exactly_once_v2`.
-- **Bẫy:** "Bật transaction là email, thanh toán chỉ xảy ra một lần." Side effect bên ngoài không được rollback.
+- **Bẫy:** Bật transaction rồi bỏ kiểm tra trùng ở bước thanh toán thì mỗi lần abort và đọc lại có thể trừ tiền thêm một lần.

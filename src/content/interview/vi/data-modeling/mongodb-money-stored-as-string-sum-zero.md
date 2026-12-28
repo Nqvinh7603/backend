@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring Data MongoDB 4.x mặc định lưu `BigDecimal` thành **String**. `$sum` bỏ qua giá trị không phải số, nên tổng ra 0. Lưu tiền bằng **Decimal128**, hoặc số nguyên theo đơn vị nhỏ nhất.
+Spring Data MongoDB 4.x mặc định lưu `BigDecimal` thành String. `$sum` bỏ qua giá trị không phải số, nên tổng ra 0. Lưu tiền bằng Decimal128, hoặc số nguyên theo đơn vị nhỏ nhất.
 
 | Kiểu lưu | `$sum` | Ghi chú |
 |---|---|---|
@@ -38,7 +38,9 @@ Spring Data MongoDB 4.x mặc định lưu `BigDecimal` thành **String**. `$sum
 2. `$sum` bỏ qua giá trị không phải số.
 3. Dùng Decimal128 hoặc long.
 
-## 1. Vì sao tổng ra 0?
+## 1. `$sum` ra 0 vì `amount` là String
+
+Giao dịch 19,99 có thật trong `payments`, vậy mà báo cáo doanh thu của user 7 ra 0. Mở thẳng document trong DB sẽ thấy cặp ngoặc kép quanh số tiền:
 
 ```js
 db.payments.findOne()
@@ -50,9 +52,9 @@ db.payments.aggregate([
 // { _id: 7, total: 0 }
 ```
 
-`amount` nào cũng là String, `$sum` không có số nào để cộng. Không có lỗi nào được báo, nên bug dễ lọt tới báo cáo doanh thu.
+`amount` là String nên `$sum` lẳng lặng bỏ qua. Không có lỗi nào được báo, nên con số 0 đi thẳng vào báo cáo.
 
-## 2. Sửa trong Java thế nào?
+## 2. Lưu `BigDecimal` bằng Decimal128
 
 ```java
 @Document("payments")
@@ -62,19 +64,17 @@ class Payment {
 }
 ```
 
-Từ 4.5 có thể cấu hình cách lưu `BigDecimal` cho cả app. Mặc định khác nhau giữa các phiên bản, nên kiểm tra phiên bản bạn dùng.
+Từ 4.5 còn đặt được một lần cho cả app qua `BigDecimalRepresentation`. Sang 5.x, Spring Data không chọn mặc định giúp nữa, bạn phải tự khai; chọn `DECIMAL128`.
 
-Cách khác: lưu `long` theo đơn vị nhỏ nhất, giống cột `BIGINT` bên SQL.
+Cách khác là lưu `long` theo đơn vị nhỏ nhất, 19,99 đô thành `1999`. Cộng không lệch, đổi lại chỗ nào hiển thị cũng phải nhớ chia.
 
-## 3. Dữ liệu cũ thì sao?
+## 3. Chuyển document cũ từ String sang Decimal128
 
-Đổi annotation chỉ có tác dụng với document ghi sau đó. Document cũ vẫn là String, phải viết migration đổi kiểu.
-
-Trong lúc đó collection có cả hai kiểu, `$sum` chỉ cộng phần là số: tổng thiếu mà không có lỗi.
+Annotation chỉ tác động tới lần ghi sau đó, nên phải chạy migration đổi kiểu cho dữ liệu cũ. Trước khi migration xong, collection có cả hai kiểu và `$sum` chỉ cộng phần là số. Tổng lúc này thiếu nhưng khác 0, còn khó nhận ra hơn.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao không dùng `double`?** Double là số nhị phân, không biểu diễn đúng 0,1. Cộng nhiều lần thì lệch.
+- **Vì sao không dùng `double`?** Double là số nhị phân, không biểu diễn đúng 0,1. Trong Java, `0.1 + 0.2` ra `0.30000000000000004`.
 - **Tìm document còn là String?** `{ amount: { $type: "string" } }`.
 - **Chặn từ gốc?** Schema validation: `amount` phải có `bsonType: "decimal"`.
-- **Bẫy:** "Java dùng `BigDecimal` là tiền đã an toàn." Kiểu trong Java và kiểu lưu trong DB là hai chuyện khác nhau.
+- **Bẫy:** Thấy field Java là `BigDecimal` rồi yên tâm về tiền. Kiểu nằm trong DB do mapping quyết định, phải mở document ra xem.

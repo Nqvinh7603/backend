@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-Go from the outside in: DNS, route, security group, then the database. A timeout means the network blocks you; connection refused means you reached the host but nothing listens on that port; auth failed means you reached the DB.
+Work from the outside in: DNS, route, security group, then the database. A timeout means the network is blocking you, refused means you reached the host but nothing listens on that port, and auth failed means you got as far as the DB.
 
 ```mermaid
 flowchart LR
@@ -33,26 +33,34 @@ flowchart LR
 **3 points to say:**
 
 1. Timeout: suspect security group, NACL, route.
-2. Refused: wrong port or DB down. Auth failed: you reached the DB.
+2. Refused: wrong port or DB down.
 3. Verify each step with one command.
 
-## 1. DNS and network location
+## 1. Telling timeout, refused and auth failed apart
 
-- `nslookup <endpoint>`: does it return a private IP?
-- Are the app and RDS in the same VPC? Different VPCs need peering or Transit Gateway, with routes on both sides.
+`Connect timed out` means packets went out and nobody answered, so leave the password alone for now. With `Connection refused` a machine did answer: check the port and the state of the RDS instance. `password authentication failed` means the network is fine, so go straight to section 4.
 
-## 2. Security group and NACL
+## 2. Checking DNS and the route to RDS
 
-- Does the RDS security group allow inbound 5432 from the EC2 security group?
-- NACLs are stateless: do they block 5432 or the ephemeral return ports?
-- Run `nc -zv <endpoint> 5432` from EC2 to test the network. VPC Reachability Analyzer shows where traffic is blocked.
+On the EC2 instance, run `nslookup <endpoint>`; you want a private IP back. If the app and RDS sit in different VPCs, you need peering or a Transit Gateway, with routes on both sides.
 
-## 3. Once TCP works
+## 3. Checking the RDS security group and the NACL
 
-Check the username and password (was the secret just rotated?), mandatory SSL, `too many connections` when the pool exceeds `max_connections`, and the database name.
+Run `nc -zv <endpoint> 5432` from EC2. If it hangs, open the RDS security group and look for an inbound 5432 rule whose source is the EC2 security group.
+
+If the rule is there, look at the NACL. NACLs are stateless, so besides 5432 they must allow the ephemeral return ports. Still stuck, let VPC Reachability Analyzer find the block.
+
+## 4. Login and configuration errors once the network works
+
+If `nc` connects but the app still fails, check:
+
+- Username and password: was the secret just rotated?
+- RDS requires SSL and the app hasn't turned it on.
+- `too many connections`: the pools of all instances add up to more than `max_connections`.
+- The database name in the URL is wrong.
 
 ## Follow-up questions
 
-- **Works from a laptop but not from the app?** The two sources have different security groups and subnets.
-- **It worked yesterday, now times out?** Someone changed a security group or route; check CloudTrail.
-- **Trap:** opening the DB security group to `0.0.0.0/0` "just to test" and forgetting to close it.
+- **Works from a laptop but not from the app?** The two sources have different security groups and subnets, so test from the EC2 instance itself.
+- **It worked yesterday and times out today?** Usually someone changed a security group or route; check CloudTrail.
+- **Trap:** Opening the DB security group to `0.0.0.0/0` for a quick test and forgetting to close it. If RDS has a public IP, anyone can now guess passwords.

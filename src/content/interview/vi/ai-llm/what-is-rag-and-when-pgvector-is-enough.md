@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**RAG** tìm **đoạn tài liệu gần câu hỏi nhất** đưa vào prompt, để model **trả lời từ tài liệu của bạn**. **pgvector đủ** khi dữ liệu ở PostgreSQL, **vài triệu vector**.
+RAG tìm đoạn tài liệu gần câu hỏi nhất rồi đưa vào prompt cho model trả lời theo đó. Dữ liệu ở PostgreSQL, cỡ vài triệu vector thì pgvector đủ.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,30 @@ flowchart TD
 2. pgvector: một transaction, join bảng quyền.
 3. Vector DB riêng khi lên hàng trăm triệu vector.
 
-## 1. RAG gồm hai đường nào?
+## 1. RAG nạp và tìm tài liệu như thế nào
 
-Giống làm bài thi được mở sách: trước kỳ thi đánh dấu sẵn các đoạn (nạp), lúc làm bài lật đúng đoạn liên quan rồi mới viết câu trả lời (hỏi).
+Nhân viên hỏi bot: "Phép năm chưa nghỉ hết có chuyển sang năm sau được không?" Câu trả lời nằm trong sổ tay nội bộ, model chưa thấy nên sẽ đoán.
 
-- **Nạp**: cắt tài liệu thành chunk 200–800 token, chồng nhau 10–20%, tạo embedding, lưu kèm quyền.
-- **Hỏi**: embed câu hỏi, lấy k chunk gần nhất trong phạm vi quyền, đưa vào prompt.
-
-## 2. Lưu vector ở đâu?
-
-| | pgvector | Vector DB riêng |
-|---|---|---|
-| Hợp khi | dữ liệu gốc ở PostgreSQL, vài triệu vector | hàng trăm triệu vector |
-| Lọc quyền | join trong cùng DB | phải đồng bộ quyền sang |
-| Vận hành | một backup, một transaction | thêm một hệ |
-
-## 3. Toán tử và dung lượng cần nhớ?
+Vì thế phải nạp sổ tay từ trước: cắt thành chunk 200–800 token, chồng nhau 10–20% để khỏi đứt ý, đổi mỗi chunk thành một vector (embedding) rồi lưu kèm quyền xem. Lúc có câu hỏi, app cũng đổi nó thành vector và lấy các chunk gần nhất:
 
 ```sql
 SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> là khoảng cách cosine
 ```
 
-Ước nhanh: 3 triệu vector 1.536 chiều × 4 byte ≈ 18 GB dữ liệu thô, chưa tính index HNSW.
+Chạy thật thì thêm `WHERE` để lọc quyền.
+
+## 2. Khi nào cần vector DB riêng thay pgvector
+
+Tài liệu, quyền và vector nằm cùng một DB thì sửa chung một transaction, lọc quyền bằng join, backup một lần. Có index HNSW, pgvector chạy tốt ở cỡ vài triệu vector, nên hãy chọn nó trước.
+
+Vector DB riêng là thêm một hệ phải vận hành và phải đồng bộ quyền sang. Nó đáng công khi lên hàng trăm triệu vector, hoặc khi tìm kiếm làm chậm transaction chính.
+
+## 3. Ước tính dung lượng lưu vector
+
+Vector 1.536 chiều, mỗi chiều 4 byte, nặng khoảng 6 KB. 3 triệu vector là khoảng 18 GB, chưa tính index HNSW.
 
 ## Câu hỏi nối tiếp
 
-- **Toán tử khác?** `<->` khoảng cách L2, `<#>` tích vô hướng âm.
-- **Khi nào vector DB riêng đáng?** Tải tìm kiếm làm chậm transaction chính, hoặc dữ liệu quá lớn.
-- **Bẫy:** "Làm RAG là phải có vector DB riêng." pgvector đủ cho rất nhiều hệ thống.
+- **pgvector còn toán tử nào khác?** `<->` là khoảng cách L2, `<#>` là tích vô hướng âm.
+- **Có RAG thì model hết bịa không?** Chỉ bớt. Tìm sai chunk thì vẫn trả lời sai, nên hiện kèm nguồn cho người đọc kiểm.
+- **Bẫy:** Dựng vector DB riêng ngay từ đầu vì nghĩ RAG bắt buộc phải có. Quyền đồng bộ chậm thì người vừa bị thu quyền vẫn tìm ra tài liệu.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Counter** chỉ tăng, cần **`rate()`**. **`rate`** lấy trung bình cả cửa sổ, hợp cho **cảnh báo**. **`irate`** chỉ dùng 2 điểm cuối, nhạy hơn. p99 tính bằng **`histogram_quantile`** trên bucket.
+Counter chỉ tăng nên phải bọc trong `rate()`. `rate` lấy trung bình cả cửa sổ, hợp cho cảnh báo; `irate` chỉ dùng 2 điểm cuối, nhạy hơn. p99 tính bằng `histogram_quantile` trên bucket.
 
 | Hàm | Dùng khi |
 |---|---|
@@ -39,9 +39,13 @@ quiz:
 2. Cảnh báo dùng `rate`, không dùng `irate`.
 3. p99 tính từ bucket, phải `sum by (le)`.
 
-## 1. Query hay dùng
+## 1. Cách `rate` và `irate` đọc counter
 
-`rate` như tốc độ trung bình cả quãng đường, `irate` như kim đồng hồ tốc độ lúc này.
+Giá trị counter 13.500 chỉ là tổng request từ lúc app start. Nếu 5 phút trước nó là 12.000 thì `rate(x[5m])` cho 1.500 / 300 = 5 request mỗi giây. App restart làm counter về 0, `rate` tự nhận ra và tính tiếp.
+
+`irate(x[5m])` bỏ qua gần hết cửa sổ, chỉ lấy hai mẫu cuối. Đường vẽ thấy được gai ngắn nhưng nhảy liên tục.
+
+## 2. Query tỉ lệ lỗi 5xx và p99 latency
 
 ```promql
 # tỉ lệ lỗi 5xx
@@ -53,18 +57,19 @@ histogram_quantile(0.99,
   sum by (le) (rate(http_server_requests_seconds_bucket[5m])))
 ```
 
-Spring Boot phải bật histogram: `management.metrics.distribution.percentiles-histogram.http.server.requests=true`.
+Query p99 cần Spring Boot xuất bucket: `management.metrics.distribution.percentiles-histogram.http.server.requests=true`.
 
-## 2. Lỗi hay gặp
+Có nhiều pod thì cộng bucket trước rồi mới tính p99, như trên. Lấy p99 từng pod rồi chia trung bình sẽ ra một số vô nghĩa.
 
-- `rate(sum(...))`: sai thứ tự, mất phần xử lý restart; luôn viết `sum(rate(...))`.
-- Cửa sổ quá ngắn: `rate` cần 2 mẫu trong cửa sổ; đặt ít nhất 4 lần `scrape_interval` để hụt một lần scrape không làm đứt biểu đồ.
-- Chưa có series 5xx: tỉ lệ lỗi rỗng chứ không phải 0; thêm `or vector(0)` trên dashboard.
-- Lấy trung bình p99 của các pod: percentile không cộng hay chia được; tính từ bucket đã gộp.
+## 3. Sửa biểu đồ trống hoặc tăng vọt
+
+- Đường bị đứt: cửa sổ quá ngắn. `rate` cần ít nhất 2 mẫu, nên đặt từ 4 lần `scrape_interval`.
+- Tỉ lệ lỗi trống: chưa có series 5xx nào. Thêm `or vector(0)` vào tử số.
+- Vọt lên khi một pod restart: đang lấy `rate` của `sum` qua subquery. Đổi lại thành `sum(rate(...))`.
 
 ## Câu hỏi nối tiếp
 
-- **Chọn bucket thế nào?** Có mốc gần SLO (ví dụ 300 ms), không thì p99 nội suy sai.
-- **Summary hay histogram?** Summary tính percentile ở từng pod, không gộp được; histogram gộp được.
-- **p99 đứng im ở 10 giây lúc sự cố?** Bucket lớn nhất là `le="10"`, request chậm hơn rơi vào `+Inf`: thêm bucket vượt timeout.
-- **Bẫy:** cảnh báo bằng `irate`: một gai 10 giây cũng gọi người dậy lúc 3 giờ sáng.
+- **Chọn bucket thế nào?** Có mốc gần SLO (ví dụ 300 ms), không thì p99 nội suy lệch.
+- **Summary hay histogram?** Histogram, vì gộp được nhiều pod. Summary tính sẵn percentile ở từng pod.
+- **p99 đứng im ở 10 giây lúc sự cố?** Bucket lớn nhất là `le="10"`, request chậm hơn rơi vào `+Inf`. Thêm bucket vượt timeout.
+- **Bẫy:** Đặt cảnh báo trên `irate` thì một gai vài giây cũng gọi người dậy lúc 3 giờ sáng.

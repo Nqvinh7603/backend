@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chạy trên **executor riêng có giới hạn**, đặt **timeout ở HTTP client**, cho **nhánh phụ trả mặc định** khi lỗi, giữ **ngân sách thời gian tổng**.
+Gọi trên executor riêng có giới hạn, đặt timeout ở HTTP client. Nhánh phụ lỗi thì trả giá trị mặc định, cả request có một hạn chung.
 
 ```mermaid
 flowchart TD
@@ -44,29 +44,33 @@ flowchart TD
 2. Nhánh phụ hỏng thì trả mặc định.
 3. Nhánh hay treo cần bulkhead, circuit breaker.
 
-## 1. Code trông thế nào?
+## 1. Nhánh `recs` trả list rỗng sau 300 ms
 
-Giống gọi đồ ăn ba quán cùng lúc: món chính phải có, món tráng miệng trễ thì bỏ qua, và cả bữa chỉ chờ tối đa 2 giây.
+Trang sản phẩm cần user, giá và gợi ý mua kèm. Thiếu user hay giá thì không dựng được trang, còn thiếu gợi ý thì trang vẫn dùng được. Vì vậy `recs` lỗi hoặc quá 300 ms là trả list rỗng, và cả trang chờ tối đa 2 giây.
 
 ```java
-var user = supplyAsync(() -> userApi.get(id), ioPool);
-var recs = supplyAsync(() -> recApi.get(id), ioPool)
-    .completeOnTimeout(List.of(), 300, MILLISECONDS);   // nhánh phụ: trễ thì rỗng
-return user.thenCombine(recs, Page::new).orTimeout(2, SECONDS).join();
+var user  = supplyAsync(() -> userApi.get(id), ioPool);
+var price = supplyAsync(() -> priceApi.get(id), ioPool);
+var recs  = supplyAsync(() -> recApi.get(id), ioPool)
+    .completeOnTimeout(List.of(), 300, MILLISECONDS)   // trễ thì rỗng
+    .exceptionally(e -> List.of());                    // lỗi cũng rỗng
+return allOf(user, price, recs)
+    .thenApply(v -> new Page(user.join(), price.join(), recs.join()))
+    .orTimeout(2, SECONDS).join();
 ```
 
-## 2. Vì sao timeout trên CompletableFuture chưa đủ?
+## 2. `orTimeout` không trả thread về pool
 
-`orTimeout` chỉ đánh dấu future là lỗi; HTTP call vẫn chạy và **giữ thread** tới khi xong. Muốn giải phóng thread phải đặt connect/read timeout ở HTTP client.
+Sau 2 giây, `orTimeout` hoàn thành future bằng `TimeoutException` và người gọi nhận lỗi. Thread trong `ioPool` vẫn kẹt ở lời gọi HTTP, vì `CompletableFuture` không interrupt thread nào. Pool có 20 thread thì 20 lời gọi treo là hết chỗ.
 
-## 3. Bảo vệ khỏi nhánh hay treo thế nào?
+Muốn lấy lại thread, đặt connect timeout và read timeout ngay ở HTTP client, ngắn hơn hạn chung 2 giây.
 
-- **Bulkhead**: pool hoặc `Semaphore` riêng cho dependency đó, treo cũng không ăn hết thread chung.
-- **Circuit breaker**: lỗi liên tục thì ngắt, trả lỗi ngay thay vì chờ.
-- Log và đo thời gian từng nhánh.
+## 3. Bulkhead và circuit breaker cho service hay treo
+
+Ba service dùng chung một pool thì service treo sẽ chiếm luôn thread của hai service còn lại. Cho nó một pool hoặc `Semaphore` riêng, gọi là bulkhead. Thêm circuit breaker để khi lỗi liên tục, request nhận lỗi ngay thay vì chờ hết timeout. Đo thời gian từng nhánh để biết nhánh nào làm chậm cả trang.
 
 ## Câu hỏi nối tiếp
 
-- **Java 21+ có cách gọn hơn?** Virtual thread viết code chặn bình thường; structured concurrency còn là preview ở Java 25.
-- **Vì sao không dùng common pool?** Việc I/O chặn sẽ chiếm hết pool dùng chung của cả ứng dụng.
-- **Bẫy:** "`orTimeout(2s)` là thread được trả lại sau 2 giây." Chỉ future kết thúc; thread vẫn kẹt trong lời gọi.
+- **Java 21+ có cách gọn hơn?** Virtual thread cho viết code chặn bình thường; structured concurrency còn là preview ở Java 25.
+- **Vì sao không dùng common pool?** Cả ứng dụng dùng chung pool đó, vài lời gọi I/O chặn là chiếm hết.
+- **Bẫy:** Chỉ đặt `orTimeout(2, SECONDS)` rồi yên tâm thì pool vẫn cạn khi service kia treo. Future kết thúc nhưng thread chưa được trả lại.

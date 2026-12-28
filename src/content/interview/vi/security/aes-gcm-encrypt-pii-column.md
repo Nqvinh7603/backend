@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mã hoá cột dữ liệu cá nhân bằng **`AES/GCM/NoPadding`**, mỗi lần một **nonce 12 byte mới**, khoá để trong **KMS/Vault**, không để trong code hay `application.yml`.
+Mã hoá bằng `AES/GCM/NoPadding`, mỗi lần một nonce 12 byte mới. Khoá nằm trong KMS hoặc Vault, không nằm trong code hay `application.yml`.
 
 ```mermaid
 flowchart TD
@@ -42,29 +42,32 @@ flowchart TD
 2. Lặp nonce là phá GCM.
 3. Lưu keyId để xoay khoá.
 
-## 1. Code mã hoá trông thế nào?
+## 1. Code mã hoá số CCCD trước khi ghi DB
 
-Giống két sắt mỗi lần khoá phải xoay một mã phụ mới (nonce); mã phụ ghi ngay ngoài két, ai thấy cũng được, chỉ chìa chính phải giấu.
+Trước câu `INSERT`, số CCCD đi qua đoạn code dưới đây, và cột trong DB chỉ nhận một mảng byte.
 
 ```java
-byte[] nonce = new byte[12]; random.nextBytes(nonce);       // mới mỗi lần
+byte[] nonce = new byte[12]; random.nextBytes(nonce);       // SecureRandom, mới mỗi lần
 Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
 c.init(ENCRYPT_MODE, key, new GCMParameterSpec(128, nonce));
-c.updateAAD(("user:" + id + ":phone").getBytes());          // gắn với đúng dòng, cột
+c.updateAAD(("user:" + id + ":cccd").getBytes());           // gắn với đúng dòng, cột
 byte[] stored = concat(nonce, c.doFinal(plain));             // lưu nonce cạnh ciphertext
 ```
 
-## 2. Vì sao GCM và AAD?
+Nonce không cần giấu, nhưng không được dùng lại với cùng một khoá. Hai dòng chung khoá và nonce thì XOR hai ciphertext ra đúng XOR của hai số CCCD, và kẻ tấn công còn giả được tag.
 
-- **GCM** vừa giấu nội dung vừa phát hiện bị sửa.
-- **AAD** (dữ liệu kèm theo, không mã hoá): chép ciphertext sang dòng khác thì giải mã báo lỗi.
+## 2. GCM phát hiện sửa dữ liệu, AAD gắn ciphertext với đúng dòng
 
-## 3. Quản lý khoá thế nào?
+GCM kèm một tag 16 byte, ciphertext bị sửa một bit là giải mã báo lỗi. ECB không có tag, và cùng dữ liệu luôn ra cùng ciphertext.
 
-**Envelope encryption**: khoá dữ liệu mã hoá bằng khoá chính trong KMS; mỗi bản ghi lưu `keyId` để biết khoá nào, xoay khoá dần mà không phải giải mã lại tất cả cùng lúc.
+AAD không được mã hoá nhưng được tính vào tag. Ở đây nó chứa id và tên cột, nên ai chép ciphertext của user 7 sang dòng của user 8 thì giải mã cũng báo lỗi.
+
+## 3. Envelope encryption và `keyId` để xoay khoá
+
+Khoá dùng để mã hoá cột gọi là data key. Bản thân nó được mã hoá bằng khoá chính nằm trong KMS, cách làm này gọi là envelope encryption. Mỗi bản ghi lưu kèm `keyId`: khi xoay khoá, dữ liệu mới dùng khoá mới, dòng cũ vẫn đọc được bằng khoá cũ và được mã hoá lại dần.
 
 ## Câu hỏi nối tiếp
 
 - **Tìm kiếm trên cột đã mã hoá?** Thêm cột HMAC của giá trị để tra bằng nhau.
-- **Tích hợp JPA?** Dùng `AttributeConverter` mã hoá khi ghi, giải mã khi đọc.
-- **Bẫy:** "Dùng nonce cố định cho tiện, miễn giữ khoá kỹ." Cùng khoá và cùng nonce làm lộ dữ liệu, giữ khoá kỹ cũng không bù được.
+- **Tích hợp JPA?** `AttributeConverter` mã hoá khi ghi, giải mã khi đọc. Nó không biết id của dòng, nên AAD cần id thì mã hoá ở service.
+- **Bẫy:** Nonce cố định vẫn mã hoá và giải mã bình thường nên test không phát hiện được, còn dữ liệu đã lộ dù khoá giữ kỹ.

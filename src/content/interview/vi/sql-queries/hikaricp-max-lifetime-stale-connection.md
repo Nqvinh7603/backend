@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Not available** = pool cạn; **connection closed** = socket chết trong pool. Xoay bằng **`maxLifetime`** và **`keepalive`**.
+`connection is not available` là pool cạn. `connection closed` là dùng phải connection đã chết. `maxLifetime` thay connection theo tuổi, `keepalive` kiểm connection đang rảnh.
 
 ```mermaid
 flowchart TD
@@ -34,41 +34,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Hai lớp lỗi: **cạn pool** vs **connection hỏng**.
-2. `maxLifetime` < timeout kill phía DB/firewall (thường ~30 phút → đặt ~25–29 phút).
-3. Sizing pool vẫn theo Little; xoay connection không thay giảm thời gian giữ.
+1. Pool cạn và connection chết là hai lỗi.
+2. `maxLifetime` thấp hơn giới hạn của DB, firewall.
+3. Xoay connection không chữa được pool cạn.
 
-## 1. Cấu hình gợi ý?
+## 1. Phân biệt `connection closed` với timeout 30 giây
 
-Giống nước trong bình: dù không ai uống, vài ngày vẫn đổi nước (`maxLifetime`), không chờ khách phàn nàn mới đổi.
+Database restart lúc nửa đêm, các connection mở trước đó đều đứt. Pool vẫn giữ object JDBC của chúng, và thread nào dùng trúng sẽ nhận `SQLException: connection closed`. Lỗi này đến lẻ tẻ, thường sau bảo trì hoặc failover.
+
+Pool cạn thì khác: mọi connection đều đang bận, thread đứng chờ đủ 30 giây rồi báo [connection is not available](https://steelreed.com/interview/sql-queries/hikaricp-connection-timeout-pool-exhaustion/). Lỗi đến dồn dập lúc tải cao, và cách chữa là rút ngắn transaction, tìm leak, rồi mới xem lại [kích thước pool](https://steelreed.com/interview/sql-queries/hikaricp-pool-sizing/).
+
+## 2. Đặt `max-lifetime` và `keepalive-time`
 
 ```yaml
 spring.datasource.hikari:
   maximum-pool-size: 10
-  max-lifetime: 1740000      # < idle timeout DB/LB
-  idle-timeout: 600000
-  keepalive-time: 120000     # HikariCP 4.0+
+  max-lifetime: 1740000      # 29 phút, < giới hạn tuổi connection của DB/hạ tầng
+  keepalive-time: 120000     # 2 phút, < idle timeout của LB/firewall
   connection-timeout: 30000
 ```
 
-Chi tiết timeout khi pool cạn: [connection is not available](https://steelreed.com/interview/sql-queries/hikaricp-connection-timeout-pool-exhaustion/). Công thức kích thước: [pool sizing](https://steelreed.com/interview/sql-queries/hikaricp-pool-sizing/).
+Ví dụ trên giả định hạ tầng cắt connection sau 30 phút, nên pool tự thay ở phút 29. Connection đang được mượn thì chờ trả về mới bị thay. `keepalive-time` lo trường hợp firewall cắt connection nằm im: cứ khoảng 2 phút pool kiểm connection rảnh một lần, hỏng thì bỏ.
 
-## 2. Khi nào cần validation?
+## 3. HikariCP kiểm connection lúc cho mượn
 
-- Failover, mạng flaky: rút `max-lifetime` tạm (vài phút) hoặc bật `keepalive`.
-- `connectionTestQuery` / JDBC4 `isValid()`: Hikari dùng khi **checkout** nếu connection đã idle quá 500 ms.
-- Không nhầm với **leak detection**: log khi giữ quá `leakDetectionThreshold`.
-
-## 3. Phỏng vấn hay đối chiếu?
-
-| Triệu chứng | Hướng xử lý |
-|---|---|
-| Spike đồng thời, thread block 30s | Rút transaction, bớt giữ connection |
-| Lẻ tẻ sau maintenance | `maxLifetime`, `keepalive`, kiểm failover |
-| Connection tăng mãi trên DB | Leak detection, đóng stream/ResultSet |
+Connection đã nghỉ quá 500 ms thì HikariCP gọi `isValid()` trước khi giao, nên phần lớn connection chết bị loại ở bước này. Vẫn lọt connection vừa dùng xong hoặc đứt giữa câu SQL, vì vậy thao tác idempotent nên có retry. Mạng chập chờn thì tạm giảm `max-lifetime` còn vài phút.
 
 ## Câu hỏi nối tiếp
 
-- **PgBouncer transaction mode?** App giữ connection tới PgBouncer, còn PgBouncer cho mượn server connection theo từng transaction. Đặt `maxLifetime` dưới `client_idle_timeout` nếu có bật (mặc định tắt).
-- **Tăng `maxLifetime` lên vài giờ?** Dễ trúng connection chết im sau LB idle timeout.
-- **Bẫy:** "Tăng `maximumPoolSize` hết lỗi connection closed." Pool lớn không sửa socket chết; có thể che leak thật.
+- **PgBouncer transaction mode thì sao?** App giữ connection tới PgBouncer, còn PgBouncer cho mượn server connection theo từng transaction. Nếu bật `client_idle_timeout` (mặc định tắt), đặt `keepalive-time` thấp hơn nó.
+- **Tăng `maxLifetime` lên vài giờ được không?** Không nên, connection dễ vượt giới hạn của hạ tầng và bị cắt.
+- **Bẫy:** Tăng `maximumPoolSize` để chữa `connection closed` thì pool chỉ có thêm connection có thể chết, lỗi vẫn còn.

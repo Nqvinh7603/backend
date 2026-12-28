@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**RBAC** gán quyền cho role, gán role cho user. Code nên **kiểm permission** (`orders:refund`) **chứ không kiểm role** (`ADMIN`), để đổi quyền chỉ là đổi dữ liệu.
+RBAC gán permission cho role, rồi gán role cho user. Code nên kiểm permission (`orders:refund`) thay vì tên role (`ADMIN`), để khi đổi quyền chỉ cần sửa dữ liệu.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Điều kiện theo ngữ cảnh cần ABAC.
 3. Permission trong JWT thì thu hồi chậm.
 
-## 1. Mô hình dữ liệu và cách kiểm?
+## 1. Thêm role `SUPPORT` mà không sửa code
 
-Giống thẻ nhân viên: thẻ ghi "được hoàn tiền" (permission), không ghi "là quản lý" (role). Thêm vị trí mới chỉ cần in thẻ với đúng quyền.
+Bộ phận hỗ trợ cần quyền hoàn tiền. Nếu code đang viết `hasRole('ADMIN')`, bạn phải tìm mọi chỗ có dòng đó, sửa rồi deploy lại. Nếu code kiểm permission, bạn chỉ thêm một dòng nối `SUPPORT` với `orders:refund` vào bảng `role_permissions`.
 
 ```java
 // users → roles → permissions, gom thành GrantedAuthority khi đăng nhập
@@ -51,21 +51,20 @@ Giống thẻ nhân viên: thẻ ghi "được hoàn tiền" (permission), khôn
 public void refund(long orderId) { ... }
 ```
 
-Thêm role `SUPPORT` được hoàn tiền: chỉ thêm dòng vào bảng `role_permissions`, không sửa code.
+## 2. RBAC không phân biệt được đơn của chi nhánh nào
 
-## 2. RBAC không đủ thì sao?
+Quản lý chi nhánh A và chi nhánh B có cùng role, cùng permission `orders:refund`. Quy định "chỉ duyệt đơn của chi nhánh mình" lại phụ thuộc vào `branch_id` của cả user lẫn đơn hàng, nên RBAC không diễn đạt được.
 
-"Chỉ được duyệt đơn của chi nhánh mình" phụ thuộc thuộc tính của user và bản ghi: dùng **ABAC** (theo thuộc tính) hoặc kiểm chủ sở hữu ngay trong query.
+Phần này cần ABAC, tức là quyết định theo thuộc tính. Cách đơn giản nhất là đưa điều kiện `branch_id` vào câu query lấy đơn: đơn của chi nhánh khác thì không tìm thấy.
 
-## 3. Permission để trong JWT hay tra mỗi request?
+## 3. Lưu permission trong JWT hay tra lại mỗi request
 
-| Cách | Ưu | Nhược |
-|---|---|---|
-| Trong JWT | không gọi DB | thu hồi phải chờ token hết hạn |
-| Tra mỗi request | đổi là có hiệu lực ngay | cần cache 1–5 phút |
+Permission nằm trong JWT thì API không phải gọi DB, nhưng người vừa bị thu quyền vẫn dùng được token cũ tới khi hết hạn. Tra theo từng request thì thu hồi nhanh hơn, đổi lại phải thêm cache 1–5 phút và quyền cũ còn hiệu lực trong thời gian đó.
+
+Với thao tác nhạy cảm như hoàn tiền, nên tra lại. JWT hợp với quyền ít thay đổi và token sống ngắn.
 
 ## Câu hỏi nối tiếp
 
-- **`hasRole` khác `hasAuthority` gì?** `hasRole('ADMIN')` tự thêm tiền tố, kiểm `ROLE_ADMIN`.
-- **Kiểm quyền ở controller hay service?** Service, để mọi đường gọi đều bị kiểm.
-- **Bẫy:** "Kiểm role trong code là đủ linh hoạt." Mỗi lần đổi chính sách lại phải sửa code và deploy.
+- **`hasRole` khác `hasAuthority` gì?** `hasRole('ADMIN')` tự thêm tiền tố, kiểm `ROLE_ADMIN`; `hasAuthority` so đúng chuỗi bạn viết.
+- **Kiểm quyền ở controller hay service?** Ở service, để mọi đường gọi đều bị kiểm.
+- **Bẫy:** Có permission `orders:refund` rồi mà quên kiểm chi nhánh thì quản lý chi nhánh A vẫn hoàn được tiền cho đơn của chi nhánh B.

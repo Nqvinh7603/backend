@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Helm**: **templates** + `values.yaml`, packaged as a versioned chart you install, upgrade and roll back like a package. **Kustomize**: no templates; a plain YAML **base** + per-environment **overlays**, built into `kubectl apply -k`.
+Helm fills templates from `values.yaml` and packages them as a versioned chart you can install and roll back. Kustomize has no templates: you keep one set of plain YAML (the base), and each environment has an overlay that patches it, applied with `kubectl apply -k`.
 
 | | Helm | Kustomize |
 |---|---|---|
@@ -40,9 +40,9 @@ quiz:
 2. Install third-party software with Helm.
 3. You can combine both.
 
-## 1. What does Kustomize look like?
+## 1. Writing a Kustomize overlay for production
 
-Helm is a form with blanks to fill in; Kustomize is the original with a few sticky notes changing lines.
+Run `kubectl apply -k k8s/overlays/prod` with the file below and Kustomize reads all the YAML in `base`, changes the tag of the `shop-api` image, sets replicas to 4 and sends the result to the cluster.
 
 ```yaml
 # k8s/overlays/prod/kustomization.yaml
@@ -58,14 +58,18 @@ patches:
         value: 4
 ```
 
-## 2. How do you choose?
+The `base` folder is still ordinary YAML that you can open and read. To do the same with Helm, you'd rewrite the Deployment as a template and put `{{ .Values... }}` wherever something may change.
 
-- Internal services with few differences between environments: Kustomize.
-- A chart other teams install, with many options: Helm.
-- Argo CD reads both; many teams use Helm for third-party software and Kustomize for their own apps.
+## 2. When to choose Kustomize and when to choose Helm
+
+With two internal services where staging and production differ only in replicas and tag, pick Kustomize. There is nothing to package yet, and newcomers don't have to learn a template syntax.
+
+Pick Helm when other people install the chart: they need clear versions, plenty of options and a rollback command. That is also why cert-manager and Prometheus are usually installed from charts. Argo CD reads both, so using them side by side in one cluster is fine.
+
+If you must change something a third-party chart doesn't expose, you can render it with Helm and patch the result with Kustomize, through the `helmCharts` field and the `--enable-helm` flag.
 
 ## Follow-up questions
 
-- **Per-environment values in Helm?** See [Helm charts and per-environment values](https://steelreed.com/en/interview/devops/helm-charts-values-per-env/).
-- **See the final YAML before applying?** `helm template` or `kubectl kustomize overlays/prod`.
-- **Trap:** "Helm has templates, so it always wins." A chart for 2 services full of `{{ if }}` is one nobody dares to touch.
+- **How does Helm split values per environment?** See [Helm charts and per-environment values](https://steelreed.com/en/interview/devops/helm-charts-values-per-env/).
+- **How do you see the final YAML before applying?** `helm template` or `kubectl kustomize k8s/overlays/prod`.
+- **Trap:** Building a chart for 2 services just because Helm has more features. A few months later the templates are full of `{{ if }}` and nobody dares to touch them.

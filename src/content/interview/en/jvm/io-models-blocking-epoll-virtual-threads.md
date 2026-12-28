@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Blocking** sleeps for data, **non-blocking** asks again, **multiplexing** lets one thread wait on many connections, **async** gets notified when done. **epoll** returns **only connections with data**.
+The four models differ in what the thread does while there is no data yet. epoll scales well because it returns only the connections that have data.
 
 ```mermaid
 sequenceDiagram
@@ -48,9 +48,9 @@ sequenceDiagram
 2. epoll registers once, returns ready fds.
 3. Virtual threads run on top of epoll.
 
-## 1. How do the four models differ?
+## 1. How the four I/O models behave with no data yet
 
-Like waiting for food: stand at the counter (blocking), check back now and then (non-blocking), one person watches many counters (multiplexing), leave your number and get a call (async).
+A thread reads a socket and no byte has arrived. The four models handle this moment differently:
 
 | Model | When no data yet | Example |
 |---|---|---|
@@ -59,21 +59,20 @@ Like waiting for food: stand at the counter (blocking), check back now and then 
 | Multiplexing | one thread waits on many fds | `epoll`, NIO, Netty |
 | Async | the kernel notifies when done | `io_uring` |
 
-## 2. Why does epoll scale better than select?
+Blocking is the easiest to write, but every connection occupies a thread. Servers that hold many connections use multiplexing.
 
-10,000 connections, only 50 with data:
+## 2. Comparing `select`, `poll` and `epoll`
 
-- `select` **scans all 10,000** every call, and caps at 1,024 fds.
-- `epoll` **registers once**, and `epoll_wait` **returns just the 50** that are ready.
+Say a server holds 10,000 connections and 50 of them have data. `select` takes at most 1,024 fds per call, so 10,000 connections don't fit. `poll` drops that limit, but every call still hands the whole list to the kernel and scans all 10,000 entries to find the 50.
 
-epoll doesn't make one request faster; it lets **few threads serve many connections**.
+With `epoll` each fd is registered once through `epoll_ctl`, and `epoll_wait` then returns just the 50 that are ready. A single request gets no faster, but one thread can watch all 10,000 connections.
 
-## 3. Where do virtual threads fit?
+## 3. How virtual threads use epoll to wait for I/O
 
-When a virtual thread (Java 21) reads a socket with no data yet, the JDK registers it with epoll and **parks the virtual thread**, freeing the real thread for other work. The code stays readable blocking code but scales like Netty.
+Since Java 21, when a virtual thread reads a socket with no data yet, the JDK registers the fd with epoll, sets the virtual thread aside and frees the real thread for other work. When data arrives, it continues from the line where it stopped. You write plain sequential code and still hold as many connections as Netty would.
 
 ## Follow-up questions
 
 - **Still need WebFlux with virtual threads?** Rarely for I/O scaling; reactive is still useful for streaming with flow control.
-- **How many fds can `select` watch?** 1,024; epoll follows `ulimit -n`.
-- **Trap:** "Java NIO is async I/O." The NIO selector is multiplexing on non-blocking I/O, not async.
+- **Does epoll have the 1,024-fd limit?** No, the number of fds follows the process's `ulimit -n`.
+- **Trap:** Calling Java NIO async I/O names the wrong model. A selector only tells you which sockets are readable and your thread still does the reading, so it is multiplexing.
