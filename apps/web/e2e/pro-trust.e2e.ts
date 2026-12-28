@@ -74,7 +74,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByText("340 câu trả lời được AI chấm tuần này")).toBeVisible();
       await expect(page.getByText(/bài tập và lab/)).toHaveCount(0);
       await expect(page.getByRole("radio", { name: /Pro 7 ngày/ })).toContainText("Thử trước");
-      await expect(page.getByText(/Thử 7 ngày trước, thích thì nâng cấp/)).toBeVisible();
+      await expect(page.getByText(/Mua gói dài hơn trong 7 ngày thì .* đã trả được trừ/)).toBeVisible();
       await expect(page.getByText("Pro tự mở sau khoảng 10 giây khi tiền về.")).toBeVisible();
       await expect(page.locator("li", { hasText: "Lỗi thanh toán?" }).getByRole("button", { name: "Báo lỗi" })).toBeVisible();
       await expect(page.getByText("Có tự gia hạn không?")).toBeVisible();
@@ -107,7 +107,7 @@ test("/pro: gói 7 ngày Thử trước", async ({ page }) => {
   await page.route("**/api/pro/plans**", (route) => route.fulfill({ json: { paymentsEnabled: true, plans: plans(false) } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/pro/");
-  await expect(page.getByText(/Thử 7 ngày trước, thích thì nâng cấp/)).toBeVisible();
+  await expect(page.getByText(/Mua gói dài hơn trong 7 ngày thì .* đã trả được trừ/)).toBeVisible();
   await expect(page.getByText("Thử trước", { exact: true })).toBeVisible();
   await noHorizontalScroll(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/pro-page.png`, fullPage: true });

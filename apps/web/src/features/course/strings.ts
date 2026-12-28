@@ -110,7 +110,7 @@ const vi = {
     restBody: "Mua một lần để đọc hết và tải mã nguồn từng chương.",
   },
   unavailable: { title: "Chưa tải được khoá học", body: "Máy chủ không trả lời kịp. Tải lại trang sau ít giây." },
-  proBlock: { title: "Khoá học: tự viết một ví điện tử", body: "Mua riêng một lần, giữ mãi. Pro Max 3 tháng và 12 tháng đang chạy đã gồm khoá học, Pro thì không.", open: "Xem khoá học", price: "Giá" },
+  proBlock: { title: "Khoá học: tự viết một ví điện tử", body: "Mua một lần, giữ mãi. Gói Pro Max 3 tháng và 12 tháng đã gồm khoá học trong thời gian gói còn hạn, gói Pro thì không.", open: "Xem khoá học", price: "Giá" },
 };
 
 type Strings = typeof vi;

@@ -20,7 +20,7 @@ const strings = {
       paidMembers: (n: string) => `${n} người đã mua Pro`,
     },
     weekTry: "Thử trước",
-    weekTryLine: (price: string) => `Thử 7 ngày trước, thích thì nâng cấp: mua gói dài hơn trong 7 ngày, ${price} đã trả được trừ vào đơn mới.`,
+    weekTryLine: (price: string) => `Mua gói dài hơn trong 7 ngày thì ${price} đã trả được trừ vào đơn mới.`,
     weekCredited: (amount: string) => `Đã trừ ${amount} từ gói 7 ngày`,
     facts: {
       title: "Thanh toán thế nào",
@@ -58,7 +58,7 @@ const strings = {
       paidMembers: (n: string) => `${n} people bought Pro`,
     },
     weekTry: "Try first",
-    weekTryLine: (price: string) => `Try 7 days first, upgrade if you like it: buy a longer plan within 7 days and the ${price} you paid comes off the new order.`,
+    weekTryLine: (price: string) => `Buy a longer plan within 7 days and the ${price} you paid for the 7-day plan comes off the new order.`,
     weekCredited: (amount: string) => `${amount} from your 7-day plan deducted`,
     facts: {
       title: "How payment works",

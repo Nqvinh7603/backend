@@ -80,8 +80,8 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
     ? {
         tiers: {
           free: { name: "Miễn phí", tagline: "Đăng ký bằng Google hoặc email, có lưu tiến độ và lịch ôn", cta: "Tạo tài khoản" },
-          pro: { name: "Pro", tagline: "Cho người sắp đi phỏng vấn", cta: "Mở khoá Pro", opens: "Có hết phần miễn phí, thêm:" },
-          max: { name: "Pro Max", tagline: "Cho người đã đi làm, muốn tập việc của senior", cta: "Chọn Pro Max", opens: "Có hết của Pro, thêm:" },
+          pro: { name: "Pro", tagline: "Cho người sắp đi phỏng vấn", cta: "Mở khoá Pro", opens: "Gồm toàn bộ phần miễn phí, thêm:" },
+          max: { name: "Pro Max", tagline: "Cho người đã đi làm, muốn tập review code và xử lý sự cố", cta: "Chọn Pro Max", opens: "Gồm toàn bộ gói Pro, thêm:" },
         },
         tryGuest: "Đọc thử không cần tài khoản",
         from: "từ",
@@ -108,7 +108,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         current: "Gói hiện tại",
         using: "Đang dùng",
         loadingPrice: "Đang tải giá…",
-        tableTitle: "So sánh chi tiết",
+        tableTitle: "So sánh quyền lợi từng gói",
         feature: "Quyền lợi",
         groups: [
           {
@@ -131,7 +131,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
               { label: "Bài tập SQL", tile: TILES.sql, hint: "Ai cũng chạy được SQL trên dữ liệu mẫu", cells: ["Chấm bài miễn phí", "Chấm cả bài Pro, có lời giải"] },
               { label: "Chạy code, chấm tự động", tile: TILES.code, hint: "Kèm lời giải", cells: [`Thử ${TRIAL.code} bài/ngày`, `${DL.codeRuns} lượt/ngày`] },
               { label: "Lab AWS gõ lệnh thật", hint: "Chấm trên máy AWS giả lập riêng", cells: ["Bài đầu", "Mọi bài"] },
-              { label: "Kiểm tra trình độ", hint: "20 câu, biết mình hổng phần nào", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
+              { label: "Kiểm tra trình độ", hint: "20 câu, cho biết phần nào còn yếu", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
               { label: "Lộ trình ôn cấp tốc", hint: "Theo ngày phỏng vấn của bạn", cells: [true, true] },
               { label: "Đấu nhanh 1v1", cells: [true, true] },
               { label: "Sổ tay lý thuyết", hint: "Mua riêng từng cuốn, dùng trọn đời", cells: ["Mua riêng", "Mua riêng"] },
@@ -163,14 +163,16 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         requestAction: "Xin dùng thử Pro 1 ngày",
         yes: "Có",
         no: "Không",
-        samples: (n: number) => `Vài câu trong ${n} câu của Pro`,
+        samples: "Ví dụ câu hỏi trong gói Pro",
+        separate: "Sổ tay và khoá học bán riêng",
+        faqTitle: "Câu hỏi về gói và thanh toán",
         more: (n: number) => `Xem cả ${n} câu`,
       }
     : {
         tiers: {
           free: { name: "Free", tagline: "Sign up with Google or email, with saved progress and a review schedule", cta: "Create an account" },
           pro: { name: "Pro", tagline: "For people with an interview coming up", cta: "Unlock Pro", opens: "Everything free, plus:" },
-          max: { name: "Pro Max", tagline: "For people already working who want to practise senior work", cta: "Choose Pro Max", opens: "Everything in Pro, plus:" },
+          max: { name: "Pro Max", tagline: "For working developers who want to practise code review and incidents", cta: "Choose Pro Max", opens: "Everything in Pro, plus:" },
         },
         tryGuest: "Try it without an account",
         from: "from",
@@ -196,7 +198,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         current: "Your plan",
         using: "Current plan",
         loadingPrice: "Loading price…",
-        tableTitle: "Compare in detail",
+        tableTitle: "What each plan includes",
         feature: "Feature",
         groups: [
           {
@@ -250,7 +252,9 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         requestAction: "Ask for a 1-day Pro trial",
         yes: "Yes",
         no: "No",
-        samples: (n: number) => `A few of the ${n} Pro questions`,
+        samples: "Example questions in Pro",
+        separate: "Notebooks and course, sold separately",
+        faqTitle: "Questions about plans and payment",
         more: (n: number) => `See all ${n} questions`,
       };
 }
@@ -459,7 +463,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const groups = compareGroups(t.groups, t.maxGroup, hasMax);
   const hasLifetime = tierPlans.pro.some((plan) => plan.lifetime);
   // Gói 7 ngày là lối vào ít rủi ro: nhãn "Thử trước" cho khách và người chưa có Pro (lúc chưa biết là ai cũng coi như khách),
-  // dòng "thích thì nâng cấp" (19k được trừ khi nâng cấp trong 7 ngày) luôn hiện vì đó là quy tắc chung.
+  // dòng về nâng cấp (19k được trừ khi nâng cấp trong 7 ngày) luôn hiện vì đó là quy tắc chung.
   const weekPlan = tierPlans.pro.find((plan) => plan.code === WEEK_PLAN);
   const tryCode = weekPlan && !hasPro ? weekPlan.code : null;
   // Cả trang một nút tô đặc: Pro; người đang có Pro thì Max.
@@ -582,32 +586,6 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
           );
         })}
       </ul>
-      {samples.length > 0 && (
-        <section aria-labelledby="pro-samples">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h2 id="pro-samples" className="text-heading text-foreground">
-              {t.samples(pro)}
-            </h2>
-            <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
-              {t.more(free + pro + max)}
-            </Link>
-          </div>
-          <ul className="pp-samples">
-            {samples.map((item) => (
-              <li key={item.href} data-nb-book={item.cover}>
-                <Link href={item.href} prefetch={false} className="pp-sample">
-                  <span className="pp-sample-art">{isTechArt(item.art) ? <TechMark art={item.art} className="pp-sample-logo size-7" /> : <TopicArt art={item.art} className="w-9" />}</span>
-                  <span className="min-w-0">
-                    <span className="pp-sample-title">{item.title}</span>
-                    <span className="mt-0.5 block text-desc text-muted-foreground">{LEVEL_LABEL[item.level]}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {notebooks}
       <section aria-labelledby="compare-title" className="min-w-0">
         <h2 id="compare-title" className="scroll-mt-20 text-heading text-foreground">
           {t.tableTitle}
@@ -658,7 +636,46 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             ))}
           </table>
         </div>
-        <dl className="mt-8 grid gap-x-10 gap-y-6 md:grid-cols-2 min-[75rem]:grid-cols-3">
+      </section>
+      {samples.length > 0 && (
+        <section aria-labelledby="pro-samples">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h2 id="pro-samples" className="text-heading text-foreground">
+              {t.samples}
+            </h2>
+            <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {t.more(free + pro + max)}
+            </Link>
+          </div>
+          <ul className="pp-samples">
+            {samples.map((item) => (
+              <li key={item.href} data-nb-book={item.cover}>
+                <Link href={item.href} prefetch={false} className="pp-sample">
+                  <span className="pp-sample-art">{isTechArt(item.art) ? <TechMark art={item.art} className="pp-sample-logo size-7" /> : <TopicArt art={item.art} className="w-9" />}</span>
+                  <span className="min-w-0">
+                    <span className="pp-sample-title">{item.title}</span>
+                    <span className="mt-0.5 block text-desc text-muted-foreground">{LEVEL_LABEL[item.level]}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {/* Hai thứ bán riêng, chung một mục: người xem giá biết ngay gói nào không gồm chúng. */}
+      {notebooks && (
+        <section aria-labelledby="pro-separate">
+          <h2 id="pro-separate" className="text-heading text-foreground">
+            {t.separate}
+          </h2>
+          <div className="mt-4 grid gap-4">{notebooks}</div>
+        </section>
+      )}
+      <section aria-labelledby="pro-faq">
+        <h2 id="pro-faq" className="text-heading text-foreground">
+          {t.faqTitle}
+        </h2>
+        <dl className="mt-4 grid gap-x-10 gap-y-6 md:grid-cols-2 min-[75rem]:grid-cols-3">
           {hasLifetime && (
             <div>
               <dt className="text-ui font-semibold text-foreground">{t.lifetimeQ}</dt>
