@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đây là **lỗi dây chuyền**: LLM chậm cộng retry **giữ thread lâu**, lại **chung thread pool** với API quan trọng, nên pool cạn là **mọi thứ cùng chết**. Cứu ngay bằng **feature flag**.
+Lời gọi LLM chậm, lại retry, nên giữ thread rất lâu. API thanh toán dùng chung pool đó nên hết thread theo. Tắt tính năng LLM bằng feature flag trước, rồi mới tách pool.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,30 @@ flowchart TD
 2. Circuit breaker tính cả gọi chậm.
 3. Fallback có thứ tự.
 
-## 1. 15 phút đầu làm gì?
+## 1. Mười request mỗi giây đủ giữ hết 200 thread
 
-Giống một quầy trong siêu thị kẹt máy quẹt thẻ khiến cả hàng dồn sang làm tắc lối đi: việc đầu tiên là đóng quầy đó.
+Service có 200 thread. Bình thường lời gọi LLM mất 2 giây, 10 request mỗi giây giữ 20 thread. Provider chậm lại, cộng thêm retry, mỗi request giờ giữ 20 giây: 10 × 20 = 200, vừa hết pool. API thanh toán không gọi LLM nhưng cũng cần thread, mà hết rồi.
 
-- Tắt tính năng LLM bằng feature flag.
-- Giảm retry, hạ timeout để trả thread cho API khác.
-- Theo dõi pool, latency của API thanh toán.
+Thread dump cho thấy phần lớn thread đang chờ HTTP tới provider.
 
-## 2. Sửa gốc gồm gì?
+## 2. Mười lăm phút đầu
 
-- **Bulkhead**: pool hoặc `Semaphore` riêng cho LLM, cạn cũng không kéo API khác.
-- **Deadline tổng** và **một lớp retry**, tôn trọng `retry-after`.
-- **Circuit breaker** tính cả gọi chậm, không chỉ gọi lỗi.
+Tắt tính năng LLM bằng feature flag. Chưa có flag thì hạ timeout và bỏ retry để thread được trả lại. Theo dõi pool và latency của API thanh toán tới khi về mức cũ.
 
-## 3. Fallback theo thứ tự nào?
+## 3. Lần sau provider chậm thì chỉ LLM chậm
 
-| Bước | Fallback |
-|---|---|
-| 1 | provider hoặc region khác |
-| 2 | model nhỏ hơn |
-| 3 | câu trả lời mặc định, báo tạm thời không khả dụng |
+Giới hạn số lời gọi LLM chạy cùng lúc bằng pool riêng hoặc `Semaphore` (bulkhead). Hết chỗ thì trả fallback ngay, không xếp hàng. Mỗi request có deadline tổng và một lớp retry, tôn trọng `retry-after`. Circuit breaker phải đếm cả lời gọi chậm, vì provider ì ạch vẫn có thể trả 200.
 
-Khi provider ổn lại, bật lại dần theo token mỗi phút.
+Thứ tự fallback:
+
+1. Provider hoặc region khác.
+2. Model nhỏ hơn.
+3. Câu mặc định, báo tính năng tạm nghỉ.
+
+Khi provider ổn lại, mở dần theo token mỗi phút để khỏi dính 429 lần nữa.
 
 ## Câu hỏi nối tiếp
 
-- **Dấu hiệu nhận ra?** API không liên quan cũng timeout, thread pool đầy, nhiều thread chờ HTTP tới provider.
-- **Vì sao không retry mạnh hơn?** Retry khi provider quá tải làm nó càng tệ và giữ thread lâu hơn.
-- **Bẫy:** "API thanh toán không gọi LLM nên không ảnh hưởng." Chung pool thì cạn cùng nhau.
+- **Bật virtual thread có hết chuyện này không?** Đỡ cạn thread, nhưng thiếu `Semaphore` thì hàng nghìn lời gọi dồn sang provider cùng lúc.
+- **Chuyển sang provider khác có cần chuẩn bị gì?** Thử prompt trước, vì model kia chưa chắc trả lời tốt.
+- **Bẫy:** Thấy 429 thì tăng retry. Provider đang quá tải nhận thêm request, còn thread bên mình bị giữ lâu hơn.

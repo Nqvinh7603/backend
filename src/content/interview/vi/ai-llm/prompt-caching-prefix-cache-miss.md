@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cache prompt là **cache theo phần đầu**: phần đầu phải **giống hệt từng byte** giữa các request. Đưa **phần cố định lên đầu, phần thay đổi xuống cuối**.
+Provider chỉ dùng lại cache khi phần đầu prompt giống hệt từng byte. Đưa phần cố định lên trước, phần hay đổi xuống cuối.
 
 ```mermaid
 flowchart TD
@@ -40,25 +40,28 @@ flowchart TD
 2. Thứ tự tool, key JSON phải ổn định.
 3. Cache gắn với từng model.
 
-## 1. Vì sao tỉ lệ cache gần 0?
+## 1. Hai request cách nhau một giây
 
-Giống tra từ điển theo trang đã đánh dấu: chỉ cần chữ đầu khác là mở sai trang, phải tra lại từ đầu. System prompt mở đầu bằng `Now: 2026-12-01T10:15:03Z` làm mỗi request có phần đầu khác, nên không lần nào trúng cache.
+System prompt của request đầu mở bằng `Now: 2026-12-01T10:15:03Z`. Request sau là `10:15:04Z`. Hai prompt lệch nhau ngay ở chữ số giây, nên 10.000 token chính sách phía sau phải tính lại dù không đổi chữ nào.
 
-## 2. Sắp xếp prompt thế nào?
+Với Anthropic, ghi vào cache (loại sống 5 phút) đắt hơn token vào thường 25%, nên lần nào 10.000 token đó cũng bị tính như 12.500.
 
-- Với Anthropic, prefix tính theo thứ tự: tool → system → messages.
-- Đầu: hướng dẫn cố định, mô tả tool theo thứ tự cố định.
-- Cuối: giờ hiện tại, dữ liệu người dùng, câu hỏi.
-- JSON sắp key cố định; prompt phải đủ dài trên ngưỡng tối thiểu để được cache.
+## 2. Xếp lại prompt
 
-## 3. Kiểm tra thế nào?
+Anthropic ghép theo thứ tự tool, system, rồi messages. Nên xếp:
 
-- Test gửi hai request liên tiếp, kiểm request thứ hai có token đọc từ cache.
-- Metric tỉ lệ token đọc từ cache theo tính năng.
-- Với Anthropic, ghi cache có phí: phần đầu đổi liên tục còn đắt hơn không cache.
+1. Mô tả tool, sắp theo tên để app khởi động lại không đổi thứ tự.
+2. Hướng dẫn và tài liệu cố định.
+3. Ngày giờ, dữ liệu người dùng, câu hỏi.
+
+JSON nhét vào phần cố định thì sắp key theo một thứ tự. Phần này cũng phải đủ dài, dưới mức tối thiểu thì cache bị bỏ qua mà không báo lỗi.
+
+## 3. Request thứ hai phải đọc được cache
+
+Viết test gửi hai request liền nhau, kiểm request thứ hai có token đọc từ cache. Trên production, vẽ tỉ lệ này theo từng tính năng và cảnh báo khi nó tụt. Chỉ cần ai đó thêm tên khách lên đầu prompt là nó rơi gần về 0, còn câu trả lời vẫn đúng nên không ai để ý.
 
 ## Câu hỏi nối tiếp
 
-- **Định tuyến nhiều model ảnh hưởng gì?** Cache tách theo model, chia nhỏ ra là ít trúng hơn.
-- **TTL dài hơn có giúp không?** Không, nếu phần đầu vẫn khác mỗi lần.
-- **Bẫy:** "Bật prompt caching là tự tiết kiệm." Phần đầu không ổn định thì không lần nào trúng.
+- **Chia request cho nhiều model thì sao?** Mỗi model có cache riêng, nên mỗi cái ít trúng hơn.
+- **Tăng TTL có giúp không?** Có, khi request thưa. Phần đầu khác nhau mỗi lần thì giữ lâu mấy cũng không ai đọc.
+- **Bẫy:** Rút system prompt thật ngắn cho dễ trúng. Dòng giờ vẫn ở đó, mà prompt có khi tụt dưới mức được cache.

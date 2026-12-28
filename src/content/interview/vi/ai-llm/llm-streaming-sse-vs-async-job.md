@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Stream qua SSE** khi người dùng **đọc dần văn bản**, xong **dưới ~30 giây**; **job bất đồng bộ** khi tác vụ dài hoặc cần **kết quả trọn vẹn**.
+Người dùng ngồi đọc dần và xong dưới khoảng 30 giây thì stream qua SSE. Tác vụ dài hơn, hoặc cần JSON trọn vẹn mới dùng được, thì làm job bất đồng bộ.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,26 @@ flowchart TD
 2. Lỗi giữa chừng vẫn là HTTP 200.
 3. Lưu cả câu trả lời bị cắt.
 
-## 1. Ba cách so với nhau thế nào?
+## 1. Chọn theo người đang chờ
 
-Giống nhận tin: gọi điện kể dần (stream), gửi thư và chờ hồi âm (job), hay nhắn một tin ngắn (đồng bộ).
+Phân loại một ticket chỉ ra vài chữ, gọi đồng bộ là đủ. Khung chat thì câu trả lời dài, có người nhìn màn hình, nên stream để họ đọc dần từ những chữ đầu.
 
-| Cách | Hợp khi |
-|---|---|
-| Đồng bộ | output ngắn, vài giây |
-| Stream SSE | văn bản đọc dần, dưới ~30 giây |
-| Job bất đồng bộ | tác vụ dài, cần JSON trọn vẹn, chạy hàng loạt |
+Đọc một hợp đồng 80 trang rồi xuất JSON thì khác, nửa cục JSON không ai dùng được. Trả `202` kèm mã job, client hỏi lại sau hoặc nhận webhook. Đổi lại phải có bảng lưu trạng thái job và chỗ dọn job kẹt, nên đừng dùng cho việc mất ba giây.
 
-## 2. Stream có những bẫy gì?
+## 2. Provider đứt khi mới ra nửa câu
 
-- Header 200 đã gửi trước khi lỗi xảy ra, nên câu bị cắt vẫn là HTTP 200.
-- Cần timeout cho khoảng lặng giữa hai chunk và kiểm lý do dừng.
-- Nginx phải tắt buffering (`proxy_buffering off`), nếu không client nhận một cục ở cuối.
+Server đã gửi `HTTP 200` từ lúc bắt đầu stream, giờ không đổi thành 500 được nữa. Client chỉ thấy chữ ngừng chạy. Phải tự lo ba việc:
 
-## 3. Lưu lịch sử khi stream thế nào?
+- Đặt timeout cho khoảng lặng giữa hai chunk.
+- Kiểm lý do dừng, và gửi một sự kiện lỗi riêng trong luồng.
+- Tắt buffering ở Nginx (`proxy_buffering off`), nếu không client có thể nhận cả cục ở cuối.
 
-Gom chunk ở server, lưu khi stream kết thúc **hoặc bị cắt**, kèm trạng thái `COMPLETE` hay `TRUNCATED`.
+## 3. Nửa câu đó vẫn phải lưu
+
+Gom chunk ở server. Stream xong thì lưu với trạng thái `COMPLETE`, bị cắt thì lưu `TRUNCATED`. Khi người dùng tải lại trang, họ thấy đúng phần đã đọc kèm nút tạo lại.
 
 ## Câu hỏi nối tiếp
 
-- **Retry giữa chừng được không?** Khó, vì đã gửi nửa câu; thường để người dùng bấm tạo lại.
-- **SSE khác WebSocket gì?** SSE một chiều server → client, đơn giản, đủ cho stream câu trả lời.
-- **Bẫy:** "Stream lỗi thì client nhận mã 500." Header 200 đã đi rồi; phải báo lỗi trong luồng dữ liệu.
+- **Tự retry giữa chừng được không?** Khó, vì lần sinh mới ra câu khác, không nối vào nửa đã gửi. Để người dùng bấm tạo lại.
+- **Sao không dùng WebSocket?** Ở đây chỉ server gửi xuống, SSE chạy trên HTTP thường là đủ.
+- **Bẫy:** Client chỉ kiểm status code. Câu trả lời cụt vẫn là 200, nên nó được hiện và lưu như một câu hoàn chỉnh.

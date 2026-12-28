@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Each LLM call should record: **the model**, **input, output and cached tokens**, **duration**, **`finish_reason`**, plus two business labels: **feature** and **prompt version**.
+For each call, record the model, the input, output and cached tokens, the duration and `finish_reason`. Add two labels of your own, feature and prompt version, so you can tell where the money goes.
 
 ```mermaid
 flowchart TD
@@ -35,28 +35,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. One user request means several calls.
-2. Use the OpenTelemetry GenAI conventions.
+1. One user request can be several calls.
+2. Name things after OpenTelemetry GenAI.
 3. Low-cardinality metric labels, no `user_id`.
 
-## 1. Why aren't normal logs enough?
+## 1. What `POST /reply 200 4.2s` hides
 
-Like a bill that only says "total 4 million" with no items: you can't tell what was expensive. `POST /reply 200 4.2s` doesn't say which request cost 40,000 tokens, because one request may call the model many rounds, each resending the whole context.
+That log line says all is well. It doesn't say how many model calls sat behind it. Suppose there were four tool rounds, each resending about 10,000 tokens of context: the request used 40,000 input tokens. The reply was short, so it still finished in 4.2 seconds.
 
-## 2. Which standard to follow?
+So record every call separately. Take the token counts from the `usage` the provider returns instead of counting them yourself.
 
-The OpenTelemetry GenAI conventions: `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`… Spring AI emits them through Micrometer. The standard is still evolving, so names may change.
+## 2. Borrow the names from OpenTelemetry
 
-## 3. How do you split metrics, traces and content?
+The GenAI conventions already name most of this: `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`. Spring AI emits them through Micrometer. The conventions are still changing, so check the names your library version really emits before you build a dashboard.
 
-| Where | What |
-|---|---|
-| Metrics | tokens and duration by model, feature, prompt version |
-| Traces | each call within a request |
-| Prompt content | only when needed, PII filtered, stored separately |
+Feature and prompt version are unknown to the library. You have to attach those.
+
+## 3. Which data goes where
+
+Metrics hold tokens and duration, split by model, feature and prompt version. To find the request behind it, open the traces, where each call is a span and `user_id` belongs too.
+
+Prompt content lives apart from both. Collect it only when needed, and filter out personal data first.
 
 ## Follow-up questions
 
-- **Why no `user_id` on metrics?** Too many values bloat the metrics system; keep `user_id` in traces.
-- **Can the returned model differ from the requested one?** Yes, with aliases; record both.
-- **Trap:** "Log every prompt to the shared log for easy debugging." It leaks personal data and bloats the logs.
+- **Why no `user_id` on metrics?** Each label value creates more time series. 100,000 users means at least 100,000 series for one metric.
+- **Can the returned model differ from the one you asked for?** Yes, when you call an alias. Record both.
+- **Trap:** Copying whole prompts into the shared log to make debugging easy. Customers' names and phone numbers are in there, visible to anyone who can read the log.

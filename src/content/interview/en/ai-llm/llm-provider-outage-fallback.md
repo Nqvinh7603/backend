@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-This is **a cascading failure**: slow LLM calls plus retries **hold threads for long**, in **the same thread pool** as critical APIs, so when the pool runs dry **everything dies together**. Stop the bleeding with **a feature flag**.
+Slow LLM calls plus retries hold threads for a long time. The payment API shares that pool, so it runs out of threads too. Turn the LLM feature off with a feature flag first, then separate the pools.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,30 @@ flowchart TD
 2. The circuit breaker counts slow calls too.
 3. An ordered fallback.
 
-## 1. What do you do in the first 15 minutes?
+## 1. Ten requests a second can hold all 200 threads
 
-Like one supermarket checkout with a broken card reader whose queue spills over and blocks the aisle: first, close that checkout.
+Take a service with 200 threads. Normally an LLM call takes 2 seconds, so 10 requests per second hold 20 threads. The provider slows down, retries pile on, and each request now holds its thread for 20 seconds: 10 × 20 = 200, the whole pool. The payment API never calls the LLM, but it needs a thread and none is left.
 
-- Turn the LLM feature off with a feature flag.
-- Cut retries and lower timeouts to give threads back to other APIs.
-- Watch the pool and the payment API's latency.
+A thread dump shows it: most threads are waiting on HTTP to the provider.
 
-## 2. What does the root fix include?
+## 2. The first fifteen minutes
 
-- **Bulkhead**: a separate pool or `Semaphore` for LLM calls, so draining it doesn't drag other APIs down.
-- **A total deadline** and **one retry layer** honouring `retry-after`.
-- **A circuit breaker** that counts slow calls, not only failures.
+Turn the LLM feature off with a feature flag. If there is no flag, lower the timeout and remove the retries, and threads will come back. Watch the pool and the payment API's latency until they are back to normal.
 
-## 3. In what order do you fall back?
+## 3. Next time, only the LLM feature is slow
 
-| Step | Fallback |
-|---|---|
-| 1 | another provider or region |
-| 2 | a smaller model |
-| 3 | a default answer saying it's temporarily unavailable |
+Limit how many LLM calls run at once with their own pool or a `Semaphore` (a bulkhead). When it is full, return the fallback at once without queueing. Each request gets a total deadline and one retry layer that honours `retry-after`. The circuit breaker has to count slow calls, because a struggling provider can still return 200.
 
-When the provider recovers, ramp back up gradually by tokens per minute.
+Fall back in this order:
+
+1. Another provider or region.
+2. A smaller model.
+3. A default answer saying the feature is paused.
+
+When the provider recovers, open up gradually by tokens per minute so you don't hit 429 again.
 
 ## Follow-up questions
 
-- **How do you recognize it?** Unrelated APIs time out, the thread pool is full, many threads wait on HTTP to the provider.
-- **Why not retry harder?** Retrying an overloaded provider makes it worse and holds threads longer.
-- **Trap:** "The payment API doesn't call the LLM, so it's unaffected." A shared pool drains for everyone.
+- **Do virtual threads make this go away?** They ease the thread shortage, but you still need the `Semaphore`. Without it, thousands of calls hit the provider at once.
+- **Does switching providers need preparation?** A prompt tuned for one model may do poorly on another, so test it beforehand.
+- **Trap:** Seeing 429 and adding retries. An overloaded provider gets even more requests, and each of your threads is held longer.

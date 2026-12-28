@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Độ trễ ≈ thời gian tới token đầu + số token ra × thời gian mỗi token.** Token ra **sinh tuần tự**, nên **giảm token ra** là đòn bẩy rõ nhất.
+Thời gian chờ gồm lúc đợi token đầu, cộng số token ra × thời gian mỗi token. Token ra sinh lần lượt, nên cách rõ nhất là viết ngắn lại.
 
 ```mermaid
 flowchart TD
@@ -41,28 +41,24 @@ flowchart TD
 2. p99 hay do vài output rất dài.
 3. Tác vụ trên 30 giây thì làm async.
 
-## 1. Có những đòn bẩy nào?
+## 1. Tám trong chín giây là ngồi viết
 
-Giống đọc chính tả: người đọc nói từng chữ, bài càng dài càng lâu; muốn nhanh thì bài phải ngắn. 1.000 token ở 50 token/giây là 20 giây.
+Giả sử model sinh 50 token mỗi giây và câu trả lời dài 400 token. Riêng phần viết đã mất 400 / 50 = 8 giây, còn 1 giây là chờ token đầu. Rút xuống 150 token thì phần viết còn 3 giây, tổng 4 giây.
 
-| Đòn bẩy | Giảm gì |
-|---|---|
-| Yêu cầu trả lời ngắn, giới hạn token | thời gian sinh |
-| Cache prompt, bớt token vào | thời gian tới token đầu |
-| Streaming | cảm giác chờ, không giảm tổng |
-| Model nhỏ hơn | mỗi token nhanh hơn, phải đo chất lượng |
+Nói thẳng trong prompt "tối đa 5 câu", hoặc trả JSON theo schema gọn. Giới hạn token chỉ nên làm chốt chặn, vì chạm nó thì câu bị cắt ngang.
 
-## 2. Đo cho đúng thế nào?
+## 2. Nhìn p99 theo số token ra
 
-- Tách thời gian tới token đầu và thời gian sinh.
-- Xem p99 theo số token ra và số vòng gọi tool.
+Ghi riêng thời gian tới token đầu và thời gian sinh, rồi xếp các request chậm theo số token ra và số vòng gọi tool. Chậm nhất thường là vài câu trả lời rất dài, hoặc agent chạy nhiều vòng và vòng nào cũng phải chờ token đầu.
 
-## 3. Tác vụ vẫn quá lâu?
+Nếu token đầu mới là chỗ chậm thì cache prompt và bớt token vào. Model nhỏ hơn thường cũng sinh nhanh hơn, nhưng phải đo chất lượng.
 
-Chuyển sang job bất đồng bộ: trả mã job ngay, client hỏi lại hoặc nhận thông báo khi xong.
+## 3. Khi viết ngắn vẫn không đủ
+
+Cần đọc cả đoạn dài thì stream, người dùng thấy chữ sau 1 giây thay vì 9, dù tổng vẫn vậy. Việc nào vẫn trên 30 giây thì trả mã job ngay, làm ở nền, xong thì báo.
 
 ## Câu hỏi nối tiếp
 
-- **Vòng gọi tool ảnh hưởng gì?** Mỗi vòng cộng thêm một lần tới token đầu và thời gian sinh.
-- **Song song hoá được không?** Các lời gọi độc lập thì chạy song song, các bước phụ thuộc nhau thì không.
-- **Bẫy:** "Bật streaming là giảm p99." Tổng thời gian không đổi, chỉ chữ đầu tới sớm hơn.
+- **Chạy song song được không?** Các lời gọi độc lập thì được. Bước sau cần kết quả bước trước thì vẫn phải chờ.
+- **Thêm retry cho request chậm?** Lần gọi mới phải sinh lại từ token đầu tiên, nên thường còn lâu hơn.
+- **Bẫy:** Bật streaming rồi báo p99 đã giảm. Đo tới token cuối thì vẫn 9 giây, chỉ có chữ đầu tới sớm hơn.

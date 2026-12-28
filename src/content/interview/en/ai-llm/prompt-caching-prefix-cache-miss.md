@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Prompt caching **caches by prefix**: the start of the prompt must be **byte-for-byte identical** across requests. Put **the fixed part first and the changing part last**, then **check the cache-read tokens**.
+The provider reuses its cache only when the start of the prompt matches byte for byte. Change something near the top and everything after it is processed again. Put fixed parts first and changing parts last.
 
 ```mermaid
 flowchart TD
@@ -40,25 +40,28 @@ flowchart TD
 2. Tool order and JSON keys must be stable.
 3. The cache is tied to each model.
 
-## 1. Why is the cache hit rate near 0?
+## 1. Two requests, one second apart
 
-Like a dictionary with a bookmarked page: if the first letter differs you open the wrong page and start over. A system prompt starting with `Now: 2026-12-01T10:15:03Z` gives every request a different prefix, so nothing ever hits.
+The first request's system prompt opens with `Now: 2026-12-01T10:15:03Z`. The next one says `10:15:04Z`. The two prompts part ways at the seconds digit, so the 10,000 tokens of policy text behind it are processed again without a word having changed.
 
-## 2. How do you order the prompt?
+With Anthropic you lose a little more. Writing to the 5-minute cache costs 25% more than normal input, so those 10,000 tokens are billed like 12,500, every time.
 
-- With Anthropic, the prefix runs in this order: tools → system → messages.
-- Start: fixed instructions, tool descriptions in a fixed order.
-- End: current time, user data, the question.
-- Sort JSON keys consistently; the prompt must exceed the minimum length to be cached.
+## 2. Reordering the prompt
 
-## 3. How do you check it?
+Anthropic assembles tools, then system, then messages. Follow that order:
 
-- A test sending two requests in a row, asserting the second has cache-read tokens.
-- A metric of cache-read token share per feature.
-- With Anthropic, cache writes cost extra: a constantly changing prefix costs more than no cache.
+1. Tool descriptions, sorted by name so an app restart doesn't reorder them.
+2. Fixed instructions and documents.
+3. Date and time, user data, the question.
+
+Any JSON in the fixed part needs its keys in one consistent order. That part also has to be long enough: below the model's minimum, the provider skips the cache without an error.
+
+## 3. The second request must read from the cache
+
+Write a test that sends two requests in a row and checks that the second has more than 0 cache-read tokens. In production, chart that share per feature and alert when it falls. Someone adding the customer's name at the top is enough to send it close to 0, and since the answers stay correct, nobody notices.
 
 ## Follow-up questions
 
-- **What does routing across models do?** Caches are per model, so splitting traffic means fewer hits.
-- **Does a longer TTL help?** No, if the prefix still differs each time.
-- **Trap:** "Turning on prompt caching saves money automatically." An unstable prefix never hits.
+- **What if requests are split across models?** Each model has its own cache, so each one hits less often.
+- **Does a longer TTL help?** Yes, when requests are far apart. If the start differs every time, nothing reads the entry however long it lives.
+- **Trap:** Making the system prompt very short so it matches more easily. The timestamp is still there, and the prompt may now be below the minimum size for caching.

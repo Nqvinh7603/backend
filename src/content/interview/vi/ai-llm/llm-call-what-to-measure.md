@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi lời gọi LLM cần ghi: **model**, **token vào, ra, đọc từ cache**, **thời gian**, **`finish_reason`**, cộng hai nhãn nghiệp vụ: **tính năng** và **phiên bản prompt**.
+Mỗi lời gọi cần ghi model, token vào, ra và đọc từ cache, thời gian, `finish_reason`. Tự gắn thêm tính năng và phiên bản prompt.
 
 ```mermaid
 flowchart TD
@@ -35,28 +35,30 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Một request người dùng là nhiều lời gọi.
-2. Dùng chuẩn OpenTelemetry GenAI.
+1. Một request có thể là nhiều lời gọi.
+2. Đặt tên theo OpenTelemetry GenAI.
 3. Nhãn metric ít giá trị, không `user_id`.
 
-## 1. Vì sao log thường không đủ?
+## 1. `POST /reply 200 4.2s` giấu mất gì
 
-Giống hoá đơn chỉ ghi "tổng 4 triệu" mà không liệt kê món: không biết món nào đắt. `POST /reply 200 4.2s` không cho biết request nào tốn 40.000 token, vì một request có thể gọi model nhiều vòng, mỗi vòng gửi lại toàn bộ ngữ cảnh.
+Dòng log này báo mọi thứ ổn. Nó không cho biết phía sau có mấy lời gọi model. Giả sử có bốn vòng gọi tool, mỗi vòng gửi lại khoảng 10.000 token ngữ cảnh, thì request đó đã tốn 40.000 token vào. Câu trả lời ngắn nên vẫn xong trong 4,2 giây.
 
-## 2. Ghi theo chuẩn nào?
+Vì vậy phải ghi ở từng lời gọi. Số token lấy từ `usage` mà provider trả về, đừng tự đếm.
 
-OpenTelemetry GenAI conventions: `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`… Spring AI phát sẵn qua Micrometer. Chuẩn này vẫn đang phát triển nên tên có thể đổi.
+## 2. Dùng tên có sẵn của OpenTelemetry
 
-## 3. Chia vào metric, trace, nội dung thế nào?
+Bộ quy ước GenAI đã đặt tên cho hầu hết những thứ này: `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`. Spring AI phát sẵn qua Micrometer. Quy ước còn đang thay đổi, nên trước khi vẽ dashboard hãy xem tên thật mà bản thư viện của bạn phát ra.
 
-| Nơi | Ghi gì |
-|---|---|
-| Metric | token, thời gian theo model, tính năng, phiên bản prompt |
-| Trace | từng lời gọi trong một request |
-| Nội dung prompt | chỉ khi cần, đã lọc dữ liệu cá nhân, lưu riêng |
+Tính năng và phiên bản prompt thì thư viện không biết, bạn phải tự gắn.
+
+## 3. Số liệu nào để ở đâu
+
+Metric giữ token và thời gian, chia theo model, tính năng, phiên bản prompt. Muốn biết request nào thì mở trace, mỗi lời gọi là một span, `user_id` cũng nằm ở đây.
+
+Nội dung prompt để riêng, chỉ lấy khi cần và phải lọc dữ liệu cá nhân trước.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao không gắn `user_id` vào metric?** Quá nhiều giá trị làm hệ metric phình to; để `user_id` trong trace.
-- **Model thực trả về có thể khác model yêu cầu?** Có, khi dùng alias; phải ghi cả hai.
-- **Bẫy:** "Ghi toàn bộ prompt vào log chung cho dễ debug." Lộ dữ liệu cá nhân và log phình to.
+- **Sao không gắn `user_id` vào metric?** Mỗi giá trị nhãn sinh thêm time series. 100.000 người dùng là ít nhất 100.000 series cho một metric.
+- **Model trả về có khác model mình gọi không?** Có, khi gọi qua alias. Ghi cả hai.
+- **Bẫy:** Chép nguyên prompt vào log chung cho dễ debug. Tên, số điện thoại của khách nằm trong đó, ai đọc được log cũng thấy.
