@@ -27,7 +27,7 @@ public class TestcontainersConfiguration {
 	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
 			DockerImageName.parse("postgres:16-alpine"))
 		// ~8 databases of a few MB each per fork; the cap keeps a runaway test from eating the 3.3 GB build box.
-		.withTmpFs(Map.of("/var/lib/postgresql/data", "rw,size=512m"))
+		.withTmpFs(Map.of("/var/lib/postgresql/data", "rw,size=1g"))
 		.withCommand("postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off");
 
 	private static final AtomicInteger DATABASES = new AtomicInteger();
