@@ -16,7 +16,7 @@ Biến cục bộ nằm trên stack của từng thread, object và giá trị c
 
 ::::sheet
 ### Các vùng nhớ runtime
-Mỗi thread có riêng **PC register** (đang chạy tới lệnh nào) và **stack**; mọi thread dùng chung **heap**, metaspace và code cache.
+Mỗi thread có riêng một stack và một PC register ghi lệnh đang chạy. Mọi thread dùng chung heap, metaspace và code cache.
 
 | Vùng | Chứa gì | Đầy thì |
 | --- | --- | --- |
@@ -25,8 +25,8 @@ Mỗi thread có riêng **PC register** (đang chạy tới lệnh nào) và **s
 | Metaspace (native) | metadata class, bytecode | `OOM: Metaspace` |
 | Code cache | mã máy do JIT sinh | JIT dừng, app chậm hẳn |
 
-### Field static nằm ở đâu
-Từ JDK 8, PermGen bị bỏ: **giá trị** field `static` nằm trong object `Class` (class mirror) trên **heap**, metaspace chỉ giữ metadata.
+### Field static nằm trên heap
+Từ JDK 8 không còn PermGen. Giá trị của field `static` nằm trong object `Class` trên heap, còn **metaspace** chỉ giữ phần mô tả class.
 
 ```java
 class Booking {
@@ -38,8 +38,8 @@ class Booking {
 }
 ```
 
-### Lifecycle của một class
-Class được nạp **lazy**. `<clinit>` (gán `static`, khối `static {}`) chỉ chạy ở lần dùng thật đầu tiên, đúng một lần, dưới lock của JVM.
+### Các bước nạp và khởi tạo class
+JVM chỉ khởi tạo class ở lần dùng đầu tiên. Khi đó `<clinit>` (các dòng gán `static` và khối `static {}`) chạy đúng một lần, có lock của JVM.
 
 ```mermaid
 flowchart TD
@@ -49,8 +49,8 @@ flowchart TD
   R --> I["Initialize: chạy clinit"]
 ```
 
-### Cây ClassLoader
-**Parent delegation**: hỏi loader cha trước, cha không có mới tự nạp. Nhờ vậy `java.lang.String` luôn là bản của JDK và chỉ có một bản.
+### Cây ClassLoader và parent delegation
+Với **parent delegation**, loader hỏi loader cha trước, cha không có mới tự nạp. Nhờ vậy cả JVM chỉ có một `java.lang.String` của JDK.
 
 ```mermaid
 flowchart TD
@@ -59,43 +59,43 @@ flowchart TD
   P --> B["Bootstrap: java.base"]
 ```
 
-### Đọc lỗi nạp class
-Một class được xác định bởi **tên + loader đã định nghĩa nó**. Hai loader nạp cùng file `.class` cho ra hai kiểu khác nhau.
+### Các lỗi nạp class thường gặp
+JVM nhận diện một class bằng tên và loader đã định nghĩa nó. Hai loader nạp cùng file `.class` sẽ tạo ra hai kiểu khác nhau.
 
 | Lỗi | Nguyên nhân hay gặp |
 | --- | --- |
 | `X cannot be cast to X` | Hai loader nạp cùng class |
-| `ClassNotFoundException` | Chủ động nạp theo tên, không thấy |
+| `ClassNotFoundException` | Code nạp class theo tên mà không thấy |
 | `NoClassDefFoundError` | Thiếu jar lúc chạy, hoặc `<clinit>` từng lỗi |
 
 ### ClassLoader leak khi redeploy
-Loader chỉ được dỡ khi **không còn gì** trỏ tới class hay object nó nạp. Một đường dây sót lại là metaspace phình sau mỗi lần redeploy.
+**ClassLoader leak** xảy ra khi còn tham chiếu tới class hoặc object của app cũ. Loader cũ không được dọn nên metaspace tăng sau mỗi lần redeploy.
 
-- Thread, thread pool của app không dừng
-- `ThreadLocal` trên thread của server
+- App không tắt thread hoặc thread pool của nó
+- `ThreadLocal` còn giá trị trên thread của server
 - JDBC driver còn đăng ký trong `DriverManager`
-- Kiểm tra: `jcmd <pid> VM.classloader_stats`, heap dump
+- Kiểm tra bằng `jcmd <pid> VM.classloader_stats` và heap dump
 
 ### Ghi nhớ
-- Riêng mỗi thread: PC, stack. Chung: heap, metaspace, code cache.
-- Static collection phình làm đầy heap, không phải metaspace.
-- Đọc hằng `static final` không kích hoạt khởi tạo class.
-- Loader tự viết: override `findClass`, không override `loadClass`.
+- Mỗi thread có stack riêng, còn heap và metaspace dùng chung.
+- Một `static Map` tăng mãi sẽ làm đầy heap.
+- Đọc hằng số biết lúc biên dịch không làm class khởi tạo.
+- Khi tự viết loader, override `findClass` và giữ nguyên `loadClass`.
 ### Điểm phỏng vấn
-- JVM chia bộ nhớ thế nào? → Thread: PC, stack; chung: heap, metaspace, code cache.
-- Parent delegation để làm gì? → Class lõi chỉ một bản, app không thay được.
-- `Order cannot be cast to Order`? → Class bị hai ClassLoader khác nhau nạp.
+- JVM chia bộ nhớ thế nào? → Mỗi thread có PC và stack, còn heap, metaspace, code cache dùng chung.
+- Parent delegation để làm gì? → Class của JDK chỉ có một bản và app không thay được.
+- Vì sao có lỗi `Order cannot be cast to Order`? → Hai ClassLoader cùng nạp class đó.
 ### Lỗi thường gặp
-- Nói "static nằm trong method area": đó là mô hình trước JDK 8.
-- Để `<clinit>` đọc file, mở connection; lỗi thành `NoClassDefFoundError` mãi.
-- Đặt memory limit container chỉ theo `-Xmx`, quên metaspace và stack.
+- Nói giá trị field `static` nằm ở metaspace, trong khi nó ở heap.
+- Đọc file trong `<clinit>`, lỗi một lần là class không dùng được nữa.
+- Đặt memory limit cho container theo `-Xmx` mà quên metaspace và stack.
 ::::
 
-Team chạy app trên Tomcat và deploy lại mà không khởi động lại server. Mỗi lần như vậy, bộ nhớ tăng thêm khoảng 80 MB rồi ở nguyên đó. Lần thứ sáu thì cả server dừng với `OutOfMemoryError: Metaspace`. Có người tăng `-Xmx`, và lần sau nó vẫn chết đúng như cũ.
+Team chạy app trên Tomcat và deploy lại mà không khởi động lại server. Mỗi lần như vậy, bộ nhớ tăng thêm khoảng 80 MB rồi ở nguyên đó. Lần thứ sáu thì cả server dừng với `OutOfMemoryError: Metaspace`. Có người tăng `-Xmx`, và lần sau server vẫn dừng với đúng lỗi đó.
 
-`-Xmx` chỉ chỉnh heap, trong khi chỗ đầy là chỗ khác. Muốn biết phải sửa gì thì xem thứ gì nằm ở đâu đã.
+`-Xmx` chỉ chỉnh kích thước heap, trong khi vùng bị đầy là metaspace. Để biết phải sửa gì, trước hết cần biết mỗi vùng nhớ chứa những gì.
 
-## Chỗ ở của từng thứ
+## Stack, heap và metaspace chứa những gì
 
 ```java
 public class Booking {
@@ -110,31 +110,31 @@ public class Booking {
 }
 ```
 
-Mỗi thread có một stack riêng. Gọi `open` thì thêm một ô (frame) chứa biến cục bộ, hàm trả về thì ô đó mất. Đệ quy không dừng làm stack đầy và ném `StackOverflowError`. Mặc định trên Linux x64 mỗi stack được 1 MB.
+Mỗi thread có một stack riêng. Gọi `open` thì stack có thêm một frame chứa biến cục bộ, hàm trả về thì frame đó mất. Đệ quy không dừng làm stack đầy và ném `StackOverflowError`. Mặc định trên Linux x64 mỗi stack được 1 MB.
 
 Mọi object nằm trên heap, dùng chung cho tất cả các thread. Field `static` cũng vậy: từ JDK 8, giá trị của nó nằm trong object `Booking.class`, và object này ở trên heap. Vì thế một `static Map` phình mãi sẽ làm đầy heap.
 
-Metaspace giữ phần mô tả: class có những method nào, field nào, bytecode ra sao. Số class của một app bình thường gần như đứng yên sau khi khởi động, nên metaspace cũng đứng yên. Nó tăng hoài thì có nghĩa là class cứ được nạp thêm mà không được dọn. Deploy lại là một cách làm ra chuyện đó.
+Metaspace giữ phần mô tả class: class có những method nào, field nào, bytecode ra sao. Số class của một app bình thường gần như đứng yên sau khi khởi động, nên metaspace cũng đứng yên. Nếu nó tăng mãi thì class đang được nạp thêm mà không được dọn. Deploy lại nhiều lần có thể gây ra tình trạng này.
 
-## Class nạp muộn, và chỉ khởi tạo một lần
+## Thời điểm khởi tạo class và lỗi NoClassDefFoundError
 
-JVM không nạp hết class lúc khởi động. Một class chỉ được khởi tạo khi có người dùng thật lần đầu, như `new` hoặc gọi method `static`. Lúc đó các dòng gán `static` và khối `static { }` mới chạy, đúng một lần, và JVM lo luôn chuyện hai thread cùng tới.
+JVM không nạp hết class lúc khởi động. Một class chỉ được khởi tạo khi code dùng nó lần đầu, như `new` hoặc gọi method `static`. Lúc đó các dòng gán `static` và khối `static { }` mới chạy, đúng một lần. Nếu hai thread cùng dùng class lúc đó, JVM cho một thread khởi tạo và bắt thread kia chờ.
 
-Đừng để việc dễ hỏng trong đó. Nếu đoạn khởi tạo ném lỗi, class bị đánh dấu hỏng luôn, JVM không thử lại. Lần gọi đầu bạn thấy `ExceptionInInitializerError` kèm nguyên nhân. Từ lần thứ hai chỉ còn `NoClassDefFoundError: Could not initialize class`, nghe như thiếu file jar, và nhiều người đi tìm jar cả buổi. Hãy tìm lần lỗi đầu tiên trong log.
+Đừng đặt việc dễ lỗi trong đó, như đọc file hay mở kết nối. Nếu đoạn khởi tạo ném lỗi, class bị đánh dấu hỏng luôn, JVM không thử lại. Lần gọi đầu bạn thấy `ExceptionInInitializerError` kèm nguyên nhân. Từ lần thứ hai chỉ còn `NoClassDefFoundError: Could not initialize class`, đọc giống như thiếu file jar nên nhiều người mất thời gian đi tìm jar. Hãy tìm lần lỗi đầu tiên trong log.
 
-Còn khi đúng là thiếu thì có hai câu gần giống nhau. `ClassNotFoundException` là code chủ động đi tìm một class theo tên mà không thấy. `NoClassDefFoundError` không kèm chữ "initialize" là lúc biên dịch có class đó, tới lúc chạy thì không, thường do jar để scope `provided`.
+Khi class thật sự bị thiếu, có hai lỗi tên gần giống nhau. `ClassNotFoundException` là code chủ động đi tìm một class theo tên mà không thấy. `NoClassDefFoundError` không kèm chữ "initialize" là lúc biên dịch có class đó, tới lúc chạy thì không, thường do jar để scope `provided`.
 
-## Order không ép được sang Order
+## Lỗi ClassCastException khi hai ClassLoader nạp cùng class
 
-Cùng tuần đó, một plugin báo `class com.shop.Order cannot be cast to class com.shop.Order`. Đọc hai lần vẫn thấy cùng một tên.
+Cùng tuần đó, một plugin báo `class com.shop.Order cannot be cast to class com.shop.Order`. Hai tên class trong câu báo lỗi giống hệt nhau.
 
-Người đi nạp class gọi là ClassLoader, và một JVM có nhiều cái, xếp thành cây. Khi cần một class, loader hỏi loader cha trước, cha không có mới tự tìm. Nhờ vậy `java.lang.String` trong cả JVM chỉ có một bản, app của bạn không thay được. Tomcat và các hệ plugin thêm loader riêng cho từng app để hai app dùng hai version thư viện khác nhau, và loader này tìm trong app trước.
+Thành phần nạp class gọi là ClassLoader. Một JVM có nhiều ClassLoader, xếp thành cây. Khi cần một class, loader hỏi loader cha trước, cha không có mới tự tìm. Nhờ vậy `java.lang.String` trong cả JVM chỉ có một bản, app của bạn không thay được. Tomcat và các hệ plugin thêm loader riêng cho từng app để hai app dùng hai version thư viện khác nhau, và loader này tìm trong app trước.
 
-Với JVM, danh tính của một class gồm tên và loader đã nạp nó. Cùng một file `Order.class` nằm ở cả app lẫn thư mục chung của server thì có thể được nạp hai lần, thành hai kiểu không liên quan gì tới nhau. Chạy với `-Xlog:class+load` để xem từng class tới từ jar nào, rồi bỏ bớt một bản.
+Với JVM, danh tính của một class gồm tên và loader đã nạp nó. Cùng một file `Order.class` nằm ở cả app lẫn thư mục chung của server thì có thể được nạp hai lần, thành hai kiểu khác nhau và không ép qua lại được. Chạy với `-Xlog:class+load` để xem từng class tới từ jar nào, rồi bỏ bớt một bản.
 
-## Ai còn giữ app cũ
+## ClassLoader leak khi deploy lại trên Tomcat
 
-Quay lại Tomcat. Deploy lại nghĩa là bỏ loader cũ, tạo loader mới. Loader cũ cùng mọi class của nó chỉ được dọn khi không còn gì trỏ tới bất cứ thứ gì trong đó. Chỉ cần sót một đường:
+Quay lại Tomcat. Deploy lại nghĩa là bỏ loader cũ, tạo loader mới. Loader cũ cùng mọi class của nó chỉ được dọn khi không còn gì trỏ tới bất cứ class hay object nào trong đó. Chỉ một tham chiếu còn sót là đủ giữ lại tất cả, như ví dụ này:
 
 ```java
 static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceFormatter::new);   // class của app
@@ -142,17 +142,17 @@ static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceForm
 // Sửa: FMT.remove() trong finally của mỗi request
 ```
 
-`PriceFormatter` chỉ là một object nhỏ. Nhưng object nào cũng biết class của mình, class biết loader, loader giữ mọi class của app. Thế là 80 MB nằm lại.
+`PriceFormatter` chỉ là một object nhỏ. Nhưng object nào cũng biết class của mình, class biết loader, loader giữ mọi class của app. Vì vậy cả 80 MB không được dọn.
 
-Để tìm thủ phạm, chạy `jcmd <pid> VM.classloader_stats` sau vài lần deploy lại. Thấy nhiều loader của webapp cùng sống là đúng bệnh. Sau đó lấy heap dump, mở bằng Eclipse MAT, chọn loader cũ và xem Path to GC Roots. Ngoài `ThreadLocal`, hay gặp nhất là thread do app tự tạo mà không tắt, và JDBC driver còn đăng ký trong `DriverManager`.
+Để tìm tham chiếu đang giữ loader cũ, chạy `jcmd <pid> VM.classloader_stats` sau vài lần deploy lại. Nếu thấy nhiều loader của webapp cùng tồn tại thì app đang bị ClassLoader leak. Sau đó lấy heap dump, mở bằng Eclipse MAT, chọn loader cũ và xem Path to GC Roots. Ngoài `ThreadLocal`, hay gặp nhất là thread do app tự tạo mà không tắt, và JDBC driver còn đăng ký trong `DriverManager`.
 
-Nếu được chọn, mình bỏ hẳn kiểu deploy đè này và mỗi lần deploy là một container mới. Process cũ chết thì chẳng còn gì để rò.
+Nếu được chọn, mình bỏ hẳn kiểu deploy đè này và mỗi lần deploy là một container mới. Process cũ dừng thì hệ điều hành thu hồi toàn bộ bộ nhớ của nó.
 
 Phần [garbage collector](https://steelreed.com/posts/garbage-collector-g1-zgc-va-oom/) nói kỹ hơn về GC root và cách đọc heap dump.
 
 ## Bài tập
 
-### Bài 1: Thiếu jar hay không
+### Bài 1: Tìm nguyên nhân lỗi NoClassDefFoundError
 
 Log production, lần đầu gọi `PricingRules`: `ExceptionInInitializerError`, caused by `NumberFormatException: For input string: ""`. Mọi lần sau: `NoClassDefFoundError: Could not initialize class PricingRules`. AI đọc dòng sau và đề xuất thêm jar thiếu vào classpath. Bạn trả lời sao, và sửa ở đâu?
 
@@ -162,7 +162,7 @@ Không thiếu jar nào. Class có đó, nhưng đoạn khởi tạo của nó t
 Điền biến môi trường rồi khởi động lại là chạy. Để lần sau biết sớm, đưa giá trị này vào `@ConfigurationProperties` có `@Validated`: thiếu là app không khởi động, kèm câu báo rõ ràng, thay vì đợi tới khách đầu tiên.
 ::::
 
-### Bài 2: Sáu loader cùng sống
+### Bài 2: Tìm thread đang giữ ClassLoader cũ
 
 `VM.classloader_stats` cho thấy 6 `ParallelWebappClassLoader`. Trong heap dump, loader cũ bị giữ bởi `Thread "pool-3-thread-1"` qua một `ThreadLocal`. Tên thread này nói gì, 15 phút đầu bạn làm gì, và sửa gốc ở đâu?
 
@@ -171,7 +171,7 @@ Không thiếu jar nào. Class có đó, nhưng đoạn khởi tạo của nó t
 
 Trong 15 phút đầu, khởi động lại hẳn Tomcat để lấy lại metaspace.
 
-Sửa gốc: tắt executor trong `@PreDestroy`, hoặc khai nó thành bean để Spring tắt giùm. Thêm `ThreadLocal.remove()` trong `finally`. Và đặt tên cho thread pool, lần sau đọc dump là biết ngay của ai.
+Sửa gốc: tắt executor trong `@PreDestroy`, hoặc khai nó thành bean để Spring tắt giùm. Thêm `ThreadLocal.remove()` trong `finally`. Đặt tên cho thread pool nữa, để lần sau đọc dump biết ngay thread do phần nào của app tạo ra.
 ::::
 
 ## Từ vựng tiếng Anh
