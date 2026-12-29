@@ -17,17 +17,17 @@ For metrics and alerts, take Prometheus, Grafana and Alertmanager; there is litt
 
 The p99 of `/checkout` shoots up at 9 p.m., and the alert fires just as it was set up to. The dashboard shows exactly when latency started climbing. But to find out which request is slow, and where, the person on call has to SSH into each server and grep each log file. It takes an hour.
 
-This team has metrics, so they know something is wrong and since when. They lack the other two. Logs tell you what happened inside one particular request. Traces show which services that request went through and where it waited. Each kind needs its own place to live, and they are best added one at a time.
+This team has metrics, so they know something is wrong and since when. They lack centralized logs and traces. Logs tell you what happened inside one particular request. Traces show which services that request went through and where it waited. Each kind needs its own storage, and they are best added one at a time.
 
-## Metrics and alerts first
+## Metrics and alerts with Prometheus and Alertmanager
 
-Few people argue about this part. Prometheus comes by at intervals to collect numbers from your app's `/actuator/prometheus`, Grafana draws them, Alertmanager groups alerts and sends them to whoever is on call.
+Build metrics and alerts first; the choice here is fairly clear. Prometheus collects numbers at intervals from your app's `/actuator/prometheus`, Grafana draws them, Alertmanager groups alerts and sends them to whoever is on call.
 
-Two things are worth getting right on day one. Don't use `user_id` or full URLs as labels, because each distinct value creates its own series and Prometheus eats through RAM very quickly. And alert on what customers feel, such as the 5xx rate and p99, with a `runbook_url` so the person you wake up knows what to open first. As alerts multiply you will need [Alertmanager's routing, grouping and inhibition](https://steelreed.com/en/interview/devops/alertmanager-routing-grouping-inhibition/).
+Two things are worth getting right on day one. Don't use `user_id` or full URLs as labels, because each distinct value creates its own series and Prometheus uses up RAM very quickly. And alert on what customers feel, such as the 5xx rate and p99, with a `runbook_url` so the person you wake up knows what to open first. As alerts multiply you will need [Alertmanager's routing, grouping and inhibition](https://steelreed.com/en/interview/devops/alertmanager-routing-grouping-inhibition/).
 
-Getting this far already beats having all three pieces with nobody being paged.
+Metrics with working alerts are already better than having metrics, logs and traces when nobody gets alerted.
 
-## Logs are where the money goes
+## Choosing Loki or EFK for log storage
 
 Logs take up most of the storage and the cost. The two usual options are Loki and EFK, which stands for Elasticsearch, Fluent Bit and Kibana.
 
@@ -37,7 +37,7 @@ Think back to the last time you opened the logs. If what you typed was "`order-a
 
 With Loki, use Grafana Alloy to collect the logs. Many older tutorials still install Promtail, which reached end of life in March 2026. To go deeper, see [labels in Loki](https://steelreed.com/en/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) and [EFK on Kubernetes](https://steelreed.com/en/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/).
 
-## Add the traceId, then Tempo
+## Adding a traceId to logs and storing traces in Tempo
 
 With the logs in one place, the next step doesn't need anything installed: make every log line carry the `traceId`. Micrometer Tracing or OpenTelemetry already puts it in the MDC, and you only have to print it in your JSON logs. From then on, one id gets you every line of one request. Keep the id in the log line itself and don't make it a Loki label.
 
@@ -54,9 +54,9 @@ flowchart LR
   P --> AM["Alertmanager<br/>pages on-call"]
 ```
 
-The links inside Grafana are what repay the effort. An exemplar attaches a traceId to a point on the graph, so a click on the p99 spike opens the slow trace; Prometheus needs the flag `--enable-feature=exemplar-storage` to keep them. From the trace you click through to the logs of that exact request. The hour of grepping from the beginning comes down to a few clicks. [Tempo and exemplars](https://steelreed.com/en/interview/devops/tempo-traces-exemplars-metrics-to-logs/) shows how to configure each link.
+The most useful part is the links between metrics, traces and logs in Grafana. An exemplar attaches a traceId to a point on the graph, so a click on the p99 spike opens the slow trace; Prometheus needs the flag `--enable-feature=exemplar-storage` to keep them. From the trace you click through to the logs of that exact request. Finding the slow request, which took an hour at the start of this post, now takes a few clicks. [Tempo and exemplars](https://steelreed.com/en/interview/devops/tempo-traces-exemplars-metrics-to-logs/) shows how to configure each link.
 
-## Where to stop
+## Choosing monitoring tools by number of services
 
 On one VPS or a small cluster with fewer than five services, Prometheus, Grafana, Alertmanager and Loki are enough, and traces can wait. Somewhere between five and thirty services on Kubernetes, add Tempo and an OpenTelemetry Collector, and keep logs for 14 to 30 days. When audit requirements arrive, move the logs that need deep search to EFK or OpenSearch and leave the metrics in Prometheus.
 
@@ -64,7 +64,7 @@ If nobody has time to run any of this, rent Grafana Cloud, Elastic Cloud or what
 
 ## Exercises
 
-### Exercise 1: Pick a log store
+### Exercise 1: Loki or EFK for a team of 4
 
 A team of 4 runs 8 Spring Boot services on a small Kubernetes cluster, with about 20GB of logs a day. They mostly open the logs of one service when something breaks. Loki or EFK, and how long do you keep the logs?
 
