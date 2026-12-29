@@ -17,8 +17,8 @@ Interviewers open with a definition, but the points are in what they ask next: w
 :::
 
 ::::sheet
-### JDK, JRE and JVM
-Three nested boxes: the **JVM** runs bytecode, the **JRE** adds the standard library to run it, the **JDK** adds tools to write and build. Since Java 11 Oracle ships only the JDK; Temurin still publishes JRE builds, or build your own runtime with `jlink`.
+### JDK vs JRE vs JVM
+The JVM runs bytecode, the JRE is the JVM plus the standard library, and the JDK is the JRE plus tools to write and build. Since Java 11 Oracle ships only the JDK. Temurin still publishes JRE builds, and you can build your own runtime with `jlink`.
 
 ```mermaid
 flowchart TD
@@ -29,8 +29,8 @@ flowchart TD
   end
 ```
 
-### equals and hashCode
-`==` on references asks "is it the same object?". **`equals()` defaults to `==`**; it compares content only when the class overrides it.
+### Comparing objects with == and equals()
+On references, `==` checks whether both point to the same object. `equals()` does the same unless the class overrides it to compare content.
 
 ```java
 String a = new String("hi"), b = new String("hi");
@@ -40,25 +40,25 @@ Integer p = 128, q = 128;
 p == q;        // false: outside cache -128..127
 ```
 
-### Overload, override, pass-by-value
-**Overloads** are picked at compile time by declared type; **overrides** at run time by the real type. Java **always passes by value**; for objects, the reference is what gets copied.
+### Overloading, overriding and pass-by-value
+An **overload** is picked at compile time by declared type, and an **override** at run time by the actual type. Java is always **pass-by-value**, and for objects the value copied is the reference.
 
 | Question | Short answer |
 | --- | --- |
 | `Object o = "hi"; print(o)` | calls `print(Object)` |
 | Can an override change the return type? | yes, to a subtype |
-| Reassign the parameter to a new object? | the caller doesn't see it |
+| Reassign the parameter to a new object? | the caller's variable is unchanged |
 
-### Sensible defaults
-Pick the safe default; change it only for a **concrete reason**.
+### Choosing interfaces, ArrayList and constructor injection
+Have a default choice ready and change it only for a concrete reason.
 
-- **Interfaces** for contracts; abstract classes for shared state
-- **`ArrayList`**; both ends: `ArrayDeque`
-- **Constructor injection**: `final` fields, test with `new`
+- Use interfaces for contracts, abstract classes for shared state
+- Use `ArrayList`, or `ArrayDeque` when working at both ends
+- Constructor injection allows `final` fields and tests with `new`
 - Path variables identify, query params filter
 
-### The web, and telling your project
-HTTPS = HTTP over **TLS**: encryption, integrity, server authentication. Tell your project with the **six-point frame**, focusing on the problem solved and measured results.
+### HTTPS, HTTP methods and presenting your project
+HTTPS is HTTP over **TLS**, which encrypts data, detects changes and authenticates the server. When you present a project, focus on one problem you solved and the result you measured.
 
 | Method | Safe | Idempotent |
 | --- | --- | --- |
@@ -68,12 +68,12 @@ HTTPS = HTTP over **TLS**: encryption, integrity, server authentication. Tell yo
 
 ### Remember
 - Override `equals` and you must override `hashCode`.
-- Getters and setters on every field aren't encapsulation.
+- Having getters and setters on every field isn't encapsulation.
 - Always compare wrappers with `equals`, never `==`.
 - Only put numbers on your CV that you measured yourself.
 ### Interview points
-- Pass-by-value or by reference? → Always by value; objects copy the reference.
-- Why constructor injection? → `final` dependencies, never missing.
+- Is Java pass-by-value or by reference? → Always by value; for objects, the reference is copied.
+- Why use constructor injection? → Dependencies are `final` and never missing.
 - ArrayList or LinkedList? → Almost always ArrayList, thanks to cache locality.
 ### Common mistakes
 - Explaining pass-by-value with "Java has no pointers".
@@ -85,19 +85,19 @@ HTTPS = HTTP over **TLS**: encryption, integrity, server authentication. Tell yo
 
 The interviewer goes on: "Our gateway just turned on retries after a 2-second timeout. Now 1.8% of bookings are duplicated. What do you do?" Many people stop here, although their first answer already held nearly everything they need.
 
-## Keep talking after the definition
+## Answering a definition question with a failure and a fix
 
-Anyone who has studied can give the definition, so it doesn't set you apart. What they want to hear is that you have seen it break, or at least thought about it. Try the answer again:
+Anyone who has studied can give the definition, so it doesn't set you apart. Interviewers want to know that you have met a related bug, or at least thought about one. Try the answer again:
 
 > "POST isn't idempotent, so it gets dangerous when something resends automatically. The first request may well have finished; only its answer came late. I'd look for pairs of identical bookings about 2 seconds apart to confirm it. Right away I'd turn off retries for POST, and after that add an idempotency key."
 
-It is still about half a minute, and it has the failure, a way to prove it, what to do now and what to do later. Exercise 2 below goes through this case with the numbers.
+It is still about half a minute, and it names the failure, a way to confirm it, what to do now and what to do later. Exercise 2 below goes through this case with the numbers.
 
-If you study this way, each concept only needs one extra thing to remember: an example that makes it fail. If `equals` doesn't come with `hashCode`, a `HashSet` holds two equal elements. A `final` variable still lets you change the object inside. Once you have the example, the definition comes back by itself.
+If you study this way, each concept only needs one extra thing to remember: an example that makes it fail. If `equals` doesn't come with `hashCode`, a `HashSet` holds two equal elements. A `final` variable still lets you change the object inside. If you remember the example, the definition is easy to recall.
 
-## Two Java questions that look easy
+## Java pass-by-value and how overloads are chosen
 
-"Is Java pass by value or pass by reference" confuses people because they try to remember the words. The code is clearer:
+"Is Java pass by value or pass by reference" confuses people because they memorise the wording. The code is clearer:
 
 ```java
 static void print(Object o) { System.out.println("Object"); }
@@ -112,29 +112,29 @@ rename(names); replace(names);
 System.out.println(names);                      // [A, B]
 ```
 
-Look at the lower part first. The method gets a copy of the reference, as if you copied a house address onto another piece of paper. Go to that address and repaint the wall, and the owner sees it. Cross out the address on your own paper and write a different one, and the other person's paper stays the same. So Java always passes by value, and for objects the value being copied is the reference.
+Look at the lower part first. The method gets a copy of the reference, and that copy still points to the same `List`. When `rename` adds an element, the caller sees it. `replace` only assigns a new list to its own copy, so the caller's `names` still points to the old list. So Java always passes by value, and for objects the value being copied is the reference.
 
-The upper part is about overloading. What `o` really holds is a `String`, but the compiler only sees that it was declared as `Object`, so it picks the `Object` version. Overriding works the other way, chosen at runtime by the actual type. The follow-up is usually "so can a static method be overridden", and the answer is no, because it is also chosen at compile time.
+The upper part is about overloading. The object `o` points to is a `String`, but the compiler only sees that it was declared as `Object`, so it picks the `Object` version. Overriding works the other way, chosen at runtime by the actual type. The follow-up is usually "so can a static method be overridden", and the answer is no, because it is also chosen at compile time.
 
-## Have a choice ready, and know when you'd change it
+## Comparing ArrayList, interfaces and constructor injection
 
-"ArrayList or LinkedList", "interface or abstract class", "constructor or field injection". When you get a comparison, don't recite two columns of pros and cons. Say what you choose, then say when you would change.
+"ArrayList or LinkedList", "interface or abstract class", "constructor or field injection". When you get a comparison like this, don't just list pros and cons. Say what you choose, then say when you would change.
 
 For lists I use `ArrayList`, and only move to `ArrayDeque` when adding and removing at both ends. For a contract between classes I use an interface, and move to an abstract class when the subclasses share state and share the same steps. In Spring I pass dependencies through the constructor, because the fields can be `final` and a test only needs `new`. A setter is for a dependency that is truly optional.
 
 The "when I'd change" part shows that you have really used it. If you can't come up with one, that is where to study more.
 
-## When they ask about your project
+## Presenting your project and CV numbers in an interview
 
 Give the name and your role quickly, then go straight to one problem: what happened, what you tried, what you chose in the end, and the result. For the booking project in this series, the story worth telling is [20 threads fighting over one room](https://steelreed.com/en/posts/pet-project-api-va-trien-khai/).
 
-For any number on your CV, have the answer to "measured with what" ready. "p95 under 200 ms" without the tool, the load and the number of rows is worse than leaving it out. It is fine to have an AI draft your answers, but the numbers have to be yours. I find AI more useful as the interviewer who won't let go: paste in your CV and tell it to keep asking "and then what" until you get stuck.
+For any number on your CV, have the answer to "measured with what" ready. "p95 under 200 ms" without the tool, the load and the number of rows is worse than leaving it out. It is fine to have an AI draft your answers, but the numbers have to be yours. I find AI more useful as an interviewer who digs deeper: paste in your CV and tell it to keep asking "and then what" until you can't answer.
 
 ## Exercises
 
-### Exercise 1: "Just a refactor, behaviour unchanged"
+### Exercise 1: Changing int to Integer in a refactor
 
-The AI changed `int qty` to `Integer qty` to allow null, with that note. The tests use quantities 2 and 5 and are still green. Find the bug, name a test, then fix it.
+The AI changed `int qty` to `Integer qty` to allow null, with the note "just a refactor, behaviour unchanged". The tests use quantities 2 and 5 and are still green. Find the bug, name a test, then fix it.
 
 ```java
 record Line(String sku, Integer qty) {}
@@ -146,15 +146,15 @@ boolean sameQuantity(Line ordered, Line shipped) {
 ::::deep[Solution to Exercise 1]
 With `Integer`, `==` asks whether both sides are the same object. Java keeps ready-made objects from -128 to 127 and reuses them, so 2 and 5 still work. From 128 up, each one is a new object, and an order of 128 pieces is treated as a short delivery.
 
-Test with 127, 128, 1000 and `null`. Change it to `Objects.equals(ordered.qty(), shipped.qty())`. The limit of 127 can even be moved with the `-XX:AutoBoxCacheMax` flag, so it may be green on one machine and red on another.
+Test with 127, 128, 1000 and `null`. Change it to `Objects.equals(ordered.qty(), shipped.qty())`. The limit of 127 can even be moved with the `-XX:AutoBoxCacheMax` flag, so the same test may pass on one machine and fail on another.
 ::::
 
-### Exercise 2: 220 duplicate bookings in an hour
+### Exercise 2: Duplicate bookings after the gateway enables retries
 
 After the gateway turned on retries (2-second timeout, 1 retry), one hour has 12,400 `POST /bookings`, 3.1% timeouts, and 220 duplicates: same guest, same room, same dates, about 2 seconds apart. The app's log shows no errors. What happened, what do you do in the first 15 minutes, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-The first request took more than 2 seconds but still finished. The gateway doesn't know that, sends it again, and the app obediently creates a second booking. The log is clean because to the app both succeeded. The 2-second gap matching the timeout is the evidence.
+The first request took more than 2 seconds but still finished. The gateway doesn't know that, sends it again, and the app creates a second booking. The log shows no errors because to the app both succeeded. The 2-second gap matching the timeout is the evidence.
 
 In the first 15 minutes, turn off retries for `POST` at the gateway and leave them on for `GET`. Pull the list of 220 bookings, cancel or refund the extra ones, and tell customer support before the customers call.
 
