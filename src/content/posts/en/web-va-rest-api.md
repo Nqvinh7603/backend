@@ -17,8 +17,8 @@ When no answer comes back, the client can't tell whether the server did the work
 :::
 
 ::::sheet
-### Where a request travels
-Type a URL and the browser asks **DNS** for the IP, opens **TCP** (a reliable connection), does the **TLS** handshake (encryption), then sends the HTTP request.
+### An HTTP request goes through DNS, TCP and TLS
+The browser asks DNS for the IP, opens a TCP connection, does a TLS handshake and then sends the HTTP request.
 
 ```mermaid
 flowchart TD
@@ -29,16 +29,16 @@ flowchart TD
   E --> F["200 OK + JSON"]
 ```
 
-### HTTPS and the Web API model
-**HTTPS** is HTTP over TLS: confidentiality, integrity, and server authentication via a CA-signed certificate. A **Web API** returns only JSON data; the client draws the UI.
+### HTTPS and Web APIs that return JSON
+HTTPS is HTTP over TLS, so data is encrypted and a certificate proves who the server is. A Web API returns JSON, and the client draws the UI.
 
-- Enable only TLS 1.2 and 1.3; SSL is dead
-- TLS is usually terminated at the load balancer or ingress
-- The app learns the original scheme from `X-Forwarded-Proto`
-- One backend serves SPAs, mobile apps, partner services
+- Enable only TLS 1.2 and 1.3, because SSL is insecure
+- TLS is usually decrypted at the load balancer or ingress
+- `X-Forwarded-Proto` tells the app the original scheme
+- One backend can serve web apps, mobile apps and partners
 
-### Safe and idempotent
-**Safe**: doesn't change server state. **Idempotent**: one call or N calls, same final state; it decides whether a retry is safe.
+### Safe and idempotent HTTP methods
+A **safe** method doesn't change data on the server. An **idempotent** method leaves the same final state after one call or many, so you can retry it.
 
 | Method | Safe | Idempotent |
 | --- | --- | --- |
@@ -47,18 +47,18 @@ flowchart TD
 | POST | No | No |
 | PATCH | No | Not guaranteed |
 
-### Status codes and retries
-Five groups: 1xx info, 2xx success, 3xx redirect, **4xx** client error, **5xx** server error. Monitoring, retries and caches all rely on them.
+### 4xx and 5xx status codes and when to retry
+2xx means success, 3xx a redirect, 4xx a request error and 5xx a server error. Monitoring, retries and caches rely on these codes.
 
 | Code | Meaning | Retry? |
 | --- | --- | --- |
 | 401 / 403 | Not authenticated / not allowed | No |
-| 409, 422 | Conflict, business rule broken | No |
-| 429 | Rate limited | Yes, per `Retry-After` |
+| 409, 422 | Data conflict, business rule broken | No |
+| 429 | Too many calls (rate limit) | Yes, per `Retry-After` |
 | 502, 503, 504 | Temporary server failure | Yes, with backoff |
 
-### HTTP/2, HTTP/3 and HTTP clients
-**HTTP/2** multiplexes streams over one TCP connection but still blocks at the TCP layer; **HTTP/3** uses QUIC, so a lost packet slows only its own stream.
+### HTTP/2, HTTP/3 and HTTP client timeouts
+HTTP/2 sends many requests over one TCP connection, so one lost packet makes them all wait. HTTP/3 uses QUIC, so only the affected request waits.
 
 ```java
 // Build once, share it: the client keeps a pool
@@ -69,36 +69,36 @@ HttpClient client = HttpClient.newBuilder()
 // per request: .timeout(Duration.ofSeconds(5))
 ```
 
-### CORS
-Browsers enforce the **same-origin policy**; **CORS** is how a server says which origins may read its responses. Postman and curl aren't browsers, so they ignore it.
+### CORS and the browser's same-origin policy
+Under the **same-origin policy**, the browser stops JavaScript from reading responses from another origin. **CORS** is how a server allows an origin to read them.
 
-- Origin = scheme + host + port
-- JSON, PUT/PATCH/DELETE, `Authorization`: a preflight `OPTIONS` goes first
-- Spring Security: enable `http.cors(...)` so preflights aren't blocked
-- CORS protects users; it doesn't replace authentication
+- An origin is the scheme, host and port
+- Requests with JSON, `Authorization` or PUT/PATCH/DELETE need a preflight `OPTIONS`
+- With Spring Security, enable `http.cors(...)` so preflights aren't blocked
+- CORS doesn't replace authentication
 
 ### Remember
-- GET must never have side effects.
-- Retrying POST is safe with an Idempotency-Key + UNIQUE constraint.
+- A GET API must not change or delete data.
+- Retrying POST is safe with an Idempotency-Key and a UNIQUE constraint.
 - A second DELETE returning 404 is still idempotent.
 - `HttpURLConnection` defaults to timeout 0, meaning wait forever.
 ### Interview points
-- PUT vs PATCH? → PUT replaces all, idempotent; PATCH changes part.
-- 401 vs 403? → 401 not authenticated, 403 not allowed.
+- PUT vs PATCH? → PUT replaces the record and is idempotent, PATCH changes part of it.
+- 401 vs 403? → 401 means not authenticated, 403 means not allowed.
 - Postman works, browser shows a CORS error? → Only browsers enforce CORS.
 ### Common mistakes
 - Returning 200 with `{"success": false}` for every error.
-- Creating a new HTTP client per request, losing the connection pool.
-- Reflecting any incoming `Origin` to "fix" a CORS error.
+- Creating a new HTTP client per request, so connections are never reused.
+- Allowing any incoming `Origin` to make a CORS error go away.
 ::::
 
 A customer taps "Place order" on their phone, an order of 1,250,000 VND. The server saves it, then the 4G signal drops and the answer never reaches the phone. The app waits, sees nothing, and sends the order again by itself. The next morning the shop calls to confirm two orders, and the customer is surprised, because they tapped once.
 
-What the app did was reasonable. Follow that request on its way and you will see what the app knew at that moment and what it didn't.
+The app had a reason to send it again. Look at the steps that request goes through and you will see what the app knew at that moment and what it didn't.
 
-## From the phone to the server
+## An HTTP request goes through DNS, TCP and TLS
 
-The app wants to send `POST https://api.example.com/v1/orders`. First it asks DNS, a kind of phone book, which IP address belongs to `api.example.com`. With the address it opens a TCP connection: the two sides greet each other, and from then on any lost packet is sent again. Next comes TLS, the part behind the "s" in https. The server shows a certificate to prove who it is, and from here on the data is encrypted.
+The app wants to send `POST https://api.example.com/v1/orders`. First it asks DNS, a kind of phone book, which IP address belongs to `api.example.com`. With the address it opens a TCP connection: the two sides do a handshake, and from then on any lost packet is sent again. Next comes TLS, the part behind the "s" in https. The server shows a certificate to prove who it is, and from here on the data is encrypted.
 
 Only now does the HTTP request leave. It has a method (`POST`), a path, some headers, and a body with the order. The server does its work and returns a status code together with data, usually JSON.
 
@@ -112,25 +112,25 @@ flowchart LR
 
 Any of these steps can break. If it breaks before the server receives the request, there is no order. If it breaks on the way back, the order exists. From the app both look exactly the same: time ran out and nothing came.
 
-## Requests you can send again
+## Retrying requests safely with an Idempotency-Key
 
-Since it can't know, the app may only send again when sending twice has the same effect as sending once. That property is called idempotent.
+Since it can't know whether the server did the work, the app may only send again when sending twice has the same effect as sending once. That property is called idempotent.
 
 `GET` only reads, so send it as often as you like, provided you never write a `GET` API that deletes or changes something. `PUT` overwrites the whole record, and doing it twice gives the same result. So does `DELETE`: the second one may return 404, but the thing is still deleted. `PATCH` depends: setting a new name is fine, "add 1" is not.
 
 `POST` creates something new, so two of them are two orders. The cure is for the app to generate a code for each tap of the button and send it in an `Idempotency-Key` header, using the same code when it sends again. The server stores the code in a column with a `UNIQUE` constraint, meaning the database refuses duplicates. When it sees an old code, it returns the earlier result.
 
-## Read the status code before trying again
+## 4xx and 5xx status codes and when to retry
 
-When an answer does come, look at its number. 2xx means done. 4xx means something is wrong with the request, and sending it again unchanged will fail again: 401 is not logged in, 403 is logged in but not allowed, 409 is a clash with existing data. 429 is the exception, it means you are calling too often, so wait as long as the `Retry-After` header says and call again.
+When an answer does come, look at the first digit of its status code. 2xx means done. 4xx means something is wrong with the request, and sending it again unchanged will fail again: 401 is not logged in, 403 is logged in but not allowed, 409 is a clash with existing data. 429 is the exception, it means you are calling too often, so wait as long as the `Retry-After` header says and call again.
 
 5xx means the fault is on the server's side. For 502, 503 and 504 you can try again, waiting longer each time (backoff) so the server can recover, and the rule from the previous section still applies.
 
 When you write an API yourself, don't return 200 with `{"success": false}`. Monitoring tools and retry libraries only look at the status code, and on 200 they assume all is well.
 
-## Put a limit on waiting
+## Setting connect and read timeouts on an HTTP client
 
-That same week the payment service hangs, and each call to it stands still for 40 seconds. The shop's server has 200 threads, and each thread looks after one customer. The call to the payment service has no time limit, so one by one all 200 threads end up waiting, and even the product pages, which have nothing to do with payments, go down.
+That same week the payment service hangs, and each call to it stands still for 40 seconds. The shop's server has 200 threads, and each thread looks after one customer. The call to the payment service has no time limit, so one by one all 200 threads end up waiting, and even the product pages, which have nothing to do with payments, stop responding.
 
 Every outgoing call needs two numbers: how long to wait for the connection to open, and how long to wait for the answer.
 
@@ -166,7 +166,7 @@ RestClient paymentClient(RestClient.Builder builder) {
 ```
 ::::
 
-## Postman works, the browser doesn't
+## CORS errors when the browser calls an API on another origin
 
 Build a site at `https://app.example.com` that calls an API at `https://api.example.com`, and you will soon see a red error with the word CORS in it. To the browser these are two different origins, and it doesn't let JavaScript from one origin read answers from the other. That is what stops a strange page from reading your data on a site where you are logged in.
 
@@ -193,7 +193,7 @@ You can't use `*` together with `allowCredentials(true)`. Some people get around
 
 ## Exercises
 
-### Exercise 1: "Duplicates prevented with an Idempotency-Key"
+### Exercise 1: Find the bug in Idempotency-Key duplicate protection
 
 An AI writes this. Send two identical requests one second apart and you do get a single order. Find the case that still creates two, write a test for it, then fix it.
 
@@ -218,7 +218,7 @@ Test: have two threads call `createOnce("k1", req)`, use a `CountDownLatch` so t
 Fix: put `UNIQUE` on the `key` column, and insert the row with the key before creating the order, in the same transaction. The second request has to wait on its insert until the first one finishes, and then gets a duplicate error. Catch that error outside the transaction, read the stored result in a new transaction, and return it to the client.
 ::::
 
-### Exercise 2: Checkout goes from 300 ms to 30 seconds
+### Exercise 2: Find why /checkout went from 300 ms to 30 seconds
 
 `/checkout` normally takes 300 ms and now takes 30 seconds. `tomcat.threads.busy` shows 200/200. A thread dump (a record of where each thread is standing) shows 190 threads stopped in `SocketInputStream.read`, all calling `payments.internal`. What is happening, what do you do in the first 15 minutes, and where is the real fix?
 

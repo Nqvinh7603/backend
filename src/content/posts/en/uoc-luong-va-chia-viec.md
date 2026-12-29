@@ -31,18 +31,18 @@ flowchart LR
 :::
 
 ::::sheet
-### Why estimates slip
-An estimate is a **forecast with uncertainty**, not a promise. It rarely slips because devs can't count; it slips because work isn't split small enough and people are optimistic.
+### Causes of missed software estimates
+Estimates usually miss because work isn't split small enough and people are too optimistic.
 
 | Cause | Fix |
 | --- | --- |
-| Imagining the smooth path | Also estimate P, compare to history |
+| Planning only for the smooth case | Also estimate P, compare with past work |
 | Forgetting tests, review, deploy | A definition-of-done checklist |
-| One "5-day" lump | Split until each ≤ 2–3 days |
-| 5 effort days = 5 calendar days | Apply a 50–70% focus factor |
+| Leaving a 5-day task whole | Split until each task is ≤ 2–3 days |
+| Treating 5 person-days as 5 calendar days | Divide by a 50–70% focus factor |
 
-### Vertical slices and a walking skeleton
-Split into **vertical slices**: each task works from API to DB. Start with a **walking skeleton**: the smallest end-to-end version that can be deployed.
+### Splitting work into vertical slices and a walking skeleton
+Each **vertical slice** is a task that works from API to DB. The first one is a **walking skeleton**, the smallest end-to-end version you can deploy.
 
 ```mermaid
 flowchart TD
@@ -52,8 +52,8 @@ flowchart TD
   C --> D["Operations: alerts, runbook"]
 ```
 
-### Ranges and PERT
-Give a **range with a confidence level**: "6–9 days, 80% done by day 9". Estimate each task with three points O, M, P.
+### Calculating PERT and reporting a confidence range
+**PERT** uses three numbers: O (smooth), M (most likely) and P (a risk happens). Report the result as a range, such as "6–9 days, 80% done by day 9".
 
 ```text
 E = (O + 4M + P) / 6
@@ -62,66 +62,66 @@ O=1, M=2, P=6 → E = 2.5 > M
 Total σ = √(Σσ²), only if independent
 ```
 
-### Unknowns and buffers
-Don't estimate unknowns: **timebox a spike**, a fixed-length investigation whose output is knowledge. Pool known risks into one shared buffer.
+### Spikes for unknowns and a buffer for risks
+Before estimating an unknown, run a **spike**, a fixed-length investigation. Known risks go into one shared buffer.
 
-- 1-day spike: run the sandbox, sign one transaction
-- Timebox over: stop, report, re-estimate
-- Per-task padding gets eaten by Parkinson's law
-- Story points inside the team, days for stakeholders
+- A 1-day spike could sign one sandbox transaction
+- When time is up, stop, report and re-estimate
+- Padded tasks tend to use up their padding
+- Use story points inside the team and days with stakeholders
 
-### Negotiating scope
-If it won't fit the deadline, offer a **menu** of scope or resourcing options; don't shrink the number or promise to "try harder".
+### Negotiating scope when you can't meet the deadline
+Give the PM a few options to choose from instead of lowering the number.
 
-| Option | Trade-off |
+| Option | Consequence |
 | --- | --- |
-| Cut scope, do it later | Reversible |
-| Add people | Brooks's law: often later still |
+| Cut scope | The cut part can still be done later |
+| Add people | A late project often gets later (Brooks's law) |
 | Move the date | Affects other plans |
-| Cut quality | Debt piles up, paid in incidents |
+| Cut quality | More technical debt and more incidents |
 
 ### Remember
-- Tasks of 0.5–3 days; bigger ones hide subtasks.
-- Count slices running on staging, not "% of code written".
-- Off by over 50%: re-estimate and report right away.
-- Record actual vs estimate in your reference class.
+- A task should take 0.5–3 days; split anything bigger.
+- Measure progress by slices running on staging.
+- If you're off by over 50%, re-estimate and report immediately.
+- Record actual times to compare with similar work later.
 ### Interview points
-- PM wants a firm number? → Range, assumptions, risks, next update date.
-- Too many unknowns? → Timeboxed spike first, then estimate.
-- PERT's limit when summing? → Risks correlate; √(Σσ²) understates them.
+- PM wants a firm number? → Give a range with assumptions, risks and the next update date.
+- Too many unknowns? → Run a timeboxed spike first, then estimate.
+- PERT's limit when summing? → If tasks share risks, √(Σσ²) is too low.
 ### Common mistakes
-- Haggling over the number instead of the scope.
-- Estimating only the typing of code.
+- Negotiating the number instead of the scope.
+- Estimating only the time to write code.
 - Using velocity to compare two teams.
 ::::
 
-## 1. The problem
+## 1. A VNPay integration estimated at 3 days that took four weeks
 
 An agent scaffolds the VNPay integration in a morning: URL creation, HMAC signing, an IPN controller. The developer tells the PM "3 days, done". **Four weeks later** it still isn't in production: IPNs arriving after holds expired, a reconciliation job, a production account waiting for VNPay's approval.
 
-## 2. Key idea
+## 2. Causes of missed software estimates
 
-Estimates rarely miss because of bad arithmetic; they miss because work isn't split small enough, "invisible" work is forgotten, and people are optimistic. AI makes the visible part (code) cheaper, which makes the rest even easier to forget.
+Estimates usually miss because work isn't split small enough, because work other than coding is forgotten, and because the people estimating are too optimistic. AI makes writing code faster, which makes the rest even easier to forget.
 
 | Cause | Cure | With AI |
 | --- | --- | --- |
 | Planning fallacy: assuming it goes smoothly | add P, compare with history | a running draft makes it feel "nearly done" |
 | Forgetting review, tests, migrations, deploys | a definition-of-done checklist | AI doesn't shorten waiting on review or third parties |
 | Oversized tasks ("payments integration: 5 days") | split until each task ≤ 2–3 days | AI lists subtasks, a human reviews |
-| 5 person-days = 5 calendar days | apply a focus factor (usually 50–70%) | unchanged |
+| Treating 5 person-days as 5 calendar days | divide by a focus factor (usually 50–70%) | unchanged |
 
 Perceived speed is unreliable: in METR's 2025 study, 16 experienced developers were 19% slower with AI while believing they were 20% faster. METR considers that result dated, but the lesson holds: **measure with your team's numbers**.
 
-### 2.1 Which tool?
+### 2.1 When to use PERT, spikes, story points and buffers
 
 | Tool | Use when | Don't use when |
 | --- | --- | --- |
 | Three-point PERT | small, understood tasks | many unknowns: spike first |
 | Timeboxed spike | unknown spec, sandbox, library | you've done this three times |
 | Story points | inside a team, planning by velocity | talking to stakeholders; comparing teams |
-| One shared buffer at the end | known risks | padding each task (Parkinson's law eats it) |
+| One shared buffer at the end | known risks | padding each task (by Parkinson's law, the task expands to fill the padding) |
 
-## 3. In practice
+## 3. Calculating PERT and reporting a range to the PM
 
 ```text
 Per slice: O (smooth), M (most likely), P (a plausible risk happens)
@@ -137,19 +137,19 @@ Assumption: the VNPay production account is approved within 2 weeks.
 Risk: late IPNs, clearer after Wednesday's spike. Next update Friday."
 ```
 
-If it doesn't fit the deadline, offer a **menu**: cut scope, add people, move the date; never quietly lower the number or cut quality.
+If the work doesn't fit the deadline, give the PM options to choose from: cut scope, add people or move the date. Never quietly lower the number or cut quality.
 
 ::::deep[Vertical slices and walking skeletons]
 Each slice is a behavior that runs through every layer ("create a payment URL": API + signing + storing the attempt), not "write all the entities". Slicing by layer means you only learn at the end whether the layers fit.
 
-A **walking skeleton** is the smallest end-to-end, deployable version, pulling integration risk to the front. Slices are 0.5–3 days; bigger ones are hiding subtasks.
+A **walking skeleton** is the smallest end-to-end, deployable version, so integration problems show up at the start. A slice should take 0.5–3 days; a bigger one usually has subtasks nobody has listed yet.
 
-Track **slices running on staging**, not "% of code": "90% done" often means half the effort remains. A burn-up chart also draws the total-scope line, so scope growth is visible. If you're off by more than 50%, re-estimate and report at once, with a menu.
+Track **slices running on staging**, not "% of code": "90% done" often means half the effort remains. A burn-up chart also draws the total-scope line, so scope growth is visible. If you're off by more than 50%, re-estimate and report at once, with options.
 ::::
 
-## 4. Working with AI
+## 4. Using AI to split work and checking its estimate
 
-**Give the AI:** splitting a feature into vertical slices, listing "invisible" work (migrations, alerts, runbooks, reconciliation), computing PERT and σ, proposing questions for a spike.
+**Give the AI:** splitting a feature into vertical slices, listing work that is easy to forget (migrations, alerts, runbooks, reconciliation), computing PERT and σ, proposing questions for a spike.
 
 **Check in the AI's estimate:**
 
@@ -161,7 +161,7 @@ Track **slices running on staging**, not "% of code": "90% done" often means hal
 
 ## 5. Exercises
 
-### Exercise 1: Review an AI's estimate
+### Exercise 1: Find the mistakes in an AI's PERT estimate
 
 The AI returns six slices for a CSV export feature (totals O = 3, M = 5, P = 11.5) and concludes: "Total E = ΣM = 5 days; σ ≈ 0.63; tell the PM: done in 5 working days, 95% certain." Find the mistakes and rewrite the conclusion.
 
@@ -174,14 +174,14 @@ The AI returns six slices for a CSV export feature (totals O = 3, M = 5, P = 11.
 The right conclusion: "About 2 weeks for 1 developer, 80% done within 10 working days. Assumption: object storage and the email service already exist. Risk: slow queries on the big table, known after slice 2 on Wednesday."
 ::::
 
-### Exercise 2: Burn-up in week 3
+### Exercise 2: Recalculate progress after scope grows in week 3
 
 The original estimate: 40 slices, 5 weeks. End of week 3: 30 slices done on staging, but total scope is now 52 slices. The developer reports "on track, 75% done". The PM asks if you'll make it.
 
 ::::deep[Solution to Exercise 2]
-30/40 sounds like 75%, but scope grew to 52: really 30/52 ≈ 58%. At 10 slices/week, the remaining 22 need ~2.2 weeks: done at the end of week 5–6, not week 5.
+30/40 sounds like 75%, but scope grew to 52: really 30/52 ≈ 58%. At 10 slices/week, the remaining 22 need ~2.2 weeks, so the work finishes early in week 6, past the 5-week mark.
 
-Today: give the PM these numbers with a menu (cut the 12 new slices, slip about a week, or accept the risk). Root fix: every added slice goes through whoever owns scope and shows on the burn-up; report progress against **current** total scope.
+Today: give the PM these numbers with options (cut the 12 new slices, slip about a week, or accept the risk). Root fix: every added slice goes through whoever owns scope and shows on the burn-up; report progress against **current** total scope.
 ::::
 
 ## Summary
@@ -190,7 +190,7 @@ Today: give the PM these numbers with a menu (cut the 12 new slices, slip about 
 - A walking skeleton, then 0.5–3-day vertical slices.
 - PERT: E ≥ M when skewed right; unknowns get a spike.
 - Convert person-days to calendar days with a focus factor.
-- If the deadline doesn't fit, offer a scope menu.
+- If the work doesn't fit the deadline, give the PM scope options to choose from.
 
 Read more: [Back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope).
 

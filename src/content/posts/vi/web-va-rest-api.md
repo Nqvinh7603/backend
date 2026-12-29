@@ -17,8 +17,8 @@ Khi không nhận được câu trả lời, client không biết server đã l�
 :::
 
 ::::sheet
-### Một request đi qua đâu
-Gõ URL thì trình duyệt hỏi **DNS** lấy IP, mở **TCP** (kết nối tin cậy), **TLS handshake** (mã hoá), rồi mới gửi HTTP request.
+### Request HTTP đi qua DNS, TCP và TLS
+Trình duyệt hỏi DNS để lấy IP, mở kết nối TCP, làm TLS handshake rồi mới gửi HTTP request.
 
 ```mermaid
 flowchart TD
@@ -29,16 +29,16 @@ flowchart TD
   E --> F["200 OK + JSON"]
 ```
 
-### HTTPS và mô hình Web API
-**HTTPS** là HTTP chạy trên TLS: bảo mật, toàn vẹn, xác thực server bằng certificate do CA ký. **Web API** chỉ trả dữ liệu JSON, client tự vẽ giao diện.
+### HTTPS và Web API trả JSON
+HTTPS là HTTP chạy trên TLS, nên dữ liệu được mã hoá và server được xác thực bằng certificate. Web API trả JSON, còn client tự vẽ giao diện.
 
-- Chỉ bật TLS 1.2 và 1.3; SSL đã bị khai tử
-- TLS thường terminate ở load balancer hoặc ingress
-- App biết request gốc qua `X-Forwarded-Proto`
-- Một backend phục vụ SPA, mobile app, service đối tác
+- Chỉ bật TLS 1.2 và 1.3, vì SSL không còn an toàn
+- TLS thường được giải mã ở load balancer hoặc ingress
+- App biết request gốc là http hay https qua `X-Forwarded-Proto`
+- Một backend phục vụ được cả web, mobile app và đối tác
 
-### Safe và idempotent
-**Safe**: không đổi trạng thái server. **Idempotent**: gọi một hay N lần, trạng thái cuối như nhau; quyết định retry có an toàn không.
+### HTTP method safe và idempotent
+Method **safe** không làm đổi dữ liệu trên server. Method **idempotent** gọi một hay nhiều lần đều cho cùng trạng thái cuối, nên retry được.
 
 | Method | Safe | Idempotent |
 | --- | --- | --- |
@@ -47,18 +47,18 @@ flowchart TD
 | POST | Không | Không |
 | PATCH | Không | Không đảm bảo |
 
-### Status code và retry
-Năm nhóm: 1xx thông tin, 2xx thành công, 3xx chuyển hướng, **4xx** lỗi client, **5xx** lỗi server. Monitoring, retry, cache đều dựa vào nó.
+### Status code 4xx, 5xx và khi nào nên retry
+2xx là thành công, 3xx là chuyển hướng, 4xx là lỗi ở request và 5xx là lỗi ở server. Giám sát, retry và cache đều dựa vào mã này.
 
 | Mã | Nghĩa | Retry? |
 | --- | --- | --- |
 | 401 / 403 | Chưa xác thực / không có quyền | Không |
-| 409, 422 | Xung đột, vi phạm nghiệp vụ | Không |
-| 429 | Bị rate limit | Có, theo `Retry-After` |
+| 409, 422 | Xung đột dữ liệu, vi phạm nghiệp vụ | Không |
+| 429 | Gọi quá nhiều (rate limit) | Có, theo `Retry-After` |
 | 502, 503, 504 | Lỗi tạm thời ở server | Có, backoff |
 
-### HTTP/2, HTTP/3 và HTTP client
-**HTTP/2** ghép nhiều stream trên một TCP connection, còn nghẽn ở tầng TCP; **HTTP/3** dùng QUIC nên mất gói chỉ chậm đúng stream đó.
+### HTTP/2, HTTP/3 và timeout cho HTTP client
+HTTP/2 gửi nhiều request chung một kết nối TCP, nên mất một gói là mọi request phải chờ. HTTP/3 dùng QUIC nên chỉ request bị mất gói phải chờ.
 
 ```java
 // Tạo một lần, dùng chung: client giữ connection pool
@@ -69,36 +69,36 @@ HttpClient client = HttpClient.newBuilder()
 // mỗi request: .timeout(Duration.ofSeconds(5))
 ```
 
-### CORS
-Trình duyệt áp **same-origin policy**; **CORS** là cách server báo origin nào được đọc response. Postman, curl không phải trình duyệt nên bỏ qua.
+### CORS và same-origin policy của trình duyệt
+Theo **same-origin policy**, trình duyệt chặn JavaScript đọc response từ origin khác. **CORS** là cách server cho phép một origin được đọc.
 
-- Origin = scheme + host + port
-- JSON, PUT/PATCH/DELETE, `Authorization`: gửi preflight `OPTIONS` trước
-- Spring Security: bật `http.cors(...)` để preflight không bị chặn
-- CORS bảo vệ người dùng, không thay xác thực
+- Origin gồm scheme, host và port
+- Request có JSON, `Authorization` hoặc dùng PUT/PATCH/DELETE cần preflight `OPTIONS`
+- Spring Security cần bật `http.cors(...)` để không chặn preflight
+- CORS không thay được việc xác thực
 
 ### Ghi nhớ
-- GET không bao giờ được có side effect.
-- Retry POST an toàn nhờ Idempotency-Key + UNIQUE constraint.
+- API GET không được sửa hay xoá dữ liệu.
+- Retry POST an toàn nhờ Idempotency-Key và ràng buộc UNIQUE.
 - DELETE lần hai trả 404 vẫn là idempotent.
-- `HttpURLConnection` mặc định timeout 0, tức chờ vô hạn.
+- `HttpURLConnection` mặc định timeout 0, tức là chờ vô hạn.
 ### Điểm phỏng vấn
-- PUT khác PATCH? → PUT thay toàn bộ, idempotent; PATCH sửa một phần.
-- 401 khác 403? → 401 chưa xác thực, 403 không có quyền.
-- Postman gọi được, trình duyệt lỗi CORS? → CORS do trình duyệt thực thi.
+- PUT khác PATCH? → PUT thay cả bản ghi và idempotent, PATCH chỉ sửa một phần.
+- 401 khác 403? → 401 là chưa xác thực, 403 là không có quyền.
+- Postman gọi được, trình duyệt lỗi CORS? → Chỉ trình duyệt mới kiểm tra CORS.
 ### Lỗi thường gặp
 - Trả 200 kèm `{"success": false}` cho mọi lỗi.
-- Tạo HTTP client mới mỗi request, mất connection pool.
-- Phản chiếu mọi `Origin` gửi lên để "sửa" lỗi CORS.
+- Tạo HTTP client mới cho mỗi request nên không dùng lại được kết nối.
+- Cho phép mọi `Origin` gửi lên để hết lỗi CORS.
 ::::
 
 Khách bấm "Đặt hàng" trên điện thoại, đơn 1.250.000 đ. Server lưu đơn xong thì sóng 4G rớt, câu trả lời không về tới máy. App chờ mãi không thấy gì nên tự gửi lại. Sáng hôm sau shop gọi xác nhận hai đơn, khách ngạc nhiên vì chỉ bấm một lần.
 
-App làm vậy cũng có lý. Đi theo cái request ấy một vòng thì thấy lúc đó nó biết gì và không biết gì.
+App gửi lại như vậy cũng có lý do. Hãy xem request đó đi qua những bước nào để hiểu lúc ấy app biết gì và không biết gì.
 
-## Từ điện thoại tới server
+## Request HTTP đi qua DNS, TCP và TLS
 
-App muốn gửi `POST https://api.example.com/v1/orders`. Trước hết nó hỏi DNS, một kiểu danh bạ, xem tên `api.example.com` ứng với địa chỉ IP nào. Có địa chỉ rồi thì mở kết nối TCP, hai bên chào nhau và từ đó gói tin nào rơi sẽ được gửi lại. Tiếp theo là TLS, phần tạo ra chữ "s" trong https: server đưa chứng chỉ để chứng minh mình là ai, và dữ liệu từ đây được mã hoá.
+App muốn gửi `POST https://api.example.com/v1/orders`. Trước hết nó hỏi DNS, một kiểu danh bạ, xem tên `api.example.com` ứng với địa chỉ IP nào. Có địa chỉ rồi thì mở kết nối TCP: hai bên bắt tay (handshake), và từ đó gói tin nào mất sẽ được gửi lại. Tiếp theo là TLS, phần tạo ra chữ "s" trong https: server đưa chứng chỉ để chứng minh mình là ai, và dữ liệu từ đây được mã hoá.
 
 Tới lúc này request HTTP mới đi. Nó gồm method (`POST`), đường dẫn, vài header và phần thân chứa đơn hàng. Server làm việc rồi trả về một status code cùng dữ liệu, thường là JSON.
 
@@ -112,25 +112,25 @@ flowchart LR
 
 Chặng nào cũng có thể đứt. Đứt trước khi server nhận được thì chưa có đơn. Đứt lúc trả lời thì đơn đã có. Từ phía app, hai chuyện này trông y hệt nhau: chờ hết giờ mà không thấy gì.
 
-## Những request gửi lại được
+## Gửi lại request an toàn với Idempotency-Key
 
-Vì không biết, app chỉ được phép gửi lại khi gửi hai lần cũng như một. Tính chất đó gọi là idempotent.
+Vì không biết server đã xử lý hay chưa, app chỉ được phép gửi lại khi gửi hai lần cũng như một. Tính chất đó gọi là idempotent.
 
-`GET` chỉ đọc nên gửi bao nhiêu lần cũng được, miễn là bạn đừng viết một API `GET` có xoá hay sửa gì bên trong. `PUT` ghi đè cả bản ghi, làm hai lần kết quả vẫn thế. `DELETE` cũng vậy, lần hai có trả 404 thì món đó vẫn là đã xoá. `PATCH` thì tuỳ: đặt tên mới thì được, "cộng thêm 1" thì không.
+`GET` chỉ đọc nên gửi bao nhiêu lần cũng được, miễn là bạn đừng viết một API `GET` có xoá hay sửa gì bên trong. `PUT` ghi đè cả bản ghi, làm hai lần kết quả vẫn thế. `DELETE` cũng vậy, lần hai có trả 404 thì dữ liệu đó vẫn là đã xoá. `PATCH` thì tuỳ: đặt tên mới thì được, "cộng thêm 1" thì không.
 
 `POST` tạo thứ mới, gửi hai lần là hai đơn. Cách chữa là app sinh một mã cho mỗi lần bấm nút và gửi kèm trong header `Idempotency-Key`, gửi lại thì dùng đúng mã cũ. Server lưu mã đó vào một cột có ràng buộc `UNIQUE`, tức là database không cho trùng. Gặp lại mã cũ thì trả kết quả của lần trước.
 
-## Đọc status code rồi hẵng thử lại
+## Status code 4xx, 5xx và khi nào nên retry
 
-Có câu trả lời thì nhìn con số ở đầu. 2xx là xong. 4xx là request có vấn đề, gửi lại y nguyên vẫn sai: 401 là chưa đăng nhập, 403 là đăng nhập rồi nhưng không có quyền, 409 là đụng với dữ liệu đang có. Riêng 429 nghĩa là bạn gọi nhiều quá, chờ theo header `Retry-After` rồi gọi tiếp.
+Khi có câu trả lời, hãy nhìn chữ số đầu của status code. 2xx là xong. 4xx là request có vấn đề, gửi lại y nguyên vẫn sai: 401 là chưa đăng nhập, 403 là đăng nhập rồi nhưng không có quyền, 409 là đụng với dữ liệu đang có. Riêng 429 nghĩa là bạn gọi nhiều quá, chờ theo header `Retry-After` rồi gọi tiếp.
 
 5xx là lỗi phía server. Gặp 502, 503, 504 thì thử lại được, mỗi lần chờ lâu hơn lần trước (backoff) để server kịp hồi, và vẫn phải theo luật ở mục trên.
 
 Khi tự viết API, đừng trả 200 kèm `{"success": false}`. Công cụ giám sát và thư viện thử lại chỉ nhìn status code, thấy 200 là chúng tưởng mọi thứ ổn.
 
-## Đặt giới hạn cho việc chờ
+## Đặt connect timeout và read timeout cho HTTP client
 
-Cùng tuần đó, dịch vụ thanh toán bị treo, mỗi lời gọi đứng 40 giây. Server của shop có 200 thread, mỗi thread lo một khách. Lời gọi sang thanh toán không đặt giới hạn thời gian, nên lần lượt cả 200 thread đứng chờ, và trang xem hàng chẳng liên quan gì cũng chết theo.
+Cùng tuần đó, dịch vụ thanh toán bị treo, mỗi lời gọi đứng 40 giây. Server của shop có 200 thread, mỗi thread lo một khách. Lời gọi sang thanh toán không đặt giới hạn thời gian, nên lần lượt cả 200 thread đứng chờ, và trang xem hàng dù không liên quan tới thanh toán cũng không phản hồi được.
 
 Lời gọi nào ra ngoài cũng cần hai con số: chờ tối đa bao lâu để mở kết nối, và bao lâu để có câu trả lời.
 
@@ -166,11 +166,11 @@ RestClient paymentClient(RestClient.Builder builder) {
 ```
 ::::
 
-## Postman gọi được, trình duyệt thì không
+## Lỗi CORS khi trình duyệt gọi API khác origin
 
 Làm trang web ở `https://app.example.com` gọi API ở `https://api.example.com`, bạn sẽ sớm gặp dòng lỗi đỏ có chữ CORS. Với trình duyệt, hai địa chỉ này là hai nguồn (origin) khác nhau, và nó không cho JavaScript của nguồn này đọc câu trả lời của nguồn kia. Nhờ vậy một trang lạ không đọc trộm được dữ liệu ở trang bạn đang đăng nhập.
 
-CORS là cách server nói với trình duyệt rằng nguồn nào được phép đọc. Hãy ghi rõ từng nguồn, đừng cho phép tất cả cho xong. Postman và curl không kiểm tra chuyện này, nên API vẫn phải tự kiểm tra đăng nhập.
+CORS là cách server nói với trình duyệt rằng nguồn nào được phép đọc. Hãy ghi rõ từng nguồn, đừng cho phép tất cả chỉ để hết báo lỗi. Postman và curl không kiểm tra chuyện này, nên API vẫn phải tự kiểm tra đăng nhập.
 
 ::::deep[Cấu hình CORS trong Spring]
 Với request có JSON, có header `Authorization`, hoặc dùng `PUT`, `PATCH`, `DELETE`, trình duyệt gửi trước một request `OPTIONS` để hỏi, gọi là preflight. Được phép thì nó mới gửi request thật.
@@ -193,7 +193,7 @@ Khi có `allowCredentials(true)` thì không dùng được `*`. Có người l�
 
 ## Bài tập
 
-### Bài 1: "Đã chống trùng bằng Idempotency-Key"
+### Bài 1: Tìm lỗi trong code chống trùng bằng Idempotency-Key
 
 AI viết đoạn này. Hai request giống nhau gửi cách nhau một giây thì đúng là chỉ có một đơn. Tìm trường hợp vẫn ra hai đơn, viết test cho nó, rồi sửa.
 
@@ -218,14 +218,14 @@ Test: cho hai thread cùng gọi `createOnce("k1", req)`, dùng `CountDownLatch`
 Sửa: đặt `UNIQUE` cho cột `key`, và thêm dòng chứa mã trước khi tạo đơn, trong cùng transaction. Request thứ hai thêm mã sẽ phải chờ request đầu xong, rồi nhận lỗi trùng. Bắt lỗi đó ở ngoài transaction, đọc lại kết quả đã lưu trong một transaction mới, và trả về cho client.
 ::::
 
-### Bài 2: Trang thanh toán từ 300 ms lên 30 giây
+### Bài 2: Tìm nguyên nhân /checkout chậm từ 300 ms lên 30 giây
 
 `/checkout` bình thường mất 300 ms, giờ mất 30 giây. `tomcat.threads.busy` báo 200/200. Thread dump (bản ghi mỗi thread đang đứng ở đâu) cho thấy 190 thread dừng ở `SocketInputStream.read`, đều đang gọi `payments.internal`. Chuyện gì xảy ra, 15 phút đầu làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
 Dịch vụ thanh toán treo, lời gọi sang đó không có timeout khi chờ đọc, nên mỗi khách giữ một thread cho tới khi hết sạch.
 
-Trước mắt, tắt tạm chức năng thanh toán hoặc cho `/checkout` trả ngay 503, để các trang khác sống lại, và báo đội thanh toán. Khởi động lại server không giúp gì khi bên kia vẫn treo.
+Trước mắt, tắt tạm chức năng thanh toán hoặc cho `/checkout` trả ngay 503, để các trang khác hoạt động lại, và báo đội thanh toán. Khởi động lại server không giúp gì khi bên kia vẫn treo.
 
 Về lâu dài, đặt timeout đọc, ví dụ 5 giây. Thêm circuit breaker, bộ phận tự ngừng gọi khi thấy bên kia lỗi liên tục, và báo động khi số thread bận lên cao. Cách làm có ở [Timeout, retry và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
 ::::

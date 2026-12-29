@@ -14,13 +14,13 @@ tags: [aws, s3, presigned-url, upload, spring-boot, multipart-upload]
 Backend kiểm tra người dùng, loại file và kích thước, rồi ký một URL chỉ sống vài phút. Browser PUT file thẳng lên S3 bằng URL đó và báo lại khi xong. Backend hỏi S3 xem file có thật chưa rồi mới ghi vào database.
 :::
 
-Khách gửi lên app một video 200 MB. Controller nhận bằng `MultipartFile`, nên một thread Tomcat phải ngồi đợi đủ 200 MB đó, mạng nhà khách chậm thì mất vài chục giây. Nhận xong, server lại đẩy đúng ngần ấy sang S3. Tomcat mặc định có 200 thread, gặp lúc đông người upload thì cả những request chẳng dính gì tới file cũng phải xếp hàng.
+Khách gửi lên app một video 200 MB. Controller nhận bằng `MultipartFile`, nên một thread Tomcat phải chờ nhận đủ 200 MB đó, mạng nhà khách chậm thì mất vài chục giây. Nhận xong, server lại gửi 200 MB đó sang S3. Tomcat mặc định có 200 thread, gặp lúc đông người upload thì cả những request không liên quan tới file cũng phải xếp hàng.
 
-Với ảnh đại diện vài trăm KB cần cắt nhỏ ngay, `MultipartFile` vẫn gọn nhất, cứ dùng. Khi file lớn hơn hoặc nhiều người gửi cùng lúc, nên cho file đi đường khác.
+Với ảnh đại diện vài trăm KB cần cắt nhỏ ngay, `MultipartFile` vẫn gọn nhất, cứ dùng. Khi file lớn hơn hoặc nhiều người gửi cùng lúc, nên để browser gửi file thẳng lên S3.
 
-## Để file đi thẳng lên S3
+## Presigned URL cho browser gửi file thẳng lên S3
 
-Đường khác đó là presigned URL: một link S3 mang sẵn chữ ký của backend, chỉ dùng để PUT một object, vào một key đã định, trong vài phút. Bucket vẫn private, browser không phải cầm AWS credentials.
+Presigned URL là một link S3 mang sẵn chữ ký của backend, chỉ dùng để PUT một object, vào một key đã định, trong vài phút. Bucket vẫn private, browser không phải cầm AWS credentials.
 
 ```mermaid
 sequenceDiagram
@@ -36,7 +36,7 @@ sequenceDiagram
 
 Server giờ chỉ xử lý hai request JSON nhỏ. Video 200 MB không đi qua nó nữa.
 
-## Ký URL
+## Tạo presigned URL bằng S3Presigner
 
 Với AWS SDK for Java v2, khai `S3Presigner` một lần thành bean, credentials lấy từ IAM role của server.
 
@@ -58,11 +58,11 @@ Key do backend tự đặt. Nếu lấy tên file của client thì hai người
 
 `Content-Type` và `Content-Length` nằm trong phần được ký, nên khai 1 MB rồi gửi 1 GB sẽ bị S3 từ chối bằng `403 SignatureDoesNotMatch`. Nhờ vậy chỗ kiểm `MAX_SIZE` ở đầu hàm mới có tác dụng. Tuy nhiên S3 chỉ so header, không mở file ra xem: một file HTML khai là `image/png` vẫn lên được. File sẽ cho người khác xem thì phải đọc nội dung kiểm lại sau khi upload.
 
-Ai cầm được URL cũng dùng được, mà bạn không thu hồi riêng một URL được, nên để hạn 5 phút và đừng ghi URL vào log. Đặt hạn dài cũng ít tác dụng: URL ký bằng role sẽ chết khi phiên của role hết.
+Ai cầm được URL cũng dùng được, mà bạn không thu hồi riêng một URL được, nên để hạn 5 phút và đừng ghi URL vào log. Đặt hạn dài cũng ít tác dụng: URL ký bằng role sẽ hết hiệu lực khi phiên của role hết.
 
-## Client báo xong thì kiểm lại
+## Kiểm tra file đã upload bằng HeadObject
 
-`confirm` chỉ là lời client nói rằng nó đã upload. Nó có thể nói nhầm, hoặc gửi lên key của người khác.
+Upload xong, client gọi `confirm` để báo cho backend. Backend không nên tin ngay, vì client có thể báo khi file chưa lên, hoặc gửi key của người khác.
 
 ```java
 @PostMapping("/files/confirm")
@@ -74,11 +74,11 @@ FileDto confirm(@AuthenticationPrincipal UserPrincipal user, @RequestBody Confir
 }
 ```
 
-Chỗ hay mất thời gian là quyền của role. `HeadObject` cần `s3:GetObject`. Khi file chưa có, S3 chỉ trả 404 nếu role có thêm `s3:ListBucket`. Thiếu quyền đó thì bạn nhận 403 và dễ ngồi soát policy cả buổi, trong khi file chỉ là chưa lên. Bắt cả hai mã này và trả cho client câu "chưa thấy file", đừng để thành lỗi 500. `s3:PutObject` và `s3:GetObject` cũng chỉ nên cấp trên `uploads/*`, và bucket phải bật Block Public Access.
+Chỗ hay mất thời gian là quyền của role. `HeadObject` cần `s3:GetObject`. Khi file chưa có, S3 chỉ trả 404 nếu role có thêm `s3:ListBucket`. Thiếu quyền đó thì bạn nhận 403 và dễ mất thời gian soát policy, trong khi thật ra file chưa được upload. Bắt cả hai mã này và trả cho client câu "chưa thấy file", đừng để thành lỗi 500. `s3:PutObject` và `s3:GetObject` cũng chỉ nên cấp trên `uploads/*`, và bucket phải bật Block Public Access.
 
-Khách đóng tab ngay sau khi upload thì `confirm` không bao giờ tới, trong bucket còn lại một file không ai nhận. Mới làm thì chấp nhận được. Khi cần quét virus, hoặc thấy file mồ côi nhiều lên, hãy để S3 gửi event `ObjectCreated` vào SQS rồi một worker kiểm file và lưu metadata.
+Khách đóng tab ngay sau khi upload thì `confirm` không bao giờ tới, trong bucket còn lại một file mà database không biết tới. Mới làm thì chấp nhận được. Khi cần quét virus, hoặc thấy file mồ côi nhiều lên, hãy để S3 gửi event `ObjectCreated` vào SQS rồi một worker kiểm file và lưu metadata.
 
-## File trên 100 MB
+## Multipart upload cho file trên 100 MB
 
 Một lần PUT mà rớt mạng ở MB thứ 190 thì phải gửi lại từ đầu. Từ khoảng 100 MB nên dùng multipart upload: file chia thành nhiều part, part nào hỏng thì gửi lại đúng part đó. Mỗi part ít nhất 5 MiB, trừ part cuối, và nhiều nhất 10.000 part.
 
@@ -89,7 +89,7 @@ Một lần PUT mà rớt mạng ở MB thứ 190 thì phải gửi lại từ �
 
 Upload bỏ dở không tự biến mất. Các part đã gửi vẫn nằm trong bucket và vẫn tính tiền, mà danh sách object thì không hiện chúng. Thêm lifecycle rule `AbortIncompleteMultipartUpload` sau 7 ngày ngay từ lúc viết tính năng.
 
-## Dò lỗi
+## Tìm nguyên nhân lỗi CORS và 403 khi upload lên S3
 
 Thử nhanh bằng `curl` trước: `curl` gửi được mà browser không gửi được thì gần như chắc là CORS.
 
@@ -98,12 +98,12 @@ Thử nhanh bằng `curl` trước: `curl` gửi được mà browser không g�
 | Browser báo CORS khi PUT | CORS của bucket phải cho origin của bạn, method `PUT` và header `Content-Type` |
 | `403 SignatureDoesNotMatch` | `Content-Type` hoặc size lúc gửi khác lúc ký |
 | `403 Request has expired` | URL quá hạn, hoặc đồng hồ của máy ký bị lệch |
-| URL chết sớm hơn hạn đã đặt | phiên của IAM role đã hết |
+| URL hết hiệu lực sớm hơn hạn đã đặt | phiên của IAM role đã hết |
 | Gửi đủ part mà không Complete được | client không đọc được `ETag`, CORS thiếu `ExposeHeaders: ETag` |
 
 ## Bài tập
 
-### Bài 1: Duyệt endpoint upload AI viết
+### Bài 1: Tìm lỗi trong endpoint tạo presigned URL do AI viết
 
 AI viết đoạn dưới đây và báo "an toàn vì đã dùng presigned URL". Tìm ít nhất ba lỗi.
 
@@ -116,7 +116,7 @@ return presigner.presignPutObject(r -> r
 
 ::::deep[Lời giải Bài 1]
 - Key lấy từ tên file của client, nên ai cũng có thể chọn đúng tên để đè lên file người khác. Phải là `uploads/{userId}/{uuid}`.
-- Hạn 7 ngày: URL lộ ra là dùng được cả tuần. Còn nếu ký bằng role thì nó cũng không sống nổi tới 7 ngày. Để 5 phút.
+- Hạn 7 ngày: URL lộ ra là dùng được cả tuần. Nếu ký bằng role thì URL còn hết hiệu lực trước 7 ngày, khi phiên của role hết. Nên đặt 5 phút.
 - Không ký `Content-Type` và size, nên đẩy file gì, to cỡ nào cũng được, kể cả một trang HTML.
 - Không kiểm người dùng, và không có bước nào xem file đã lên thật chưa.
 ::::
