@@ -17,8 +17,8 @@ Redis chạy mọi lệnh lần lượt trên một luồng. Nó nhanh vì dữ 
 :::
 
 ::::sheet
-### Redis là gì
-Kho **key-value trong RAM**, value có **kiểu** (string, list, hash, set, sorted set, stream; từ Redis 8 thêm JSON, time series, vector set) và lệnh chạy ngay trên server. Memcached chỉ lưu chuỗi byte, đa luồng.
+### Redis và điểm khác Memcached
+Redis là kho key-value trong RAM, value có nhiều kiểu (string, list, hash, set, sorted set, stream, từ Redis 8 thêm JSON, time series, vector set) và lệnh chạy ngay trên server. Memcached chỉ lưu chuỗi byte.
 
 | | Redis | Memcached |
 | --- | --- | --- |
@@ -26,8 +26,8 @@ Kho **key-value trong RAM**, value có **kiểu** (string, list, hash, set, sort
 | Kiểu dữ liệu | Nhiều kiểu | Chỉ chuỗi byte |
 | Persistence, replica | RDB, AOF, Sentinel, Cluster | Không có sẵn |
 
-### Vì sao nhanh
-Nút thắt là **mạng và bộ nhớ**, không phải CPU: một `GET` tốn vài trăm ns CPU, một vòng mạng 100–500 µs. Một **event loop** phục vụ mọi socket.
+### Vì sao Redis nhanh
+Dữ liệu nằm sẵn trong RAM. Một lệnh `GET` tốn vài trăm ns CPU còn một vòng mạng mất 100–500 µs, nên một **event loop** phục vụ được mọi socket.
 
 ```mermaid
 flowchart TD
@@ -39,16 +39,16 @@ flowchart TD
   S --> E
 ```
 
-### Đơn luồng chính xác là gì
-**Thực thi lệnh vẫn một luồng**, kể cả Redis 8: không lock, mỗi lệnh tự nguyên tử. Cái giá: một lệnh chậm làm **mọi** client chờ.
+### Redis đơn luồng nghĩa là gì
+Redis chạy mọi lệnh trên một luồng, kể cả Redis 8, nên mỗi lệnh đều nguyên tử mà không cần khoá. Đổi lại, một lệnh chậm làm mọi client phải chờ.
 
-- io-threads: chỉ song song đọc, ghi socket, mặc định tắt; Redis 8 viết lại cơ chế này.
-- Persistence dùng tiến trình con qua `fork()`.
-- `KEYS *`, `HGETALL` hash khổng lồ chặn tất cả: dùng `SCAN`.
-- Muốn nhiều core: nhiều instance hoặc Redis Cluster.
+- **io-threads** chỉ đọc, ghi socket, mặc định tắt; Redis 8 đã viết lại phần này.
+- RDB và AOF rewrite chạy trong tiến trình con tạo bằng `fork()`.
+- `KEYS *`, `HGETALL` trên hash lớn chặn mọi lệnh khác; dùng `SCAN`, `HSCAN`.
+- Muốn dùng nhiều core thì chạy nhiều instance hoặc Redis Cluster.
 
-### Nhỏ thì nén, lớn thì chuyển
-Tập nhỏ lưu **listpack** (mảng byte liên tục, không con trỏ). Vượt ngưỡng là chuyển hẳn sang hashtable, không quay lại.
+### Hash nhỏ lưu bằng listpack, hash lớn thành hashtable
+Tập nhỏ lưu bằng **listpack**, một mảng byte liền nhau. Vượt ngưỡng thì nó thành hashtable và không quay lại.
 
 ```text
 Redis 7.4: 512 field listpack 5,168 byte -> 513 field hashtable 28,816 byte (×5,6)
@@ -57,45 +57,45 @@ Ngưỡng: ≤ 512 field VÀ mỗi value ≤ 64 byte
 Sorted set lớn: dict + skiplist, O(log N)
 ```
 
-### Hết hạn và bộ nhớ đầy
-Key hết hạn bị xoá **thụ động** khi có lệnh chạm vào, và **chủ động** bằng vòng lấy mẫu 10 lần/giây. Đầy `maxmemory` thì theo `maxmemory-policy`.
+### Xoá key hết hạn và chọn maxmemory-policy
+Redis xoá key hết hạn khi có lệnh chạm vào, và bằng một vòng lấy mẫu chạy 10 lần/giây. Khi chạm `maxmemory`, Redis làm theo **`maxmemory-policy`**.
 
 | Vai trò instance | Policy |
 | --- | --- |
 | Cache thuần | `allkeys-lru` hoặc `allkeys-lfu` |
-| Session, khoá, hàng đợi | `noeviction`, tách instance |
-| Trộn cả hai | Tránh; buộc thì `volatile-lru` |
+| Session, khoá, hàng đợi | `noeviction`, đặt ở instance riêng |
+| Cache lẫn session | Nên tránh; bắt buộc thì `volatile-lru` |
 
 ### Ghi nhớ
-- Mạng và RAM là nút thắt, không phải CPU.
-- `INCR` nguyên tử sẵn vì chỉ một luồng chạy lệnh.
-- Rải TTL bằng jitter để tránh hết hạn đồng loạt.
-- Gom key nhỏ vào hash ≤ 512 field để tiết kiệm RAM.
+- Redis thường nghẽn ở mạng và RAM, ít khi ở CPU.
+- `INCR` nguyên tử vì chỉ một luồng chạy lệnh.
+- Thêm jitter vào TTL để key không hết hạn cùng lúc.
+- Gom giá trị nhỏ vào hash không quá 512 field để tiết kiệm RAM.
 ### Điểm phỏng vấn
-- Đơn luồng mà vẫn nhanh? → Dữ liệu ở RAM, không lock, epoll phục vụ nhiều socket.
-- Redis 6 trở đi còn đơn luồng không? → Chạy lệnh vẫn một luồng; io-threads chỉ lo socket.
-- Đầy bộ nhớ thì sao? → Mặc định `noeviction` từ chối ghi, đọc vẫn chạy.
+- Vì sao một luồng mà vẫn nhanh? → Dữ liệu ở RAM, không cần khoá, epoll giúp phục vụ nhiều socket.
+- Redis 6 trở đi còn đơn luồng không? → Lệnh vẫn chạy trên một luồng; io-threads chỉ đọc, ghi socket.
+- Redis đầy bộ nhớ thì sao? → Mặc định là `noeviction`, Redis từ chối lệnh ghi nhưng vẫn cho đọc.
 ### Lỗi thường gặp
-- Chạy `KEYS *` trên production, chặn Redis hàng giây.
-- Một field dài hơn 64 byte làm cả hash thành hashtable.
-- Hàng loạt key cùng TTL hết hạn một lúc: latency nhảy, cache avalanche.
+- Chạy `KEYS *` trên production và chặn Redis hàng giây.
+- Để một value dài hơn 64 byte làm cả hash chuyển sang hashtable.
+- Đặt cùng TTL cho hàng loạt key làm chúng hết hạn một lúc, gây cache avalanche.
 ::::
 
 Redis của bạn giữ 8 triệu key, lệnh `GET` có p99 0,4 ms. Hai giờ sáng, job dọn session gọi `KEYS session:*`. Redis đứng im 2,1 giây, 1.200 request timeout. Mở biểu đồ ra xem thì CPU dưới 15%, log Redis không có lỗi nào.
 
-Đọc số CPU trung bình ở đây rất dễ lạc hướng. Máy có nhiều core mà Redis chỉ dùng một để chạy lệnh, và core đó vừa bận suốt hai giây vì một câu.
+Đọc số CPU trung bình ở đây rất dễ lạc hướng. Máy có nhiều core mà Redis chỉ dùng một để chạy lệnh, và core đó vừa bận suốt hai giây vì một lệnh.
 
-## Tất cả xếp hàng ở một chỗ
+## Redis chạy mọi lệnh trên một luồng
 
-Mọi lệnh từ mọi client đi vào một luồng duy nhất, xong lệnh này mới tới lệnh kia. Nghe thì chậm, nhưng một lệnh `GET` chỉ tốn vài trăm nano giây CPU, còn một vòng đi về qua mạng mất 100 tới 500 micro giây. Thời gian chủ yếu nằm trên đường truyền. Redis dùng `epoll` để hệ điều hành báo socket nào vừa có dữ liệu, nên một luồng vẫn trông được hàng chục nghìn kết nối mà không phải đứng chờ từng cái.
+Mọi lệnh từ mọi client đi vào một luồng duy nhất, xong lệnh này mới tới lệnh kia. Nghe thì chậm, nhưng một lệnh `GET` chỉ tốn vài trăm nano giây CPU, còn một vòng đi về qua mạng mất 100 tới 500 micro giây. Thời gian chủ yếu nằm trên đường truyền. Redis dùng `epoll` để hệ điều hành báo socket nào vừa có dữ liệu, nên một luồng vẫn phục vụ được hàng chục nghìn kết nối mà không phải đứng chờ từng cái.
 
-Chạy lần lượt còn cho bạn một thứ miễn phí: không lệnh nào bị lệnh khác chen vào giữa. Hai request cùng `INCR` một key thì luôn ra hai số khác nhau, khỏi cần khoá.
+Chạy lần lượt còn có một lợi ích: không lệnh nào bị lệnh khác chen vào giữa. Hai request cùng `INCR` một key thì luôn ra hai số khác nhau, khỏi cần khoá.
 
-Đổi lại, lệnh nào phải đi qua nhiều phần tử thì cả hàng đứng sau nó cùng chờ. `KEYS` xem hết 8 triệu key. `HGETALL` trên một hash khổng lồ, `SMEMBERS` trên một set lớn hay `LRANGE 0 -1` cũng vậy. Bật io-threads không cứu được, vì các luồng đó chỉ lo đọc và ghi socket. Redis 8 viết lại phần này cho nhanh hơn, còn lệnh thì vẫn chạy trên một luồng. Valkey, nhánh BSD tách ra từ Redis 7.2.4 mà nhiều dịch vụ cloud đang dùng, cũng thế.
+Đổi lại, lệnh nào phải đi qua nhiều phần tử thì mọi lệnh đứng sau nó phải chờ. `KEYS` xem hết 8 triệu key. `HGETALL` trên một hash khổng lồ, `SMEMBERS` trên một set lớn hay `LRANGE 0 -1` cũng vậy. Bật io-threads không giúp được, vì các luồng đó chỉ lo đọc và ghi socket. Redis 8 viết lại phần này cho nhanh hơn, còn lệnh thì vẫn chạy trên một luồng. Valkey, nhánh BSD tách ra từ Redis 7.2.4 mà nhiều dịch vụ cloud đang dùng, cũng thế.
 
-## Dọn session mà không ai phải chờ
+## Dùng SCAN và UNLINK thay cho KEYS và DEL
 
-`SCAN` làm cùng việc với `KEYS` nhưng chia thành nhiều lượt ngắn, giữa hai lượt Redis phục vụ người khác. `UNLINK` gỡ key ra ngay rồi để luồng nền giải phóng bộ nhớ, nên xoá một value lớn không giữ hàng lại như `DEL`.
+`SCAN` làm cùng việc với `KEYS` nhưng chia thành nhiều lượt ngắn, giữa hai lượt Redis phục vụ client khác. `UNLINK` gỡ key ra ngay rồi để luồng nền giải phóng bộ nhớ, nên xoá một value lớn không bắt các lệnh khác chờ như `DEL`.
 
 ```java
 // Sai: KEYS duyệt cả keyspace trên luồng chạy lệnh duy nhất
@@ -121,27 +121,27 @@ redis.opsForValue().set(key, json, ttl);
 
 Để người khác không lỡ tay gõ `KEYS` trên production, chặn nhóm lệnh nguy hiểm bằng ACL `-@dangerous` cho tài khoản của ứng dụng.
 
-## Key hết hạn không biến mất ngay
+## Cách Redis xoá key hết hạn và lý do thêm jitter vào TTL
 
-Dòng cuối của đoạn code cộng thêm một khoảng ngẫu nhiên vào TTL. Lý do nằm ở cách Redis dọn key hết hạn. Khi có lệnh chạm vào một key đã quá giờ, nó xoá key đó. Những key không ai đọc tới thì chờ một vòng quét chạy 10 lần mỗi giây, mỗi lần lấy mẫu một ít key có TTL để xoá.
+Phần cuối của đoạn code ở mục trên cộng thêm một khoảng ngẫu nhiên (jitter) vào TTL. Lý do nằm ở cách Redis dọn key hết hạn. Khi có lệnh chạm vào một key đã quá giờ, nó xoá key đó. Những key không ai đọc tới thì chờ một vòng quét chạy 10 lần mỗi giây, mỗi lần lấy mẫu một ít key có TTL để xoá.
 
 Vòng quét này chạy trên chính luồng chạy lệnh. Một triệu key được nạp cùng lúc với cùng TTL sẽ hết hạn cùng lúc, vòng quét phải làm nhiều hơn hẳn và độ trễ nhảy lên. `SLOWLOG` không ghi gì, vì đó không phải lệnh của client. Muốn thấy thì đặt `latency-monitor-threshold` rồi gọi `LATENCY DOCTOR`.
 
-## Thêm một field, bộ nhớ gấp năm
+## Hash quá 512 field chuyển từ listpack sang hashtable
 
 Hash nhỏ được Redis lưu thành một dải byte liền nhau, gọi là listpack, gần như không tốn gì ngoài dữ liệu. Khi hash có hơn 512 field, hoặc có một value dài quá 64 byte, nó chuyển sang bảng băm thật và không quay lại nữa. Đo trên Redis 7.4, hash 512 field ngắn chiếm 5 KB, thêm một field thành 28 KB.
 
 Vì vậy hàng triệu giá trị nhỏ cùng loại nên gom vào những hash dưới 512 field, thay vì mỗi giá trị một key. Còn nếu từng giá trị cần hạn riêng thì để key riêng cho dễ, hoặc dùng `HEXPIRE` có từ Redis 7.4.
 
-## Khi RAM đầy
+## Chọn maxmemory-policy khi Redis đầy RAM
 
 Mặc định, chạm `maxmemory` là Redis từ chối lệnh ghi. Với instance chỉ làm cache, mình đặt `allkeys-lru` hoặc `allkeys-lfu` để nó tự bỏ key ít dùng, mất key thì đọc lại từ database. Session, khoá và hàng đợi thì giữ `noeviction` và đặt ở một instance khác. Để chung với cache, một đợt nạp cache lớn có thể đẩy session của khách ra ngoài.
 
 ## Bài tập
 
-### Bài 1: Job dọn giỏ hàng "nhẹ, mỗi giờ một lần"
+### Bài 1: Review job xoá giỏ hàng bị bỏ quên trong Redis
 
-Production có 3 triệu giỏ hàng, mỗi giỏ một hash. Đồng nghiệp gửi đoạn này nhờ bạn duyệt. Tìm chỗ sẽ gây chuyện và sửa.
+Production có 3 triệu giỏ hàng, mỗi giỏ một hash. Đồng nghiệp gửi đoạn này nhờ bạn duyệt. Tìm chỗ sẽ gây lỗi và sửa.
 
 ```java
 @Scheduled(cron = "0 0 * * * *")
@@ -164,7 +164,7 @@ void cleanAbandonedCarts() {
 Để chứng minh, nạp 1 triệu key thử, chạy job rồi xem `SLOWLOG GET` và `LATENCY LATEST`.
 ::::
 
-### Bài 2: Cứ đầu giờ là chậm
+### Bài 2: Redis tăng độ trễ vào mỗi đầu giờ
 
 p99 bình thường 1 ms, đúng mỗi đầu giờ nhảy lên 80 ms trong vài giây. `INFO stats` lúc 10:00:02 cho thấy `expired_keys` tăng 900.000 so với một phút trước, `SLOWLOG GET` trống. Nguyên nhân nào hợp lý nhất, 15 phút tới bạn làm gì, và cần loại những giả thuyết nào?
 

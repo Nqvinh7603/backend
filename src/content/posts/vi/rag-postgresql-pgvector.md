@@ -19,45 +19,45 @@ RAG là tìm vài đoạn tài liệu gần câu hỏi nhất rồi đưa cho mo
 
 ::::sheet
 ### RAG là gì
-**Retrieval-augmented generation**: tìm tài liệu liên quan trước, rồi mới gọi LLM với tài liệu đó trong prompt. Hai đường: **nạp** (chia đoạn, embed, lưu) và **hỏi** (embed câu hỏi, tìm gần nhất, gọi LLM).
+**RAG** (retrieval-augmented generation) tìm tài liệu liên quan trước, rồi đưa vào prompt cho LLM đọc. Luồng nạp chia đoạn, embed và lưu tài liệu. Luồng hỏi embed câu hỏi rồi tìm đoạn gần nhất.
 
-- **Embedding**: vector số thực (768–3072 chiều) biểu diễn nghĩa của đoạn văn
-- **Chunk**: đoạn 200–800 token, chồng nhau 10–20%
-- Khoảng cách cosine: toán tử `<=>`; L2: `<->`; tích vô hướng âm: `<#>`
+- **Embedding** là vector số thực (768–3072 chiều) biểu diễn nghĩa của đoạn văn.
+- **Chunk** là đoạn 200–800 token, hai đoạn liền nhau chồng 10–20%.
+- Toán tử `<=>` tính khoảng cách cosine, `<->` tính L2, `<#>` tính tích vô hướng âm.
 
-### Index trong pgvector
+### Index HNSW và IVFFlat trong pgvector
 | Index | Hợp khi |
 | --- | --- |
-| Không index (quét chính xác) | < 50.000 dòng sau khi lọc |
-| HNSW | mặc định; recall tốt, build chậm, tốn RAM |
-| IVFFlat | build nhanh, cần dữ liệu có sẵn để chia cụm |
+| Không index (quét chính xác) | dưới 50.000 dòng sau khi lọc |
+| HNSW | lựa chọn thường dùng; recall tốt, build chậm, tốn RAM |
+| IVFFlat | cần build nhanh, đã có dữ liệu để chia cụm |
 
-### Lọc theo quyền
-Index gần đúng lọc `WHERE` **sau** khi quét `hnsw.ef_search` (mặc định 40) ứng viên. Nếu không quét tiếp, điều kiện khớp 10% dòng thì trung bình chỉ còn ~4 kết quả.
+### Lọc theo quyền khi tìm bằng index HNSW
+Index lấy `hnsw.ef_search` ứng viên (mặc định 40) rồi mới xét `WHERE`. Nếu không quét tiếp, điều kiện khớp 10% số dòng chỉ còn trung bình khoảng 4 kết quả.
 
 ```sql
 SET hnsw.iterative_scan = strict_order; -- pgvector 0.8; từ 1.0 đã bật sẵn
 ```
 
 ### Ghi nhớ
-- Quyền nằm trong SQL, lấy từ principal đã xác thực.
+- Lọc quyền trong SQL theo principal đã xác thực.
 - Lưu `embedding_model` cạnh vector.
-- Vector index tối đa 2.000 chiều (`vector`), 4.000 (`halfvec`).
+- Index tối đa 2.000 chiều (`vector`), 4.000 (`halfvec`).
 ### Điểm phỏng vấn
-- Vì sao không để LLM tự lọc quyền? → Thứ đã vào prompt đều có thể bị lộ.
-- Lọc làm mất kết quả? → Index lọc sau quét; iterative scan, partial index, partition.
-- Khi nào cần vector DB riêng? → Hàng trăm triệu vector, hoặc tải tìm kiếm làm chậm OLTP.
+- Vì sao không để LLM tự lọc quyền? → Nội dung đã vào prompt đều có thể bị lộ.
+- Vì sao thêm `WHERE` thì thiếu kết quả? → Index lọc sau khi quét; dùng iterative scan, partial index hoặc B-tree.
+- Khi nào cần database vector riêng? → Khi có hàng trăm triệu vector, hoặc tìm kiếm làm chậm OLTP.
 ### Lỗi thường gặp
 - Lấy `tenant` từ request param thay vì từ token.
-- Ghép chuỗi filter từ input người dùng.
+- Ghép chuỗi điều kiện lọc từ dữ liệu người dùng gửi lên.
 - Trộn vector của hai model embedding trong một cột.
 ::::
 
-Công ty có 12 chi nhánh, 40.000 tài liệu nội bộ và một con bot trả lời câu hỏi từ đống tài liệu đó. Một nhân viên Đà Nẵng hỏi "chính sách thưởng Tết", bot trả lời rất đầy đủ, kèm bảng lương thưởng của chi nhánh Hà Nội. Mở prompt ra thì đã có sẵn câu "chỉ trả lời theo quyền của người dùng".
+Công ty có 12 chi nhánh, 40.000 tài liệu nội bộ và một con bot trả lời câu hỏi từ số tài liệu đó. Một nhân viên Đà Nẵng hỏi "chính sách thưởng Tết", bot trả lời rất đầy đủ, kèm bảng lương thưởng của chi nhánh Hà Nội. Mở prompt ra thì đã có sẵn câu "chỉ trả lời theo quyền của người dùng".
 
-Câu dặn đó không cứu được gì, vì lúc model đọc tới nó thì bảng lương đã nằm ngay bên dưới.
+Câu dặn đó không có tác dụng, vì lúc model đọc tới nó thì bảng lương đã nằm ngay bên dưới.
 
-## Bảng lương vào prompt từ lúc nào
+## RAG và cách lọc quyền trong câu SQL tìm tài liệu
 
 Bot kiểu này chạy theo cách gọi là RAG (retrieval-augmented generation). Từ trước, tài liệu được cắt thành từng đoạn vài trăm token, mỗi đoạn đi qua một model embedding để thành một dãy số, hai đoạn gần nghĩa thì hai dãy số gần nhau. Khi có câu hỏi, đổi câu hỏi thành dãy số tương tự, tìm vài đoạn gần nhất, dán vào prompt rồi mới gọi model.
 
@@ -93,7 +93,7 @@ List<Chunk> search(Principal user, float[] q) {
 
 `tenantId` và nhóm lấy từ người đã đăng nhập. Lấy từ tham số request thì ai cũng tự đổi được. Khi quyền của một tài liệu thay đổi, cập nhật `acl_groups` của mọi đoạn thuộc nó trong cùng transaction. Làm được vậy là nhờ vector nằm chung database với dữ liệu gốc, và với mình đó là lý do lớn nhất để dùng pgvector.
 
-## Thêm WHERE xong thì mất kết quả
+## Index HNSW lọc WHERE sau khi quét nên trả thiếu kết quả
 
 Bảng lớn thì cần index, thường là HNSW với `vector_cosine_ops`. Ops này đi với toán tử `<=>`, viết nhầm thành `<->` là PostgreSQL quét cả bảng.
 
@@ -103,7 +103,7 @@ pgvector 1.0, ra tháng 12/2026, đã sửa mặc định: thiếu kết quả t
 
 Quét tiếp cũng có điểm dừng, khoảng 20.000 dòng. Nên với chi nhánh nhỏ, cách chắc hơn là B-tree trên `tenant_id`: lọc ra vài nghìn đoạn trước rồi so khoảng cách từng đoạn, kết quả đúng tuyệt đối mà vẫn nhanh. Chi nhánh thật lớn thì cho một partial index riêng.
 
-## Lúc nào nên nghĩ tới thứ khác
+## Giới hạn của pgvector và khi nào cần database vector riêng
 
 Dưới khoảng 50.000 đoạn sau khi lọc thì chưa cần index vector. Từ đó tới vài triệu đoạn, pgvector với HNSW chạy tốt miễn là index nằm vừa trong RAM. Lên hàng trăm triệu, hoặc khi việc tìm kiếm làm chậm các giao dịch chính, hãy xem database vector riêng, và nhớ rằng lúc đó quyền phải đồng bộ sang một nơi thứ hai.
 
@@ -113,7 +113,7 @@ Cuối cùng là tên model embedding, cột `embedding_model` trong câu SQL. V
 
 ## Bài tập
 
-### Bài 1: Đã lọc theo phòng ban
+### Bài 1: Kiểm tra endpoint RAG lọc tài liệu theo phòng ban
 
 Endpoint này được giới thiệu là "đã lọc theo phòng ban". Tìm lỗi và viết test chứng minh.
 
@@ -137,12 +137,12 @@ Test: đăng nhập bằng người phòng `sales`, gọi `/ask?dept=hr` rồi g
 Sửa: dựng điều kiện bằng `FilterExpressionBuilder`, `b.eq("dept", principal.dept())`.
 ::::
 
-### Bài 2: Bot nói không biết
+### Bài 2: pgvector trả thiếu kết quả ở chi nhánh nhỏ
 
 Hệ thống chạy pgvector 0.8. Sau khi thêm điều kiện `tenant_id`, tỉ lệ trả lời "không có thông tin" tăng từ 4% lên 31%, gần như toàn ở các chi nhánh nhỏ. `EXPLAIN` cho thấy `Index Scan using chunk_embedding_idx`. AI đề xuất tăng `topK` lên 50. Bạn thấy sao?
 
 ::::deep[Lời giải Bài 2]
-Tăng `topK` không giúp gì. Số đoạn HNSW lấy ra do `ef_search` quyết định, vẫn là 40 đoạn gần nhất của cả bảng, và chi nhánh nhỏ hiếm khi có đoạn nào trong số đó. Với chi nhánh lớn thì `topK` 50 còn nhét thêm đoạn không liên quan vào prompt.
+Tăng `topK` không giúp gì. Số đoạn HNSW lấy ra do `ef_search` quyết định, vẫn là 40 đoạn gần nhất của cả bảng, và chi nhánh nhỏ hiếm khi có đoạn nào trong số đó. Với chi nhánh lớn thì `topK` 50 còn đưa thêm đoạn không liên quan vào prompt.
 
 Sửa nhanh: bật `hnsw.iterative_scan = strict_order` bằng `ALTER DATABASE`, hoặc lên pgvector 1.0, nơi nó đã bật sẵn.
 

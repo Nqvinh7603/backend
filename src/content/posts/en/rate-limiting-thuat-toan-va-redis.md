@@ -18,25 +18,25 @@ Token bucket is what I reach for first: it costs two numbers per customer and le
 
 ::::sheet
 ### What rate limiting is
-Capping how many requests one **subject** (API key, user, IP) may send per time window, to stop abuse and protect the backend. Over the cap you return **`429`** with `Retry-After`.
+Rate limiting caps how many requests an API key, user or IP may send in a period of time. Requests over the limit get `429` with `Retry-After`.
 
-- Nginx `limit_req`: coarse per-IP blocking
-- Gateway: per API key and pricing plan
-- In the service: costly actions, like OTP 3 per 10 minutes
-- `RateLimit-Remaining` headers let clients throttle themselves
+- Nginx `limit_req` blocks coarsely per IP.
+- The gateway limits per API key and pricing plan.
+- The service limits costly actions, such as 3 OTPs per 10 minutes.
+- `RateLimit-Remaining` helps clients slow themselves down.
 
-### The five algorithms
-They differ in three ways: bursts at window edges, memory per key, and whether requests wait. Example: 10 requests per minute.
+### Rate limiting algorithms compared
+The algorithms differ in burst handling, memory per key and whether requests wait.
 
 | Algorithm | Memory/key | Weakness |
 | --- | --- | --- |
-| Fixed window | 1 number | Lets 2× through at the edge |
-| Sliding log | N timestamps | Memory-hungry |
-| Sliding counter | 2 numbers | An estimate, small error |
+| Fixed window | 1 number | Lets double through at the window edge |
+| Sliding log | N timestamps | Uses a lot of memory |
+| Sliding window counter | 2 numbers | An estimate, slightly off |
 | Leaky bucket | a queue | Requests must wait |
 
-### Token bucket
-A bucket holds up to **`capacity`** tokens, refilled at **`rate`** tokens per second; each request takes one. It stores two numbers: tokens left and the last refill time.
+### How a token bucket works
+A bucket holds up to **`capacity`** tokens, refills at **`rate`** tokens per second, and each request takes one. You store only the tokens left and the last calculation time.
 
 ```mermaid
 flowchart TD
@@ -46,8 +46,8 @@ flowchart TD
   C -->|no| E["429 + Retry-After"]
 ```
 
-### Distributed on Redis
-Many gateways share one bucket, so the state lives in Redis. Read, compute and write sit in **one Lua script** that runs atomically.
+### Token bucket on Redis with a Lua script
+The gateways share one bucket in Redis. One **Lua script** reads, calculates and writes, so no other command runs in between.
 
 ```lua
 local s = redis.call('HMGET', KEYS[1],
@@ -62,28 +62,28 @@ redis.call('HSET', KEYS[1],
   'tokens', tokens, 'ts', now)
 ```
 
-### When Redis is slow or down
-Decide up front, based on what the limit protects. Take tokens **in batches** to save a round-trip per request.
+### Fail-open and fail-closed when Redis is slow or down
+Decide in advance, based on what the limit protects. Under high load, gateways take tokens in batches to call Redis less.
 
 | Mode | When |
 | --- | --- |
-| Fail-open, allow all | Fairness, light abuse protection |
+| Fail-open, allow all | Fair sharing, light abuse protection |
 | Fail-closed, block all | Sending OTPs, moving money |
 | Combined | 5–10 ms timeout, circuit breaker, local limit |
 
 ### Remember
-- Token bucket: 2 numbers per key, O(1), bursts up to `capacity`.
-- Need perfectly even output? Pick leaky bucket.
-- Take `now` from Redis `TIME`, not the caller's clock.
-- 200K requests/s exceeds one Redis node: use Redis Cluster.
+- A token bucket stores 2 numbers per key and allows bursts up to `capacity`.
+- If requests must leave at an even pace, pick a leaky bucket.
+- Take `now` from the Redis `TIME` command, not from the caller.
+- At 200,000 requests/s one Redis node isn't enough; use Redis Cluster.
 ### Interview points
-- What's wrong with fixed window? → Lets twice the limit through at the edge.
-- Token vs leaky bucket? → Token allows bursts; leaky queues and drains evenly.
-- Why is GET then SET wrong? → Two instances both read "1 left", both pass.
+- What's wrong with a fixed window? → It can let double the limit through at the window edge.
+- How do token and leaky buckets differ? → Token buckets allow bursts; leaky buckets queue requests and release them evenly.
+- Why is GET then SET wrong? → Two gateways both read 1 token left and both let a request through.
 ### Common mistakes
-- Thinking sliding windows stop bursts: 10 requests can still land in 100 ms.
-- Not deciding fail-open or fail-closed before Redis goes down.
-- Read-compute-write in Java instead of one atomic Lua script.
+- Thinking a sliding window stops bursts, when 10 requests can still land within 100 ms.
+- Not choosing fail-open or fail-closed before Redis goes down.
+- Doing the read, calculation and write in Java instead of one Lua script.
 ::::
 
 ::::lab
@@ -118,9 +118,9 @@ Drop the Lua and do the same algorithm as separate commands from Java: `ZCARD`, 
 
 Your API gives each customer 10 requests a minute. The first idea everyone has is a counter in Redis that starts again from 0 each minute. One customer sends 10 requests at 00:59 and another 10 at 01:00. All 20 get through, in two seconds.
 
-The counter isn't wrong. It counts by the minutes on the clock, and customers don't send by the minutes on the clock. This is called a fixed window. It suits places where letting double through for a moment does no harm, and since Redis 8.8 a single `INCREX` command counts, enforces the cap and sets the expiry.
+The counter works as written. It counts by the minutes on the clock, while a customer's requests can bunch up on both sides of the minute change. This is called a fixed window. It suits places where letting double through for a moment does no harm, and since Redis 8.8 a single `INCREX` command counts, enforces the cap and sets the expiry.
 
-## Looking back over the last 60 seconds
+## Sliding log and sliding window counter over the last 60 seconds
 
 To be stricter, record the time of every request, and for each new one count how many fell in the last 60 seconds. That is a sliding log. It is exact, but a customer allowed 600 requests a minute means remembering 600 timestamps, times the number of customers.
 
@@ -128,15 +128,15 @@ A sliding window counter keeps only two counters, this minute and the previous o
 
 Both still limit only the total. Ten requests can arrive in the first 100 milliseconds, and if the machine behind can't take that burst, you haven't protected anything yet.
 
-## A bucket of tokens
+## Token bucket allows bursts, leaky bucket evens out requests
 
-A token bucket looks at it differently. Each customer has a bucket and tokens drop in at a steady pace, say one a second, until it is full. Each request takes a token, and when the bucket is empty the request is refused. The size of the bucket is how many requests can come at once, and the refill rate is the long-term average. You can tune the two separately.
+A token bucket limits the burst size and the average rate separately. Each customer has a bucket and tokens drop in at a steady pace, say one a second, until it is full. Each request takes a token, and when the bucket is empty the request is refused. The size of the bucket is how many requests can come at once, and the refill rate is the long-term average. You can tune the two separately.
 
-Nobody actually drops tokens in. You store how many are left and when you last worked it out, and when a request arrives you add what is owed for the time that has passed.
+You don't need a background thread to drop tokens in. Store how many are left and when you last worked it out, and when a request arrives, add what is owed for the time that has passed.
 
 A leaky bucket puts requests in a queue and lets them out at an even pace, so any request may have to wait. I use it when calling a partner's API with a hard quota. For limiting customers calling in, I pick the token bucket.
 
-## Two gateways both see one token left
+## A Lua script on Redis prevents race conditions between gateways
 
 With several gateways, the bucket has to live somewhere shared, which is Redis. If Java code reads the number of tokens, subtracts and writes it back, two gateways can both read 1 and both let a request through. Put all three steps in one Lua script, and Redis finishes the script before it runs anything else:
 
@@ -161,17 +161,17 @@ The time comes from Redis's `TIME` command. If you used each gateway's clock, a 
 
 When you refuse a request, return `429` with `Retry-After` so the customer knows when to try again. If you want a library, Bucket4j works with Redis. Guava and Resilience4j only count within one JVM, so with 30 gateways customers get 30 times the limit.
 
-## When Redis is slow or down
+## Fail-open and fail-closed when Redis is slow or down
 
-Every request now asks Redis a question, so a slow Redis slows down the whole API. Give that question a timeout of 5 to 10 ms, and decide beforehand what happens when it runs out.
+Every request now calls Redis once, so a slow Redis slows down the whole API. Give that call a timeout of 5 to 10 ms, and decide beforehand what happens when it runs out.
 
-If the limit is there to share things fairly, let requests through, since blocking every customer because a counter broke is worse. If it protects money or something dangerous, like sending OTP texts or moving funds, block. In between, you can fall back to a bucket in each gateway's memory, sized as the limit divided by the number of machines.
+If the limit is there to share things fairly, let requests through (fail-open), since blocking every customer because a counter broke is worse. If it protects something costly or risky, like sending OTP texts or moving funds, block (fail-closed). In between, you can fall back to a bucket in each gateway's memory, sized as the limit divided by the number of machines.
 
 Under very high load, let each gateway take 20 tokens at a time and spend them locally, which removes most of the calls to Redis. The total will be slightly off, so keep the batch small compared with the bucket.
 
 ## Exercises
 
-### Exercise 1: Three plans
+### Exercise 1: Design a rate limiter for three plans
 
 Free gets 60 requests a minute, Pro 1,000, and Enterprise 10,000 with bursts of up to 2,000. There are 5 million API keys and a peak of 150,000 requests a second through 30 gateways. Choose the algorithm, the parameters, where to store it, and what to do when Redis is slow.
 
@@ -183,7 +183,7 @@ Store them in a Redis Cluster under `rl:{apiKey}`. 5 million keys at around 100 
 The timeout is 10 ms. If more than half the calls fail within 10 seconds, stop calling Redis and switch to Bucket4j in memory with the limit divided by 30. Read endpoints let requests through; the endpoint that sends SMS blocks them.
 ::::
 
-### Exercise 2: A limiter that "stops bursts"
+### Exercise 2: Burst handling in a sliding window log
 
 AI writes a sliding window log with a ZSET, limited to 600 requests a minute, and says it "stops bursts, safe for a search API that can only take 20 requests a second". Is that right? How much memory does it need for 1 million keys?
 

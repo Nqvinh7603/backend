@@ -17,8 +17,8 @@ Redis runs every command one after another on a single thread. It is fast becaus
 :::
 
 ::::sheet
-### What Redis is
-An **in-memory key-value store** whose values have **types** (string, list, hash, set, sorted set, stream; since Redis 8 also JSON, time series, vector sets) with commands that run on the server. Memcached stores only byte strings, multi-threaded.
+### Redis and how it differs from Memcached
+Redis is an in-memory key-value store. Values have types (string, list, hash, set, sorted set, stream; since Redis 8 also JSON, time series, vector sets) and commands run on the server. Memcached stores only byte strings.
 
 | | Redis | Memcached |
 | --- | --- | --- |
@@ -26,8 +26,8 @@ An **in-memory key-value store** whose values have **types** (string, list, hash
 | Data types | Many types | Byte strings only |
 | Persistence, replicas | RDB, AOF, Sentinel, Cluster | Not built in |
 
-### Why it is fast
-The bottleneck is **network and memory**, not CPU: a `GET` costs a few hundred ns of CPU, a network round-trip 100–500 µs. One **event loop** serves every socket.
+### Why Redis is fast
+The data is already in RAM. A `GET` costs a few hundred ns of CPU and a network round trip 100–500 µs, so one **event loop** can serve every socket.
 
 ```mermaid
 flowchart TD
@@ -39,16 +39,16 @@ flowchart TD
   S --> E
 ```
 
-### What single-threaded means
-**Command execution is still one thread**, even in Redis 8: no locks, every command is atomic. The price: one slow command makes **every** client wait.
+### What single-threaded means in Redis
+Redis runs every command on one thread, even in Redis 8, so each command is atomic without locks. In return, one slow command makes every client wait.
 
-- io-threads: only parallel socket I/O, off by default; Redis 8 rewrote the mechanism.
-- Persistence uses a child process via `fork()`.
-- `KEYS *`, `HGETALL` on a giant hash block all: use `SCAN`.
-- Need more cores: run several instances or Redis Cluster.
+- **io-threads** only read and write sockets and are off by default; Redis 8 rewrote them.
+- RDB snapshots and AOF rewrites run in a child process from `fork()`.
+- `KEYS *` and `HGETALL` on a large hash block everything; use `SCAN` and `HSCAN`.
+- To use more cores, run several instances or Redis Cluster.
 
-### Small is compact, big converts
-Small collections use **listpack** (one contiguous byte array, no pointers). Past the threshold they convert for good to a hashtable.
+### Small hashes use listpack, large ones use hashtable
+Small collections use a **listpack**, one contiguous byte array. Past the threshold they become a hashtable for good.
 
 ```text
 Redis 7.4: 512 fields listpack 5,168 B -> 513 fields hashtable 28,816 B (5.6×)
@@ -57,45 +57,45 @@ Threshold: ≤ 512 fields AND each value ≤ 64 B
 Large sorted set: dict + skiplist, O(log N)
 ```
 
-### Expiry and full memory
-Expired keys are removed **lazily** when a command touches them, and **actively** by a sampling cycle 10 times per second. At `maxmemory`, `maxmemory-policy` decides.
+### Expired keys and maxmemory-policy
+Redis removes an expired key when a command touches it, or in a sampling loop 10 times per second. At `maxmemory`, **`maxmemory-policy`** decides.
 
 | Instance role | Policy |
 | --- | --- |
 | Pure cache | `allkeys-lru` or `allkeys-lfu` |
-| Sessions, locks, queues | `noeviction`, separate instance |
-| Both mixed | Avoid; if forced, `volatile-lru` |
+| Sessions, locks, queues | `noeviction`, on a separate instance |
+| Cache mixed with sessions | Avoid; if you must, `volatile-lru` |
 
 ### Remember
-- Network and RAM are the bottleneck, not CPU.
-- `INCR` is atomic for free: one thread runs commands.
-- Add TTL jitter to avoid mass expiry.
-- Group small keys into hashes ≤ 512 fields to save RAM.
+- Redis usually hits network or RAM limits before CPU.
+- `INCR` is atomic because only one thread runs commands.
+- Add jitter to TTLs so keys don't expire together.
+- Group small values into hashes of at most 512 fields to save RAM.
 ### Interview points
-- Single-threaded yet fast? → Data in RAM, no locks, epoll serves many sockets.
-- Is Redis 6 and later still single-threaded? → Commands yes; io-threads only handle sockets.
-- What happens when memory is full? → Default `noeviction` rejects writes, reads still work.
+- Why is one thread still fast? → Data is in RAM, there are no locks, and epoll serves many sockets.
+- Is Redis 6 and later still single-threaded? → Commands still use one thread; io-threads only handle sockets.
+- What happens when memory is full? → The default is `noeviction`: Redis rejects writes but still serves reads.
 ### Common mistakes
 - Running `KEYS *` in production and blocking Redis for seconds.
-- One field over 64 bytes turns the whole hash into a hashtable.
-- Many keys with the same TTL expiring together: latency spikes, cache avalanche.
+- Letting one value over 64 bytes turn the whole hash into a hashtable.
+- Giving many keys the same TTL, so they expire together and cause a cache avalanche.
 ::::
 
 Your Redis holds 8 million keys and `GET` has a p99 of 0.4 ms. At two in the morning a session cleanup job calls `KEYS session:*`. Redis goes silent for 2.1 seconds and 1,200 requests time out. The dashboards show CPU under 15%, and the Redis log has no errors.
 
 Average CPU is misleading here. The machine has many cores but Redis runs commands on only one of them, and that core was busy for two full seconds with one command.
 
-## Everyone queues at the same counter
+## Redis runs every command on one thread
 
 Every command from every client goes through one thread, one at a time. That sounds slow, but a `GET` costs a few hundred nanoseconds of CPU while a network round trip takes 100 to 500 microseconds. Most of the time is spent on the wire. Redis uses `epoll`, so the operating system tells it which sockets have data, and one thread can look after tens of thousands of connections without waiting on any of them.
 
-Running one at a time also gives you something for free: no command is ever interrupted by another. Two requests that `INCR` the same key always get two different numbers, with no lock.
+Running one at a time also has a benefit: no command is ever interrupted by another. Two requests that `INCR` the same key always get two different numbers, with no lock.
 
-The price is that when a command has to walk through many elements, everyone behind it waits. `KEYS` looks at all 8 million keys. `HGETALL` on a giant hash, `SMEMBERS` on a large set and `LRANGE 0 -1` do the same kind of damage. Turning on io-threads doesn't help, because those threads only read and write sockets. Redis 8 rewrote that part to be faster, and commands still run on one thread. So do they in Valkey, the BSD fork of Redis 7.2.4 that many cloud services now run.
+The price is that when a command has to walk through many elements, every command behind it waits. `KEYS` looks at all 8 million keys. `HGETALL` on a giant hash, `SMEMBERS` on a large set and `LRANGE 0 -1` have the same effect. Turning on io-threads doesn't help, because those threads only read and write sockets. Redis 8 rewrote that part to be faster, and commands still run on one thread. So do they in Valkey, the BSD fork of Redis 7.2.4 that many cloud services now run.
 
-## Cleaning up sessions without making anyone wait
+## Using SCAN and UNLINK instead of KEYS and DEL
 
-`SCAN` does the same job as `KEYS` in many short turns, and Redis serves other clients between turns. `UNLINK` detaches the key right away and lets a background thread free the memory, so removing a large value doesn't hold up the queue the way `DEL` does.
+`SCAN` does the same job as `KEYS` in many short turns, and Redis serves other clients between turns. `UNLINK` detaches the key right away and lets a background thread free the memory, so removing a large value doesn't make other commands wait the way `DEL` does.
 
 ```java
 // Wrong: KEYS walks the whole keyspace on the single command thread
@@ -121,25 +121,25 @@ redis.opsForValue().set(key, json, ttl);
 
 To stop anyone typing `KEYS` in production by accident, block the dangerous group with the ACL rule `-@dangerous` on the application's account.
 
-## Expired keys don't vanish on time
+## How Redis removes expired keys and why TTLs need jitter
 
-The last lines of that code add a random amount to the TTL. The reason is how Redis cleans up. When a command touches a key that is past its time, Redis deletes it. Keys nobody reads wait for a loop that runs 10 times a second and samples a few keys with a TTL each time.
+The last lines of the code in the previous section add a random amount (jitter) to the TTL. The reason is how Redis cleans up. When a command touches a key that is past its time, Redis deletes it. Keys nobody reads wait for a loop that runs 10 times a second and samples a few keys with a TTL each time.
 
 That loop runs on the same thread as the commands. A million keys loaded together with the same TTL expire together, the loop has far more to do, and latency jumps. `SLOWLOG` shows nothing, since this isn't a client command. To see it, set `latency-monitor-threshold` and call `LATENCY DOCTOR`.
 
-## One more field, five times the memory
+## A hash over 512 fields changes from listpack to hashtable
 
 Redis stores a small hash as one continuous run of bytes called a listpack, with almost no overhead. Once the hash has more than 512 fields, or one value longer than 64 bytes, it becomes a real hash table and never goes back. Measured on Redis 7.4, a hash of 512 short fields takes 5 KB, and one more field makes it 28 KB.
 
 So with millions of small values of one kind, group them into hashes under 512 fields instead of giving each its own key. If every value needs its own expiry, separate keys are simpler, or use `HEXPIRE`, available since Redis 7.4.
 
-## When RAM is full
+## Choosing a maxmemory-policy for when Redis runs out of RAM
 
 By default, Redis refuses writes once it reaches `maxmemory`. On an instance that is only a cache I set `allkeys-lru` or `allkeys-lfu` so it drops rarely used keys by itself; a lost key is just another read from the database. Sessions, locks and queues stay on `noeviction`, on a different instance. Put them next to the cache and one large cache load can push your customers' sessions out.
 
 ## Exercises
 
-### Exercise 1: The "light, hourly" cart cleanup
+### Exercise 1: Review a job that deletes abandoned carts in Redis
 
 Production has 3 million carts, one hash each. A colleague sends you this for review. Find what will cause trouble and fix it.
 
@@ -164,7 +164,7 @@ void cleanAbandonedCarts() {
 To prove it, load 1 million test keys, run the job, then look at `SLOWLOG GET` and `LATENCY LATEST`.
 ::::
 
-### Exercise 2: Slow at the top of every hour
+### Exercise 2: Redis latency rises at the top of every hour
 
 p99 is normally 1 ms but jumps to 80 ms for a few seconds at the top of every hour. At 10:00:02 `INFO stats` shows `expired_keys` up by 900,000 from a minute earlier, and `SLOWLOG GET` is empty. What is the most likely cause, what do you do in the next 15 minutes, and what do you need to rule out?
 
