@@ -46,7 +46,8 @@ public class OrderReminderRepository {
  * Open orders (PENDING, or PAID_CLAIMED without the money) of active non-staff members, still valid, created at least
 	 * {@code minAge} ago, whose QR was shown in this order's window, without a reminder yet, no reminder about another order within
 	 * {@code perUser} (a reminder about an order the member replaced by a newer one does not count), no live paid access
-	 * that already covers the order, and no other order paid since this one was created. Live paid access covers an
+	 * that already covers the order, no "Nhắc đơn" mail sent by an admin, and no other order paid since 24 hours before this
+	 * one was created (29/12/2026: checkout opened a Max order by itself right after a buyer paid). Live paid access covers an
 	 * order when the order sells no notebook (notebooks are never part of Pro or Max) and a live PAYMENT entitlement is
 	 * MAX or of the order's tier: paid Pro still gets reminded about a Max upgrade, a notebook or a combo (16/12/2026),
 	 * never about more Pro. The orders are locked (skip locked) so a payment confirmed meanwhile waits for this
@@ -75,6 +76,7 @@ public class OrderReminderRepository {
 				  and i.intent_rank >= 1
 				  and q.qr_at is not null
 				  and x.created_at <= :createdBefore
+				  and x.nudged_at is null
 				  and not r.first_sent
 				  and not exists (select 1 from order_reminder o
 				                  join payment_order po on po.id = o.order_id
@@ -82,7 +84,7 @@ public class OrderReminderRepository {
 				                    and po.cancel_reason is distinct from 'replaced')
 				  and not exists (select 1 from payment_order p
 				                  where p.user_id = x.user_id and p.id <> x.id and p.status = 'CONFIRMED'
-				                    and p.confirmed_at >= x.created_at)
+				                    and p.confirmed_at >= x.created_at - interval '24 hours')
 				  and not (x.notebook is null and x.course is null and exists (select 1 from entitlement e
 				                  where e.user_id = x.user_id and e.source = 'PAYMENT' and e.revoked_at is null
 				                    and (e.expires_at is null or e.expires_at > :now)

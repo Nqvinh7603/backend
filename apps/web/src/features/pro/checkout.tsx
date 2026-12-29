@@ -263,7 +263,10 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
   const [fromGift] = useState(() => typeof window !== "undefined" && giftFromSearch(window.location.search) !== "");
   const canAutoCreate = (voucherPending: boolean) => !!status && !isSteerPrimary && shouldAutoCreate({ ...status, plans: buyable }, plan, voucherPending, Boolean(requestedPlan()), now ?? undefined, fromGift);
   const autoCreate = useEffectEvent(() => {
-    if (autoCreated.current || !canAutoCreate(isVoucherPending)) return;
+    if (autoCreated.current || !status || !canAutoCreate(isVoucherPending)) return;
+    // Quay lại trang khi đơn đang mở rồi tiền về: người mua vừa trả xong, không tự tạo thêm đơn khác (29/12/2026: trả Pro trọn đời
+    // xong có ngay đơn Max không ai bấm).
+    if (seenCourse.current || isPaidNow(hadOpenOrder.current, status)) return;
     autoCreated.current = true;
     void createOrder(plan!, voucherForPlan(voucher.quote, plan!));
   });

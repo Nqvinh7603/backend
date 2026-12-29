@@ -220,6 +220,27 @@ class OrderReminderTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenAnotherOrderPaidJustBeforeThisOne_whenDue_thenNothing_butADayLaterReminded() {
+		AppUser buyer = existingUser();
+		Order paid = order(buyer, at(0, 13, 40), at(1, 13, 40), "EXPIRED");
+		jdbc.update("update payment_order set status = 'CONFIRMED', confirmed_at = ? where id = ?", ts(at(0, 13, 59)),
+				paid.id);
+		Order open = qrOrder(buyer);
+		assertThat(run(at(0, 15, 1))).isZero();
+		assertThat(seqs(open)).isEmpty();
+		jdbc.update("update payment_order set confirmed_at = ? where id = ?", ts(at(-2, 13, 59)), paid.id);
+		assertThat(run(at(0, 15, 1))).isEqualTo(1);
+	}
+
+	@Test
+	void givenAnAdminAlreadyNudgedTheOrder_whenDue_thenNoSecondMail() {
+		Order open = qrOrder(existingUser());
+		jdbc.update("update payment_order set nudged_at = ? where id = ?", ts(at(0, 14, 30)), open.id);
+		assertThat(run(at(0, 15, 1))).isZero();
+		assertThat(seqs(open)).isEmpty();
+	}
+
+	@Test
 	void givenSwitchedOffOnTheEmailScreen_whenDue_thenNothing_andSwitchingOnStillSends() {
 		AppUser buyer = existingUser();
 		qrOrder(buyer);
