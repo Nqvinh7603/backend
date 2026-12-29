@@ -17,32 +17,32 @@ Phân trang bằng số trang vừa chậm dần vừa bỏ sót dòng khi dữ 
 :::
 
 ::::sheet
-### Safe và idempotent
-**Safe** = không đổi trạng thái server; **idempotent** = gửi 1 hay N lần thì trạng thái server như nhau. Cả hai nói về server, không nói về response.
+### Method safe và method idempotent
+Method **safe** không đổi trạng thái server. Method **idempotent** gửi một hay nhiều lần thì trạng thái server vẫn như nhau, dù response có thể khác.
 
 | Method | Safe | Idempotent |
 | --- | --- | --- |
 | GET, HEAD | Có | Có |
 | PUT, DELETE | Không | Có |
-| POST, PATCH | Không | POST không, PATCH không đảm bảo |
+| POST, PATCH | Không | POST không, PATCH tuỳ nội dung |
 
-### Vì sao idempotent quan trọng
-Client, proxy, thư viện HTTP và service mesh **tự retry** khi timeout. Retry một POST chuyển tiền mà không có idempotency key là tạo giao dịch thứ hai.
+### Retry khi timeout và Idempotency-Key
+Client, proxy, thư viện HTTP và service mesh có thể tự gọi lại khi timeout. Gọi lại một POST chuyển tiền không có Idempotency-Key sẽ tạo giao dịch thứ hai.
 
 - DELETE lần hai trả 404 vẫn idempotent
-- JSON Merge Patch idempotent, "tăng thêm 10" thì không
-- POST làm idempotent được bằng Idempotency-Key
+- PATCH gửi giá trị cuối thì idempotent, "cộng thêm 10" thì không
+- POST có Idempotency-Key thì gọi lại an toàn
 
-### URL qua API gateway
-URL là danh từ số nhiều, có version, kebab-case. **Tên service** ở đầu path giúp gateway route theo prefix nhưng lộ cấu trúc nội bộ.
+### Đặt URL cho API đi qua gateway
+URL dùng danh từ số nhiều, kebab-case và có version. Tên service ở đầu path giúp gateway dễ chia đường nhưng làm lộ cấu trúc nội bộ.
 
 | Cách | Hợp với |
 | --- | --- |
 | `/order-service/v1/orders` | API nội bộ |
 | `/v1/orders`, gateway ánh xạ | API công khai, mobile, đối tác |
 
-### Hai vấn đề của OFFSET
-`OFFSET 100000` đọc rồi vứt 100.000 dòng, chậm **O(offset)**. Dòng bị xoá giữa hai lần gọi làm dữ liệu trượt qua ranh giới trang: **sót dòng**.
+### OFFSET làm phân trang chậm và sót dòng
+`OFFSET 100000` phải đọc rồi bỏ 100.000 dòng nên trang sâu rất chậm. Khi có dòng bị xoá giữa hai lần gọi, các dòng sau dồn lên trang đã đọc và bị sót.
 
 ```sql
 ... ORDER BY id LIMIT 5 OFFSET 0;  -- 1,2,3,4,5
@@ -51,8 +51,8 @@ DELETE FROM users WHERE id IN (2, 3);
 ... WHERE id > 5 ORDER BY id LIMIT 5; -- 6..10
 ```
 
-### Cursor và deferred join
-**Cursor** lọc các dòng sau dòng cuối trang trước, trang sâu cỡ nào cũng nhanh. Buộc phải "nhảy tới trang 37" thì dùng **deferred join**: rẻ hơn khoảng 10 lần nhưng vẫn O(offset).
+### Cursor pagination và deferred join
+**Cursor** lấy các dòng đứng sau dòng cuối của trang trước, nên trang sâu vẫn nhanh. Cần nhảy tới trang 37 thì dùng **deferred join**, đọc ít hơn khoảng 10 lần nhưng vẫn chậm dần.
 
 ```mermaid
 flowchart TD
@@ -62,30 +62,30 @@ flowchart TD
   D --> E["PostgreSQL cần VACUUM mới nhanh"]
 ```
 
-### Sort và lọc an toàn
-Chỉ cho sort theo field trong **whitelist**, ánh xạ tên field API sang tên cột thật, luôn thêm `id` làm tie-breaker.
+### Whitelist cột cho tham số sort
+Server chỉ sắp xếp theo field trong whitelist, đổi tên field sang tên cột thật và luôn thêm `id` để phân định các dòng bằng nhau.
 
-- Chống SQL injection qua tên cột
-- Chặn sort theo cột không index, gây full scan
-- Server luôn áp lại lọc và phân quyền, không tin cursor
+- Whitelist chặn SQL injection qua tên cột
+- Cột được phép phải có index để tránh full scan
+- Mỗi request phải lọc và kiểm quyền lại, không tin cursor
 
 ### Ghi nhớ
-- Ghi rõ `page` bắt đầu từ 0 hay 1.
+- Tài liệu phải ghi rõ `page` bắt đầu từ 0 hay 1.
 ### Điểm phỏng vấn
-- Method idempotent nhưng không safe? → PUT, DELETE.
-- Cursor đúng cần gì? → Khoá sort duy nhất, index khớp, cursor mờ.
-- Tên service trong URL công khai? → Không, tách service thành breaking change.
+- Method nào idempotent nhưng không safe? → PUT và DELETE.
+- Cursor đúng cần gì? → Khoá sort duy nhất, index khớp, client không cần hiểu cursor.
+- Có để tên service trong URL công khai? → Không, tách service sẽ làm hỏng client.
 ### Lỗi thường gặp
-- Job đồng bộ lặp theo số trang OFFSET, mất dữ liệu khi có xoá.
-- Ép DELETE lần hai trả 204 "cho idempotent".
-- Sort theo `updated_at`: dòng nhảy qua lại giữa các trang.
+- Job đồng bộ dùng OFFSET, sót dữ liệu khi có dòng bị xoá.
+- Ép DELETE lần hai trả 204 vì tưởng response phải giống nhau.
+- Sắp xếp theo `updated_at`, dòng nhảy qua lại giữa các trang.
 ::::
 
 Job đối soát chạy mỗi đêm, gọi `GET /transactions?page=N&size=100` từ trang 0 tới khi hết. Đêm qua, giữa lúc nó đang đọc, có người xoá hai giao dịch ở trang đầu. Mọi dòng phía sau dồn lên hai chỗ. Hai giao dịch đáng lẽ mở đầu trang kế tiếp giờ nằm ở cuối trang vừa đọc xong, và job không quay lại đó nữa.
 
-Không có lỗi nào. Hai giao dịch chỉ đơn giản là chưa từng được đối soát. Trong khi đó trang 1.500 mất 800 ms, vì database phải đọc 150.000 dòng rồi bỏ đi để lấy 100 dòng.
+Job không báo lỗi gì, nhưng hai giao dịch đó chưa từng được đối soát. Trong khi đó trang 1.500 mất 800 ms, vì database phải đọc 150.000 dòng rồi bỏ đi để lấy 100 dòng.
 
-## Nhớ dòng cuối thay cho số trang
+## Cursor pagination: nhớ dòng cuối thay cho số trang
 
 ```mermaid
 flowchart LR
@@ -114,13 +114,13 @@ String sql = """
 // trang 1 hay trang 10.000 đều ~0,02 ms; dòng bị xoá giữa hai lần gọi không làm sót dòng khác
 ```
 
-Có mấy chỗ sai là cursor lại sót dòng như cũ. Hai giao dịch có thể cùng `created_at`, nên phải kèm `id` để phân định. Index phải đúng thứ tự với `ORDER BY`. Và đừng đổi thời gian sang mili giây khi đóng gói cursor: PostgreSQL lưu tới micro giây, phần bị cắt đi đủ để vài dòng trong cùng mili giây đó biến mất.
+Làm sai một trong ba điểm sau thì cursor vẫn sót dòng. Hai giao dịch có thể cùng `created_at`, nên phải kèm `id` để phân định. Index phải đúng thứ tự với `ORDER BY`. Và đừng đổi thời gian sang mili giây khi đóng gói cursor: PostgreSQL lưu tới micro giây, phần bị cắt đi đủ để vài dòng trong cùng mili giây đó biến mất.
 
-Lấy dư một dòng để biết còn trang sau không, khỏi phải `COUNT(*)`. Trả cursor ra dưới tên `next_cursor` và coi nó là một chuỗi client không cần hiểu, để sau này bạn đổi cách sắp xếp mà không ai hỏng. Nhưng Base64 ai cũng giải mã được, nên mỗi request vẫn phải kiểm quyền và áp lại điều kiện lọc. Đừng nhét `tenant_id` vào cursor rồi tin nó.
+Lấy dư một dòng để biết còn trang sau không, khỏi phải `COUNT(*)`. Trả cursor ra dưới tên `next_cursor` và coi nó là một chuỗi client không cần hiểu, để sau này bạn đổi cách sắp xếp mà không làm hỏng client nào. Nhưng Base64 ai cũng giải mã được, nên mỗi request vẫn phải kiểm quyền và áp lại điều kiện lọc. Đừng nhét `tenant_id` vào cursor rồi tin nó.
 
-## Khi admin vẫn cần nhảy tới trang 37
+## Deferred join: giảm chi phí OFFSET khi cần số trang
 
-Cursor chỉ đi tới từng bước. Trang quản trị cần thanh số trang thì vẫn dùng `OFFSET`, và có cách làm nó đỡ đau: phân trang trên index để lấy mười `id` trước, rồi mới lấy đủ cột cho mười dòng đó.
+Cursor chỉ lấy được trang kế tiếp, không nhảy thẳng tới trang 37. Trang quản trị cần thanh số trang thì vẫn dùng `OFFSET`, và giảm chi phí bằng deferred join: phân trang trên index để lấy mười `id` trước, rồi mới lấy đủ cột cho mười dòng đó.
 
 ```sql
 SELECT u.* FROM (
@@ -132,7 +132,7 @@ ORDER BY u.created_at DESC, u.id DESC;
 
 Đo trên bảng 200.000 dòng, cách này đọc ít hơn khoảng 10 lần. Nó vẫn chậm dần theo số trang, và trên PostgreSQL chỉ nhanh khi bảng đã `VACUUM`. Job quét toàn bộ dữ liệu thì đừng dùng.
 
-## Mạng đứt rồi gọi lại
+## Method idempotent: gọi lại an toàn khi timeout
 
 Timeout không cho bạn biết server đã làm hay chưa. Thư viện HTTP, proxy, service mesh nhiều khi tự gọi lại giúp, và gọi lại có an toàn không thì tuỳ method.
 
@@ -140,17 +140,17 @@ Một method gọi là idempotent khi gọi một lần hay năm lần, trạng 
 
 PATCH thì tuỳ nội dung. `{"age": 34}` gửi mấy lần cũng thế. "Cộng thêm 10 vào số dư" thì mỗi lần một khác. Khi thiết kế, cố cho client gửi giá trị cuối cùng họ muốn, đừng gửi phần chênh lệch.
 
-## Những thứ khó đổi khi đã có người dùng
+## Đặt URL, version và tham số sort cho API công khai
 
-Client nội bộ thì nhắn một câu là họ sửa. Client của đối tác thì có khi cả năm. Vì vậy hãy viết đặc tả OpenAPI và cho người dùng nó xem trước khi code, rồi để CI so bản mới với bản cũ và báo khi có thay đổi làm hỏng client.
+Khi API thay đổi, client nội bộ có thể sửa ngay, còn client của đối tác có khi mất cả năm. Vì vậy hãy viết đặc tả OpenAPI và cho người dùng nó xem trước khi code, rồi để CI so bản mới với bản cũ và báo khi có thay đổi làm hỏng client.
 
-URL dùng danh từ số nhiều kèm phiên bản: `/v1/orders`. Hành động không khớp với method nào thì biến nó thành danh từ, như `POST /v1/orders/145/cancellation`. Nhiều team để cả tên service vào đường dẫn, `/order-service/v1/orders`, vì gateway dễ chia đường. Gọi nội bộ thì được. Với API công khai, ngày bạn tách `order-service` làm đôi là ngày mọi đối tác phải sửa code, nên để gateway tự ánh xạ `/v1/orders` tới service bên trong.
+URL dùng danh từ số nhiều kèm phiên bản: `/v1/orders`. Hành động không khớp với method nào thì biến nó thành danh từ, như `POST /v1/orders/145/cancellation`. Nhiều team để cả tên service vào đường dẫn, `/order-service/v1/orders`, vì gateway dễ chia đường. Gọi nội bộ thì được. Với API công khai, khi bạn tách `order-service` làm đôi thì mọi đối tác phải sửa code, nên để gateway tự ánh xạ `/v1/orders` tới service bên trong.
 
-Tham số `sort` cũng vậy. Tên cột trong `ORDER BY` không truyền như tham số được, ghép thẳng chuỗi client gửi là mở cửa cho SQL injection. Giữ một bảng tên được phép như `SORTABLE` ở trên, mỗi cột trong đó phải có index, và luôn thêm `id` vào cuối.
+Tham số `sort` cũng nên quyết từ đầu. Tên cột trong `ORDER BY` không truyền như tham số được, còn ghép thẳng chuỗi client gửi thì tạo lỗ hổng SQL injection. Giữ một bảng tên được phép như `SORTABLE` ở trên, mỗi cột trong đó phải có index, và luôn thêm `id` vào cuối.
 
 ## Bài tập
 
-### Bài 1: URL cho lớp học
+### Bài 1: Đặt URL REST cho lớp học và học viên
 
 `course-service` quản lý lớp và học viên, chỉ các service nội bộ gọi. AI đề xuất `POST /course-service/v1/addStudentToClass?classId=7&studentId=s9`. Viết lại cho bốn việc: xem học viên lớp 7, thêm s9, thêm nhiều người một lần, gỡ s9.
 
@@ -167,7 +167,7 @@ Thêm một người dùng PUT vì client đã biết trước địa chỉ củ
 Thêm nhiều người thì phải quyết một điều: một id sai thì bỏ cả lô, hay thêm những người còn lại rồi báo từng kết quả. Lô nhỏ thì bỏ cả lô cho dễ hiểu. Chọn cách nào cũng ghi vào tài liệu.
 ::::
 
-### Bài 2: Đổi sang cursor mà không làm hỏng ai
+### Bài 2: Chuyển từ OFFSET sang cursor mà không hỏng client cũ
 
 Thiết kế lại `GET /v1/transactions` ở đầu bài để job không sót giao dịch và trang sâu vẫn nhanh. Vài client cũ còn dùng `?page=`.
 

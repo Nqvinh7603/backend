@@ -15,8 +15,8 @@ In an incident the first job is to make the errors stop for users; understanding
 :::
 
 ::::sheet
-### The incident lifecycle
-An incident moves through five steps, each answering one question. Measure it with **MTTD** (time to detect) and **MTTR** (time to recover).
+### Five incident response steps, MTTD and MTTR
+An incident moves through five steps. **MTTD** is the mean time to detect, and **MTTR** is the mean time to recover.
 
 ```mermaid
 flowchart TD
@@ -27,26 +27,26 @@ flowchart TD
   E -.->|"prevent recurrence"| A
 ```
 
-### SEV levels and three roles
-**SEV** criteria are written in terms of user impact and decide who gets paged and how often to update. Keep the coordinator (**IC**) separate from the fixers.
+### SEV levels and the IC, Comms, Ops and Scribe roles
+SEV is the severity, judged by how users are affected. The coordinator (**incident commander**, IC) shouldn't also be the one fixing it.
 
 | Role | Does |
 | --- | --- |
-| IC | Coordinates, decides rollback, doesn't debug |
+| IC | Coordinates, decides on rollback, doesn't debug |
 | Comms | Updates internal teams and customers |
-| Ops | Technical work, tells the IC first |
+| Ops | Makes the fixes, tells the IC first |
 | Scribe | Keeps the timeline |
 
-### Mitigate first, find the cause later
-Job one is that users **stop failing**, not that you understand why. If errors started after a change, **roll back** before investigating.
+### Mitigate with a rollback, then find the root cause
+First stop the errors for users. If they started after a change, roll it back, then investigate.
 
-- Roll back deploy or config: the default, it worked yesterday
-- Turn off the feature flag: fastest with a kill switch
-- Scale out: useless if the DB is the bottleneck
-- Shed load: rate limit, return 503 early
+- Rolling back is the default because the old version worked.
+- Turning off a feature flag is even faster.
+- Adding pods doesn't help if the database is the bottleneck.
+- Shedding load means rate limiting or returning 503 early.
 
-### Debug from wide to narrow
-Ask what just changed, then **metrics** (where, since when), **logs** (what error), **traces** (which step is slow). One hypothesis at a time.
+### Debug with metrics, then logs, then traces
+Metrics tell you which service is failing and since when. Logs tell you what the error is, and traces show which step is slow.
 
 ```mermaid
 flowchart TD
@@ -57,50 +57,50 @@ flowchart TD
   D --> E["Traces: slow span"]
 ```
 
-### Signatures of common incidents
-Most backend incidents fall into a few familiar patterns; spot the **signal** and you know the first action.
+### Signs of pool exhaustion, OOMKilled, full disks, TLS errors
+Many incidents have a sign that points to the cause.
 
-| Signal | Pattern |
+| Sign | Usual cause |
 | --- | --- |
 | `active = max`, `pending > 0` | Connection pool exhausted |
-| Exit code 137, no stack trace | OOMKilled by the cgroup |
-| `df` full, `du` can't explain it | Deleted file still open |
-| TLS errors at one exact moment | Certificate expired |
+| Exit code 137, no stack trace | OOMKilled, over the memory limit |
+| `df` says full, `du` finds no large file | Deleted file still held open |
+| TLS errors all start at once | Certificate expired |
 
-### Blameless postmortems
-Ask "**what let** this happen", not "who did it". **Action items** have an owner, a due date, and change the system.
+### Blameless postmortems and action items
+A **blameless** postmortem asks how the system let the mistake through and blames nobody. Each action item has an owner and a due date.
 
-- Priority: eliminate → block automatically → detect sooner
-- Weak: "be more careful writing queries"
-- Strong: "CI fails if a query scans a large table"
-- Pick the 3–5 highest-impact items, track them to done
+- Prefer removing the cause, then blocking it, then detecting it sooner.
+- Weak action item: "be more careful writing queries".
+- Strong action item: "CI fails if a query scans a large table".
+- Pick the 3–5 highest-impact items and track them until done.
 
 ### Remember
-- Five steps: detect, triage, mitigate, resolve, learn.
-- When unsure, declare a higher SEV and lower it later.
-- Capture thread dumps, heap dumps, logs before restarting.
-- Alert on symptoms; every alert links to a runbook.
+- The five steps are detect, triage, mitigate, resolve and write the postmortem.
+- When unsure, declare the higher SEV and lower it later.
+- Save thread dumps, heap dumps and logs before restarting.
+- Alert on symptoms and link every alert to a runbook.
 ### Interview points
-- Why doesn't the IC debug? → Must hold the big picture: people, rollback, updates.
-- Roll back or fix forward? → Roll back by default; fix forward if rollback is unsafe.
-- Pool exhausted, grow the pool? → Not yet; find what holds connections so long.
+- Why doesn't the IC debug? → The IC must track who does what and decide on rollback.
+- Roll back or fix forward? → Roll back by default, and fix forward only if a rollback is unsafe.
+- Do you grow an exhausted pool? → Not yet, find what holds connections so long.
 ### Common mistakes
-- Everyone debugs, nobody coordinates, nobody tells customers.
-- Raising `maximumPoolSize` when the DB is at 95% CPU.
-- Action item "remind the team to double-check": the same mistake repeats.
+- Everyone debugs while nobody coordinates or tells customers.
+- Raising `maximumPoolSize` when the database is at 95% CPU adds load.
+- An action item like "remind the team to double-check" doesn't stop a repeat.
 ::::
 
 At 14:02 a deploy finishes. At 14:06 checkout starts failing for 15% of requests. Five engineers enter the chat channel almost together. Two restart pods. One raises the connection pool to 100. One hurries out a patch. The fifth reads logs. Nobody rolls back the 14:02 deploy, and nobody tells the customers.
 
-It takes 33 minutes for the errors to stop, when going back would have taken about 5. And when they sit down to look for the cause they are stuck, because the restarts have wiped every trace from the pods.
+It takes 33 minutes for the errors to stop, when going back would have taken about 5. When they look for the cause there is no data left to examine, because the restarts have wiped the state of the pods.
 
 All five are good engineers and all of them were working. What they didn't have was an agreement, made beforehand, on who does what.
 
-## One person who doesn't debug
+## Assign an incident commander and comms, declare the SEV
 
 The first person in the channel should take the coordinating role, called incident commander, and say so out loud. This person doesn't open the logs. They ask who is doing what, decide whether to roll back, call in more people, and make sure only one change happens at a time. If three people change three things and the errors stop, nobody knows which one did it.
 
-Someone else handles the news. Customers and managers want to know what is broken, what is being done, and when they will hear more. With a time given, nobody has to come in and ask "is it fixed yet":
+Someone else handles communication (comms). Customers and managers want to know what is broken, what is being done, and when they will hear more. With a time given, nobody has to come in and ask "is it fixed yet":
 
 ```text
 [SEV2] Card payments partially failing - IN PROGRESS
@@ -120,17 +120,17 @@ flowchart LR
   F --> P["Blameless postmortem"]
 ```
 
-## Go back first, understand later
+## Roll back first, find the root cause later
 
 The first question is what just changed. If errors start 4 minutes after a deploy, roll that deploy back without waiting to know what is wrong with it. Yesterday's version ran all day, and a patch written in 10 minutes has been tried by nobody. If the feature is behind a flag, turning the flag off is faster still.
 
-Sometimes you can't go back, for example when a migration has dropped a column the old version needs. Only then fix forward, with a very small patch. Adding pods helps only when the load has really grown. If the database is the bottleneck, more pods are just more people pushing at the same door.
+Sometimes you can't go back, for example when a migration has dropped a column the old version needs. Only then fix forward, with a very small patch. Adding pods helps only when the load has really grown. If the database is the bottleneck, more pods only give it more connections to serve and slow it down further.
 
 When nothing has changed, go from wide to narrow. Metrics tell you which service is failing and since when. Logs tell you what the error is. Traces tell you which step is slow.
 
-## Save the evidence, then restart
+## Save thread dumps, heap dumps and logs before a pod restart
 
-A restart often stops the errors, and it also erases what would have told you why. If you have a few minutes, take one broken pod out of the load balancer and collect these from it. Restart the others.
+A restart often stops the errors, but it also erases the data that would have told you why. If you have a few minutes, take one broken pod out of the load balancer and collect these from it. Restart the others.
 
 ```bash
 kubectl describe pod <pod>                    # Last State: OOMKilled, Exit Code 137
@@ -143,9 +143,9 @@ openssl s_client -connect host:443 -servername host </dev/null \
 
 The two `jcmd` commands need a JDK in the image. If the image only has a JRE, `kill -3 1` also prints a thread dump into the container's log. A heap dump freezes the JVM for a while, so take the pod out of traffic first. If you see exit code 137, that container is already dead and has no heap left to dump: take it from another pod whose memory is climbing.
 
-The last command is for the kind of incident where everything breaks at the same moment and nobody deployed anything. It is usually an expired certificate.
+The last command checks when a TLS certificate expires. Use it when many connections start failing at the same moment and nobody deployed anything, because the usual cause is an expired certificate.
 
-## Write it down so it doesn't come back
+## Write a blameless postmortem with action items
 
 Within a day or two, while people still remember, write the postmortem. The outline is short:
 
@@ -169,19 +169,19 @@ Finally pick three to five tasks, each with a name and a date. A good task chang
 
 ## Exercises
 
-### Exercise 1: You are coordinating
+### Exercise 1: Be the incident commander for a 15% checkout failure
 
 The same 14:02 incident, now with numbers. The p99 of `/checkout` went from 180 ms to 4 seconds, 5xx is 15%. `hikaricp.connections.active` is 30, which is the maximum, and `pending` is 60. Database CPU is 95%, pod CPU 20%. Which SEV do you declare, what do you do first, and which two suggestions do you turn down?
 
 ::::deep[Solution to Exercise 1]
-Declare SEV1, because checkout is where the money comes in. Lower it later if few people are affected.
+Declare SEV1, because customers can't buy anything when checkout fails. Lower it later if few people are affected.
 
 Roll back the 14:02 deploy right away. Meanwhile ask one person to save evidence: the long-running queries in `pg_stat_activity` and a few slow traces. The numbers suggest the new version has a heavy query. The database is busy, the query holds its connection for a long time, the pool runs dry and requests queue.
 
 Turn down raising the pool to 100. The database is already at 95% CPU, and more connections mean more queries at once. Turn down adding pods too, because the pods are idle and each new one opens another set of connections to the database.
 ::::
 
-### Exercise 2: Rewrite the action items
+### Exercise 2: Rewrite action items after a certificate expiry
 
 After an expired certificate, the postmortem lists three tasks: "Remember to renew certificates", "Add monitoring", "Write documentation". Rewrite them so someone can do them.
 

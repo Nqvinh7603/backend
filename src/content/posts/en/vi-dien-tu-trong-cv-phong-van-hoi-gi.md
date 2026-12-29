@@ -17,7 +17,7 @@ An e-wallet is a good project for a CV, because being off by one dong shows imme
 
 Your CV has the line "Built an e-wallet with microservices, Kafka, Redis". The interviewer reads it, nods, and asks: "There is 100k in the wallet, and I tap withdraw 80k on two phones at the same time. What happens?" You say you used `@Transactional`. The next question is: "And why does that stop the second withdrawal?"
 
-Anyone can write down the names of technologies, so they will ask about the places where it breaks. Every line on your CV goes down this path:
+Anyone can write down the names of technologies, so they will ask how the system handles failures. For each line on your CV, the questions usually come in this order:
 
 ```mermaid
 flowchart LR
@@ -26,9 +26,9 @@ flowchart LR
   W --> E["Evidence: a test, a number"]
 ```
 
-## Three questions about money you will almost certainly get
+## Concurrent withdrawals, Idempotency-Key and transfer deadlocks
 
-Withdrawing at the same time is the first one. If your code reads the balance, subtracts in Java and writes it back, both requests read 100, both see enough money, and both go through. `@Transactional` doesn't prevent it, because at PostgreSQL's [default isolation level](https://steelreed.com/en/interview/transactions/isolation-levels-read-anomalies/) two transactions can still read the same old number. Let the database check and subtract in one statement:
+There are three questions about money you will almost certainly get. The first is about two withdrawals at the same time. If your code reads the balance, subtracts in Java and writes it back, both requests read 100, both see enough money, and both go through. `@Transactional` doesn't prevent it, because at PostgreSQL's [default isolation level](https://steelreed.com/en/interview/transactions/isolation-levels-read-anomalies/) two transactions can still read the same old number. Let the database check and subtract in one statement:
 
 ```sql
 UPDATE account SET balance = balance - :amount
@@ -42,21 +42,21 @@ The second question: "The network drops during a transfer and the app sends it a
 
 The third: "A sends money to B, and at that moment B sends money to A." Each transfer locks its source account first and then waits for the other one, so the two wait for each other forever, which is called a deadlock. PostgreSQL detects it and cancels one of them, but the user sees an error. Avoid it from the start by always locking in the same order, for example the account with the smaller id first, whichever way the money goes.
 
-## A balance can't say where the money went
+## The ledger and the balance column in an e-wallet
 
 The next one is usually "you already have a balance column, so why add a ledger?". The balance tells you how much is left, but when a customer calls and asks "why am I missing 50k?", it has no answer. A ledger is a table that records every movement of money. Each transfer writes two rows, one minus and one plus, and together they add up to 0. If something was recorded wrongly, you add a reverse entry and leave the old row alone. You can add up the ledger at any time to check that the balance is right. If your project doesn't have this table yet, add it before you think about Kafka.
 
-## Kafka, Redis and the new release, when they fail
+## Kafka, Redis and rollback when the system fails
 
-Answer "why do you need Kafka?" with "to handle high load", and the next question is "how much load?". The real reason is usually smaller: sending a notification shouldn't slow down or break a transfer, so you move it out of the way. Then name the price yourself. If the app saves to the database and dies before sending, the message is lost, and that is why the outbox table exists: write the message to the database in the same transaction and send it afterwards. The receiver will sometimes get a message twice, so it has to drop the duplicate.
+Answer "why do you need Kafka?" with "to handle high load", and the next question is "how much load?". The real reason is usually smaller: sending a notification shouldn't slow down or break a transfer, so you run it separately through Kafka. Then name the drawback yourself. If the app saves to the database and crashes before sending, the message is lost, and that is why the outbox table exists: write the message to the database in the same transaction and send it afterwards. The receiver will sometimes get a message twice, so it has to drop the duplicate.
 
 "If Redis dies, does the wallet still work?" If it is only a cache, the app reads straight from the database, slower but still correct. The balance you subtract from comes from the database, never from the cache.
 
-"The new release is broken. What do you do?" Explain how you find out that it is broken, how you go back to the previous version, and whether the old code still works with the changed tables. If it has only ever run on your machine, say you haven't deployed it. That hurts far less than making something up and being asked about it.
+"The new release is broken. What do you do?" Explain how you find out that it is broken, how you go back to the previous version, and whether the old code still works with the changed tables. If it has only ever run on your machine, say you haven't deployed it. Telling the truth is far better than making something up and failing the next question.
 
-## Rewriting the CV line
+## How to describe an e-wallet project on your CV
 
-A CV line that is easy to talk about usually names a problem, how you handled it, and what proves it works. "Built an e-wallet with microservices, Kafka, Redis" could become:
+A good CV line usually names a problem, how you handled it, and what proves it works. "Built an e-wallet with microservices, Kafka, Redis" could become:
 
 > Transfers are never charged twice when a client retries: the `Idempotency-Key` is stored in the same transaction, with a test that sends 20 requests in parallel.
 
@@ -64,11 +64,11 @@ A CV line that is easy to talk about usually names a problem, how you handled it
 
 List few technologies. If you tried Kubernetes once and write it down, you will be questioned like someone who uses it every day. Parts written by an AI can stay, as long as you can explain every line.
 
-## Before you send the CV
+## Checking your e-wallet project before you send the CV
 
-Try these four things:
+Try these four things yourself:
 
-- [ ] You have a test in which many requests withdraw from one account, and it goes red when you remove the lock or the `balance >= :amount` condition.
+- [ ] You have a test in which many requests withdraw from one account, and it fails when you remove the lock or the `balance >= :amount` condition.
 - [ ] Send the same request 10 times and the balance changes once.
 - [ ] Close the code and draw the path of one transfer in two minutes.
 - [ ] For each technology on the CV, you can say what you would lose without it.

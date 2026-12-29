@@ -17,25 +17,25 @@ Thêm field thì app cũ vẫn chạy, còn đổi tên, xoá hay đổi kiểu 
 :::
 
 ::::sheet
-### Spring Boot và REST
-Spring Boot là Spring cộng thêm auto-configuration, starter và server nhúng, chạy bằng `java -jar`. REST là phong cách kiến trúc: resource có URL, trao đổi JSON qua method HTTP chuẩn.
+### Spring Boot và REST là gì
+Spring Boot là Spring có thêm auto-configuration, starter và server nhúng, chạy bằng `java -jar`. REST là phong cách kiến trúc, trong đó mỗi resource có một URL và được trao đổi qua method HTTP chuẩn.
 
-- Mặc định nào cũng override được
-- Sáu ràng buộc REST, có stateless
+- Cấu hình mặc định nào cũng ghi đè được
+- REST có sáu ràng buộc, trong đó có stateless
 - Phần lớn API chỉ đạt level 2 Richardson
-- Gần như không ai làm HATEOAS
+- Rất ít API dùng HATEOAS
 
-### Quy ước đặt URL
-Method HTTP đã là động từ, nên URL là danh từ số nhiều, kebab-case, có version. Tên field JSON viết kiểu nào cũng được, miễn nhất quán.
+### Quy ước đặt URL REST
+Method HTTP đã là động từ, nên URL dùng danh từ số nhiều, kebab-case và có version. Tên field JSON viết kiểu nào cũng được, miễn nhất quán.
 
 | Hành động | Request |
 | --- | --- |
 | Tạo đơn | `POST /v1/orders` |
 | Sửa một phần | `PATCH /v1/users/34` |
-| Không phải CRUD | `POST /v1/orders/145/cancel` |
+| Hành động ngoài CRUD | `POST /v1/orders/145/cancel` |
 
-### Offset hay cursor
-`LIMIT 10 OFFSET 1000` vẫn đọc rồi bỏ 1000 dòng, và lặp/nhảy phần tử khi dữ liệu đổi. Cursor (keyset) nhớ vị trí cuối trang trước.
+### Phân trang bằng offset hay cursor
+`LIMIT 10 OFFSET 1000` vẫn đọc rồi bỏ 1000 dòng, và lặp hoặc sót dòng khi dữ liệu đổi. **Cursor** nhớ dòng cuối của trang trước rồi lấy tiếp từ đó.
 
 ```sql
 SELECT id, title, created_at FROM courses
@@ -44,17 +44,17 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-### Versioning và lỗi thống nhất
-Đặt version ở đâu cũng được, miễn là có quy ước rõ thay đổi nào phá client. Lỗi trả theo RFC 9457 Problem Details, có `trace_id`, không lộ stack trace.
+### Versioning API và lỗi theo Problem Details
+API công khai nên đặt version trên URL và ghi rõ thay đổi nào làm hỏng client. Mọi lỗi trả theo **Problem Details** (RFC 9457), có `trace_id`, không kèm stack trace.
 
 | Thay đổi | Loại |
 | --- | --- |
 | Thêm field, thêm endpoint | Tương thích |
-| Đổi tên, xoá, đổi kiểu | Breaking, cần version mới |
-| Khai tử bản cũ | Báo bằng `Deprecation`, `Sunset` |
+| Đổi tên, xoá, đổi kiểu | Breaking change, cần version mới |
+| Ngừng bản cũ | Báo trước bằng `Deprecation`, `Sunset` |
 
-### Cache và ETag
-`no-cache` vẫn lưu nhưng phải hỏi lại server; `no-store` không lưu. ETag là số phiên bản của response.
+### Cache-Control và ETag
+`no-cache` cho lưu nhưng phải hỏi lại server trước khi dùng, còn `no-store` cấm lưu. **ETag** là mã phiên bản của response.
 
 ```mermaid
 sequenceDiagram
@@ -66,8 +66,8 @@ sequenceDiagram
   S-->>C: 412 nếu đã thành v8
 ```
 
-### Tầng và DTO
-Chia controller → service → repository, mỗi tầng một việc, và chỉ đưa DTO ra ngoài. Dự án lớn thì cân nhắc package theo tính năng.
+### Tầng controller, service, repository và DTO
+Request đi qua controller, service rồi repository, mỗi tầng một việc, và API chỉ trả DTO. Dự án lớn thì cân nhắc chia package theo tính năng.
 
 ```mermaid
 flowchart TD
@@ -76,17 +76,17 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- URL: danh từ số nhiều, kebab-case, có `/v1`.
-- Cursor ổn định nhưng không nhảy thẳng tới trang 37.
+- URL dùng danh từ số nhiều, kebab-case, có `/v1`.
+- Cursor không lặp dòng nhưng không nhảy thẳng tới trang 37.
 - Luôn giới hạn `size` tối đa, ví dụ 100.
 - `If-Match` là optimistic locking trên HTTP.
 ### Điểm phỏng vấn
-- Vì sao không trả entity ra API? → Lộ field, lazy loading, schema DB thành hợp đồng.
-- Offset pagination có vấn đề gì? → Trang sâu chậm, lặp hoặc nhảy phần tử.
-- Khi nào chọn gRPC thay REST? → Service nội bộ cần nhanh.
+- Vì sao không trả entity ra API? → Dễ lộ field, thêm query lazy, đổi cột thành đổi API.
+- Phân trang offset có vấn đề gì? → Trang sâu chậm, dòng bị lặp hoặc sót.
+- Khi nào chọn gRPC thay REST? → Khi service nội bộ gọi nhau dày, cần độ trễ thấp.
 ### Lỗi thường gặp
-- `?sort=+price`: dấu `+` bị giải mã thành khoảng trắng.
-- Id long lớn hơn 2^53 bị JavaScript làm tròn.
+- Gửi `?sort=+price` không mã hoá, dấu `+` thành khoảng trắng.
+- Trả id lớn hơn 2^53 dạng số, JavaScript làm tròn.
 - Tưởng `ShallowEtagHeaderFilter` tiết kiệm CPU hay truy vấn DB.
 ::::
 
@@ -122,15 +122,15 @@ Một team đổi `price` từ số `250000` thành object `{"amount": 250000, "
 
 Server thì deploy lại vài phút là xong, còn app trong máy khách thì không gọi về sửa được. Vì vậy trước mỗi thay đổi, hãy nghĩ tới bản client cũ nhất còn đang chạy.
 
-## Thêm thì được, đổi thì vỡ
+## Breaking change: thêm field thì tương thích, đổi field thì vỡ
 
 Team đó có thể giữ nguyên `price` và thêm một field mới, chẳng hạn `priceInfo`, để chứa object. App cũ đọc field cũ, app mới đọc field mới. Thêm field hay endpoint là thay đổi tương thích, miễn là client bỏ qua field lạ, nên ghi điều đó vào tài liệu API. Đổi tên, xoá, đổi kiểu, hay giữ tên mà đổi ý nghĩa thì đều phá client cũ (breaking change).
 
-Buộc phải phá thì mở `/v2` và để `/v1` chạy song song, báo trước bằng header `Deprecation` và `Sunset`, xem log hết người gọi rồi mới tắt. API công khai nên đặt version trên URL vì dễ thấy trong log. Muốn đặt ở header thì Spring Framework 7 (Boot 4) có sẵn `@GetMapping(version = "1.1")`, khai thêm `spring.mvc.apiversion.*` để nó biết đọc version ở đâu.
+Nếu buộc phải có breaking change thì mở `/v2` và để `/v1` chạy song song, báo trước bằng header `Deprecation` và `Sunset`, xem log hết người gọi rồi mới tắt. API công khai nên đặt version trên URL vì dễ thấy trong log. Muốn đặt ở header thì Spring Framework 7 (Boot 4) có sẵn `@GetMapping(version = "1.1")`, khai thêm `spring.mvc.apiversion.*` để nó biết đọc version ở đâu.
 
-Test của server không bắt được loại lỗi này, vì server và test cùng đổi theo tên mới. Nhờ AI "dọn lại DTO cho gọn" là dễ dính nhất. Cho CI so file OpenAPI cũ với mới bằng `oasdiff`, có breaking change là đỏ.
+Test của server không bắt được loại lỗi này, vì server và test cùng đổi theo tên mới. Nó dễ xảy ra nhất khi bạn nhờ AI "dọn lại DTO cho gọn". Hãy cho CI so file OpenAPI cũ với mới bằng `oasdiff` và báo lỗi khi có breaking change.
 
-## Trang 2 lặp đơn của trang 1
+## Phân trang bằng offset lặp dòng, cursor thì không
 
 Cùng tuần đó, một đối tác báo trang 2 có đơn họ đã thấy ở trang 1. API phân trang bằng `LIMIT 10 OFFSET 10`. Giữa hai lần gọi có một đơn mới chen lên đầu, tất cả tụt xuống một chỗ, nên đơn cuối trang 1 rơi sang trang 2. Offset còn chậm dần khi đi sâu: muốn bỏ qua 1000 dòng, database vẫn phải đọc 1000 dòng đó.
 
@@ -138,9 +138,9 @@ Phân trang bằng cursor thì client gửi lại vị trí của đơn cuối c
 
 Đổi lại, cursor không nhảy thẳng tới trang 37 được. Bảng quản trị nhỏ thì cứ dùng offset. Feed, bảng lớn và API cho đối tác thì dùng cursor. Cách nào cũng phải đặt trần cho `size`, ví dụ 100.
 
-## Đừng đưa entity ra ngoài
+## Trả DTO và ProblemDetail thay cho entity
 
-Trả thẳng `@Entity` từ controller thì nhanh, cho tới khi bảng có thêm một cột nhạy cảm và nó tự hiện ra trong JSON. Đổi tên cột cũng thành đổi API. Jackson còn đi theo các quan hệ lazy và bắn thêm query lúc đang ghi response. Vì vậy service trả ra một DTO:
+Trả thẳng `@Entity` từ controller thì nhanh, cho tới khi bảng có thêm một cột nhạy cảm và nó tự hiện ra trong JSON. Đổi tên cột cũng thành đổi API. Jackson còn đi theo các quan hệ lazy và chạy thêm query lúc đang ghi response. Vì vậy service trả ra một DTO:
 
 ```java
 public record CourseResponse(String id, String title, long version) {}   // id là string: an toàn với JS
@@ -170,31 +170,31 @@ class ApiExceptionHandler {
 
 Lỗi cũng nên có một định dạng chung, và Spring có sẵn `ProblemDetail` theo RFC 9457. Client nhìn status để biết phải sửa request hay chờ rồi thử lại, nên đừng trả `200` kèm `{"error": ...}`. Kèm `trace_id` để tra log, đừng kèm stack trace.
 
-Còn chiều đi vào, endpoint kiểu `/me/...` lấy user từ token, đừng tin `user_id` do client gửi.
+Với dữ liệu client gửi lên, endpoint kiểu `/me/...` phải lấy user từ token, đừng tin `user_id` do client gửi.
 
-## Hai người cùng sửa một khoá học
+## ETag và If-Match chống ghi đè khi hai người cùng sửa
 
 Bạn và một đồng nghiệp cùng mở khoá học ở version 7. Người kia lưu trước, bạn lưu sau, bản của họ mất mà không ai hay.
 
-Dòng `.eTag(...)` trong code ở trên giúp được chỗ này. `GET` trả về header `ETag: "7"`. Khi lưu, client gửi kèm `If-Match: "7"`, server thấy bản hiện tại đã là 8 thì trả `412` để client tải lại. Phần so `If-Match` ở `PUT` bạn phải tự viết, và entity vẫn cần `@Version` để hai lần lưu đúng cùng lúc không lọt qua. Lượt đọc cũng được lợi: client gửi `If-None-Match: "7"`, chưa có gì đổi thì Spring trả `304` không kèm body.
+Dòng `.eTag(...)` trong code ở trên giúp phát hiện việc ghi đè này. `GET` trả về header `ETag: "7"`. Khi lưu, client gửi kèm `If-Match: "7"`, server thấy bản hiện tại đã là 8 thì trả `412` để client tải lại. Phần so `If-Match` ở `PUT` bạn phải tự viết, và entity vẫn cần `@Version` để hai lần lưu đúng cùng lúc không lọt qua. Lượt đọc cũng được lợi: client gửi `If-None-Match: "7"`, chưa có gì đổi thì Spring trả `304` không kèm body.
 
-## Khi REST không hợp
+## Khi nào dùng gRPC hoặc GraphQL thay REST
 
 Service nội bộ gọi nhau dày và cần độ trễ thấp thì gRPC hợp hơn, nhưng trình duyệt không gọi trực tiếp được. GraphQL đáng cân nhắc khi web, app và đối tác cần những phần dữ liệu rất khác nhau, đổi lại bạn khó tận dụng cache HTTP. Đội nhỏ thì REST gần như luôn đủ. Đi tiếp từ đây, bài [REST API nâng cao](https://steelreed.com/posts/thiet-ke-rest-api-nang-cao/) nói về method idempotent, URL qua gateway và sắp xếp.
 
 ## Bài tập
 
-### Bài 1: Đổi tên field
+### Bài 1: Đổi tên field trong API đang có người dùng
 
 Product muốn đổi `fullName` thành `name` trong `GET /v1/users/{id}`. AI đưa hai cách: (A) đổi luôn trong v1 và ghi vào release note; (B) thêm `name`, giữ `fullName` và đánh dấu deprecated, gửi `Deprecation`/`Sunset`, tới v2 mới xoá. Bạn chọn cách nào, và khi nào thì bạn đổi ý?
 
 ::::deep[Lời giải Bài 1]
 Chọn B. Client cũ vẫn đọc được `fullName`, còn với A thì app bản cũ đọc ra `null`.
 
-Bạn có thể chọn A khi nắm trong tay mọi client và deploy chúng cùng lúc, chẳng hạn chỉ có một frontend nội bộ nằm chung repo. Còn trước khi xoá `fullName` ở v2, hãy đo xem ai vẫn gọi bằng log theo `User-Agent` hoặc API key.
+Bạn có thể chọn A khi kiểm soát được mọi client và deploy chúng cùng lúc, chẳng hạn chỉ có một frontend nội bộ nằm chung repo. Còn trước khi xoá `fullName` ở v2, hãy đo xem ai vẫn gọi bằng log theo `User-Agent` hoặc API key.
 ::::
 
-### Bài 2: Id bị làm tròn
+### Bài 2: Id Snowflake bị JavaScript làm tròn
 
 Sau khi chuyển id sang Snowflake, frontend báo "không tìm thấy đơn". Log có `GET /v1/orders/1234567890123456800` trả 404. Database có đơn `1234567890123456789`, và JSON danh sách trả `"id": 1234567890123456789`. Chuyện gì xảy ra, 15 phút tới làm gì, và sửa gốc thế nào?
 

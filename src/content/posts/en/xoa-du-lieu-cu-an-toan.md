@@ -17,16 +17,16 @@ Don't delete millions of rows with one `DELETE`. Split the work into batches of 
 :::
 
 ::::sheet
-### Why not delete in one go
-One `DELETE` of millions of rows is one **very long transaction**, and the whole database pays for it.
+### What one DELETE of millions of rows does
+One `DELETE` of millions of rows is one very long transaction that slows the database and its replicas.
 
-- Rows stay locked, blocking other transactions
-- WAL/binlog piles up, **replicas lag**, the disk may fill
-- PostgreSQL leaves dead tuples; InnoDB's undo log grows
+- Rows stay locked, so other transactions wait
+- WAL or binlog grows, causing **replication lag** or a full disk
+- PostgreSQL leaves dead tuples, InnoDB's undo log grows
 - A failure midway rolls everything back
 
-### The batch delete loop
-Repeat "fetch N ids, archive, delete, commit, pause" until no rows remain. Each **batch** is 500–5000 rows in one short transaction, under a few seconds.
+### Deleting rows in batches
+The job fetches N ids, archives, deletes, commits and pauses, until no rows remain. Each **batch** is 500–5000 rows in one transaction of a few seconds at most.
 
 ```mermaid
 flowchart TD
@@ -40,7 +40,7 @@ flowchart TD
 ```
 
 ### Archive and delete in one transaction
-A hard delete can't be undone. An archive table in the same DB is the only option **atomic** with the delete: no row disappears before it's backed up.
+A hard delete can't be undone. With the archive table in the same database, copying and deleting are **atomic**, so no row is deleted before it is saved.
 
 ```sql
 WITH batch AS (SELECT id FROM products
@@ -53,35 +53,35 @@ DELETE FROM products p USING archived a
 WHERE p.id = a.id;
 ```
 
-### Indexes, foreign keys and limits
-Batches are fast only with an **index** on the filter; deleting by condition means stopping anywhere and rerunning stays correct.
+### Indexes, foreign keys and run time
+A batch is fast only when the filter has an index. The job deletes by condition, so it can safely stop and rerun.
 
-| Point | What to do |
+| Check | What to do |
 | --- | --- |
 | Index | `(status, updated_at)` or a partial index |
 | Foreign keys | Delete child tables first; beware `CASCADE` |
 | Time | Off-peak hours, stop after X minutes |
 
-### Partitions or batch deletes
-If the table is partitioned by time, cleanup is **`DROP PARTITION`**: one month of 65,000 rows takes 2 ms, versus `DELETE` at 316 ms plus WAL.
+### When to detach a partition or delete in batches
+If the table has one **partition** per month, run `DETACH PARTITION` on the old month, then `DROP TABLE`. For 65,000 rows, `DETACH` takes 2 ms and `DELETE` 316 ms.
 
 | Option | Fits when |
 | --- | --- |
 | Batch delete | Any table, business data |
-| `DROP PARTITION` | Logs, events, history |
+| `DETACH PARTITION` | Logs, events, access history |
 
 ### Remember
-- Small batches, short transactions, pauses between batches.
+- Use small batches, short transactions and pauses between batches.
 - Archive and delete in the same transaction.
 - Without an index, every batch is a full scan.
-- Alert on the last success, e.g. after 25 hours.
+- Alert when the last success is over 25 hours old.
 ### Interview points
-- Delete 50 million production rows how? → Indexed batches, archive in-transaction, time limit.
-- What does `SKIP LOCKED` give you? → Skips locked rows, no waiting, no contention.
-- Detect a cron silently stopping? → Dead man's switch on `job_last_success_timestamp`.
+- How do you delete 50 million production rows? → In indexed batches, archived in the same transaction, with a time limit.
+- What does `SKIP LOCKED` do? → The job skips locked rows, so it never waits.
+- How do you know a cron job has stopped? → Use a dead man's switch on `job_last_success_timestamp`.
 ### Common mistakes
-- Logging only errors: a job that never runs logs nothing.
-- A "once a year" job: miss one run, wait 12 months.
+- Alerting only on error logs, when a job that never runs logs nothing.
+- Running a job once a year, where a missed run costs 12 months.
 - Archiving personal data the user asked to erase completely.
 ::::
 
@@ -89,13 +89,13 @@ The `orders` table has 40 million rows. The system uses soft deletes, meaning it
 
 It runs for 50 minutes. Meanwhile the replica falls 35 minutes behind, and customers opening their order history see old data. At minute 50 the disk that holds the WAL fills up and PostgreSQL stops. After the restart, not one row has been deleted.
 
-## What one DELETE drags along
+## Why deleting millions of rows makes the replica lag
 
-To the database, that whole statement is one transaction. It keeps a lock on every deleted row until the end, and anyone who wants to change those rows has to wait. Each deletion is also written to the log (WAL in PostgreSQL, the binlog in MySQL) for the replica to follow, and with 50 minutes of log piling up the replica can't keep pace. Fail in the last minute and all the work before it is gone.
+To the database, that whole statement is one transaction. It keeps a lock on every deleted row until the end, and any other transaction that wants to change those rows has to wait. Each deletion is also written to the log (WAL in PostgreSQL, the binlog in MySQL) for the replica to follow, and with 50 minutes of log piling up the replica can't keep pace. If it fails in the last minute, everything deleted before that is rolled back.
 
-PostgreSQL also leaves a dead row behind for each one deleted, waiting for `VACUUM` to clean up. MySQL keeps the old versions in its undo log. Both are easy to live with when there is only a little at a time.
+PostgreSQL also leaves a dead row behind for each one deleted, waiting for `VACUUM` to clean up. MySQL keeps the old versions in its undo log. Both keep up easily when only a few rows are deleted at a time.
 
-## A thousand rows per trip
+## Deleting in batches of 1,000 and copying to an archive table
 
 ```mermaid
 flowchart TD
@@ -106,7 +106,7 @@ flowchart TD
   T --> P["Short pause"] --> Q
 ```
 
-Take a thousand matching ids, copy the rows to an archive table, delete them, commit, rest a moment, and take the next lot. If someone asks tomorrow about an order you just deleted, there is still a place to look. The copy and the delete must share a transaction, otherwise some night the job dies in the middle and you can't tell which rows were copied.
+Take a thousand matching ids, copy the rows to an archive table, delete them, commit, pause briefly, and take the next batch. If someone asks tomorrow about an order you just deleted, there is still a place to look. The copy and the delete must share a transaction, otherwise some night the job dies in the middle and you can't tell which rows were copied.
 
 PostgreSQL can do both in one statement:
 
@@ -136,15 +136,15 @@ Check two things before the real run. The filter needs an index, for example a p
 
 For the batch size, start with 1,000, measure how long one batch takes, and keep it under a few seconds.
 
-## Partitioned by month, removed by month
+## Clearing a monthly partitioned table with DETACH PARTITION
 
-Logs, events and access history only ever get added to, and they expire by the day they were created. Partition such a table by month and clearing a month means detaching that partition. Measured on PostgreSQL with a month of about 65,000 rows, `DELETE` took 316 ms and left garbage behind, while `DETACH PARTITION` took 2 ms.
+Logs, events and access history only ever get added to, and they expire by the day they were created. When such a table is partitioned by month, you clear a month by detaching that partition and then running `DROP TABLE` on it. Measured on PostgreSQL with a month of about 65,000 rows, `DELETE` took 316 ms and left dead rows behind, while `DETACH PARTITION` took 2 ms.
 
 This doesn't suit the table from the beginning. An order from three years ago may have become `INACTIVE` only yesterday, so the rows to delete are scattered over every month. Business data like that is still deleted in batches.
 
-The archive table needs an expiry of its own, or you've only moved the pile into the next room. And personal data that a user asked you to erase must not be copied there.
+The archive table needs a retention period of its own, or the old data has only moved from one table to another and still fills the disk. And personal data that a user asked you to erase must not be copied there.
 
-## The night the job doesn't run
+## Alerting when a cron job stops running (dead man's switch)
 
 A job that fails leaves a log line. A job that doesn't run leaves nothing, and people notice months later when the disk is nearly full. So alert on the last success: when it finishes, the job writes `job_last_success_timestamp`, and if there is no new value after 25 hours you get a message. This kind of alert is called a dead man's switch. Record the number of deleted rows as well, so that a job deleting 0 rows every night tells you the filter is wrong.
 
@@ -152,7 +152,7 @@ Scheduling, and the lock that stops two machines from running the same job, are 
 
 ## Exercises
 
-### Exercise 1: The June 1 job
+### Exercise 1: A cleanup cron job that runs once a year
 
 The request says: "At 00:00 on June 1 every year, delete the `INACTIVE` records in the system". Write the cron expression and the configuration. Then think about what you'd say to the person who asked.
 
@@ -174,12 +174,12 @@ What to say: `@Scheduled` doesn't catch up on missed runs. If the app is being d
 If they still need June 1 exactly, ask why. There may be a retention rule behind it that nobody on the team knows about.
 ::::
 
-### Exercise 2: Three months of silence
+### Exercise 2: A cron job stopped for three months unnoticed
 
 Database size has been growing steadily for three months. The log shows no errors from the cleanup job. It turns out it hasn't run once since someone edited the cron configuration. Why was nobody told, and what do you add?
 
 ::::deep[Solution to Exercise 2]
-The alert is tied to error lines in the log. A job that doesn't run writes no lines, so the alert stays quiet too.
+The alert is tied to error lines in the log. A job that doesn't run writes no lines, so the alert is never sent.
 
 Have the job write `job_last_success_timestamp` when it finishes, and alert when `now() - job_last_success_timestamp > 25h`. Add `rows_deleted_total` to catch the case where the job runs but deletes nothing.
 

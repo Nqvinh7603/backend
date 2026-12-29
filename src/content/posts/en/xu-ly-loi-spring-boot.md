@@ -17,8 +17,8 @@ The service throws an exception that carries a fixed error code, controllers cat
 :::
 
 ::::sheet
-### Custom exceptions with error codes
-Separate **business** errors (thrown on purpose) from system errors. The base exception is **unchecked** and carries a stable **error code** from an enum.
+### Custom exceptions that carry an error code
+Business errors are thrown on purpose and should be separate from system errors. `BusinessException` extends `RuntimeException` and carries a fixed **error code**.
 
 ```java
 public enum ErrorCode {
@@ -31,16 +31,16 @@ public class BusinessException
 }
 ```
 
-### Transactional and checked exceptions
-By default Spring only **rolls back** on `RuntimeException` and `Error`. A `@Transactional` method throwing a checked exception still **commits**.
+### @Transactional doesn't roll back on checked exceptions
+By default Spring only does a **rollback** for a `RuntimeException` or `Error`. If a `@Transactional` method throws a checked exception, the transaction still commits.
 
 - Use unchecked exceptions for business errors
-- Or `@Transactional(rollbackFor = Exception.class)`
-- Checked forces `throws` on every layer, adding noise
-- Rollback only undoes what lives in the database
+- Or write `@Transactional(rollbackFor = Exception.class)`
+- Checked exceptions force `throws` on every layer
+- A rollback only undoes what is in the database
 
-### Handle errors in one place
-Controllers and services just throw; one **@RestControllerAdvice** maps exceptions to status, body and log level. The **closest matching** exception type wins.
+### Centralized error handling with @RestControllerAdvice
+Controllers and services only throw. One **@RestControllerAdvice** class turns exceptions into a status, body and log level. Spring picks the handler with the closest matching type.
 
 ```mermaid
 flowchart TD
@@ -51,8 +51,8 @@ flowchart TD
   A --> P["ProblemDetail JSON"]
 ```
 
-### ProblemDetail and safety
-**ProblemDetail** (RFC 9457) is the standard error format: `type`, `title`, `status`, `detail`, plus `code`, `traceId`, `errors`. Never return stack traces or SQL.
+### Returning errors as ProblemDetail (RFC 9457)
+**ProblemDetail** comes with `type`, `title`, `status` and `detail`, and you add `code`, `traceId` and `errors`. Never return stack traces or SQL.
 
 | Error | Status | Log level |
 | --- | --- | --- |
@@ -61,34 +61,34 @@ flowchart TD
 | State conflict | 409 | WARN/INFO |
 | Unexpected failure | 500 | ERROR + stack trace |
 
-### Three layers of validation
-The DTO checks form with **Bean Validation**, the service checks business rules, the DB is the last guard. Most constraints treat **null as valid**.
+### Validating data in the DTO, service and database
+Bean Validation checks the format in the DTO, the service checks business rules, and a database constraint is the final check. Most validation annotations treat `null` as valid.
 
-- `@Size(min = 10)` still lets `null` through: add `@NotBlank`
-- Extending `ResponseEntityExceptionHandler`: override `handleMethodArgumentNotValid`
-- Spring 6.1+: invalid simple params return 400 without `@Validated`
-- `existsByUsername` then insert races; a UNIQUE constraint really stops it
+- `@Size(min = 10)` still lets `null` through, so add `@NotBlank`
+- To return the invalid fields, override `handleMethodArgumentNotValid`
+- Since Spring 6.1, invalid simple params return 400 without `@Validated`
+- `existsByEmail` then insert can still create duplicates, so add a UNIQUE constraint
 
 ### Remember
-- Stable error codes for clients; messages may change.
-- Errors from filters and Spring Security never reach `@ControllerAdvice`.
+- Clients rely on a fixed error code, while messages may change.
+- Errors from Spring Security filters never reach `@ControllerAdvice`.
 - The response traceId must match logs and tracing.
-- The validation starter must be added separately since Boot 2.3.
+- You must add `spring-boot-starter-validation` to the project yourself.
 ### Interview points
-- Does a checked exception roll back? → No; only `RuntimeException` and `Error`.
-- Why not return stack traces? → They leak internals to attackers.
-- Do Spring Security errors reach the advice? → No; use `AuthenticationEntryPoint`, `AccessDeniedHandler`.
+- Does a checked exception cause a rollback? → Not by default, only `RuntimeException` and `Error` do.
+- Why not return stack traces? → They leak internal details to attackers.
+- Do Spring Security filter errors reach the advice? → No, use `AuthenticationEntryPoint` and `AccessDeniedHandler`.
 ### Common mistakes
-- A catch-all `@ExceptionHandler(Exception.class)` swallowing `AccessDeniedException`, turning 403 into 500.
-- Adding `@ExceptionHandler(MethodArgumentNotValidException)` too: Ambiguous error at startup.
-- try-catch in 50 endpoints, each with its own error format.
+- `@ExceptionHandler(Exception.class)` also catches `AccessDeniedException` and turns 403 into 500.
+- Extending `ResponseEntityExceptionHandler` and adding a handler for `MethodArgumentNotValidException`, which fails as Ambiguous at startup.
+- Writing try-catch in 50 endpoints, each with its own error format.
 ::::
 
 The sign-up screen of a phone app has a small detail: when the email is already in use, it shows a "Log in" button. The backend only returns `{"error": "Email alredy exists"}`, so the app has to compare that sentence letter by letter. One day somebody on the backend corrects the spelling, and the button is gone.
 
 Open the backend code and there are 50 endpoints (addresses the app calls), each with its own `try/catch`. Some return JSON, some a plain string. One returns `e.getMessage()` as it is, complete with the SQL statement and the table name.
 
-## A code for every error
+## Creating a custom exception with an ErrorCode
 
 The app needs something that doesn't change. So every business error, meaning one that comes from your own rules, like "email in use" or "not enough balance", gets a code. An exception carries it:
 
@@ -108,9 +108,9 @@ public class BusinessException extends RuntimeException {
 
 The app compares `USER_EMAIL_TAKEN`, and you can reword or translate the sentence as you like. Each code comes with an HTTP status, the number that says how the request went: `CONFLICT` is 409, the data clashes with something that already exists. `NOT_FOUND` is 404. When the service finds a duplicate email, it only has to write `throw new BusinessException(ErrorCode.USER_EMAIL_TAKEN)`.
 
-I extend `RuntimeException`, the group of exceptions that Java doesn't force you to declare ([part 1](https://steelreed.com/en/posts/exception-trong-java/) covers the two groups). It saves the methods in between from writing `throws`. The weightier reason is `@Transactional`: by default Spring only rolls back, meaning it undoes what was just written to the database, for a `RuntimeException` or an `Error`. Extend `Exception` and the error is reported while the half-finished data is still saved. The message goes through `super(...)`; forget that and `getMessage()` returns `null`.
+I extend `RuntimeException`, the group of exceptions that Java doesn't force you to declare ([part 1](https://steelreed.com/en/posts/exception-trong-java/) covers the two groups). It saves the methods in between from writing `throws`. The more important reason is `@Transactional`: by default Spring only rolls back, meaning it undoes what was just written to the database, for a `RuntimeException` or an `Error`. Extend `Exception` and the error is reported while the half-finished data is still saved. The message goes through `super(...)`; forget that and `getMessage()` returns `null`.
 
-## One place that answers for all 50 endpoints
+## Centralized handling with @RestControllerAdvice and ProblemDetail
 
 Now delete every `try/catch` in the controllers. When an exception leaves a controller, Spring looks for the class marked `@RestControllerAdvice` and calls the method that accepts that kind of exception:
 
@@ -140,13 +140,13 @@ flowchart LR
   F["Filters / Spring Security"] -.->|"bypass the advice"| EP["EntryPoint, AccessDeniedHandler"]
 ```
 
-In the diagram, `DispatcherServlet` is the door through which every Spring MVC request enters. The bottom branch is the one people forget. A request without a token is stopped by Spring Security in a filter, a layer in front of the controllers, so it never reaches the class we just wrote. If you want 401 (not logged in) and 403 (not allowed) from there to look the same, add an `AuthenticationEntryPoint` and an `AccessDeniedHandler`.
+In the diagram, `DispatcherServlet` is the servlet that receives every Spring MVC request and passes it to a controller. The bottom branch is the one people forget. A request without a token is stopped by Spring Security in a filter, a layer in front of the controllers, so it never reaches the class we just wrote. If you want 401 (not logged in) and 403 (not allowed) from there to look the same, add an `AuthenticationEntryPoint` and an `AccessDeniedHandler`.
 
-That leaves the errors nobody planned for, like a lost database connection or a `NullPointerException`. For those, return 500 with a general sentence and the `traceId`, and write the original message and the stack trace to the log at level ERROR. Business errors only need INFO or WARN, since nobody has to get up at night because a customer typed an email that is taken. This catch-all method is easy to get wrong, and Exercise 2 is one that did.
+That leaves the errors nobody planned for, like a lost database connection or a `NullPointerException`. For those, return 500 with a general sentence and the `traceId`, and write the original message and the stack trace to the log at level ERROR. Business errors only need INFO or WARN, since a customer typing an email that is taken is normal and nobody on call needs to hear about it. This catch-all method is easy to get wrong, and Exercise 2 is one that did.
 
-## Stop bad data at the door
+## Validating requests with @Valid and Bean Validation
 
-A blank email or a three-character password doesn't need to reach the service. Add `spring-boot-starter-validation` to the project and write the conditions on the class that receives the data:
+A request with a blank email or a three-character password should be rejected before it reaches the service. Add `spring-boot-starter-validation` to the project and write the conditions on the class that receives the data:
 
 ```java
 record RegisterRequest(
@@ -159,7 +159,7 @@ UserResponse register(@Valid @RequestBody RegisterRequest request) {
 }
 ```
 
-`@Valid` is the word that tells Spring to check; without it the conditions are just decoration. The most common stumble is `null`: `@Size(min = 10)` on its own still lets `null` through, because most conditions only look at a value when there is one. To make a field required, add `@NotBlank` or `@NotNull`.
+`@Valid` tells Spring to check those conditions; without it they have no effect. The most common mistake involves `null`: `@Size(min = 10)` on its own still lets `null` through, because most conditions only look at a value when there is one. To make a field required, add `@NotBlank` or `@NotNull`.
 
 When the data is wrong the customer gets a 400, because the class in the previous section extends `ResponseEntityExceptionHandler`. To also return the list of fields that failed, override `handleMethodArgumentNotValid`. If you write another `@ExceptionHandler` for `MethodArgumentNotValidException` instead, the app won't start: Spring reports it as Ambiguous because two methods accept the same exception.
 
@@ -169,7 +169,7 @@ DTOs and the response format for the whole API have [a post of their own](https:
 
 ## Exercises
 
-### Exercise 1: A bank account
+### Exercise 1: Checked and unchecked exceptions for BankAccount
 
 Write a class `BankAccount` with a username, password and balance, plus two exceptions of your own: a checked one (Java forces you to handle it) for withdrawing more than the balance, and an unchecked one for a password shorter than 6 characters. `main` catches both and always prints "Transaction finished." The assignment calls the first exception `NegativeBalanceException`. Would you keep that name?
 
@@ -183,7 +183,7 @@ Write a class `BankAccount` with a username, password and balance, plus two exce
 `NegativeBalanceException` doesn't describe what happened, because the balance was never negative; there just wasn't enough money. In a Spring app I would turn both into a `BusinessException` with a code, so that `@Transactional` can undo what was written.
 ::::
 
-### Exercise 2: The method that catches everything
+### Exercise 2: @ExceptionHandler(Exception.class) returns 500, not 403
 
 An AI adds this method to `GlobalExceptionHandler` with the note "catches every error, the client always gets JSON":
 
@@ -197,7 +197,7 @@ ProblemDetail all(Exception e) {
 Since then, an endpoint with `@PreAuthorize` (check permission before running) returns 500 when the customer lacks permission, and a database error returns the whole SQL statement. How do you fix it?
 
 ::::deep[Solution to Exercise 2]
-`@PreAuthorize` throws an `AccessDeniedException` during the call to the controller, so this method grabs it before Spring Security can return 403. Add a separate method for `AccessDeniedException` and `AuthenticationException` that only does `throw e`, and Spring Security takes it from there.
+`@PreAuthorize` throws an `AccessDeniedException` during the call to the controller, so this method catches it before Spring Security can return 403. Add a separate method for `AccessDeniedException` and `AuthenticationException` that only does `throw e`, and Spring Security takes it from there.
 
 The SQL gets out because `e.getMessage()` of a system error contains internal details. Return a fixed sentence such as "Internal error" with the `traceId`, and write the exception to the log at level ERROR.
 

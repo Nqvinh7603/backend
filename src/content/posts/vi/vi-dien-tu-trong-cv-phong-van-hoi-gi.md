@@ -17,7 +17,7 @@ Ví điện tử là project tốt để đưa vào CV, vì sai một đồng l�
 
 CV của bạn có dòng "Xây ví điện tử với microservices, Kafka, Redis". Người phỏng vấn đọc xong, gật đầu, rồi hỏi: "Ví còn 100 nghìn, em bấm rút 80 nghìn trên hai điện thoại cùng lúc thì sao?" Bạn đáp là có dùng `@Transactional`. Họ hỏi tiếp: "Có nó rồi thì vì sao không rút được hai lần?"
 
-Tên công nghệ thì ai cũng ghi được, nên họ sẽ hỏi vào chỗ nó hỏng. Dòng nào trong CV cũng đi qua con đường này:
+Tên công nghệ thì ai cũng ghi được, nên họ sẽ hỏi hệ thống xử lý lỗi ra sao. Với mỗi dòng trong CV, câu hỏi thường đi theo thứ tự này:
 
 ```mermaid
 flowchart LR
@@ -26,9 +26,9 @@ flowchart LR
   W --> E["Bằng chứng: test, con số"]
 ```
 
-## Ba câu về tiền gần như chắc chắn gặp
+## Rút tiền đồng thời, Idempotency-Key và deadlock khi chuyển tiền
 
-Câu rút tiền cùng lúc là câu đầu. Nếu code đọc số dư lên, trừ trong Java rồi ghi lại, thì hai request cùng đọc được 100, cùng thấy đủ tiền, và cả hai đều rút xong. `@Transactional` không ngăn chuyện này, vì ở [mức cô lập mặc định](https://steelreed.com/interview/transactions/isolation-levels-read-anomalies/) của PostgreSQL, hai transaction vẫn được đọc cùng một số cũ. Hãy để database vừa kiểm tra vừa trừ trong một câu:
+Có ba câu về tiền bạn gần như chắc chắn sẽ gặp. Câu đầu là hai lệnh rút tiền cùng lúc. Nếu code đọc số dư lên, trừ trong Java rồi ghi lại, thì hai request cùng đọc được 100, cùng thấy đủ tiền, và cả hai đều rút xong. `@Transactional` không ngăn chuyện này, vì ở [mức cô lập mặc định](https://steelreed.com/interview/transactions/isolation-levels-read-anomalies/) của PostgreSQL, hai transaction vẫn được đọc cùng một số cũ. Hãy để database vừa kiểm tra vừa trừ trong một câu:
 
 ```sql
 UPDATE account SET balance = balance - :amount
@@ -42,21 +42,21 @@ Câu thứ hai: "Đang chuyển tiền thì mất mạng, app gửi lại, sao k
 
 Câu thứ ba: "A chuyển cho B, đúng lúc đó B chuyển cho A." Mỗi lệnh khoá tài khoản nguồn trước rồi chờ tài khoản kia, thế là hai bên chờ nhau mãi, gọi là deadlock. PostgreSQL phát hiện được và huỷ một lệnh, nhưng người dùng sẽ thấy lỗi. Tránh từ đầu bằng cách luôn khoá theo một thứ tự, ví dụ tài khoản có id nhỏ trước, dù tiền đi chiều nào.
 
-## Số dư không kể được tiền đi đâu
+## Sổ cái (ledger) và cột số dư trong ví điện tử
 
 Câu tiếp theo thường là "đã có cột số dư, thêm sổ cái làm gì?". Số dư cho biết còn bao nhiêu, nhưng khách gọi hỏi "sao tôi mất 50 nghìn" thì nó không trả lời được. Sổ cái (ledger) là bảng ghi từng lần tiền ra vào. Mỗi lần chuyển ghi hai dòng, một dòng trừ, một dòng cộng, cộng lại bằng 0. Ghi nhầm thì thêm một dòng ngược lại, không sửa dòng cũ. Lúc nào cũng cộng sổ lại được để xem số dư có đúng không. Project chưa có bảng này thì thêm nó trước khi nghĩ tới Kafka.
 
-## Kafka, Redis và bản deploy lúc chúng hỏng
+## Kafka, Redis và rollback khi hệ thống gặp lỗi
 
-"Sao cần Kafka?" mà đáp "để chịu tải cao" thì câu tiếp theo sẽ là "tải bao nhiêu?". Lý do thật thường nhỏ hơn: gửi thông báo không được làm chậm hay làm hỏng lệnh chuyển tiền, nên đẩy nó ra ngoài. Rồi kể luôn cái giá. Lưu database xong mà app chết trước khi gửi thì mất message, vì thế mới có bảng outbox: ghi message vào database cùng transaction rồi gửi sau. Bên nhận có lúc nhận hai lần nên phải tự bỏ bản trùng.
+"Sao cần Kafka?" mà đáp "để chịu tải cao" thì câu tiếp theo sẽ là "tải bao nhiêu?". Lý do thật thường nhỏ hơn: gửi thông báo không được làm chậm hay làm hỏng lệnh chuyển tiền, nên tách nó ra chạy riêng qua Kafka. Sau đó hãy nói luôn nhược điểm. Lưu database xong mà app dừng đột ngột trước khi gửi thì mất message, vì thế mới có bảng outbox: ghi message vào database cùng transaction rồi gửi sau. Bên nhận có lúc nhận hai lần nên phải tự bỏ bản trùng.
 
 "Redis chết thì ví còn chạy không?" Nếu nó chỉ làm cache thì app đọc thẳng database, chậm hơn nhưng vẫn đúng. Số dư dùng để trừ tiền thì lấy từ database, không lấy từ cache.
 
-"Bản mới lỗi thì em làm gì?" Kể bạn biết nó lỗi bằng cách nào, quay về bản cũ ra sao, và code cũ có chạy được với bảng đã sửa không. Mới chạy trên máy mình thì cứ nói là chưa deploy. Nói vậy đỡ hại hơn nhiều so với bịa ra rồi bị hỏi tiếp.
+"Bản mới lỗi thì em làm gì?" Kể bạn biết nó lỗi bằng cách nào, quay về bản cũ ra sao, và code cũ có chạy được với bảng đã sửa không. Mới chạy trên máy mình thì cứ nói là chưa deploy. Nói thật vẫn tốt hơn nhiều so với bịa ra rồi không trả lời được câu hỏi tiếp theo.
 
-## Viết lại dòng CV
+## Cách viết project ví điện tử trong CV
 
-Dòng CV dễ nói chuyện thường kể một vấn đề, cách bạn xử lý, và thứ chứng minh nó chạy. "Xây ví điện tử với microservices, Kafka, Redis" có thể thành:
+Một dòng CV tốt thường nêu một vấn đề, cách bạn xử lý, và thứ chứng minh nó chạy. "Xây ví điện tử với microservices, Kafka, Redis" có thể thành:
 
 > Chuyển tiền không bị trừ hai lần khi client gửi lại: lưu `Idempotency-Key` cùng transaction, có test gửi 20 request song song.
 
@@ -64,11 +64,11 @@ Dòng CV dễ nói chuyện thường kể một vấn đề, cách bạn xử l
 
 Ghi ít công nghệ thôi. Chạy thử Kubernetes một lần mà ghi vào thì sẽ bị hỏi như người dùng nó hằng ngày. Phần do AI viết vẫn ghi được, miễn là bạn giải thích được từng dòng.
 
-## Trước khi bấm gửi CV
+## Kiểm tra project ví điện tử trước khi gửi CV
 
-Thử bốn việc này:
+Hãy tự làm thử bốn việc này:
 
-- [ ] Có test cho nhiều lệnh cùng rút một tài khoản, và test đó đỏ khi bạn bỏ khoá hoặc bỏ điều kiện `balance >= :amount`.
+- [ ] Có test cho nhiều lệnh cùng rút một tài khoản, và test đó báo lỗi khi bạn bỏ khoá hoặc bỏ điều kiện `balance >= :amount`.
 - [ ] Gửi lại cùng một request 10 lần, số dư chỉ đổi một lần.
 - [ ] Đóng code lại, vẽ đường đi của một lệnh chuyển tiền trong hai phút.
 - [ ] Với mỗi công nghệ trong CV, nói được bỏ nó đi thì mất gì.

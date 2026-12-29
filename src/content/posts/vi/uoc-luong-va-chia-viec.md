@@ -31,18 +31,18 @@ flowchart LR
 :::
 
 ::::sheet
-### Vì sao ước lượng hay trượt
-Ước lượng là **dự báo có độ bất định**, không phải lời hứa. Trượt hiếm khi vì dev tính kém, mà vì chia chưa đủ nhỏ và con người lạc quan.
+### Nguyên nhân ước lượng phần mềm hay trượt
+Ước lượng hay trượt vì việc chưa chia đủ nhỏ và người ước lượng quá lạc quan.
 
 | Nguyên nhân | Cách chữa |
 | --- | --- |
-| Tưởng kịch bản suôn sẻ | Ước lượng thêm P, so với lịch sử |
+| Chỉ nghĩ tới lúc suôn sẻ | Ước lượng thêm P, so với việc cũ |
 | Quên test, review, deploy | Checklist definition of done |
-| Việc "5 ngày" một khối | Chia tới khi ≤ 2–3 ngày |
-| 5 ngày công = 5 ngày lịch | Nhân focus factor 50–70% |
+| Để nguyên một việc 5 ngày | Chia tới khi mỗi việc ≤ 2–3 ngày |
+| Coi 5 ngày công là 5 ngày lịch | Chia cho focus factor 50–70% |
 
-### Vertical slice và walking skeleton
-Chia theo **lát dọc**: mỗi việc chạy được từ API tới DB. Bắt đầu bằng **walking skeleton**: bản nhỏ nhất chạy end-to-end, deploy được.
+### Chia việc theo vertical slice và walking skeleton
+Mỗi **vertical slice** (lát dọc) là một việc chạy được từ API tới DB. Lát đầu tiên là **walking skeleton**, bản nhỏ nhất chạy end-to-end và deploy được.
 
 ```mermaid
 flowchart TD
@@ -52,8 +52,8 @@ flowchart TD
   C --> D["Vận hành: alert, runbook"]
 ```
 
-### Khoảng tin cậy và PERT
-Báo **khoảng kèm độ tin cậy**: "6–9 ngày, 80% xong trước ngày 9". Mỗi việc ước lượng ba điểm O, M, P.
+### Tính PERT và báo khoảng tin cậy
+**PERT** tính từ ba con số O (suôn sẻ), M (dễ xảy ra nhất) và P (gặp rủi ro). Khi báo thì nói một khoảng, ví dụ "6–9 ngày, 80% xong trước ngày 9".
 
 ```text
 E = (O + 4M + P) / 6
@@ -62,66 +62,66 @@ O=1, M=2, P=6 → E = 2,5 > M
 Tổng σ = √(Σσ²), chỉ đúng khi độc lập
 ```
 
-### Điều chưa biết và buffer
-Điều chưa biết thì **không ước lượng, mà timebox một spike**: khảo sát cố định thời gian, đầu ra là kiến thức. Rủi ro gom vào một buffer chung.
+### Spike cho điều chưa biết và buffer cho rủi ro
+Gặp điều chưa biết thì làm một **spike**, tức là khảo sát trong thời gian cố định, rồi mới ước lượng. Rủi ro đã biết thì gom vào buffer chung.
 
-- Spike 1 ngày: chạy sandbox, ký thử một giao dịch
-- Hết timebox thì dừng, báo, ước lượng lại
-- Đệm từng việc bị Parkinson's law ăn mất
-- Story point dùng trong team, nói ngày với stakeholder
+- Spike 1 ngày có thể là ký thử một giao dịch sandbox
+- Hết thời gian thì dừng, báo kết quả và ước lượng lại
+- Việc được đệm riêng thường kéo dài hết phần đệm
+- Trong team dùng story point, với stakeholder thì nói số ngày
 
-### Thương lượng phạm vi
-Không vừa deadline thì đưa **menu** về phạm vi hoặc nguồn lực, đừng tự hạ con số hay "cố gắng hơn".
+### Thương lượng phạm vi khi không kịp deadline
+Hãy đưa vài phương án để PM chọn, đừng tự hạ con số.
 
-| Lựa chọn | Đổi lại |
+| Phương án | Hệ quả |
 | --- | --- |
-| Cắt scope, làm sau | Đảo ngược được |
-| Thêm người | Brooks's law: thường trễ hơn |
+| Cắt bớt scope | Phần bị cắt vẫn làm sau được |
+| Thêm người | Dự án đang trễ dễ trễ thêm (Brooks's law) |
 | Lùi ngày | Ảnh hưởng kế hoạch khác |
-| Cắt chất lượng | Nợ tích lại, trả bằng sự cố |
+| Cắt chất lượng | Nợ kỹ thuật tăng, dễ gây sự cố |
 
 ### Ghi nhớ
-- Mỗi việc 0,5–3 ngày; lớn hơn là còn giấu việc con.
-- Đếm lát đã chạy trên staging, không đếm "% code".
+- Mỗi việc nên dài 0,5–3 ngày, lớn hơn thì chia tiếp.
+- Đo tiến độ bằng số lát đã chạy trên staging.
 - Lệch quá 50% thì ước lượng lại và báo ngay.
-- Ghi thực tế/ước lượng vào lớp tham chiếu cho lần sau.
+- Lưu thời gian thực tế để so khi ước lượng việc tương tự.
 ### Điểm phỏng vấn
-- PM muốn con số chắc chắn? → Khoảng, giả định, rủi ro, ngày cập nhật.
-- Quá nhiều điều chưa biết? → Spike có timebox rồi mới ước lượng.
-- Hạn chế của PERT khi cộng? → Rủi ro dính nhau, √(Σσ²) đánh giá thấp.
+- PM muốn con số chắc chắn? → Báo khoảng, kèm giả định, rủi ro và ngày cập nhật.
+- Quá nhiều điều chưa biết? → Làm spike có timebox rồi mới ước lượng.
+- Hạn chế của PERT khi cộng? → Các việc chung rủi ro thì √(Σσ²) thấp hơn thực tế.
 ### Lỗi thường gặp
-- Mặc cả con số thay vì mặc cả phạm vi.
-- Ước lượng chỉ phần gõ code.
+- Thương lượng con số thay vì phạm vi.
+- Chỉ ước lượng thời gian viết code.
 - Dùng velocity để so sánh hai team.
 ::::
 
-## 1. Vấn đề
+## 1. Tích hợp VNPay ước lượng 3 ngày, làm mất bốn tuần
 
 Agent dựng xong khung tích hợp VNPay trong một buổi sáng: tạo URL, ký HMAC, controller IPN. Dev báo PM "3 ngày là xong". **Bốn tuần sau** vẫn chưa lên production: IPN tới sau khi giữ chỗ hết hạn, job đối soát, tài khoản production chờ VNPay duyệt.
 
-## 2. Ý chính
+## 2. Nguyên nhân ước lượng phần mềm hay trượt
 
-Ước lượng trượt hiếm khi vì tính kém, mà vì việc chưa chia đủ nhỏ, việc "vô hình" bị quên và con người lạc quan. AI làm phần nhìn thấy được (code) rẻ đi, nên càng dễ quên phần còn lại.
+Ước lượng thường trượt vì việc chưa chia đủ nhỏ, vì quên những việc ngoài viết code, và vì người ước lượng quá lạc quan. AI giúp viết code nhanh hơn, nên càng dễ quên phần còn lại.
 
 | Nguyên nhân | Cách chữa | Khi có AI |
 | --- | --- | --- |
 | Planning fallacy: tưởng suôn sẻ | ước lượng thêm P, so với lịch sử | bản nháp chạy được làm tưởng "gần xong" |
 | Quên review, test, migration, deploy | checklist definition of done | AI không rút ngắn chờ review hay bên thứ ba |
 | Việc quá to ("tích hợp thanh toán: 5 ngày") | chia tới khi mỗi việc ≤ 2–3 ngày | AI liệt kê việc con, người duyệt |
-| 5 ngày công = 5 ngày lịch | nhân focus factor (thường 50–70%) | không đổi |
+| Coi 5 ngày công là 5 ngày lịch | chia cho focus factor (thường 50–70%) | không đổi |
 
 Cảm nhận tốc độ không đáng tin: trong nghiên cứu METR 2025, 16 dev giàu kinh nghiệm chậm hơn 19% khi dùng AI mà tin mình nhanh hơn 20%. METR coi số đó đã cũ, nhưng bài học còn: **đo bằng số của team**.
 
-### 2.1 Công cụ nào?
+### 2.1 Khi nào dùng PERT, spike, story point và buffer
 
 | Công cụ | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | PERT ba điểm | việc đã chia nhỏ, đã hiểu | còn nhiều điều chưa biết: spike trước |
 | Spike có timebox | chưa biết spec, sandbox, thư viện | đã làm việc tương tự ba lần |
 | Story point | trong team, lập kế hoạch theo velocity | nói với stakeholder; so hai team |
-| Buffer chung ở cuối | rủi ro đã biết | đệm vào từng việc (Parkinson's law ăn mất) |
+| Buffer chung ở cuối | rủi ro đã biết | đệm vào từng việc (theo Parkinson's law, việc sẽ kéo dài cho hết phần đệm) |
 
-## 3. Trong thực tế
+## 3. Cách tính PERT và báo khoảng thời gian cho PM
 
 ```text
 Mỗi lát: O (suôn sẻ), M (khả năng cao nhất), P (rủi ro hợp lý xảy ra)
@@ -137,19 +137,19 @@ Giả định: tài khoản production VNPay được duyệt trong 2 tuần.
 Rủi ro: IPN muộn, sẽ rõ sau spike thứ Tư. Cập nhật lại thứ Sáu."
 ```
 
-Không vừa deadline thì đưa **menu**: cắt scope, thêm người, lùi ngày; không tự hạ con số, không cắt chất lượng.
+Khi không kịp deadline, hãy đưa PM vài phương án để chọn: cắt scope, thêm người hoặc lùi ngày. Đừng tự hạ con số và đừng cắt chất lượng.
 
 ::::deep[Vertical slice và walking skeleton]
 Mỗi lát là một hành vi chạy được qua mọi tầng ("tạo URL thanh toán": API + ký + lưu attempt), không phải "viết toàn bộ entity". Chia theo tầng thì tới cuối mới biết các tầng có khớp không.
 
-**Walking skeleton** là bản nhỏ nhất chạy end-to-end và deploy được, kéo rủi ro tích hợp về đầu. Kích thước lát 0,5–3 ngày; lớn hơn là còn giấu việc con.
+**Walking skeleton** là bản nhỏ nhất chạy end-to-end và deploy được, nhờ đó vấn đề tích hợp lộ ra ngay từ đầu. Mỗi lát nên dài 0,5–3 ngày; lớn hơn thì thường còn việc con chưa liệt kê.
 
-Theo dõi bằng **lát chạy trên staging**, không bằng "% code": "90% xong" thường còn nửa công sức. Burn-up chart vẽ cả đường tổng phạm vi, nên thấy được lúc phạm vi phình. Lệch quá 50% thì ước lượng lại và báo ngay kèm menu.
+Theo dõi bằng **lát chạy trên staging**, không bằng "% code": "90% xong" thường còn nửa công sức. Burn-up chart vẽ cả đường tổng phạm vi, nên thấy được lúc phạm vi phình. Lệch quá 50% thì ước lượng lại và báo ngay, kèm các phương án.
 ::::
 
-## 4. Làm việc với AI
+## 4. Dùng AI để chia việc và kiểm lại bảng ước lượng
 
-**Giao cho AI:** chia tính năng thành lát dọc, liệt kê việc "vô hình" (migration, alert, runbook, đối soát), tính PERT và σ, đề xuất câu hỏi cho spike.
+**Giao cho AI:** chia tính năng thành lát dọc, liệt kê những việc hay bị quên (migration, alert, runbook, đối soát), tính PERT và σ, đề xuất câu hỏi cho spike.
 
 **Tự kiểm trong bảng ước lượng AI đưa:**
 
@@ -161,27 +161,27 @@ Theo dõi bằng **lát chạy trên staging**, không bằng "% code": "90% xon
 
 ## 5. Bài tập
 
-### Bài 1: Duyệt ước lượng AI viết
+### Bài 1: Tìm lỗi trong bảng ước lượng PERT do AI viết
 
 AI trả bảng sáu lát của tính năng xuất CSV (tổng O = 3, M = 5, P = 11,5) và kết luận: "E tổng = ΣM = 5 ngày; σ ≈ 0,63; báo PM: xong sau 5 ngày làm việc, chắc chắn 95%." Tìm các lỗi và viết lại kết luận.
 
 ::::deep[Lời giải Bài 1]
 1. **E không phải ΣM**: E = ΣE ≈ 5,75 ngày công.
 2. **Ngày công không phải ngày làm việc**: focus 65% thì ~8,8 ngày làm việc.
-3. **"95%" không có cơ sở**: √(Σσ²) giả định các lát độc lập, trong khi lát truy vấn và lát test 200.000 dòng dính chung rủi ro "truy vấn chậm".
+3. **"95%" không có cơ sở**: √(Σσ²) giả định các lát độc lập, trong khi lát truy vấn và lát test 200.000 dòng có chung rủi ro "truy vấn chậm".
 4. **Không nêu giả định và ngày cập nhật.**
 
 Kết luận đúng: "Khoảng 2 tuần cho 1 dev, 80% xong trong 10 ngày làm việc. Giả định: đã có object storage và dịch vụ email. Rủi ro: truy vấn chậm trên bảng lớn, sẽ biết sau lát 2 vào thứ Tư."
 ::::
 
-### Bài 2: Burn-up tuần thứ 3
+### Bài 2: Tính lại tiến độ khi phạm vi tăng ở tuần thứ 3
 
 Ước lượng ban đầu 40 lát, 5 tuần. Cuối tuần 3: 30 lát xong trên staging, nhưng tổng phạm vi giờ là 52 lát. Dev báo "đúng tiến độ, 75% rồi". PM hỏi có kịp không.
 
 ::::deep[Lời giải Bài 2]
-30/40 nghe như 75%, nhưng phạm vi đã lên 52: thực tế 30/52 ≈ 58%. Tốc độ 10 lát/tuần thì 22 lát còn lại cần ~2,2 tuần: xong cuối tuần 5–6, không phải tuần 5.
+30/40 nghe như 75%, nhưng phạm vi đã lên 52: thực tế 30/52 ≈ 58%. Tốc độ 10 lát/tuần thì 22 lát còn lại cần ~2,2 tuần, nên sẽ xong vào đầu tuần 6, trễ hơn mốc 5 tuần.
 
-Hôm nay: báo PM số này kèm menu (cắt 12 lát mới thêm, lùi khoảng một tuần, hoặc nhận rủi ro). Sửa gốc: mọi lát thêm vào phải qua người quyết phạm vi và hiện trên burn-up; báo tiến độ so với tổng phạm vi **hiện tại**.
+Hôm nay: báo PM số này kèm các phương án (cắt 12 lát mới thêm, lùi khoảng một tuần, hoặc nhận rủi ro). Sửa gốc: mọi lát thêm vào phải qua người quyết phạm vi và hiện trên burn-up; báo tiến độ so với tổng phạm vi **hiện tại**.
 ::::
 
 ## Tóm tắt
@@ -190,7 +190,7 @@ Hôm nay: báo PM số này kèm menu (cắt 12 lát mới thêm, lùi khoảng 
 - Walking skeleton rồi lát dọc 0,5–3 ngày.
 - PERT: E ≥ M khi lệch phải; điều chưa biết thì spike.
 - Quy ngày công ra ngày lịch bằng focus factor.
-- Deadline không vừa thì đưa menu về phạm vi.
+- Không kịp deadline thì đưa các phương án về phạm vi để PM chọn.
 
 Đọc thêm: [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
 

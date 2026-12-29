@@ -17,8 +17,8 @@ Java calculates with numbers of a fixed size, so multiplying too far gives a neg
 :::
 
 ::::sheet
-### Integer division and remainder
-Operators work on concrete types, not numbers on paper. Integer division **truncates toward zero**; `%` takes the dividend's sign.
+### Integer division and the % remainder
+Dividing two integers drops the fraction. The remainder from `%` takes the dividend's sign, so it can be negative.
 
 ```java
 17 / 5;                 // 3
@@ -27,16 +27,16 @@ Operators work on concrete types, not numbers on paper. Integer division **trunc
 Math.floorMod(-17, 5);  // 3, non-negative remainder
 ```
 
-### Comparison and short-circuiting
-`==` on objects compares **addresses**, not content. `&&`/`||` **short-circuit**: the right side runs only when needed.
+### Comparing with == and equals, short-circuiting
+On objects, `==` compares addresses and `equals` content. `&&` and `||` **short-circuit**, so the right side runs only when needed.
 
 - `Integer` 127 `==` 127 is `true` thanks to the cache
 - `Integer` 128 `==` 128 is `false`
 - Compare wrappers and `String` with `equals`
-- `user != null && user.isActive()` is safe
+- `user != null && user.isActive()` is null-safe
 
-### Increment and overflow
-`a++` returns the old value, `++a` the new one. An `int` is 32 bits in **two's complement**; overflow wraps around silently.
+### The ++ operator and int overflow
+`a++` returns the old value, `++a` the new one. An `int` is 32 bits in **two's complement**, and overflow wraps around silently.
 
 | Expression | Result |
 | --- | --- |
@@ -44,8 +44,8 @@ Math.floorMod(-17, 5);  // 3, non-negative remainder
 | `Integer.MAX_VALUE + 1` | `MIN_VALUE` |
 | `~5` | `-6`, since `~x == -x - 1` |
 
-### if, ternary or switch
-`if` handles any condition, including ranges. A **switch expression** (Java 14+) matches concrete values, never falls through, and the compiler checks coverage.
+### Choosing between if and a switch expression
+`if` handles any condition, including ranges. A **switch expression** (since Java 14) chooses by concrete value, and the compiler reports missing cases.
 
 ```mermaid
 flowchart TD
@@ -55,8 +55,8 @@ flowchart TD
   A -->|"Kind, keeps growing"| E["Polymorphism"]
 ```
 
-### Modern switch
-Arrows need no `break` and yield a value; Java 21 switches on types with `when` guards.
+### Arrow switch and pattern matching
+The arrow form needs no `break`. Since Java 21, a switch can also match types.
 
 ```java
 String name = switch (day) {
@@ -67,18 +67,18 @@ String name = switch (day) {
 ```
 
 ### Remember
-- `%` takes the dividend's sign; use `floorMod` for non-negative.
-- `s += 1` casts implicitly; `s = s + 1` on a `short` fails.
+- Use `Math.floorMod` for a non-negative remainder.
+- With `short s`, `s += 1` compiles but `s = s + 1` doesn't.
 - `long`, `double`, `boolean` can't be used in a classic switch.
-- A branch chain on "kind" keeps growing: switch to polymorphism.
+- When branches on an object's kind keep growing, use polymorphism.
 ### Interview points
-- `Integer a = 128, b = 128; a == b`? → `false`, outside the -128..127 cache.
-- Is `count++` thread-safe? → No, read-add-write; use `AtomicInteger`.
-- Switch expression vs classic? → No fall-through, yields a value, checks coverage.
+- `Integer a = 128, b = 128; a == b`? → `false`, because the cache only covers -128 to 127.
+- Is `count++` thread-safe? → No, use `AtomicInteger`.
+- Why a switch expression over a classic switch? → The compiler reports missing cases.
 ### Common mistakes
-- Forgetting `break` in a classic switch, falling into the next case.
-- `flag ? 1 : nullableInteger` unboxes `null` and throws `NullPointerException`.
-- `score < 0 || score > 10` lets `NaN` through.
+- Forgetting `break` in a classic switch, so the next case runs too.
+- Writing `flag ? 1 : nullableInteger`, which throws `NullPointerException` on `null`.
+- Checking a score with `score < 0 || score > 10`, which misses `NaN`.
 ::::
 
 The login page has a box that says "remember me for 30 days". A customer ticks it, logs in, clicks through to another page and is asked to log in again. It happens to everyone. The expiry is calculated in milliseconds, thousandths of a second:
@@ -89,17 +89,17 @@ long ttl = 30 * 24 * 60 * 60 * 1000;    // -1702967296
 
 When it was written, someone tried it with 1 day and got 86,400,000, which is right. With 30 days the result is negative, so the login had expired before it began. The `*` is an operator, a symbol that tells the machine to do a calculation. Java's operators follow a few rules that differ from arithmetic on paper.
 
-## Java multiplies first and looks left afterwards
+## An int multiplication overflows even when assigned to a long
 
-`ttl` is a `long`, which can hold very large numbers, so the line looks harmless. But Java works out the right-hand side first. All five numbers there are `int`, a whole-number type that only reaches about 2.1 billion, so the multiplication is done at `int` size as well. The result should be 2.592 billion. It doesn't fit, so it wraps around to a negative number, and by the time it is stored in `ttl` the damage is done.
+`ttl` is a `long`, which can hold very large numbers, so the line looks harmless. But Java works out the right-hand side first. All five numbers there are `int`, a whole-number type that only reaches about 2.1 billion, so the multiplication is done at `int` size as well. The result should be 2.592 billion. It doesn't fit, so it wraps around to a negative number, and the result is already wrong before it is assigned to `ttl`.
 
 Make the first number a `long` and the whole multiplication is done at `long` size: `30L * 24 * 60 * 60 * 1000` gives `2592000000`. In real code I write `Duration.ofDays(30).toMillis()` and skip the arithmetic. Why the number wraps around is covered in [part 3](https://steelreed.com/en/posts/bien-va-kieu-du-lieu-java/).
 
 Division follows the types on both sides too. `7 / 2` is 3, with the fraction dropped. To get 3.5, one side must have a fraction, as in `7 / 2.0`.
 
-## Sorting customers into ten drawers
+## The % operator returns a negative when the dividend is negative
 
-More and more people are logged in, so the team splits them across 10 drawers, numbered 0 to 9, to spread the load. To find a customer's drawer, take a number that belongs to the customer, divide it by 10 and keep the remainder, using the `%` operator. `57 % 10` is 7, so that one goes in drawer 7.
+More and more people are logged in, so the team splits the login data across 10 drawers (shards), numbered 0 to 9, so that each one holds less. To find a customer's drawer, take a number that belongs to the customer, divide it by 10 and keep the remainder, using the `%` operator. `57 % 10` is 7, so that one goes in drawer 7.
 
 The number comes from the username through `hashCode()`, a method that turns text into a whole number. It can be negative:
 
@@ -110,7 +110,7 @@ Math.floorMod(-7, 10);  // 3
 
 In Java the remainder takes the sign of the number being divided. There is no drawer -7, so the program stops with `Index -7 out of bounds for length 10`. Python would give 3. When you need a remainder that is never negative, use `Math.floorMod`.
 
-## Two ids of 128 that == calls different
+## The == operator gives wrong answers for Long values above 127
 
 A customer opens the list of devices they are logged in on. The code has to check that the person looking is the owner:
 
@@ -122,11 +122,11 @@ Objects.equals(ownerId, userId);    // true
 
 Lowercase `long` holds the number itself, so `==` compares two numbers. Capital `Long` is an object. The variable only holds the object's address, and `==` compares two addresses. Here there are two objects in two places, both containing 128.
 
-The annoying part is that with 127, `==` gives `true`. Java keeps ready-made objects for the numbers -128 to 127 and shares them, so testing with ids 5 and 12 works, and it goes wrong at customer 128. For objects, `String` included, I always use `equals`, or `Objects.equals` when one of them may be `null`, meaning it doesn't point anywhere yet.
+This bug is hard to spot because with 127, `==` gives `true`. Java keeps ready-made objects for the numbers -128 to 127 and shares them, so testing with ids 5 and 12 works, and it goes wrong at id 128. For objects, `String` included, I always use `equals`, or `Objects.equals` when one of them may be `null`, meaning it doesn't point anywhere yet.
 
 To combine comparisons, use `&&` (and) and `||` (or). Java reads from left to right and stops as soon as the answer is certain, which is called short-circuiting. That makes `user != null && user.isActive()` safe: if `user` is `null`, the second half never runs.
 
-## A different limit for each kind of device
+## A switch expression must cover every enum value
 
 The requirement changes: remember for 30 days on the web, 90 on a phone, and only one day on a shared machine at the counter. For a choice from a fixed list like this, I write a `switch`:
 
@@ -148,7 +148,7 @@ Older code often has `case WEB:` with a colon. That form needs a `break` at the 
 
 ## Exercises
 
-### Exercise 1: The drawer picker
+### Exercise 1: Fix a shard method built on Math.abs and hashCode
 
 An AI writes the method that picks a drawer and says "always non-negative, tested with 1 million random strings". `Math.abs` gives the absolute value. The system has 10 drawers and has been running for months.
 
@@ -174,12 +174,12 @@ return Math.abs(h) % shards;
 In a brand new system, use `floorMod` from the start.
 ::::
 
-### Exercise 2: Phone users are turned away
+### Exercise 2: 403 errors after changing long to Long
 
 After an update, the share of order requests answered with 403 (not allowed) goes from 0.1% to 38%, exactly the share of customers on phones. The log says `ownerId=10452 currentUserId=10452 allowed=false`. The only change is `long ownerId` becoming `Long ownerId`. The check is `order.ownerId() == principal.userId()`, where `userId()` returns `long` on the web and `Long` on phones. Why is the web fine, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-On the web, one side is a `Long` and the other a `long`. Java takes the number out of the `Long` and compares two numbers, which works. On phones both sides are `Long`, so `==` compares two addresses and is only right for ids up to 127. The tests used ids from 1 to 50, so they stayed green.
+On the web, one side is a `Long` and the other a `long`. Java takes the number out of the `Long` and compares two numbers, which works. On phones both sides are `Long`, so `==` compares two addresses and is only right for ids up to 127. The tests used ids from 1 to 50, so they still passed.
 
 For now, go back to the previous version or patch it with `Objects.equals(...)`. The bug turns away people who do have access; it doesn't show anyone else's orders.
 
@@ -198,5 +198,3 @@ To keep it from coming back: keep ids as `long` in your own code, test with ids 
 - "With **pattern matching for switch**, I branch on the type and bind the variable in one step."
 - "Looking at the **truth table**, XOR is 1 only when the two bits differ, which is why it's handy for toggling flags."
 - "`>>` is an **arithmetic shift** that copies the **sign bit**, while `>>>` always shifts in zeros."
-
-For further reading, *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition) is a good book.

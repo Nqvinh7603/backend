@@ -15,8 +15,8 @@ Building a feed means choosing to pay when writing or when reading. The usual de
 :::
 
 ::::sheet
-### Requirements and numbers
-The feed is **newest first**, served under **100 ms**, a few seconds of lag is fine. The most expensive part is **fan-out**: copying each post to every follower.
+### News feed requirements and load estimates
+The feed is newest first, loads in under 100 ms and may lag a few seconds. The most expensive part is **fan-out**, copying each post to every follower.
 
 | Quantity | Estimate |
 | --- | --- |
@@ -25,17 +25,17 @@ The feed is **newest first**, served under **100 ms**, a few seconds of lag is f
 | Fan-out if push-only | ~116K writes/s |
 | 5-year storage | ~270 TB at 3 KB/post, before replicas |
 
-### Push and pull
-**Push** copies the post id into every follower's inbox at write time; **pull** gathers posts from followees' outboxes at read time.
+### Push versus pull for building a feed
+**Push** copies the post id into every follower's inbox at write time. **Pull** gathers posts from the people you follow at read time.
 
 | | Push | Pull |
 | --- | --- | --- |
-| Reading the feed | Very fast, one inbox read | Slow, merge N outboxes |
-| Posting | Costly, write every follower | Cheap, one write |
-| Celebrity | 100M writes per post | No problem |
+| Reading the feed | Very fast, reads one inbox | Slow, merges N outboxes |
+| Posting | Costly, writes to every follower | Cheap, one write |
+| Celebrity | 100M writes for one post | Still one write |
 
-### The hybrid model
-Push for regular users, **no fan-out for celebrities** (say > 100K followers), merge at read time. The feed stores only **ids**; content is hydrated from cache.
+### Hybrid push and pull for celebrities
+Regular users' posts are pushed. Accounts with over 100K followers keep theirs in a separate cache, merged at read time. The feed stores only ids and gets content from cache (**hydrating**).
 
 ```mermaid
 flowchart TD
@@ -50,49 +50,49 @@ flowchart TD
 ```
 
 ### Push only to active users
-Fanning out to people who never open the app is waste. If only 20% of followers are active, fan-out drops 5×: 116K to 23K writes/s.
+Copying posts to people who never open the app is a waste. If only 20% of followers are active, writes drop from 116K to 23K per second.
 
-- Heartbeat on app open, deduped by `SET ... NX EX 86400`
-- First one of the day emits a `user-status` event
-- 7 days of silence: marked inactive
-- On return: build the feed once by pull
+- Opening the app sends a heartbeat, deduplicated by `SET ... NX EX 86400`
+- The day's first heartbeat emits a `user-status` event
+- Stop pushing after 7 silent days
+- When they return, build the feed once by pull
 
-### Counters for a viral post
-A reaction is one row keyed by `(post_id, user_id)`, so nothing counts twice. Counts flow through **Kafka** and are batched before hitting Redis.
+### Counting likes on a viral post with Kafka and Redis
+Each like is one row keyed by `(post_id, user_id)`, so nothing counts twice. Events go through Kafka and are batched before reaching Redis.
 
-- Collect 1 s, then one `HINCRBY ... likes 37`
-- 50K likes/s become a few thousand Redis commands
-- Or split into N sub-keys, sum on read
-- Periodically copy Redis counts down to the DB
+- Collect for 1 second, then call `HINCRBY ... likes 37` once
+- 50K likes/s on one post become a few commands
+- Split a key that stays hot into N sub-keys
+- Copy the counts to the database periodically
 
 ### Remember
-- Push: cheap reads, costly writes; pull is the opposite; go hybrid.
-- Store ids in the feed, hydrate content and counts on read.
+- Push reads cheaply and writes expensively, pull is the opposite, so go hybrid.
+- The feed stores ids and fetches content on read.
 - Paginate with a cursor, not an offset.
-- The celebrity threshold is config: measure, then tune.
+- Keep the celebrity threshold in config, measure, then tune.
 ### Interview points
-- Celebrity with 100M followers posts? → No fan-out; followers pull at read time.
-- Why cursor over offset? → New posts at the top make offsets repeat.
-- Viral post, 50K likes/s? → Batch through Kafka before writing Redis.
+- What if a celebrity with 100M followers posts? → No fan-out; followers pull at read time.
+- Why a cursor over an offset? → New posts at the top make offsets repeat.
+- How do you count 50K likes/s? → Batch through Kafka before writing Redis.
 ### Common mistakes
-- Building the feed with SQL `JOIN` follows to posts `ORDER BY`: never under 100 ms.
-- `UPDATE ... likes = likes + 1` on a viral post: a hot row or key.
-- An unbounded feed partition: forgetting a TTL or trimming.
+- Building a large feed with a SQL `JOIN`, which never gets under 100 ms.
+- Running `UPDATE ... likes = likes + 1`, so every request waits for one row lock.
+- Forgetting to trim inboxes or set a TTL, so memory fills up.
 ::::
 
-An account with 100 million followers has just posted a photo. Copy the post into every follower's feed and one tap becomes 100 million writes. Copy nothing, and everyone who opens the app has to collect posts from all the people they follow. The whole news feed question is about when to pay that price.
+An account with 100 million followers has just posted a photo. Copy the post into every follower's feed and one tap becomes 100 million writes. Copy nothing, and everyone who opens the app has to collect posts from all the people they follow. The whole news feed question is about whether to do that work when a post is written or when the feed is read.
 
-## Start from one SQL query
+## From a SQL JOIN to push (fan-out on write)
 
 The simplest version joins follows with posts, sorts by time and takes 20 rows. A small app should use exactly that. Once the posts table has a few billion rows and a person follows 500 accounts, the query can't get under 100 ms, and at rush hour there are 30,000 feed opens per second.
 
-So do the work earlier. Everyone gets an inbox in Redis that holds only post ids. When someone posts, the system drops the id into each follower's inbox, and opening the app reads a single inbox. This is called push, or fan-out on write. Collecting posts at read time is called pull.
+The alternative is to prepare the feed in advance. Everyone gets an inbox in Redis that holds only post ids. When someone posts, the system drops the id into each follower's inbox, and opening the app reads a single inbox. This is called push, or fan-out on write. Collecting posts at read time is called pull.
 
-Push pays in number of writes. With 50 million posts a day and 200 followers on average, that is 580 new posts per second but 116,000 inbox writes. It's a big number but a steady one, and Redis spread over several nodes can carry it. Only the giant accounts break it.
+The drawback of push is the number of writes. With 50 million posts a day and 200 followers on average, that is 580 new posts per second but 116,000 inbox writes. It's a big number but a steady one, and Redis spread over several nodes can carry it. Push is only overloaded by accounts with tens of millions of followers.
 
-## Leave the celebrities out
+## Hybrid model: push for regular users, pull for celebrities
 
-Authors with more than 100,000 followers don't get delivered any more; their posts sit in a separate cache. An ordinary person follows only a few dozen accounts that size, so reading a few dozen short lists and merging them when the feed opens is affordable.
+When an author has more than 100,000 followers, the system stops copying their post ids into inboxes and keeps their posts in a separate cache. An ordinary person follows only a few dozen accounts that size, so reading a few dozen short lists and merging them when the feed opens is affordable.
 
 ```mermaid
 flowchart LR
@@ -133,27 +133,27 @@ Two spots here look right at a glance and go wrong when you run them. Many peopl
 
 For paging, use the post id as the marker as above and avoid `offset`. If a new post lands on top while someone is scrolling, everything shifts by one row and they see a post twice.
 
-## Don't deliver to people who left
+## Push only to active users
 
 Many accounts go a whole week without opening the app. If only 20% of followers are active, filtering before copying takes 116,000 writes down to 23,000. Stop copying after 7 quiet days. When the person returns, build their feed once by pulling, which makes that first open a little slower.
 
-The filter saves RAM too. 200 ids × 8 bytes × 50 million people is 80 GB, but that is only the raw data. Past 128 elements Redis switches a sorted set to another structure that costs several times more, so fill one inbox and measure it with `MEMORY USAGE` before you quote a number of machines.
+The filter saves RAM too. 200 ids × 8 bytes × 50 million people is 80 GB, but that counts only the post ids. Past 128 elements Redis switches a sorted set to another structure that costs several times more, so fill one inbox and measure it with `MEMORY USAGE` before you quote a number of machines.
 
-If the interview question is an internal network with a few thousand people, just say you'd choose pull. There is less to look after, and the interviewer sees that you know when inboxes aren't needed yet.
+If the interview question is an internal network with a few thousand people, just say you'd choose pull. There is less to operate, and the interviewer sees that you know when inboxes aren't needed yet.
 
 ## Exercises
 
-### Exercise 1: The AI picks pull
+### Exercise 1: Push or pull when the feed must load in 100 ms
 
 People follow 500 accounts on average, the feed must load in under 100 ms, and the peak is 30,000 opens per second. The AI concludes "choose pull, writes are cheap and it scales easily". What do you say?
 
 ::::deep[Solution to Exercise 1]
 Each feed open means 500 reads plus a merge. Times 30,000 opens, that is 15 million reads per second, and 100 ms is out of reach.
 
-Pushing everything breaks on the account with 100 million followers. Choose the mix: copy for authors under the threshold, pull the few dozen big accounts each person follows, and copy only to active people. The AI is right when the app is small or people follow only a few accounts.
+Pushing everything overloads the system on the account with 100 million followers. Choose the mix: copy for authors under the threshold, pull the few dozen big accounts each person follows, and copy only to active people. The AI is right when the app is small or people follow only a few accounts.
 ::::
 
-### Exercise 2: 50,000 likes per second on one post
+### Exercise 2: Lock contention on a like counter at 50,000 likes/s
 
 The counter is `UPDATE posts SET likes = likes + 1`. The like API has a p99 of 4 seconds and the database shows thousands of lock waits. Find the cause and fix it.
 
