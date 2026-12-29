@@ -17,16 +17,16 @@ Với việc lâu như thanh toán hay eKYC, gọi đối tác để tạo yêu 
 :::
 
 ::::sheet
-### Đánh giá và chọn nhà cung cấp
-Xét theo thứ tự **chi phí sửa sai**: cái nào sai thì mất nhiều nhất xét trước. Không có bên "tốt nhất", chỉ có bên hợp yêu cầu.
+### Tiêu chí chọn nhà cung cấp API
+Xét trước tiêu chí nào chọn sai thì khó sửa nhất.
 
-- **Bảo mật** sai: mất tiền thật, không lấy lại được
-- **Độ tin cậy** sai: đơn sai trạng thái, đối soát tay
-- **Hiệu năng** kém: bù bằng cache, queue, thêm máy
-- **Độ phức tạp**: trả dần bằng thời gian kỹ sư
+- Bảo mật kém có thể làm mất tiền thật
+- Độ tin cậy kém làm đơn sai trạng thái, phải đối soát tay
+- Hiệu năng kém còn bù được bằng cache hoặc queue
+- Tích hợp phức tạp tốn thêm công kỹ sư
 
-### Đồng bộ hay bất đồng bộ
-Việc xong ngay thì gọi đồng bộ. Việc lâu (thanh toán, eKYC) thì **gọi đồng bộ để tạo**, nhận kết quả bất đồng bộ qua **webhook**, polling làm lưới an toàn.
+### Gọi API đồng bộ hay chờ webhook
+Việc xong trong một hai giây thì gọi rồi chờ luôn. Việc lâu như thanh toán, eKYC thì gọi để tạo yêu cầu, nhận kết quả qua **webhook** và tự hỏi trạng thái khi webhook trễ.
 
 ```mermaid
 flowchart TD
@@ -37,18 +37,18 @@ flowchart TD
   R["Đối soát hằng ngày"] --> U
 ```
 
-### Nhận webhook an toàn
-Webhook là endpoint công khai, ai cũng gọi được. Kiểm chữ ký trên **body thô**, rồi mới parse.
+### Kiểm chữ ký webhook trên body thô
+Webhook là endpoint công khai, ai cũng gọi được. Vì vậy phải kiểm chữ ký trên **body thô** rồi mới parse.
 
 | Bước | Chặn được |
 | --- | --- |
 | HMAC trên body thô | Giả mạo, sửa nội dung |
 | Timestamp lệch > 5 phút | Phát lại request cũ |
-| Dedupe theo event id | Xử lý trùng |
+| Bỏ qua event id đã xử lý | Xử lý trùng |
 | Lưu rồi trả 2xx nhanh | Bị gửi lại vì xử lý lâu |
 
-### Trùng và sai thứ tự
-Bên gửi giao **at-least-once**: `refunded` có thể tới trước `succeeded`. State machine chỉ đi tiến bằng UPDATE có điều kiện.
+### Xử lý webhook trùng và sai thứ tự
+Đối tác gửi lại tới khi nhận 2xx (**at-least-once**), và `refunded` có thể tới trước `succeeded`. Dùng `UPDATE` có điều kiện để trạng thái chỉ đi tới.
 
 ```sql
 UPDATE payment SET status = 'PAID'
@@ -56,8 +56,8 @@ WHERE id = ? AND status = 'PENDING';
 -- 0 dòng: trùng hoặc đã đi xa hơn
 ```
 
-### Anti-corruption layer
-**Anti-corruption layer**: interface viết bằng ngôn ngữ nghiệp vụ của mình, mỗi nhà cung cấp một adapter. Mã như `vnp_ResponseCode` chỉ sống trong adapter.
+### Anti-corruption layer giữ mã của đối tác trong adapter
+**Anti-corruption layer** là một interface theo ngôn ngữ nghiệp vụ của mình, mỗi đối tác có một adapter. Mã như `vnp_ResponseCode` chỉ nằm trong adapter.
 
 ```java
 sealed interface GatewayStatus {
@@ -70,24 +70,24 @@ sealed interface GatewayStatus {
 ```
 
 ### Ghi nhớ
-- So chữ ký bằng `MessageDigest.isEqual` (thời gian hằng).
-- Log cả "mình đã trả lời mã gì, sau bao lâu".
-- Test: sandbox, server giả lập lỗi, vector chữ ký cố định.
+- So chữ ký bằng `MessageDigest.isEqual` để thời gian so không làm lộ chữ ký.
+- Log cả mã mình đã trả lời và thời gian xử lý.
+- Test bằng sandbox, server giả lập lỗi và chữ ký mẫu cố định.
 ### Điểm phỏng vấn
-- Webhook khác polling? → Họ chủ động gọi mình so với mình hỏi định kỳ.
-- Bảo vệ endpoint webhook? → Chữ ký body thô, timestamp, dedupe event id.
-- eKYC 5–60 giây? → Gọi đồng bộ để tạo, kết quả qua webhook.
+- Webhook khác polling thế nào? → Webhook là đối tác gọi mình, polling là mình hỏi định kỳ.
+- Bảo vệ endpoint webhook thế nào? → Kiểm chữ ký, timestamp và event id trùng.
+- eKYC mất 5–60 giây thì làm sao? → Gọi để tạo yêu cầu, nhận kết quả qua webhook.
 ### Lỗi thường gặp
-- Tính HMAC trên JSON serialize lại: chữ ký "thỉnh thoảng sai", rồi tắt kiểm.
-- Rải mã trạng thái của nhà cung cấp khắp service nghiệp vụ.
-- Áp webhook theo thứ tự tới, trạng thái đi lùi.
+- Tính HMAC trên JSON đã serialize lại, nên chữ ký thỉnh thoảng sai.
+- Để mã trạng thái của đối tác lan khắp code nghiệp vụ.
+- Áp webhook theo thứ tự tới, làm trạng thái đi lùi.
 ::::
 
-Cổng thanh toán gọi vào `/webhooks/payments` mỗi khi khách trả tiền xong, kèm một chữ ký để bạn biết đúng là họ gọi. Code nhận bằng `@RequestBody WebhookEvent`, đổi object đó lại thành JSON rồi tính chữ ký. Phần lớn là khớp, thỉnh thoảng lại sai. Một tuần sau, có người mệt quá nên tắt luôn bước kiểm.
+Cổng thanh toán gọi vào `/webhooks/payments` mỗi khi khách trả tiền xong, kèm một chữ ký để bạn biết đúng là họ gọi. Code nhận bằng `@RequestBody WebhookEvent`, đổi object đó lại thành JSON rồi tính chữ ký. Phần lớn là khớp, thỉnh thoảng lại sai. Một tuần sau, có người tắt luôn bước kiểm chữ ký để hết lỗi.
 
 Từ hôm đó, bất cứ ai biết địa chỉ này đều có thể gửi một cái JSON nói rằng đơn của họ đã thanh toán.
 
-## Chữ ký tính trên từng byte nhận được
+## Kiểm chữ ký webhook trên body thô
 
 Đối tác ký lên đúng chuỗi byte họ gửi. Parse thành object rồi ghi lại thì thứ tự field, khoảng trắng, cách viết số có thể khác đi một chút, và chỉ cần lệch một byte là chữ ký khác hẳn. Vì vậy phải nhận body thô, kiểm xong mới parse:
 
@@ -108,15 +108,15 @@ ResponseEntity<String> receive(@RequestBody byte[] raw,
 }
 ```
 
-Thời điểm gửi cũng nằm trong phần được ký, và lệch quá 5 phút thì từ chối, để người chụp được một request cũ không gửi lại được mãi. So chữ ký bằng `MessageDigest.isEqual`, vì `equals` thường dừng ở ký tự sai đầu tiên và thời gian trả lời để lộ dần chữ ký đúng.
+Thời điểm gửi cũng nằm trong phần được ký, và lệch quá 5 phút thì từ chối, để người lấy được một request cũ không gửi lại được mãi. So chữ ký bằng `MessageDigest.isEqual`, vì `equals` thường dừng ở ký tự sai đầu tiên và thời gian trả lời để lộ dần chữ ký đúng.
 
 Tên header và cách ghép chuỗi mỗi đối tác một kiểu, nên lấy ví dụ trong tài liệu của họ làm test cố định. [VNPay](https://steelreed.com/posts/tich-hop-cong-thanh-toan-vnpay/) chẳng hạn, ký trên tham số URL chứ không ký trên body.
 
-## Webhook tới hai lần, tới ngược, hoặc không tới
+## Xử lý webhook trùng, sai thứ tự hoặc không tới
 
 Đối tác gửi lại cho tới khi nhận được 2xx, nên trùng là chuyện thường. `refunded` cũng có thể tới trước `succeeded`. Lưu mã sự kiện để nhận ra cái đã xử lý, và chỉ cho trạng thái đi tới, bằng `UPDATE` có kèm điều kiện trạng thái hiện tại. Cập nhật được 0 dòng thì bỏ qua.
 
-Trả lời thì phải nhanh, nhưng chỉ sau khi đã lưu. Trả 2xx trước rồi lưu lỗi là mất luôn, vì đối tác nghĩ bạn đã nhận. Gửi email hay gọi service khác thì để chạy sau.
+Trả lời thì phải nhanh, nhưng chỉ sau khi đã lưu. Nếu trả 2xx trước rồi lưu bị lỗi thì sự kiện đó mất luôn, vì đối tác nghĩ bạn đã nhận. Gửi email hay gọi service khác thì để chạy sau.
 
 Còn webhook không bao giờ tới, vì lúc họ gọi thì server bạn đang khởi động lại chẳng hạn, thì phải tự đi hỏi:
 
@@ -130,23 +130,23 @@ flowchart LR
 
 Một job quét các yêu cầu treo quá vài phút và gọi API hỏi trạng thái, cuối ngày đối soát với file của đối tác. Cả ba đường cùng đi qua một hàm cập nhật, nên đường nào tới trước cũng được. [Bài về IPN tới muộn](https://steelreed.com/posts/thanh-toan-ipn-muon-va-doi-soat/) kể kỹ hơn phần đối soát.
 
-Kiểu tạo trước, nhận kết quả sau này dành cho việc lâu. Tra tỉ giá hay kiểm địa chỉ trả lời trong một hai giây thì gọi rồi chờ luôn cho gọn. Gửi SMS, đẩy đơn sang vận chuyển thì bỏ vào queue, vì khách không cần đứng chờ. Gọi kiểu nào cũng cần [timeout và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
+Kiểu tạo trước, nhận kết quả sau này dành cho việc lâu. Tra tỉ giá hay kiểm địa chỉ trả lời trong một hai giây thì gọi rồi chờ luôn cho gọn. Gửi SMS, đẩy đơn sang vận chuyển thì bỏ vào queue, vì khách không cần chờ kết quả. Gọi kiểu nào cũng cần [timeout và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
 
-## Mã 24 của họ dừng ở cửa
+## Giữ mã lỗi của đối tác trong anti-corruption layer
 
-Với VNPay, mã 24 nghĩa là khách tự huỷ giao dịch. Đối tác khác có bảng mã khác, và rất dễ để `vnp_ResponseCode` lan khắp code nghiệp vụ. Tới ngày thêm cổng thứ hai, chỗ nào cũng có `if`.
+Với VNPay, mã 24 nghĩa là khách tự huỷ giao dịch. Đối tác khác có bảng mã khác, và rất dễ để `vnp_ResponseCode` lan khắp code nghiệp vụ. Tới ngày thêm cổng thứ hai, bạn phải thêm `if` ở mọi chỗ đó.
 
-Đặt một interface bằng ngôn ngữ của mình, `PaymentGateway` với `createCheckout`, `queryStatus`, `parseCallback`, và mỗi đối tác một adapter dịch mã của họ sang trạng thái của mình. Người ta gọi lớp này là anti-corruption layer. Gặp mã chưa từng thấy thì dịch thành `Unknown` và báo động. Đoán nó là thất bại, rồi khách trả tiền lần nữa, thì mất công xin lỗi hơn nhiều.
+Đặt một interface bằng ngôn ngữ của mình, `PaymentGateway` với `createCheckout`, `queryStatus`, `parseCallback`, và mỗi đối tác một adapter dịch mã của họ sang trạng thái của mình. Người ta gọi lớp này là anti-corruption layer. Gặp mã chưa từng thấy thì dịch thành `Unknown` và báo động. Nếu đoán nó là thất bại, khách có thể trả tiền lần nữa và bạn phải hoàn tiền.
 
-## Chọn đối tác theo thứ khó sửa nhất
+## Chọn nhà cung cấp theo bảo mật và độ tin cậy trước
 
-Khi so vài nhà cung cấp, bảng phí thường được mở ra đầu tiên. Mình xét theo thứ tự sai thì khó cứu nhất. Bảo mật đứng đầu, với cổng thanh toán thì xin giấy xác nhận PCI DSS còn hiệu lực (bản hiện hành là 4.0.1). Kế đó là độ tin cậy: có API hỏi trạng thái không, webhook lỗi thì gửi lại mấy lần, file đối soát ra sao. Chậm thì còn bù được bằng queue, tài liệu khó đọc thì tốn thêm công, hai chuyện này xét sau.
+Khi so vài nhà cung cấp, bảng phí thường được mở ra đầu tiên. Mình thì xét trước những thứ khó sửa nhất nếu chọn sai. Bảo mật đứng đầu, với cổng thanh toán thì xin giấy xác nhận PCI DSS còn hiệu lực (bản hiện hành là 4.0.1). Kế đó là độ tin cậy: có API hỏi trạng thái không, webhook lỗi thì gửi lại mấy lần, file đối soát ra sao. Chậm thì còn bù được bằng queue, tài liệu khó đọc thì tốn thêm công, hai chuyện này xét sau.
 
 SMS OTP nên có sẵn hai nhà cung cấp, vì một bên nghẽn là khách không đăng nhập được. Cổng thanh toán thì một bên là đủ để bắt đầu, miễn là đã có interface ở trên.
 
 ## Bài tập
 
-### Bài 1: Nối với dịch vụ eKYC
+### Bài 1: Thiết kế luồng tích hợp dịch vụ eKYC
 
 Dịch vụ eKYC nhận ảnh CCCD và ảnh chân dung, 5 tới 60 giây sau báo kết quả qua webhook, và có API hỏi trạng thái từng yêu cầu. Bạn thiết kế luồng thế nào?
 
@@ -160,7 +160,7 @@ Webhook tới: kiểm chữ ký trên body thô và thời điểm gửi, lưu n
 Mỗi phút một job đi hỏi trạng thái những yêu cầu `PROCESSING` quá 2 phút, có giới hạn tốc độ để không bị đối tác chặn.
 ::::
 
-### Bài 2: Trả tiền rồi mà đơn vẫn chờ
+### Bài 2: Khách đã trả tiền nhưng đơn vẫn PENDING
 
 Khách đã bị trừ tiền, đơn vẫn `PENDING`. Log cho thấy cổng thanh toán gọi tới lúc 10:02, code trả về `00` (đã nhận), nhưng database không có thay đổi nào. Cổng cũng không gọi lại. Chuyện gì đã xảy ra?
 
@@ -169,7 +169,7 @@ Code trả `00` trước khi dữ liệu được lưu. Có thể phần cập n
 
 Sửa: ghi lại lời gọi và cập nhật đơn trong cùng một transaction, commit xong mới trả `00`. Nếu xử lý lâu thì ít nhất phải ghi được lời gọi vào bảng trước.
 
-Lưu thêm mã mình đã trả và mất bao lâu, lần sau nhìn là thấy. Và job đi hỏi trạng thái những đơn `PENDING` quá hạn sẽ cứu được các đơn lọt lưới, kể cả đơn hôm nay.
+Lưu thêm mã mình đã trả và mất bao lâu, lần sau nhìn là thấy. Và job đi hỏi trạng thái những đơn `PENDING` quá hạn sẽ cập nhật được các đơn bị bỏ sót, kể cả đơn hôm nay.
 ::::
 
 ## Từ vựng tiếng Anh

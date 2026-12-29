@@ -17,16 +17,16 @@ For slow work such as payments or eKYC, call the partner to create a request, th
 :::
 
 ::::sheet
-### Evaluating and picking a vendor
-Assess in order of **cost of getting it wrong**: what loses the most goes first. There's no "best" vendor, only one that fits the requirements.
+### Criteria for choosing an API provider
+Look first at whatever is hardest to repair if you choose wrong.
 
-- **Security** wrong: real money lost, unrecoverable
-- **Reliability** wrong: orders in wrong states, manual reconciliation
-- **Performance** poor: offset with cache, queues, more machines
-- **Complexity**: paid off over time in engineer hours
+- Poor security can lose real money
+- Poor reliability means wrong order states
+- Poor performance can be offset with caches or queues
+- A complex integration costs extra engineering hours
 
-### Sync or async
-Instant work: call synchronously. Long work (payments, eKYC): **call synchronously to create**, get the result asynchronously via **webhook**, with polling as the safety net.
+### Synchronous API calls or waiting for a webhook
+For quick work, call and wait. For payments or eKYC, call to create a request, get the result by **webhook**, and poll if it is late.
 
 ```mermaid
 flowchart TD
@@ -37,18 +37,18 @@ flowchart TD
   R["Daily reconciliation"] --> U
 ```
 
-### Receiving webhooks safely
-A webhook is a public endpoint anyone can call. Verify the signature on the **raw body**, then parse.
+### Verifying the webhook signature on the raw body
+Anyone can call a webhook endpoint, so verify the signature on the **raw body** before parsing.
 
 | Step | Stops |
 | --- | --- |
 | HMAC over the raw body | Forgery, tampering |
 | Timestamp off by > 5 min | Replays of old requests |
-| Dedupe by event id | Double processing |
+| Skip event ids already handled | Double processing |
 | Store, then 2xx fast | Resends due to slow handling |
 
-### Duplicates and reordering
-Senders deliver **at least once**: `refunded` can arrive before `succeeded`. A forward-only state machine uses a conditional UPDATE.
+### Handling duplicate and out-of-order webhooks
+Partners resend until they get a 2xx (**at-least-once**), and `refunded` can arrive before `succeeded`. A conditional `UPDATE` only lets the status move forward.
 
 ```sql
 UPDATE payment SET status = 'PAID'
@@ -56,8 +56,8 @@ WHERE id = ? AND status = 'PENDING';
 -- 0 rows: duplicate or already further
 ```
 
-### The anti-corruption layer
-An **anti-corruption layer**: an interface in your own business language, one adapter per vendor. Codes like `vnp_ResponseCode` live only in the adapter.
+### An anti-corruption layer keeps partner codes in an adapter
+An **anti-corruption layer** is an interface in your own business language, with one adapter per partner. Codes like `vnp_ResponseCode` stay in the adapter.
 
 ```java
 sealed interface GatewayStatus {
@@ -70,24 +70,24 @@ sealed interface GatewayStatus {
 ```
 
 ### Remember
-- Compare signatures with `MessageDigest.isEqual` (constant time).
-- Log "what code we replied with, and how fast" too.
-- Test: sandbox, a fault-injecting fake server, fixed signature vectors.
+- Compare signatures with `MessageDigest.isEqual`, so timing doesn't leak them.
+- Also log your reply code and response time.
+- Test with a sandbox, a fault-injecting fake server and sample signatures.
 ### Interview points
-- Webhook vs polling? → They call you vs you ask periodically.
-- Securing a webhook endpoint? → Raw-body signature, timestamp, dedupe by event id.
-- eKYC taking 5–60 s? → Create synchronously, result via webhook.
+- How do webhooks differ from polling? → They call you; with polling you ask periodically.
+- How do you secure a webhook endpoint? → Check the signature, timestamp and event id.
+- What if eKYC takes 5–60 s? → Create the request, then wait for the webhook.
 ### Common mistakes
-- HMAC over re-serialized JSON: signature "sometimes wrong", then checks get disabled.
-- Vendor status codes scattered across business services.
-- Applying webhooks in arrival order, so state moves backwards.
+- Computing the HMAC over re-serialized JSON, so the signature is sometimes wrong.
+- Letting partner status codes spread through business code.
+- Applying webhooks in arrival order, so the status moves backwards.
 ::::
 
-A payment gateway calls `/webhooks/payments` whenever a customer has paid, with a signature so you know it is really them. The code receives a `@RequestBody WebhookEvent`, turns that object back into JSON and computes the signature. Most of the time it matches, and now and then it doesn't. After a week of this, somebody got tired and switched the check off.
+A payment gateway calls `/webhooks/payments` whenever a customer has paid, with a signature so you know it is really them. The code receives a `@RequestBody WebhookEvent`, turns that object back into JSON and computes the signature. Most of the time it matches, and now and then it doesn't. After a week of this, somebody switched the signature check off to stop the errors.
 
 From that day, anyone who knows the address can send a piece of JSON saying their order has been paid.
 
-## The signature covers the exact bytes
+## Verifying the webhook signature on the raw body
 
 The partner signs the exact bytes it sends. Parse them into an object and write them out again, and the field order, spacing or number format may change slightly, and one different byte gives a completely different signature. So take the raw body, and parse only after the check:
 
@@ -112,7 +112,7 @@ The sending time is part of what is signed, and anything more than 5 minutes off
 
 Every partner has its own header names and its own way of joining the string, so turn the example in their documentation into a fixed test. [VNPay](https://steelreed.com/en/posts/tich-hop-cong-thanh-toan-vnpay/), for one, signs URL parameters and not a body.
 
-## Webhooks arrive twice, out of order, or never
+## Handling duplicate, out-of-order and missing webhooks
 
 The partner keeps sending until it gets a 2xx, so duplicates are normal. `refunded` can also arrive before `succeeded`. Store the event id so you recognise one you have handled, and only let the status move forward, with an `UPDATE` that includes the current status in its condition. If it changes 0 rows, ignore the event.
 
@@ -130,23 +130,23 @@ flowchart LR
 
 A job looks for requests stuck for more than a few minutes and calls the status API, and at the end of the day you reconcile against the partner's file. All three routes go through the same update method, so it doesn't matter which one gets there first. [The post on late IPNs](https://steelreed.com/en/posts/thanh-toan-ipn-muon-va-doi-soat/) says more about reconciliation.
 
-Creating first and getting the result later is for slow work. An exchange rate or an address check answers in a second or two, so simply call and wait. Sending an SMS or passing an order to a carrier goes in a queue, because the customer doesn't need to stand there. Every kind of call needs [timeouts and a circuit breaker](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
+Creating first and getting the result later is for slow work. An exchange rate or an address check answers in a second or two, so simply call and wait. Sending an SMS or passing an order to a carrier goes in a queue, because the customer doesn't need to wait for the result. Every kind of call needs [timeouts and a circuit breaker](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
 
-## Their code 24 stops at the door
+## Keeping partner error codes in an anti-corruption layer
 
-At VNPay, code 24 means the customer cancelled. Another partner has another table, and it is very easy for `vnp_ResponseCode` to spread through your business code. On the day you add a second gateway, there is an `if` everywhere.
+At VNPay, code 24 means the customer cancelled. Another partner has another table, and it is very easy for `vnp_ResponseCode` to spread through your business code. On the day you add a second gateway, you have to add an `if` in every one of those places.
 
-Define an interface in your own language, `PaymentGateway` with `createCheckout`, `queryStatus` and `parseCallback`, and give each partner an adapter that translates its codes into your statuses. This is known as an anti-corruption layer. Translate a code you have never seen into `Unknown` and raise an alert. Guess that it means failure, let the customer pay again, and you will have far more apologising to do.
+Define an interface in your own language, `PaymentGateway` with `createCheckout`, `queryStatus` and `parseCallback`, and give each partner an adapter that translates its codes into your statuses. This is known as an anti-corruption layer. Translate a code you have never seen into `Unknown` and raise an alert. If you guess that it means failure, the customer may pay again and you will have to refund them.
 
-## Choose a partner by what is hardest to repair
+## Choosing a provider by security and reliability first
 
-When people compare vendors, the price list usually comes out first. I go in order of what is hardest to rescue if it is wrong. Security comes first; for a payment gateway, ask for a valid PCI DSS attestation (the current version is 4.0.1). Reliability is next: is there a status API, how often do they resend a failed webhook, what does the reconciliation file look like? Slowness can be softened with a queue and poor documentation costs extra hours, so those come later.
+When people compare vendors, the price list usually comes out first. I look first at what is hardest to repair if the choice is wrong. Security comes first; for a payment gateway, ask for a valid PCI DSS attestation (the current version is 4.0.1). Reliability is next: is there a status API, how often do they resend a failed webhook, what does the reconciliation file look like? Slowness can be softened with a queue and poor documentation costs extra hours, so those come later.
 
 For SMS OTP, have two senders ready, because when one is congested customers can't log in. One payment gateway is enough to start with, as long as the interface above is in place.
 
 ## Exercises
 
-### Exercise 1: Connect an eKYC service
+### Exercise 1: Design an eKYC integration flow
 
 An eKYC service takes photos of an ID card and a face, reports the result by webhook 5 to 60 seconds later, and has an API to ask for the status of each request. How do you design the flow?
 
@@ -160,7 +160,7 @@ The webhook arrives: check the signature on the raw body and the sending time, s
 Every minute a job asks for the status of requests that have been `PROCESSING` for more than 2 minutes, with a rate limit so the partner doesn't block you.
 ::::
 
-### Exercise 2: Paid, but the order is still waiting
+### Exercise 2: The customer paid but the order is still PENDING
 
 A customer has been charged and the order is still `PENDING`. The log shows the gateway calling at 10:02 and your code replying `00` (received), but nothing changed in the database. The gateway didn't call again. What happened?
 
@@ -169,7 +169,7 @@ The code replied `00` before the data was saved. Perhaps the update ran asynchro
 
 The fix: record the call and update the order in the same transaction, and reply `00` only after the commit. If the processing is slow, at least store the call in a table first.
 
-Also store which code you replied with and how long it took, so next time you see it at a glance. And the job that asks for the status of overdue `PENDING` orders will rescue whatever slips through, including today's.
+Also store which code you replied with and how long it took, so next time you see it at a glance. And the job that asks for the status of overdue `PENDING` orders will update any orders that were missed, including today's.
 ::::
 
 ## Useful phrases for interviews

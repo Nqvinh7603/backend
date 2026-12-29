@@ -17,16 +17,16 @@ Big-O cho biết dữ liệu tăng thì số việc phải làm tăng nhanh cỡ
 :::
 
 ::::sheet
-### Big-O đo cái gì
-Độ phức tạp đếm **số bước** khi đầu vào `n` lớn lên, không đo giây. **Big-O** là cận trên: bỏ hằng số, chỉ giữ số hạng tăng nhanh nhất.
+### Big-O đếm số bước theo kích thước đầu vào
+**Big-O** cho biết số bước tăng nhanh cỡ nào khi đầu vào `n` lớn lên. Nó bỏ hằng số và chỉ giữ số hạng tăng nhanh nhất.
 
 - `3n + 5` thành O(n)
 - `n² + 100n + 7` thành O(n²)
-- Space thường tính **auxiliary space** (bộ nhớ phụ)
-- Merge sort cần O(n) phụ, insertion sort O(1)
+- Độ phức tạp bộ nhớ thường chỉ tính **bộ nhớ phụ**
+- Merge sort cần O(n) bộ nhớ phụ, insertion sort cần O(1)
 
-### Đọc Big-O từ code
-Khối nối tiếp thì **cộng**, khối lồng nhau thì **nhân**, vòng chạy số lần cố định là hằng số, mỗi bước chia đôi là O(log n).
+### Đọc Big-O từ vòng lặp trong code
+Hai vòng lặp nối tiếp thì cộng, lồng nhau thì nhân. Vòng chạy số lần cố định là hằng số, mỗi bước bỏ một nửa là O(log n).
 
 | Dạng code | Kết quả |
 | --- | --- |
@@ -34,8 +34,8 @@ Khối nối tiếp thì **cộng**, khối lồng nhau thì **nhân**, vòng ch
 | Vòng trong luôn 20 lần | O(n) |
 | Mỗi bước bỏ một nửa | O(log n) |
 
-### Phép thử nhân đôi
-Hỏi "`n` gấp đôi thì chi phí tăng bao nhiêu". Java làm khoảng **10⁸ phép** đơn giản mỗi giây: O(n²) với `n = 10⁶` mất cỡ 3 tiếng.
+### Đoán Big-O bằng cách gấp đôi dữ liệu
+Chạy với `n` rồi với `2n` và so thời gian. Java làm khoảng 10⁸ phép đơn giản mỗi giây, nên O(n²) với `n = 10⁶` mất gần 3 tiếng.
 
 | Big-O | Khi `n` gấp đôi |
 | --- | --- |
@@ -43,8 +43,8 @@ Hỏi "`n` gấp đôi thì chi phí tăng bao nhiêu". Java làm khoảng **10�
 | O(n) | gấp đôi |
 | O(n²) | gấp bốn |
 
-### Ba cách sắp xếp O(n²)
-Cả ba đều O(n²), khác nhau ở trường hợp tốt nhất, **stable** (khoá bằng nhau giữ thứ tự) và số lần swap.
+### So sánh insertion, bubble và selection sort
+Cả ba đều O(n²), khác nhau ở trường hợp tốt nhất, số lần swap và tính **stable**, tức là giữ thứ tự các khoá bằng nhau.
 
 ```mermaid
 flowchart TD
@@ -53,32 +53,32 @@ flowchart TD
   S["Selection: chọn nhỏ nhất"] --> S2["Không stable, tối đa n-1 swap"]
 ```
 
-### Chọn thuật toán nào
-Cần chọn thì chọn **insertion sort**: gần O(n) với dữ liệu gần sắp xếp, nên JDK dùng nó cho đoạn ngắn vài chục phần tử.
+### Khi nào dùng insertion sort
+Insertion sort gần O(n) với dữ liệu gần có thứ tự. JDK dùng nó cho đoạn ngắn vài chục phần tử.
 
-- Insertion: mặc định, online, mảng nhỏ
-- Selection: chỉ khi thao tác ghi rất đắt
-- Bubble: gần như không bao giờ
-- Thực tế: dùng `Arrays.sort`
+- Insertion sort hợp với mảng nhỏ hoặc gần có thứ tự
+- Selection sort chỉ hợp khi ghi rất đắt
+- Bubble sort gần như không có dịp dùng
+- Đi làm thì gọi `List.sort` hoặc `Arrays.sort`
 
 ### Ghi nhớ
-- O(n log n) ổn với `n = 10⁶`; O(n²) tới khoảng `10⁴`.
-- Cơ số log không quan trọng trong Big-O.
-- `1 + 2 + ... + n = n(n+1)/2`, vẫn là O(n²).
+- O(n log n) chạy tốt với `n = 10⁶`, O(n²) chỉ nên tới khoảng `10⁴`.
+- Cơ số của log không quan trọng trong Big-O.
+- Tổng `1 + 2 + ... + n = n(n+1)/2` vẫn là O(n²).
 - `ArrayList.add` là O(1) amortized dù có resize.
 ### Điểm phỏng vấn
-- Vì sao bỏ hằng số? → Chỉ quan tâm tốc độ tăng khi `n` lớn.
-- Vì sao selection sort không stable? → Swap đường dài nhảy qua phần tử bằng nó.
-- Vì sao thư viện vẫn dùng insertion sort? → Đoạn ngắn ít overhead, gần O(n).
+- Vì sao Big-O bỏ hằng số? → Nó chỉ xét tốc độ tăng khi `n` lớn.
+- Vì sao selection sort không stable? → Vì swap xa có thể vượt qua phần tử bằng nó.
+- Vì sao thư viện vẫn dùng insertion sort? → Nó ít overhead trên đoạn ngắn.
 ### Lỗi thường gặp
-- Selection sort so với `a[i]` thay vì `a[min]`: `[3, 1, 2]` sắp sai.
-- Đo bằng giây trên một máy rồi kết luận độ phức tạp.
-- Hỏi "space complexity" mà không nói có tính input hay không.
+- Selection sort so với `a[i]` thay vì `a[min]`, nên sắp sai `[3, 1, 2]`.
+- Đo một lần trên một máy rồi kết luận độ phức tạp.
+- Trả lời space complexity mà không nói có tính input hay không.
 ::::
 
 Job đối soát so từng giao dịch của hệ thống với sao kê ngân hàng. Trên staging, bản dùng để chạy thử, mỗi bên có 10.000 dòng và job xong trong 1 giây. Lên production, mỗi bên 1 triệu dòng. Dữ liệu gấp 100 thì đoán là chưa tới hai phút. Nó chạy khoảng 3 tiếng.
 
-## Đếm số lần so sánh
+## Đếm số phép so sánh để tính Big-O
 
 ```java
 for (Txn t : txns)
@@ -90,7 +90,7 @@ Với mỗi giao dịch, vòng trong đi hết sao kê để tìm dòng cùng m�
 
 Java làm được cỡ 100 triệu phép đơn giản mỗi giây, con số này nên nhớ. Lấy 1.000 tỉ chia cho nó ra 10.000 giây, gần 3 tiếng. Phép chia này làm được trước khi viết dòng code nào.
 
-Gọi số dòng là n thì job cần khoảng n × n phép, viết là O(n²). Cách ghi này tên là Big-O. Nó bỏ hết hằng số, `3n + 5` cũng chỉ ghi là O(n), vì nó chỉ quan tâm n lớn lên thì số việc tăng kiểu gì.
+Gọi số dòng là n thì job cần khoảng n × n phép, viết là O(n²). Cách ghi này tên là Big-O. Nó bỏ hết hằng số, `3n + 5` cũng chỉ ghi là O(n), vì nó chỉ quan tâm số việc tăng nhanh cỡ nào khi n lớn lên.
 
 | Big-O | n = 1.000 | n = 1 triệu | 1 triệu dòng mất |
 | --- | --- | --- | --- |
@@ -99,15 +99,15 @@ Gọi số dòng là n thì job cần khoảng n × n phép, viết là O(n²). 
 | O(n log n) | ~10.000 | ~20 triệu | 0,2 giây |
 | O(n²) | 1 triệu | 1.000 tỉ | khoảng 3 tiếng |
 
-Khi n chỉ vài chục thì cột nào cũng tức thì, cứ viết cách dễ đọc nhất.
+Khi n chỉ vài chục thì độ phức tạp nào trong bảng cũng chạy tức thì, nên cứ viết cách dễ đọc nhất.
 
-## Vòng lặp nấp trong một lời gọi
+## Đọc Big-O từ vòng lặp và list.contains()
 
 Đọc Big-O từ code chủ yếu là tìm vòng lặp. Hai vòng đứng nối nhau thì cộng, n + n vẫn là O(n). Vòng này nằm trong vòng kia thì nhân. Mỗi bước bỏ được một nửa, như tra từ điển giấy bằng cách mở ở giữa, thì chỉ cần khoảng log n bước: một triệu từ, 20 lần mở.
 
-Khó thấy là những vòng lặp không có chữ `for`. `list.contains(x)`, `indexOf`, `removeAll` trông như một bước, nhưng bên trong đi hết danh sách. Đặt chúng vào vòng lặp là có O(n²) dù mắt chỉ thấy một vòng. Code AI viết hay có kiểu này, nên lúc duyệt mình tìm `contains` trong thân vòng lặp trước tiên.
+Khó thấy hơn là những vòng lặp không có chữ `for`. `list.contains(x)`, `indexOf`, `removeAll` trông như một bước, nhưng bên trong đi hết danh sách. Đặt chúng vào vòng lặp là có O(n²) dù nhìn code chỉ thấy một vòng. Code AI viết hay có kiểu này, nên lúc duyệt mình tìm `contains` trong thân vòng lặp trước tiên.
 
-## Dựng bảng tra trước khi lặp
+## Thay hai vòng lặp lồng nhau bằng HashMap
 
 Vòng trong chỉ để trả lời một câu: dòng nào có mã này. `HashMap` giữ các cặp khoá và giá trị, đưa khoá là nó tìm ra giá trị gần như trong một bước.
 
@@ -123,7 +123,7 @@ for (Txn t : txns) {
 
 Đi qua sao kê một lần để dựng bảng, đi qua giao dịch một lần để tra. Cái giá là bộ nhớ cho bảng. Để ý thêm một chỗ: hai dòng sao kê trùng mã thì bảng chỉ giữ dòng sau, trong khi bản cũ khớp cả hai. Nếu dữ liệu của bạn có thể trùng, cho mỗi khoá giữ một danh sách.
 
-## Khi chỉ có đồng hồ bấm giờ
+## Đoán Big-O bằng cách gấp đôi dữ liệu
 
 Nhiều khi bạn chỉ biết job ngày càng chậm mà chưa có code trước mặt. Chạy nó với một lượng dữ liệu, rồi gấp đôi, và so hai thời gian:
 
@@ -134,17 +134,17 @@ flowchart LR
   D --> Q["O(n²): gấp bốn"]
 ```
 
-## Ba cách sắp xếp O(n²)
+## So sánh insertion sort, selection sort và bubble sort
 
 Đi làm thì bạn gọi `list.sort` hay `Arrays.sort`, chúng chạy O(n log n). Ba cách dưới đây chậm hơn nhưng ngắn và hay bị hỏi. Cứ tưởng tượng đang xếp bài trên tay.
 
 Insertion sort lấy từng lá, chèn vào đúng chỗ trong phần đã xếp bên trái. Bài gần có thứ tự sẵn thì mỗi lá chỉ nhích một chút, tổng cộng gần O(n). Nhờ vậy bên trong `Arrays.sort` vẫn dùng nó cho những đoạn ngắn. Selection sort tìm lá nhỏ nhất, đổi chỗ với lá đầu tiên, rồi làm lại với phần còn lại. Nó đổi chỗ ít nhất, nhưng bài có sẵn thứ tự vẫn phải dò đủ. Bubble sort đi dọc xấp bài, gặp hai lá cạnh nhau sai thứ tự thì đổi, lặp tới khi hết. Nó đổi chỗ nhiều nhất và hầu như không có dịp dùng.
 
-Người phỏng vấn thường hỏi tiếp cách nào ổn định (stable). Hai đơn cùng giá, A đứng trước B, sắp theo giá xong mà A vẫn đứng trước thì là ổn định. Insertion và bubble giữ được, vì chúng chỉ dời một lá qua lá lớn hơn nó. Selection đổi chỗ hai lá ở xa nhau nên có thể ném A qua đầu B. Bắt phải chọn một trong ba, mình chọn insertion.
+Người phỏng vấn thường hỏi tiếp cách nào ổn định (stable). Hai đơn cùng giá, A đứng trước B, sắp theo giá xong mà A vẫn đứng trước thì là ổn định. Insertion và bubble giữ được, vì chúng chỉ dời một lá qua lá lớn hơn nó. Selection đổi chỗ hai lá ở xa nhau nên có thể đưa A ra sau B. Nếu phải chọn một trong ba, mình chọn insertion.
 
 ## Bài tập
 
-### Bài 1: Selection sort AI viết
+### Bài 1: Tìm lỗi trong selection sort do AI viết
 
 AI viết hàm dưới, ghi "selection sort, stable, đã test với `[5, 4, 3, 2, 1]`". Test đó xanh thật. Tìm lỗi, nghĩ ra một test làm nó đỏ, rồi sửa.
 
@@ -167,7 +167,7 @@ Test tốt hơn: tạo 1.000 mảng ngẫu nhiên, sắp bằng hàm này rồi 
 Lời mô tả cũng sai: selection sort không ổn định. Gọi hai số 2 là 2a và 2b, `[2a, 2b, 1]` sẽ thành `[1, 2b, 2a]`.
 ::::
 
-### Bài 2: Đọc sự cố từ số liệu
+### Bài 2: Đoán Big-O của job từ thời gian chạy
 
 Job xuất báo cáo đêm chạy 100.000 dòng mất 12 giây, 200.000 dòng mất 48 giây. Tuần này có 400.000 dòng, job bị ngắt ở giới hạn 180 giây; chạy tay không giới hạn thì hết 190 giây. Một nhân CPU ở mức 100%. Công cụ đo (profiler) cho thấy 90% thời gian nằm ở `ArrayList.indexOf`, trong hàm `ReportService.dedupe`. Từ các con số đó bạn đoán được gì? Nêu việc làm ngay cho đêm nay và cách sửa gốc.
 

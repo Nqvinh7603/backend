@@ -17,15 +17,15 @@ Quick sort nhanh nhưng chọn phần tử chốt cố định thì gặp dữ l
 :::
 
 ::::sheet
-### Chia để trị
-**Chia để trị**: chia bài toán nhỏ ra, giải bằng đệ quy, rồi kết hợp. Nó đưa sắp xếp từ O(n²) (khoảng 3 giờ với một triệu phần tử) về **O(n log n)**.
+### Chia để trị trong merge sort và quick sort
+**Chia để trị** là chia bài toán thành phần nhỏ, giải đệ quy rồi kết hợp lại.
 
-- Merge sort: chia dễ, gộp khó
-- Quick sort: chia khó (partition), không cần gộp
-- Cả hai: trung bình O(n log n)
+- Merge sort chia đơn giản, việc chính nằm ở bước gộp
+- Quick sort tốn công phân hoạch, không cần gộp
+- Cả hai trung bình là O(n log n)
 
-### Merge sort
-Chia đôi, sort từng nửa, rồi **gộp** bằng hai con trỏ. Cây đệ quy có log n tầng, mỗi tầng gộp tốn O(n), nên luôn **O(n log n)**.
+### Merge sort luôn chạy O(n log n)
+Merge sort chia đôi mảng, sắp từng nửa rồi gộp bằng hai con trỏ. Cây đệ quy có log n tầng, mỗi tầng gộp tốn O(n).
 
 ```mermaid
 flowchart TD
@@ -37,18 +37,18 @@ flowchart TD
   E --> F
 ```
 
-### Quick sort và pivot
-Chọn **pivot**, dồn nhỏ hơn sang trái, lớn hơn sang phải; pivot nằm đúng chỗ, rồi đệ quy hai bên. In-place, nhưng pivot tệ ra **O(n²)**.
+### Quick sort và cách chọn pivot
+Quick sort dồn số nhỏ hơn **pivot** sang trái, số lớn hơn sang phải, rồi đệ quy hai bên. Pivot tệ làm nó thành O(n²).
 
 | Vấn đề | Cách chống |
 | --- | --- |
 | Pivot cố định, mảng đã sắp | Pivot ngẫu nhiên, median-of-three |
 | Nhiều phần tử trùng | Phân hoạch 3 đường |
-| Stack đệ quy sâu | Đệ quy vào nửa nhỏ |
-| Input cố tình xấu | Introsort: chuyển sang heap sort |
+| Stack đệ quy sâu | Đệ quy nửa nhỏ, lặp nửa lớn |
+| Input cố tình xấu | Chuyển sang heap sort (introsort) |
 
-### Chọn thuật toán nào
-Sort dựa trên so sánh cần ít nhất **Ω(n log n)**; counting sort vượt qua vì dùng giá trị làm chỉ số mảng.
+### So sánh merge, quick, counting sort và TimSort
+Sắp xếp bằng so sánh cần ít nhất Ω(n log n) phép so. Counting sort nhanh hơn được vì dùng giá trị làm chỉ số mảng.
 
 | Thuật toán | Xấu nhất | Stable |
 | --- | --- | --- |
@@ -57,8 +57,8 @@ Sort dựa trên so sánh cần ít nhất **Ω(n log n)**; counting sort vượ
 | Counting | O(n + k), khoá nhỏ | Có |
 | TimSort | O(n log n), tốt nhất O(n) | Có |
 
-### Java sắp xếp thế nào
-Primitive dùng **Dual-Pivot Quicksort** (không cần stable: hai số 5 giống hệt nhau). Object dùng **TimSort**: stable, gộp các run có sẵn.
+### Java dùng Dual-Pivot Quicksort và TimSort
+Mảng kiểu nguyên thuỷ dùng Dual-Pivot Quicksort vì không cần giữ thứ tự các số bằng nhau. Object dùng **TimSort**, một thuật toán **stable**.
 
 ```java
 // Arrays.sort(int[]): Dual-Pivot Quicksort
@@ -68,38 +68,38 @@ orders.sort(Comparator
     .thenComparingInt(Order::amount));
 ```
 
-### Bẫy Comparator và nơi sort
-**Comparator** phải đối xứng, bắc cầu, không đổi kết quả. Ở backend, **sort ở nơi dữ liệu nằm**: `ORDER BY` có index.
+### Viết Comparator đúng và sắp xếp trong database
+`Comparator` phải nhất quán, a đứng trước b thì b phải đứng sau a. Dữ liệu trong database nên sắp bằng `ORDER BY` có index.
 
-- `(x, y) -> x - y` tràn số; dùng `Integer.compare`
-- Vi phạm contract: TimSort ném `IllegalArgumentException`
-- `null` gây `NullPointerException`; dùng `nullsFirst`/`nullsLast`
-- Top K: `PriorityQueue` cỡ K, O(n log K)
+- `(x, y) -> x - y` có thể tràn số, hãy dùng `Integer.compare`
+- Comparator sai có thể làm TimSort ném `IllegalArgumentException`
+- Khoá có thể `null` thì dùng `nullsFirst` hoặc `nullsLast`
+- Lấy top K bằng `PriorityQueue` cỡ K, tốn O(n log K)
 
 ### Ghi nhớ
-- Merge sort stable nhờ so sánh `<=`, lấy bên trái trước.
-- Quick sort nhanh nhất thực tế: in-place, thân thiện cache.
+- Merge sort stable vì gặp số bằng nhau thì lấy bên trái.
+- Quick sort thường nhanh vì không cần mảng phụ và tận dụng tốt cache.
 ### Điểm phỏng vấn
-- Tránh worst case quick sort? → Pivot ngẫu nhiên, 3 đường, introsort.
-- Vì sao primitive và object sort khác nhau? → Object cần stable, primitive thì không.
-- Vì sao `a - b` nguy hiểm? → Phép trừ tràn số, trả sai dấu.
+- Tránh O(n²) của quick sort thế nào? → Chọn pivot ngẫu nhiên và phân hoạch 3 đường.
+- Vì sao Java sắp primitive và object khác nhau? → Object cần stable, primitive thì không.
+- Vì sao `a - b` nguy hiểm? → Phép trừ có thể tràn số và trả sai dấu.
 ### Lỗi thường gặp
-- Lomuto trên mảng toàn phần tử trùng vẫn O(n²), dù pivot ngẫu nhiên.
-- `.reversed()` cuối chuỗi đảo toàn bộ comparator, không chỉ khoá cuối.
-- Gọi `sort` trên `List.of(...)`: ném `UnsupportedOperationException`.
+- Phân hoạch Lomuto trên mảng toàn số trùng vẫn O(n²), dù pivot ngẫu nhiên.
+- `.reversed()` ở cuối đảo mọi khoá, không chỉ khoá cuối.
+- Gọi `sort` trên `List.of(...)` sẽ ném `UnsupportedOperationException`.
 ::::
 
-Một job sắp 1 triệu đơn hàng theo id bằng quick sort tự viết, lấy phần tử cuối làm chốt. Test với mảng ngẫu nhiên chạy ngon. Đêm đầu trên production, dữ liệu đọc từ database ra đã theo thứ tự id sẵn. Mình dựng lại ca này trên JDK 25: chạy hơn 3 giây, xuống tới tầng đệ quy thứ 24.700 thì `StackOverflowError`.
+Một job sắp 1 triệu đơn hàng theo id bằng quick sort tự viết, lấy phần tử cuối làm chốt. Test với mảng ngẫu nhiên đều chạy tốt. Đêm đầu trên production, dữ liệu đọc từ database ra đã theo thứ tự id sẵn. Mình dựng lại ca này trên JDK 25: chạy hơn 3 giây, xuống tới tầng đệ quy thứ 24.700 thì `StackOverflowError`.
 
 Dữ liệu đã sắp sẵn đáng lẽ phải là ca dễ nhất.
 
-## Chốt ở cuối, và mỗi lần chỉ bớt được một
+## Quick sort thành O(n²) khi pivot cố định gặp mảng đã sắp
 
 Quick sort chọn một phần tử làm chốt (pivot), dồn số nhỏ hơn sang trái, lớn hơn sang phải, rồi làm tiếp với hai bên. Chốt rơi vào khoảng giữa thì mỗi lần mảng chia đôi, khoảng 20 tầng là xong một triệu phần tử.
 
-Mảng đã tăng dần mà lấy phần tử cuối làm chốt thì mọi số còn lại đều nằm bên trái. Quét cả triệu phần tử để bớt được một, rồi quét tiếp 999.999. Vừa thành O(n²), vừa sâu tới n tầng. Mảng có rất nhiều số trùng nhau cũng rơi vào cảnh này với cách chia đơn giản.
+Mảng đã tăng dần mà lấy phần tử cuối làm chốt thì mọi số còn lại đều nằm bên trái. Quét cả triệu phần tử để bớt được một, rồi quét tiếp 999.999. Vừa thành O(n²), vừa sâu tới n tầng. Mảng có rất nhiều số trùng nhau cũng thành O(n²) với cách chia đơn giản.
 
-Cách chữa là chọn chốt ngẫu nhiên và gom những số bằng chốt vào giữa, khỏi đụng tới chúng nữa:
+Cách sửa là chọn chốt ngẫu nhiên và gom những số bằng chốt vào giữa, các bước sau không phải xét lại chúng:
 
 ```java
 static void quickSort3Way(int[] a, int lo, int hi) {
@@ -118,9 +118,9 @@ static void quickSort3Way(int[] a, int lo, int hi) {
 
 Cũng một triệu số đã sắp đó, bản này xong trong khoảng 50 mili giây. Mảng toàn số giống nhau thì chỉ quét một lượt.
 
-## Merge sort không có ngày xấu
+## Merge sort luôn O(n log n) và giữ thứ tự phần tử bằng nhau
 
-Merge sort cứ chia đôi mà không nhìn giá trị, sắp từng nửa, rồi gộp hai nửa bằng hai con trỏ. Mỗi tầng tốn một lượt đi qua mảng, có khoảng log₂ n tầng, nên dữ liệu kiểu gì cũng O(n log n).
+Merge sort luôn chia đôi mảng, không phụ thuộc vào giá trị bên trong, sắp từng nửa, rồi gộp hai nửa bằng hai con trỏ. Mỗi tầng tốn một lượt đi qua mảng, có khoảng log₂ n tầng, nên dữ liệu kiểu gì cũng O(n log n).
 
 ```mermaid
 flowchart TD
@@ -136,17 +136,17 @@ flowchart TD
 
 Database cũng dựa vào merge sort khi `ORDER BY` không vừa bộ nhớ: sắp từng khối, ghi ra đĩa, rồi gộp. Thấy chữ `external merge` trong `EXPLAIN ANALYZE` của PostgreSQL là nó đang làm việc đó, và thường một index đúng cột sẽ bỏ được cả bước sắp.
 
-## Java dùng cái nào
+## Java dùng quick sort cho int[] và TimSort cho object
 
-`Arrays.sort(int[])` dùng một biến thể của quick sort với hai chốt. Hai số 5 giống hệt nhau thì ai đứng trước không quan trọng, nên không cần ổn định, và từ Java 14 nó có đường lui để trường hợp xấu nhất vẫn là O(n log n).
+`Arrays.sort(int[])` dùng một biến thể của quick sort với hai chốt. Hai số 5 giống hệt nhau thì số nào đứng trước không quan trọng, nên không cần ổn định. Từ Java 14 nó chuyển sang heap sort khi đệ quy quá sâu, để trường hợp xấu nhất vẫn là O(n log n).
 
-`List.sort` và `Arrays.sort(Object[])` dùng TimSort, họ hàng của merge sort. Hai đơn hàng cùng số tiền vẫn là hai đơn khác nhau, nên thứ tự phải được giữ. TimSort tìm những đoạn đã tăng sẵn rồi gộp lại, vì vậy dữ liệu gần như đã sắp thì gần như không tốn gì.
+`List.sort` và `Arrays.sort(Object[])` dùng TimSort, một biến thể của merge sort. Hai đơn hàng cùng số tiền vẫn là hai đơn khác nhau, nên thứ tự phải được giữ. TimSort tìm những đoạn đã tăng sẵn rồi gộp lại, vì vậy dữ liệu gần như đã sắp chỉ tốn khoảng O(n).
 
 Hai hàm này đủ cho gần hết mọi việc. Quick sort tự viết chỉ để hiểu, và để trả lời lúc phỏng vấn.
 
-## Comparator là chỗ bạn thật sự viết sai
+## Comparator sai khi trừ hai số hoặc không nhất quán
 
-Thuật toán thì Java lo, còn câu "ai đứng trước" thì bạn viết. Lỗi quen nhất là trả về hiệu hai số:
+Java lo phần thuật toán, còn quy tắc phần tử nào đứng trước là do bạn viết. Lỗi hay gặp nhất là trả về hiệu hai số:
 
 ```java
 Comparator<Integer> bad = (x, y) -> x - y;
@@ -156,11 +156,11 @@ Comparator<Integer> good = Integer::compare;
 
 Kết quả sai mà không báo gì. Dùng `Integer.compare`, `comparingInt` hay `comparingDouble` là tránh được.
 
-Comparator còn phải nhất quán: a đứng trước b thì b phải đứng sau a, và hỏi lại lần nữa vẫn ra câu đó. Vì vậy đừng gọi giờ hiện tại hay số ngẫu nhiên bên trong. Có `null` thì bọc bằng `Comparator.nullsLast(...)`. Khi vi phạm, TimSort có thể ném `Comparison method violates its general contract!`, hoặc im lặng trả về một thứ tự sai. Bài 2 là lúc nó lên tiếng.
+Comparator còn phải nhất quán: a đứng trước b thì b phải đứng sau a, và so lại lần nữa vẫn ra kết quả đó. Vì vậy đừng gọi giờ hiện tại hay số ngẫu nhiên bên trong. Có `null` thì bọc bằng `Comparator.nullsLast(...)`. Khi vi phạm, TimSort có thể ném `Comparison method violates its general contract!`, hoặc im lặng trả về một thứ tự sai. Bài 2 là một trường hợp TimSort ném lỗi này.
 
 ## Bài tập
 
-### Bài 1: Đảo nhầm cả chuỗi
+### Bài 1: reversed() đảo cả chuỗi Comparator
 
 Cần sắp nhân viên theo phòng ban tăng dần, cùng phòng thì lương cao trước, cùng lương thì theo tên. AI viết:
 
@@ -185,12 +185,12 @@ employees.sort(Comparator.comparing(Employee::department)
 ```
 ::::
 
-### Bài 2: Lỗi chỉ có trên production
+### Bài 2: Lỗi Comparison method violates its general contract
 
 Job xếp hạng ném `IllegalArgumentException: Comparison method violates its general contract!` với vài trăm nghìn dòng. Test 50 dòng luôn xanh. Comparator so `score` kiểu `double` bằng `a.score < b.score ? -1 : 1`. Vì sao, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-Comparator này không bao giờ trả 0. Hai người cùng điểm thì hỏi chiều nào cũng ra 1, tức là a đứng sau b và b cũng đứng sau a. Có `NaN` thì càng rối, vì mọi phép so với `NaN` đều là `false`.
+Comparator này không bao giờ trả 0. Hai người cùng điểm thì so chiều nào cũng ra 1, tức là a đứng sau b và b cũng đứng sau a. Có `NaN` thì càng rối, vì mọi phép so với `NaN` đều là `false`.
 
 TimSort không kiểm tra comparator, nó chỉ tình cờ phát hiện mâu thuẫn trong lúc gộp những đoạn dài. Mình thử với điểm từ 0 tới 99: 50 dòng thì 20 lần chạy không lần nào lỗi, 300.000 dòng thì lỗi cả 20 lần.
 

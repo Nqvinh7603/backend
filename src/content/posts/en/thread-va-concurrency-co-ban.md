@@ -17,8 +17,8 @@ Only `start()` creates a new thread; `run()` is an ordinary method call. To stop
 :::
 
 ::::sheet
-### Processes and threads
-A **process** is a running program with its own memory. A **thread** is a path of execution inside a process: threads share the heap, each has its own stack.
+### How process and thread memory differ
+A **process** is a running program with its own memory. A **thread** is a path of execution inside a process. Threads share the heap, and each has its own stack.
 
 | | Process | Thread |
 | --- | --- | --- |
@@ -26,15 +26,15 @@ A **process** is a running program with its own memory. A **thread** is a path o
 | Creation cost | High | ~1 MB stack + OS thread |
 | Communication | IPC: socket, pipe | Shared heap objects |
 
-### Concurrency and when threads help
-**Concurrency**: many tasks in progress at once (structure). **Parallelism**: truly running at the same instant on several cores. 2 cores, 200 requests: parallelism is at most 2.
+### When to use multiple threads
+**Concurrency** is having many tasks in progress; **parallelism** is running them at the same instant on several cores. A 2-core server with 200 requests runs at most 2 in parallel.
 
-- I/O bound (DB, HTTP): threads mostly wait, more threads help
-- CPU bound: beyond the core count, only more context switches
-- Responsiveness: move slow work like sending email elsewhere
+- I/O-bound work (DB, HTTP) mostly waits, so more threads help
+- CPU-bound work gains only context switches beyond the core count
+- Slow work such as sending email belongs on another thread
 
-### Runnable, Callable and start
-Write tasks as `Runnable` (no result) or `Callable` (result via a **Future**) and let an executor pick the thread. Only **start()** creates a new thread.
+### Creating a thread with Runnable, Callable and start()
+Write the work as a `Runnable`, or a `Callable` if it returns a result through a `Future`. Only `start()` creates a new thread.
 
 ```java
 Thread t = new Thread(task, "worker-1");
@@ -45,7 +45,7 @@ t.start(); // IllegalThreadStateException
 ```
 
 ### The six thread states
-`getState()` returns one of 6 values. There is no RUNNING: running or waiting for a CPU are both **RUNNABLE**; **BLOCKED** is only for `synchronized`.
+Java has no RUNNING state. A thread that is running or waiting for a CPU is `RUNNABLE`, and `BLOCKED` is only for threads waiting on `synchronized`.
 
 ```mermaid
 flowchart TD
@@ -59,34 +59,34 @@ flowchart TD
   R -->|"run ends"| X["TERMINATED"]
 ```
 
-### Stopping a thread with interrupt
-There is no safe way to kill a thread. `interrupt()` only sets a **flag**; the other thread checks it and stops itself. Blocking methods throw **InterruptedException** and clear the flag.
+### Stopping a thread with interrupt()
+`interrupt()` only sets a flag, and the other thread has to check it and stop itself. A waiting method such as `sleep` clears the flag and throws `InterruptedException`.
 
-- Option 1: declare `throws InterruptedException`
-- Option 2: call `Thread.currentThread().interrupt()`, then exit
-- Classic socket I/O ignores it: close the socket, set timeouts
-- `sleep` keeps locks, `wait` releases the monitor
+- Option 1 is to declare `throws InterruptedException`
+- Option 2 is to call `Thread.currentThread().interrupt()`, then exit
+- An ordinary thread reading a socket ignores it, so set timeouts
+- `sleep` keeps its locks, while `wait` releases the monitor
 
 ### Remember
-- Threads share the heap; each has its own stack.
-- A thread blocked on I/O still shows `RUNNABLE` in thread dumps.
-- A thread waiting on `ReentrantLock` shows `WAITING`, not `BLOCKED`.
-- In production always call `Future.get()` with a timeout.
+- Threads share the heap, and each has its own stack.
+- A thread waiting on a socket read still shows `RUNNABLE` in thread dumps.
+- A thread waiting for a `ReentrantLock` shows `WAITING`, not `BLOCKED`.
+- Always call `Future.get()` with a timeout.
 ### Interview points
-- `start()` vs `run()`? → `start` creates a thread; `run` is a plain call.
-- How many thread states? → Six, and no separate RUNNING state.
-- Handling `InterruptedException`? → Rethrow it, or restore the interrupt flag.
+- How does `start()` differ from `run()`? → `start()` creates a thread; `run()` is a plain call.
+- How many thread states are there? → Six, with no separate RUNNING state.
+- How do you handle `InterruptedException`? → Rethrow it, or restore the flag and exit.
 ### Common mistakes
-- Catching `InterruptedException` and only logging: `shutdownNow()` can't stop the task.
+- Catching `InterruptedException` and only logging it, so `shutdownNow()` can't stop the task.
 - Assuming `getState()` right after `start()` is always `RUNNABLE`.
-- Using `Thread.sleep` to synchronize instead of `CountDownLatch` or `join()`.
+- Using `Thread.sleep` to wait for a thread instead of `join()` or `CountDownLatch`.
 ::::
 
 A service has a worker that takes jobs off a queue: sending emails, producing invoices. On every deploy, Kubernetes tells the old pod to stop and gives it 30 seconds. The worker doesn't stop. When the 30 seconds are up the process is killed, 40 half-done jobs are done again on the new pod, and some customers get the same email twice.
 
 The author did call `shutdownNow()`, as the documentation says. To see why it had no effect, you need to know how a thread runs and how it stops.
 
-## start() creates a thread, run() doesn't
+## Creating a new thread with start()
 
 A running program is a process, with memory of its own. Inside it are threads, each a line of work that runs independently. Threads share the objects on the heap, while each keeps its local variables on its own stack. Every request that reaches Tomcat is picked up by one thread, which handles it from start to finish.
 
@@ -99,15 +99,15 @@ t.run();    // "on main": no new thread
 t.start();  // "on worker-1"; a second start() throws IllegalThreadStateException
 ```
 
-Call `run()` by mistake and the result is still right, but the work happens on the current thread and the caller has to wait for it. It is hard to spot because nothing complains. Print the thread name and you will know.
+Call `run()` by mistake and the result is still right, but the work happens on the current thread and the caller has to wait for it. It is hard to spot because the program reports no error. Print the thread name and you will know.
 
 In real code you rarely write `new Thread` yourself. One thread per request means thousands of them at busy times, each needing up to 1 MB of stack. Give the work to an `ExecutorService`, which keeps a number of threads ready and reuses them. For work that mostly waits on the network, use virtual threads, available since Java 21. [Part 3](https://steelreed.com/en/posts/executorservice-va-virtual-thread/) covers both.
 
-## Nobody can stop a thread for you
+## Stopping a thread with interrupt()
 
-Java used to have `Thread.stop()` and dropped it, because cutting off a thread while it is changing shared data leaves that data half-done. What remains is asking. `interrupt()` sets a flag on the other thread that says "please finish up". That thread has to check the flag and leave by itself.
+Java used to have `Thread.stop()` and dropped it, because cutting off a thread while it is changing shared data leaves that data half-done. What remains is asking the thread to stop itself. `interrupt()` sets a flag on the other thread to signal that request. That thread has to check the flag and exit by itself.
 
-If the thread is waiting, for example in `sleep` or `queue.take()`, it is woken by an `InterruptedException`. Here is where people trip: once the exception is thrown, the flag is cleared. Catch it, write a log line, go round the loop again, and the message is gone. All `shutdownNow()` does is call `interrupt()`, so a worker like that runs forever.
+If the thread is waiting, for example in `sleep` or `queue.take()`, it is woken by an `InterruptedException`. This is where the common bug comes from: by the time the exception is thrown, the flag has been cleared. If the code catches it, writes a log line and loops again, the request to stop is lost. All `shutdownNow()` does is call `interrupt()`, so a worker like that runs forever.
 
 A correct loop looks like this:
 
@@ -129,7 +129,7 @@ If your method isn't the outermost loop, it is simpler: declare `throws Interrup
 
 There is one case where the flag doesn't help. An ordinary thread waiting to read from a socket doesn't react to `interrupt()`. That is why every HTTP and database call needs a timeout; without one, the worker can be stuck there for more than 30 seconds.
 
-## 200 RUNNABLE threads and 4% CPU
+## Reading thread states in a thread dump
 
 When a service hangs, you take a thread dump with `jstack <pid>` and see a state next to each thread. There are six states, and four of them are the ones you will meet most.
 
@@ -137,15 +137,15 @@ When a service hangs, you take a thread dump with `jstack <pid>` and see a state
 
 `BLOCKED` means waiting to enter a `synchronized` block that someone else holds. `WAITING` is waiting with no time limit, as in `join()`, `queue.take()` or waiting for a `ReentrantLock`. `TIMED_WAITING` is the same with a limit, as in `sleep`. A pool with nothing to do shows many `WAITING` threads, and that is fine.
 
-One dump is only a snapshot. Take two or three, a few seconds apart, and suspect the threads that sit in the same place in all of them.
+One dump only shows the state at one moment. Take two or three, a few seconds apart, and suspect the threads that are on the same line of code in all of them.
 
-## Waiting for each other without guessing the time
+## Waiting for another thread with join() and CountDownLatch
 
 Tests often contain `Thread.sleep(500)` to let another thread finish. It is long enough on your machine, and on a slower CI machine the test fails now and then. Say what you are waiting for: `t.join()` waits for the thread to end, a `CountDownLatch` waits for a milestone, `future.get(2, TimeUnit.SECONDS)` waits for a result. Always use the version with a time limit, so that a broken test fails and doesn't hang.
 
 ## Exercises
 
-### Exercise 1: The worker that hears stop and carries on
+### Exercise 1: Fix a worker that ignores shutdownNow()
 
 This is the worker from the start of the post. Its author wrote "stops cleanly on `shutdownNow()`". Write a test that proves otherwise, then fix it.
 
@@ -170,7 +170,7 @@ Test: submit the worker to `Executors.newSingleThreadExecutor()`, call `shutdown
 Rewrite it as the loop above and the test goes green. If `process(job)` makes HTTP calls, set a read timeout well below 30 seconds. And since the process can still be killed halfway, the email step should check whether this job's id has already been sent.
 ::::
 
-### Exercise 2: Raise the pool to 400
+### Exercise 2: 200 RUNNABLE threads waiting on the payment service
 
 p99 goes from 200 ms to 30 s, with CPU at 4%. In the thread dump all 200 `http-nio-8080-exec-*` threads are `RUNNABLE`, with `NioSocketImpl.read` on top and a call to the payment service below it. A colleague says "200 threads are burning CPU, raise the pool to 400". What do you answer, what do you do in the first 15 minutes, and where is the real fix?
 
