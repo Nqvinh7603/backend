@@ -36,7 +36,8 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
   const hours = totalHours(chapters);
   const isComplete = chapters.length >= course.plannedChapters;
   const ready = isComplete ? [t.chapters.count(chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", ") : `${chapters.length}/${course.plannedChapters} ${t.stats.chapters}`;
-  const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`, ...(course.learners ? [t.learners(course.learners)] : [])];
+  // Có quyền đọc mà chưa vào học thì phần sau trùng phần đầu, chỉ ghi một lần.
+  const facts = [...new Set([isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`]), ...(course.learners ? [t.learners(course.learners)] : [])];
   // Mỗi trang một nút tô đậm: nút ở dải đầu. Đã học xong chương miễn phí mà chưa mua thì nút mua là nút chính.
   const isBuyMain = !course.free && !access.full && done > 0 && priceVnd !== null && Boolean(course.plan);
   const panel = (
