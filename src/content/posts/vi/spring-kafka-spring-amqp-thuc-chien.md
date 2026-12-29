@@ -73,6 +73,8 @@ void onOrder(OrderPaid e) { billing.chargeOnce(e); }          // idempotent theo
 
 Spring Boot tự gắn bean `DefaultErrorHandler` này vào listener. Message hỏng sang topic `orders-dlt`, cùng số partition với topic gốc, nên tạo topic đó với ít nhất từng ấy partition. Bài viết cũ hay ghi tên là `orders.DLT`, hậu tố đó đã đổi từ Spring Kafka 3.3.
 
+Bên RabbitMQ, dự án Spring Boot 4.2 khai báo `spring-boot-starter-rabbitmq` để có `RabbitTemplate`. Hướng dẫn cũ ghi `spring-boot-starter-amqp`, starter đó ở bản này không còn kèm `RabbitTemplate`.
+
 1, 2 rồi 4 giây là khoảng chờ vừa phải. Trong lúc chờ, partition đứng yên, nên đừng kéo lên hàng phút. Cần chờ lâu thì `@RetryableTopic` chuyển message sang topic riêng để thử sau, đổi lại các event cùng key không còn đúng thứ tự.
 
 Bên Rabbit, dòng `default-requeue-rejected=false` làm message lỗi đi sang DLX thay vì quay về queue. Cách giãn các lần thử có trong [bài về ack và DLX](https://steelreed.com/posts/rabbitmq-ack-prefetch-dlx-retry/).

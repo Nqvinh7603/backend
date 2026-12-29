@@ -61,7 +61,7 @@ export const TECHS: Tech[] = [
 
   // Messaging
   { id: "kafka", name: "Kafka", group: "messaging", logo: "kafka-icon", detect: { lib: ["org.springframework.kafka:*", "spring-kafka*", "spring-boot-starter-kafka*", "org.apache.kafka:*", "kafka-clients", "spring-cloud-stream-binder-kafka*"], npm: ["kafkajs"], image: ["apache/kafka*", "confluentinc/cp-kafka", "bitnami/kafka", "redpandadata/redpanda", "redpanda"], readme: /\bkafka\b|\bredpanda\b/i }, questions: { topics: ["messaging-kafka"], tags: ["kafka", "outbox", "cdc"] } },
-  { id: "rabbitmq", name: "RabbitMQ", group: "messaging", logo: "rabbitmq-icon", detect: { lib: ["spring-boot-starter-amqp", "org.springframework.amqp:*", "spring-rabbit*", "com.rabbitmq:*", "amqp-client"], npm: ["amqplib"], image: ["rabbitmq", "bitnami/rabbitmq"], readme: /\brabbitmq\b/i }, questions: { tags: ["rabbitmq"] } },
+  { id: "rabbitmq", name: "RabbitMQ", group: "messaging", logo: "rabbitmq-icon", detect: { lib: ["spring-boot-starter-amqp", "spring-boot-starter-rabbitmq", "org.springframework.amqp:*", "spring-rabbit*", "com.rabbitmq:*", "amqp-client"], npm: ["amqplib"], image: ["rabbitmq", "bitnami/rabbitmq"], readme: /\brabbitmq\b/i }, questions: { tags: ["rabbitmq"] } },
 
   // Bảo mật
   { id: "spring-security", name: "Spring Security", group: "security", icon: "shield-check", detect: { lib: ["spring-boot-starter-security*", "org.springframework.security:*", "spring-security-*"], readme: /\bspring security\b/i }, questions: { topics: ["security"], tags: ["spring-security"] } },
