@@ -120,31 +120,16 @@ export function BoardsHome({ locale }: { locale: Locale }) {
         )}
 
         {boards.length === 0 && (
-          <ul className="grid gap-3.5 sm:grid-cols-2">
-            {([["study-6w", "blue"], ["blank", "teal"]] as const).map(([template, color]) => (
-              <li key={template}>
-                <button type="button" className="bh-start" style={{ "--hue": boardHex(color) } as React.CSSProperties} onClick={() => setCreating(template)}>
-                  <span className="text-heading">{t.templates[template]}</span>
-                  <span className="max-w-md text-lead">{t.templateHint[template]}</span>
-                  <Plus className="size-6" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <button type="button" className="bh-start max-w-2xl" style={{ "--hue": boardHex("blue") } as React.CSSProperties} onClick={() => setCreating("study-6w")}>
+            <span className="text-heading text-balance">{t.templates["study-6w"]}</span>
+            <span className="max-w-lg text-lead">{t.templateHint["study-6w"]}</span>
+            <Plus className="size-6" aria-hidden="true" />
+          </button>
         )}
         {q && shown.length === 0 && <p className="text-ui text-muted-foreground">{t.noMatch}</p>}
 
         {shown.length > 0 && (
-          <Section icon={<LayoutGrid className="size-5" aria-hidden="true" />} title={t.all} boards={ordered} today={today} locale={locale} t={t} onStar={(board) => update(board, { starred: !board.starred })}>
-            {!q && !full && (
-              <li>
-                <button type="button" className="flex h-full min-h-48 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border-strong text-item text-foreground transition-colors hover:bg-item-hover" onClick={() => setCreating("blank")}>
-                  <Plus className="size-4" aria-hidden="true" />
-                  {t.createBoard}
-                </button>
-              </li>
-            )}
-          </Section>
+          <Section icon={<LayoutGrid className="size-5" aria-hidden="true" />} title={t.all} boards={ordered} today={today} locale={locale} t={t} onStar={(board) => update(board, { starred: !board.starred })} />
         )}
 
         {closed.length > 0 && (
@@ -188,7 +173,8 @@ function BoardsStage({ t, left, count, overdue, aside, children }: { t: BoardStr
           <span className="ps-unit">{left === null ? "" : t.cardsLeft(count)}</span>
         </p>
       )}
-      <p className="ps-text">{isEmpty ? t.noBoards : overdue > 0 ? `${t.overdueCount(overdue)}. ${t.lead}` : t.lead}</p>
+      {/* Giữ sẵn hai dòng: số thẻ quá hạn về muộn không đẩy hàng nút. */}
+      <p className="ps-text min-h-[52px]">{isEmpty ? t.noBoards : overdue > 0 ? `${t.overdueCards(overdue)} ${t.privateNote}` : t.privateNote}</p>
       <div className="mt-4 flex min-h-12 flex-wrap items-center gap-2">{children}</div>
     </PageStage>
   );
@@ -257,7 +243,7 @@ function DuePill({ tone, icon, children }: { tone: DueTone; icon?: React.ReactNo
   );
 }
 
-function Section({ icon, title, boards, today, locale, t, onStar, children }: { icon: React.ReactNode; title: string; boards: BoardSummary[]; today: string; locale: Locale; t: BoardStrings; onStar: (board: BoardSummary) => void; children?: React.ReactNode }) {
+function Section({ icon, title, boards, today, locale, t, onStar }: { icon: React.ReactNode; title: string; boards: BoardSummary[]; today: string; locale: Locale; t: BoardStrings; onStar: (board: BoardSummary) => void }) {
   return (
     <section className="grid gap-3">
       <h2 className="flex items-center gap-2 text-heading text-foreground">
@@ -285,7 +271,6 @@ function Section({ icon, title, boards, today, locale, t, onStar, children }: { 
             </button>
           </li>
         ))}
-        {children}
       </ul>
     </section>
   );

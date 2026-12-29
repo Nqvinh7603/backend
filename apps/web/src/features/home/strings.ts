@@ -6,8 +6,9 @@ const strings = {
   vi: {
     title: "Hệ thống hỏng chỗ nào, phỏng\u00a0vấn hỏi chỗ đó",
     lead: (questions: number) => `Học Java backend từ dòng code đầu tiên tới API chạy trên mạng: bấm từng dòng để thấy máy làm gì, tự viết và nộp ngay trên web. Có gốc rồi thì ôn ${questions} câu hỏi phỏng vấn. Tiếng Việt và tiếng Anh.`,
+    next: "Học tiếp",
     reading: "Đọc tiếp",
-    readingEmpty: "Chưa đọc dở bài nào. Lộ trình cho biết nên học bài nào trước.",
+    readingEmpty: "Chọn bài tiếp theo trong lộ trình",
     readingStart: "Mở lộ trình",
     percent: (value: number) => `Đã đọc ${value}%`,
     due: (count: number) => (count ? `${count} câu đến hạn hôm nay` : "Không có câu nào đến hạn"),
@@ -16,6 +17,8 @@ const strings = {
     labStep: (index: number, total: number) => `Bước ${index}/${total}`,
     labDone: "Đã xong mọi bài tập hiện có.",
     labAction: "Làm tiếp",
+    labStart: "Bắt đầu làm",
+    labOpen: "Xem bài tập",
     eyebrow: (questions: number) => `${questions} câu hỏi, từ Junior tới Senior`,
     heroLead: "Bấm vào một khối trong sơ đồ để tắt nó, xem hệ thống bị ảnh hưởng thế nào, rồi đọc câu hỏi phỏng vấn về phần đó.",
     stage: {
@@ -43,8 +46,9 @@ const strings = {
   en: {
     title: "Interviewers ask about the part that breaks",
     lead: (questions: number) => `Learn Java backend from your first line of code to an API running online: step through each line, write your own and submit it here. Then prepare with ${questions} interview questions. In English and Vietnamese.`,
+    next: "Up next",
     reading: "Continue reading",
-    readingEmpty: "Nothing half-read yet. The path shows which lesson comes first.",
+    readingEmpty: "Pick your next lesson on the path",
     readingStart: "Open the path",
     percent: (value: number) => `${value}% read`,
     due: (count: number) => (count ? `${count} ${count === 1 ? "question" : "questions"} due today` : "Nothing due today"),
@@ -53,6 +57,8 @@ const strings = {
     labStep: (index: number, total: number) => `Step ${index} of ${total}`,
     labDone: "All current exercises are done.",
     labAction: "Continue",
+    labStart: "Start",
+    labOpen: "See exercises",
     eyebrow: (questions: number) => `${questions} questions, Junior to Senior`,
     heroLead: "Click a block in the diagram to turn it off, see how the system is affected, then read the interview question about that part.",
     stage: {

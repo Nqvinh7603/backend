@@ -42,7 +42,7 @@ const strings = {
     legendFail: "lỗi hoặc bị từ chối",
     legendAsync: "bất đồng bộ",
     keys: "Phím ← → để lùi, tiến",
-    level: { mid: "Mid", senior: "Senior" },
+    level: { mid: "Middle", senior: "Senior" },
   },
   en: {
     title: "Simulations",
@@ -84,7 +84,7 @@ const strings = {
     legendFail: "failure or rejection",
     legendAsync: "asynchronous",
     keys: "Use ← → to step back and forth",
-    level: { mid: "Mid", senior: "Senior" },
+    level: { mid: "Middle", senior: "Senior" },
   },
 };
 

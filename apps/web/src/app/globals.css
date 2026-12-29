@@ -345,6 +345,10 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  /* Tiêu đề nhiều dòng chia đều các dòng, không để rớt một chữ xuống dòng cuối. Class text-pretty vẫn thắng. */
+  :where(h1, h2, h3, dt) {
+    text-wrap: balance;
+  }
 }
 
 /* ===== THANH CUỘN TỰ ẨN, ÁP CHO CẢ APP. Luật I18 (evon ui-ux, chép nguyên). ===== */

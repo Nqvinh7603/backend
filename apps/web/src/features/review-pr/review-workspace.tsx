@@ -325,7 +325,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
         {load.exercise.title[locale]} <span className="font-normal text-muted-foreground">#{pr.number}</span>
       </h1>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-meta font-semibold", result ? "bg-muted text-foreground" : "bg-primary text-primary-foreground")}>
+        <span className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-muted px-2.5 text-meta font-semibold text-foreground">
           <GitPullRequest className="size-3.5" aria-hidden="true" />
           {result?.decision ? t.decisions[result.decision] : t.prOpen}
         </span>
@@ -351,6 +351,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
         <span>{t.minutes(load.exercise.minutes)}</span>
         {load.exercise.attempts > 0 && !result && <span>{t.bestScore(load.exercise.best)}</span>}
       </div>
+      {!result && <p className="mt-4 max-w-prose text-lead text-foreground/85">{t.steps}</p>}
 
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-8">
@@ -391,7 +392,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
                     role="radio"
                     aria-checked={mode === value}
                     onClick={() => changeMode(value)}
-                    className={cn("h-7 cursor-pointer rounded-md px-3 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none", mode === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
+                    className={cn("h-7 cursor-pointer rounded-md px-3 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none", mode === value ? "bg-primary-light text-foreground" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
                   >
                     {t[value]}
                   </button>
@@ -405,7 +406,6 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
                 {tree("border-t border-border py-2")}
               </details>
             )}
-            {!result && <p className="text-desc text-muted-foreground lg:hidden">{t.howTo}</p>}
             {load.exercise.files.map((file) => (
               <DiffView
                 key={file.path}

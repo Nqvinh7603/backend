@@ -66,7 +66,7 @@ export function AwsLabScreen({ slug, locale }: { slug: string; locale: Locale })
 
 function Frame({ t, locale, children }: { t: AwsStrings; locale: Locale; children: React.ReactNode }) {
   return (
-    <div className="mx-0 w-full max-w-[104rem] px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-0 w-full max-w-[104rem] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
       <Link href={awsLabsListHref(locale)} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden="true" />
         {t.backToList}
@@ -133,15 +133,16 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
           <LevelMeter level={lab.level} label={t.level[lab.level]} />
           <span>{t.minutes(lab.minutes)}</span>
           <span className="font-mono">{t.mode[lab.mode]}</span>
-          {lab.access === "FREE" ? <span className="text-primary">{t.free}</span> : <span>{t.pro}</span>}
+          <span>{lab.access === "FREE" ? t.free : t.pro}</span>
           {lab.passed && (
-            <span className="inline-flex items-center gap-1 font-medium text-primary">
+            <span className="inline-flex items-center gap-1 font-medium text-success">
               <Check className="size-3.5" aria-hidden="true" />
               {t.passed}
             </span>
           )}
         </p>
         <p className="mt-2 max-w-prose text-lead text-muted-foreground">{pick(lab.summary, locale)}</p>
+        {!lab.locked && <p className="mt-2 max-w-prose text-lead text-foreground/85">{t.howTo(lab.mode)}</p>}
       </header>
 
       {lab.locked ? (
@@ -153,13 +154,13 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 @container xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] xl:gap-10 2xl:grid-cols-[minmax(0,38rem)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-8">
           <section aria-labelledby="task-title">
-            <h2 id="task-title" className="text-ui font-semibold text-foreground">
+            <h2 id="task-title" className="text-subhead text-foreground">
               {t.task}
             </h2>
             {lab.task && <StatementView markdown={pick(lab.task, locale)} className="mt-3" />}
           </section>
           <section aria-labelledby="checks-title">
-            <h2 id="checks-title" className="text-ui font-semibold text-foreground">
+            <h2 id="checks-title" className="text-subhead text-foreground">
               {t.checks}
             </h2>
             <p className="mt-1 text-desc text-muted-foreground">{t.checksLead}</p>
@@ -173,16 +174,18 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
           </section>
           {lab.hints.length > 0 && (
             <section aria-labelledby="hints-title">
-              <h2 id="hints-title" className="text-ui font-semibold text-foreground">
+              <h2 id="hints-title" className="text-subhead text-foreground">
                 {t.hints}
               </h2>
-              <ol className="mt-3 space-y-3">
-                {lab.hints.slice(0, hints).map((hint, index) => (
-                  <li key={index} className="border-l-2 border-primary/40 pl-3 text-desc text-foreground wrap-anywhere">
-                    <InlineText text={pick(hint, locale)} />
-                  </li>
-                ))}
-              </ol>
+              {hints > 0 && (
+                <ol className="mt-3 list-decimal space-y-3 pl-6 marker:text-muted-foreground">
+                  {lab.hints.slice(0, hints).map((hint, index) => (
+                    <li key={index} className="text-desc text-foreground wrap-anywhere">
+                      <InlineText text={pick(hint, locale)} />
+                    </li>
+                  ))}
+                </ol>
+              )}
               {hints < lab.hints.length && (
                 <Button variant="outline" size="sm" className="mt-3" onClick={() => setHints((n) => n + 1)}>
                   {t.showHint(hints + 1)}

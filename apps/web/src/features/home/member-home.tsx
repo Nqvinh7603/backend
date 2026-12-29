@@ -14,7 +14,7 @@ import { OfferCard } from "@/features/pro/offer-card";
 import { useHydrated, useNow, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { loadJsonList } from "@/lib/load-json";
-import { areaOfTopic, type TopicArea } from "./member/areas";
+import type { TopicArea } from "./member/areas";
 import { buildDeck, toCard, type IndexRow, type Reader } from "./member/deck";
 import { ReviewDeck } from "./member/review-deck";
 import { MemberShelf } from "./member/shelf";
@@ -42,8 +42,6 @@ export function MemberHome({ locale, stages, catalog, areas, notebookFrom }: { l
     isKnown && welcome !== undefined && plan !== undefined && cards !== undefined
       ? buildDeck({ locale, store, now, isPro, level: sessionLevel(welcome?.level), goal: isGoal(welcome?.goal) ? welcome.goal : null, plan, catalog }, cards, reader)
       : null;
-  const top = deck?.items[0];
-  const suggested = top?.type === "question" ? areaOfTopic(areas, top.card.topic)?.id : areas[0]?.id;
 
   return (
     <div className="mh">
@@ -55,7 +53,7 @@ export function MemberHome({ locale, stages, catalog, areas, notebookFrom }: { l
         </div>
       </section>
       <div className="mh-body">
-        <MemberSystem locale={locale} areas={areas} store={store} isReady={isKnown} cards={cards ?? null} reader={reader} suggested={suggested} />
+        <MemberSystem locale={locale} areas={areas} store={store} isReady={isKnown} cards={cards ?? null} reader={reader} />
         <MemberShelf locale={locale} from={notebookFrom} hasPlan={Boolean(plan)} />
         {/* Tối đa một lời mời, ở cuối trang; hai thẻ cùng hiện thì chỉ thẻ đầu. */}
         <div className="mt-10 empty:hidden [&>*:not(:first-child)]:hidden">

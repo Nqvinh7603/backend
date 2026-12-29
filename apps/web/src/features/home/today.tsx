@@ -37,35 +37,40 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
   const stepIndex = lab ? lab.steps.findIndex((_, index) => !labDone.has(index)) : -1;
 
   return (
-    <ol className="me-jobs">
-      <Job cover="docker-devops" art="post" href={reading ? localePath(locale, `/posts/${reading[0]}/`) : localePath(locale, "/roadmap/")} action={reading ? text.reading : text.readingStart}>
-        {isHydrated && <span className="me-job-main">{reading ? postTitles[reading[0]] : text.readingEmpty}</span>}
-        {reading && (
-          <>
-            <span className="me-job-more tabular-nums">{text.percent(Math.round(reading[1].percent))}</span>
-            <span className="me-job-read" aria-hidden="true">
-              <span style={{ width: `${Math.round(reading[1].percent)}%` }} />
+    <section aria-labelledby="progress-next">
+      <h2 id="progress-next" className="text-heading text-foreground">
+        {text.next}
+      </h2>
+      <ol className="me-jobs">
+        <Job cover="docker-devops" art="post" href={reading ? localePath(locale, `/posts/${reading[0]}/`) : localePath(locale, "/roadmap/")} action={reading ? text.reading : text.readingStart}>
+          {isHydrated && <span className="me-job-main">{reading ? postTitles[reading[0]] : text.readingEmpty}</span>}
+          {reading && (
+            <>
+              <span className="me-job-more tabular-nums">{text.percent(Math.round(reading[1].percent))}</span>
+              <span className="me-job-read" aria-hidden="true">
+                <span style={{ width: `${Math.round(reading[1].percent)}%` }} />
+              </span>
+            </>
+          )}
+        </Job>
+        <Job cover="system-design" art="distributed" href={localePath(locale, "/interview/review/")} action={text.reviewAction}>
+          {isHydrated && (
+            <>
+              <span className="me-job-main tabular-nums">{text.due(due)}</span>
+              <span className="me-job-more tabular-nums">{text.unseen(unseen)}</span>
+            </>
+          )}
+        </Job>
+        <Job cover="java-core" art="java" href={lab ? localePath(locale, `/project/${lab.slug}/`) : localePath(locale, "/project/")} action={!lab ? text.labOpen : isHydrated && labDone.size > 0 ? text.labAction : text.labStart}>
+          {isHydrated && <span className="me-job-main">{lab ? lab.title : text.labDone}</span>}
+          {lab && isHydrated && (
+            <span className="me-job-more tabular-nums">
+              {text.labStep(stepIndex + 1, lab.steps.length)}: {lab.steps[stepIndex]}
             </span>
-          </>
-        )}
-      </Job>
-      <Job cover="system-design" art="distributed" href={localePath(locale, "/interview/review/")} action={text.reviewAction}>
-        {isHydrated && (
-          <>
-            <span className="me-job-main tabular-nums">{text.due(due)}</span>
-            <span className="me-job-more tabular-nums">{text.unseen(unseen)}</span>
-          </>
-        )}
-      </Job>
-      <Job cover="java-core" art="java" href={lab ? localePath(locale, `/project/${lab.slug}/`) : localePath(locale, "/project/")} action={text.labAction}>
-        {isHydrated && <span className="me-job-main">{lab ? lab.title : text.labDone}</span>}
-        {lab && isHydrated && (
-          <span className="me-job-more tabular-nums">
-            {text.labStep(stepIndex + 1, lab.steps.length)}: {lab.steps[stepIndex]}
-          </span>
-        )}
-      </Job>
-    </ol>
+          )}
+        </Job>
+      </ol>
+    </section>
   );
 }
 

@@ -29,8 +29,9 @@ export function LabChecklist({ locale, slug, steps }: { locale: Locale; slug: st
         <h2 id="lab-steps" className="text-subhead text-foreground">
           {text.checklist}
         </h2>
-        <span className="text-ui text-muted-foreground tabular-nums">{format(done.size, steps.length)}</span>
+        <span className="shrink-0 text-ui text-muted-foreground tabular-nums">{format(done.size, steps.length)}</span>
       </div>
+      <p className="mt-1 text-desc text-muted-foreground">{text.checklistLead}</p>
       <ol className="mt-3 border-t border-border">
         {steps.map((step, index) => {
           const isDone = done.has(index);

@@ -14,7 +14,7 @@ export function HubLinks({ locale, className }: { locale: Locale; className?: st
   ];
   return (
     <section aria-labelledby="interview-ways" className={className}>
-      <h2 id="interview-ways" className="text-title-sm font-semibold text-balance text-foreground">
+      <h2 id="interview-ways" className="text-heading text-foreground">
         {text.heading}
       </h2>
       <ul className="mt-4 grid grid-cols-1 gap-px overflow-clip rounded-2xl border border-border bg-border sm:grid-cols-2">

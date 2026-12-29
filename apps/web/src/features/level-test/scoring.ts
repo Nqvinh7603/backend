@@ -68,7 +68,7 @@ export function levelLabel(level: TestLevel) {
 }
 
 export function questionLevelLabel(level: QuestionLevel) {
-  return level === "mid" ? "Mid" : level === "junior" ? "Junior" : "Senior";
+  return level === "mid" ? "Middle" : level === "junior" ? "Junior" : "Senior";
 }
 
 // Bảng xếp hạng trả enum hoa (JUNIOR…), kết quả trả khoá thường: đưa về một dạng.

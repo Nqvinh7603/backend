@@ -46,13 +46,13 @@ export function ScoreSummary({ result, t, className }: { result: GradedReview; t
 // Bài review mẫu của senior cho cả PR, cạnh tóm tắt người học đã viết (để tự so). Chi tiết từng lỗi nằm trong diff.
 export function SeniorReviewPanel({ result, summary, t, locale }: { result: GradedReview; summary: string; t: ReviewStrings; locale: Locale }) {
   return (
-    <section aria-labelledby="senior-review-title" className="grid gap-px overflow-clip rounded-2xl border border-border bg-border md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-      <div className="bg-card p-4">
+    <section aria-labelledby="senior-review-title" className="divide-y divide-border overflow-clip rounded-2xl border border-border bg-card">
+      <div className="p-4">
         <h2 className="text-label text-muted-foreground">{t.yourSummary}</h2>
         {result.decision && <p className="mt-2 text-ui font-semibold text-foreground">{t.decisions[result.decision]}</p>}
         {summary.trim() ? <p className="mt-2 text-desc whitespace-pre-wrap text-foreground/85">{summary.trim()}</p> : <p className="mt-2 text-desc text-muted-foreground">{t.noSummary}</p>}
       </div>
-      <div className="border-l-2 border-primary bg-card p-4">
+      <div className="p-4">
         <h2 id="senior-review-title" className="text-label text-muted-foreground">
           {t.seniorReview}
         </h2>
@@ -84,7 +84,7 @@ export function IssueList({ result, t, locale, onOpen }: { result: GradedReview;
             <button
               type="button"
               onClick={() => onOpen(issue, issue.locations[0])}
-              className="group grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 py-3 text-left transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:px-2"
+              className="group grid w-full cursor-pointer items-start sm:grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 py-3 text-left transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:px-2"
             >
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -94,7 +94,7 @@ export function IssueList({ result, t, locale, onOpen }: { result: GradedReview;
                 </span>
                 <span className="mt-1 block text-ui font-semibold text-foreground group-hover:text-primary">{issue.title[locale]}</span>
               </span>
-              <span className="pt-0.5 font-mono text-meta text-primary">
+              <span className="min-w-0 pt-0.5 font-mono text-meta wrap-anywhere text-primary">
                 {locationLabel(issue.locations[0])}
                 <span className="sr-only">: {t.showInDiff}</span>
               </span>

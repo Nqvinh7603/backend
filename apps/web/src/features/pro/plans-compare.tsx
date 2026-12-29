@@ -441,7 +441,7 @@ export type ProSample = { title: string; level: "junior" | "mid" | "senior"; hre
 
 const NO_OFFERS: BannerOffer[] = [];
 
-const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
+const LEVEL_LABEL = { junior: "Junior", mid: "Middle", senior: "Senior" } as const;
 
 export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], offers = NO_OFFERS, proof: siteProof = null, samples = [], notebooks, children }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; offers?: BannerOffer[]; proof?: SiteProof | null; samples?: ProSample[]; notebooks?: ReactNode; children?: ReactNode }) {
   const t = strings(locale, free, pro, max);

@@ -14,7 +14,7 @@ export function OpenAds({ locale, t, onPlan }: { locale: Locale; t: JdStrings; o
     <section id="tin-dang-mo" aria-labelledby="jd-open" className="scroll-mt-20">
       <div className="jd-open-top">
         <div className="min-w-0">
-          <h2 id="jd-open" className="text-title-sm text-balance text-foreground sm:text-title">
+          <h2 id="jd-open" className="text-heading text-foreground">
             {t.openTitle(total)}
           </h2>
           <p className="mt-2 max-w-prose text-lead text-pretty text-muted-foreground">{t.openLead(total, formatDay(read, locale))}</p>

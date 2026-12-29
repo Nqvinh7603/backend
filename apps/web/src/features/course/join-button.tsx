@@ -12,7 +12,7 @@ import { courseStrings } from "./strings";
 
 // Tham gia khoá học (26/12/2026, như Udemy): ghi danh vào tài khoản rồi mở chương ở `path`. Khách đăng nhập xong quay lại đúng
 // chương đó kèm ?join=1, nút tự ghi danh nên không phải bấm lần hai.
-export function JoinButton({ slug, path, locale, className }: { slug: string; path: string; locale: Locale; className?: string }) {
+export function JoinButton({ slug, path, locale, variant = "default", className }: { slug: string; path: string; locale: Locale; variant?: "default" | "outline"; className?: string }) {
   const t = courseStrings(locale).join;
   const { user, isLoading } = useCurrentUser();
   const router = useRouter();
@@ -49,7 +49,7 @@ export function JoinButton({ slug, path, locale, className }: { slug: string; pa
   }
 
   return (
-    <Button size="lg" className={className} disabled={isBusy} aria-busy={isBusy} onClick={press}>
+    <Button size="lg" variant={variant} className={className} disabled={isBusy} aria-busy={isBusy} onClick={press}>
       {isBusy && <Loader2 className="animate-spin" aria-hidden="true" />}
       {t.action}
     </Button>

@@ -346,7 +346,7 @@ function SeniorComment({ issue, line, context }: { issue: GradedIssue; line: num
   const first = issue.locations[0];
   const isPrimary = first.file === path && first.to === line;
   return (
-    <article id={isPrimary ? inlineIssueId(issue.id) : undefined} className="scroll-mt-28 border-l-2 border-primary bg-primary-light/50 px-3 py-3 sm:px-4" aria-label={`${t.seniorTag}: ${issue.title[locale]}`}>
+    <article id={isPrimary ? inlineIssueId(issue.id) : undefined} className="scroll-mt-28 bg-primary-light/50 px-3 py-3 sm:px-4" aria-label={`${t.seniorTag}: ${issue.title[locale]}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-meta font-semibold text-foreground">{t.seniorTag}</span>
         <StatusLabel status={issue.status} t={t} />

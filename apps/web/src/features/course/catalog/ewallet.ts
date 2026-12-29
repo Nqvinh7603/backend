@@ -13,27 +13,12 @@ const LOGOS = {
 
 const TRACE = { light: "/covers/courses/ewallet-trace-light.webp", dark: "/covers/courses/ewallet-trace-dark.webp", width: 1600, height: 868 };
 
-// Chép từ lần chạy bản lời giải ngày 26/12/2026. Lần gửi lại cùng khoá trả về đúng lệnh cũ.
-const API_RUN = `$ curl -X POST localhost:8080/transfers \\
-    -H "Idempotency-Key: thu-1" -H "Authorization: Bearer $TOKEN" \\
-    -d '{"fromAccountId":2,"toAccountId":3,"amount":200000}'
-201 {"id":1,"fromAccountId":2,"toAccountId":3,"amount":200000}
-
-$ # @AGAIN
-201 {"id":1,"fromAccountId":2,"toAccountId":3,"amount":200000}
-
-$ curl localhost:8080/accounts/2 -H "Authorization: Bearer $TOKEN"
-200 {"id":2,"ownerName":"Vi chinh","balance":300000}
-
-$ curl localhost:8080/accounts/2
-401`;
-
 export const ewallet: CourseEntry = {
   vi: {
     metaTitle: "Khoá học xây ví điện tử từ đầu tới deploy",
     metaDescription: "Khoá học Java backend 14 chương: tự viết một ví điện tử với Spring Boot, PostgreSQL, Kafka, Redis, rồi deploy lên AWS bằng Terraform và CI/CD. Chương 1 miễn phí.",
     title: "Tự viết một ví điện tử",
-    lead: "Khoá học 14 chương: viết một ví điện tử bằng Spring Boot, PostgreSQL, Kafka và Redis, rồi deploy lên tài khoản AWS của bạn.",
+    lead: "Bạn viết API nạp tiền và chuyển tiền bằng Spring Boot và PostgreSQL, thêm Kafka và Redis, rồi deploy lên tài khoản AWS của mình.",
     pitch: "Viết một ví điện tử bằng Spring Boot, PostgreSQL, Kafka và Redis, rồi deploy lên AWS. Học xong có một dự án backend để trình bày khi phỏng vấn.",
     parts: [
       { from: 1, to: 5, title: "Spring Boot và PostgreSQL: sổ cái, chuyển tiền", logos: [LOGOS.spring, LOGOS.postgres] },
@@ -55,9 +40,8 @@ export const ewallet: CourseEntry = {
     product: {
       place: "outcome",
       title: "Kết quả chạy thật của bản lời giải",
-      lead: "Khi làm xong khoá học, ví của bạn cũng có các phần này.",
+      lead: "Ảnh và số đo dưới đây lấy từ code lời giải của khoá học.",
       figures: [
-        { kind: "terminal", title: "Gọi API của ví", text: API_RUN.replace("@AGAIN", "mạng lỗi, app gửi lại đúng lệnh đó"), caption: "Khi app gửi lại cùng một lệnh, ví trả về kết quả của lần đầu. Tài khoản chỉ bị trừ 200.000đ một lần." },
         { kind: "image", ...TRACE, alt: "Màn hình Grafana: một lệnh chuyển tiền gồm 8 bước, từ HTTP, đăng nhập, Redis tới Kafka", caption: "Trace của một lệnh chuyển tiền trong Grafana: API trả kết quả sau 12 mili giây, sau đó sự kiện được gửi qua Kafka. Bạn làm phần này ở chương 10." },
         {
           kind: "table",
@@ -88,8 +72,8 @@ export const ewallet: CourseEntry = {
   en: {
     metaTitle: "Build an e-wallet, from first table to deploy",
     metaDescription: "A 14-chapter Java backend course: write an e-wallet with Spring Boot, PostgreSQL, Kafka and Redis, then deploy it to AWS with Terraform and CI/CD. Chapter 1 is free.",
-    title: "Write an e-wallet yourself",
-    lead: "A 14-chapter course: write an e-wallet with Spring Boot, PostgreSQL, Kafka and Redis, then deploy it to your own AWS account.",
+    title: "Write your own e-wallet",
+    lead: "You write the top-up and transfer API with Spring Boot and PostgreSQL, add Kafka and Redis, then deploy it to your own AWS account.",
     pitch: "Write an e-wallet with Spring Boot, PostgreSQL, Kafka and Redis, then deploy it to AWS. You finish with a backend project to present in interviews.",
     parts: [
       { from: 1, to: 5, title: "Spring Boot and PostgreSQL: ledger, transfers", logos: [LOGOS.spring, LOGOS.postgres] },
@@ -111,9 +95,8 @@ export const ewallet: CourseEntry = {
     product: {
       place: "outcome",
       title: "Output from a real run of the solution",
-      lead: "Your wallet has these parts too once you finish the course.",
+      lead: "The screenshot and the numbers below come from the course's solution code.",
       figures: [
-        { kind: "terminal", title: "Calling the wallet's API", text: API_RUN.replace("@AGAIN", "the network failed, the app sends the same request again"), caption: "When the app sends the same request again, the wallet returns the first result. The account is charged 200,000đ only once." },
         { kind: "image", ...TRACE, alt: "Grafana: one transfer in 8 steps, from HTTP and sign-in through Redis to Kafka", caption: "The trace of one transfer in Grafana: the API responds after 12 ms, then the event is sent through Kafka. You build this in chapter 10." },
         {
           kind: "table",
