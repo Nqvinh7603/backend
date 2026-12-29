@@ -37,7 +37,12 @@
 .ns-read { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .ns-right { min-width: 0; }
 .ns-right .nb-grid { display: block; columns: auto; }
-.ns-right.nb-sheet { height: 100%; border-width: 1px 0 0; border-radius: 0; }
+/* Thẻ mẫu của trang đầu: chiều cao cố định, phần dưới mờ dần như trang giấy còn đọc tiếp được; cuốn có thẻ dài không kéo cao cả khối. */
+.ns-right.nb-sheet { height: 24rem; overflow: hidden; border-width: 1px 0 0; border-radius: 0; }
+.ns-right .nb-spiral { display: none; }
+.ns-right .nb-body { padding: 16px 16px 0; mask-image: linear-gradient(#000 calc(100% - 5rem), transparent); height: 100%; overflow: hidden; }
+.ns-right .nb-grid { margin-top: 0; }
+.ns-right .nb-points, .ns-right .nb-hook { display: none; }
 
 /* Bên trong từng cuốn: khối nền nhạt của cuốn + tên các trang. */
 .ns-toc { display: grid; gap: 12px; }
@@ -68,9 +73,9 @@
   .ns-slot:is(:nth-child(4n + 1), :nth-child(4n)) .ns-plank { border-left-width: 0; border-radius: 0; }
   .ns-slot:first-child .ns-plank { border-left-width: 1px; border-radius: var(--radius-xl) 0 0 var(--radius-xl); }
   .ns-slot:nth-last-child(2) .ns-plank { border-radius: 0 var(--radius-xl) var(--radius-xl) 0; }
-  .ns-open { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); min-height: 380px; }
+  .ns-open { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); height: 27rem; }
   .ns-left { padding: 28px; }
-  .ns-right.nb-sheet { border-width: 0 0 0 1px; }
+  .ns-right.nb-sheet { height: 100%; border-width: 0 0 0 1px; }
   .ns-left-title { font-size: 32px; line-height: 40px; }
   .ns-row { grid-template-columns: 19rem minmax(0, 1fr); }
 }
