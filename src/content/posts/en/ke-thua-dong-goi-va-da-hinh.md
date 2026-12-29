@@ -18,7 +18,7 @@ Let each type know how to do its own calculation, and adding a type means adding
 
 ::::sheet
 ### The four OOP properties
-OOP has four properties. This post covers **encapsulation**, **inheritance** and **polymorphism**; abstraction (abstract classes, interfaces) comes in part 4.
+OOP has four properties: encapsulation, inheritance, polymorphism and abstraction. This post covers the first three; abstraction comes in part 4.
 
 ```mermaid
 flowchart TD
@@ -29,25 +29,25 @@ flowchart TD
 ```
 
 ### Inheritance with extends and super
-A subclass extends a superclass in an **"is-a"** relation: a `Dog` is an `Animal`. It is the **tightest** coupling between two classes.
+A subclass is a kind of its parent class, as a `Dog` is an `Animal`. Inheritance ties the two classes together very tightly.
 
 | Rule | Meaning |
 | --- | --- |
 | `super(...)` | Calls the parent constructor; before Java 25 it must be the first statement |
-| Parent's `private` fields | Exist in the object, not directly accessible |
-| Single inheritance | One `extends`, many `implements` |
+| Parent's `private` fields | Exist in the object, but the subclass can't access them directly |
+| Single inheritance | Only one `extends`, many `implements` |
 | Constructors | Not inherited |
 
-### Prefer composition
-Extending a concrete class ties the subclass to the parent's **implementation details**. Inherit only for true is-a where the subclass can replace the parent (**Liskov**).
+### Use composition instead of extends
+Inheritance makes the subclass depend on the code inside its parent. Use `extends` only when the subclass can replace the parent everywhere (the **Liskov principle**).
 
-- `InstrumentedSet extends HashSet`: `addAll` calls `add`, double count
-- `Stack extends Vector` exposes `add(index, e)`, breaking LIFO
-- `Square extends Rectangle` with setters: `area()` gives 16, not 20
-- Fix: immutable shapes, or a shared `sealed interface Shape`
+- `InstrumentedSet extends HashSet` counts twice because `addAll` calls `add`
+- `Stack extends Vector` exposes `add(index, e)`, so you can insert in the middle
+- `Square extends Rectangle` with setters gives an `area()` of 16 instead of 20
+- The fix is to drop the setters and share a `sealed interface Shape`
 
-### Real encapsulation
-Encapsulation means guarding **invariants** (rules that always hold) through behaviour, not getters and setters for every field. Tell the object, don't ask for its data.
+### Encapsulation keeps the rules with the data
+**Encapsulation** means an object keeps its data together with its rules. Callers use `withdraw` instead of subtracting from the balance themselves.
 
 ```java
 class Account {
@@ -60,8 +60,8 @@ class Account {
 }
 ```
 
-### Overloading vs overriding
-**Overloads** are chosen at compile time by the arguments' declared types; **overrides** are chosen at runtime by the object's actual type (dynamic dispatch).
+### Overloads are chosen at compile time, overrides at runtime
+An overload is chosen by the declared types of the arguments. An override is chosen by the object's actual type, which is called **dynamic dispatch**.
 
 | | Overloading | Overriding |
 | --- | --- | --- |
@@ -69,8 +69,8 @@ class Account {
 | Chosen by | Declared argument types | Actual object type |
 | `static`, `private`, `final` | Can overload | Can't override |
 
-### Declared type vs actual type
-The **declared type** decides which methods you can call; the **actual type** decides which version runs. Upcasts are always safe; a wrong downcast throws `ClassCastException`.
+### Declared type, actual type and casting
+The declared type decides which methods you can call, and the actual type decides which version runs. Upcasts are always safe; a wrong downcast throws `ClassCastException`.
 
 ```java
 Animal a = new Dog();  // upcast
@@ -83,18 +83,18 @@ Dog x = (Dog) new Cat(); // ClassCastException
 ```
 
 ### Remember
-- Prefer composition by default; inherit only for true is-a.
-- Always write `@Override` so the compiler catches typos.
+- Choose composition first; inherit only when the subclass can replace the parent.
+- Always write `@Override` so the compiler reports a mistyped name.
 - Fields and `static` methods aren't polymorphic, only hidden.
-- `instanceof` chains everywhere signal missing polymorphism.
+- Many scattered `instanceof` chains usually call for polymorphism.
 ### Interview points
-- Overloading vs overriding? → Overload at compile time, override at runtime by actual type.
-- Can a static method be overridden? → No, it's hidden by the declared type.
-- What's wrong with `Square extends Rectangle`? → Setters break Liskov; immutable shapes are fine.
+- How do overloading and overriding differ? → Overloads are chosen at compile time, overrides at runtime by actual type.
+- Can a `static` method be overridden? → No, it is only hidden, based on the declared type.
+- What's wrong with `Square extends Rectangle`? → Setters break the Liskov principle; without them it is safe.
 ### Common mistakes
-- `list.remove(1)` on a `List<Integer>` removes index 1, not the value 1.
-- Calling getters and setters for every field encapsulation: same as public fields.
-- Drawing UML inheritance arrows parent to child; they point child to parent.
+- `list.remove(1)` on a `List<Integer>` removes the element at index 1, not the value 1.
+- Writing getters and setters for every field and calling that encapsulation.
+- Drawing UML inheritance arrows from parent to child instead of child to parent.
 ::::
 
 ::::lab
@@ -140,7 +140,7 @@ This piece of code, which works out the fee for a transfer, sits in 9 files. The
 
 Java never complained, because as far as it can tell the code is correct. As long as the calculation lives with the callers, each new tier means hunting down all 9 places again.
 
-## One class for each kind of fee
+## Replace an if chain with polymorphism and an interface
 
 Let the caller only ask "what is the fee for this amount", and leave the answer to each kind of fee:
 
@@ -159,9 +159,9 @@ record PercentFee(BigDecimal rate) implements FeePolicy {
 BigDecimal fee = policy.feeFor(amount);   // replaces the whole if chain
 ```
 
-An interface is like a signed promise: any class that says `implements FeePolicy` must have a `feeFor` method. Two classes make that promise here, one charging a fixed fee and one charging a percentage. A `record` is a short way to write a class that only holds a few values that never change.
+An interface says which methods a class must have: any class that says `implements FeePolicy` must have a `feeFor` method. Two classes do that here, one charging a fixed fee and one charging a percentage. A `record` is a short way to write a class that only holds a few values that never change.
 
-The last line always looks the same, but which calculation runs depends on the object inside `policy`. For a transfer of 200,000, a `PercentFee` of 0.5% gives 1,000 and the `FlatFee` gives 1,100. One call, with each type running its own version, is called polymorphism. If `CORPORATE` needs its own calculation, you write one more class and never reopen those 9 files.
+The last line always looks the same, but which calculation runs depends on the object inside `policy`. For a transfer of 200,000, a `PercentFee` of 0.5% gives 1,000 and the `FlatFee` gives 1,100. When the same call makes each type run its own version, that is called polymorphism. If `CORPORATE` needs its own calculation, you write one more class and never reopen those 9 files.
 
 ```mermaid
 flowchart LR
@@ -173,7 +173,7 @@ flowchart LR
 
 You still need one place that connects a customer tier to a fee. Put it in the `Tier` enum, with each tier carrying its own `FeePolicy`, and a new tier without a fee won't compile.
 
-## How Java picks the method to run
+## Overrides are chosen at runtime, overloads at compile time
 
 `FeePolicy policy = new PercentFee(rate)` involves two types. The one on the left is the declared type, and the one on the right is the object's actual type. The compiler only looks at the declared type, so `policy.rate()` is an error even though `PercentFee` has that method. When the program runs, Java looks at the actual type to choose which `feeFor` to call.
 
@@ -181,9 +181,9 @@ When a subclass rewrites a method that already exists in its parent class or int
 
 Overloading sounds similar and is something else: several methods share a name but take different parameters. Say you have `print(Object o)` and `print(String s)`. With a variable declared as `Object x = "hello"`, calling `print(x)` runs the `Object` version, even though there is a string inside. The overload is settled at compile time, from the declared type.
 
-## Let Account look after its balance
+## Use encapsulation so Account checks its own balance
 
-Once you have the fee, you take the money. A common way to write this is an `Account` with `getBalance` and `setBalance`, where the caller fetches the balance, compares, subtracts and stores it back. The field is `private`, sure, but the rule "never withdraw more than the balance" lives outside, with each caller, and we are back to the 9 files.
+Once you have the fee, you take the money. A common way to write this is an `Account` with `getBalance` and `setBalance`, where the caller fetches the balance, compares, subtracts and stores it back. The field is `private`, but the rule "never withdraw more than the balance" lives outside, with each caller. One caller that forgets the check is a bug, just like the fee code in 9 files.
 
 ```java
 class Account {
@@ -195,13 +195,13 @@ class Account {
 }
 ```
 
-Now there is only one door for taking money out, and it checks. That is encapsulation. When I review a class that is nothing but getters and setters, I go looking for where its rules are kept. Usually they are spread over several places, and one of those places is missing a check.
+Now the only way to take money out is to call `withdraw`, and that method always checks the balance first. Keeping the data together with its rules like this is called encapsulation. When I review a class that is nothing but getters and setters, I go looking for where its rules are kept. Usually they are spread over several places, and one of those places is missing a check.
 
-## Inheriting just to reuse code
+## Use composition instead of extends to reuse code
 
 Write `class B extends A`, and B gets everything A has. This is inheritance, and it sounds so convenient that it is easy to overuse.
 
-Suppose you want a `HashSet` that counts how many elements were added. You write a class that `extends HashSet`, override `add` to count 1, and override `addAll` to count the number of elements passed in. Call `addAll` with 3 elements and the counter says 6. Inside `HashSet`, `addAll` calls `add` for every element, so each one was counted twice. Whether your subclass is right depends on the insides of the parent, which you didn't write and which may change in the next Java version.
+Suppose you want a `HashSet` that counts how many elements were added. You write a class that `extends HashSet`, override `add` to count 1, and override `addAll` to count the number of elements passed in. Call `addAll` with 3 elements and the counter says 6. Inside `HashSet`, `addAll` calls `add` for every element, so each one was counted twice. Whether your subclass is right depends on the code inside the parent, which you didn't write and which may change in the next Java version.
 
 Keep a `HashSet` in a field and call it from your own methods, and this can't happen. That approach is called composition, and it is the one I reach for first. I keep `extends` for cases where the subclass can take the parent's place anywhere and the code there still works. This requirement is known as the Liskov substitution principle, and exercise 1 shows what breaking it looks like.
 
@@ -232,7 +232,7 @@ Test: `void resize(Rectangle r) { r.setWidth(5); r.setHeight(4); assertEquals(20
 To fix it, drop the setters. Write `record Rect(int w, int h)` and `record Square(int side)`, both implementing `sealed interface Shape { int area(); }`. To change the size, create a new object.
 ::::
 
-### Exercise 2: Choose an interface or sealed
+### Exercise 2: Choose a normal interface or a sealed interface
 
 There are 4 fee tiers today, and soon partners will be able to add their own through plugins. The AI suggests `sealed interface FeePolicy permits Standard, Premium, Vip, Corporate` with a `switch` in the service. `sealed` means that only the classes named after `permits` may implement the interface. Do you go along with it, and when is `sealed` the right choice?
 
