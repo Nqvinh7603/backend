@@ -72,7 +72,7 @@
 .sv-kind-art { --nb-cream: #dfe8fb; position: absolute; right: 12px; bottom: 12px; width: 84px; transition: transform var(--dur-slow) var(--ease-out); }
 .dark .sv-kind-art { --nb-cream: #fff; }
 @media (hover: hover) {
-  .sv-kind:enabled:hover { border-color: var(--primary); transform: translateY(-3px); }
+  :is(.sv-kind:enabled, a.sv-kind):hover { border-color: var(--primary); transform: translateY(-3px); }
 }
 /* Danh sách đã lưu: một khung, mỗi mục một dòng ngăn bằng đường kẻ mảnh. */
 .sv-list { overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); }
@@ -111,5 +111,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .me-job, .me-job-art, .sv-kind, .sv-kind-art { transition: none; }
-  :is(.me-job, .sv-kind:enabled):hover { transform: none; }
+  :is(.me-job, .sv-kind:enabled, a.sv-kind):hover { transform: none; }
 }
