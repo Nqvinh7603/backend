@@ -107,7 +107,7 @@ Tra đơn, thêm ghi chú thì cho chạy luôn. Tiền, xoá, gửi thư ra ngo
 
 Database chậm, tool ném exception. Mặc định Spring AI lấy câu báo lỗi của `RuntimeException` gửi lại cho model, và model thường gọi lại tool đó. Mỗi lượt lại gửi cả hội thoại, ngày càng dài. Spring AI mặc định chỉ dừng sau 40 lần gọi mỗi tool, quá nhiều với một tool chậm hoặc đắt tiền.
 
-Mình hạ số đó xuống bằng `spring.ai.tools.limits.max-calls-per-tool`, và đặt `spring.ai.tools.throw-exception-on-error=true` để lỗi hạ tầng dừng hẳn vòng lặp. Lỗi mà model sửa được, như thiếu mã đơn, thì tool tự trả về một câu ngắn.
+Mình hạ số đó xuống bằng `spring.ai.tools.limits.max-calls-per-tool-default`, và đặt `spring.ai.tools.throw-exception-on-error=true` để lỗi hạ tầng dừng hẳn vòng lặp. Lỗi mà model sửa được, như thiếu mã đơn, thì tool tự trả về một câu ngắn.
 
 Trước khi làm hết những việc này, xem lại có cần agent không. Đổi địa chỉ hay tra đơn đi theo các bước biết trước, viết workflow thường rồi dùng LLM để hiểu câu khách gõ là đủ. Agent hợp khi câu hỏi đa dạng tới mức không viết trước được các bước, và nên bắt đầu với các tool chỉ đọc.
 

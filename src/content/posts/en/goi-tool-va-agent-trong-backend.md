@@ -107,7 +107,7 @@ Looking up an order or adding a note can run straight away. Money, deletions and
 
 The database is slow and the tool throws. By default Spring AI takes the message of a `RuntimeException` and sends it back to the model, and the model usually calls the tool again. Each round sends the whole conversation once more, longer every time. By default Spring AI stops only after 40 calls per tool, which is too many for a slow or expensive one.
 
-I lower it with `spring.ai.tools.limits.max-calls-per-tool`, and set `spring.ai.tools.throw-exception-on-error=true` so that infrastructure errors stop the loop. For errors the model can fix, such as a missing order number, let the tool return a short sentence.
+I lower it with `spring.ai.tools.limits.max-calls-per-tool-default`, and set `spring.ai.tools.throw-exception-on-error=true` so that infrastructure errors stop the loop. For errors the model can fix, such as a missing order number, let the tool return a short sentence.
 
 Before building all this, check that you need an agent at all. Changing an address or looking up an order follows known steps, so an ordinary workflow plus an LLM to understand what the customer typed is enough. Agents fit when requests vary so much that you can't write the steps in advance, and they are best started with read-only tools.
 
