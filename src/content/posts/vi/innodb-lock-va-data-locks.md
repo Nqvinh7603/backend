@@ -17,8 +17,8 @@ tags: [innodb-locks, data-locks, gap-lock, intention-lock, lock-contention]
 :::
 
 ::::sheet
-### Chuyển tiền làm số dư âm
-Hai request cùng đọc số dư 50, cùng thấy đủ tiền, cùng trừ: số dư thành -20. Đây là race **check-then-act**; bọc trong transaction RR vẫn sai vì `SELECT` thường **không khoá**.
+### Race check-then-act làm số dư âm
+Hai request cùng đọc số dư 50 rồi cùng trừ, nên số dư thành -20. Lỗi này gọi là **check-then-act**. Transaction REPEATABLE READ (RR) không chặn được vì `SELECT` thường không khoá dòng.
 
 ```mermaid
 sequenceDiagram
@@ -31,8 +31,8 @@ sequenceDiagram
   R2->>DB: UPDATE amount - 40 (-20)
 ```
 
-### Ba cách sửa
-Từ rẻ tới đắt. Khi đọc để quyết định ghi, dùng **`FOR UPDATE`** (khoá X ngay từ đầu, người sau chờ), không phải `FOR SHARE`.
+### UPDATE có điều kiện, FOR UPDATE và cột version
+Cách rẻ nhất là đưa điều kiện vào câu `UPDATE`. Nếu phải đọc trước khi ghi, dùng `FOR UPDATE` để request sau phải chờ.
 
 ```sql
 -- 1. Gộp điều kiện vào câu ghi
@@ -46,26 +46,26 @@ UPDATE account SET amount = 20, version = 8
 WHERE id = 'A' AND version = 7;
 ```
 
-### Các loại row lock
-**Shared (S)** cho nhiều người cùng đọc có khoá; **Exclusive (X)** chỉ cho một người. Bốn loại row lock khác nhau ở chỗ có khoá **khoảng trống** giữa các bản ghi không.
+### Các loại row lock trong InnoDB
+Nhiều transaction cùng giữ được khoá shared (S), còn khoá exclusive (X) thì chỉ một. Có loại khoá cả khoảng trống (**gap**) giữa các bản ghi.
 
 | Lock | Tên trong `data_locks` | Khoá gì |
 | --- | --- | --- |
 | Record | `X,REC_NOT_GAP` | Đúng một bản ghi index |
 | Gap | `X,GAP` | Khoảng trước bản ghi, chặn insert |
 | Next-key | `X` | Bản ghi + khoảng trước nó |
-| Insert intention | `X,GAP,INSERT_INTENTION` | Xin chèn, chờ gap của người khác |
+| Insert intention | `X,GAP,INSERT_INTENTION` | Chờ chèn vào gap đang bị khoá |
 
-### Một câu UPDATE khoá gì
-Đừng đoán: mở transaction, chạy câu lệnh, đọc **`performance_schema.data_locks`**, rollback. Ở **RR**, InnoDB khoá khoảng index đã quét để chống phantom.
+### Khoá của câu UPDATE theo index và isolation level
+Để xem khoá, chạy câu lệnh trong transaction chưa commit rồi đọc **`performance_schema.data_locks`** từ session khác. Ở RR, InnoDB khoá cả khoảng index đã quét để chống phantom.
 
-- PK so sánh bằng: một record lock, cả RR lẫn RC
-- Khoảng trên PK, RR: next-key, chặn insert vào khoảng
+- PK so sánh bằng: một record lock, ở cả RR và READ COMMITTED (RC)
+- Khoảng trên PK, RR: có next-key lock, chặn insert vào khoảng đó
 - Index phụ, RR: khoá cả index phụ, PK và gap
-- Cột không index, RR: khoá cả bảng; RC chỉ dòng khớp
+- Cột không index: RR khoá mọi dòng, RC chỉ giữ khoá dòng khớp
 
-### Dòng nóng
-**Contention** là mức các request giành cùng một tài nguyên. Giữ khoá một dòng nóng 5 ms thì tối đa ~**200 transaction/giây**, thêm máy chủ không giúp.
+### Lock contention trên hot row
+**Lock contention** là tình trạng nhiều request cùng chờ một khoá. Mỗi lần khoá một dòng 5 ms thì chỉ chạy được tối đa 200 transaction mỗi giây, dù thêm server.
 
 | Kịch bản | Contention |
 | --- | --- |
@@ -74,17 +74,17 @@ WHERE id = 'A' AND version = 7;
 
 ### Ghi nhớ
 - `SELECT` thường đọc qua MVCC, không bị khoá X chặn.
-- Intention lock (IS/IX) báo bảng có dòng sắp bị khoá.
-- RC khoá ít hơn hẳn RR.
-- Theo dõi `Innodb_row_lock_waits`, `Innodb_row_lock_time_avg`.
+- Intention lock (IS/IX) báo rằng transaction sẽ khoá dòng trong bảng.
+- READ COMMITTED khoá ít hơn hẳn REPEATABLE READ.
+- Theo dõi `Innodb_row_lock_waits` và `Innodb_row_lock_time_avg`.
 ### Điểm phỏng vấn
-- Chuyển tiền dùng lock gì? → Exclusive record lock, `FOR UPDATE` theo primary key.
-- Vì sao `FOR SHARE` deadlock? → Hai bên cùng giữ S, cùng xin X.
+- Chuyển tiền dùng lock gì? → Exclusive record lock, lấy bằng `FOR UPDATE` theo primary key.
+- Vì sao `FOR SHARE` gây deadlock? → Hai bên cùng giữ S rồi cùng xin X.
 - Gap lock để làm gì? → Chống phantom ở REPEATABLE READ.
 ### Lỗi thường gặp
-- `UPDATE` trên cột không index ở RR, khoá cả bảng.
-- Tin transaction RR tự chống check-then-act.
-- Đoán lock thay vì đọc `data_locks` trên đúng phiên bản.
+- Chạy `UPDATE` theo cột không có index ở RR, làm khoá cả bảng.
+- Tin rằng transaction RR tự chống được check-then-act.
+- Đoán lock mà không đọc `data_locks` trên đúng phiên bản đang dùng.
 ::::
 
 Tài khoản A có 50. Hai lệnh chuyển tiền tới gần như cùng lúc, một lệnh 30, một lệnh 40. Code đọc số dư, thấy đủ thì trừ. Cả hai lệnh đều thành công, và A còn -20.
@@ -100,9 +100,9 @@ sequenceDiagram
   R2->>DB: UPDATE amount - 40 (-20)
 ```
 
-Code đó nằm trong `@Transactional`, database chạy ở REPEATABLE READ, mức mặc định của MySQL. Người viết tin là vậy đã an toàn. Nhưng `SELECT` thường không khoá gì cả, nó chỉ đọc một bản chụp. Lúc request thứ hai trừ tiền, con số 50 nó cầm đã cũ rồi.
+Code đó nằm trong `@Transactional`, database chạy ở REPEATABLE READ, mức mặc định của MySQL. Người viết tin là vậy đã an toàn. Nhưng `SELECT` thường không khoá gì cả, nó chỉ đọc một bản chụp. Lúc request thứ hai trừ tiền, con số 50 mà nó đọc được đã cũ.
 
-## Để câu UPDATE tự kiểm tra
+## UPDATE có điều kiện và FOR UPDATE chống số dư âm
 
 Cách rẻ nhất là bỏ hẳn bước đọc:
 
@@ -124,9 +124,9 @@ Khi phải xem thêm dữ liệu khác mới quyết được, như hạn mức 
 
 Cách nữa là thêm cột `version` rồi kiểm lúc ghi. Nó hợp khi ít người đụng cùng một dòng, [phần 4](https://steelreed.com/posts/optimistic-va-pessimistic-locking/) so sánh kỹ.
 
-## Xem câu lệnh đang khoá gì
+## Bảng data_locks cho biết câu lệnh khoá gì
 
-Khoá là thứ người ta hay đoán, mà MySQL cho bạn xem thẳng. Mở transaction, chạy câu lệnh, khoan commit, rồi sang một session khác:
+Nhiều người đoán câu lệnh khoá gì, trong khi MySQL cho bạn xem trực tiếp. Mở transaction, chạy câu lệnh, chưa commit, rồi sang một session khác:
 
 ```sql
 -- Xem đúng câu đang khoá gì (chạy ở session khác khi transaction còn mở)
@@ -135,7 +135,7 @@ FROM performance_schema.data_locks WHERE object_name = 'account';
 -- PRIMARY | RECORD | X,REC_NOT_GAP | GRANTED | 'A'
 ```
 
-`X` là khoá ghi, `REC_NOT_GAP` nghĩa là khoá đúng dòng đó và không gì thêm. Đây là trường hợp đẹp nhất: tìm bằng khoá chính, một dòng, ai làm việc với tài khoản khác không bị ảnh hưởng.
+`X` là khoá ghi, `REC_NOT_GAP` nghĩa là khoá đúng dòng đó và không gì thêm. Đây là trường hợp khoá ít nhất: tìm bằng khoá chính, một dòng, ai làm việc với tài khoản khác không bị ảnh hưởng.
 
 Đổi điều kiện đi thì kết quả đổi khá nhiều. Bảng dưới đo trên MySQL 8.4, với một bảng bốn dòng có khoá 1, 2, 5, 9. Cột `owner_id` có index, cột `note` thì không.
 
@@ -149,23 +149,23 @@ FROM performance_schema.data_locks WHERE object_name = 'account';
 
 Nhiều sơ đồ trên mạng vẽ dòng thứ hai khoá luôn cả số 9. Các bản MySQL cũ làm vậy, 8.4 thì không. Gặp lúc nghi ngờ, chạy thử trên đúng bản bạn đang dùng.
 
-## Khoá cả chỗ chưa có dòng nào
+## Gap lock và next-key lock ở mức REPEATABLE READ
 
-Dòng cuối của bảng trông lạ: tìm số 4, không có, mà vẫn khoá. Nó khoá khoảng trống trước số 5, gọi là gap lock. Trong lúc đó không ai chèn được số 3 hay số 4.
+Ở dòng cuối của bảng trên, câu lệnh tìm số 4, không thấy, nhưng vẫn khoá. Nó khoá khoảng trống trước số 5, gọi là gap lock. Trong lúc đó không ai chèn được số 3 hay số 4.
 
-MySQL làm vậy để giữ lời hứa của REPEATABLE READ với các câu đọc có khoá: chạy lại câu đó trong cùng transaction thì không có dòng mới nào chen vào. Next-key là khoá một dòng cùng khoảng trống ngay trước nó. PostgreSQL không có loại khoá này.
+MySQL làm vậy để bảo đảm REPEATABLE READ cho các câu đọc có khoá: chạy lại câu đó trong cùng transaction thì không có dòng mới nào chen vào. Next-key là khoá một dòng cùng khoảng trống ngay trước nó. PostgreSQL không có loại khoá này.
 
-Hệ quả thực tế nằm ở dòng `note`. Không có index, câu lệnh phải quét hết bảng, và quét qua đâu khoá ở đó. Một job sửa ba dòng có thể chặn cả hệ thống. Vì vậy cột trong `WHERE` của mọi câu `UPDATE` và `DELETE` chạy thường xuyên phải có index. Chuyển job sang READ COMMITTED cũng nhẹ đi nhiều, vì những dòng không khớp được nhả ra ngay.
+Hệ quả thực tế nằm ở dòng `note`. Không có index, câu lệnh phải quét hết bảng, và quét qua dòng nào thì khoá dòng đó. Một job sửa ba dòng có thể chặn cả hệ thống. Vì vậy cột trong `WHERE` của mọi câu `UPDATE` và `DELETE` chạy thường xuyên phải có index. Chuyển job sang READ COMMITTED cũng giảm nhiều khoá, vì những dòng không khớp được nhả ra ngay.
 
-## Khi ai cũng cần đúng một dòng
+## Lock contention trên một dòng nóng (hot row)
 
-Khoá đúng rồi vẫn có thể chậm. Bộ đếm ghế của một chuyến bay đang hot là một dòng, và mỗi lúc chỉ một transaction giữ được nó. Mỗi lần giữ 5 ms thì cao nhất là 200 transaction mỗi giây, thêm server cũng vẫn vậy.
+Khoá đúng rồi vẫn có thể chậm. Bộ đếm ghế của một chuyến bay đông người đặt là một dòng, và mỗi lúc chỉ một transaction giữ được nó. Mỗi lần giữ 5 ms thì cao nhất là 200 transaction mỗi giây, thêm server cũng vẫn vậy.
 
 Việc đầu tiên là rút ngắn thời gian giữ: để câu `UPDATE` vào dòng nóng ở cuối transaction, sát lúc commit. Vẫn chưa đủ thì tách ra nhiều dòng, ví dụ chia số ghế thành mười phần. Muốn biết ai đang chờ ai, xem `sys.innodb_lock_waits`.
 
 ## Bài tập
 
-### Bài 1: Duyệt "đã khoá cho chắc"
+### Bài 1: Tìm lỗi khi chuyển tiền bằng SELECT FOR SHARE
 
 AI viết đoạn này và ghi "có khoá nên không âm". Số dư đúng là không âm thật, nhưng có chuyện khác. Tìm nó, viết test cho thấy, rồi sửa.
 
@@ -185,7 +185,7 @@ Test: hai thread cùng xuất phát bằng `CountDownLatch`, chạy trên MySQL 
 Sửa bằng `UPDATE ... WHERE id = 'A' AND amount >= 30` rồi kiểm số dòng, hoặc đổi `FOR SHARE` thành `FOR UPDATE`.
 ::::
 
-### Bài 2: Job khoá tài khoản nghi ngờ
+### Bài 2: Job UPDATE làm API báo Lock wait timeout exceeded
 
 Job mới chạy `UPDATE account SET status = 'FROZEN' WHERE note LIKE '%fraud%'` ở REPEATABLE READ, hết 40 giây. Trong lúc đó API chuyển tiền trả `Lock wait timeout exceeded` hàng loạt. Vì sao, 15 phút đầu bạn làm gì, và viết lại job thế nào? Thêm index cho `note` có giúp được không?
 

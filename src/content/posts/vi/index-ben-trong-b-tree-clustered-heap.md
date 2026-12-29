@@ -15,8 +15,8 @@ Index là một cây đã xếp thứ tự, nên khoá tăng dần được ghi 
 :::
 
 ::::sheet
-### Key, index và B+tree
-**Key** là constraint (luật dữ liệu), **index** là cấu trúc để tìm nhanh. Database dùng **B+tree**: dữ liệu chỉ ở lá, lá nối nhau, fan-out hàng nghìn nên 20 triệu dòng chỉ cao 3 tầng.
+### Key, index và cấu trúc B+tree
+Key là ràng buộc trên dữ liệu, còn index là cấu trúc giúp tìm nhanh. Trong **B+tree**, dữ liệu nằm ở các lá nối nhau, và 20 triệu dòng thường chỉ cao 3 tầng.
 
 ```mermaid
 flowchart TD
@@ -29,25 +29,25 @@ flowchart TD
   L2 --> L3
 ```
 
-### Clustered index hay heap
-InnoDB: bảng **là** clustered index theo PK, secondary index lưu PK nên đọc qua nó là hai lần đi cây. PostgreSQL: bảng là **heap**, mọi index lưu vị trí vật lý (TID).
+### Clustered index của InnoDB và heap của PostgreSQL
+InnoDB lưu cả dòng trong cây khoá chính (**clustered index**), secondary index chỉ lưu PK nên phải tìm qua hai cây. PostgreSQL lưu dòng trong heap, mọi index trỏ tới vị trí vật lý (TID).
 
 | | InnoDB | PostgreSQL |
 | --- | --- | --- |
 | Dòng nằm ở | Lá cây PK | Heap |
-| Secondary trỏ bằng | PK | TID |
+| Secondary index lưu | PK | TID |
 | Cần chú ý | PK ngắn, tăng dần | Ít index trên bảng update nhiều |
 
-### Unique và NULL
-Theo chuẩn SQL, **NULL không bằng NULL**, nên cột UNIQUE thường cho phép nhiều NULL. Muốn chặn phải khai báo rõ.
+### Ràng buộc UNIQUE với giá trị NULL
+NULL không được coi là bằng NULL, nên cột UNIQUE thường cho phép nhiều NULL.
 
 - MySQL InnoDB: nhiều NULL vẫn insert được
 - PostgreSQL: được, trừ khi `NULLS NOT DISTINCT` (15+)
 - SQL Server: chỉ một NULL
-- Cách khác: partial index
+- PostgreSQL còn có unique partial index
 
-### Chọn primary key
-Khoá tăng dần chèn vào cuối cây, page luôn đầy. Khoá ngẫu nhiên chèn vào giữa, gây **page split**. **UUIDv7** gần tăng dần nên gọn gần như `bigint`.
+### Primary key kiểu bigint, UUIDv4 và UUIDv7
+Khoá tăng dần chèn vào cuối cây nên lá đầy khoảng 90%. UUIDv4 chèn vào giữa và gây **page split**. UUIDv7 gần như tăng dần nên tốn WAL gần bằng `bigint`.
 
 | PostgreSQL | Kích thước PK | WAL 200K insert |
 | --- | --- | --- |
@@ -55,34 +55,34 @@ Khoá tăng dần chèn vào cuối cây, page luôn đầy. Khoá ngẫu nhiên
 | UUIDv4 | 38 MB | 60 MB |
 | UUIDv7 | 30 MB | 30 MB |
 
-### Composite index và bảo trì
-Thiếu cột đầu thì thường không dùng được index `(a, b)`, trừ **skip scan**. B+tree không mất cân bằng, thứ xấu đi là **bloat**: đo rồi mới rebuild.
+### Composite index và index bloat
+Query thiếu cột `a` thường không dùng được index `(a, b)`, trừ khi có skip scan. Xoá nhiều dòng để lại chỗ trống trong index, gọi là **bloat**.
 
-- Range trên `a` thì `b` không thu hẹp khoảng quét
-- Xoá 90% + VACUUM: index vẫn 21 MB
-- `REINDEX CONCURRENTLY`: còn 2,2 MB
-- Production: `CONCURRENTLY` hoặc `LOCK=NONE`
+- Điều kiện khoảng trên `a` làm `b` không thu hẹp được vùng quét
+- Xoá 90% số dòng rồi VACUUM: index vẫn 21 MB
+- Chạy `REINDEX INDEX CONCURRENTLY`: còn 2,2 MB
+- Tạo index trên production: `CONCURRENTLY` (PostgreSQL), `LOCK=NONE` (MySQL)
 
 ### Ghi nhớ
-- B+tree: dữ liệu ở lá, lá nối nhau, cây rất thấp.
-- InnoDB đọc qua secondary index là hai lần đi cây.
-- PostgreSQL: update không HOT thêm entry vào mọi index.
-- PK: `bigint` hoặc UUIDv7, tránh UUIDv4.
+- B+tree chứa dữ liệu ở lá, các lá nối nhau, cây rất thấp.
+- InnoDB đọc qua secondary index phải tìm trong hai cây.
+- PostgreSQL thêm entry vào mọi index khi update không phải HOT.
+- Khoá chính nên là `bigint` hoặc UUIDv7, tránh UUIDv4.
 ### Điểm phỏng vấn
-- Vì sao B+tree? → Cây thấp, range scan đi ngang theo lá.
-- Vì sao UUIDv4 làm PK chậm? → Chèn giữa cây, page split, index phình.
-- Có nên rebuild index định kỳ? → Không; đo bloat rồi mới rebuild.
+- Vì sao index dùng B+tree? → Cây thấp, range scan chỉ đọc tiếp các lá kề nhau.
+- Vì sao UUIDv4 làm PK chậm? → Chèn giữa cây gây page split, index to ra.
+- Có nên rebuild index định kỳ không? → Không, chỉ rebuild khi đo thấy bloat kéo dài.
 ### Lỗi thường gặp
 - Tưởng cột UNIQUE cho phép NULL chặn được trùng lặp.
-- `CREATE INDEX CONCURRENTLY` thất bại để lại index INVALID mà không xoá.
-- ALTER online của MySQL vẫn treo bảng vì metadata lock.
+- Không xoá index INVALID còn lại khi `CREATE INDEX CONCURRENTLY` thất bại.
+- Quên rằng ALTER online của MySQL có thể treo vì metadata lock.
 ::::
 
 Hai bảng đơn hàng giống hệt nhau trên PostgreSQL, mỗi bảng 1 triệu dòng, chỉ khác kiểu khoá chính. Bảng dùng `bigint` có index khoá chính 21 MB. Bảng dùng UUIDv4 là 38 MB. Thêm 200.000 dòng nữa, bảng đầu ghi 27 MB vào WAL (log mà database phải ghi trước khi báo commit xong), bảng sau 60 MB.
 
-UUID dài 16 byte, `bigint` 8 byte, nên to hơn một chút thì dễ hiểu. Nhưng UUIDv7 cũng 16 byte mà chỉ mất 30 MB, WAL cũng 30 MB. Phần chênh còn lại đến từ thứ tự.
+UUID dài 16 byte, `bigint` 8 byte, nên to hơn một chút thì dễ hiểu. Nhưng UUIDv7 cũng 16 byte mà chỉ mất 30 MB, WAL cũng 30 MB. Phần chênh còn lại đến từ thứ tự chèn khoá.
 
-## Khoá ngẫu nhiên chen vào giữa cây
+## Page split khi dùng UUIDv4 làm khoá chính
 
 Index mà bạn tạo hằng ngày là một B+tree. Mỗi nút là một page, 8 KB ở PostgreSQL, 16 KB ở MySQL. Các nút phía trên chỉ chứa khoá để chỉ đường, mỗi nút rẽ được ra hàng trăm tới hàng nghìn nhánh, nên 20 triệu dòng thường chỉ cao 3 tầng. Dữ liệu nằm ở tầng dưới cùng, gọi là lá, xếp theo thứ tự và nối nhau. Tìm một khoảng thì xuống tới lá đầu rồi đi ngang.
 
@@ -90,9 +90,9 @@ Khoá tăng dần luôn rơi vào lá ngoài cùng bên phải. Lá đó đầy 
 
 UUIDv7 để phần thời gian lên đầu. Id sinh sau gần như luôn lớn hơn id sinh trước, nên nó được ghi nối vào cuối giống `bigint`.
 
-## Chọn khoá chính cho bảng đơn hàng
+## Khoá chính bigint và UUIDv7 cho bảng đơn hàng
 
-Nếu chỉ một database sinh id, mình dùng `bigint` tự tăng. Nó nhỏ, dễ đọc trong log. Điểm yếu là lộ: khách thấy đơn 10452 hôm nay và 10890 ngày mai thì đoán được bạn bán bao nhiêu. Vì vậy mình thêm một cột UUIDv7 để đưa ra URL.
+Nếu chỉ một database sinh id, mình dùng `bigint` tự tăng. Nó nhỏ, dễ đọc trong log. Điểm yếu là làm lộ số lượng đơn: khách thấy đơn 10452 hôm nay và 10890 ngày mai thì đoán được bạn bán bao nhiêu. Vì vậy mình thêm một cột UUIDv7 để đưa ra URL.
 
 ```sql
 CREATE TABLE orders (
@@ -111,9 +111,9 @@ SELECT avg_leaf_density, leaf_fragmentation FROM pgstatindex('orders_pkey');
 
 Cột đó tốn thêm một index. Khi id phải sinh ở nhiều nơi, hoặc sinh ở client trước khi có mạng, thì dùng thẳng UUIDv7 làm khoá chính cho gọn. Ai cầm id UUIDv7 cũng đọc ra được thời điểm tạo, chỗ nào phải giấu điều đó thì đừng đưa nó ra ngoài.
 
-## MySQL chép khoá chính vào mọi index
+## Clustered index trong MySQL và heap trong PostgreSQL
 
-Trong MySQL (InnoDB), bảng chính là cây của khoá chính, lá chứa nguyên cả dòng. Người ta gọi đó là clustered index. Các index khác không chứa địa chỉ dòng mà chứa giá trị khoá chính, nên tìm theo email là đi hai cây.
+Trong MySQL (InnoDB), bảng chính là cây của khoá chính, lá chứa nguyên cả dòng. Người ta gọi đó là clustered index. Các index khác không chứa địa chỉ dòng mà chứa giá trị khoá chính, nên tìm theo email phải đi qua hai cây.
 
 ```mermaid
 flowchart LR
@@ -124,19 +124,19 @@ flowchart LR
 
 Hệ quả là khoá chính to bao nhiêu thì mọi index khác to theo bấy nhiêu.
 
-PostgreSQL để dòng trong một vùng riêng gọi là heap, theo chỗ nào trống thì ghi. Index nào cũng trỏ thẳng tới vị trí trong heap, chỉ đi một cây. Bù lại, mỗi lần update là một bản mới ở vị trí mới, và mọi index phải thêm một mục trỏ tới đó, kể cả index trên cột bạn không sửa. Có một đường tắt gọi là HOT update: không cột nào có index bị đổi, và page đó còn chỗ, thì khỏi đụng tới index. `fillfactor = 90` trong đoạn code trên để dành sẵn 10% chỗ trống cho việc này. Bảng bị update nhiều mà có tới chục index thì xem `pg_stat_user_indexes`, bỏ những cái có `idx_scan = 0`.
+PostgreSQL để dòng trong một vùng riêng gọi là heap, chỗ nào trống thì ghi vào đó. Index nào cũng trỏ thẳng tới vị trí trong heap nên chỉ phải đi qua một cây. Đổi lại, mỗi lần update tạo một bản mới ở vị trí mới, và mọi index phải thêm một mục trỏ tới đó, kể cả index trên cột bạn không sửa. PostgreSQL tránh được việc này bằng HOT update: khi không cột nào có index bị đổi và page đó còn chỗ, các index được giữ nguyên. `fillfactor = 90` trong đoạn code trên để dành sẵn 10% chỗ trống cho việc này. Bảng bị update nhiều mà có tới chục index thì xem `pg_stat_user_indexes`, bỏ những cái có `idx_scan = 0`.
 
-## Xoá 90% số dòng, index vẫn 21 MB
+## Index bloat và REINDEX CONCURRENTLY
 
-Cây B+tree tự giữ cân bằng, bạn không phải lo chuyện đó. Thứ xấu đi theo thời gian là chỗ trống. Xoá 90% số dòng rồi chạy `VACUUM`, index khoá chính vẫn 21 MB, lá chỉ còn đầy 9%. Tình trạng này gọi là bloat. `REINDEX INDEX CONCURRENTLY` đưa nó về 2,2 MB.
+Cây B+tree tự giữ cân bằng, bạn không phải lo chuyện đó. Vấn đề phát sinh theo thời gian là chỗ trống trong các page. Xoá 90% số dòng rồi chạy `VACUUM`, index khoá chính vẫn 21 MB, lá chỉ còn đầy 9%. Tình trạng này gọi là bloat. `REINDEX INDEX CONCURRENTLY` đưa nó về 2,2 MB.
 
 Đừng đặt lịch rebuild hằng tuần. Đo bằng `pgstatindex`, thấy mật độ lá thấp kéo dài thì mới làm, vì phần lớn chỗ trống sẽ được dòng mới lấp vào.
 
-Tạo index trên bảng đang chạy thì dùng `CONCURRENTLY`, ngoài transaction, để các lệnh ghi không bị chặn. Lệnh này hỏng giữa chừng sẽ để lại một index `INVALID`: không câu nào đọc nó, mà lần ghi nào cũng phải nuôi nó. Chạy xong nhớ kiểm `pg_index.indisvalid`, hỏng thì `DROP INDEX CONCURRENTLY` rồi làm lại. MySQL có `LOCK=NONE`, và một cái bẫy riêng ở Bài 2.
+Tạo index trên bảng đang chạy thì dùng `CONCURRENTLY`, ngoài transaction, để các lệnh ghi không bị chặn. Lệnh này hỏng giữa chừng sẽ để lại một index `INVALID`: không câu query nào dùng nó, nhưng lần ghi nào cũng có thể phải cập nhật nó. Chạy xong nhớ kiểm `pg_index.indisvalid`, hỏng thì `DROP INDEX CONCURRENTLY` rồi làm lại. MySQL có `LOCK=NONE`, nhưng lệnh này vẫn có thể làm treo bảng như trong Bài 2.
 
 ## Bài tập
 
-### Bài 1: Đơn tạo lúc mất mạng
+### Bài 1: Chọn khoá chính cho đơn tạo khi mất mạng
 
 PostgreSQL, 5 triệu đơn mỗi tháng. App điện thoại tạo đơn cả khi mất mạng rồi đồng bộ sau, nên id phải sinh ở máy khách. Id cũng hiện trên URL. AI đề xuất UUIDv4 "cho chuẩn". Bạn chọn gì?
 
@@ -148,16 +148,16 @@ UUIDv4 thì chạy được, nhưng một năm là 60 triệu dòng. Theo số �
 Chọn UUIDv7 làm khoá chính, lưu bằng kiểu `uuid`, đừng lưu `text`. Nó lộ thời điểm tạo đơn, chuyện này chấp nhận được vì khách vốn thấy ngày đặt. Id khó đoán vẫn không thay cho việc kiểm tra đơn có thuộc về người đang xem hay không.
 ::::
 
-### Bài 2: ALTER chạy online mà cả bảng đứng
+### Bài 2: ALTER TABLE với LOCK=NONE làm treo mọi SELECT
 
 MySQL 8.4. Lúc 14:00 bạn chạy `ALTER TABLE orders ADD INDEX idx_status (status), ALGORITHM=INPLACE, LOCK=NONE`. 14:01 mọi `SELECT` trên `orders` treo, pool cạn, `SHOW PROCESSLIST` đầy `Waiting for table metadata lock`. Có một session đang `Sleep` từ 13:20 với transaction chưa commit. Chuyện gì xảy ra, gỡ thế nào, và lần sau làm khác đi ở đâu?
 
 ::::deep[Lời giải Bài 2]
 `LOCK=NONE` vẫn cần khoá độc quyền trên cấu trúc bảng (metadata lock) trong chốc lát, ở đầu và cuối lệnh. Session 13:20 đã đọc bảng này và chưa commit nên còn giữ khoá chia sẻ. `ALTER` đứng chờ nó, và mọi câu đến sau, kể cả `SELECT`, xếp hàng sau `ALTER`.
 
-`KILL` session đang chạy `ALTER` là hàng đợi thông ngay. Muốn giữ `ALTER` thì phải kill session 13:20, sau khi biết chắc nó đang làm gì.
+`KILL` session đang chạy `ALTER` thì các câu đang chờ chạy tiếp ngay. Muốn giữ `ALTER` thì phải kill session 13:20, sau khi biết chắc nó đang làm gì.
 
-Lần sau, xem `information_schema.innodb_trx` có transaction nào mở lâu không rồi mới chạy, và đặt `SET SESSION lock_wait_timeout = 5` để `ALTER` tự bỏ cuộc. Rồi đi tìm chỗ app quên commit. PostgreSQL cũng có cảnh này, dùng `lock_timeout`.
+Lần sau, xem `information_schema.innodb_trx` có transaction nào mở lâu không rồi mới chạy, và đặt `SET SESSION lock_wait_timeout = 5` để `ALTER` tự bỏ cuộc. Rồi đi tìm chỗ app quên commit. PostgreSQL cũng gặp tình huống này, ở đó bạn đặt `lock_timeout`.
 ::::
 
 ## Từ vựng tiếng Anh

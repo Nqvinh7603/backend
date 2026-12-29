@@ -15,8 +15,8 @@ An index is a sorted tree, so increasing keys are appended at the end while rand
 :::
 
 ::::sheet
-### Keys, indexes and the B+tree
-A **key** is a constraint (a rule the data obeys), an **index** a structure for fast lookups. Databases use a **B+tree**: data only in leaves, leaves linked, fan-out in the thousands, so 20 million rows fit in 3 levels.
+### Keys, indexes and the B+tree structure
+A key is a constraint on the data, while an index is a structure for fast lookups. A **B+tree** keeps its data in linked leaves and usually fits 20 million rows in 3 levels.
 
 ```mermaid
 flowchart TD
@@ -29,25 +29,25 @@ flowchart TD
   L2 --> L3
 ```
 
-### Clustered index or heap
-InnoDB: the table **is** the clustered PK index, and secondary indexes store the PK, so reading through one walks two trees. PostgreSQL: the table is a **heap**, and every index stores a physical location (TID).
+### InnoDB's clustered index and PostgreSQL's heap
+InnoDB stores whole rows in the primary key tree (the **clustered index**), and secondary indexes store only the PK, so a lookup walks two trees. PostgreSQL stores rows in a heap, and every index points to a physical location (TID).
 
 | | InnoDB | PostgreSQL |
 | --- | --- | --- |
 | Rows live in | PK tree leaves | The heap |
-| Secondary points by | PK | TID |
-| Watch out for | Short, increasing PK | Few indexes on hot-update tables |
+| Secondary indexes store | PK | TID |
+| What to aim for | Short, increasing PK | Few indexes on heavily updated tables |
 
-### Unique and NULL
-In standard SQL **NULL doesn't equal NULL**, so a UNIQUE column usually allows many NULLs. Blocking them takes an explicit declaration.
+### UNIQUE constraints and NULL values
+NULL isn't treated as equal to NULL, so a UNIQUE column usually allows many NULLs.
 
 - MySQL InnoDB: multiple NULLs insert fine
 - PostgreSQL: allowed unless `NULLS NOT DISTINCT` (15+)
 - SQL Server: only one NULL
-- Another option: a partial index
+- Another option in PostgreSQL: a unique partial index
 
-### Choosing a primary key
-Increasing keys append at the end of the tree, keeping pages full. Random keys land in the middle and cause **page splits**. **UUIDv7** is nearly increasing, so it stays almost as compact as `bigint`.
+### bigint, UUIDv4 and UUIDv7 primary keys
+Increasing keys are added at the end of the tree, so leaves stay about 90% full. UUIDv4 keys land in the middle and cause **page splits**. UUIDv7 is nearly increasing, so it writes almost as little WAL as `bigint`.
 
 | PostgreSQL | PK size | WAL for 200K inserts |
 | --- | --- | --- |
@@ -55,34 +55,34 @@ Increasing keys append at the end of the tree, keeping pages full. Random keys l
 | UUIDv4 | 38 MB | 60 MB |
 | UUIDv7 | 30 MB | 30 MB |
 
-### Composite indexes and maintenance
-Without the leading column, an `(a, b)` index usually can't be used, except via **skip scan**. A B+tree never goes unbalanced; what degrades is **bloat**, so measure before rebuilding.
+### Composite indexes and index bloat
+A query without the leading column `a` usually can't use an `(a, b)` index, except through a skip scan. Deleting many rows leaves empty space in the index, called **bloat**.
 
-- A range on `a` means `b` doesn't narrow the scan
-- Delete 90% + VACUUM: the index is still 21 MB
-- `REINDEX CONCURRENTLY`: down to 2.2 MB
-- Production: `CONCURRENTLY` or `LOCK=NONE`
+- With a range condition on `a`, `b` doesn't narrow the scan
+- Delete 90% of rows, then VACUUM: the index is still 21 MB
+- Run `REINDEX INDEX CONCURRENTLY`: down to 2.2 MB
+- Creating an index in production: `CONCURRENTLY` (PostgreSQL), `LOCK=NONE` (MySQL)
 
 ### Remember
-- B+tree: data in leaves, leaves linked, a very shallow tree.
-- InnoDB reads via a secondary index walk two trees.
-- PostgreSQL: a non-HOT update adds an entry to every index.
-- PK: `bigint` or UUIDv7, avoid UUIDv4.
+- A B+tree keeps data in linked leaves and is very shallow.
+- In InnoDB, a read through a secondary index walks two trees.
+- In PostgreSQL, a non-HOT update adds an entry to every index.
+- Use `bigint` or UUIDv7 as the primary key, and avoid UUIDv4.
 ### Interview points
-- Why a B+tree? → Shallow tree, range scans walk across leaves.
-- Why is a UUIDv4 PK slow? → Mid-tree inserts, page splits, bloated index.
-- Rebuild indexes on a schedule? → No; measure bloat, then rebuild.
+- Why do indexes use a B+tree? → It is shallow, and range scans just read neighbouring leaves.
+- Why is a UUIDv4 PK slow? → Inserts land mid-tree, split pages and enlarge the index.
+- Should you rebuild indexes on a schedule? → No, only when measured bloat persists.
 ### Common mistakes
 - Assuming a UNIQUE column that allows NULL blocks duplicates.
-- A failed `CREATE INDEX CONCURRENTLY` leaves an INVALID index nobody drops.
-- MySQL's online ALTER still stalls the table on a metadata lock.
+- Not dropping the INVALID index left by a failed `CREATE INDEX CONCURRENTLY`.
+- Forgetting that MySQL's online ALTER can hang on a metadata lock.
 ::::
 
 Take two identical orders tables in PostgreSQL, 1 million rows each, differing only in the type of the primary key. With `bigint`, the primary key index is 21 MB. With UUIDv4 it is 38 MB. Insert another 200,000 rows and the first table writes 27 MB to the WAL (the log the database must write before it can report a commit), the second one 60 MB.
 
-A UUID is 16 bytes and a `bigint` is 8, so somewhat larger makes sense. But UUIDv7 is also 16 bytes, and it takes only 30 MB, with 30 MB of WAL. The rest of the difference comes from order.
+A UUID is 16 bytes and a `bigint` is 8, so somewhat larger makes sense. But UUIDv7 is also 16 bytes, and it takes only 30 MB, with 30 MB of WAL. The rest of the difference comes from the order in which keys are inserted.
 
-## Random keys squeeze into the middle of the tree
+## Page splits with a UUIDv4 primary key
 
 The index you create every day is a B+tree. Each node is a page, 8 KB in PostgreSQL and 16 KB in MySQL. The upper nodes hold only keys that show the way, and each one branches into hundreds or thousands of children, so 20 million rows usually fit in 3 levels. The data sits in the bottom level, the leaves, in sorted order and linked together. To read a range you go down to the first leaf and walk sideways.
 
@@ -90,9 +90,9 @@ An increasing key always lands on the rightmost leaf. When that leaf fills up, a
 
 UUIDv7 puts the time first. An id generated later is almost always larger than an earlier one, so it is appended at the end just like a `bigint`.
 
-## A primary key for the orders table
+## bigint and UUIDv7 primary keys for the orders table
 
-If a single database generates the ids, I use an auto-incrementing `bigint`. It is small and easy to read in logs. Its weakness is that it gives things away: a customer who sees order 10452 today and 10890 tomorrow can work out how much you sell. So I add a UUIDv7 column to show in URLs.
+If a single database generates the ids, I use an auto-incrementing `bigint`. It is small and easy to read in logs. Its weakness is that it reveals your order volume: a customer who sees order 10452 today and 10890 tomorrow can work out how much you sell. So I add a UUIDv7 column to show in URLs.
 
 ```sql
 CREATE TABLE orders (
@@ -111,7 +111,7 @@ SELECT avg_leaf_density, leaf_fragmentation FROM pgstatindex('orders_pkey');
 
 That column costs one more index. When ids have to be generated in several places, or on a client before it has a network, use UUIDv7 as the primary key directly and keep things simple. Anyone holding a UUIDv7 can read the creation time from it, so where that has to stay private, don't expose it.
 
-## MySQL copies the primary key into every index
+## Clustered indexes in MySQL and the heap in PostgreSQL
 
 In MySQL (InnoDB), the table is the primary key's tree, and its leaves hold entire rows. This is called a clustered index. The other indexes don't store the row's address; they store the primary key value, so a search by email walks two trees.
 
@@ -124,19 +124,19 @@ flowchart LR
 
 As a result, however large the primary key is, every other index grows with it.
 
-PostgreSQL keeps rows in a separate area called the heap, written wherever there is room. Every index points straight at a position in the heap, so only one tree is walked. In return, each update creates a new version at a new position, and every index needs a new entry pointing to it, including indexes on columns you didn't change. There is a shortcut called a HOT update: if no indexed column changed and the page still has room, the indexes are left alone. `fillfactor = 90` in the code above reserves 10% of free space for this. If a heavily updated table has a dozen indexes, look at `pg_stat_user_indexes` and drop the ones with `idx_scan = 0`.
+PostgreSQL keeps rows in a separate area called the heap, written wherever there is room. Every index points straight at a position in the heap, so only one tree is walked. In return, each update creates a new version at a new position, and every index needs a new entry pointing to it, including indexes on columns you didn't change. PostgreSQL avoids this with a HOT update: if no indexed column changed and the page still has room, the indexes are left alone. `fillfactor = 90` in the code above reserves 10% of free space for this. If a heavily updated table has a dozen indexes, look at `pg_stat_user_indexes` and drop the ones with `idx_scan = 0`.
 
-## Delete 90% of the rows and the index is still 21 MB
+## Index bloat and REINDEX CONCURRENTLY
 
-A B+tree keeps itself balanced. What gets worse over time is empty space. Delete 90% of the rows and run `VACUUM`, and the primary key index is still 21 MB with its leaves 9% full. This is called bloat. `REINDEX INDEX CONCURRENTLY` brings it down to 2.2 MB.
+A B+tree keeps itself balanced. The problem that builds up over time is empty space in the pages. Delete 90% of the rows and run `VACUUM`, and the primary key index is still 21 MB with its leaves 9% full. This is called bloat. `REINDEX INDEX CONCURRENTLY` brings it down to 2.2 MB.
 
 Don't schedule a weekly rebuild. Measure with `pgstatindex` and act only when leaf density stays low, because new rows will fill most of the gaps.
 
-To create an index on a live table, use `CONCURRENTLY`, outside a transaction, so writes aren't blocked. If the command fails halfway it leaves an `INVALID` index behind: no query reads it, yet every write has to maintain it. Check `pg_index.indisvalid` afterwards, and if it failed, `DROP INDEX CONCURRENTLY` and start again. MySQL has `LOCK=NONE`, with a trap of its own in Exercise 2.
+To create an index on a live table, use `CONCURRENTLY`, outside a transaction, so writes aren't blocked. If the command fails halfway it leaves an `INVALID` index behind: no query uses it, yet every write may still have to update it. Check `pg_index.indisvalid` afterwards, and if it failed, `DROP INDEX CONCURRENTLY` and start again. MySQL has `LOCK=NONE`, but that command can still freeze the table, as Exercise 2 shows.
 
 ## Exercises
 
-### Exercise 1: Orders created offline
+### Exercise 1: Choose a primary key for orders created offline
 
 PostgreSQL, 5 million orders a month. The mobile app creates orders even without a network and syncs later, so ids must be generated on the client. The ids also appear in URLs. An AI suggests UUIDv4 "to be standard". What do you choose?
 
@@ -148,7 +148,7 @@ UUIDv4 would work, but a year is 60 million rows. Going by the measurements at t
 Choose UUIDv7 as the primary key and store it as `uuid`, never as `text`. It reveals when the order was created, which is acceptable since customers see the order date anyway. An id that is hard to guess still doesn't replace checking that the order belongs to the person viewing it.
 ::::
 
-### Exercise 2: An online ALTER freezes the table
+### Exercise 2: ALTER TABLE with LOCK=NONE hangs every SELECT
 
 MySQL 8.4. At 14:00 you run `ALTER TABLE orders ADD INDEX idx_status (status), ALGORITHM=INPLACE, LOCK=NONE`. At 14:01 every `SELECT` on `orders` hangs, the pool runs dry and `SHOW PROCESSLIST` is full of `Waiting for table metadata lock`. One session has been in `Sleep` since 13:20 with an uncommitted transaction. What happened, how do you get out of it, and what do you do differently next time?
 
