@@ -10,7 +10,7 @@ export function Breakable({ text }: { text: string }) {
   return text.split(/(\S{14,})/).map((run, index) =>
     index % 2 === 0
       ? run
-      : run.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[.(<,/=_:@])(?=[\p{L}"@(])/u).map((piece, at) => (
+      : run.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[.(<,/=_:@])(?=[\p{L}"@(])|(?<=:)(?=\d)/u).map((piece, at) => (
           <Fragment key={`${index}-${at}`}>
             {at > 0 && <wbr />}
             {piece}
