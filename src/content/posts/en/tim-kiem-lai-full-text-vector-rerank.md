@@ -18,48 +18,48 @@ Keyword search finds exact codes and names but doesn't understand synonyms; vect
 :::
 
 ::::sheet
-### Two search branches
+### Full-text search and vector search compared
 | | Full-text (keywords) | Vector (semantic) |
 | --- | --- | --- |
 | Good at | codes, numbers, names, rare words | synonyms, paraphrase, other languages |
-| Misses | "waterproof" vs "rain-proof" | "E1042" vs "E1024" |
+| Gets wrong | misses "rain-proof" for "waterproof" | confuses "E1042" with "E1024" |
 | PostgreSQL | `tsvector`, `@@`, `ts_rank_cd` | pgvector `<=>` |
 
-### Reciprocal Rank Fusion
-Per document: `score = Σ 1 / (k + rank)` over the branches it appears in. `k = 60` is the usual default (Elasticsearch's `rank_constant` defaults to 60). No score normalisation needed.
+### Merging results with Reciprocal Rank Fusion
+**Reciprocal Rank Fusion** adds `1 / (k + rank)` for each branch a document appears in, so scores don't need a common scale. The usual value is `k = 60`.
 
-### Reranking
-A cross-encoder reads the (question, document) pair together, more accurate than comparing separate vectors. Run it on 30–50 candidates, with a timeout and a fallback to RRF order.
+### Reranking with a cross-encoder
+A **cross-encoder** reads the question together with each document, so it is more accurate than comparing two vectors. Run it on 30–50 candidates only, and use the RRF order if it times out.
 
 ### Remember
-- Fuse by rank, don't add raw scores.
-- Filter permissions in **both** branches.
+- Merge by rank; don't add raw scores.
+- Filter permissions in both branches.
 - Measure recall@k before and after every change.
 ### Interview points
-- Why hybrid? → The two branches fail in different places.
-- Why RRF? → No common score scale needed, few parameters.
-- Where does reranking go? → After fusion, on a few dozen candidates.
+- Why hybrid search? → Full-text misses synonyms, vectors confuse codes.
+- Why use RRF? → The two scores don't need a common scale.
+- Where does reranking go? → After merging, on a few dozen candidates.
 ### Common mistakes
-- Adding `0.5 × bm25 + 0.5 × cosine`.
+- Adding `0.5 × bm25 + 0.5 × cosine` although the scales differ.
 - Forgetting the tenant filter in the full-text branch.
 - Reranking 500 candidates synchronously in the request.
 ::::
 
 A customer writes: "The machine shows error E1042." The support bot searches by vector and replies with the instructions for error E1024, clearly written and completely wrong. In the same week, somebody typed "waterproof jacket" into the shop's search box, which works by keyword, and found nothing, although the warehouse was full of "rain-proof coats".
 
-Two different tools fail in two different ways, and luckily each one is good at exactly what the other gets wrong.
+The two kinds of search fail in different places, and each one does well where the other goes wrong.
 
-## E1042 and E1024 look the same
+## Vector search confuses codes, full-text search misses synonyms
 
 Vector search compresses a whole passage into a list of numbers that stands for its meaning. "How to fix error E1042" and "How to fix error E1024" mean almost the same thing, so they end up side by side. Error codes, product codes and function names all suffer from this.
 
 Keyword search (full-text) compares words. E1042 is E1042 and nothing else. But it has no idea that "waterproof" and "rain-proof" are the same. Vietnamese typed without accents works well, provided accents were removed when the text was indexed.
 
-So give the user's question to both. What remains is turning two lists into one.
+So each question is searched both ways, which is called hybrid search. What remains is merging the two result lists into one.
 
-## Merging two lists by rank
+## Merging results with Reciprocal Rank Fusion
 
-The first instinct is half of one score plus half of the other. The trouble is that they aren't measured on the same scale: a keyword score has no upper limit, while cosine distance runs from 0 to 2. Add them and one side swallows the other, in a different way for every question.
+The first idea many people have is to add half of one score to half of the other. It doesn't work well because the scores aren't on the same scale: a keyword score has no upper limit, while cosine distance runs from 0 to 2. If you add them directly, the side with larger scores outweighs the other, by a different amount for every question.
 
 Reciprocal Rank Fusion throws the scores away and keeps only the ranks. A result gets 1/(60 + rank) from each list it appears in, and those are added up. First in both lists earns 2/61, first in one list earns 1/61. The 60 is the usual value and rarely needs tuning.
 
@@ -101,21 +101,21 @@ Two things are easy to miss. The `tenant_id` condition must be in both branches;
 
 If you also need typo correction or result counts for each filter, Elasticsearch fits better, and it has `rrf` built in.
 
-## Reading the top few dozen again
+## Reranking the top 30 to 50 results with a cross-encoder
 
 The right result is usually somewhere in the first 30 rows, just not among the 5 you hand to the model. Reranking means reading those 30 to 50 rows again with a more careful model, called a cross-encoder. It reads the question together with each document, so it is more accurate than comparing two lists of numbers, but it has to run once per document.
 
-I add this step only when the top 5 decide the answer and users can live with a few hundred extra milliseconds. Suggestions while typing can't afford it. When you do add it, set a timeout of about 300 ms and fall back to the previous order, so that a broken reranker doesn't break the whole search box.
+I add this step only when the top 5 decide the answer and users can live with a few hundred extra milliseconds. Suggestions shown while typing have to be faster than that, so they can't use it. When you do add it, set a timeout of about 300 ms and fall back to the previous order, so that a broken reranker doesn't break the whole search box.
 
-## Fifty questions before you tune anything
+## Measuring recall@k and MRR with 50 real questions
 
-Every decision above needs numbers behind it, or the team will try a few queries and argue. Take about 50 real questions, note the right document for each, and measure two things. Recall@k is the share of questions whose right document is among the first k results. MRR says how high it sits: rank 1 scores 1, rank 2 scores a half, and you take the average.
+Every decision above needs numbers behind it, or the team will try a few queries and argue from gut feeling. Take about 50 real questions, note the right document for each, and measure two things. Recall@k is the share of questions whose right document is among the first k results. MRR says how high it sits: rank 1 scores 1, rank 2 scores a half, and you take the average.
 
-Merging the two branches usually raises recall. Reranking can't bring in new documents, it only improves MRR. If recall is low and you add a reranker, you are fixing the wrong part.
+Merging the two branches usually raises recall. Reranking can't bring in new documents. It only moves the right one higher among the candidates, so MRR and recall@5 may go up. If recall@50 is low, meaning the right document isn't among the candidates at all, a reranker won't help.
 
 ## Exercises
 
-### Exercise 1: Worse after merging
+### Exercise 1: Recall drops after merging the vector branch
 
 AI wrote this vector branch, described as "take the 50 most relevant passages for RRF". Measurements show lower recall after merging than with full-text alone. Why?
 
@@ -128,14 +128,14 @@ vec AS (
 ```
 
 ::::deep[Solution for Exercise 1]
-`<=>` returns a distance, where smaller means closer. Sorting `DESC` takes the 50 passages furthest from the question, and RRF then gives them points as if they were relevant. The vector branch only adds rubbish.
+`<=>` returns a distance, where smaller means closer. Sorting `DESC` takes the 50 passages furthest from the question, and RRF then gives them points as if they were relevant. The vector branch only adds irrelevant results.
 
 An HNSW index also only serves ascending order with a `LIMIT`, so this version scans the whole table too.
 
 Fix it by removing both `DESC`s. To keep it from coming back, add a test: a passage that nearly copies the question must rank first in the vector branch.
 ::::
 
-### Exercise 2: Slow after adding a reranker
+### Exercise 2: Reranking pushes /search p95 to 1.4 seconds
 
 After reranking was added, `/search` p95 went from 180 ms to 1.4 seconds, and 6% of requests hit the gateway's 2-second limit. The trace shows a 1.1-second `rerank` span, each request sends 200 candidates, and the vendor returns 429 at peak hours. What do you do now, and what is the real fix?
 
