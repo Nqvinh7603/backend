@@ -18,7 +18,7 @@ export function NextLessonBar({ locale, stages }: { locale: Locale; stages: Stag
   if (!next) return null;
   const hasStarted = progress.done > 0;
   return (
-    <section aria-label={strings.path.nextTitle} className="mx-auto mt-4 flex w-full max-w-[88rem] px-4 sm:px-8">
+    <section aria-label={strings.path.nextTitle} className="mx-auto mt-4 flex w-full max-w-[104rem] px-4 sm:px-8">
       <div className="flex w-full flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-border bg-card px-5 py-4 shadow-card">
         <div className="min-w-0 flex-1 basis-64">
           <p className="truncate text-item text-foreground">{hasStarted ? `${strings.path.nextTitle}: ${next.lesson.title}` : strings.home.memberTitle}</p>

@@ -510,7 +510,7 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
 
 // Khung màn: neo trái, dùng hết bề ngang tới 150rem (sidebar thu gọn ở màn 1920 vẫn không có lề trống lớn).
 function Frame({ children }: { children: ReactNode }) {
-  return <div className="max-w-[150rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>;
+  return <div className="max-w-[150rem] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">{children}</div>;
 }
 
 function Count({ n }: { n: number }) {

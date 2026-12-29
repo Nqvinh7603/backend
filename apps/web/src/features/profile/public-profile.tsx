@@ -31,7 +31,7 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
           <MemberFallback id={profile.username} name={name} className="text-title" />
         </Avatar>
         <div className="min-w-0">
-          <h1 className="text-title text-balance text-foreground">{name}</h1>
+          <h1 className="text-title-sm text-balance text-foreground wrap-anywhere sm:text-title">{name}</h1>
           <p className="mt-1 flex flex-wrap gap-x-5 text-meta font-medium text-muted-foreground">
             <span>@{profile.username}</span>
             <span>{text.joined(formatDate(new Date(profile.joinedAt), locale))}</span>

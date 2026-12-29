@@ -121,7 +121,7 @@ export function BoardsHome({ locale }: { locale: Locale }) {
 
         {boards.length === 0 && (
           <button type="button" className="bh-start max-w-2xl" style={{ "--hue": boardHex("blue") } as React.CSSProperties} onClick={() => setCreating("study-6w")}>
-            <span className="text-heading">{t.templates["study-6w"]}</span>
+            <span className="text-heading text-balance">{t.templates["study-6w"]}</span>
             <span className="max-w-lg text-lead">{t.templateHint["study-6w"]}</span>
             <Plus className="size-6" aria-hidden="true" />
           </button>

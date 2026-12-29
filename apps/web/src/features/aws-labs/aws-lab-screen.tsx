@@ -66,7 +66,7 @@ export function AwsLabScreen({ slug, locale }: { slug: string; locale: Locale })
 
 function Frame({ t, locale, children }: { t: AwsStrings; locale: Locale; children: React.ReactNode }) {
   return (
-    <div className="mx-0 w-full max-w-[104rem] px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-0 w-full max-w-[104rem] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
       <Link href={awsLabsListHref(locale)} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden="true" />
         {t.backToList}

@@ -56,21 +56,21 @@ export function PathView({ locale, stages, nextStages, legacyIds }: { locale: Lo
         </p>
       </PageStage>
       <StageBody>
-        <h2 className="text-title font-semibold text-balance text-foreground">{text.firstPart}</h2>
+        <h2 className="text-title-sm font-semibold text-foreground sm:text-title">{text.firstPart}</h2>
         <p className="mt-2 mb-5 max-w-[68ch] text-lead text-pretty text-muted-foreground">{text.firstPartLead}</p>
         <ol aria-label={text.firstPart} className="rp">
           {stages.map((stage) => (
             <StageItem key={stage.id} locale={locale} text={text} stage={stage} tally={progress.byStage[stage.id]} isCurrent={progress.done > 0 && progress.next?.stage.id === stage.id} isOpen={isOpen(stage.id)} onToggle={() => open(stage.id, !isOpen(stage.id))} lessons={lessons} nextSlug={progress.next?.lesson.slug} />
           ))}
         </ol>
-        <h2 className="mt-14 text-title font-semibold text-balance text-foreground">{text.nextPart}</h2>
+        <h2 className="mt-14 text-title-sm font-semibold text-foreground sm:text-title">{text.nextPart}</h2>
         <p className="mt-2 mb-5 max-w-[68ch] text-lead text-pretty text-muted-foreground">{text.nextPartLead}</p>
         <ol start={nextStages[0].number} aria-label={text.nextPart} className="rp">
           {nextStages.map((stage) => (
             <NextStageItem key={stage.id} locale={locale} text={text} stage={stage} isOpen={isOpen(stage.id)} onToggle={() => open(stage.id, !isOpen(stage.id))} />
           ))}
         </ol>
-        <h2 className="mt-14 text-title font-semibold text-balance text-foreground">{text.more}</h2>
+        <h2 className="mt-14 text-title-sm font-semibold text-foreground sm:text-title">{text.more}</h2>
         <ul className="mt-4 divide-y divide-border border-y border-border">
           {[
             { href: "/practice/", ...text.moreLinks.practice },
