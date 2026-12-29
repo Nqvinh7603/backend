@@ -17,8 +17,8 @@ Biết bên trong một collection là mảng hay là các mẩu nối nhau thì
 :::
 
 ::::sheet
-### ArrayList tăng kích thước
-`ArrayList` là một mảng cấp phát **lazy**; đầy thì tạo mảng lớn hơn ~1.5 lần rồi copy sang. Thêm vào cuối là **O(1) amortized** (trung bình trên cả chuỗi), riêng lần resize là O(n).
+### ArrayList tăng 1,5 lần khi mảng đầy
+`ArrayList` là một mảng, đầy thì chép sang mảng mới lớn hơn khoảng 1,5 lần. Lần chép đó tốn O(n), còn trung bình mỗi lần `add` là **O(1) amortized**.
 
 ```java
 var list = new ArrayList<String>(); // chưa cấp phát
@@ -28,25 +28,25 @@ list.add("a");          // tạo mảng 10 ô
 var big = new ArrayList<String>(10_000); // biết trước
 ```
 
-### Vì sao LinkedList hiếm khi đúng
-`LinkedList` là danh sách liên kết đôi. Chèn giữa vẫn phải **tìm vị trí O(n)**, mỗi node tốn thêm bộ nhớ và nằm rải rác, nên CPU cache kém.
+### LinkedList thường chậm hơn ArrayList
+Chèn vào giữa `LinkedList` vẫn phải đi tìm vị trí mất O(n). Các node nằm rải rác trong bộ nhớ nên CPU đọc chậm.
 
 | | ArrayList | LinkedList |
 | --- | --- | --- |
 | `get(i)` | O(1) | O(n) |
 | Bộ nhớ mỗi phần tử | 4 byte tham chiếu | ~24 byte node |
-| Chèn giữa | O(n) dịch mảng | O(n) tìm + O(1) nối |
+| Chèn giữa | O(n) dịch phần tử | O(n) tìm, O(1) nối |
 
-### Dùng ArrayDeque, đừng dùng Stack
-`Stack` kế thừa `Vector`: mọi method `synchronized` và lộ `get(i)`, phá LIFO. **`ArrayDeque`** là mảng vòng, thêm xoá hai đầu O(1), không tạo node.
+### Dùng ArrayDeque thay cho Stack
+`Stack` kế thừa `Vector` nên hầu hết method đều `synchronized`. `ArrayDeque` là mảng vòng, thêm và xoá ở hai đầu đều nhanh.
 
-- Stack: `push`, `pop`; queue: `offer`, `poll`
-- `ArrayDeque` không cho `null`, không thread-safe
-- Đa luồng: `ArrayBlockingQueue`, `LinkedBlockingQueue`
-- Production: queue **có giới hạn** để có backpressure
+- Stack dùng `push`, `pop`; queue dùng `offer`, `poll`
+- `ArrayDeque` không nhận `null` và không thread-safe
+- Nhiều thread thì dùng `ArrayBlockingQueue`, `LinkedBlockingQueue`
+- Queue giữa các thread cần giới hạn để có **backpressure**
 
-### HashMap bên trong
-Mảng **bucket** luôn là lũy thừa 2; hash của key chọn bucket. Vượt load factor **0.75** thì table gấp đôi.
+### HashMap chọn bucket bằng hashCode
+Hash của key chọn một **bucket** trong mảng có độ dài là luỹ thừa của 2. Số phần tử vượt 75% số bucket (**load factor** 0.75) thì mảng dài gấp đôi.
 
 ```mermaid
 flowchart TD
@@ -56,8 +56,8 @@ flowchart TD
   B -->|"≥ 8 node, table ≥ 64"| T["Cây đỏ-đen O(log n)"]
 ```
 
-### Chọn collection nào
-Biết cấu trúc bên dưới là suy ra chi phí. `LinkedList` chỉ rẻ khi đã đứng sẵn ở vị trí cần sửa (qua `ListIterator`).
+### Chọn collection theo thao tác hay dùng
+Biết cấu trúc bên dưới thì suy ra được chi phí. `LinkedList` chỉ chèn nhanh khi đã đứng sẵn ở vị trí đó.
 
 | Cần | Dùng | Chi phí |
 | --- | --- | --- |
@@ -67,18 +67,18 @@ Biết cấu trúc bên dưới là suy ra chi phí. `LinkedList` chỉ rẻ khi
 | Key có thứ tự | `TreeMap` | O(log n) |
 
 ### Ghi nhớ
-- Tăng theo cấp số nhân thì O(1) amortized; `+10` mỗi lần là O(n²).
-- `HashMap` không thread-safe: dùng `ConcurrentHashMap`.
-- `LinkedHashMap` + `removeEldestEntry` là LRU cache đơn giản.
-- Java 21: `getFirst()`, `getLast()`, `reversed()` cho `List`.
+- Mảng tăng theo tỉ lệ nên `add` là O(1) amortized; mỗi lần thêm 10 ô thì tổng là O(n²).
+- `HashMap` không thread-safe, hãy dùng `ConcurrentHashMap`.
+- `LinkedHashMap` bật `accessOrder` và ghi đè `removeEldestEntry` là LRU cache đơn giản.
+- Từ Java 21, `List` có `getFirst()`, `getLast()`, `reversed()`.
 ### Điểm phỏng vấn
-- Vì sao `add` là O(1) amortized? → Tăng 1.5 lần, tổng chi phí copy vẫn O(n).
-- `hashCode()` luôn trả một số? → Mọi key dồn một bucket, chậm hẳn.
-- Vì sao bounded queue? → Có backpressure, tránh `OutOfMemoryError` khi consumer chậm.
+- Vì sao `add` là O(1) amortized? → Mảng tăng 1,5 lần nên n lần thêm chỉ chép O(n).
+- `hashCode()` luôn trả một số thì sao? → Mọi key vào chung một bucket, tra cứu chậm hẳn.
+- Vì sao queue cần giới hạn? → Để bên gửi chậm lại, tránh `OutOfMemoryError` khi consumer chậm.
 ### Lỗi thường gặp
-- Dùng object mutable làm key, đổi field trong `hashCode` thì không `get` lại được.
-- Gọi `add` trên `List.of(...)` hoặc `Arrays.asList(...)`: `UnsupportedOperationException`.
-- Dựa vào `ConcurrentModificationException` để đảm bảo đúng đắn đa luồng.
+- Dùng object sửa được làm key: đổi field có trong `hashCode` thì `get` không tìm ra nữa.
+- Gọi `add` trên `List.of(...)` hoặc `Arrays.asList(...)` sẽ gặp `UnsupportedOperationException`.
+- Dựa vào `ConcurrentModificationException` để bảo đảm an toàn đa luồng.
 ::::
 
 ::::lab
@@ -116,9 +116,9 @@ Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh n
 
 Muốn hiểu vì sao thì phải nhìn vào cái mảng nằm bên trong.
 
-## HashMap đi thẳng tới một ngăn
+## HashMap chọn bucket bằng hashCode của key
 
-`HashMap` giữ một mảng các ngăn (bucket), số ngăn luôn là luỹ thừa của 2. Khi bạn `put` hay `get`, nó gọi `hashCode()` của key, trộn các bit cao xuống thấp, rồi lấy vài bit cuối làm số ngăn. Không phải tìm, nó biết ngay cần mở ngăn nào. Trong ngăn có thể có vài key khác nhau, lúc đó nó mới dùng `equals` để nhận ra đúng cái cần.
+`HashMap` giữ một mảng các ngăn (bucket), số ngăn luôn là luỹ thừa của 2. Khi bạn `put` hay `get`, nó gọi `hashCode()` của key, trộn các bit cao xuống thấp, rồi lấy vài bit cuối làm số ngăn. Nhờ vậy nó tính ra ngay ngăn cần mở mà không phải dò. Trong ngăn có thể có vài key khác nhau, lúc đó nó mới dùng `equals` để nhận ra đúng cái cần.
 
 ```mermaid
 flowchart LR
@@ -129,27 +129,27 @@ flowchart LR
   T -. "bucket >= 8 và table >= 64" .-> RB["Cây đỏ-đen"]
 ```
 
-Cứ quá 75% số ngăn thì nó gấp đôi mảng, nên bình thường mỗi ngăn chỉ có một hai phần tử, và tra một lần gần như không tốn gì. `return 42` phá đúng chỗ này: cả 100.000 key chui vào một ngăn.
+Cứ quá 75% số ngăn thì nó gấp đôi mảng, nên bình thường mỗi ngăn chỉ có một hai phần tử, và tra một lần gần như không tốn gì. Với `return 42`, cả 100.000 key đều rơi vào một ngăn.
 
-Java có lưới đỡ. Ngăn đã có 8 phần tử mà còn thêm, và mảng có từ 64 ngăn, thì ngăn đó đổi từ danh sách sang cây đỏ-đen. Nhưng cây cần biết đi trái hay đi phải, và khi mọi hash bằng nhau thì nó phải dựa vào `compareTo`. Cũng đo với 100.000 tài khoản, key xấu có `Comparable` chỉ mất 173 mili giây. Key xấu mà không có `Comparable` thì cây không giúp được, đó là con số 5 phút.
+Java có cách giảm bớt thiệt hại. Ngăn đã có 8 phần tử mà còn thêm, và mảng có từ 64 ngăn, thì ngăn đó đổi từ danh sách sang cây đỏ-đen. Nhưng cây cần biết đi trái hay đi phải, và khi mọi hash bằng nhau thì nó phải dựa vào `compareTo`. Cũng đo với 100.000 tài khoản, key xấu có `Comparable` chỉ mất 173 mili giây. Key xấu mà không có `Comparable` thì cây không giúp được, nên mới mất gần 5 phút như ở đầu bài.
 
-Ít ai viết `return 42`. Cái gặp ngoài đời là key có thể thay đổi: `hashCode` tính trên một field, `put` xong field đó đổi, và `get` đi tới một ngăn khác. Bài 2 là hậu quả của nó.
+Ít ai viết `return 42`. Lỗi hay gặp trong dự án thật là key có thể thay đổi: `hashCode` tính trên một field, `put` xong field đó đổi, và `get` đi tới một ngăn khác. Bài tập 2 cho thấy hậu quả của lỗi này.
 
-## ArrayList đầy thì dọn sang mảng lớn hơn
+## ArrayList tăng 1,5 lần khi mảng đầy
 
 `ArrayList` là một mảng cộng với một số đếm. Lần `add` đầu tiên nó xin 10 ô, đầy thì xin mảng mới lớn hơn khoảng 1,5 lần rồi chép hết sang. Lần chép đó tốn O(n), nhưng mảng càng lớn thì càng lâu mới phải chép lại, nên chia đều ra mỗi `add` vẫn là O(1). Người ta gọi như vậy là amortized.
 
-Tăng theo tỉ lệ là điều làm nên chuyện. Nếu mỗi lần chỉ thêm 10 ô thì tổng công chép thành O(n²). Khi biết trước số phần tử, viết `new ArrayList<>(10_000)` là khỏi chép lần nào.
+`add` giữ được O(1) là nhờ mảng tăng theo tỉ lệ. Nếu mỗi lần chỉ thêm 10 ô thì tổng công chép thành O(n²). Khi biết trước số phần tử, viết `new ArrayList<>(10_000)` thì không phải chép lần nào.
 
-## LinkedList thua ngay ở chỗ nó được khen
+## LinkedList thường chậm hơn ArrayList và ArrayDeque
 
-Sách hay viết `LinkedList` chèn vào giữa là O(1). Đúng, nếu bạn đã đứng sẵn ở đó. Còn thường thì bạn phải đi từ đầu tới vị trí cần chèn, mỗi bước là nhảy sang một node nằm đâu đó trong bộ nhớ, và CPU phải chờ. `ArrayList` phải dịch các phần tử phía sau, nhưng đó là một lần chép khối nhớ liền nhau, việc mà CPU làm rất nhanh. Mỗi node của `LinkedList` còn tốn khoảng 24 byte, so với 4 byte cho một ô của `ArrayList`.
+Sách hay viết `LinkedList` chèn vào giữa là O(1). Điều đó chỉ đúng khi bạn đã đứng sẵn ở vị trí cần chèn. Thường thì bạn phải đi từ đầu tới vị trí cần chèn, mỗi bước là nhảy sang một node nằm đâu đó trong bộ nhớ, và CPU phải chờ. `ArrayList` phải dịch các phần tử phía sau, nhưng đó là một lần chép khối nhớ liền nhau, việc mà CPU làm rất nhanh. Mỗi node của `LinkedList` còn tốn khoảng 24 byte, so với 4 byte cho một ô của `ArrayList`.
 
-Mình chưa gặp mấy chỗ `LinkedList` là lựa chọn đúng. Ngay cả khi thêm bớt ở hai đầu, `ArrayDeque` cũng hơn: nó là một mảng chạy vòng, không tạo node nào. Dùng nó cho cả ngăn xếp lẫn hàng đợi, thay cho class `Stack` cũ mà method nào cũng `synchronized`.
+Mình chưa gặp mấy chỗ `LinkedList` là lựa chọn đúng. Ngay cả khi thêm bớt ở hai đầu, `ArrayDeque` cũng hơn: nó là một mảng chạy vòng, không tạo node nào. Dùng nó cho cả ngăn xếp lẫn hàng đợi, thay cho class `Stack` cũ mà hầu hết method đều `synchronized`.
 
-## Hàng đợi giữa hai thread phải biết từ chối
+## BlockingQueue có giới hạn để tránh OutOfMemoryError
 
-Khi một thread bỏ việc vào và thread khác lấy ra, câu cần nghĩ là bên lấy chậm hơn thì sao. Hàng đợi không giới hạn thì cứ dài ra tới khi `OutOfMemoryError`, thường vào đúng giờ cao điểm. Cho nó một con số:
+Khi một thread bỏ việc vào và thread khác lấy ra, bạn cần tính trước trường hợp bên lấy chậm hơn bên bỏ. Hàng đợi không giới hạn thì cứ dài ra tới khi `OutOfMemoryError`, thường vào đúng giờ cao điểm. Vì vậy hãy đặt số phần tử tối đa cho hàng đợi:
 
 ```java
 Deque<Integer> stack = new ArrayDeque<>();
@@ -160,11 +160,11 @@ BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
 jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false khi đầy: báo quá tải thay vì OOM
 ```
 
-`offer` trả về `false` là lúc bạn còn quyết được: trả 503, bỏ bớt, hay chờ. Cách để bên chậm ghìm bên nhanh lại như vậy gọi là backpressure. Nhớ là `Executors.newFixedThreadPool` dùng hàng đợi không giới hạn, muốn có giới hạn phải tự tạo `ThreadPoolExecutor`.
+`offer` trả về `false` là lúc bạn còn quyết được: trả 503, bỏ bớt, hay chờ. Cách làm cho bên gửi phải chậm lại theo bên nhận như vậy gọi là backpressure. Nhớ là `Executors.newFixedThreadPool` dùng hàng đợi không giới hạn, muốn có giới hạn phải tự tạo `ThreadPoolExecutor`.
 
 ## Bài tập
 
-### Bài 1: Duyệt `ArrayList` tự viết
+### Bài 1: Tìm lỗi trong `ArrayList` tự viết
 
 AI viết và ghi "đã test add một phần tử". Tìm lỗi, nêu test chứng minh, rồi sửa.
 
@@ -180,12 +180,12 @@ class MyList {
 ```
 
 ::::deep[Lời giải Bài 1]
-`capacity` không được gán ở đâu cả nên luôn là 0. Lần thêm đầu, `size == capacity` đúng, mảng lên 1 ô. Lần hai `size` là 1, điều kiện sai, mảng không lớn thêm và bạn nhận `Index 1 out of bounds for length 1`. Test thêm 3 phần tử là đỏ ngay.
+`capacity` không được gán ở đâu cả nên luôn là 0. Lần thêm đầu, `size == capacity` đúng, mảng lên 1 ô. Lần hai `size` là 1, điều kiện sai, mảng không lớn thêm và bạn nhận `Index 1 out of bounds for length 1`. Một test thêm 3 phần tử sẽ thất bại ngay.
 
 Bỏ `capacity` đi, so `size == array.length`. Sửa xong vẫn còn một lỗi nữa: mỗi lần chỉ lớn thêm một ô, nên n lần thêm tốn O(n²). Tăng lên `Math.max(10, old + (old >> 1))`, và thêm một test với 100.000 phần tử để thấy khác biệt.
 ::::
 
-### Bài 2: Heap tăng 200 MB mỗi giờ
+### Bài 2: Tìm nguyên nhân rò rỉ bộ nhớ trong cache dùng `HashMap`
 
 Sau một bản release, heap tăng đều 200 MB mỗi giờ. Histogram cho thấy `HashMap$Node` cứ nhiều lên, nằm trong `SessionCache.map`. Code gọi `map.put(session, user)` khi đăng nhập, `session.touch()` ở mỗi request để cập nhật `lastSeen`, và `map.get(session)` để kiểm tra. `hashCode` của `Session` tính trên cả `lastSeen`. Chuyện gì xảy ra, và sửa thế nào?
 
@@ -201,7 +201,7 @@ sessions.put(new SessionKey("s1"), user);
 sessions.get(new SessionKey("s1"));                   // user
 ```
 
-Sửa key rồi thì map này vẫn chỉ có vào mà không có ra. Dùng Caffeine với kích thước tối đa và thời hạn, nó cũng chịu được nhiều thread, điều mà `HashMap` không làm được. Test: `put`, gọi `touch()`, `get` vẫn phải ra.
+Sửa key rồi thì map này vẫn chỉ được thêm mà không bao giờ được xoá bớt. Dùng Caffeine với kích thước tối đa và thời hạn, nó cũng chịu được nhiều thread, điều mà `HashMap` không làm được. Test: `put`, gọi `touch()`, `get` vẫn phải ra.
 ::::
 
 ## Từ vựng tiếng Anh
