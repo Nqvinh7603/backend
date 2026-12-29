@@ -11,7 +11,7 @@ const vi = {
   files: (n: number) => `${n} file`,
   bestScore: (best: number) => `Tốt nhất ${best}/100`,
   rowStatus: { todo: "Chưa làm", attempted: "Đã nộp, chưa đạt 80", done: "Đạt" } satisfies Record<ExerciseStatus, string>,
-  levels: { JUNIOR: "Junior", MID: "Mid", SENIOR: "Senior" } satisfies Record<ReviewLevel, string>,
+  levels: { JUNIOR: "Junior", MID: "Middle", SENIOR: "Senior" } satisfies Record<ReviewLevel, string>,
   topics: {
     "jpa-hibernate": "JPA & Hibernate",
     transactions: "Transaction",
@@ -128,7 +128,7 @@ const en: ReviewStrings = {
   files: (n) => `${n} ${n === 1 ? "file" : "files"}`,
   bestScore: (best) => `Best ${best}/100`,
   rowStatus: { todo: "Not tried", attempted: "Submitted, below 80", done: "Passed" },
-  levels: { JUNIOR: "Junior", MID: "Mid", SENIOR: "Senior" },
+  levels: { JUNIOR: "Junior", MID: "Middle", SENIOR: "Senior" },
   topics: {
     "jpa-hibernate": "JPA & Hibernate",
     transactions: "Transactions",

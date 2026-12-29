@@ -22,7 +22,8 @@ export function ProAccount({ locale }: { locale: Locale }) {
           <h2 className="text-item text-foreground">{text.title}</h2>
           <p className="mt-1 text-ui text-muted-foreground">{message}</p>
         </div>
-        {!user.bypass && (
+        {/* Pro không giới hạn thời gian thì không có gì để gia hạn. */}
+        {!user.bypass && !(isProUser(user) && !user.proExpiresAt) && (
           <Button asChild variant="outline">
             <Link href={localePath(locale, CHECKOUT_PATH)}>{isProUser(user) ? text.extend : text.upgrade}</Link>
           </Button>

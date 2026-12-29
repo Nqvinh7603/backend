@@ -196,7 +196,7 @@ const vi = {
   freeGateLead: (n: number) => `Pro mở đủ ${n} câu khớp stack của bạn. Đáp án câu Pro vẫn theo hạn mức hằng ngày.`,
   otherTechs: "Công nghệ khác",
   noStackQuestions: "Stack này chưa có câu hỏi riêng. Thêm công nghệ ở \"Sửa stack\".",
-  levels: { junior: "Junior", mid: "Mid", senior: "Senior" },
+  levels: { junior: "Junior", mid: "Middle", senior: "Senior" },
   groups: { framework: "Framework", data: "Dữ liệu", messaging: "Messaging", security: "Bảo mật", test: "Test", infra: "Hạ tầng", observability: "Quan sát", ai: "AI", frontend: "Frontend" } satisfies Record<TechGroup, string>,
   errors: {
     limit: "Đã đủ số hồ sơ của gói hiện tại.",
@@ -346,7 +346,7 @@ const en: ProjectStrings = {
   freeGateLead: (n) => `Pro opens all ${n} questions matching your stack. Answers to Pro questions still follow the daily quota.`,
   otherTechs: "Other technologies",
   noStackQuestions: "No questions for this stack yet. Add technologies with \"Edit stack\".",
-  levels: { junior: "Junior", mid: "Mid", senior: "Senior" },
+  levels: { junior: "Junior", mid: "Middle", senior: "Senior" },
   groups: { framework: "Framework", data: "Data", messaging: "Messaging", security: "Security", test: "Test", infra: "Infrastructure", observability: "Observability", ai: "AI", frontend: "Frontend" },
   errors: {
     limit: "You have as many dossiers as your plan allows.",

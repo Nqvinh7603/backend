@@ -7,7 +7,7 @@ describe("level test display", () => {
     expect(levelLabel("middle")).toBe("Middle");
     expect(toLevel("SENIOR")).toBe("senior");
     expect(toLevel("mid")).toBeNull();
-    expect(questionLevelLabel("mid")).toBe("Mid");
+    expect(questionLevelLabel("mid")).toBe("Middle");
   });
 
   it("Given a score, Then the points missing to the next level (thresholds 45 and 75), none for Senior", () => {
