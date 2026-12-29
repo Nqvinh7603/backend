@@ -15,16 +15,16 @@ Replica giúp chia tải đọc, không giúp gì cho tải ghi, và luôn chậ
 :::
 
 ::::sheet
-### Replica để làm gì
-**Primary** nhận mọi lệnh ghi, **replica** là bản sao phục vụ đọc. Web điển hình đọc 90–95%: một primary với hai replica gần gấp ba năng lực đọc.
+### Replica chia tải đọc cho primary
+**Primary** nhận mọi lệnh ghi, còn **replica** là bản sao phục vụ đọc. Web điển hình có 90–95% là đọc, nên thêm hai replica thì năng lực đọc tăng gần gấp ba.
 
-- Chia tải đọc, không đổi schema hay truy vấn
-- Có bản sao ở máy khác để failover
-- Chạy báo cáo, backup không đụng primary
-- Nghẽn ở ghi thì vô ích: cần sharding
+- Chia được tải đọc mà không đổi schema
+- Có sẵn bản sao ở máy khác để failover
+- Báo cáo và backup không đụng tới primary
+- Nghẽn ở phía ghi thì phải sharding
 
-### Replication chạy thế nào
-Primary ghi thay đổi vào log tuần tự, replica kéo về và phát lại đúng thứ tự. Vị trí trong log là **GTID** (MySQL) hoặc **LSN** (PostgreSQL).
+### Primary gửi WAL hoặc binlog cho replica
+Primary ghi thay đổi vào log tuần tự, replica kéo log về và áp dụng đúng thứ tự. Vị trí trong log được xác định bằng GTID (MySQL) hoặc LSN (PostgreSQL).
 
 ```mermaid
 flowchart TD
@@ -34,26 +34,26 @@ flowchart TD
   R --> Q["App đọc thường"]
 ```
 
-### Bất đồng bộ hay đồng bộ
-Primary chờ replica càng nhiều thì càng ít mất dữ liệu khi failover, nhưng commit càng chậm và dễ treo khi replica lỗi.
+### Replication đồng bộ và bất đồng bộ
+Primary chờ replica thì failover ít mất dữ liệu hơn. Đổi lại, commit chậm hơn và có thể treo khi replica lỗi.
 
 | Chế độ | Commit trả về khi | Mất dữ liệu |
 | --- | --- | --- |
 | Bất đồng bộ | Primary ghi xong log | Có thể mất |
-| Bán đồng bộ MySQL | Một replica đã nhận | Không mất |
-| PG `remote_apply` | Standby đã áp dụng | Không, đọc thấy ngay |
+| Bán đồng bộ MySQL | Một replica đã nhận log | Khó mất |
+| PG `remote_apply` | Standby đã áp dụng xong | Khó mất, đọc thấy ngay |
 
-### Lag và read-your-writes
-**Replication lag** thường dưới một giây, có thể lên hàng phút. User sửa hồ sơ rồi đọc replica thấy tên cũ; cần **read-your-writes**.
+### Replication lag và read-your-writes
+**Replication lag** thường dưới một giây nhưng có thể lên hàng phút. **Read-your-writes** nghĩa là người vừa ghi phải đọc thấy dữ liệu mình vừa ghi.
 
 | Cách | Đánh đổi |
 | --- | --- |
-| Đọc primary sau khi ghi | Dễ, hay quên màn hình kế |
-| Ghim primary 5 giây | Sai khi lag vượt p99 |
-| Mang LSN/GTID theo request | Chính xác, phải theo dõi replica |
+| Đọc primary sau khi ghi | Dễ làm, hay quên ở màn hình kế tiếp |
+| Ghim primary 5 giây | Sai khi lag dài hơn 5 giây |
+| Chờ replica tới đúng LSN/GTID | Chính xác, phải nhớ vị trí lần ghi |
 
-### Routing trong Spring Boot
-`@Transactional(readOnly = true)` đi replica, còn lại đi primary. Phải bọc **`LazyConnectionDataSourceProxy`**, vì connection bị lấy trước khi cờ read-only có tác dụng.
+### Routing đọc/ghi trong Spring Boot
+Transaction có `readOnly = true` đi replica, còn lại đi primary. Phải bọc bằng `LazyConnectionDataSourceProxy`, vì Spring lấy connection trước khi cờ read-only được đặt.
 
 ```java
 class ReadWriteRoutingDataSource
@@ -67,40 +67,40 @@ class ReadWriteRoutingDataSource
 ```
 
 ### Failover khi primary chết
-Chọn replica có GTID/LSN mới nhất, nâng lên primary, **fencing** primary cũ, rồi đổi đường đi của client. Thiếu fencing là **split-brain**: hai primary cùng nhận ghi.
+Chặn primary cũ không cho ghi (fencing), đưa replica có log mới nhất lên thay, rồi trỏ client sang đó. Thiếu fencing thì có thể có hai primary cùng nhận ghi, gọi là split-brain.
 
-- Nhiều thành phần cùng xác nhận primary chết
-- Bất đồng bộ: giao dịch chưa tới replica là mất
-- Primary cũ quay lại làm replica bằng `pg_rewind`
+- Nhiều thành phần cùng xác nhận primary đã chết
+- Giao dịch chưa tới replica nào sẽ mất
+- Primary cũ dùng `pg_rewind` để làm replica
 
 ### Ghi nhớ
-- Replica scale đọc, không scale ghi.
-- Bán đồng bộ không sửa replication lag.
-- Mặc định đi primary; replica chỉ khi chấp nhận dữ liệu cũ.
-- Replica không phải backup: `DROP TABLE` cũng được sao chép.
+- Replica tăng năng lực đọc, không tăng năng lực ghi.
+- Bán đồng bộ không làm hết replication lag.
+- Mặc định đọc primary, chỉ đọc replica khi chấp nhận dữ liệu cũ.
+- Replica không thay được backup vì `DROP TABLE` cũng được sao chép.
 ### Điểm phỏng vấn
-- Giữ read-your-writes thế nào? → Đọc primary sau ghi, hoặc chờ LSN/GTID.
-- Bất đồng bộ khác bán đồng bộ? → Bán đồng bộ chờ một replica nhận log.
-- Khi nào thêm replica không giúp? → Nghẽn ở ghi; cần sharding.
+- Giữ read-your-writes thế nào? → Đọc primary sau khi ghi, hoặc chờ replica tới LSN/GTID.
+- Bất đồng bộ khác bán đồng bộ thế nào? → Bán đồng bộ chờ một replica nhận log.
+- Khi nào thêm replica không giúp? → Khi nghẽn ở phía ghi, lúc đó cần sharding.
 ### Lỗi thường gặp
 - Kiểm tra email trùng hay tồn kho trên replica rồi ghi lên primary.
-- Quên `LazyConnectionDataSourceProxy`, mọi transaction vẫn đi primary.
-- Failover không fencing, hai primary cùng nhận ghi.
+- Quên `LazyConnectionDataSourceProxy` nên mọi transaction vẫn đi primary.
+- Failover không fencing nên hai primary cùng nhận ghi.
 ::::
 
 Team thêm hai replica và cho mọi method `@Transactional(readOnly = true)` đọc ở đó. Database chính nhẹ hẳn. Hôm sau có hai phiếu lỗi. Một người đổi tên, trang tải lại vẫn hiện tên cũ, bấm F5 thì đúng. Và có hai tài khoản trùng email, dù code có kiểm tra trước khi tạo.
 
-Nhìn thì cùng một nguyên nhân, nhưng hai lỗi này phải chữa bằng hai cách khác nhau.
+Cả hai đều liên quan tới việc đọc ở replica, nhưng phải sửa bằng hai cách khác nhau.
 
-## Bản sao lúc nào cũng chậm hơn một chút
+## Replication lag: replica luôn chậm hơn primary
 
-Primary nhận mọi lệnh ghi và ghi chúng vào một cuốn nhật ký (WAL ở PostgreSQL, binlog ở MySQL). Replica kéo nhật ký về và làm lại đúng thứ tự. Mặc định primary báo commit thành công ngay, không chờ replica. Khoảng trễ đó gọi là replication lag, thường dưới một giây, nhưng một câu `UPDATE` vài triệu dòng có thể kéo nó lên hàng phút.
+Primary nhận mọi lệnh ghi và ghi chúng vào một log tuần tự (WAL ở PostgreSQL, binlog ở MySQL). Replica kéo log về và áp dụng lại đúng thứ tự. Mặc định primary báo commit thành công ngay, không chờ replica. Khoảng trễ từ lúc primary commit tới lúc replica có dữ liệu gọi là replication lag. Nó thường dưới một giây, nhưng một câu `UPDATE` vài triệu dòng có thể kéo nó lên hàng phút.
 
-Có thể bắt primary chờ. MySQL bán đồng bộ (semi-sync) chờ một replica nhận được nhật ký, nhờ vậy primary chết cũng khó mất dữ liệu. Nhưng nhận được chưa phải là làm xong, nên người đổi tên vẫn có thể thấy tên cũ. PostgreSQL với `synchronous_commit = remote_apply` thì chờ tới khi standby áp dụng xong, và mọi lần commit đều chậm theo.
+Có thể bắt primary chờ. MySQL bán đồng bộ (semi-sync) chờ một replica nhận được log, nhờ vậy primary chết cũng khó mất dữ liệu. Nhưng replica nhận được log chưa có nghĩa là đã áp dụng xong, nên người đổi tên vẫn có thể thấy tên cũ. PostgreSQL với `synchronous_commit = remote_apply` thì chờ tới khi standby áp dụng xong, và mọi lần commit đều chậm theo.
 
-Cũng vì replica nào cũng phải làm lại mọi lệnh ghi, thêm replica không giúp gì khi bạn nghẽn ở phía ghi.
+Replica nào cũng phải áp dụng lại mọi lệnh ghi, nên thêm replica không giúp gì khi bạn nghẽn ở phía ghi.
 
-## Người vừa ghi thì cho đọc ở primary
+## Read-your-writes: đọc primary ngay sau khi ghi
 
 ```mermaid
 flowchart LR
@@ -112,15 +112,15 @@ flowchart LR
   F -.->|"fencing"| P
 ```
 
-Lỗi đổi tên có ba cách chữa. Nhẹ nhất là API trả luôn hồ sơ vừa lưu, khỏi đọc lại. Khi còn những trang khác cũng hiện tên đó, hãy ghim người này vào primary vài giây sau mỗi lần ghi, chọn số giây dài hơn lag p99 vài lần. Mình chọn cách này trước vì không phải sửa từng câu truy vấn, nhưng nó sẽ sai khi lag vọt lên quá số giây đã chọn.
+Lỗi đổi tên có ba cách sửa. Đơn giản nhất là API trả luôn hồ sơ vừa lưu, khỏi đọc lại. Khi còn những trang khác cũng hiện tên đó, hãy ghim người này vào primary vài giây sau mỗi lần ghi, tức là mọi lần đọc của họ trong khoảng đó đều đi primary. Chọn số giây dài hơn lag p99 vài lần. Mình chọn cách này trước vì không phải sửa từng câu truy vấn, nhưng nó sẽ sai khi lag dài hơn số giây đã chọn.
 
-Cách chính xác nhất là nhớ vị trí nhật ký của lần ghi rồi chỉ đọc ở replica đã làm tới đó. Trước đây phải tự theo dõi từng replica. PostgreSQL 19 có sẵn lệnh `WAIT FOR LSN '0/0306EE20'` chạy trên standby, chờ tới khi dữ liệu tới nơi rồi bạn đọc. Nhớ đặt `TIMEOUT`, vì mặc định nó chờ mãi.
+Cách chính xác nhất là nhớ vị trí trong log của lần ghi rồi chỉ đọc ở replica đã áp dụng tới đó. Trước đây phải tự theo dõi từng replica. PostgreSQL 19 có sẵn lệnh `WAIT FOR LSN '0/0306EE20'` chạy trên standby, chờ tới khi dữ liệu tới nơi rồi bạn đọc. Nhớ đặt `TIMEOUT`, vì mặc định nó chờ mãi.
 
-## Kiểm tra trùng email thì replica nào cũng sai
+## Chặn trùng email: dùng UNIQUE trên primary
 
-Lỗi thứ hai có ghim hay chờ cũng không hết. Giả sử lag bằng 0, hai request đăng ký chạy song song vẫn cùng đọc thấy "chưa có email này" rồi cùng ghi. Đọc để quyết định ghi thì phải nằm trong cùng transaction với lần ghi, trên primary, và có một thứ chặn thật: ràng buộc `UNIQUE`, một câu `UPDATE` có điều kiện, hoặc khoá dòng. Tồn kho, số dư, lượt dùng mã giảm giá đều thuộc nhóm này.
+Lỗi hai tài khoản trùng email thì ghim hay chờ cũng không hết. Giả sử lag bằng 0, hai request đăng ký chạy song song vẫn cùng đọc thấy "chưa có email này" rồi cùng ghi. Đọc để quyết định ghi thì phải nằm trong cùng transaction với lần ghi, trên primary, và database phải chặn được lần ghi thứ hai bằng ràng buộc `UNIQUE`, một câu `UPDATE` có điều kiện, hoặc khoá dòng. Tồn kho, số dư, lượt dùng mã giảm giá đều thuộc nhóm này.
 
-## Nối vào Spring Boot
+## Tách đọc/ghi trong Spring Boot: AbstractRoutingDataSource
 
 ```java
 public class ReadWriteRoutingDataSource extends AbstractRoutingDataSource {
@@ -144,17 +144,17 @@ DataSource dataSource(HikariDataSource primaryDataSource, HikariDataSource repli
 
 Thiếu `LazyConnectionDataSourceProxy` ở dòng cuối thì mọi thứ vẫn chạy, không báo lỗi, và mọi truy vấn vẫn đi primary. Lý do là Spring lấy connection ngay khi mở transaction, trước lúc cờ `readOnly` được đặt. Lớp bọc này đợi tới câu SQL đầu tiên mới lấy.
 
-Không cần ghim thì khỏi viết class định tuyến: từ Spring 6.1.2, chính lớp bọc đó có `setReadOnlyDataSource(replica)`. Làm cách nào cũng nên bật log một lần để thấy tận mắt truy vấn đọc có sang replica thật.
+Không cần ghim thì khỏi viết class định tuyến: từ Spring 6.1.2, chính lớp bọc đó có `setReadOnlyDataSource(replica)`. Làm cách nào cũng nên bật log một lần để kiểm tra truy vấn đọc có sang replica thật không.
 
-## Khi primary chết
+## Failover: fencing primary cũ rồi promote replica
 
-Phải chọn replica có nhật ký mới nhất để đưa lên thay. Trước đó, bằng mọi cách chặn primary cũ không cho ghi nữa, việc này gọi là fencing. Bỏ qua thì lúc mạng nối lại sẽ có hai primary cùng nhận ghi, dữ liệu tách thành hai nhánh và rất khó ghép. Patroni hay dịch vụ database của cloud làm sẵn chuỗi việc này, đừng tự viết script. Với bản sao bất đồng bộ, vài giao dịch cuối có thể mất, nên nói trước điều đó với phía nghiệp vụ.
+Khi primary chết, phải chọn replica có log mới nhất để đưa lên thay. Trước đó phải chặn primary cũ không cho ghi nữa, việc này gọi là fencing. Bỏ qua bước này thì lúc mạng nối lại sẽ có hai primary cùng nhận ghi, dữ liệu tách thành hai nhánh và rất khó ghép. Patroni hay dịch vụ database của cloud làm sẵn chuỗi việc này, đừng tự viết script. Với replication bất đồng bộ, vài giao dịch cuối có thể mất, nên nói trước điều đó với phía nghiệp vụ.
 
 Có replica rồi vẫn phải backup. Ai đó chạy `DELETE` quên `WHERE` thì replica làm theo chỉ sau vài mili giây.
 
 ## Bài tập
 
-### Bài 1: Ba màn hình đọc ở đâu
+### Bài 1: Chọn primary hay replica cho ba API
 
 Một primary, hai replica, lag p99 là 800 ms. (a) Trang "đơn hàng của tôi" ngay sau khi đặt. (b) Danh sách sản phẩm công khai. (c) API kiểm tra mã giảm giá còn lượt không trước khi áp vào đơn. AI đề xuất mọi `GET` đọc replica. Bạn chọn thế nào?
 
@@ -166,14 +166,14 @@ Một primary, hai replica, lag p99 là 800 ms. (a) Trang "đơn hàng của tô
 (c) Đây là đọc để quyết định ghi. Trừ lượt ngay trên primary: `UPDATE coupon SET used = used + 1 WHERE code = ? AND used < max_uses`, rồi xem số dòng bị sửa. Đọc ở replica thì sai cả khi lag bằng 0.
 ::::
 
-### Bài 2: Một giờ sáng, lag lên 4 phút
+### Bài 2: Lag của standby PostgreSQL lên 4 phút mỗi đêm
 
 Đêm nào tới 1 giờ lag của standby PostgreSQL cũng lên 4 phút, trang lịch sử giao dịch thiếu dữ liệu, sáng ra lại bình thường. Cùng giờ đó có job chạy `UPDATE ledger SET archived = true WHERE created_at < now() - interval '1 year'` trong một transaction. Báo cáo chạy trên standby thỉnh thoảng còn bị huỷ với lỗi "canceling statement due to conflict with recovery". Chuyện gì đang xảy ra, và sửa sao?
 
 ::::deep[Lời giải Bài 2]
-Job sửa hàng triệu dòng, sinh nhật ký nhanh hơn tốc độ standby làm lại. Chia nó thành từng lô vài nghìn dòng, nghỉ giữa các lô, thấy lag vượt ngưỡng thì dừng chờ.
+Job sửa hàng triệu dòng, sinh WAL nhanh hơn tốc độ standby áp dụng. Chia nó thành từng lô vài nghìn dòng, nghỉ giữa các lô, thấy lag vượt ngưỡng thì dừng chờ.
 
-Báo cáo bị huỷ vì truy vấn dài đụng với phần nhật ký đang cần áp dụng. Standby chờ tối đa `max_standby_streaming_delay` (mặc định 30 giây) rồi huỷ truy vấn. Dựng riêng một standby cho báo cáo với thời gian chờ dài hơn, hoặc bật `hot_standby_feedback` và chấp nhận primary phải giữ dòng cũ lâu hơn nên bảng phình ra.
+Báo cáo bị huỷ vì truy vấn dài xung đột với phần WAL đang cần áp dụng. Standby chờ tối đa `max_standby_streaming_delay` (mặc định 30 giây) rồi huỷ truy vấn. Dựng riêng một standby cho báo cáo với thời gian chờ dài hơn, hoặc bật `hot_standby_feedback` và chấp nhận primary phải giữ dòng cũ lâu hơn nên bảng phình ra.
 
 Trang lịch sử thì ghim primary sau giao dịch mới, hoặc ghi rõ "dữ liệu tới lúc..." khi lag cao.
 ::::

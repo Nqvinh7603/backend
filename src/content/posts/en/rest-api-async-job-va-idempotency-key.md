@@ -17,16 +17,16 @@ If a task takes longer than the gateway's timeout, accept it now and do it later
 :::
 
 ::::sheet
-### Why exports must be async
-A 500 MB export takes minutes, longer than the **gateway timeout** (usually 60 s). Doing it synchronously breaks four ways.
+### Synchronous exports time out and run out of memory
+A 500 MB export takes minutes, longer than the gateway timeout (usually 60 s). Doing it synchronously causes four problems.
 
-- Timeout: the client gets `504`, clicks again, two jobs
-- OOM: `findAll()` loads the whole result into heap
-- Threads and DB connections held for minutes
-- A drop at minute 4 means starting over
+- The client gets `504`, retries, and two jobs run
+- `findAll()` loads the whole result into heap: OOM
+- Threads and DB connections are held for minutes
+- A dropped connection means starting over
 
-### The async job flow
-`POST` creates the job and returns **`202` + `Location`**; the client polls status, then downloads via a **presigned URL** straight from object storage.
+### Async jobs return 202 and a presigned URL
+`POST` creates the job and returns **`202`** with a `Location`. The client polls, then downloads from object storage through a **presigned URL**.
 
 ```mermaid
 sequenceDiagram
@@ -42,18 +42,18 @@ sequenceDiagram
   C->>S: download directly
 ```
 
-### Job failures and webhooks
-The worker streams from the DB and uploads in parts, so memory stays flat. Webhooks are signed with **HMAC over the raw body** + timestamp; keep the status API anyway.
+### Handling failed jobs and signing webhooks
+The worker streams from the DB and uploads in parts, so memory doesn't grow with the file. Webhooks are signed with HMAC over the timestamp and raw body.
 
 | Failure | Defense |
 | --- | --- |
-| Worker dies midway | Lease `locked_until`, another worker resumes |
-| Result expired | `410 Gone`, not `500` |
-| Guessing others' job ids | UUIDs plus an ownership check |
-| Overload | Per-user job limit, `429` |
+| Worker dies midway | Lease `locked_until` expires, another worker redoes it |
+| Result file cleaned up | Return `410 Gone`, not `500` |
+| Guessing other users' job ids | UUIDs plus an ownership check |
+| Too many jobs | Per-user job limit, return `429` |
 
-### A complete Idempotency-Key
-A UNIQUE constraint only blocks the second row. A retry must get back **exactly the first response**.
+### Idempotency-Key stores and returns the first response
+A UNIQUE constraint only blocks the second row. An **Idempotency-Key** also gives a retry the first response.
 
 ```mermaid
 flowchart TD
@@ -64,8 +64,8 @@ flowchart TD
   B -->|"yes, COMPLETED"| F["Return stored response"]
 ```
 
-### Envelope and error codes
-A `meta` + `data` envelope gives every response one shape. The 6-digit code = **HTTP status + business sequence number**.
+### Response envelope and business error codes
+An **envelope** of `meta` and `data` gives every response one structure. The 6-digit code joins the HTTP status and an error number.
 
 ```json
 { "meta": { "code": "422001",
@@ -75,29 +75,29 @@ A `meta` + `data` envelope gives every response one shape. The 6-digit code = **
 ```
 
 ### Remember
-- The client generates the key, reuses it on retry; unique per `(client_id, key)`.
-- Don't store validation `400`s; store settled business outcomes.
-- New systems: Problem Details (RFC 9457) for errors.
-- API docs: generate OpenAPI, run sample cURLs in CI.
+- The client reuses its key on retry; keys are unique per `(client_id, key)`.
+- Don't store validation `400`s, only settled business results.
+- New systems should use Problem Details (RFC 9457) for errors.
+- Generate OpenAPI from code and run sample cURLs in CI.
 ### Interview points
-- When `202` instead of `201`? → The work isn't done; the job is just accepted.
-- Securing a webhook receiver? → HMAC on raw body, 5-min timestamp, dedupe `event_id`.
-- Same key, different body? → Return `422`, not the old result.
+- When is it `202`, not `201`? → When the job is accepted but unfinished.
+- How do you secure a webhook receiver? → Check the HMAC, reject old timestamps, skip repeated `event_id`s.
+- Same key but a different body? → Return `422`, not the old result.
 ### Common mistakes
-- Creating jobs via `GET`: crawlers, prefetch, proxy retries spawn heavy jobs.
-- Retries getting "Duplicated!": the client thinks the payment failed.
-- Code `400001` with HTTP `401`: the prefix doesn't match the real status.
+- Creating jobs via `GET`, so crawlers and proxy retries start more.
+- Answering a retry with "Duplicated!", so the client thinks payment failed.
+- Sending code `400001` with HTTP `401`, which doesn't match.
 ::::
 
 Two things happened this week. On Tuesday an admin pressed "Export to Excel" for a 500 MB file. The server needs 4 minutes; the gateway gives up after 60 seconds and returns `504`. The server keeps going, unaware. The admin thinks it failed and presses again, so now two exports are running and the pod runs out of memory.
 
 On Friday a customer paid. The money was taken, then the connection dropped. The app called again by itself, the server answered "Duplicated!", and the app showed "Payment failed". The customer called support.
 
-Both have the same root: the response didn't make it back, and the caller doesn't know how far the other side got.
+Both have the same cause: the response didn't make it back, and the caller doesn't know how far the server got.
 
-## Hand out a ticket
+## Return 202 Accepted and let the client poll the job status
 
-When you take clothes to the laundry you don't stand there waiting. You get a ticket and come back in the afternoon. An export API can do the same.
+When work takes longer than the timeout, the API should accept the request, immediately return an address for checking progress, and leave the export to a worker. This is called an async job.
 
 ```mermaid
 sequenceDiagram
@@ -116,23 +116,23 @@ sequenceDiagram
 
 `POST /v1/exports` writes a job to a table and immediately returns `202 Accepted` with a `Location` header pointing to `/v1/jobs/001`. A 202 means received, not finished. The client calls that address every few seconds, and the server adds `Retry-After` to say when to ask again. When it's done, `/result` redirects to a signed download link that expires after 15 minutes. The file goes straight from object storage to the customer without passing through the app. If it has already been cleaned up, return `410`.
 
-Creating the job has to be a `POST`. Put it behind a `GET` link, and a browser prefetching, a bot following links or a proxy retrying can each start another 500 MB export.
+Creating the job has to be a `POST`. With a `GET`, a browser prefetching, a bot following links or a proxy retrying can each start another 500 MB export.
 
-If the same job is already running, return the old ticket. Allow each user only a few jobs at a time, with a `429` beyond that.
+If the same job is already running, return the address of that job. Allow each user only a few jobs at a time, with a `429` beyond that.
 
-## The worker shouldn't hold the whole file
+## Have the worker stream the file, hold a lease and send webhooks
 
 Tuesday's pod died because `findAll()` loaded all the data into memory and then built the whole Excel file in memory as well. A worker should read a few thousand rows, write them out, and read on. Make the file ten times larger and memory use stays the same.
 
-On PostgreSQL the driver only reads in portions when `autoCommit` is off and `fetchSize` is above 0; forget either one and it silently loads everything. Write with `SXSSFWorkbook` or CSV, and upload to object storage as you go.
+On PostgreSQL the driver only reads in portions when `autoCommit` is off and `fetchSize` is above 0. Forget either one and the driver loads the whole result without any warning. Write with `SXSSFWorkbook` or CSV, and upload to object storage as you go.
 
-Workers die halfway too. When one takes a job it writes `locked_until` and keeps extending it while it works. If the time passes with no extension, another worker picks the job up with `SKIP LOCKED` and does it again.
+Workers sometimes die halfway. When one takes a job it writes `locked_until` and keeps extending it while it works; this time-limited hold on the job is called a lease. If the time passes with no extension, another worker picks the job up with `SKIP LOCKED` and does it again.
 
-To find out when it's finished, asking every so often is enough for most clients. A partner with their own server can receive a webhook: sign it with `HMAC-SHA256` over the timestamp plus the raw body, and let the receiver reject old timestamps and skip any `event_id` it has already handled. Keep the status API as well, because webhooks can get lost.
+To find out when it's finished, asking every so often is enough for most clients. A partner with their own server can receive a webhook: sign it with `HMAC-SHA256` over the timestamp plus the raw body, and let the receiver reject old timestamps and skip any `event_id` it has already handled. Keep the status API as well, because a webhook may never arrive.
 
-## Call again without charging again
+## Use an Idempotency-Key so retries don't charge twice
 
-Friday's server did stop the duplicate. It just gave the wrong answer. Whoever calls again doesn't want to hear that the request is a duplicate; they want to know how the first one ended.
+Friday's server did stop the second charge, but its response was wrong. The client calls again to learn how the first request ended, and a "duplicate" error doesn't tell it that.
 
 The client generates a key each time the customer presses pay, sends it in the `Idempotency-Key` header, and keeps the same key when it calls again. The server stores the key together with the response:
 
@@ -155,19 +155,19 @@ public ResponseEntity<PaymentResponse> pay(String clientId, String key, PaymentR
 
 When two requests with the same key arrive together, the second `INSERT` has to wait for the first to commit, and then it can read the stored result. Don't replace `ON CONFLICT` with catching a `DataIntegrityViolationException`: on PostgreSQL the transaction is broken after that error and you can't read anything more in it.
 
-This code is right when the money lives in your own database. If you call an outside payment gateway, save the key and commit first, then call, then write the result. That is when the `409` branch gets something to do, and [the case where the gateway never answers](https://steelreed.com/en/interview/microservices/idempotency-key-external-call-timeout/) needs some thought of its own.
+This code is right when the money lives in your own database. If you call an outside payment gateway, save the key and commit first, then call, then write the result. A second request can then find the key still in progress and get a `409`, while [the case where the gateway never answers](https://steelreed.com/en/interview/microservices/idempotency-key-external-call-timeout/) has to be handled separately.
 
 Not every error should be stored. A malformed body (`400`) shouldn't, so the customer can fix it and resend. "Insufficient balance" is a real result, so store it. If the database connection drops halfway, the key is rolled back with everything else, and the next call runs like the first.
 
-## Write it down for the caller
+## Document error codes and generate OpenAPI from code
 
-Friday's app read `409` as a failure because nobody had told it otherwise. The documentation of each endpoint should have its required headers, a cURL command that works, and a table of error codes with a column for what the client should do: on `409` wait and call again with the same key, on `422` stop and fix the code.
+Friday's app read `409` as a failure because the documentation didn't say what it meant. The documentation of each endpoint should have its required headers, a cURL command that works, and a table of error codes with a column for what the client should do: on `409` wait and call again with the same key, on `422` stop and fix the code.
 
-Generate OpenAPI from the code so the two don't drift apart, and run the sample cURL commands in CI.
+Generate OpenAPI from the code so the documentation always matches the API, and run the sample cURL commands in CI.
 
 ## Exercises
 
-### Exercise 1: Review the AI's export endpoint
+### Exercise 1: Fix an export endpoint that uses GET and byte[]
 
 An AI writes `@GetMapping("/products/jobs/export") ResponseEntity<byte[]> export(@RequestParam String name)`. Inside, it calls `repo.findAll(spec)`, builds an `XSSFWorkbook` and returns a `byte[]`. Its note says "simple, works well with the test data". What happens with real data, and how would you redesign it?
 
@@ -176,12 +176,12 @@ Past 60 seconds the client gets a `504` while the server keeps working, holding 
 
 The query result, the workbook and the byte array all sit in the heap together. A few hundred MB of data and the memory is gone.
 
-A `GET` can be repeated by anyone, machines included.
+A `GET` can be repeated by a browser, a bot or a proxy on its own, and each repeat starts another export.
 
 The redesign: `POST /v1/exports` returns `202` with a `Location`. A worker reads with a `fetchSize`, writes with `SXSSFWorkbook` or CSV, and uploads to object storage in parts. `GET /v1/jobs/{id}` carries `Retry-After`, `/result` returns `303` to a link that expires, and `410` once the file has been cleaned up.
 ::::
 
-### Exercise 2: Reported as failed, but the money is gone
+### Exercise 2: A retry gets 409 although the payment succeeded
 
 The log shows the first request returned `201` after 9 seconds. The client's timeout is 8 seconds. It called again with the same `Idempotency-Key`, got `409 Duplicated!` and showed "Payment failed". Where do you fix it?
 
@@ -190,7 +190,7 @@ Fix the server first. The second call came after the first had finished, so it m
 
 Fix the client: on `409 REQUEST_IN_PROGRESS`, wait and call again with the same key, and show "processing" in the meantime. A timeout of 8 seconds for something that sometimes takes 9 is too tight; extend it, or turn slow payments into a job.
 
-Then clean up. Find the keys with a stored `201` that the app recorded as failed, and contact those customers before they call you.
+Finally, take care of the customers already affected. Find the keys with a stored `201` that the app recorded as failed, and contact those customers before they call you.
 ::::
 
 ## Useful phrases for interviews

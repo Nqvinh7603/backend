@@ -16,15 +16,15 @@ tags: [aws, ec2, auto-scaling, alb, instance-refresh, zero-downtime]
 
 App chạy trên một máy `t3.medium`, CPU thường xuyên 90%. Bạn muốn lên `m7i.large`, mở console, tìm được mục "Change instance type" và thấy nó không bấm được. Phải stop máy trước. Mà stop là app ngừng phục vụ.
 
-## Kiểm tra máy mới có boot được không
+## Kiểm tra driver, AMI và ổ đĩa trước khi đổi instance type
 
 Làm việc này trước khi đụng tới máy đang chạy. Từ `t3` sang `m7i` thì yên tâm, cả hai đều là x86 và cùng nền Nitro. Từ đời cũ như `t2`, `m4` sang Nitro thì phải cài driver ENA và NVMe từ trước, rồi xem `fstab` có ghi cứng tên ổ đĩa không, vì tên ổ sẽ đổi. Thiếu thì máy có thể không boot hoặc lên mà không có mạng. Còn sang Graviton (`m7g`) là đổi sang chip ARM, phải dùng AMI ARM và dựng máy mới.
 
 Xem luôn máy có ổ instance store không. Dữ liệu trên loại ổ này mất sạch khi stop, chỉ ổ EBS là còn.
 
-## Một máy: chọn giờ vắng và dừng vài phút
+## Đổi instance type khi chỉ có một máy EC2
 
-Với app nội bộ hoặc web ít khách ban đêm, đây là cách đáng chọn. Tạo một AMI để còn đường lùi, rồi kiểm tra máy đã gắn Elastic IP chưa. Không có Elastic IP thì sau khi start máy nhận IP công khai mới, và DNS của bạn trỏ vào chỗ không còn là của mình.
+Với app nội bộ hoặc web ít khách ban đêm, chọn giờ vắng rồi dừng máy vài phút là cách hợp lý. Tạo một AMI để khôi phục được nếu hỏng, rồi kiểm tra máy đã gắn Elastic IP chưa. Không có Elastic IP thì sau khi start máy nhận IP công khai mới, còn DNS vẫn trỏ vào IP cũ không còn là của bạn.
 
 ```bash
 aws ec2 stop-instances --instance-ids i-0abc
@@ -33,22 +33,22 @@ aws ec2 modify-instance-attribute --instance-id i-0abc --instance-type Value=m7i
 aws ec2 start-instances --instance-ids i-0abc
 ```
 
-Máy lên rồi thì mở app bằng tên miền thật, đừng dừng ở chữ "running" trên console.
+Máy lên rồi thì mở app bằng tên miền thật để kiểm tra. Chữ "running" trên console chỉ cho biết máy đã bật, chưa cho biết app đã chạy.
 
-## Có ALB: dựng máy mới bên cạnh
+## Thay máy EC2 sau ALB mà không downtime
 
-Khi vài phút cũng không được phép mất thì để yên máy đang chạy và dựng một máy khác.
+Khi không được phép ngừng dù chỉ vài phút, hãy để yên máy đang chạy và dựng một máy khác bên cạnh.
 
 1. Tạo AMI từ máy cũ, launch máy `m7i.large` từ AMI đó.
 2. Đăng ký máy mới vào target group, chờ tới khi báo healthy.
 3. Deregister máy cũ. ALB thôi gửi request mới và chờ request đang chạy xong, khoảng chờ này gọi là deregistration delay, mặc định 300 giây.
 4. Xem lỗi và độ trễ vài phút, ổn thì terminate máy cũ.
 
-Bước 1 có một cái bẫy: lệnh `create-image` mặc định reboot máy để ảnh đĩa nhất quán. Chạy nó trên máy duy nhất đang phục vụ là bạn tự gây downtime. Thêm `--no-reboot`, và chấp nhận rằng thứ chưa kịp ghi xuống đĩa sẽ không có trong ảnh.
+Ở bước 1 cần chú ý: lệnh `create-image` mặc định reboot máy để ảnh đĩa nhất quán. Chạy nó trên máy duy nhất đang phục vụ là bạn tự gây downtime. Thêm `--no-reboot`, và chấp nhận rằng dữ liệu chưa kịp ghi xuống đĩa sẽ không có trong ảnh.
 
-## Có Auto Scaling Group: đổi khuôn rồi cho thay máy
+## Đổi launch template và chạy instance refresh cho ASG
 
-ASG dựng máy theo launch template. Bạn tạo một version mới với type mới, rồi yêu cầu nó thay dần các máy đang có:
+Auto Scaling Group (ASG) dựng máy theo launch template. Bạn tạo một version mới với type mới, rồi yêu cầu nó thay dần các máy đang có:
 
 ```bash
 aws ec2 create-launch-template-version --launch-template-id lt-0abc \
@@ -58,28 +58,28 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name order-api \
   --preferences '{"MinHealthyPercentage":100,"MaxHealthyPercentage":150,"InstanceWarmup":180,"AutoRollback":true}'
 ```
 
-Hai số 100 và 150 bảo ASG luôn giữ đủ máy khoẻ và được dựng dư ra trong lúc thay. Bỏ trống cả hai thì mặc định là tắt máy cũ cùng lúc với dựng máy mới, sức tải hụt đi một đoạn.
+Hai số 100 và 150 bảo ASG luôn giữ đủ máy khoẻ và được dựng dư ra trong lúc thay. Bỏ trống cả hai thì mặc định là tắt máy cũ cùng lúc với dựng máy mới, nên trong một lúc nhóm có ít máy phục vụ hơn bình thường.
 
-Máy mới không qua health check thì ASG thử lại tới một giờ mới coi là thất bại, lúc đó `AutoRollback` mới đưa nhóm về version cũ. Lần đầu làm, hãy ngồi xem máy đầu tiên lên đã. Rollback cũng không chạy được nếu nhóm đang trỏ vào `$Latest` hay `$Default` thay vì một số version cụ thể.
+Máy mới không qua health check thì ASG thử lại tới một giờ mới coi là thất bại, lúc đó `AutoRollback` mới đưa nhóm về version cũ. Lần đầu làm, hãy theo dõi tới khi máy đầu tiên healthy. Rollback cũng không chạy được nếu nhóm đang trỏ vào `$Latest` hay `$Default` thay vì một số version cụ thể.
 
-## Thay máy êm mà vẫn thấy vài lỗi 502
+## Sửa lỗi 502 khi thay máy: graceful shutdown và health check
 
-Thường là do app tắt quá vội, request đang chạy dở bị cắt. Spring Boot từ 3.4 mặc định chờ request xong mới tắt; bản cũ hơn thì đặt `server.shutdown=graceful`.
+Thay máy đúng các bước trên mà vẫn thấy vài lỗi 502 thì thường là do app tắt quá nhanh, request đang chạy dở bị cắt. Spring Boot từ 3.4 mặc định chờ request xong mới tắt; bản cũ hơn thì đặt `server.shutdown=graceful`.
 
-Chiều ngược lại là máy mới nhận khách quá sớm. Health check trỏ vào `/` có thể trả 200 trong khi app chưa nối được database, nên trỏ vào `/actuator/health`. Với ASG, nhớ bật health check kiểu ELB, mặc định nó chỉ nhìn trạng thái của chính EC2. Lúc đó có một rủi ro mới: `/actuator/health` tính cả database, database chết một lúc là ASG tưởng mọi máy đều hỏng và thay hết. Có nhiều máy rồi thì nên tách một health group không gồm database cho nó xem.
+Lỗi ngược lại là máy mới nhận request quá sớm. Health check trỏ vào `/` có thể trả 200 trong khi app chưa nối được database, nên trỏ vào `/actuator/health`. Với ASG, nhớ bật health check kiểu ELB, mặc định nó chỉ nhìn trạng thái của chính EC2. Lúc đó có một rủi ro mới: `/actuator/health` tính cả database, database chết một lúc là ASG tưởng mọi máy đều hỏng và thay hết. Có nhiều máy rồi thì nên tách một health group không gồm database cho ASG kiểm tra.
 
-Máy mới cứ lên rồi bị thay liên tục thì xem JVM khởi động mất bao lâu, `InstanceWarmup` và grace period phải dài hơn khoảng đó. Khách bị đăng xuất hàng loạt là do session nằm trong RAM của máy vừa tắt, hãy đưa nó ra Redis.
+Nếu máy mới lên rồi bị thay liên tục, hãy đo xem JVM khởi động mất bao lâu, `InstanceWarmup` và grace period phải dài hơn khoảng đó. Khách bị đăng xuất hàng loạt là do session nằm trong RAM của máy vừa tắt, hãy đưa nó ra Redis.
 
 Muốn gõ thử các lệnh này thì có [AWS lab trên SteelReed](https://steelreed.com/project/?tab=aws-labs). Khi đi phỏng vấn, chủ đề này hay được hỏi thành hai câu: [đổi cỡ một EC2 an toàn](https://steelreed.com/interview/devops/aws-ec2-resize-instance-safely/) và [đổi type cho cả nhóm sau ALB](https://steelreed.com/interview/devops/aws-asg-instance-refresh-change-instance-type/).
 
 ## Bài tập
 
-### Bài 1: ASG một máy
+### Bài 1: Instance refresh gây downtime khi ASG có một máy
 
 ASG đặt `min = max = desired = 1`. Bạn chạy instance refresh, không truyền `--preferences`, và app ngừng một lúc. Vì sao, sửa thế nào?
 
 ::::deep[Lời giải Bài 1]
-Không truyền gì thì ASG tắt máy cũ cùng lúc với dựng máy mới. Nhóm có đúng một máy nên trong lúc máy mới khởi động không còn ai phục vụ.
+Không truyền gì thì ASG tắt máy cũ cùng lúc với dựng máy mới. Nhóm có đúng một máy nên trong lúc máy mới khởi động không còn máy nào phục vụ.
 
 Đặt `MinHealthyPercentage` là 100 và ghi rõ `MaxHealthyPercentage`, ví dụ 200. Khi đó ASG dựng máy mới trước, chờ nó khoẻ rồi mới tắt máy cũ, trong lúc thay thì nhóm tạm có hai máy. Muốn chắc hơn thì nâng `max` lên 2 trước khi chạy, xong trả về 1. Xem thêm [đổi instance type cho cả ASG](https://steelreed.com/interview/devops/aws-asg-instance-refresh-change-instance-type/).
 ::::
