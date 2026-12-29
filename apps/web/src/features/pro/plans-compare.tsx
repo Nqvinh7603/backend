@@ -397,7 +397,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode, isLocked }: { local
         const price = effectivePrice(plan);
         const body = (
           <>
-            <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-ui text-foreground">
+            <span className="flex min-w-16 flex-1 flex-wrap items-baseline gap-x-2 text-ui text-foreground">
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
               {plan.code === tryCode && <span className="text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
