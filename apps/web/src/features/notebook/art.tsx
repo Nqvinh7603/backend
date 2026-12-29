@@ -5,12 +5,12 @@ import type { LocalArt, LocalTreeNode } from "./types";
 // Hình minh hoạ trong một khối của trang sổ. Mọi hình vẽ từ dữ liệu bằng HTML + CSS (notebook.css): chữ chọn được, đọc được bằng trình đọc màn hình, tự xuống dòng ở điện thoại.
 
 // Tên dài như DataSourceAutoConfiguration không vừa một dòng ở điện thoại: cho xuống dòng ở ranh giới chữ hoa hoặc sau dấu chấm,
-// ngoặc, thay vì bẻ giữa một từ ("Configu-ration"). Tên ngắn hơn 20 ký tự để nguyên.
+// ngoặc, thay vì bẻ giữa một từ ("Configu-ration"). Tên ngắn hơn 14 ký tự để nguyên.
 export function Breakable({ text }: { text: string }) {
-  return text.split(/(\S{20,})/).map((run, index) =>
+  return text.split(/(\S{14,})/).map((run, index) =>
     index % 2 === 0
       ? run
-      : run.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[.(<,/=])(?=[\p{L}"@(])/u).map((piece, at) => (
+      : run.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[.(<,/=_:@])(?=[\p{L}"@(])/u).map((piece, at) => (
           <Fragment key={`${index}-${at}`}>
             {at > 0 && <wbr />}
             {piece}

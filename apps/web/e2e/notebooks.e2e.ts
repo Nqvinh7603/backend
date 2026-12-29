@@ -50,6 +50,7 @@ const problems = (page: Page) =>
 for (const book of BOOKS)
   for (const { width, theme } of VIEWS)
     test(`${book} ở ${width} (${theme}): chữ nằm gọn trong khối`, async ({ page, baseURL }) => {
+      test.setTimeout(90_000); // cuốn DevOps có 15 trang, hai ngôn ngữ
       await page.setViewportSize({ width, height: 900 });
       await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
       const found: string[] = [];

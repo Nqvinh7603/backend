@@ -812,7 +812,11 @@
   }
   .nb-table th,
   .nb-table td {
-    padding-inline: 0.45rem;
+    padding-inline: 0.375rem;
+  }
+  /* Bảng bốn cột: chữ nhỏ hơn một nấc để cột cuối không bị cắt. */
+  .nb-table:has(th:nth-child(4)) {
+    font-size: 0.75rem;
   }
   .nb-band {
     min-height: 0;
