@@ -17,8 +17,8 @@ Cache đỡ 99% lượt đọc thì database phía sau chỉ quen chịu 1%, nê
 :::
 
 ::::sheet
-### Vì sao sự cố cache nguy hiểm
-Hit rate 99% nghĩa là DB chỉ được thiết kế cho 1% tải: mất cache là **sự cố**, không phải chậm đi. Ba kiểu kinh điển khác nhau ở số key bị ảnh hưởng.
+### Phân biệt cache avalanche, breakdown và penetration
+Khi cache đỡ 99% lượt đọc, database chỉ quen chịu 1% nên mất cache là database sập theo. Ba kiểu sự cố khác nhau ở những key bị ảnh hưởng.
 
 | Sự cố | Chuyện gì xảy ra |
 | --- | --- |
@@ -26,8 +26,8 @@ Hit rate 99% nghĩa là DB chỉ được thiết kế cho 1% tải: mất cache
 | Breakdown | Một key nóng hết hạn |
 | Penetration | Key không có ở cả cache lẫn DB |
 
-### Avalanche và TTL có jitter
-Cache chết thì cần HA và **bảo vệ DB** (bulkhead, circuit breaker). Một triệu key cùng `TTL = 3600` thì cùng biến mất lúc 01:00; **jitter** rải thời điểm hết hạn.
+### Chống cache avalanche bằng TTL có jitter
+Một triệu key nạp lúc 00:00 với `TTL = 3600` sẽ cùng hết hạn lúc 01:00, nên cộng trừ một khoảng ngẫu nhiên (**jitter**) vào TTL. Nếu cả Redis chết thì cần failover và giới hạn số truy vấn xuống DB.
 
 ```java
 ttlWithJitter(600, 0.1)
@@ -35,8 +35,8 @@ ttlWithJitter(600, 0.1)
 // hết hạn rải trong 540–660 giây
 ```
 
-### Breakdown: chỉ một request nạp
-Key nóng hết hạn, hàng nghìn request cùng miss và cùng chạy query (**stampede**). Đo trên Caffeine: 100 thread tự check-then-put gọi DB 100 lần, `cache.get(key, loader)` gọi 1 lần.
+### Chống cache breakdown bằng single-flight
+Khi một key nóng hết hạn, hàng nghìn request cùng chạy một truy vấn nặng. **Single-flight** chỉ cho một request đi nạp, nên 100 thread gọi `cache.get(key, loader)` của Caffeine chỉ tạo ra 1 lần gọi DB.
 
 ```mermaid
 flowchart TD
@@ -46,35 +46,35 @@ flowchart TD
   A -->|"Không khoá"| E["XFetch nạp sớm"]
 ```
 
-### Penetration và Bloom filter
-Id không tồn tại thì cache-aside không bao giờ nạp, lần nào cũng xuống DB. **Bloom filter** trả lời "chắc chắn không có" hoặc "có thể có": 1 triệu id, 1% sai chỉ tốn 1,14 MB.
+### Chống cache penetration bằng Bloom filter
+Id không tồn tại thì không có gì để lưu vào cache, nên lần nào cũng xuống DB. **Bloom filter** trả lời "chắc chắn không có" hoặc "có thể có", và chỉ tốn 1,14 MB cho 1 triệu id với tỉ lệ nhầm 1%.
 
-- Validate id sai định dạng ngay ở API
+- API từ chối ngay id sai định dạng
 - Bloom filter chặn id ngẫu nhiên
-- Cache giá trị rỗng TTL 30–60 giây đỡ phần lọt
+- Lưu câu trả lời "không có" trong 30–60 giây
 
-### Hot key, big key, hết bộ nhớ
-Một key luôn nằm trên một node, nên **hot key** làm node đó quá tải và thêm node không giúp. **Big key** vài MB chặn Redis vì Redis chạy lệnh trên một thread.
+### Xử lý hot key, big key và maxmemory trong Redis
+Một key luôn nằm trên một node, nên hot key làm node đó quá tải và thêm node không giúp được. Big key vài MB bắt lệnh khác phải chờ vì Redis chạy lệnh trên một thread.
 
-| Vấn đề | Cách chữa |
+| Vấn đề | Cách xử lý |
 | --- | --- |
-| Hot key | Local cache TTL ngắn, nhân bản key |
-| Big key | Chia nhỏ, nén, xoá bằng `UNLINK` |
-| Đạt `maxmemory` | `allkeys-lru` hoặc `allkeys-lfu` |
+| Hot key | Giữ bản sao vài giây trong service |
+| Big key | Chia nhỏ, xoá bằng `UNLINK` |
+| Đầy `maxmemory` | Đặt `allkeys-lru` hoặc `allkeys-lfu` |
 
 ### Ghi nhớ
-- Cache khởi động lại rỗng có thể giết DB lần hai.
-- Hash chia đều key, không chia đều tải: hot key vẫn dồn.
-- Bloom filter không có false negative, không xoá được phần tử.
-- Mặc định `noeviction` từ chối ghi khi đầy.
+- Redis khởi động lại trống có thể làm DB sập lần hai.
+- Redis Cluster chia đều key nhưng không chia đều tải.
+- Bloom filter không bỏ sót id có thật và không xoá được phần tử.
+- Mặc định `noeviction` từ chối ghi khi đầy bộ nhớ.
 ### Điểm phỏng vấn
-- Avalanche, breakdown, penetration khác gì? → Nhiều key, một key nóng, key không tồn tại.
-- Key nóng hết hạn làm DB quá tải? → Single-flight luôn bật, thêm refresh nền hoặc mutex.
-- Cache null có nhược điểm gì? → Mỗi id rác chiếm một key.
+- Avalanche, breakdown, penetration khác gì? → Nhiều key hết hạn, một key nóng hết hạn, key không tồn tại.
+- Key nóng hết hạn thì xử lý sao? → Dùng single-flight, thêm job ghi đè hoặc khoá Redis.
+- Cache null có nhược điểm gì? → Mỗi id không có thật chiếm một key.
 ### Lỗi thường gặp
 - Tin `@Cacheable(sync = true)` chống stampede giữa các instance.
-- `disableCachingNullValues()` mở cửa cho penetration.
-- `volatile-*` với key không có TTL dẫn đến lỗi OOM.
+- Bật `disableCachingNullValues()` nên id không tồn tại luôn xuống DB.
+- Dùng `volatile-*` khi key không có TTL, Redis đầy sẽ báo lỗi OOM.
 ::::
 
 ::::lab
@@ -109,11 +109,11 @@ Tạo 4 `BalanceQueryService` (giả lập 4 instance) chung Redis và DB, chia 
 
 Để sáng ra trang bán hàng chạy nhanh, team cho một job nạp sẵn 1 triệu sản phẩm vào Redis lúc 00:00, key nào cũng đặt hạn 3600 giây. Chạy thử thấy ổn. Đúng 01:00, cả triệu key biến mất, 10.000 request mỗi giây rơi thẳng xuống một database vốn chỉ nhận chừng 100 câu truy vấn mỗi giây. Connection cạn, request timeout, client gửi lại, và database sập.
 
-Code không có bug nào. Lâu nay cache đỡ 99% lượt đọc, nên không ai để ý rằng database chưa bao giờ phải chịu phần còn lại.
+Code không có bug nào. Lâu nay cache đỡ 99% lượt đọc, nên không ai để ý rằng database chưa bao giờ phải chịu toàn bộ tải.
 
-## Một triệu key hẹn nhau hết hạn
+## Cache avalanche: nhiều key hết hạn cùng lúc
 
-Kiểu sự cố này gọi là cache avalanche. Chữa ở chỗ đặt hạn, cộng trừ một khoảng ngẫu nhiên để các key hết hạn rải ra:
+Sự cố trên gọi là cache avalanche. Cách sửa nằm ở chỗ đặt hạn: cộng trừ một khoảng ngẫu nhiên để các key hết hạn rải ra:
 
 ```java
 static long ttlWithJitter(long baseSeconds, double jitterRatio) {
@@ -123,13 +123,13 @@ static long ttlWithJitter(long baseSeconds, double jitterRatio) {
 // ttlWithJitter(600, 0.1) -> [644, 623, 553, 645, 651]: hết hạn rải trong 540–660 giây
 ```
 
-Avalanche còn một dạng nặng hơn là cả Redis chết. Có replica và failover thì thời gian chết ngắn lại, nhưng trong vài chục giây đó database vẫn cần được che. Giới hạn số truy vấn do cache miss được chạy cùng lúc, chẳng hạn 50, phần dư trả lỗi sớm. Thà một số khách thấy lỗi còn hơn tất cả cùng thấy.
+Avalanche còn một dạng nặng hơn là cả Redis chết. Có replica và failover thì thời gian chết ngắn lại, nhưng trong vài chục giây đó database vẫn cần được bảo vệ. Giới hạn số truy vấn do cache miss được chạy cùng lúc, chẳng hạn 50, phần dư trả lỗi sớm. Một số khách thấy lỗi vẫn tốt hơn là tất cả cùng thấy lỗi.
 
-Lúc Redis sống lại cũng phải cẩn thận. Nó có thể trống trơn, mở hết traffic ngay là database gục lần hai. Nạp trước những key hay dùng rồi mở dần.
+Lúc Redis sống lại cũng phải cẩn thận. Redis có thể không còn key nào, mở hết traffic ngay thì database sập lần hai. Nạp trước những key hay dùng rồi mở dần.
 
-## Một key hết hạn, nghìn request cùng đi nạp
+## Cache breakdown (stampede): một key nóng hết hạn
 
-Trang chủ chỉ có một key, nhưng ai cũng đọc nó. Key hết hạn đúng giờ cao điểm thì hàng nghìn request cùng thấy cache trống và cùng chạy một câu truy vấn nặng. Trường hợp này gọi là breakdown, hay stampede.
+Dữ liệu trang chủ nằm trong một key, và ai vào web cũng đọc key đó. Key hết hạn đúng giờ cao điểm thì hàng nghìn request cùng thấy cache trống và cùng chạy một câu truy vấn nặng. Trường hợp này gọi là breakdown, hay stampede.
 
 Bạn chỉ cần một request đi lấy, những request khác đứng chờ kết quả đó. Caffeine có sẵn việc này:
 
@@ -144,27 +144,27 @@ Product p = local.get(id, productRepo::load);     // single-flight: 100 thread c
 
 Nó gộp trong phạm vi một JVM. Có 50 pod thì vẫn là 50 lần nạp, thường thì database chịu được. Key nào nạp quá nặng thì thêm khoá trên Redis, `SET lock:key token NX PX 3000`, để cả cụm chỉ một pod đi nạp. Còn vài key bạn biết trước là nóng, như trang chủ hay hàng flash sale, thì đừng đặt hạn. Cho một job ghi đè lên chúng vài giây một lần.
 
-Nhiều người thêm `@Cacheable(sync = true)` rồi yên tâm. Với Caffeine thì nó làm đúng việc trên. Với `RedisCacheManager` cấu hình mặc định thì không có khoá nào cả, các request vẫn cùng nhau đi nạp.
+Nhiều người thêm `@Cacheable(sync = true)` và nghĩ là đủ. Với Caffeine thì nó làm đúng việc trên. Với `RedisCacheManager` cấu hình mặc định thì không có khoá nào cả, các request vẫn cùng nhau đi nạp.
 
-## Bot hỏi những id không có thật
+## Cache penetration: request tới id không tồn tại
 
-Gọi `/products/999999999` thì cache không có, database cũng không có, và vì không có gì để lưu nên lần sau lại xuống database. Một con bot quét id ngẫu nhiên là đủ biến cache thành vô dụng. Tên của nó là penetration.
+Gọi `/products/999999999` thì cache không có, database cũng không có, và vì không có gì để lưu nên lần sau lại xuống database. Một con bot quét id ngẫu nhiên là đủ làm cache mất tác dụng. Sự cố này gọi là cache penetration.
 
-Loại những id sai định dạng ngay ở API. Với id đúng dạng mà không có, lưu luôn câu trả lời "không có" trong 30 tới 60 giây. Bot dùng id mới mỗi lần thì cách này không đủ, lại còn đầy Redis vì rác. Lúc đó dùng Bloom filter, một cấu trúc rất nhỏ biết chắc id nào chưa từng có: 1 triệu id với tỉ lệ nhầm 1% chỉ tốn 1,14 MB. Nó không xoá được phần tử, nên lâu lâu phải dựng lại.
+Loại những id sai định dạng ngay ở API. Với id đúng dạng mà không có, lưu luôn câu trả lời "không có" trong 30 tới 60 giây. Bot dùng id mới mỗi lần thì cách này không đủ, và Redis còn đầy những key vô ích. Lúc đó dùng Bloom filter, một cấu trúc rất nhỏ biết chắc id nào chưa từng có: 1 triệu id với tỉ lệ nhầm 1% chỉ tốn 1,14 MB. Nó không xoá được phần tử, nên lâu lâu phải dựng lại.
 
-## Key quá nóng, value quá to
+## Hot key, big key và maxmemory-policy trong Redis
 
-Redis Cluster chia key ra nhiều máy, nhưng một key vẫn nằm trọn trên một máy. Cả nước cùng xem một sản phẩm thì máy đó quá tải, và mua thêm máy không giúp gì. Bản Caffeine 2 giây ở trên chữa luôn chuyện này, đổi lại khách có thể thấy giá cũ thêm 2 giây.
+Redis Cluster chia key ra nhiều máy, nhưng một key vẫn nằm trọn trên một máy. Cả nước cùng xem một sản phẩm thì máy đó quá tải, và mua thêm máy không giúp gì. Key như vậy gọi là hot key. Bản Caffeine 2 giây ở trên xử lý được cả trường hợp này, đổi lại khách có thể thấy giá cũ thêm 2 giây.
 
-Value vài MB thì làm mọi lệnh khác phải chờ mỗi khi có người đọc nó. Chia nhỏ ra, và khi xoá thì dùng `UNLINK` thay cho `DEL`.
+Key có value vài MB gọi là big key, nó làm mọi lệnh khác phải chờ mỗi khi có người đọc nó. Chia nhỏ ra, và khi xoá thì dùng `UNLINK` thay cho `DEL`.
 
 Cuối cùng, xem lại `maxmemory-policy`. Mặc định là từ chối ghi khi đầy. Redis chỉ làm cache thì đặt `allkeys-lru` hoặc `allkeys-lfu`.
 
 ## Bài tập
 
-### Bài 1: Flash sale lúc 20:00
+### Bài 1: Chuẩn bị cache cho flash sale 30.000 request mỗi giây
 
-Mở bán 50 sản phẩm, dự kiến 30.000 request mỗi giây vào trang chi tiết. Database chịu tối đa 2.000 truy vấn mỗi giây, service có 40 pod. Bạn chuẩn bị cache thế nào?
+Lúc 20:00 mở bán 50 sản phẩm, dự kiến 30.000 request mỗi giây vào trang chi tiết. Database chịu tối đa 2.000 truy vấn mỗi giây, service có 40 pod. Bạn chuẩn bị cache thế nào?
 
 ::::deep[Lời giải Bài 1]
 1. Lúc 19:50, một job nạp 50 sản phẩm vào Redis không đặt hạn, rồi ghi đè mỗi 5 giây. Không key nào hết hạn giữa giờ bán.
@@ -174,16 +174,16 @@ Mở bán 50 sản phẩm, dự kiến 30.000 request mỗi giây vào trang chi
 5. Trừ kho không dựa vào cache. Dùng `UPDATE ... WHERE stock > 0` hoặc `DECR`.
 ::::
 
-### Bài 2: "Đã chống stampede và penetration"
+### Bài 2: Duyệt @Cacheable(sync = true) với RedisCacheManager
 
-AI cấu hình `RedisCacheManager` với `disableCachingNullValues()` và `@Cacheable(value = "product", sync = true, unless = "#result == null")`. Service chạy 30 pod, bot đang quét id ngẫu nhiên. Câu mô tả ở trên sai những chỗ nào?
+AI báo "đã chống stampede và penetration" sau khi cấu hình `RedisCacheManager` với `disableCachingNullValues()` và `@Cacheable(value = "product", sync = true, unless = "#result == null")`. Service chạy 30 pod, bot đang quét id ngẫu nhiên. Lời báo đó sai những chỗ nào?
 
 ::::deep[Lời giải Bài 2]
 Đoạn này còn chưa chạy được: `sync = true` không đi cùng `unless`, Spring ném `IllegalStateException` ngay lần gọi đầu. Phải bỏ `unless`.
 
 Bỏ rồi thì stampede vẫn còn, vì với Redis cấu hình mặc định `sync` không khoá gì. Đặt Caffeine `get(key, loader)` phía trước, thêm khoá trên Redis cho vài key nạp nặng.
 
-Penetration thì mở toang. Không lưu null nghĩa là mọi id của bot đều xuống database. Kiểm định dạng id, cho lưu null 30 giây. Id ngẫu nhiên quá nhiều thì thêm Bloom filter chứa mọi id đang có.
+Penetration thì chưa được chặn. Không lưu null nghĩa là mọi id của bot đều xuống database. Kiểm định dạng id, cho lưu null 30 giây. Id ngẫu nhiên quá nhiều thì thêm Bloom filter chứa mọi id đang có.
 ::::
 
 ## Từ vựng tiếng Anh
