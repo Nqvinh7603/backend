@@ -15,6 +15,7 @@ export const javaConcurrency: Notebook = {
       id: "threads",
       title: { vi: "Thread trong Java", en: "Threads in Java" },
       topics: ["concurrency"],
+      picture: "threads",
       blocks: [
         {
           id: "process-thread",
@@ -27,13 +28,16 @@ export const javaConcurrency: Notebook = {
             vi: "Biến cục bộ nằm trên stack riêng, nhưng object nó trỏ tới có thể dùng chung.",
             en: "A local variable lives on its own stack, but the object it points to may be shared.",
           },
-          points: [],
+          points: [
+            { vi: "Mỗi process có bộ nhớ và tài nguyên riêng.", en: "Each process has its own memory and resources." },
+            { vi: "Mỗi thread còn có program counter riêng.", en: "Each thread also has its own program counter." },
+          ],
           art: {
-            kind: "table",
-            head: ["", { vi: "Riêng", en: "Own" }, { vi: "Chung", en: "Shared" }],
+            kind: "slots",
             rows: [
-              ["Process", { vi: "bộ nhớ, tài nguyên", en: "memory, resources" }, { vi: "gần như không", en: "almost nothing" }],
-              ["Thread", "stack, program counter", { vi: "heap, biến static", en: "heap, static fields" }],
+              { label: { vi: "Heap (chung)", en: "Heap (shared)" }, items: ["User#1", { vi: "biến static", en: "static fields" }] },
+              { label: { vi: "Stack của thread A", en: "Thread A's stack" }, items: ["id = 7", "user → User#1"] },
+              { label: { vi: "Stack của thread B", en: "Thread B's stack" }, items: ["id = 9", "user → User#1"] },
             ],
           },
         },
@@ -55,11 +59,24 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "Thread t = new Thread(() -> work());" },
-              { code: "t.start();", note: { vi: "chạy trên thread mới", en: "runs on a new thread" } },
-              { code: "t.run();", note: { vi: "sai: vẫn chạy trên thread hiện tại", en: "wrong: still the current thread" } },
+            kind: "compare",
+            sides: [
+              {
+                name: "`t.start()`",
+                items: [
+                  { vi: "Tạo thread mới", en: "Creates a new thread" },
+                  { vi: "Chạy trên `Thread-0`", en: "Runs on `Thread-0`" },
+                  { vi: "`main` chạy tiếp ngay", en: "`main` carries on at once" },
+                ],
+              },
+              {
+                name: "`t.run()`",
+                items: [
+                  { vi: "Không tạo thread nào", en: "Creates no thread" },
+                  { vi: "Chạy trên `main`", en: "Runs on `main`" },
+                  { vi: "`main` phải đợi", en: "`main` has to wait" },
+                ],
+              },
             ],
           },
         },
@@ -74,19 +91,28 @@ export const javaConcurrency: Notebook = {
             vi: "Thread chờ vào `synchronized` là BLOCKED, còn chờ `ReentrantLock.lock()` là WAITING.",
             en: "A thread waiting to enter `synchronized` is BLOCKED; one waiting in `ReentrantLock.lock()` is WAITING.",
           },
-          points: [],
+          points: [
+            { vi: "Chờ xong, thread quay lại RUNNABLE rồi mới chạy tiếp.", en: "After waiting, a thread returns to RUNNABLE before it continues." },
+            { vi: "Platform thread đang chờ I/O vẫn hiện là RUNNABLE.", en: "A platform thread blocked on I/O still shows as RUNNABLE." },
+          ],
           art: {
-            kind: "table",
-            head: [
-              { vi: "Trạng thái", en: "State" },
-              { vi: "Khi nào", en: "When" },
-            ],
-            rows: [
-              ["RUNNABLE", { vi: "đang chạy, chờ CPU, hoặc platform thread đang chờ I/O", en: "running, waiting for CPU, or a platform thread blocked on I/O" }],
-              ["BLOCKED", { vi: "chờ vào synchronized", en: "waiting to enter synchronized" }],
-              ["WAITING", "wait(), join(), park()"],
-              ["TIMED_WAITING", "sleep(ms), wait(ms), join(ms)"],
-            ],
+            kind: "tree",
+            root: {
+              label: "NEW",
+              note: { vi: "chưa gọi `start()`", en: "`start()` not called yet" },
+              children: [
+                {
+                  label: "RUNNABLE",
+                  note: { vi: "đang chạy hoặc chờ CPU", en: "running or waiting for CPU" },
+                  children: [
+                    { label: "BLOCKED", note: { vi: "chờ vào `synchronized`", en: "waiting to enter `synchronized`" } },
+                    { label: "WAITING", note: "`wait()`, `join()`, `park()`" },
+                    { label: "TIMED_WAITING", note: "`sleep(ms)`, `wait(ms)`, `join(ms)`" },
+                    { label: "TERMINATED", note: { vi: "`run()` đã kết thúc", en: "`run()` has ended" } },
+                  ],
+                },
+              ],
+            },
           },
         },
         {
@@ -107,14 +133,16 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "flow",
+            kind: "lanes",
+            lanes: ["Thread A", "Thread B"],
             steps: [
-              { vi: "A đọc 5", en: "A reads 5" },
-              { vi: "B đọc 5", en: "B reads 5" },
-              { vi: "A ghi 6", en: "A writes 6" },
-              { vi: "B ghi 6: mất một lần cộng", en: "B writes 6: one increment lost" },
+              { lane: 0, text: { vi: "đọc count = 5", en: "reads count = 5" } },
+              { lane: 1, text: { vi: "đọc count = 5", en: "reads count = 5" } },
+              { lane: 0, text: { vi: "ghi count = 6", en: "writes count = 6" } },
+              { lane: 1, text: { vi: "ghi count = 6, mất một lần cộng", en: "writes count = 6, one increment lost" }, bad: true },
             ],
           },
+          wide: true,
         },
         {
           id: "interrupt",
@@ -125,12 +153,8 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
-              vi: "Thread đang sleep() sẽ nhận InterruptedException và cờ bị xoá.",
-              en: "A thread in sleep() gets an InterruptedException and its flag is cleared.",
-            },
-            {
-              vi: "Bắt được thì bật lại cờ hoặc ném tiếp, đừng bỏ qua.",
-              en: "When you catch it, restore the flag or rethrow; never ignore it.",
+              vi: "Bắt exception thì bật lại cờ hoặc ném tiếp, đừng bỏ qua.",
+              en: "When you catch the exception, restore the flag or rethrow; never ignore it.",
             },
             {
               vi: "Vòng lặp tính toán phải tự kiểm tra `isInterrupted()`.",
@@ -138,14 +162,12 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "} catch (InterruptedException e) {" },
-              {
-                code: "  Thread.currentThread().interrupt();",
-                note: { vi: "bật lại cờ", en: "restore the flag" },
-              },
-              { code: "}" },
+            kind: "flow",
+            steps: [
+              { vi: "`main` gọi `worker.interrupt()`", en: "`main` calls `worker.interrupt()`" },
+              { vi: "`sleep()` ném InterruptedException, cờ bị xoá", en: "`sleep()` throws InterruptedException, the flag is cleared" },
+              { vi: "bật lại cờ: `Thread.currentThread().interrupt()`", en: "restore it: `Thread.currentThread().interrupt()`" },
+              { vi: "worker thoát khỏi `run()`", en: "worker returns from `run()`" },
             ],
           },
         },
@@ -158,10 +180,6 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
-              vi: "JVM thoát là daemon dừng ngay, khối `finally` có thể không chạy.",
-              en: "Daemon threads stop abruptly at JVM exit, so `finally` may not run.",
-            },
-            {
               vi: "Phải gọi setDaemon(true) trước start(), nếu không sẽ ném exception.",
               en: "Call setDaemon(true) before start(), or it throws an exception.",
             },
@@ -170,6 +188,27 @@ export const javaConcurrency: Notebook = {
               en: "Virtual threads are always daemon; setDaemon(false) throws an exception.",
             },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Thread thường", en: "Non-daemon" },
+                items: [
+                  { vi: "JVM chờ nó chạy xong", en: "The JVM waits for it to finish" },
+                  { vi: "`finally` chạy bình thường", en: "`finally` runs as usual" },
+                  { vi: "Ví dụ: `main`", en: "Example: `main`" },
+                ],
+              },
+              {
+                name: "Daemon",
+                items: [
+                  { vi: "JVM thoát là dừng ngay", en: "Stops abruptly at JVM exit" },
+                  { vi: "`finally` có thể không chạy", en: "`finally` may not run" },
+                  { vi: "Ví dụ: thread của commonPool", en: "Example: commonPool threads" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "deadlock",
@@ -196,6 +235,16 @@ export const javaConcurrency: Notebook = {
               en: "A thread dump from `jstack` names the deadlocked threads.",
             },
           ],
+          art: {
+            kind: "lanes",
+            lanes: ["Thread A", "Thread B"],
+            steps: [
+              { lane: 0, text: { vi: "giữ khoá 1", en: "holds lock 1" } },
+              { lane: 1, text: { vi: "giữ khoá 2", en: "holds lock 2" } },
+              { lane: 0, text: { vi: "chờ khoá 2", en: "waits for lock 2" }, to: true, bad: true },
+              { lane: 1, text: { vi: "chờ khoá 1", en: "waits for lock 1" }, to: true, bad: true },
+            ],
+          },
         },
         {
           id: "threadlocal",
@@ -204,20 +253,29 @@ export const javaConcurrency: Notebook = {
             vi: "ThreadLocal cho mỗi thread một giá trị riêng của cùng một biến.",
             en: "ThreadLocal gives each thread its own value of the same variable.",
           },
+          hook: {
+            vi: "Thread trong pool được dùng lại, nên request sau có thể thấy dữ liệu của request trước.",
+            en: "Pool threads are reused, so a later request can see an earlier request's data.",
+          },
           points: [
             {
-              vi: "Thread trong pool được dùng lại, nên gọi remove() trong `finally`.",
-              en: "Pool threads are reused, so call remove() in `finally`.",
-            },
-            {
-              vi: "Quên remove() thì rò bộ nhớ và lộ dữ liệu request trước.",
-              en: "Without remove() you leak memory and expose the previous request's data.",
+              vi: "Luôn gọi remove() trong `finally`; quên thì còn rò bộ nhớ.",
+              en: "Always call remove() in `finally`; forgetting it also leaks memory.",
             },
             {
               vi: "Transaction của Spring, SecurityContext và MDC đều dựa trên ThreadLocal.",
               en: "Spring transactions, SecurityContext and MDC all rely on ThreadLocal.",
             },
           ],
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "request 1 trên worker-1 gọi `set(lan)`", en: "request 1 on worker-1 calls `set(lan)`" },
+              { vi: "request 1 xong nhưng quên `remove()`", en: "request 1 ends but forgets `remove()`" },
+              { vi: "worker-1 về pool, vẫn giữ giá trị cũ", en: "worker-1 goes back to the pool with the old value" },
+              { vi: "request 2 trên worker-1 đọc được dữ liệu của Lan", en: "request 2 on worker-1 reads Lan's data" },
+            ],
+          },
         },
       ],
       questions: [
@@ -300,6 +358,10 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
+              vi: "Method thường khoá trên `this`, method static khoá trên `Foo.class`.",
+              en: "An instance method locks on `this`, a static method on `Foo.class`.",
+            },
+            {
               vi: "Hai method synchronized của cùng object chặn nhau vì chung `this`.",
               en: "Two synchronized methods of one object block each other: both lock `this`.",
             },
@@ -309,15 +371,13 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "table",
-            head: [
-              { vi: "Viết", en: "Form" },
-              { vi: "Khoá trên", en: "Locks on" },
-            ],
-            rows: [
-              [{ vi: "method thường", en: "instance method" }, "this"],
-              [{ vi: "method static", en: "static method" }, "Foo.class"],
-              ["synchronized (lock) { … }", "lock"],
+            kind: "lanes",
+            lanes: ["Thread A", "Thread B"],
+            steps: [
+              { lane: 0, text: { vi: "lấy khoá, vào khối", en: "takes the lock, enters" } },
+              { lane: 1, text: { vi: "tới sau: BLOCKED", en: "arrives later: BLOCKED" }, bad: true },
+              { lane: 0, text: { vi: "ra khỏi khối, nhả khoá", en: "leaves the block, releases the lock" }, to: true },
+              { lane: 1, text: { vi: "tới lượt lấy khoá", en: "now takes the lock" } },
             ],
           },
         },
@@ -328,10 +388,14 @@ export const javaConcurrency: Notebook = {
             vi: "Thread đang giữ khoá được vào lại chính khoá đó, JVM đếm số lần vào.",
             en: "A thread that holds a lock can enter it again, and the JVM counts the entries.",
           },
+          hook: {
+            vi: "Trong hình, `a()` và `b()` là hai method synchronized của cùng một object.",
+            en: "In the drawing, `a()` and `b()` are two synchronized methods of one object.",
+          },
           points: [
             {
-              vi: "Số lần đếm về 0 thì khoá mới được nhả.",
-              en: "The lock is released only when the count returns to 0.",
+              vi: "Nhờ vậy a() gọi b() không tự deadlock.",
+              en: "So a() can call b() without deadlocking itself.",
             },
             {
               vi: "ReentrantLock cũng vậy: unlock() phải đủ số lần lock().",
@@ -339,16 +403,12 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "synchronized void a() { b(); }",
-                note: { vi: "đang giữ this", en: "holds this" },
-              },
-              {
-                code: "synchronized void b() { }",
-                note: { vi: "vào lại, không tự deadlock", en: "re-enters, no self-deadlock" },
-              },
+            kind: "flow",
+            steps: [
+              { vi: "vào `a()`: số lần = 1", en: "enter `a()`: count = 1" },
+              { vi: "`a()` gọi `b()`: số lần = 2", en: "`a()` calls `b()`: count = 2" },
+              { vi: "ra khỏi `b()`: số lần = 1, vẫn giữ khoá", en: "leave `b()`: count = 1, still holding the lock" },
+              { vi: "ra khỏi `a()`: số lần = 0, nhả khoá", en: "leave `a()`: count = 0, lock released" },
             ],
           },
         },
@@ -359,26 +419,35 @@ export const javaConcurrency: Notebook = {
             vi: "A happens-before B nghĩa là B chắc chắn thấy mọi thứ A đã ghi.",
             en: "A happens-before B means B is guaranteed to see everything A wrote.",
           },
+          hook: {
+            vi: "Quan hệ này bắc cầu: biến thường ghi trước biến volatile cũng được thấy.",
+            en: "The relation is transitive: a plain write made before a volatile write is visible too.",
+          },
           points: [
+            {
+              vi: "Nhả khoá happens-before lần khoá sau trên cùng object.",
+              en: "An unlock happens-before a later lock on the same object.",
+            },
+            {
+              vi: "t.start() happens-before code trong t; code đó happens-before t.join() trả về.",
+              en: "t.start() happens-before the code in t, which happens-before t.join() returning.",
+            },
             {
               vi: "Thiếu quan hệ này, thread khác có thể đọc giá trị cũ.",
               en: "Without it, another thread may read a stale value.",
             },
-            {
-              vi: "Tính bắc cầu: ghi biến thường trước biến volatile cũng được thấy.",
-              en: "It is transitive: plain writes made before a volatile write are visible too.",
-            },
           ],
           art: {
-            kind: "table",
-            head: [{ vi: "Luật", en: "Rule" }, { vi: "Trước", en: "Before" }, { vi: "Sau", en: "After" }],
-            rows: [
-              ["Monitor", { vi: "nhả khoá", en: "unlock" }, { vi: "lần khoá sau, cùng object", en: "a later lock, same object" }],
-              ["volatile", { vi: "ghi biến", en: "a write" }, { vi: "lần đọc sau, cùng biến", en: "a later read, same field" }],
-              ["start()", { vi: "gọi t.start()", en: "calling t.start()" }, { vi: "code trong t", en: "code in t" }],
-              ["join()", { vi: "code trong t", en: "code in t" }, { vi: "t.join() trả về", en: "t.join() returns" }],
+            kind: "lanes",
+            lanes: ["Thread A", "Thread B"],
+            steps: [
+              { lane: 0, text: { vi: "`data = 42` (biến thường)", en: "`data = 42` (plain field)" } },
+              { lane: 0, text: "`ready = true` (volatile)", to: true },
+              { lane: 1, text: { vi: "đọc `ready` thấy true", en: "reads `ready` and sees true" } },
+              { lane: 1, text: { vi: "đọc `data` chắc chắn ra 42", en: "reads `data`, guaranteed to be 42" } },
             ],
           },
+          wide: true,
         },
         {
           id: "volatile",
@@ -386,6 +455,10 @@ export const javaConcurrency: Notebook = {
           key: {
             vi: "volatile đảm bảo tính nhìn thấy và thứ tự, nhưng không làm count++ nguyên tử.",
             en: "volatile guarantees visibility and ordering, but it doesn't make count++ atomic.",
+          },
+          hook: {
+            vi: "Khai báo cờ là `volatile boolean running = true;`, vòng lặp kiểm tra `while (running)`.",
+            en: "Declare the flag as `volatile boolean running = true;` and loop with `while (running)`.",
           },
           points: [
             {
@@ -398,25 +471,33 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
+            kind: "compare",
+            sides: [
               {
-                code: "volatile boolean running = true;",
-                note: { vi: "đúng: cờ dừng thread", en: "correct: a stop flag" },
+                name: { vi: "volatile là đủ", en: "volatile is enough" },
+                items: [
+                  { vi: "Cờ dừng `running`", en: "A `running` flag" },
+                  { vi: "Chỉ ghi `false`", en: "Only writes `false`" },
+                  { vi: "Thread kia sẽ dừng", en: "The other thread stops" },
+                ],
               },
               {
-                code: "volatile int count; count++;",
-                note: { vi: "sai: vẫn mất lần cộng", en: "wrong: still loses increments" },
+                name: { vi: "volatile chưa đủ", en: "volatile is not enough" },
+                items: [
+                  { vi: "Biến đếm `count++`", en: "A `count++` counter" },
+                  { vi: "Đọc rồi mới ghi", en: "Reads, then writes" },
+                  { vi: "Vẫn mất lần cộng", en: "Still loses increments" },
+                ],
               },
             ],
           },
         },
         {
           id: "atomic",
-          title: { vi: "AtomicInteger và CAS (compare-and-swap)", en: "AtomicInteger and CAS (compare-and-swap)" },
+          title: { vi: "AtomicInteger và phép CAS", en: "AtomicInteger and CAS" },
           key: {
-            vi: "AtomicInteger dùng CAS: giá trị chưa đổi thì ghi, đã đổi thì đọc lại và thử.",
-            en: "AtomicInteger uses CAS: it writes if the value is unchanged, otherwise rereads and retries.",
+            vi: "AtomicInteger dùng CAS (compare-and-swap): giá trị chưa đổi thì ghi, đã đổi thì thử lại.",
+            en: "AtomicInteger uses CAS (compare-and-swap): it writes if the value is unchanged, otherwise it retries.",
           },
           points: [
             {
@@ -424,24 +505,23 @@ export const javaConcurrency: Notebook = {
               en: "When many threads count at once, LongAdder is faster than AtomicLong.",
             },
             {
+              vi: "Đếm theo key: `map.merge(key, 1, Integer::sum)` của ConcurrentHashMap.",
+              en: "To count per key, use ConcurrentHashMap: `map.merge(key, 1, Integer::sum)`.",
+            },
+            {
               vi: "Lỗi ABA: giá trị đổi rồi về cũ, dùng AtomicStampedReference.",
               en: "ABA problem: a value changes and changes back; use AtomicStampedReference.",
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "counter.incrementAndGet();",
-                note: { vi: "cộng 1 nguyên tử", en: "atomic increment" },
-              },
-              {
-                code: "map.merge(key, 1, Integer::sum);",
-                note: {
-                  vi: "đếm theo key (ConcurrentHashMap)",
-                  en: "count per key (ConcurrentHashMap)",
-                },
-              },
+            kind: "lanes",
+            lanes: ["Thread A", "Thread B"],
+            steps: [
+              { lane: 0, text: { vi: "đọc 5", en: "reads 5" } },
+              { lane: 1, text: { vi: "đọc 5", en: "reads 5" } },
+              { lane: 0, text: { vi: "CAS 5 → 6: ghi được", en: "CAS 5 → 6: succeeds" } },
+              { lane: 1, text: { vi: "CAS 5 → 6: thất bại", en: "CAS 5 → 6: fails" }, bad: true },
+              { lane: 1, text: { vi: "đọc lại 6, CAS 6 → 7", en: "rereads 6, CAS 6 → 7" } },
             ],
           },
         },
@@ -452,36 +532,56 @@ export const javaConcurrency: Notebook = {
             vi: "Mặc định dùng synchronized; cần tryLock, timeout hoặc khoá công bằng thì dùng ReentrantLock.",
             en: "Use synchronized by default, and ReentrantLock when you need tryLock, a timeout or fairness.",
           },
+          hook: {
+            vi: "Thread đang chờ vào synchronized không interrupt được; chờ bằng `lockInterruptibly()` thì được.",
+            en: "A thread waiting to enter synchronized can't be interrupted; one in `lockInterruptibly()` can.",
+          },
           points: [
             {
               vi: "Cả hai đều tái nhập được và đảm bảo happens-before.",
               en: "Both are reentrant and both guarantee happens-before.",
             },
             {
-              vi: "ReentrantLock tạo được nhiều Condition; synchronized chỉ có một hàng chờ.",
-              en: "ReentrantLock can have several Conditions; synchronized has a single wait set.",
+              vi: "Gọi `lock()` ngay trước `try`, gọi `unlock()` trong `finally`.",
+              en: "Call `lock()` right before `try`, and `unlock()` in `finally`.",
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "lock.lock();" },
-              { code: "try { work(); }" },
+            kind: "compare",
+            sides: [
               {
-                code: "finally { lock.unlock(); }",
-                note: { vi: "thiếu dòng này thì khoá không được nhả", en: "without this the lock is never released" },
+                name: "synchronized",
+                items: [
+                  { vi: "JVM tự nhả khoá", en: "The JVM releases the lock" },
+                  { vi: "Chờ tới khi có khoá", en: "Waits until it gets the lock" },
+                  { vi: "Không có chế độ công bằng", en: "Has no fair mode" },
+                  { vi: "Một hàng chờ", en: "One wait set" },
+                ],
+              },
+              {
+                name: "ReentrantLock",
+                items: [
+                  { vi: "Phải tự gọi `unlock()`", en: "You must call `unlock()`" },
+                  { vi: "`tryLock()` có timeout", en: "`tryLock()` takes a timeout" },
+                  { vi: "Công bằng: `new ReentrantLock(true)`", en: "Fair: `new ReentrantLock(true)`" },
+                  { vi: "Nhiều Condition", en: "Several Conditions" },
+                ],
               },
             ],
           },
         },
         {
           id: "dcl",
-          title: { vi: "volatile trong double-checked locking", en: "volatile in double-checked locking" },
+          title: { vi: "Double-checked locking cần volatile", en: "Double-checked locking needs volatile" },
           key: {
             vi: "Thiếu volatile trong double-checked locking, thread khác có thể thấy object chưa khởi tạo xong.",
             en: "Without volatile in double-checked locking, another thread may see a partly constructed object.",
           },
           points: [
+            {
+              vi: "Khai báo đúng: `private static volatile Foo instance;`",
+              en: "Correct declaration: `private static volatile Foo instance;`",
+            },
             {
               vi: "Kiểm tra lần hai vì thread khác có thể vừa tạo xong.",
               en: "The second check is there because another thread may have just created it.",
@@ -492,12 +592,13 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "private static volatile Foo instance;",
-                note: { vi: "bắt buộc volatile", en: "volatile is required" },
-              },
+            kind: "lanes",
+            lanes: ["Thread A", "Thread B"],
+            steps: [
+              { lane: 0, text: { vi: "thấy null, lấy khoá", en: "sees null, takes the lock" } },
+              { lane: 0, text: { vi: "gán `instance` trước khi ghi xong field", en: "sets `instance` before its fields" }, to: true },
+              { lane: 1, text: { vi: "thấy `instance` khác null", en: "sees `instance` is not null" } },
+              { lane: 1, text: { vi: "đọc field ra giá trị mặc định", en: "reads default field values" }, bad: true },
             ],
           },
         },
@@ -574,10 +675,10 @@ export const javaConcurrency: Notebook = {
           art: {
             kind: "flow",
             steps: [
-              "submit(task)",
-              { vi: "việc vào hàng đợi", en: "task is queued" },
-              { vi: "worker rảnh lấy việc", en: "a free worker takes it" },
-              { vi: "worker chạy việc", en: "the worker runs it" },
+              "`submit(task)`",
+              { vi: "việc vào hàng đợi", en: "the task is queued" },
+              { vi: "worker rảnh lấy việc và chạy", en: "a free worker takes it and runs it" },
+              { vi: "worker quay lại lấy việc tiếp theo", en: "the worker comes back for the next task" },
             ],
           },
         },
@@ -597,19 +698,31 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
+              vi: "Hình: core 2, hàng đợi 3, max 4, chưa việc nào xong.",
+              en: "In the drawing: core 2, queue 3, max 4, and no task has finished.",
+            },
+            {
               vi: "Thread vượt core tự kết thúc khi rảnh quá keepAliveTime.",
               en: "Threads above core end after being idle longer than keepAliveTime.",
             },
           ],
           art: {
-            kind: "flow",
-            steps: [
-              { vi: "chưa đủ core: tạo thread", en: "below core: add a thread" },
-              { vi: "đủ core: vào hàng đợi", en: "at core: queue it" },
-              { vi: "hàng đợi đầy: tăng tới max", en: "queue full: grow to max" },
-              { vi: "đã tới max: từ chối", en: "at max: reject" },
+            kind: "slots",
+            rows: [
+              { label: { vi: "1. Tạo thread core", en: "1. Add core threads" }, items: [{ vi: "việc 1", en: "task 1" }, { vi: "việc 2", en: "task 2" }] },
+              {
+                label: { vi: "2. Vào hàng đợi", en: "2. Queue" },
+                items: [
+                  { vi: "việc 3", en: "task 3" },
+                  { vi: "việc 4", en: "task 4" },
+                  { vi: "việc 5", en: "task 5" },
+                ],
+              },
+              { label: { vi: "3. Tăng tới max", en: "3. Grow to max" }, items: [{ vi: "việc 6", en: "task 6" }, { vi: "việc 7", en: "task 7" }] },
+              { label: { vi: "4. Từ chối", en: "4. Reject" }, items: [{ vi: "việc 8", en: "task 8" }] },
             ],
           },
+          wide: true,
         },
         {
           id: "factories",
@@ -620,17 +733,33 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
+              vi: "newSingleThreadExecutor cũng có hàng đợi không giới hạn.",
+              en: "newSingleThreadExecutor has an unbounded queue too.",
+            },
+            {
               vi: "Production nên tự tạo ThreadPoolExecutor với hàng đợi có giới hạn.",
               en: "In production, create a ThreadPoolExecutor with a bounded queue.",
             },
           ],
           art: {
-            kind: "table",
-            head: ["", { vi: "Không giới hạn", en: "Unbounded" }, { vi: "Rủi ro", en: "Risk" }],
-            rows: [
-              ["newFixedThreadPool", { vi: "hàng đợi", en: "queue" }, { vi: "việc dồn lại, hết heap", en: "tasks pile up, heap runs out" }],
-              ["newSingleThreadExecutor", { vi: "hàng đợi", en: "queue" }, { vi: "việc dồn lại, hết heap", en: "tasks pile up, heap runs out" }],
-              ["newCachedThreadPool", { vi: "số thread", en: "thread count" }, { vi: "tạo hàng nghìn thread", en: "thousands of threads" }],
+            kind: "compare",
+            sides: [
+              {
+                name: "Fixed",
+                items: [
+                  { vi: "Số thread cố định", en: "Fixed number of threads" },
+                  { vi: "Hàng đợi không giới hạn", en: "The queue is unbounded" },
+                  { vi: "Việc dồn lại, hết heap", en: "Tasks fill the heap" },
+                ],
+              },
+              {
+                name: "Cached",
+                items: [
+                  { vi: "Thiếu là tạo thêm", en: "Adds threads as needed" },
+                  { vi: "Hàng đợi không giữ việc", en: "The queue holds no tasks" },
+                  { vi: "Tới hàng nghìn thread", en: "Thousands of threads" },
+                ],
+              },
             ],
           },
         },
@@ -638,8 +767,8 @@ export const javaConcurrency: Notebook = {
           id: "rejection",
           title: { vi: "RejectedExecutionHandler khi pool đầy", en: "RejectedExecutionHandler when the pool is full" },
           key: {
-            vi: "Khi pool đầy, RejectedExecutionHandler xử lý việc mới; mặc định là AbortPolicy ném exception.",
-            en: "When the pool is full, a RejectedExecutionHandler handles new tasks; the default AbortPolicy throws.",
+            vi: "Khi pool đầy, RejectedExecutionHandler xử lý việc mới; mặc định ném RejectedExecutionException.",
+            en: "When the pool is full, a RejectedExecutionHandler handles new tasks; the default throws RejectedExecutionException.",
           },
           points: [
             {
@@ -655,13 +784,7 @@ export const javaConcurrency: Notebook = {
             kind: "table",
             head: ["Policy", { vi: "Làm gì", en: "Does" }],
             rows: [
-              [
-                "AbortPolicy",
-                {
-                  vi: "ném RejectedExecutionException (mặc định)",
-                  en: "throws RejectedExecutionException (default)",
-                },
-              ],
+              ["AbortPolicy", { vi: "ném exception (mặc định)", en: "throws an exception (default)" }],
               ["CallerRunsPolicy", { vi: "thread gửi việc tự chạy việc đó", en: "the submitting thread runs it" }],
               ["DiscardPolicy", { vi: "bỏ việc mới, không báo lỗi", en: "drops the new task without an error" }],
               ["DiscardOldestPolicy", { vi: "bỏ việc cũ nhất trong hàng đợi, thử lại", en: "drops the oldest queued task, retries" }],
@@ -677,21 +800,25 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
-              vi: "Ví dụ 8 core, chờ 90 ms, tính 10 ms: 80 thread.",
-              en: "Example: 8 cores, 90 ms waiting, 10 ms computing gives 80 threads.",
+              vi: "Số thread = core × (1 + chờ / tính), rồi load test.",
+              en: "Threads = cores × (1 + wait / compute), then load test.",
             },
             {
               vi: "Việc nào cũng gọi DB thì thread thừa chỉ chờ connection.",
               en: "If every task uses the DB, extra threads just wait for a connection.",
             },
+            {
+              vi: "Hình dưới tính theo công thức cho máy 8 core.",
+              en: "The bars below apply the formula to 8 cores.",
+            },
           ],
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "threads = cores * (1 + wait / compute)",
-                note: { vi: "số ban đầu, sau đó load test để chỉnh", en: "a first guess, then tune with a load test" },
-              },
+            kind: "bars",
+            bars: [
+              { label: { vi: "Chỉ tính toán, không chờ", en: "Compute only, no waiting" }, value: 8, show: { vi: "8 thread", en: "8 threads" } },
+              { label: { vi: "Chờ 10 ms, tính 10 ms", en: "Wait 10 ms, compute 10 ms" }, value: 16, show: { vi: "16 thread", en: "16 threads" } },
+              { label: { vi: "Chờ 40 ms, tính 10 ms", en: "Wait 40 ms, compute 10 ms" }, value: 40, show: { vi: "40 thread", en: "40 threads" } },
+              { label: { vi: "Chờ 90 ms, tính 10 ms", en: "Wait 90 ms, compute 10 ms" }, value: 80, show: { vi: "80 thread", en: "80 threads" } },
             ],
           },
         },
@@ -708,14 +835,35 @@ export const javaConcurrency: Notebook = {
               en: "If you use submit() and never call get(), you never see the error.",
             },
             {
-              vi: "Với execute(), pool tạo worker mới, lỗi tới UncaughtExceptionHandler.",
-              en: "With execute(), the pool adds a new worker and the UncaughtExceptionHandler gets the error.",
-            },
-            {
               vi: "scheduleAtFixedRate dừng hẳn sau lần chạy đầu tiên ném exception.",
               en: "scheduleAtFixedRate stops for good after the first run that throws.",
             },
+            {
+              vi: "Với execute(), lỗi tới UncaughtExceptionHandler, mặc định in stack trace.",
+              en: "With execute(), the error goes to the UncaughtExceptionHandler, which prints a stack trace by default.",
+            },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: "`execute()`",
+                items: [
+                  { vi: "Worker chết", en: "The worker dies" },
+                  { vi: "Pool tạo worker mới", en: "The pool adds a new one" },
+                  { vi: "Thấy lỗi ngay", en: "The error shows at once" },
+                ],
+              },
+              {
+                name: "`submit()`",
+                items: [
+                  { vi: "Worker vẫn sống", en: "The worker survives" },
+                  { vi: "Lỗi nằm trong Future", en: "The Future keeps the error" },
+                  { vi: "Thấy lỗi khi gọi `get()`", en: "The error shows at `get()`" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "shutdown",
@@ -726,6 +874,10 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
+              vi: "Bước chờ trong hình: `pool.awaitTermination(30, SECONDS)`, hết giờ trả về false.",
+              en: "The wait in the drawing is `pool.awaitTermination(30, SECONDS)`, which returns false on timeout.",
+            },
+            {
               vi: "Từ Java 19, close() gọi shutdown() và chờ mọi việc xong.",
               en: "Since Java 19, close() calls shutdown() and waits for every task.",
             },
@@ -735,13 +887,15 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "pool.shutdown();" },
-              {
-                code: "if (!pool.awaitTermination(30, SECONDS)) pool.shutdownNow();",
-                note: { vi: "chờ tối đa 30 giây", en: "waits at most 30 seconds" },
-              },
+            kind: "lanes",
+            lanes: [{ vi: "Code tắt pool", en: "Shutdown code" }, "Pool"],
+            steps: [
+              { lane: 0, text: "`shutdown()`", to: true },
+              { lane: 1, text: { vi: "không nhận việc mới, chạy nốt", en: "takes no new tasks, finishes the rest" } },
+              { lane: 0, text: { vi: "chờ tối đa 30 giây", en: "waits up to 30 seconds" } },
+              { lane: 1, text: { vi: "quá 30 giây vẫn còn việc", en: "still busy after 30 seconds" }, bad: true },
+              { lane: 0, text: "`shutdownNow()`", to: true },
+              { lane: 1, text: { vi: "interrupt worker, trả lại việc chưa chạy", en: "interrupts workers, returns queued tasks" } },
             ],
           },
         },
@@ -802,18 +956,35 @@ export const javaConcurrency: Notebook = {
             vi: "Future phải chặn ở get(); CompletableFuture nối bước tiếp theo và bắt lỗi không cần chặn.",
             en: "Future makes you block on get(); CompletableFuture chains steps and handles errors without blocking.",
           },
+          hook: {
+            vi: "CompletableFuture cũng là một Future, nên gọi `get()` trên nó vẫn chặn thread.",
+            en: "A CompletableFuture is also a Future, so calling `get()` on it still blocks the thread.",
+          },
           points: [
             {
-              vi: "CompletableFuture tự đặt kết quả được bằng complete(), Future thì không.",
-              en: "You can set a CompletableFuture's result with complete(); Future has no such method.",
+              vi: "Ví dụ: `supplyAsync(() -> loadUser(id), ioPool).thenApply(User::name)`",
+              en: "Example: `supplyAsync(() -> loadUser(id), ioPool).thenApply(User::name)`",
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "supplyAsync(() -> loadUser(id), ioPool)" },
-              { code: "  .thenApply(User::name)" },
-              { code: "  .thenAccept(log::info);" },
+            kind: "compare",
+            sides: [
+              {
+                name: "Future",
+                items: [
+                  { vi: "Muốn có kết quả phải gọi `get()`", en: "You call `get()` for the result" },
+                  { vi: "Lỗi chỉ hiện ra ở `get()`", en: "Errors surface only at `get()`" },
+                  { vi: "Không tự đặt được kết quả", en: "You can't set the result yourself" },
+                ],
+              },
+              {
+                name: "CompletableFuture",
+                items: [
+                  { vi: "`thenApply()` nối bước tiếp theo", en: "`thenApply()` adds the next step" },
+                  { vi: "`exceptionally()` xử lý lỗi", en: "`exceptionally()` handles the error" },
+                  { vi: "`complete()` đặt kết quả", en: "`complete()` sets the result" },
+                ],
+              },
             ],
           },
         },
@@ -823,6 +994,10 @@ export const javaConcurrency: Notebook = {
           key: {
             vi: "Không truyền executor thì supplyAsync chạy trên ForkJoinPool.commonPool().",
             en: "Without an executor, supplyAsync runs on ForkJoinPool.commonPool().",
+          },
+          hook: {
+            vi: "Máy 4 core: ba lời gọi HTTP chậm là chiếm hết commonPool.",
+            en: "On 4 cores, three slow HTTP calls take up the whole commonPool.",
           },
           points: [
             {
@@ -838,6 +1013,15 @@ export const javaConcurrency: Notebook = {
               en: "For blocking I/O, pass your own executor.",
             },
           ],
+          art: {
+            kind: "slots",
+            rows: [
+              { label: "worker-1", items: [{ vi: "đang chờ HTTP", en: "waiting on HTTP" }] },
+              { label: "worker-2", items: [{ vi: "đang chờ HTTP", en: "waiting on HTTP" }] },
+              { label: "worker-3", items: [{ vi: "đang chờ HTTP", en: "waiting on HTTP" }] },
+              { label: { vi: "Hàng đợi", en: "Queue" }, items: [{ vi: "việc 4", en: "task 4" }, { vi: "việc 5", en: "task 5" }] },
+            ],
+          },
         },
         {
           id: "compose",
@@ -850,16 +1034,21 @@ export const javaConcurrency: Notebook = {
             vi: "Dùng thenApply với hàm trả CompletableFuture sẽ ra `CompletableFuture<CompletableFuture<T>>`.",
             en: "Using thenApply with a function that returns a CompletableFuture gives `CompletableFuture<CompletableFuture<T>>`.",
           },
-          points: [],
+          points: [
+            { vi: "thenApply giống `map`: bước sau chỉ đổi giá trị.", en: "thenApply is like `map`: the next step only transforms the value." },
+            { vi: "thenCompose giống `flatMap`: bước sau cũng bất đồng bộ.", en: "thenCompose is like `flatMap`: the next step is async too." },
+            { vi: "thenCombine giống `zip`: gộp hai việc độc lập.", en: "thenCombine is like `zip`: it joins two independent tasks." },
+          ],
           art: {
-            kind: "table",
-            head: [{ vi: "Hàm", en: "Method" }, { vi: "Giống", en: "Like" }, { vi: "Dùng khi", en: "Use when" }],
-            rows: [
-              ["thenApply", "map", { vi: "bước sau chỉ đổi giá trị", en: "the next step only transforms the value" }],
-              ["thenCompose", "flatMap", { vi: "bước sau cũng bất đồng bộ", en: "the next step is async too" }],
-              ["thenCombine", "zip", { vi: "cần kết quả của hai việc độc lập", en: "you need two independent results" }],
+            kind: "flow",
+            steps: [
+              { vi: "`supplyAsync(() -> loadUser(id))` ra User", en: "`supplyAsync(() -> loadUser(id))` gives a User" },
+              { vi: "`.thenCompose(u -> loadOrdersAsync(u))` ra `List<Order>`", en: "`.thenCompose(u -> loadOrdersAsync(u))` gives a `List<Order>`" },
+              { vi: "`.thenApply(List::size)` ra Integer", en: "`.thenApply(List::size)` gives an Integer" },
+              { vi: "`.thenCombine(scoreFuture, Profile::new)` ra Profile", en: "`.thenCombine(scoreFuture, Profile::new)` gives a Profile" },
             ],
           },
+          wide: true,
         },
         {
           id: "async-suffix",
@@ -870,17 +1059,22 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
+              vi: "Không truyền executor thì thenApplyAsync chạy trên commonPool.",
+              en: "Without an executor, thenApplyAsync runs on commonPool.",
+            },
+            {
               vi: "Bước nặng hoặc chờ I/O: dùng thenApplyAsync và truyền executor.",
               en: "For a heavy or blocking step, use thenApplyAsync and pass an executor.",
             },
           ],
           art: {
-            kind: "table",
-            head: ["", { vi: "Chạy trên", en: "Runs on" }],
-            rows: [
-              ["thenApply(f)", { vi: "thread xong bước trước, hoặc thread gọi", en: "the thread that finished the previous step, or the caller" }],
-              ["thenApplyAsync(f)", { vi: "pool mặc định (commonPool)", en: "default pool (commonPool)" }],
-              ["thenApplyAsync(f, ex)", "ex"],
+            kind: "lanes",
+            lanes: ["Thread io-1", "Thread cpu-1"],
+            steps: [
+              { lane: 0, text: { vi: "`loadUser()` xong", en: "`loadUser()` finishes" } },
+              { lane: 0, text: { vi: "`thenApply(f)`: chạy f", en: "`thenApply(f)`: runs f" } },
+              { lane: 0, text: { vi: "`thenApplyAsync(g, cpu)`: gửi g đi", en: "`thenApplyAsync(g, cpu)`: hands g over" }, to: true },
+              { lane: 1, text: { vi: "chạy g", en: "runs g" } },
             ],
           },
         },
@@ -891,6 +1085,10 @@ export const javaConcurrency: Notebook = {
             vi: "allOf chờ tất cả nhưng trả `CompletableFuture<Void>`, nên lấy từng kết quả bằng join().",
             en: "allOf waits for all but returns `CompletableFuture<Void>`, so read each result with join().",
           },
+          hook: {
+            vi: "Sau `allOf(price, stock).join()`, gọi `price.join()` có kết quả ngay vì việc đã xong.",
+            en: "After `allOf(price, stock).join()`, `price.join()` returns at once because the task is done.",
+          },
           points: [
             {
               vi: "allOf vẫn chờ các việc còn lại khi một việc lỗi.",
@@ -900,15 +1098,17 @@ export const javaConcurrency: Notebook = {
               vi: "anyOf lấy việc xong đầu tiên, kể cả khi việc đó lỗi.",
               en: "anyOf takes the first task to finish, even if it failed.",
             },
+            {
+              vi: "Hình dưới: ba việc mất 100, 200 và 300 ms.",
+              en: "The bars below use three tasks of 100, 200 and 300 ms.",
+            },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "CompletableFuture.allOf(price, stock).join();" },
-              {
-                code: "return new View(price.join(), stock.join());",
-                note: { vi: "đã xong nên không phải chờ", en: "already done, so no waiting" },
-              },
+            kind: "bars",
+            bars: [
+              { label: { vi: "Chạy lần lượt từng việc", en: "One after another" }, value: 600, show: "600 ms" },
+              { label: { vi: "`allOf`: chờ việc chậm nhất", en: "`allOf`: waits for the slowest" }, value: 300, show: "300 ms" },
+              { label: { vi: "`anyOf`: lấy việc nhanh nhất", en: "`anyOf`: takes the fastest" }, value: 100, show: "100 ms" },
             ],
           },
         },
@@ -948,10 +1148,6 @@ export const javaConcurrency: Notebook = {
           },
           points: [
             {
-              vi: "Quá hạn rồi, việc bên dưới vẫn chạy và giữ thread.",
-              en: "After the timeout, the underlying task keeps running and holding its thread.",
-            },
-            {
               vi: "cancel(true) cũng không interrupt thread đang chạy việc đó.",
               en: "cancel(true) doesn't interrupt the thread running it either.",
             },
@@ -961,13 +1157,13 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "cf.orTimeout(2, SECONDS)", note: "TimeoutException" },
-              {
-                code: "cf.completeOnTimeout(List.of(), 2, SECONDS)",
-                note: { vi: "giá trị dự phòng", en: "fallback value" },
-              },
+            kind: "lanes",
+            lanes: [{ vi: "Nơi gọi", en: "Caller" }, { vi: "Thread của pool", en: "Pool thread" }],
+            steps: [
+              { lane: 0, text: "`orTimeout(2, SECONDS)`" },
+              { lane: 1, text: { vi: "gọi HTTP, chờ trả lời", en: "calls HTTP, waits for a reply" } },
+              { lane: 0, text: { vi: "sau 2 giây: nhận lỗi quá hạn", en: "after 2 seconds: gets a timeout error" } },
+              { lane: 1, text: { vi: "việc vẫn chạy và giữ thread", en: "the task still runs and holds the thread" }, bad: true },
             ],
           },
         },
@@ -992,6 +1188,13 @@ export const javaConcurrency: Notebook = {
               en: "An `@Async` method doesn't join its caller's transaction.",
             },
           ],
+          art: {
+            kind: "slots",
+            rows: [
+              { label: { vi: "Thread xử lý request", en: "Request thread" }, items: ["transaction", "SecurityContext", "MDC"] },
+              { label: { vi: "Thread của pool", en: "Pool thread" }, items: [] },
+            ],
+          },
         },
       ],
       questions: [
@@ -1041,6 +1244,7 @@ export const javaConcurrency: Notebook = {
       id: "virtual-threads",
       title: { vi: "Virtual thread", en: "Virtual threads" },
       topics: ["concurrency", "jvm"],
+      picture: "java",
       blocks: [
         {
           id: "what",
@@ -1056,12 +1260,24 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "table",
-            head: ["", "Platform", "Virtual"],
-            rows: [
-              [{ vi: "Gắn với", en: "Backed by" }, { vi: "1 thread OS, suốt đời", en: "1 OS thread, for life" }, { vi: "carrier, chỉ lúc chạy", en: "a carrier, only while running" }],
-              ["Stack", { vi: "cấp sẵn (~1 MB)", en: "reserved upfront (~1 MB)" }, { vi: "trên heap, co giãn", en: "on the heap, resizable" }],
-              [{ vi: "Số lượng", en: "How many" }, { vi: "vài nghìn", en: "thousands" }, { vi: "hàng triệu", en: "millions" }],
+            kind: "compare",
+            sides: [
+              {
+                name: "Platform thread",
+                items: [
+                  { vi: "Gắn với một thread OS suốt đời", en: "Tied to one OS thread for life" },
+                  { vi: "Stack dành sẵn, khoảng 1 MB", en: "Stack reserved upfront, about 1 MB" },
+                  { vi: "Vài nghìn thread", en: "Thousands of threads" },
+                ],
+              },
+              {
+                name: "Virtual thread",
+                items: [
+                  { vi: "Chỉ giữ carrier lúc đang chạy", en: "Holds a carrier only while running" },
+                  { vi: "Stack trên heap, co giãn được", en: "Stack on the heap, resizable" },
+                  { vi: "Hàng triệu thread", en: "Millions of threads" },
+                ],
+              },
             ],
           },
         },
@@ -1078,19 +1294,25 @@ export const javaConcurrency: Notebook = {
               en: "Carriers belong to a dedicated ForkJoinPool, sized to the core count by default.",
             },
             {
+              vi: "I/O xong, virtual thread mount lại trên carrier bất kỳ.",
+              en: "When the I/O is ready, the virtual thread mounts on any carrier.",
+            },
+            {
               vi: "Đọc ghi file thường vẫn giữ carrier, khác với I/O mạng.",
               en: "File reads and writes usually keep the carrier, unlike network I/O.",
             },
           ],
           art: {
-            kind: "flow",
+            kind: "lanes",
+            lanes: ["Virtual thread A", "Virtual thread B"],
             steps: [
-              { vi: "mount: chạy trên carrier", en: "mount: run on a carrier" },
-              { vi: "chờ I/O: unmount", en: "wait for I/O: unmount" },
-              { vi: "I/O xong", en: "I/O is ready" },
-              { vi: "mount lại trên carrier bất kỳ", en: "mount again on any carrier" },
+              { lane: 0, text: { vi: "mount lên carrier 1", en: "mounts on carrier 1" } },
+              { lane: 0, text: { vi: "chờ I/O: nhả carrier 1", en: "waits for I/O: frees carrier 1" }, to: true },
+              { lane: 1, text: { vi: "mount lên carrier 1", en: "mounts on carrier 1" } },
+              { lane: 0, text: { vi: "I/O xong: mount lên carrier 2", en: "I/O is ready: mounts on carrier 2" } },
             ],
           },
+          wide: true,
         },
         {
           id: "create",
@@ -1099,7 +1321,15 @@ export const javaConcurrency: Notebook = {
             vi: "Mỗi việc chạy trên một virtual thread mới, không đưa virtual thread vào pool.",
             en: "Run each task on a new virtual thread, and don't pool virtual threads.",
           },
+          hook: {
+            vi: "Muốn giới hạn số việc chạy cùng lúc thì dùng Semaphore, không dùng pool.",
+            en: "To limit how many tasks run at once, use a Semaphore, not a pool.",
+          },
           points: [
+            {
+              vi: "Đặt executor trong try-with-resources: `close()` chờ mọi việc xong.",
+              en: "Put the executor in try-with-resources: `close()` waits for every task.",
+            },
             {
               vi: "`spring.threads.virtual.enabled` cho Tomcat chạy mỗi request trên virtual thread.",
               en: "`spring.threads.virtual.enabled` makes Tomcat run each request on a virtual thread.",
@@ -1125,16 +1355,16 @@ export const javaConcurrency: Notebook = {
             vi: "Một request chậm vì câu query chậm thì đổi sang virtual thread vẫn chậm như cũ.",
             en: "A request that is slow because of a slow query stays just as slow on a virtual thread.",
           },
-          points: [],
+          points: [
+            { vi: "Request chờ DB, gọi HTTP: nên dùng virtual thread.", en: "Requests waiting on a DB or HTTP call: use virtual threads." },
+            { vi: "Tính toán nặng: dùng pool có số thread bằng số core.", en: "Heavy computation: use a pool sized to the cores." },
+            { vi: "Hình dưới: giới hạn mặc định của Tomcat trong Spring Boot.", en: "The bars below show Tomcat's default limits in Spring Boot." },
+          ],
           art: {
-            kind: "table",
-            head: [
-              { vi: "Loại việc", en: "Workload" },
-              { vi: "Có nên dùng", en: "Use them?" },
-            ],
-            rows: [
-              [{ vi: "request chờ DB, gọi HTTP", en: "requests waiting on a DB or HTTP call" }, { vi: "nên dùng", en: "yes" }],
-              [{ vi: "tính toán nặng", en: "heavy computation" }, { vi: "không: dùng pool bằng số core", en: "no: use a pool sized to the cores" }],
+            kind: "bars",
+            bars: [
+              { label: { vi: "Platform thread: số request (`threads.max`)", en: "Platform threads: requests (`threads.max`)" }, value: 200, show: "200" },
+              { label: { vi: "Virtual thread: số kết nối (`max-connections`)", en: "Virtual threads: connections (`max-connections`)" }, value: 8192, show: "8192" },
             ],
           },
         },
@@ -1145,6 +1375,10 @@ export const javaConcurrency: Notebook = {
             vi: "Virtual thread rất nhiều nhưng DB và API ngoài có hạn, nên giới hạn bằng Semaphore.",
             en: "Virtual threads are plentiful but DBs and external APIs aren't, so limit calls with a Semaphore.",
           },
+          hook: {
+            vi: "vt-4 và vt-5 không giữ carrier trong lúc chờ permit.",
+            en: "vt-4 and vt-5 hold no carrier while they wait for a permit.",
+          },
           points: [
             {
               vi: "Pool kết nối DB thường cạn trước, virtual thread phải chờ connection.",
@@ -1154,12 +1388,16 @@ export const javaConcurrency: Notebook = {
               vi: "Chọn số permit theo mức API ngoài chịu được.",
               en: "Set the number of permits to what the external API can handle.",
             },
+            {
+              vi: "Gọi `release()` trong `finally` để luôn trả permit.",
+              en: "Call `release()` in `finally` so the permit always comes back.",
+            },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "Semaphore permits = new Semaphore(20);" },
-              { code: "permits.acquire(); try { callApi(); } finally { permits.release(); }" },
+            kind: "slots",
+            rows: [
+              { label: "`new Semaphore(3)`", items: ["vt-1", "vt-2", "vt-3"] },
+              { label: { vi: "Chờ `acquire()`", en: "Waiting in `acquire()`" }, items: ["vt-4", "vt-5"] },
             ],
           },
         },
@@ -1203,8 +1441,8 @@ export const javaConcurrency: Notebook = {
               en: "ScopedValue is final since Java 25 (JEP 506).",
             },
             {
-              vi: "ThreadLocal vẫn chạy trên virtual thread, nhưng mỗi thread một bản.",
-              en: "ThreadLocal still works on virtual threads, but each thread keeps a copy.",
+              vi: "Gán giá trị: `ScopedValue.where(USER, user).run(() -> handle())`",
+              en: "Bind a value: `ScopedValue.where(USER, user).run(() -> handle())`",
             },
             {
               vi: "Đừng cache object đắt trong ThreadLocal vì virtual thread không dùng lại.",
@@ -1212,12 +1450,25 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "static final ScopedValue<User> USER = ScopedValue.newInstance();" },
+            kind: "compare",
+            sides: [
               {
-                code: "ScopedValue.where(USER, user).run(() -> handle());",
-                note: { vi: "chỉ đọc được bên trong run()", en: "readable only inside run()" },
+                name: "ThreadLocal",
+                items: [
+                  { vi: "`set()` đổi được ở bất kỳ đâu", en: "`set()` can change it anywhere" },
+                  { vi: "Giữ giá trị tới khi `remove()`", en: "Keeps the value until `remove()`" },
+                  { vi: "Mỗi thread giữ một bản", en: "Each thread keeps its own copy" },
+                  { vi: "Chưa gán: `get()` trả null", en: "Not set: `get()` returns null" },
+                ],
+              },
+              {
+                name: "ScopedValue",
+                items: [
+                  { vi: "Không có `set()`", en: "Has no `set()`" },
+                  { vi: "Tự hết khi `run()` kết thúc", en: "Ends when `run()` returns" },
+                  { vi: "Chỉ đọc trong `run()`", en: "Readable only in `run()`" },
+                  { vi: "Chưa gán: `get()` báo lỗi", en: "Not bound: `get()` throws" },
+                ],
               },
             ],
           },

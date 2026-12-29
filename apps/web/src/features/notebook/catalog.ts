@@ -6,7 +6,7 @@ import { javaConcurrency } from "./content/java-concurrency";
 import { javaCore } from "./content/java-core";
 import { spring } from "./content/spring";
 import { systemDesign } from "./content/system-design";
-import type { Art, LocalArt, LocalBlock, LocalNotebook, LocalPage, Notebook, NotebookPage, T, WrittenPage } from "./types";
+import type { Art, LocalArt, LocalBlock, LocalNotebook, LocalPage, LocalTreeNode, Notebook, NotebookPage, T, TreeNode, WrittenPage } from "./types";
 
 // Bảy cuốn theo thứ tự học (automation-testing thêm 14/12/2026) (id ổn định: URL, mã sản phẩm NOTEBOOK_<ID>).
 export const NOTEBOOKS: readonly Notebook[] = [javaCore, javaConcurrency, database, spring, systemDesign, dockerDevops, automationTesting];
@@ -50,6 +50,12 @@ export function notebookForTopic(topic: string): { notebook: Notebook; page: Wri
 const text = (value: T, locale: Locale) => (typeof value === "string" ? value : value[locale]);
 const maybe = (value: T | undefined, locale: Locale) => (value === undefined ? undefined : text(value, locale));
 
+const localNode = (node: TreeNode, locale: Locale): LocalTreeNode => ({
+  label: text(node.label, locale),
+  note: maybe(node.note, locale),
+  children: node.children?.map((child) => localNode(child, locale)),
+});
+
 function localArt(art: Art, locale: Locale): LocalArt {
   switch (art.kind) {
     case "table":
@@ -78,6 +84,29 @@ function localArt(art: Art, locale: Locale): LocalArt {
           label: text(item.label, locale),
           note: maybe(item.note, locale),
         })),
+      };
+    case "compare":
+      return {
+        kind: "compare",
+        sides: art.sides.map((side) => ({ name: text(side.name, locale), items: side.items.map((item) => text(item, locale)) })),
+      };
+    case "tree":
+      return { kind: "tree", root: localNode(art.root, locale) };
+    case "lanes":
+      return {
+        kind: "lanes",
+        lanes: art.lanes.map((lane) => text(lane, locale)),
+        steps: art.steps.map((step) => ({ ...step, text: text(step.text, locale) })),
+      };
+    case "slots":
+      return {
+        kind: "slots",
+        rows: art.rows.map((row) => ({ label: text(row.label, locale), items: row.items.map((item) => text(item, locale)) })),
+      };
+    case "bars":
+      return {
+        kind: "bars",
+        bars: art.bars.map((bar) => ({ label: text(bar.label, locale), value: bar.value, show: text(bar.show, locale) })),
       };
   }
 }
@@ -108,12 +137,14 @@ export function localNotebook(notebook: Notebook, locale: Locale, { preview = fa
         points: block.points.map((point) => text(point, locale)),
         hook: maybe(block.hook, locale),
         art: block.art && localArt(block.art, locale),
+        wide: block.wide,
       };
     });
     const isOpen = openCount === page.blocks.length;
     return {
       ...base,
       soon: false,
+      picture: page.picture,
       blocks,
       questions: isOpen
         ? page.questions.map((item) => ({

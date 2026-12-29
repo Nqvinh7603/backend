@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { applyViewAs } from "@/features/access/view-as";
 import { normalizeGatePath } from "@/features/access/gate";
+import { artTexts } from "./art-texts";
 import { FREE_BLOCKS, isWritten, localNotebook, NOTEBOOKS } from "./catalog";
 import { hasNotebook, isNotebookExportPath, isNotebookPath, notebookAccess, notebookBookTarget, notebookExportAccess } from "./gate";
 import { NotebookSheet } from "./notebook-sheet";
@@ -20,14 +21,7 @@ const strings = (value: T | undefined, locale: "vi" | "en"): string[] => (value 
 
 function secretTexts(block: NotebookBlock, locale: "vi" | "en"): string[] {
   const art = block.art;
-  const fromArt =
-    art?.kind === "table"
-      ? art.rows.flat().flatMap((cell) => strings(cell, locale))
-      : art?.kind === "code"
-        ? art.lines.flatMap((line) => [line.code, ...strings(line.note, locale)])
-        : art?.kind === "flow"
-          ? art.steps.flatMap((step) => strings(step, locale))
-          : (art?.items.flatMap((item) => [...strings(item.label, locale), ...strings(item.note, locale)]) ?? []);
+  const fromArt = art ? [...artTexts(art).flatMap((item) => strings(item, locale)), ...(art.kind === "code" ? art.lines.map((line) => line.code) : [])] : [];
   // Chữ ngắn (một từ như "O(1)", "true") có thể trùng chữ ở chỗ khác: chỉ dò chữ đủ dài để là nội dung riêng của khối.
   return [...strings(block.key, locale), ...block.points.flatMap((point) => strings(point, locale)), ...strings(block.hook, locale), ...fromArt]
     .map((text) => text.replace(/`/g, ""))

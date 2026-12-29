@@ -20,6 +20,12 @@ export const TECH_LOGOS = {
   cloud: "aws-ec2",
   queue: "rabbitmq-icon",
   memory: "redis",
+  hibernate: "hibernate",
+  jwt: "jwt-icon",
+  nginx: "nginx",
+  actions: "github-actions",
+  metrics: "prometheus",
+  aws: "aws",
 } as const satisfies Record<string, string>;
 
 export type TechArtId = keyof typeof TECH_LOGOS;
@@ -43,6 +49,12 @@ const COLORS: Record<TechArtId, string> = {
   cloud: "#e58a00",
   queue: "#f26a1b",
   memory: "#c6302b",
+  hibernate: "#59666c",
+  jwt: "#475569",
+  nginx: "#009639",
+  actions: "#2088ff",
+  metrics: "#e6522c",
+  aws: "#e58a00",
 };
 export const techStyle = (art: string) => ({ "--tech": isTechArt(art) ? COLORS[art] : "#1d4ed8" }) as CSSProperties;
 
