@@ -15,25 +15,25 @@ tags: [system-design, estimation, capacity-planning, littles-law, interview]
 :::
 
 ::::sheet
-### Ước lượng để làm gì
-Ước lượng cho biết hệ thống **cỡ nào**: tìm bottleneck, quyết định cache, số server, có cần sharding. Không cần chính xác, cần đúng **bậc độ lớn**.
+### Back-of-the-envelope dùng để làm gì
+Ước lượng nhanh cho biết hệ thống lớn cỡ nào để chọn cache, số server và sharding. Kết quả chỉ cần đúng **bậc độ lớn**.
 
-- Định mục tiêu: cần chịu bao nhiêu QPS
-- Đánh giá: một database có chịu nổi không
-- Tìm bottleneck: đọc, ghi, băng thông hay dung lượng
-- Quyết định có cần partition, sharding
+- Hệ thống cần chịu bao nhiêu QPS
+- Một database có chịu nổi không
+- Bottleneck là đọc, ghi, băng thông hay dung lượng
+- Có cần partition, sharding không
 
-### Những con số phải thuộc
-1 ngày ≈ 10⁵ giây, nên **1 triệu/ngày ≈ 12/giây**. Gom luỹ thừa 10: **M × K = G** (một triệu bản ghi 1 KB là 1 GB).
+### Các con số cần thuộc khi ước lượng
+Một ngày có 86.400 giây, làm tròn thành 10⁵ cho dễ nhẩm. 1 triệu request mỗi ngày là khoảng 12 mỗi giây. Một triệu bản ghi 1 KB chiếm 1 GB.
 
-| Availability | Chết mỗi năm |
+| Availability | Thời gian ngừng mỗi năm |
 | --- | --- |
 | 99,9% | ~8,8 giờ |
 | 99,99% | ~52 phút |
 | 99,999% | ~5,3 phút |
 
-### Quy trình tính nhẩm
-Viết đơn vị cạnh mọi con số, quy về **mỗi giây** trước, rồi nhân hệ số **đỉnh** (giờ cao điểm 2–3 lần, flash sale 10–100 lần).
+### Các bước ước lượng QPS và dung lượng
+Quy mọi thứ về mỗi giây, rồi nhân **hệ số đỉnh**. Giờ cao điểm thường gấp 2–3 lần, flash sale gấp 10–100 lần. Luôn viết đơn vị cạnh con số.
 
 ```mermaid
 flowchart TD
@@ -45,8 +45,8 @@ flowchart TD
   E --> F
 ```
 
-### Little's Law
-**L = λ × W**: số request đang xử lý = tốc độ đến × thời gian xử lý. Ra số thread, connection, server.
+### Tính số connection bằng Little's Law
+**Little's Law** (L = λ × W) nói rằng số request đang xử lý bằng số request đến mỗi giây nhân thời gian xử lý.
 
 ```text
 2.000 query/s × 5 ms  = 10 connection bận
@@ -55,29 +55,29 @@ flowchart TD
 30K QPS × 20 ms = 600 request cùng lúc
 ```
 
-### Ví dụ URL shortener
-Đề: 10 triệu ghi/ngày, đọc:ghi 100:1, giữ 4 năm. Mỗi bản ghi **~1,1 KB**; mỗi con số dẫn tới một quyết định.
+### Ví dụ ước lượng cho URL shortener
+Đề cho 10 triệu link mới mỗi ngày, tỉ lệ đọc:ghi 100:1, giữ 4 năm. Mỗi bản ghi khoảng 1,1 KB.
 
 | Đại lượng | Kết quả |
 | --- | --- |
 | Ghi / đọc | 100 TPS / 10K QPS, đỉnh ×3 |
 | Lưu 4 năm | ~16 TB, ×3 bản sao ≈ 48 TB |
-| Cache 20% | ~2,2 GB, một node Redis |
+| Cache 20% link tạo trong một ngày | ~2,2 GB, một node Redis |
 | Độ dài mã | 7 ký tự base62 |
 
 ### Ghi nhớ
-- 300 TPS ghi: chưa cần sharding vì ghi.
-- ~50 TB mới là lý do chia dữ liệu.
-- Quy tắc 72: tăng 25%/năm thì ~2,9 năm gấp đôi.
-- Chữ Việt có dấu UTF-8 thường 2–3 byte, không phải 1.
+- Một database chịu được 300 TPS ghi, chưa cần sharding.
+- Dung lượng gần 50 TB mới là lý do chia dữ liệu.
+- Theo quy tắc 72, tăng 25% mỗi năm thì 2,9 năm gấp đôi.
+- Chữ Việt có dấu trong UTF-8 thường chiếm 2–3 byte.
 ### Điểm phỏng vấn
-- 1 triệu request/ngày là bao nhiêu/giây? → Khoảng 12, đỉnh 30–40.
-- 99,99% được chết bao lâu? → ~52 phút/năm, cần failover tự động.
-- Ước thừa hay ước sát? → Thừa cho thứ khó đổi, sát cho thứ dễ thêm.
+- 1 triệu request mỗi ngày là bao nhiêu mỗi giây? → Khoảng 12, giờ cao điểm 30–40.
+- 99,99% cho phép ngừng bao lâu? → Khoảng 52 phút mỗi năm, cần failover tự động.
+- Nên ước dư hay ước sát? → Dư cho thứ khó đổi, sát cho thứ dễ thêm.
 ### Lỗi thường gặp
-- Tính theo trung bình mà quên đỉnh, thường gấp 2–10 lần.
+- Tính theo trung bình mà quên giờ cao điểm, thường gấp 2–3 lần.
 - Nhầm KB với MB vì không viết đơn vị cạnh con số.
-- Tính cache theo link mới thay vì link đang được đọc nhiều.
+- Chỉ tính cache cho link mới, quên link cũ vẫn được đọc nhiều.
 ::::
 
 ::::lab
@@ -112,9 +112,9 @@ Xoá index `ledger_entry (account_id, id)` cho gần 40 byte: vẫn 90 byte/dòn
 
 Một team làm dịch vụ rút gọn link tính ra 10.000 lượt đọc mỗi giây, chọn 2 instance và một database. Đêm chiến dịch đầu tiên, tải lên 30.000. Pool connection cạn, p99 lên 8 giây.
 
-Phép nhân của họ không sai chỗ nào. Họ chỉ dừng ở con số trung bình, trong khi hệ thống chết vào giờ cao điểm. Mình làm lại từ đầu, với đề bài họ có: 10 triệu link mới mỗi ngày, mỗi link được đọc khoảng 100 lần, giữ 4 năm.
+Phép nhân của họ không sai chỗ nào. Họ chỉ dừng ở con số trung bình, trong khi hệ thống quá tải vào giờ cao điểm. Mình làm lại từ đầu, với đề bài họ có: 10 triệu link mới mỗi ngày, mỗi link được đọc khoảng 100 lần, giữ 4 năm.
 
-## Coi một ngày là 100.000 giây
+## Tính QPS và dung lượng từ số lượt mỗi ngày
 
 Một ngày có 86.400 giây. Làm tròn thành 100.000 thì nhẩm được trong đầu: 10 triệu link mỗi ngày là 100 lượt ghi mỗi giây, nhân 100 thành 10.000 lượt đọc. Sai số chừng 15%, không đổi được quyết định nào.
 
@@ -137,19 +137,19 @@ double codes        = Math.pow(62, 7);                   // 3,5 × 10¹²: 7 ký
 
 Lỗi hay gặp ở đoạn này là nhầm KB với MB, lệch một nghìn lần mà nhìn con số không thấy gì lạ. Viết đơn vị cạnh mọi con số, trong code thì cho đơn vị vào tên biến như trên.
 
-## Đếm số request đang ở trong máy
+## Tính số instance và connection bằng Little's Law
 
-Biết 30.000 request mỗi giây rồi, vẫn chưa biết cần mấy máy. Còn phải xem mỗi request ở lại bao lâu. Nếu mỗi cái mất 20 ms thì tại một thời điểm bất kỳ có 30.000 × 0,02 = 600 request đang được xử lý. Phép nhân này tên là Little's Law, viết gọn là `L = λ × W`.
+Biết 30.000 request mỗi giây rồi, vẫn chưa biết cần mấy máy. Còn phải xem mỗi request được xử lý trong bao lâu. Nếu mỗi cái mất 20 ms thì tại một thời điểm bất kỳ có 30.000 × 0,02 = 600 request đang được xử lý. Phép nhân này tên là Little's Law, viết gọn là `L = λ × W`.
 
 Một instance giữ được khoảng 100 request cùng lúc thì cần 6 máy, thêm một máy dự phòng là 7. Team kia có 2.
 
 Cũng công thức đó cho thấy pool cạn thế nào. 2.000 query mỗi giây, mỗi query 5 ms, thì chỉ 10 connection là bận. Database chậm lại còn 50 ms, số request vẫn y nguyên, nhưng giờ cần tới 100 connection. Người đến sau phải xếp hàng, thời gian chờ cộng thêm vào thời gian xử lý, và mọi thứ chậm dần đều. Vì vậy khi thấy pool cạn, hãy xem query có đang chậm bất thường không trước khi tăng pool.
 
-## Con số dùng để quyết định
+## Dùng kết quả ước lượng để chọn cache, replica và sharding
 
-Tính xong mà thiết kế vẫn y như cũ thì phần đó khỏi tính. Với bài này, 30.000 lượt đọc là lý do đặt Redis phía trước: trúng cache 90% thì database còn 3.000 lượt mỗi giây, một primary với một hai replica lo được. 300 lượt ghi thì một database dư sức, đừng chia shard vì nó. Dung lượng mới là thứ sẽ ép bạn chia dữ liệu, nhưng năm đầu mỗi bản sao mới có 4 TB, nên còn thời gian để chuẩn bị.
+Chỉ nên tính những con số ảnh hưởng tới thiết kế. Với bài này, 30.000 lượt đọc là lý do đặt Redis phía trước: trúng cache 90% thì database còn 3.000 lượt mỗi giây, một primary với một hai replica lo được. 300 lượt ghi thì một database dư sức, đừng chia shard vì nó. Dung lượng mới là thứ sẽ ép bạn chia dữ liệu, nhưng năm đầu mỗi bản sao mới có 4 TB, nên còn thời gian để chuẩn bị.
 
-Thứ khó đổi về sau, như độ dài mã link hay khoá chia dữ liệu, thì ước rộng tay. Instance hay node cache thêm lúc nào cũng được nên ước sát thôi.
+Thứ khó đổi về sau, như độ dài mã link hay khoá chia dữ liệu, thì nên ước dư. Instance hay node cache thêm lúc nào cũng được nên chỉ cần ước sát.
 
 Khi so các phương án, bạn sẽ cần thêm vài con số về tốc độ. Nhớ bậc độ lớn là đủ:
 
@@ -161,11 +161,11 @@ Khi so các phương án, bạn sẽ cần thêm vài con số về tốc độ.
 | Query đơn giản có index trên PostgreSQL | 1 ms |
 | Một vòng đi về Hà Nội – Singapore | 30–50 ms |
 
-Dòng cuối hay làm người ta giật mình: gọi database ở Singapore 5 lần nối nhau là mất ít nhất 150 ms trước khi làm được việc gì.
+Dòng cuối hay bị quên khi thiết kế: gọi database ở Singapore 5 lần nối nhau là mất ít nhất 150 ms trước khi làm được việc gì.
 
 ## Bài tập
 
-### Bài 1: Vị trí tài xế
+### Bài 1: Ước lượng hệ thống nhận vị trí tài xế
 
 Giờ cao điểm có 500.000 tài xế online, mỗi người gửi vị trí 4 giây một lần (lat, lng, thời điểm, id). Tính số lần ghi mỗi giây, băng thông vào và dung lượng lịch sử 30 ngày. AI đề xuất ghi thẳng vào PostgreSQL. Bạn nghĩ sao?
 
@@ -177,7 +177,7 @@ Lịch sử 30 ngày tính theo trung bình, chừng một phần ba đỉnh: 40
 125.000 lần ghi mỗi giây vượt xa một PostgreSQL. Tách làm hai: vị trí hiện tại để trong Redis (GEO), cái mới đè cái cũ; lịch sử đi qua Kafka rồi ghi theo lô vào kho phân tích. Database giao dịch chỉ nhận những sự kiện như "đã lấy hàng".
 ::::
 
-### Bài 2: Chọn cỡ pool
+### Bài 2: Tính kích thước connection pool
 
 Đỉnh 1.500 request/giây, mỗi request 2 query, p50 là 4 ms, p99 là 40 ms, có 6 instance. Mỗi instance đặt pool bao nhiêu?
 

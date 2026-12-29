@@ -15,16 +15,16 @@ You estimate to learn how big a system is. Being off by tens of percent is fine,
 :::
 
 ::::sheet
-### What estimation is for
-Estimation tells you **how big** the system is: find bottlenecks, decide on caching, server count, sharding. It needn't be exact, just the right **order of magnitude**.
+### What back-of-the-envelope estimation is for
+A quick estimate tells you how big the system is, so you can choose caching, server count and sharding. It only needs the right **order of magnitude**.
 
-- Set the target: how many QPS to handle
-- Evaluate: can one database cope
-- Find bottlenecks: reads, writes, bandwidth or storage
-- Decide whether to partition or shard
+- How many QPS the system must handle
+- Whether one database can cope
+- Whether the bottleneck is reads, writes, bandwidth or storage
+- Whether you need partitioning or sharding
 
-### Numbers to memorize
-1 day ≈ 10⁵ seconds, so **1 million/day ≈ 12/second**. Group powers of 10: **M × K = G** (a million 1 KB records is 1 GB).
+### Numbers to memorize for estimation
+A day has 86,400 seconds, rounded to 10⁵ for mental math. 1 million requests a day is about 12 per second. A million 1 KB records take 1 GB.
 
 | Availability | Downtime per year |
 | --- | --- |
@@ -32,8 +32,8 @@ Estimation tells you **how big** the system is: find bottlenecks, decide on cach
 | 99.99% | ~52 minutes |
 | 99.999% | ~5.3 minutes |
 
-### The mental-math routine
-Write the unit next to every number, convert to **per second** first, then multiply by a **peak** factor (rush hour 2–3x, flash sales 10–100x).
+### Steps to estimate QPS and storage
+Convert everything to per second, then multiply by a **peak factor**. Rush hour is usually 2–3 times the average, a flash sale 10–100 times. Always write the units.
 
 ```mermaid
 flowchart TD
@@ -45,8 +45,8 @@ flowchart TD
   E --> F
 ```
 
-### Little's Law
-**L = λ × W**: requests in flight = arrival rate × time in the system. It gives you threads, connections, servers.
+### Calculating connections with Little's Law
+**Little's Law** (L = λ × W) says that requests in progress equal requests arriving per second times processing time.
 
 ```text
 2,000 query/s × 5 ms  = 10 busy connections
@@ -55,29 +55,29 @@ flowchart TD
 30K QPS × 20 ms = 600 requests in flight
 ```
 
-### Worked example: URL shortener
-Given: 10 million writes/day, read:write 100:1, kept 4 years. Each record is **~1.1 KB**; every number leads to a decision.
+### Worked example: estimating a URL shortener
+The question gives 10 million new links a day, a read:write ratio of 100:1 and 4 years of retention. Each record is about 1.1 KB.
 
 | Quantity | Result |
 | --- | --- |
 | Writes / reads | 100 TPS / 10K QPS, peak ×3 |
 | 4-year storage | ~16 TB, ×3 replicas ≈ 48 TB |
-| Cache 20% | ~2.2 GB, one Redis node |
+| Cache 20% of one day's new links | ~2.2 GB, one Redis node |
 | Code length | 7 base62 characters |
 
 ### Remember
-- 300 write TPS: no sharding needed for writes.
-- ~50 TB is the real reason to split the data.
-- Rule of 72: 25% growth a year doubles in ~2.9 years.
-- Vietnamese accented letters take 2–3 bytes in UTF-8, not 1.
+- One database can handle 300 write TPS without sharding.
+- Storage near 50 TB is the real reason to split the data.
+- By the rule of 72, 25% growth a year doubles in about 2.9 years.
+- Vietnamese accented letters usually take 2–3 bytes in UTF-8.
 ### Interview points
-- 1 million requests/day per second? → About 12, peak 30–40.
-- Downtime allowed at 99.99%? → ~52 minutes a year; needs automatic failover.
-- Overestimate or estimate tight? → Over for hard-to-change things, tight for easy ones.
+- How many requests per second is 1 million a day? → About 12, or 30–40 at peak.
+- How much downtime does 99.99% allow? → About 52 minutes a year, so use automatic failover.
+- Should you estimate high or tight? → High for hard-to-change things, tight for easy-to-add ones.
 ### Common mistakes
-- Sizing for the average and forgetting the peak, often 2–10x.
+- Sizing for the average and forgetting the peak, usually 2–3 times higher.
 - Mixing up KB and MB because units weren't written down.
-- Sizing the cache by new links instead of the links being read.
+- Sizing the cache only for new links when old ones are still read.
 ::::
 
 ::::lab
@@ -112,9 +112,9 @@ Drop the `ledger_entry (account_id, id)` index to get the row near 40 bytes: it 
 
 A team building a link shortener worked out 10,000 reads per second and chose 2 instances and one database. On the first campaign night the load reached 30,000. The connection pool ran dry and p99 went to 8 seconds.
 
-There was nothing wrong with their multiplication. They stopped at the average, and systems die at rush hour. Let's redo it from the start with the numbers they had: 10 million new links a day, each read about 100 times, kept for 4 years.
+There was nothing wrong with their multiplication. They stopped at the average, but systems get overloaded at rush hour. Let's redo it from the start with the numbers they had: 10 million new links a day, each read about 100 times, kept for 4 years.
 
-## Call a day 100,000 seconds
+## Calculate QPS and storage from daily volume
 
 A day has 86,400 seconds. Round it to 100,000 and you can do the math in your head: 10 million links a day is 100 writes per second, times 100 is 10,000 reads. The error is about 15%, which won't change any decision.
 
@@ -137,19 +137,19 @@ double codes        = Math.pow(62, 7);                   // 3.5 × 10¹²: 7 bas
 
 The usual mistake here is mixing up KB and MB: you're a thousand times off and the number looks perfectly normal. Write the unit next to every number, and in code put it in the variable name as above.
 
-## Count the requests that are inside right now
+## Calculate instances and connections with Little's Law
 
-Knowing there are 30,000 requests per second still doesn't tell you how many machines you need. You also need to know how long each one stays. If each takes 20 ms, then at any given moment 30,000 × 0.02 = 600 requests are being processed. This multiplication is called Little's Law, written `L = λ × W`.
+Knowing there are 30,000 requests per second still doesn't tell you how many machines you need. You also need to know how long each one takes to process. If each takes 20 ms, then at any given moment 30,000 × 0.02 = 600 requests are being processed. This multiplication is called Little's Law, written `L = λ × W`.
 
 If one instance can hold about 100 requests at once, you need 6, plus one spare makes 7. That team had 2.
 
 The same formula shows how a pool runs dry. With 2,000 queries per second at 5 ms each, only 10 connections are busy. Let the database slow down to 50 ms: the number of requests hasn't changed, but now you need 100 connections. Latecomers queue, their waiting time is added on top of the processing time, and everything keeps getting slower. So when a pool runs dry, check whether queries have become unusually slow before you make the pool bigger.
 
-## Use the numbers to decide something
+## Use the estimate to choose caching, replicas and sharding
 
-If the design looks the same after a calculation, you could have skipped it. Here, 30,000 reads is the reason to put Redis in front: at a 90% hit rate the database sees 3,000 reads per second, which a primary with one or two replicas can handle. 300 writes is easy for one database, so don't shard because of that. Storage is what will eventually force you to split the data, but in the first year each copy only reaches 4 TB, so there is time to prepare.
+Only calculate numbers that affect the design. Here, 30,000 reads is the reason to put Redis in front: at a 90% hit rate the database sees 3,000 reads per second, which a primary with one or two replicas can handle. 300 writes is easy for one database, so don't shard because of that. Storage is what will eventually force you to split the data, but in the first year each copy only reaches 4 TB, so there is time to prepare.
 
-Be generous with things that are hard to change later, such as the length of the short code or the key you split data by. You can add instances and cache nodes any time, so estimate those tightly.
+Estimate high for things that are hard to change later, such as the length of the short code or the key you split data by. You can add instances and cache nodes any time, so estimate those tightly.
 
 When you compare options you'll also need a few numbers about speed. The order of magnitude is enough:
 
@@ -161,11 +161,11 @@ When you compare options you'll also need a few numbers about speed. The order o
 | Simple indexed query on PostgreSQL | 1 ms |
 | One round trip Hanoi – Singapore | 30–50 ms |
 
-The last row tends to surprise people: calling a database in Singapore 5 times in a row costs at least 150 ms before any work gets done.
+The last row is often forgotten in a design: calling a database in Singapore 5 times in a row costs at least 150 ms before any work gets done.
 
 ## Exercises
 
-### Exercise 1: Driver locations
+### Exercise 1: Estimate a system that receives driver locations
 
 At rush hour 500,000 drivers are online, each sending a location every 4 seconds (lat, lng, time, id). Work out writes per second, inbound bandwidth, and storage for 30 days of history. The AI suggests writing straight into PostgreSQL. What do you think?
 
@@ -177,7 +177,7 @@ For 30 days of history use the average, about a third of the peak: 40,000/s × 1
 125,000 writes per second is far beyond one PostgreSQL. Split it in two: the current location lives in Redis (GEO), new values overwriting old ones; history goes through Kafka and is written in batches to an analytics store. The transactional database only receives events such as "picked up".
 ::::
 
-### Exercise 2: Choosing a pool size
+### Exercise 2: Calculate the connection pool size
 
 The peak is 1,500 requests/s with 2 queries each, p50 is 4 ms, p99 is 40 ms, and there are 6 instances. How big should each instance's pool be?
 

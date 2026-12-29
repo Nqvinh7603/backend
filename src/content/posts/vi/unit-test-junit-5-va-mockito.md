@@ -17,16 +17,16 @@ Một test đáng giữ khi có một cách viết sai nào đó làm nó đỏ.
 :::
 
 ::::sheet
-### Vì sao tự viết test
-Test tự động là lưới an toàn cho thay đổi: bắt **regression** (lỗi cũ quay lại) và cho **refactor không sợ**. Giá trị tăng theo số lần code bị sửa.
+### Unit test giúp gì khi sửa code
+Test tự động phát hiện **regression**, tức là chỗ đang chạy đúng bị hỏng sau một lần sửa.
 
-- Sửa bug A làm hỏng B: test đỏ ngay ở máy bạn
-- Tên test là tài liệu sống về quy tắc nghiệp vụ
-- Fix bug: viết test tái hiện (đỏ) trước, rồi sửa
-- Không cần test getter/setter, code chỉ chuyển tiếp
+- Sửa bug A làm hỏng B thì test đỏ ngay ở máy bạn
+- Tên test cho biết quy tắc nghiệp vụ
+- Khi fix bug, viết test tái hiện lỗi trước rồi mới sửa
+- Không cần test getter/setter và code chỉ chuyển tiếp
 
-### Test cái gì ở mức unit
-Kim tự tháp test là nguyên tắc chi phí, không phải tỉ lệ bắt buộc. Unit test cho **quyết định**; **dây nối** để slice/integration test.
+### Loại code nào nên viết unit test
+Unit test hợp với code phải quyết định hoặc tính toán. Câu query, mapping HTTP và phần nối các tầng thì để slice test hoặc integration test.
 
 | Loại code | Test bằng |
 | --- | --- |
@@ -35,8 +35,8 @@ Kim tự tháp test là nguyên tắc chi phí, không phải tỉ lệ bắt bu
 | Mapping HTTP, query JPQL | Slice test |
 | Repository chỉ gọi rồi trả | Không unit test |
 
-### Cấu trúc AAA
-Mỗi test có Arrange (chuẩn bị), Act (gọi **một** hành vi), Assert (kiểm kết quả); BDD gọi là Given–When–Then. Tên nói kết quả mong đợi.
+### Cấu trúc Arrange, Act, Assert của một test
+Mỗi test gồm ba phần là chuẩn bị, gọi một hành vi và kiểm kết quả. BDD gọi ba phần này là Given, When, Then. Tên test nói luôn kết quả mong đợi.
 
 ```java
 @Test
@@ -50,8 +50,8 @@ void rejectsDuplicateEmailWithoutHashingOrSaving() {
 }
 ```
 
-### Stub, mock, spy, fake
-**Stub** cấp dữ liệu, **mock** kiểm tác dụng phụ; query thì stub, command thì verify. `MockitoExtension` bật **strict stubs**: stub không dùng làm test đỏ.
+### Khác nhau giữa stub, mock, spy và fake
+**Stub** trả dữ liệu dựng sẵn cho code, còn **mock** dùng để kiểm một lời gọi có xảy ra không. `MockitoExtension` bật strict stubs, nên stub thừa làm test đỏ.
 
 | Loại | Mockito |
 | --- | --- |
@@ -60,8 +60,8 @@ void rejectsDuplicateEmailWithoutHashingOrSaving() {
 | Spy | `doReturn(..).when(spy).m()` |
 | Fake | Tự viết `InMemoryUserRepository` |
 
-### Đo sức mạnh bộ test
-Coverage chỉ đo dòng **được chạy qua**, không đo **được kiểm**. Hỏi "xoá dòng này thì test nào đỏ?", và đo bằng **mutation testing** (PIT).
+### Đánh giá bộ test bằng mutation testing
+Coverage chỉ cho biết dòng nào đã chạy. **Mutation testing** sửa thử code rồi xem có test nào đỏ, công cụ thường dùng là PIT.
 
 ```mermaid
 flowchart TD
@@ -72,17 +72,17 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Đừng mock value object, DTO, record, entity.
-- Bọc SDK bên thứ ba sau adapter, mock interface của mình.
-- Inject `Clock` để test thời gian, không gọi `Instant.now()`.
-- Unit test không thấy race condition; UNIQUE constraint mới chặn.
+- Không mock value object, DTO, record, entity.
+- Bọc SDK bên thứ ba sau một interface của mình rồi mock interface đó.
+- Inject `Clock` để test thời gian, không gọi thẳng `Instant.now()`.
+- Unit test không phát hiện được race condition. Muốn chặn dữ liệu trùng thì dùng UNIQUE constraint.
 ### Điểm phỏng vấn
-- Mock khác stub? → Stub cấp dữ liệu, mock kiểm tác dụng phụ.
-- Coverage 85% mà bug vẫn lọt? → Đo bằng mutation testing, đọc mutant sống.
-- Có mock `RestTemplate` không? → Không; bọc adapter, test adapter bằng WireMock.
+- Mock khác stub thế nào? → Stub cấp dữ liệu, mock kiểm lời gọi có xảy ra.
+- Coverage 85% mà vẫn sót bug thì làm gì? → Chạy mutation testing và viết test cho các mutant còn sống.
+- Có nên mock `RestClient` không? → Không, bọc nó trong adapter rồi test adapter bằng WireMock.
 ### Lỗi thường gặp
-- Test gương: stub, gọi, verify đúng lời gọi đó, không bắt bug nào.
-- Dùng `when(spy.get(0))`: method thật chạy ngay lúc stub.
+- Test chỉ kiểm lại đúng giá trị vừa stub nên không bắt được bug nào.
+- Viết `when(spy.get(0))` làm method thật chạy ngay lúc stub.
 - Tắt strict stubs bằng `lenient()` thay vì xoá stub thừa.
 ::::
 
@@ -116,21 +116,21 @@ AI sinh 40 test cho `DiscountService` trong chưa đầy một phút. Coverage 9
 
 Mở bộ test ra thì thấy nó thử đơn 100.000 và đơn 1.000.000. Hai số đó cho kết quả như nhau dù dấu so sánh là gì. Chỗ dễ sai nhất là quanh con số 500.000 thì không có test nào chạm tới.
 
-## Thử làm hỏng code
+## Kiểm chất lượng test bằng cách sửa hỏng code
 
 Khi duyệt test, mình chọn một dòng trong code chính, tưởng tượng xoá nó hoặc đảo dấu của nó, rồi tìm xem test nào sẽ đỏ. Không tìm ra thì dòng đó chưa được kiểm, coverage bao nhiêu cũng vậy, vì coverage chỉ ghi nhận là dòng đó có chạy qua.
 
-Làm vài lần sẽ quen mặt mấy kiểu test luôn xanh. Có kiểu dặn mock trả về một user, gọi service, rồi kiểm là nhận được đúng user đó. Nó chỉ soi lại điều chính nó vừa dặn. Có kiểu dùng `any()` hay `anyString()` khắp nơi, nên code truyền nhầm id vẫn khớp. Có kiểu chỉ kiểm là "đã gọi" mà không nhìn tới kết quả.
+Làm vài lần sẽ nhận ra mấy kiểu test luôn xanh. Có kiểu cho mock trả về một user, gọi service, rồi kiểm là nhận được đúng user đó. Test như vậy chỉ kiểm lại giá trị do chính nó đưa vào. Có kiểu dùng `any()` hay `anyString()` khắp nơi, nên code truyền nhầm id vẫn khớp. Có kiểu chỉ kiểm là "đã gọi" mà không nhìn tới kết quả.
 
-PIT tự động hoá đúng cách soi này. Nó sửa từng chỗ nhỏ trong code, như đổi `>=` thành `>`, chạy lại test, rồi liệt kê những chỗ sửa mà không test nào phát hiện. Người ta gọi đó là mutation testing. Nó chạy lâu, nên chỉ để cho package có logic tiền nong, chạy ban đêm. Danh sách nó đưa ra lại rất hợp để giao cho AI viết tiếp test còn thiếu.
+PIT tự động hoá đúng cách kiểm này. Nó sửa từng chỗ nhỏ trong code, như đổi `>=` thành `>`, chạy lại test, rồi liệt kê những chỗ sửa mà không test nào phát hiện. Người ta gọi đó là mutation testing. Nó chạy lâu, nên chỉ để cho package có logic tiền nong, chạy ban đêm. Danh sách nó đưa ra lại rất hợp để giao cho AI viết tiếp test còn thiếu.
 
-## Chỗ nào đáng viết unit test
+## Chọn code cần unit test và code cần integration test
 
 Unit test chạy trong vài mili giây vì không khởi động Spring, không có database. Hợp nhất là những chỗ code phải quyết định: giảm bao nhiêu, email này chuẩn hoá ra sao, kiểm trùng trước hay mã hoá mật khẩu trước.
 
 Method chỉ gọi repository rồi trả về thì chẳng có quyết định nào để kiểm. Thứ có thể sai ở đó là câu query, tên cột, JSON trả ra, và mock không nói được gì về những thứ này. Để chúng cho [slice test và Testcontainers](https://steelreed.com/posts/test-spring-boot-slice-va-testcontainers/). Một service chủ yếu là CRUD mà có nhiều integration test hơn unit test cũng là bình thường.
 
-## Một test nói rõ điều không được xảy ra
+## Viết unit test với JUnit và Mockito theo Arrange, Act, Assert
 
 Ví dụ dưới đây là đăng ký tài khoản với email đã tồn tại. Nó chia ba phần, chuẩn bị, gọi, kiểm tra, hay gọi là Arrange, Act, Assert.
 
@@ -161,17 +161,17 @@ Tên test cũng đáng bỏ công. Lúc CI đỏ, dòng đầu tiên bạn đọ
 
 Spring Boot 4 dùng JUnit 6 và Mockito 5, đoạn trên chạy nguyên như với JUnit 5. Trong test có nạp Spring thì `@MockBean` đã bị bỏ, dùng `@MockitoBean`.
 
-## Mock ít thôi
+## Khi nào mock và khi nào dùng object thật
 
-Mình chỉ mock những thứ làm test chậm hoặc có tác dụng ra bên ngoài, và do team viết ra interface: repository, bộ gửi thông báo. `Money`, DTO hay entity thì cứ `new` thật. Mock `Money` là đang kiểm con số do chính mình dặn, phép cộng bên trong không hề chạy. SDK của bên khác thì bọc sau một interface của mình rồi mock interface đó.
+Mình chỉ mock những thứ làm test chậm hoặc có tác dụng ra bên ngoài, và do team viết ra interface: repository, bộ gửi thông báo. `Money`, DTO hay entity thì cứ `new` thật. Mock `Money` thì test chỉ kiểm con số do chính bạn đặt sẵn, phép cộng bên trong không hề chạy. SDK của bên khác thì bọc sau một interface của mình rồi mock interface đó.
 
-Thứ nào trả dữ liệu cho code thì chỉ cần dặn nó trả gì (stub), rồi kiểm kết quả cuối cùng. `verify` để dành cho lúc bản thân lời gọi là kết quả, như đã gửi mail hay không được lưu. `verify` mọi thứ thì mỗi lần sửa cách viết bên trong là test đỏ hàng loạt, dù chẳng có gì sai.
+Thứ nào trả dữ liệu cho code thì chỉ cần khai báo nó trả gì (stub), rồi kiểm kết quả cuối cùng. `verify` để dành cho lúc bản thân lời gọi là kết quả, như đã gửi mail hay không được lưu. `verify` mọi thứ thì mỗi lần sửa cách viết bên trong là test đỏ hàng loạt, dù chẳng có gì sai.
 
-Mockito cũng làm test đỏ khi có một dòng `when` không ai dùng tới. Hơi phiền, nhưng nó báo rằng test và code đã đi lệch nhau. Hãy xoá dòng thừa, đừng thêm `lenient()` cho im.
+Mockito cũng làm test đỏ khi có một dòng `when` không ai dùng tới. Hơi phiền, nhưng nó báo rằng test và code đã đi lệch nhau. Hãy xoá dòng thừa, đừng thêm `lenient()` để tắt lỗi này.
 
 ## Bài tập
 
-### Bài 1: "Đã cover 100%"
+### Bài 1: Coverage 100% nhưng thiếu test ở giá trị biên
 
 AI viết test cho `boolean isEligible(long amount) { return amount >= 500_000; }` và báo "line và branch coverage 100%":
 
@@ -196,7 +196,7 @@ void eligibilityStartsExactlyAtThreshold(long amount, boolean expected) {
 Dòng `500000, true` bắt được dấu `>` và ngưỡng bị nâng lên. Dòng `499999, false` bắt được ngưỡng bị hạ xuống.
 ::::
 
-### Bài 2: Test lúc xanh lúc đỏ
+### Bài 2: Flaky test do gọi Instant.now()
 
 `tokenExpiresAfterSevenDays` đỏ khoảng 1 trên 50 lần chạy ở CI, chạy lại thì xanh: `expected: false but was: true`. Service gọi `Instant.now()`, còn test tạo token bằng `Instant.now().plus(Duration.ofDays(7))`. Vì sao, và sửa thế nào?
 
