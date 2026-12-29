@@ -72,7 +72,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
         <HubLinks locale={lang} className="mt-12" />
         {tryQuestions.length > 0 && (
           <>
-            <h2 className="mt-12 text-title-sm font-semibold text-balance text-foreground">{text.tryCard.label}</h2>
+            <h2 className="mt-12 text-heading text-foreground">{text.tryCard.label}</h2>
             <TryCard locale={lang} questions={tryQuestions} />
           </>
         )}

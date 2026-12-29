@@ -14,6 +14,7 @@ import type { LabListItem } from "@/features/incident-labs/types";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { fetchReviewList, REVIEW_LIST_KEY } from "@/features/review-pr/review-rows";
 import { reviewStatus, REVIEW_DIFFICULTY } from "@/features/review-pr/review-status";
+import { reviewStrings } from "@/features/review-pr/strings";
 import type { ReviewListItem } from "@/features/review-pr/types";
 import { formatThousands } from "@/features/pro/types";
 import { progressKey } from "@/features/sql-practice/attempts";
@@ -98,7 +99,7 @@ export function useHubModel(locale: Locale, data: HubData, access: ExerciseTabAc
       inputs.push({
         key: "review-pr",
         failed: reviews.failed,
-        items: reviews.items && byOrder(reviews.items).map((item) => ({ slug: item.slug, title: item.title[locale], access: "free", track: "review-pr", href: localePath(locale, `/review-pr/${item.slug}/`), status: reviewStatus(item), difficulty: REVIEW_DIFFICULTY[item.level], minutes: item.minutes, preview: { file: `PR, ${item.files} files`, lines: [item.title[locale]], code: false } }) satisfies HubItem),
+        items: reviews.items && byOrder(reviews.items).map((item) => ({ slug: item.slug, title: item.title[locale], access: "free", track: "review-pr", href: localePath(locale, `/review-pr/${item.slug}/`), status: reviewStatus(item), difficulty: REVIEW_DIFFICULTY[item.level], minutes: item.minutes, preview: { file: `PR, ${reviewStrings(locale).files(item.files)}`, lines: [item.title[locale], "", reviewStrings(locale).lead], code: false } }) satisfies HubItem),
       });
     if (access.incidentLabs)
       inputs.push({

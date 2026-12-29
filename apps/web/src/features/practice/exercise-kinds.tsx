@@ -177,7 +177,8 @@ export function ExerciseKindsView({ locale, model, code, project, grading, tab }
             <AwsLabRows locale={locale} />
           </section>
         )}
-        {showProject && <div className={`${COLUMN} ${tab ? "[&>section:first-child]:mt-6" : ""}`}>{project}</div>}
+        {/* Trong tab, tên "Bài tập MiniWallet" đã có ở khung ngay trên: tiêu đề của mục chỉ còn cho trình đọc màn hình. */}
+        {showProject && <div className={`${COLUMN} ${tab ? "[&_#miniwallet]:sr-only [&>section:first-child]:relative [&>section:first-child]:mt-6" : ""}`}>{project}</div>}
         {(showCode || showProject) && <div className={COLUMN}>{grading}</div>}
       </div>
     </div>

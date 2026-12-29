@@ -102,15 +102,15 @@ export function CodeView({ files, edits, selected, onSelect, onEdit, onReset, di
   }
 
   return (
-    <div className="flex flex-col overflow-clip rounded-2xl border border-border bg-card md:h-[min(72dvh,720px)] md:flex-row">
-      <nav aria-label={t.files} className="hidden w-60 shrink-0 overflow-y-auto border-r border-border py-1 md:block xl:w-64">
+    <div className="flex flex-col overflow-clip rounded-2xl border border-border bg-card md:h-[min(72dvh,720px)] min-[1400px]:flex-row">
+      <nav aria-label={t.files} className="hidden w-60 shrink-0 overflow-y-auto border-r border-border py-1 min-[1400px]:block">
         <ul className="px-1.5">{renderNodes(tree, 0)}</ul>
       </nav>
-      {/* Điện thoại: chọn file bằng một ô chọn thay cho cây. */}
-      <div className="block border-b border-border p-2 md:hidden">
+      {/* Dưới 1400px: chọn file bằng một ô chọn thay cho cây (cạnh cột alert, cây chỉ chừa cho code hơn 300px). */}
+      <div className="block border-b border-border p-2 min-[1400px]:hidden">
         <OptionSelect aria-label={t.files} value={file.path} onValueChange={onSelect} className="font-mono text-meta" options={files.map((f) => ({ value: f.path, label: `${f.path.split("/").pop()}${f.editable ? "" : ` (${t.readOnly.toLowerCase()})`}` }))} />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5">
           <span className="min-w-0 truncate font-mono text-meta text-foreground" title={file.path}>
             {file.path}

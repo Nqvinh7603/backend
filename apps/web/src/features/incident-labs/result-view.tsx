@@ -11,8 +11,8 @@ import type { IncidentStrings } from "./strings";
 import type { LabDetail, LabResult } from "./types";
 import { incidentLabsListHref } from "./gate";
 
-// Màn kết quả sau khi đóng sự cố hay bỏ cuộc: điểm và bốn phần điểm (rail phải dính từ xl), postmortem, bản sửa mẫu
-// (diff với code ban đầu), câu phỏng vấn liên quan, "Trực lại".
+// Màn kết quả sau khi đóng sự cố hay bỏ cuộc: điểm và bốn phần điểm (rail phải dính từ lg), postmortem, bản sửa mẫu
+// (diff với code ban đầu), câu phỏng vấn liên quan, "Làm lại".
 export function ResultView({ lab, result, t, locale, onRetry, isStarting }: { lab: LabDetail; result: LabResult; t: IncidentStrings; locale: Locale; onRetry: () => void; isStarting: boolean }) {
   const isResolved = result.attempt.status === "RESOLVED";
   const seconds = elapsedSeconds(result.attempt, 0, 0);
@@ -59,9 +59,9 @@ export function ResultView({ lab, result, t, locale, onRetry, isStarting }: { la
   );
 
   return (
-    <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-10">
-        <div className="xl:hidden">{summary}</div>
+        <div className="lg:hidden">{summary}</div>
         <section aria-labelledby="postmortem-title">
           <h2 id="postmortem-title" className="mb-4 text-heading text-foreground">
             {t.postmortem}
@@ -96,7 +96,7 @@ export function ResultView({ lab, result, t, locale, onRetry, isStarting }: { la
           </section>
         )}
       </div>
-      <aside className="hidden xl:sticky xl:top-20 xl:block">{summary}</aside>
+      <aside className="hidden lg:sticky lg:top-20 lg:block">{summary}</aside>
     </div>
   );
 }

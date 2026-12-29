@@ -20,7 +20,7 @@ function cameBackFromReauth() {
   return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("reauth") === "1";
 }
 
-// Khối cuối trang Tiến độ (/me): nói rõ cái gì bị xoá, cái gì được giữ, Pro còn lại bị huỷ; mở ra mới thấy ô gõ XOA / DELETE
+// Khối cuối trang Tiến độ (/me): bấm nút mới mở ra danh sách cái gì bị xoá, cái gì được giữ, Pro còn lại bị huỷ, rồi ô gõ XOA / DELETE
 // và bước xác thực lại (mật khẩu, hoặc đăng nhập Google lại trong 10 phút). Xoá xong: xoá tiến độ trong trình duyệt, về trang chủ.
 export function DeleteAccountSection({ locale }: { locale: Locale }) {
   const text = deleteStrings(locale);
@@ -65,16 +65,18 @@ export function DeleteAccountSection({ locale }: { locale: Locale }) {
           <h2 className="text-item text-foreground">{text.title}</h2>
           <p className="text-desc text-muted-foreground">{text.lead}</p>
         </div>
-        <div className="flex flex-col gap-2 text-desc text-foreground">
-          <p>{text.deleted}</p>
-          <ul className="flex list-disc flex-col gap-1 pl-5">
-            {text.deletedItems.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          <p className="font-medium">{proUntil}</p>
-          <p className="text-muted-foreground">{text.kept}</p>
-        </div>
+        {isOpen && !isStaff && (
+          <div className="flex flex-col gap-2 text-desc text-foreground">
+            <p>{text.deleted}</p>
+            <ul className="flex list-disc flex-col gap-1 pl-5">
+              {text.deletedItems.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <p className="font-medium">{proUntil}</p>
+            <p className="text-muted-foreground">{text.kept}</p>
+          </div>
+        )}
 
         {isStaff ? (
           <p role="note" className="border-t border-border pt-4 text-desc text-muted-foreground">

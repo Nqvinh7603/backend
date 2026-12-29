@@ -41,14 +41,10 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
       </ul>
       <div className="me-totals">
         <section className="me-total" aria-labelledby="progress-interview">
-          <Head id="progress-interview" title={text.interview} href={href("/interview/review/")} action={text.open} />
+          <Head id="progress-interview" title={text.interview} href={href("/interview/")} action={text.openQuestions} />
           <p className="text-lead text-foreground tabular-nums">{text.questionsLearned(data.questions.learned, data.questions.total)}</p>
           <Meter value={data.questions.learned} total={data.questions.total} />
           <dl className="mt-3 flex flex-wrap gap-x-10 gap-y-1 text-lead text-foreground">
-            <div className="flex gap-2">
-              <dt>{text.due}:</dt>
-              <dd className="font-semibold tabular-nums">{data.questions.due}</dd>
-            </div>
             <div className="flex gap-2">
               <dt>{text.mock}:</dt>
               <dd className="font-semibold tabular-nums">{text.mockSummary(data.mock.count, average)}</dd>
@@ -56,7 +52,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
           </dl>
         </section>
         <section className="me-total" aria-labelledby="progress-labs">
-          <Head id="progress-labs" title={text.labs} href={href("/project/")} action={text.open} />
+          <Head id="progress-labs" title={text.labs} href={href("/project/")} action={text.openLabs} />
           <p className="text-lead text-foreground tabular-nums">{text.labsSummary(data.labs.done, data.labs.total)}</p>
           <Meter value={data.labs.done} total={data.labs.total} />
           <p className="mt-3 min-h-[26px] text-lead text-foreground tabular-nums">{text.labsDoing(data.labs.doing)}</p>

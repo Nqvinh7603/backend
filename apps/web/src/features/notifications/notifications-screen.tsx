@@ -27,8 +27,8 @@ export function NotificationsScreen({ locale }: { locale: Locale }) {
   const isReadOnly = Boolean(realUser?.impersonation);
   return (
     // Cao sẵn gần hết màn: danh sách về thì chân trang không xô.
-    <div className="mx-auto min-h-[85dvh] w-full max-w-3xl px-4 py-8 sm:px-8">
-      <h1 className="text-2xl font-semibold tracking-tight">{t.title}</h1>
+    <div className="mx-auto min-h-[85dvh] w-full max-w-3xl px-4 py-8 sm:px-8 lg:py-10">
+      <h1 className="text-title-sm text-foreground sm:text-title">{t.title}</h1>
       {!realUser && !isLoading ? (
         <p className="mt-4 text-muted-foreground">{t.signIn}</p>
       ) : (

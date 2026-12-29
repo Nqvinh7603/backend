@@ -50,10 +50,10 @@ test("Hệ thống: phần đã học khác phần chưa học, bàn phím thấ
   await expect(started.locator(".mh-next")).toHaveAttribute("href", /\/interview\/.+\/.+\//);
 });
 
-test("Người mới: hệ thống trống mà có chỗ bắt đầu; không tràn ngang ở 390", async ({ page, baseURL }) => {
+test("Người mới: chưa học chủ đề nào, thẻ trên cùng có nút Lật thẻ; không tràn ngang ở 390", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, baseURL!, 0);
   await expect(page.locator(".mh-part[data-started]")).toHaveCount(0);
-  await expect(page.locator(".mh-start")).toHaveCount(1);
+  await expect(page.locator('.mh-card[data-pos="0"]').getByRole("button", { name: "Lật thẻ" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

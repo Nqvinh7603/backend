@@ -3,17 +3,15 @@ import { formatVnd } from "@/features/pro/types";
 import type { Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { BuyCourseButton } from "./buy-button";
-import { formatHours, totalHours } from "./curriculum";
 import { courseStrings } from "./strings";
 import type { CourseOutline } from "./types";
 
 // Giá, đang có quyền gì, và nút mua. Đã mua thì không còn giá. Đang mở theo Max vẫn mua được để giữ mãi (nút viền).
-export function BuyPanel({ locale, course, includes }: { locale: Locale; course: CourseOutline; includes?: string[] }) {
+export function BuyPanel({ locale, course, includes, variant = "default" }: { locale: Locale; course: CourseOutline; includes?: string[]; variant?: "default" | "outline" }) {
   const t = courseStrings(locale);
   const { access, priceVnd, listPriceVnd } = course;
   if (access.owned) return <p className="text-ui font-medium text-foreground">{t.buy.owned}</p>;
   const status = access.maxUntil ? t.buy.byMax(formatProLastDay(locale, access.maxUntil)) : access.maxFrom ? t.buy.maxSoon(formatDay(locale, access.maxFrom)) : access.staff ? t.buy.staff : null;
-  const hours = totalHours(course.chapters);
   return (
     <div>
       {status && <p className="mb-3 text-ui font-medium text-foreground">{status}</p>}
@@ -29,12 +27,12 @@ export function BuyPanel({ locale, course, includes }: { locale: Locale; course:
               </span>
             )}
           </p>
-          <BuyCourseButton plan={course.plan} locale={locale} variant={access.maxUntil ? "outline" : "default"} label={access.maxUntil ? t.buy.keep(formatVnd(priceVnd)) : t.buy.action(formatVnd(priceVnd))} className="mt-4 w-full" />
+          <BuyCourseButton plan={course.plan} locale={locale} variant={access.maxUntil ? "outline" : variant} label={access.maxUntil ? t.buy.keep(formatVnd(priceVnd)) : t.buy.action(formatVnd(priceVnd))} className="mt-4 w-full" />
         </>
       )}
       {includes && course.chapters.length > 0 && (
         <ul className="mt-4 grid gap-2 border-t border-border pt-4 text-ui text-foreground">
-          {[[t.chapters.count(course.chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", "), ...includes].map((item) => (
+          {includes.map((item) => (
             <li key={item} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2">
               <Check className="mt-1 size-4 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 text-pretty tabular-nums">{item}</span>

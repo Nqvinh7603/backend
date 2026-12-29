@@ -94,7 +94,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                       {`${text.phase(phase.number)}: ${phase.title}`}
                     </h3>
                     <p className="mt-1 text-desc text-muted-foreground">{phase.goal}</p>
-                    <p className="mt-1 font-mono text-meta text-muted-foreground">{phase.stack}</p>
+                    <p className="mt-1 text-meta text-muted-foreground">{phase.stack.replaceAll(" · ", ", ")}</p>
                     <PhaseKitLink locale={lang} phaseId={phase.id} />
                     {phase.labs.length ? (
                       <ol className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card">

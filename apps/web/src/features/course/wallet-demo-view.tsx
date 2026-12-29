@@ -60,7 +60,7 @@ export function WalletDemo({ locale }: { locale: Locale }) {
           <AccountCard name={t.names.minh} balance={balanceOf(wallet, "minh")} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => act({ type: "transfer" })}>{t.send(formatVnd(AMOUNT))}</Button>
+          <Button variant="outline" onClick={() => act({ type: "transfer" })}>{t.send(formatVnd(AMOUNT))}</Button>
           <Button variant="outline" disabled={wallet.transfers === 0} onClick={() => act({ type: "resend", hasKey })}>
             {t.resend}
           </Button>

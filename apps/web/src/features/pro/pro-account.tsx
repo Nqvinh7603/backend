@@ -23,7 +23,7 @@ export function ProAccount({ locale }: { locale: Locale }) {
           <p className="mt-1 text-ui text-muted-foreground">{message}</p>
         </div>
         {!user.bypass && (
-          <Button asChild variant={isProUser(user) ? "outline" : "default"}>
+          <Button asChild variant="outline">
             <Link href={localePath(locale, CHECKOUT_PATH)}>{isProUser(user) ? text.extend : text.upgrade}</Link>
           </Button>
         )}

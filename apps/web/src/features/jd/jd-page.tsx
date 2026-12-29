@@ -130,13 +130,13 @@ export function JdPage({ locale, counts, total, sample }: Props) {
         <StageBody>
           <OpenAds locale={locale} t={t} onPlan={planOpenAds} />
           <section aria-labelledby="jd-pick" className="mt-12">
-            <h2 id="jd-pick" className="text-title-sm text-balance text-foreground sm:text-title">
+            <h2 id="jd-pick" className="text-heading text-foreground">
               {t.pick}
             </h2>
             <SkillPicker locale={locale} t={t} counts={counts} wanted={[]} onPick={pick} />
           </section>
           <section aria-labelledby="jd-faq" className="mt-12">
-            <h2 id="jd-faq" className="text-title-sm text-foreground sm:text-title">
+            <h2 id="jd-faq" className="text-heading text-foreground">
               {t.faqTitle}
             </h2>
             <dl className="jd-faq">
@@ -235,7 +235,7 @@ export function JdPage({ locale, counts, total, sample }: Props) {
 
       <StageBody>
         <section aria-labelledby="jd-days">
-          <h2 id="jd-days" className="text-title-sm text-foreground sm:text-title">
+          <h2 id="jd-days" className="text-heading text-foreground">
             {t.schedule}
           </h2>
           {schedule ? <DayGrid locale={locale} t={t} schedule={schedule} isGuest={isGuest} canReadPro={canReadPro} /> : <div className="h-96" aria-busy="true" />}
@@ -270,7 +270,7 @@ export function JdPage({ locale, counts, total, sample }: Props) {
         </section>
 
         <section aria-labelledby="jd-skills" className="mt-12">
-          <h2 id="jd-skills" className="scroll-mt-20 text-title-sm text-foreground sm:text-title">
+          <h2 id="jd-skills" className="scroll-mt-20 text-heading text-foreground">
             {t.skills}
           </h2>
           <p className="mt-1 max-w-prose text-lead text-pretty text-muted-foreground">{t.skillsHint}</p>

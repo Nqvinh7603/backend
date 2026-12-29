@@ -22,7 +22,7 @@ export function TodayLead({ locale, deck, store, now, isKnown }: Props & { deck:
   const isWord = isDone && today === 0;
   const big = isReview ? String(deck.count) : isWord ? text.doneWord : String(today);
   const unit = isReview ? text.dueUnit : isWord ? "" : text.todayUnit(today, DAILY_CARDS);
-  const note = !deck ? "" : isReview ? taskCopy(locale, { kind: "review", count: deck.count }).note : isDone ? strings.tomorrow(dueTomorrow(store, now)) : text.todo;
+  const note = !deck ? "" : isReview ? taskCopy(locale, { kind: "review", count: deck.count }).note : isDone ? strings.tomorrow(dueTomorrow(store, now)) : deck.items[0]?.type === "link" ? text.todoLink : text.todo;
   return (
     <div className="mh-lead">
       <div className="mh-lead-top">
