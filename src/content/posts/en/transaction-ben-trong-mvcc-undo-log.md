@@ -17,17 +17,17 @@ A database keeps old versions of each row so that anyone still reading sees cons
 :::
 
 ::::sheet
-### Isolation levels, actually run
-The "which level stops which anomaly" table is the SQL standard; each database implements it differently. Running it on **MySQL 8.4** and **PostgreSQL 16** shows three differences.
+### Isolation levels in MySQL and PostgreSQL
+Each database implements isolation levels its own way. Running them on MySQL 8.4 and PostgreSQL 16 shows three differences.
 
 | Difference | MySQL InnoDB | PostgreSQL |
 | --- | --- | --- |
-| READ UNCOMMITTED | Real dirty reads | Behaves like READ COMMITTED |
-| Lost update under RR | Not stopped, +50 lost | Errors so you retry |
-| SERIALIZABLE | Locks rows read, deadlocks | SSI, aborts one side |
+| READ UNCOMMITTED | Has dirty reads | Behaves like READ COMMITTED |
+| Lost update at REPEATABLE READ | Not stopped, 50 lost | Raises an error so you retry |
+| SERIALIZABLE | Locks rows it reads, deadlocks easily | SSI aborts one side |
 
-### Write-ahead logging
-A commit only needs a sequential **redo log** write plus fsync; data pages reach disk later. After a crash, redo is replayed and uncommitted work undone via undo.
+### Write-ahead logging and the redo log
+At commit, InnoDB appends to the **redo log** and calls fsync; data pages are written later. After a crash it replays the redo log and uses the undo log to remove uncommitted work.
 
 ```mermaid
 flowchart TD
@@ -39,49 +39,49 @@ flowchart TD
 ```
 
 ### MVCC in InnoDB
-The row in the table is always the newest version; old versions are rebuilt by applying the **undo** chain backwards. The **read view** decides which version a read sees.
+The row in the table is always the newest version, and old versions are rebuilt from the **undo log**. The **read view** decides which version a read sees.
 
-- Hidden columns `DB_TRX_ID`, `DB_ROLL_PTR` pointing into undo
-- RR: read view created at the first read
-- RC: a fresh read view per statement
-- `FOR UPDATE`, `UPDATE`: current read, newest version
+- Hidden column `DB_TRX_ID` records the changing transaction, `DB_ROLL_PTR` points into undo
+- REPEATABLE READ creates the read view at the first read
+- READ COMMITTED creates a new read view per statement
+- `FOR UPDATE` and `UPDATE` always read the newest version (current read)
 
-### Long-open transactions
-One long-open transaction, even read-only, blocks **purge** from cleaning old versions in every table. Measure it with the **history list length** (HLL).
+### Long-open transactions raise the history list length
+A long-open transaction, even a read-only one, stops InnoDB from purging old versions in every table. The **history list length** (HLL) counts those waiting.
 
 | Moment | HLL | One read |
 | --- | --- | --- |
-| Before | 46 | 0.43 ms |
-| After 20,000 updates, A still open | 20,001 | 26.8 ms |
-| A commits | 0 | |
+| Before the test | 46 | 0.43 ms |
+| After 20,000 updates, job not committed | 20,001 | 26.8 ms |
+| Job has committed | 0 | |
 
-### InnoDB vs PostgreSQL
-PostgreSQL has no undo log: each `UPDATE` writes a new version right in the table, and the old one becomes a **dead tuple** awaiting VACUUM.
+### Where InnoDB and PostgreSQL keep old versions
+PostgreSQL has no undo log. An `UPDATE` writes a new version into the table, and the old one becomes a dead tuple until VACUUM.
 
 | | InnoDB | PostgreSQL |
 | --- | --- | --- |
 | Old versions live in | Undo log | The table itself |
-| Large rollback | Very costly | Almost instant |
-| Cleanup | Purge | VACUUM, table bloats |
+| Large rollback | Very slow | Almost instant |
+| Cleaning old versions | Purge | VACUUM, table can bloat |
 
 ### Remember
-- SERIALIZABLE on both needs a whole-transaction retry.
-- The shared enemy: long-open transactions.
+- With SERIALIZABLE, code must be able to retry the whole transaction.
+- A long-open transaction stops both databases from cleaning up old versions.
 ### Interview points
-- Redo vs undo log? → Replay committed work; undo uncommitted, rebuild old versions.
-- HLL keeps rising? → Find the oldest transaction in `innodb_trx`, end it.
-- SERIALIZABLE on PostgreSQL needs? → A retry loop on error `40001`.
+- How do redo and undo logs differ? → Redo replays committed work; undo removes uncommitted work and rebuilds old versions.
+- What if HLL keeps rising? → Find the oldest transaction in `innodb_trx` and end it.
+- What does SERIALIZABLE on PostgreSQL need? → A retry loop for error `40001`.
 ### Common mistakes
-- Trusting InnoDB RR to stop lost updates: read-compute-write in the app loses money.
-- Deciding from a plain `SELECT` then writing, instead of reading `FOR UPDATE`.
-- A forgotten `BEGIN` on a dev machine, a leaked connection in the pool.
+- Trusting InnoDB's REPEATABLE READ to stop lost updates.
+- Computing from a plain `SELECT` and writing back, instead of using `FOR UPDATE`.
+- Forgetting to commit after `BEGIN` on a dev machine, or leaking a connection.
 ::::
 
 A reporting job opens a transaction, reads one row from the table `hot`, then calls an external API and waits 40 minutes. Meanwhile the other services carry on as usual and update that very row 20,000 times. When the job comes back and reads the row again, still by primary key, the statement takes 26.8 ms. The first time it took 0.43 ms.
 
-Nobody changed the query, and the table didn't grow. What grew is the pile of old versions MySQL has to keep because of that job. Services reading the latest version are still fast, around 0.2 ms, but the pile shares memory with the real data and can't be cleaned up. Leave it long enough and the whole database slows down with it.
+Nobody changed the query, and the table didn't grow. What grew is the number of old versions MySQL has to keep because of that job. Services reading the latest version are still fast, around 0.2 ms, but the old versions share memory with the real data and can't be cleaned up yet. Leave it long enough and the whole database slows down with it.
 
-## Find the open transaction
+## Find the oldest open transaction in MySQL and PostgreSQL
 
 When a database gets slower and slower with no new queries, I look for the oldest open transaction first:
 
@@ -103,9 +103,9 @@ String oldestPg = """
 // VACUUM VERBOSE at that moment: "5000 are dead but not yet removable"
 ```
 
-The first number is the history list length (HLL), how many old versions are waiting to be cleaned up. It was 46 before the experiment, 20,001 while the job was waiting, and back to 0 a few seconds after it committed. For this job the fix is to call the API first and open the transaction afterwards. [Part 2](https://steelreed.com/en/posts/transaction-gay-hai-va-cach-tim/) covers the other kinds.
+The first number is the history list length (HLL), how many old versions are waiting to be cleaned up. It was 46 before the experiment, 20,001 while the job (transaction A in the comments) was waiting, and back to 0 a few seconds after it committed. For this job the fix is to call the API first and open the transaction afterwards. [Part 2](https://steelreed.com/en/posts/transaction-gay-hai-va-cach-tim/) covers other kinds of long-open transaction.
 
-## Every update leaves a way back
+## Keep old row versions in the undo log (MVCC)
 
 When you `UPDATE`, InnoDB changes the row in place, so the table always holds the latest version. How to get back to the previous one is written to the undo log, much like Ctrl+Z, and each version points to the one before it.
 
@@ -117,31 +117,31 @@ flowchart LR
   V["Old read view"] -.-> U1
 ```
 
-At its first read, the job received a read view, a marker that says "only see what was committed up to now". When it reads again it meets the latest version, sees that it was created after the marker, and takes one step back. It takes 20,000 steps to reach the version it is allowed to see, and that's where the 26 ms went. Keeping several versions so that readers and writers don't wait for each other is called MVCC.
+At its first read, the job received a read view, a marker that says "only see what was committed up to now". When it reads again it meets the latest version, sees that it was created after the marker, and follows the pointer to the previous one. It has to do that 20,000 times to reach the version it is allowed to see, and that's where the 26 ms went. Keeping several versions so that readers and writers don't wait for each other is called MVCC.
 
-The undo log is also what a rollback uses. So if you kill a transaction that has been changing data for an hour, don't expect it to end at once. MySQL has to walk every change back, and that may take about another hour.
+The undo log is also what a rollback uses. So if you kill a transaction that has been changing data for an hour, don't expect it to end at once. MySQL has to undo every change, and that may take about another hour.
 
-PostgreSQL does it differently. An `UPDATE` writes a new version into the table itself, and the old one stays there until `VACUUM` cleans it up. That makes rollback nearly instant. The price is that tables and indexes swell under heavy updates, and while a transaction holds an old snapshot, `VACUUM` can run as often as it likes without removing anything, as in the "not yet removable" line above.
+PostgreSQL does it differently. An `UPDATE` writes a new version into the table itself, and the old one stays there until `VACUUM` cleans it up. That makes rollback nearly instant. In exchange, tables and indexes swell under heavy updates, and while a transaction holds an old snapshot, `VACUUM` can run as often as it likes without removing anything, as in the "not yet removable" line above.
 
-## Read the old version, overwrite the new one
+## Avoid lost updates at MySQL's REPEATABLE READ
 
-A wallet holds 100. Two requests add money at the same time, one 50 and the other 10. Both run at REPEATABLE READ, both read 100 and compute in code, and the one adding 10 writes last. On MySQL the result is 110: 50 is gone and no error appears. On PostgreSQL the one that writes second gets `could not serialize access due to concurrent update` and has to run again.
+A wallet holds 100. Two requests add money at the same time, one 50 and the other 10. Both run at REPEATABLE READ, both read 100 and compute in code, and the one adding 10 writes last. On MySQL the result is 110: 50 is gone and no error appears. This is called a lost update. On PostgreSQL the one that writes second gets `could not serialize access due to concurrent update` and has to run again.
 
-MySQL lets it through because two kinds of statement look at the data differently. A plain `SELECT` goes through the read view. `UPDATE` and `SELECT ... FOR UPDATE` ignore the read view and always work on the latest version. Writing 110 over the latest version is perfectly legal; InnoDB has no idea the number was computed from an old one.
+MySQL doesn't detect this because two kinds of statement look at the data differently. A plain `SELECT` goes through the read view. `UPDATE` and `SELECT ... FOR UPDATE` ignore the read view and always work on the latest version. Writing 110 over the latest version is perfectly legal; InnoDB has no idea the number was computed from an old one.
 
 So don't take a number you are about to write back from a plain `SELECT`. `SET balance = balance + 10` is the simplest answer. If you must compute in code, read with `FOR UPDATE`. SERIALIZABLE also prevents it, but then you have to write a loop that retries the whole transaction, because MySQL will report a deadlock and PostgreSQL an error `40001`.
 
 One detail is easy to misremember: the read view is created by the first read, and `BEGIN` creates nothing. At READ COMMITTED every statement gets a new read view. The other levels are covered in [isolation levels and locking](https://steelreed.com/en/posts/transaction-isolation-locking/).
 
-## The power goes out right after a commit
+## Recover committed data with the redo log (WAL)
 
 There is one more log, often confused with undo. At commit time the database hasn't yet written the changed row to its proper place in the data file, because scattered writes like that are slow. It appends a description of the change to the redo log, waits for the disk to confirm, and answers "done". PostgreSQL calls this log the WAL.
 
-After a power cut, the database replays the redo log to recover what was committed, then uses the undo log to remove what wasn't. PostgreSQL skips the second step: rows from the unfinished transaction stay where they are and are treated as if they didn't exist. If an interviewer asks how the two logs differ, this story is enough.
+After a power cut, the database replays the redo log to recover what was committed, then uses the undo log to remove what wasn't. PostgreSQL skips the second step: rows from the unfinished transaction stay where they are and are treated as if they didn't exist. If an interviewer asks how the two logs differ, this power-cut example is enough.
 
 ## Exercises
 
-### Exercise 1: Two reads, two numbers
+### Exercise 1: SELECT and SELECT FOR UPDATE return different values
 
 In a REPEATABLE READ transaction on MySQL, an AI writes: `SELECT balance` (100), a 2-second call to an exchange-rate API, `SELECT balance ... FOR UPDATE` (150), then `UPDATE ... SET balance = 100 + 10`. It explains that "REPEATABLE READ guarantees repeatable reads, so it's fine". What is wrong?
 
@@ -151,14 +151,14 @@ The first statement reads through the read view, the second reads the latest ver
 Call the exchange-rate API before opening the transaction, then use `SET balance = balance + 10`, or read with `FOR UPDATE` from the very first statement.
 ::::
 
-### Exercise 2: Set up the alerts
+### Exercise 2: Set up alerts for long-open transactions
 
 You want to know about something like the opening story before users complain. Which numbers do you watch, where do you set the thresholds, and which alert will fire first?
 
 ::::deep[Solution to Exercise 2]
 Set up two. The first is the age of the oldest transaction in `innodb_trx`, alerting past 5 minutes. The second is `trx_rseg_history_len`, alerting when it stays several times above its normal level for 10 minutes.
 
-The first usually fires earlier and names the culprit. The second catches the case where nobody stays open very long but many medium-length transactions follow one another. No single HLL threshold fits every system, so watch your own baseline for a few days before choosing one. Give jobs that are meant to run long their own database user so you can exclude them.
+The first usually fires earlier and shows which transaction is responsible. The second catches the case where nobody stays open very long but many medium-length transactions follow one another. No single HLL threshold fits every system, so watch your own baseline for a few days before choosing one. Give jobs that are meant to run long their own database user so you can exclude them.
 ::::
 
 ## Useful phrases for interviews

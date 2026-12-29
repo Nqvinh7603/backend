@@ -18,7 +18,7 @@ Transaction bảo đảm các bước cùng thành công hoặc cùng bị huỷ
 
 ::::sheet
 ### Transaction và ACID
-**Transaction** là nhóm thao tác thành công hết hoặc không gì xảy ra, như chuyển khoản: hai tài khoản cùng đổi hoặc không đổi. InnoDB giữ **ACID** như sau.
+**Transaction** là nhóm thao tác cùng thành công hoặc cùng bị huỷ, ví dụ hai lần đổi số dư khi chuyển khoản. Sơ đồ dưới là cách InnoDB bảo đảm ACID.
 
 ```mermaid
 flowchart TD
@@ -30,8 +30,8 @@ flowchart TD
   Q -- "không: COMMIT" --> D["Durability: fsync redo log (WAL)"]
 ```
 
-### Isolation level quyết định thấy gì
-**Isolation level** quyết định bạn thấy bao nhiêu thay đổi của người khác. Nhưng **lost update** và **write skew** mới hay làm mất tiền, và mỗi DB xử lý khác nhau.
+### Isolation level chặn lỗi nào ở PostgreSQL và MySQL
+**Isolation level** quyết định transaction thấy thay đổi của transaction khác tới đâu. Lost update và write skew hay làm sai số tiền, và mỗi database xử lý một kiểu.
 
 ```mermaid
 flowchart TD
@@ -43,8 +43,8 @@ flowchart TD
   SZ -- "Postgres SSI chặn" --> W["write skew"]
 ```
 
-### Lost update xảy ra thế nào
-Ví có 100, T1 cộng 10, T2 cộng 50. Mỗi bên **đọc vào ứng dụng rồi ghi lại**, nên kết quả là 110 thay vì 160, kể cả ở MySQL RR.
+### Lost update khi hai request cùng nạp tiền
+Ví có 100, T1 cộng 10, T2 cộng 50. Cả hai đọc số dư, tính trong ứng dụng rồi ghi lại, nên còn 110 thay vì 160. REPEATABLE READ của MySQL cũng không chặn.
 
 ```mermaid
 sequenceDiagram
@@ -61,7 +61,7 @@ sequenceDiagram
 ```
 
 ### Bốn cách sửa lost update
-Để DB tự đọc-sửa-ghi, khoá ngay khi đọc (**pessimistic**), hoặc kiểm tra cột version (**optimistic**, hợp khi xung đột hiếm).
+Bạn có thể để database tự cộng trừ, khoá dòng ngay khi đọc (pessimistic), hoặc kiểm tra cột version khi ghi (optimistic, hợp khi ít xung đột).
 
 ```sql
 -- 1. Nguyên tử: 100 + 10 + 50 = 160, không mất
@@ -77,7 +77,7 @@ UPDATE wallet SET balance = ?, version = version + 1
 ```
 
 ### Write skew và cách chặn
-Hai bên đọc cùng dữ liệu nhưng sửa **hai dòng khác nhau**, nên không có xung đột nào. Chặn bằng `FOR UPDATE` các dòng đã đọc, hoặc khoá một dòng **đại diện** (`shift`).
+**Write skew** xảy ra khi hai transaction đọc cùng dữ liệu nhưng sửa hai dòng khác nhau. Chặn bằng `FOR UPDATE` trên các dòng đã đọc, hoặc cùng khoá một dòng chung trong bảng `shift`.
 
 ```mermaid
 sequenceDiagram
@@ -94,7 +94,7 @@ sequenceDiagram
 ```
 
 ### Lock, deadlock và retry
-InnoDB khoá **bản ghi index** nó quét. **Deadlock** là vòng chờ giữa hai transaction; InnoDB rollback **cả transaction** của một bên (lỗi 1213).
+InnoDB khoá mọi bản ghi index nó quét qua. **Deadlock** là khi hai transaction chờ khoá của nhau, InnoDB sẽ huỷ cả transaction của một bên (lỗi 1213).
 
 ```mermaid
 sequenceDiagram
@@ -121,18 +121,18 @@ for (int attempt = 1; ; attempt++) { // ngoài tx
 ```
 
 ### Ghi nhớ
-- Undo log lo atomicity, redo log lo durability, lock + MVCC lo isolation.
-- MySQL RR không chặn lost update lẫn write skew.
-- "Nếu chưa có thì tạo" phải dựa vào unique constraint.
-- Retry cả transaction, từ bên ngoài, có giới hạn và backoff.
+- Undo log bảo đảm atomicity, redo log bảo đảm durability, lock và MVCC bảo đảm isolation.
+- REPEATABLE READ của MySQL không chặn lost update và write skew.
+- Việc "chưa có thì tạo" phải dựa vào unique constraint.
+- Retry cả transaction từ bên ngoài, có giới hạn số lần và backoff.
 ### Điểm phỏng vấn
-- MySQL RR có chống lost update không? → Không; Postgres RR báo lỗi để retry.
-- Optimistic hay pessimistic? → Xung đột hiếm dùng version, thường xuyên dùng `FOR UPDATE`.
-- Vì sao retry phải nằm ngoài transaction? → Deadlock đã rollback cả transaction, phải chạy lại từ đầu.
+- REPEATABLE READ có chống lost update không? → MySQL không chặn, PostgreSQL báo lỗi để retry.
+- Chọn optimistic hay pessimistic? → Ít xung đột thì dùng cột version, nhiều xung đột thì dùng `FOR UPDATE`.
+- Vì sao retry phải nằm ngoài transaction? → Deadlock đã huỷ cả transaction nên phải chạy lại từ đầu.
 ### Lỗi thường gặp
-- `FOR UPDATE` dòng chưa có rồi `INSERT`: gap lock làm hai request deadlock.
-- `UPDATE` trên cột không có index: khoá mọi dòng đã quét, gần như cả bảng.
-- Gọi method `@Transactional` trong cùng class: không qua proxy, không có transaction.
+- Trên MySQL, `FOR UPDATE` dòng chưa có rồi `INSERT` làm hai request deadlock vì gap lock.
+- `UPDATE` theo cột không có index sẽ khoá mọi dòng đã quét, gần như cả bảng.
+- Gọi method `@Transactional` trong cùng class thì không qua proxy nên không có transaction.
 ::::
 
 ::::lab
@@ -177,27 +177,27 @@ COMMIT;                                         -- số dư cuối cùng: 110
 
 Đúng ra phải là 160. Khoản 50 của B biến mất, không exception, log không có gì. MySQL 8.4 để cấu hình mặc định là ra như vậy. Lỗi này tên là lost update, mất cập nhật.
 
-## Transaction không bắt ai đứng chờ
+## So sánh isolation level mặc định của PostgreSQL và MySQL
 
-Transaction hứa một điều: các câu lệnh bên trong cùng được ghi, hoặc không câu nào được ghi. A và B ở trên đều giữ đúng lời hứa đó. Còn hai bên nhìn thấy việc của nhau tới đâu thì do isolation level (mức cô lập) quyết định, và mỗi database đặt mặc định một kiểu.
+Transaction bảo đảm các câu lệnh bên trong cùng được ghi, hoặc không câu nào được ghi. A và B ở trên đều đúng như vậy, nhưng transaction không bắt B chờ A đọc và ghi xong. Còn hai bên nhìn thấy việc của nhau tới đâu thì do isolation level (mức cô lập) quyết định, và mỗi database đặt mặc định một kiểu.
 
-PostgreSQL mặc định là READ COMMITTED, mỗi câu `SELECT` thấy những gì đã commit tính tới lúc nó chạy. MySQL mặc định là REPEATABLE READ: từ lần đọc đầu tiên, transaction nhìn vào một bản chụp (snapshot), đọc lại mấy lần cũng ra số cũ. Nghe chắc chắn hơn, nhưng tới lúc A ghi 110 thì nó vẫn đè lên 150 của B. Cũng tên REPEATABLE READ, PostgreSQL lại báo lỗi cho A để A chạy lại. Vì vậy khi đổi database, đừng nhìn tên mức cô lập mà đoán.
+PostgreSQL mặc định là READ COMMITTED, mỗi câu `SELECT` thấy những gì đã commit tính tới lúc nó chạy. MySQL mặc định là REPEATABLE READ: từ lần đọc đầu tiên, transaction nhìn vào một bản chụp (snapshot), đọc lại mấy lần cũng ra số cũ. Cách này có vẻ an toàn hơn, nhưng tới lúc A ghi 110 thì nó vẫn đè lên 150 của B. Cũng tên REPEATABLE READ, PostgreSQL lại báo lỗi cho A để A chạy lại. Vì vậy khi đổi database, đừng nhìn tên mức cô lập mà đoán.
 
 Nâng cả hệ thống lên SERIALIZABLE thì chặn được, đổi lại là chờ nhau nhiều hơn ở MySQL và chạy lại nhiều hơn ở PostgreSQL. Thường chỉ cần sửa đúng chỗ đang sai.
 
-## Để database tự cộng
+## Sửa lost update bằng UPDATE nguyên tử hoặc khoá dòng
 
-Phép cộng đang nằm ở Java, giữa lúc đọc và lúc ghi. Đưa nó xuống database, `UPDATE wallet SET balance = balance + 10 WHERE id = 1`, thì câu tới sau tự chờ câu trước rồi cộng tiếp vào số mới. Trừ kho cũng vậy, thêm `AND stock >= 1` vào `WHERE` rồi xem câu lệnh đổi được mấy dòng. Mình luôn thử cách này trước.
+Phép cộng đang nằm ở Java, giữa lúc đọc và lúc ghi. Đưa nó vào một câu `UPDATE` nguyên tử, `UPDATE wallet SET balance = balance + 10 WHERE id = 1`, thì câu tới sau tự chờ câu trước rồi cộng tiếp vào số mới. Trừ kho cũng vậy, thêm `AND stock >= 1` vào `WHERE` rồi xem câu lệnh đổi được mấy dòng. Mình luôn thử cách này trước.
 
 Khi phải đọc ra, xét vài điều kiện rồi mới quyết, thì đọc bằng `SELECT ... FOR UPDATE` để giữ dòng đó tới lúc commit. Chỗ ít khi hai người cùng sửa thì dùng cột `version`. Hai cách này được đo cạnh nhau ở [bài đặt vé 100 ghế](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
 
 Có một trường hợp khoá không giúp được, là khi dòng đó chưa tồn tại. Hai request cùng tìm một email, cùng không thấy, cùng tạo tài khoản. Thêm `FOR UPDATE` ở MySQL còn tệ hơn: cả hai cùng giữ được khoá trên khoảng trống (gap lock), rồi cùng `INSERT` và deadlock. Chỗ này cần unique constraint trên email, bên tới sau nhận lỗi trùng.
 
-## Hai bác sĩ cùng xin nghỉ
+## Chặn write skew bằng SELECT FOR UPDATE
 
 Ca 7 có hai bác sĩ trực, quy định là lúc nào cũng còn ít nhất một người. Cả hai bấm xin nghỉ cùng lúc. Transaction nào cũng đếm ra 2, thấy cho nghỉ được, rồi sửa dòng của chính mình. Không ai ghi đè ai nên kiểm `version` cũng qua, và ca 7 không còn người nào. Kiểu này tên là write skew.
 
-Cách sửa là bắt hai bên đi qua cùng một dòng:
+Cách sửa là bắt hai bên khoá cùng một dòng trước khi đếm:
 
 ```sql
 SELECT id FROM shift WHERE id = 7 FOR UPDATE;  -- khoá dòng "đại diện" cho cả ca
@@ -206,9 +206,9 @@ SELECT id FROM shift WHERE id = 7 FOR UPDATE;  -- khoá dòng "đại diện" ch
 
 Để câu này đứng đầu transaction. Ở MySQL, lỡ có một câu `SELECT` thường chạy trước nó thì lần đếm phía sau vẫn nhìn vào bản chụp cũ. PostgreSQL chạy ở SERIALIZABLE thì tự phát hiện được write skew và báo lỗi cho một bên.
 
-## Deadlock thì chạy lại từ đầu
+## Retry cả transaction khi gặp deadlock
 
-Đã khoá thì sẽ có lúc hai bên chờ nhau. A chuyển tiền cho B đúng lúc B chuyển cho A, mỗi bên giữ một tài khoản và xin cái còn lại. InnoDB huỷ cả transaction của một bên, báo lỗi 1213. Luôn khoá id nhỏ trước thì gần như hết. Phần còn lại phải thử lại, và thử lại cả transaction:
+Khi dùng khoá, sẽ có lúc hai transaction chờ nhau, gọi là deadlock. A chuyển tiền cho B đúng lúc B chuyển cho A, mỗi bên giữ một tài khoản và xin cái còn lại. InnoDB huỷ cả transaction của một bên, báo lỗi 1213. Luôn khoá id nhỏ trước thì gần như hết. Phần còn lại phải thử lại, và thử lại cả transaction:
 
 ```java
 // KHÔNG đặt @Transactional ở method này
@@ -228,11 +228,11 @@ public void transfer(long from, long to, BigDecimal amount) {
 
 Vòng lặp nằm ngoài vì transaction cũ đã bị huỷ, không còn gì để làm tiếp trong đó. Cũng vì sẽ chạy lại nên đừng gửi email hay gọi API trong `doTransfer`.
 
-Hai thói quen giúp bớt gặp chuyện này. Cột trong `WHERE` của `UPDATE` nên có index, vì InnoDB khoá mọi bản ghi nó quét qua, thiếu index là gần như khoá cả bảng. Và giữ transaction ngắn: mở lâu thì khoá giữ lâu, database cũng không dọn được bản cũ của các dòng, bảng phình ra và query chậm dần.
+Hai thói quen giúp giảm deadlock và thời gian chờ khoá. Cột trong `WHERE` của `UPDATE` nên có index, vì InnoDB khoá mọi bản ghi nó quét qua, thiếu index là gần như khoá cả bảng. Và giữ transaction ngắn: mở lâu thì khoá giữ lâu, database cũng không dọn được bản cũ của các dòng, bảng phình ra và query chậm dần.
 
 ## Bài tập
 
-### Bài 1: Flash sale âm kho
+### Bài 1: Flash sale bán quá số hàng trong kho
 
 Sản phẩm còn đúng 1 cái, 1.000 request cùng mua. Code AI viết đọc `stock`, `if (stock > 0)` thì trừ 1, và bán được hơn 1 cái. Sửa thế nào?
 
@@ -247,7 +247,7 @@ UPDATE product SET stock = stock - 1 WHERE id = :id AND stock >= 1;
 Câu này tự khoá dòng nên các request xếp hàng sẵn, khỏi cần `FOR UPDATE`. Đặt thêm `CHECK (stock >= 0)` trên bảng, để lỡ có chỗ khác quên điều kiện thì database vẫn chặn.
 ::::
 
-### Bài 2: Chọn trong hai đề xuất
+### Bài 2: Chọn cách xử lý deadlock khi chuyển tiền
 
 A chuyển cho B và B chuyển cho A cùng lúc, log có lỗi 1213. AI đưa hai cách: (A) bắt lỗi rồi chạy lại riêng câu `UPDATE` hỏng; (B) khoá hai tài khoản theo id tăng dần, và thử lại cả transaction từ bên ngoài. Bạn chọn cách nào, vì sao?
 
