@@ -17,8 +17,8 @@ Keep money in a `BigDecimal`, or in a `long` counted in the smallest unit, never
 :::
 
 ::::sheet
-### Wrappers and autoboxing
-Primitives aren't objects, so each has an immutable, `final` **wrapper** that works in generics and accepts `null`. **Autoboxing**: the compiler converts `int ↔ Integer` for you.
+### Wrapper classes and autoboxing in Java
+Primitives aren't objects, so each type has a **wrapper** class that works in generics and accepts `null`. **Autoboxing** means the compiler converts between `int` and `Integer` for you.
 
 | Primitive | Wrapper |
 | --- | --- |
@@ -27,8 +27,8 @@ Primitives aren't objects, so each has an immutable, `final` **wrapper** that wo
 | `double` | `Double` |
 | `char`, `boolean` | `Character`, `Boolean` |
 
-### Three wrapper traps
-`Integer.valueOf` **caches** -128 to 127, so `==` only happens to work in that range. Unboxing `null` throws **NullPointerException**.
+### Comparing Integer with == and unboxing null
+`Integer.valueOf` reuses objects for -128 to 127, so `==` only happens to work in that range. Unboxing `null` throws a `NullPointerException`.
 
 ```java
 Integer x = 127, y = 127;  x == y;  // true
@@ -39,16 +39,16 @@ int c = count;          // NPE if the key is missing
 list.remove(1);         // removes index 1, not value 1
 ```
 
-### BigDecimal for money
-`double` is binary and can't represent 0.1 exactly. **BigDecimal** = an unscaled integer + a **scale**; it is the standard for money.
+### Calculating money with BigDecimal
+`double` can't hold 0.1 exactly. `BigDecimal` keeps a whole number plus a **scale**, the number of decimal digits.
 
-- Create from a `String` or `valueOf`, never a `double`
-- Always divide with a scale + `RoundingMode`
-- Compare values with `compareTo`; `equals` also compares scale
-- DB column `NUMERIC(19, 4)`, never `FLOAT`
+- Create it from a `String` or `valueOf`, never a `double`
+- Always divide with a scale and a `RoundingMode`
+- Compare values with `compareTo`, because `equals` also compares scale
+- Use a `NUMERIC(19, 4)` database column, never `FLOAT`
 
-### BigInteger: mod and remainder
-**BigInteger** is an integer of any size (RSA, huge factorials). `remainder` keeps the dividend's sign like `%`; **mod** is always in `[0, m)`.
+### BigInteger: mod and remainder differ on negatives
+`BigInteger` holds whole numbers of any size. `remainder` keeps the dividend's sign, while `mod` is always in `[0, m)`.
 
 | Operation | Result |
 | --- | --- |
@@ -56,8 +56,8 @@ list.remove(1);         // removes index 1, not value 1
 | `-7 mod 5` | `3` |
 | `mod` with a negative modulus | `ArithmeticException` |
 
-### String and StringBuilder
-**String** is immutable: safe to share in the string pool, thread-safe, hash cached. Concatenating in a loop creates a new string each pass, **O(n²)**.
+### Joining strings with String and StringBuilder
+A `String` is **immutable**, so threads can share it safely. Joining with `+` in a loop creates a new string each pass and costs O(n²).
 
 ```mermaid
 flowchart TD
@@ -70,16 +70,16 @@ flowchart TD
 ### Remember
 - Always compare wrappers and strings with `equals`.
 - `new Integer(..)` is deprecated for removal; use `valueOf` or autoboxing.
-- `Double.MIN_VALUE` is the smallest positive value, not a negative.
-- Shard index from a possibly negative number: use `mod`.
+- `Double.MIN_VALUE` is the smallest positive value, still above 0.
+- Use `mod` for a shard index when the number may be negative.
 ### Interview points
-- `Integer a = 1000, b = 1000; a == b`? → `false`, outside the -128..127 cache.
-- Why not `double` for money? → It can't represent 0.1 exactly.
-- `BigDecimal` as a `HashMap` key? → `2.0` and `2.00` are different keys.
+- With `Integer a = 1000, b = 1000`, what is `a == b`? → `false`, because 1000 is outside the cache.
+- Why not use `double` for money? → It can't represent 0.1 exactly.
+- Is `BigDecimal` a safe `HashMap` key? → Be careful, `2.0` and `2.00` are different keys.
 ### Common mistakes
-- `new BigDecimal(0.1)` gives `0.1000000000000000055...`.
-- Dividing 1 by 3 with `divide` and no scale throws `ArithmeticException`.
-- `Long sum += i` in a hot loop creates millions of objects.
+- Writing `new BigDecimal(0.1)` and getting `0.1000000000000000055...`.
+- Dividing 1 by 3 with `divide` and no scale, which throws `ArithmeticException`.
+- Adding to a `Long` in a big loop, which creates millions of objects.
 ::::
 
 ::::lab
@@ -112,7 +112,7 @@ Turn step 4 into read-then-write: `SELECT credit_limit - used` in Java, and if i
 
 An invoice has three lines of 333,333 VND each, with 10% VAT. The cart screen says the tax is 99,999. The accounting report says 100,000. Both sides use `BigDecimal`, Java's exact decimal type, and if you go through the calculations one by one, neither of them is wrong.
 
-## One dong disappears in the rounding
+## Rounding VAT per line or per invoice
 
 10% of 333,333 is 33,333.3. The cart rounds each line to 33,333 and adds the three together. Accounting adds up the whole invoice first, 999,999, takes 10% to get 99,999.9 and only then rounds, to 100,000. Either way is fine. A system that does both will disagree with itself at every reconciliation.
 
@@ -127,13 +127,13 @@ static BigDecimal vat(BigDecimal amount) {
 
 `setScale(0, …)` means keep 0 digits after the decimal point. `HALF_UP` rounds the way you learned at school, with a half going up. Reports that add up a great many numbers sometimes use `HALF_EVEN`, where an exact half goes to the even number, so that the differences don't all pile up on one side.
 
-Splitting an amount loses money in a similar way. Divide 100,000 among three people and each gets 33,333, which adds up to 99,999. No rounding mode can save this, because the division has a remainder. The remainder must go to somebody, and the parts must add up to the amount you started with. That is Exercise 1.
+Splitting an amount loses money in a similar way. Divide 100,000 among three people and each gets 33,333, which adds up to 99,999. Changing the rounding mode doesn't fix this, because the division has a remainder. Somebody has to pay the remainder, and the parts must add up to the amount you started with. Exercise 1 practises exactly this.
 
-## Three lines of BigDecimal that often go wrong
+## Three BigDecimal mistakes: creating, dividing, comparing
 
-Money doesn't go in a `double` because that type stores numbers as zeros and ones, and 0.1 can't be written exactly that way. `0.1 + 0.2` gives `0.30000000000000004`. `BigDecimal` avoids this by keeping a whole number plus a note of how many digits come after the decimal point, called the scale. `19.99` is kept as 1999 with a scale of 2.
+Money doesn't go in a `double` because that type stores numbers as zeros and ones, and 0.1 in binary goes on forever, so it has to be cut off. `0.1 + 0.2` gives `0.30000000000000004`. `BigDecimal` avoids this by keeping a whole number plus a note of how many digits come after the decimal point, called the scale. `19.99` is kept as 1999 with a scale of 2.
 
-When you use it, watch three places:
+When you use `BigDecimal`, watch three places:
 
 ```java
 new BigDecimal(0.1);      // 0.1000000000000000055511151231257827021181583404541015625
@@ -156,7 +156,7 @@ The first line is given a `double`, so it copies the error along with it. Create
 
 If there is one currency and mostly adding and subtracting, I choose a `long` counted in the smallest unit, such as the dong or the cent. It is fast and avoids all three problems. With tax, interest or exchange rates, use `BigDecimal`. The database column follows the Java type: `BIGINT` for `long`, `NUMERIC(19, 4)` for `BigDecimal`. For whole numbers beyond `long` there is `BigInteger`, which business code rarely needs.
 
-## Long 127 is equal, Long 128 is not
+## Comparing Long with == breaks from 128 on
 
 Java's lists and `Map`s can only hold objects, and `int` and `long` aren't objects. So each number type has a class that wraps it, called a wrapper: `Integer` for `int`, `Long` for `long`. Java wraps (boxing) and unwraps (unboxing) by itself when needed, and you rarely notice until you run into these two:
 
@@ -169,19 +169,19 @@ Map<String, Integer> stock = new HashMap<>();
 int q = stock.get("x");     // NullPointerException
 ```
 
-`==` between two objects asks whether they are in the same place in memory. Java keeps ready-made objects for the numbers -128 to 127 and shares them, so small numbers happen to work. Tests tend to use ids 1, 2 and 3, while a real customer has id 10452. Use `Objects.equals`, or keep ids as `long` in your own code.
+`==` between two objects checks whether they are the same object in memory. Java keeps ready-made objects for the numbers -128 to 127 and shares them, so small numbers happen to work. Tests tend to use ids 1, 2 and 3, while a real customer has id 10452. Use `Objects.equals`, or keep ids as `long` in your own code.
 
-The last line fails while unwrapping: there is no key `x`, so `get` returns `null`, and Java can't get a number out of that.
+The last line fails during unboxing: there is no key `x`, so `get` returns `null`, and Java can't get an `int` out of `null`.
 
-## A String is an object too
+## Compare Strings with equals, join them with StringBuilder
 
-Two strings with the same letters aren't necessarily in the same place, so compare `String`s with `equals` as well. A string also can't be changed once it exists (it is immutable). That is why many places can hold the same one without worrying that somebody will alter it.
+A `String` is an object too. Two strings with the same letters aren't necessarily the same object, so compare them with `equals`. A string also can't be changed once it exists (it is immutable). That is why many places can hold the same one without worrying that somebody will alter it.
 
 The price is that every join creates a new string. For a few pieces on one line, use `+`. If you already have a list, use `String.join(",", ids)`. In a loop, use a `StringBuilder`; the post about [arrays and strings](https://steelreed.com/en/posts/mang-va-chuoi-java/) measures how far apart the two are.
 
 ## Exercises
 
-### Exercise 1: Splitting a bill
+### Exercise 1: Splitting a bill evenly with BigDecimal
 
 An AI writes a method that splits a bill evenly, with the note "accurate to the last dong because it uses `BigDecimal` and `HALF_UP`":
 
@@ -204,12 +204,12 @@ Test: let `total` run from 1 to 1,000,000 and `n` from 1 to 10; every time, the 
 Fix: round down (`RoundingMode.DOWN`), work out what is missing as `total - share × n`, and add 1 dong each for that many people at the front. Who pays the odd dong is a business decision. Ask, and don't let the AI choose.
 ::::
 
-### Exercise 2: 403 starting at customer 128
+### Exercise 2: 403 errors for users with id 128 and above
 
 Some customers open their own order and get a 403 (not allowed). The log has `userId=128 owner=128 allowed=false` and `userId=97 owner=97 allowed=true`. The check is `if (order.getUserId() == currentUser.getId())`, and both methods return `Long`. Why does it happen, what do you do in the first 15 minutes, and how do you make sure it doesn't come back?
 
 ::::deep[Solution to Exercise 2]
-`==` compares where the two objects are. Ids up to 127 come from the shared store, so they are in the same place. From 128 on they are two separate objects.
+`==` checks whether both sides are the same object. Ids up to 127 come from the shared cache, so they are the same object. From 128 on they are two separate objects.
 
 First 15 minutes: change it to `Objects.equals(a, b)`, ship it, and watch whether the `allowed=false` lines go down.
 
