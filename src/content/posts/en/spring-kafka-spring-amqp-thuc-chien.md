@@ -73,6 +73,8 @@ void onOrder(OrderPaid e) { billing.chargeOnce(e); }          // idempotent by e
 
 Spring Boot attaches this `DefaultErrorHandler` bean to your listeners. Broken messages go to the topic `orders-dlt`, to the same partition number as the original, so create that topic with at least as many partitions. Older articles often call it `orders.DLT`; the suffix changed in Spring Kafka 3.3.
 
+On the RabbitMQ side, a Spring Boot 4.2 project declares `spring-boot-starter-rabbitmq` to get `RabbitTemplate`. Older guides name `spring-boot-starter-amqp`, which no longer brings `RabbitTemplate` in this version.
+
 Waiting 1, 2 and then 4 seconds is reasonable. The partition stands still during the wait, so don't stretch it to minutes. If you need a long wait, `@RetryableTopic` moves the message to a separate topic to try later, and in exchange events with the same key are no longer in order.
 
 On the Rabbit side, `default-requeue-rejected=false` sends failed messages to the DLX and keeps them out of the queue. How to space out the attempts is covered in [the post on acks and DLX](https://steelreed.com/en/posts/rabbitmq-ack-prefetch-dlx-retry/).

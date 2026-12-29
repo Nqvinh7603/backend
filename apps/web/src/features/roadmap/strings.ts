@@ -79,7 +79,7 @@ const strings = {
     intros: {
       "java-basics": "This stage covers the core of Java: data types, String, classes, exceptions and how a Java program runs. Interviewers start here to check that you understand the language you use every day.",
       dsa: "This stage is about storing and finding data: List, Set, Map, Big-O and a few classic algorithms. Interviewers ask it to see whether you pick the right collection and know if your code is fast or slow.",
-      "advanced-java": "This stage covers doing many things at once (threads, locks) and what happens inside the JVM (memory, garbage collection). Many hard bugs come from this area, so expect these questions from Mid level up.",
+      "advanced-java": "This stage covers doing many things at once (threads, locks) and what happens inside the JVM (memory, garbage collection). Many hard bugs come from this area, so expect these questions from Middle level up.",
       database: "This stage is about storing data: writing SQL, designing tables, indexes, transactions, JPA and Redis caching. Every backend reads and writes a database, so this stage has the most questions.",
       spring: "This stage covers Spring Boot, the framework most Java teams use for REST APIs: beans, configuration, security and testing. Interviewers want you to explain what Spring does behind each annotation.",
       production: "This stage covers deploying and running an application on a server: Docker, CI/CD, Kubernetes, logs and monitoring. Interviewers want to know you can deploy on your own and find the cause when things break.",
