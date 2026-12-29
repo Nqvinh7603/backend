@@ -18,6 +18,7 @@ export const automationTesting: Notebook = {
       id: "testing-basics",
       title: { vi: "Nền tảng kiểm thử phần mềm", en: "Software testing fundamentals" },
       topics: [T],
+      picture: "talk",
       blocks: [
         {
           id: "verification-validation",
@@ -28,9 +29,30 @@ export const automationTesting: Notebook = {
           },
           points: [
             { vi: "Review yêu cầu và thiết kế là verification, chưa cần chạy code.", en: "Reviewing requirements and designs is verification; no code has to run." },
-            { vi: "UAT với người dùng thật là ví dụ của validation.", en: "UAT with real users is an example of validation." },
           ],
           hook: { vi: "Phần mềm đúng hết đặc tả vẫn trượt validation nếu đặc tả hiểu sai nhu cầu.", en: "Software that matches its spec still fails validation if the spec misread the need." },
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: "Verification",
+                items: [
+                  { vi: "So với đặc tả", en: "Compared with the spec" },
+                  { vi: "Ví dụ: review yêu cầu và thiết kế", en: "Example: reviewing requirements and designs" },
+                  { vi: "Phát hiện chỗ làm sai đặc tả", en: "Finds where the work departs from the spec" },
+                ],
+              },
+              {
+                name: "Validation",
+                items: [
+                  { vi: "So với nhu cầu người dùng", en: "Compared with what users need" },
+                  { vi: "Ví dụ: UAT với người dùng thật", en: "Example: UAT with real users" },
+                  { vi: "Phát hiện đặc tả hiểu sai nhu cầu", en: "Finds where the spec misread the need" },
+                ],
+              },
+            ],
+          },
+          wide: true,
         },
         {
           id: "box-testing",
@@ -39,14 +61,21 @@ export const automationTesting: Notebook = {
             vi: "Black box dựa vào đặc tả, white box dựa vào code, grey box dùng cả hai.",
             en: "Black box testing follows the spec, white box follows the code, and grey box combines both.",
           },
-          points: [],
+          points: [
+            { vi: "Tester thử màn hình theo đặc tả là black box.", en: "A tester checking a screen against the spec is doing black box testing." },
+            { vi: "Unit test do dev viết thường là white box.", en: "Unit tests written by developers are usually white box." },
+            { vi: "Ví dụ grey box: đặt hàng trên UI rồi kiểm DB.", en: "Grey box example: place an order in the UI, then check the DB." },
+          ],
+          hook: {
+            vi: "Độ phủ code 100% vẫn sót lỗi nếu code thiếu hẳn một yêu cầu trong đặc tả.",
+            en: "Even 100% code coverage misses bugs when the code leaves out a requirement from the spec.",
+          },
           art: {
-            kind: "table",
-            head: [{ vi: "Kiểu", en: "Kind" }, { vi: "Dựa vào", en: "Based on" }],
+            kind: "slots",
             rows: [
-              ["Black box", { vi: "đầu vào, đầu ra", en: "inputs, outputs" }],
-              ["White box", { vi: "nhánh code, độ phủ", en: "code branches, coverage" }],
-              ["Grey box", { vi: "UI + DB, API, log", en: "UI + DB, API, logs" }],
+              { label: "Black box", items: [{ vi: "đặc tả", en: "spec" }, { vi: "đầu vào", en: "inputs" }, { vi: "đầu ra", en: "outputs" }] },
+              { label: "White box", items: [{ vi: "nhánh code", en: "code branches" }, { vi: "độ phủ", en: "coverage" }] },
+              { label: "Grey box", items: ["UI", "API", "DB", "log"] },
             ],
           },
         },
@@ -63,6 +92,14 @@ export const automationTesting: Notebook = {
             { vi: "Retest chạy lại đúng ca từng fail để xác nhận đã sửa.", en: "Retesting reruns the exact case that failed to confirm the fix." },
           ],
           hook: { vi: "ISTQB coi sanity là tên khác của smoke, nên hãy nói rõ cách team bạn dùng.", en: "ISTQB treats sanity as a synonym of smoke, so say how your team uses the terms." },
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "Smoke: luồng chính", en: "Smoke: main flows" },
+              { vi: "Sanity: quanh chỗ sửa", en: "Sanity: around the fix" },
+              { vi: "Regression: chức năng cũ", en: "Regression: existing features" },
+            ],
+          },
         },
         {
           id: "bug-life-cycle",
@@ -77,8 +114,15 @@ export const automationTesting: Notebook = {
             { vi: "Sai logo trang chủ: severity thấp nhưng priority cao.", en: "A wrong logo on the home page: low severity, high priority." },
           ],
           art: {
-            kind: "flow",
-            steps: ["New", "Assigned", "Fixed", "Retest", "Closed"],
+            kind: "lanes",
+            lanes: ["Tester", "Dev"],
+            steps: [
+              { lane: 0, text: { vi: "báo bug: New", en: "reports the bug: New" }, to: true },
+              { lane: 1, text: { vi: "nhận bug: Assigned", en: "takes the bug: Assigned" } },
+              { lane: 1, text: { vi: "sửa xong: Fixed", en: "finishes the fix: Fixed" }, to: true },
+              { lane: 0, text: { vi: "test lại, đạt: Closed", en: "retest passes: Closed" } },
+              { lane: 0, text: { vi: "test lại, còn lỗi: Reopened", en: "retest fails: Reopened" }, to: true, bad: true },
+            ],
           },
         },
         {
@@ -89,10 +133,23 @@ export const automationTesting: Notebook = {
             en: "A good bug report lets someone else reproduce the bug without asking you.",
           },
           points: [
-            { vi: "Ghi các bước, dữ liệu, kết quả mong đợi và thực tế.", en: "Write the steps, the data entered, the expected and the actual result." },
-            { vi: "Kèm môi trường, số build, ảnh chụp và request ID.", en: "Attach the environment, build number, screenshot and request ID." },
+            { vi: "Kèm ảnh chụp màn hình và request ID.", en: "Attach a screenshot and the request ID." },
             { vi: "Mỗi report chỉ ghi một bug để theo dõi và đóng riêng.", en: "Keep one bug per report so each can be tracked and closed alone." },
           ],
+          art: {
+            kind: "tree",
+            root: {
+              label: { vi: "Bấm Đặt hàng hai lần tạo hai đơn", en: "Clicking Order twice creates two orders" },
+              note: { vi: "tiêu đề", en: "title" },
+              children: [
+                { label: { vi: "Môi trường", en: "Environment" }, note: "staging, build 1042, Chrome" },
+                { label: { vi: "Các bước", en: "Steps" }, note: { vi: "mở giỏ hàng, bấm Đặt hàng hai lần", en: "open the cart, click Order twice" } },
+                { label: { vi: "Dữ liệu", en: "Data" }, note: { vi: "giỏ có 1 sản phẩm", en: "a cart with 1 product" } },
+                { label: { vi: "Mong đợi", en: "Expected" }, note: { vi: "1 đơn hàng", en: "1 order" } },
+                { label: { vi: "Thực tế", en: "Actual" }, note: { vi: "2 đơn hàng", en: "2 orders" } },
+              ],
+            },
+          },
         },
       ],
       questions: [
@@ -133,6 +190,7 @@ export const automationTesting: Notebook = {
       id: "test-design",
       title: { vi: "Kỹ thuật thiết kế test case", en: "Test case design techniques" },
       topics: [T],
+      picture: "dsa",
       blocks: [
         {
           id: "equivalence-partitioning",
@@ -145,6 +203,16 @@ export const automationTesting: Notebook = {
             { vi: "Chia cả nhóm không hợp lệ: để trống, nhập chữ, số âm.", en: "Include invalid groups: empty, letters, negative numbers." },
             { vi: "Mỗi ca chỉ một giá trị sai, để lỗi không che nhau.", en: "Use one invalid value per case so errors don't hide each other." },
           ],
+          art: {
+            kind: "slots",
+            rows: [
+              { label: { vi: "Dưới 18", en: "Under 18" }, items: [{ vi: "thử 10", en: "test 10" }, { vi: "từ chối", en: "rejected" }] },
+              { label: { vi: "18 đến 60", en: "18 to 60" }, items: [{ vi: "thử 35", en: "test 35" }, { vi: "nhận", en: "accepted" }] },
+              { label: { vi: "Trên 60", en: "Over 60" }, items: [{ vi: "thử 75", en: "test 75" }, { vi: "từ chối", en: "rejected" }] },
+              { label: { vi: "Nhập chữ", en: "Letters" }, items: [{ vi: "thử `abc`", en: "test `abc`" }, { vi: "từ chối", en: "rejected" }] },
+              { label: { vi: "Để trống", en: "Empty" }, items: [{ vi: "không nhập", en: "no input" }, { vi: "từ chối", en: "rejected" }] },
+            ],
+          },
         },
         {
           id: "boundary-values",
@@ -154,16 +222,29 @@ export const automationTesting: Notebook = {
             en: "Test the value on each boundary and the one just outside it, because bugs cluster there.",
           },
           points: [
+            { vi: "Ví dụ: ô tuổi nhận từ 18 đến 60.", en: "Example: an age field that accepts 18 to 60." },
             { vi: "Cách ba giá trị thử thêm sát trong biên: 19 và 59.", en: "The three-value version adds the values just inside: 19 and 59." },
           ],
           hook: { vi: "Lỗi hay gặp nhất ở biên là viết `>` trong khi yêu cầu là `>=`.", en: "The most common boundary bug is writing `>` where the requirement says `>=`." },
           art: {
-            kind: "table",
-            head: [{ vi: "Tuổi hợp lệ 18–60", en: "Valid age 18–60" }, { vi: "Giá trị thử", en: "Values to test" }],
-            rows: [
-              [{ vi: "Biên dưới", en: "Lower boundary" }, "17, 18"],
-              [{ vi: "Biên trên", en: "Upper boundary" }, "60, 61"],
-              [{ vi: "Đại diện vùng hợp lệ", en: "One value from the valid group" }, "35"],
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Biên dưới 18", en: "Lower boundary 18" },
+                items: [
+                  { vi: "17: từ chối", en: "17: rejected" },
+                  { vi: "18: nhận", en: "18: accepted" },
+                  { vi: "19: nhận (cách ba giá trị)", en: "19: accepted (three-value version)" },
+                ],
+              },
+              {
+                name: { vi: "Biên trên 60", en: "Upper boundary 60" },
+                items: [
+                  { vi: "61: từ chối", en: "61: rejected" },
+                  { vi: "60: nhận", en: "60: accepted" },
+                  { vi: "59: nhận (cách ba giá trị)", en: "59: accepted (three-value version)" },
+                ],
+              },
             ],
           },
         },
@@ -178,6 +259,17 @@ export const automationTesting: Notebook = {
             { vi: "2 điều kiện đúng/sai có 4 tổ hợp, 3 có 8.", en: "2 true/false conditions give 4 combinations, 3 give 8." },
             { vi: "Quá nhiều tổ hợp thì dùng pairwise: phủ mọi cặp giá trị.", en: "With too many combinations, use pairwise: cover every pair of values." },
           ],
+          art: {
+            kind: "table",
+            head: [{ vi: "Ca", en: "Case" }, { vi: "Là thành viên", en: "Member" }, { vi: "Đơn từ 500.000đ", en: "Order of 500,000 VND or more" }, { vi: "Kết quả", en: "Result" }],
+            rows: [
+              ["1", { vi: "có", en: "yes" }, { vi: "có", en: "yes" }, { vi: "giảm 10%", en: "10% off" }],
+              ["2", { vi: "có", en: "yes" }, { vi: "không", en: "no" }, { vi: "giảm 5%", en: "5% off" }],
+              ["3", { vi: "không", en: "no" }, { vi: "có", en: "yes" }, { vi: "giảm 5%", en: "5% off" }],
+              ["4", { vi: "không", en: "no" }, { vi: "không", en: "no" }, { vi: "không giảm", en: "no discount" }],
+            ],
+          },
+          wide: true,
         },
         {
           id: "state-transition",
@@ -187,10 +279,32 @@ export const automationTesting: Notebook = {
             en: "For anything with states, test both the allowed transitions and the forbidden ones.",
           },
           points: [
-            { vi: "Ví dụ bước bị cấm: huỷ đơn hàng đã hoàn tất.", en: "Example of a forbidden transition: cancelling a completed order." },
+            { vi: "Vẽ sơ đồ trạng thái trước để không sót bước.", en: "Draw the state diagram first so no transition is missed." },
             { vi: "Gửi thanh toán hai lần để tìm lỗi trừ tiền đôi.", en: "Send the payment request twice to look for double charges." },
           ],
-          art: { kind: "flow", steps: [{ vi: "Mới", en: "New" }, { vi: "Đã trả", en: "Paid" }, { vi: "Đang giao", en: "Shipping" }, { vi: "Hoàn tất", en: "Done" }] },
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Bước hợp lệ", en: "Allowed" },
+                items: [
+                  { vi: "Mới → Đã trả", en: "New → Paid" },
+                  { vi: "Đã trả → Đang giao", en: "Paid → Shipping" },
+                  { vi: "Đang giao → Hoàn tất", en: "Shipping → Done" },
+                  { vi: "Mới → Đã huỷ", en: "New → Cancelled" },
+                ],
+              },
+              {
+                name: { vi: "Bước bị cấm", en: "Forbidden" },
+                items: [
+                  { vi: "Đã trả → Đã trả", en: "Paid → Paid" },
+                  { vi: "Đã huỷ → Đang giao", en: "Cancelled → Shipping" },
+                  { vi: "Mới → Hoàn tất", en: "New → Done" },
+                  { vi: "Hoàn tất → Đã huỷ", en: "Done → Cancelled" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "exploratory",
@@ -202,8 +316,16 @@ export const automationTesting: Notebook = {
           points: [
             { vi: "Mỗi phiên có mục tiêu viết trước, gọi là charter.", en: "The goal of each session is called a charter, written before you start." },
             { vi: "Ghi lại đã thử gì, thấy gì để người khác lặp lại.", en: "Note what you tried and saw so others can repeat it." },
-            { vi: "Ca nào tìm ra bug thì thêm vào bộ regression.", en: "Add any case that found a bug to the regression suite." },
           ],
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "Viết charter", en: "Write the charter" },
+              { vi: "Thử và ghi chép", en: "Test and take notes" },
+              { vi: "Hết giờ, báo bug", en: "Time is up, report bugs" },
+              { vi: "Thêm ca tìm ra bug vào regression", en: "Add cases that found bugs to regression" },
+            ],
+          },
         },
         {
           id: "sql-for-testers",
@@ -223,6 +345,7 @@ export const automationTesting: Notebook = {
               { code: "WHERE o.id IS NULL;", note: { vi: "chỉ lấy dòng không có đơn", en: "only items without an order" } },
             ],
           },
+          wide: true,
         },
       ],
       questions: [
@@ -264,6 +387,7 @@ export const automationTesting: Notebook = {
       id: "webdriver-locators",
       title: { vi: "Selenium WebDriver và locator", en: "Selenium WebDriver and locators" },
       topics: [T],
+      picture: "qa",
       blocks: [
         {
           id: "webdriver-architecture",
@@ -277,7 +401,19 @@ export const automationTesting: Notebook = {
             { vi: "Chạy local hay qua Grid đều dùng chung giao thức này.", en: "Local runs and Grid use this same protocol." },
             { vi: "WebDriver BiDi thêm kênh WebSocket để nghe log và network.", en: "WebDriver BiDi adds a WebSocket channel for logs and network events." },
           ],
-          art: { kind: "flow", steps: [{ vi: "Test Java", en: "Java test" }, "chromedriver", "Chrome"] },
+          art: {
+            kind: "lanes",
+            lanes: [{ vi: "Test Java", en: "Java test" }, "chromedriver"],
+            steps: [
+              { lane: 0, text: "`POST /session`", to: true },
+              { lane: 1, text: { vi: "mở Chrome, trả session id", en: "opens Chrome, returns a session id" }, to: true },
+              { lane: 0, text: "`POST /session/{id}/element`", to: true },
+              { lane: 1, text: { vi: "tìm trong trang, trả element id", en: "searches the page, returns an element id" }, to: true },
+              { lane: 0, text: "`POST .../element/{id}/click`", to: true },
+              { lane: 1, text: { vi: "bấm nút trong Chrome, trả kết quả", en: "clicks in Chrome, returns the result" }, to: true },
+            ],
+          },
+          wide: true,
         },
         {
           id: "session-quit",
@@ -287,10 +423,30 @@ export const automationTesting: Notebook = {
             en: "`new ChromeDriver()` opens a session; `quit()` ends it and closes the whole browser.",
           },
           points: [
-            { vi: "`close()` chỉ đóng tab đang điều khiển.", en: "`close()` only closes the tab you are controlling." },
             { vi: "Quên `quit()` thì tiến trình Chrome còn lại chiếm RAM máy CI.", en: "Forget `quit()` and leftover Chrome processes eat the CI machine's RAM." },
             { vi: "Gọi `quit()` ở bước dọn dẹp để test fail vẫn đóng.", en: "Call `quit()` in the teardown so it runs even when a test fails." },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: "`close()`",
+                items: [
+                  { vi: "Đóng tab đang điều khiển", en: "Closes the tab you are controlling" },
+                  { vi: "Còn tab khác thì session còn", en: "The session lives while other tabs remain" },
+                  { vi: "Dùng khi xong việc ở tab phụ", en: "Use it when done with an extra tab" },
+                ],
+              },
+              {
+                name: "`quit()`",
+                items: [
+                  { vi: "Đóng mọi tab và trình duyệt", en: "Closes every tab and the browser" },
+                  { vi: "Session kết thúc", en: "The session ends" },
+                  { vi: "Dùng ở bước dọn dẹp sau test", en: "Use it in the teardown after a test" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "locator-priority",
@@ -303,13 +459,12 @@ export const automationTesting: Notebook = {
             { vi: "Tránh id và class do framework sinh, vì chúng đổi khi build.", en: "Avoid ids and classes generated by a framework; they change between builds." },
           ],
           art: {
-            kind: "table",
-            head: ["Locator", { vi: "Độ bền khi UI đổi", en: "Stability when the UI changes" }],
-            rows: [
-              ["[data-testid='pay']", { vi: "cao", en: "high" }],
-              ["form .submit", { vi: "khá", en: "fair" }],
-              ["//tr[td='ORD-42']//button", { vi: "vừa", en: "medium" }],
-              ["/html/body/div[2]/button", { vi: "thấp, tránh dùng", en: "low, avoid" }],
+            kind: "layers",
+            items: [
+              { label: "`[data-testid='pay']`", note: { vi: "bền khi UI đổi", en: "stable when the UI changes" } },
+              { label: "`form .submit`", note: { vi: "khá bền", en: "fairly stable" } },
+              { label: "`//tr[td='ORD-42']//button`", note: { vi: "bền vừa", en: "medium stability" } },
+              { label: "`/html/body/div[2]/button`", note: { vi: "dễ hỏng, tránh dùng", en: "breaks easily, avoid" } },
             ],
           },
         },
@@ -326,6 +481,22 @@ export const automationTesting: Notebook = {
             { vi: "Thử trong DevTools trước, phải ra đúng một phần tử.", en: "Try it in DevTools first; it must match exactly one element." },
           ],
           hook: { vi: "XPath do DevTools copy thường bám vị trí như `div[2]`, chỉ cần thêm một thẻ là hỏng.", en: "XPath copied from DevTools often relies on positions like `div[2]`, so one new tag breaks it." },
+          art: {
+            kind: "tree",
+            root: {
+              label: "`<tr>`",
+              note: { vi: "`//tr[td='ORD-42']` chọn dòng này", en: "`//tr[td='ORD-42']` selects this row" },
+              children: [
+                { label: "`<td>` ORD-42", note: { vi: "XPath khớp ô này theo chữ", en: "XPath matches this cell by its text" } },
+                { label: "`<td>` Paid" },
+                {
+                  label: "`<td>`",
+                  children: [{ label: "`<button>` Cancel", note: { vi: "thêm `//button` để lấy nút trong dòng", en: "add `//button` to get the button in that row" } }],
+                },
+              ],
+            },
+          },
+          wide: true,
         },
       ],
       questions: [
@@ -358,6 +529,7 @@ export const automationTesting: Notebook = {
       id: "waits-contexts",
       title: { vi: "Wait, iframe, tab và alert trong Selenium", en: "Waits, iframes, tabs and alerts in Selenium" },
       topics: [T],
+      picture: "threads",
       blocks: [
         {
           id: "wait-kinds",
@@ -369,15 +541,18 @@ export const automationTesting: Notebook = {
           points: [
             { vi: "Implicit wait chỉ chờ phần tử có trong DOM.", en: "An implicit wait only waits for the element to be in the DOM." },
             { vi: "`WebDriverWait` là lớp con của `FluentWait`, mặc định kiểm mỗi 500 ms.", en: "`WebDriverWait` extends `FluentWait` and checks every 500 ms by default." },
+            { vi: "Dùng `FluentWait` khi cần chỉnh nhịp kiểm.", en: "Use `FluentWait` when you need another polling interval." },
           ],
+          hook: {
+            vi: "Hình tính cho phần tử hiện sau 1,2 giây, bỏ qua thời gian gửi lệnh.",
+            en: "The bars assume the element appears after 1.2 s and ignore the time each command takes.",
+          },
           art: {
-            kind: "table",
-            head: ["Wait", { vi: "Có nên dùng", en: "Should you use it" }],
-            rows: [
-              ["Implicit", { vi: "không, để mặc định 0", en: "no, leave the default 0" }],
-              ["Explicit", { vi: "có, cho mọi chỗ cần chờ", en: "yes, wherever you wait" }],
-              ["Fluent", { vi: "khi cần chỉnh nhịp kiểm", en: "to change the polling interval" }],
-              ["Thread.sleep", { vi: "không, chờ thừa hoặc thiếu", en: "no, too long or too short" }],
+            kind: "bars",
+            bars: [
+              { label: "`Thread.sleep(5000)`", value: 5, show: { vi: "5 giây", en: "5 s" } },
+              { label: { vi: "Explicit, kiểm mỗi 500 ms", en: "Explicit, checks every 500 ms" }, value: 1.5, show: { vi: "1,5 giây", en: "1.5 s" } },
+              { label: { vi: "Fluent, kiểm mỗi 200 ms", en: "Fluent, checks every 200 ms" }, value: 1.2, show: { vi: "1,2 giây", en: "1.2 s" } },
             ],
           },
         },
@@ -392,11 +567,12 @@ export const automationTesting: Notebook = {
             { vi: "Phần tử có trong DOM có thể vẫn ẩn hoặc bị khoá.", en: "An element in the DOM may still be hidden or disabled." },
             { vi: "Hết thời gian chờ thì Selenium ném `TimeoutException`.", en: "When time runs out, Selenium throws a `TimeoutException`." },
           ],
+          hook: { vi: "Gặp `ElementClickInterceptedException` vì spinner che nút thì chờ spinner biến mất rồi mới bấm.", en: "If a spinner causes `ElementClickInterceptedException`, wait for it to disappear before clicking." },
           art: {
             kind: "code",
             lines: [
               { code: "var wait = new WebDriverWait(driver, Duration.ofSeconds(10));" },
-              { code: "wait.until(ExpectedConditions.elementToBeClickable(PAY)).click();" },
+              { code: "wait.until(elementToBeClickable(PAY)).click();", note: { vi: "import static từ ExpectedConditions", en: "static import from ExpectedConditions" } },
             ],
           },
         },
@@ -411,7 +587,18 @@ export const automationTesting: Notebook = {
             { vi: "Mỗi lần explicit wait tìm phần tử phải đợi cả implicit wait.", en: "Each lookup inside the explicit wait is held up by the implicit wait." },
             { vi: "Chờ phần tử biến mất cũng chậm, vì implicit vẫn cố tìm.", en: "Waiting for an element to vanish is slow too: implicit keeps looking for it." },
           ],
-          hook: { vi: "Gặp `ElementClickInterceptedException` vì spinner che nút thì chờ spinner biến mất rồi mới bấm.", en: "If a spinner causes `ElementClickInterceptedException`, wait for it to disappear before clicking." },
+          art: {
+            kind: "lanes",
+            lanes: ["Explicit wait 5s", "Implicit wait 10s"],
+            steps: [
+              { lane: 0, text: { vi: "giây 0: tìm nút lần đầu", en: "0 s: first lookup of the button" }, to: true },
+              { lane: 1, text: { vi: "chưa thấy nút, giữ lệnh tìm", en: "button missing, holds the lookup" } },
+              { lane: 0, text: { vi: "giây 5: hết giờ nhưng chưa dừng được", en: "5 s: time is up but it cannot stop" }, bad: true },
+              { lane: 1, text: { vi: "giây 10: báo không tìm thấy", en: "10 s: reports nothing found" }, to: true },
+              { lane: 0, text: { vi: "giây 10: mới ném `TimeoutException`", en: "10 s: only now throws `TimeoutException`" }, bad: true },
+            ],
+          },
+          wide: true,
         },
         {
           id: "frames-windows",
@@ -421,11 +608,22 @@ export const automationTesting: Notebook = {
             en: "WebDriver works in one iframe or tab at a time, so you call switchTo() to move.",
           },
           points: [
-            { vi: "iframe: gọi `frame(...)`, làm xong thì `defaultContent()` để ra ngoài.", en: "iframe: call `frame(...)`, then `defaultContent()` to get back out." },
-            { vi: "Tab mới: lấy mã từ `getWindowHandles()` rồi gọi `window(handle)`.", en: "New tab: get its handle from `getWindowHandles()`, then call `window(handle)`." },
+            { vi: "Xong việc trong iframe thì gọi `defaultContent()` để ra ngoài.", en: "When done in an iframe, call `defaultContent()` to get back out." },
+            { vi: "Lấy mã của tab mới từ `getWindowHandles()`.", en: "Get the new tab's handle from `getWindowHandles()`." },
             { vi: "Alert: chờ `alertIsPresent()` rồi gọi `accept()` hoặc `dismiss()`.", en: "Alert: wait for `alertIsPresent()`, then call `accept()` or `dismiss()`." },
           ],
           hook: { vi: "Locator đúng mà vẫn `NoSuchElementException` thì kiểm xem phần tử có nằm trong iframe không.", en: "If a correct locator still gives `NoSuchElementException`, check whether the element is inside an iframe." },
+          art: {
+            kind: "tree",
+            root: {
+              label: "`driver.switchTo()`",
+              children: [
+                { label: "iframe", note: "`frame(...)`" },
+                { label: { vi: "Tab khác", en: "Another tab" }, note: "`window(handle)`" },
+                { label: "Alert", note: "`alert()`" },
+              ],
+            },
+          },
         },
         {
           id: "file-upload",
@@ -439,6 +637,10 @@ export const automationTesting: Notebook = {
             { vi: "Selenium không điều khiển được hộp chọn file của hệ điều hành.", en: "Selenium can't control the operating system's file dialog." },
             { vi: "Robot và AutoIt cần màn hình thật nên hỏng khi chạy headless.", en: "Robot and AutoIt need a real display, so they fail in headless runs." },
           ],
+          art: {
+            kind: "flow",
+            steps: [{ vi: "File ở máy chạy test", en: "File on the test machine" }, "`LocalFileDetector`", { vi: "File trên node Grid", en: "File on the Grid node" }, "`<input type=\"file\">`"],
+          },
         },
       ],
       questions: [
@@ -471,6 +673,7 @@ export const automationTesting: Notebook = {
       id: "framework-basics",
       title: { vi: "Page Object Model, TestNG và JUnit 6", en: "Page Object Model, TestNG and JUnit 6" },
       topics: [T],
+      picture: "oop",
       blocks: [
         {
           id: "page-object",
@@ -485,12 +688,17 @@ export const automationTesting: Notebook = {
             { vi: "Header, menu dùng ở nhiều trang thì tách thành component riêng.", en: "Move a header or menu shared by many pages into its own component." },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "HomePage home = new LoginPage(driver).loginAs(user);", note: { vi: "test", en: "test" } },
-              { code: "assertThat(home.greeting()).contains(user.name());" },
+            kind: "lanes",
+            lanes: ["LoginTest", "LoginPage"],
+            steps: [
+              { lane: 0, text: "`loginAs(user)`", to: true },
+              { lane: 1, text: { vi: "nhập email và mật khẩu", en: "types the email and password" } },
+              { lane: 1, text: { vi: "bấm nút đăng nhập", en: "clicks the login button" } },
+              { lane: 1, text: { vi: "trả về `HomePage`", en: "returns `HomePage`" }, to: true },
+              { lane: 0, text: { vi: "đọc `home.greeting()` rồi assert", en: "reads `home.greeting()`, then asserts" } },
             ],
           },
+          wide: true,
         },
         {
           id: "page-factory",
@@ -502,8 +710,28 @@ export const automationTesting: Notebook = {
           points: [
             { vi: "Mặc định proxy tìm lại phần tử mỗi lần gọi method.", en: "By default the proxy finds the element again on every method call." },
             { vi: "Bật `@CacheLookup` thì dễ gặp stale khi trang vẽ lại.", en: "With `@CacheLookup`, a re-render easily causes stale element errors." },
-            { vi: "Khai báo `By` thì thấy rõ chỗ tìm và chỗ chờ.", en: "With a plain `By`, you can see where it finds and where it waits." },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: "`@FindBy`",
+                items: [
+                  { vi: "Field kiểu `WebElement`", en: "A `WebElement` field" },
+                  { vi: "Proxy tự tìm phần tử", en: "A proxy finds the element" },
+                  { vi: "Không thấy lúc tìm trong code", en: "The lookup is hidden from the code" },
+                ],
+              },
+              {
+                name: "`By`",
+                items: [
+                  { vi: "Field kiểu `By`", en: "A `By` field" },
+                  { vi: "Tự gọi `findElement` hoặc `wait.until`", en: "You call `findElement` or `wait.until`" },
+                  { vi: "Thấy rõ chỗ tìm, chỗ chờ", en: "You see where it finds and waits" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "testng-junit",
@@ -521,9 +749,9 @@ export const automationTesting: Notebook = {
             kind: "table",
             head: ["", "TestNG", "JUnit 6"],
             rows: [
-              [{ vi: "Chia nhóm test", en: "Grouping tests" }, "groups", "@Tag"],
-              [{ vi: "Chạy với nhiều dữ liệu", en: "Running with many inputs" }, "@DataProvider", "@ParameterizedTest"],
-              [{ vi: "Cấu hình song song", en: "Parallel config" }, "testng.xml", "junit-platform.properties"],
+              [{ vi: "Nhóm test", en: "Groups" }, "groups", "@Tag"],
+              [{ vi: "Nhiều dữ liệu", en: "Many inputs" }, "@DataProvider", "@ParameterizedTest"],
+              [{ vi: "Song song", en: "Parallel" },"testng.xml", "junit-platform.properties"],
             ],
           },
         },
@@ -539,6 +767,14 @@ export const automationTesting: Notebook = {
             { vi: "Sau `quit()` gọi `remove()`, vì thread pool dùng lại thread.", en: "Call `remove()` after `quit()`, because a thread pool reuses its threads." },
           ],
           hook: { vi: "Driver để `static` không có ThreadLocal thì hai test điều khiển chung một trình duyệt.", en: "With a plain `static` driver and no ThreadLocal, two tests drive the same browser." },
+          art: {
+            kind: "slots",
+            rows: [
+              { label: "thread 1", items: ["driver A", "Chrome 1", "LoginTest"] },
+              { label: "thread 2", items: ["driver B", "Chrome 2", "CartTest"] },
+              { label: "thread 3", items: ["driver C", "Chrome 3", "PayTest"] },
+            ],
+          },
         },
         {
           id: "soft-assert",
@@ -552,19 +788,51 @@ export const automationTesting: Notebook = {
             { vi: "`SoftAssertions.assertSoftly()` của AssertJ tự gọi `assertAll()`.", en: "AssertJ's `SoftAssertions.assertSoftly()` calls `assertAll()` for you." },
             { vi: "Dùng soft assert khi kiểm nhiều trường trên cùng màn hình.", en: "Use soft asserts to check several fields on one screen." },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: "Hard assert",
+                items: [
+                  { vi: "Tên sai: dừng test", en: "Wrong name: the test stops" },
+                  { vi: "Giá sai: chưa được kiểm", en: "Wrong price: never checked" },
+                  { vi: "Báo 1 lỗi", en: "Reports 1 failure" },
+                ],
+              },
+              {
+                name: "Soft assert",
+                items: [
+                  { vi: "Tên sai: ghi lại, chạy tiếp", en: "Wrong name: recorded, carries on" },
+                  { vi: "Giá sai: ghi lại", en: "Wrong price: recorded" },
+                  { vi: "`assertAll()` báo cả 2 lỗi", en: "`assertAll()` reports both failures" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "test-data-config",
           title: { vi: "Quản lý dữ liệu test và cấu hình môi trường", en: "Managing test data and environment config" },
           key: {
-            vi: "Em chọn môi trường bằng tham số -Denv=staging, và mỗi test tự tạo dữ liệu.",
-            en: "I pick the environment with a parameter like -Denv=staging, and each test creates its own data.",
+            vi: "Em chọn môi trường bằng tham số `env` khi chạy, mỗi test tự tạo dữ liệu.",
+            en: "I pick the environment with an `env` parameter at run time, and each test creates its own data.",
           },
           points: [
             { vi: "Mật khẩu để trong biến môi trường hoặc secret của CI.", en: "Keep passwords in environment variables or CI secrets." },
             { vi: "Gắn UUID vào email để test song song không trùng nhau.", en: "Put a UUID in emails so parallel tests don't collide." },
             { vi: "Tạo dữ liệu qua API nhanh hơn bấm qua giao diện.", en: "Creating data through the API is faster than clicking through the UI." },
           ],
+          art: {
+            kind: "flow",
+            steps: [
+              "`mvn test -Denv=staging`",
+              { vi: "Đọc URL của staging", en: "Read the staging URL" },
+              { vi: "Lấy mật khẩu từ secret", en: "Take the password from a secret" },
+              { vi: "Tạo user qua API", en: "Create a user through the API" },
+              { vi: "Chạy test", en: "Run the test" },
+            ],
+          },
+          wide: true,
         },
       ],
       questions: [
@@ -605,6 +873,7 @@ export const automationTesting: Notebook = {
       id: "flaky-tests",
       title: { vi: "Xử lý flaky test", en: "Handling flaky tests" },
       topics: [T],
+      picture: "monitor",
       blocks: [
         {
           id: "stale-element",
@@ -615,15 +884,21 @@ export const automationTesting: Notebook = {
           },
           points: [
             { vi: "Lưu `By` thay vì `WebElement`, tìm lại mỗi khi dùng.", en: "Store the `By` instead of the `WebElement` and find it each time." },
-            { vi: "Bảng tải lại thì chờ dòng cũ mất rồi tìm dòng mới.", en: "When a table reloads, wait for the old row to go, then find the new one." },
+            { vi: "Bảng tải lại: chờ `stalenessOf(oldRow)` để dòng cũ rời DOM.", en: "When a table reloads, wait for `stalenessOf(oldRow)` so the old row leaves the DOM." },
+            { vi: "Sau đó tìm dòng mới bằng `visibilityOfElementLocated(FIRST_ROW)`.", en: "Then find the new row with `visibilityOfElementLocated(FIRST_ROW)`." },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "wait.until(ExpectedConditions.stalenessOf(oldRow));", note: { vi: "chờ dòng cũ rời DOM", en: "old row leaves the DOM" } },
-              { code: "row = wait.until(ExpectedConditions.visibilityOfElementLocated(FIRST_ROW));", note: { vi: "tìm dòng mới", en: "find the new row" } },
+            kind: "lanes",
+            lanes: ["Test", { vi: "Trang web", en: "Web page" }],
+            steps: [
+              { lane: 0, text: { vi: "tìm dòng đầu của bảng", en: "finds the first row of the table" }, to: true },
+              { lane: 1, text: { vi: "trả về phần tử `row`", en: "returns the element `row`" }, to: true },
+              { lane: 1, text: { vi: "tải lại bảng, thay bằng dòng mới", en: "reloads the table with new rows" } },
+              { lane: 0, text: { vi: "gọi `row.click()` trên dòng cũ", en: "calls `row.click()` on the old row" }, to: true },
+              { lane: 1, text: { vi: "báo lỗi stale element", en: "stale element error" }, to: true, bad: true },
             ],
           },
+          wide: true,
         },
         {
           id: "flaky-causes",
@@ -637,13 +912,16 @@ export const automationTesting: Notebook = {
             { vi: "Chỉ fail khi chạy cả bộ: nghi dữ liệu dùng chung.", en: "Fails only in the full suite: suspect shared data." },
           ],
           art: {
-            kind: "layers",
-            items: [
-              { label: { vi: "Thời gian", en: "Timing" }, note: { vi: "dùng sleep, chờ sai điều kiện", en: "sleeps, waiting on the wrong condition" } },
-              { label: "Locator", note: { vi: "phụ thuộc bố cục, ra nhiều phần tử", en: "tied to layout, matches several elements" } },
-              { label: { vi: "Dữ liệu", en: "Data" }, note: { vi: "dùng chung, phụ thuộc thứ tự chạy", en: "shared, dependent on run order" } },
-              { label: { vi: "Môi trường", en: "Environment" }, note: { vi: "máy CI chậm, cửa sổ nhỏ", en: "slow CI machine, small window" } },
-            ],
+            kind: "tree",
+            root: {
+              label: "Flaky test",
+              children: [
+                { label: { vi: "Thời gian", en: "Timing" }, note: { vi: "dùng sleep, chờ sai điều kiện", en: "sleeps, waiting on the wrong condition" } },
+                { label: "Locator", note: { vi: "phụ thuộc bố cục, ra nhiều phần tử", en: "tied to layout, matches several elements" } },
+                { label: { vi: "Dữ liệu", en: "Data" }, note: { vi: "dùng chung, phụ thuộc thứ tự chạy", en: "shared, dependent on run order" } },
+                { label: { vi: "Môi trường", en: "Environment" }, note: { vi: "máy CI chậm, cửa sổ nhỏ", en: "slow CI machine, small window" } },
+              ],
+            },
           },
         },
         {
@@ -658,6 +936,17 @@ export const automationTesting: Notebook = {
             { vi: "Mỗi lần fail lưu ảnh màn hình, HTML và log console.", en: "On each failure, save a screenshot, the HTML and the console log." },
             { vi: "Lặp riêng không fail thì chạy cả bộ, song song như CI.", en: "If it never fails alone, run the full suite in parallel as CI does." },
           ],
+          hook: {
+            vi: "Hình là xác suất gặp ít nhất một lần fail, với test fail ngẫu nhiên 5% số lần.",
+            en: "The bars show the chance of seeing at least one failure when a test randomly fails 5% of the time.",
+          },
+          art: {
+            kind: "bars",
+            bars: [
+              { label: { vi: "1 lần", en: "1 run" }, value: 5, show: "5%" },
+              { label: { vi: "10 lần", en: "10 runs" }, value: 40, show: "40%" },
+              { label: { vi: "30 lần", en: "30 runs" }, value: 79, show: "79%" },            ],
+          },
         },
         {
           id: "retry-quarantine",
@@ -671,6 +960,17 @@ export const automationTesting: Notebook = {
             { vi: "Tăng timeout khi chưa rõ nguyên nhân chỉ làm bộ test chậm.", en: "Raising timeouts without knowing the cause only slows the suite." },
           ],
           hook: { vi: "Test pass nhờ retry vẫn là flaky; lỗi thật của sản phẩm cũng có thể bị retry che mất.", en: "A test that passes on retry is still flaky, and a retry can also hide a real product bug." },
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "Test fail", en: "Test fails" },
+              { vi: "Retry một lần, ghi lại", en: "Retry once, record it" },
+              { vi: "Fail nhiều thì cách ly", en: "Fails often: quarantine" },
+              { vi: "Sửa nguyên nhân", en: "Fix the cause" },
+              { vi: "Đưa lại vào pipeline", en: "Back into the pipeline" },
+            ],
+          },
+          wide: true,
         },
       ],
       questions: [
@@ -703,6 +1003,7 @@ export const automationTesting: Notebook = {
       id: "ci-grid-reports",
       title: { vi: "Chạy Selenium trên CI, Grid và báo cáo Allure", en: "Selenium on CI, Grid and Allure reports" },
       topics: [T],
+      picture: "actions",
       blocks: [
         {
           id: "headless",
@@ -712,12 +1013,29 @@ export const automationTesting: Notebook = {
             en: "On CI I run Chrome headless with a fixed window size, such as 1920x1080.",
           },
           points: [
-            { vi: "Cửa sổ mặc định nhỏ, trang có thể hiện giao diện mobile.", en: "The default window is small, so the page may show its mobile layout." },
+            { vi: "Thêm `--headless=new` và `--window-size=1920,1080` vào `ChromeOptions`.", en: "Add `--headless=new` and `--window-size=1920,1080` to `ChromeOptions`." },
             { vi: "Headless không cần màn hình, hợp với máy CI chạy Linux.", en: "Headless needs no display, which suits Linux CI machines." },
           ],
           art: {
-            kind: "code",
-            lines: [{ code: "options.addArguments(\"--headless=new\", \"--window-size=1920,1080\");" }],
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Không đặt cỡ", en: "No size set" },
+                items: [
+                  { vi: "Cửa sổ mặc định nhỏ", en: "The default window is small" },
+                  { vi: "Trang có thể hiện giao diện mobile", en: "The page may show its mobile layout" },
+                  { vi: "Menu bị ẩn, test fail", en: "The menu is hidden, the test fails" },
+                ],
+              },
+              {
+                name: "1920x1080",
+                items: [
+                  { vi: "Cỡ giống nhau ở mọi máy", en: "Same size on every machine" },
+                  { vi: "Trang hiện giao diện desktop", en: "The page shows its desktop layout" },
+                  { vi: "Menu hiện, test tìm thấy", en: "The menu is visible, the test finds it" },
+                ],
+              },
+            ],
           },
         },
         {
@@ -729,10 +1047,21 @@ export const automationTesting: Notebook = {
           },
           points: [
             { vi: "TestNG: chụp trong `onTestFailure()` của `ITestListener`.", en: "TestNG: capture in `onTestFailure()` of `ITestListener`." },
-            { vi: "JUnit 6: chụp trong `AfterTestExecutionCallback`, chạy trước `@AfterEach`.", en: "JUnit 6: capture in `AfterTestExecutionCallback`, which runs before `@AfterEach`." },
             { vi: "GitHub Actions: tải file lên ở bước có `if: failure()`.", en: "GitHub Actions: upload the files in a step with `if: failure()`." },
           ],
-          hook: { vi: "`TestWatcher` của JUnit chạy sau `@AfterEach`, lúc đó driver thường đã quit nên không chụp được.", en: "JUnit's `TestWatcher` runs after `@AfterEach`, when the driver has usually quit, so the screenshot fails." },
+          hook: {
+            vi: "Hình là thứ tự của JUnit 6: tới `TestWatcher` thì driver thường đã quit, không chụp được nữa.",
+            en: "The steps show the JUnit 6 order: by `TestWatcher` the driver has usually quit, so the screenshot fails.",
+          },
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "Test fail", en: "Test fails" },
+              { vi: "`AfterTestExecutionCallback`: chụp ảnh", en: "`AfterTestExecutionCallback`: screenshot" },
+              "`@AfterEach`: `quit()`",
+              "`TestWatcher`",
+            ],
+          },
         },
         {
           id: "pipeline",
@@ -745,7 +1074,27 @@ export const automationTesting: Notebook = {
             { vi: "Smoke fail thì chặn merge, nên bộ này phải ổn định.", en: "A smoke failure blocks the merge, so this suite must be stable." },
             { vi: "Chia nhóm bằng `groups` của TestNG hoặc `@Tag` của JUnit.", en: "Split the suites with TestNG `groups` or JUnit `@Tag`." },
           ],
-          art: { kind: "flow", steps: ["PR", "smoke", "merge", { vi: "regression ban đêm", en: "nightly regression" }] },
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Smoke ở PR", en: "Smoke on PRs" },
+                items: [
+                  { vi: "Chạy ở mỗi PR", en: "Runs on every PR" },
+                  { vi: "Vài phút", en: "A few minutes" },
+                  { vi: "Chỉ luồng chính", en: "Main flows only" },
+                ],
+              },
+              {
+                name: { vi: "Regression ban đêm", en: "Nightly regression" },
+                items: [
+                  { vi: "Chạy mỗi đêm", en: "Runs every night" },
+                  { vi: "Lâu hơn, chạy song song", en: "Longer, runs in parallel" },
+                  { vi: "Toàn bộ chức năng cũ", en: "All existing features" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "selenium-grid",
@@ -759,6 +1108,15 @@ export const automationTesting: Notebook = {
             { vi: "Ước lượng mỗi Chrome cần khoảng 1 CPU và 1 GB RAM.", en: "As a rough guide, each Chrome needs about 1 CPU and 1 GB of RAM." },
             { vi: "Hết chỗ trống thì session mới xếp hàng chờ tới lượt.", en: "When no slot is free, new sessions wait in a queue." },
           ],
+          art: {
+            kind: "slots",
+            rows: [
+              { label: "Node Chrome 1", items: ["LoginTest", "CartTest"] },
+              { label: "Node Chrome 2", items: ["PayTest", "OrderTest"] },
+              { label: "Node Firefox", items: ["SearchTest"] },
+              { label: { vi: "Hàng đợi", en: "Queue" }, items: [{ vi: "ProfileTest chờ Chrome", en: "ProfileTest needs Chrome" }] },
+            ],
+          },
         },
         {
           id: "allure",
@@ -771,6 +1129,24 @@ export const automationTesting: Notebook = {
             { vi: "Allure 2: chép `history` của báo cáo cũ vào `allure-results`.", en: "Allure 2: copy `history` from the old report into `allure-results`." },
             { vi: "Failed là assert sai, broken là test dừng vì exception khác.", en: "Failed means an assert failed; broken means another exception stopped the test." },
           ],
+          art: {
+            kind: "tree",
+            root: {
+              label: "OrderTest",
+              note: "failed",
+              children: [
+                { label: { vi: "Đăng nhập", en: "Log in" }, note: "passed" },
+                { label: { vi: "Thêm vào giỏ", en: "Add to cart" }, note: "passed" },
+                {
+                  label: { vi: "Kiểm tổng tiền", en: "Check the total" },
+                  note: { vi: "failed: mong đợi 250, thực tế 200", en: "failed: expected 250, got 200" },
+                  children: [{ label: "screenshot.png", note: { vi: "ảnh lúc fail", en: "taken at the failure" } }],
+                },
+                { label: { vi: "Lịch sử", en: "History" }, note: { vi: "kết quả các lần chạy trước", en: "results of earlier runs" } },
+              ],
+            },
+          },
+          wide: true,
         },
       ],
       questions: [
@@ -811,6 +1187,7 @@ export const automationTesting: Notebook = {
       id: "api-strategy",
       title: { vi: "API test và chiến lược automation", en: "API testing and automation strategy" },
       topics: [T],
+      picture: "api",
       blocks: [
         {
           id: "rest-assured",
@@ -822,11 +1199,12 @@ export const automationTesting: Notebook = {
           points: [
             { vi: "Thiếu `contentType(JSON)` khi gửi body thì server dễ trả 415.", en: "Send a body without `contentType(JSON)` and the server may return 415." },
             { vi: "Test cả ca lỗi: 400 sai dữ liệu, 401 thiếu token.", en: "Test error cases too: 400 for bad data, 401 for a missing token." },
+            { vi: "Gửi token bằng `auth().oauth2(token)` sau `given()`.", en: "Send the token with `auth().oauth2(token)` after `given()`." },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "given().auth().oauth2(token).contentType(JSON).body(order)" },
+              { code: "given().contentType(JSON).body(order)" },
               { code: ".when().post(\"/api/orders\")" },
               { code: ".then().statusCode(201).body(\"status\", equalTo(\"NEW\"));" },
             ],
@@ -842,13 +1220,14 @@ export const automationTesting: Notebook = {
           points: [
             { vi: "Test càng gần giao diện càng chậm và càng dễ flaky.", en: "The closer a test is to the UI, the slower and flakier it gets." },
             { vi: "UI test nên tạo dữ liệu qua API để chạy nhanh hơn.", en: "UI tests should create their data through the API to run faster." },
+            { vi: "70/20/10 là gợi ý của Google, dự án có thể khác.", en: "70/20/10 is Google's suggestion; your project may differ." },
           ],
           art: {
-            kind: "layers",
-            items: [
-              { label: "UI E2E", note: { vi: "ít nhất, mỗi test nhiều giây", en: "fewest, many seconds each" } },
-              { label: "API", note: { vi: "nhiều, thường dưới 1 giây", en: "many, usually under 1 s" } },
-              { label: "Unit", note: { vi: "nhiều nhất, tính bằng mili giây", en: "most, milliseconds each" } },
+            kind: "bars",
+            bars: [
+              { label: { vi: "UI E2E, mỗi test nhiều giây", en: "UI E2E, many seconds each" }, value: 10, show: "10%" },
+              { label: { vi: "API, thường dưới 1 giây", en: "API, usually under 1 s" }, value: 20, show: "20%" },
+              { label: { vi: "Unit, tính bằng mili giây", en: "Unit, milliseconds each" }, value: 70, show: "70%" },
             ],
           },
         },
@@ -861,9 +1240,29 @@ export const automationTesting: Notebook = {
           },
           points: [
             { vi: "Tính cả công bảo trì, không chỉ công viết test ban đầu.", en: "Count maintenance, not only the time to write the test." },
-            { vi: "Làm trước phần rủi ro cao: thanh toán, phân quyền, dữ liệu.", en: "Start with high-risk areas: payment, permissions, data." },
-            { vi: "Giữ manual cho exploratory, usability và chức năng đang đổi liên tục.", en: "Keep exploratory, usability and fast-changing features manual." },
+            { vi: "Làm trước phần rủi ro cao.", en: "Start with the high-risk areas." },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Tự động hoá", en: "Automate" },
+                items: [
+                  { vi: "Regression chạy lại mỗi build", en: "Regression rerun on every build" },
+                  { vi: "Chức năng đã ổn định", en: "Stable features" },
+                  { vi: "Rủi ro cao: thanh toán, phân quyền, dữ liệu", en: "High risk: payment, permissions, data" },
+                ],
+              },
+              {
+                name: { vi: "Giữ manual", en: "Keep manual" },
+                items: [
+                  "Exploratory testing",
+                  { vi: "Chức năng đang đổi liên tục", en: "Features that keep changing" },
+                  { vi: "Usability: có dễ dùng không", en: "Usability: is it easy to use" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "tool-choice",
@@ -897,6 +1296,16 @@ export const automationTesting: Notebook = {
             { vi: "Chặn `Thread.sleep` bằng luật Checkstyle hoặc ArchUnit trong CI.", en: "Block `Thread.sleep` with a Checkstyle or ArchUnit rule in CI." },
             { vi: "Theo dõi thời gian chạy và tỉ lệ flaky của bộ test.", en: "Track the suite's run time and flaky rate." },
           ],
+          art: {
+            kind: "layers",
+            items: [
+              { label: "Test", note: { vi: "kịch bản và assert", en: "scenarios and asserts" } },
+              { label: { vi: "Page Object, API client", en: "Page objects, API clients" }, note: { vi: "locator, thao tác, request", en: "locators, actions, requests" } },
+              { label: { vi: "Tầng lõi", en: "Core layer" }, note: { vi: "driver, wait, config", en: "driver, waits, config" } },
+              { label: { vi: "Thư viện", en: "Libraries" }, note: "Selenium, REST Assured" },
+            ],
+          },
+          wide: true,
         },
       ],
       questions: [
