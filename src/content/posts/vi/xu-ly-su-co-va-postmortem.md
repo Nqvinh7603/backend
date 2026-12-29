@@ -15,8 +15,8 @@ Khi có sự cố, việc đầu tiên là làm cho người dùng hết lỗi, 
 :::
 
 ::::sheet
-### Vòng đời một sự cố
-Sự cố đi qua năm bước, mỗi bước trả lời một câu hỏi. Đo bằng **MTTD** (bao lâu mới phát hiện) và **MTTR** (bao lâu mới phục hồi).
+### Năm bước xử lý sự cố, chỉ số MTTD và MTTR
+Một sự cố đi qua năm bước. **MTTD** là thời gian trung bình để phát hiện, **MTTR** là thời gian trung bình để phục hồi.
 
 ```mermaid
 flowchart TD
@@ -27,26 +27,26 @@ flowchart TD
   E -.->|"chặn lặp lại"| A
 ```
 
-### Mức SEV và ba vai trò
-**SEV** viết theo ảnh hưởng người dùng, quyết định gọi ai và cập nhật bao lâu. Tách người điều phối (**IC**) khỏi người sửa.
+### Mức SEV và vai trò IC, Comms, Ops, Scribe
+SEV là mức nghiêm trọng, tính theo ảnh hưởng tới người dùng. Người điều phối (**incident commander**, IC) và người sửa nên là hai người khác nhau.
 
 | Vai trò | Làm gì |
 | --- | --- |
-| IC | Điều phối, quyết rollback, không tự debug |
-| Comms | Thông báo nội bộ và khách hàng |
-| Ops | Làm kỹ thuật, báo IC trước |
+| IC | Điều phối, quyết định rollback, không tự debug |
+| Comms | Báo tin cho nội bộ và khách hàng |
+| Ops | Sửa lỗi, báo IC trước khi thay đổi |
 | Scribe | Ghi dòng thời gian |
 
-### Mitigate trước, tìm gốc sau
-Việc đầu tiên là người dùng **hết lỗi**, không phải hiểu lỗi. Lỗi bắt đầu sau một thay đổi thì **rollback** trước khi điều tra.
+### Mitigate bằng rollback trước, tìm root cause sau
+Việc đầu tiên là làm người dùng hết lỗi. Lỗi bắt đầu sau một thay đổi thì rollback rồi mới điều tra.
 
-- Rollback deploy hoặc config: mặc định, đã chạy ổn hôm qua
-- Tắt feature flag: nhanh nhất nếu có kill switch
-- Scale out: vô ích nếu nghẽn ở DB
-- Shed load (cắt tải): rate limit, trả 503 sớm
+- Rollback là lựa chọn mặc định vì bản cũ đã chạy ổn.
+- Tắt feature flag còn nhanh hơn, nếu tính năng có flag.
+- Thêm pod không giúp được khi nghẽn ở database.
+- Cắt tải (shed load) là rate limit hoặc trả 503 sớm.
 
-### Debug từ rộng tới hẹp
-Hỏi cái gì vừa thay đổi, rồi **metric** (ở đâu, từ lúc nào), **log** (lỗi gì), **trace** (chậm ở bước nào). Mỗi lần một giả thuyết.
+### Debug theo thứ tự metric, log, trace
+Metric cho biết service nào lỗi và từ lúc nào. Log cho biết lỗi gì, còn trace cho biết bước nào chậm.
 
 ```mermaid
 flowchart TD
@@ -57,46 +57,46 @@ flowchart TD
   D --> E["Trace: span chậm"]
 ```
 
-### Chữ ký của các mẫu sự cố
-Phần lớn sự cố rơi vào vài mẫu quen; nhận ra **tín hiệu** là biết việc làm đầu tiên.
+### Dấu hiệu cạn connection pool, OOMKilled, đầy đĩa, lỗi TLS
+Nhiều sự cố có dấu hiệu riêng giúp đoán nguyên nhân.
 
-| Tín hiệu | Mẫu |
+| Dấu hiệu | Nguyên nhân thường gặp |
 | --- | --- |
 | `active = max`, `pending > 0` | Cạn connection pool |
-| Exit code 137, không stack trace | OOMKilled bởi cgroup |
-| `df` đầy, `du` không thấy | File đã xoá còn mở |
-| Lỗi TLS cùng một thời điểm | Chứng chỉ hết hạn |
+| Exit code 137, không stack trace | OOMKilled do vượt giới hạn RAM |
+| `df` báo đầy, `du` không thấy file lớn | File đã xoá nhưng process còn mở |
+| Lỗi TLS bắt đầu cùng một lúc | Chứng chỉ hết hạn |
 
-### Postmortem blameless
-Hỏi "**hệ thống nào** cho phép lỗi này", không hỏi "ai làm". **Action item** có owner, hạn, và thay đổi hệ thống.
+### Postmortem blameless và action item
+Postmortem **blameless** hỏi hệ thống đã để lọt lỗi bằng cách nào, không đổ lỗi cho ai. Mỗi action item có người nhận và hạn.
 
-- Ưu tiên: loại bỏ → tự động chặn → phát hiện sớm
-- Yếu: "cẩn thận hơn khi viết query"
-- Tốt: "CI fail nếu query quét toàn bảng lớn"
-- Chọn 3–5 việc tác động lớn nhất, theo dõi tới xong
+- Ưu tiên loại bỏ lỗi, rồi tự động chặn, rồi phát hiện sớm.
+- Action item yếu: "cẩn thận hơn khi viết query".
+- Action item tốt: "CI fail nếu query quét toàn bảng lớn".
+- Chọn 3–5 việc tác động lớn nhất và theo dõi tới khi xong.
 
 ### Ghi nhớ
-- Năm bước: phát hiện, phân loại, mitigate, khắc phục, rút kinh nghiệm.
-- Chưa chắc thì khai báo SEV cao, hạ xuống sau.
-- Lấy thread dump, heap dump, log trước khi restart.
-- Alert theo triệu chứng, mỗi alert có một runbook.
+- Năm bước là phát hiện, phân loại, mitigate, khắc phục và viết postmortem.
+- Chưa chắc mức nào thì khai SEV cao rồi hạ sau.
+- Lấy thread dump, heap dump và log trước khi restart.
+- Đặt alert theo triệu chứng, mỗi alert có một runbook.
 ### Điểm phỏng vấn
-- Vì sao IC không tự debug? → Phải giữ bức tranh chung: người, rollback, thông báo.
-- Rollback hay fix forward? → Mặc định rollback; fix forward khi rollback không an toàn.
-- Pool cạn, có tăng pool không? → Không vội; tìm vì sao connection bị giữ lâu.
+- Vì sao IC không tự debug? → IC phải theo dõi ai đang làm gì và quyết định rollback.
+- Rollback hay fix forward? → Rollback là mặc định, chỉ fix forward khi rollback không an toàn.
+- Pool cạn thì có tăng pool không? → Chưa, cần tìm vì sao connection bị giữ lâu.
 ### Lỗi thường gặp
-- Mọi người cùng debug, không ai điều phối, không ai báo khách.
-- Tăng `maximumPoolSize` khi DB đã 95% CPU, dồn thêm tải.
-- Action item "nhắc team double-check": lần sau vẫn mắc đúng lỗi.
+- Mọi người cùng debug mà không ai điều phối hay báo cho khách.
+- Tăng `maximumPoolSize` khi database đã 95% CPU làm nó chịu thêm tải.
+- Action item "nhắc team double-check" không ngăn được lỗi lặp lại.
 ::::
 
 14:02 deploy xong. 14:06 checkout bắt đầu lỗi, 15% số request. Năm kỹ sư vào kênh chat gần như cùng lúc. Hai người restart pod. Một người tăng connection pool lên 100. Một người viết vội bản vá rồi đẩy lên. Người thứ năm đọc log. Không ai lùi bản deploy lúc 14:02, và không ai báo cho khách.
 
-33 phút sau mới hết lỗi, trong khi lùi lại chỉ mất chừng 5 phút. Tới lúc ngồi tìm nguyên nhân thì bí, vì mấy lần restart đã xoá sạch dấu vết trong các pod.
+33 phút sau mới hết lỗi, trong khi lùi lại chỉ mất chừng 5 phút. Tới lúc tìm nguyên nhân thì không còn dữ liệu để xem, vì mấy lần restart đã xoá hết trạng thái trong các pod.
 
 Cả năm người đều giỏi và đều làm việc thật. Họ thiếu một thoả thuận từ trước về việc ai làm gì.
 
-## Một người đứng ra không debug
+## Phân vai incident commander, comms và khai mức SEV
 
 Người đầu tiên vào kênh nên nhận vai điều phối, gọi là incident commander, và nói ra cho mọi người biết. Người này không mở log. Họ hỏi xem ai đang làm gì, quyết có lùi bản deploy không, gọi thêm người, và giữ cho mỗi lúc chỉ có một thay đổi. Ba người cùng đổi ba thứ mà hết lỗi thì cũng chẳng biết nhờ cái nào.
 
@@ -120,17 +120,17 @@ flowchart LR
   F --> P["Postmortem blameless"]
 ```
 
-## Lùi lại trước, tìm hiểu sau
+## Rollback trước, tìm root cause sau
 
-Câu đầu tiên cần hỏi là vừa có gì thay đổi. Lỗi bắt đầu 4 phút sau một bản deploy thì lùi bản đó, chưa cần biết nó sai ở đâu. Bản hôm qua đã chạy cả ngày, còn bản vá viết trong 10 phút thì chưa ai thử. Tính năng nằm sau feature flag thì tắt flag còn nhanh hơn.
+Câu đầu tiên cần hỏi là vừa có gì thay đổi. Lỗi bắt đầu 4 phút sau một bản deploy thì lùi bản đó (rollback), chưa cần biết nó sai ở đâu. Bản hôm qua đã chạy cả ngày, còn bản vá viết trong 10 phút thì chưa ai thử. Tính năng nằm sau feature flag thì tắt flag còn nhanh hơn.
 
-Có lúc không lùi được, như khi migration đã xoá cột mà bản cũ cần. Lúc đó mới vá tiến, và bản vá phải thật nhỏ. Tăng thêm pod chỉ giúp khi tải tăng thật. Nghẽn ở database thì thêm pod là thêm người chen vào.
+Có lúc không lùi được, như khi migration đã xoá cột mà bản cũ cần. Lúc đó mới sửa lỗi rồi deploy bản mới (fix forward), và bản vá phải thật nhỏ. Tăng thêm pod chỉ giúp khi tải tăng thật. Nghẽn ở database thì thêm pod chỉ làm database nhận thêm connection và chậm hơn.
 
 Không có gì vừa thay đổi thì đi từ rộng tới hẹp. Metric cho biết lỗi ở service nào, từ lúc nào. Log cho biết lỗi gì. Trace cho biết chậm ở bước nào.
 
-## Lấy bằng chứng rồi hãy restart
+## Lấy thread dump, heap dump và log trước khi restart pod
 
-Restart hay làm hết lỗi, và cũng xoá luôn thứ cho biết vì sao lỗi. Nếu còn vài phút, rút một pod đang hỏng ra khỏi load balancer rồi lấy từ nó những thứ này. Các pod khác thì cứ restart.
+Restart thường làm hết lỗi, nhưng cũng xoá luôn dữ liệu cho biết vì sao lỗi. Nếu còn vài phút, rút một pod đang hỏng ra khỏi load balancer rồi lấy từ nó những thứ này. Các pod khác thì cứ restart.
 
 ```bash
 kubectl describe pod <pod>                    # Last State: OOMKilled, Exit Code 137
@@ -143,9 +143,9 @@ openssl s_client -connect host:443 -servername host </dev/null \
 
 Hai lệnh `jcmd` cần JDK trong image. Image chỉ có JRE thì `kill -3 1` cũng in thread dump ra log của container. Lấy heap dump thì JVM đứng lại một lúc, nên phải rút pod khỏi traffic trước. Gặp exit code 137 thì container đã chết rồi, chẳng còn heap mà lấy: hãy lấy ở một pod khác có bộ nhớ đang tăng.
 
-Lệnh cuối để dành cho loại sự cố mọi thứ hỏng cùng một lúc mà không ai deploy gì, thường là chứng chỉ hết hạn.
+Lệnh cuối kiểm tra hạn của chứng chỉ TLS. Dùng nó khi nhiều kết nối cùng lỗi một lúc mà không ai deploy gì, vì nguyên nhân thường là chứng chỉ hết hạn.
 
-## Viết lại sao cho lần sau không lặp
+## Viết postmortem blameless và action item
 
 Trong một hai ngày sau, khi còn nhớ, viết postmortem. Khung thì ngắn thôi:
 
@@ -169,24 +169,24 @@ Cuối cùng chọn ba tới năm việc, mỗi việc có người nhận và c
 
 ## Bài tập
 
-### Bài 1: Bạn là người điều phối
+### Bài 1: Làm incident commander khi checkout lỗi 15%
 
 Vẫn vụ 14:02, giờ bạn có thêm số. p99 của `/checkout` từ 180 ms lên 4 giây, 5xx 15%. `hikaricp.connections.active` là 30, bằng mức tối đa, `pending` là 60. CPU database 95%, CPU pod 20%. Bạn khai SEV mấy, làm gì trước, và từ chối hai đề xuất nào?
 
 ::::deep[Lời giải Bài 1]
-Khai SEV1, vì checkout là chỗ ra tiền. Hạ sau nếu thấy ít người bị.
+Khai SEV1, vì checkout lỗi thì khách không mua được hàng. Hạ sau nếu thấy ít người bị ảnh hưởng.
 
 Lùi bản 14:02 ngay. Trong lúc đó nhờ một người lấy bằng chứng: các query đang chạy lâu trong `pg_stat_activity` và vài trace chậm. Số liệu cho thấy nhiều khả năng bản mới có một query nặng. Database bận, query giữ connection lâu, pool cạn và request xếp hàng.
 
 Từ chối tăng pool lên 100. Database đã 95% CPU, thêm connection là thêm query chạy cùng lúc. Từ chối thêm pod, vì pod đang rảnh, mà mỗi pod mới lại mở thêm một bộ connection vào database.
 ::::
 
-### Bài 2: Viết lại action item
+### Bài 2: Viết lại action item sau sự cố chứng chỉ hết hạn
 
 Sau sự cố chứng chỉ hết hạn, postmortem ghi ba việc: "Nhớ gia hạn chứng chỉ", "Thêm monitoring", "Viết tài liệu". Viết lại cho làm được.
 
 ::::deep[Lời giải Bài 2]
-Việc đáng làm nhất là bỏ hẳn chuyện phải nhớ: cho mọi domain công khai tự gia hạn qua ACME, ví dụ bằng cert-manager. Thời hạn tối đa của chứng chỉ công khai đang được rút ngắn dần nên gia hạn tay sẽ ngày càng khổ.
+Việc đáng làm nhất là bỏ hẳn chuyện phải nhớ: cho mọi domain công khai tự gia hạn qua ACME, ví dụ bằng cert-manager. Thời hạn tối đa của chứng chỉ công khai đang được rút ngắn dần nên gia hạn tay sẽ ngày càng tốn công.
 
 Thứ hai là biết sớm khi cách trên hỏng: job hằng ngày chạy `openssl ... -checkend 2592000` cho mọi domain, kể cả chứng chỉ nội bộ, còn dưới 30 ngày thì báo động.
 
