@@ -82,7 +82,7 @@ export function BookView({ notebook }: { notebook: LocalNotebook }) {
         <ArrowLeft className="size-4" />
         {text.back}
       </Link>
-      <header className="nb-head-panel mt-3 flex max-w-3xl items-start gap-5 p-4 sm:p-6">
+      <header className="nb-head-panel mt-3 flex items-start gap-5 p-4 sm:p-6">
         <NotebookCover id={notebook.id as CoverId} className="nb-cover-lift h-28 w-auto shrink-0 sm:h-36" />
         <div className="min-w-0">
           <h1 className="nb-tint text-title-sm sm:text-title">{notebook.title}</h1>

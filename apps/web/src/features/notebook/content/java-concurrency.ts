@@ -107,14 +107,16 @@ export const javaConcurrency: Notebook = {
             },
           ],
           art: {
-            kind: "flow",
+            kind: "lanes",
+            lanes: ["Thread A", "Thread B"],
             steps: [
-              { vi: "A đọc 5", en: "A reads 5" },
-              { vi: "B đọc 5", en: "B reads 5" },
-              { vi: "A ghi 6", en: "A writes 6" },
-              { vi: "B ghi 6: mất một lần cộng", en: "B writes 6: one increment lost" },
+              { lane: 0, text: { vi: "đọc count = 5", en: "reads count = 5" } },
+              { lane: 1, text: { vi: "đọc count = 5", en: "reads count = 5" } },
+              { lane: 0, text: { vi: "ghi count = 6", en: "writes count = 6" } },
+              { lane: 1, text: { vi: "ghi count = 6, mất một lần cộng", en: "writes count = 6, one increment lost" }, bad: true },
             ],
           },
+          wide: true,
         },
         {
           id: "interrupt",

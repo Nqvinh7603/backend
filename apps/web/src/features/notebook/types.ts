@@ -1,3 +1,4 @@
+import type { TopicArtId } from "@/features/interview/topic-art";
 import type { Locale } from "@/lib/i18n";
 
 // Sổ tay (09/12/2026, chủ dự án: "hiểu lý thuyết trước thì câu phỏng vấn mới vào"). Mỗi sổ tay là một cuốn theo mảng
@@ -18,7 +19,19 @@ export type Art =
   // Hộp nối mũi tên, đọc trái → phải (xuống dòng khi hẹp).
   | { kind: "flow"; steps: T[] }
   // Hộp xếp chồng, trên cùng là lớp ngoài / ưu tiên cao nhất.
-  | { kind: "layers"; items: { label: T; note?: T }[] };
+  | { kind: "layers"; items: { label: T; note?: T }[] }
+  // Hai cột đặt cạnh nhau, mỗi cột 2–4 ý, ý cùng hàng nói về cùng một điểm.
+  | { kind: "compare"; sides: [CompareSide, CompareSide] }
+  // Cây phân cấp (kế thừa, cấu trúc thư mục, B-tree): tối đa 3 tầng, 10 nút.
+  | { kind: "tree"; root: TreeNode }
+  // Hai bên (thread, transaction, client và server) theo thời gian từ trên xuống. `to`: mũi tên sang bên kia. `bad`: bước gây lỗi.
+  | { kind: "lanes"; lanes: [T, T]; steps: { lane: 0 | 1; text: T; to?: boolean; bad?: boolean }[] }
+  // Các hàng ô nhớ: bucket của HashMap, partition của Kafka, vùng heap, hàng đợi của thread pool. Hàng rỗng: items = [].
+  | { kind: "slots"; rows: { label: T; items: T[] }[] }
+  // Thanh ngang so độ lớn. `value` là số thật (thanh dài theo tỉ lệ với số lớn nhất), `show` là chữ hiện ở cuối thanh.
+  | { kind: "bars"; bars: { label: T; value: number; show: T }[] };
+type CompareSide = { name: T; items: T[] };
+export type TreeNode = { label: T; note?: T; children?: TreeNode[] };
 
 // Một khái niệm đánh số (luật của chủ dự án 09/12/2026, content.test.ts giữ):
 //   key     một câu chốt nói thành tiếng được khi phỏng vấn ("HashMap = mảng bucket + list/tree, O(1) trung bình")
@@ -31,6 +44,8 @@ export type NotebookBlock = {
   points: T[];
   hook?: T;
   art?: Art;
+  // Khối chiếm cả hai cột: dành cho hình chính của trang (tối đa hai khối mỗi trang).
+  wide?: boolean;
 };
 
 // Câu phỏng vấn ở chân trang: hỏi → một dòng đáp. `question` trỏ tới câu thật trên site (chủ đề + slug, test kiểm có file).
@@ -47,6 +62,8 @@ export type WrittenPage = {
   title: L;
   topics: string[];
   soon?: false;
+  // Logo hay hình vẽ ở đầu trang. Bỏ trống thì dùng hình trên bìa của cuốn.
+  picture?: TopicArtId;
   blocks: NotebookBlock[];
   questions: FooterQuestion[];
   recall: T[];
@@ -70,7 +87,13 @@ export type LocalArt =
   | { kind: "table"; head: string[]; rows: string[][] }
   | { kind: "code"; lines: { code: string; note?: string }[] }
   | { kind: "flow"; steps: string[] }
-  | { kind: "layers"; items: { label: string; note?: string }[] };
+  | { kind: "layers"; items: { label: string; note?: string }[] }
+  | { kind: "compare"; sides: { name: string; items: string[] }[] }
+  | { kind: "tree"; root: LocalTreeNode }
+  | { kind: "lanes"; lanes: string[]; steps: { lane: 0 | 1; text: string; to?: boolean; bad?: boolean }[] }
+  | { kind: "slots"; rows: { label: string; items: string[] }[] }
+  | { kind: "bars"; bars: { label: string; value: number; show: string }[] };
+export type LocalTreeNode = { label: string; note?: string; children?: LocalTreeNode[] };
 export type OpenBlock = {
   id: string;
   number: number;
@@ -80,6 +103,7 @@ export type OpenBlock = {
   points: string[];
   hook?: string;
   art?: LocalArt;
+  wide?: boolean;
 };
 export type LockedBlock = {
   id: string;
@@ -94,6 +118,7 @@ export type LocalPage = {
   title: string;
   topics: string[];
   soon: boolean;
+  picture?: TopicArtId;
   blocks: LocalBlock[];
   // Trang khoá trong bản xem trước: chân trang rỗng.
   questions: { q: string; a: string; href?: string }[];

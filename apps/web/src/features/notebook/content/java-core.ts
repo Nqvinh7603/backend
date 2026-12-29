@@ -14,6 +14,7 @@ export const javaCore: Notebook = {
       id: "oop",
       title: { vi: "OOP trong Java", en: "OOP in Java" },
       topics: ["oop-design"],
+      picture: "oop",
       blocks: [
         {
           id: "four-pillars",
@@ -71,19 +72,12 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "table",
-            head: [
-              { vi: "Từ khoá", en: "Keyword" },
-              { vi: "Ai thấy", en: "Visible to" },
-            ],
-            rows: [
-              ["private", { vi: "chỉ trong class", en: "the class only" }],
-              [
-                { vi: "(không ghi)", en: "(none)" },
-                { vi: "cùng package", en: "same package" },
-              ],
-              ["protected", { vi: "cùng package + lớp con", en: "same package + subclasses" }],
-              ["public", { vi: "mọi nơi (nếu dùng module thì package phải được exports)", en: "everywhere (with modules, the package must be exported)" }],
+            kind: "layers",
+            items: [
+              { label: "public", note: { vi: "mọi nơi (module phải `exports` package)", en: "everywhere (a module must `exports` the package)" } },
+              { label: "protected", note: { vi: "cùng package và lớp con", en: "same package and subclasses" } },
+              { label: { vi: "không ghi gì", en: "no keyword" }, note: { vi: "cùng package", en: "same package" } },
+              { label: "private", note: { vi: "chỉ trong class", en: "the class only" } },
             ],
           },
         },
@@ -109,15 +103,27 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "Animal a = new Dog();" },
+            kind: "compare",
+            sides: [
               {
-                code: "a.speak();",
-                note: { vi: "chạy Dog.speak(): theo object thật", en: "runs Dog.speak(): the real object" },
+                name: "Overload",
+                items: [
+                  { vi: "Cùng tên, khác tham số", en: "Same name, different parameters" },
+                  { vi: "Compiler chọn", en: "The compiler picks" },
+                  "`print(int)`, `print(String)`",
+                ],
+              },
+              {
+                name: "Override",
+                items: [
+                  { vi: "Lớp con viết lại method của lớp cha", en: "A subclass rewrites a parent method" },
+                  { vi: "JVM chọn lúc chạy", en: "The JVM picks at run time" },
+                  { vi: "`Animal a = new Dog()` chạy `Dog.speak()`", en: "`Animal a = new Dog()` runs `Dog.speak()`" },
+                ],
               },
             ],
           },
+          wide: true,
         },
         {
           id: "abstract-vs-interface",
@@ -786,6 +792,7 @@ export const javaCore: Notebook = {
       id: "collections",
       title: { vi: "Java Collections", en: "Java Collections" },
       topics: ["collections-dsa"],
+      picture: "dsa",
       blocks: [
         {
           id: "pick-one",
@@ -898,9 +905,15 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "flow",
-            steps: ["hashCode()", "(n - 1) & hash", "bucket", "equals()"],
+            kind: "slots",
+            rows: [
+              { label: "bucket 0", items: ["An → 5"] },
+              { label: "bucket 1", items: [] },
+              { label: "bucket 2", items: ["Lan → 7", "Minh → 3", "Hoa → 9"] },
+              { label: "bucket 3", items: [] },
+            ],
           },
+          wide: true,
         },
         {
           id: "sets",

@@ -1,103 +1,15 @@
-import { Lock } from "lucide-react";
+import { Lightbulb, Lock } from "lucide-react";
 import Link from "next/link";
-import { Fragment } from "react";
+import { TopicArt } from "@/features/interview/topic-art";
+import { Art, Inline } from "./art";
 import { NotebookIcon, type CoverId } from "./notebook-cover";
-import type { LocalArt, LocalBlock, LocalPage } from "./types";
+import type { LocalBlock, LocalPage } from "./types";
 import type { NotebookStrings } from "./strings";
 import "./notebook.css";
 
-// Chữ trong dữ liệu: `code` thành chữ mono, còn lại là chữ thường (không HTML).
-export function Inline({ text }: { text: string }) {
-  return (
-    <>
-      {text
-        .split(/(`[^`]+`)/)
-        .map((part, index) =>
-          part.startsWith("`") && part.endsWith("`") && part.length > 2 ? <code key={index}>{part.slice(1, -1)}</code> : <Fragment key={index}>{part}</Fragment>,
-        )}
-    </>
-  );
-}
-
-function Art({ art }: { art: LocalArt }) {
-  switch (art.kind) {
-    case "table":
-      return (
-        <table className="nb-table">
-          <thead>
-            <tr>
-              {art.head.map((cell, index) => (
-                <th key={index} scope="col">
-                  <Inline text={cell} />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {art.rows.map((row, rowIndex) => (
-              <tr key={rowIndex}>
-                {row.map((cell, index) => (
-                  <td key={index}>
-                    <Inline text={cell} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      );
-    case "code":
-      return (
-        <div className="nb-code">
-          {art.lines.map((line, index) => (
-            <code key={index}>
-              {line.code}
-              {line.note && <span className="nb-code-note">{`  // ${line.note}`}</span>}
-            </code>
-          ))}
-        </div>
-      );
-    case "flow":
-      return (
-        <p className="nb-flow">
-          {art.steps.map((step, index) => (
-            <Fragment key={index}>
-              {index > 0 && (
-                <span className="nb-flow-arrow" aria-hidden>
-                  →
-                </span>
-              )}
-              <span className="nb-flow-step">
-                <Inline text={step} />
-              </span>
-            </Fragment>
-          ))}
-        </p>
-      );
-    case "layers":
-      return (
-        <ol className="nb-layers">
-          {art.items.map((item, index) => (
-            <li key={index}>
-              <strong>
-                <Inline text={item.label} />
-              </strong>
-              {item.note && (
-                <span className="nb-code-note">
-                  {" "}
-                  · <Inline text={item.note} />
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-      );
-  }
-}
-
 export function NotebookBlock({ block, text }: { block: LocalBlock; text: NotebookStrings }) {
   return (
-    <li className="nb-block" data-nb-block={block.locked ? undefined : block.id} data-locked={block.locked ? "" : undefined}>
+    <li className="nb-block" data-nb-block={block.locked ? undefined : block.id} data-locked={block.locked ? "" : undefined} data-wide={!block.locked && block.wide ? "" : undefined}>
       <h3 className="nb-block-head">
         <span className="nb-num nb-hand">{block.number}</span>
         <span className="nb-heading nb-hand">{block.title}</span>
@@ -114,7 +26,9 @@ export function NotebookBlock({ block, text }: { block: LocalBlock; text: Notebo
           <p className="nb-reveal-hint">{text.reveal}</p>
           <div className="nb-content">
             <p className="nb-key">
-              <Inline text={block.key} />
+              <span>
+                <Inline text={block.key} />
+              </span>
             </p>
             {block.points.length > 0 && (
               <ul className="nb-points">
@@ -132,7 +46,11 @@ export function NotebookBlock({ block, text }: { block: LocalBlock; text: Notebo
             )}
             {block.hook && (
               <p className="nb-hook nb-hand">
-                {text.hookLabel}: <Inline text={block.hook} />
+                <Lightbulb className="nb-hook-icon" aria-hidden />
+                <span>
+                  <span className="sr-only">{text.hookLabel}: </span>
+                  <Inline text={block.hook} />
+                </span>
               </p>
             )}
           </div>
@@ -163,19 +81,23 @@ export function NotebookSheet({
     <article id={page.id} className="nb-sheet scroll-mt-20" data-nb-book={bookId} data-export={isExport ? "" : undefined} data-nb-sheet={page.id} aria-labelledby={`${page.id}-title`}>
       <div className="nb-spiral" aria-hidden />
       <div className="nb-body">
-        <header className="nb-band flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-          <div className="flex min-w-0 items-center gap-4">
-            <NotebookIcon id={bookId as CoverId} className="size-14 shrink-0 max-sm:size-10" />
-            <div className="min-w-0">
-              <h2 id={`${page.id}-title`} className="nb-title nb-hand">
-                {bookTitle}
-              </h2>
-              <p className="nb-subject nb-hand">
-                {text.subject}: {page.title}
-              </p>
-            </div>
+        <header className="nb-band">
+          <div className="min-w-0">
+            <p className="nb-band-book">
+              {bookTitle}
+              <span>{text.page(page.index + 1, pageCount)}</span>
+            </p>
+            <h2 id={`${page.id}-title`} className="nb-title nb-hand">
+              {page.title}
+            </h2>
           </div>
-          <p className="nb-page-no nb-hand">{text.page(page.index + 1, pageCount)}</p>
+          {page.picture ? (
+            <span className="nb-picture">
+              <TopicArt art={page.picture} />
+            </span>
+          ) : (
+            <NotebookIcon id={bookId as CoverId} className="nb-picture-cover" />
+          )}
         </header>
         <ol className="nb-grid">
           {page.blocks.map((block) => (

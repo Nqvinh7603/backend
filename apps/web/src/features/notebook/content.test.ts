@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { artTexts, treeNodes } from "./art-texts";
 import { isWritten, localNotebook, NOTEBOOK_COMBO, NOTEBOOKS, notebookForTopic, notebookProductCode } from "./catalog";
-import type { Art, Notebook, NotebookBlock, T } from "./types";
+import type { Notebook, NotebookBlock, T, TreeNode } from "./types";
 
 // Nội dung Sổ tay (features/notebook/content): đủ vi + en, id không trùng, link câu phỏng vấn có thật, giá ở dữ liệu, và luật
 // "ngắn, dễ nhớ" của chủ dự án (09/12/2026): mỗi khối một câu chốt, ≤ 3 ý, mỗi ý ≤ 12 từ (vi), Ôn nhanh ≤ 10 từ một dòng.
@@ -13,15 +14,10 @@ const IDS = ["java-core", "java-concurrency", "database", "spring", "system-desi
 const words = (text: string) => text.split(/\s+/).filter((word) => word && !/^[-–→=+·/*]$/.test(word)).length;
 const vi = (value: T) => (typeof value === "string" ? value : value.vi);
 
+const depth = (node: TreeNode): number => 1 + Math.max(0, ...(node.children ?? []).map(depth));
+
 function texts(notebook: Notebook): T[] {
-  const art = (value: Art | undefined): T[] => {
-    if (!value) return [];
-    if (value.kind === "table") return [...value.head.filter((cell) => cell !== ""), ...value.rows.flat()];
-    if (value.kind === "code") return value.lines.flatMap((line) => (line.note === undefined ? [] : [line.note]));
-    if (value.kind === "flow") return value.steps;
-    return value.items.flatMap((item) => [item.label, ...(item.note === undefined ? [] : [item.note])]);
-  };
-  const block = (value: NotebookBlock): T[] => [value.title, value.key, ...value.points, ...(value.hook ? [value.hook] : []), ...art(value.art)];
+  const block = (value: NotebookBlock): T[] => [value.title, value.key, ...value.points, ...(value.hook ? [value.hook] : []), ...(value.art ? artTexts(value.art) : [])];
   return [
     notebook.title,
     notebook.summary,
@@ -125,6 +121,39 @@ describe.each(NOTEBOOKS.map((notebook) => [notebook.id, notebook] as const))("no
       expect(block.points.length > 0 || block.art !== undefined || block.hook !== undefined, `${block.id} has only a takeaway`).toBe(true);
       for (const point of block.points) expect(words(vi(point)), `${block.id}: ${vi(point)}`).toBeLessThanOrEqual(12);
       if (block.art?.kind === "code") expect(block.art.lines.length, block.id).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("Given a drawing, Then it stays small enough to read at a glance", () => {
+    for (const page of written) expect(page.blocks.filter((block) => block.wide).length, page.id).toBeLessThanOrEqual(2);
+    for (const { id: name, art } of blocks) {
+      if (art?.kind === "compare") {
+        for (const side of art.sides) {
+          expect(side.items.length, name).toBeGreaterThanOrEqual(2);
+          expect(side.items.length, name).toBeLessThanOrEqual(4);
+          for (const item of side.items) expect(words(vi(item)), `${name}: ${vi(item)}`).toBeLessThanOrEqual(9);
+        }
+        expect(art.sides[0].items.length, name).toBe(art.sides[1].items.length);
+      }
+      if (art?.kind === "tree") {
+        expect(treeNodes(art.root).length, name).toBeLessThanOrEqual(10);
+        expect(depth(art.root), name).toBeLessThanOrEqual(3);
+      }
+      if (art?.kind === "lanes") {
+        expect(art.steps.length, name).toBeGreaterThanOrEqual(3);
+        expect(art.steps.length, name).toBeLessThanOrEqual(7);
+        for (const step of art.steps) expect(words(vi(step.text)), `${name}: ${vi(step.text)}`).toBeLessThanOrEqual(9);
+      }
+      if (art?.kind === "slots") {
+        expect(art.rows.length, name).toBeGreaterThanOrEqual(2);
+        expect(art.rows.length, name).toBeLessThanOrEqual(6);
+        for (const row of art.rows) expect(row.items.length, name).toBeLessThanOrEqual(5);
+      }
+      if (art?.kind === "bars") {
+        expect(art.bars.length, name).toBeGreaterThanOrEqual(2);
+        expect(art.bars.length, name).toBeLessThanOrEqual(6);
+        for (const bar of art.bars) expect(bar.value, name).toBeGreaterThan(0);
+      }
     }
   });
 
