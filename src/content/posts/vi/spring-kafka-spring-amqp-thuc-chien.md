@@ -16,27 +16,27 @@ Listener ném exception thì Spring Kafka thử lại 10 lần liền tay rồi 
 
 ::::sheet
 ### Ghi nhớ
-- Kafka: `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` + `ExponentialBackOff`.
-- Rabbit: `default-requeue-rejected: false` + DLX.
-- DLT cần số partition ít nhất bằng topic gốc.
-- Test bất đồng bộ bằng Awaitility, không `Thread.sleep`.
+- Kafka cần `DefaultErrorHandler` có `DeadLetterPublishingRecoverer` và backoff tăng dần.
+- RabbitMQ cần `default-requeue-rejected: false` và DLX.
+- DLT cần ít nhất bằng số partition của topic gốc.
+- Test bất đồng bộ bằng Awaitility, đừng dùng `Thread.sleep`.
 ### Điểm phỏng vấn
-- Listener ném exception thì sao? → Kafka: 10 lần rồi bỏ qua; Rabbit: requeue mãi (quorum queue dừng sau 20 lần). Phải cấu hình.
-- `@Transactional` trên listener có exactly-once không? → Không với DB; chỉ consume-process-produce trong Kafka.
-- `concurrency=12`, 6 partition? → 6 thread rảnh; scale bằng partition.
+- Listener ném exception thì sao? → Kafka thử 10 lần rồi bỏ qua. RabbitMQ giao lại mãi, riêng quorum queue dừng sau 20 lần.
+- `@Transactional` trên listener có exactly-once không? → Không, nó chỉ lo phần database, listener vẫn phải chống trùng.
+- `concurrency=12` với 6 partition thì sao? → Sáu thread không có việc, muốn nhanh hơn thì tăng partition.
 ### Lỗi thường gặp
-- Retry blocking dài (phút) trong listener Kafka: partition đứng, dễ rebalance.
-- `@RetryableTopic` cho luồng cần thứ tự: retry topic phá thứ tự theo key.
-- Test dùng H2 và `@EmbeddedKafka` rồi tin là chạy được trên Kafka thật.
+- Chờ retry hàng phút trong listener Kafka làm partition đứng yên, dễ gây rebalance.
+- Dùng `@RetryableTopic` cho luồng cần đúng thứ tự theo key.
+- Chỉ test với H2 và `@EmbeddedKafka` rồi tin là chạy được trên Kafka thật.
 ::::
 
-3 giờ sáng, database không trả lời trong 2 giây. Listener Kafka tính tiền đơn hàng ném exception, Spring thử lại đủ 10 lần trong 50 ms, ghi một dòng `ERROR` rồi đọc message tiếp theo. Tới khi database sống lại, 1.200 đơn đã bị bỏ qua. Offset đã đi tiếp nên không có gì tự quay lại, và cũng không có cảnh báo nào.
+3 giờ sáng, database không trả lời trong 2 giây. Listener Kafka tính tiền đơn hàng ném exception, Spring thử đủ 10 lần trong 50 ms, ghi một dòng `ERROR` rồi đọc message tiếp theo. Tới khi database sống lại, 1.200 đơn đã bị bỏ qua. Offset đã đi tiếp nên không có gì tự quay lại, và cũng không có cảnh báo nào.
 
 Service bên cạnh dùng RabbitMQ thì gặp chuyện ngược hẳn. Một message sai định dạng nghiệp vụ được giao đi giao lại 4.000 lần mỗi giây, CPU đầy, những message khác đứng chờ.
 
 Hai annotation trông y như nhau, `@KafkaListener` và `@RabbitListener`. Lúc lỗi thì chúng làm hai việc trái ngược.
 
-## Bỏ qua, hay giao lại mãi
+## Xử lý lỗi mặc định của Spring Kafka và Spring AMQP
 
 Spring Kafka dùng `DefaultErrorHandler`, mặc định thử 10 lần không nghỉ, hết lượt thì ghi log và đi tiếp. Nó phải đi tiếp, vì Kafka đọc theo thứ tự, đứng ở một record là cả partition đứng.
 
@@ -77,19 +77,19 @@ Spring Boot tự gắn bean `DefaultErrorHandler` này vào listener. Message h�
 
 Bên Rabbit, dòng `default-requeue-rejected=false` làm message lỗi đi sang DLX thay vì quay về queue. Cách giãn các lần thử có trong [bài về ack và DLX](https://steelreed.com/posts/rabbitmq-ack-prefetch-dlx-retry/).
 
-## Tăng concurrency tới đâu thì vô ích
+## Chọn concurrency của listener theo số partition
 
-`concurrency = "6"` trong đoạn trên khớp với 6 partition. Mỗi partition chỉ giao cho một consumer trong group, nên đặt 12 thì sáu thread ngồi không. Đếm cả các pod: 3 pod với concurrency 6 là 18 consumer cho 6 partition. Muốn nhanh hơn thì tăng partition, hoặc làm cho mỗi message xử lý nhanh hơn.
+`concurrency = "6"` trong đoạn trên khớp với 6 partition. Mỗi partition chỉ giao cho một consumer trong group, nên đặt 12 thì sáu thread không có việc. Đếm cả các pod: 3 pod với concurrency 6 là 18 consumer cho 6 partition. Muốn nhanh hơn thì tăng partition, hoặc làm cho mỗi message xử lý nhanh hơn.
 
 RabbitMQ không có partition, thêm consumer vào một queue là thêm sức làm thật. Cái mất là thứ tự, vì hai consumer cầm hai message liền nhau và cái sau có thể xong trước. Luồng cần thứ tự thì khai queue với `x-single-active-consumer`.
 
-## @Transactional chỉ lo phần database
+## @Transactional trên listener không cho exactly-once
 
 Code do AI viết hay đặt `@Transactional` lên listener rồi gọi nó là exactly-once. Transaction đó là của database. Commit xong mà pod chết trước khi kịp commit offset, message được giao lại và xử lý thêm lần nữa.
 
 Kafka có transaction riêng, bật bằng `transaction-id-prefix`. Nó gộp việc đọc, ghi sang topic khác và commit offset thành một, database vẫn ở ngoài. Vì vậy `chargeOnce` ở trên phải tự nhận ra đơn đã tính tiền, bằng [bảng ghi id đã xử lý](https://steelreed.com/posts/idempotency-kafka-va-ipn-thanh-toan/) trong cùng transaction. Listener cần gửi event đi tiếp thì ghi vào outbox.
 
-## Test bằng broker thật
+## Test listener Kafka và RabbitMQ với Testcontainers
 
 Mock `KafkaTemplate` thì test xanh mà cấu hình lỗi vẫn sai, vì mọi thứ kể trên nằm ở container của listener và ở broker.
 
@@ -113,9 +113,9 @@ Bốn trường hợp nên có: message bình thường được xử lý đúng
 
 ## Bài tập
 
-### Bài 1: "Exactly-once, scale tốt"
+### Bài 1: Sửa listener Kafka có @Transactional và concurrency 12
 
-AI giới thiệu listener của nó như vậy. Code có `@Transactional` và `@KafkaListener(topics = "payments", concurrency = "12")` trên một topic 6 partition. Bên trong gọi `repo.save(payment)` rồi `kafkaTemplate.send("ledger", ...)`. Không khai error handler nào. Tìm các lỗi, với mỗi lỗi nghĩ ra một test, rồi sửa.
+AI giới thiệu listener của nó là "exactly-once, scale tốt". Code có `@Transactional` và `@KafkaListener(topics = "payments", concurrency = "12")` trên một topic 6 partition. Bên trong gọi `repo.save(payment)` rồi `kafkaTemplate.send("ledger", ...)`. Không khai error handler nào. Tìm các lỗi, với mỗi lỗi nghĩ ra một test, rồi sửa.
 
 ::::deep[Lời giải Bài 1]
 "Scale tốt" sai ở con số 12. Topic có 6 partition nên sáu thread không được giao gì. In danh sách partition của từng consumer ra là thấy.
