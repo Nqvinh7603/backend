@@ -22,7 +22,7 @@ describe("Steer paid Pro members to Max on checkout", () => {
     expect(steer.until).toBe(LONG);
     const text = maxSteerCopy("vi", steer, steer.upgrade.payVnd, 60);
     expect(text.title).toBe("Lên Pro Max 3 tháng, 174.000đ");
-    expect(text.why).toBe("Bạn còn Pro tới 15/04/2027. Lên Pro Max: phần Pro còn lại tạm dừng, chạy tiếp khi Max hết; mở thêm 60 câu thực chiến senior, Review PR và lab sự cố.");
+    expect(text.why).toBe("Bạn còn Pro tới 15/04/2027. Lên Pro Max: phần Pro còn lại tạm dừng, chạy tiếp khi Max hết; mở thêm 60 câu thực chiến senior, Review PR và lab sự cố, gồm luôn khoá Tự viết một ví điện tử.");
     expect(text.renewal).toBe("Gia hạn Pro (cộng nối tiếp sau 15/04/2027)");
     expect(maxSteerCopy("en", steer, 174_000, 60).renewal).toBe("Renew Pro (added after 04/15/2027)");
   });

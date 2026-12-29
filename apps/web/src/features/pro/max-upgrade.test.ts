@@ -18,7 +18,7 @@ describe("Max upgrade card", () => {
     expect(maxUpgradeKey(upgrade)).toBe("max-upgrade:MAX_3M:174000");
     const copy = maxUpgradeCopy("vi", upgrade);
     expect(copy.title).toBe("Lên Pro Max 3 tháng, 174.000đ");
-    expect(copy.body).toBe("80 ngày Pro còn lại của bạn tạm dừng và chạy tiếp khi Max hết. Max có mọi thứ của Pro, cộng mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên hồ sơ. Giá ra mắt tới 18/12.");
+    expect(copy.body).toBe("80 ngày Pro còn lại của bạn tạm dừng và chạy tiếp khi Max hết. Max có mọi thứ của Pro, cộng mọi bài Review PR và mọi lab xử lý sự cố. Gói này gồm luôn khoá Tự viết một ví điện tử trong lúc Max còn hạn. Giá ra mắt tới 18/12.");
     expect(copy.href).toBe("/me/pro/?plan=MAX_3M");
   });
 

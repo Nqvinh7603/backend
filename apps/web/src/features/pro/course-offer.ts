@@ -3,6 +3,11 @@ import { formatVnd, type CourseOffer, type ProOrder } from "./types";
 
 // Khoá học ở trang thanh toán (23/12/2026): mua một lần, giữ mãi, không phải gói Pro. Chữ của trang vốn nói "Pro tự mở…", nên đơn
 // khoá học dùng bộ chữ riêng ở đây. Phần thuần.
+// Gói Max đã gồm khoá "Tự viết một ví điện tử" trong lúc gói còn hạn (course.included_plans của API, V90; course-offer.test.ts so lại).
+export const COURSE_PLANS: readonly string[] = ["MAX_3M", "MAX_12M"];
+export const includesCourse = (plan: { code: string }) => COURSE_PLANS.includes(plan.code);
+export const courseIncludedLine = (locale: Locale) => (locale === "vi" ? "Gồm khoá Tự viết một ví điện tử" : "Includes the e-wallet course");
+
 const vi = {
   title: "Thanh toán khoá học",
   lead: "Quét mã QR bằng app ngân hàng hoặc MoMo. Tiền về là khoá học mở ngay.",

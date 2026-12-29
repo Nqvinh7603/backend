@@ -4,6 +4,7 @@
 import type { Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import type { DealPlan } from "./auto-deal";
+import { includesCourse } from "./course-offer";
 import { bestDeal } from "./tier-picker";
 import { effectivePrice, formatVnd, isMaxPlan, type ProStatus } from "./types";
 import { percentOff } from "./voucher";
@@ -35,7 +36,8 @@ const copy = {
   vi: {
     title: (months: number, pay: string) => `Lên Pro Max ${months} tháng, ${pay}`,
     keep: (days: number) => `${days} ngày Pro còn lại của bạn tạm dừng và chạy tiếp khi Max hết. `,
-    body: "Max có mọi thứ của Pro, cộng mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên hồ sơ.",
+    body: "Max có mọi thứ của Pro, cộng mọi bài Review PR và mọi lab xử lý sự cố.",
+    course: " Gói này gồm luôn khoá Tự viết một ví điện tử trong lúc Max còn hạn.",
     until: (day: string) => ` Giá ra mắt tới ${day}.`,
     dealUntil: (day: string, regular: string) => ` Giá ưu đãi tới ${day}, giá thường ${regular}.`,
     action: "Xem Pro Max",
@@ -44,7 +46,8 @@ const copy = {
   en: {
     title: (months: number, pay: string) => `Move up to Pro Max for ${months} ${months === 1 ? "month" : "months"}, ${pay}`,
     keep: (days: number) => `Your remaining ${days === 1 ? "1 day" : `${days} days`} of Pro pause and resume when Max ends. `,
-    body: "Max has everything in Pro, plus every Review PR exercise, every incident lab and skill badges on your profile.",
+    body: "Max has everything in Pro, plus every Review PR exercise and every incident lab.",
+    course: " This plan also opens the e-wallet course while Max runs.",
     until: (day: string) => ` Launch price until ${day}.`,
     dealUntil: (day: string, regular: string) => ` Deal price until ${day}, regular price ${regular}.`,
     action: "See Pro Max",
@@ -61,7 +64,7 @@ export function maxUpgradeCopy(locale: Locale, upgrade: MaxUpgrade) {
   const keepDays = plan.keep && !plan.keep.lifetime ? plan.keep.days : 0;
   return {
     title: text.title(plan.months, formatVnd(payVnd)),
-    body: `${keepDays > 0 ? text.keep(keepDays) : ""}${text.body}${until}`,
+    body: `${keepDays > 0 ? text.keep(keepDays) : ""}${text.body}${includesCourse(plan) ? text.course : ""}${until}`,
     action: text.action,
     dismiss: text.dismiss,
     href: `/me/pro/?plan=${encodeURIComponent(plan.code)}`,

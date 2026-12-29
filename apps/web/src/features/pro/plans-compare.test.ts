@@ -40,10 +40,11 @@ describe("compareGroups", () => {
     expect(result[0].rows.map((row) => row.cells)).toEqual([["Free", "All"], ["2", "10"]]);
   });
 
-  it("with Max: Max copies Pro unless the row names it, and the Max-only group stays flagged", () => {
+  it("with Max: Max copies Pro unless the row names it, and the Max-only group comes first", () => {
     const result = compareGroups(groups, maxGroup, true);
-    expect(result[0].rows.map((row) => row.cells)).toEqual([["Free", "All", "All"], ["2", "10", "30"]]);
-    expect(result.find((group) => group.title === "Hands-on")?.maxOnly).toBe(true);
+    expect(result.map((group) => group.title)).toEqual(["Hands-on", "Interview"]);
+    expect(result[0].maxOnly).toBe(true);
+    expect(result[1].rows.map((row) => row.cells)).toEqual([["Free", "All", "All"], ["2", "10", "30"]]);
   });
 });
 

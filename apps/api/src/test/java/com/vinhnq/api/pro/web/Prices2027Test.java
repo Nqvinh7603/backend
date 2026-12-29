@@ -291,6 +291,21 @@ class Prices2027Test extends ProSupport {
 		assertThat(otto.text("en")).contains("not sold any more since 01/01/2027; members who have it keep it");
 	}
 
+	@Test
+	void givenTheCourseIsOnSale_whenOttoIsAsked_thenItKnowsWhichPlansIncludeIt() {
+		String before = jdbc.queryForObject("select audience from feature_flag where key = 'course'", String.class);
+		try {
+			setFlag("course", "EVERYONE");
+			clearCaches();
+			assertThat(otto.text("vi")).contains("/courses/ewallet/", "Không nằm trong gói Pro nào",
+					"Pro Max 3 tháng và 12 tháng đã gồm khoá này");
+			assertThat(otto.text("en")).contains("/en/courses/ewallet/", "Not part of any Pro plan");
+		}
+		finally {
+			setFlag("course", before);
+		}
+	}
+
 	// --- helpers -------------------------------------------------------------------------------------------------
 
 	private ResultActions plans() throws Exception {

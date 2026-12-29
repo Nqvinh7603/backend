@@ -39,7 +39,7 @@ import { proStrings } from "./strings";
 import { addedLine, ownedPlan } from "./owned-plan";
 import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings, oldCreditLine } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
-import { courseCopy, isCourseOrder, isCoursePaid, regularLine } from "./course-offer";
+import { courseCopy, courseIncludedLine, includesCourse, isCourseOrder, isCoursePaid, regularLine } from "./course-offer";
 import { comboAsPlan, courseAsPlan, formatThousands, formatVnd, planOrder, type CourseOffer, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
@@ -358,7 +358,7 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
   const extraLines = (item: ProPlan) => {
     const owned = ownedTier(item);
     const keep = tierOf(item) === "MAX" ? keepLine(locale, item.keep) : weekCreditLine(item.weekCreditVnd, locale);
-    return [owned && now !== null ? addedLine(locale, owned, item, now) : null, keep].filter((line) => line !== null);
+    return [includesCourse(item) ? courseIncludedLine(locale) : null, owned && now !== null ? addedLine(locale, owned, item, now) : null, keep].filter((line) => line !== null);
   };
   const tiers = pickerTiers(plans);
   const planTier = tierOf(plans.find((item) => item.code === plan) ?? {});

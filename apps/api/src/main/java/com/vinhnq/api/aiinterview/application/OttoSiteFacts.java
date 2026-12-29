@@ -33,6 +33,8 @@ public class OttoSiteFacts {
 
 	private static final String LIFETIME_PLAN = "PRO_LIFE";
 
+	private static final String WALLET_COURSE_PLAN = "COURSE_EWALLET";
+
 	/** Audiences that mean "members can use it" (a Pro- or Max-only launch counts: members can buy it). */
 	private static final Set<Audience> LAUNCHED = Set.of(Audience.MEMBER, Audience.PRO, Audience.MAX,
 			Audience.EVERYONE);
@@ -122,6 +124,21 @@ public class OttoSiteFacts {
 				.ifPresent(c -> b.append("- ").append(c.plan().name(lang)).append(": ").append(vnd(c.plan().priceVnd(), en))
 					.append(c.savingVnd() > 0 ? (en ? ", saves " : ", rẻ hơn mua lẻ ") + vnd(c.savingVnd(), en) : "")
 					.append('\n'));
+		}
+
+		if (launched(Flag.COURSE)) {
+			// Người sắp mua hỏi "pro có chứa khoá ví điện tử không" (29/12/2026) mà Otto nói không có thông tin.
+			payments.plan(WALLET_COURSE_PLAN)
+				.ifPresent(c -> b.append("- ").append(en ? "Course \"" : "Khoá học \"").append(c.name(lang)).append("\" (")
+					.append(p).append("/courses/ewallet/): ").append(vnd(c.priceVnd(), en))
+					.append(en ? ", pay once and keep it, chapter 1 is free. Not part of any Pro plan (lifetime Pro "
+							+ "included). Included in Pro Max for 3 and 12 months while the plan runs, not in Pro Max for 1 "
+							+ "month.\n"
+							: ", mua một lần giữ mãi, chương 1 miễn phí. Không nằm trong gói Pro nào, kể cả Pro trọn đời. Pro "
+									+ "Max 3 tháng và 12 tháng đã gồm khoá này trong lúc gói còn hạn, Pro Max 1 tháng thì "
+									+ "không.\n"));
+			b.append(en ? "- Course on Git and GitHub with AI agents (" + p + "/courses/git/): free for members\n"
+					: "- Khoá học Git và GitHub khi làm cùng AI agent (/courses/git/): miễn phí cho thành viên\n");
 		}
 
 		b.append(en ? "\nWhat each tier includes:\n" : "\nMỗi hạng có gì:\n");

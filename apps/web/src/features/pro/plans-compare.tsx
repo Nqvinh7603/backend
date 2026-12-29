@@ -25,6 +25,7 @@ import { paidThisWeekLine } from "./checkout-hints";
 import { AI_ANSWERS_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
 import type { PlanArtId } from "./plan-art";
+import { courseIncludedLine, includesCourse } from "./course-offer";
 import { PlanOpens, type BoardTile } from "./plan-board";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
@@ -81,8 +82,8 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
     ? {
         tiers: {
           free: { name: "Miễn phí", tagline: "Đăng ký bằng Google hoặc email, có lưu tiến độ và lịch ôn", cta: "Tạo tài khoản" },
-          pro: { name: "Pro", tagline: "Cho người sắp đi phỏng vấn", cta: "Mở khoá Pro", opens: "Gồm toàn bộ phần miễn phí, thêm:" },
-          max: { name: "Pro Max", tagline: "Cho người đã đi làm, muốn tập review code và xử lý sự cố", cta: "Chọn Pro Max", opens: "Gồm toàn bộ gói Pro, thêm:" },
+          pro: { name: "Pro", tagline: "Ôn câu hỏi và bài tập để đi phỏng vấn", cta: "Mở khoá Pro", opens: "Gồm toàn bộ phần miễn phí, thêm:" },
+          max: { name: "Pro Max", tagline: "Tự làm một dự án thật, tập review code và xử lý sự cố", cta: "Chọn Pro Max", opens: "Gồm toàn bộ gói Pro, thêm:" },
         },
         tryGuest: "Đọc thử không cần tài khoản",
         from: "từ",
@@ -91,16 +92,16 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         plansLabel: (name: string) => `Các gói ${name}`,
         lifetimeShort: "Trọn đời",
         maxAi: `Phỏng vấn thử được AI chấm ${AI.max} câu mỗi ngày, Pro là ${AI.pro} câu.`,
-        maxOnly: "Chỉ có ở Pro Max",
-        // Nhóm quyền lợi riêng của Max (ma trận chủ dự án duyệt 09/12/2026). Dự án thực chiến đầy đủ chưa có: ghi thật "Sắp có".
+        maxOnly: "Mở đủ ở Pro Max",
+        // Nhóm quyền lợi riêng của Max, đứng đầu bảng (29/12/2026: chưa ai mua Max, người mua hỏi "pro khác gì với max").
         maxGroup: {
-          title: "Thực chiến",
+          title: "Pro Max khác Pro ở đâu",
           maxOnly: true,
           rows: [
+            { label: "Khoá Tự viết một ví điện tử", hint: "Dự án Spring Boot, viết code tới lúc deploy lên AWS", cells: ["Mua riêng", "Mua riêng", "Có trong gói 3 và 12 tháng"] },
             ...(max > 0 ? [{ label: "Câu hỏi thực chiến senior", tile: TILES.senior, hint: "Sự cố production, hệ thống phân tán, hiệu năng", cells: [false, false, `${max} câu`] }] : []),
             { label: "Review PR", tile: TILES.reviewPr, hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.reviewPr} bài`] },
             { label: "Lab xử lý sự cố", tile: TILES.incident, hint: "Sự cố production giả lập", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.incidentLabs} lab`] },
-            { label: "Dự án thực chiến", cells: [false, false, "Sắp có"] },
             { label: "Huy hiệu kỹ năng", hint: "Hiện trên hồ sơ", cells: [false, false, true] },
           ],
         } satisfies Group,
@@ -173,8 +174,8 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
     : {
         tiers: {
           free: { name: "Free", tagline: "Sign up with Google or email, with saved progress and a review schedule", cta: "Create an account" },
-          pro: { name: "Pro", tagline: "For people with an interview coming up", cta: "Unlock Pro", opens: "Everything free, plus:" },
-          max: { name: "Pro Max", tagline: "For working developers who want to practise code review and incidents", cta: "Choose Pro Max", opens: "Everything in Pro, plus:" },
+          pro: { name: "Pro", tagline: "Questions and exercises to get ready for an interview", cta: "Unlock Pro", opens: "Everything free, plus:" },
+          max: { name: "Pro Max", tagline: "Build a real project, practise code review and handling incidents", cta: "Choose Pro Max", opens: "Everything in Pro, plus:" },
         },
         tryGuest: "Try it without an account",
         from: "from",
@@ -183,15 +184,15 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         plansLabel: (name: string) => `${name} plans`,
         lifetimeShort: "Lifetime",
         maxAi: `AI grades ${AI.max} mock interview answers a day, against ${AI.pro} on Pro.`,
-        maxOnly: "Only in Pro Max",
+        maxOnly: "Full access in Pro Max",
         maxGroup: {
-          title: "Hands-on",
+          title: "What Pro Max adds to Pro",
           maxOnly: true,
           rows: [
+            { label: "E-wallet course", hint: "A Spring Boot project, from code to a deploy on AWS", cells: ["Sold separately", "Sold separately", "In the 3 and 12-month plans"] },
             ...(max > 0 ? [{ label: "Hands-on senior questions", tile: TILES.senior, hint: "Production incidents, distributed systems, performance", cells: [false, false, `${max} questions`] }] : []),
             { label: "Review PR", tile: TILES.reviewPr, hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", `All ${MC.reviewPr}`] },
             { label: "Incident labs", tile: TILES.incident, hint: "Simulated production incidents", cells: ["1 trial", "3 trials", `All ${MC.incidentLabs}`] },
-            { label: "Real-world projects", cells: [false, false, "Coming soon"] },
             { label: "Skill badges", hint: "Shown on your profile", cells: [false, false, true] },
           ],
         } satisfies Group,
@@ -323,11 +324,11 @@ function useCodedDeal(locale: Locale, offers: BannerOffer[], audience: ReturnTyp
   return deal;
 }
 
-// Các cột của bảng: Miễn phí, Pro, rồi Max khi có. Dòng cũ thì Max giống Pro; nhóm "Thực chiến" chỉ có khi có Max.
+// Các cột của bảng: Miễn phí, Pro, rồi Max khi có. Dòng cũ thì Max giống Pro; nhóm chỉ Max có đứng đầu, và chỉ hiện khi có Max.
 // Dòng ghi đủ 3 ô (Miễn phí, Pro, Max) thì giữ nguyên khi có Max, bỏ ô Max khi không có (vd hạn mức AI mỗi ngày).
 export function compareGroups(groups: Group[], maxGroup: Group, hasMax: boolean): Group[] {
   if (!hasMax) return groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, cells: row.cells.slice(0, 2) })) }));
-  return [...groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, cells: row.cells.length >= 3 ? row.cells : [...row.cells, row.cells[1]] })) })), maxGroup];
+  return [maxGroup, ...groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, cells: row.cells.length >= 3 ? row.cells : [...row.cells, row.cells[1]] })) }))];
 }
 
 function CellValue({ value, yes, no }: { value: Cell; yes: string; no: string }) {
@@ -401,6 +402,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode, isLocked }: { local
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
               {plan.code === tryCode && <span className="text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
+              {includesCourse(plan) && <span className="text-meta font-semibold text-pretty text-primary">{courseIncludedLine(locale)}</span>}
             </span>
             <span className="text-right tabular-nums">
               <span className="block">
