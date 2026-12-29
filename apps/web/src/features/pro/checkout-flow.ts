@@ -21,25 +21,13 @@ export function isPaidNow(sawOpenOrder: boolean, status: Pick<ProStatus, "order"
   return sawOpenOrder && !isOpenOrder(status.order) && !!status.entitlement;
 }
 
-// Tự tạo đơn (hiện QR ngay) khi: thanh toán đang mở, chưa có đơn mở, không phải quản trị (đơn thử thì bấm tay),
-// chưa có Pro trọn đời, có gói để chọn, và mã giảm giá trên link (?voucher=) đã kiểm xong. API giữ một đơn mở mỗi người,
-// cùng gói thì trả lại đơn cũ (idempotent). Chờ mã (08/12/2026): trước đây trang tạo đơn giá thường rồi vài trăm mili giây
-// sau thay bằng đơn có mã, mỗi lượt vào từ link Threads để lại một đơn "Đã huỷ" (replaced) trong bảng quản trị.
-// Pro trọn đời: không mua thêm gói Pro, nhưng gói Max (chạy trên Pro) vẫn tự tạo đơn như thường.
-// Khoá học cũng vậy, khi link ?plan= gọi đúng khoá học.
-// Đang có Pro (hay Max) còn hạn, vào không có link ?plan=: không tự tạo đơn (11/12/2026: trả xong 39k, trang tải lại tự tạo
-// thêm đơn giá thường, bảng quản trị đầy đơn "chưa trả" ảo). Trang hiện gói đang chọn, hạn mới và nút tạo mã (payView
-// "ready"); trước 22/12/2026 chỗ đó là khung chờ mãi không xong. Gói nào đang chọn cũng vậy, kể cả Max.
+// Đơn chỉ có khi người mua bấm mua (29/12/2026, chủ dự án: "mấy đơn rác"). Từ 15/12 có 94 đơn mà 13 đơn trả: mở trang là có đơn, mỗi
+// lần đổi gói lại thêm một đơn. Giờ: đến bằng nút mua của trang khác (?plan=) thì tạo đơn và hiện QR luôn, vì đã bấm một lần;
+// mở trang kiểu khác thì chọn gói trước, bấm "Thanh toán" mới có đơn. API giữ một đơn mở mỗi người, cùng gói thì trả lại đơn cũ.
+// Có mã giảm giá trên link (?voucher=) thì chờ kiểm mã xong để đơn đầu tiên mang mã luôn.
+// Pro trọn đời: chỉ tự tạo cho gói Max hoặc khoá học.
 export function hasActivePro(entitlement: ProStatus["entitlement"], now = Date.now()) {
   return !!entitlement && (!entitlement.expiresAt || Date.parse(entitlement.expiresAt) > now);
-}
-
-// Người đang có Pro còn hạn tự bấm nút tạo mã (gia hạn hay lên Max), trừ khi link ?plan= đã chọn gói hộ hoặc có Pro trọn đời
-// (chỉ mua được Max).
-export function needsManualCreate(status: Partial<Pick<ProStatus, "entitlement" | "lifetime">>, requested: boolean, now = Date.now(), fromGift = false) {
-  // Vào bằng link quà (?gift=, 22/12/2026): người ta tới nhận Pro miễn phí. Tự tạo đơn thì họ bị nhắc trả tiền và bảng đơn đầy đơn ảo.
-  if (fromGift && !requested) return true;
-  return hasActivePro(status.entitlement, now) && status.lifetime !== true && !requested;
 }
 
 // Khối "Quét mã và chuyển khoản" vẽ gì. loading chỉ khi trang đang (hoặc sắp) tự tạo đơn; mọi trường hợp khác không có đơn mở
@@ -51,9 +39,9 @@ export function payView({ hasOpenOrder, isExpired, willAutoCreate, hasTried, isB
   return willAutoCreate && !hasError && (isBusy || !hasTried) ? "loading" : "ready";
 }
 
-export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> & Partial<Pick<ProStatus, "entitlement">>, plan: string | undefined, isVoucherPending = false, requested = false, now = Date.now(), fromGift = false) {
+export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans">, plan: string | undefined, { requested, isVoucherPending = false }: { requested: boolean; isVoucherPending?: boolean }) {
   const picked = status.plans.find((item) => item.code === plan);
-  return !isVoucherPending && !needsManualCreate(status, requested, now, fromGift) && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX" || (requested && !!picked?.course)) && !isOpenOrder(status.order) && !!picked;
+  return requested && !isVoucherPending && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX" || !!picked?.course) && !isOpenOrder(status.order) && !!picked;
 }
 
 // Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì không tạo ở đây: lần tạo tự động

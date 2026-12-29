@@ -75,7 +75,7 @@ const strings = {
       lifetimeOwned: "Bạn đã có Pro trọn đời",
       lifetimeOwnedBody: "Pro của bạn không có ngày hết hạn, không cần mua thêm gói nào.",
       stepPlan: "1. Chọn gói",
-      stepPay: "2. Quét mã và chuyển khoản",
+      stepPay: "2. Thanh toán",
       // Combo Pro 3 tháng + trọn bộ 7 sổ tay (11/12/2026): thẻ riêng dưới lưới gói Pro.
       combo: {
         saving: (amount: string) => `Tiết kiệm ${amount}`,
@@ -228,7 +228,7 @@ const strings = {
       lifetimeOwned: "You already have Lifetime Pro",
       lifetimeOwnedBody: "Your Pro has no end date; there is no plan left to buy.",
       stepPlan: "1. Pick a plan",
-      stepPay: "2. Scan and transfer",
+      stepPay: "2. Payment",
       combo: {
         saving: (amount: string) => `Save ${amount}`,
         includes: "3 months of Pro and all 7 notebooks; the notebooks are yours for good.",
