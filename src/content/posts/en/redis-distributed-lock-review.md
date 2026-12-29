@@ -17,16 +17,16 @@ A Redis lock has to store a random token for its holder, and releasing it has to
 :::
 
 ::::sheet
-### Lock for saving work or correctness
-The first review question: is this lock about **efficiency** (avoid doing work twice) or **correctness** (two holders at once means wrong data)?
+### Locking to avoid duplicate work or to keep data correct
+When reviewing, first ask whether the lock only avoids duplicate work or keeps data correct.
 
-| Kind | Example | Enough? |
+| Kind | Example | What you need |
 | --- | --- | --- |
-| Efficiency | Two pods send one email | One node `SET NX PX` |
-| Correctness | One seat sold twice | Add a fencing token |
+| Efficiency | Two pods send the same email | One node with `SET NX PX` |
+| Correctness | One seat is sold twice | Add a fencing token |
 
-### Acquire and release correctly
-Acquire with one atomic command carrying a **random token** and a TTL. Release and extend must **compare the token** in a Lua script, since Redis runs the whole script with nothing in between.
+### Acquire with SET NX PX, release with a Lua script
+Acquire with one `SET` that carries a random token and a TTL. To release or extend the lock, a Lua script compares the token first.
 
 ```lua
 -- SET lock:order:42 <uuid> NX PX 30000
@@ -36,16 +36,16 @@ end
 return 0
 ```
 
-### Five code bugs in the sample
-The sample locks with the constant `1` and releases with a blind `DEL`, deleting someone else's lock so two clients enter the **critical section**.
+### Five code bugs in a hand-written Redis lock
+The sample stores `1` and calls `DEL` without comparing a token, so it deletes someone else's lock and two clients enter the **critical section**.
 
-- TTL multiplied by 1000 twice: 5 minutes becomes 9.5 years
-- Many locks acquired in parallel: crossed holds, **livelock**
-- Async unlock on an unbounded thread pool
-- Retry without jitter, `catch` returns `false` when Redis is down
+- The TTL is multiplied by 1000 twice, so 5 minutes becomes 9.5 years
+- Locks taken in parallel leave each side holding half and retrying (**livelock**)
+- `unlock` runs asynchronously on an unbounded thread pool
+- Retries have no jitter, and `catch` returns `false` even when Redis is down
 
-### Lease expiry and fencing tokens
-A Redis lock is a **lease**: it expires on its own. A GC pause longer than the TTL or a failover gives two holders; only a resource checking a **fencing token** stops the old one.
+### Redis lock expiry during work and fencing tokens
+A Redis lock is a **lease**, so it expires on its own. A GC pause or failover can leave two holders, so the resource must check a **fencing token**.
 
 ```mermaid
 sequenceDiagram
@@ -58,8 +58,8 @@ sequenceDiagram
   DB-->>A: rejected since 1 is below 2
 ```
 
-### When to use the database's lock
-Most "we need a distributed lock" cases are really two requests writing **the same DB row**. A DB lock lives in the transaction and is released on commit or when the connection dies.
+### When to use a database lock instead of a Redis lock
+If two requests write the same row, use a database lock. It is released when the transaction ends or the connection dies.
 
 ```mermaid
 flowchart TD
@@ -69,18 +69,18 @@ flowchart TD
 ```
 
 ### Remember
-- Acquire: `SET key token NX PX ttl`; release: Lua compares token.
-- Several locks: acquire sequentially in sorted order.
-- Config durations use `Duration` (`30s`), never a bare `long`.
-- For correctness: a fencing token checked by the resource.
+- Acquire with `SET key token NX PX ttl`, release with a Lua script that compares the token.
+- If you need several locks, take them one by one in sorted order.
+- Configure times as a `Duration` (`30s`), never as a `long` without a unit.
+- For correctness, the resource being written must check a fencing token.
 ### Interview points
-- Why must unlock use Lua? → Compare token and delete in one atomic step.
-- Is Redlock enough for correctness? → No, a paused client still writes stale data.
-- When is a Redis lock unnecessary? → Data is a DB row: use conditions, versions.
+- Why must unlock use Lua? → To compare the token and delete the lock in one atomic step.
+- Is Redlock enough for correctness? → No, a paused client can still wake up and overwrite data.
+- When is a Redis lock unnecessary? → When the data is a database row.
 ### Common mistakes
-- Believing a Redis lock alone guarantees correctness.
-- Failing midway, then unlocking keys you never acquired.
-- Swallowing `InterruptedException` inside the retry loop's `catch (Exception)`.
+- Believing a Redis lock alone keeps the data correct.
+- Failing halfway through, then releasing locks you don't hold.
+- Catching `InterruptedException` in the retry loop's `catch (Exception)` and ignoring it.
 ::::
 
 A pull request in a ticketing project contains this, described as "prevents selling the same seat twice":
@@ -97,24 +97,24 @@ void unlock(String key) {
 
 Let A take the lock for 200 ms and then get paused for 300 ms by garbage collection. The lock expires and B takes it. A wakes up, finishes its work and calls `unlock`, which deletes B's lock. Then C arrives and gets it too. B and C are now selling the same seat.
 
-## A lock needs its holder's name on it
+## The lock value must be the holder's random token
 
 The value of the lock is `1`, the same for everyone, so `unlock` has no way to know whether the lock in Redis is still its own. That is the first bug.
 
 Generate a random token each time and store it as the value: `SET lock:order:42 <token> NX PX 30000`. To release, compare the token and only then delete. Both steps have to be in one Lua script, because the lock may expire right between them. Redis 8.4 has a command for exactly this, `DELEX key IFEQ <token>`, and Valkey 9 has `DELIFEQ`. Extending the lock needs the same comparison.
 
-## Four more places to fix in the code
+## Four more bugs: TTL, multiple locks, async unlock, retry
 
-Read on through the methods that call `lock` and you find four more:
+Read on through the methods that call `lock` and you find four more bugs:
 
 1. The time limit is multiplied by 1000 twice, in two different classes. The config says 300,000, meaning 5 minutes, and by the time it reaches Redis it is 9.5 years. Declare it as a `Duration` and write `ttl: 30s`, and there is nothing left to mix up.
 2. When booking several seats, the locks are taken in parallel. Two customers who share a few seats each end up holding half, both fail, retry and fail again. Take them one by one in sorted order, and if you fail halfway, release only the locks you hold.
 3. `unlock` is handed to a thread pool. The method has returned while the lock is still there, and nobody hears about a failed release. That pool has no thread limit either, so when Redis is slow it keeps adding threads until the service dies. Release in `finally`.
 4. The waiting loop catches every exception and returns `false`. If Redis is down, customers see "seat is busy". Give the whole loop a deadline, sleep a random time between attempts, and let connection errors out.
 
-## All fixed, and two can still hold it
+## Redis lock expiry during work and fencing tokens
 
-The sixth bug isn't on any line. In the story above, even when A no longer deletes B's lock, A still wakes up after its lock has expired and still writes to the database. Any lock with a time limit has this problem. A Redis failover causes it too, when the replica hasn't received the lock that was just written.
+With those five bugs fixed, a sixth remains: two clients can still hold the lock at once. In the example at the start, even when A no longer deletes B's lock, A still wakes up after its lock has expired and still writes to the database. Any lock with a time limit has this problem. A Redis failover causes it too, when the replica hasn't received the lock that was just written.
 
 In a test with a 100-seat flight, a lock that lasts 5 ms and 10 ms of work per booking, 311 tickets were sold.
 
@@ -136,15 +136,15 @@ With a version check like this on the write, the same test sold exactly 100 tick
 
 Redisson already handles the holder's token and renews the lock every 10 seconds if you don't set a limit, so it beats writing your own. Its `RFencedLock` even hands out the increasing number. But when the JVM pauses, the renewal pauses with it, and comparing the numbers in the seat table is still your job. Redlock, which takes the lock on a majority of several Redis nodes, survives a dead node and doesn't help with a paused client.
 
-## You may not need this lock
+## When to use a database lock instead of a Redis lock
 
-Before approving, ask the author what happens when the lock fails. If two machines just send the same report, a lock on one Redis node with a random token is enough. If one seat gets sold to two people, don't let everything rest on it.
+Before approving, ask the author what happens when the lock fails. If two machines just send the same report, a lock on one Redis node with a random token is enough. If one seat could be sold to two people, don't rely on the Redis lock alone.
 
 For seats, what you are protecting is a row in a table. Run `UPDATE ... WHERE holder IS NULL`, check whether a row changed, and you are done; the lock goes away when the transaction ends. I keep Redis locks for work outside the database, such as calling a partner's API or running a job on a single machine. The ways to lock inside the database are in [optimistic and pessimistic locking](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
 ## Exercises
 
-### Exercise 1: Holding one to four seats
+### Exercise 1: Is a Redis lock needed to hold one to four seats
 
 The seat-hold API takes 1 to 4 seats per call, stored in `seat(flight_id, seat_no, holder, held_until)` on PostgreSQL. AI suggests a Redis lock per seat. What do you answer?
 
@@ -166,7 +166,7 @@ COMMIT;
 I would change my mind if holding a seat also had to call another system outside the transaction. Then use a Redis lock, with a fencing token stored in the `seat` table.
 ::::
 
-### Exercise 2: "Busy" until morning
+### Exercise 2: A Redis lock still there hours after the pod died
 
 At 23:00 a pod runs out of memory and is killed. From then on everyone booking flight FA634 gets "busy" until morning. `PTTL lock:flight:FA634` returns `299999987654`. The config is `ttl: 300000`, and the code has `lockTTL = ttlInSecond * 1000` followed by `lock(key, lockTTL * 1000)`. What happened, what do you do right now, and where is the fix?
 
