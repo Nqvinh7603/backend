@@ -34,18 +34,27 @@ type Row = { kind: SavedKind; id: string; at: number; title: string; href: strin
 
 const KIND_LOOKS: Record<SavedKind, { cover: CoverId; art: TopicArtId }> = { post: { cover: "docker-devops", art: "post" }, question: { cover: "java-concurrency", art: "talk" } };
 
-type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; actions?: ReactNode; children?: ReactNode };
+type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; children?: ReactNode };
 
 // Đầu trang Đã lưu: tổng số mục, bên phải là hai ô lọc (bấm lần nữa thì bỏ lọc). `total` null là đang tải. Chưa lưu gì thì không có
-// gì để lọc: bỏ cột phải để chữ và nút có đủ bề ngang, `actions` là nút đi tìm bài.
-function SavedFrame({ locale, total, counts, filter, onFilter, actions, children }: FrameProps) {
+// gì để lọc: hai ô đó thành hai link đi tìm bài và câu hỏi, cùng chỗ cùng cỡ nên trang không giật khi tải xong.
+function SavedFrame({ locale, total, counts, filter, onFilter, children }: FrameProps) {
   const text = meStrings(locale).saved;
   return (
     <StagePage>
       <PageStage
         labelledBy="saved-title"
         aside={
-          total === 0 ? undefined : (
+          total === 0 ? (
+            <div className="sv-kinds">
+              {(["post", "question"] as const).map((kind) => (
+                <Link key={kind} href={localePath(locale, kind === "post" ? "/posts/" : "/interview/")} data-nb-book={KIND_LOOKS[kind].cover} className="sv-kind">
+                  <TopicArt art={KIND_LOOKS[kind].art} className="sv-kind-art" />
+                  <span className="sv-kind-name">{kind === "post" ? text.posts : text.interview}</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
             <div className="sv-kinds" role="group" aria-label={text.filterLabel}>
               {(["post", "question"] as const).map((kind) => (
                 <button key={kind} type="button" data-nb-book={KIND_LOOKS[kind].cover} data-empty={(total !== null && counts[kind] === 0) || undefined} aria-pressed={filter === kind} disabled={!onFilter || counts[kind] === 0} onClick={() => onFilter?.(filter === kind ? "all" : kind)} className="sv-kind">
@@ -68,7 +77,6 @@ function SavedFrame({ locale, total, counts, filter, onFilter, actions, children
           <span className="ps-unit">{total === null ? "" : text.unit(total)}</span>
         </p>
         <p className="ps-text me-note">{total === 0 ? text.emptyBody : text.lead}</p>
-        {actions && <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">{actions}</div>}
       </PageStage>
       <StageBody>{children}</StageBody>
     </StagePage>
@@ -176,22 +184,8 @@ export function SavedList({ locale, posts }: { locale: Locale; posts: Record<str
 
   if (rows.length === 0)
     return (
-      <SavedFrame
-        {...frame}
-        actions={
-          !questionsFailed && (
-            <>
-              <Link href={localePath(locale, "/posts/")} className="ps-action">
-                {text.posts}
-              </Link>
-              <Link href={localePath(locale, "/interview/")} className="inline-flex min-h-11 items-center text-item text-primary underline-offset-4 hover:underline">
-                {text.interview}
-              </Link>
-            </>
-          )
-        }
-      >
-        {failure}
+      <SavedFrame {...frame}>
+        <div className="min-h-60">{failure}</div>
       </SavedFrame>
     );
 
