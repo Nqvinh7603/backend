@@ -18,33 +18,33 @@ A sender never sends straight to a queue. It gives the message to an exchange wi
 
 ::::sheet
 ### Remember
-- Producer → exchange → (binding) → queue → consumer.
-- Default exchange `""`: the routing key is the queue name.
-- Topic: `order.*` matches `order.paid`, not `order.paid.vn`; `order.#` matches both.
-- Durable: quorum queue + persistent message + publisher confirm.
+- Producers send to an exchange, bindings choose the queues, consumers read from queues.
+- With the default exchange `""`, the routing key is the queue name.
+- In a topic exchange, `order.*` matches `order.paid`, not `order.paid.vn`; `order.#` matches both.
+- To avoid losing messages, use quorum queues and publisher confirms.
 ### Interview points
-- Exchange vs queue? → An exchange only routes and stores nothing; queues store messages.
-- A new consumer must get every event? → Give it its own queue bound to the exchange; don't share a queue.
-- When is RabbitMQ better than Kafka? → Task queues, flexible routing, delays, priorities, request/reply.
+- How does an exchange differ from a queue? → An exchange only routes; queues store the messages.
+- What if a new consumer must get every event? → Give it its own queue bound to the exchange; don't share one.
+- When do you pick RabbitMQ over Kafka? → For task queues, flexible routing, delays, priorities or request/reply.
 ### Common mistakes
-- Two services reading one queue to "both receive": they actually split it, one message each.
-- No `mandatory`, a typo in the routing key, and messages vanish without a log line.
-- Classic queues for money data: messages live on one node only, so a dead disk loses them.
+- Letting two services read one queue, so each message reaches only one of them.
+- Leaving `mandatory` off, so a mistyped routing key loses messages without a log line.
+- Using classic queues for money data, so messages live on one node and a dead disk loses them.
 ::::
 
 Your shop pushes about 20,000 background jobs an hour into RabbitMQ: emails, PDF invoices, stock sync. They all sit in one queue called `jobs`. This afternoon accounting exported 3,000 invoices in one go, and a customer who clicked "forgot password" waited 10 minutes for the email.
 
 More workers would get you through today. Next time accounting exports 10,000 invoices and you are back where you started, because emails still queue behind PDFs. The work has to be split, without making the ordering code know which queues exist behind it.
 
-## The exchange sorts the mail
+## Exchanges, bindings and routing keys in RabbitMQ
 
-RabbitMQ was designed with this in mind. A sender always sends to an exchange, along with a string called the routing key. The exchange is like the person sorting letters at a post office: it reads the address, puts the letter in the right box, and keeps nothing. The boxes are queues, and a rule saying "this address goes in that box" is a binding.
+RabbitMQ has a mechanism for this. A sender always sends a message to an exchange, along with a string called the routing key. The exchange reads the routing key and passes the message to the matching queues, and stores nothing itself. A rule that says which routing key goes to which queue is called a binding.
 
 For the jobs above, a direct exchange is enough. It matches the key exactly: `email` goes to the email queue, `pdf` to the PDF queue. Each queue has its own workers, so accounting can export as many invoices as it likes without touching email. When you add SMS later, you add one queue and one binding.
 
 You may have called `convertAndSend("jobs", payload)` before and seen the message land in the `jobs` queue. That was the default exchange, which reads the routing key as a queue name.
 
-## Reading order.paid.vn word by word
+## Topic exchanges: the * and # wildcards in a binding
 
 When an event has several dimensions, such as its type and its country, people join them into a dotted routing key and use a topic exchange. Billing only needs paid orders, while audit needs everything about orders:
 
@@ -58,7 +58,7 @@ flowchart LR
   Q2 --> C2["Consumer"]
 ```
 
-In a binding, `*` stands for exactly one word, and `#` for any number of words, including none. So `order.paid.*` catches `order.paid.vn` but misses `order.paid`, while `order.#` catches both. Routing bugs often come from counting words: yesterday the key had two, today someone added a country code, and one queue quietly stopped receiving.
+In a binding, `*` stands for exactly one word, and `#` for any number of words, including none. So `order.paid.*` catches `order.paid.vn` but misses `order.paid`, while `order.#` catches both. Routing bugs often come from counting words: yesterday the key had two, today someone added a country code, and one queue stopped receiving messages without any error.
 
 ```java
 @Bean TopicExchange orders() { return new TopicExchange("orders"); }
@@ -76,25 +76,25 @@ rabbit.convertAndSend("orders", "order.created.vn", event); // → not billing
 
 There are two more types. Fanout ignores the routing key and sends to every queue bound to it, which suits telling all instances to clear a cache. Headers matches on headers and is rarely needed.
 
-## Two services reading one queue
+## A separate queue for each service that needs every event
 
 Billing works, and now the warehouse team wants to know about paid orders too. They point their service at the `billing` queue. A few test orders come through, so it looks fine. In production, half of the orders never reduce stock, and the other half never get an invoice.
 
 Several consumers on one queue share the work, and each message goes to only one of them. Four PDF workers on the `pdf` queue rely on exactly that. Two different services that both need every event must each have a queue of their own, both bound to the `orders` exchange. The sender doesn't change.
 
-## A message vanishes and nobody says so
+## Avoid lost messages: mandatory, quorum queues, publisher confirms
 
 Mistype it as `order.piad.vn` and the message reaches the exchange, matches no binding, and is dropped. No exception, no log line. The two lines with `mandatory` and `ReturnsCallback` in the code above are there to catch this: a message with nowhere to go is returned to the sender. Turn on `spring.rabbitmq.publisher-returns` as well, or the callback never runs.
 
-And if a message is in the right queue when the broker goes down? For it to survive, the queue has to be a quorum queue, copied to several nodes, usually three. The message has to be persistent, which is Spring AMQP's default. And the sender has to wait for the broker to say it was stored, called a publisher confirm and turned on with `publisher-confirm-type: correlated`. Leave that last one out and your app believes it sent a message that was lost when the network dropped.
+And if a message is in the right queue when the broker goes down? For it to survive a restart, use a quorum queue, which copies messages to several nodes, usually three, and always writes them to disk. With a classic queue, the queue has to be durable and the message persistent, and Spring AMQP sends persistent messages by default. In both cases, the sender has to wait for the broker to say it was stored, called a publisher confirm and turned on with `publisher-confirm-type: correlated`. Without publisher confirms, your app treats the message as sent even if the network dropped and it never reached the broker.
 
-## When to move to Kafka
+## When to choose RabbitMQ and when to choose Kafka
 
-Everything above is about sending work the right way and deleting it once it is done. Jobs that need a delay, a priority or their own retries also suit RabbitMQ, and it carries tens of thousands of messages a second. Think of Kafka when a service needs to read last week's events again. [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/) goes through the situations one by one.
+RabbitMQ suits work that has to be routed to the right queue and deleted once it is done. Jobs that need a delay, a priority or their own retries also suit RabbitMQ, and it carries tens of thousands of messages a second. Think of Kafka when a service needs to read last week's events again. [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/) goes through the situations one by one.
 
 ## Exercises
 
-### Exercise 1: Review AI-written routing
+### Exercise 1: Fix AI-written topic exchange bindings
 
 The AI writes: "Topic exchange `notify`, queue `sms` bound with `user.*`, queue `email` bound with `user.*`. Sending `user.signup.vip` reaches both queues." Is that right? How would you make `sms` receive only VIP customers while `email` receives every user event?
 
@@ -110,5 +110,5 @@ Bind `email` with `user.#` and `sms` with `user.*.vip`. Turn on `mandatory` too,
 - "Each service binds its own queue to the orders exchange, so adding a consumer doesn't touch the producer."
 - "With a topic exchange, star matches one word and hash matches zero or more."
 - "Unroutable messages are dropped unless the mandatory flag or an alternate exchange is set."
-- "For payments I'd use quorum queues with persistent messages and publisher confirms."
+- "For payments I'd use quorum queues, which always write to disk, together with publisher confirms."
 - "I'd pick RabbitMQ for a task queue with routing and delays, and Kafka when consumers need to replay events."
