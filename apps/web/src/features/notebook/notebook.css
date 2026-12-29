@@ -195,23 +195,22 @@
 .nb-picture {
   display: grid;
   flex: none;
-  width: 7.5rem;
+  width: 8rem;
   height: 6.5rem;
   place-items: center;
-  border-radius: var(--radius-2xl);
-  background: #fff;
-}
-.nb-picture:has(> svg [class^="nb-f"]) {
-  background: transparent;
 }
 .nb-picture > * {
-  width: auto;
-  max-width: 78%;
-  height: 4.75rem;
+  width: 100%;
+  height: 100%;
 }
-.nb-picture:has(> svg [class^="nb-f"]) > * {
-  max-width: 100%;
-  height: 6.5rem;
+.nb-picture[data-logo] {
+  width: 6.5rem;
+  border-radius: var(--radius-3xl);
+  background: #fff;
+}
+.nb-picture[data-logo] > * {
+  width: 62%;
+  height: 62%;
 }
 .nb-picture-cover {
   width: 6.5rem;
@@ -243,6 +242,16 @@
   }
   .nb-block[data-wide] {
     column-span: all;
+  }
+  /* Chữ bên trái, hình bên phải; hình cao hơn chữ thì chữ nằm giữa. */
+  .nb-block[data-wide] .nb-content:has(> .nb-art) {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 1.5rem;
+  }
+  .nb-block[data-wide] .nb-content > .nb-art {
+    margin-top: 0.5rem;
   }
   .nb-foot {
     grid-template-columns: 1fr 1fr;
@@ -778,13 +787,11 @@
     font-size: var(--text-title);
   }
   .nb-picture,
+  .nb-picture[data-logo],
   .nb-picture-cover {
-    width: 4.5rem;
-    height: 4.5rem;
-  }
-  .nb-picture > *,
-  .nb-picture:has(> svg [class^="nb-f"]) > * {
-    height: 3.25rem;
+    width: 4rem;
+    height: 4rem;
+    border-radius: var(--radius-2xl);
   }
 }
 

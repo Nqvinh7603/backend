@@ -1,5 +1,6 @@
 import { Lightbulb, Lock } from "lucide-react";
 import Link from "next/link";
+import { isTechArt, TechMark } from "@/features/interview/tech-logo";
 import { TopicArt } from "@/features/interview/topic-art";
 import { Art, Inline } from "./art";
 import { NotebookIcon, type CoverId } from "./notebook-cover";
@@ -8,6 +9,15 @@ import type { NotebookStrings } from "./strings";
 import "./notebook.css";
 
 export function NotebookBlock({ block, text }: { block: LocalBlock; text: NotebookStrings }) {
+  const hook = !block.locked && block.hook && (
+    <p className="nb-hook nb-hand">
+      <Lightbulb className="nb-hook-icon" aria-hidden />
+      <span>
+        <span className="sr-only">{text.hookLabel}: </span>
+        <Inline text={block.hook} />
+      </span>
+    </p>
+  );
   return (
     <li className="nb-block" data-nb-block={block.locked ? undefined : block.id} data-locked={block.locked ? "" : undefined} data-wide={!block.locked && block.wide ? "" : undefined}>
       <h3 className="nb-block-head">
@@ -25,34 +35,29 @@ export function NotebookBlock({ block, text }: { block: LocalBlock; text: Notebo
         <>
           <p className="nb-reveal-hint">{text.reveal}</p>
           <div className="nb-content">
-            <p className="nb-key">
-              <span>
-                <Inline text={block.key} />
-              </span>
-            </p>
-            {block.points.length > 0 && (
-              <ul className="nb-points">
-                {block.points.map((point, index) => (
-                  <li key={index}>
-                    <Inline text={point} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div>
+              <p className="nb-key">
+                <span>
+                  <Inline text={block.key} />
+                </span>
+              </p>
+              {block.points.length > 0 && (
+                <ul className="nb-points">
+                  {block.points.map((point, index) => (
+                    <li key={index}>
+                      <Inline text={point} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {block.wide && hook}
+            </div>
             {block.art && (
               <div className="nb-art">
                 <Art art={block.art} />
               </div>
             )}
-            {block.hook && (
-              <p className="nb-hook nb-hand">
-                <Lightbulb className="nb-hook-icon" aria-hidden />
-                <span>
-                  <span className="sr-only">{text.hookLabel}: </span>
-                  <Inline text={block.hook} />
-                </span>
-              </p>
-            )}
+            {!block.wide && hook}
           </div>
         </>
       )}
@@ -92,8 +97,8 @@ export function NotebookSheet({
             </h2>
           </div>
           {page.picture ? (
-            <span className="nb-picture">
-              <TopicArt art={page.picture} />
+            <span className="nb-picture" data-logo={isTechArt(page.picture) || undefined}>
+              {isTechArt(page.picture) ? <TechMark art={page.picture} /> : <TopicArt art={page.picture} />}
             </span>
           ) : (
             <NotebookIcon id={bookId as CoverId} className="nb-picture-cover" />

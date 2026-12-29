@@ -1,3 +1,4 @@
+import type { TechArtId } from "@/features/interview/tech-logo";
 import type { TopicArtId } from "@/features/interview/topic-art";
 import type { Locale } from "@/lib/i18n";
 
@@ -8,6 +9,7 @@ import type { Locale } from "@/lib/i18n";
 //
 // Chữ: `T` là cặp { vi, en }; chuỗi trần là chữ giống nhau ở hai ngôn ngữ (code, tên class, số) và không được có dấu tiếng
 // Việt (test kiểm). Trong mọi chữ, `code` (dấu `) thành chữ mono.
+export type PagePicture = TopicArtId | TechArtId;
 export type L = { vi: string; en: string };
 export type T = string | L;
 
@@ -63,7 +65,7 @@ export type WrittenPage = {
   topics: string[];
   soon?: false;
   // Logo hay hình vẽ ở đầu trang. Bỏ trống thì dùng hình trên bìa của cuốn.
-  picture?: TopicArtId;
+  picture?: PagePicture;
   blocks: NotebookBlock[];
   questions: FooterQuestion[];
   recall: T[];
@@ -118,7 +120,7 @@ export type LocalPage = {
   title: string;
   topics: string[];
   soon: boolean;
-  picture?: TopicArtId;
+  picture?: PagePicture;
   blocks: LocalBlock[];
   // Trang khoá trong bản xem trước: chân trang rỗng.
   questions: { q: string; a: string; href?: string }[];
