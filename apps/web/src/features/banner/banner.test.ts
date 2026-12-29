@@ -83,10 +83,14 @@ describe("countdown", () => {
     expect(formatCountdown(end, at("2026-12-05T00:00:00Z"), "vi")).toBeNull();
   });
 
-  it("Given 1–7 days left, Then whole days, floored", () => {
+  it("Given 3–7 days left, Then whole days, floored", () => {
     expect(formatCountdown(end, at("2026-12-06T10:00:00Z"), "vi")).toBe("còn 6 ngày");
-    expect(formatCountdown(end, at("2026-12-11T15:00:00Z"), "en")).toBe("1 day left");
     expect(formatCountdown(end, at("2026-12-08T15:00:00Z"), "en")).toBe("4 days left");
+  });
+
+  it("Given under 3 days, Then days and a padded clock", () => {
+    expect(formatCountdown(end, at("2026-12-10T12:47:50Z"), "vi")).toBe("còn 2 ngày 04:12:09");
+    expect(formatCountdown(end, at("2026-12-11T12:47:50Z"), "en")).toBe("1d 04:12:09 left");
   });
 
   it("Given the last day, Then a padded clock", () => {

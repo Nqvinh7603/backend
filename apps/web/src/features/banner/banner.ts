@@ -102,17 +102,18 @@ export function splitOnCode(message: string, code: string | null): [string, stri
 }
 
 const DAY = 86_400_000;
-// Đếm ngược khi còn ≤ 7 ngày: "còn 6 ngày"; ngày cuối "còn 12:34:56". Còn xa, đã hết, hay không có ngày kết thúc: null.
+// Đếm ngược khi còn ≤ 7 ngày: "còn 6 ngày"; ba ngày cuối đếm từng giây: "còn 2 ngày 04:12:09", "còn 12:34:56". Còn xa, đã hết, hay không có ngày kết thúc: null.
 export function formatCountdown(endsAt: string | null | undefined, now: number, locale: Locale): string | null {
   if (!endsAt) return null;
   const left = Date.parse(endsAt) - now;
   if (!Number.isFinite(left) || left <= 0 || left > 7 * DAY) return null;
-  if (left >= DAY) {
-    const days = Math.floor(left / DAY);
+  const days = Math.floor(left / DAY);
+  if (left >= 3 * DAY) {
     return locale === "en" ? `${days} ${days === 1 ? "day" : "days"} left` : `còn ${days} ngày`;
   }
-  const seconds = Math.floor(left / 1000);
+  const seconds = Math.floor((left % DAY) / 1000);
   const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  if (days > 0) return locale === "en" ? `${days}d ${clock} left` : `còn ${days} ngày ${clock}`;
   return locale === "en" ? `${clock} left` : `còn ${clock}`;
 }
 
