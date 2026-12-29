@@ -632,7 +632,7 @@ export const dockerDevops: Notebook = {
       id: "ci-cd",
       title: { vi: "CI/CD cơ bản", en: "CI/CD basics" },
       topics: ["devops"],
-      picture: "spring",
+      picture: "actions",
       blocks: [
         {
           id: "ci-vs-cd",
