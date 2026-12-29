@@ -4212,6 +4212,10 @@ export const dockerDevops: Notebook = {
               ],
             },
           },
+          hook: {
+            vi: "File log đang được ghi thì làm rỗng bằng `truncate -s 0 app.log`, đĩa trống ngay mà không cần restart app.",
+            en: "Empty a log that is still being written with `truncate -s 0 app.log`: space is freed at once, no app restart needed.",
+          },
         },
         {
           id: "dns-debug",
