@@ -36,6 +36,7 @@
 .pl-block-head:hover { background: var(--item-hover); }
 .pl-block[data-today] { border-color: var(--day-line); }
 .pl-block[data-today] .pl-block-head { background: var(--day); color: var(--day-ink); }
+.dark .pl-block[data-today] .pl-block-head { background: color-mix(in srgb, var(--day-line) 16%, var(--card)); color: var(--foreground); }
 .pl-block[data-done] .pl-block-head { background: color-mix(in srgb, var(--primary) 9%, var(--card)); }
 
 .pl-groups { display: grid; gap: 12px; }

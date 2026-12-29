@@ -38,7 +38,7 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
   const ready = isComplete ? [t.chapters.count(chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", ") : `${chapters.length}/${course.plannedChapters} ${t.stats.chapters}`;
   const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`, ...(course.learners ? [t.learners(course.learners)] : [])];
   // Mỗi trang một nút tô đậm: nút ở dải đầu. Đã học xong chương miễn phí mà chưa mua thì nút mua là nút chính.
-  const isBuyMain = !course.free && !access.full && done > 0;
+  const isBuyMain = !course.free && !access.full && done > 0 && priceVnd !== null && Boolean(course.plan);
   const panel = (
     <aside aria-label={course.free ? t.join.title : t.buy.title} className="min-w-0 lg:order-last">
       <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">

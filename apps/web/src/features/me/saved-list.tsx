@@ -37,7 +37,7 @@ const KIND_LOOKS: Record<SavedKind, { cover: CoverId; art: TopicArtId }> = { pos
 type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; actions?: ReactNode; children?: ReactNode };
 
 // Đầu trang Đã lưu: tổng số mục, bên phải là hai ô lọc (bấm lần nữa thì bỏ lọc). `total` null là đang tải. Chưa lưu gì thì không có
-// gì để lọc: cột phải để trống, `actions` là nút đi tìm bài.
+// gì để lọc: bỏ cột phải để chữ và nút có đủ bề ngang, `actions` là nút đi tìm bài.
 function SavedFrame({ locale, total, counts, filter, onFilter, actions, children }: FrameProps) {
   const text = meStrings(locale).saved;
   return (
@@ -45,15 +45,17 @@ function SavedFrame({ locale, total, counts, filter, onFilter, actions, children
       <PageStage
         labelledBy="saved-title"
         aside={
-          <div className="sv-kinds" role="group" aria-label={text.filterLabel} hidden={total === 0}>
-            {(["post", "question"] as const).map((kind) => (
-              <button key={kind} type="button" data-nb-book={KIND_LOOKS[kind].cover} data-empty={(total !== null && counts[kind] === 0) || undefined} aria-pressed={filter === kind} disabled={!onFilter || counts[kind] === 0} onClick={() => onFilter?.(filter === kind ? "all" : kind)} className="sv-kind">
-                <TopicArt art={KIND_LOOKS[kind].art} className="sv-kind-art" />
-                <span className="sv-kind-name">{text.filters[kind]}</span>
-                <span className="sv-kind-number">{total === null ? "" : text.kindCount(counts[kind])}</span>
-              </button>
-            ))}
-          </div>
+          total === 0 ? undefined : (
+            <div className="sv-kinds" role="group" aria-label={text.filterLabel}>
+              {(["post", "question"] as const).map((kind) => (
+                <button key={kind} type="button" data-nb-book={KIND_LOOKS[kind].cover} data-empty={(total !== null && counts[kind] === 0) || undefined} aria-pressed={filter === kind} disabled={!onFilter || counts[kind] === 0} onClick={() => onFilter?.(filter === kind ? "all" : kind)} className="sv-kind">
+                  <TopicArt art={KIND_LOOKS[kind].art} className="sv-kind-art" />
+                  <span className="sv-kind-name">{text.filters[kind]}</span>
+                  <span className="sv-kind-number">{total === null ? "" : text.kindCount(counts[kind])}</span>
+                </button>
+              ))}
+            </div>
+          )
         }
       >
         <h1 id="saved-title" className="text-subhead">

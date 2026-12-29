@@ -77,7 +77,7 @@ export function ProjectsHome({ locale }: { locale: Locale }) {
             </Link>
           )}
           {isEmpty && (
-            <Link href={`${newHref}?sample=miniwallet`} className="inline-flex min-h-11 items-center text-item underline-offset-4 hover:underline">
+            <Link href={`${newHref}?sample=miniwallet`} className="inline-flex min-h-11 items-center text-item text-primary underline-offset-4 hover:underline">
               {t.tryMiniWallet}
             </Link>
           )}
