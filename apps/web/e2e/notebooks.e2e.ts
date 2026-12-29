@@ -32,15 +32,14 @@ const problems = (page: Page) =>
         const node = walker.currentNode as Text;
         const parent = node.parentElement!;
         if (!node.data.trim() || !parent.checkVisibility() || parent.closest("[aria-hidden=true], .sr-only, svg")) continue;
-        range.selectNodeContents(node);
-        const box = range.getBoundingClientRect();
         // Khối gần nhất có nền hoặc viền là khung nhìn thấy được của chữ.
         const frame = parent.closest("td, th, li, code, p, h2, h3, div")!.getBoundingClientRect();
-        if (box.right > edge.right + 1 || box.left < edge.left - 1 || box.right > frame.right + 2) found.push(`${name}: tràn "${node.data.trim().slice(0, 40)}"`);
         for (const { 0: word, index } of node.data.matchAll(/[\p{L}\p{N}]{2,18}/gu)) {
           range.setStart(node, index);
           range.setEnd(node, index + word.length);
-          const rows = new Set([...range.getClientRects()].filter(({ width }) => width > 0.5).map(({ top }) => Math.round(top)));
+          const boxes = [...range.getClientRects()].filter(({ width }) => width > 0.5);
+          if (boxes.some(({ left, right }) => right > edge.right + 1 || left < edge.left - 1 || right > frame.right + 2)) found.push(`${name}: tràn "${word}" trong "${node.data.trim().slice(0, 40)}"`);
+          const rows = new Set(boxes.map(({ top }) => Math.round(top)));
           if (rows.size > 1) found.push(`${name}: bẻ từ "${word}" trong "${node.data.trim().slice(0, 40)}"`);
         }
       }

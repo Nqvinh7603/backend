@@ -2,7 +2,7 @@ import { Lightbulb, Lock } from "lucide-react";
 import Link from "next/link";
 import { isTechArt, TechMark } from "@/features/interview/tech-logo";
 import { TopicArt } from "@/features/interview/topic-art";
-import { Art, Inline } from "./art";
+import { Art, Breakable, Inline } from "./art";
 import { NotebookIcon, type CoverId } from "./notebook-cover";
 import type { LocalBlock, LocalPage } from "./types";
 import type { NotebookStrings } from "./strings";
@@ -40,7 +40,7 @@ export function NotebookBlock({ block, text, isWide = false }: { block: LocalBlo
     <li className="nb-block" data-nb-block={block.locked ? undefined : block.id} data-locked={block.locked ? "" : undefined} data-wide={isWide ? "" : undefined}>
       <h3 className="nb-block-head">
         <span className="nb-num nb-hand">{block.number}</span>
-        <span className="nb-heading nb-hand">{block.title}</span>
+        <span className="nb-heading nb-hand"><Breakable text={block.title} /></span>
         {block.locked && <Lock className="size-4 shrink-0 text-muted-foreground" aria-label={text.locked} />}
       </h3>
       {block.locked ? (

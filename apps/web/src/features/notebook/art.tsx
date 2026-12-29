@@ -4,6 +4,21 @@ import type { LocalArt, LocalTreeNode } from "./types";
 
 // Hình minh hoạ trong một khối của trang sổ. Mọi hình vẽ từ dữ liệu bằng HTML + CSS (notebook.css): chữ chọn được, đọc được bằng trình đọc màn hình, tự xuống dòng ở điện thoại.
 
+// Tên dài như DataSourceAutoConfiguration không vừa một dòng ở điện thoại: cho xuống dòng ở ranh giới chữ hoa hoặc sau dấu chấm,
+// ngoặc, thay vì bẻ giữa một từ ("Configu-ration"). Tên ngắn hơn 20 ký tự để nguyên.
+export function Breakable({ text }: { text: string }) {
+  return text.split(/(\S{20,})/).map((run, index) =>
+    index % 2 === 0
+      ? run
+      : run.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[.(<,/=])(?=[\p{L}"@(])/u).map((piece, at) => (
+          <Fragment key={`${index}-${at}`}>
+            {at > 0 && <wbr />}
+            {piece}
+          </Fragment>
+        )),
+  );
+}
+
 // Chữ trong dữ liệu: `code` thành chữ mono, còn lại là chữ thường (không HTML).
 export function Inline({ text }: { text: string }) {
   return (
@@ -11,7 +26,7 @@ export function Inline({ text }: { text: string }) {
       {text
         .split(/(`[^`]+`)/)
         .map((part, index) =>
-          part.startsWith("`") && part.endsWith("`") && part.length > 2 ? <code key={index}>{part.slice(1, -1)}</code> : <Fragment key={index}>{part}</Fragment>,
+          part.startsWith("`") && part.endsWith("`") && part.length > 2 ? <code key={index}><Breakable text={part.slice(1, -1)} /></code> : <Breakable key={index} text={part} />,
         )}
     </>
   );
@@ -49,7 +64,7 @@ export function Art({ art }: { art: LocalArt }) {
         <div className="nb-code">
           {art.lines.map((line, index) => (
             <code key={index}>
-              {line.code}
+              <Breakable text={line.code} />
               {line.note && <span className="nb-code-note">{line.note}</span>}
             </code>
           ))}
