@@ -17,25 +17,25 @@ When you call a method, Java copies the value you pass into the method's own var
 :::
 
 ::::sheet
-### The three loops
-A loop needs a **stop condition** and a statement that changes it. The loops differ in when they check the condition.
+### while, do-while and for loops
+A loop needs a stop condition and a statement that changes it. The three kinds differ in when they check the condition.
 
-| Loop | Checks | Minimum runs |
+| Loop | Checks the condition | Minimum runs |
 | --- | --- | --- |
-| `while` | before the body | 0 |
-| `do-while` | after the body | 1 |
-| `for` | init; condition; update | 0 |
+| `while` | before each round | 0 |
+| `do-while` | after each round | 1 |
+| `for` | before each round | 0 |
 
-### break, continue and nesting
-**`break`** leaves the nearest loop, **`continue`** skips the rest of the current pass. After `continue`, `for` runs `i++` then checks; `while` jumps straight to the condition.
+### break, continue and nested loops
+`break` leaves the nearest loop, and `continue` skips the rest of the current round. After `continue`, a `for` still runs `i++`, while a `while` goes straight to the condition.
 
-- `continue` in a `while` can skip `i++`: infinite loop
-- Two nested loops are usually **O(n²)**
-- n = 10⁵ means 10¹⁰ operations: too slow
-- Don't nest past 3 levels: extract or change the algorithm
+- `continue` in a `while` can skip `i++` and loop forever
+- Two nested loops are usually O(n²)
+- With n = 10⁵, O(n²) is 10¹⁰ operations, which is very slow
+- Past 3 levels, extract a method or change the algorithm
 
 ### Methods and the call stack
-Every method call pushes a **stack frame** (parameters, local variables, return address) onto the thread's stack; it's popped when the call returns (LIFO).
+Every method call adds a **stack frame** holding its parameters and local variables to the thread's stack. The frame is removed when the method returns (LIFO).
 
 ```mermaid
 sequenceDiagram
@@ -48,15 +48,15 @@ sequenceDiagram
   total-->>main: return, pop frame total
 ```
 
-### Stack, heap and scope
-Each thread has **its own stack** (1 MB by default on Linux/x64, 2 MB on AArch64, set with `-Xss`); recursion that goes too deep throws `StackOverflowError`. Objects live on the shared **heap**.
+### Stack, heap and variable scope
+Each thread has its own stack, 1 MB by default on Linux/x64 and 2 MB on AArch64, set with `-Xss`. Objects live on the **heap**, which all threads share.
 
-- A local variable lives only inside its `{}` block
+- A local variable can only be used inside its `{}` block
 - Two separate `for` loops can both use `i`
-- Lambdas only use effectively final local variables
+- Lambdas can only use local variables that are never reassigned (effectively final)
 
 ### Java is pass-by-value only
-Java is **strictly pass-by-value**: for objects, what gets copied is the **reference**. Changing the contents shows up for the caller; reassigning the parameter doesn't.
+Java is always **pass-by-value**, and for an object the value copied is the **reference**. The caller sees changes to the object's contents, but not a reassigned parameter.
 
 ```java
 static void swapFirstTwo(int[] a) {
@@ -72,15 +72,15 @@ reassign(data);     // still [20, 10]
 ### Remember
 - `do-while` always runs at least once.
 - `break` leaves a loop, `return` a method, `System.exit` the JVM.
-- One frame per call; deep recursion causes `StackOverflowError`.
+- Each call takes one frame, so very deep recursion causes `StackOverflowError`.
 - Passing an object copies its address.
 ### Interview points
-- Pass-by-value or by-reference? → Always by-value; objects copy the reference.
-- Stack vs heap? → Stack per thread holds frames; shared heap, cleaned by GC.
-- When to turn recursion into a loop? → When depth grows with input; no tail-call optimization.
+- Is Java pass-by-value or pass-by-reference? → Always pass-by-value. For objects, the reference is copied.
+- How do stack and heap differ? → Each thread's stack holds its frames. The shared heap holds objects and is cleaned by the GC.
+- When should recursion become a loop? → When the depth grows with the input, because Java doesn't optimize tail calls.
 ### Common mistakes
 - Removing List items inside for-each throws `ConcurrentModificationException`.
-- A method that silently mutates its input: a side effect that breeds bugs.
+- Writing a method that changes its input without saying so in its name.
 - Writing `a * b / gcd(a, b)` can overflow; divide first, then multiply.
 ::::
 
@@ -104,11 +104,11 @@ void clear(List<String> cart) {
 }
 ```
 
-The first method changes something nobody asked it to change. The second can't change the one thing it was supposed to.
+`applyVat` changes the original prices, although the caller only needed prices to print. `clear` doesn't remove a single item from the caller's cart.
 
-## Reading applyVat
+## Method syntax, for loops and while loops
 
-A method is a piece of code with a name; use the name and it runs. The parentheses hold its parameters, the things the caller has to hand over. `long[] prices` is an array of whole numbers, a row of numbers counted from 0. The word `void` says the method gives nothing back. A method that does give something back puts the type there, and uses `return` to hand over the result.
+First we need to be able to read `applyVat`. A method is a piece of code with a name; use the name and it runs. The parentheses hold its parameters, the things the caller has to hand over. `long[] prices` is an array of whole numbers, a row of numbers counted from 0. The word `void` says the method gives nothing back. A method that does give something back puts the type there, and uses `return` to hand over the result.
 
 Inside is a `for` loop. Its three pieces read: start with `i` at 0, keep going while `i` is less than the number of elements, and add 1 to `i` after each round. Write `<=` where `<` belongs and you step past the last element, and the program stops with `ArrayIndexOutOfBoundsException`. If you only need to read each element, `for (long p : prices)` is shorter.
 
@@ -125,13 +125,13 @@ while (i < 10) {
 
 It prints nothing and runs forever. `continue` skips the rest of the round, including `i++`, so on the next round `i` is still 0 and gets skipped again. In a `while`, before every `continue`, check that the counter has moved. To leave the loop altogether, use `break`.
 
-## The slip of paper with your address
+## Java passes parameters by value (pass-by-value)
 
 Back to the two bugs. When you call a method, Java copies the value you pass into the parameter. Pass a number and the method has its own copy of the number; whatever it does, yours stays the same. For arrays, lists and other objects, the variable only holds the address of the data in memory, so what gets copied is the address.
 
-Picture photocopying the slip of paper with your home address and giving the copy to a painter. If the painter repaints the walls, you come home to a different colour. If the painter crosses out the address on the copy and writes another one, the slip in your pocket doesn't change and your house doesn't move.
+You can compare this to photocopying a slip of paper with your home address and giving the copy to a painter. If the painter goes to that address and paints the walls, your house changes colour. If the painter writes a different address on the copy, your original slip stays the same.
 
-`applyVat` painted the caller's house. `clear` only rewrote the photocopy. A short program shows both:
+`applyVat` is like the first case: it follows the address and changes the caller's own array. `clear` is like the second: it puts a new address into the parameter `cart`, while the caller's variable still holds the address of the old cart. This short program tries both:
 
 ```java
 void swap(int a, int b)   { int t = a; a = b; b = t; }                      // swaps two copies
@@ -149,9 +149,9 @@ void main() {
 
 This is called pass-by-value. If an interviewer asks, the answer is that Java always passes by value, and for an object that value is an address.
 
-Now both can be fixed. `clear` only needs to call `cart.clear()`, which removes the items from that very cart. For `applyVat`, I would create a new array, write the prices with VAT into it and return it, leaving the original prices alone. Only when the data is too large to copy would I change it in place, with a name that gives it away, such as `applyVatInPlace`.
+Now both can be fixed. `clear` only needs to call `cart.clear()`, which removes the items from that very cart. For `applyVat`, I would create a new array, write the prices with VAT into it and return it, leaving the original prices alone. Only when the data is too large to copy would I change it in place, with a name that says so, such as `applyVatInPlace`.
 
-## Where the copies are kept
+## The call stack, stack frames and the heap
 
 Each time a method is called, Java sets aside a space in memory for that one call, to hold the parameters and the variables declared inside. This space is called a stack frame. When one method calls another, the new frame goes on top of the old one and is removed when the call ends. The whole pile is the call stack. That is why a variable declared in a method is gone when the method ends. Arrays and objects live in another area, the heap, where any method that has the address can reach them.
 
@@ -163,15 +163,15 @@ flowchart LR
   F -. "arr = new ..." .-> N[("New object")]
 ```
 
-In the diagram, the "caller" is the method doing the calling, and "reference" is the proper name for the address we have been talking about.
+In the diagram, the "caller" is the method doing the calling, and "reference" is the technical name for the address this post has been talking about.
 
 The pile has a limit, usually 1 or 2 MB depending on the machine. A method can call itself, which is called recursion, and each call adds another frame. I tried a method that does nothing except call itself on JDK 25 on a Mac: after about 36,000 calls the program stopped with `StackOverflowError`. For folders nested a dozen deep, recursion is short and easy to read. When the depth depends on data that other people supply, write a loop.
 
-Arrays and lists have a few traps of their own when you compare and copy them, which is [part 6](https://steelreed.com/en/posts/mang-va-chuoi-java/).
+Comparing and copying arrays and lists leads to a few common mistakes, which are covered in [part 6](https://steelreed.com/en/posts/mang-va-chuoi-java/).
 
 ## Exercises
 
-### Exercise 1: "Only calculates, changes nothing"
+### Exercise 1: Write a test that checks whether withVat changes its input
 
 You ask an AI to rewrite the VAT method. It gives you this and says "the input is not modified". Is that true? Think of a test that settles it, then fix the method.
 
@@ -190,14 +190,14 @@ Test: `long[] p = {100_000}; withVat(p); assertEquals(100_000, p[0]);`. The last
 Fix: create `long[] out = new long[prices.length];`, write to `out[i]` inside the loop, and end with `return out`.
 ::::
 
-### Exercise 2: A category tree stops the job
+### Exercise 2: StackOverflowError when computing category tree depth
 
 A job that works out the depth of the product category tree ran fine for 6 months. Today it stopped with `java.lang.StackOverflowError`, and the line `CategoryService.depth(CategoryService.java:42)` is repeated thousands of times in the message. Yesterday someone imported 20,000 categories from a partner's file. What happened, what do you do first, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
 `depth` is recursive: it goes from a category to its parent, then to the parent's parent. The new file may contain a very long chain of parents. It may also contain a cycle, where A is the parent of B and B is the parent of A, so the method never reaches the top.
 
-First, look for a cycle in SQL (`WITH RECURSIVE` with a limit on the depth), then remove the bad rows or pause the job.
+First, look for a cycle in SQL (`WITH RECURSIVE` with a limit on the depth), then fix the bad rows or pause the job.
 
 For the real fix, rewrite it as a loop that remembers the categories it has visited; meeting one of them again means there is a cycle. Check during import as well: accept no cycles and no trees deeper than makes sense, say 10 levels.
 ::::
@@ -215,5 +215,3 @@ For the real fix, rewrite it as a loop that remembers the categories it has visi
 - "The method declares two **parameters**, and the caller passes two **arguments**; their values are copied in."
 - "The **method header** gives the modifiers, return type, name and parameter list; the **body** holds the logic."
 - "Three thread dumps showed the same `RUNNABLE` line, so it was a **busy loop**, not slow I/O."
-
-*Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition) is a good book if you want to read further.

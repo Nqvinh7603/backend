@@ -15,8 +15,8 @@ Declare the possible cases with a sealed interface and write the switch without 
 :::
 
 ::::sheet
-### What changed from Java 8 to 25
-Spring Boot 3 and 4 both need **Java 17+**; virtual threads need **21**; Java 25 is the latest LTS. The biggest wins are data modelling and safe branching.
+### New features from Java 8 to Java 25
+Spring Boot 3 and 4 need Java 17 or later, virtual threads need Java 21, and Java 25 is the latest LTS.
 
 ```mermaid
 flowchart TD
@@ -29,7 +29,7 @@ flowchart TD
   J21 -- "needs 21" --> VT["virtual threads"]
 ```
 
-### Records: immutable data in one line
+### Declare immutable data with records
 A record generates the constructor, accessors, `equals`, `hashCode` and `toString`. Checks and normalisation go in the **compact constructor**, which runs before fields are assigned.
 
 ```java
@@ -52,8 +52,8 @@ flowchart TD
   F --> E["equals new Money(1.00, VND): true"]
 ```
 
-### Where records fit
-Immutability is only **shallow**: a `List` component needs `List.copyOf`. Hibernate needs a no-arg constructor and a non-`final` class, so records **can't be entities**.
+### Use records for DTOs, not for JPA entities
+Hibernate needs a no-arg constructor and a non-`final` class, so records can't be entities. A `List` component can still be changed from outside, so copy it with `List.copyOf`.
 
 ```mermaid
 flowchart TD
@@ -65,8 +65,8 @@ flowchart TD
   R -- "user input errors" --> BV["Bean Validation"]
 ```
 
-### Sealed interfaces: a closed set of subtypes
-`sealed ... permits A, B` tells the compiler **only** these types may implement it. Each subtype must be `final` (records already are), `sealed` or `non-sealed`.
+### Sealed interfaces limit the subtypes
+A **sealed interface** declares `permits A, B` so that only these types may implement it. Each subtype must be `final` (records already are), `sealed` or `non-sealed`.
 
 ```mermaid
 flowchart TD
@@ -77,8 +77,8 @@ flowchart TD
   D -- "reason" --> E["enum DeclineReason"]
 ```
 
-### Switch patterns without default
-A switch over a sealed type is checked for **exhaustiveness**. Add `Refunded` to `permits` and every switch that misses it fails to compile.
+### A switch on a sealed type needs no default
+The compiler checks that the switch covers every case (**exhaustive**). Add `Refunded` to `permits` and every switch that misses it fails to compile.
 
 ```java
 int status = switch (r) { // r: PaymentResult
@@ -91,8 +91,8 @@ int status = switch (r) { // r: PaymentResult
 }; // no default
 ```
 
-### Upgrading from 8 to 25
-Old syntax still runs; what breaks is **libraries and namespaces**. Upgrade step by step with tests: JDK first, framework next, new features last.
+### Upgrade from Java 8 to Java 25
+Most errors come from old libraries and the move from `javax` to `jakarta`. Upgrade the JDK first, then the framework, and use new features last.
 
 ```mermaid
 flowchart TD
@@ -104,25 +104,25 @@ flowchart TD
 ```
 
 ### Remember
-- LTS: 8, 11, 17, 21, 25; Spring Boot 3+ needs 17.
+- The LTS releases are 8, 11, 17, 21 and 25.
 - Records suit DTOs, not JPA entities.
-- Sealed + switch without `default`: a missed case won't compile.
+- In a sealed type switch without `default`, a missing case is a compile error.
 - Specific cases (`when`) go before general ones.
 ### Interview points
-- Why can't a record be an entity? → Hibernate needs no-arg constructor, assignable fields, proxies.
-- What do sealed types solve? → A closed subtype set the compiler checks.
-- Where does 8 → 17 break? → `javax` → `jakarta`, removed Java EE modules, JDK internals.
+- Why can't a record be an entity? → Hibernate needs a no-arg constructor, assignable fields and a generated subclass.
+- What are sealed types for? → They limit the subtypes, so the compiler can check every case.
+- What usually breaks from 8 to 17? → Removed Java EE modules, and old libraries that use JDK internals.
 ### Common mistakes
-- Adding `default` to a switch on a sealed type, disabling exhaustiveness checks.
-- Serialising `List<Result>` directly with `ObjectMapper`, losing the `type` field.
+- Adding `default` to a switch on a sealed type, which disables the missing-case check.
+- Serialising `List<Result>` directly with `ObjectMapper`, which loses the `type` field.
 - Keeping `--add-opens` forever instead of upgrading old libraries.
 ::::
 
 A payment service keeps its result in a class with a `String status` and five fields, and any field that doesn't apply is `null`. One day the team adds a `REFUNDED` status. The code that displays it is a chain of `if`s whose last `else` returns "paid". It takes three weeks for someone to notice: 37 refunded transactions still show "paid".
 
-No test went red, because nobody writes tests for a status that never existed before. The compiler was silent too, because to it `status` is just any string. The list of statuses lived only in the author's head.
+No test went red, because nobody writes tests for a status that never existed before. The compiler reported nothing either, because to it `status` is just any string. Nowhere does the code declare the list of valid statuses.
 
-## Tell the compiler which cases exist
+## Declare the cases with a sealed interface and a switch
 
 Since Java 17 you can write that list into the code with `sealed`. Each result is its own type and carries only the data it needs:
 
@@ -148,37 +148,37 @@ static int toStatus(PaymentResult r) {
 
 `permits` says that only these four types can be a `PaymentResult`. The `switch` below it, in a form available since Java 21, branches on the type and takes the data out at the same time. Since the compiler knows all four types, it doesn't ask for a `default`. Add `Refunded` and every `switch` that doesn't handle it stops compiling, which gives you the list of places to change.
 
-All of that is lost if you add a `default` to feel safe. The new type slips in there, exactly like the `else` at the start of this post.
+If you add a `default`, the compiler can no longer check this for you. The new type falls into `default`, just as `REFUNDED` fell into the `else` at the start of this post.
 
 Two small things when writing these. A branch with `when` has to come before the general branch for the same type, and the compiler complains if you swap them. And if `r` is `null`, the `switch` still throws a `NullPointerException` unless there is a `case null`.
 
-Don't use sealed types for everything. If the cases differ only by name, an [enum](https://steelreed.com/en/posts/enum-va-nested-class/) is shorter. And if people outside your team need to add types of their own, as in a plugin system, closing the list defeats the purpose.
+Don't use sealed types for everything. If the cases differ only by name, an [enum](https://steelreed.com/en/posts/enum-va-nested-class/) is shorter. And if people outside your team need to add types of their own, as in a plugin system, don't use sealed types, because `permits` stops them from doing that.
 
-## Records suit data passing through, not entities
+## Use records for DTOs, not for JPA entities
 
 Each `record` line above comes with a constructor, `equals`, `hashCode` and `toString`. I use them for DTOs, Kafka messages, configuration classes, and values such as `Money`.
 
-It is tempting to turn JPA entities into records as well, and that doesn't work. Hibernate needs an empty constructor, needs to set fields after creating the object, and needs to generate a subclass for lazy loading. A record allows none of the three, so leave entities as ordinary classes.
+JPA entities can't be written as records. Hibernate needs an empty constructor, needs to set fields after creating the object, and needs to generate a subclass for lazy loading. A record allows none of the three, so leave entities as ordinary classes.
 
-A record also only locks its outer layer. Someone can still `add` to a `List` field inside it, so copy it with `List.copyOf` in the constructor.
+A record also only stops its fields from being reassigned. If a field is a `List`, other code can still `add` to that list, so copy it with `List.copyOf` in the constructor.
 
-## JSON needs the name of the type
+## Write the subtype name into JSON with @JsonTypeInfo
 
-Nobody can tell that `{"txId":"t1"}` is an `Approved`. Put `@JsonTypeInfo(use = Id.NAME, property = "type")` on the interface and Jackson writes an extra `type` field. With Jackson 2 you also have to list the subtypes in `@JsonSubTypes`. Jackson 3, which comes with Spring Boot 4, reads them from `permits`.
+From `{"txId":"t1"}`, a client can't tell that this is an `Approved`. Put `@JsonTypeInfo(use = Id.NAME, property = "type")` on the interface and Jackson writes an extra `type` field. With Jackson 2 you also have to list the subtypes in `@JsonSubTypes`. Jackson 3, which comes with Spring Boot 4, reads them from `permits`.
 
-From then on, the names in `type` are part of your API. Rename a class without keeping the old name and clients break.
+From then on, the names in `type` are part of your API. If you rename a class without keeping the old name in the JSON, clients will fail.
 
-## Getting to Java 25 in three stages
+## Upgrade to Java 25 in three steps
 
 Java 25 is the latest LTS. Java 27 is newer but isn't an LTS, so running it means upgrading every six months. Spring Boot 4 only asks for Java 17 or later, and the syntax in this post needs 21.
 
-I go in three stages, each one a deploy that can be rolled back. First change only the JDK and leave the code alone. What breaks is usually an old library such as Lombok or Mockito, or one that reaches inside the JDK. The framework comes next, and the tiring part there is moving from `javax` to `jakarta` for Spring Boot 3. Records and sealed types come last, a few at a time, in code you are already changing. Put all three in one PR and, when something breaks, you won't know which one did it.
+I split the work into three steps, each one a deploy that can be rolled back. First change only the JDK and leave the code alone. Errors usually come from old versions of libraries such as Lombok or Mockito, or from a library that uses JDK internals. The framework comes next, and the most work there is moving from `javax` to `jakarta` for Spring Boot 3. Records and sealed types come last, a few at a time, in code you are already changing. Put all three in one PR and, when something breaks, you won't know which one did it.
 
-There is one reason to go straight to 25 and not stop at 21: since JDK 24, a virtual thread waiting inside `synchronized` no longer holds on to a real operating system thread. On 21, an old library with `synchronized` around a network call can jam the whole service.
+There is one reason to go straight to 25 and not stop at 21: since JDK 24, a virtual thread waiting inside `synchronized` no longer holds on to an operating system thread. On 21, an old library with `synchronized` around a network call can block the whole service.
 
 ## Exercises
 
-### Exercise 1: A default just in case
+### Exercise 1: Review a PR that adds default to a sealed type switch
 
 An AI turned an `if instanceof` chain into a switch and wrote "safer, and I added `default` just in case". You are reviewing the PR. What is wrong with it, and which test shows it?
 
@@ -198,7 +198,7 @@ Test: create one object per subtype and check the status code; `RequiresAction` 
 Fix: remove `default` and write out all four types.
 ::::
 
-### Exercise 2: The list loses its type field
+### Exercise 2: The JSON of a list is missing the type field
 
 After the move to sealed types, `GET /payments` returns `[{"txId":"t1","charged":...}]` and the Kotlin client reports `missing type id property 'type'`. Meanwhile `GET /payments/{id}` still has `"type":"Approved"`. The list handler builds its own body with `objectMapper.writeValueAsString(results)` so it can cache the JSON string. Why does one have it and the other not, and how do you fix it?
 
