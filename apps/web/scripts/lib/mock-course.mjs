@@ -51,11 +51,11 @@ const files = [
 export function mockCourse(url, session) {
   const role = /^valid-course-([a-z]+)/.exec(session ?? "")?.[1] ?? null;
   const isVisible = role !== null || (!session && process.env.MOCK_COURSE_LAUNCHED === "1");
-  const match = /^\/api\/courses\/(ewallet|git)(?:\/chapters\/(\d+)(\/preview)?)?$/.exec(url.pathname);
+  const match = /^\/api\/courses\/(ewallet|git|review)(?:\/chapters\/(\d+)(\/preview)?)?$/.exec(url.pathname);
   if (!match) return null;
   if (!isVisible) return { status: 404, body: { error: "not_found" } };
   const isStaff = role === "staff";
-  const isFree = match[1] === "git";
+  const isFree = match[1] !== "ewallet";
   const joined = isFree ? role !== null && role !== "member" : ["buyer", "max"].includes(role);
   const full = isFree ? joined : ["buyer", "max", "staff"].includes(role);
   const chapters = TITLES.map((title, index) => ({ number: index + 1, title, summary: `Mô tả mẫu của chương ${index + 1}, dài khoảng một câu.`, duration: "2–3 giờ", free: index === 0, published: index < 3, readable: full || index === 0, done: full && index === 0, lessons: Array.from({ length: index === 3 ? 0 : 9 }, (_, i) => (i === 4 ? "Mục mẫu có tên dài hơn để kiểm việc xuống dòng trong cột hẹp" : `Mục mẫu ${i + 1} của \`chương ${index + 1}\``)), files: index === 2 ? [] : files })).filter((chapter) => chapter.published || isStaff);

@@ -33,7 +33,7 @@ describe("course gate", () => {
   it("Given URLs, Then only the list, the setup page, known courses and their chapters exist", () => {
     expect(["/courses", "/courses/ewallet/1"].every(isCoursePath)).toBe(true);
     expect(isCoursePath("/courses-old")).toBe(false);
-    expect(["/courses", "/courses/setup", "/courses/ewallet", "/courses/ewallet/14", "/courses/git/10"].every(isKnownCoursePath)).toBe(true);
+    expect(["/courses", "/courses/setup", "/courses/ewallet", "/courses/ewallet/14", "/courses/git/10", "/courses/review/6"].every(isKnownCoursePath)).toBe(true);
     expect(["/courses/setup/1", "/courses/x", "/courses/ewallet/0", "/courses/ewallet/1/2"].some(isKnownCoursePath)).toBe(false);
     expect(chapterNumber("01")).toBeNull();
     expect(isIndexable("/courses/ewallet/")).toBe(true);
