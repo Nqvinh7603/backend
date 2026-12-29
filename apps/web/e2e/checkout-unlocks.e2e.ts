@@ -54,7 +54,7 @@ for (const width of [390, 1243, 1440, 1920]) {
       const title = await openLocked(page, PRO_QUESTION);
       await signIn(page, baseURL!);
       await mock(page);
-      await page.goto("/me/pro/");
+      await page.goto("/me/pro/?plan=PRO_3M");
       await expect(page.getByRole("img", { name: /QR/ }).first()).toBeVisible();
       await expect(note(page)).toContainText(`Mở ngay “${title}” bạn vừa xem`);
       await expect(note(page)).toContainText(/Thêm \d+ câu về Spring/);
@@ -90,6 +90,6 @@ test("vào thẳng trang thanh toán: chỉ dòng tổng; đang có Pro: không 
   await expect(note(page)).toContainText("more interview questions");
   await mock(page, { hasPro: true });
   await page.goto("/me/pro/");
-  await expect(page.locator("#pro-pay")).toBeVisible();
+  await expect(page.locator("#pro-plans")).toBeVisible();
   await expect(note(page)).toHaveCount(0);
 });

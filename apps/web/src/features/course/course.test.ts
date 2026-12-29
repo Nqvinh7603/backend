@@ -116,9 +116,9 @@ describe("course at checkout", () => {
   const pro: ProPlan = { code: "PRO_3M", name: "Pro", priceVnd: 59_000, months: 3, tier: "PRO" };
   const status = { tier: "PRO", bypass: false, paymentsEnabled: true, plans: [pro, courseAsPlan(course)], lifetime: true, order: null, course } as ProStatus;
   it("Given lifetime Pro, Then only an explicit course link creates the order", () => {
-    expect(shouldAutoCreate(status, course.code, false, true, 0)).toBe(true);
-    expect(shouldAutoCreate(status, course.code, false, false, 0)).toBe(false);
-    expect(shouldAutoCreate(status, pro.code, false, true, 0)).toBe(false);
+    expect(shouldAutoCreate(status, course.code, { requested: true })).toBe(true);
+    expect(shouldAutoCreate(status, course.code, { requested: false })).toBe(false);
+    expect(shouldAutoCreate(status, pro.code, { requested: true })).toBe(false);
   });
   it("Given a course order or link, Then no Max or cheaper-plan offer gets in the way", () => {
     const max: ProPlan = { code: "MAX_3M", name: "Max", priceVnd: 149_000, months: 3, tier: "MAX" };

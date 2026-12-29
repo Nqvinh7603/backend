@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, proEndAfter, isPaidNow, needsManualCreate, payView } from "./checkout-flow";
+import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, proEndAfter, isPaidNow, payView } from "./checkout-flow";
 import type { ProOrder, ProStatus } from "./types";
 
 describe("isPaidNow (màn Pro đã mở)", () => {
@@ -36,56 +36,27 @@ const plans = [{ code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 
 const base: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> = { paymentsEnabled: true, bypass: false, order: null, plans };
 const order = (status: ProOrder["status"]) => ({ code: "SRABCDE", plan: "PRO_3M", amountVnd: 79000, months: 3, status, createdAt: "", expiresAt: "" }) as ProOrder;
 
-describe("link quà (?gift=)", () => {
-  const now = Date.parse("2026-12-22T16:00:00+07:00");
-  const free = { paymentsEnabled: true, bypass: false, lifetime: false, order: null, entitlement: null, plans: [{ code: "PRO_3M" }] } as unknown as Parameters<typeof shouldAutoCreate>[0];
-  it("Given người chưa có Pro mở link quà, When trang tải, Then không tự tạo đơn", () => {
-    expect(shouldAutoCreate(free, "PRO_3M", false, false, now, true)).toBe(false);
-    expect(needsManualCreate(free, false, now, true)).toBe(true);
+describe("shouldAutoCreate (đơn chỉ có khi người mua đã bấm mua)", () => {
+  const bought = { requested: true };
+  it("Given người mở trang mà chưa bấm mua (menu, link quà, còn Pro, hết Pro), When trang tải, Then không có đơn nào", () => {
+    expect(shouldAutoCreate(base, "PRO_3M", { requested: false })).toBe(false);
+    expect(shouldAutoCreate({ ...base, order: order("EXPIRED") }, "PRO_3M", { requested: false })).toBe(false);
+    expect(shouldAutoCreate({ ...base, lifetime: true, plans: [...plans, { ...plans[0], code: "MAX_1M", tier: "MAX" as const }] }, "MAX_1M", { requested: false })).toBe(false);
   });
-  it("Given không có mã quà, When trang tải, Then vẫn tự tạo đơn như cũ", () => {
-    expect(shouldAutoCreate(free, "PRO_3M", false, false, now)).toBe(true);
-  });
-  it("Given link có cả ?plan=, When trang tải, Then tạo đơn gói đã chọn", () => {
-    expect(shouldAutoCreate(free, "PRO_3M", false, true, now, true)).toBe(true);
-  });
-});
-
-describe("shouldAutoCreate", () => {
-  it("Given a member whose Pro is still active, When they open the Pro page, Then no order is created (renew by hand)", () => {
-    const now = Date.parse("2026-12-11T09:00:00Z");
-    const active = { ...base, entitlement: { source: "PAYMENT" as const, expiresAt: "2027-03-11T09:00:00Z" } };
-    expect(shouldAutoCreate(active, "PRO_3M", false, false, now)).toBe(false);
-    expect(shouldAutoCreate(active, "PRO_3M", false, true, now)).toBe(true);
-    const expired = { ...base, entitlement: { source: "PAYMENT" as const, expiresAt: "2026-12-01T00:00:00Z" } };
-    expect(shouldAutoCreate(expired, "PRO_3M", false, false, now)).toBe(true);
-  });
-
-  it("Given gifted Pro and a Max plan preselected, When there is no ?plan= link, Then nothing is created either", () => {
-    const now = Date.parse("2026-12-22T09:00:00Z");
-    const gifted = { ...base, plans: [...plans, { ...plans[0], code: "MAX_1M", tier: "MAX" as const }], entitlement: { source: "INVITE" as const, expiresAt: "2026-12-29T09:00:00Z" } };
-    expect(shouldAutoCreate(gifted, "MAX_1M", false, false, now)).toBe(false);
-    expect(needsManualCreate(gifted, false, now)).toBe(true);
-    expect(needsManualCreate(gifted, true, now)).toBe(false);
-    expect(needsManualCreate({ entitlement: { source: "PAYMENT", expiresAt: null }, lifetime: true }, false, now)).toBe(false);
-  });
-
-  it("given a member with no open order, when the page loads, then the QR is created right away", () => {
-    expect(shouldAutoCreate(base, "PRO_3M")).toBe(true);
+  it("Given đến bằng nút mua của trang khác (?plan=), When trang tải, Then tạo đơn luôn", () => {
+    expect(shouldAutoCreate(base, "PRO_3M", bought)).toBe(true);
+    expect(shouldAutoCreate({ ...base, order: order("EXPIRED") }, "PRO_3M", bought)).toBe(true);
   });
   it("given an open or claimed order, then it is reused, not created again", () => {
-    expect(shouldAutoCreate({ ...base, order: order("PENDING") }, "PRO_3M")).toBe(false);
-    expect(shouldAutoCreate({ ...base, order: order("PAID_CLAIMED") }, "PRO_3M")).toBe(false);
-  });
-  it("given an expired or cancelled order, then a fresh one is created", () => {
-    expect(shouldAutoCreate({ ...base, order: order("EXPIRED") }, "PRO_3M")).toBe(true);
+    expect(shouldAutoCreate({ ...base, order: order("PENDING") }, "PRO_3M", bought)).toBe(false);
+    expect(shouldAutoCreate({ ...base, order: order("PAID_CLAIMED") }, "PRO_3M", bought)).toBe(false);
   });
   it("given payments closed, an admin, lifetime Pro or an unknown plan, then nothing is created", () => {
-    expect(shouldAutoCreate({ ...base, paymentsEnabled: false }, "PRO_3M")).toBe(false);
-    expect(shouldAutoCreate({ ...base, bypass: true }, "PRO_3M")).toBe(false);
-    expect(shouldAutoCreate({ ...base, lifetime: true }, "PRO_3M")).toBe(false);
-    expect(shouldAutoCreate(base, "PRO_99M")).toBe(false);
-    expect(shouldAutoCreate(base, undefined)).toBe(false);
+    expect(shouldAutoCreate({ ...base, paymentsEnabled: false }, "PRO_3M", bought)).toBe(false);
+    expect(shouldAutoCreate({ ...base, bypass: true }, "PRO_3M", bought)).toBe(false);
+    expect(shouldAutoCreate({ ...base, lifetime: true }, "PRO_3M", bought)).toBe(false);
+    expect(shouldAutoCreate(base, "PRO_99M", bought)).toBe(false);
+    expect(shouldAutoCreate(base, undefined, bought)).toBe(false);
   });
 });
 
@@ -111,10 +82,10 @@ describe("payView (never a skeleton that cannot finish)", () => {
 
 describe("opening /me/pro?voucher=CODE (no throwaway order)", () => {
   it("given a voucher in the link still being checked, when the status loads, then no order is created yet", () => {
-    expect(shouldAutoCreate(base, "PRO_3M", true)).toBe(false);
+    expect(shouldAutoCreate(base, "PRO_3M", { requested: true, isVoucherPending: true })).toBe(false);
   });
   it("given the voucher check finished, then exactly one order is created (carrying the voucher if valid)", () => {
-    expect(shouldAutoCreate(base, "PRO_3M", false)).toBe(true);
+    expect(shouldAutoCreate(base, "PRO_3M", { requested: true, isVoucherPending: false })).toBe(true);
   });
   it("given no open order, when the voucher is valid, then the voucher check does not create one itself", () => {
     expect(shouldRepriceForVoucher(null)).toBe(false);

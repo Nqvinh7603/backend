@@ -36,7 +36,7 @@ describe("7-day plan badge", () => {
     const open = { code: "SR2X", plan: "PRO_3M", amountVnd: 109000, months: 3, status: "PENDING", createdAt: "", expiresAt: "" } as const;
     const status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans" | "interviewSoon"> = { paymentsEnabled: true, bypass: false, lifetime: false, order: open, plans: [week, quarter], interviewSoon: true };
     // The badge does not change the plan the page picks: the default stays the popular plan.
-    expect(shouldAutoCreate(status, "PRO_3M")).toBe(false);
-    expect(shouldAutoCreate(status, "PRO_7D")).toBe(false);
+    expect(shouldAutoCreate(status, "PRO_3M", { requested: true })).toBe(false);
+    expect(shouldAutoCreate(status, "PRO_7D", { requested: true })).toBe(false);
   });
 });
