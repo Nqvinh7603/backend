@@ -231,17 +231,18 @@
   color: #fff;
 }
 
-/* Khối đánh số: mỗi khối một thẻ, hai cột từ 40rem bề ngang của trang (container), đọc dọc từng cột. Khối data-wide chiếm cả hai cột. */
+/* Khối đánh số: mỗi khối một thẻ, hai thẻ một hàng từ 40rem bề ngang của trang (container), đọc trái sang phải. Khối data-wide chiếm cả hàng. */
 .nb-grid {
+  display: grid;
+  gap: 1rem;
   margin-top: 1.25rem;
-  column-gap: 1rem;
 }
 @container (min-width: 40rem) {
   .nb-grid {
-    columns: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .nb-block[data-wide] {
-    column-span: all;
+    grid-column: 1 / -1;
   }
   /* Chữ bên trái, hình bên phải; hình cao hơn chữ thì chữ nằm giữa. */
   .nb-block[data-wide] .nb-content:has(> .nb-art) {
@@ -254,17 +255,30 @@
     margin-top: 0.5rem;
   }
   .nb-foot {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 
 .nb-block {
-  break-inside: avoid;
-  margin-bottom: 1rem;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
   border: 1px solid var(--nb-line);
   border-radius: var(--radius-2xl);
   background: var(--nb-card);
   padding: 1rem 1.125rem 1.125rem;
+}
+
+.nb-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.nb-content > .nb-hook {
+  margin-top: auto;
+}
+.nb-content > :not(.nb-hook):has(+ .nb-hook) {
+  margin-bottom: 0.875rem;
 }
 
 .nb-block-head {
@@ -293,6 +307,7 @@
   font-size: 1.5rem;
   line-height: 1.2;
   text-wrap: balance;
+  overflow-wrap: anywhere;
   color: var(--nb-ink);
 }
 
@@ -343,6 +358,7 @@
   padding: 0.5rem 0.75rem;
   font-size: 1.125rem;
   line-height: 1.35;
+  overflow-wrap: anywhere;
   color: var(--nb-note-ink);
 }
 .nb-hook-icon {
@@ -365,8 +381,13 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+/* Bảng giữ nguyên từ; điện thoại không đủ chỗ thì bảng cuộn ngang trong khung của nó. */
+.nb-art:has(> .nb-table) {
+  overflow-x: auto;
+}
 .nb-table {
   width: 100%;
+  overflow-wrap: break-word;
   border-collapse: separate;
   border-spacing: 0;
   overflow: clip;
@@ -682,7 +703,7 @@
 .nb-foot {
   display: grid;
   gap: 1rem;
-  margin-top: 0.75rem;
+  margin-top: 1rem;
 }
 .nb-box {
   border: 1.5px dashed var(--nb-ink);
@@ -778,6 +799,10 @@
   }
   .nb-body {
     padding-bottom: 1rem;
+  }
+  .nb-table th,
+  .nb-table td {
+    padding-inline: 0.45rem;
   }
   .nb-band {
     min-height: 0;

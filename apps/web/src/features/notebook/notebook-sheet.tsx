@@ -8,7 +8,25 @@ import type { LocalBlock, LocalPage } from "./types";
 import type { NotebookStrings } from "./strings";
 import "./notebook.css";
 
-export function NotebookBlock({ block, text }: { block: LocalBlock; text: NotebookStrings }) {
+// Khối chiếm cả hàng: khối `wide` trong dữ liệu, và khối lẻ đứng một mình trước một khối như vậy hay ở cuối trang (để hàng không trống nửa bên phải).
+export function wideBlocks(blocks: LocalBlock[]): Set<string> {
+  const wide = new Set<string>();
+  let run: string[] = [];
+  const close = () => {
+    if (run.length % 2 === 1) wide.add(run[run.length - 1]);
+    run = [];
+  };
+  for (const block of blocks) {
+    if (!block.locked && block.wide) {
+      close();
+      wide.add(block.id);
+    } else run.push(block.id);
+  }
+  close();
+  return wide;
+}
+
+export function NotebookBlock({ block, text, isWide = false }: { block: LocalBlock; text: NotebookStrings; isWide?: boolean }) {
   const hook = !block.locked && block.hook && (
     <p className="nb-hook nb-hand">
       <Lightbulb className="nb-hook-icon" aria-hidden />
@@ -19,7 +37,7 @@ export function NotebookBlock({ block, text }: { block: LocalBlock; text: Notebo
     </p>
   );
   return (
-    <li className="nb-block" data-nb-block={block.locked ? undefined : block.id} data-locked={block.locked ? "" : undefined} data-wide={!block.locked && block.wide ? "" : undefined}>
+    <li className="nb-block" data-nb-block={block.locked ? undefined : block.id} data-locked={block.locked ? "" : undefined} data-wide={isWide ? "" : undefined}>
       <h3 className="nb-block-head">
         <span className="nb-num nb-hand">{block.number}</span>
         <span className="nb-heading nb-hand">{block.title}</span>
@@ -50,14 +68,14 @@ export function NotebookBlock({ block, text }: { block: LocalBlock; text: Notebo
                   ))}
                 </ul>
               )}
-              {block.wide && hook}
+              {isWide && hook}
             </div>
             {block.art && (
               <div className="nb-art">
                 <Art art={block.art} />
               </div>
             )}
-            {!block.wide && hook}
+            {!isWide && hook}
           </div>
         </>
       )}
@@ -81,6 +99,7 @@ export function NotebookSheet({
   text: NotebookStrings;
   isExport?: boolean;
 }) {
+  const wide = wideBlocks(page.blocks);
   const hasFooter = page.questions.length > 0 || page.recall.length > 0;
   return (
     <article id={page.id} className="nb-sheet scroll-mt-20" data-nb-book={bookId} data-export={isExport ? "" : undefined} data-nb-sheet={page.id} aria-labelledby={`${page.id}-title`}>
@@ -106,7 +125,7 @@ export function NotebookSheet({
         </header>
         <ol className="nb-grid">
           {page.blocks.map((block) => (
-            <NotebookBlock key={block.id} block={block} text={text} />
+            <NotebookBlock key={block.id} block={block} text={text} isWide={wide.has(block.id)} />
           ))}
         </ol>
         {hasFooter && (
