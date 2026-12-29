@@ -15,18 +15,18 @@ Phần khó của đề này là lấy một con số không trùng mà người
 :::
 
 ::::sheet
-### Yêu cầu và con số
-Rút gọn long URL thành mã ngắn, **không trùng** và **không đoán được**; đọc gấp 100 lần ghi. 62⁷ ≈ 3,5 nghìn tỷ mã nên 7 ký tự dư dả.
+### Yêu cầu và ước lượng tải của URL shortener
+Dịch vụ đổi long URL thành mã ngắn không trùng và khó đoán, đọc gấp 100 lần ghi. 7 ký tự cho 62⁷ ≈ 3,5 nghìn tỷ mã, dư dùng.
 
 | Đại lượng | Ước lượng |
 | --- | --- |
 | Ghi | ~116/giây (10M/ngày) |
 | Đọc | ~12K/giây, đỉnh ~35K |
-| 4 năm | 14,6 tỷ link, ~22 TB kể cả replica |
+| Lưu 4 năm | 14,6 tỷ link, ~22 TB kể cả replica |
 | Cache link 1 ngày | ~2,2 GB |
 
-### Từ URL tới mã ngắn
-Tách làm hai bước: sinh **một số nguyên duy nhất**, rồi mã hoá **Base62** (`a-zA-Z0-9`, an toàn với URL, không có `+` `/` như Base64).
+### Đổi long URL thành mã Base62
+Bước một sinh một số nguyên duy nhất, bước hai viết số đó bằng **Base62**. Base62 chỉ dùng `0-9a-zA-Z` nên an toàn trong URL, không có `+` `/` như Base64.
 
 ```mermaid
 flowchart TD
@@ -37,26 +37,26 @@ flowchart TD
   E --> F[("ScyllaDB, partition theo mã")]
 ```
 
-### Bốn cách sinh số
-Chọn **token range**: mỗi instance xin một khoảng 1 triệu số, cấp trong RAM bằng `AtomicLong`, hết thì xin tiếp.
+### So sánh bốn cách sinh số không trùng
+Bài này chọn **token range**. Mỗi instance xin một khoảng 1 triệu số, phát dần trong RAM bằng `AtomicLong`, hết thì xin tiếp.
 
 | Cách | Vấn đề |
 | --- | --- |
-| Ngẫu nhiên | Trùng, phải ghi có điều kiện |
-| Hash cắt ngắn | Trùng, một URL chỉ một mã |
+| Ngẫu nhiên | Có thể trùng, phải ghi có điều kiện |
+| Hash cắt ngắn | Có thể trùng, một URL chỉ một mã |
 | Snowflake | Không trùng nhưng dài 11 ký tự |
-| Token range | Tuần tự, phải xáo |
+| Token range | Số tăng dần, phải xáo |
 
-### Chuyển hướng và cache
-Đường đọc là **cache-aside**: Redis trước, ScyllaDB khi miss. Click đẩy vào Kafka bất đồng bộ, không làm chậm chuyển hướng.
+### Chuyển hướng 301, 302 và cache-aside
+Server đọc Redis trước, không thấy mới xuống ScyllaDB (**cache-aside**). Click được đẩy bất đồng bộ vào Kafka nên không làm chậm chuyển hướng.
 
-- **302**: mọi click về server, có analytics, đổi đích được
-- **301**: trình duyệt nhớ, đỡ tải, mất analytics
-- Mã không tồn tại: cache rỗng TTL ngắn hoặc Bloom filter
-- Link viral: thêm cache trong tiến trình (Caffeine)
+- 302 đưa mọi click về server, đếm được và đổi đích được
+- 301 được trình duyệt nhớ, nhẹ server nhưng không đếm được
+- Mã không tồn tại thì cache kết quả rỗng hoặc dùng Bloom filter
+- Link viral thì thêm cache trong tiến trình (Caffeine)
 
-### Một URL một mã và lỗi
-Tra index rồi mới ghi thì hai request đồng thời tạo **hai mã**. Dùng bảng `url_by_hash` làm khoá với ghi có điều kiện.
+### Mỗi URL một mã khi ghi đồng thời
+Tra trước rồi mới ghi thì hai request đồng thời tạo hai mã. Bảng `url_by_hash` dùng **ghi có điều kiện** nên chỉ một request ghi được.
 
 ```sql
 INSERT INTO url_by_hash
@@ -66,18 +66,18 @@ VALUES (?, ?) IF NOT EXISTS;
 ```
 
 ### Ghi nhớ
-- Bài toán khó là sinh số, không phải Base62.
-- Token range: không trùng, ngắn, không gọi mạng mỗi lần ghi.
-- Bộ điều phối chết: vẫn tạo link tới hết khoảng đang giữ.
-- Mã hết hạn không tái sử dụng.
+- Phần khó là sinh số không trùng, Base62 chỉ là cách viết số.
+- Token range không cần hỏi database ở mỗi lần ghi.
+- PostgreSQL dừng thì vẫn tạo link được tới hết khoảng đang giữ.
+- Mã hết hạn không cấp lại cho link khác.
 ### Điểm phỏng vấn
-- Vì sao Base62 thay Base64? → Base64 có `+` `/` phải escape trong URL.
-- Mã tuần tự đoán được, sửa sao? → Hoán vị Feistel có khoá, vẫn không trùng.
-- 301 hay 302 khi cần thống kê? → 302, để mọi click về server.
+- Vì sao dùng Base62 thay Base64? → Base64 có `+` `/` phải escape trong URL.
+- Mã tuần tự dễ đoán, sửa sao? → Xáo số bằng hoán vị Feistel có khoá, vẫn không trùng.
+- Cần thống kê thì dùng 301 hay 302? → 302, để mọi click về server.
 ### Lỗi thường gặp
-- Nói Snowflake dễ trùng: nó không trùng, chỉ dài và đoán được.
-- Hash long URL rồi cắt: trái yêu cầu một URL nhiều mã.
-- Ghi analytics đồng bộ trên đường chuyển hướng.
+- Nói Snowflake dễ trùng, trong khi nó chỉ dài và đoán được.
+- Hash long URL rồi cắt khi đề cần một URL nhiều mã.
+- Ghi thống kê đồng bộ trong lúc chuyển hướng.
 ::::
 
 ::::lab
@@ -115,13 +115,13 @@ GET /p/4 -> 404
 
 Bản đầu của một dịch vụ rút gọn link thường rất gọn: lưu URL vào database, lấy `id` tự tăng, đổi sang Base62 làm mã. Base62 là viết số bằng 62 ký tự gồm chữ số, chữ thường và chữ hoa, nhờ vậy số lớn mà chuỗi vẫn ngắn.
 
-Với 10 triệu link mỗi ngày, sau một tuần `id` tới 70 triệu, mã của nó là `4JIcg`. Link tạo ngay sau là `4JIch`, rồi `4JIci`. Ai nhìn thấy hai mã liền nhau cũng viết được một vòng lặp đi hết kho link, trong đó có cả link tới hợp đồng và tài liệu nội bộ của khách.
+Với 10 triệu link mỗi ngày, sau một tuần `id` tới 70 triệu, mã của nó là `4JIcg`. Link tạo ngay sau là `4JIch`, rồi `4JIci`. Ai nhìn thấy hai mã liền nhau cũng viết được một vòng lặp lấy hết các link đang lưu, trong đó có cả link tới hợp đồng và tài liệu nội bộ của khách.
 
-## Tìm một con số không trùng
+## Sinh số không trùng bằng token range
 
-Cách dễ nghĩ nhất là lấy ngẫu nhiên 8 ký tự. Dùng được, chỉ là lần ghi nào cũng phải kèm điều kiện "mã này chưa có" và chuẩn bị thử lại khi trùng.
+Cách sinh mã dễ nghĩ nhất là lấy ngẫu nhiên 8 ký tự. Dùng được, chỉ là lần ghi nào cũng phải kèm điều kiện "mã này chưa có" và chuẩn bị thử lại khi trùng.
 
-Băm URL rồi cắt 7 ký tự thì vướng ở chỗ khác. Hai khách cùng rút gọn một trang sẽ nhận chung một mã, không đếm click riêng được, mà cắt ngắn rồi thì URL khác nhau vẫn có thể trùng. Snowflake thì không trùng, nhiều người trả lời sai điểm này. Nó bị loại vì 64 bit viết ra Base62 dài 11 ký tự, lại tăng theo thời gian nên cũng dễ đoán.
+Băm URL rồi cắt 7 ký tự thì có vấn đề khác. Hai khách cùng rút gọn một trang sẽ nhận chung một mã, không đếm click riêng được, mà cắt ngắn rồi thì URL khác nhau vẫn có thể trùng. Snowflake thì không trùng, nhiều người trả lời sai điểm này. Nó bị loại vì 64 bit viết ra Base62 dài 11 ký tự, lại tăng theo thời gian nên cũng dễ đoán.
 
 Mình chọn phát số theo khoảng, hay được gọi là token range. Một dòng trong PostgreSQL giữ số kế tiếp, instance nào cần thì chạy:
 
@@ -140,9 +140,9 @@ flowchart LR
   U["GET /code"] --> R[("Redis")] --> DB
 ```
 
-## Xáo số trước khi đổi thành chữ
+## Xáo số bằng mạng Feistel để mã khó đoán
 
-Số phát ra vẫn là 1, 2, 3, nên phải xáo. Phép xáo cần một tính chất: hai số khác nhau luôn cho hai kết quả khác nhau, nếu không thì lại quay về chuyện trùng. Mạng Feistel làm được việc này. Nó cắt số thành hai nửa, trộn nửa này vào nửa kia vài vòng với khoá bí mật, vòng nào cũng đi ngược lại được.
+Số phát ra vẫn là 1, 2, 3, nên phải xáo trước khi đổi sang Base62. Phép xáo cần một tính chất: hai số khác nhau luôn cho hai kết quả khác nhau, nếu không thì mã lại bị trùng. Mạng Feistel làm được việc này. Nó cắt số thành hai nửa, trộn nửa này vào nửa kia vài vòng với khoá bí mật, vòng nào cũng đi ngược lại được.
 
 ```java
 final class CodeGenerator {
@@ -165,21 +165,21 @@ final class CodeGenerator {
 // chạy thử với 4 khoá: n = 1, 2, 3 ra 6WsH7zf, fAzIf1B, 4pVQ4Ee; một triệu số đầu không trùng số nào
 ```
 
-Cách này chặn được trò tăng dần, còn ai lấy được khoá thì vẫn tính ra. Tài liệu nhạy cảm phải kiểm quyền ở trang đích, đừng dựa vào mã khó đoán.
+Cách này chặn được việc đoán mã kế tiếp bằng cách cộng dần, nhưng ai lấy được khoá thì vẫn tính ra mã. Tài liệu nhạy cảm phải kiểm quyền ở trang đích, đừng dựa vào mã khó đoán.
 
-## Lúc có người bấm vào link
+## Chuyển hướng 302 hay 301 và cache link trong Redis
 
 Trả 301 thì trình duyệt nhớ luôn địa chỉ đích, lần sau nó đi thẳng. Nhẹ cho server, nhưng bạn không đếm được click nữa, và đổi đích cũng không tới được người đã từng mở. Sản phẩm này bán thống kê nên mình chọn 302 kèm `Cache-Control: private, max-age=0`, để click nào cũng đi qua server. Chỉ khi không cần đếm và tải là nỗi lo lớn nhất thì mới dùng 301.
 
 Đọc gấp 100 lần ghi, khoảng 12.000 mỗi giây, đỉnh 35.000. Hầu hết dừng ở Redis: link của một ngày chỉ chiếm chừng 2,2 GB. Không có trong Redis mới xuống ScyllaDB, nơi bảng chỉ có một kiểu truy vấn là tìm theo mã. Click được đẩy vào Kafka mà không chờ xác nhận, vì thống kê có trễ cũng không được làm chậm người đang mở link. Bot hay dò những mã không tồn tại, lần nào cũng lọt xuống database, nên hãy cache cả câu trả lời "không có" trong vài chục giây.
 
-## Nếu đề đổi thành mỗi URL một mã
+## Mỗi URL một mã với INSERT IF NOT EXISTS
 
-Người phỏng vấn hay đổi đề ở đây. Phản xạ đầu tiên là tra xem URL đã có mã chưa, chưa có thì ghi. Hai request cùng tra một lúc, cùng thấy chưa có, và bạn có hai mã. Hãy để database quyết định: một bảng `url_by_hash` với khoá là hash của URL, ghi bằng `INSERT ... IF NOT EXISTS`. Ai thua thì đọc lại mã của người thắng. Cho khách tự đặt mã cũng làm y như vậy.
+Người phỏng vấn hay đổi đề thành mỗi URL chỉ có một mã. Cách nhiều người nghĩ tới đầu tiên là tra xem URL đã có mã chưa, chưa có thì ghi. Hai request cùng tra một lúc, cùng thấy chưa có, và bạn có hai mã. Hãy để database quyết định: một bảng `url_by_hash` với khoá là hash của URL, ghi bằng `INSERT ... IF NOT EXISTS`. Ai thua thì đọc lại mã của người thắng. Cho khách tự đặt mã cũng làm y như vậy.
 
 ## Bài tập
 
-### Bài 1: Ba đề xuất sinh mã
+### Bài 1: Chọn MD5, Snowflake hay UUID để sinh mã
 
 Yêu cầu: một URL có thể có nhiều mã, mã không đoán được, dài tối đa 8 ký tự. AI đưa ba cách: (A) `MD5(longUrl)` cắt 7 ký tự; (B) Snowflake rồi Base62; (C) UUID v4 rồi Base62 cắt 8 ký tự, ghi `IF NOT EXISTS`, trùng thì thử lại. Bạn giữ cách nào?
 
@@ -189,7 +189,7 @@ Loại A vì cùng URL luôn ra cùng mã, trái yêu cầu, và cắt còn 7 k�
 C dùng được. 62⁸ là khoảng 2,2 × 10¹⁴ mã, với 14,6 tỷ link thì vẫn có trùng nhưng hiếm, `IF NOT EXISTS` cộng thử lại là đủ. Phát số theo khoảng rồi xáo hơn C khi muốn mã 7 ký tự và không muốn viết đoạn thử lại.
 ::::
 
-### Bài 2: Một link chiếm 30% lượt đọc
+### Bài 2: Hot key Redis khi một link chiếm 30% lượt đọc
 
 Giờ đầu chiến dịch, một link chiếm 30% lượt đọc toàn hệ thống và một node Redis lên 95% CPU. Bạn làm gì?
 

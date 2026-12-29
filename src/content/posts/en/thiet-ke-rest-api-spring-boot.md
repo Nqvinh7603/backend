@@ -17,25 +17,25 @@ Adding a field leaves old apps working; renaming, removing or retyping one break
 :::
 
 ::::sheet
-### Spring Boot and REST
-Spring Boot is Spring plus auto-configuration, starters and an embedded server, run with `java -jar`. REST is an architectural style: resources have URLs, exchanged as JSON over standard HTTP methods.
+### What Spring Boot and REST are
+Spring Boot is Spring plus auto-configuration, starters and an embedded server, run with `java -jar`. REST is an architectural style where each resource has a URL and is exchanged through standard HTTP methods.
 
-- Every default can be overridden
-- Six REST constraints, including stateless
+- Every default setting can be overridden
+- REST has six constraints, including statelessness
 - Most APIs only reach Richardson level 2
-- Almost nobody does HATEOAS
+- Very few APIs use HATEOAS
 
-### URL conventions
-HTTP methods are already verbs, so URLs are plural nouns, kebab-case, versioned. Any JSON naming style works as long as it is consistent.
+### REST URL conventions
+HTTP methods are already verbs, so URLs use plural nouns, kebab-case and a version. Any JSON naming style works as long as it is consistent.
 
 | Action | Request |
 | --- | --- |
 | Create an order | `POST /v1/orders` |
 | Partial update | `PATCH /v1/users/34` |
-| Not CRUD | `POST /v1/orders/145/cancel` |
+| Action outside CRUD | `POST /v1/orders/145/cancel` |
 
-### Offset or cursor
-`LIMIT 10 OFFSET 1000` still reads and drops 1000 rows, and repeats or skips items when data changes. A cursor (keyset) remembers where the last page ended.
+### Offset or cursor pagination
+`LIMIT 10 OFFSET 1000` still reads and drops 1000 rows, and repeats or skips rows when data changes. A **cursor** continues from the last row of the previous page.
 
 ```sql
 SELECT id, title, created_at FROM courses
@@ -44,17 +44,17 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-### Versioning and one error format
-The version can go anywhere, as long as it is clear which changes break clients. Errors follow RFC 9457 Problem Details, with a `trace_id` and no stack trace.
+### API versioning and Problem Details errors
+A public API should put the version in the URL and document which changes break clients. Errors follow **Problem Details** (RFC 9457), with a `trace_id` and no stack trace.
 
 | Change | Kind |
 | --- | --- |
 | Add a field or endpoint | Compatible |
-| Rename, remove, change type | Breaking, needs a new version |
-| Retire the old version | Announce via `Deprecation`, `Sunset` |
+| Rename, remove, change type | Breaking change, needs a new version |
+| Retire the old version | Announce with `Deprecation`, `Sunset` |
 
-### Caching and ETags
-`no-cache` may store but must revalidate with the server; `no-store` never stores. An ETag is the response's version number.
+### Cache-Control and ETag
+`no-cache` allows storing but requires revalidation before reuse, while `no-store` forbids storing. An **ETag** identifies a response's version.
 
 ```mermaid
 sequenceDiagram
@@ -66,8 +66,8 @@ sequenceDiagram
   S-->>C: 412 if it is now v8
 ```
 
-### Layers and DTOs
-Split controller → service → repository, one job per layer, and expose only DTOs. In a large project, consider packaging by feature.
+### Controller, service, repository and DTO layers
+The controller, service and repository each have one job, and the API returns only DTOs. In a large project, consider packaging by feature.
 
 ```mermaid
 flowchart TD
@@ -76,17 +76,17 @@ flowchart TD
 ```
 
 ### Remember
-- URLs: plural nouns, kebab-case, with `/v1`.
-- Cursors are stable but can't jump straight to page 37.
-- Always cap the maximum `size`, e.g. 100.
+- URLs use plural nouns, kebab-case and `/v1`.
+- Cursors don't repeat rows but can't jump straight to page 37.
+- Always cap `size`, for example at 100.
 - `If-Match` is optimistic locking over HTTP.
 ### Interview points
-- Why not return entities from the API? → Leaks fields, lazy loading, DB schema becomes contract.
-- What's wrong with offset pagination? → Deep pages slow, items repeat or skip.
-- When pick gRPC over REST? → Internal services that need speed.
+- Why not return entities from the API? → They leak fields, fire lazy queries, and tie the API to the schema.
+- What's wrong with offset pagination? → Deep pages are slow, and rows repeat or get skipped.
+- When do you pick gRPC over REST? → When internal services need low latency.
 ### Common mistakes
-- `?sort=+price`: the `+` decodes to a space.
-- Long ids above 2^53 get rounded in JavaScript.
+- Sending `?sort=+price` unencoded, so the `+` becomes a space.
+- Returning ids above 2^53 as numbers, which JavaScript rounds.
 - Thinking `ShallowEtagHeaderFilter` saves CPU or database queries.
 ::::
 
@@ -122,23 +122,23 @@ A team changes `price` from the number `250000` to the object `{"amount": 250000
 
 The server can be redeployed in minutes, but the app on a customer's phone can't be called back. So before every change, think of the oldest client that is still running.
 
-## Adding is fine, changing breaks
+## Breaking changes: adding a field is compatible, changing one isn't
 
 The team could have kept `price` and added a new field, say `priceInfo`, for the object. Old apps read the old field, new apps read the new one. Adding a field or an endpoint is compatible as long as clients ignore fields they don't know, so write that into your API docs. Renaming, removing, changing a type, or keeping the name but changing the meaning all break old clients.
 
-If you have to break something, open `/v2` and keep `/v1` running next to it. Warn users with the `Deprecation` and `Sunset` headers, and switch it off once the logs show no more callers. For a public API, put the version in the URL, where it is easy to spot in logs. If you prefer a header, Spring Framework 7 (Boot 4) has `@GetMapping(version = "1.1")` built in; also set `spring.mvc.apiversion.*` so it knows where to read the version.
+If a breaking change is unavoidable, open `/v2` and keep `/v1` running next to it. Warn users with the `Deprecation` and `Sunset` headers, and switch it off once the logs show no more callers. For a public API, put the version in the URL, where it is easy to spot in logs. If you prefer a header, Spring Framework 7 (Boot 4) has `@GetMapping(version = "1.1")` built in; also set `spring.mvc.apiversion.*` so it knows where to read the version.
 
-The server's own tests don't catch this, because the server and its tests move to the new name together. An AI asked to "tidy up the DTOs" is the easiest way to get it. Have CI compare the old and new OpenAPI files with `oasdiff` and fail on a breaking change.
+The server's own tests don't catch this, because the server and its tests move to the new name together. It happens most easily when you ask an AI to "tidy up the DTOs". Have CI compare the old and new OpenAPI files with `oasdiff` and fail on a breaking change.
 
-## Page 2 repeats an order from page 1
+## Offset pagination repeats rows, a cursor doesn't
 
 The same week, a partner reports that page 2 contains an order they already saw on page 1. The API pages with `LIMIT 10 OFFSET 10`. Between the two calls a new order arrived at the top, everything moved down by one, and the last order of page 1 slid onto page 2. Offset also gets slower the deeper you go: to skip 1000 rows, the database still has to read those 1000 rows.
 
 With a cursor, the client sends back the position of the last order it saw, and the server continues from there: `WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC`. A new order at the top changes nothing. The `id` has to be there because two orders can be created at the same moment.
 
-The price is that a cursor can't jump straight to page 37. For a small admin table, offset is fine. For feeds, large tables and partner APIs, use a cursor. Either way, cap `size`, at 100 for example.
+The drawback is that a cursor can't jump straight to page 37. For a small admin table, offset is fine. For feeds, large tables and partner APIs, use a cursor. Either way, cap `size`, at 100 for example.
 
-## Don't let entities out
+## Return DTOs and ProblemDetail instead of entities
 
 Returning an `@Entity` straight from the controller is quick, until the table gains a sensitive column and it shows up in the JSON by itself. Renaming a column becomes an API change too. Jackson also follows lazy relations and fires extra queries while the response is being written. So the service returns a DTO:
 
@@ -170,21 +170,21 @@ The `id` in the DTO is a string, because JavaScript keeps integers exact only up
 
 Errors should share one format too, and Spring ships `ProblemDetail`, which follows RFC 9457. Clients look at the status to decide whether to fix the request or wait and retry, so don't return `200` with `{"error": ...}`. Add a `trace_id` so you can find the logs, and leave the stack trace out.
 
-As for what comes in, an endpoint like `/me/...` takes the user from the token; don't trust a `user_id` sent by the client.
+For data sent by the client, an endpoint like `/me/...` must take the user from the token; don't trust a `user_id` sent by the client.
 
-## Two people edit the same course
+## ETag and If-Match prevent overwrites when two people edit
 
 You and a colleague both open a course at version 7. They save first, you save second, and their work is gone without anyone noticing.
 
-The `.eTag(...)` line in the code above helps here. `GET` returns the header `ETag: "7"`. When saving, the client sends `If-Match: "7"`, and if the course is already at 8, the server answers `412` so the client loads it again. You have to write the `If-Match` comparison for `PUT` yourself, and the entity still needs `@Version` so that two saves at the very same moment don't slip through. Reads benefit too: the client sends `If-None-Match: "7"`, and if nothing has changed, Spring answers `304` with no body.
+The `.eTag(...)` line in the code above helps you detect this overwrite. `GET` returns the header `ETag: "7"`. When saving, the client sends `If-Match: "7"`, and if the course is already at 8, the server answers `412` so the client loads it again. You have to write the `If-Match` comparison for `PUT` yourself, and the entity still needs `@Version` so that two saves at the very same moment don't slip through. Reads benefit too: the client sends `If-None-Match: "7"`, and if nothing has changed, Spring answers `304` with no body.
 
-## When REST isn't a good fit
+## When to use gRPC or GraphQL instead of REST
 
 If internal services call each other constantly and need low latency, gRPC suits them better, but browsers can't call it directly. GraphQL is worth considering when the website, the app and your partners need very different slices of data; in return, HTTP caching gets harder to use. For a small team, REST is nearly always enough. From here, [Advanced REST API design](https://steelreed.com/en/posts/thiet-ke-rest-api-nang-cao/) covers idempotent methods, URLs behind a gateway and sorting.
 
 ## Exercises
 
-### Exercise 1: Renaming a field
+### Exercise 1: Renaming a field in an API people already use
 
 Product wants `fullName` renamed to `name` in `GET /v1/users/{id}`. The AI offers two ways: (A) rename it in v1 and put it in the release notes; (B) add `name`, keep `fullName` marked as deprecated, send `Deprecation`/`Sunset`, and remove it only in v2. Which do you choose, and what would change your mind?
 
@@ -194,7 +194,7 @@ Choose B. Old clients can still read `fullName`, while with A old apps read `nul
 A is acceptable when you control every client and deploy them together, for example when the only one is an internal frontend in the same repo. Before you remove `fullName` in v2, measure who still calls it, using logs by `User-Agent` or API key.
 ::::
 
-### Exercise 2: Rounded ids
+### Exercise 2: Snowflake ids rounded by JavaScript
 
 After ids moved to Snowflake, the frontend reports "order not found". The log shows `GET /v1/orders/1234567890123456800` returning 404. The database has order `1234567890123456789`, and the list JSON returns `"id": 1234567890123456789`. What happened, what do you do in the next 15 minutes, and what is the real fix?
 

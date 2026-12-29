@@ -15,18 +15,18 @@ The hard part of this question is getting a number that never repeats and whose 
 :::
 
 ::::sheet
-### Requirements and numbers
-Shorten a long URL into a code that is **collision-free** and **unguessable**; reads outnumber writes 100 to 1. 62⁷ ≈ 3.5 trillion codes, so 7 characters is plenty.
+### URL shortener requirements and load estimates
+The service turns a long URL into a short, unique, hard-to-guess code, with 100 reads per write. Seven characters give 62⁷ ≈ 3.5 trillion codes, which is plenty.
 
 | Quantity | Estimate |
 | --- | --- |
 | Writes | ~116/s (10M/day) |
 | Reads | ~12K/s, peak ~35K |
-| 4 years | 14.6B links, ~22 TB incl. replicas |
+| 4 years of storage | 14.6B links, ~22 TB incl. replicas |
 | Cache for 1 day of links | ~2.2 GB |
 
-### From URL to short code
-Split it into two steps: produce **one unique integer**, then encode it in **Base62** (`a-zA-Z0-9`, URL-safe, no `+` `/` like Base64).
+### Turning a long URL into a Base62 code
+First generate a unique integer, then write it in **Base62**. Base62 uses only `0-9a-zA-Z`, so it is safe in URLs, without the `+` `/` of Base64.
 
 ```mermaid
 flowchart TD
@@ -37,26 +37,26 @@ flowchart TD
   E --> F[("ScyllaDB, partitioned by code")]
 ```
 
-### Four ways to get the number
-Pick a **token range**: each instance grabs a block of 1 million numbers, hands them out from RAM with an `AtomicLong`, and asks for more when it runs out.
+### Four ways to generate a unique number
+This design uses a **token range**. Each instance claims a block of 1 million numbers, hands them out from RAM with an `AtomicLong`, and claims another when it runs out.
 
 | Approach | Problem |
 | --- | --- |
-| Random | Collides, needs conditional writes |
-| Truncated hash | Collides, one URL gets one code |
+| Random | Can collide, needs conditional writes |
+| Truncated hash | Can collide, one URL gets one code |
 | Snowflake | No collisions but 11 characters |
 | Token range | Sequential, must be shuffled |
 
-### Redirects and caching
-The read path is **cache-aside**: Redis first, ScyllaDB on a miss. Clicks go to Kafka asynchronously so they never slow the redirect.
+### 301 and 302 redirects with cache-aside
+The server reads Redis first and goes to ScyllaDB on a miss (**cache-aside**). Clicks go to Kafka asynchronously, so they don't slow the redirect.
 
-- **302**: every click hits the server, analytics, changeable target
-- **301**: the browser remembers, less load, no analytics
-- Unknown codes: cache empty results briefly, or a Bloom filter
-- Viral link: add an in-process cache (Caffeine)
+- 302 sends every click to the server, countable, with a changeable target
+- 301 is remembered by the browser, less load but no click counts
+- For unknown codes, cache the empty result or use a Bloom filter
+- For a viral link, add an in-process cache (Caffeine)
 
-### One code per URL, and failures
-Look up an index then write, and two concurrent requests create **two codes**. Use a `url_by_hash` table as the lock, with a conditional write.
+### One code per URL under concurrent writes
+If you look up first and then write, two concurrent requests create two codes. The `url_by_hash` table uses a **conditional write**, so only one request succeeds.
 
 ```sql
 INSERT INTO url_by_hash
@@ -66,18 +66,18 @@ VALUES (?, ?) IF NOT EXISTS;
 ```
 
 ### Remember
-- The hard part is generating the number, not Base62.
-- Token range: no collisions, short, no network call per write.
-- Coordinator down: links keep coming until the range runs out.
-- Expired codes are never reused.
+- The hard part is generating a unique number; Base62 only writes it.
+- A token range needs no database call per write.
+- If PostgreSQL is down, links can be created until the range runs out.
+- Expired codes are never given to another link.
 ### Interview points
 - Why Base62 over Base64? → Base64's `+` and `/` need escaping in URLs.
-- Sequential codes are guessable, fix? → Keyed Feistel permutation, still collision-free.
-- 301 or 302 with click stats? → 302, so every click reaches the server.
+- How do you fix guessable sequential codes? → Shuffle with a keyed Feistel permutation, still collision-free.
+- 301 or 302 when you need click stats? → 302, so every click reaches the server.
 ### Common mistakes
-- Saying Snowflake collides easily: it doesn't; it's long and guessable.
-- Hashing and truncating the URL: breaks "one URL, many codes".
-- Writing analytics synchronously on the redirect path.
+- Saying Snowflake collides easily, when it is only long and guessable.
+- Hashing and truncating the URL when one URL needs many codes.
+- Writing statistics synchronously during the redirect.
 ::::
 
 ::::lab
@@ -117,9 +117,9 @@ The first version of a link shortener is usually tiny: store the URL in a databa
 
 At 10 million links a day, `id` reaches 70 million after a week, and its code is `4JIcg`. The next link gets `4JIch`, then `4JIci`. Anyone who sees two codes in a row can write a loop that walks through every link you store, including the ones pointing to customers' contracts and internal documents.
 
-## Finding a number that never repeats
+## Generating unique numbers with token ranges
 
-The easiest idea is 8 random characters. It works, except that every write needs the condition "this code doesn't exist yet" and a retry when it does.
+The easiest way to generate a code is to pick 8 random characters. It works, except that every write needs the condition "this code doesn't exist yet" and a retry when it does.
 
 Hashing the URL and keeping 7 characters has a different problem. Two customers shortening the same page get the same code, so you can't count their clicks separately, and after cutting the hash, different URLs can still collide. Snowflake ids don't collide, a point many people get wrong. They are out because 64 bits take 11 characters in Base62, and they grow with time, so they are easy to guess as well.
 
@@ -140,9 +140,9 @@ flowchart LR
   U["GET /code"] --> R[("Redis")] --> DB
 ```
 
-## Shuffle the number before turning it into letters
+## Shuffling numbers with a Feistel network so codes are hard to guess
 
-The numbers still come out as 1, 2, 3, so they need shuffling. The shuffle must have one property: two different numbers always give two different results, otherwise we're back to collisions. A Feistel network does this. It cuts the number into two halves and mixes one into the other for a few rounds with a secret key, and every round can be undone.
+The numbers still come out as 1, 2, 3, so they need shuffling before the Base62 step. The shuffle must have one property: two different numbers always give two different results, otherwise the codes collide again. A Feistel network does this. It cuts the number into two halves and mixes one into the other for a few rounds with a secret key, and every round can be undone.
 
 ```java
 final class CodeGenerator {
@@ -167,19 +167,19 @@ final class CodeGenerator {
 
 This stops people from counting upwards, but anyone who gets the keys can still compute the codes. Sensitive documents need a permission check on the target page. Don't rely on the code being hard to guess.
 
-## When someone clicks the link
+## 302 or 301 redirects, and caching links in Redis
 
 With a 301 the browser remembers the target and goes straight there next time. That's light on your servers, but you can no longer count clicks, and changing the target won't reach people who have already opened it. This product sells statistics, so I choose 302 with `Cache-Control: private, max-age=0`, and every click passes through the server. Use 301 only when you don't need to count and load is your biggest worry.
 
 There are 100 reads per write, about 12,000 per second and 35,000 at peak. Most stop at Redis, because one day of links takes only about 2.2 GB. The rest go to ScyllaDB, where the table has a single kind of query: find by code. Clicks are pushed to Kafka without waiting for an acknowledgement, since statistics may be late but must not slow down someone opening a link. Bots like to try codes that don't exist, and each try falls through to the database, so cache the "not found" answer for a few dozen seconds as well.
 
-## If the question changes to one code per URL
+## One code per URL with INSERT IF NOT EXISTS
 
-Interviewers like to change the question here. The first reflex is to look up whether the URL already has a code and write one if it doesn't. Two requests look at the same time, both see nothing, and now you have two codes. Let the database decide: a table `url_by_hash` keyed by the hash of the URL, written with `INSERT ... IF NOT EXISTS`. The loser reads back the winner's code. Letting customers choose their own code works the same way.
+Interviewers often change the question to one code per URL. The first idea most people have is to look up whether the URL already has a code and write one if it doesn't. Two requests look at the same time, both see nothing, and now you have two codes. Let the database decide: a table `url_by_hash` keyed by the hash of the URL, written with `INSERT ... IF NOT EXISTS`. The loser reads back the winner's code. Letting customers choose their own code works the same way.
 
 ## Exercises
 
-### Exercise 1: Three ways to generate codes
+### Exercise 1: MD5, Snowflake or UUID for generating codes
 
 The requirements: one URL may have many codes, codes can't be guessed, at most 8 characters. The AI offers (A) `MD5(longUrl)` cut to 7 characters; (B) Snowflake then Base62; (C) UUID v4 then Base62 cut to 8 characters, written with `IF NOT EXISTS`, retrying on a collision. Which one do you keep?
 
@@ -189,7 +189,7 @@ Drop A: the same URL always gives the same code, which breaks the requirement, a
 C works. 62⁸ is about 2.2 × 10¹⁴ codes, so with 14.6 billion links collisions happen but rarely, and `IF NOT EXISTS` plus a retry is enough. Ranges with a shuffle beat C when you want 7 characters and don't want to write the retry.
 ::::
 
-### Exercise 2: One link takes 30% of reads
+### Exercise 2: A Redis hot key when one link takes 30% of reads
 
 In the first hour of a campaign, one link takes 30% of all reads and one Redis node reaches 95% CPU. What do you do?
 

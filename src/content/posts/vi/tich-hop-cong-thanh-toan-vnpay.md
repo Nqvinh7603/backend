@@ -17,8 +17,8 @@ Khách trả tiền xong thì có hai đường báo về: trình duyệt quay l
 :::
 
 ::::sheet
-### IPN và return URL
-Sau khi khách trả tiền có hai đường song song, **không có thứ tự**. **IPN** (cổng gọi thẳng server mình, có chữ ký) là nguồn sự thật; **return URL** chỉ để hiển thị.
+### IPN và return URL báo kết quả thanh toán
+Cổng báo kết quả qua hai đường song song. Chỉ **IPN**, do server cổng gọi và có chữ ký, được đổi trạng thái đơn. **Return URL** chỉ để hiển thị.
 
 ```mermaid
 flowchart TD
@@ -30,8 +30,8 @@ flowchart TD
   E -.-> F
 ```
 
-### Booking và lần thử thanh toán
-Một booking có nhiều **lần thử thanh toán**, mỗi lần là một dòng `payment` với `txn_ref` riêng. **Partial unique index** giữ tối đa một lần thử `PENDING`.
+### Bảng payment lưu từng lần thử thanh toán
+Một booking có thể có nhiều lần thử, mỗi lần là một dòng `payment` với `txn_ref` riêng. Partial unique index chỉ cho phép một lần thử `PENDING`.
 
 ```sql
 CREATE UNIQUE INDEX payment_one_pending_idx
@@ -41,52 +41,52 @@ CREATE UNIQUE INDEX payment_one_pending_idx
 -- tiền thật đã trừ thì vẫn ghi nhận
 ```
 
-### Ký URL thanh toán
-**HMAC-SHA512** tính bằng hash secret chỉ mình và cổng biết; ai sửa số tiền trên URL thì chữ ký sai. Số tiền lấy từ DB, không từ request.
+### Ký URL thanh toán bằng HMAC-SHA512
+Chữ ký **HMAC-SHA512** dùng khoá bí mật chỉ bạn và cổng biết, nên sửa số tiền trên URL thì chữ ký sai. Backend lấy số tiền từ database.
 
 - Sắp tham số theo tên, bỏ tham số rỗng
 - Nối `ten=giatri_da_encode` bằng `&`, rồi HMAC
 - `vnp_Amount` = VND × 100: 6.820.000đ gửi `682000000`
 - So chữ ký bằng `MessageDigest.isEqual`
 
-### Handler IPN
-Kiểm theo thứ tự cố định, chuyển trạng thái trong một transaction, rồi trả **RspCode** để cổng biết có gửi lại không.
+### Thứ tự kiểm IPN và mã RspCode
+Handler kiểm lần lượt theo bảng, đổi trạng thái trong một transaction, rồi trả `RspCode` cho cổng.
 
-| Bước kiểm | Mã nếu sai |
+| Bước kiểm | Mã trả về |
 | --- | --- |
-| Chữ ký | `97` |
-| Đơn theo `vnp_TxnRef` | `01` |
-| Số tiền | `04` |
-| Đã chốt rồi / ghi xong | `02` / `00` |
+| Chữ ký sai | `97` |
+| Không có đơn theo `vnp_TxnRef` | `01` |
+| Số tiền không khớp | `04` |
+| Đơn đã xử lý trước đó / vừa ghi xong | `02` / `00` |
 
-### Idempotent và nhanh
-Cổng gửi lại IPN khi lỗi hoặc trả lời chậm. `UPDATE ... WHERE status IN (...)` làm handler **idempotent**; việc chậm đi qua **outbox**.
+### Xử lý IPN gửi trùng và việc chạy chậm
+Cổng gửi lại IPN khi bạn báo lỗi hoặc trả lời chậm. `UPDATE ... WHERE status IN (...)` giúp handler **idempotent**, còn việc chậm thì ghi vào outbox.
 
 - Lưu nguyên văn callback ở transaction riêng
-- Thất bại cũng ghi lại và trả `00`
-- Lỗi hệ thống trả `99` để cổng gửi lại
-- Xuất vé, email: worker đọc outbox sau commit
+- Khách trả thất bại thì ghi `FAILED` và trả `00`
+- Hệ thống lỗi thì trả `99` để cổng gửi lại
+- Worker đọc outbox sau commit để xuất vé, gửi email
 
 ### Ghi nhớ
-- "Đã thanh toán" (ngày T) khác "tiền đã về" (T+1).
-- Thành công khi cả `ResponseCode` và `TransactionStatus` bằng `00`.
-- URL hết hạn 15 phút thì ghế giữ 20 phút.
-- Redirect sang trang cổng thu nhỏ phạm vi PCI DSS.
+- Khách trả ngày T, tiền về tài khoản của bạn ngày T+1.
+- Giao dịch thành công khi `ResponseCode` và `TransactionStatus` đều là `00`.
+- Hạn của URL (15 phút) ngắn hơn hạn giữ ghế (20 phút).
+- Khách nhập thẻ trên trang cổng giúp giảm phạm vi PCI DSS.
 ### Điểm phỏng vấn
-- IPN khác return URL thế nào? → IPN có chữ ký, là nguồn sự thật.
-- Vì sao tách bảng `payment`? → Một booking nhiều lần thử, mỗi lần mã riêng.
-- Gửi email trong handler IPN? → Không; ghi outbox, worker gửi sau commit.
+- IPN khác return URL thế nào? → Chỉ IPN được đổi trạng thái đơn, return URL để hiển thị.
+- Vì sao tách bảng `payment`? → Mỗi lần thử cần một mã riêng.
+- Có gửi email trong handler IPN không? → Không, handler ghi outbox rồi worker gửi sau commit.
 ### Lỗi thường gặp
-- Chốt trạng thái theo `vnp_ResponseCode=00` trên return URL.
-- "Invalid checksum" vì dấu cách thành `%20`, trong khi code mẫu VNPay ký với `+`.
-- Quên nhân 100: khách chỉ bị trừ 68.200đ cho vé 6,8 triệu.
+- Đổi đơn sang đã trả khi thấy `vnp_ResponseCode=00` trên return URL.
+- Mã hoá dấu cách thành `%20` thay vì `+`, gây lỗi "Invalid checksum".
+- Quên nhân 100 nên vé 6,8 triệu chỉ thu 68.200đ.
 ::::
 
 Trang bán vé nối với VNPay, chạy thử trơn tru. Khách trả xong, trình duyệt quay về trang của mình kèm `vnp_ResponseCode=00`, code thấy `00` thì đổi booking sang `PAID` và gửi vé. Tuần đầu có một người tự gõ địa chỉ đó vào trình duyệt với số `00`, và nhận vé mà không trả đồng nào. Cũng tuần đó, một khách trả tiền thật rồi đóng luôn tab. Trình duyệt không quay về, đơn đã trả tiền cứ nằm chờ.
 
-Hai chuyện ngược nhau mà chung một nguyên nhân: đơn được chốt theo lời kể của trình duyệt.
+Hai lỗi này có chung một nguyên nhân. Backend đổi trạng thái đơn theo dữ liệu đi qua trình duyệt, mà dữ liệu đó khách sửa được và có thể không bao giờ tới.
 
-## Hai đường báo về
+## Nhận kết quả thanh toán qua IPN và return URL
 
 ```mermaid
 sequenceDiagram
@@ -99,11 +99,11 @@ sequenceDiagram
     G->>U: 9.2 về return URL: chỉ hiển thị
 ```
 
-Đường qua trình duyệt gọi là return URL. Khách sửa được nó, và nó có thể không bao giờ tới. Đường còn lại là IPN, server của cổng gọi thẳng server của bạn, kèm chữ ký. Chỉ IPN được ghi xuống database. Trang quay về thì hỏi trạng thái đơn từ backend rồi hiện ra.
+Cổng báo kết quả về bằng hai đường. Đường qua trình duyệt gọi là return URL, chính là đường đã gây ra hai lỗi trên. Đường còn lại là IPN, server của cổng gọi thẳng server của bạn, kèm chữ ký. Chỉ IPN được ghi xuống database. Trang quay về thì hỏi trạng thái đơn từ backend rồi hiện ra.
 
 Hai đường chạy song song, không biết đường nào tới trước. Trang quay về mà đơn chưa chốt thì hiện "đang xác nhận" và hỏi lại sau vài giây, đừng báo thất bại.
 
-## Mỗi lần bấm là một dòng
+## Lưu từng lần thử thanh toán trong bảng payment
 
 Khách trả lần đầu bị từ chối thẻ, bấm lại lần hai. Cổng không nhận lại một mã đã dùng, nên dùng mã booking làm mã thanh toán là lần hai hỏng ngay. Tách riêng một bảng `payment`, mỗi lần thử một `txn_ref`, ví dụ `PAY-<booking>-<n>`:
 
@@ -120,9 +120,9 @@ CREATE TABLE payment (
 CREATE UNIQUE INDEX one_pending_payment ON payment (booking_id) WHERE status = 'PENDING';
 ```
 
-Index ở cuối bảo đảm mỗi booking chỉ có một lần thanh toán đang chờ, đỡ được cảnh khách mở hai tab. Hạn của URL nên ngắn hơn hạn giữ ghế, chẳng hạn 15 và 20 phút, để không ai trả tiền cho cái ghế vừa bị nhả.
+Index ở cuối bảo đảm mỗi booking chỉ có một lần thanh toán đang chờ, kể cả khi khách mở hai tab. Hạn của URL nên ngắn hơn hạn giữ ghế, chẳng hạn 15 và 20 phút, để không ai trả tiền cho cái ghế vừa bị nhả.
 
-## Ký URL
+## Ký URL thanh toán bằng HMAC-SHA512
 
 Số tiền do backend tính từ database, frontend chỉ gửi mã booking lên. Sau đó bạn ghép các tham số thành một chuỗi rồi ký bằng khoá bí mật cổng cấp. Ai sửa số tiền trên URL thì chữ ký không còn khớp.
 
@@ -149,7 +149,7 @@ Cổng làm lại đúng phép tính này ở phía họ, nên hai bên phải r
 
 Tên tham số ở đây theo tài liệu VNPay 2.1.0, khi làm hãy đối chiếu với bản cổng đưa cho bạn. Momo, ZaloPay hay OnePay đi cùng một luồng, chỉ khác tên và cách ghép chuỗi.
 
-## Trả lời IPN
+## Xử lý IPN và trả RspCode cho cổng
 
 Việc đầu tiên là lưu nguyên văn những gì cổng gửi vào một bảng riêng, trước khi kiểm bất cứ thứ gì. Sau này có tranh cãi thì đó là bằng chứng duy nhất bạn có.
 
@@ -163,7 +163,7 @@ Xuất vé, gửi email, xuất hoá đơn thì đừng làm trong handler này.
 
 ## Bài tập
 
-### Bài 1: Duyệt handler
+### Bài 1: Tìm lỗi trong handler nhận return URL
 
 Handler nhận return URL. Nếu `vnp_ResponseCode == "00"` thì chạy `UPDATE booking SET status = 'PAID' WHERE booking_code = ?` với mã lấy từ `vnp_TxnRef`, gửi email, rồi chuyển sang trang cảm ơn. Bạn tìm được bao nhiêu lỗi?
 
@@ -177,7 +177,7 @@ Handler nhận return URL. Nếu `vnp_ResponseCode == "00"` thì chạy `UPDATE 
 7. Gửi email ngay trong handler. Đưa qua outbox.
 ::::
 
-### Bài 2: Chỉ vài đơn bị "Invalid checksum"
+### Bài 2: Lỗi "Invalid checksum" chỉ xảy ra ở vài đơn
 
 Đơn có `vnp_OrderInfo` là "Thanh toan don 123" thì cổng báo sai chữ ký, đơn "ThanhToan123" thì không. AI khuyên đổi khoá bí mật rồi tạo lại URL. Bạn thấy sao, và làm gì để lần sau không gặp nữa?
 

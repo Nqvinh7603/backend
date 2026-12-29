@@ -17,16 +17,16 @@ A test is worth keeping when some wrong version of the code would make it fail. 
 :::
 
 ::::sheet
-### Why developers write tests
-Automated tests are a safety net for change: they catch **regressions** (old bugs returning) and let you **refactor without fear**. Their value grows with how often code changes.
+### How unit tests help when code changes
+Automated tests catch a **regression**, which is working behaviour broken by a later change.
 
-- Fixing bug A breaks B: a test fails on your machine
-- Test names are living docs for business rules
-- Bug fix: write a failing reproduction first, then fix
-- Skip getters/setters and pass-through code
+- If fixing bug A breaks B, a test fails on your machine
+- Test names tell you the business rules
+- Before fixing a bug, write a test that reproduces it
+- Getters, setters and pass-through code don't need tests
 
-### What to unit test
-The test pyramid is a cost principle, not a required ratio. Unit tests cover **decisions**; the **wiring** belongs to slice/integration tests.
+### Which code to unit test
+Unit tests suit code that decides or calculates. Leave queries, HTTP mapping and the wiring between layers to slice or integration tests.
 
 | Kind of code | Test with |
 | --- | --- |
@@ -35,8 +35,8 @@ The test pyramid is a cost principle, not a required ratio. Unit tests cover **d
 | HTTP mapping, JPQL queries | Slice test |
 | Repository pass-through | No unit test |
 
-### AAA structure
-Each test has Arrange (set up), Act (call **one** behaviour), Assert (check the result); BDD calls it Given–When–Then. The name states the expected outcome.
+### The Arrange, Act, Assert structure of a test
+Each test has three parts: set up, call one behaviour and check the result. BDD calls them Given, When, Then. The test name states the expected outcome.
 
 ```java
 @Test
@@ -50,8 +50,8 @@ void rejectsDuplicateEmailWithoutHashingOrSaving() {
 }
 ```
 
-### Stub, mock, spy, fake
-A **stub** feeds data, a **mock** checks side effects; stub queries, verify commands. `MockitoExtension` turns on **strict stubs**: an unused stub fails the test.
+### Differences between stub, mock, spy and fake
+A **stub** returns prepared data to the code, while a **mock** checks whether a call happened. `MockitoExtension` turns on strict stubs, so an unused stub fails the test.
 
 | Kind | Mockito |
 | --- | --- |
@@ -60,8 +60,8 @@ A **stub** feeds data, a **mock** checks side effects; stub queries, verify comm
 | Spy | `doReturn(..).when(spy).m()` |
 | Fake | Hand-written `InMemoryUserRepository` |
 
-### Measuring test strength
-Coverage measures lines **executed**, not lines **checked**. Ask "if I delete this line, which test fails?", and measure with **mutation testing** (PIT).
+### Evaluating a test suite with mutation testing
+Coverage only tells you which lines ran. **Mutation testing** changes the code and looks for a failing test; the usual tool is PIT.
 
 ```mermaid
 flowchart TD
@@ -73,16 +73,16 @@ flowchart TD
 
 ### Remember
 - Don't mock value objects, DTOs, records or entities.
-- Wrap third-party SDKs in an adapter; mock your own interface.
-- Inject a `Clock` to test time; don't call `Instant.now()`.
-- Unit tests can't see race conditions; a UNIQUE constraint stops them.
+- Put third-party SDKs behind your own interface and mock that.
+- Inject a `Clock` to test time instead of calling `Instant.now()` directly.
+- Unit tests can't detect race conditions. Use a UNIQUE constraint to block duplicate data.
 ### Interview points
-- Mock vs stub? → A stub feeds data, a mock checks side effects.
-- 85% coverage, bugs still slip? → Use mutation testing, read surviving mutants.
-- Mock `RestTemplate`? → No; wrap an adapter, test it with WireMock.
+- How does a mock differ from a stub? → A stub supplies data, a mock checks calls.
+- What if bugs get past 85% coverage? → Run mutation testing and write tests for the surviving mutants.
+- Should you mock `RestClient`? → No, wrap it in an adapter and test the adapter with WireMock.
 ### Common mistakes
-- Mirror tests: stub, call, verify that call, catching no bugs.
-- Using `when(spy.get(0))`: the real method runs while stubbing.
+- Tests that only check the value they just stubbed, so they catch no bugs.
+- Writing `when(spy.get(0))`, which runs the real method while stubbing.
 - Silencing strict stubs with `lenient()` instead of deleting the extra stub.
 ::::
 
@@ -116,21 +116,21 @@ AI writes 40 tests for `DiscountService` in under a minute. Coverage is 92%, CI 
 
 Open the suite and you find it tries an order of 100,000 and one of 1,000,000. Those two give the same result whichever comparison is used. The place most likely to go wrong, right around 500,000, isn't touched by any test.
 
-## Try to break the code
+## Check test quality by breaking the code
 
 When I review tests, I pick a line in the main code, imagine deleting it or flipping its sign, and look for the test that would fail. If I can't find one, that line isn't checked, whatever the coverage says, because coverage only records that the line ran.
 
-After a few rounds you recognise the tests that are always green. One kind tells the mock to return a user, calls the service, then checks that it got that same user. It is only looking at its own instructions. Another uses `any()` or `anyString()` everywhere, so code that passes the wrong id still matches. Another only checks that something "was called" and never looks at the result.
+After a few rounds you recognise the tests that are always green. One kind tells the mock to return a user, calls the service, then checks that it got that same user. It only checks the value it supplied itself. Another uses `any()` or `anyString()` everywhere, so code that passes the wrong id still matches. Another only checks that something "was called" and never looks at the result.
 
 PIT automates exactly this kind of check. It makes small changes in the code, such as `>=` to `>`, reruns the tests, and lists the changes no test noticed. This is called mutation testing. It takes a long time, so I keep it for packages that deal with money and run it at night. The list it produces is also a very good thing to hand to an AI to write the missing tests.
 
-## Where a unit test pays off
+## Which code needs unit tests and which needs integration tests
 
 A unit test runs in a few milliseconds because there is no Spring to start and no database. It suits the places where code has to decide: how big a discount, how to normalise this email, whether to check for duplicates before hashing the password.
 
 A method that only calls a repository and returns the result has no decision to check. What can go wrong there is the query, a column name or the JSON it returns, and a mock can't tell you anything about those. Leave them to [slice tests and Testcontainers](https://steelreed.com/en/posts/test-spring-boot-slice-va-testcontainers/). For a service that is mostly CRUD, having more integration tests than unit tests is normal.
 
-## A test that says what must not happen
+## Writing a JUnit and Mockito test with Arrange, Act, Assert
 
 The example below signs up an account with an email that already exists. It has three parts, prepare, call and check, usually called Arrange, Act, Assert.
 
@@ -161,17 +161,17 @@ The name is worth some effort too. When CI is red, it is the first line you read
 
 Spring Boot 4 uses JUnit 6 and Mockito 5, and the code above runs there just as it does on JUnit 5. In tests that load Spring, `@MockBean` has been removed; use `@MockitoBean`.
 
-## Go easy on the mocks
+## When to mock and when to use real objects
 
-I only mock things that make a test slow or reach outside, and whose interface the team wrote: a repository, a notification sender. For `Money`, DTOs and entities, just `new` the real thing. Mock `Money`, and you are checking a number you dictated yourself, while the addition inside never runs. Put someone else's SDK behind an interface of your own and mock that.
+I only mock things that make a test slow or reach outside, and whose interface the team wrote: a repository, a notification sender. For `Money`, DTOs and entities, just `new` the real thing. Mock `Money`, and you are only checking a number you set up yourself, while the addition inside never runs. Put someone else's SDK behind an interface of your own and mock that.
 
 If something only feeds data to the code, tell it what to return (a stub) and check the final result. Save `verify` for when the call itself is the result, such as a mail being sent or nothing being saved. Verify everything, and each change to how the code is written inside turns a pile of tests red with nothing actually wrong.
 
-Mockito also fails a test when a `when` line is never used. It is a little annoying, but it tells you the test and the code have drifted apart. Delete the extra line; don't add `lenient()` to silence it.
+Mockito also fails a test when a `when` line is never used. It is a little annoying, but it tells you the test and the code have drifted apart. Delete the extra line; don't add `lenient()` to turn the error off.
 
 ## Exercises
 
-### Exercise 1: "100% covered"
+### Exercise 1: 100% coverage with no boundary value test
 
 The AI tests `boolean isEligible(long amount) { return amount >= 500_000; }` and reports "100% line and branch coverage":
 
@@ -196,7 +196,7 @@ void eligibilityStartsExactlyAtThreshold(long amount, boolean expected) {
 The `500000, true` row catches the `>` and a threshold that moved up. The `499999, false` row catches one that moved down.
 ::::
 
-### Exercise 2: Green one run, red the next
+### Exercise 2: A flaky test caused by Instant.now()
 
 `tokenExpiresAfterSevenDays` fails about 1 in 50 CI runs and passes on a rerun: `expected: false but was: true`. The service calls `Instant.now()`, and the test creates the token with `Instant.now().plus(Duration.ofDays(7))`. Why, and how do you fix it?
 

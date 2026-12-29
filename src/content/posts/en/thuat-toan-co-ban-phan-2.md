@@ -17,15 +17,15 @@ Quicksort is fast, but with a fixed pivot it breaks on sorted data, while merge 
 :::
 
 ::::sheet
-### Divide and conquer
-**Divide and conquer**: split the problem, solve the pieces recursively, then combine. It takes sorting from O(n²) (about three hours for a million items) down to **O(n log n)**.
+### Divide and conquer in merge sort and quicksort
+**Divide and conquer** means splitting a problem, solving the parts recursively, then combining them.
 
-- Merge sort: easy split, hard combine
-- Quicksort: hard split (partition), no combine
-- Both: O(n log n) on average
+- Merge sort splits easily and does its work when merging
+- Quicksort does its work when partitioning and needs no merge
+- Both are O(n log n) on average
 
-### Merge sort
-Split in half, sort each half, then **merge** with two pointers. The recursion tree has log n levels, each costing O(n) to merge, so it is always **O(n log n)**.
+### Merge sort is always O(n log n)
+Merge sort splits the array in half, sorts each half, then merges with two pointers. The recursion tree has log n levels, each costing O(n) to merge.
 
 ```mermaid
 flowchart TD
@@ -37,18 +37,18 @@ flowchart TD
   E --> F
 ```
 
-### Quicksort and the pivot
-Pick a **pivot**, move smaller items left and larger right; the pivot lands in place, then recurse on both sides. In-place, but a bad pivot gives **O(n²)**.
+### Quicksort and choosing the pivot
+Quicksort moves items smaller than the **pivot** left and larger ones right, then recurses on both sides. A bad pivot makes it O(n²).
 
 | Problem | Fix |
 | --- | --- |
 | Fixed pivot, sorted array | Random pivot, median-of-three |
 | Many duplicates | Three-way partition |
-| Deep recursion stack | Recurse into the smaller half |
-| Adversarial input | Introsort: switch to heap sort |
+| Deep recursion stack | Recurse on the smaller half, loop on the other |
+| Adversarial input | Switch to heap sort (introsort) |
 
-### Which algorithm to pick
-Comparison sorts need at least **Ω(n log n)**; counting sort beats it by using values as array indices.
+### Comparing merge, quick, counting sort and TimSort
+Comparison sorts need at least Ω(n log n) comparisons. Counting sort beats that by using values as array indices.
 
 | Algorithm | Worst case | Stable |
 | --- | --- | --- |
@@ -57,8 +57,8 @@ Comparison sorts need at least **Ω(n log n)**; counting sort beats it by using 
 | Counting | O(n + k), small keys | Yes |
 | TimSort | O(n log n), best O(n) | Yes |
 
-### How Java sorts
-Primitives use **Dual-Pivot Quicksort** (stability doesn't matter: two 5s are identical). Objects use **TimSort**: stable, merges existing runs.
+### Java uses Dual-Pivot Quicksort and TimSort
+Primitive arrays use Dual-Pivot Quicksort, because equal numbers are identical. Objects use **TimSort**, which is **stable**.
 
 ```java
 // Arrays.sort(int[]): Dual-Pivot Quicksort
@@ -68,38 +68,38 @@ orders.sort(Comparator
     .thenComparingInt(Order::amount));
 ```
 
-### Comparator traps and where to sort
-A **Comparator** must be symmetric, transitive and stable over time. In a backend, **sort where the data lives**: `ORDER BY` with an index.
+### Writing a correct Comparator and sorting in the database
+A `Comparator` must be consistent: if a goes before b, b goes after a. Data in a database is best sorted by `ORDER BY` with an index.
 
-- `(x, y) -> x - y` overflows; use `Integer.compare`
-- Broken contract: TimSort throws `IllegalArgumentException`
-- `null` throws `NullPointerException`; use `nullsFirst`/`nullsLast`
-- Top K: a size-K `PriorityQueue`, O(n log K)
+- `(x, y) -> x - y` can overflow, so use `Integer.compare`
+- A wrong comparator can make TimSort throw `IllegalArgumentException`
+- If a key can be `null`, use `nullsFirst` or `nullsLast`
+- Get the top K with a size-K `PriorityQueue` in O(n log K)
 
 ### Remember
-- Merge sort is stable because `<=` takes the left item first.
-- Quicksort is fastest in practice: in-place and cache-friendly.
+- Merge sort is stable because `<=` takes the left item first on ties.
+- Quicksort is usually fast because it is in-place and cache-friendly.
 ### Interview points
-- Avoid quicksort's worst case? → Random pivot, three-way partition, introsort.
-- Why do primitives and objects sort differently? → Objects need stability, primitives don't.
-- Why is `a - b` dangerous? → Subtraction overflows and returns the wrong sign.
+- How do you avoid O(n²) in quicksort? → Use a random pivot and three-way partitioning.
+- Why does Java sort primitives and objects differently? → Objects need stability, primitives don't.
+- Why is `a - b` dangerous? → Subtraction can overflow and return the wrong sign.
 ### Common mistakes
-- Lomuto on all-equal elements is still O(n²), even with a random pivot.
-- `.reversed()` at the end flips the whole comparator chain, not one key.
+- Lomuto partitioning on all-equal elements is still O(n²), even with a random pivot.
+- `.reversed()` at the end flips every key, not just the last.
 - Calling `sort` on `List.of(...)` throws `UnsupportedOperationException`.
 ::::
 
-A job sorts 1 million orders by id with a hand-written quicksort that takes the last element as its pivot. Tests on random arrays run beautifully. On the first night in production, the rows come out of the database already ordered by id. I rebuilt this case on JDK 25: it ran for over 3 seconds, reached recursion level 24,700, and died with a `StackOverflowError`.
+A job sorts 1 million orders by id with a hand-written quicksort that takes the last element as its pivot. Tests on random arrays all pass. On the first night in production, the rows come out of the database already ordered by id. I rebuilt this case on JDK 25: it ran for over 3 seconds, reached recursion level 24,700, and died with a `StackOverflowError`.
 
 Already sorted data should have been the easiest case.
 
-## A pivot at the end removes one element at a time
+## Quicksort becomes O(n²) with a fixed pivot on sorted data
 
 Quicksort picks an element as the pivot, moves smaller values to the left and larger ones to the right, then repeats on both sides. If the pivot lands near the middle, the array halves every time, and about 20 levels are enough for a million elements.
 
-If the array is already ascending and you take the last element, everything else ends up on the left. You scan a million elements to remove one, then scan 999,999 more. That makes it O(n²) and n levels deep. An array with a great many equal values ends the same way under the simple partitioning scheme.
+If the array is already ascending and you take the last element, everything else ends up on the left. You scan a million elements to remove one, then scan 999,999 more. That makes it O(n²) and n levels deep. An array with a great many equal values is also O(n²) under the simple partitioning scheme.
 
-The cure is to pick the pivot at random and gather values equal to it in the middle, where they are never touched again:
+The fix is to pick the pivot at random and gather values equal to it in the middle, where they are never touched again:
 
 ```java
 static void quickSort3Way(int[] a, int lo, int hi) {
@@ -118,7 +118,7 @@ static void quickSort3Way(int[] a, int lo, int hi) {
 
 On the same million sorted numbers this version finishes in about 50 milliseconds. If all the numbers are the same, it makes a single pass.
 
-## Merge sort has no bad days
+## Merge sort is always O(n log n) and stable
 
 Merge sort splits in half without looking at the values, sorts each half, then merges them with two pointers. Each level costs one pass over the array and there are about log₂ n levels, so it is O(n log n) whatever the data looks like.
 
@@ -136,17 +136,17 @@ In return it needs an extra array of size n. It also has something quicksort lac
 
 Databases rely on merge sort too when an `ORDER BY` doesn't fit in memory: sort one chunk at a time, write the chunks to disk, then merge them. `external merge` in PostgreSQL's `EXPLAIN ANALYZE` means this is happening, and often an index on the right column removes the sort altogether.
 
-## Which one Java uses
+## Java uses quicksort for int[] and TimSort for objects
 
-`Arrays.sort(int[])` uses a variant of quicksort with two pivots. Two identical 5s can go in either order, so it doesn't need to be stable, and since Java 14 it has a fallback that keeps the worst case at O(n log n).
+`Arrays.sort(int[])` uses a variant of quicksort with two pivots. Two identical 5s can go in either order, so it doesn't need to be stable. Since Java 14 it switches to heap sort when the recursion gets too deep, which keeps the worst case at O(n log n).
 
-`List.sort` and `Arrays.sort(Object[])` use TimSort, a relative of merge sort. Two orders with the same amount are still different orders, so their sequence has to be kept. TimSort looks for stretches that are already ascending and merges them, which is why nearly sorted data costs almost nothing.
+`List.sort` and `Arrays.sort(Object[])` use TimSort, a variant of merge sort. Two orders with the same amount are still different orders, so their sequence has to be kept. TimSort looks for stretches that are already ascending and merges them, which is why nearly sorted data takes only about O(n).
 
 These two cover nearly everything. Write your own quicksort to understand it, and to answer in interviews.
 
-## The comparator is where you can really go wrong
+## Comparator bugs from subtraction and inconsistent results
 
-Java takes care of the algorithm, but you write the part that says who goes first. The most familiar mistake is returning the difference of two numbers:
+Java takes care of the algorithm, but you write the rule for which element goes first. The most familiar mistake is returning the difference of two numbers:
 
 ```java
 Comparator<Integer> bad = (x, y) -> x - y;
@@ -156,11 +156,11 @@ Comparator<Integer> good = Integer::compare;
 
 The result is wrong and nothing tells you. `Integer.compare`, `comparingInt` and `comparingDouble` avoid it.
 
-A comparator also has to be consistent: if a goes before b then b goes after a, and asking again gives the same answer. So don't read the clock or a random number inside it. If there can be a `null`, wrap it in `Comparator.nullsLast(...)`. When the rules are broken, TimSort may throw `Comparison method violates its general contract!`, or it may quietly return a wrong order. Exercise 2 is a case where it speaks up.
+A comparator also has to be consistent: if a goes before b then b goes after a, and comparing them again gives the same result. So don't read the clock or a random number inside it. If there can be a `null`, wrap it in `Comparator.nullsLast(...)`. When the rules are broken, TimSort may throw `Comparison method violates its general contract!`, or it may quietly return a wrong order. Exercise 2 is a case where TimSort throws this error.
 
 ## Exercises
 
-### Exercise 1: The whole chain got reversed
+### Exercise 1: reversed() flips the whole Comparator chain
 
 Employees have to be sorted by department ascending, then highest salary first, then by name. The AI writes:
 
@@ -185,7 +185,7 @@ employees.sort(Comparator.comparing(Employee::department)
 ```
 ::::
 
-### Exercise 2: It only fails in production
+### Exercise 2: Comparison method violates its general contract
 
 A ranking job throws `IllegalArgumentException: Comparison method violates its general contract!` on a few hundred thousand rows. The test with 50 rows is always green. The comparator compares a `double` `score` with `a.score < b.score ? -1 : 1`. Why does this happen, and what is the fix?
 

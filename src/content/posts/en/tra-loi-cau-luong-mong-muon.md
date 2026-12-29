@@ -19,29 +19,29 @@ The interview is going well, and then HR asks: "What salary are you looking for?
 
 Maybe, maybe not. You can't tell, because you came up with that number in three seconds.
 
-## Find the number the night before
+## Research market salaries before the interview
 
-Open a few job posts for the same role in the same city and write down the ones that state a salary. Ask a friend or two in the field. Look at a public salary survey if there is one. You end up with a range: what people with, say, two years of experience tend to be paid here.
+The night before, open a few job posts for the same role in the same city and write down the ones that state a salary. Ask a friend or two in the field. Look at a public salary survey if there is one. You end up with a range: what people with, say, two years of experience tend to be paid here.
 
 Then set a floor for yourself, the number below which you say no. Keep it in your head and don't mention it in the interview. The range you say out loud should start at that floor or above it, because a company that hears a range tends to pay near the bottom.
 
-## When you know the market
+## Answer with a salary range when you know the market
 
-Say it plainly, with the reason:
+State the range you want plainly, with the reason:
 
 > "For a backend Java role with about 2 years of experience, I see companies paying around this level, so I'm hoping for 20 to 24 million, depending on the scope and the benefits."
 
-20 to 24 is only an example; use the range you found. Two parts of that line do the work. "I see companies paying" shows that you looked it up. "Depending on the scope and the benefits" lets you change the number once you know more about the job. Say 20 flat, and 20 is almost certainly what you get.
+20 to 24 is only an example; use the range you found. Two parts of that line matter. "I see companies paying" shows that you looked it up. "Depending on the scope and the benefits" lets you change the number once you know more about the job. Say 20 flat, and 20 is almost certainly what you get.
 
-## When you know nothing yet
+## Ask for the company's budget when the role is unclear
 
 Sometimes you don't yet know what the job includes, whether there is on-call at night, or whether you would be responsible for other people. Asking back is reasonable then:
 
 > "I'd like to understand the scope a little better. Could you share the budget range for this role?"
 
-Many companies have pay bands and will tell you. If HR still wants to hear your number first, give it, using the line above. Dodging once is fine. The second time, the conversation starts to feel awkward.
+Many companies have pay bands and will tell you. If HR still wants to hear your number first, give it, using the line above. Asking back once is fine. If you avoid the question a second time, the conversation starts to feel awkward.
 
-## Two offers, both 20 million
+## Compare two offers by total yearly pay
 
 One company pays 20 million, with a 13th month written into the contract and full pay during probation. The other also pays 20 million, but the 13th month "depends on how the year goes" and the two months of probation pay 85%. If the 13th month equals one month's salary, the second offer can be 26 million lower after the first year: 20 million for the 13th month and 6 million over the two months of probation.
 
@@ -51,7 +51,7 @@ So before you talk about the number, ask everything in one go:
 
 On probation: Vietnamese labour law allows a minimum of 85% of the full salary, so hearing 85% doesn't mean you are being squeezed. It is just nicer to know before you sign than on your first payday. Ask how often salaries are reviewed too, and on what basis.
 
-## They ask what you earn now
+## Answer when they ask for your current salary
 
 This one is harder, because the new salary tends to be pulled towards the old one. Don't lie, since some companies ask to see a payslip. You can give the number together with what has changed since:
 
@@ -59,7 +59,7 @@ This one is harder, because the new salary tends to be pulled towards the old on
 
 You can also decline. "I'd rather not share my current salary, but what I'm looking for is…" is a perfectly normal sentence.
 
-## When the offer comes
+## Respond to and negotiate the first offer
 
 You don't have to answer the first offer during the call. Thank them and ask for a day or two to read it; companies rarely withdraw an offer over that. If it is lower than you hoped, ask once, with a reason: another offer you hold, or a scope that turned out bigger than discussed. If they don't move, compare it with your floor and decide.
 

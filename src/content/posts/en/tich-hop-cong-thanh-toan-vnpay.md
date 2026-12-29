@@ -17,8 +17,8 @@ After the customer pays, word comes back by two routes: the browser returns to y
 :::
 
 ::::sheet
-### IPN and the return URL
-After the customer pays there are two parallel paths, **with no ordering**. The **IPN** (the gateway calling your server, signed) is the source of truth; the **return URL** is for display only.
+### How the IPN and return URL report a payment
+The gateway reports the result by two parallel routes. Only the **IPN**, a signed call from its server, may change the order. The **return URL** is for display.
 
 ```mermaid
 flowchart TD
@@ -30,8 +30,8 @@ flowchart TD
   E -.-> F
 ```
 
-### Bookings and payment attempts
-A booking has many **payment attempts**, each a `payment` row with its own `txn_ref`. A **partial unique index** keeps at most one `PENDING` attempt.
+### A payment table with one row per attempt
+A booking can have many attempts, each a `payment` row with its own `txn_ref`. A partial unique index allows only one `PENDING` attempt at a time.
 
 ```sql
 CREATE UNIQUE INDEX payment_one_pending_idx
@@ -41,52 +41,52 @@ CREATE UNIQUE INDEX payment_one_pending_idx
 -- real money was taken, so record it
 ```
 
-### Signing the payment URL
-**HMAC-SHA512** uses a hash secret only you and the gateway know; change the amount in the URL and the signature breaks. The amount comes from the DB, not the request.
+### Signing the payment URL with HMAC-SHA512
+The **HMAC-SHA512** signature uses a secret only you and the gateway know, so editing the amount in the URL breaks it. The backend reads the amount from the database.
 
 - Sort parameters by name, drop empty ones
 - Join `name=encoded_value` with `&`, then HMAC
 - `vnp_Amount` = VND × 100: 6,820,000 VND is `682000000`
 - Compare signatures with `MessageDigest.isEqual`
 
-### The IPN handler
-Check in a fixed order, change state in one transaction, then return an **RspCode** so the gateway knows whether to resend.
+### IPN checks and RspCode values
+The handler runs these checks in order, changes the status in one transaction, then returns an `RspCode`.
 
-| Check | Code if it fails |
+| Check | Code returned |
 | --- | --- |
-| Signature | `97` |
-| Order by `vnp_TxnRef` | `01` |
-| Amount | `04` |
-| Already settled / recorded | `02` / `00` |
+| Signature is wrong | `97` |
+| No order for `vnp_TxnRef` | `01` |
+| Amount doesn't match | `04` |
+| Already handled / just recorded | `02` / `00` |
 
-### Idempotent and fast
-The gateway resends the IPN on errors or slow replies. `UPDATE ... WHERE status IN (...)` makes the handler **idempotent**; slow work goes through an **outbox**.
+### Handling duplicate IPNs and slow work
+The gateway resends the IPN when you return an error or reply slowly. `UPDATE ... WHERE status IN (...)` makes the handler **idempotent**, and slow work goes to an outbox.
 
 - Store the raw callback in its own transaction
-- Record failures too, and reply `00`
-- System errors reply `99` so the gateway resends
-- Tickets, email: a worker reads the outbox after commit
+- If the payment failed, record `FAILED` and reply `00`
+- If your own system fails, reply `99` to get a resend
+- A worker reads the outbox after commit to send tickets and email
 
 ### Remember
-- "Paid" (day T) is not "money arrived" (T+1).
-- Success needs both `ResponseCode` and `TransactionStatus` at `00`.
-- URL expires in 15 minutes, seat hold lasts 20.
-- Redirecting to the gateway page shrinks your PCI DSS scope.
+- The customer pays on day T; the money reaches you on T+1.
+- A payment succeeded when `ResponseCode` and `TransactionStatus` are both `00`.
+- The URL expires (15 minutes) before the seat hold (20 minutes).
+- Entering cards on the gateway's page reduces your PCI DSS scope.
 ### Interview points
-- IPN vs return URL? → The IPN is signed and is the source of truth.
-- Why a separate `payment` table? → One booking, many attempts, each with its own reference.
-- Send email inside the IPN handler? → No; write an outbox row, a worker sends it.
+- How does an IPN differ from a return URL? → Only the IPN may change the order; the return URL is for display.
+- Why a separate `payment` table? → Each attempt needs its own reference.
+- Do you send email inside the IPN handler? → No, write an outbox row and a worker sends it.
 ### Common mistakes
-- Settling status from `vnp_ResponseCode=00` on the return URL.
-- "Invalid checksum" because spaces became `%20` while VNPay's sample code signs with `+`.
-- Forgetting × 100: the customer pays 68,200 VND for a 6.8M ticket.
+- Marking the order paid because the return URL has `vnp_ResponseCode=00`.
+- Encoding spaces as `%20` instead of `+`, which causes "Invalid checksum".
+- Forgetting to multiply by 100, so a 6.8M VND ticket collects 68,200.
 ::::
 
 A ticket site connects to VNPay and the trial goes smoothly. After paying, the browser comes back to the site with `vnp_ResponseCode=00`; the code sees `00`, marks the booking `PAID` and sends the ticket. In the first week someone types that address into the browser with the `00` in it and gets a ticket without paying anything. The same week, a customer really pays and closes the tab. The browser never comes back, and the paid order keeps waiting.
 
-The two problems are opposites with one cause: the order was settled on the browser's word.
+Both problems have the same cause. The backend changed the order based on data that came through the browser, which a customer can edit and which may never arrive.
 
-## Two routes back
+## Receiving payment results through the IPN and return URL
 
 ```mermaid
 sequenceDiagram
@@ -99,11 +99,11 @@ sequenceDiagram
     G->>U: 9.2 back to return URL: display only
 ```
 
-The route through the browser is the return URL. Customers can edit it, and it may never arrive. The other route is the IPN, where the gateway's server calls yours directly with a signature. Only the IPN writes to the database. The return page asks your backend for the order's status and shows it.
+The gateway reports the result by two routes. The one through the browser is the return URL, which caused both problems above. The other route is the IPN, where the gateway's server calls yours directly with a signature. Only the IPN writes to the database. The return page asks your backend for the order's status and shows it.
 
 The two run in parallel and either may arrive first. If the return page loads before the order is settled, show "confirming" and ask again a few seconds later. Don't say it failed.
 
-## Every click is a row
+## Storing each payment attempt in a payment table
 
 A customer's card is declined the first time, so they click again. The gateway won't accept a reference it has already seen, so if you use the booking code as the payment reference, the second attempt fails right away. Keep a separate `payment` table with one `txn_ref` per attempt, such as `PAY-<booking>-<n>`:
 
@@ -120,9 +120,9 @@ CREATE TABLE payment (
 CREATE UNIQUE INDEX one_pending_payment ON payment (booking_id) WHERE status = 'PENDING';
 ```
 
-The index at the end makes sure each booking has only one payment waiting, which covers customers with two tabs open. Make the URL expire before the seat hold does, say 15 and 20 minutes, so nobody pays for a seat that was just released.
+The index at the end makes sure each booking has only one payment waiting, even if the customer has two tabs open. Make the URL expire before the seat hold does, say 15 and 20 minutes, so nobody pays for a seat that was just released.
 
-## Signing the URL
+## Signing the payment URL with HMAC-SHA512
 
 The backend works out the amount from the database; the frontend only sends the booking code. You then join the parameters into one string and sign it with the secret key the gateway gave you. If anyone changes the amount in the URL, the signature no longer matches.
 
@@ -149,7 +149,7 @@ The gateway repeats this calculation on its side, so both of you must produce th
 
 The parameter names here follow the VNPay 2.1.0 documentation; check them against the version your gateway gives you. Momo, ZaloPay and OnePay follow the same flow with different names and a different way of joining the string.
 
-## Answering the IPN
+## Handling the IPN and returning an RspCode
 
 First, store exactly what the gateway sent in a separate table before checking anything. If there is a dispute later, it is the only evidence you have.
 
@@ -163,7 +163,7 @@ Don't issue tickets, send email or create invoices inside this handler. Write a 
 
 ## Exercises
 
-### Exercise 1: Review a handler
+### Exercise 1: Find the bugs in a return URL handler
 
 A handler receives the return URL. If `vnp_ResponseCode == "00"` it runs `UPDATE booking SET status = 'PAID' WHERE booking_code = ?` with the code from `vnp_TxnRef`, sends an email, then redirects to a thank-you page. How many bugs can you find?
 
@@ -177,7 +177,7 @@ A handler receives the return URL. If `vnp_ResponseCode == "00"` it runs `UPDATE
 7. The email is sent inside the handler. Move it to the outbox.
 ::::
 
-### Exercise 2: "Invalid checksum" on a few orders
+### Exercise 2: "Invalid checksum" on only a few orders
 
 An order whose `vnp_OrderInfo` is "Thanh toan don 123" is rejected with an invalid checksum, while "ThanhToan123" is fine. AI suggests changing the secret key and creating the URL again. What do you think, and how do you keep it from coming back?
 

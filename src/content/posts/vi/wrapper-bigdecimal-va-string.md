@@ -17,8 +17,8 @@ Tiền để trong `BigDecimal`, hoặc `long` tính theo đồng, đừng để
 :::
 
 ::::sheet
-### Wrapper và autoboxing
-Primitive không phải object, nên mỗi primitive có một **wrapper** immutable, `final` để dùng trong generics và nhận `null`. **Autoboxing**: compiler tự đổi `int ↔ Integer`.
+### Wrapper class và autoboxing trong Java
+Primitive không phải object, nên mỗi kiểu có một **wrapper** class để dùng trong generics và nhận `null`. Compiler tự đổi giữa `int` và `Integer`, gọi là **autoboxing**.
 
 | Primitive | Wrapper |
 | --- | --- |
@@ -27,8 +27,8 @@ Primitive không phải object, nên mỗi primitive có một **wrapper** immut
 | `double` | `Double` |
 | `char`, `boolean` | `Character`, `Boolean` |
 
-### Ba bẫy của wrapper
-`Integer.valueOf` **cache** -128 tới 127, nên `==` chỉ tình cờ đúng trong khoảng đó. Unbox `null` ném **NullPointerException**.
+### Lỗi khi so Integer bằng == và khi unbox null
+`Integer.valueOf` dùng lại object cho -128 tới 127, nên `==` chỉ tình cờ đúng trong khoảng đó. Unbox `null` thì bị `NullPointerException`.
 
 ```java
 Integer x = 127, y = 127;  x == y;  // true
@@ -39,16 +39,16 @@ int c = count;          // NPE nếu key không có
 list.remove(1);         // xoá vị trí 1, không phải giá trị
 ```
 
-### BigDecimal cho tiền
-`double` là số nhị phân, không biểu diễn chính xác 0,1. **BigDecimal** = phần số nguyên bên trong + **scale**; là chuẩn để tính tiền.
+### Tính tiền bằng BigDecimal
+`double` không giữ chính xác được 0,1. `BigDecimal` giữ một số nguyên kèm **scale**, tức số chữ số sau dấu phẩy.
 
 - Tạo từ `String` hoặc `valueOf`, không từ `double`
-- Chia luôn kèm scale + `RoundingMode`
-- So giá trị bằng `compareTo`; `equals` so cả scale
-- Cột DB `NUMERIC(19, 4)`, không dùng `FLOAT`
+- Khi chia luôn ghi scale và `RoundingMode`
+- So giá trị bằng `compareTo`, vì `equals` so cả scale
+- Cột DB dùng `NUMERIC(19, 4)`, không dùng `FLOAT`
 
-### BigInteger: mod và remainder
-**BigInteger** là số nguyên độ lớn tuỳ ý (RSA, giai thừa lớn). `remainder` giữ dấu số bị chia như `%`; **mod** luôn trong `[0, m)`.
+### BigInteger: mod khác remainder ở số âm
+`BigInteger` chứa số nguyên lớn tuỳ ý. `remainder` giữ dấu số bị chia, còn `mod` luôn nằm trong `[0, m)`.
 
 | Phép | Kết quả |
 | --- | --- |
@@ -56,8 +56,8 @@ list.remove(1);         // xoá vị trí 1, không phải giá trị
 | `-7 mod 5` | `3` |
 | `mod` với modulus âm | `ArithmeticException` |
 
-### String và StringBuilder
-**String** immutable: an toàn cho string pool, thread-safe, cache được hash. Nối trong vòng lặp tạo chuỗi mới mỗi vòng, **O(n²)**.
+### Nối chuỗi bằng String và StringBuilder
+`String` là **immutable** nên nhiều thread dùng chung được. Nối bằng `+` trong vòng lặp tạo chuỗi mới mỗi vòng, tốn O(n²).
 
 ```mermaid
 flowchart TD
@@ -69,17 +69,17 @@ flowchart TD
 
 ### Ghi nhớ
 - Luôn so wrapper và chuỗi bằng `equals`.
-- `new Integer(..)` deprecated để xoá; dùng `valueOf` hoặc autoboxing.
-- `Double.MIN_VALUE` là số dương nhỏ nhất, không phải số âm.
-- Làm shard index từ số có thể âm: dùng `mod`.
+- `new Integer(..)` sẽ bị xoá khỏi Java, hãy dùng `valueOf` hoặc autoboxing.
+- `Double.MIN_VALUE` là số dương nhỏ nhất, vẫn lớn hơn 0.
+- Tính shard index từ số có thể âm thì dùng `mod`.
 ### Điểm phỏng vấn
-- `Integer a = 1000, b = 1000; a == b`? → `false`, ngoài cache -128..127.
-- Vì sao không dùng `double` tính tiền? → Không biểu diễn chính xác 0,1.
-- `BigDecimal` làm key `HashMap`? → `2.0` và `2.00` là hai key khác.
+- `Integer a = 1000, b = 1000` thì `a == b` ra gì? → `false`, vì 1000 nằm ngoài cache.
+- Vì sao không dùng `double` tính tiền? → Vì nó không giữ chính xác được 0,1.
+- Dùng `BigDecimal` làm key `HashMap` thì sao? → `2.0` và `2.00` là hai key khác nhau.
 ### Lỗi thường gặp
-- `new BigDecimal(0.1)` ra `0.1000000000000000055...`.
-- Chia 1 cho 3 bằng `divide` không kèm scale: ném `ArithmeticException`.
-- `Long sum += i` trong vòng lặp nóng tạo hàng triệu object.
+- Viết `new BigDecimal(0.1)` nên nhận về `0.1000000000000000055...`.
+- Chia 1 cho 3 bằng `divide` mà không ghi scale, bị `ArithmeticException`.
+- Cộng dồn vào biến `Long` trong vòng lặp lớn, tạo hàng triệu object.
 ::::
 
 ::::lab
@@ -112,7 +112,7 @@ divide(3, 0, DOWN) = 333333
 
 Một hoá đơn có ba dòng, mỗi dòng 333.333đ, thuế VAT 10%. Màn hình giỏ hàng ghi tiền thuế 99.999đ. Báo cáo của kế toán ghi 100.000đ. Cả hai bên đều tính bằng `BigDecimal`, kiểu số thập phân chính xác của Java, và soát lại từng phép tính thì không bên nào sai.
 
-## Một đồng mất ở chỗ làm tròn
+## Làm tròn VAT từng dòng hay cả hoá đơn
 
 10% của 333.333 là 33.333,3. Giỏ hàng làm tròn từng dòng thành 33.333 rồi cộng ba dòng lại. Kế toán cộng cả hoá đơn được 999.999, lấy 10% là 99.999,9 rồi mới làm tròn, thành 100.000. Cách nào cũng dùng được. Một hệ thống có cả hai thì ngày nào đối soát cũng lệch.
 
@@ -127,13 +127,13 @@ static BigDecimal vat(BigDecimal amount) {
 
 `setScale(0, …)` nghĩa là giữ 0 chữ số sau dấu phẩy. `HALF_UP` là làm tròn như ở trường, từ nửa trở lên thì lên. Báo cáo cộng rất nhiều số có khi dùng `HALF_EVEN`, gặp đúng một nửa thì về số chẵn, để phần lệch không dồn mãi về một phía.
 
-Chia đều cũng mất tiền theo cách tương tự. 100.000đ chia ba người, mỗi người 33.333đ, cộng lại còn 99.999đ. Làm tròn kiểu nào cũng không cứu được, vì phép chia có dư. Phần dư phải giao cho một ai đó, và cộng các phần lại phải ra đúng số ban đầu. Bài tập 1 là chỗ này.
+Chia đều cũng mất tiền theo cách tương tự. 100.000đ chia ba người, mỗi người 33.333đ, cộng lại còn 99.999đ. Đổi cách làm tròn cũng không hết lệch, vì phép chia có dư. Phải chọn một người trả thêm phần dư, và cộng các phần lại phải ra đúng số ban đầu. Bài tập 1 luyện đúng việc này.
 
-## Ba dòng BigDecimal hay viết sai
+## Ba lỗi BigDecimal khi khởi tạo, chia và so sánh
 
-Tiền không để trong `double` vì kiểu này lưu số bằng các bit 0 và 1, mà 0,1 thì không viết gọn được bằng bit. `0.1 + 0.2` ra `0.30000000000000004`. `BigDecimal` tránh chuyện đó bằng cách giữ một số nguyên, kèm một con số cho biết có mấy chữ số sau dấu phẩy, gọi là scale. `19.99` được giữ là 1999 với scale 2.
+Tiền không để trong `double` vì kiểu này lưu số bằng các bit 0 và 1, mà 0,1 đổi sang hệ nhị phân thì dài vô hạn nên phải cắt bớt. `0.1 + 0.2` ra `0.30000000000000004`. `BigDecimal` tránh chuyện đó bằng cách giữ một số nguyên, kèm một con số cho biết có mấy chữ số sau dấu phẩy, gọi là scale. `19.99` được giữ là 1999 với scale 2.
 
-Dùng nó thì để ý ba chỗ:
+Khi dùng `BigDecimal`, hãy để ý ba chỗ:
 
 ```java
 new BigDecimal(0.1);      // 0.1000000000000000055511151231257827021181583404541015625
@@ -156,7 +156,7 @@ Dòng đầu nhận một `double` nên chép luôn phần lệch của nó. Hã
 
 Chỉ có một loại tiền và chủ yếu cộng trừ thì mình chọn `long` tính theo đơn vị nhỏ nhất, như đồng hay cent. Nó nhanh và tránh được cả ba chỗ trên. Có thuế, lãi suất, tỉ giá thì dùng `BigDecimal`. Cột trong database đi theo kiểu Java: `BIGINT` cho `long`, `NUMERIC(19, 4)` cho `BigDecimal`. Số nguyên vượt cả `long` thì có `BigInteger`, code nghiệp vụ hiếm khi cần tới.
 
-## Long 127 bằng nhau, Long 128 thì không
+## So sánh Long bằng == sai từ số 128
 
 Danh sách và `Map` của Java chỉ chứa được object, mà `int`, `long` thì không phải object. Vì vậy mỗi kiểu số có một class bọc bên ngoài, gọi là wrapper: `Integer` cho `int`, `Long` cho `long`. Java tự bọc (boxing) và tự mở (unboxing) khi cần, bạn ít khi để ý tới, cho tới lúc gặp hai chuyện này:
 
@@ -169,19 +169,19 @@ Map<String, Integer> stock = new HashMap<>();
 int q = stock.get("x");     // NullPointerException
 ```
 
-`==` giữa hai object hỏi chúng có cùng nằm một chỗ trong bộ nhớ không. Java giữ sẵn object cho các số từ -128 tới 127 và dùng chung, nên số nhỏ thì tình cờ đúng. Test thường dùng id 1, 2, 3, còn khách thật có id 10452. Dùng `Objects.equals`, hoặc giữ id là `long` trong code của mình.
+`==` giữa hai object kiểm tra xem chúng có phải cùng một object trong bộ nhớ không. Java giữ sẵn object cho các số từ -128 tới 127 và dùng chung, nên số nhỏ thì tình cờ đúng. Test thường dùng id 1, 2, 3, còn khách thật có id 10452. Dùng `Objects.equals`, hoặc giữ id là `long` trong code của mình.
 
-Dòng cuối hỏng ở lúc mở: không có khoá `x` nên `get` trả về `null`, và Java không lấy được số nào từ đó.
+Dòng cuối bị lỗi lúc unboxing: không có khoá `x` nên `get` trả về `null`, và Java không lấy được số `int` nào từ `null`.
 
-## String cũng là object
+## So sánh String bằng equals, nối chuỗi bằng StringBuilder
 
-Chuỗi giống nhau chưa chắc nằm cùng chỗ, nên `String` cũng so bằng `equals`. Nó còn một nét riêng là tạo xong thì không sửa được (immutable). Nhờ vậy nhiều nơi giữ chung một chuỗi mà không sợ ai đổi.
+`String` cũng là object. Hai chuỗi giống nhau chưa chắc là cùng một object, nên phải so bằng `equals`. Ngoài ra, `String` tạo xong thì không sửa được (immutable). Nhờ vậy nhiều nơi giữ chung một chuỗi mà không sợ ai đổi.
 
 Đổi lại, mỗi lần nối là một chuỗi mới. Ghép vài mẩu trên một dòng thì dùng `+`. Có sẵn danh sách thì `String.join(",", ids)`. Trong vòng lặp thì dùng `StringBuilder`, bài [mảng và chuỗi](https://steelreed.com/posts/mang-va-chuoi-java/) có đo thử hai cách chênh nhau bao nhiêu.
 
 ## Bài tập
 
-### Bài 1: Hàm chia hoá đơn
+### Bài 1: Chia đều hoá đơn bằng BigDecimal
 
 AI viết hàm chia đều một hoá đơn, kèm câu "chính xác tới từng đồng vì dùng `BigDecimal` và `HALF_UP`":
 
@@ -204,12 +204,12 @@ Test: cho `total` chạy từ 1 tới 1.000.000 và `n` từ 1 tới 10, lần n
 Sửa: làm tròn xuống (`RoundingMode.DOWN`), tính phần còn thiếu là `total - share × n`, rồi cộng thêm 1 đồng cho từng ấy người đầu tiên. Ai chịu thêm đồng lẻ là chuyện của nghiệp vụ. Hãy hỏi, đừng để AI tự chọn.
 ::::
 
-### Bài 2: Lỗi 403 bắt đầu từ khách số 128
+### Bài 2: Lỗi 403 với user có id từ 128
 
 Một số khách mở đơn của chính mình thì bị báo 403 (không có quyền). Log có `userId=128 owner=128 allowed=false` và `userId=97 owner=97 allowed=true`. Code kiểm là `if (order.getUserId() == currentUser.getId())`, cả hai hàm trả về `Long`. Vì sao, làm gì trong 15 phút đầu, và sửa thế nào để không gặp lại?
 
 ::::deep[Lời giải Bài 2]
-`==` so chỗ nằm của hai object. Id tới 127 lấy từ kho dùng chung nên trùng chỗ, từ 128 trở đi là hai object riêng.
+`==` kiểm tra hai bên có phải cùng một object không. Id tới 127 lấy từ cache dùng chung nên là cùng một object, từ 128 trở đi là hai object riêng.
 
 15 phút đầu: đổi sang `Objects.equals(a, b)`, đưa lên, rồi xem số dòng `allowed=false` có giảm xuống không.
 

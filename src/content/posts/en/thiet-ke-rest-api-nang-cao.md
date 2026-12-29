@@ -17,32 +17,32 @@ Paging by page number gets slower as it goes and misses rows when the data chang
 :::
 
 ::::sheet
-### Safe and idempotent
-**Safe** = doesn't change server state; **idempotent** = sending it 1 or N times leaves the same server state. Both describe the server, not the response.
+### Safe and idempotent HTTP methods
+A **safe** method doesn't change server state. An **idempotent** method leaves the same server state whether sent once or many times, even if responses differ.
 
 | Method | Safe | Idempotent |
 | --- | --- | --- |
 | GET, HEAD | Yes | Yes |
 | PUT, DELETE | No | Yes |
-| POST, PATCH | No | POST no, PATCH not guaranteed |
+| POST, PATCH | No | POST no, PATCH depends on the body |
 
-### Why idempotency matters
-Clients, proxies, HTTP libraries and service meshes **retry automatically** on timeout. Blindly retrying a money-transfer POST creates a second transaction.
+### Retries on timeout and Idempotency-Key
+Clients, proxies, HTTP libraries and service meshes may retry after a timeout. Retrying a money-transfer POST without an Idempotency-Key creates a second transaction.
 
 - A second DELETE returning 404 is still idempotent
-- JSON Merge Patch is idempotent, "add 10" isn't
-- POST can be made idempotent with an Idempotency-Key
+- A PATCH with the final value is idempotent, "add 10" isn't
+- A POST with an Idempotency-Key is safe to retry
 
-### URLs through an API gateway
-URLs are plural nouns, versioned, kebab-case. A **service name** at the start of the path lets the gateway route by prefix but exposes internal structure.
+### URLs for an API behind a gateway
+URLs use plural nouns, kebab-case and a version. A service name at the start of the path makes gateway routing easy but exposes internal structure.
 
 | Style | Fits |
 | --- | --- |
 | `/order-service/v1/orders` | Internal APIs |
 | `/v1/orders`, gateway maps it | Public, mobile, partner APIs |
 
-### The two problems with OFFSET
-`OFFSET 100000` reads and discards 100,000 rows, so it's **O(offset)**. Rows deleted between two calls shift data across page boundaries: **skipped rows**.
+### OFFSET makes pagination slow and skips rows
+`OFFSET 100000` reads and discards 100,000 rows, so deep pages are slow. Deleting rows between two calls moves later rows into a page already read, so they get skipped.
 
 ```sql
 ... ORDER BY id LIMIT 5 OFFSET 0;  -- 1,2,3,4,5
@@ -51,8 +51,8 @@ DELETE FROM users WHERE id IN (2, 3);
 ... WHERE id > 5 ORDER BY id LIMIT 5; -- 6..10
 ```
 
-### Cursors and deferred joins
-A **cursor** filters rows after the last row of the previous page, so deep pages are as fast as the first. If you must "jump to page 37", a **deferred join** is about 10x cheaper but still O(offset).
+### Cursor pagination and deferred joins
+A **cursor** fetches the rows after the last row of the previous page, so deep pages stay fast. To jump to page 37, a **deferred join** reads about 10 times less but still slows with depth.
 
 ```mermaid
 flowchart TD
@@ -62,30 +62,30 @@ flowchart TD
   D --> E["PostgreSQL needs VACUUM to be fast"]
 ```
 
-### Safe sorting and filtering
-Allow sorting only by **whitelisted** fields, map API field names to real columns, and always add `id` as a tie-breaker.
+### Column allowlist for the sort parameter
+The server sorts only by allowlisted fields, maps field names to real columns and always adds `id` to separate equal rows.
 
-- Blocks SQL injection through column names
-- Stops sorting on unindexed columns, which full-scans
-- The server re-applies filters and permissions, never trusts the cursor
+- The allowlist blocks SQL injection through column names
+- Allowed columns need an index to avoid full scans
+- Every request re-checks filters and permissions
 
 ### Remember
-- State whether `page` starts at 0 or 1.
+- The docs must state whether `page` starts at 0 or 1.
 ### Interview points
-- Idempotent but not safe? → PUT, DELETE.
-- What makes a cursor correct? → Unique sort key, matching index, opaque cursor.
-- Service names in public URLs? → No, splitting a service becomes breaking.
+- Which methods are idempotent but not safe? → PUT and DELETE.
+- What makes a cursor correct? → A unique sort key, matching index and opaque cursor.
+- Should public URLs contain service names? → No, splitting a service would break clients.
 ### Common mistakes
-- A sync job looping over OFFSET pages loses data when rows are deleted.
-- Forcing a second DELETE to return 204 "for idempotency".
-- Sorting by `updated_at`: rows jump between pages.
+- A sync job using OFFSET pages misses data when rows are deleted.
+- Forcing a second DELETE to return 204, thinking responses must match.
+- Sorting by `updated_at`, so rows jump between pages.
 ::::
 
 A reconciliation job runs every night, calling `GET /transactions?page=N&size=100` from page 0 until there is nothing left. Last night, while it was reading, someone deleted two transactions on the first page. Every row after them moved up two places. The two transactions that should have opened the next page now sat at the end of the page it had just finished, and the job never went back.
 
-There was no error. Two transactions simply never got reconciled. Meanwhile page 1,500 takes 800 ms, because the database reads 150,000 rows and throws them away to fetch 100.
+The job reported no error, but those two transactions were never reconciled. Meanwhile page 1,500 takes 800 ms, because the database reads 150,000 rows and throws them away to fetch 100.
 
-## Remember the last row instead of the page number
+## Cursor pagination: remember the last row, not the page number
 
 ```mermaid
 flowchart LR
@@ -114,13 +114,13 @@ String sql = """
 // page 1 or page 10,000: about 0.02 ms; rows deleted between calls don't hide other rows
 ```
 
-A few mistakes make a cursor miss rows again. Two transactions can share a `created_at`, so `id` has to come along to separate them. The index must be in the same order as the `ORDER BY`. And don't convert the time to milliseconds when you pack the cursor: PostgreSQL stores microseconds, and the part you cut off is enough for a few rows in that same millisecond to disappear.
+Getting any of these three points wrong makes a cursor miss rows again. Two transactions can share a `created_at`, so `id` has to come along to separate them. The index must be in the same order as the `ORDER BY`. And don't convert the time to milliseconds when you pack the cursor: PostgreSQL stores microseconds, and the part you cut off is enough for a few rows in that same millisecond to disappear.
 
 Fetch one extra row to know whether there is a next page, and skip the `COUNT(*)`. Return the cursor as `next_cursor` and treat it as a string the client doesn't need to understand, so you can change the sort later without breaking anyone. But anybody can decode Base64, so every request still checks permissions and applies the filters again. Don't put a `tenant_id` in the cursor and trust it.
 
-## When the admin still wants page 37
+## Deferred join: a cheaper OFFSET when you need page numbers
 
-A cursor only moves one step at a time. An admin page with page numbers still needs `OFFSET`, and there is a way to make it hurt less: page over the index to get ten `id`s first, then fetch the full columns for those ten rows.
+A cursor only fetches the next page and can't jump straight to page 37. An admin page with page numbers still needs `OFFSET`, and a deferred join makes it cheaper: page over the index to get ten `id`s first, then fetch the full columns for those ten rows.
 
 ```sql
 SELECT u.* FROM (
@@ -132,7 +132,7 @@ ORDER BY u.created_at DESC, u.id DESC;
 
 Measured on a table of 200,000 rows, this reads about 10 times less. It still slows down as the page number grows, and on PostgreSQL it is only fast once the table has been through `VACUUM`. Don't use it for a job that scans all the data.
 
-## The network drops and you call again
+## Idempotent methods: safe to retry after a timeout
 
 A timeout doesn't tell you whether the server did the work. HTTP libraries, proxies and service meshes often call again on your behalf, and whether that's safe depends on the method.
 
@@ -140,17 +140,17 @@ A method is idempotent when calling it once or five times leaves the server in t
 
 PATCH depends on what's inside. `{"age": 34}` gives the same result however often you send it. "Add 10 to the balance" doesn't. When you design one, try to have clients send the final value they want and never the difference.
 
-## What is hard to change once people depend on it
+## URLs, versions and the sort parameter in a public API
 
-An internal client can be fixed with one message. A partner's client may take a year. So write the OpenAPI spec and show it to the people who will use it before you code, then have CI compare the new version with the old one and flag changes that break clients.
+When an API changes, an internal client can be fixed right away, but a partner's client may take a year. So write the OpenAPI spec and show it to the people who will use it before you code, then have CI compare the new version with the old one and flag changes that break clients.
 
-URLs use plural nouns with a version: `/v1/orders`. If an action doesn't match any method, turn it into a noun, as in `POST /v1/orders/145/cancellation`. Many teams put the service name in the path, `/order-service/v1/orders`, because it makes routing easy for the gateway. For internal calls that's fine. In a public API, the day you split `order-service` in two is the day every partner has to change code, so let the gateway map `/v1/orders` to whatever is inside.
+URLs use plural nouns with a version: `/v1/orders`. If an action doesn't match any method, turn it into a noun, as in `POST /v1/orders/145/cancellation`. Many teams put the service name in the path, `/order-service/v1/orders`, because it makes routing easy for the gateway. For internal calls that's fine. In a public API, splitting `order-service` in two would force every partner to change code, so let the gateway map `/v1/orders` to whatever is inside.
 
-The `sort` parameter is similar. A column name in `ORDER BY` can't be passed as a bound parameter, and pasting in the client's string opens the door to SQL injection. Keep a map of allowed names like `SORTABLE` above, make sure each of those columns has an index, and always add `id` at the end.
+The `sort` parameter should be settled early too. A column name in `ORDER BY` can't be passed as a bound parameter, and pasting in the client's string creates a SQL injection vulnerability. Keep a map of allowed names like `SORTABLE` above, make sure each of those columns has an index, and always add `id` at the end.
 
 ## Exercises
 
-### Exercise 1: URLs for a class
+### Exercise 1: REST URLs for classes and students
 
 `course-service` manages classes and students, and only internal services call it. An AI suggests `POST /course-service/v1/addStudentToClass?classId=7&studentId=s9`. Rewrite it for four tasks: list the students of class 7, add s9, add several people at once, remove s9.
 
@@ -167,7 +167,7 @@ Adding one person is a PUT because the client already knows its address, and if 
 Adding several forces a decision: does one bad id cancel the whole batch, or do you add the rest and report each result? For small batches, cancel it all, which is easier to understand. Whichever you choose, put it in the documentation.
 ::::
 
-### Exercise 2: Move to cursors without breaking anyone
+### Exercise 2: Move from OFFSET to a cursor without breaking clients
 
 Redesign the `GET /v1/transactions` from the beginning so that the job misses nothing and deep pages stay fast. A few old clients still use `?page=`.
 
