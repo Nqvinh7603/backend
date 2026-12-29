@@ -37,6 +37,14 @@ async function open(page: Page, baseURL: string, path: string) {
   return state;
 }
 const qr = (page: Page) => page.getByRole("img", { name: /QR/ }).first();
+// Trong màn hình thôi chưa đủ: thanh menu dưới ở điện thoại từng che mất nút. Điểm giữa nút phải thuộc về chính nút.
+async function expectReachable(page: Page) {
+  await expect(payButton(page)).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => payButton(page).evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  })).toBe(true);
+}
 const payButton = (page: Page) => page.getByRole("button", { name: "Thanh toán bằng mã QR" });
 
 for (const width of [390, 1243, 1440, 1920]) {
@@ -44,12 +52,12 @@ for (const width of [390, 1243, 1440, 1920]) {
     await page.emulateMedia({ colorScheme: width === 1440 ? "dark" : "light", reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 844 });
     const state = await open(page, baseURL!, "/me/pro/");
-    await expect(payButton(page)).toBeInViewport();
+    await expectReachable(page);
     await page.getByRole("radio", { name: /Pro 12 tháng/ }).click();
     await page.getByRole("tab", { name: /Max/ }).click();
     await page.getByRole("tab", { name: /Pro/ }).first().click();
     await page.getByRole("radio", { name: /Pro 1 tháng/ }).click();
-    await expect(payButton(page)).toBeInViewport();
+    await expectReachable(page);
     expect(state.created).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/order-pick-${width}.png` });
@@ -60,7 +68,7 @@ for (const width of [390, 1243, 1440, 1920]) {
 
     await page.getByRole("radio", { name: /Pro 3 tháng/ }).click();
     await expect(qr(page)).toHaveCount(0);
-    await expect(payButton(page)).toBeInViewport();
+    await expectReachable(page);
     await page.getByRole("radio", { name: /Pro 1 tháng/ }).click();
     await expect(qr(page)).toBeVisible();
     expect(state.created).toEqual(["PRO_1M"]);

@@ -640,7 +640,7 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
           <UnlockNote locale={locale} tier={tierOf(pickedPlan)} counts={unlocks} />
         </div>
       )}
-      <div className="sticky bottom-0 z-10 border-t border-border bg-card px-5 py-3 sm:px-6">{payRow}</div>
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 border-t border-border bg-card px-5 py-3 sm:px-6 lg:bottom-0">{payRow}</div>
     </>
   );
   const payBlock = (
