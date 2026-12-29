@@ -17,8 +17,8 @@ ORM chép dữ liệu qua lại giữa object và bảng thay bạn. JPA là b�
 :::
 
 ::::sheet
-### ORM giải quyết gì
-`ArrayList` mất dữ liệu khi restart và không chia sẻ được giữa các instance. Database giải quyết, nhưng object và bảng không khớp nhau; **ORM** tự chuyển object ↔ dòng theo cả hai chiều.
+### ORM chuyển đổi giữa object và bảng
+**ORM** chép dữ liệu giữa object Java và dòng trong bảng theo cả hai chiều, nên bạn không phải tự đọc từng cột bằng JDBC.
 
 | Java | Relational |
 | --- | --- |
@@ -26,8 +26,8 @@ ORM chép dữ liệu qua lại giữa object và bảng thay bạn. JPA là b�
 | `course.getTeacher()` | foreign key + JOIN |
 | Kế thừa | không có |
 
-### Các tầng bên dưới
-**JPA** là đặc tả, không tự chạy; **Hibernate** là implementation mặc định; **Spring Data JPA** sinh repository từ interface.
+### JPA, Hibernate, Spring Data JPA và JDBC
+**JPA** là bản quy định, **Hibernate** là thư viện làm theo. **Spring Data JPA** sinh repository từ interface bạn khai.
 
 ```mermaid
 flowchart TD
@@ -37,8 +37,8 @@ flowchart TD
   J --> DB[("MySQL")]
 ```
 
-### Entity, repository, service
-Entity cần `@Id`, constructor không tham số `protected`, không `final`. Repository chỉ là interface; service giữ nghiệp vụ, `@Transactional` và map sang **DTO**.
+### Viết entity, repository và service
+Entity cần `@Id`, một constructor không tham số và class không `final`. Repository chỉ là interface. Service giữ nghiệp vụ, `@Transactional` và việc đổi entity sang DTO.
 
 ```java
 @Entity
@@ -53,43 +53,43 @@ interface CourseRepository
     extends JpaRepository<Course, Long> {}
 ```
 
-### Chọn chiến lược sinh id
-`@GeneratedValue` chọn **cách sinh id**, và nó quyết định có batch insert được không.
+### Chọn IDENTITY, SEQUENCE hay UUID để sinh id
+Cách sinh id quyết định Hibernate có gom được nhiều lệnh INSERT vào một lần gửi không.
 
 | Chiến lược | Batch insert | Ghi chú |
 | --- | --- | --- |
-| `IDENTITY` | không | INSERT ngay để biết id |
-| `SEQUENCE` | có | lấy trước khối id |
-| UUID | có | chọn v7 có thứ tự |
+| `IDENTITY` | không | phải INSERT xong mới biết id |
+| `SEQUENCE` | có | xin trước một loạt id |
+| UUID | có | nên chọn v7, tăng theo thời gian |
 
-### Pool và schema trên production
-Connection bị giữ **suốt transaction**, không chỉ lúc chạy SQL. Schema đổi bằng migration có version.
+### Connection pool và Flyway trên production
+Transaction giữ connection tới lúc commit, kể cả khi không chạy SQL. Bảng thì đổi bằng file migration có đánh số.
 
-- Transaction ngắn quan trọng hơn pool lớn
-- Pool chia cho toàn hệ thống: 10 pod × 20 = 200
-- Flyway/Liquibase + `ddl-auto=validate`
-- Migration đã chạy là immutable, muốn đổi tạo file mới
+- Giữ transaction ngắn rồi mới tính tới tăng pool.
+- 10 pod, mỗi pod 20 connection là 200 connection.
+- Flyway sửa bảng, Hibernate đặt `ddl-auto=validate`.
+- Không sửa migration đã chạy, hãy tạo file mới.
 
 ### Ghi nhớ
-- Enum lưu bằng `EnumType.STRING`, không `ORDINAL`.
-- `equals` theo id, `hashCode` hằng số.
-- Không Lombok `@Data` trên entity.
-- Từ Boot 3 dùng `jakarta.persistence.*`.
+- Lưu enum bằng `EnumType.STRING`, không dùng `ORDINAL`.
+- `equals` so theo id, `hashCode` trả một hằng số.
+- Không gắn `@Data` của Lombok lên entity.
+- Từ Spring Boot 3, package là `jakarta.persistence`.
 ### Điểm phỏng vấn
-- JPA khác Hibernate? → JPA là đặc tả, Hibernate là implementation.
-- Vì sao `IDENTITY` tắt batch? → Phải INSERT ngay để lấy id.
-- `findById` hay `getReferenceById`? → Cần dữ liệu thì findById, chỉ gán FK thì reference.
+- JPA khác Hibernate thế nào? → JPA là bản quy định, Hibernate là thư viện làm theo.
+- Vì sao `IDENTITY` không batch được? → Phải INSERT từng dòng mới biết id.
+- `findById` hay `getReferenceById`? → Cần dữ liệu thì `findById`, chỉ gán khoá ngoại thì `getReferenceById`.
 ### Lỗi thường gặp
-- Gọi API chậm trong `@Transactional`, giữ connection và cạn pool.
-- Dùng `ddl-auto=update` ở production, schema lệch giữa môi trường.
-- Sửa file migration đã chạy, Flyway báo checksum mismatch.
+- Gọi API chậm trong `@Transactional` làm connection bị giữ và pool cạn.
+- Dùng `ddl-auto=update` ở production làm bảng lệch nhau giữa các môi trường.
+- Sửa file migration đã chạy làm Flyway báo checksum mismatch.
 ::::
 
 Service quản lý khoá học có 30 câu SQL. Câu nào chạy xong cũng kèm chừng 15 dòng Java chép từng cột vào object. Hôm bảng có thêm cột `status`, phải sửa 9 chỗ, và bạn sửa được 8. Màn hình còn lại hiện khoá học không có trạng thái, chẳng ai báo lỗi.
 
-Java nói chuyện với database qua JDBC: gửi câu SQL, nhận về một `ResultSet` rồi tự đọc từng dòng, từng cột. ORM (object relational mapping) làm phần chép đó. Bạn khai một lần class nào ứng với bảng nào, nó lo hai chiều.
+Java nói chuyện với database qua JDBC: gửi câu SQL, nhận về một `ResultSet` rồi tự đọc từng dòng, từng cột. ORM (object relational mapping) làm phần chép đó. Bạn khai một lần class nào ứng với bảng nào, ORM lo việc chép theo cả hai chiều.
 
-## Khai một lần rồi thôi chép tay
+## Viết entity và repository với Spring Data JPA
 
 ```java
 @Entity
@@ -119,7 +119,7 @@ Method `publish` nằm trong một service. Nó không có dòng nào lưu lại
 
 Phỏng vấn hay hỏi JPA khác Hibernate thế nào. JPA là bản quy định: có những annotation gì, chúng phải làm gì. Hibernate là thư viện làm theo bản đó. Spring Data JPA đứng trên, viết hộ repository, còn dưới cùng vẫn là JDBC. Gặp bài cũ dùng `javax.persistence` thì đổi thành `jakarta.persistence`, tên này dùng từ Spring Boot 3.
 
-## Chín giờ sáng thứ hai, hết connection
+## Gọi HTTP trong @Transactional làm cạn connection pool
 
 Mở một kết nối tới database khá tốn, nên app giữ sẵn một nhóm để dùng lại, gọi là connection pool. Spring Boot dùng HikariCP, mặc định 10 cái. `@Transactional` mượn một cái và giữ tới lúc commit, kể cả khi đang không chạy câu SQL nào.
 
@@ -130,17 +130,17 @@ flowchart LR
   T["@Transactional"] -.->|"giữ 1 connection<br/>tới khi commit"| P["Pool 10 connection"]
 ```
 
-Rồi có người đặt lời gọi sang cổng thanh toán, mất 2 giây, vào giữa một method `@Transactional`. Mười connection, mỗi cái bận 2 giây, nên cả service chỉ phục vụ được 5 request mỗi giây. Sáng thứ hai khách vào đông hơn thế, hàng chờ dài ra, ai chờ quá 30 giây thì nhận `Connection is not available, request timed out after 30000ms`. Trong khi đó CPU của database gần như ngồi chơi.
+Rồi có người đặt lời gọi sang cổng thanh toán, mất 2 giây, vào giữa một method `@Transactional`. Mười connection, mỗi cái bận 2 giây, nên cả service chỉ phục vụ được 5 request mỗi giây. Sáng thứ hai khách vào đông hơn thế, hàng chờ dài ra, ai chờ quá 30 giây thì nhận `Connection is not available, request timed out after 30000ms`. Trong khi đó CPU của database gần như không có việc.
 
-Tăng pool chỉ dời ngày hỏng lại. Hãy đưa mọi thứ phải chờ mạng ra ngoài transaction. Khi đọc code AI viết, đây là chỗ mình xem đầu tiên: trong method `@Transactional` có gọi HTTP hay gửi mail không.
+Tăng pool chỉ làm lỗi xuất hiện muộn hơn. Hãy đưa mọi thứ phải chờ mạng ra ngoài transaction. Khi đọc code AI viết, đây là chỗ mình xem đầu tiên: trong method `@Transactional` có gọi HTTP hay gửi mail không.
 
-## Để migration sửa bảng
+## Đổi bảng bằng Flyway, chọn EnumType.STRING và SEQUENCE
 
-Hibernate có chế độ `ddl-auto=update`, tự thêm cột còn thiếu mỗi lần app khởi động. Dùng một mình trên máy thì tiện. Lên tới nhiều môi trường thì mỗi nơi một kiểu, vì nó không xoá, không đổi tên, và chẳng để lại dấu vết gì. Hãy viết thay đổi thành file SQL cho Flyway chạy, còn Hibernate đặt `validate`: bảng lệch với entity thì app không khởi động.
+Hibernate có chế độ `ddl-auto=update`, tự thêm cột còn thiếu mỗi lần app khởi động. Dùng một mình trên máy thì tiện. Khi có nhiều môi trường thì bảng ở mỗi nơi dần khác nhau, vì chế độ này không xoá cột, không đổi tên cột và không ghi lại đã đổi những gì. Hãy viết thay đổi thành file SQL cho Flyway chạy, còn Hibernate đặt `validate`: bảng lệch với entity thì app không khởi động.
 
-Trong đoạn code trên có hai chữ đáng để ý. `EnumType.STRING` lưu tên trạng thái. Không ghi thì mặc định là số thứ tự 0, 1, 2, sau này ai chèn một trạng thái vào giữa là dữ liệu cũ đổi nghĩa.
+Trong đoạn code entity ở trên có hai lựa chọn đáng để ý. Thứ nhất, `EnumType.STRING` lưu tên trạng thái. Không ghi thì mặc định là số thứ tự 0, 1, 2, sau này ai chèn một trạng thái vào giữa là dữ liệu cũ đổi nghĩa.
 
-Chữ kia là `SEQUENCE`. Với nó, Hibernate xin trước một loạt id nên gom được nhiều lệnh thêm vào một lần gửi. `IDENTITY` thì phải thêm xong từng dòng mới biết id, có bật batch cũng vô ích. PostgreSQL thì dùng `SEQUENCE`. MySQL không có sequence nên dùng `IDENTITY`, lúc nào nhập cả triệu dòng thì viết riêng bằng JDBC.
+Thứ hai là `SEQUENCE`. Với cách sinh id này, Hibernate xin trước một loạt id nên gom được nhiều lệnh thêm vào một lần gửi. `IDENTITY` thì phải thêm xong từng dòng mới biết id, có bật batch cũng vô ích. PostgreSQL thì dùng `SEQUENCE`. MySQL không có sequence nên dùng `IDENTITY`, lúc nào nhập cả triệu dòng thì viết riêng bằng JDBC.
 
 ::::deep[Vài cái bẫy khác của entity và repository]
 Đừng gắn `@Data` của Lombok lên entity. `toString` và `hashCode` nó sinh ra đi qua cả các object liên quan, làm chạy thêm query, hoặc gọi vòng tới `StackOverflowError` khi hai entity trỏ vào nhau.
@@ -151,12 +151,12 @@ Tự viết `equals` thì so theo id khi id khác `null`, và cho `hashCode` tr�
 
 `deleteByStatus(...)` đọc hết các dòng lên rồi xoá từng cái, 10.000 dòng là 10.001 câu lệnh. Muốn một câu `DELETE` thì viết `@Modifying @Query`.
 
-`getReferenceById` trả về một object đại diện chỉ có id, không đọc database. Nó hợp khi bạn chỉ cần gán khoá ngoại. Id sai thì tới lúc ghi mới lộ.
+`getReferenceById` trả về một object đại diện chỉ có id, không đọc database. Nó hợp khi bạn chỉ cần gán khoá ngoại. Id sai thì tới lúc ghi xuống database mới báo lỗi.
 
 Từ Hibernate 6, dialect được tự nhận ra. Cấu hình cũ có `hibernate.dialect` với `MySQL8Dialect` thì xoá đi, class đó không còn trong Hibernate 7. Cần UUID thì dùng `@UuidGenerator(style = VERSION_7)`.
 ::::
 
-## Báo cáo thì cứ viết SQL
+## Viết SQL thay cho ORM khi làm báo cáo, sửa hàng loạt
 
 ORM hợp với việc đọc một vài object, sửa rồi lưu. Báo cáo cộng số từ năm bảng, hay sửa một cột cho cả trăm nghìn dòng, thì viết SQL ngắn hơn và nhanh hơn. Dùng cả hai trong một dự án là chuyện bình thường.
 
@@ -164,9 +164,9 @@ Một khoá học còn có giáo viên, chương, bài học. Nối chúng lại
 
 ## Bài tập
 
-### Bài 1: "Có @Transactional nên an toàn"
+### Bài 1: Gọi cổng thanh toán trong @Transactional
 
-AI viết method thanh toán này và khẳng định như trên. Pool có 10 connection, cổng thanh toán có lúc mất 2 giây. Tìm lỗi, nêu cách chứng minh, và sửa.
+AI viết method thanh toán này và khẳng định "có @Transactional nên an toàn". Pool có 10 connection, cổng thanh toán có lúc mất 2 giây. Tìm lỗi, nêu cách chứng minh, và sửa.
 
 ```java
 @Transactional
@@ -186,7 +186,7 @@ Chứng minh bằng cách gửi 20 request cùng lúc và nhìn chỉ số `hika
 Sửa thành ba đoạn. Transaction ngắn thứ nhất đổi đơn sang `PAYING`. Gọi `charge` bên ngoài transaction, có timeout, kèm một mã riêng cho lần thanh toán này (idempotency key) để gọi lại không trừ tiền hai lần. Transaction ngắn thứ hai ghi `PAID` hoặc `FAILED`. Thêm một job đi hỏi lại cổng thanh toán về những đơn kẹt ở `PAYING`.
 ::::
 
-### Bài 2: Tăng pool lên 100?
+### Bài 2: Cạn connection pool khi CPU database chỉ 6%
 
 Chín giờ sáng thứ hai, log đầy `HikariPool-1 - Connection is not available`. App chạy 10 bản, bản nào cũng có `hikaricp.connections.active` = 10 và `pending` = 40. CPU database 6%. AI đề nghị tăng `maximum-pool-size` lên 100. Bạn nghĩ sao, và làm gì?
 
