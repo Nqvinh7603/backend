@@ -115,6 +115,9 @@
   .rp-title { font-size: 22px; line-height: 30px; }
   .rp-panel { margin-left: calc(var(--hp-tile) + var(--rp-gap)); }
 }
+.rp-more { display: grid; margin-top: 16px; border-block: 1px solid var(--border); }
+.rp-more > li + li { border-top: 1px solid var(--border); }
+
 /* Khung rộng: chặng ở cột trái, cột phải là thẻ liệt kê bài của chặng đang chọn. Thẻ trải qua mọi hàng, hàng cuối 1fr nhận phần dư nên các chặng bên trái không bị giãn. */
 @container (min-width: 880px) {
   .rp { --rp-wide: 1; display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); grid-template-rows: repeat(var(--rp-count), auto) 1fr; column-gap: 24px; }
@@ -137,5 +140,11 @@
   .rp-panel-title { display: block; margin-bottom: 6px; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--foreground); }
   .rp-panel > .path-lessons { border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
   .rp-panel .path-lesson { padding-inline: 20px; }
+  .rp-more { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 48px; }
+  .rp-more > li + li { position: relative; border-top: 0; }
+  .rp-more > li + li::before { position: absolute; inset-block: 16px; left: -24px; width: 1px; background: var(--border); content: ""; }
+}
+@container (min-width: 880px) and (max-width: 1099px) {
+  .rp { --hp-tile: 60px; --rp-gap: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .rp-stage::after, .rp-stop::after, .rp-chevron, .rp-head { transition: none; } }

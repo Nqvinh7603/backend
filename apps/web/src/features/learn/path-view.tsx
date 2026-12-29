@@ -82,14 +82,14 @@ export function PathView({ locale, stages, nextStages, legacyIds }: { locale: Lo
           ))}
         </ol>
         <h2 className="mt-14 text-title-sm font-semibold text-foreground sm:text-title">{text.more}</h2>
-        <ul className="mt-4 divide-y divide-border border-y border-border">
+        <ul className="rp-more">
           {[
             { href: "/practice/", ...text.moreLinks.practice },
             { href: "/courses/ewallet/", ...text.moreLinks.course },
             { href: INTERVIEW_ROADMAP_PATH, ...text.moreLinks.interview },
           ].map((item) => (
             <li key={item.href}>
-              <Link href={localePath(locale, item.href)} prefetch={false} className="group flex items-center gap-4 py-4 outline-offset-2">
+              <Link href={localePath(locale, item.href)} prefetch={false} className="group flex h-full items-center gap-4 py-4 outline-offset-2">
                 <span className="min-w-0 flex-1">
                   <span className="block text-item text-foreground group-hover:text-primary">{item.title}</span>
                   <span className="mt-0.5 block text-ui text-pretty text-muted-foreground">{item.note}</span>
