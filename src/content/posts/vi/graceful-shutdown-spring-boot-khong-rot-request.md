@@ -16,7 +16,7 @@ Request rớt lúc deploy thường vì load balancer còn gửi khách tới m�
 
 Mười giờ sáng bạn deploy `order-api`. Kubernetes thay lần lượt từng pod, bản mới không có lỗi gì, vậy mà dashboard vẫn nhảy lên vài cái 502 rồi thôi. Lần deploy trước cũng thế. Lỗi ít và tự hết nên chẳng ai mở ticket, nhưng một trong số đó có thể là người vừa bấm thanh toán.
 
-Bản mới không liên quan. Những request đó rơi ở pod cũ, trong khoảng nửa phút nó dọn dẹp để ra về. Muốn không rơi cái nào thì pod cũ phải đi hết con đường này theo đúng thứ tự:
+Bản mới không liên quan. Những request đó rơi ở pod cũ, trong khoảng nửa phút từ lúc nó được lệnh tắt tới lúc thoát hẳn. Muốn không mất request nào thì pod cũ phải tắt theo đúng thứ tự sau:
 
 ```mermaid
 flowchart LR
@@ -26,11 +26,11 @@ flowchart LR
   D --> E["Thoát trước<br/>grace period"]
 ```
 
-## Pod đã bị gọi tắt mà khách vẫn tới
+## preStop giữ pod chạy tới khi load balancer gỡ xong
 
-Lúc xoá pod, Kubernetes làm hai việc cùng một lúc: báo cho container biết phải tắt, và gỡ pod khỏi Service. Việc gỡ thì phải lan ra từng node, từng load balancer, mất vài giây. Trong vài giây ấy request mới vẫn được gửi tới. Nếu app đã đóng cổng thì chúng đập vào cửa khoá, và khách nhận 502.
+Lúc xoá pod, Kubernetes làm hai việc cùng một lúc: báo cho container biết phải tắt, và gỡ pod khỏi Service. Việc gỡ thì phải lan ra từng node, từng load balancer, mất vài giây. Trong vài giây ấy request mới vẫn được gửi tới. Nếu app đã đóng cổng thì kết nối bị từ chối, và khách nhận 502.
 
-Cách chữa nghe hơi thô: cho pod đứng yên thêm một lúc. `preStop` chạy trước khi JVM nhận SIGTERM, nên trong 10 giây đó app vẫn phục vụ như thường, chờ cho mọi nơi kịp quên địa chỉ của nó.
+Cách sửa là cho pod chờ thêm một lúc rồi mới tắt. `preStop` chạy trước khi JVM nhận SIGTERM, nên trong 10 giây đó app vẫn phục vụ như thường, đủ để các node và load balancer gỡ địa chỉ của pod.
 
 ```yaml
 spec:
@@ -46,7 +46,7 @@ spec:
 
 Rollout thì đặt `maxUnavailable: 0` và `maxSurge: 1`, để pod mới sẵn sàng rồi mới tới lượt pod cũ. `preStop.sleep` cần Kubernetes 1.30 trở lên. Cluster cũ hơn phải dùng `exec` gọi lệnh `sleep 10`, và image của bạn phải có sẵn lệnh đó.
 
-## SIGTERM tới, Spring làm nốt việc đang dở
+## server.shutdown=graceful chờ request đang chạy xong
 
 Hết 10 giây, JVM nhận SIGTERM. Spring Boot đổi trạng thái readiness sang `REFUSING_TRAFFIC`, web server ngừng nhận request mới rồi chờ những request đang chạy.
 
@@ -57,23 +57,23 @@ server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
-Dòng đầu chỉ cần khi bạn còn ở bản cũ hơn 3.4. Dòng thứ hai thì nên tự đặt, vì mặc định là 30 giây và con số này phải khớp với phần sau. Quá 25 giây mà request chưa xong thì nó bị cắt. Có endpoint chạy lâu hơn thế, như xuất báo cáo hai phút, thì chuyển nó thành job nền cho khách hỏi kết quả sau. Kéo timeout lên hai phút chỉ làm lần deploy nào cũng lê thê.
+Dòng đầu chỉ cần khi bạn còn ở bản cũ hơn 3.4. Dòng thứ hai thì nên tự đặt, vì mặc định là 30 giây và con số này phải khớp với phần sau. Quá 25 giây mà request chưa xong thì nó bị cắt. Có endpoint chạy lâu hơn thế, như xuất báo cáo hai phút, thì chuyển nó thành job nền cho khách hỏi kết quả sau. Kéo timeout lên hai phút chỉ làm lần deploy nào cũng chậm theo.
 
-## Việc nền không nằm trong request nào
+## await-termination chờ task @Async còn trong hàng đợi
 
 Người dùng đặt hàng xong, app trả 200, còn email xác nhận được đẩy sang `@Async`. Lúc tắt, `@Async` và `@Scheduled` có cách xử lý riêng. Từ Spring 6.1 (Boot 3.2), task đang chạy được chờ tới hết timeout ở trên. Task còn xếp hàng thì bị bỏ, không có exception nào báo cho bạn. Muốn chạy nốt cả hàng đợi thì bật `spring.task.execution.shutdown.await-termination=true` và cho nó một khoảng `await-termination-period`, chẳng hạn 20 giây. Khoảng chờ này cũng phải cộng vào tổng.
 
-Dù vậy hàng đợi trong bộ nhớ vẫn mất khi máy sập, nên việc nào không được phép mất thì ghi xuống bảng hoặc gửi qua broker. Kafka listener làm xong batch đang cầm rồi mới dừng, nhưng bạn vẫn nên viết sao cho đọc lại một message hai lần cũng không sao. Job chạy cả tiếng thì chẳng timeout nào chờ nổi, hãy chia nhỏ và lưu lại đã làm tới đâu. Thứ tự tắt đầy đủ nằm ở [câu hỏi này](https://steelreed.com/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
+Dù vậy hàng đợi trong bộ nhớ vẫn mất khi máy sập, nên việc nào không được phép mất thì ghi xuống bảng hoặc gửi qua broker. Kafka listener làm xong batch đang cầm rồi mới dừng, nhưng bạn vẫn nên viết sao cho đọc lại một message hai lần cũng không sao. Job chạy cả tiếng thì không thể đặt timeout đủ dài để chờ, hãy chia nhỏ nó và lưu lại đã làm tới đâu. Thứ tự tắt đầy đủ nằm ở [câu hỏi này](https://steelreed.com/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
 
-## Khi app chạy bằng Docker Compose
+## Docker Compose cần stop_grace_period và ENTRYPOINT dạng mảng
 
 Trên một VPS không có `preStop`, bạn tự làm bước đó: cho Nginx trỏ sang bản mới trước, rồi mới dừng container cũ. `docker stop` chỉ chờ 10 giây rồi giết, nên thêm `stop_grace_period: 40s` vào file compose.
 
-Có một lỗi hay gặp làm mọi cấu hình ở trên thành vô ích. Viết `ENTRYPOINT java -jar app.jar` thì Docker chạy nó qua `sh`, SIGTERM dừng lại ở `sh` và JVM không hề biết mình sắp bị tắt. Viết dạng mảng, `ENTRYPOINT ["java", "-jar", "app.jar"]`, thì tín hiệu tới thẳng JVM. Thấy container lần nào dừng cũng mất đúng 10 giây thì kiểm tra dòng này trước tiên.
+Có một lỗi hay gặp làm mọi cấu hình ở trên thành vô ích. Viết `ENTRYPOINT java -jar app.jar` thì Docker chạy nó qua `sh`. Với nhiều image, `sh` nhận SIGTERM mà không chuyển tiếp, nên JVM không biết mình sắp bị tắt. Viết dạng mảng, `ENTRYPOINT ["java", "-jar", "app.jar"]`, thì tín hiệu tới thẳng JVM. Thấy container lần nào dừng cũng mất đúng 10 giây thì kiểm tra dòng này trước tiên.
 
-## Đo cho tới khi còn số không
+## k6 đo số request lỗi trong lúc rollout
 
-Cấu hình xong thì chưa biết được gì. Bắn tải đều vào service rồi rollout ngay giữa lúc đó:
+Cấu hình xong vẫn phải đo mới biết có hiệu quả không. Dùng k6 gửi request đều vào service rồi rollout ngay trong lúc đó:
 
 ```bash
 k6 run --vus 50 --duration 3m smoke.js &
@@ -84,9 +84,9 @@ Kết quả cần thấy là 0 request lỗi. Vẫn còn lỗi thì so giờ c�
 
 ## Bài tập
 
-### Bài 1: Vẫn có exit 137
+### Bài 1: Pod cũ thỉnh thoảng thoát với exit code 137
 
-Bạn đặt timeout của graceful shutdown là 30 giây và `preStop` 10 giây, còn lại để mặc định. Phần lớn lần deploy đều êm, nhưng thỉnh thoảng một pod cũ kết thúc với exit 137. Vì sao chỉ thỉnh thoảng, và bạn sửa con số nào?
+Bạn đặt timeout của graceful shutdown là 30 giây và `preStop` 10 giây, còn lại để mặc định. Phần lớn lần deploy không có lỗi, nhưng thỉnh thoảng một pod cũ kết thúc với exit 137. Vì sao chỉ thỉnh thoảng, và bạn sửa con số nào?
 
 ::::deep[Lời giải Bài 1]
 `terminationGracePeriodSeconds` mặc định là 30 giây, và đồng hồ chạy từ lúc `preStop` bắt đầu. Sau 10 giây `preStop`, app chỉ còn 20 giây chứ không được đủ 30. Bình thường request xong trong vài giây nên không ai để ý. Hôm nào có request kéo dài hơn 20 giây thì hết giờ, Kubernetes gửi SIGKILL và bạn thấy 137.

@@ -17,17 +17,17 @@ A customer's phone number should live in exactly one row, because once it is cop
 :::
 
 ::::sheet
-### Why normalize
-Normalization splits tables so **each fact is stored in one place**. An "everything in one" table causes three **anomalies** (data going wrong on update, insert, delete).
+### Normalization and the three anomalies
+**Normalization** splits tables so that each fact is stored in one place. One merged table causes three kinds of **anomaly** (data going wrong on update, insert or delete).
 
 | Anomaly | Example in a merged orders table |
 | --- | --- |
 | Update | Changing a phone means editing 3 rows |
 | Insert | Can't add a product nobody bought yet |
-| Delete | Deleting order 1 loses "P2 is Mouse" |
+| Delete | Deleting order 1 loses the name of product P2 |
 
-### The normal forms in order
-Every normal form is a rule about **functional dependencies** `A → B` (knowing A fixes one B). Each form includes the previous one.
+### Normal forms from 1NF to 5NF
+2NF, 3NF and BCNF are rules about a **functional dependency** `A → B` (knowing A gives exactly one B). Each later form includes the earlier ones.
 
 ```mermaid
 flowchart TD
@@ -38,39 +38,39 @@ flowchart TD
   E --> F["5NF: split only with a cyclic rule"]
 ```
 
-### 2NF and 3NF by example
-Non-key columns describe **"the key, the whole key, and nothing but the key"**. When broken, move the repeated facts to their own table.
+### Examples that break 2NF and 3NF
+A non-key column must depend on the key, the whole key, and nothing but the key. Move violations to their own table.
 
-- 2NF: `product_name` depends only on `product_id`; split out `product`
-- 3NF: `emp_id → zip → city`; split out `zip_code`
-- Price at purchase in `order_item` is a historical snapshot, fine
+- 2NF: `product_name` depends only on `product_id`, so it moves to `product`.
+- 3NF: `emp_id → zip → city` is transitive, so split out `zip_code`.
+- The purchase price in `order_item` is historical, so it is fine.
 
-### 4NF and 5NF
-4NF and 5NF **depend on business rules**; you can't tell from the data. Before splitting, ask: is there a rule linking these columns?
+### When to split a table for 4NF and 5NF
+4NF and 5NF depend on business rules that the data alone can't show. Before splitting, ask whether a rule links these columns.
 
 | Table | When to split |
 | --- | --- |
-| `(emp, skill, language)` | Skills and languages independent: 4NF |
-| `(agent, company, product)` | Only with a cyclic rule: 5NF |
+| `(emp, skill, language)` | When skills and languages are independent (4NF) |
+| `(agent, company, product)` | Only with a cyclic rule (5NF) |
 
-### Deliberate denormalization
-Normalization optimizes for correct writes, at the cost of joins on read. **Design normalized first**, and denormalize only with measurements.
+### When to denormalize
+Normalization keeps writes correct, but reads need joins. Normalize first, and **denormalize** only after measuring a slow query.
 
-- Measure: which query is slow, by how much, at what load
-- Every copy has **one source of truth** and a sync mechanism
-- Record the reason in the migration or an ADR
+- Measure which query is slow, by how much and at what load.
+- Every copy needs one source of truth and a way to stay in sync.
+- Record the reason in the migration or an ADR.
 
 ### Remember
 - 2NF only matters for composite keys.
 - A table in 3NF may still not be in BCNF.
 - A JSON column fits data always read and written whole.
-- Update `comment_count` atomically with `c = c + 1`.
+- Let the database increase `comment_count` in the `UPDATE`.
 ### Interview points
-- 2NF vs 3NF? → 2NF: partial key dependency; 3NF: transitive dependency.
-- When to denormalize? → With measurements, one source of truth, a recorded reason.
-- Is price at purchase duplicate data? → No, it's a historical snapshot to keep.
+- How do 2NF and 3NF differ? → 2NF forbids partial key dependencies, 3NF forbids transitive ones.
+- When do you denormalize? → After measuring a slow query, with a way to sync the copy.
+- Is the purchase price duplicate data? → No, it's a historical value to keep.
 ### Common mistakes
-- Calling repeated data across rows a 1NF violation (it's 2NF/3NF).
+- Calling repeated data across rows a 1NF violation, when it is 2NF or 3NF.
 - Splitting a three-column table for 5NF without a cyclic rule.
 - Storing `phone1`, `phone2`, `phone3` instead of a child table.
 ::::
@@ -79,13 +79,13 @@ Lan has placed 120 orders and then gets a new phone number. The `orders` table c
 
 You can fix the job, and next time something else will miss a copy. It is safer to keep the phone number in a single row. Splitting tables so that each fact lives in exactly one place is called normalization.
 
-## Ask what each column depends on
+## Finding functional dependencies to split a table
 
 Take a table that people often write, `order_line(order_id, product_id, customer_phone, product_name, qty)`. Each row is one product in one order, so the key, the set of columns that points to exactly one row, is the pair `(order_id, product_id)`.
 
-To know `qty` you need both the order and the product. The product name only needs `product_id`. The phone number only needs `order_id`, because the order tells you the customer. "Know A and you get exactly one B" is called a functional dependency and is written `A → B`.
+For each column, ask what you need to know to work it out. To know `qty` you need both the order and the product. The product name only needs `product_id`. The phone number only needs `order_id`, because the order tells you the customer. "Know A and you get exactly one B" is called a functional dependency and is written `A → B`.
 
-The last two columns depend on only half of the key, so they are copied into every row that has that half. Updates aren't the only trouble. A new product nobody has bought has no order to put its name in. Delete the only order with a mouse in it and you lose the mouse's name. Textbooks call these update, insert and delete anomalies.
+The last two columns depend on only half of the key, so they are copied into every row that has that half. The merged table also causes trouble on insert and delete. A new product nobody has bought has no order to put its name in. Delete the only order with a mouse in it and you lose the mouse's name. Textbooks call these update, insert and delete anomalies.
 
 The left side of each arrow becomes the key of its own table:
 
@@ -119,11 +119,11 @@ flowchart LR
 
 An AI is quick at listing these arrows. Whether "each customer has only one phone number" is true for your shop is something you have to ask the people who run it.
 
-## Names for what we just did
+## The normal forms 1NF, 2NF, 3NF and BCNF
 
-Interviewers will ask about 1NF, 2NF and 3NF. They are names for the mistakes we just removed, from the easiest to spot to the hardest.
+Interviewers will ask about 1NF, 2NF and 3NF. Each normal form rules out one kind of mistake, from the easiest to spot to the hardest.
 
-1NF wants one value per cell. If you put three phone numbers in one cell, or add columns `phone1` and `phone2`, move them to a child table. 2NF doesn't allow a column that depends on only part of a combined key, like `product_name` above. 3NF doesn't allow a detour: the order gives you the customer, the customer gives you the phone, so the phone belongs with the customer. The line people use to remember it is "the key, the whole key, and nothing but the key".
+1NF wants one value per cell. If you put three phone numbers in one cell, or add columns `phone1` and `phone2`, move them to a child table. 2NF doesn't allow a column that depends on only part of a combined key, like `product_name` above. 3NF doesn't allow a transitive dependency, which is a column you can work out through another non-key column. The order gives you the customer and the customer gives you the phone, so the phone belongs in the customer table. The line people use to remember it is "the key, the whole key, and nothing but the key".
 
 BCNF is slightly stricter than 3NF, and the fourth and fifth forms are rarely needed. For a system with many writes, such as a shop, I stop at 3NF or BCNF.
 
@@ -135,13 +135,13 @@ BCNF wants the left side of every arrow to be a key. Say a school has a rule tha
 5NF splits three columns into three two-column tables. Only do it when the business confirms a rule that ties the three together in a circle, otherwise joining them back produces rows that never existed.
 ::::
 
-## The purchase price should be copied
+## Storing the purchase price in order_item (unit_price)
 
 The `product` table already has a price, and `order_item` has a `unit_price` too. Many beginners see the repetition and remove it. Then you raise a price today and last month's revenue goes up as well.
 
 The current price and the price on the day of purchase are two different facts that happen to be equal when the order is placed. When you are not sure, ask whether this copy should change when the original changes. The phone number should. The price already paid and the address already delivered to should not, so keep columns like those.
 
-## Storing it twice to read faster
+## Denormalizing with a comment_count column
 
 Splitting tables makes writes easier to get right, but reads have to join more tables. Sometimes that is too slow, for example when the home page counts the comments on every post, and people add a `post.comment_count` column. Repeating data on purpose like this is called denormalizing.
 
@@ -151,7 +151,7 @@ To practise splitting tables from scratch, try the [library exercise](https://st
 
 ## Exercises
 
-### Exercise 1: A schema "already in 3NF"
+### Exercise 1: Check whether a schema is really in 3NF
 
 An AI designs these three tables and notes "normalized to 3NF". Find what is wrong, say which problem is the most dangerous, and fix it.
 
@@ -167,14 +167,14 @@ CREATE TABLE order_item (order_id BIGINT, product_id BIGINT, qty INT,
 ::::deep[Solution to Exercise 1]
 The most dangerous one is that `order_item` has no purchase price. The total of an old order would be calculated from today's price. Add `unit_price NOT NULL` and write a test: create an order at price 100, change the product to 120, and the old order's revenue must still be 100.
 
-`orders.customer_email` takes a detour through the customer, which breaks 3NF. Drop the column. If the shop really needs to keep the invoice email of that one order, rename it `invoice_email` so nobody confuses the two.
+`orders.customer_email` depends on the key only through `customer_id`, which breaks 3NF. Drop the column. If the shop really needs to keep the invoice email of that one order, rename it `invoice_email` so nobody confuses the two.
 
-`city` takes a detour through `zip` as well. Many systems accept this, because a postal code doesn't always match exactly one city. You can keep it, but write down that it was on purpose.
+`city` is a transitive dependency too, through `zip`. Many systems accept this, because a postal code doesn't always match exactly one city. You can keep it, but write down that it was on purpose.
 
 Finally, the required columns are missing `NOT NULL`, and there are no foreign keys at all.
 ::::
 
-### Exercise 2: The counter is lower than the real number
+### Exercise 2: comment_count is lower than the real comment count
 
 A week after `post.comment_count` was added, the comparison query reports 2,314 posts that don't match. The counter is always lower than the real number, and only on posts with a lot of people commenting. The code reads `comment_count`, adds 1 in Java, then runs `UPDATE post SET comment_count = ?`. Why does it drift, what do you do in the first 15 minutes, and what is the real fix?
 
@@ -188,7 +188,7 @@ The real fix is to let the database do the adding: `SET comment_count = comment_
 
 ## Useful phrases for interviews
 
-- "Before normalizing, I'd list the functional dependencies, because every normal form is defined in terms of them."
+- "Before normalizing, I'd list the functional dependencies, because 2NF, 3NF and BCNF are defined in terms of them."
 - "This column depends on only part of the composite key, so it violates second normal form."
 - "City depends on the key only through the zip code, which is a transitive dependency, so I'd move it to its own table."
 - "I usually aim for third normal form or BCNF and denormalize only when I can point to a measured bottleneck."

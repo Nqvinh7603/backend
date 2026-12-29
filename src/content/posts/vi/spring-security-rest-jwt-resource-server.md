@@ -17,8 +17,8 @@ Với API dùng bearer token, để `oauth2ResourceServer().jwt()` của Spring 
 :::
 
 ::::sheet
-### Filter chain cho API stateless
-Spring Security là dãy servlet filter chạy **trước** `DispatcherServlet`. API có chain riêng cho `/api/**`: không session, không CSRF, xác thực bằng **bearer token**.
+### Filter chain của Spring Security cho REST API
+Spring Security là một dãy servlet filter chạy trước `DispatcherServlet`. API có **filter chain** riêng cho `/api/**`, không giữ session và xác thực bằng bearer token.
 
 ```mermaid
 flowchart TD
@@ -30,8 +30,8 @@ flowchart TD
   A -.->|"thiếu quyền"| P3["403"]
 ```
 
-### Cấu hình chain
-Không tự viết filter JWT: dùng **`oauth2ResourceServer().jwt()`**. Cuối chain là `denyAll()`: endpoint quên khai báo quyền trả 403 thay vì mở toang.
+### Cấu hình SecurityFilterChain với resource server
+Spring Security kiểm JWT bằng `oauth2ResourceServer().jwt()`, không cần tự viết filter. Chain kết thúc bằng `denyAll()` nên endpoint quên khai báo quyền sẽ trả 403.
 
 ```java
 http.securityMatcher("/api/**")
@@ -43,51 +43,51 @@ http.securityMatcher("/api/**")
     .anyRequest().denyAll());
 ```
 
-### Đăng nhập và ký token
-Controller không tự so mật khẩu: **`AuthenticationManager`** kiểm qua `DaoAuthenticationProvider`, rồi `NimbusJwtEncoder` ký access token HS256.
+### Tạo JWT bằng NimbusJwtEncoder khi đăng nhập
+Controller giao mật khẩu cho `AuthenticationManager` kiểm qua `DaoAuthenticationProvider`. Đúng mật khẩu thì `NimbusJwtEncoder` ký access token bằng HS256.
 
-- Mật khẩu: `DelegatingPasswordEncoder`, hash `{bcrypt}`
-- Sai email hay sai mật khẩu: báo lỗi giống hệt
-- JWT được ký, **không mã hoá**: đừng để dữ liệu nhạy cảm
-- Nhiều service, SSO, MFA: dùng IdP với RS256 + JWKS
+- `DelegatingPasswordEncoder` lưu mật khẩu dạng `{bcrypt}`
+- Sai email và sai mật khẩu trả cùng một câu lỗi
+- JWT không được mã hoá, đừng để dữ liệu nhạy cảm
+- Nhiều service thì dùng IdP với RS256 và JWKS
 
-### JwtDecoder và claim roles
-Decoder phải **cố định thuật toán**, kiểm `iss`, khoá HMAC ≥ 256 bit. Mặc định claim `scope` thành `SCOPE_xxx`; muốn `hasRole` thì đổi bằng `JwtAuthenticationConverter`.
+### Cấu hình JwtDecoder và đổi claim roles thành ROLE_
+`JwtDecoder` phải **cố định thuật toán**, kiểm `iss` và dùng khoá HMAC từ 256 bit. Muốn dùng `hasRole` với claim `roles` thì cần `JwtAuthenticationConverter`.
 
 | Claim trong token | Authority |
 | --- | --- |
 | `scope: "read"` (mặc định) | `SCOPE_read` |
 | `roles: ["HR"]` + converter | `ROLE_HR` |
 
-### 401, 403 và CORS
-Lỗi xác thực sinh ra trong filter, nên **`@RestControllerAdvice` không thấy**. SPA ở origin khác cần CORS đúng origin; access token giữ trong bộ nhớ JS.
+### Trả lỗi 401, 403 dạng JSON và cấu hình CORS
+Lỗi xác thực sinh ra trong filter nên `@RestControllerAdvice` không bắt được. SPA ở origin khác cần được khai đúng origin trong CORS.
 
-| Việc | Ai làm |
+| Việc | Cấu hình ở |
 | --- | --- |
-| 401 JSON | `AuthenticationEntryPoint` |
-| 403 JSON | `AccessDeniedHandler` |
-| Gửi cookie refresh | `allowCredentials(true)` |
+| 401 dạng JSON | `AuthenticationEntryPoint` |
+| 403 dạng JSON | `AccessDeniedHandler` |
+| Gửi cookie refresh token | `allowCredentials(true)` |
 
 ### Ghi nhớ
 - Tắt CSRF chỉ an toàn vì token đi trong header.
-- Resource server kiểm token; authorization server phát token.
-- Đừng nhét cả danh sách permission vào token.
-- `FilterSecurityInterceptor` đã thay bằng `AuthorizationFilter`.
+- Resource server kiểm token, authorization server phát token.
+- Đừng đưa cả danh sách permission vào token.
+- `AuthorizationFilter` đã thay cho `FilterSecurityInterceptor`.
 ### Điểm phỏng vấn
-- Vì sao advice không bắt lỗi token hết hạn? → Lỗi xảy ra trong filter, trước controller.
-- JwtDecoder production phải kiểm gì? → Thuật toán cố định, chữ ký, `iss`, hạn.
-- Khi nào HS256 tự phát là đủ? → API đơn lẻ; nhiều service thì dùng IdP.
+- Vì sao `@RestControllerAdvice` không bắt được lỗi token hết hạn? → Lỗi xảy ra trong filter, trước controller.
+- `JwtDecoder` phải kiểm những gì? → Thuật toán đã cố định, chữ ký, `iss` và hạn.
+- Khi nào tự ký HS256 là đủ? → Khi chỉ có một API, nhiều service thì dùng IdP.
 ### Lỗi thường gặp
 - Tự viết `JwtAuthenticationFilter` thay vì dùng resource server.
-- Nhét role vào claim `scope`, lẫn quyền uỷ cho client với vai trò.
-- Lưu access token vào `localStorage`, XSS đọc được.
+- Để role trong claim `scope`, lẫn quyền giao cho ứng dụng với vai trò người dùng.
+- Lưu access token vào `localStorage`, nơi script XSS đọc được.
 ::::
 
 Bạn nhờ AI thêm JWT cho API nhân sự. Nó đưa một class kế thừa `OncePerRequestFilter`, tự tách token khỏi header, đọc xem token khai thuật toán gì rồi kiểm theo thuật toán đó. Test gửi token hợp lệ vào, xanh. Sau này có người sửa token thành `alg: none`, bỏ chữ ký đi, gọi `GET /api/v1/users` và nhận về toàn bộ danh sách nhân viên.
 
 Phần này Spring Security đã làm sẵn. Dưới đây dựng lại một API không giữ phiên, code lấy từ một lab đã chạy test (JDK 21, Spring Boot 4.0.3). Nếu còn phân vân nên dùng session hay JWT thì xem [bài xác thực](https://steelreed.com/posts/xac-thuc-session-cookie-va-jwt/) trước.
 
-## Request đi qua ba cửa rồi mới tới controller
+## Request đi qua filter chain của Spring Security trước controller
 
 ```mermaid
 flowchart LR
@@ -97,7 +97,7 @@ flowchart LR
   A --> D["Controller"]
 ```
 
-Spring Security là một dãy filter đứng trước `DispatcherServlet`. `BearerTokenAuthenticationFilter` lấy token trong header và nhờ `JwtDecoder` kiểm. Token ổn thì tới `AuthorizationFilter` xem đường dẫn này cần quyền gì. Filter ở giữa đổi lỗi chưa đăng nhập thành 401, thiếu quyền thành 403. Request hỏng bị trả về ngay ở đây, controller không hề biết có nó.
+Spring Security là một dãy filter đứng trước `DispatcherServlet`. `BearerTokenAuthenticationFilter` lấy token trong header và nhờ `JwtDecoder` kiểm. Token ổn thì tới `AuthorizationFilter` xem đường dẫn này cần quyền gì. Filter ở giữa đổi lỗi chưa đăng nhập thành 401, thiếu quyền thành 403. Request không hợp lệ bị trả về ngay ở bước này, code trong controller không chạy.
 
 Cấu hình cho cả dãy đó nằm trong một bean:
 
@@ -121,35 +121,35 @@ SecurityFilterChain api(HttpSecurity http, ProblemJsonSecurityHandlers problems)
 // không token -> 401 + WWW-Authenticate: Bearer; token sửa 2 ký tự -> 401
 ```
 
-Đọc từ dưới lên thì `denyAll()` đáng để ý nhất. Tháng sau có người thêm endpoint mà quên khai quyền, họ sẽ nhận 403 ngay lúc thử, thay vì endpoint lặng lẽ mở cho cả thế giới. Còn `csrf.disable()` chỉ đúng khi token đi trong header. Ngày nào chuyển access token sang cookie thì bật nó lại.
+Đọc từ dưới lên thì `denyAll()` đáng để ý nhất. Tháng sau có người thêm endpoint mà quên khai quyền, họ sẽ nhận 403 ngay lúc thử, thay vì để endpoint đó ai cũng gọi được mà team không biết. Còn `csrf.disable()` chỉ đúng khi token đi trong header. Ngày nào chuyển access token sang cookie thì bật nó lại.
 
-## Decoder không nghe theo token
+## Cố định thuật toán HS256 trong NimbusJwtDecoder
 
-Token gửi vào là do người ngoài đưa, kể cả dòng `alg` trong header của nó. Vì vậy thuật toán chọn sẵn ở phía mình, `NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build()`, và token `alg: none` ở đầu bài sẽ bị từ chối. Gắn thêm validator cho `iss`. Khi nhiều API cùng nhận token từ một nơi phát thì kiểm luôn `aud`.
+Token gửi vào là do người ngoài đưa, kể cả dòng `alg` trong header của nó. Vì vậy server phải chọn sẵn thuật toán, `NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build()`, và token `alg: none` ở đầu bài sẽ bị từ chối. Gắn thêm validator cho `iss`. Khi nhiều API cùng nhận token từ một nơi phát thì kiểm luôn `aud`.
 
-Khoá phải dài từ 256 bit và đọc từ biến môi trường. Ai có một token trong tay là thử đoán khoá được trên máy của họ, bao nhiêu lần tuỳ thích, server không thấy gì. Khoá kiểu `123456` coi như không có.
+Khoá phải dài từ 256 bit và đọc từ biến môi trường. Ai có một token trong tay là thử đoán khoá được trên máy của họ, bao nhiêu lần cũng được, và server không biết. Khoá ngắn như `123456` sẽ bị đoán ra rất nhanh.
 
-## Ký token lúc đăng nhập
+## Tạo JWT bằng NimbusJwtEncoder khi đăng nhập
 
 Endpoint đăng nhập đưa email và mật khẩu cho `AuthenticationManager`, không tự so. Đúng thì dùng `NimbusJwtEncoder` ký một access token 15 phút. Sai email hay sai mật khẩu đều trả cùng một câu, để người ngoài không dò được email nào có tài khoản.
 
 Trong token chỉ cần `sub`, `roles` và thời hạn. JWT được ký chứ không được mã hoá, ai cầm cũng đọc được.
 
-Từ Security 7 có một chỗ dễ vấp. Đăng nhập bằng mật khẩu xong, danh sách quyền có thêm `FACTOR_PASSWORD`, dùng cho xác thực nhiều lớp. Đổ nguyên `getAuthorities()` vào claim `roles` là token mang theo cả nó, nên lọc lấy những cái bắt đầu bằng `ROLE_`.
+Từ Spring Security 7, sau khi đăng nhập bằng mật khẩu, danh sách quyền có thêm `FACTOR_PASSWORD`, dùng cho xác thực nhiều lớp. Nếu đưa cả `getAuthorities()` vào claim `roles` thì token chứa luôn quyền này, nên chỉ lấy những quyền bắt đầu bằng `ROLE_`.
 
 HS256 dùng một khoá cho cả ký lẫn kiểm. Một API, một frontend của mình thì gọn và đủ. Khi có service thứ hai cần kiểm token, đưa khoá cho nó cũng là cho nó quyền phát token. Tới lúc đó mình chuyển việc đăng nhập sang một chỗ riêng như Keycloak, ký bằng RS256, các service chỉ lấy khoá công khai về kiểm.
 
-## Gọi thử từ SPA
+## Cấu hình CORS và giữ access token ở SPA
 
 SPA chạy ở origin khác thì trình duyệt gửi trước một request `OPTIONS` để hỏi phép. Request này không mang token, nên phải có `.cors(...)` trong chain để nó được trả lời trước khi tới bước kiểm quyền. Khai đúng origin của frontend. Đừng để `*`, vì cookie sẽ không đi kèm được.
 
-Phía frontend giữ access token trong một biến JavaScript, tải lại trang thì xin cái mới bằng [refresh token trong cookie `HttpOnly`](https://steelreed.com/posts/refresh-token-xoay-vong-va-phan-quyen-spring/). Cất vào `localStorage` tiện hơn, nhưng một lỗi XSS là mất.
+Phía frontend giữ access token trong một biến JavaScript, tải lại trang thì xin cái mới bằng [refresh token trong cookie `HttpOnly`](https://steelreed.com/posts/refresh-token-xoay-vong-va-phan-quyen-spring/). Lưu vào `localStorage` tiện hơn, nhưng khi trang có lỗi XSS thì script của kẻ tấn công đọc được token.
 
-Chạy lần đầu, nhiều người gặp hai chuyện: role có trong token mà vẫn 403, và 401 trả về không đúng dạng JSON mình viết. Hai bài dưới đây là hai chuyện đó.
+Chạy lần đầu, nhiều người gặp hai lỗi: role có trong token mà vẫn 403, và 401 trả về không đúng dạng JSON mình viết. Hai bài tập dưới đây xử lý hai lỗi đó.
 
 ## Bài tập
 
-### Bài 1: Role không ăn
+### Bài 1: Token có role HR nhưng hasRole vẫn trả 403
 
 Token có `"roles": ["HR"]`, endpoint khai `hasRole("HR")`, vậy mà request nào cũng 403. AI đề xuất đổi claim thành `"scope": "HR"` rồi dùng `hasAuthority("SCOPE_HR")`. Bạn sửa thế nào?
 
@@ -161,7 +161,7 @@ Mặc định resource server chỉ đọc claim `scope` hoặc `scp` và thêm 
 Sửa bằng `JwtGrantedAuthoritiesConverter` với `setAuthoritiesClaimName("roles")` và `setAuthorityPrefix("ROLE_")`, gắn vào chain qua `JwtAuthenticationConverter`. Trong code ở trên, đó là `rolesConverter()`.
 ::::
 
-### Bài 2: 401 không trả JSON
+### Bài 2: Lỗi 401 không trả về ProblemDetail dạng JSON
 
 Team viết `@RestControllerAdvice` bắt `AuthenticationException` để trả ProblemDetail. Gọi API không kèm token thì vẫn nhận body mặc định. Vì sao, và sửa ở đâu?
 

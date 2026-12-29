@@ -17,8 +17,8 @@ Every request into Spring MVC goes through one place, the `DispatcherServlet`, a
 :::
 
 ::::sheet
-### MVC in Spring
-The **controller** takes the request and picks a view; the **Model** is the data handed to the view, not database tables; the **View** renders HTML from it.
+### Controller, Model and View in Spring MVC
+The controller takes the request and picks a view. The Model is the data handed to the view, separate from database tables. The View renders HTML from it.
 
 | Part | Job |
 | --- | --- |
@@ -26,8 +26,8 @@ The **controller** takes the request and picks a view; the **Model** is the data
 | Model | Name → value map for the view |
 | View | Template that renders HTML |
 
-### A request's journey
-Filters (including Spring Security) run first, then the **DispatcherServlet** orchestrates. The URL → method table is built **once at startup**; each request just looks it up.
+### How a request passes through DispatcherServlet
+Filters, including Spring Security, run before the request reaches the **DispatcherServlet**. The URL table is built once at startup, and each request only looks it up.
 
 ```mermaid
 flowchart TD
@@ -39,8 +39,8 @@ flowchart TD
   E -->|"@ResponseBody"| G["HttpMessageConverter to JSON"]
 ```
 
-### Controller or RestController
-`@Controller` returns a **view name** to render HTML on the server; `@RestController` = `@Controller` + `@ResponseBody`, writing objects as **JSON**.
+### @Controller vs @RestController
+`@Controller` returns a view name so the server renders HTML. `@RestController` combines `@Controller` with `@ResponseBody`, so it writes objects as JSON.
 
 ```java
 @GetMapping("/products")
@@ -51,16 +51,16 @@ String list(Pageable p, Model model) {
 }
 ```
 
-### Redirect, forward and PRG
-`forward:` hands off inside the server, the browser never knows; `redirect:` returns 302 so the browser sends a new GET. After a successful POST, always redirect: **PRG**.
+### Redirect, forward and Post/Redirect/Get
+`forward:` stays inside the server, so the browser doesn't know. `redirect:` returns 302 and the browser sends a new GET. Redirecting after a successful POST is called **PRG**.
 
-- F5 after PRG resends only the GET, not the form
-- Form errors: don't redirect, return the view with input kept
-- A flash attribute survives exactly one redirect
-- Delete or edit via POST with CSRF, never a GET link
+- F5 after PRG resends only the GET, not the form.
+- When a form has errors, return the view with the input kept.
+- A flash attribute survives exactly one redirect.
+- Delete and edit through POST with a CSRF token, never a GET link.
 
-### Thymeleaf, JSP and static files
-With Boot, pick **Thymeleaf**: works in a jar, preconfigured. JSP only works when packaged as a **war**. Files under `static/` are served out of the box.
+### Thymeleaf, JSP and static files in Spring Boot
+With Spring Boot, pick Thymeleaf, because it works in a jar and is preconfigured. JSP only works when packaged as a war. Boot serves files under `static/` for you.
 
 | | Thymeleaf | JSP |
 | --- | --- | --- |
@@ -69,17 +69,17 @@ With Boot, pick **Thymeleaf**: works in a jar, preconfigured. JSP only works whe
 | Opened in a browser | valid HTML | all `<c:...>` tags |
 
 ### Remember
-- DispatcherServlet is the receptionist: look up, hand off, return.
-- In Boot, skip `@EnableWebMvc`; just `implements WebMvcConfigurer`.
+- `DispatcherServlet` receives every request and calls the right method.
+- In Boot, just implement `WebMvcConfigurer` and skip `@EnableWebMvc`.
 - View names never start with `/`.
-- Security 6 checks FORWARD too: permit `dispatcherTypeMatchers(FORWARD, ERROR)`.
+- Since Security 6, forwards are authorized too, so permit `dispatcherTypeMatchers(FORWARD, ERROR)`.
 ### Interview points
-- `redirect:` vs `forward:`? → Browser sends a new request vs a server-side handoff.
+- How do `redirect:` and `forward:` differ? → A redirect makes the browser send a new request, a forward stays inside the server.
 - What does PRG solve? → F5 after a POST doesn't resubmit the form.
-- Why avoid `@EnableWebMvc` in Boot? → It disables MVC auto-config; static files 404.
+- Why avoid `@EnableWebMvc` in Boot? → It turns off MVC auto-configuration, so static files return 404.
 ### Common mistakes
-- View name `"/auth/login"`: JSP hits the `//` firewall, Thymeleaf 500s in a jar.
-- JSP in a jar: works in the IDE, breaks once deployed.
+- Naming a view `"/auth/login"`, which gets a JSP blocked for its `//` and gives Thymeleaf a 500 in a jar.
+- Packaging JSPs in a jar, which works in the IDE and breaks once deployed.
 - Mixing up the MVC Model with database entities.
 ::::
 
@@ -87,7 +87,7 @@ The PR adds a single line: `@EnableWebMvc` on `WebConfig`, with the note "to tid
 
 No test ever requested a static file, so nobody saw it coming. To understand how one annotation can do that, follow a request from the moment it enters the app.
 
-## From the front door to the controller
+## Request stages in Spring MVC and their error codes
 
 ```mermaid
 flowchart LR
@@ -117,13 +117,13 @@ If you get a 403 and set a breakpoint in the controller, you can wait all day, b
 
 The same order tells you where shared work belongs. Logging and trace ids for every request go in a filter. Timing per endpoint goes in a `HandlerInterceptor`, because by the time it runs Spring has already picked the method.
 
-## One annotation turns off the defaults
+## @EnableWebMvc turns off Spring Boot auto-configuration
 
-Spring Boot sets up this whole chain for you: it serves the files in `static/`, reads `spring.mvc.*` and registers the JSON converters. That setup has a condition: if the app declares a complete MVC configuration of its own, Boot steps aside entirely. `@EnableWebMvc` is that declaration. It is meant for Spring without Boot.
+Spring Boot sets up this whole chain for you: it serves the files in `static/`, reads `spring.mvc.*` and registers the JSON converters. That setup has a condition: if the app declares a complete MVC configuration of its own, Boot no longer applies its own. Adding `@EnableWebMvc` means the app declares everything itself. The annotation is meant for Spring without Boot.
 
 When you need CORS, an interceptor or another static folder, let `WebConfig` implement `WebMvcConfigurer` and override only the method you need. Boot keeps doing the rest. After the fix, add a CI step that runs the real jar and requests `/css/app.css`.
 
-## Returning JSON or returning HTML
+## @RestController returns JSON, @Controller returns HTML
 
 `@RestController` writes objects as JSON. `@Controller` returns a string, and that string is a view name: Spring adds the folder and the file extension, finds the template and renders HTML.
 
@@ -154,9 +154,9 @@ If there is a mobile app, a partner calling in, or an interface with a lot of dr
 
 ## Exercises
 
-### Exercise 1: "Login page is permitted now"
+### Exercise 1: A JSP login page keeps redirecting with Spring Security
 
-A JSP app on Spring Security 6 or later has a login page that redirects in circles. An AI changes the code to this and says "the login page is permitted now":
+A JSP app on Spring Security 6 or later has a login page that keeps redirecting. An AI changes the code to this and says "the login page is permitted now":
 
 ```java
 @GetMapping("/login") String login() { return "/auth/login"; }
@@ -183,14 +183,14 @@ With that fixed you meet the second bug, a 400. The view name `"/auth/login"` jo
 Test with MockMvc: `get("/login")` expects `isOk()` and `forwardedUrl("/WEB-INF/view/auth/login.jsp")`. MockMvc doesn't run real JSPs, so you still need one request against the actual war.
 ::::
 
-### Exercise 2: An admin page for 5 people
+### Exercise 2: Thymeleaf or React for an internal admin page
 
 You need an internal page to list orders and change their status, for 5 users. The team has 2 backend developers and nobody on frontend. An AI offers two options: (A) `@Controller` with Thymeleaf in the existing service, (B) a new React app calling a REST API. Which one do you pick, and what would change your mind?
 
 ::::deep[Solution to Exercise 2]
 Pick A. One codebase, one deploy. Login uses a session cookie, Thymeleaf puts the CSRF token into the forms for you, and there is no CORS or token storage to worry about.
 
-Move to B when a mobile app or a partner needs those same APIs, when the interface needs drag and drop or live updates, or when a frontend developer joins. The switch won't hurt much if the controllers only ever called services and held no business logic.
+Move to B when a mobile app or a partner needs those same APIs, when the interface needs drag and drop or live updates, or when a frontend developer joins. The switch won't be too hard if the controllers only ever called services and held no business logic.
 ::::
 
 ## Useful phrases for interviews

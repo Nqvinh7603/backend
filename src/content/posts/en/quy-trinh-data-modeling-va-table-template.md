@@ -17,8 +17,8 @@ Before drawing tables, write down the queries with how often they run and how lo
 :::
 
 ::::sheet
-### Start from access patterns
-An **access pattern** is how data is read and written: what you filter, what you sort, how many times per second. Write this list **before** drawing tables; it is the schema's acceptance criteria.
+### List access patterns before drawing tables
+An **access pattern** is how the application reads and writes data: the filter columns, the sort columns and the calls per second. Write this list before drawing tables, then use it to check the schema.
 
 ```mermaid
 flowchart TD
@@ -29,8 +29,8 @@ flowchart TD
   D -->|"No"| F["Denormalize on purpose"]
 ```
 
-### Four kinds of tables
-An **entity** has an identity and a lifecycle (a `status` column); every other table is a relation, support or config table. The kind tells you which columns it needs.
+### Four kinds of tables: entity, relation, support, config
+An **entity** has its own identity and lifecycle, which shows as a `status` column. Once you know a table's kind, you know which columns it needs.
 
 | Kind | Example | Traits |
 | --- | --- | --- |
@@ -40,23 +40,23 @@ An **entity** has an identity and a lifecycle (a `status` column); every other t
 | Config | `country`, `currency` | Natural key, cacheable |
 
 ### When to denormalize
-Normalize as the baseline. Add a **redundant column** when a hot query filters on table A but sorts on table B: only columns in one table can share a composite index.
+Normalize by default. Copy a column only when a frequent query filters on one table and sorts on another, because an index covers a single table.
 
 | `SG` author feed, 2M posts | Buffers | Time |
 | --- | --- | --- |
 | JOIN `post`–`author` | 125,000 | 63 ms |
 | `post.author_country` + index | 23 | 0.074 ms |
 
-### Foreign keys: keep or drop
-**Keep** them by default within one database and service. The real cost is the **parent-row lock**: an InnoDB child insert takes an `S` lock on the parent and blocks every `UPDATE` of it.
+### When to keep or drop a foreign key
+Keep foreign keys by default within one database and service. In InnoDB, inserting a child row holds an `S` lock on the parent row, so every `UPDATE` of that parent has to wait.
 
-- PostgreSQL only takes `FOR KEY SHARE`: plain UPDATEs still run.
-- Drop FKs across shards or services, or for gh-ost.
-- If dropped, compensate: `SELECT ... FOR SHARE` or an orphan-finding job.
-- In 1–1, the entity created later holds the reference.
+- PostgreSQL only takes `FOR KEY SHARE`, so ordinary UPDATEs still run.
+- Drop foreign keys across shards or services, or when using gh-ost.
+- Without one, you need `SELECT ... FOR SHARE` or a job that finds orphan rows.
+- In a 1–1 relation, the table created later holds the reference.
 
-### Table template for entities
-Each technical column does one job; a table that doesn't need the job drops the column. Append-only ledgers drop `updated_*` and `version`.
+### Technical columns for entity tables
+Each technical column does one job, and a table that doesn't need the job drops the column. Append-only ledgers don't need `updated_*` or `version`.
 
 ```sql
 version    int NOT NULL DEFAULT 0,  -- optimistic lock
@@ -67,25 +67,25 @@ updated_by text NOT NULL
 ```
 
 ### Remember
-- Query list with frequency and p95 comes before the ERD.
-- `status` is a state machine, not a free-form string.
-- Update counters atomically: `SET n = n + 1`.
-- NoSQL must start from access patterns even more.
+- Write the query list with frequency and p95 before the ERD.
+- `status` may only move between the states you defined.
+- Increase a counter in one statement: `SET n = n + 1`.
+- NoSQL design also has to start from access patterns.
 ### Interview points
-- How do you start a schema design? → List queries, frequency, latency targets.
-- Where does a 1–1 reference go? → The later table: `payment_txn.order_id` + `UNIQUE`.
-- Do you drop foreign keys? → Keep by default; drop across shards or services.
+- How do you start a schema design? → List the queries, their frequency and latency targets.
+- Where does a 1–1 reference go? → In the table created later, such as `payment_txn.order_id` with `UNIQUE`.
+- Do you drop foreign keys? → Keep them by default; drop them only across shards or services.
 ### Common mistakes
-- Opening an ERD tool and dragging out ten boxes before any queries exist.
-- Reading a counter into Java, adding one, writing back: lost update.
-- Checking the parent with `SELECT` then unlocked `INSERT`: orphan rows slip through.
+- Drawing the ERD before there is a list of queries.
+- Reading a counter into Java, adding one and writing it back, which loses updates.
+- Running `SELECT` on the parent without a lock before the `INSERT`, which leaves orphan rows.
 ::::
 
 A blog with many authors, a proper 3NF schema, drawn in one afternoon. Then a request comes in: a page with the 20 latest posts by authors in Singapore, 300 requests a second, p95 under 50 ms. The query takes 63 ms. You try an index on `author`, then one on `post`, and nothing changes.
 
 It filters by country, and that column is in `author`. It sorts by publication date, and that one is in `post`. An index lives on a single table, so no index can do both. Nobody saw this while drawing, because nobody had written the query down yet.
 
-## Write the questions first, then draw
+## List access patterns before designing tables
 
 ```mermaid
 flowchart LR
@@ -99,23 +99,23 @@ Take a sheet of paper and list what every screen reads and writes, how many time
 
 When grouping fields into tables, ask whether the thing has a life of its own. A post or an order has a status that moves from one step to the next, so it needs `status`, `version` and the columns that say who changed it. A join table like `post_tag` only needs a primary key made of its two columns. A post's edit history follows the post. Lists of countries or currencies hardly change, so use their existing codes as keys and let the application cache them.
 
-## Copy the country onto the posts
+## Denormalize: add an author_country column to post
 
 On 100,000 authors and 2 million posts (PostgreSQL 16), the query with `VN` takes only 0.2 ms. The database walks back from the newest post and checks where each author is; 60% of authors are in Vietnam, so 32 posts are enough to find 20. With `SG`, only 0.1% of authors, it has to read about 41,000 posts. Whoever wrote the query tried it with `VN` and saw nothing wrong.
 
 Add an `author_country` column to `post` with an index on `(author_country, created_at)`, and the pages it has to read drop from 125,000 to 23, and the time to 0.074 ms.
 
-Every copied column is a promise to keep. When an author moves abroad, who updates the old posts? Copy the column once you can answer that and have a job that compares the two. I also only do it after measuring, and when the source rarely changes. "To make it fast", without a measurement, can wait.
+A copied column has to stay in step with its source. When an author moves abroad, some code must update their old posts, and a reconciliation job must look for rows that no longer match. I only copy a column after measuring that the query is slow, and when the source rarely changes.
 
-## A foreign key locks the parent row
+## Foreign keys: inserting a child row locks the parent row
 
-Some people advise dropping all foreign keys to lighten the load. I keep them by default, because they stop even the scripts someone runs by hand. Do index the column; PostgreSQL won't do it for you.
+Some people advise dropping all foreign keys to make writes faster. I keep them by default, because they stop even the scripts someone runs by hand. Do index the column; PostgreSQL won't do it for you.
 
-The real cost is on the parent row. When you insert a child, the database has to keep the parent from disappearing before the commit. PostgreSQL takes a very light lock that only blocks deleting the row or changing its key. InnoDB holds a read lock on the whole parent row, so every `UPDATE` to it has to wait, even one that touches an unrelated column. Exercise 1 is such a case.
+The cost that matters most is the lock on the parent row. When you insert a child, the database has to keep the parent from disappearing before the commit. PostgreSQL takes a very light lock that only blocks deleting the row or changing its key. InnoDB holds a read lock on the whole parent row, so every `UPDATE` to it has to wait, even one that touches an unrelated column. Exercise 1 is such a case.
 
 Drop one only when the two tables live in different databases or services, or when lock contention has been measured and can't be avoided another way. After that, don't assume that a `SELECT` for the parent followed by an `INSERT` is enough; the parent can still be deleted between the two. You need a job that looks for orphan rows.
 
-## Columns every table starts with
+## Table template: version, created_at and other technical columns
 
 For a table with a life of its own, begin with this frame and take things away:
 
@@ -144,14 +144,14 @@ When two tables are linked 1-1, the one that comes into being later holds the fo
 
 ## Exercises
 
-### Exercise 1: The job that can't update a merchant
+### Exercise 1: A job updating merchant gets error 1205
 
 MySQL 8.4. A big merchant receives 2,000 orders a minute; each one inserts an `order` row with a foreign key to `merchant`, in a transaction of about 300 ms. A job that updates `merchant.last_order_at` keeps getting error 1205 (waited too long for a lock), and now and then a deadlock. The AI suggests raising `innodb_lock_wait_timeout` to 120. What do you say?
 
 ::::deep[Solution to Exercise 1]
 Each transaction that inserts an order holds a read lock on the `merchant` row until it commits. 2,000 orders a minute is about 33 a second, each holding it for 0.3 seconds, so at any moment some 10 transactions have it. The job needs a write lock and can't get in. A longer timeout only makes it hang longer.
 
-Move `last_order_at` to a `merchant_stats` table, whose rows are nobody's parent. Shorten the ordering transaction by moving outside calls out of it. Then measure again, and only if there is still contention think about dropping the foreign key, together with a job that finds orphan orders. On PostgreSQL this doesn't happen, because updating an ordinary column doesn't conflict with the lock the child rows hold.
+Move `last_order_at` to a `merchant_stats` table, which no foreign key points to. Shorten the ordering transaction by moving outside calls out of it. Then measure again, and only if there is still contention think about dropping the foreign key, together with a job that finds orphan orders. On PostgreSQL this doesn't happen, because updating an ordinary column doesn't conflict with the lock the child rows hold.
 ::::
 
 ### Exercise 2: Counting comments with a trigger

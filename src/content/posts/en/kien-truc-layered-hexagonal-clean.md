@@ -17,8 +17,8 @@ If your business rules import JPA or an SDK, changing either means touching the 
 :::
 
 ::::sheet
-### Flow of control vs dependencies
-At runtime the business logic calls down to the database, but the **dependency direction** (who `import`s whom) can point the other way. Putting the interface on the business side is **Dependency Inversion**.
+### Call direction and dependency direction
+At runtime the service calls down to the database. If the interface sits on the business side, the database code has to `import` the business code. This is **Dependency Inversion**.
 
 ```mermaid
 flowchart TD
@@ -26,16 +26,16 @@ flowchart TD
   J["JpaOrderRepository"] -->|"implements"| I
 ```
 
-### Layered architecture
-Horizontal layers, requests flow top-down, **closed layers**: controllers never call repositories directly. Simple, but the business logic depends on persistence.
+### Layered: code split into layers
+A request goes from controller to service to repository, and controllers never call repositories directly. It is simple, but the business logic depends on JPA.
 
-- Pro: everyone gets it; Spring Boot's near default
-- Con: testing a discount rule still needs JPA
-- Split by technology: one feature touches three packages
-- Sinkhole: the service just calls the repository
+- The advantage is that everyone understands it
+- The drawback is that testing a discount rule needs JPA
+- Packages follow technology, so one feature sits in three packages
+- Many service methods only call the repository (sinkhole)
 
 ### Hexagonal: ports and adapters
-The application defines its own interfaces (**ports**); concrete technology plugs in through **adapters**. Switching payment provider means a new adapter, not touching the core.
+The application defines its own interfaces, called **ports**. The class that connects a port to a concrete technology is an **adapter**, so switching payment provider only takes a new adapter.
 
 ```mermaid
 flowchart TD
@@ -47,8 +47,8 @@ flowchart TD
   OUT --> F["Fake adapter for tests"]
 ```
 
-### Clean: interfaces inside
-Onion and clean share one rule: dependencies **only point inward**. The repository interface is declared inside and implemented outside; data crosses boundaries as DTOs.
+### Onion and clean: imports only point inward
+The inner ring declares the repository interface and the outer ring implements it. Data crosses the boundary as DTOs.
 
 ```java
 // inner ring: booking.domain.port
@@ -61,8 +61,8 @@ class JpaBookingRepositoryAdapter
     implements BookingRepository { ... }
 ```
 
-### Functional core, I/O at the edges
-Business rules are **pure functions**: same input, same output, no I/O. The shell reads first, calls the core, then writes; unit tests for the core need no mocks.
+### Functional core: business rules as pure functions
+A **pure function** returns the same output for the same input and does no I/O. The code around it reads data, calls it and writes the result, so its unit tests need no mocks.
 
 ```java
 void handleTimeout(RideId id) {
@@ -74,8 +74,8 @@ void handleTimeout(RideId id) {
 }
 ```
 
-### Which style to pick
-Clean and hexagonal cost interfaces and mappers; they pay off only with **rich business rules and a long-lived project**. Litmus test: does testing your key rule need Spring?
+### Choosing layered, hexagonal or clean
+Hexagonal and clean need extra interfaces and mappers, so they only suit long-lived projects with many business rules.
 
 | Style | Fits | Upfront cost |
 | --- | --- | --- |
@@ -85,25 +85,25 @@ Clean and hexagonal cost interfaces and mappers; they pay off only with **rich b
 | Functional core | Heavy calculation rules | Depends on team skills |
 
 ### Remember
-- Hexagonal, onion, clean: domain inside, infrastructure outside.
-- Interfaces inside, implementations outside.
+- Hexagonal, onion and clean all keep the domain inside and infrastructure outside.
+- Interfaces live inside, implementations live outside.
 - Enforce the dependency rule with ArchUnit in CI.
 - Pass a `Clock` instead of calling `Instant.now()` in rules.
 ### Interview points
-- Dependency Inversion vs Injection? → Inversion: where interfaces live; Injection: who wires objects.
-- Persist without depending on the DB? → Repository interface inside, JPA adapter outside.
-- When not to use clean? → Small, short-lived, mostly CRUD projects.
+- How do Dependency Inversion and Injection differ? → Inversion puts the interface on the business side; Injection hands over a created object.
+- How does the domain avoid depending on the database? → Keep the repository interface inside, the JPA adapter outside.
+- When is clean architecture unnecessary? → When the project is small, short-lived and mostly CRUD.
 ### Common mistakes
-- "Layered" while JPA entities cross every layer, straight into JSON.
+- Letting JPA entities cross every layer and go straight into JSON.
 - Putting DTOs in the domain model; they belong to the use-case boundary.
 - Loosening ArchUnit rules codebase-wide instead of excluding the composition root.
 ::::
 
 A Spring Boot project has been running for three years. The `service` package has 80 classes calling each other, and JPA entities go straight out as JSON. The company moves from VNPay to Momo for payments and the PR touches 23 files. Someone wants a unit test for the discount rule, and to run it they need a whole database.
 
-Look at any one class and nobody did anything outrageous. There was just never a rule about what may know about what. To find out whether your own project is in the same state, pick its most important business rule and write a unit test for it. If you have to start Spring or a database, it is.
+No single class looks obviously wrong. The problem is that the project never had a rule about which package may import which. To find out whether your own project is in the same state, pick its most important business rule and write a unit test for it. If the test can't run without Spring or a database, you have the same problem.
 
-## Calls go down, imports go up
+## Dependency Inversion reverses the imports
 
 In the familiar layered style, the controller calls the service and the service calls the repository. The `import` lines follow the same direction, so the service knows about JPA.
 
@@ -134,9 +134,9 @@ var service = new PlaceOrderService(new InMemoryOrders(), (id, amt) -> new Payme
 
 The last line is the biggest gain: create the service with `new`, hand it fakes, and the test finishes in milliseconds. Moving to Momo means writing one more class, `MomoPaymentGateway`, without reopening `PlaceOrderService`.
 
-Turning the imports around like this is called Dependency Inversion, and it gets mixed up with Dependency Injection because the names are so close. Injection is about who creates an object and hands it over. Inject `JpaOrderRepository` straight into the service and you have injection, with nothing inverted.
+Turning the imports around like this is called Dependency Inversion, and it gets mixed up with Dependency Injection because the names are so close. Injection is about who creates an object and hands it over. Inject `JpaOrderRepository` straight into the service and you have injection, but the service still imports JPA as before.
 
-## Three names, one rule
+## The dependency rule in hexagonal, onion and clean
 
 ```mermaid
 flowchart LR
@@ -147,19 +147,19 @@ flowchart LR
   VNPAY["VNPay adapter"] -.->|"implements"| OUT
 ```
 
-Hexagonal calls the interface on the inside a port, and the class that plugs into it an adapter. REST, Kafka and a test all come in through the same port. On the other side, VNPay and the database are adapters for the outbound ports. Onion and clean draw circles and give each ring a name, but the rule is the same: imports may only point inward.
+Hexagonal calls the interface on the inside a port, and the class that connects a port to outside technology an adapter. REST, Kafka and a test all come in through the same port. On the outgoing side, VNPay and the database are adapters for the outbound ports. Onion and clean draw circles and give each ring a name, but the rule is the same: imports may only point inward.
 
-What slips across the boundary most often is the JPA entity. Let it reach the JSON and adding a column changes your API, and serializing a lazy relationship can easily end in `LazyInitializationException`. Whatever style you follow, keep this minimum: controllers accept and return DTOs, and entities don't leave the service layer.
+The most common boundary violation is returning a JPA entity directly. Let it reach the JSON and adding a column changes your API, and serializing a lazy relationship can easily end in `LazyInitializationException`. Whatever style you follow, keep this minimum: controllers accept and return DTOs, and entities don't leave the service layer.
 
-## Which projects are worth it
+## When to use layered and when to use hexagonal
 
-Ports and mappers are code you have to write and then look after. For one to three people on something that is mostly CRUD and will live a year or two, layered with DTOs is enough. Build hexagonal there and most of the interfaces just forward calls to each other.
+Ports and mappers are code you have to write and maintain. For one to three people on something that is mostly CRUD and will live a year or two, layered with DTOs is enough. Build hexagonal there and most of the interfaces just forward calls to each other.
 
-When a module starts to have rules, I pull its repository interface over to the business side and package by feature. That step is cheap, can be done one module at a time, and leaves nothing to rewrite if you want to go further. The full hexagonal set is for places with many rules, such as booking, pricing and payments, with several ways in and many years ahead. How to divide up that business code is in [part 2](https://steelreed.com/en/posts/ddd-va-cau-truc-package/).
+When a module starts to have rules, I pull its repository interface over to the business side and package by feature. That step is cheap, can be done one module at a time, and leaves nothing to rewrite if you want to go further. Full hexagonal is for the parts with many rules, such as booking, pricing and payments, that are called from several places and will run for years. How to divide up that business code is in [part 2](https://steelreed.com/en/posts/ddd-va-cau-truc-package/).
 
 Whichever you choose, pass in a `Clock` instead of calling `Instant.now()` inside a rule. It takes a few minutes, and the rule becomes a pure function that needs no mocks to test.
 
-## Let a machine watch the imports
+## Enforcing the dependency rule with ArchUnit
 
 One wrong `import` in a 40-file PR easily gets past a reviewer. ArchUnit reads the bytecode and runs like a unit test:
 
@@ -170,11 +170,11 @@ noClasses().that().resideInAPackage("..domain..")
     .check(classes);
 ```
 
-With this in CI, a person and an AI get stopped in the same way. When it goes red, don't loosen it for the whole codebase; the configuration class where everything is wired together can be excluded on its own.
+With this in CI, a person and an AI get stopped in the same way. When it goes red, don't loosen it for the whole codebase; the configuration class has to know every implementation to wire them together, so exclude only that class.
 
 ## Exercises
 
-### Exercise 1: Review a "clean" use case
+### Exercise 1: Review a clean architecture use case
 
 An AI created `domain`, `application` and `adapter` packages and says "this follows clean architecture". Here is a class from `application`. What's wrong, which ArchUnit rule would catch it, and how do you fix it?
 
@@ -198,7 +198,7 @@ The rule `noClasses().that().resideInAPackage("..application..").should().depend
 Fix: declare a `CouponRepository` port on the business side that returns a domain `Coupon`. The JPA adapter implements it and converts the entity to the domain object. The rule becomes `coupon.applyTo(total, today)`, tested with `new`.
 ::::
 
-### Exercise 2: Choose an architecture
+### Exercise 2: Choose an architecture for two projects
 
 Two projects. (A) An internal tool for a product catalogue, 2 developers, mostly CRUD, used for a year. (B) A room booking system with seasonal prices, holds and refunds, 3 teams, bookings arriving through REST, Kafka and batch. The AI proposes clean architecture for both "for consistency". What do you choose for each?
 

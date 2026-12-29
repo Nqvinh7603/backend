@@ -17,25 +17,25 @@ Tranh luận về thiết kế thường kéo dài vì mỗi người đang ưu 
 :::
 
 ::::sheet
-### Chiều đánh giá theo bối cảnh
-Không có phương án "tốt nhất" chung chung. Việc đầu tiên là chốt với stakeholder **top 3 chiều** và thứ tự của chúng, **trước** khi chấm điểm.
+### Chốt tiêu chí ưu tiên theo bối cảnh
+Phương án tốt hay không còn tuỳ bối cảnh. Trước khi chấm điểm, bạn chốt với người chịu trách nhiệm ba tiêu chí quan trọng nhất và thứ tự của chúng.
 
-| Bối cảnh | Chiều ưu tiên |
+| Bối cảnh | Tiêu chí ưu tiên |
 | --- | --- |
 | Startup tìm product-market fit | Tốc độ ra tính năng, chi phí |
 | Ngân hàng, doanh nghiệp lớn | Tin cậy, bảo mật, tuân thủ |
 | B2C đông người dùng | Hiệu năng, độ tin cậy |
 
-### Hai loại trade-off
-**Dimensional**: giữa các thuộc tính chất lượng. **Alternative**: giữa các phương án cụ thể. Chọn công nghệ là chọn một điểm trên đường cong thuộc tính.
+### Trade-off giữa thuộc tính và giữa phương án
+Trade-off có thể nằm giữa hai thuộc tính chất lượng hoặc giữa hai phương án cụ thể. Khi chọn công nghệ, bạn nói rõ mình ưu tiên thuộc tính nào.
 
-- Dimensional: bảo mật vs hiệu năng, consistency vs availability.
-- Alternative: SQL vs NoSQL, monolith vs microservices.
-- Nói "ưu tiên throughput và replay, nên chọn Kafka".
+- Giữa thuộc tính có bảo mật và hiệu năng, consistency và availability.
+- Giữa phương án có SQL và NoSQL, monolith và microservices.
+- Nên nói "cần throughput và replay nên em chọn Kafka".
 - Đừng chỉ nói "em chọn Kafka".
 
-### Chấm điểm bằng ideality
-Công thức TRIZ buộc bạn nhìn cả **mẫu số**, không chỉ lợi ích. Phương án gần như không tốn gì thường thắng.
+### Chấm điểm phương án bằng ideality (TRIZ)
+**Ideality** lấy lợi ích chia cho tài nguyên cộng tác hại, nên bạn phải tính cả chi phí. Phương án gần như không tốn gì thường được điểm cao.
 
 ```text
 Ideality = Σ Lợi ích
@@ -46,8 +46,8 @@ Thang máy quá tải giờ cao điểm:
   Giãn giờ chấm công: mẫu số gần 0, thắng
 ```
 
-### Sweet spot hay giải trade-off
-Phương án nằm trên một đường cong: tốt X thì tệ Y. Hoặc chọn **sweet spot**, hoặc thiết kế lại để đẩy cả đường cong về gốc.
+### Chọn sweet spot hoặc thiết kế lại
+Khi được mặt này thì mất mặt kia, bạn có thể chọn một điểm vừa phải gọi là **sweet spot**. Cách khác là thiết kế lại để không còn phải đánh đổi.
 
 ```mermaid
 flowchart TD
@@ -58,8 +58,8 @@ flowchart TD
   D --> E
 ```
 
-### Coupling sinh trade-off
-Nhiều trade-off có vì hai thứ đáng lẽ độc lập lại **gắn chặt** vào nhau. Tách chúng ra theo **nguyên lý tách** thì mỗi bên tự tối ưu.
+### Tách coupling để bớt trade-off
+Nhiều trade-off xuất hiện vì hai việc đáng lẽ độc lập lại phụ thuộc nhau, gọi là **coupling**. Tách chúng ra thì mỗi bên tối ưu riêng được.
 
 | Tách theo | Ví dụ phần mềm |
 | --- | --- |
@@ -70,17 +70,17 @@ Nhiều trade-off có vì hai thứ đáng lẽ độc lập lại **gắn chặ
 
 ### Ghi nhớ
 - Chốt thứ tự ưu tiên trước, chấm phương án sau.
-- Mặc định dùng boring technology; cái mới có tác hại chưa biết.
+- Mặc định dùng **boring technology**, vì công nghệ mới có tác hại chưa biết.
 - Tách thành phần cũng sinh trade-off mới.
 - Ghi trọng số và lý do vào ADR.
 ### Điểm phỏng vấn
-- Hai senior bất đồng Kafka/RabbitMQ? → Chốt top 3 thuộc tính, chấm, PoC, ghi ADR.
-- Ideality giúp gì? → Buộc nói ra chi phí và tác hại, nhìn mẫu số.
-- Trình bày trade-off thế nào? → Kết luận, thuộc tính ưu tiên, cái giá, khi nào đổi.
+- Hai senior bất đồng Kafka/RabbitMQ? → Chốt ba tiêu chí, chấm điểm, làm PoC rồi ghi ADR.
+- Ideality giúp gì? → Buộc mọi người nói ra chi phí và tác hại.
+- Trình bày trade-off thế nào? → Nêu lựa chọn, tiêu chí ưu tiên, cái giá và khi nào đổi.
 ### Lỗi thường gặp
-- Nói "phương án này không có nhược điểm": người nghe nghĩ bạn chưa phân tích.
-- Chấm bảng năm phương án khi chưa chốt chiều nào quan trọng nhất.
-- Tách coupling khi nó chưa gây đau đo được.
+- Nói "phương án này không có nhược điểm" làm người nghe mất tin.
+- Chấm điểm năm phương án khi chưa chốt tiêu chí nào quan trọng nhất.
+- Tách coupling khi nó chưa gây ra vấn đề đo được.
 ::::
 
 ::::lab
@@ -112,13 +112,13 @@ Gọi `.block()` trên `Mono` của `WebClient` trong handler WebFlux: 100% requ
 
 Trang danh sách đơn hàng chậm. Một senior muốn đặt Redis phía trước, một senior muốn thêm read replica. Ba buổi họp trôi qua, ai cũng có lý, chưa ai viết dòng code nào.
 
-Người thứ nhất đang nghĩ tới độ trễ. Người thứ hai lo khách vừa đặt xong mà không thấy đơn của mình. Hai người chấm cùng một bài bằng hai thang điểm, nên cãi thêm ba buổi nữa cũng vậy. Cuối cùng có người mở query plan ra xem. Thiếu một index, và các trang sâu đang dùng `OFFSET`. Thêm index, đổi sang keyset pagination, xong.
+Người thứ nhất đang nghĩ tới độ trễ. Người thứ hai lo khách vừa đặt xong mà không thấy đơn của mình. Hai người ưu tiên hai tiêu chí khác nhau mà không nói ra, nên họp thêm ba buổi nữa cũng không chốt được. Cuối cùng có người mở query plan ra xem. Thiếu một index, và các trang sâu đang dùng `OFFSET`. Thêm index, đổi sang keyset pagination, xong.
 
-## Chốt ba điều quan trọng trước
+## Chốt ba tiêu chí ưu tiên trước khi so sánh phương án
 
-Cả nhà đi mua xe thì thống nhất cần gì nhất rồi mới đi xem mẫu. Thiết kế cũng vậy. Startup đang tìm khách thường cần nhanh và rẻ. Ngân hàng cần tin cậy và bảo mật. Hỏi người chịu trách nhiệm xem ba điều quan trọng nhất là gì, xếp theo thứ tự, viết lên bảng.
+Tiêu chí ưu tiên phụ thuộc vào bối cảnh. Startup đang tìm khách thường cần nhanh và rẻ. Ngân hàng cần tin cậy và bảo mật. Hỏi người chịu trách nhiệm xem ba điều quan trọng nhất là gì, xếp theo thứ tự, viết lên bảng.
 
-Có thứ tự rồi thì cách nói cũng khác. "Em chọn Kafka" nghe như sở thích. "Mình cần đọc lại dữ liệu cũ và chịu tải lớn hơn là cần đơn giản, nên em chọn Kafka" thì người khác biết phải cãi ở chỗ nào.
+Có thứ tự rồi thì cách nói cũng khác. "Em chọn Kafka" thì người nghe không biết lý do. "Mình cần đọc lại dữ liệu cũ và chịu tải lớn hơn là cần đơn giản, nên em chọn Kafka" thì người khác biết phải phản biện tiêu chí nào.
 
 ```mermaid
 flowchart TD
@@ -129,21 +129,21 @@ flowchart TD
   D -->|"Thiết kế lại"| F["Tách coupling"]
 ```
 
-## Tính cả phần phải trả
+## Chấm điểm phương án bằng công thức ideality của TRIZ
 
-Phương pháp TRIZ có một công thức gọn, gọi là ideality: lấy tổng lợi ích chia cho tổng của tài nguyên bỏ ra và tác hại. Lợi ích thì ai cũng kể được. Công thức này bắt mình viết ra phần dưới, gồm tiền, người trực, dữ liệu có thể cũ, thêm một hệ thống để hỏng.
+Phương pháp TRIZ có một công thức gọn, gọi là ideality: lấy tổng lợi ích chia cho tổng của tài nguyên bỏ ra và tác hại. Lợi ích thì ai cũng kể được. Công thức này bắt mình viết ra cả mẫu số, gồm tiền, người trực, dữ liệu có thể cũ, và thêm một hệ thống có thể gặp sự cố.
 
 Thử với trang đơn hàng, chấm từ 1 tới 5. Index và keyset: lợi 4, tốn 1, hại 1, được 2. Redis: lợi 3, tốn 2, hại 3 vì dữ liệu cũ và khó xoá cache đúng lúc, được 0,6. Read replica cũng 0,6, do tốn máy và có độ trễ sao chép. Elasticsearch lợi tới 5 nhưng tốn 5, hại 4, còn chưa tới 0,6.
 
-Đừng tin mấy con số này quá. Chúng có ích vì buộc hai người phải nói ra vì sao người này chấm tác hại của Redis là 3 còn người kia chấm 1. Phương án gần như không tốn gì hay thắng ở bước này. Công nghệ cũ và nhàm chán (boring technology) cũng vậy, vì nó hỏng kiểu gì mọi người đều biết rồi.
+Đừng tin mấy con số này quá. Chúng có ích vì buộc hai người phải nói ra vì sao người này chấm tác hại của Redis là 3 còn người kia chấm 1. Phương án gần như không tốn gì hay thắng ở bước này. Công nghệ cũ và nhàm chán (boring technology) cũng vậy, vì mọi người đã biết nó thường gặp lỗi gì.
 
-## Chọn một điểm, hoặc làm cho khỏi phải chọn
+## Chọn TTL cho cache hoặc xoá cache theo sự kiện với CDC
 
-Giả sử vẫn cần cache. Để dữ liệu sống lâu thì nhẹ database mà dễ cũ, sống ngắn thì ngược lại. Cách nhanh nhất là chọn một điểm vừa phải (sweet spot), ví dụ 60 giây, rồi làm việc khác. Chỗ nào sai cũng dễ sửa thì mình chọn vậy.
+Giả sử vẫn cần cache. Thời gian sống (TTL) dài thì database nhẹ tải nhưng dữ liệu dễ cũ, TTL ngắn thì ngược lại. Cách nhanh nhất là chọn một điểm vừa phải (sweet spot), ví dụ 60 giây, rồi làm việc khác. Chỗ nào sai cũng dễ sửa thì mình chọn vậy.
 
-Cách kia là thiết kế lại. Cho cache nghe thay đổi từ database qua CDC, dữ liệu đổi là xoá ngay, và cuộc cãi nhau về số giây biến mất. Bù lại phải nuôi thêm một đường ống. Nên làm khi chỗ này đau đi đau lại, và team vận hành nổi.
+Cách kia là thiết kế lại. Cho cache nghe thay đổi từ database qua CDC (change data capture), dữ liệu đổi thì mục cache tương ứng bị xoá gần như ngay, nên không còn phải tranh luận TTL bao nhiêu giây. Đổi lại phải vận hành thêm một pipeline CDC. Nên làm khi dữ liệu cũ gây vấn đề nhiều lần và team đủ sức vận hành.
 
-## Hai việc dính vào nhau
+## Tách coupling bằng functional core, imperative shell
 
 Nhiều đánh đổi tồn tại chỉ vì hai việc đáng ra độc lập đang nằm chung một chỗ, gọi là coupling. Luật giảm giá nằm lẫn trong code gọi database là một ví dụ: muốn test cho kỹ thì phải dựng database, muốn test nhanh thì bỏ bớt ca. Tách ra là có cả hai:
 
@@ -169,9 +169,9 @@ public Booking book(BookingRequest req) {
 
 Phần tính tiền giờ test trong vài mili giây, phần còn lại mỏng nên chỉ cần vài integration test. Kiểu này gọi là functional core, imperative shell. Cùng một ý đó, CQRS tách model đọc khỏi model ghi, còn sidecar tách phần mạng khỏi app.
 
-Mỗi lần tách lại sinh ra một cái giá mới, như thêm một chặng mạng hay dữ liệu đọc đi sau dữ liệu ghi. Chỗ dính nào chưa làm ai đau thì cứ để đó.
+Mỗi lần tách lại sinh ra một cái giá mới, như thêm một chặng mạng hay dữ liệu đọc đi sau dữ liệu ghi. Coupling nào chưa gây ra vấn đề thì cứ để nguyên.
 
-## Nói luôn cái giá
+## Trình bày trade-off khi phỏng vấn và ghi vào ADR
 
 "Phương án này không có nhược điểm" là câu làm người nghe mất tin nhanh nhất. Một câu đủ ý nghe như thế này:
 
@@ -181,12 +181,12 @@ Ghi đúng ba ý đó vào ADR: chọn gì vì ưu tiên nào, chấp nhận m�
 
 ## Bài tập
 
-### Bài 1: Phương án không có nhược điểm
+### Bài 1: So sánh HTTP, Kafka và outbox khi gửi thông báo
 
 Service đặt phòng cần báo cho service thông báo. AI đưa ba cách: (a) gọi HTTP ngay trong transaction, (b) gửi Kafka sau khi commit, (c) ghi vào bảng outbox rồi có tiến trình gửi đi. Nó kết luận "(b) tốt nhất vì đơn giản và không có nhược điểm". Bạn chấm lại.
 
 ::::deep[Lời giải Bài 1]
-Cách (a): lợi 2, tốn 1, hại 5. Service thông báo chậm hay chết là đặt phòng hỏng theo. Gửi xong mà transaction rollback thì khách nhận tin sai.
+Cách (a): lợi 2, tốn 1, hại 5. Service thông báo chậm hoặc ngừng chạy thì đặt phòng cũng lỗi theo. Gửi xong mà transaction rollback thì khách nhận tin sai.
 
 Cách (b): lợi 4, tốn 3, hại 3. App chết đúng khoảng giữa commit và gửi là mất luôn thông báo. Đó chính là nhược điểm mà AI bảo không có.
 
@@ -195,9 +195,9 @@ Cách (c): lợi 5, tốn 3, hại 1. Sự kiện được ghi cùng transaction
 Thông báo quan trọng, như xác nhận thanh toán, thì chọn (c). Tin kiểu gợi ý, mất một vài cái không sao, thì (b) là đủ.
 ::::
 
-### Bài 2: Vừa nhanh vừa đúng
+### Bài 2: Đọc nhanh trang sản phẩm mà tồn kho vẫn chính xác
 
-Trang sản phẩm phải chịu 20.000 lượt đọc mỗi giây, còn lúc đặt hàng thì tồn kho phải chính xác. Một bảng, một model cho cả hai thì hai yêu cầu kéo về hai phía. Bạn giải thế nào?
+Trang sản phẩm phải chịu 20.000 lượt đọc mỗi giây, còn lúc đặt hàng thì tồn kho phải chính xác. Một bảng, một model cho cả hai thì hai yêu cầu này mâu thuẫn nhau. Bạn giải thế nào?
 
 ::::deep[Lời giải Bài 2]
 Tách phần xem khỏi phần mua. Tên, ảnh và số tồn gần đúng lấy từ cache hoặc model đọc, lệch vài giây cũng được.

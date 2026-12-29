@@ -15,9 +15,9 @@ Two to four sentences that make sense on their own: what the post is about and w
 
 Open with one concrete thing that happened to someone, with a number in it. By the end of this paragraph the reader should want to know why.
 
-## A heading named after what happens here
+## A heading with the technical name, e.g. Compare strings with equals
 
-The reader tries the first thing that comes to mind, and it breaks somewhere. Show them where.
+Start from the first approach the reader would think of, then show them where it goes wrong.
 
 ```java
 record Order(long id, String status) {
@@ -26,13 +26,13 @@ record Order(long id, String status) {
 new Order(1, "PAID").isPaid();   // true
 ```
 
-Only then bring in the concept, because now they need it. Compare two approaches in words, say which one you pick and when you would change your mind.
+Only then explain the concept, because now the reader needs it. If there are two approaches, compare them in words, and say which one you pick and when you would pick the other.
 
 ## Exercises
 
-### Exercise 1: something people meet at work
+### Exercise 1: The task, with its technical name
 
-The task.
+The task is something people really meet at work.
 
 ::::deep[Solution to exercise 1]
 The solution.

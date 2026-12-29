@@ -17,8 +17,8 @@ A refactor changes how code is written and keeps its results, including the resu
 :::
 
 ::::sheet
-### Handling errors properly
-Treat a `try` block like a transaction: **`catch` must leave the state consistent**. Catch only where you can act (retry, fallback); handle the rest centrally.
+### Catching exceptions and writing error messages
+Catch an exception only where you can handle it, and leave the rest to one central handler. After a `catch`, data must still be consistent.
 
 ```java
 throw new PaymentException(
@@ -27,25 +27,25 @@ throw new PaymentException(
   + ": gateway returned 402", cause);
 ```
 
-### Checked or unchecked
-A **checked exception** forces callers to `catch` or declare `throws`, so it spreads through signatures. Spring services use **unchecked** for domain errors.
+### Checked and unchecked exceptions
+A **checked exception** forces callers to `catch` it or declare `throws`, so it spreads through many methods. Spring services usually use unchecked exceptions for business errors.
 
 | Kind | When to use |
 | --- | --- |
-| Checked | Errors callers often recover from locally |
-| Unchecked | Default for domain exceptions |
-| Wrap | Library checked ones, at the boundary, keep `cause` |
+| Checked | Errors the caller can usually handle right there |
+| Unchecked | Default for business errors |
+| Wrap | A library's checked exceptions, in the adapter, keeping `cause` |
 
-### Mock, fake or real object
-Tests check **behaviour**, not a copy of the implementation. Mocking everything and `verify`ing each call breaks tests on refactor.
+### Choosing a mock, a fake or a real object
+Tests should check behaviour, not repeat the implementation. If you mock everything and `verify` each call, tests fail on every refactor.
 
-- **Real object**: value objects, pure logic
-- **Fake** (HashMap, `Clock.fixed`): stateful dependencies
-- **Mock**: when the interaction itself is the behaviour
-- Real SQL, Kafka: Testcontainers, not mocked JDBC
+- Real objects for value objects and pure logic
+- A **fake** (HashMap, `Clock.fixed`) for stateful dependencies
+- A **mock** when the call itself is the behaviour
+- Testcontainers for SQL and Kafka, not mocked JDBC
 
-### Wrap the SDK behind an adapter
-Third-party types live only in the **adapter**; the core talks through its own interface. Switching vendors means writing a new adapter.
+### Wrapping a third-party SDK in an adapter
+The SDK's types stay inside the adapter, and other code calls your own interface. Switching vendors only takes a new adapter.
 
 ```mermaid
 flowchart TD
@@ -56,7 +56,7 @@ flowchart TD
 ```
 
 ### Safe refactoring with a golden master
-Refactoring changes structure and **keeps behaviour**. Record the old code's output on many inputs; every later version must match exactly.
+Refactoring changes structure and keeps behaviour. A **golden master** is the old code's output on many inputs, and the new code must match it exactly.
 
 ```mermaid
 flowchart TD
@@ -68,25 +68,25 @@ flowchart TD
 ```
 
 ### Remember
-- Error message: what failed, for whom, why, keep `cause`.
-- Needing five mocks usually means the class does too much.
+- An error message says what failed, for whom and why, and keeps `cause`.
+- A class that needs five mocks usually does too much.
 - Keep refactor commits apart from behaviour changes.
 - How money is rounded is a business rule.
 ### Interview points
-- Checked or unchecked in Spring? → Unchecked domain, wrap library checked ones at boundary.
-- When do you use a mock? → When the interaction is the behaviour under test.
-- Refactor untested legacy code? → Golden master first, small steps, test every step.
+- Checked or unchecked in Spring? → Unchecked for business errors, and wrap library checked exceptions.
+- When do you use a mock? → When the call itself is the behaviour under test.
+- How do you refactor untested code? → Build a golden master, take small steps, test each one.
 ### Common mistakes
-- Rounding money at an intermediate step: off by 1 in 338/20,000 orders.
-- Trusting the golden master for all inputs: `double` to `BigDecimal` needs probes.
-- Logging and rethrowing at every layer: one error logged five times.
+- Rounding money too early, which put 338/20,000 orders off by one dong.
+- Trusting the golden master and skipping edge values when moving `double` to `BigDecimal`.
+- Logging and rethrowing at every layer, so one error is logged five times.
 ::::
 
 The checkout function is 95 lines long and nobody likes touching it. An AI splits it into smaller functions, it reads much better, the PR says "refactor only", and the old unit tests are all green. Before merging, someone runs the old and the new version on 20,000 generated orders and compares every result. 338 of them are off by one dong. The new version rounds the discount as soon as it is computed, and the old one rounded only at the end.
 
 The old unit tests weren't wrong. They check what their author thought of, and nobody had thought of rounding.
 
-## Record the old code before you understand it
+## Record legacy behavior with a golden master
 
 Faced with a function like that, the reflex is to read until you understand all of it, then write tests. The other way round is faster: run it on a great many inputs, keep the output as the reference, and require the new version to match line by line. That saved output is called a golden master.
 
@@ -108,7 +108,7 @@ void refactorKeepsBehaviour() {
 
 The `7` is a fixed seed, so if an order fails today, the same order fails tomorrow. The 20,000 cases must include bad input. The reference output has to come from the old code. An AI writes this kind of test quickly, but if it works out the expected results itself, you're only testing its reasoning. The last comment is the part people skip: rows saved and events sent are behavior too, so compare them as well.
 
-With the net in place you can start changing things, one small step at a time.
+Once the golden master is in place you can start changing the code, one small step at a time.
 
 ```mermaid
 flowchart LR
@@ -118,27 +118,27 @@ flowchart LR
   S -->|no| R["Revert<br/>that step"]
 ```
 
-If something differs, go back one step, and there's no pile of changes to search through. If the function outputs the current time or random ids, pin those first, as `ids` does in the code above, or every comparison will fail.
+If the output differs, revert the last step, and you don't have to look for the bug across many changes. If the function outputs the current time or random ids, pin those first, as `ids` does in the code above, or every comparison will fail.
 
-## What the generator didn't think of
+## Test edge values and fix bugs in a separate commit
 
-A golden master only guards the inputs it has. You switch from `double` to `BigDecimal` and all 20,000 cases stay green, because no order has a price of `NaN`. In production you learn that `Double.parseDouble("NaN")` is fine with it and `new BigDecimal("NaN")` throws. Whenever I change a data type or the library that parses numbers, I add a few cases of my own for values at the edges. For a rename or a function extracted by the IDE, I don't bother.
+A golden master only catches bugs on the inputs it has. You switch from `double` to `BigDecimal` and all 20,000 cases stay green, because no order has a price of `NaN`. In production you learn that `Double.parseDouble("NaN")` simply returns `NaN` and `new BigDecimal("NaN")` throws. Whenever I change a data type or the library that parses numbers, I add a few cases of my own for edge values. For a rename or a function extracted by the IDE, I don't bother.
 
-Then you'll meet a `catch (Exception e)` that quietly skips a broken line item and carries on. It looks like a bug, and it probably is. But fix it in this PR and the PR is no longer a refactor. Leave it, write it down, and fix it in the next commit: throw a business exception that extends `RuntimeException`, with its `cause`, so Spring rolls back the whole order. If that commit causes trouble, you can revert just that one and keep the cleanup.
+Then you'll meet a `catch (Exception e)` that quietly skips a broken line item and carries on. It looks like a bug, and it probably is. But fix it in this PR and the PR is no longer a refactor. Leave it, write it down, and fix it in the next commit: throw a business exception that extends `RuntimeException`, with its `cause`, so Spring rolls back the whole order. If that commit causes trouble, you can revert just that one and keep the refactor.
 
-## Lock other people's SDKs in one package
+## Wrap a third-party SDK in one adapter
 
-Code you didn't write changes its behavior too, and nobody sends you a PR to review. Upgrade an SMS SDK by one version and an error code may mean something else.
+A third-party SDK can change its behavior too, and you don't get to review that change. Upgrade an SMS SDK by one version and an error code may mean something else.
 
 So the SDK's types, error codes and exceptions should live in one adapter only. The rest of the code calls your own interface, such as `SmsSender`. To be sure of it, add an ArchUnit rule, or just a `grep` in CI, that stops anyone importing the vendor's package elsewhere. Standard libraries like `java.time` don't need wrapping.
 
-Next to the adapter, keep a few tests that call the SDK directly and record what you rely on: which codes are temporary, which ones make retrying pointless. These are called learning tests. They don't check your code at all, but rerun them on every upgrade and you find out what the vendor changed. Exercise 2 is what happens without them.
+Next to the adapter, keep a few tests that call the SDK directly and record what you rely on: which codes are temporary, which ones make retrying pointless. These are called learning tests. They don't check your code at all, but rerun them on every upgrade and you find out what the vendor changed. Exercise 2 is an incident that happened without them.
 
 ## Exercises
 
 ### Exercise 1: Review an AI-written golden master
 
-The AI's PR says: "Golden master, 20,000 cases, green, the refactor is safe". What does this test fail to guard? Prove it, then fix it.
+The AI's PR says: "Golden master, 20,000 cases, green, the refactor is safe". What kind of bug does this test miss? Prove it, then fix it.
 
 ```java
 @Test
@@ -153,19 +153,19 @@ void goldenMaster() {
 ```
 
 ::::deep[Solution 1]
-It only compares the 8,495 successful cases and skips the 11,505 failing ones (over 57%). So it guards one direction only: if the new code wrongly rejects a valid order the test fails, but if it wrongly accepts an order that should be rejected the test stays green.
+It only compares the 8,495 successful cases and skips the 11,505 failing ones (over 57%). So it catches bugs in one direction only: if the new code wrongly rejects a valid order the test fails, but if it wrongly accepts an order that should be rejected the test stays green.
 
 To prove it, plant a bug: make the new parser treat an unknown payment method as `COD`. The old code returns `ERROR:...`, the `if` skips the case, and the test stays green while 2,179 bad orders now go through.
 
 Fix: compare every element, compare the saved data too, and print the number of cases per kind of result. "Error cases don't affect revenue" is wrong as well, since accepting an order above the COD limit or with a `NaN` price is exactly how you lose money.
 ::::
 
-### Exercise 2: Read an incident after an SDK upgrade
+### Exercise 2: Find why OTPs fail after an SMS SDK upgrade
 
 After an SMS SDK upgrade, the share of OTPs delivered drops from 99.2% to 71%, with no 5xx alerts. The log repeats `SmsResult.Rejected: rate limited (code 4290)`. The adapter treats `vendorCode / 1000 == 4` as `Rejected`, meaning our fault, don't retry. What is happening, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution 2]
-The new version uses `4290` for rate limiting, which is temporary. The adapter files every `4xxx` under "retrying is pointless" and returns `Rejected`. That is an ordinary result, no exception is thrown, so no alert goes off.
+The new version uses `4290` for rate limiting, which is temporary. The adapter files every `4xxx` under "retrying is pointless" and returns `Rejected`. That is an ordinary result, no exception is thrown, so no alert is sent.
 
 In the first 15 minutes, go back to the old SDK version. Or hotfix it: on `4290`, throw `SmsUnavailableException` so the layer above retries, waiting longer each time. Add an alert on the rate of `Rejected`.
 

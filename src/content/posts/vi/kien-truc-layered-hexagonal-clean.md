@@ -18,7 +18,7 @@ Luật nghiệp vụ mà import JPA hay SDK thì đổi hai thứ đó là phả
 
 ::::sheet
 ### Luồng gọi và hướng phụ thuộc
-Lúc chạy, nghiệp vụ gọi xuống database; nhưng **hướng phụ thuộc** (ai `import` ai) có thể ngược lại. Đặt interface ở phía nghiệp vụ là **Dependency Inversion**.
+Khi chạy, service gọi xuống database. Nếu đặt interface ở phía nghiệp vụ thì phần database phải `import` phần nghiệp vụ. Cách này gọi là **Dependency Inversion**.
 
 ```mermaid
 flowchart TD
@@ -26,16 +26,16 @@ flowchart TD
   J["JpaOrderRepository"] -->|"implements"| I
 ```
 
-### Layered architecture
-Tầng ngang, request đi từ trên xuống, **tầng đóng**: controller không gọi thẳng repository. Đơn giản, nhưng nghiệp vụ phụ thuộc persistence.
+### Layered: chia code theo tầng
+Request đi từ controller xuống service rồi tới repository, và controller không gọi thẳng repository. Cách này đơn giản nhưng làm nghiệp vụ phụ thuộc vào JPA.
 
-- Ưu: ai cũng hiểu, Spring Boot gần như mặc định
-- Nhược: test luật giảm giá cũng phải có JPA
-- Chia theo kỹ thuật: một tính năng chạm ba package
-- Sinkhole: service chỉ gọi lại repository
+- Ưu điểm là ai cũng hiểu
+- Nhược điểm là test luật giảm giá cũng phải có JPA
+- Package chia theo kỹ thuật nên một tính năng nằm ở ba package
+- Nhiều hàm service chỉ gọi lại repository (sinkhole)
 
 ### Hexagonal: port và adapter
-Ứng dụng tự định nghĩa interface (**port**), công nghệ cụ thể cắm vào bằng **adapter**. Đổi cổng thanh toán là viết adapter mới, không đụng core.
+Ứng dụng tự định nghĩa interface gọi là **port**. Class nối port với công nghệ cụ thể gọi là **adapter**, nên đổi cổng thanh toán chỉ cần viết adapter mới.
 
 ```mermaid
 flowchart TD
@@ -47,8 +47,8 @@ flowchart TD
   OUT --> F["Adapter giả cho test"]
 ```
 
-### Clean: interface ở trong
-Onion và clean cùng một quy tắc: phụ thuộc **chỉ hướng vào trong**. Interface repository khai báo ở vòng trong, cài đặt ở vòng ngoài; dữ liệu qua ranh giới bằng DTO.
+### Onion và clean: import chỉ hướng vào trong
+Interface repository khai báo ở vòng trong, còn class implement nó nằm ở vòng ngoài. Dữ liệu đi qua ranh giới bằng DTO.
 
 ```java
 // vòng trong: booking.domain.port
@@ -61,8 +61,8 @@ class JpaBookingRepositoryAdapter
     implements BookingRepository { ... }
 ```
 
-### Functional core, I/O ở rìa
-Luật nghiệp vụ là **hàm thuần**: cùng input cho cùng output, không I/O. Lớp vỏ đọc trước, gọi core, rồi ghi; unit test core không cần mock.
+### Functional core: luật nghiệp vụ là hàm thuần
+**Hàm thuần** cho cùng output khi nhận cùng input và không làm I/O. Code bên ngoài đọc dữ liệu, gọi hàm đó rồi ghi kết quả, nên unit test cho luật không cần mock.
 
 ```java
 void handleTimeout(RideId id) {
@@ -74,36 +74,36 @@ void handleTimeout(RideId id) {
 }
 ```
 
-### Chọn kiểu nào
-Clean, hexagonal tốn interface và mapper, chỉ đáng khi **nghiệp vụ nhiều, dự án sống lâu**. Thước đo: test luật quan trọng nhất có phải bật Spring không?
+### Chọn layered, hexagonal hay clean
+Hexagonal và clean tốn công viết interface và mapper, nên chỉ đáng dùng khi dự án có nhiều luật nghiệp vụ và chạy nhiều năm.
 
 | Kiểu | Hợp với | Chi phí đầu |
 | --- | --- | --- |
 | Layered | CRUD, dự án nhỏ | Thấp |
-| Hexagonal | Nhiều kênh vào ra | Trung bình |
+| Hexagonal | Nhiều đường gọi vào và gọi ra | Trung bình |
 | Onion, clean | Nghiệp vụ phức tạp | Trung bình đến cao |
 | Functional core | Luật tính toán nặng | Tuỳ kỹ năng team |
 
 ### Ghi nhớ
-- Hexagonal, onion, clean: domain trong, hạ tầng ngoài.
-- Interface ở trong, cài đặt ở ngoài.
+- Hexagonal, onion và clean đều đặt domain ở trong, hạ tầng ở ngoài.
+- Interface nằm ở trong, class implement nằm ở ngoài.
 - Giữ quy tắc phụ thuộc bằng ArchUnit trong CI.
 - Truyền `Clock` thay vì gọi `Instant.now()` trong luật.
 ### Điểm phỏng vấn
-- Dependency Inversion khác Injection? → Inversion: interface đặt đâu; Injection: ai tạo, nối object.
-- Domain lưu dữ liệu không phụ thuộc DB? → Interface repository ở trong, adapter JPA ở ngoài.
-- Khi nào không dùng clean? → Dự án nhỏ, ngắn hạn, gần như chỉ CRUD.
+- Dependency Inversion khác Dependency Injection thế nào? → Inversion đặt interface ở phía nghiệp vụ, Injection tạo object rồi đưa vào.
+- Làm sao domain lưu dữ liệu mà không phụ thuộc database? → Đặt interface repository ở trong, adapter JPA ở ngoài.
+- Khi nào không cần clean architecture? → Khi dự án nhỏ, ngắn hạn, gần như chỉ CRUD.
 ### Lỗi thường gặp
-- "Layered" nhưng entity JPA đi xuyên mọi tầng, ra thẳng JSON.
-- Đặt DTO trong domain model; DTO thuộc ranh giới use case.
+- Để entity JPA đi qua mọi tầng rồi ra thẳng JSON.
+- Đặt DTO trong domain model, trong khi DTO thuộc ranh giới use case.
 - Nới quy tắc ArchUnit cho cả codebase thay vì loại trừ composition root.
 ::::
 
 Dự án Spring Boot chạy được ba năm. Package `service` có 80 class gọi chéo nhau, entity JPA đi thẳng ra JSON. Công ty đổi cổng thanh toán từ VNPay sang Momo, PR chạm 23 file. Có bạn muốn viết unit test cho luật giảm giá, và để chạy được test đó phải dựng cả database.
 
-Nhìn từng class thì không thấy ai làm gì quá đáng. Chỉ là chưa bao giờ có quy định cái gì được phép biết tới cái gì. Muốn biết dự án của mình có đang như vậy không, chọn luật nghiệp vụ quan trọng nhất rồi viết unit test cho nó. Nếu phải bật Spring hay database thì có.
+Nhìn từng class thì không thấy lỗi gì rõ ràng. Vấn đề là dự án chưa bao giờ quy định package nào được import package nào. Muốn biết dự án của mình có đang như vậy không, chọn luật nghiệp vụ quan trọng nhất rồi viết unit test cho nó. Nếu phải bật Spring hay database mới chạy được test thì dự án đang gặp đúng vấn đề này.
 
-## Gọi xuống, import đi lên
+## Dependency Inversion đảo hướng import
 
 Trong kiểu layered quen thuộc, controller gọi service, service gọi repository. Các dòng `import` cũng đi đúng theo hướng đó, nên service biết tới JPA.
 
@@ -132,11 +132,11 @@ public class PlaceOrderService implements PlaceOrderUseCase {
 var service = new PlaceOrderService(new InMemoryOrders(), (id, amt) -> new PaymentLink("http://fake"));
 ```
 
-Dòng cuối là cái được lớn nhất: tạo service bằng `new`, đưa bản giả vào, test xong trong vài mili giây. Sang Momo thì viết thêm một class `MomoPaymentGateway`, không phải mở lại `PlaceOrderService`.
+Dòng cuối là lợi ích lớn nhất: tạo service bằng `new`, đưa bản giả vào, test xong trong vài mili giây. Sang Momo thì viết thêm một class `MomoPaymentGateway`, không phải mở lại `PlaceOrderService`.
 
-Cách đảo hướng import này tên là Dependency Inversion, hay bị lẫn với Dependency Injection vì tên gần giống nhau. Injection là chuyện ai tạo object rồi đưa vào. Inject thẳng `JpaOrderRepository` vào service thì có injection mà chưa hề đảo gì.
+Cách đảo hướng import này tên là Dependency Inversion, hay bị lẫn với Dependency Injection vì tên gần giống nhau. Injection là chuyện ai tạo object rồi đưa vào. Inject thẳng `JpaOrderRepository` vào service thì có injection, nhưng service vẫn import JPA như cũ.
 
-## Ba cái tên, một luật
+## Quy tắc phụ thuộc của hexagonal, onion và clean
 
 ```mermaid
 flowchart LR
@@ -147,21 +147,21 @@ flowchart LR
   VNPAY["VNPay adapter"] -.->|"implements"| OUT
 ```
 
-Hexagonal gọi interface ở trong là port, class cắm vào nó là adapter. REST, Kafka hay một cái test đều đi vào qua cùng một port. Phía bên kia, VNPay và database là adapter cho các port ra. Onion và clean vẽ thành những vòng tròn, đặt tên cho từng vòng, còn luật thì như nhau: import chỉ được hướng vào trong.
+Hexagonal gọi interface ở trong là port, class nối port với công nghệ bên ngoài là adapter. REST, Kafka hay một cái test đều đi vào qua cùng một port. Ở phía gọi ra, VNPay và database là adapter cho các port ra. Onion và clean vẽ thành những vòng tròn, đặt tên cho từng vòng, còn luật thì như nhau: import chỉ được hướng vào trong.
 
-Thứ hay lọt qua ranh giới nhất là entity JPA. Để nó ra tới JSON thì thêm một cột là API đổi theo, và lúc chuyển sang JSON mà chạm vào quan hệ lazy thì dễ gặp `LazyInitializationException`. Theo kiểu nào cũng nên giữ mức tối thiểu này: controller nhận và trả DTO, entity không ra khỏi tầng service.
+Lỗi vi phạm ranh giới hay gặp nhất là trả thẳng entity JPA ra ngoài. Để nó ra tới JSON thì thêm một cột là API đổi theo, và lúc chuyển sang JSON mà chạm vào quan hệ lazy thì dễ gặp `LazyInitializationException`. Theo kiểu nào cũng nên giữ mức tối thiểu này: controller nhận và trả DTO, entity không ra khỏi tầng service.
 
-## Dự án nào thì đáng
+## Khi nào dùng layered, khi nào dùng hexagonal
 
-Port với mapper đều là code phải viết và phải nuôi. Team một tới ba người, gần như chỉ CRUD, dùng một hai năm thì layered với DTO là đủ. Dựng hexagonal ở đó, phần lớn interface chỉ gọi chuyển tiếp cho nhau.
+Port với mapper đều là code phải viết và phải bảo trì. Team một tới ba người, gần như chỉ CRUD, dùng một hai năm thì layered với DTO là đủ. Dựng hexagonal ở đó, phần lớn interface chỉ gọi chuyển tiếp cho nhau.
 
-Khi một module bắt đầu có luật, mình kéo interface repository vào phía nghiệp vụ và chia package theo tính năng. Bước này rẻ, làm từng module được, sau này muốn đi tiếp cũng không phải viết lại. Hexagonal đủ bộ thì để dành cho chỗ nhiều luật như đặt chỗ, tính giá, thanh toán, có nhiều đường vào và sẽ sống nhiều năm. Chia phần nghiệp vụ đó ra sao thì xem [phần 2](https://steelreed.com/posts/ddd-va-cau-truc-package/).
+Khi một module bắt đầu có luật, mình kéo interface repository vào phía nghiệp vụ và chia package theo tính năng. Bước này tốn ít công, làm từng module được, sau này muốn đi tiếp cũng không phải viết lại. Hexagonal đầy đủ thì chỉ nên dùng cho phần nhiều luật như đặt chỗ, tính giá, thanh toán, được gọi từ nhiều nơi và sẽ chạy nhiều năm. Chia phần nghiệp vụ đó ra sao thì xem [phần 2](https://steelreed.com/posts/ddd-va-cau-truc-package/).
 
 Dù chọn gì, hãy truyền `Clock` vào thay vì gọi `Instant.now()` bên trong luật. Việc này mất vài phút, và luật thành hàm thuần, test không cần mock.
 
-## Để máy canh dòng import
+## Kiểm tra quy tắc phụ thuộc bằng ArchUnit
 
-Một dòng `import` sai trong PR 40 file rất dễ trôi qua mắt người duyệt. ArchUnit đọc bytecode và chạy như unit test:
+Một dòng `import` sai trong PR 40 file rất dễ bị người review bỏ sót. ArchUnit đọc bytecode và chạy như unit test:
 
 ```java
 noClasses().that().resideInAPackage("..domain..")
@@ -170,11 +170,11 @@ noClasses().that().resideInAPackage("..domain..")
     .check(classes);
 ```
 
-Có luật này trong CI thì AI hay người viết cũng bị chặn như nhau. Đừng thấy đỏ là nới luật cho cả codebase; class cấu hình, nơi ráp mọi thứ lại, thì loại trừ riêng nó.
+Có luật này trong CI thì AI hay người viết cũng bị chặn như nhau. Khi test đỏ, đừng nới luật cho cả codebase. Class cấu hình phải biết mọi implementation để nối chúng lại, nên chỉ loại trừ riêng class đó.
 
 ## Bài tập
 
-### Bài 1: Duyệt use case "clean"
+### Bài 1: Review một use case theo clean architecture
 
 AI tạo đủ package `domain`, `application`, `adapter` và mô tả "đã theo clean architecture". Đây là một class trong `application`. Có vấn đề gì, luật ArchUnit nào bắt được, và sửa thế nào?
 
@@ -198,7 +198,7 @@ Luật `noClasses().that().resideInAPackage("..application..").should().dependOn
 Sửa: khai port `CouponRepository` ở phía nghiệp vụ, trả về `Coupon` của domain. Adapter JPA implement nó và đổi entity sang domain. Luật thành `coupon.applyTo(total, today)`, test bằng `new`.
 ::::
 
-### Bài 2: Chọn kiến trúc
+### Bài 2: Chọn kiến trúc cho hai dự án
 
 Hai dự án. (A) Công cụ nội bộ quản lý danh mục sản phẩm, 2 dev, gần như CRUD, dùng 1 năm. (B) Hệ đặt phòng có giá theo mùa, giữ chỗ, hoàn tiền, 3 team, nhận đặt qua REST, Kafka và batch. AI đề xuất clean architecture cho cả hai "cho thống nhất". Bạn chọn gì cho từng dự án?
 

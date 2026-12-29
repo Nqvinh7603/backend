@@ -18,15 +18,15 @@ Let the controller take a `Pageable`, cap `size`, and only sort by columns you h
 
 ::::sheet
 ### Paging with OFFSET and LIMIT
-Loading the whole table to show 12 products wastes RAM and bandwidth. Paging fetches one page: **`LIMIT`** is the row count, **`OFFSET`** the rows to skip.
+Loading the whole table to show 12 products wastes RAM and bandwidth. Paging fetches one page: **`LIMIT`** is how many rows to return, **`OFFSET`** how many to skip.
 
-- Page `n` of size `size`: `OFFSET = (n - 1) × size`
-- Page 3, size 10: skip 20 rows
-- Page info lives in the query string, so links can be bookmarked
+- Page `n` with `size` rows per page: `OFFSET = (n - 1) × size`
+- Page 3 with size 10 skips 20 rows
+- Page numbers live in the query string, so links can be bookmarked
 - A large OFFSET still reads every skipped row
 
 ### Pageable, Page and Slice
-Declare a **`Pageable`** controller parameter and Spring reads `page`, `size` and `sort`. `Pageable` counts pages **from 0**.
+Declare a `Pageable` controller parameter and Spring reads `page`, `size` and `sort` from the URL. `Pageable` counts pages from 0.
 
 | Type | SQL run | Use when |
 | --- | --- | --- |
@@ -34,8 +34,8 @@ Declare a **`Pageable`** controller parameter and Spring reads `page`, `size` an
 | `Slice<T>` | fetch `size + 1` rows | a "load more" button |
 | `List<T>` | page only | you handle navigation |
 
-### Guard what comes from the URL
-`size`, `sort` and filter values all come from outsiders. Cap `size` with `max-page-size` and filter sort columns through an **allow-list**.
+### Limit size and sort columns from the URL
+`size`, `sort` and filter values all come from outside. Cap `size` with `max-page-size` and only accept sort columns on an **allowlist**.
 
 ```java
 Set<String> SORTABLE = Set.of("price", "name", "id");
@@ -44,8 +44,8 @@ Sort sort = Sort.by(p.getSort().stream()
     .toList());
 ```
 
-### Specification builds a dynamic WHERE
-A **`Specification<T>`** is one piece of `WHERE`. One function per criterion, returning `Specification.unrestricted()` when empty. Since Spring Data JPA 4, `allOf` throws on `null`.
+### Build a dynamic WHERE with Specification
+Each **`Specification<T>`** is one condition in the `WHERE` clause. Return `Specification.unrestricted()` for an empty filter, because `allOf` throws on `null` since Spring Data JPA 4.
 
 ```mermaid
 flowchart TD
@@ -58,8 +58,8 @@ flowchart TD
   M --> R["findAll(spec, pageable)"]
 ```
 
-### Parentheses around price ranges
-Several price ranges must be **ORed inside one Specification**, then ANDed with the brand. Get the order wrong and you get every product over 20 million from every brand.
+### Parentheses around several price ranges
+The price ranges must be ORed inside one Specification and only then ANDed with the brand. Otherwise you get every product over 20 million from every brand.
 
 ```sql
 where p.factory in (?, ?)
@@ -67,25 +67,25 @@ where p.factory in (?, ?)
 ```
 
 ### Remember
-- URLs counting from 1: enable `one-indexed-parameters`.
-- Price ranges are an enum; drop unknown slugs.
-- `Product_` metamodel: renaming a field breaks compilation.
-- A 1-n join needs `distinct` or products repeat.
+- To count from 1 in URLs, enable `one-indexed-parameters`.
+- Price ranges are an enum, and unknown slugs are ignored.
+- With the `Product_` metamodel, renaming a field is a compile error.
+- A 1-n join needs `distinct` so products don't repeat.
 ### Interview points
-- `Page` vs `Slice`? → Page adds `count(*)`, Slice fetches `size + 1`.
-- Why allow-list sort columns? → Unknown columns cause 500s or probe sensitive fields.
-- Deep OFFSET is slow, now what? → Switch to keyset pagination.
+- How do `Page` and `Slice` differ? → Page runs an extra `count(*)`, Slice fetches `size + 1` rows.
+- Why use an allowlist for sort columns? → Unknown columns cause 500s or expose sensitive fields.
+- What if a large OFFSET is slow? → Switch to keyset pagination.
 ### Common mistakes
-- A required `@RequestParam int page`: no `?page=` means a 400.
-- Page links that drop the user's ticked filters.
+- `@RequestParam int page` is required, so a missing `?page=` returns 400.
+- Links to other pages drop the filters the user ticked.
 - `LIKE '%keyword%'` can't use a B-tree index.
 ::::
 
 The `/products` page loads the whole table just to show 12 products. The first person to fix it adds `@RequestParam int page`, and from that day old links without `?page=` return 400. The second builds filters for name, brand and price range with Spring Data query methods. Any of them can be empty, so it takes eight methods to cover the eight combinations. Then someone types `?sort=passwordHash` into the address bar and gets a 500.
 
-Spring already has something for all three.
+Spring has built-in support for all three.
 
-## Let Spring read page, size and sort
+## Use Pageable to read page, size and sort from the URL
 
 Declare a `Pageable` parameter in the controller and you're done. If `page` is missing it takes the first page, if `size` is missing it takes 20. The repository accepts that same `Pageable` and produces the `LIMIT` and `OFFSET`.
 
@@ -93,7 +93,7 @@ Two numbers deserve a change. `Pageable` counts pages from 0. If you want visito
 
 `sort` is text typed by outsiders, so it has to be filtered. Keep a set of allowed column names and ignore anything else. Append `id` at the end, because when ten products have the same price and nothing separates them, the order can differ between two calls and a customer sees the same item on pages 1 and 2.
 
-## Three filters, three pieces of WHERE
+## Combine dynamic filters with JPA Specification
 
 A `Specification<T>` is a piece of the `WHERE` clause written in Java. Three criteria make three functions, combined at run time. The repository only has to extend `JpaSpecificationExecutor<Product>` as well to get `findAll(spec, pageable)`.
 
@@ -121,19 +121,19 @@ static Pageable safeSort(Pageable p) {
 
 Many older articles, and AI assistants too, return `null` when a filter is empty. With Spring Data JPA 4, the one that comes with Spring Boot 4, `allOf` then throws `IllegalArgumentException: Other specification must not be null`. Return `Specification.unrestricted()`, which means this piece adds no condition.
 
-`Product_` is a class generated at compile time by `hibernate-processor`. With it, renaming a field turns the code red at once, whereas `root.get("price")` waits until somebody clicks the filter.
+`Product_` is a class generated at compile time by `hibernate-processor`. With it, renaming a field is a compile error right away, whereas `root.get("price")` only fails when somebody uses the filter.
 
-A price range in the URL should be a word such as `10-15-trieu` (10 to 15 million), looked up in the `PriceRange` enum and dropped if it isn't there. Splitting the string yourself and calling `parseInt` gives people one more thing to play with.
+A price range in the URL should be a word such as `10-15-trieu` (10 to 15 million), looked up in the `PriceRange` enum and ignored if it isn't there. If you split the string yourself and call `parseInt`, you have to handle every bad value people send.
 
-## Two price ranges need one pair of parentheses
+## OR several price ranges inside one Specification
 
-A customer ticks Apple, then 10 to 15 million, then over 20 million. The two ranges must be ORed first and only then ANDed with the brand. That's why `priceInAnyRange` above collects them in one Specification, and in the SQL you can see the parentheses around them. Chaining `.and().or()` loses those parentheses, and what happens then is Exercise 1.
+A customer ticks Apple, then 10 to 15 million, then over 20 million. The two ranges must be ORed first and only then ANDed with the brand. That's why `priceInAnyRange` above collects them in one Specification, and in the SQL you can see the parentheses around them. Chaining `.and().or()` loses those parentheses and returns the wrong products, as Exercise 1 shows.
 
 If a condition joins a child table, a product with three matching tags shows up three times, so add `query.distinct(true)`. Don't fetch join a child table in a query that is paged. Hibernate loads everything and cuts the page in memory, leaving only the warning `HHH90003004` in the log.
 
-Last, the page links. The link to page 2 must carry every filter that is ticked, and when the customer changes a filter they go back to page 1.
+One more thing about the page links: the link to page 2 must carry every filter that is ticked, and when the customer changes a filter they go back to page 1.
 
-## The price of counting
+## Page, Slice and keyset pagination compared
 
 `Page` runs one more query, a `count(*)`, to know how many pages there are. On a few tens of thousands of rows you won't notice. On a few million rows with a complicated filter, counting can take longer than fetching the data. If the screen only has a "load more" button, switch to `Slice`: it fetches one extra row to see whether there is more, and never counts.
 
@@ -141,7 +141,7 @@ Both still use `OFFSET`, which means the database reads and throws away every ro
 
 ## Exercises
 
-### Exercise 1: Filter for Apple, get a Dell
+### Exercise 1: Fix a Specification that mixes up AND and OR
 
 An AI combines the filters like this: `Specification.where(factoryIn(f)).and(range1).or(range2)`, with the note "filters brand and both price ranges". With `factory=APPLE`, 10 to 15 million and over 20 million, the result includes a Dell laptop at 25 million. Why? Write a test that catches it, then fix it.
 
@@ -153,7 +153,7 @@ The test needs a MacBook at 25 million and a Dell at 25 million. Filter with `fa
 Fix it by collecting the ranges in one Specification with `cb.or(...)`, then `allOf(factoryIn(f), priceInAnyRange(ranges))`. Open the SQL log and check that there are parentheses around the two ranges.
 ::::
 
-### Exercise 2: Page, Slice or keyset
+### Exercise 2: Choose Page, Slice or keyset for three cases
 
 Three places need paging: (a) an admin page over 2 million orders, where the admin wants to see "page 3/1,240"; (b) a mobile app scrolling through products; (c) a nightly job exporting every order to CSV. Choose an approach for each.
 

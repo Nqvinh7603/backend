@@ -15,8 +15,8 @@ Opening a new HTTPS connection costs three round trips before you get an answer,
 :::
 
 ::::sheet
-### One API call
-Before the first request byte, the client must find the IP (**DNS**), open a connection (**TCP**) and agree on encryption (**TLS**). Each step costs about one round trip (RTT).
+### DNS, TCP and TLS steps in one API call
+Before sending a request, the client queries DNS, opens TCP and negotiates TLS. Each step costs about one round trip (**RTT**).
 
 ```mermaid
 sequenceDiagram
@@ -30,8 +30,8 @@ sequenceDiagram
   C->>S: GET /orders (1 RTT)
 ```
 
-### Reusing connections
-Keep-alive skips DNS, TCP and TLS, which is why HTTP clients and JDBC use a **connection pool**. Measured with RTT ~48 ms:
+### Reusing connections with keep-alive and a connection pool
+Reusing an open connection skips DNS, TCP and TLS, which is why HTTP clients and JDBC have a **connection pool**. This table was measured with an RTT of about 48 ms.
 
 | Call | Total |
 | --- | --- |
@@ -39,60 +39,60 @@ Keep-alive skips DNS, TCP and TLS, which is why HTTP clients and JDBC use a **co
 | New connection, DNS not cached | 217 ms |
 | Second request, same connection | 52 ms |
 
-### TCP: what you must know
-TCP is a reliable pipe between two `IP:port` pairs. A few small details cause most backend incidents.
+### TCP ephemeral ports, TIME_WAIT, Nagle and backlog
+These four TCP details often cause backend incidents.
 
-- **Ephemeral ports** 32768–60999: run out with many short connections
-- **TIME_WAIT** for 60 seconds on the side that closes first
-- **Nagle** + delayed ACK: tens of ms delay, set `TCP_NODELAY`
-- **Backlog** full: Linux drops SYNs, clients time out connecting
+- Many short connections use up the ephemeral ports (32768–60999)
+- The side that closes first holds the port in **TIME_WAIT** for 60 seconds
+- Nagle with delayed ACK adds tens of ms, so set `TCP_NODELAY`
+- When the backlog is full, Linux drops SYNs and clients time out
 
-### Reading the error name
-Each network error points at one layer. Set the **connect timeout** to 1–2 seconds and the **read timeout** from the other side's p99.
+### What Connection refused, timed out and reset mean
+The error name tells you which step failed. Set the connect timeout to 1–2 seconds and the read timeout a little above the other side's p99.
 
 | Java says | It means |
 | --- | --- |
-| `Connection refused` | Host reached, nobody listening |
-| `Connect timed out` | SYN into the void: firewall DROP, wrong IP |
-| `Read timed out` | Connection fine, other side slow |
-| `Connection reset` | Peer or a middlebox sent RST |
+| `Connection refused` | Host reached, no app on that port |
+| `Connect timed out` | No reply to the SYN: firewall or wrong IP |
+| `Read timed out` | Connected, but the other side is slow |
+| `Connection reset` | The other side or a device between sent RST |
 
-### Idle timeouts along the path
-Load balancers, NAT and firewalls all keep connection state and **drop** idle connections without warning. Linux TCP keepalive only checks after 7200 seconds, far too late.
+### Idle timeouts in load balancers, NAT and firewalls
+These devices remove connections that pass the **idle timeout** without telling you. Linux TCP keepalive only checks after 7200 seconds, which is too late.
 
-- ALB 60 seconds; NAT Gateway, NLB 350 seconds
-- NAT Gateway, NLB answer the next packet with RST: `Connection reset`
-- Firewalls that drop silently: TCP retransmits, hangs about 15 minutes
-- Fix: pool lifetime below the timeout, plus `socketTimeout`
+- The default is 60 seconds on an ALB, 350 on NAT Gateway and NLB
+- NAT Gateway and NLB answer the next packet with RST: `Connection reset`
+- If a firewall drops packets silently, TCP retransmits for about 15 minutes
+- Keep connection lifetime below the idle timeout and set `socketTimeout`
 
-### The debugging toolkit
-Work bottom-up: does the name resolve, how long do TCP and TLS take, what state is the socket in, and if still blind, look at real packets.
+### Debugging with dig, curl, openssl, ss and tcpdump
+Check DNS, then TCP and TLS timing, then the socket state, and capture packets last.
 
-- `dig +noall +answer host`: IP and TTL
-- `curl -w '...time_connect...'`: which phase is slow
-- `openssl s_client -servername host`: certificate, TLS
-- `ss -tan`, `tcpdump`: socket states, who sent the RST
+- `dig +noall +answer host` shows the IP and TTL
+- `curl -w '...time_connect...'` shows which step is slow
+- `openssl s_client -servername host` shows the certificate
+- `ss -tan` shows socket states, `tcpdump` shows who sent the RST
 
 ### Remember
-- The JVM caches DNS 30 seconds; open connections never re-resolve.
-- L4 balances per connection, L7 per request.
-- HTTP/2 often uses one connection per host; L4 LBs can't spread it.
-- Expired certificates are the most common mTLS incident.
+- The JVM caches DNS for 30 seconds, and open connections never ask again.
+- L4 load balancers balance per connection, L7 per request.
+- HTTP/2 often uses one connection per host, so L4 can't spread the load.
+- Expired certificates are a very common mTLS incident.
 ### Interview points
-- Connect vs read timeout? → Connect: opening TCP; read: wait between received data.
-- When is TIME_WAIT a problem? → Clients opening many short connections without keep-alive.
-- Service errors for minutes after DB failover? → Pool holds connections to the old IP; use `maxLifetime`.
+- Connect vs read timeout? → Connect timeout covers opening TCP, read timeout covers waiting for data.
+- When is TIME_WAIT a problem? → When a client opens many short connections without keep-alive.
+- Service errors for minutes after DB failover? → The pool holds connections to the old IP, so shorten `maxLifetime`.
 ### Common mistakes
-- No connect timeout: Linux retries the SYN for about 2 minutes.
-- Pool keeps idle connections past the server's keep-alive timeout: resets after idle periods.
+- Without a connect timeout, Linux retries the SYN for about 2 minutes.
+- A pool that keeps idle connections past the server's keep-alive timeout gets resets.
 - Tuning `tcp_tw_reuse` instead of sharing one client with keep-alive.
 ::::
 
 At eight in the morning, a service that calls an internal API through an AWS ALB reports a few dozen `Connection reset` errors within two minutes, and then they stop. At the same hour, a report job hangs for 15 minutes on its first query to PostgreSQL before it finally gives an error. It only happens in the morning, and a second run works.
 
-Both errors have the same root: a connection that sat idle all night.
+Both errors have the same cause: connections that sat idle all night.
 
-## Three round trips before the first answer
+## A new HTTPS connection costs three round trips (RTT)
 
 To see why anyone keeps connections overnight, look at what a new one costs. This command times each part of an HTTPS call:
 
@@ -101,7 +101,7 @@ curl -o /dev/null -sS -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{t
 # dns=0.0019 connect=0.0479 tls=0.1066 ttfb=0.1660 new=1   (cumulative marks: subtract to get each phase)
 ```
 
-The numbers add up as they go, so subtract neighbours. DNS takes almost nothing because the answer was cached. Opening the TCP connection takes 46 ms. Agreeing on TLS encryption adds 59 ms, and sending the request and waiting for the first byte adds another 59 ms. Each part is roughly one round trip to the server, about 48 ms here. The total is 166 ms.
+The numbers are cumulative, so subtract each one from the next. DNS takes almost nothing because the answer was cached. Opening the TCP connection takes 46 ms. Agreeing on TLS encryption adds 59 ms, and sending the request and waiting for the first byte adds another 59 ms. Each part is roughly one round trip to the server, about 48 ms here. The total is 166 ms.
 
 A second call on the same connection only has the last part left, measured at 52 ms. That is why HTTP clients and JDBC both keep a group of open connections ready, called a connection pool.
 
@@ -112,17 +112,17 @@ flowchart LR
   K -.->|"idle past the idle timeout"| R["NAT/LB forgets it: Connection reset"]
 ```
 
-## A quiet connection gets forgotten
+## ALB and NAT idle timeouts cause Connection reset
 
-Between you and the server there are load balancers, NAT and firewalls. Each device remembers the connections passing through it in a table, and the table has limited room, so a connection that stays silent too long is removed. By default an ALB does that after 60 seconds, and AWS's NAT Gateway and NLB after 350. The pool in your app usually doesn't notice and still believes the connection is good.
+Between you and the server there are load balancers, NAT and firewalls. Each device remembers the connections passing through it in a table, and the table has limited room, so a connection that carries no data for too long is removed. That limit is called the idle timeout. By default an ALB does that after 60 seconds, and AWS's NAT Gateway and NLB after 350. The pool in your app usually doesn't notice and still believes the connection is good.
 
-In the morning, the first request on each old connection goes to a place where nobody takes it any more. The ALB, NAT Gateway and NLB answer with an RST packet, and Java reports `Connection reset`. When the old connections are used up, the errors stop.
+In the morning, the first request on each old connection reaches a device that has already removed that connection. The ALB, NAT Gateway and NLB answer with an RST packet, and Java reports `Connection reset`. Once the pool has discarded all the old connections, the errors stop.
 
-The fix is to have the pool drop a connection before the device forgets it. Behind an ALB with 60 seconds, let the HTTP client drop connections that have been idle for more than 50. Add one retry for requests that are safe to send twice, such as GET. Don't do that for one that creates an order.
+The fix is to have the pool drop a connection before the device removes it. Behind an ALB with 60 seconds, let the HTTP client drop connections that have been idle for more than 50. Add one retry for requests that are safe to send twice, such as GET. Don't do that for one that creates an order.
 
-## Why the other job hangs for 15 minutes
+## A firewall that drops packets makes a query hang for 15 minutes
 
-Many firewalls don't send an RST. They silently throw the packet away. The report job opened a connection of its own the day before and held on to it, so in the morning it sends a query and nobody answers. The operating system assumes the packet was lost and sends it again, at longer and longer intervals, and Linux gives up only after about 15 minutes.
+Many firewalls don't send an RST for a connection they have removed. They drop the packet and report nothing. The report job opened a connection of its own the day before and held on to it, so in the morning it sends a query and nobody answers. The operating system assumes the packet was lost and sends it again, at longer and longer intervals, and Linux gives up only after about 15 minutes.
 
 I would have the job borrow its connection from HikariCP like the rest of the app, and set:
 
@@ -137,23 +137,23 @@ spring.datasource.hikari.connection-timeout=2000
 spring.datasource.url=jdbc:postgresql://db:5432/app?socketTimeout=30
 ```
 
-HikariCP checks a connection before handing it to you, so a dead one is thrown out at the start. `keepalive-time` touches idle connections every 30 seconds so that no device has time to forget them. `socketTimeout` is the last guard: after 30 seconds with nothing coming back, you get an error. If you have reports that run longer, give them their own datasource with a larger number.
+HikariCP checks a connection before handing it to you, so a dead one is thrown out at the start. `keepalive-time` checks idle connections every 30 seconds, so devices on the path keep seeing traffic and don't remove them. `socketTimeout` is the final limit: after 30 seconds with no data coming back, you get an error. If you have reports that run longer, give them their own datasource with a larger number.
 
-## Read the error name before you guess
+## Connection refused, Connect timed out and Read timed out compared
 
 `Connection refused` appears almost instantly. You reached the machine, but nobody is listening on that port, usually because the app isn't running or the port is wrong. `Connect timed out` is the opposite: the packet left and nothing came back, usually because of a firewall, a security group or a wrong IP. `Read timed out` means you did connect and the other side is answering too slowly.
 
 The last two match two timeouts that you have to set yourself. For connecting, 1 to 2 seconds is enough. For reading, take the other side's p99 and add a little. Don't leave it empty, because many Java clients wait forever by default. If you still can't tell who cut the connection, `tcpdump` shows which address the RST came from.
 
-## Holding on too long, or not at all
+## max-lifetime for DNS failover, and port exhaustion from TIME_WAIT
 
-The database fails over to its standby through a DNS change, and the service keeps failing for a few more minutes. DNS is only asked when a new connection is opened, and the JVM remembers the answer for another 30 seconds. Connections that are already open cling to the old machine until their lifetime is over, which is one more reason to keep `max-lifetime` short.
+The database fails over to its standby through a DNS change, and the service keeps failing for a few more minutes. DNS is only asked when a new connection is opened, and the JVM remembers the answer for another 30 seconds. Connections that are already open stay with the old machine until their lifetime is over, which is one more reason to keep `max-lifetime` short.
 
-Not keeping connections has a price as well. If every request opens a new one, the caller runs out of ports and you get `Cannot assign requested address`, because each closed connection holds its port for another 60 seconds in a state called TIME_WAIT. Share one HTTP client across the whole app and it goes away, with no kernel tuning.
+Not reusing connections causes a different error. If every request opens a new one, the caller runs out of ports and you get `Cannot assign requested address`, because each closed connection holds its port for another 60 seconds in a state called TIME_WAIT. Sharing one HTTP client across the whole app avoids this error, with no kernel tuning.
 
 ## Exercises
 
-### Exercise 1: Forty errors at eight o'clock
+### Exercise 1: Connection reset errors through an ALB at 8 a.m.
 
 A service calls an internal API through an ALB, and every morning at 8:00 there are about 40 `Connection reset` errors in the first 2 minutes. The HTTP client's pool sets no limit on idle connections. An AI suggests raising retries to 5. What do you answer?
 
@@ -165,12 +165,12 @@ The ALB drops idle connections after 60 seconds while the pool keeps them foreve
 To be sure, check whether the errors fall on the first request of each connection, and whether `tcpdump` shows an RST coming from the ALB's address.
 ::::
 
-### Exercise 2: An error after changing a security group
+### Exercise 2: Connect timed out after a security group change
 
 Right after a security group change, the service reports `Connect timed out` when connecting to the database. Why a timeout and not a refusal, and in what order do you check?
 
 ::::deep[Solution to Exercise 2]
-A security group throws the packet away without answering, so the caller can only wait. To be refused, the packet has to reach the machine, and the machine has to reply that nobody listens on that port.
+A security group drops the packet without answering, so the caller can only wait. To be refused, the packet has to reach the machine, and the machine has to reply that nobody listens on that port.
 
 See whether `dig` on the database's name gives the right IP. Then run `nc -vz -w 2 db-host 5432` from the machine that runs the app, because your laptop takes a different route. If it still hangs, open the database's inbound rules and check that the app's security group is allowed on port 5432.
 ::::

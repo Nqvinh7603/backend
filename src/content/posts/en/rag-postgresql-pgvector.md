@@ -19,34 +19,34 @@ RAG means finding the few passages closest to a question and giving them to the 
 
 ::::sheet
 ### What RAG is
-**Retrieval-augmented generation**: retrieve relevant documents first, then call the LLM with them in the prompt. Two paths: **ingest** (chunk, embed, store) and **ask** (embed the question, find the nearest, call the LLM).
+**RAG** (retrieval-augmented generation) retrieves relevant documents first, then puts them in the prompt for the LLM. The ingest flow chunks, embeds and stores documents. The query flow embeds the question and finds the nearest chunks.
 
-- **Embedding**: a vector of floats (768–3072 dimensions) that represents meaning
-- **Chunk**: a 200–800 token passage, overlapping by 10–20%
-- Cosine distance: the `<=>` operator; L2: `<->`; negative inner product: `<#>`
+- An **embedding** is a vector of floats (768–3072 dimensions) that represents meaning.
+- A **chunk** is a 200–800 token passage, overlapping by 10–20%.
+- `<=>` is cosine distance, `<->` is L2, `<#>` is negative inner product.
 
-### Indexes in pgvector
+### HNSW and IVFFlat indexes in pgvector
 | Index | Fits when |
 | --- | --- |
-| No index (exact scan) | < 50,000 rows after filtering |
-| HNSW | the default; good recall, slow build, RAM-hungry |
+| No index (exact scan) | under 50,000 rows after filtering |
+| HNSW | the usual choice; good recall, slow build, RAM-hungry |
 | IVFFlat | fast build, needs existing data to cluster |
 
-### Permission filtering
-Approximate indexes apply `WHERE` **after** scanning `hnsw.ef_search` (default 40) candidates. Without iterative scans, a condition matching 10% of rows leaves about 4 results on average.
+### Permission filtering with an HNSW index
+The index picks `hnsw.ef_search` candidates (default 40), then applies `WHERE`. Without iterative scans, a condition matching 10% of rows leaves about 4 results on average.
 
 ```sql
 SET hnsw.iterative_scan = strict_order; -- pgvector 0.8; on by default since 1.0
 ```
 
 ### Remember
-- Permissions live in the SQL, taken from the authenticated principal.
+- Filter permissions in SQL by the authenticated principal.
 - Store `embedding_model` next to the vector.
-- Vector indexes go up to 2,000 dimensions (`vector`), 4,000 (`halfvec`).
+- Indexes go up to 2,000 dimensions (`vector`), 4,000 (`halfvec`).
 ### Interview points
-- Why not let the LLM filter permissions? → Whatever reaches the prompt can leak.
-- Filtering loses results? → The index filters after scanning; iterative scans, partial indexes, partitions.
-- When do you need a separate vector DB? → Hundreds of millions of vectors, or search load slowing OLTP.
+- Why not let the LLM filter permissions? → Anything in the prompt can leak.
+- Why does `WHERE` lose results? → The index filters after scanning; use iterative scans, a partial index or a B-tree.
+- When do you need a separate vector database? → With hundreds of millions of vectors, or when searches slow OLTP.
 ### Common mistakes
 - Taking `tenant` from a request parameter instead of the token.
 - Building filter strings from user input.
@@ -57,7 +57,7 @@ A company has 12 branches, 40,000 internal documents and a bot that answers ques
 
 That line couldn't help. By the time the model read it, the salary table was sitting right underneath.
 
-## When the salary table got into the prompt
+## RAG and filtering permissions in the retrieval SQL
 
 This kind of bot uses RAG (retrieval-augmented generation). Ahead of time, documents are cut into passages of a few hundred tokens, and each one goes through an embedding model that turns it into a list of numbers. Passages with similar meaning get similar numbers. When a question arrives, it is turned into numbers the same way, the nearest passages are found and pasted into the prompt, and only then is the model called.
 
@@ -93,7 +93,7 @@ List<Chunk> search(Principal user, float[] q) {
 
 `tenantId` and the groups come from the logged-in user. Take them from a request parameter and anyone can change them. When a document's permissions change, update `acl_groups` on all of its passages in the same transaction. You can do that because the vectors live in the same database as the original data, and to me that is the biggest reason to use pgvector.
 
-## Results go missing after adding WHERE
+## HNSW indexes filter WHERE after scanning and return too few rows
 
 A large table needs an index, usually HNSW with `vector_cosine_ops`. That operator class goes with `<=>`; write `<->` by mistake and PostgreSQL scans the whole table.
 
@@ -103,7 +103,7 @@ pgvector 1.0, released in December 2026, changed the default: when there are too
 
 The extra scanning stops as well, at about 20,000 rows. So for a small branch, a B-tree on `tenant_id` is the safer choice: narrow down to a few thousand passages first, then compare the distance to each one, which is exact and still fast. A really large branch can have its own partial index.
 
-## When to look at something else
+## Limits of pgvector and when to use a separate vector database
 
 Below about 50,000 passages after filtering, you don't need a vector index. From there to a few million, pgvector with HNSW works well as long as the index fits in RAM. At hundreds of millions, or when searches slow down your main transactions, consider a separate vector database, and remember that permissions then have to be synchronised to a second place.
 
@@ -113,7 +113,7 @@ Last, the name of the embedding model, the `embedding_model` column in the SQL. 
 
 ## Exercises
 
-### Exercise 1: Already filtered by department
+### Exercise 1: Check a RAG endpoint that filters by department
 
 This endpoint was introduced as "already filtered by department". Find the bugs and write a test that proves them.
 
@@ -137,7 +137,7 @@ The test: log in as someone from `sales`, call `/ask?dept=hr`, then call it with
 The fix: build the condition with `FilterExpressionBuilder`, `b.eq("dept", principal.dept())`.
 ::::
 
-### Exercise 2: The bot says it doesn't know
+### Exercise 2: pgvector returns too few results for small branches
 
 The system runs pgvector 0.8. After the `tenant_id` condition was added, "no information" answers went from 4% to 31%, almost all in small branches. `EXPLAIN` shows `Index Scan using chunk_embedding_idx`. AI suggests raising `topK` to 50. What do you think?
 

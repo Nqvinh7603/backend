@@ -17,11 +17,11 @@ Phần lớn request trong đợt mở bán chắc chắn không mua được v�
 
 Sáng hôm sau đếm lại thì hệ thống đã bán 5.143 vé cho một đêm nhạc có 5.000 ghế. Tối trước đó 200.000 người bấm "Mua" trong ba giây đầu, khoảng 65.000 request mỗi giây. Code đọc cột `sold`, thấy còn chỗ thì cộng thêm rồi ghi lại. Hàng trăm request đọc cùng một con số trước khi có ai kịp ghi, và 143 người cầm vé không có ghế.
 
-Sửa cho hết bán lố thì chỉ cần một câu SQL đúng. Nhưng 65.000 request mỗi giây cùng đập vào một dòng thì database vẫn treo. Với 5.000 vé cho 200.000 người, hơn 97% số request chắc chắn ra về tay không, nên việc đầu tiên là đừng để chúng đi sâu tới đó.
+Sửa cho hết bán lố thì chỉ cần một câu SQL đúng. Nhưng 65.000 request mỗi giây cùng sửa một dòng thì database vẫn treo. Với 5.000 vé cho 200.000 người, hơn 97% số request chắc chắn không mua được vé, nên việc đầu tiên là chặn chúng trước khi tới database.
 
-## Cho vào 500 người mỗi giây
+## Phòng chờ (waiting room) cho 500 người vào mỗi giây
 
-Ai bấm mua cũng được phát một số thứ tự và thấy trang chờ. Hệ thống gọi vào từng đợt, 500 người mỗi giây. Nếu ai cũng mua một vé thì khoảng 10 giây là hết, người còn lại nhận tin hết vé mà chưa hề chạm vào service bán hàng.
+Ai bấm mua cũng được phát một số thứ tự và thấy trang chờ. Hệ thống gọi vào từng đợt, 500 người mỗi giây. Nếu ai cũng mua một vé thì khoảng 10 giây là hết, người còn lại nhận tin hết vé mà request của họ không tới service bán vé.
 
 ```mermaid
 flowchart TD
@@ -34,9 +34,9 @@ flowchart TD
 
 500 là con số bạn tự chỉnh. Mọi lần giữ vé đều sửa cùng một dòng trong bảng `show`, mà dòng đó mỗi lúc chỉ một transaction được khoá. Đo xem nó chịu bao nhiêu lượt mỗi giây rồi đặt thấp hơn.
 
-## Redis chặn bớt, database chốt
+## Giữ vé bằng Redis Lua và UPDATE có điều kiện trong database
 
-Người được gọi vào sẽ gặp Redis trước. Một đoạn Lua vừa xem còn vé không vừa trừ đi. Redis chạy trọn đoạn đó rồi mới nhận lệnh khác nên không ai chen vào giữa được. Hết vé thì trả lời ngay.
+Request của người được gọi vào sẽ tới Redis trước. Một đoạn Lua kiểm xem còn vé không rồi trừ luôn số vé. Redis chạy hết đoạn đó rồi mới nhận lệnh khác, nên không request nào sửa số vé ở giữa được. Hết vé thì hệ thống trả lời ngay.
 
 ```java
 static final String HOLD = """
@@ -58,28 +58,28 @@ public HoldResult hold(long showId, long userId, int qty) {
 }
 ```
 
-Đã trừ trong Redis rồi mà vẫn cần câu `UPDATE` phía dưới, vì Redis có thể mất vài lệnh ghi cuối khi máy dự phòng lên thay. Lúc đó nó tưởng còn vé trong khi đã hết. Điều kiện `sold + ? <= capacity` nằm trong chính câu lệnh ghi, nên dù Redis nói gì, database cũng không để vượt 5.000.
+Đã trừ trong Redis rồi mà vẫn cần câu `UPDATE` phía dưới, vì Redis có thể mất vài lệnh ghi cuối khi máy dự phòng lên thay. Lúc đó số vé trong Redis cao hơn số vé thật. Điều kiện `sold + ? <= capacity` nằm trong chính câu lệnh ghi, nên dù số trong Redis sai, database cũng không bán vượt 5.000 vé.
 
-Lệch theo chiều ngược lại thì dễ chịu hơn. Transaction bị rollback thì database quay lại như cũ, còn Redis thì không, thế là vài vé nằm im không ai mua được. Hãy có một job đối soát hai con số và trả lại phần thiếu.
+Redis cũng có thể lệch theo chiều ngược lại, và trường hợp này ít nghiêm trọng hơn. Transaction bị rollback thì database quay lại như cũ, còn Redis thì không, nên có vài vé còn trống mà không ai mua được. Hãy có một job đối soát hai con số và trả lại phần thiếu.
 
 Nếu khách được chọn ghế cụ thể thì phải khoá từng ghế theo một thứ tự cố định, phần đó có ở [bài đặt vé máy bay](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
 
-## Người trả tiền ở phút thứ 11
+## Thanh toán thành công sau khi vé giữ chỗ hết hạn
 
-Giữ chỗ mà không có hạn thì vé kẹt mãi trong tay người đã đóng tab. Sau 10 phút, một job đổi `HELD` thành `EXPIRED`, trừ lại `sold` và cộng lại vào Redis.
+Giữ chỗ mà không có hạn thì vé của người đã đóng tab không bao giờ được bán lại. Sau 10 phút, một job đổi `HELD` thành `EXPIRED`, trừ lại `sold` và cộng lại vào Redis.
 
-Rồi sẽ có người bấm thanh toán ở phút thứ 9 và ngân hàng báo kết quả ở phút thứ 11, khi vé đã trả lại kho. Vì vậy lúc nhận tin từ cổng thanh toán, đừng cứ thế xuất vé. Chạy `UPDATE hold SET status = 'PAID' WHERE id = ? AND status = 'HELD'` và xem số dòng. Được 1 thì xuất vé. Được 0 thì xem trạng thái hiện tại: đã `PAID` là tin báo tới lần hai, bỏ qua; đã `EXPIRED` thì thử giữ lại vé khác, không còn thì hoàn tiền. Có thể để hạn thật dài hơn đồng hồ khách nhìn thấy một hai phút, sẽ bớt được nhiều ca như vậy.
+Rồi sẽ có người bấm thanh toán ở phút thứ 9 và ngân hàng báo kết quả ở phút thứ 11, khi vé đã trả lại kho. Vì vậy lúc nhận tin từ cổng thanh toán, đừng xuất vé ngay. Chạy `UPDATE hold SET status = 'PAID' WHERE id = ? AND status = 'HELD'` và xem số dòng. Được 1 thì xuất vé. Được 0 thì xem trạng thái hiện tại: đã `PAID` là tin báo tới lần hai, bỏ qua; đã `EXPIRED` thì thử giữ lại vé khác, không còn thì hoàn tiền. Có thể để hạn thật dài hơn đồng hồ khách nhìn thấy một hai phút, sẽ bớt được nhiều trường hợp như vậy.
 
 ## Bài tập
 
-### Bài 1: 50 vé workshop mỗi tháng
+### Bài 1: Chọn thiết kế cho shop bán 50 vé workshop mỗi tháng
 
 AI đưa hai cách: (A) mọi request vào thẳng database, `SELECT ... FOR UPDATE` trên dòng `show`; (B) phòng chờ, Redis, rồi UPDATE có điều kiện. Shop của bạn bán 50 vé workshop mỗi tháng, mở bán lúc nào cũng được. Chọn cách nào, và khi nào thì đổi ý?
 
 ::::deep[Lời giải Bài 1]
-Chọn A, và còn bỏ được cả `FOR UPDATE`: một câu UPDATE có điều kiện là đủ. Tải nhỏ, không có giờ cao điểm, thêm Redis với phòng chờ là thêm hai thứ phải trông và phải đối soát.
+Chọn A, và còn bỏ được cả `FOR UPDATE`: một câu UPDATE có điều kiện là đủ. Tải nhỏ và không có giờ cao điểm, nên thêm Redis với phòng chờ chỉ làm bạn phải vận hành và đối soát thêm hai thành phần.
 
-Đổi sang B khi có giờ mở bán cố định và số người muốn mua gấp hàng chục lần số vé. Lúc đó dòng `show` thành chỗ tranh nhau, mỗi lần giữ khoá vài mili giây là chỉ còn bán được vài trăm vé mỗi giây, trong khi hàng chục nghìn request vẫn đang giữ connection để chờ.
+Đổi sang B khi có giờ mở bán cố định và số người muốn mua gấp hàng chục lần số vé. Lúc đó mọi request đều chờ khoá của dòng `show`. Mỗi lần giữ khoá vài mili giây thì hệ thống chỉ bán được vài trăm vé mỗi giây, trong khi hàng chục nghìn request vẫn đang giữ connection để chờ.
 ::::
 
 ## Từ vựng tiếng Anh

@@ -17,8 +17,8 @@ Java báo lỗi ở hai thời điểm: lúc dịch code và lúc code đang ch�
 :::
 
 ::::sheet
-### Chương trình Java nhỏ nhất
-Một **class** có hàm **`main`**. Một file có tối đa một class `public`, tên file trùng tên class. `main` cổ điển là `static` vì JVM gọi nó khi chưa có object nào; từ Java 25 chương trình nhỏ viết được `void main()`.
+### Cấu trúc chương trình Java với class và main
+Chương trình Java bắt đầu chạy từ hàm **`main`**. Trước Java 25, `main` nằm trong class và là `static`, vì JVM gọi nó khi chưa có object. Từ Java 25, chương trình nhỏ chỉ cần `void main()`.
 
 ```java
 public class Greeting { // Greeting.java
@@ -29,25 +29,25 @@ public class Greeting { // Greeting.java
 }
 ```
 
-### Biên dịch và chạy
-**`javac`** dịch `.java` thành **bytecode** `.class` (mã trung gian JVM hiểu). **`java`** khởi động JVM, nhận **tên class** chứ không nhận file `.class`.
+### Biên dịch với javac và chạy với java
+Lệnh `javac` dịch `.java` thành **bytecode** `.class` cho JVM đọc. Lệnh `java` khởi động JVM và chạy class theo tên.
 
-- `javac Greeting.java`: sinh `Greeting.class`
-- `java Greeting`: chạy theo tên class
-- `java Greeting.java`: Java 11+, dịch trong bộ nhớ rồi chạy
-- Có package: `java com.vinhnq.demo.Greeting`
+- `javac Greeting.java` tạo ra file `Greeting.class`
+- `java Greeting` chạy class đó
+- `java Greeting.java` dịch trong bộ nhớ rồi chạy (Java 11+)
+- Class có package thì gõ `java com.vinhnq.demo.Greeting`
 
-### Ba loại lỗi
-Lỗi càng phát hiện muộn càng đắt. **Lỗi logic** không bao giờ tự báo, chỉ test mới bắt được.
+### Lỗi biên dịch, lỗi runtime và lỗi logic
+Lỗi phát hiện càng muộn thì sửa càng tốn công. Java không báo **lỗi logic**, nên bạn phải tính trước đáp số rồi so.
 
 | Loại | Phát hiện lúc | Ví dụ |
 | --- | --- | --- |
-| Biên dịch | `javac` chạy | Thiếu `;`, sai tên biến |
-| Runtime | Chương trình chạy | `1 / 0`, gọi trên `null` |
-| Logic | Không bao giờ | Chia nguyên khi tính trung bình |
+| Biên dịch | Đang dịch code | Thiếu `;`, sai tên biến |
+| Runtime | Chương trình đang chạy | `1 / 0`, gọi hàm trên `null` |
+| Logic | Java không phát hiện | Chia nguyên khi tính trung bình |
 
-### Chia nguyên và tràn int
-Hai `int` chia nhau là **chia nguyên**, cắt phần lẻ. `int * int` vượt 32 bit thì **quay vòng** (thường ra số âm) mà không báo gì.
+### Chia số nguyên và tràn int
+Chia hai số `int` thì Java bỏ phần lẻ. Tích hai số `int` vượt 32 bit thì bị **tràn số** và ra kết quả sai mà Java không báo.
 
 ```java
 int a = 7 / 2;        // 3
@@ -58,26 +58,26 @@ long m = 1_000_000L * 1_000_001; // đúng
 Math.multiplyExact(x, y); // tràn thì ném lỗi
 ```
 
-### Số thực có luật riêng
-Số nguyên và số thực xử lý chia cho 0 khác nhau. **`double`** không biểu diễn chính xác phần lớn số thập phân, nên không so bằng `==`.
+### Chia cho 0 và so sánh số double
+Số nguyên chia cho 0 thì báo lỗi, còn số `double` thì không. `double` không lưu chính xác phần lớn số thập phân, nên đừng so sánh bằng `==`.
 
 - `1 / 0` ném `ArithmeticException`
-- `1.0 / 0` ra `Infinity`, không ném lỗi
-- So bằng ngưỡng: `Math.abs(a - b) < 1e-9`
+- `1.0 / 0` ra `Infinity`, `0.0 / 0` ra `NaN`
+- So sánh bằng `Math.abs(a - b) < 1e-9`
 
 ### Ghi nhớ
-- Tên file trùng tên class `public`.
-- `java` nhận tên class, không nhận `.class`.
-- Lỗi logic nguy hiểm nhất vì im lặng.
-- Một vế số thực thì phép chia mới ra số thực.
+- Tên file phải trùng tên class `public`.
+- Lệnh `java` nhận tên class, không nhận file `.class`.
+- Lỗi logic khó thấy nhất vì Java không báo.
+- Phép chia giữ phần lẻ khi có một số `double`.
 ### Điểm phỏng vấn
-- Vì sao `main` là `public static`? → JVM gọi khi chưa có object, từ ngoài class.
-- `7 / 2` ra mấy? → 3, chia nguyên; viết `7.0 / 2` ra 3.5.
-- Vì sao tích ra số âm? → `int` 32 bit tràn; dùng `long`.
+- Vì sao `main` là `public static`? → JVM gọi nó từ ngoài class, khi chưa có object.
+- `7 / 2` ra mấy? → Ra 3 vì chia hai số nguyên, còn `7.0 / 2` ra 3.5.
+- Vì sao tích hai số dương ra số âm? → `int` bị tràn, cần dùng `long`.
 ### Lỗi thường gặp
 - Gõ `java Greeting.class`, nhận lỗi không tìm thấy class.
 - Viết `4 * (1 - 1/3 + 1/5)` và nhận kết quả 4.
-- So hai `double` bằng `==` rồi thắc mắc kết quả sai.
+- So sánh hai số `double` bằng `==` nên nhận kết quả sai.
 ::::
 
 Trang tiến độ của một khoá học hiện 0% cho mọi học viên suốt một tuần, kể cả người đã xong 37 trên 40 bài. Không có thông báo lỗi nào. Nguyên nhân là một phép chia, và lát nữa bạn sẽ gõ lại đúng phép chia đó. Trước hết cần một chương trình chạy được đã.
@@ -92,7 +92,7 @@ void main() {
 
 `main` là nơi chương trình bắt đầu, máy làm lần lượt từng dòng nằm giữa hai dấu ngoặc nhọn. `IO.println` in một dòng chữ ra màn hình. Mở terminal ở thư mục chứa file, gõ `java Hello.java`, bạn sẽ thấy `Xin chào`. Cách viết ngắn này cần Java 25, chưa cài thì xem [phần 1](https://steelreed.com/posts/java-co-ban/).
 
-## Quên một dấu chấm phẩy
+## Lỗi biên dịch khi thiếu dấu chấm phẩy
 
 Xoá dấu `;` ở dòng 2 rồi chạy lại:
 
@@ -106,9 +106,9 @@ error: compilation failed
 
 Đọc từ trái sang: file `Hello.java`, dòng 2, đang thiếu dấu `;`. Dấu `^` chỉ đúng chỗ thiếu. Chương trình chưa chạy dòng nào cả. Java phải dịch file của bạn sang dạng máy hiểu được trước, bước này gọi là biên dịch (compile), và nó dừng luôn ở đó.
 
-Lỗi biên dịch dễ chịu nhất, vì máy tìm giúp bạn và sửa chỉ mất vài giây. Có lúc hiện ra cả chục lỗi, bạn cứ sửa lỗi trên cùng rồi dịch lại, vì những lỗi sau thường do nó kéo theo.
+Lỗi biên dịch dễ sửa nhất, vì Java chỉ ra chỗ sai và bạn thường sửa xong trong vài giây. Có lúc hiện ra cả chục lỗi, bạn cứ sửa lỗi trên cùng rồi dịch lại, vì những lỗi sau thường do nó kéo theo.
 
-## Điểm trung bình của người chưa có điểm
+## Lỗi runtime khi chia cho 0 và cách đọc stack trace
 
 Chương trình tiếp theo tính điểm trung bình, lưu thành `Diem.java`:
 
@@ -125,7 +125,7 @@ int average(int[] scores) {
 }
 ```
 
-`int` là số nguyên, `int[]` là một dãy số nguyên. `average` là một hàm: đưa cho nó dãy điểm, nó trả lại điểm trung bình. Đoạn này biên dịch được, nhưng chạy thì hỏng:
+`int` là số nguyên, `int[]` là một dãy số nguyên. `average` là một hàm: đưa cho nó dãy điểm, nó trả lại điểm trung bình. Đoạn này biên dịch được, nhưng chạy thì gặp lỗi:
 
 ```text
 Exception in thread "main" java.lang.ArithmeticException: / by zero
@@ -133,11 +133,11 @@ Exception in thread "main" java.lang.ArithmeticException: / by zero
 	at Diem.main(Diem.java:3)
 ```
 
-Dãy điểm đang rỗng nên `scores.length` là 0, mà số nguyên thì không chia cho 0 được. Java dừng chương trình và đưa ra một exception, tức là một bản báo cáo sự cố. Lỗi xảy ra trong lúc chạy như thế này gọi là lỗi runtime. Nó chỉ lộ ra khi gặp đúng dữ liệu xấu, nên có thể nằm yên nhiều tháng.
+Dãy điểm đang rỗng nên `scores.length` là 0, mà số nguyên thì không chia cho 0 được. Java dừng chương trình và đưa ra một exception, tức là một bản báo cáo sự cố. Lỗi xảy ra trong lúc chạy như thế này gọi là lỗi runtime. Nó chỉ xảy ra khi gặp đúng dữ liệu gây lỗi, nên có thể nhiều tháng sau mới có người thấy.
 
 Bản báo cáo đọc từ trên xuống. Dòng đầu cho biết chuyện gì xảy ra. Dòng `at` đầu tiên là nơi xảy ra, dòng 9 trong `average`. Dòng `at` kế tiếp là nơi đã gọi `average`. Cả khối này gọi là stack trace. Ở chương trình lớn hơn, mấy dòng `at` trên cùng có thể mở đầu bằng `java.base/`, đó là code có sẵn của Java, bạn bỏ qua và đi xuống tới dòng đầu tiên mang tên file của mình. Mở dòng đó ra xem trước khi dán cả khối cho AI.
 
-## Xong 37 trên 40 bài mà hiện 0%
+## Lỗi logic khi chia hai số nguyên
 
 Giờ tới phép chia ở đầu bài, trong `Progress.java`:
 
@@ -155,11 +155,11 @@ void main() {
 
 Sửa bằng cách đưa một số có phần lẻ vào ngay từ đầu: `done * 100.0 / total` ra `92.5`.
 
-Loại này gọi là lỗi logic. Java đã làm đúng những gì bạn viết, nó không có cách nào biết bạn muốn khác. Chỉ có bạn bắt được, bằng cách tính sẵn đáp số cho một ví dụ rồi so với kết quả. Nhớ chọn ví dụ ở giữa chừng, vì với người xong 40 trên 40 thì đoạn code sai này vẫn ra 100.
+Loại này gọi là lỗi logic. Java đã làm đúng những gì bạn viết, nó không có cách nào biết bạn muốn khác. Chỉ có bạn bắt được, bằng cách tính sẵn đáp số cho một ví dụ rồi so với kết quả. Nhớ chọn ví dụ của người mới học xong một phần, vì với người xong 40 trên 40 thì đoạn code sai này vẫn ra 100.
 
-Một lỗi logic nữa bạn sẽ sớm gặp: `int` chỉ chứa được tới 2.147.483.647, nên `1_000_000 * 1_000_001` in ra `-726379968`. Viết `Math.multiplyExact(1_000_000, 1_000_001)` thì chương trình dừng với `ArithmeticException: integer overflow`. Thà dừng còn hơn chạy tiếp với một con số sai. [Phần 3](https://steelreed.com/posts/bien-va-kieu-du-lieu-java/) nói kỹ về chuyện này.
+Một lỗi logic nữa bạn sẽ sớm gặp: `int` chỉ chứa được tới 2.147.483.647, nên `1_000_000 * 1_000_001` in ra `-726379968`. Viết `Math.multiplyExact(1_000_000, 1_000_001)` thì chương trình dừng với `ArithmeticException: integer overflow`. Chương trình dừng thì bạn biết có lỗi để sửa, còn chạy tiếp với số sai thì rất khó phát hiện. [Phần 3](https://steelreed.com/posts/bien-va-kieu-du-lieu-java/) giải thích kỹ về giới hạn của `int`.
 
-## Khi sách viết public static void main
+## public static void main trong code trước Java 25
 
 Code trước Java 25, và phần lớn code ở công ty, mở đầu dài hơn nhiều:
 
@@ -188,7 +188,7 @@ JVM trong hình là chương trình đọc file `.class` và chạy nó.
 
 ## Bài tập
 
-### Bài 1: Một bản sửa làm lỗi biến mất
+### Bài 1: Bản sửa dùng try-catch cho lỗi chia cho 0
 
 Bạn đưa lỗi `/ by zero` ở `Diem.java` cho AI. Nó bọc phần thân hàm `average` trong `try { ... } catch (ArithmeticException e) { return 0; }`, nghĩa là gặp lỗi chia cho 0 thì trả về 0, và ghi "đã xử lý triệt để". Chạy lại thì đúng là hết lỗi. Bạn có nhận bản sửa này không?
 
@@ -198,7 +198,7 @@ Không. Lỗi runtime có dòng, có lý do, giờ thành lỗi logic không ai 
 Phải trả lời câu hỏi thật trước: người chưa có điểm thì màn hình nên hiện gì? Nếu là "chưa có điểm" thì kiểm `scores.length == 0` ngay đầu hàm và xử lý riêng trường hợp đó. Tiện thể, trung bình thường có phần lẻ, nên dòng cuối đổi thành `(double) sum / scores.length`, và hàm trả về `double`.
 ::::
 
-### Bài 2: Chọn trong ba bản sửa
+### Bài 2: Chọn cách sửa phép chia số nguyên ra 0.0
 
 `percent(37, 40)` đang ra `0.0`. AI đưa ba cách sửa. Đoán kết quả từng cách trước, rồi chạy thử.
 
@@ -211,9 +211,9 @@ return done / total * 100.0;            // C
 ::::deep[Lời giải Bài 2]
 Chọn B. `done * 100.0` đã là số có phần lẻ, chia tiếp vẫn giữ phần lẻ, ra `92.5`.
 
-A dễ lừa mắt nhất vì có chữ `double`. Nhưng ngoặc bắt Java chia số nguyên xong mới đổi sang `double`, mà lúc đó đã còn 0. C cũng chia số nguyên trước.
+A dễ gây nhầm nhất vì có chữ `double`. Nhưng ngoặc bắt Java chia số nguyên xong mới đổi sang `double`, mà lúc đó đã còn 0. C cũng chia số nguyên trước.
 
-B còn một chỗ hở: khoá học chưa có bài nào thì `total` là 0. Chia cho 0 với số có phần lẻ không gây lỗi, nó cho ra `NaN` (không phải một con số) và màn hình hiện chữ `NaN`. Kiểm `total == 0` trước khi chia.
+B còn thiếu một trường hợp: khoá học chưa có bài nào thì `total` là 0. Chia cho 0 với số có phần lẻ không gây lỗi, nó cho ra `NaN` (không phải một con số) và màn hình hiện chữ `NaN`. Kiểm `total == 0` trước khi chia.
 ::::
 
 ## Từ vựng tiếng Anh
@@ -228,4 +228,4 @@ B còn một chỗ hở: khoá học chưa có bài nào thì `total` là 0. Chi
 | integer overflow | /ˈoʊvərfloʊ/ | tràn số nguyên | "The sum overflowed int, so I switched the accumulator to long." |
 | entry point | /ˈentri pɔɪnt/ | điểm bắt đầu chương trình | "main is the entry point the JVM calls first." |
 | format specifier | /ˈfɔːrmæt ˈspesɪfaɪər/ | ký hiệu định dạng trong printf | "%-6d is a format specifier for a left-aligned integer six characters wide." |
-| stack trace | /stæk treɪs/ | vết ngăn xếp lời gọi | "I read the first frame of the stack trace that belongs to our code." |
+| stack trace | /stæk treɪs/ | danh sách các lời gọi hàm dẫn tới lỗi | "I read the first frame of the stack trace that belongs to our code." |

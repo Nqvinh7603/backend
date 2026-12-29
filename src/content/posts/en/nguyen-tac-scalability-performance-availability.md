@@ -15,16 +15,16 @@ When services call each other in a row, their uptime percentages multiply, so th
 :::
 
 ::::sheet
-### Foundational principles
-**Set numeric goals** first, know every technology's limits, and accept **trade-offs**. No option wins on every axis.
+### General system design principles
+Set numeric goals before you choose a technology. Every option has drawbacks.
 
-- No premature optimisation before you have measurements
-- KISS: no Kafka when an outbox table is enough
-- 80/20: 20% of flows carry 80% of the load
-- Know how it works: Redis is single-threaded, `KEYS *` hangs a node
+- Don't optimise before you have measurements
+- Don't add Kafka when an outbox table is enough
+- Focus on the few flows that carry most of the load
+- Redis runs commands on one thread, so `KEYS *` blocks others
 
-### CAP and PACELC
-Network partitions will happen, so CAP asks: during a partition, **return an error (C) or possibly stale data (A)**. PACELC adds: otherwise, choose latency or consistency.
+### The CAP theorem and PACELC
+When the network between copies breaks, **CAP** makes you choose an error (C) or possibly old data (A). **PACELC** adds that otherwise you still choose latency or consistency.
 
 ```mermaid
 flowchart TD
@@ -36,18 +36,18 @@ flowchart TD
   E -->|C| G["Wait for replicas to confirm"]
 ```
 
-### Scalability: four levers
-Add resources and capacity grows roughly in step. A sensible order: scale out the **stateless** tier first, the database last.
+### Four ways to improve scalability
+A scalable system handles more load with more machines. Add them to the **stateless** tier first and the database last.
 
-| Lever | Example |
+| Method | Example |
 | --- | --- |
 | Use resources efficiently | sequential writes, compression |
 | Stateless | no session in instance RAM |
 | Split data, domains | DB per service, sharding |
-| Split reads and writes | primary writes, replicas read, cache |
+| Split reads and writes | write to primary, read from replicas or cache |
 
-### Performance: measure, then optimise
-Set targets in throughput and **p99**, find the bottleneck with measurements, decide whether the load is **CPU or I/O**, fix that spot, measure again.
+### Measure p99 and tell CPU-bound from I/O-bound load
+**p99** is the time that 99% of requests beat. Measure to find the bottleneck, see whether it is computing or waiting, then fix it.
 
 | | CPU-bound | I/O-bound |
 | --- | --- | --- |
@@ -55,8 +55,8 @@ Set targets in throughput and **p99**, find the bottleneck with measurements, de
 | Fix | algorithms, data structures | batching, no N+1, indexes |
 | Thread pool | ≈ core count | cores × (1 + wait ÷ compute) |
 
-### Availability
-**Availability = MTBF / (MTBF + MTTR)**. Recovering faster is usually cheaper than failing less. Availabilities in a chain **multiply**.
+### Calculate availability from MTBF and MTTR
+Availability is MTBF / (MTBF + MTTR). Recovering faster is usually cheaper than failing less. Availabilities of services called in a row multiply.
 
 ```text
 Fails every 30 days, 1 hour to recover:
@@ -68,17 +68,17 @@ Two 99.9% copies in parallel: 99.9999%
 ```
 
 ### Remember
-- No distributed system gets to "choose CA".
-- CAP's C is not ACID's C.
-- Quorum: R + W > N means reads see the latest write.
-- Under overload, sacrifice minor features to save the core.
+- A distributed system can't choose CA, because networks break.
+- The C in CAP is different from the C in ACID.
+- With a quorum where R + W > N, reads see the latest write.
+- Under overload, turn off minor features to protect the main flow.
 ### Interview points
-- State CAP? → During a partition, choose consistency or always answering.
-- Why p99, not the average? → The average hides the slow requests.
-- Raise 99.5% to 99.95%? → Cut MTTR, drop sync dependencies, add redundancy.
+- What does CAP say? → When the network breaks, choose consistency or always answering.
+- Why p99 instead of the average? → The average hides the slow requests.
+- How do you raise 99.5% to 99.95%? → Cut MTTR, make fewer synchronous calls, add spare copies.
 ### Common mistakes
 - Optimising before knowing where the bottleneck is.
-- Claiming "sequential always beats concurrent" for I/O-bound work too.
+- Adding threads when the CPU is already near 100%.
 - Chaining many synchronous calls in a request that needs high availability.
 ::::
 
@@ -116,7 +116,7 @@ Remove the retry (`proxy_next_upstream off`, `max_fails=0`) and kill instance 2 
 
 Press "Place order" and the request goes through the gateway (up 99.95% of the time), order (99.9%), inventory (99.9%), payment (99.5%) and PostgreSQL (99.95%). Each of them looks fine. But they call each other in a row and one failure stops the whole flow, so the numbers multiply to about 99.2%. That's roughly 70 hours a year when customers can't order, although no team sees anything wrong with its own service.
 
-## Take a link out first
+## Make fewer synchronous calls to raise availability
 
 In that multiplication, payment pulls the result down the most. Yet the customer doesn't need to wait for the charge before the order exists. Create the order as "awaiting payment", put the charge in a queue, and orders keep coming in even when payment is down.
 
@@ -132,9 +132,9 @@ Adding machines comes after that step. Two copies of inventory in two places, ea
 
 There's another direction people forget: recover faster. A database that fails once every 30 days and takes 1 hour to bring back is up 99.86%. Let it fail just as often but switch to a standby automatically within 5 minutes, and you get 99.99%. Making it fail less often usually costs much more.
 
-## Two copies will lose touch at some point
+## Choose consistency or availability with CAP and PACELC
 
-Having a spare means the data is in two places, and sooner or later the network between them will break for a while. CAP is about exactly that moment. A machine gets a read and can't ask the other one, so it has two options: return an error to be sure it never serves old data (choosing C), or return what it has even though it may be old (choosing A).
+Having a spare means the data is in two places, and sooner or later the network between them will break for a while (a network partition). CAP is about exactly that moment. A machine gets a read and can't ask the other one, so it has two options: return an error to be sure it never serves old data (choosing C), or return what it has even though it may be old (choosing A).
 
 ```mermaid
 flowchart TD
@@ -146,19 +146,19 @@ flowchart TD
   E -->|"C"| G["Wait for replicas to confirm"]
 ```
 
-You don't get to choose whether the network breaks, so saying "my system is CA" invites an immediate follow-up question. PACELC adds the other half: when the network is fine you still choose between answering quickly and waiting for the copies to agree. PostgreSQL with a synchronous standby waits, and if the standby dies, writes hang. With asynchronous replicas it's quick, but reading a replica may show old data. Cassandra lets you adjust this per query.
+You don't get to choose whether the network breaks, so "my system is CA" is a wrong answer in an interview. PACELC adds the other half: when the network is fine you still choose between answering quickly and waiting for the copies to agree. PostgreSQL with a synchronous standby waits, and if the standby dies, writes hang. With asynchronous replicas it's quick, but reading a replica may show old data. Cassandra lets you adjust this per query.
 
-Choose separately for each kind of data. A wallet balance should rather return an error than be wrong, while nobody notices a like count that's off by a few. And this C is different from the C in ACID, which is about not breaking the constraints inside one database.
+Choose separately for each kind of data. For a wallet balance, an error is better than a wrong number, while nobody notices a like count that's off by a few. This C is also different from the C in ACID, which means keeping the constraints inside one database valid.
 
-## Add machines to the application tier first
+## Scale out the stateless application tier before the database
 
 When more customers arrive, the application tier is the easiest place to grow, as long as it keeps nothing of its own in RAM. With sessions in Redis, any machine can serve anyone. The database comes last: buy a bigger machine, add a cache, add replicas for reads, and [shard](https://steelreed.com/en/posts/sharding-chon-shard-key-va-resharding/) only when nothing else is left.
 
-Some evenings get so busy that you can't add machines in time. Prepare a few switches that turn off product recommendations and reviews and leave the capacity to ordering.
+Some evenings get so busy that you can't add machines in time. Prepare feature flags that turn off product recommendations and reviews, so the capacity goes to ordering.
 
-## If it's slow, measure first
+## Measure p99 and tell CPU from I/O load before optimising
 
-An 80 ms average sounds lovely while one percent of your customers may be waiting 3 seconds. That's why people look at p99, the time that 99% of requests beat. If a page calls 100 services in parallel and each is slow 1% of the time, 63% of page views hit at least one slow call.
+An average response time of 80 ms is good, but 1% of your customers may still be waiting 3 seconds. That's why people look at p99, the time that 99% of requests beat. If a page calls 100 services in parallel and each is slow 1% of the time, 63% of page views hit at least one slow call.
 
 Once you've found the slow spot, see whether it is computing or waiting. A CPU near 100% is computing, more threads would only compete with each other, and you have to fix the algorithm or add cores. A low CPU with slow requests is waiting for the database or the network, and that's when batching queries, adding indexes and having more threads help. A quick way to size the pool:
 
@@ -171,7 +171,7 @@ Check that the database can take 80 queries at once.
 
 ## Exercises
 
-### Exercise 1: Three features while the network is down
+### Exercise 1: Choose C or A for a cart, a balance and a like count
 
 When the copies lose touch, do you choose being right or always answering for (a) a shopping cart, (b) a wallet balance, (c) a like count? The AI suggests Cassandra for all three "because it tolerates failures well". What do you think?
 
@@ -185,7 +185,7 @@ When the copies lose touch, do you choose being right or always answering for (a
 One approach for all three is wrong for (b). Cassandra can be set to stronger consistency, but for balances a database with transactions is simpler and safer.
 ::::
 
-### Exercise 2: More threads, slower service
+### Exercise 2: A bigger thread pool makes image processing slower
 
 An image-processing service runs on 4 cores with a p99 of 300 ms. The AI raises the pool from 4 to 64 threads "to do more in parallel". p99 becomes 900 ms and the number of images per second stays the same. Why, and how do you fix it?
 

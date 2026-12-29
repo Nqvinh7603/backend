@@ -16,15 +16,15 @@ Kiến trúc nên đến từ những thứ ép nó: việc phải làm, thời 
 
 ::::sheet
 ### Bốn nhóm architectural driver
-Kiến trúc chọn theo **architectural driver**: những thứ buộc nó có hình dạng này chứ không phải hình dạng khác. Nhóm hay bị quên nhất là **quality attribute**.
+**Architectural driver** là những yêu cầu và ràng buộc quyết định kiến trúc của hệ thống. Nhóm hay bị quên nhất là **quality attribute**.
 
-- **Functional**: hệ thống phải làm gì
-- **Business constraint**: deadline, người, tiền, luật (GDPR)
-- **Technical constraint**: nền tảng có sẵn, ngôn ngữ bắt buộc
-- **Quality attribute**: tốt đến mức nào, ví dụ 99,5%
+- Functional requirement là việc hệ thống phải làm
+- Business constraint gồm deadline, số người, ngân sách, luật (GDPR)
+- Technical constraint gồm nền tảng có sẵn, ngôn ngữ bắt buộc
+- Quality attribute là mức chất lượng cần đạt, ví dụ availability 99,5%
 
-### Driver kéo nhau
-Các driver **nối với nhau**: được cái này thì phải nhường cái kia. MVP sớm hơn một tháng cùng nguồn lực thì phải cắt tính năng.
+### Các architectural driver ràng buộc lẫn nhau
+Khi một driver thay đổi thì driver khác phải đổi theo. Muốn có MVP sớm hơn một tháng mà không thêm người thì phải cắt tính năng.
 
 ```mermaid
 flowchart TD
@@ -34,8 +34,8 @@ flowchart TD
   R --- F
 ```
 
-### Mỗi số 9 đắt gấp mấy
-Mỗi "số 9" availability thêm vào giảm downtime cho phép đi **10 lần**. Downtime = (1 − availability) × tổng thời gian.
+### Downtime cho phép theo mức availability
+Thêm một số 9 vào availability thì downtime cho phép giảm 10 lần. Công thức là downtime = (1 − availability) × tổng thời gian.
 
 | Availability | Downtime mỗi tháng | Thường cần |
 | --- | --- | --- |
@@ -44,8 +44,8 @@ Mỗi "số 9" availability thêm vào giảm downtime cho phép đi **10 lần*
 | 99,9% | ≈ 43 phút | ≥ 2 instance, DB failover |
 | 99,99% | ≈ 4,3 phút | Failover vài giây, on-call 24/7 |
 
-### Thực dụng mà giữ cửa mở
-Giải bài toán **đang có hoặc sắp có** bằng số liệu thật, không theo "năm sau có thể cần". Nhưng giữ **ranh giới module** rõ để sau tách được.
+### Làm modular monolith trước, tách service sau
+Hãy giải bài toán đang có hoặc sắp có, dựa trên số liệu thật. Đồng thời giữ **ranh giới module** rõ ràng để sau này tách được.
 
 ```mermaid
 flowchart TD
@@ -55,18 +55,18 @@ flowchart TD
   D -->|"chạm ngưỡng kích hoạt"| E["Tách module ra"]
 ```
 
-### Kiến trúc sư hiện đại
-Không còn ngồi tháp ngà vẽ sơ đồ: kiến trúc sư **code cùng, quyết định cùng, chịu hậu quả cùng**; nhiều khi là một chức năng trong team hơn là chức danh.
+### Vai trò của kiến trúc sư phần mềm
+Kiến trúc sư viết code, ra quyết định và chịu trách nhiệm về kết quả cùng team. Nhiều team có người làm vai trò này mà không có chức danh riêng.
 
-- Keo nối giữa dev, tester và business
-- Hiểu domain, đủ rộng để ghép các mảnh
-- Ghi lý do quyết định, kể cả phương án bỏ
-- Dám nói "dừng" khi quyết định đi sai
+- Giúp dev, tester và phía kinh doanh hiểu nhau
+- Hiểu domain và nhìn được toàn bộ hệ thống
+- Ghi lý do và phương án đã bỏ vào **ADR**
+- Đề nghị dừng khi thấy quyết định đã sai
 
-### Case: SaaS phòng khám
-Gom driver vào một bảng rồi **đọc ra kiến trúc**. Ở đây mọi driver chỉ về một hướng: một deployment unit chia module chặt, hạ tầng managed.
+### Ví dụ chọn kiến trúc cho SaaS phòng khám
+Ghi các driver vào một bảng rồi suy ra kiến trúc. Các con số này dẫn tới một ứng dụng deploy một khối, chia module rõ ràng, dùng PostgreSQL managed.
 
-| Driver | Giá trị | Đọc ra |
+| Driver | Giá trị | Kết luận |
 | --- | --- | --- |
 | Deadline | 2 tháng | Không dựng nền tảng phân tán |
 | Luật | Dữ liệu y tế ở EU | Mã hoá, audit log, region EU |
@@ -77,42 +77,42 @@ Gom driver vào một bảng rồi **đọc ra kiến trúc**. Ở đây mọi d
 - Hỏi stakeholder con số, không chỉ danh sách tính năng.
 - Quality attribute quyết định hình dạng kiến trúc.
 - Không ai tối ưu được mọi quality attribute; chọn vài cái.
-- Ranh giới module bền khi khớp ranh giới team (Conway).
+- Ranh giới module dễ giữ khi khớp với ranh giới team (định luật Conway).
 ### Điểm phỏng vấn
-- 99,9% được down bao lâu? → Khoảng 8,8 giờ mỗi năm, 43 phút mỗi tháng.
-- PM muốn MVP sớm hơn một tháng? → Được, nhưng cắt tính năng; đưa bảng hệ quả.
-- Đơn giản mà không đóng cửa tương lai? → Module chặt, ghi ngưỡng kích hoạt để tách.
+- Availability 99,9% cho phép ngừng bao lâu? → Khoảng 8,8 giờ mỗi năm, 43 phút mỗi tháng.
+- PM muốn có MVP sớm hơn một tháng thì trả lời thế nào? → Đồng ý, kèm danh sách tính năng phải cắt.
+- Làm sao để bản đơn giản sau này vẫn tách được? → Giữ ranh giới module và ghi trước điều kiện để tách.
 ### Lỗi thường gặp
-- Chạy theo hype microservices, Kubernetes khi không driver nào đòi hỏi.
-- Gật đầu "thêm một số 9" mà không đổi deadline hay phạm vi.
-- Áp một pattern tốt cho mọi nơi mà không chỉ ra được driver.
+- Dùng microservices, Kubernetes theo phong trào khi không driver nào đòi hỏi.
+- Đồng ý thêm một số 9 mà không đổi deadline hay phạm vi.
+- Dùng một pattern ở mọi nơi mà không chỉ ra được driver.
 ::::
 
 Team bốn người nhận làm phần mềm cho mấy phòng khám ở châu Âu, đang quản lý lịch hẹn bằng bảng tính. Hạn hai tháng. Ngay buổi đầu có người vẽ sáu microservice trên Kubernetes, "để sau này scale", và cả team thấy hợp lý. Hết hai tháng vẫn chưa có bản nào cho khách dùng thử.
 
 Trong buổi họp đó không ai hỏi một con số nào.
 
-## Hỏi tới khi ra số
+## Xác định architectural driver bằng con số
 
-Có bao nhiêu người dùng? Ba tới năm phòng khám, chừng 100 nhân viên, mỗi người khoảng 200 thao tác một ngày. Vậy là 20.000 request một ngày, chia cho tám tiếng làm việc ra 0,7 mỗi giây. Lấy đỉnh gấp mười thì được 7. Một instance với một PostgreSQL gánh thoải mái.
+Câu đầu tiên cần hỏi là có bao nhiêu người dùng. Ba tới năm phòng khám, chừng 100 nhân viên, mỗi người khoảng 200 thao tác một ngày. Vậy là 20.000 request một ngày, chia cho tám tiếng làm việc ra 0,7 mỗi giây. Lấy đỉnh gấp mười thì được 7. Một instance với một PostgreSQL gánh thoải mái.
 
-Được phép ngừng bao lâu? Khách chấp nhận 99,5%, tức khoảng 3,6 giờ mỗi tháng. Một zone với backup tốt là đủ. Dữ liệu y tế thì phải nằm ở EU và theo GDPR, nên cần mã hoá, audit log, và chọn region từ đầu.
+Câu tiếp theo là hệ thống được phép ngừng bao lâu. Khách chấp nhận 99,5%, tức khoảng 3,6 giờ mỗi tháng. Một zone với backup tốt là đủ. Dữ liệu y tế thì phải nằm ở EU và theo GDPR, nên cần mã hoá, audit log, và chọn region từ đầu.
 
-Những thứ ép kiến trúc thành hình này gọi là architectural driver. Sách vở chia bốn nhóm: việc hệ thống phải làm, ràng buộc kinh doanh như hạn và tiền, ràng buộc kỹ thuật như "phải viết bằng Java", và quality attribute, tức là phải tốt tới mức nào. Nhóm cuối hay bị sót nhất, vì khách nói "nhanh" với "ổn định" rồi mọi người gật đầu. Cứ hỏi tiếp cho tới khi có câu kiểu "báo cáo không quá 7 giây lúc cao điểm". Cùng mười tính năng, tuỳ con số ở nhóm này mà chạy trên một server hay phải trải ra ba region.
+Những yêu cầu và ràng buộc quyết định kiến trúc như vậy gọi là architectural driver. Sách vở chia bốn nhóm: việc hệ thống phải làm, ràng buộc kinh doanh như hạn và tiền, ràng buộc kỹ thuật như "phải viết bằng Java", và quality attribute, tức là phải tốt tới mức nào. Nhóm cuối hay bị sót nhất, vì khách nói "nhanh" với "ổn định" rồi mọi người gật đầu. Cứ hỏi tiếp cho tới khi có câu kiểu "báo cáo không quá 7 giây lúc cao điểm". Cùng mười tính năng, tuỳ con số ở nhóm này mà chạy trên một server hay phải trải ra ba region.
 
-Đọc lại một lượt thì không driver nào đòi sáu service cả. Bản nên làm là một ứng dụng deploy một cục, chia năm module theo nghiệp vụ, một PostgreSQL thuê sẵn, mỗi module một schema.
+Đọc lại một lượt thì không driver nào đòi sáu service cả. Bản nên làm là một ứng dụng deploy một khối (modular monolith), chia năm module theo nghiệp vụ, một PostgreSQL managed, mỗi module một schema.
 
-## Thêm một số 9 tốn những gì
+## Chi phí khi tăng availability lên 99,9% và 99,99%
 
-Các driver kéo nhau. Lấy một kế hoạch 10 tính năng, 3 tháng, availability 99%. Khách muốn có sớm một tháng thì bớt tính năng. Khách thêm một tính năng bắt buộc thì dời hạn.
+Đổi một driver thì driver khác phải đổi theo. Lấy một kế hoạch 10 tính năng, 3 tháng, availability 99%. Khách muốn có sớm một tháng thì bớt tính năng. Khách thêm một tính năng bắt buộc thì dời hạn.
 
-Còn khi khách bảo "cho lên 99,9% nhé", nghe như sửa một chữ số. Thời gian được ngừng tụt từ 7,2 giờ xuống 43 phút mỗi tháng. Muốn vậy phải có ít nhất hai instance, database tự chuyển sang bản dự phòng, và deploy không dừng máy. Lên 99,99% thì chỉ còn 4,3 phút, không ai kịp mở laptop, nên mọi thứ phải tự chuyển trong vài giây và có người trực ngày đêm.
+Còn khi khách bảo "cho lên 99,9% nhé", yêu cầu nghe như chỉ sửa một chữ số, nhưng thời gian được ngừng giảm từ 7,2 giờ xuống 43 phút mỗi tháng. Muốn vậy phải có ít nhất hai instance, database tự chuyển sang bản dự phòng, và deploy không làm gián đoạn dịch vụ. Lên 99,99% thì chỉ còn 4,3 phút, không đủ để một người vào xử lý bằng tay, nên hệ thống phải tự failover trong vài giây và có người trực ngày đêm.
 
-Nói những câu đó ra trước khi nhận lời là việc của kiến trúc sư, dù trong team có ai mang chức danh ấy hay không. Đừng trả lời "không được". Hãy nói được, kèm cái giá, rồi để khách chọn.
+Nói những câu đó ra trước khi nhận lời là việc của kiến trúc sư, dù trong team có ai mang chức danh ấy hay không. Thay vì từ chối, hãy nói làm được, kèm chi phí và thời gian tăng thêm, rồi để khách chọn.
 
-## Đơn giản mà không tự nhốt mình
+## Giữ ranh giới module và ghi ADR để sau này tách được
 
-Làm đơn giản trước rất dễ trượt thành làm ẩu. Module nào cũng đọc bảng của module khác thì tới lúc cần tách, gỡ ra còn mệt hơn viết lại. Vậy nên có một thứ mình không tiết kiệm là ranh giới: module gọi nhau qua interface, không ai đụng schema của ai.
+Làm đơn giản trước rất dễ thành làm ẩu. Module nào cũng đọc bảng của module khác thì tới lúc cần tách, gỡ ra còn tốn công hơn viết lại. Vì vậy cần giữ ranh giới giữa các module ngay từ bản đầu: module gọi nhau qua interface, không ai đụng schema của ai.
 
 Rồi ghi ra khi nào sẽ xem lại, ví dụ "hơn 300 phòng khám, hoặc có team thứ hai". Câu đó nằm trong ADR, một trang ghi quyết định kèm phương án đã bỏ và lý do. Nhờ nó mà nửa năm sau, có người nhắc lại Kubernetes thì cả team nhìn vào con số thay vì cãi lại từ đầu. Khi số đo cho thấy một module cần scale hoặc deploy riêng thì tách nó ra. "Công ty khác cũng dùng" thì chưa đủ.
 
@@ -122,7 +122,7 @@ Muốn tập cân giữa hai phương án thì đọc tiếp [phân tích trade-
 
 ## Bài tập
 
-### Bài 1: Driver đổi giữa chừng
+### Bài 1: Khách đòi availability 99,9% giữa dự án
 
 Làm được một tháng thì có chuỗi 80 phòng khám muốn ký, đòi 99,9%, hạn giữ nguyên. AI đề xuất "tách 5 microservice để chịu tải". Bạn đánh giá thế nào và nói gì với phía kinh doanh?
 
@@ -134,7 +134,7 @@ Thứ thật sự đổi kiến trúc là 99,9%, tức 43 phút mỗi tháng. C�
 Với phía kinh doanh, đưa hai lựa chọn. Giữ hạn thì bản đầu còn 3 module là đặt lịch, điều trị, hoá đơn, còn kê đơn và đồng bộ hồ sơ sang đợt sau. Muốn đủ 5 module thì dời một tháng. Cả hai đều kèm phần chi phí hạ tầng tăng thêm. Chọn xong thì ghi thành ADR.
 ::::
 
-### Bài 2: Tìm thành phần thừa
+### Bài 2: Tìm thành phần không driver nào đòi hỏi
 
 Lấy dự án bạn đang làm, viết bảng driver có con số, rồi chỉ ra một thành phần không driver nào đòi.
 

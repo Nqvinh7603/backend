@@ -15,9 +15,9 @@ Hai tới bốn câu, đọc riêng vẫn hiểu bài nói gì và khuyên gì. 
 
 Mở bằng một chuyện cụ thể xảy ra với một người, có số. Đọc xong đoạn này người đọc phải muốn biết vì sao.
 
-## Đề mục gọi tên chuyện của bài này
+## Tên mục có tên kỹ thuật, ví dụ: So sánh chuỗi bằng equals
 
-Người đọc thử cách đầu tiên họ nghĩ ra, và nó gãy ở đâu đó. Cho họ thấy chỗ gãy.
+Bắt đầu từ cách đầu tiên người đọc nghĩ ra, rồi chỉ cho họ thấy cách đó sai ở đâu.
 
 ```java
 record Order(long id, String status) {
@@ -26,13 +26,13 @@ record Order(long id, String status) {
 new Order(1, "PAID").isPaid();   // true
 ```
 
-Rồi mới tới khái niệm, vì giờ họ đã cần nó. Hai cách làm thì so bằng lời, nói rõ mình chọn cách nào và lúc nào thì đổi ý.
+Sau đó mới giải thích khái niệm, vì lúc này người đọc đã cần nó. Nếu có hai cách làm thì so sánh bằng lời, nói rõ mình chọn cách nào và khi nào thì chọn cách kia.
 
 ## Bài tập
 
-### Bài 1: một việc người đi làm gặp thật
+### Bài 1: Tên việc cần làm, có tên kỹ thuật
 
-Đề bài.
+Đề bài là một việc người đi làm gặp thật.
 
 ::::deep[Lời giải Bài 1]
 Lời giải.

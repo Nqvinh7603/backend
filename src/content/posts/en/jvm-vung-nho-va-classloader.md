@@ -16,7 +16,7 @@ Local variables live on each thread's stack, objects and the values of `static` 
 
 ::::sheet
 ### Runtime memory areas
-Each thread owns a **PC register** (which instruction it is on) and a **stack**; all threads share the **heap**, metaspace and the code cache.
+Each thread has its own stack and a PC register that records the current instruction. All threads share the heap, metaspace and the code cache.
 
 | Area | Holds | When full |
 | --- | --- | --- |
@@ -25,8 +25,8 @@ Each thread owns a **PC register** (which instruction it is on) and a **stack**;
 | Metaspace (native) | class metadata, bytecode | `OOM: Metaspace` |
 | Code cache | JIT-compiled native code | JIT stops, app slows down |
 
-### Where static fields live
-Since JDK 8 PermGen is gone: static field **values** live in the `Class` object (the class mirror) on the **heap**; metaspace only holds metadata.
+### Static fields live on the heap
+PermGen is gone since JDK 8. The value of a `static` field lives in the `Class` object on the heap, and **metaspace** only holds the class description.
 
 ```java
 class Booking {
@@ -38,8 +38,8 @@ class Booking {
 }
 ```
 
-### A class's life cycle
-Classes load **lazily**. `<clinit>` (static assignments and `static {}` blocks) runs only on the first real use, exactly once, under a JVM lock.
+### Class loading and initialisation steps
+The JVM initialises a class only on first use. That is when `<clinit>` (static assignments and `static {}` blocks) runs, exactly once, under a JVM lock.
 
 ```mermaid
 flowchart TD
@@ -49,8 +49,8 @@ flowchart TD
   R --> I["Initialize: run clinit"]
 ```
 
-### The ClassLoader tree
-**Parent delegation**: ask the parent first, load it yourself only if the parent can't. That keeps `java.lang.String` the JDK's copy, and only one copy.
+### The ClassLoader tree and parent delegation
+With **parent delegation**, a loader asks its parent first and loads the class itself only if the parent can't. So the whole JVM has one `java.lang.String`.
 
 ```mermaid
 flowchart TD
@@ -59,43 +59,43 @@ flowchart TD
   P --> B["Bootstrap: java.base"]
 ```
 
-### Reading class-loading errors
-A class is identified by **its name plus the loader that defined it**. Two loaders loading the same `.class` file produce two different types.
+### Common class-loading errors
+The JVM identifies a class by its name and the loader that defined it. Two loaders loading the same `.class` file produce two different types.
 
 | Error | Usual cause |
 | --- | --- |
 | `X cannot be cast to X` | Two loaders loaded the same class |
-| `ClassNotFoundException` | Loading by name, nothing found |
+| `ClassNotFoundException` | Code loads a class by name and it isn't found |
 | `NoClassDefFoundError` | Jar missing at runtime, or `<clinit>` failed |
 
 ### ClassLoader leaks on redeploy
-A loader is unloaded only when **nothing** still points at a class or object it loaded. One leftover reference and metaspace grows on every redeploy.
+A **ClassLoader leak** happens when something still references a class or object of the old app. The old loader stays, so metaspace grows on every redeploy.
 
-- App threads or thread pools never stopped
-- A `ThreadLocal` on a server thread
-- A JDBC driver still registered in `DriverManager`
-- Check: `jcmd <pid> VM.classloader_stats`, a heap dump
+- The app never stops its threads or thread pools
+- A `ThreadLocal` still has a value on a server thread
+- A JDBC driver is still registered in `DriverManager`
+- Check with `jcmd <pid> VM.classloader_stats` and a heap dump
 
 ### Remember
-- Per thread: PC, stack. Shared: heap, metaspace, code cache.
-- A growing static collection fills the heap, not metaspace.
-- Reading a `static final` constant doesn't initialize the class.
-- Custom loader: override `findClass`, not `loadClass`.
+- Each thread has its own stack; the heap and metaspace are shared.
+- A `static Map` that keeps growing fills the heap.
+- Reading a compile-time constant doesn't initialise the class.
+- In a custom loader, override `findClass` and leave `loadClass` alone.
 ### Interview points
-- How does the JVM split memory? → Per thread: PC, stack; shared: heap, metaspace, code cache.
-- Why parent delegation? → Core classes exist once and can't be replaced.
-- `Order cannot be cast to Order`? → Two different ClassLoaders loaded the class.
+- How does the JVM split memory? → Each thread has a PC and a stack; the heap, metaspace and code cache are shared.
+- Why parent delegation? → JDK classes exist once and the app can't replace them.
+- Why `Order cannot be cast to Order`? → Two ClassLoaders loaded the same class.
 ### Common mistakes
-- Saying "statics live in the method area": that's the pre-JDK 8 model.
-- Letting `<clinit>` read files or open connections; failures become `NoClassDefFoundError`.
-- Sizing the container memory limit by `-Xmx` alone, forgetting metaspace and stacks.
+- Saying `static` field values live in metaspace, when they are on the heap.
+- Reading files in `<clinit>`; one failure makes the class unusable.
+- Setting the container memory limit from `-Xmx` and forgetting metaspace and stacks.
 ::::
 
-The team runs an app on Tomcat and redeploys it without restarting the server. Each time, memory grows by about 80 MB and stays there. On the sixth redeploy the whole server stops with `OutOfMemoryError: Metaspace`. Somebody raises `-Xmx`, and it dies the same way the next time.
+The team runs an app on Tomcat and redeploys it without restarting the server. Each time, memory grows by about 80 MB and stays there. On the sixth redeploy the whole server stops with `OutOfMemoryError: Metaspace`. Somebody raises `-Xmx`, and the server stops with the same error the next time.
 
-`-Xmx` only sizes the heap, and what filled up is somewhere else. To know what to fix, first look at what lives where.
+`-Xmx` only sizes the heap, and the area that filled up is metaspace. To know what to fix, you first need to know what each memory area holds.
 
-## Where each thing lives
+## What the stack, heap and metaspace hold
 
 ```java
 public class Booking {
@@ -114,27 +114,27 @@ Every thread has its own stack. Calling `open` adds a frame holding its local va
 
 All objects live on the heap, which every thread shares. `static` fields do too: since JDK 8 their values sit inside the `Booking.class` object, and that object is on the heap. So a `static Map` that keeps growing fills the heap.
 
-Metaspace holds the descriptions: which methods and fields a class has, and its bytecode. The number of classes in an ordinary app barely changes after startup, so metaspace stays level too. If it keeps rising, classes are being loaded and never cleaned up. Redeploying is one way to make that happen.
+Metaspace holds class descriptions: which methods and fields a class has, and its bytecode. The number of classes in an ordinary app barely changes after startup, so metaspace stays level too. If it keeps rising, classes are being loaded and never cleaned up. Repeated redeploys can cause this.
 
-## Classes load late and initialise once
+## When classes are initialised, and NoClassDefFoundError
 
-The JVM doesn't load every class at startup. A class is initialised only when someone really uses it for the first time, with `new` or a call to a `static` method. That is when the `static` assignments and the `static { }` block run, exactly once, and the JVM takes care of two threads arriving together.
+The JVM doesn't load every class at startup. A class is initialised only when code uses it for the first time, with `new` or a call to a `static` method. That is when the `static` assignments and the `static { }` block run, exactly once. If two threads use the class at that moment, the JVM lets one initialise it and makes the other wait.
 
-Don't put anything fragile in there. If initialisation throws, the class is marked as broken for good and the JVM won't try again. The first call shows an `ExceptionInInitializerError` with its cause. From the second call on, all you get is `NoClassDefFoundError: Could not initialize class`, which sounds like a missing jar, and people have spent whole mornings looking for that jar. Find the first failure in the log.
+Don't put anything likely to fail in there, such as reading a file or opening a connection. If initialisation throws, the class is marked as broken for good and the JVM won't try again. The first call shows an `ExceptionInInitializerError` with its cause. From the second call on, all you get is `NoClassDefFoundError: Could not initialize class`, which reads like a missing jar, so many people waste time looking for one. Find the first failure in the log.
 
-When something really is missing, there are two similar messages. `ClassNotFoundException` means the code went looking for a class by name and didn't find it. `NoClassDefFoundError` without the word "initialize" means the class was there at compile time and isn't there at runtime, often because of a jar with `provided` scope.
+When the class really is missing, there are two errors with similar names. `ClassNotFoundException` means the code went looking for a class by name and didn't find it. `NoClassDefFoundError` without the word "initialize" means the class was there at compile time and isn't there at runtime, often because of a jar with `provided` scope.
 
-## Order can't be cast to Order
+## ClassCastException when two ClassLoaders load the same class
 
-The same week, a plugin reports `class com.shop.Order cannot be cast to class com.shop.Order`. Read it twice and it is still the same name.
+The same week, a plugin reports `class com.shop.Order cannot be cast to class com.shop.Order`. The two class names in the message are identical.
 
-What loads classes is called a ClassLoader, and a JVM has several, arranged in a tree. When a class is needed, a loader asks its parent first and only searches for itself if the parent has nothing. That is why there is one `java.lang.String` in the whole JVM and your app can't replace it. Tomcat and plugin systems add a separate loader per app so that two apps can use different versions of a library, and this loader looks inside the app first.
+The component that loads classes is called a ClassLoader. A JVM has several, arranged in a tree. When a class is needed, a loader asks its parent first and only searches for itself if the parent has nothing. That is why there is one `java.lang.String` in the whole JVM and your app can't replace it. Tomcat and plugin systems add a separate loader per app so that two apps can use different versions of a library, and this loader looks inside the app first.
 
-To the JVM, a class's identity is its name together with the loader that loaded it. If the same `Order.class` sits both in the app and in the server's shared folder, it can be loaded twice and become two unrelated types. Run with `-Xlog:class+load` to see which jar each class came from, then remove one of the copies.
+To the JVM, a class's identity is its name together with the loader that loaded it. If the same `Order.class` sits both in the app and in the server's shared folder, it can be loaded twice and become two different types that can't be cast to each other. Run with `-Xlog:class+load` to see which jar each class came from, then remove one of the copies.
 
-## Who is still holding the old app
+## ClassLoader leaks when redeploying on Tomcat
 
-Back to Tomcat. Redeploying means dropping the old loader and creating a new one. The old loader and all of its classes are cleaned up only when nothing points to anything inside. One leftover path is enough:
+Back to Tomcat. Redeploying means dropping the old loader and creating a new one. The old loader and all of its classes are cleaned up only when nothing points to any class or object inside. One leftover reference is enough to keep everything, as in this example:
 
 ```java
 static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceFormatter::new);   // an app class
@@ -142,17 +142,17 @@ static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceForm
 // Fix: FMT.remove() in each request's finally
 ```
 
-`PriceFormatter` is just one small object. But every object knows its class, the class knows its loader, and the loader holds every class in the app. So 80 MB stays behind.
+`PriceFormatter` is just one small object. But every object knows its class, the class knows its loader, and the loader holds every class in the app. So none of the 80 MB is cleaned up.
 
-To find the culprit, run `jcmd <pid> VM.classloader_stats` after a few redeploys. Several webapp loaders alive at once confirms it. Then take a heap dump, open it in Eclipse MAT, pick an old loader and look at Path to GC Roots. Besides `ThreadLocal`, the usual finds are threads the app started and never stopped, and JDBC drivers still registered in `DriverManager`.
+To find the reference that holds the old loader, run `jcmd <pid> VM.classloader_stats` after a few redeploys. If several webapp loaders exist at once, the app has a ClassLoader leak. Then take a heap dump, open it in Eclipse MAT, pick an old loader and look at Path to GC Roots. Besides `ThreadLocal`, the usual finds are threads the app started and never stopped, and JDBC drivers still registered in `DriverManager`.
 
-Given the choice, I drop this style of redeploy altogether and start a new container each time. When the old process dies there is nothing left to leak.
+Given the choice, I drop this style of redeploy altogether and start a new container each time. When the old process stops, the operating system takes back all of its memory.
 
 The post on [garbage collectors](https://steelreed.com/en/posts/garbage-collector-g1-zgc-va-oom/) says more about GC roots and reading heap dumps.
 
 ## Exercises
 
-### Exercise 1: Is a jar missing
+### Exercise 1: Find the cause of a NoClassDefFoundError
 
 Production log, first call to `PricingRules`: `ExceptionInInitializerError`, caused by `NumberFormatException: For input string: ""`. Every later call: `NoClassDefFoundError: Could not initialize class PricingRules`. An AI reads the later line and suggests adding the missing jar to the classpath. What do you answer, and where is the fix?
 
@@ -162,7 +162,7 @@ No jar is missing. The class is there, but its initialisation once threw, so the
 Fill in the variable, restart, and it works. To hear about it sooner next time, move the value into `@ConfigurationProperties` with `@Validated`: if it is missing, the app refuses to start and says so clearly, before the first customer finds out.
 ::::
 
-### Exercise 2: Six loaders alive
+### Exercise 2: Find the thread holding an old ClassLoader
 
 `VM.classloader_stats` shows 6 `ParallelWebappClassLoader`s. In the heap dump, an old loader is held by `Thread "pool-3-thread-1"` through a `ThreadLocal`. What does the thread's name tell you, what do you do in the first 15 minutes, and where is the real fix?
 
@@ -171,7 +171,7 @@ Fill in the variable, restart, and it works. To hear about it sooner next time, 
 
 In the first 15 minutes, restart Tomcat completely to get the metaspace back.
 
-The real fix is to shut the executor down in `@PreDestroy`, or declare it as a bean so that Spring does it. Add `ThreadLocal.remove()` in a `finally`. And give the pool a name, so the next dump tells you at once whose thread it is.
+The real fix is to shut the executor down in `@PreDestroy`, or declare it as a bean so that Spring does it. Add `ThreadLocal.remove()` in a `finally`. And give the pool a name, so the next dump tells you at once which part of the app created the thread.
 ::::
 
 ## Useful phrases for interviews

@@ -15,8 +15,8 @@ Spring Boot đọc một danh sách cấu hình có sẵn trong các jar, chạy
 :::
 
 ::::sheet
-### Auto-config được tìm ra thế nào
-`@SpringBootApplication` gộp ba annotation. Auto-config **không** do component scan tìm ra: nó nằm trong file `AutoConfiguration.imports` của mọi jar và chạy **sau** cấu hình của bạn.
+### Auto-configuration nạp từ AutoConfiguration.imports
+`@SpringBootApplication` quét bean của bạn trước, rồi Boot mới đọc auto-configuration trong file `AutoConfiguration.imports` của các jar.
 
 ```mermaid
 flowchart TD
@@ -28,15 +28,15 @@ flowchart TD
   E -->|"không"| G["Bỏ qua"]
 ```
 
-### Điều kiện và lùi lại
-Mỗi auto-config gắn điều kiện; hay gặp nhất là **`@ConditionalOnMissingBean`**: bạn tự khai báo bean thì Boot lùi lại. Muốn biết vì sao: chạy `--debug` hoặc `/actuator/conditions`.
+### @ConditionalOnMissingBean nhường cho bean bạn khai báo
+Với điều kiện **`@ConditionalOnMissingBean`**, Boot không tạo bean mặc định nếu bạn đã khai báo bean cùng kiểu. Chạy `--debug` hoặc mở `/actuator/conditions` để xem lý do.
 
-- Đổi property: `server.port=9090` (ưu tiên)
-- Khai báo bean cùng kiểu
-- Loại cả auto-config bằng `exclude`
+- Nên thử đổi property trước, như `server.port=9090`.
+- Khai báo bean cùng kiểu để thay bean của Boot.
+- Dùng `exclude` để bỏ cả một auto-configuration.
 
-### Tự viết một auto-config
-Lab: `AuditLogger` mặc định, tắt được bằng property, biến mất khi app tự khai báo. Đăng ký qua `.imports`, test bằng **`ApplicationContextRunner`**, mỗi test vài mili giây.
+### Tự viết một auto-configuration
+Ví dụ này tạo `AuditLogger` mặc định, tắt được bằng property. Đăng ký class trong file `.imports` rồi test bằng `ApplicationContextRunner`.
 
 ```java
 @AutoConfiguration
@@ -51,8 +51,8 @@ public class AuditAutoConfiguration {
 }
 ```
 
-### Giá trị cấu hình nào thắng
-Mọi nguồn property gom vào một `Environment`, nguồn cao đè nguồn thấp. Cùng một chỗ thì `.properties` thắng `.yml`.
+### Thứ tự ưu tiên cấu hình trong Spring Boot
+Spring gom mọi nguồn property vào một `Environment`, nguồn ưu tiên cao đè nguồn thấp. Trong cùng một thư mục, `.properties` thắng `.yml`.
 
 | Thứ tự | Nguồn |
 | --- | --- |
@@ -61,8 +61,8 @@ Mọi nguồn property gom vào một `Environment`, nguồn cao đè nguồn th
 | 3 | `application-prod.properties` |
 | 4 | `application.properties` |
 
-### ConfigurationProperties và profile
-Gom nhóm property vào một record có kiểu và có kiểm tra: sai là chết ngay lúc khởi động (**fail fast**). Profile bật/tắt nhóm bean và file theo môi trường.
+### @ConfigurationProperties và profile
+Gom các property cùng nhóm vào một record và kiểm tra giá trị, để cấu hình sai thì app dừng ngay lúc khởi động (**fail fast**). Profile chọn bean và file cấu hình theo môi trường.
 
 | | `@Value` | `@ConfigurationProperties` |
 | --- | --- | --- |
@@ -70,8 +70,8 @@ Gom nhóm property vào một record có kiểu và có kiểm tra: sai là ch�
 | Kiểu | Cơ bản | `Duration`, `DataSize`, record |
 | Kiểm tra | Không | Constructor hoặc `@Validated` |
 
-### Lifecycle khởi động
-`SpringApplication.run` đi qua pha cố định; biết pha nào để đặt code đúng chỗ. Runner ném exception là app không khởi động.
+### Các pha khởi động của SpringApplication.run
+Bạn cần biết code của mình chạy ở pha nào. Runner ném exception thì app không khởi động được.
 
 ```mermaid
 flowchart TD
@@ -82,25 +82,25 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Starter quyết định thư viện; auto-config quyết định bean.
-- Từ ba property cùng prefix trở lên: gom vào record.
-- Graceful shutdown chờ request đang chạy, mặc định 30s.
-- Boot 4 tách auto-config theo module, đổi import khi nâng cấp.
+- Starter quyết định app có thư viện nào, auto-configuration quyết định có bean nào.
+- Từ ba property cùng prefix trở lên thì gom vào một record.
+- Graceful shutdown chờ request đang chạy, mặc định tối đa 30 giây.
+- Boot 4 tách auto-configuration theo module nên phải đổi import khi nâng cấp.
 ### Điểm phỏng vấn
-- Auto-configuration hoạt động thế nào? → `.imports` + điều kiện, chạy sau bean của bạn.
-- Property đặt mà nhận giá trị khác? → Xem thứ tự nguồn, `/actuator/env`.
-- `CommandLineRunner` khác `@PostConstruct`? → Runner chạy khi cả context đã sẵn sàng.
+- Auto-configuration hoạt động thế nào? → Boot đọc file `.imports`, xét điều kiện và chạy sau bean của bạn.
+- Đặt property mà app nhận giá trị khác? → Xem thứ tự ưu tiên và mở `/actuator/env`.
+- `CommandLineRunner` khác `@PostConstruct` thế nào? → Runner chạy khi cả context đã sẵn sàng, `@PostConstruct` chạy khi một bean vừa tạo xong.
 ### Lỗi thường gặp
-- `@ConditionalOnMissingBean` trong `@Configuration` thường, phụ thuộc thứ tự quét.
+- Đặt `@ConditionalOnMissingBean` trong `@Configuration` thường, kết quả phụ thuộc thứ tự quét.
 - Để cả `application.properties` lẫn `application.yml` cùng thư mục.
-- Secret production nằm trong `application-prod.properties` trong Git.
+- Để secret production trong `application-prod.properties` rồi commit lên Git.
 ::::
 
 JSON trên máy dev trả giờ đúng. Lên staging, cùng một bản code, giờ lệch múi. Team có tự khai báo một `JsonMapper` (lớp Boot 4 dùng thay cho `ObjectMapper`) với đúng múi giờ, đặt trong một class `@Configuration`, còn cẩn thận gắn thêm `@ConditionalOnMissingBean`. Log không có lỗi nào, chỉ là bean của họ không có mặt.
 
-Trong một thư viện dùng chung có một class khác cũng khai báo `JsonMapper`, cũng gắn `@ConditionalOnMissingBean`. Lần này nó được đọc trước. Tới lượt bean của team, Spring thấy đã có `JsonMapper` rồi nên bỏ qua. Cùng annotation đó, Boot dùng thì luôn đúng, còn team dùng thì hên xui. Khác nhau ở chỗ Boot chạy lúc nào.
+Trong một thư viện dùng chung có một class khác cũng khai báo `JsonMapper`, cũng gắn `@ConditionalOnMissingBean`. Lần này nó được đọc trước. Tới lượt bean của team, Spring thấy đã có `JsonMapper` rồi nên bỏ qua. Cùng annotation đó, Boot dùng thì luôn đúng, còn team dùng thì kết quả tuỳ class nào được đọc trước. Khác nhau ở thời điểm: Boot chỉ xét điều kiện sau khi đã đọc hết bean của app.
 
-## Boot luôn chạy sau bạn
+## Auto-configuration chạy sau bean bạn khai báo
 
 Khi app khởi động, component scan đi tìm bean của bạn trước. Xong xuôi, Boot mới đọc file `AutoConfiguration.imports` trong mọi jar. File đó liệt kê các class `@AutoConfiguration`, mỗi class kèm điều kiện để được bật.
 
@@ -129,20 +129,20 @@ public class AuditAutoConfiguration {
 }
 ```
 
-Ghi tên đầy đủ của class vào `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Để test thì dùng `ApplicationContextRunner`: nó dựng một context tí hon, mỗi lần vài mili giây, không cần `@SpringBootTest`. Ba ca nên có là app không khai gì thì có bean mặc định, app có bean riêng thì bean mặc định biến mất, và `hr.audit.enabled=false` thì không có bean nào.
+Ghi tên đầy đủ của class vào `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Để test thì dùng `ApplicationContextRunner`: nó dựng một context nhỏ, mỗi lần vài mili giây, không cần `@SpringBootTest`. Ba ca nên có là app không khai gì thì có bean mặc định, app có bean riêng thì bean mặc định biến mất, và `hr.audit.enabled=false` thì không có bean nào.
 ::::
 
 Lần sau gặp câu "bean này ở đâu ra", chạy app với `--debug`. Boot in ra condition evaluation report, ghi từng auto-config được bật hay bị bỏ qua và vì điều kiện nào. App đang chạy thì xem `/actuator/conditions`.
 
-## Muốn đổi mặc định thì bắt đầu từ property
+## Đổi cấu hình mặc định của Spring Boot bằng property
 
-Tìm property trước, vì Boot có sẵn cho hầu hết những thứ hay đổi: `server.port`, `spring.jackson.time-zone`. Không có property thì mới khai báo bean cùng kiểu để thay bean của Boot. Còn `exclude` cả một auto-config là để bỏ hẳn tính năng, đừng dùng nó chỉ để đổi một giá trị.
+Muốn đổi một mặc định của Boot thì tìm property trước, vì Boot có sẵn cho hầu hết những thứ hay đổi: `server.port`, `spring.jackson.time-zone`. Không có property thì mới khai báo bean cùng kiểu để thay bean của Boot. Còn `exclude` cả một auto-config là để bỏ hẳn tính năng, đừng dùng nó chỉ để đổi một giá trị.
 
 Nâng từ Boot 3 lên 4 thì code `exclude` cũ phải đổi import, vì auto-config đã chia theo từng công nghệ: `DataSourceAutoConfiguration` giờ nằm trong `org.springframework.boot.jdbc.autoconfigure`. Chỗ khó thấy hơn là Boot 4 dùng `JsonMapper`: bạn khai báo một bean kiểu `ObjectMapper` như trước thì Boot không lùi lại nữa, nó vẫn tạo `JsonMapper` của nó, app có hai bean và cấu hình của bạn không tới được JSON trả về.
 
-## Đặt rồi mà app dùng giá trị khác
+## Thứ tự ưu tiên các nguồn cấu hình Spring Boot
 
-Property tới từ nhiều nơi, nơi ưu tiên cao hơn thì thắng. Bốn nguồn hay gặp, từ cao xuống thấp:
+Có khi bạn đặt một giá trị mà app lại dùng giá trị khác. Lý do là property tới từ nhiều nơi, nơi ưu tiên cao hơn thì thắng. Bốn nguồn hay gặp, từ cao xuống thấp:
 
 | Ưu tiên | Nguồn |
 | --- | --- |
@@ -151,11 +151,11 @@ Property tới từ nhiều nơi, nơi ưu tiên cao hơn thì thắng. Bốn ng
 | 3 | file theo profile: `application-prod.properties` |
 | 4 | `application.properties` / `.yml` (cùng chỗ thì `.properties` thắng) |
 
-Dòng số 2 gây nhiều vụ khó hiểu nhất. Tên biến môi trường được đổi sang tên property theo kiểu khá thoáng (relaxed binding), nên `APP_JWT_ACCESSTTL` chính là `app.jwt.access-ttl`. Biến này còn nằm trên server thì bạn sửa file bao nhiêu lần app cũng không nghe. Đừng đoán, mở `/actuator/env/app.jwt.access-ttl`, nó chỉ ra giá trị đang dùng tới từ nguồn nào. Giá trị mặc định bị che bằng dấu sao, tên nguồn thì vẫn hiện. Boot không mở sẵn endpoint này ra web, khi mở nhớ bắt đăng nhập.
+Dòng số 2 gây nhiều vụ khó hiểu nhất. Tên biến môi trường được đổi sang tên property theo kiểu khá thoáng (relaxed binding), nên `APP_JWT_ACCESSTTL` chính là `app.jwt.access-ttl`. Biến này còn nằm trên server thì bạn sửa file bao nhiêu lần app vẫn dùng giá trị của biến. Hãy mở `/actuator/env/app.jwt.access-ttl`, nó chỉ ra giá trị đang dùng tới từ nguồn nào. Giá trị mặc định bị che bằng dấu sao, tên nguồn thì vẫn hiện. Boot không mở sẵn endpoint này ra web, khi mở nhớ bắt đăng nhập.
 
-## Thiếu secret mà app vẫn lên
+## Kiểm tra secret bắt buộc với @ConfigurationProperties
 
-Có từ ba property cùng prefix trở lên thì gom chúng vào một record và kiểm ngay trong constructor. Sai thì app chết lúc khởi động, lúc bạn còn đang ngồi nhìn, thay vì chết ở request đầu tiên của khách.
+Có từ ba property cùng prefix trở lên thì gom chúng vào một record và kiểm ngay trong constructor. Cấu hình sai thì app dừng ngay lúc khởi động, khi bạn còn đang theo dõi lần deploy, thay vì lỗi ở request đầu tiên của khách.
 
 ```java
 @ConfigurationProperties(prefix = "app.jwt")
@@ -176,7 +176,7 @@ public record JwtProperties(String secret, Duration accessTtl, Duration refreshT
 
 Đừng để secret thật trong `application-prod.properties`. File đó nằm trong Git và trong cả jar.
 
-## Code chạy lúc khởi động đặt ở đâu
+## Đặt code khởi động trong @PostConstruct hay ApplicationRunner
 
 `@PostConstruct` chạy khi bean đó vừa tạo xong, các bean khác có thể chưa có. `ApplicationRunner` chạy khi cả context đã sẵn sàng, hợp để nạp dữ liệu mẫu hoặc kiểm một điều kiện bắt buộc. Nó ném exception thì app không lên, nên đừng gọi một API bên ngoài hay chập chờn trong đó. Việc nền thì đợi `ApplicationReadyEvent`, khi app đã nhận được request.
 
@@ -186,24 +186,24 @@ Phần tạo bean và tiêm bean có ở bài [IoC và Dependency Injection](htt
 
 ## Bài tập
 
-### Bài 1: Config "không ăn"
+### Bài 1: TTL trong application.yml không có tác dụng
 
 Bạn đặt TTL của refresh token là `3d` trong `application.yml` nhưng app vẫn dùng 7 ngày. Staging còn có biến `APP_JWT_REFRESHTTL`. AI đề xuất "đổi sang `@Value` cho chắc". Bạn tìm nguyên nhân thế nào?
 
 ::::deep[Lời giải Bài 1]
 `@Value` đọc từ cùng những nguồn đó, theo cùng thứ tự, nên đổi sang nó chẳng sửa được gì. Mở `/actuator/env/app.jwt.refresh-ttl` để xem giá trị đang dùng tới từ đâu.
 
-Có hai nghi phạm. Một là biến môi trường `APP_JWT_REFRESHTTL`, nó thắng mọi file. Hai là một file `application.properties` cùng thư mục ghi `7d`, vì `.properties` thắng `.yml`. Xoá biến thừa, và chỉ giữ một định dạng file trong dự án.
+Có hai nguyên nhân có thể xảy ra. Một là biến môi trường `APP_JWT_REFRESHTTL`, nó thắng mọi file. Hai là một file `application.properties` cùng thư mục ghi `7d`, vì `.properties` thắng `.yml`. Xoá biến thừa, và chỉ giữ một định dạng file trong dự án.
 ::::
 
-### Bài 2: Trả giờ theo UTC
+### Bài 2: Trả giờ UTC trong JSON với Spring Boot
 
 JSON phải ghi giờ theo UTC. AI đưa ba cách: (A) class `@Configuration` có `@Bean @ConditionalOnMissingBean ObjectMapper`; (B) property `spring.jackson.time-zone=UTC`; (C) `exclude` auto-config của Jackson rồi tự cấu hình hết. Bạn chọn cách nào?
 
 ::::deep[Lời giải Bài 2]
-Chọn B. Một dòng property, `OffsetDateTime` lúc `08:00+07:00` được ghi thành `01:00Z`, phần còn lại Boot vẫn lo. Riêng `LocalDateTime` thì không đổi, vì kiểu này không mang múi giờ nào để mà chuyển. API trả `LocalDateTime` thì phải đổi kiểu dữ liệu, không cấu hình nào cứu được.
+Chọn B. Một dòng property, `OffsetDateTime` lúc `08:00+07:00` được ghi thành `01:00Z`, phần còn lại Boot vẫn lo. Riêng `LocalDateTime` thì không đổi, vì kiểu này không mang múi giờ nào để mà chuyển. API trả `LocalDateTime` thì phải đổi kiểu dữ liệu, chỉnh cấu hình không giải quyết được.
 
-Cần tuỳ biến sâu hơn thì khai báo một bean `JsonMapperBuilderCustomizer`, vẫn giữ được mặc định của Boot. Cách A vướng thứ tự quét như ở đầu bài, và trên Boot 4 một bean `ObjectMapper` cũng không thay được `JsonMapper`. Cách C bỏ hết mặc định tốt để rồi tự bảo trì.
+Cần tuỳ biến sâu hơn thì khai báo một bean `JsonMapperBuilderCustomizer`, vẫn giữ được mặc định của Boot. Cách A vướng thứ tự quét như ở đầu bài, và trên Boot 4 một bean `ObjectMapper` cũng không thay được `JsonMapper`. Cách C bỏ hết cấu hình mặc định và bạn phải tự bảo trì phần thay thế.
 ::::
 
 ## Từ vựng tiếng Anh

@@ -15,8 +15,8 @@ Khai báo các trường hợp bằng sealed interface và viết switch không 
 :::
 
 ::::sheet
-### Từ Java 8 lên 25 có gì
-Spring Boot 3 và 4 đều cần **Java 17+**, virtual thread cần **21**, Java 25 là LTS mới nhất. Phần đáng giá nhất là mô hình dữ liệu và rẽ nhánh an toàn.
+### Tính năng mới từ Java 8 đến Java 25
+Spring Boot 3 và 4 cần Java 17 trở lên, virtual thread cần Java 21, còn Java 25 là LTS mới nhất.
 
 ```mermaid
 flowchart TD
@@ -29,8 +29,8 @@ flowchart TD
   J21 -- "cần 21" --> VT["virtual thread"]
 ```
 
-### Record: dữ liệu immutable một dòng
-Record sinh sẵn constructor, accessor, `equals`, `hashCode`, `toString`. Kiểm tra và normalize đặt trong **compact constructor**, chạy trước khi gán field.
+### Khai báo dữ liệu immutable bằng record
+Record sinh sẵn constructor, accessor, `equals`, `hashCode`, `toString`. Code kiểm tra và chuẩn hoá đặt trong **compact constructor**, chạy trước khi gán field.
 
 ```java
 record Money(BigDecimal amount, String currency) {
@@ -52,8 +52,8 @@ flowchart TD
   F --> E["equals new Money(1.00, VND): true"]
 ```
 
-### Record dùng ở đâu
-Immutable chỉ là **nông**: component `List` cần `List.copyOf`. Hibernate cần constructor rỗng và class không `final`, nên record **không làm entity**.
+### Dùng record cho DTO, không dùng cho JPA entity
+Hibernate cần constructor rỗng và class không `final`, nên record không làm entity được. Component kiểu `List` vẫn sửa được từ ngoài, nên cần `List.copyOf`.
 
 ```mermaid
 flowchart TD
@@ -65,8 +65,8 @@ flowchart TD
   R -- "lỗi người dùng nhập" --> BV["Bean Validation"]
 ```
 
-### Sealed interface: tập kiểu con đóng
-`sealed ... permits A, B` báo compiler **chỉ** các kiểu này được implement. Mỗi kiểu con phải `final` (record sẵn final), `sealed` hoặc `non-sealed`.
+### Sealed interface giới hạn các kiểu con
+**Sealed interface** ghi `permits A, B` để chỉ các kiểu này được implement. Mỗi kiểu con phải `final` (record sẵn final), `sealed` hoặc `non-sealed`.
 
 ```mermaid
 flowchart TD
@@ -77,8 +77,8 @@ flowchart TD
   D -- "reason" --> E["enum DeclineReason"]
 ```
 
-### Switch pattern không cần default
-Switch trên sealed type được kiểm tra **đủ trường hợp**. Thêm `Refunded` vào `permits` là lỗi biên dịch ở mọi switch chưa xử lý.
+### Switch trên sealed type không cần default
+Compiler kiểm tra switch đã đủ trường hợp chưa (**exhaustive**). Thêm `Refunded` vào `permits` thì mọi switch chưa xử lý nó đều báo lỗi biên dịch.
 
 ```java
 int status = switch (r) { // r: PaymentResult
@@ -91,8 +91,8 @@ int status = switch (r) { // r: PaymentResult
 }; // không default
 ```
 
-### Nâng cấp 8 lên 25
-Cú pháp cũ vẫn chạy; thứ vỡ là **thư viện và namespace**. Nâng từng bước có test: JDK trước, framework sau, tính năng mới cuối cùng.
+### Nâng cấp từ Java 8 lên Java 25
+Lỗi thường đến từ thư viện cũ và việc đổi `javax` sang `jakarta`. Nâng JDK trước, framework sau, rồi mới dùng tính năng mới.
 
 ```mermaid
 flowchart TD
@@ -104,25 +104,25 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- LTS: 8, 11, 17, 21, 25; Spring Boot 3+ cần 17.
-- Record hợp DTO, không hợp JPA entity.
-- Sealed + switch không `default`: quên case là lỗi biên dịch.
-- Case cụ thể (`when`) đặt trước case chung.
+- Các bản LTS là 8, 11, 17, 21, 25.
+- Record hợp với DTO, không hợp với JPA entity.
+- Switch trên sealed type không `default` mà thiếu case thì không biên dịch được.
+- Case cụ thể (có `when`) đặt trước case chung.
 ### Điểm phỏng vấn
-- Vì sao record không làm entity? → Hibernate cần constructor rỗng, field gán được, proxy.
-- Sealed giải quyết gì? → Tập kiểu con đóng, compiler kiểm tra đủ case.
-- Migrate 8 lên 17 vỡ ở đâu? → `javax` → `jakarta`, module Java EE bỏ, nội bộ JDK.
+- Vì sao record không làm entity được? → Hibernate cần constructor rỗng, gán lại field và tạo lớp con.
+- Sealed dùng để làm gì? → Giới hạn các kiểu con để compiler kiểm tra đủ case.
+- Nâng từ 8 lên 17 hay lỗi ở đâu? → Module Java EE bị gỡ, thư viện cũ dùng API nội bộ của JDK.
 ### Lỗi thường gặp
-- Viết `default` trong switch trên sealed type, tắt kiểm tra exhaustive.
-- Serialize `List<Result>` thẳng bằng `ObjectMapper`, mất field `type`.
+- Viết `default` trong switch trên sealed type, làm mất kiểm tra đủ case.
+- Ghi `List<Result>` ra JSON thẳng bằng `ObjectMapper`, làm mất trường `type`.
 - Dùng `--add-opens` lâu dài thay vì nâng thư viện cũ.
 ::::
 
 Service thanh toán giữ kết quả trong một class có `String status` và năm field, field nào không dùng tới thì để `null`. Một ngày team thêm trạng thái `REFUNDED`. Ở chỗ hiển thị có một chuỗi `if`, nhánh `else` cuối cùng trả về "đã thanh toán". Ba tuần sau mới có người để ý: 37 giao dịch đã hoàn tiền vẫn hiện "đã thanh toán".
 
-Không test nào đỏ, vì không ai viết test cho trạng thái chưa từng có. Compiler cũng im, vì với nó `status` là một chuỗi bất kỳ. Danh sách các trạng thái chỉ nằm trong đầu người viết.
+Không test nào đỏ, vì không ai viết test cho trạng thái chưa từng có. Compiler cũng không báo lỗi, vì với nó `status` là một chuỗi bất kỳ. Trong code không có chỗ nào khai báo danh sách các trạng thái hợp lệ.
 
-## Cho compiler biết có những trường hợp nào
+## Khai báo các trường hợp bằng sealed interface và switch
 
 Từ Java 17, bạn viết được danh sách đó vào code bằng `sealed`. Mỗi kết quả là một kiểu riêng, chỉ mang dữ liệu nó cần:
 
@@ -148,37 +148,37 @@ static int toStatus(PaymentResult r) {
 
 Chữ `permits` nói rằng chỉ bốn kiểu này được là `PaymentResult`. `switch` ở dưới, dạng dùng được từ Java 21, xét theo kiểu và lấy luôn dữ liệu bên trong ra. Vì compiler biết đủ bốn kiểu nên nó không đòi `default`. Thêm `Refunded` vào thì mọi `switch` chưa xử lý đều không biên dịch được, và bạn có ngay danh sách những chỗ phải sửa.
 
-Cả cái lợi đó mất đi nếu bạn thêm `default` cho yên tâm. Kiểu mới sẽ chui vào đấy, y như nhánh `else` ở đầu bài.
+Nếu bạn thêm `default` thì compiler không kiểm tra được như vậy nữa. Kiểu mới sẽ rơi vào `default`, giống như trạng thái `REFUNDED` rơi vào nhánh `else` ở đầu bài.
 
 Hai điều nhỏ khi viết. Nhánh có `when` phải đứng trước nhánh chung của cùng kiểu, đảo lại là compiler báo lỗi. Và `r` bằng `null` thì `switch` vẫn ném `NullPointerException`, trừ khi có `case null`.
 
-Đừng dùng sealed cho mọi thứ. Các trường hợp chỉ khác nhau cái tên thì [enum](https://steelreed.com/posts/enum-va-nested-class/) gọn hơn. Còn nếu người ngoài team cần tự thêm kiểu của họ, như một hệ plugin, thì đóng danh sách lại là sai mục đích.
+Đừng dùng sealed cho mọi thứ. Các trường hợp chỉ khác nhau cái tên thì [enum](https://steelreed.com/posts/enum-va-nested-class/) gọn hơn. Còn nếu người ngoài team cần tự thêm kiểu của họ, như một hệ plugin, thì không nên dùng sealed, vì `permits` chặn họ làm việc đó.
 
-## Record hợp với dữ liệu đi qua, không hợp với entity
+## Dùng record cho DTO, không dùng cho JPA entity
 
 Mấy dòng `record` ở trên tự có constructor, `equals`, `hashCode` và `toString`. Mình dùng nó cho DTO, message Kafka, class cấu hình, và những giá trị như `Money`.
 
-Thấy gọn rồi đem làm JPA entity thì vướng. Hibernate cần một constructor rỗng, cần gán lại field sau khi tạo, và cần sinh lớp con để tải dữ liệu chậm. Record không cho cả ba, nên entity cứ để class thường.
+JPA entity thì không viết bằng record được. Hibernate cần một constructor rỗng, cần gán lại field sau khi tạo, và cần sinh lớp con để chỉ tải dữ liệu khi dùng tới (lazy loading). Record không cho phép cả ba việc này, nên entity vẫn viết bằng class thường.
 
-Record cũng chỉ khoá lớp ngoài. Field `List` bên trong vẫn bị người khác `add` vào được, nên hãy chép lại bằng `List.copyOf` trong constructor.
+Record cũng chỉ chặn việc gán lại field. Nếu field là một `List` thì nơi khác vẫn `add` vào list đó được, nên hãy chép lại bằng `List.copyOf` trong constructor.
 
-## Ra tới JSON thì phải ghi tên kiểu
+## Ghi tên kiểu con vào JSON bằng @JsonTypeInfo
 
-`{"txId":"t1"}` thì ai biết đó là `Approved`. Đặt `@JsonTypeInfo(use = Id.NAME, property = "type")` lên interface, Jackson sẽ ghi thêm trường `type`. Với Jackson 2 bạn còn phải liệt kê các kiểu con bằng `@JsonSubTypes`. Jackson 3, đi cùng Spring Boot 4, tự đọc được từ `permits`.
+Nhìn `{"txId":"t1"}`, client không biết đó là một `Approved`. Đặt `@JsonTypeInfo(use = Id.NAME, property = "type")` lên interface, Jackson sẽ ghi thêm trường `type`. Với Jackson 2 bạn còn phải liệt kê các kiểu con bằng `@JsonSubTypes`. Jackson 3, đi cùng Spring Boot 4, tự đọc được từ `permits`.
 
-Tên trong trường `type` từ đó là một phần của API. Đổi tên class mà quên giữ tên cũ thì client vỡ.
+Tên trong trường `type` từ đó là một phần của API. Đổi tên class mà không giữ tên cũ trong JSON thì client sẽ lỗi.
 
-## Lên Java 25 theo ba chặng
+## Nâng cấp lên Java 25 theo ba bước
 
 Java 25 là bản LTS mới nhất. Java 27 mới hơn nhưng không phải LTS, chạy nó thì cứ sáu tháng lại phải nâng. Spring Boot 4 chỉ đòi Java 17 trở lên, và phần cú pháp trong bài này cần 21.
 
-Mình đi theo ba chặng, mỗi chặng một lần deploy lùi lại được. Đầu tiên chỉ đổi JDK, giữ nguyên code. Chỗ vỡ thường là thư viện cũ như Lombok, Mockito, hoặc thư viện chọc vào bên trong JDK. Sau đó mới tới framework, và phần mệt nhất là đổi `javax` sang `jakarta` khi lên Spring Boot 3. Cuối cùng mới tới record và sealed, dùng dần ở những chỗ đang sửa. Gộp cả ba vào một PR thì lúc hỏng không biết do cái nào.
+Mình chia làm ba bước, mỗi bước là một lần deploy có thể rollback. Đầu tiên chỉ đổi JDK, giữ nguyên code. Lỗi thường đến từ bản cũ của các thư viện như Lombok, Mockito, hoặc từ thư viện dùng API nội bộ của JDK. Sau đó mới tới framework, và phần tốn công nhất là đổi `javax` sang `jakarta` khi lên Spring Boot 3. Cuối cùng mới tới record và sealed, dùng dần ở những chỗ đang sửa. Gộp cả ba vào một PR thì lúc hỏng không biết do cái nào.
 
-Có một lý do để đi thẳng tới 25 mà không dừng ở 21: từ JDK 24, virtual thread chờ bên trong `synchronized` không còn giữ chặt thread thật của hệ điều hành. Trên 21, một thư viện cũ dùng `synchronized` quanh lời gọi mạng có thể làm nghẽn cả service.
+Có một lý do để đi thẳng tới 25 mà không dừng ở 21: từ JDK 24, virtual thread chờ bên trong `synchronized` không còn chiếm giữ một thread của hệ điều hành. Trên 21, một thư viện cũ dùng `synchronized` quanh lời gọi mạng có thể làm nghẽn cả service.
 
 ## Bài tập
 
-### Bài 1: Thêm default cho chắc
+### Bài 1: Duyệt PR thêm default vào switch trên sealed type
 
 AI đổi một chuỗi `if instanceof` sang switch, ghi "an toàn hơn, thêm `default` cho chắc". Bạn duyệt PR này. Nó sai ở đâu, và test nào cho thấy điều đó?
 
@@ -193,12 +193,12 @@ return switch (r) {
 ::::deep[Lời giải Bài 1]
 `RequiresAction` và `Failed` đang rơi vào `default` và thành 500. Khách cần xác thực 3-D Secure thì nhận một trang lỗi. Kiểu nào thêm sau này cũng rơi vào đó, tức là lỗi `REFUNDED` lặp lại với cú pháp mới.
 
-Test: tạo một object cho mỗi kiểu con rồi kiểm mã trả về, `RequiresAction` phải ra 202. Muốn test tự biết khi có kiểu mới thì duyệt `PaymentResult.class.getPermittedSubclasses()` và báo đỏ nếu thiếu dữ liệu mẫu cho kiểu nào.
+Test: tạo một object cho mỗi kiểu con rồi kiểm mã trả về, `RequiresAction` phải ra 202. Muốn test tự biết khi có kiểu mới thì duyệt `PaymentResult.class.getPermittedSubclasses()` và cho test fail nếu có kiểu chưa có dữ liệu mẫu.
 
 Sửa: bỏ `default`, viết đủ bốn kiểu.
 ::::
 
-### Bài 2: Danh sách mất trường type
+### Bài 2: JSON của danh sách thiếu trường type
 
 Sau khi chuyển sang sealed, `GET /payments` trả `[{"txId":"t1","charged":...}]` và client Kotlin báo `missing type id property 'type'`. Trong khi đó `GET /payments/{id}` vẫn có `"type":"Approved"`. Handler của danh sách tự dựng body bằng `objectMapper.writeValueAsString(results)` để cache lại chuỗi JSON. Vì sao một chỗ có, một chỗ không, và sửa thế nào?
 
@@ -219,7 +219,7 @@ Sửa bằng `objectMapper.writerFor(new TypeReference<List<PaymentResult>>() {}
 | exhaustive | /ɪɡˈzɔːstɪv/ | đủ mọi trường hợp | "The switch is exhaustive, so there's no default branch." |
 | record pattern | /ˈrekərd ˈpætərn/ | pattern tách component | "A record pattern deconstructs the result right in the case label." |
 | guard | /ɡɑːrd/ | điều kiện `when` | "I use a guard to split fraud declines from normal declines." |
-| dominated case | /ˈdɑːmɪneɪtɪd keɪs/ | case bị case trước nuốt | "The compiler rejects a dominated case label." |
+| dominated case | /ˈdɑːmɪneɪtɪd keɪs/ | case không bao giờ được chạy vì case đứng trước đã khớp hết | "The compiler rejects a dominated case label." |
 | LTS release | /ˌel tiː ˈes rɪˈliːs/ | bản hỗ trợ dài hạn | "We only run LTS releases in production." |
 | strong encapsulation | /strɔːŋ ɪnˌkæpsjuˈleɪʃn/ | đóng nội bộ JDK | "Old libraries broke because of strong encapsulation in Java 17." |
 | namespace migration | /ˈneɪmspeɪs maɪˈɡreɪʃn/ | đổi tên package | "The javax to jakarta namespace migration was the biggest change." |

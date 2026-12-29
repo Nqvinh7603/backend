@@ -15,25 +15,25 @@ When services call each other, something has to keep the list of machines that a
 :::
 
 ::::sheet
-### What Spring Cloud is
-Splitting into services creates work a monolith never needed. Each job is a Spring Cloud project, shipped on a **release train** (2025.1 goes with Boot 4.0/4.1, 2026.0 with Boot 4.2).
+### The parts of Spring Cloud
+Spring Cloud projects ship together on a **release train**. Version 2025.1 goes with Boot 4.0/4.1, and 2026.0 goes with Boot 4.2.
 
 | Problem | Spring Cloud | On Kubernetes |
 | --- | --- | --- |
 | Central configuration | Config Server | ConfigMap, Secret |
-| Find live instances | Eureka | Service + DNS |
-| One front door | Gateway | Ingress or still Gateway |
+| Find running instances | Eureka | Service + DNS |
+| Single entry point | Gateway | Ingress or still Gateway |
 
-### Config Server
-Reads config from Git and serves it by `{application}/{profile}`. Services fetch it **at startup** via `spring.config.import`; runtime changes need a deliberate refresh.
+### Config Server serves configuration from Git
+Services fetch configuration at startup through `spring.config.import`, and changing it at runtime needs a refresh call.
 
-- `@RefreshScope` rebuilds beans on `POST /actuator/refresh`
-- DataSource, port, thread pools usually need a restart
-- Passwords: `{cipher}`, or better, Vault
-- Config Server down at deploy time blocks new instances
+- `@RefreshScope` recreates beans on `POST /actuator/refresh`.
+- DataSource, port and thread pools usually need a restart.
+- Encrypt passwords with `{cipher}`, or better, keep them in Vault.
+- If the Config Server is down, new instances fail unless the import is `optional:`.
 
-### Eureka is a phone book
-Eureka **doesn't forward requests**: services register and heartbeat every 30 seconds; callers cache the list. It favours availability (**AP**), so data can be tens of seconds stale.
+### Eureka stores instance addresses
+Eureka only keeps a list of addresses and doesn't forward requests. Each instance sends a heartbeat every 30 seconds. It favours availability (**AP**), so the list can be tens of seconds old.
 
 ```mermaid
 flowchart TD
@@ -43,16 +43,16 @@ flowchart TD
   L -->|"round robin"| O
 ```
 
-### Dead instances and self-preservation
-Lab: `kill -9` one instance, and over 200 seconds **98/194** requests fail. Heartbeats drop below 85%, so Eureka enters **self-preservation** and never evicts the dead one.
+### Self-preservation keeps dead instances
+After `kill -9` on one of two instances, 98 of 194 requests failed. Heartbeats fell below 85%, so Eureka entered **self-preservation** and kept the dead one.
 
 ```text
 no retry: ok=96  fail=98
 Retry=2:  ok=40  fail=0
 ```
 
-### Gateway: routes, predicates, filters
-A **predicate** picks the route, a chain of **filters** rewrites paths, authenticates, rate-limits, retries, then forwards. The gateway does shared work only, no business logic.
+### Routes, predicates and filters in Spring Cloud Gateway
+A predicate picks the route, then filters rewrite the path, authenticate, rate-limit or retry. The gateway only does shared work and holds no business logic.
 
 ```text
 uri=lb://order-service
@@ -61,35 +61,35 @@ filters[0]=StripPrefix=1
 filters[1]=Retry=2
 ```
 
-### Spring Cloud or Kubernetes
-Spring Cloud puts infrastructure logic **inside** the Java app; Kubernetes puts it **outside**. On Kubernetes you usually drop Eureka and keep Gateway and circuit breakers.
+### Choosing Spring Cloud or Kubernetes
+Spring Cloud runs inside the Java app, and Kubernetes runs outside it. On Kubernetes, drop Eureka and usually the Config Server, and keep Gateway if needed.
 
-- Client-side: picks instances, retries properly, Java only
-- Server-side: any language, pods removed when readiness fails
-- Never run two discovery systems side by side
+- A library in the app picks instances and retries.
+- Kubernetes works for any language and skips pods whose readiness check fails.
+- Don't run two service discovery systems side by side.
 
 ### Remember
-- Discovery always needs retries and timeouts alongside.
-- Without `@LoadBalanced`, a service name fails with `UnknownHostException`.
-- Ribbon, Hystrix, Zuul 1 are retired; only Eureka remains.
-- A train/Boot mismatch causes `ClassNotFoundException`.
+- Service discovery always needs timeouts and retries with it.
+- Without `@LoadBalanced`, calling a service by name gives `UnknownHostException`.
+- Ribbon, Hystrix and Zuul 1 are retired, and only Eureka is maintained.
+- A Spring Cloud version that doesn't match Boot usually causes `ClassNotFoundException`.
 ### Interview points
-- Does Eureka forward requests? → No, it's a phone book; callers choose.
-- Instance crashed, half the requests still fail? → Self-preservation keeps it; add retries.
-- Gateway freezes for seconds at times? → A filter runs blocking code on the event loop.
+- Does Eureka forward requests? → No, it only keeps the address list and callers pick a machine.
+- One instance died and half the requests still fail? → Self-preservation keeps it listed, so callers need retries.
+- The gateway sometimes freezes for seconds? → A filter runs blocking code on the event loop.
 ### Common mistakes
 - Calling JDBC or `Thread.sleep` in a WebFlux gateway filter.
-- Gateway retries for non-idempotent requests such as POST.
+- Turning on gateway retries for non-idempotent requests such as POST.
 - Believing Eureka knows an instance returning 500 is broken.
 ::::
 
-`payment-service` calls `order-service` through a list of six `host:port` addresses in a config file. On Friday evening traffic climbs and the system adds two machines by itself. They sit idle all night, because nobody knows their addresses. That same evening one of the old machines dies, and one call in six keeps going to it.
+`payment-service` calls `order-service` through a list of six `host:port` addresses in a config file. On Friday evening traffic climbs and the system adds two machines by itself. They get no requests all night, because their addresses aren't in the file. That same evening one of the old machines dies, and one call in six keeps going to it.
 
-Editing the file and deploying again helps for a day. Machines come and go all the time, so the list has to be filled in by the machines themselves.
+Editing the file and deploying again helps for a day. Machines are added and removed all the time, so each one has to register its own address in the list.
 
-## The phone book and who keeps it
+## Service discovery with Kubernetes and Eureka
 
-The idea is to call each other by name. Wherever `order-service` starts, it reports that address to a shared place, and callers ask that place. This is called service discovery. There are two places to put it.
+The idea is to call each other by name. Wherever `order-service` starts, it reports that address to a shared place, and callers ask that place. This is called service discovery. Either the platform does this work, or a library inside the app does.
 
 ```mermaid
 flowchart LR
@@ -99,21 +99,21 @@ flowchart LR
   L --> R
 ```
 
-The platform can do it. In Kubernetes you call `http://order-service`, and the cluster's DNS and Service take the request to a pod that is ready, whatever language the app is written in. The second place is a library inside the app, and in Java the familiar one is Spring Cloud's Eureka. Each machine registers itself and reports every 30 seconds that it is still alive. Eureka is only a phone book and never forwards requests. Callers download the list and pick a machine themselves.
+The first way is to leave it to the platform. In Kubernetes you call `http://order-service`, and the cluster's DNS and Service take the request to a pod that is ready, whatever language the app is written in. The second way is a library inside the app, and in Java the familiar one is Spring Cloud's Eureka. Each machine registers itself and reports every 30 seconds that it is still alive. Eureka is only a service registry: it keeps the list of addresses and never forwards requests. Callers download the list and pick a machine themselves.
 
 With Eureka, calling from code needs a `RestClient.Builder` marked `@LoadBalanced`. Forget it and `http://order-service` goes to DNS, and you get an `UnknownHostException`.
 
-## One machine killed, 98 of 194 requests failed
+## Eureka still returns a dead instance after kill -9
 
 Put two `order-service` machines behind a gateway with Eureka, `kill -9` one of them, and keep calling for 200 seconds. The result was 96 successes and 98 failures. For more than three minutes, about half the requests still went to the dead machine.
 
 A machine that dies suddenly has no time to say so. Eureka only notices after 90 seconds without a signal, and it sweeps once every 60 seconds. The gateway keeps its own copy of the list and refreshes it every 30 seconds. The component that picks a machine (the LoadBalancer) has another cache of 35 seconds.
 
-There is one more reason here. Losing one of two machines halves the number of signals, which is below the 85% threshold. Eureka assumes its own network may be broken and stops removing entries, so as not to drop machines that are fine. This mode is called self-preservation. It makes sense with a few hundred machines; with two, the dead one stays in the book for good.
+There is one more reason here. Losing one of two machines halves the number of signals, which is below the 85% threshold. Eureka assumes its own network may be broken and stops removing entries, so as not to drop machines that are fine. This mode is called self-preservation. It makes sense with a few hundred machines; with two, the dead one stays in the registry for good.
 
-You can shorten these numbers, but you can't bring them to zero. Every phone book is behind, including the one in Kubernetes, where the delay is just shorter. The caller has to take care of what's left.
+You can shorten these numbers, but you can't bring them to zero. Every registry is a little behind, including the one in Kubernetes, where the delay is just shorter. The caller has to take care of what's left.
 
-## Try again on another machine
+## Retry on another instance in Spring Cloud Gateway
 
 ```properties
 # order-service: fetch config at startup, register with Eureka
@@ -131,15 +131,15 @@ spring.cloud.gateway.server.webflux.httpclient.response-timeout=2s
 # kill -9 one instance: ok=40 fail=0
 ```
 
-With `Retry=2` added and the experiment repeated, all 40 calls succeed even though the dead machine is still in the book. Each attempt goes through the machine picker again, so the next one lands on a machine that is alive. The 500 ms connect timeout keeps a failed call from holding the customer up.
+With `Retry=2` added and the experiment repeated, all 40 calls succeed even though the dead machine is still in the registry. Each attempt goes through the machine picker again, so the next one lands on a machine that is alive. The 500 ms connect timeout keeps a failed call from holding the customer up.
 
 By default this filter only retries GET requests, and you should leave it that way. `POST /payments` may have taken the money before the connection broke. Retry in one layer only, too: if the gateway tries 3 times and the service inside tries 3 times, one click becomes 9 calls into a system that is already weak. How to choose timeouts, and when to stop calling altogether, is in the [post on timeouts, retries and circuit breakers](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
 
 A gateway on WebFlux serves a great many requests with very few threads. One filter that calls JDBC is enough to leave every route waiting. If your team is used to blocking code, choose the MVC version of the gateway.
 
-## What you can drop on Kubernetes
+## Drop Eureka and Config Server on Kubernetes
 
-With Kubernetes in place I drop Eureka, and usually the Config Server as well, because ConfigMaps and Secrets are enough. Running two phone books side by side only buys you another thing that can disagree. The gateway depends: if all you need is TLS and routing by path, an Ingress or the Gateway API will do; if you need logic in Java, keep Spring Cloud Gateway.
+With Kubernetes in place I drop Eureka, and usually the Config Server as well, because ConfigMaps and Secrets are enough. If you run two service discovery systems side by side, their lists can disagree. The gateway depends: if all you need is TLS and routing by path, an Ingress or the Gateway API will do; if you need logic in Java, keep Spring Cloud Gateway.
 
 On virtual machines, with all services in Java and nobody to run Kubernetes, Eureka and the Config Server are still worth using. The Config Server reads from Git, so you get a history of changes.
 
@@ -147,7 +147,7 @@ Before copying configuration from the web, check the version numbers. Spring Clo
 
 ## Exercises
 
-### Exercise 1: Review a gateway config
+### Exercise 1: Review a Spring Cloud Gateway config
 
 An AI writes this, with the note "fault tolerant: retries every request 3 times, checks quotas in a filter":
 
@@ -171,14 +171,14 @@ The most dangerous is retrying `POST /api/payments`. The request may have taken 
 The prefix is out of date. Current versions read `spring.cloud.gateway.server.webflux.routes`, so these routes are never loaded and every request gets a 404. Ironically, that is what keeps the other two bugs from doing harm yet.
 ::::
 
-### Exercise 2: A colleague wants Eureka to forget faster
+### Exercise 2: Turn off self-preservation and shorten the Eureka lease
 
 After the 98-of-194 incident, a colleague suggests turning off self-preservation and cutting the lease from 90 seconds to 10, "so we don't need retries". What do you answer?
 
 ::::deep[Solution to Exercise 2]
 The dead machine would disappear sooner, but you'd still have more than ten seconds of errors, plus the two caches in the gateway and the LoadBalancer. Trying again on another machine helps from the very first request.
 
-It has a risk of its own: a 10-second network hiccup and Eureka removes machines that are perfectly healthy, turning a small incident into a big one.
+It has a risk of its own: after a 10-second network interruption, Eureka removes machines that are perfectly healthy, turning a small incident into a big one.
 
 Suggest the other order: `Retry=2` for GET and a 500 ms connect timeout, then repeat the same `kill -9` experiment and look at the numbers together. With only a few machines, turning off self-preservation can be acceptable, but do it afterwards.
 ::::

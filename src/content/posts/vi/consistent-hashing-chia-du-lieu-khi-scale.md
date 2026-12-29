@@ -17,13 +17,13 @@ Chia key bằng phép lấy dư theo số máy thì đổi số máy là gần n
 
 Cụm Redis có 4 máy giữ 20 triệu key, key nào vào máy nào thì tính bằng `hash(key) % 4`. Giờ cao điểm thấy hơi căng, team thêm máy thứ năm và đổi 4 thành 5. Khoảng 16 triệu key bỗng "không tìm thấy". Chúng vẫn còn đó, chỉ là phép tính mới trỏ sang máy khác.
 
-Tỉ lệ trúng cache từ 95% rơi xuống khoảng 20%. Trước đây database chỉ phải trả lời 5% số lượt đọc, giờ là 80%, gấp 16 lần. Thêm máy để đỡ tải mà lại làm sập thứ đứng phía sau.
+Tỉ lệ trúng cache từ 95% rơi xuống khoảng 20%. Trước đây database chỉ phải trả lời 5% số lượt đọc, giờ là 80%, gấp 16 lần. Team thêm máy để giảm tải cho cache, nhưng việc đó lại làm database quá tải.
 
-Một key chỉ ở yên khi chia cho 4 và chia cho 5 ra cùng số dư, và cứ 20 số mới có 4 số như vậy. Bớt máy cũng tương tự: 4 xuống 3 thì 75% số key đổi chỗ.
+Một key chỉ ở lại máy cũ khi chia cho 4 và chia cho 5 ra cùng số dư, và cứ 20 số mới có 4 số như vậy. Bớt máy cũng tương tự: 4 xuống 3 thì 75% số key đổi chỗ.
 
-## Đặt máy và key lên một vòng tròn
+## Cách hash ring chọn máy cho mỗi key
 
-Hãy hình dung một mặt đồng hồ. Băm tên từng máy ra một con số, chấm nó lên vòng. Băm key ra một con số, cũng chấm lên. Từ chỗ của key đi theo chiều kim đồng hồ, gặp máy nào trước thì key thuộc máy đó.
+Consistent hashing xếp mọi giá trị băm lên một vòng tròn, gọi là vòng băm (hash ring), giống các số trên mặt đồng hồ. Băm tên từng máy ra một con số rồi chấm nó lên vòng. Băm key ra một con số và cũng chấm lên. Từ chỗ của key đi theo chiều kim đồng hồ, gặp máy nào trước thì key thuộc máy đó.
 
 ```mermaid
 flowchart TD
@@ -32,15 +32,15 @@ flowchart TD
   A["Thêm node"] --> M["Chỉ đoạn ngay trước nó bị dời"]
 ```
 
-Thêm một máy là thêm một chấm. Chỉ những key nằm giữa chấm mới và chấm liền trước nó đổi chủ, còn lại không ai biết có người mới tới. Với 5 máy thì trung bình khoảng một phần năm số key phải dời.
+Thêm một máy là thêm một chấm. Chỉ những key nằm giữa chấm mới và chấm liền trước nó chuyển sang máy mới, các key còn lại vẫn ở máy cũ. Với 5 máy thì trung bình khoảng một phần năm số key phải dời.
 
-## Bốn chấm thì chưa đều
+## Virtual node giúp chia key đều giữa các máy
 
 Mình chạy thử 100.000 key với 4 máy, mỗi máy một chấm. Kết quả là một máy giữ 49.319 key, máy ít nhất có 13.093. Các chấm rơi ngẫu nhiên nên khoảng cách giữa chúng rất lệch. Thêm máy thứ năm thì nó lấy 29.885 key, tất cả từ đúng một máy bên cạnh.
 
-Cách chữa là cho mỗi máy nhiều chấm, gọi là virtual node. Vẫn 100.000 key đó, đặt 160 chấm cho mỗi máy, số key mỗi máy giữ nằm giữa 23.224 và 26.900. Thêm máy thứ năm, 20.923 key phải dời và cả bốn máy cũ cùng góp. Chia lấy dư trên cùng bộ key thì dời 80.142.
+Cách khắc phục là cho mỗi máy nhiều chấm, gọi là virtual node. Vẫn 100.000 key đó, đặt 160 chấm cho mỗi máy, số key mỗi máy giữ nằm giữa 23.224 và 26.900. Thêm máy thứ năm, 20.923 key phải dời và cả bốn máy cũ cùng góp. Chia lấy dư trên cùng bộ key thì dời 80.142.
 
-Lúc một máy chết cũng nhờ vậy mà đỡ. Phần của nó chia cho cả ba máy còn lại, thay vì dồn hết lên một máy hàng xóm và kéo máy đó chết theo. Máy nào khoẻ gấp đôi thì cho gấp đôi số chấm.
+Virtual node cũng có ích khi một máy chết. Phần key của nó được chia cho cả ba máy còn lại, thay vì dồn hết lên một máy bên cạnh và làm máy đó quá tải theo. Máy nào có cấu hình mạnh gấp đôi thì cho gấp đôi số chấm.
 
 ```java
 class ConsistentHashRouter {
@@ -62,17 +62,17 @@ class ConsistentHashRouter {
 }
 ```
 
-`TreeMap` giữ các chấm theo thứ tự, `ceilingEntry` tìm chấm gần nhất phía sau. Quên dòng quay về đầu vòng thì những key nằm sau chấm cuối cùng sẽ gặp `NullPointerException`, lỗi này ít xảy ra nên test hay lọt. Đừng dùng `String.hashCode()` ở đây, các chuỗi gần giống nhau như `node1#1` và `node1#2` cho ra những số sát nhau, chấm sẽ dồn cục.
+`TreeMap` giữ các chấm theo thứ tự, `ceilingEntry` tìm chấm gần nhất phía sau. Quên dòng quay về đầu vòng thì những key nằm sau chấm cuối cùng sẽ gặp `NullPointerException`, lỗi này ít xảy ra nên test thường không phát hiện được. Đừng dùng `String.hashCode()` ở đây, vì các chuỗi gần giống nhau như `node1#1` và `node1#2` cho ra những số sát nhau và các chấm sẽ dồn vào một đoạn của vòng.
 
-## Trước khi tự viết
+## Redis Cluster và giới hạn của consistent hashing
 
-Redis Cluster đã lo việc này bằng cách khác: 16.384 ngăn cố định, mỗi máy giữ một số ngăn, thêm máy thì chuyển bớt ngăn sang. Đang dùng nó thì không cần vòng băm nào nữa. Tự viết chỉ hợp lý khi bạn chia key từ phía client cho nhiều cache độc lập, hoặc muốn một người dùng luôn về cùng một server.
+Redis Cluster đã giải quyết việc này bằng cách khác. Nó chia key vào 16.384 hash slot cố định, mỗi máy giữ một số slot, thêm máy thì chuyển bớt slot sang. Đang dùng Redis Cluster thì bạn không cần tự viết vòng băm. Tự viết chỉ hợp lý khi bạn chia key từ phía client cho nhiều cache độc lập, hoặc muốn một người dùng luôn về cùng một server.
 
-Vòng băm cũng có hai việc nó không làm được. Một key quá nóng vẫn nằm trọn trên một máy, phải [xử lý riêng](https://steelreed.com/interview/caching-redis/redis-latency-hot-key-big-key/). Và key đã băm thì mất thứ tự, muốn lấy một khoảng key liền nhau phải hỏi mọi máy.
+Vòng băm cũng có hai việc nó không làm được. Một key được đọc quá nhiều (hot key) vẫn nằm trọn trên một máy, phải [xử lý riêng](https://steelreed.com/interview/caching-redis/redis-latency-hot-key-big-key/). Và key đã băm thì mất thứ tự, muốn lấy một khoảng key liền nhau phải hỏi mọi máy.
 
 ## Bài tập
 
-### Bài 1: Router AI viết
+### Bài 1: Tìm lỗi trong router consistent hashing do AI viết
 
 AI viết đoạn này và ghi chú "consistent hashing, thêm máy chỉ dời ít key". Nó sai ở đâu, và test nào chứng minh được?
 
@@ -84,12 +84,12 @@ String route(String key) {
 ```
 
 ::::deep[Lời giải Bài 1]
-Vòng có đó nhưng không được dùng. Đoạn này vẫn chia lấy dư, chỉ là trên danh sách dài hơn vì mỗi máy lặp lại 160 lần. Phải tìm chấm phía sau bằng `ceilingEntry`.
+Code có tạo vòng băm nhưng không dùng tới thứ tự các chấm trên vòng. Đoạn này vẫn chia lấy dư, chỉ là trên danh sách dài hơn vì mỗi máy lặp lại 160 lần. Phải tìm chấm phía sau bằng `ceilingEntry`.
 
 Test: lấy 100.000 key, ghi lại máy của từng key khi có 4 máy, thêm máy thứ năm rồi đếm số key đổi máy. Chạy thử với đoạn trên ra 78.717, trong khi router đúng ra khoảng 20.000. Đặt ngưỡng 25.000 là test bắt được ngay.
 ::::
 
-Chia database cũng gặp đúng chuyện này, và cách làm quen thuộc hơn ở đó là [logical shard](https://steelreed.com/posts/sharding-chon-shard-key-va-resharding/).
+Chia database ra nhiều máy cũng gặp vấn đề này, và cách làm phổ biến hơn ở đó là [logical shard](https://steelreed.com/posts/sharding-chon-shard-key-va-resharding/).
 
 ## Từ vựng tiếng Anh
 

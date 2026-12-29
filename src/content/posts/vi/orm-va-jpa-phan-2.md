@@ -17,18 +17,18 @@ tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-
 :::
 
 ::::sheet
-### Chọn kiểu truy vấn
-Derived query sinh câu truy vấn từ **tên method**, hết sức khi cần group by hay lọc động. Lúc đó chuyển sang **JPQL**, **native** hoặc **Specification**.
+### Chọn derived query, JPQL, native query hay Specification
+Derived query được sinh từ tên method nên không làm được group by hay lọc động. Khi đó bạn chuyển sang ba cách còn lại.
 
 | Kiểu | Dùng khi |
 | --- | --- |
 | Derived query | 1–2 điều kiện đơn giản |
 | JPQL `@Query` | Join, group by, truy vấn cố định |
-| Native | Tính năng riêng của DB: window, upsert |
-| Specification | Bộ lọc động, bỏ trống thì `null` |
+| Native | Cú pháp riêng của database, như upsert, `jsonb` |
+| Specification | Bộ lọc động, ô bỏ trống thì không lọc |
 
 ### Bulk update với @Modifying
-Một câu SQL sửa nhiều dòng, không cần load entity. **Bắt buộc có transaction**, và nó đi thẳng xuống DB, bỏ qua persistence context.
+**Bulk update** sửa nhiều dòng bằng một câu SQL. Nó bắt buộc có transaction và không cập nhật các entity đã đọc lên trước đó.
 
 ```java
 @Modifying(clearAutomatically = true,
@@ -41,7 +41,7 @@ int updateStatus(@Param("id") Long id,
 ```
 
 ### @Transactional chạy qua proxy
-Spring bọc bean bằng **AOP proxy**: lời gọi từ bên ngoài đi qua proxy mới được mở transaction. Gọi `this.method()` thì proxy không biết.
+Spring bọc bean trong một **AOP proxy**, và chính proxy này mở transaction. Lời gọi `this.method()` không đi qua proxy nên không có transaction.
 
 ```mermaid
 sequenceDiagram
@@ -56,33 +56,33 @@ sequenceDiagram
 ```
 
 ### Ba cách chống lost update
-Hai người cùng đọc `seats_left = 1` rồi cùng ghi 0: khoá học nhận quá chỗ. Chọn cách chặn theo **mức contention**.
+**Lost update** xảy ra khi hai người cùng đọc `seats_left = 1` rồi cùng ghi 0, nên khoá học nhận quá chỗ. Chọn cách chặn theo mức tranh chấp.
 
-- `@Version`: xung đột hiếm, xung đột thì exception, retry.
-- `FOR UPDATE`: xung đột nhiều, đặt lock timeout.
-- Conditional UPDATE `where seatsLeft > 0`: thao tác đơn giản.
-- Luôn kèm unique constraint chặn đăng ký trùng.
+- `@Version` hợp khi ít xung đột, gặp xung đột thì ném lỗi để thử lại.
+- `FOR UPDATE` hợp khi phải đọc nhiều thứ rồi mới quyết.
+- `UPDATE` có `where seatsLeft > 0` hợp với phép trừ đơn giản.
+- Cách nào cũng cần unique constraint để chặn đăng ký trùng.
 
 ### Tắt open-session-in-view
-OSIV giữ `EntityManager` mở suốt request để lazy loading chạy ở controller. Cái giá: **giữ connection lâu** và **che N+1**.
+**Open-session-in-view** giữ session JPA mở suốt request, nên connection bị giữ lâu và lỗi N+1 khó thấy.
 
-- Tắt: `spring.jpa.open-in-view=false`.
-- Lỗi `LazyInitializationException` chỉ đúng chỗ cần fetch join.
-- Fetch đủ trong service, trả DTO.
+- Tắt bằng `spring.jpa.open-in-view=false`.
+- Chỗ ném `LazyInitializationException` là chỗ cần thêm fetch join.
+- Service đọc đủ dữ liệu rồi trả DTO.
 
 ### Ghi nhớ
-- Bulk `@Modifying` bỏ qua `@Version`, cascade, callback, cache.
-- Mặc định chỉ rollback với `RuntimeException` và `Error`.
+- Câu `@Modifying` bỏ qua `@Version`, cascade và `@PreUpdate`.
+- Mặc định Spring chỉ rollback với `RuntimeException` và `Error`.
 - Đặt `@Transactional` ở tầng service, không ở controller.
-- Luôn dùng tham số bind, không nối chuỗi SQL.
+- Truyền giá trị qua tham số như `:id`, không nối chuỗi SQL.
 ### Điểm phỏng vấn
-- Vì sao self-invocation mất transaction? → `this.method()` gọi thẳng object, không qua proxy.
-- `UnexpectedRollbackException` từ đâu? → Method con `REQUIRED` ném lỗi, đánh dấu rollback-only.
-- `REQUIRES_NEW` rủi ro gì? → Giữ hai connection, cạn pool khi tải cao.
+- Vì sao self-invocation mất transaction? → `this.method()` gọi thẳng object gốc, không qua proxy.
+- `UnexpectedRollbackException` từ đâu ra? → Method con `REQUIRED` ném lỗi nên transaction chung bị đánh dấu rollback-only.
+- `REQUIRES_NEW` có rủi ro gì? → Một request giữ hai connection, dễ cạn pool khi tải cao.
 ### Lỗi thường gặp
-- Ném checked exception và tưởng đã rollback, thực ra vẫn commit.
-- Gọi HTTP, gửi email bên trong `@Transactional`, giữ connection suốt thời gian đó.
-- Viết `from user` trong JPQL: sau `FROM` là tên entity `User`.
+- Ném checked exception và tưởng đã rollback, trong khi Spring vẫn commit.
+- Gọi HTTP hay gửi email trong `@Transactional` làm connection bị giữ suốt lúc chờ.
+- Viết tên bảng `users` trong JPQL thay vì tên entity `User`.
 ::::
 
 ::::lab
@@ -123,9 +123,9 @@ flowchart LR
   W --> X["101 học viên / 100 chỗ"]
 ```
 
-Lúc chỉ còn một chỗ, hai transaction cùng đọc ra 1, cùng ghi 0, rồi cùng thêm một dòng đăng ký. Cả hai commit êm đẹp. Transaction lo cho các bước bên trong nó cùng xong hoặc cùng huỷ, còn chuyện hai người chen nhau thì nó để mặc.
+Lúc chỉ còn một chỗ, hai transaction cùng đọc ra 1, cùng ghi 0, rồi cùng thêm một dòng đăng ký. Cả hai đều commit thành công. Transaction bảo đảm các bước bên trong nó cùng xong hoặc cùng huỷ, nhưng không ngăn hai transaction cùng đọc một giá trị rồi ghi đè lên nhau.
 
-## Để câu UPDATE tự xét còn chỗ không
+## Chống đăng ký quá chỗ bằng UPDATE có điều kiện
 
 ```java
 public interface CourseRepository extends JpaRepository<Course, Long> {
@@ -150,35 +150,35 @@ class EnrollmentService {                          // gọi từ controller, đi
 
 `takeSeat` vừa xét vừa trừ trong một câu. Người tới sau phải chờ dòng đó, tới lượt thì `seatsLeft` đã là 0, câu lệnh đổi 0 dòng và `enroll` ném lỗi. Một người bấm hai lần thì vướng unique trên cặp (student, course), cả transaction bị huỷ và chỗ vừa trừ được trả lại.
 
-Muốn tin được thì viết test bắn 20 request song song vào khoá còn 5 chỗ, phải ra đúng 5 dòng. `findForUpdate` để dành cho lúc phải đọc nhiều thứ rồi mới quyết, còn `@Version` hợp với chỗ hiếm khi hai người cùng sửa. Số đo của từng cách có ở [bài đặt vé 100 ghế](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
+Để kiểm chứng, hãy viết test gửi 20 request song song vào khoá còn 5 chỗ, kết quả phải đúng 5 dòng. `findForUpdate` dùng khi phải đọc nhiều thứ rồi mới quyết, còn `@Version` hợp với chỗ hiếm khi hai người cùng sửa. Số đo của từng cách có ở [bài đặt vé 100 ghế](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
 
-## Hôm sau có người tách hàm
+## Gọi qua this làm mất @Transactional (self-invocation)
 
-Controller giờ gọi `register`, và `register` gọi `enroll` ngay trong cùng class. Lời gọi qua `this` không đi qua proxy của Spring nên `enroll` không còn transaction nào. Với `takeSeat` thì bạn biết ngay, vì `@Modifying` đòi có transaction và ném `TransactionRequiredException`. Những hàm chỉ gọi `save` mới đáng sợ: mỗi `save` tự commit riêng, hỏng giữa chừng thì phần trước nằm lại trong bảng.
+Giả sử sau này có người tách hàm: controller gọi `register`, và `register` gọi `enroll` ngay trong cùng class. Lời gọi qua `this` không đi qua proxy của Spring nên `enroll` không còn transaction nào. Với `takeSeat` thì bạn biết ngay, vì `@Modifying` đòi có transaction, thiếu thì Spring ném `InvalidDataAccessApiUsageException` với nguyên nhân là `TransactionRequiredException`. Những hàm chỉ gọi `save` thì khó phát hiện hơn: mỗi `save` tự commit riêng, hỏng giữa chừng thì phần đã lưu vẫn còn trong bảng.
 
-Chuyển `enroll` sang một bean khác là xong. Annotation này còn vài kiểu không chạy nữa, như method `private`, hay checked exception vẫn commit, có ở [bài về @Transactional](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/).
+Cách sửa là chuyển `enroll` sang một bean khác. `@Transactional` còn vài trường hợp không có tác dụng như bạn nghĩ, chẳng hạn method `private`, hay checked exception vẫn commit. Các trường hợp đó có ở [bài về @Transactional](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/).
 
-## Entity trong bộ nhớ không biết gì về câu UPDATE
+## @Modifying làm entity trong persistence context bị cũ
 
-Giả sử trong cùng transaction bạn đã đọc `Course` lên trước, rồi mới gọi `takeSeat`. Database đã trừ, object trong tay bạn vẫn ghi số chỗ cũ, và đọc lại bằng `findById` cũng ra đúng object cũ đó. Khai `@Modifying(clearAutomatically = true, flushAutomatically = true)` thì những thay đổi đang chờ được đẩy xuống trước, sau đó JPA quên hết entity cũ.
+Giả sử trong cùng transaction bạn đã đọc `Course` lên trước, rồi mới gọi `takeSeat`. Database đã trừ, nhưng object bạn đang giữ vẫn ghi số chỗ cũ. Đọc lại bằng `findById` cũng ra đúng object cũ đó, vì JPA lấy nó từ persistence context, tức vùng nhớ chứa các entity của transaction. Khai `@Modifying(clearAutomatically = true, flushAutomatically = true)` thì những thay đổi đang chờ được đẩy xuống trước, sau đó persistence context được xoá sạch, nên lần đọc sau lấy dữ liệu mới từ database.
 
-Câu `UPDATE` kiểu này cũng bỏ qua `@Version`, `@PreUpdate` và cascade. Bù lại, đổi trạng thái 10.000 dòng chỉ tốn một câu, trong khi đi bằng entity là đọc lên 10.000 object. Mình dùng entity khi sửa vài dòng và cần những thứ vừa kể.
+Câu `UPDATE` kiểu này cũng bỏ qua `@Version`, `@PreUpdate` và cascade. Bù lại, đổi trạng thái 10.000 dòng chỉ tốn một câu, trong khi sửa qua entity thì phải đọc lên 10.000 object. Mình dùng entity khi sửa vài dòng và cần những thứ vừa kể.
 
-## Khi tên method dài hơn câu query
+## Chọn derived query, JPQL, native query hay Specification
 
-Một hai điều kiện thì cứ để Spring Data sinh query từ tên method, `findByStatus` đọc là hiểu. Tới cỡ `findByStatusAndPriceBetweenAndTeacherNameContainingIgnoreCaseOrderByCreatedAtDesc` thì chuyển sang `@Query`.
+Một hai điều kiện thì cứ để Spring Data sinh query từ tên method (derived query), `findByStatus` đọc là hiểu. Tới cỡ `findByStatusAndPriceBetweenAndTeacherNameContainingIgnoreCaseOrderByCreatedAtDesc` thì chuyển sang `@Query`.
 
 Mặc định trong đó là JPQL, viết theo tên entity và field, nên phải viết `from User u`, viết tên bảng `users` là app không khởi động được. JPQL lo được JOIN và GROUP BY cố định. Cần cú pháp riêng của database, như toán tử `jsonb` của PostgreSQL, thì thêm `nativeQuery = true`, và nhớ test trên đúng loại database đó. Màn tìm kiếm có năm ô lọc, ô nào cũng bỏ trống được, thì ghép bằng [Specification](https://steelreed.com/posts/phan-trang-va-loc-dong-jpa-specification/). Viết kiểu nào thì giá trị người dùng gửi lên cũng đi qua tham số như `:id`, đừng nối chuỗi.
 
 ## Tắt open-session-in-view
 
-Spring Boot mặc định giữ session JPA mở tới khi viết xong response, nên controller gọi `course.getTeacher()` vẫn ra dữ liệu. Tiện lúc đầu, nhưng mỗi lần gọi như vậy là một câu SQL chạy lén ngoài service, và connection bị giữ cả request.
+Spring Boot mặc định giữ session JPA mở tới khi viết xong response, nên controller gọi `course.getTeacher()` vẫn ra dữ liệu. Tiện lúc đầu, nhưng mỗi lần gọi như vậy là một câu SQL chạy ngoài service mà bạn khó nhận ra, và connection bị giữ cả request.
 
 Đặt `spring.jpa.open-in-view=false`. Sau đó sẽ có vài chỗ ném `LazyInitializationException`, đó chính là những chỗ service chưa lấy đủ dữ liệu. Thêm fetch join ở đó rồi trả DTO ra ngoài.
 
 ## Bài tập
 
-### Bài 1: Duyệt import "mỗi dòng một transaction"
+### Bài 1: Import mỗi dòng một transaction với REQUIRES_NEW
 
 AI mô tả: "mỗi dòng một transaction riêng nhờ `REQUIRES_NEW`, dòng lỗi rollback mà không ảnh hưởng dòng khác". Bạn import 1.000 dòng, dòng 500 sai, và trong database vẫn còn dữ liệu dở của dòng 500. Tìm lỗi, nghĩ ra một test bắt được nó, rồi sửa.
 
@@ -205,7 +205,7 @@ Test: import 3 dòng, dòng 2 sai. Database phải có đúng 2 dòng và không
 Sửa: tách `importOne` sang bean `RowImporter`, đặt `@Transactional(propagation = REQUIRES_NEW, rollbackFor = InvalidRowException.class)`, và validate trước khi `save`. Không muốn thêm class thì dùng `TransactionTemplate` trong vòng lặp.
 ::::
 
-### Bài 2: Đọc sự cố `UnexpectedRollbackException`
+### Bài 2: Tìm nguyên nhân `UnexpectedRollbackException`
 
 Từ khi thêm tích điểm, tỉ lệ đặt hàng lỗi 500 tăng từ 0,1% lên 4%, đúng bằng tỉ lệ tích điểm thất bại. Log có `UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only` ở `OrderService.placeOrder`, ngay sau dòng `WARN loyalty failed`. Vì sao, 15 phút đầu làm gì, và sửa gốc ở đâu?
 

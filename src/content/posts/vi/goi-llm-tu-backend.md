@@ -18,30 +18,30 @@ Coi LLM như một đối tác chậm và hay quá tải: cho nó một số ch�
 :::
 
 ::::sheet
-### LLM là dependency chậm và đắt
-- Thời gian tăng theo số token sinh ra: 1–60 s, không phải 50 ms
-- Lỗi tạm thời theo tải chung: 429, 5xx, quá tải
-- Quá hạn ở phía mình rồi gọi lại: lần trước có thể vẫn bị tính tiền
-- Kết quả không tất định, có thể bị cắt vì giới hạn token
+### LLM API chậm và hay lỗi tạm thời
+- Thời gian trả lời tăng theo số token sinh ra, từ 1 tới 60 giây.
+- Provider quá tải thì trả lỗi 429 hoặc 5xx.
+- Lời gọi đã hết giờ ở phía mình vẫn có thể bị tính tiền.
+- Câu trả lời mỗi lần có thể khác, hoặc bị cắt vì chạm giới hạn token.
 
-### Bốn lớp bọc
-- **Deadline** tổng cho request, timeout client nhỏ hơn
-- **Retry** một lớp, chỉ mã tạm thời, có jitter, theo `retry-after`
-- **Bulkhead** riêng cho LLM, không dùng chung thread với checkout
-- **Fallback** model khác hoặc câu trả lời mặc định
+### Bốn cách bảo vệ service khi gọi LLM
+- Đặt một **deadline** chung cho cả request, timeout mỗi lần gọi ngắn hơn.
+- Chỉ **retry** lỗi tạm thời ở một lớp, có jitter, theo `retry-after`.
+- Dùng **bulkhead** để LLM chậm không chiếm hết thread của thanh toán.
+- Chuẩn bị **fallback** là model khác hoặc câu mặc định.
 
 ### Điểm phỏng vấn
-- Vì sao không để mặc định retry? → Với Spring AI: Anthropic tự gọi lại 2 lần, OpenAI 3 lần, Ollama và Mistral tới 10 lần, mỗi lần chờ tới 3 phút.
-- Lúc nào chuyển sang job bất đồng bộ? → Khi một lần gọi vượt ~30 s hoặc vượt timeout của proxy.
+- Vì sao không để retry mặc định? → Spring AI gọi lại quá nhiều: Anthropic 2 lần, OpenAI 3 lần, Ollama và Mistral tới 10 lần, mỗi lần chờ tới 3 phút.
+- Khi nào chuyển sang job bất đồng bộ? → Khi một lần gọi quá khoảng 30 giây hoặc quá timeout của proxy.
 ::::
 
 Trang đơn hàng có thêm một ô nhỏ: AI tóm tắt đơn trong ba câu. Chạy êm vài tuần. Một buổi chiều provider chậm lên 40 giây và trả 429 cho 30% số lời gọi. Sau 90 giây, cả 200 thread của Tomcat đều đang đứng chờ tóm tắt. API thanh toán nằm chung service, không dính gì tới AI, cũng trả 503.
 
-Ô tóm tắt mất đi thì chẳng ai phàn nàn. Mất thanh toán thì khác. Nên việc đầu tiên là ngăn hai thứ đó ra.
+Thiếu ô tóm tắt thì khách vẫn mua hàng được, còn thanh toán lỗi thì không. Vì vậy việc đầu tiên là tách hai phần này ra, để LLM chậm không làm hỏng thanh toán.
 
-## Hai mươi chỗ, hết chỗ thì thôi
+## Giới hạn số lời gọi LLM cùng lúc bằng Semaphore (bulkhead)
 
-Giới hạn số lời gọi LLM chạy cùng lúc, gọi là bulkhead, giống vách ngăn trong thân tàu: thủng một khoang thì nước chỉ vào khoang đó. Một `Semaphore` là đủ:
+Hãy giới hạn số lời gọi LLM chạy cùng lúc. Kỹ thuật này gọi là bulkhead: mỗi dependency chỉ được dùng một phần tài nguyên, nên khi nó chậm thì phần còn lại vẫn chạy. Một `Semaphore` là đủ:
 
 ```java
 @Service
@@ -65,19 +65,19 @@ class OrderSummaryService {
 }
 ```
 
-Để ý `tryAcquire()` không chờ. Hết chỗ thì trả câu mặc định ngay, vì xếp hàng ở đây cũng là giữ thread, tức là quay lại chuyện cũ. Con số 20 đến từ rate limit bên provider và số thread bạn chịu mất, chỉnh sau khi đo.
+Để ý `tryAcquire()` không chờ. Hết chỗ thì trả câu mặc định ngay, vì xếp hàng ở đây cũng giữ thread, và Tomcat lại hết thread như sự cố ở trên. Con số 20 tính từ rate limit của provider và số thread bạn chấp nhận dành cho LLM, chỉnh lại sau khi đo.
 
-Bật virtual thread thì Tomcat không cạn thread nữa, nhưng vẫn cần giới hạn này. Không có nó, lúc provider chậm bạn sẽ gửi đi hàng nghìn lời gọi cùng lúc và ăn thêm 429.
+Bật virtual thread thì Tomcat không cạn thread nữa, nhưng vẫn cần giới hạn này. Không có nó, lúc provider chậm bạn sẽ gửi đi hàng nghìn lời gọi cùng lúc và nhận thêm nhiều lỗi 429.
 
-## Lớp nào cũng tốt bụng thử lại
+## Chỉ retry lời gọi LLM ở một lớp
 
 LLM API lỗi tạm thời nhiều hơn API thường, nên thư viện nào cũng làm sẵn phần thử lại. Rắc rối là bạn thường không biết nó đang làm. SDK của Anthropic tự gọi lại 2 lần, và Spring AI đặt timeout 60 giây cho mỗi lần. Vậy một lần bấm nút có thể giữ thread hơn 3 phút. Với OpenAI, Spring AI mặc định gọi lại 3 lần, còn Ollama và Mistral thì tới 10.
 
 Thêm `@Retryable` của mình ở ngoài nữa là các con số nhân với nhau. Hãy chọn một lớp để thử lại, mình thường để SDK làm vì nó đã biết đọc `retry-after`, rồi hạ số lần xuống bằng `spring.ai.anthropic.max-retries=1`.
 
-Chỉ nên thử lại 429, lỗi 5xx và lỗi mạng. 400 là request sai, gửi lại vẫn sai. Cũng nhớ là khi bên mình hết giờ trước, provider có thể vẫn chạy tới cùng và tính tiền, nên thử lại nhiều là tốn thật.
+Chỉ nên thử lại 429, lỗi 5xx và lỗi mạng. 400 là request sai, gửi lại vẫn sai. Cũng nhớ là khi bên mình hết giờ trước, provider có thể vẫn chạy tới cùng và tính tiền, nên thử lại nhiều thì tốn thêm tiền.
 
-## Mười lăm giây cho cả request
+## Đặt deadline chung cho cả request và chuẩn bị fallback
 
 Thay vì chỉnh từng timeout, bắt đầu từ chỗ người dùng chịu chờ bao lâu. Ở trang này là 15 giây cho tất cả, kể cả thử lại:
 
@@ -89,19 +89,19 @@ flowchart LR
   P -- "stream" --> C["Client qua SSE"]
 ```
 
-Hai lần gọi, mỗi lần tối đa 7 giây (`spring.ai.anthropic.timeout=7s`), cộng một quãng nghỉ ngắn là vừa. Phép tính này có một lỗ hổng: provider trả `retry-after: 30` thì SDK chờ đúng 30 giây. Muốn chặn cứng, chạy lời gọi trong `CompletableFuture` với `orTimeout`. Người dùng được trả lời đúng hạn, còn chỗ trong semaphore thì chỉ trả lại khi lời gọi bên dưới xong hẳn.
+Hai lần gọi, mỗi lần tối đa 7 giây (`spring.ai.anthropic.timeout=7s`), cộng một quãng nghỉ ngắn là vừa. Phép tính này còn thiếu một trường hợp: provider trả `retry-after: 30` thì SDK chờ đúng 30 giây. Muốn chắc chắn không quá 15 giây, chạy lời gọi trong `CompletableFuture` với `orTimeout`. Người dùng được trả lời đúng hạn, còn chỗ trong semaphore thì chỉ trả lại khi lời gọi bên dưới xong hẳn.
 
-Nhánh dự phòng có thể là một model khác, hoặc chỉ một câu "chưa có tóm tắt". Chọn cái nào cũng nên ghi log, nếu không sẽ có ngày cả tuần chạy bằng câu mặc định mà không ai biết.
+Nhánh dự phòng có thể là một model khác, hoặc chỉ một câu "chưa có tóm tắt". Chọn cái nào cũng nên ghi log mỗi lần dùng, nếu không thì trang có thể hiện câu mặc định cả tuần mà không ai biết.
 
-## Khi câu trả lời dài hơn sự kiên nhẫn
+## Chọn chờ kết quả, stream qua SSE hay chạy job nền
 
 Phân loại hay trích JSON thường xong trong vài giây, cứ gọi rồi chờ. Chat thì nên stream qua SSE để người ta đọc dần. Lúc đó HTTP 200 đã gửi đi từ đầu, nên lỗi giữa chừng phải báo bằng một sự kiện riêng, và cần thêm timeout giữa hai đoạn chữ, ví dụ `Flux.timeout(Duration.ofSeconds(10))`. Việc nào quá 30 giây, như đọc một hợp đồng dài, thì trả `202` rồi làm ở nền.
 
-Kiểu nào cũng phải xem lý do model dừng. Chạm giới hạn token thì vẫn là HTTP 200, nhưng câu trả lời bị cắt ngang: Anthropic ghi `stop_reason: "max_tokens"`, OpenAI ghi `finish_reason: "length"`. JSON cụt mà lưu vào database thì mấy hôm sau mới lộ.
+Kiểu nào cũng phải xem lý do model dừng. Chạm giới hạn token thì vẫn là HTTP 200, nhưng câu trả lời bị cắt ngang: Anthropic ghi `stop_reason: "max_tokens"`, OpenAI ghi `finish_reason: "length"`. Nếu lưu đoạn JSON bị cắt đó vào database, có thể vài hôm sau bạn mới phát hiện.
 
 ## Bài tập
 
-### Bài 1: Retry cho chắc
+### Bài 1: Duyệt đoạn @Retryable bọc lời gọi LLM
 
 AI thêm đoạn dưới, mô tả "chịu lỗi tạm thời của provider". App gọi Claude qua Spring AI, cấu hình để mặc định. Tìm lỗi, nêu cách chứng minh, rồi sửa.
 
@@ -122,7 +122,7 @@ public String classify(String ticket) {
 Sửa: bỏ `@Retryable`, đặt `max-retries` là 1, timeout ngắn, thêm bulkhead và câu mặc định.
 ::::
 
-### Bài 2: Mười lăm phút sau khi bật tính năng
+### Bài 2: Lời gọi LLM chậm làm Tomcat hết thread
 
 "Gợi ý trả lời" vừa bật cho 100% người dùng được 15 phút. p99 của lời gọi LLM từ 4 giây lên 38 giây, tỉ lệ 429 từ 0 lên 30%. Tomcat bận 200/200 thread, API thanh toán trong cùng service lỗi 25%. Chuyện gì xảy ra, làm gì ngay, sửa gốc ở đâu?
 

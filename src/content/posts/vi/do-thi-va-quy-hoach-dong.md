@@ -17,16 +17,16 @@ Với quy hoạch động, nói được `dp[...]` nghĩa là gì bằng một c
 :::
 
 ::::sheet
-### Biểu diễn đồ thị
-Đồ thị gần như luôn lưu bằng **danh sách kề**. Lưới 2D là đồ thị ngầm: mỗi ô nối 4 ô kề, không cần dựng đồ thị.
+### Danh sách kề và ma trận kề
+Hầu hết bài đồ thị dùng **danh sách kề**. Lưới 2D cũng là đồ thị, mỗi ô nối với 4 ô bên cạnh.
 
 | Cách lưu | Bộ nhớ | Dùng khi |
 | --- | --- | --- |
-| Danh sách kề | O(V + E) | Đồ thị thưa: hầu hết bài |
-| Ma trận kề | O(V²) | Đồ thị dày, V nhỏ |
+| Danh sách kề | O(V + E) | Đồ thị thưa |
+| Ma trận kề | O(V²) | Đồ thị dày và V nhỏ |
 
-### BFS, DFS và Dijkstra
-**BFS** dùng queue, cho đường ngắn nhất theo số cạnh. Cạnh có trọng số không âm thì **Dijkstra** với `PriorityQueue`, O(E log V).
+### BFS, Dijkstra và Bellman-Ford
+**BFS** dùng queue và tìm đường có ít cạnh nhất. Khi cạnh có trọng số không âm, dùng **Dijkstra** với `PriorityQueue`.
 
 ```mermaid
 flowchart TD
@@ -36,23 +36,23 @@ flowchart TD
 ```
 
 ### Topological sort và union-find
-**Topological sort** (Kahn) xếp thứ tự có phụ thuộc; không xếp hết đỉnh là có chu trình. **Union-find** trả lời "cùng nhóm không" khi cạnh thêm dần, gần O(1).
+Topological sort xếp thứ tự các việc phụ thuộc nhau. Union-find cho biết hai đỉnh đã cùng nhóm chưa khi thêm dần cạnh.
 
-- Kahn: đỉnh in-degree 0 vào queue, giảm in-degree đỉnh kề
-- Union-find: nén đường đi + gộp theo hạng
-- Cạnh nối hai đỉnh đã cùng nhóm là cạnh khép chu trình
+- Kahn lấy đỉnh in-degree 0 rồi giảm in-degree đỉnh kề.
+- Union-find nén đường đi và gộp theo hạng nên gần O(1).
+- Cạnh nối hai đỉnh cùng nhóm tạo chu trình.
 
-### Quy hoạch động
-Dùng khi đề hỏi **số cách, min/max**, và bài con lặp lại. Định nghĩa `dp[...]` **bằng một câu** trước, rồi mới viết công thức.
+### Quy hoạch động: định nghĩa dp và công thức
+Dùng **quy hoạch động** khi đề hỏi số cách, min hoặc max và bài con lặp lại. Nói `dp[...]` nghĩa là gì bằng một câu trước khi viết công thức.
 
-| Bài | `dp` nghĩa là | Chuyển |
+| Bài | `dp` nghĩa là | Công thức |
 | --- | --- | --- |
 | Leo cầu thang | Số cách tới bậc i | `ways[i-1] + ways[i-2]` |
-| Đổi tiền | Ít đồng nhất ra a | `min(dp[a-c] + 1)` |
-| Knapsack 0/1 | Giá trị lớn nhất, sức chứa c | c giảm dần |
+| Đổi tiền | Số đồng ít nhất cho a | `min(dp[a-c] + 1)` |
+| Knapsack 0/1 | Giá trị lớn nhất với sức chứa c | `max(dp[c], dp[c-w] + v)` |
 
-### Knapsack 0/1 cho đúng
-Duyệt sức chứa **từ lớn về nhỏ** để `dp[c - w]` vẫn là giá trị trước khi xét món này. Duyệt xuôi thành dùng một món nhiều lần.
+### Knapsack 0/1 duyệt sức chứa từ lớn về nhỏ
+Duyệt từ lớn về nhỏ thì `dp[c - w]` vẫn là giá trị trước khi xét món này. Duyệt từ nhỏ lên thì một món bị lấy nhiều lần.
 
 ```java
 for (int i = 0; i < weight.length; i++)
@@ -62,29 +62,29 @@ for (int i = 0; i < weight.length; i++)
 ```
 
 ### Ghi nhớ
-- Nói tín hiệu, kỹ thuật, độ phức tạp trước khi code.
-- Memo top-down dễ viết; bảng bottom-up không tràn stack.
-- Đổi tiền: "vô cực" là `amount + 1` để khỏi tràn số.
-- Knapsack O(n·C) là pseudo-polynomial, C lớn thì không dùng.
+- Nói dấu hiệu trong đề, cách làm và độ phức tạp trước khi code.
+- Đệ quy có memo dễ viết, điền bảng thì không lo tràn stack.
+- Bài đổi tiền dùng `amount + 1` làm vô cực để không tràn số.
+- Knapsack chạy O(n·C), không hợp khi C quá lớn.
 ### Điểm phỏng vấn
-- BFS hay Dijkstra? → Không trọng số: BFS; trọng số không âm: Dijkstra.
-- Phát hiện chu trình có hướng? → Kahn không xếp được hết đỉnh.
-- Vì sao đổi tiền không tham lam? → `{1, 3, 4}` ra 6: tham lam 3 đồng, đúng 2.
+- Khi nào dùng BFS hay Dijkstra? → BFS khi không có trọng số, Dijkstra khi trọng số không âm.
+- Phát hiện chu trình có hướng thế nào? → Chạy Kahn, không xếp hết đỉnh là có chu trình.
+- Vì sao đổi tiền không dùng tham lam? → Với `{1, 3, 4}` đổi 6, tham lam ra 3 đồng, đáp án là 2.
 ### Lỗi thường gặp
-- Đánh dấu visited khi lấy ra khỏi queue thay vì khi cho vào.
-- DFS đệ quy trên lưới 300×300 toàn đất: `StackOverflowError`.
-- Dùng Dijkstra khi có cạnh âm: kết quả sai.
+- Đánh dấu đã thăm khi lấy ô ra khỏi queue thay vì khi cho vào.
+- DFS đệ quy trên lưới lớn dễ gây `StackOverflowError`.
+- Dùng Dijkstra khi có cạnh âm có thể ra kết quả sai.
 ::::
 
 Đề bài: có các mệnh giá 1, 3 và 4, đổi 6 đồng sao cho ít đồng xu nhất. Cách ai cũng nghĩ ra đầu tiên là cứ lấy đồng to nhất còn lấy được: 4, rồi 1, rồi 1, thành ba đồng. Đáp án là hai đồng 3.
 
 Cách đó gọi là tham lam (greedy). Nó hay qua được test mẫu, vì đề thường cho mẫu là `{1, 5, 10}`, bộ mà tham lam luôn đúng. Trước khi viết theo kiểu này, hãy bỏ ra hai phút tìm một bộ số làm nó sai.
 
-## Nói dp nghĩa là gì trước khi viết
+## Quy hoạch động cho bài đổi tiền: định nghĩa dp[a]
 
 Bỏ tham lam thì phải thử mọi cách. Muốn đổi 6 đồng, đồng cuối cùng là 1, 3 hoặc 4, nên còn lại 5, 3 hoặc 2. Mỗi số đó là một bài y hệt nhưng nhỏ hơn, và các bài nhỏ lặp lại rất nhiều. Giải mỗi bài nhỏ một lần rồi ghi kết quả vào bảng, đó là quy hoạch động (dynamic programming, hay viết tắt là DP).
 
-Lúc phỏng vấn, trước khi viết code hãy nói một câu: `dp[a]` là số đồng ít nhất để đổi ra `a`. Có câu đó thì công thức tự ra. Thử từng đồng `c` làm đồng cuối, lấy `dp[a - c] + 1` nhỏ nhất.
+Lúc phỏng vấn, trước khi viết code hãy nói một câu: `dp[a]` là số đồng ít nhất để đổi ra `a`. Từ câu đó suy ra được công thức. Thử từng đồng `c` làm đồng cuối, lấy `dp[a - c] + 1` nhỏ nhất.
 
 ```java
 static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
@@ -100,7 +100,7 @@ static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
 
 Để ý giá trị "vô cực". Dùng `Integer.MAX_VALUE` thì cộng 1 là tràn thành số âm, và số âm luôn thắng trong `Math.min`. Ở đây `amount + 1` đã đủ lớn, vì không cách đổi nào cần nhiều đồng hơn `amount`.
 
-Mấy bài DP khác cũng đi đúng đường này, chỉ khác câu định nghĩa:
+Các bài DP khác cũng làm theo cách này, chỉ khác câu định nghĩa:
 
 | Bài | `dp` nghĩa là | Công thức |
 | --- | --- | --- |
@@ -111,17 +111,17 @@ Mấy bài DP khác cũng đi đúng đường này, chỉ khác câu định ng
 
 Chưa nghĩ ra thứ tự điền bảng thì viết đệ quy có nhớ kết quả (memo) trước, dễ đúng hơn.
 
-## Đường ngắn nhất khi bước nào cũng như nhau
+## BFS tìm đường ngắn nhất trên lưới
 
-Sang bài thứ hai: tìm đường ngắn nhất từ góc này tới góc kia của một lưới có tường. Lưới là một đồ thị, mỗi ô nối với bốn ô bên cạnh, khỏi cần dựng danh sách kề. Bước nào cũng tốn như nhau nên dùng BFS: thăm hết các ô cách 1 bước, rồi 2 bước, cứ thế loang ra. Lần đầu chạm đích là đường ngắn nhất.
+Sang bài thứ hai: tìm đường ngắn nhất từ góc này tới góc kia của một lưới có tường. Lưới là một đồ thị, mỗi ô nối với bốn ô bên cạnh, khỏi cần dựng danh sách kề. Bước nào cũng tốn như nhau nên dùng BFS: thăm hết các ô cách 1 bước, rồi 2 bước, cứ thế xa dần. Lần đầu tới đích chính là đường ngắn nhất.
 
 Lỗi hay gặp là đánh dấu "đã thăm" lúc lấy ô ra khỏi hàng đợi. Từ lúc ô đó được cho vào tới lúc nó được lấy ra, một ô bên cạnh khác kịp cho nó vào thêm lần nữa. Đánh dấu ngay lúc cho vào thì mỗi ô chỉ vào một lần.
 
 DFS cũng đi hết được lưới, hợp với kiểu bài đếm vùng liền nhau, nhưng không cho đường ngắn nhất. Viết đệ quy trên lưới lớn còn dễ `StackOverflowError`, vì độ sâu có thể bằng số ô.
 
-## Khi mỗi cạnh một giá
+## Dijkstra khi các cạnh có trọng số khác nhau
 
-Đường bộ có đoạn 2 km, có đoạn 50 km thì đếm số bước không còn ý nghĩa. Dijkstra thay hàng đợi thường bằng `PriorityQueue`, luôn lấy ra đỉnh đang gần điểm xuất phát nhất:
+Nếu đường bộ có đoạn 2 km, có đoạn 50 km thì đường ít bước nhất chưa chắc là đường ngắn nhất. Dijkstra thay hàng đợi thường bằng `PriorityQueue`, luôn lấy ra đỉnh đang gần điểm xuất phát nhất:
 
 ```java
 // PriorityQueue không "giảm khoá", nên đẩy bản ghi mới và bỏ bản cũ khi lấy ra
@@ -137,7 +137,7 @@ while (!pq.isEmpty()) {
 
 Dòng `continue` hay bị hỏi. Tìm được đường ngắn hơn tới một đỉnh thì code đẩy thêm một bản ghi mới, bản cũ vẫn nằm trong heap, nên lúc lấy ra phải bỏ qua nó. Độ phức tạp là O(E log V). Dijkstra cần mọi giá không âm. Có cạnh âm thì chuyển sang Bellman-Ford.
 
-## Nghe đề ra dạng bài
+## Topological sort, union-find và cách nhận dạng bài
 
 Còn hai dạng nữa hay gặp. Đề có kiểu "môn A phải học trước môn B" là topological sort: lấy ra những môn không còn phải chờ môn nào, gạch chúng đi, lặp lại. Tới lúc không lấy được nữa mà vẫn còn môn thì các môn đó đang chờ nhau thành vòng. Đề cho cạnh thêm dần rồi hỏi "hai người này đã cùng nhóm chưa" là union-find, mỗi lần hỏi gần như O(1).
 
@@ -186,7 +186,7 @@ Nhớ đánh dấu cả ô xuất phát trước khi cho nó vào. Sửa xong c�
 Bản của AI chưa tệ hẳn là nhờ dòng `continue`. Xoá dòng đó đi thì ô trùng lại sinh ra ô trùng: lưới 14×14, có 196 ô, đã tốn hơn 40 triệu lượt.
 ::::
 
-### Bài 2: Một món đồ lấy ba lần
+### Bài 2: Knapsack 0/1 lấy một món ba lần
 
 Đề là "mỗi món chỉ lấy một lần", sức chứa W = 10, có đúng một món nặng 3, giá 5. AI viết `for (item) for (c = w; c <= W; c++) dp[c] = max(dp[c], dp[c - w] + v)` và ra 15. Vì sao, và sửa thế nào?
 

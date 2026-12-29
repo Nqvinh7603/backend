@@ -17,8 +17,8 @@ PostgreSQL chọn cách chạy theo số dòng nó đoán, nên khi một câu b
 :::
 
 ::::sheet
-### Một câu SQL đi qua đâu
-Câu SQL qua parser, analyzer rồi **planner**: nơi chọn cách chạy rẻ nhất theo **statistics** (số dòng ước lượng). Planner quyết định nhanh hay chậm.
+### Các bước PostgreSQL xử lý một câu SQL
+Câu SQL đi qua parser, analyzer rồi tới **planner**. Planner dùng **statistics** để ước lượng số dòng và chọn cách chạy rẻ nhất.
 
 ```mermaid
 flowchart TD
@@ -29,26 +29,26 @@ flowchart TD
   E --> B["Buffer: shared_buffers, đĩa"]
 ```
 
-### Thứ tự logic của mệnh đề
-Về logic `FROM` chạy đầu, `SELECT` gần cuối; plan là **thứ tự vật lý**, planner được đổi miễn kết quả giống hệt.
+### Thứ tự logic của các mệnh đề trong SELECT
+Về logic, `FROM` chạy đầu tiên và `SELECT` chạy gần cuối. Planner được đổi thứ tự miễn là kết quả giống hệt.
 
 - FROM → ON → WHERE → GROUP BY → HAVING
 - → SELECT → DISTINCT → ORDER BY → LIMIT
 - Alias ở `SELECT` không dùng được trong `WHERE`
-- Lọc dòng ở `WHERE`, lọc nhóm ở `HAVING`
+- `WHERE` lọc dòng, `HAVING` lọc nhóm
 
-### EXPLAIN và các kiểu scan
-`EXPLAIN` chỉ ước lượng; **`EXPLAIN (ANALYZE, BUFFERS)`** chạy thật, kể cả `DELETE`. Seq Scan không xấu khi cần phần lớn bảng.
+### EXPLAIN ANALYZE và các kiểu scan
+`EXPLAIN` chỉ ước lượng, còn `EXPLAIN (ANALYZE, BUFFERS)` chạy câu lệnh thật, kể cả `DELETE`.
 
 | Scan | Hợp khi |
 | --- | --- |
 | Seq Scan | Cần phần lớn bảng, bảng nhỏ |
 | Index Scan | Ít dòng, cần thứ tự index |
-| Index Only Scan | Covering index, bảng đã VACUUM |
-| Bitmap Heap Scan | Lượng dòng vừa |
+| Index Only Scan | Index đủ mọi cột cần, bảng đã VACUUM |
+| Bitmap Heap Scan | Số dòng ở mức vừa |
 
-### Đọc một plan
-Đọc từ trong ra ngoài. `actual time` và `rows` là số của **một vòng lặp**: nhân với `loops` rồi mới so.
+### Đọc actual time, rows và loops trong plan
+Đọc từ dòng thụt sâu nhất ra. `actual time` và `rows` là số của một vòng lặp, phải nhân với **`loops`** mới ra tổng.
 
 ```text
 Index Scan on tickets
@@ -57,28 +57,28 @@ Index Scan on tickets
 -- thật: 0,032 × 37 ≈ 1,2 ms
 ```
 
-### Chọn câu nào để tối ưu
-Xếp hạng theo **tổng thời gian** trong `pg_stat_statements`: câu 20 ms chạy 5.000 lần/phút đáng sửa hơn câu 2 giây chạy mỗi ngày một lần.
+### Chọn câu SQL cần tối ưu bằng pg_stat_statements
+Xếp các câu SQL theo tổng thời gian chạy trong `pg_stat_statements`. Câu 20 ms chạy 5.000 lần mỗi phút đáng sửa hơn câu 2 giây chạy mỗi ngày một lần.
 
-| Khi ước lượng sai | Cách |
+| Vì sao ước lượng sai | Cách sửa |
 | --- | --- |
-| Vừa import lớn | `ANALYZE` cầm máu |
-| Cột tương quan | `CREATE STATISTICS` |
-| Gốc là dữ liệu | Sửa dữ liệu hoặc query |
+| Vừa nhập nhiều dữ liệu | Chạy `ANALYZE` |
+| Các cột phụ thuộc nhau | `CREATE STATISTICS` |
+| Giá trị giả làm lệch dữ liệu | Đổi giá trị giả thành `NULL` |
 
 ### Ghi nhớ
-- `rows` ước lượng lệch thực tế trên 10 lần là tín hiệu số 1.
-- Statistics cũ thì plan tệ: `ANALYZE` cuối job load.
-- `Heap Fetches` cao ở Index Only Scan: thiếu VACUUM.
-- Tối ưu trực tiếp (query, index) trước, gián tiếp sau.
+- Xem trước tiên chỗ `rows` ước lượng lệch thực tế trên 10 lần.
+- Job nhập dữ liệu nên chạy `ANALYZE` ở bước cuối.
+- `Heap Fetches` cao ở Index Only Scan nghĩa là bảng thiếu `VACUUM`.
+- Sửa SQL và index trước, cấu hình database sau.
 ### Điểm phỏng vấn
-- EXPLAIN khác EXPLAIN ANALYZE? → Ước lượng so với chạy thật có số đo.
-- Seq Scan luôn xấu? → Không, rẻ nhất khi cần phần lớn bảng.
-- Có tắt `enable_seqscan` để ép index? → Không, sửa statistics hoặc dữ liệu.
+- `EXPLAIN` khác `EXPLAIN ANALYZE` thế nào? → `EXPLAIN` chỉ ước lượng, `EXPLAIN ANALYZE` chạy thật và đo.
+- Seq Scan có luôn xấu không? → Không, nó rẻ nhất khi cần phần lớn bảng.
+- Có nên tắt `enable_seqscan` để ép dùng index? → Không, sửa statistics hoặc dữ liệu.
 ### Lỗi thường gặp
-- `EXPLAIN ANALYZE DELETE` xoá thật: bọc trong `BEGIN` ... `ROLLBACK`.
-- Quên nhân `loops`: "0,01 ms" × 100.000 vòng là 1 giây.
-- Tin SQL do ORM sinh mà chưa xem plan, như `upper(email)` mất index.
+- Chạy `EXPLAIN ANALYZE DELETE` mà không bọc trong `BEGIN` ... `ROLLBACK`.
+- Quên nhân `loops`, trong khi 0,01 ms × 100.000 vòng là 1 giây.
+- Không xem SQL do ORM sinh, như `upper(email)` không dùng được index trên `email`.
 ::::
 
 ::::lab
@@ -113,7 +113,7 @@ Lọc bằng `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ...`: `
 
 Đêm qua có đợt nhập 3 triệu booking. Sáng nay API "lịch sử đặt chỗ" từ 40 ms lên 2,5 giây. Không ai deploy gì, câu SQL vẫn là câu của tháng trước. Code giữ nguyên mà tốc độ đổi thì phải xem database đang chạy câu đó theo cách nào.
 
-## PostgreSQL đoán trước rồi mới chạy
+## Planner chọn execution plan dựa vào statistics
 
 ```mermaid
 flowchart LR
@@ -126,15 +126,15 @@ Câu SQL chỉ nói bạn muốn lấy gì. Lấy bằng đường nào là do p
 
 Plan của câu đang chậm ghi ước lượng `rows=1`, thực tế `rows=48000`. Planner tưởng chỉ có một dòng nên chọn nested loop, rất nhanh với một dòng và rất chậm với 48.000. Mình nhìn chỗ này trước mọi thứ khác: hai số lệch nhau quá 10 lần thì planner đã chọn dựa trên một con số sai.
 
-Con số ước lượng lấy từ statistics, bản thống kê do lệnh `ANALYZE` ghi lại. Autovacuum có tự chạy lệnh này, nhưng mặc định phải đợi khoảng 10% bảng thay đổi. Sửa ca này thế nào thì để dành cho bài tập 2.
+Con số ước lượng lấy từ statistics, bản thống kê do lệnh `ANALYZE` ghi lại. Autovacuum có tự chạy lệnh này, nhưng mặc định phải đợi khoảng 10% bảng thay đổi. Cách sửa trường hợp này nằm ở bài tập 2.
 
-## Đọc từ dòng thụt sâu nhất
+## Đọc EXPLAIN ANALYZE: thứ tự node, actual time và loops
 
 Plan là một cái cây. Dòng thụt vào sâu nhất chạy trước rồi đưa kết quả lên dòng trên nó.
 
 Số trong ngoặc `actual` là của một vòng lặp. `actual time=0.031..0.032 rows=1 loops=37` nghĩa là chạy 37 lần, tổng khoảng 1,2 ms và 37 dòng. Riêng node có chữ `Parallel` thì `loops` là số tiến trình cùng chạy một lúc: nhân lên để ra số dòng, còn thời gian phải chờ thì vẫn cỡ một vòng.
 
-Dưới mỗi node, `Index Cond` là phần điều kiện dùng để đi trong index. `Filter` thì đọc dòng lên rồi mới xét, và `Rows Removed by Filter` cho biết đã đọc thừa bao nhiêu. Số này lớn là chỗ nên nghĩ tới index.
+Dưới mỗi node, `Index Cond` là phần điều kiện dùng để đi trong index. `Filter` thì đọc dòng lên rồi mới xét, và `Rows Removed by Filter` cho biết đã đọc thừa bao nhiêu. Số này lớn thì nên cân nhắc thêm index.
 
 Các plan trong bài chạy trên PostgreSQL 16. Từ bản 18, `EXPLAIN ANALYZE` tự kèm `BUFFERS` và số dòng thực tế có hai số lẻ, như `rows=1.00`, cách đọc thì vẫn vậy.
 
@@ -148,13 +148,13 @@ ROLLBACK;
 
 Dữ liệu còn nguyên, nhưng trong lúc chạy vẫn giữ khoá và vẫn ghi đĩa, nên với production thì làm trên một bản sao.
 
-## Seq Scan có lúc là lựa chọn đúng
+## Chọn giữa Seq Scan, Index Scan và Bitmap Heap Scan
 
-Trên bộ dữ liệu hãng bay, tìm một vé khi chưa có index thì PostgreSQL đọc cả bảng, gọi là Seq Scan: 30.000 page, 98 ms. Có index thì còn 4 page, 0,5 ms. Vì vậy nhiều người cứ thấy chữ Seq Scan là thêm index. Nhưng một báo cáo cần tới 90% bảng thì đọc thẳng từ đầu tới cuối vẫn rẻ hơn, vì đi qua index là mỗi dòng một lần nhảy tới chỗ khác.
+Trên bộ dữ liệu hãng bay, tìm một vé khi chưa có index thì PostgreSQL đọc cả bảng, gọi là Seq Scan: 30.000 page, 98 ms. Có index thì còn 4 page, 0,5 ms. Vì vậy nhiều người cứ thấy chữ Seq Scan là thêm index. Nhưng một báo cáo cần tới 90% bảng thì đọc thẳng từ đầu tới cuối vẫn rẻ hơn, vì khi đi qua index, mỗi dòng có thể phải đọc một page ở vị trí khác.
 
-Lượng vừa vừa, như 5.404 booking trong một ngày, thì nó dùng Bitmap Heap Scan: gom danh sách page cần đọc rồi đọc theo thứ tự, 17 ms. Index chứa đủ mọi cột câu SQL cần thì có Index Only Scan, khỏi phải vào bảng. Thấy `Heap Fetches` cao ở đó là bảng đang thiếu `VACUUM`.
+Khi số dòng ở mức vừa, như 5.404 booking trong một ngày, PostgreSQL dùng Bitmap Heap Scan: gom danh sách page cần đọc rồi đọc theo thứ tự, 17 ms. Index chứa đủ mọi cột câu SQL cần thì có Index Only Scan, khỏi phải vào bảng. Thấy `Heap Fetches` cao ở đó là bảng đang thiếu `VACUUM`.
 
-## Có index trên email mà vẫn đọc nửa triệu dòng
+## Index trên email không dùng được khi WHERE có upper(email)
 
 ```java
 // Spring Data: findByEmailIgnoreCase(email)
@@ -170,15 +170,15 @@ Lượng vừa vừa, như 5.404 booking trong một ngày, thì nó dùng Bitma
 //   Index Scan using users_upper_email_idx (actual time=0.03..0.03 rows=1)
 ```
 
-Index lưu `email`, câu SQL lại tìm `upper(email)`, nên nó không giúp được gì. Chữ `upper` này do Spring Data thêm vào vì `IgnoreCase` trong tên method, đọc code Java thì không thấy. Index phải dựng trên đúng biểu thức mà câu SQL dùng, dựng nhầm trên `lower(email)` là vẫn đọc cả bảng. Vì vậy hãy bật log để xem SQL thật trước khi viết migration.
+Index lưu `email`, câu SQL lại tìm `upper(email)`, nên PostgreSQL không dùng được index đó. Hàm `upper` này do Spring Data thêm vào vì `IgnoreCase` trong tên method, đọc code Java thì không thấy. Index phải dựng trên đúng biểu thức mà câu SQL dùng, dựng nhầm trên `lower(email)` là vẫn đọc cả bảng. Vì vậy hãy bật log để xem SQL thật trước khi viết migration.
 
-## Sửa câu nào trước
+## Chọn câu SQL cần tối ưu bằng pg_stat_statements
 
 Câu chậm nhất chưa chắc đáng sửa nhất. Bật `pg_stat_statements` rồi xếp theo `total_exec_time`. Câu 20 ms chạy 5.000 lần mỗi phút lấy của database 100 giây mỗi phút, còn câu 2 giây chạy mỗi ngày một lần thì để đó cũng được. Khi thử, dùng dữ liệu cỡ thật, vì với bảng 100 dòng thì planner gần như luôn chọn Seq Scan. [Lab index trên dataset hãng bay](https://steelreed.com/posts/explain-analyze-postgres-thuc-hanh/) có sẵn dữ liệu để bạn làm.
 
 ## Bài tập
 
-### Bài 1: Đọc plan
+### Bài 1: Tìm node chậm nhất trong plan Nested Loop
 
 ```text
 Nested Loop (actual time=5.0..49.0 rows=17 loops=3)
@@ -188,7 +188,7 @@ Nested Loop (actual time=5.0..49.0 rows=17 loops=3)
   -> Index Scan using tickets_book_ref_idx on tickets t (actual time=0.031..0.032 rows=1 loops=37)
 ```
 
-AI nói "Index Scan on tickets chạy 37 lần nên là thủ phạm". Bạn thấy đúng không, và sửa ở đâu?
+AI nói "Index Scan on tickets chạy 37 lần nên đây là chỗ chậm". Bạn thấy đúng không, và sửa ở đâu?
 
 ::::deep[Lời giải Bài 1]
 Không đúng. 37 lần nhưng mỗi lần 0,032 ms, cộng lại khoảng 1,2 ms. Thời gian nằm ở `Parallel Seq Scan on bookings`: ba tiến trình cùng chạy, mỗi cái bỏ đi 700.000 dòng để giữ lại chừng 12 dòng, mất 48,5 ms.
@@ -196,12 +196,12 @@ Không đúng. 37 lần nhưng mỗi lần 0,032 ms, cộng lại khoảng 1,2 m
 Thêm index trên `bookings(book_date)`. Phần `bookings` thành Index Scan đọc vài page cho khoảng 37 dòng, không cần chạy song song nữa, cả câu xuống dưới 1 ms.
 ::::
 
-### Bài 2: Chậm sau đợt nhập dữ liệu
+### Bài 2: Truy vấn chậm sau khi nhập 3 triệu dòng
 
 Không deploy, chỉ có job nhập 3 triệu dòng đêm qua. `mean_exec_time` của câu nặng nhất từ 3 ms lên 1.800 ms. Plan ước lượng `rows=1`, thực tế `rows=48000`. AI đề xuất `SET enable_nestloop = off` cho cả database. Bạn làm gì?
 
 ::::deep[Lời giải Bài 2]
-Xem `last_analyze` và `last_autoanalyze` của bảng trong `pg_stat_user_tables`. Nếu cả hai đều trước đợt nhập thì statistics đang tả một bảng của hôm qua. Chạy `ANALYZE tickets`, mất vài giây, không chặn ghi, rồi xem lại plan.
+Xem `last_analyze` và `last_autoanalyze` của bảng trong `pg_stat_user_tables`. Nếu cả hai đều trước đợt nhập thì statistics vẫn mô tả bảng trước khi nhập. Chạy `ANALYZE tickets`, mất vài giây, không chặn ghi, rồi xem lại plan.
 
 Đừng tắt nested loop cho cả database. Mọi câu khác cũng đổi plan theo, và chỗ đoán sai vẫn còn đó.
 

@@ -17,18 +17,18 @@ tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-
 :::
 
 ::::sheet
-### Choosing a query style
-A derived query builds SQL from the **method name** and runs out of road for group by or dynamic filters. Then move to **JPQL**, **native** SQL or a **Specification**.
+### Derived query, JPQL, native query or Specification
+A derived query is built from the method name. It can't do group by or dynamic filters, so use one of the other three for those.
 
 | Style | Use when |
 | --- | --- |
 | Derived query | One or two simple conditions |
 | JPQL `@Query` | Joins, group by, fixed queries |
-| Native | Vendor features: window, upsert |
-| Specification | Dynamic filters, `null` when unused |
+| Native | Database-specific syntax: upsert, `jsonb` |
+| Specification | Dynamic filters, empty ones are skipped |
 
 ### Bulk updates with @Modifying
-One SQL statement changes many rows without loading entities. It **requires a transaction**, and it goes straight to the database, bypassing the persistence context.
+A **bulk update** changes many rows with one SQL statement and loads no entities. It requires a transaction and doesn't refresh entities already in the persistence context.
 
 ```java
 @Modifying(clearAutomatically = true,
@@ -41,7 +41,7 @@ int updateStatus(@Param("id") Long id,
 ```
 
 ### @Transactional works via a proxy
-Spring wraps the bean in an **AOP proxy**: only calls from outside pass through it and get a transaction. A `this.method()` call never reaches the proxy.
+Spring wraps the bean in an **AOP proxy**, and that proxy opens the transaction. A `this.method()` call doesn't pass through it, so it gets no transaction.
 
 ```mermaid
 sequenceDiagram
@@ -56,33 +56,33 @@ sequenceDiagram
 ```
 
 ### Three ways to stop lost updates
-Two users both read `seats_left = 1` and both write 0: the course is overbooked. Pick the fix by **contention level**.
+A **lost update** happens when two users both read `seats_left = 1` and both write 0, so the course is overbooked. Pick the fix by how often writers collide.
 
-- `@Version`: rare conflicts; a conflict throws, then retry.
-- `FOR UPDATE`: frequent conflicts; set a lock timeout.
-- Conditional UPDATE `where seatsLeft > 0`: simple operations.
-- Always add a unique constraint against duplicate enrolment.
+- `@Version` suits rare conflicts; a conflict throws and you retry.
+- `FOR UPDATE` suits reading several things before deciding.
+- An `UPDATE` with `where seatsLeft > 0` suits a simple subtraction.
+- All of them need a unique constraint against duplicate enrollment.
 
 ### Turn off open-session-in-view
-OSIV keeps the `EntityManager` open for the whole request so lazy loading works in controllers. The cost: it **holds a connection longer** and **hides N+1**.
+**Open-session-in-view** keeps the JPA session open for the whole request, which holds a connection longer and hides N+1 queries.
 
-- Turn it off: `spring.jpa.open-in-view=false`.
+- Turn it off with `spring.jpa.open-in-view=false`.
 - Each `LazyInitializationException` points to a missing fetch join.
-- Fetch everything in the service, return DTOs.
+- The service loads everything it needs and returns DTOs.
 
 ### Remember
-- Bulk `@Modifying` skips `@Version`, cascades, callbacks, cache.
-- By default only `RuntimeException` and `Error` roll back.
+- A `@Modifying` query skips `@Version`, cascades and `@PreUpdate`.
+- By default Spring rolls back only on `RuntimeException` and `Error`.
 - Put `@Transactional` on the service layer, not controllers.
-- Always use bind parameters, never concatenate SQL.
+- Pass values through parameters like `:id`, never concatenate SQL.
 ### Interview points
 - Why does self-invocation lose the transaction? → `this.method()` calls the object directly, bypassing the proxy.
-- Where does `UnexpectedRollbackException` come from? → A `REQUIRED` inner method threw, marking rollback-only.
-- What is the risk of `REQUIRES_NEW`? → Two connections per thread, pool exhaustion under load.
+- Where does `UnexpectedRollbackException` come from? → An inner `REQUIRED` method threw, so the shared transaction was marked rollback-only.
+- What is the risk of `REQUIRES_NEW`? → One request holds two connections, which can exhaust the pool under load.
 ### Common mistakes
-- Throwing a checked exception and assuming a rollback; it actually commits.
-- Calling HTTP or sending email inside `@Transactional`, holding the connection throughout.
-- Writing `from user` in JPQL: after `FROM` comes the entity name `User`.
+- Throwing a checked exception and assuming a rollback, when Spring still commits.
+- Calling HTTP or sending email inside `@Transactional`, which holds the connection while waiting.
+- Writing the table name `users` in JPQL, which expects the entity name `User`.
 ::::
 
 ::::lab
@@ -123,9 +123,9 @@ flowchart LR
   W --> X["101 students / 100 seats"]
 ```
 
-With one seat left, two transactions both read 1, both write 0, and both add an enrollment row. Both commit without trouble. A transaction makes sure its own steps all finish or are all undone, and leaves it to you to deal with two people pushing through at once.
+With one seat left, two transactions both read 1, both write 0, and both add an enrollment row. Both commit successfully. A transaction makes sure its own steps all finish or are all undone, but it doesn't stop two transactions from reading the same value and overwriting each other.
 
-## Let the UPDATE check for a free seat
+## Prevent overbooking with a conditional UPDATE
 
 ```java
 public interface CourseRepository extends JpaRepository<Course, Long> {
@@ -150,35 +150,35 @@ class EnrollmentService {                          // called from a controller, 
 
 `takeSeat` checks and subtracts in one statement. The later person waits for that row, and by the time it's their turn `seatsLeft` is 0, the statement changes 0 rows and `enroll` throws. Someone who clicks twice runs into the unique constraint on (student, course), the whole transaction is undone, and the seat it took is given back.
 
-To trust it, write a test that fires 20 requests in parallel at a course with 5 seats left and expects exactly 5 rows. Keep `findForUpdate` for when you have to read several things before deciding, and `@Version` for places where two people rarely edit at once. Each approach is measured in [the 100-seat booking post](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
+To verify it, write a test that sends 20 requests in parallel at a course with 5 seats left and expects exactly 5 rows. Keep `findForUpdate` for when you have to read several things before deciding, and `@Version` for places where two people rarely edit at once. Each approach is measured in [the 100-seat booking post](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
-## The next day someone splits the method
+## Calling through this skips @Transactional (self-invocation)
 
-The controller now calls `register`, and `register` calls `enroll` in the same class. A call through `this` doesn't pass Spring's proxy, so `enroll` no longer has a transaction. With `takeSeat` you find out at once, because `@Modifying` demands a transaction and you get a `TransactionRequiredException`. The scary ones are methods that only call `save`: each `save` commits on its own, and if it breaks halfway, the first part stays in the table.
+Suppose someone later splits the method: the controller calls `register`, and `register` calls `enroll` in the same class. A call through `this` doesn't pass Spring's proxy, so `enroll` no longer has a transaction. With `takeSeat` you find out at once, because `@Modifying` demands a transaction, and without one Spring throws an `InvalidDataAccessApiUsageException` caused by a `TransactionRequiredException`. Methods that only call `save` are harder to notice: each `save` commits on its own, and if it breaks halfway, the part already saved stays in the table.
 
-Moving `enroll` to another bean fixes it. There are a few more ways for this annotation to do nothing, such as a `private` method, or a checked exception that still commits. They are in [the post on @Transactional](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/).
+Moving `enroll` to another bean fixes it. There are a few more cases where `@Transactional` doesn't do what you expect, such as a `private` method, or a checked exception that still commits. They are in [the post on @Transactional](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/).
 
-## The entity in memory knows nothing about the UPDATE
+## @Modifying leaves stale entities in the persistence context
 
-Say you read the `Course` earlier in the same transaction and then call `takeSeat`. The database has subtracted, but the object in your hands still shows the old number of seats, and reading again with `findById` gives you that same old object. Declare `@Modifying(clearAutomatically = true, flushAutomatically = true)` and pending changes are sent down first, then JPA forgets the old entities.
+Say you read the `Course` earlier in the same transaction and then call `takeSeat`. The database has subtracted, but the object you are holding still shows the old number of seats. Reading again with `findById` gives you that same old object, because JPA takes it from the persistence context, the memory that holds this transaction's entities. Declare `@Modifying(clearAutomatically = true, flushAutomatically = true)` and pending changes are sent down first, then the persistence context is cleared, so the next read gets fresh data from the database.
 
 An `UPDATE` like this also skips `@Version`, `@PreUpdate` and cascades. On the other hand, changing the status of 10,000 rows takes one statement, where going through entities means loading 10,000 objects. I use entities when I'm changing a few rows and need the things just listed.
 
-## When the method name is longer than the query
+## Choosing a derived query, JPQL, native query or Specification
 
-For one or two conditions, let Spring Data build the query from the method name; `findByStatus` explains itself. Once you reach something like `findByStatusAndPriceBetweenAndTeacherNameContainingIgnoreCaseOrderByCreatedAtDesc`, switch to `@Query`.
+For one or two conditions, let Spring Data build the query from the method name (a derived query); `findByStatus` explains itself. Once you reach something like `findByStatusAndPriceBetweenAndTeacherNameContainingIgnoreCaseOrderByCreatedAtDesc`, switch to `@Query`.
 
 By default that takes JPQL, which uses entity and field names, so you write `from User u`; put the table name `users` there and the app won't start. JPQL handles fixed joins and GROUP BY. If you need syntax that belongs to one database, such as PostgreSQL's `jsonb` operators, add `nativeQuery = true` and be sure to test on that same database. For a search screen with five filters, any of which can be empty, combine them with a [Specification](https://steelreed.com/en/posts/phan-trang-va-loc-dong-jpa-specification/). Whichever you choose, values from the user go through parameters like `:id`, never through string concatenation.
 
 ## Turn off open-session-in-view
 
-By default Spring Boot keeps the JPA session open until the response is written, so a controller can call `course.getTeacher()` and still get data. That is handy at first, but every such call is a query slipping out from outside the service, and the connection is held for the whole request.
+By default Spring Boot keeps the JPA session open until the response is written, so a controller can call `course.getTeacher()` and still get data. That is handy at first, but every such call is a query that runs outside the service and is easy to miss, and the connection is held for the whole request.
 
 Set `spring.jpa.open-in-view=false`. A few places will then throw `LazyInitializationException`, and those are exactly the places where the service didn't load enough. Add a fetch join there and return a DTO.
 
 ## Exercises
 
-### Exercise 1: Review an import with "one transaction per row"
+### Exercise 1: Import with one REQUIRES_NEW transaction per row
 
 An AI describes its code: "each row gets its own transaction via `REQUIRES_NEW`, a bad row rolls back without affecting others". You import 1,000 rows, row 500 is invalid, and the database still holds half of row 500. Find the bugs, think of a test that catches them, and fix the code.
 
@@ -205,7 +205,7 @@ Test: import 3 rows with row 2 invalid. The database must have exactly 2 rows an
 Fix: move `importOne` to a `RowImporter` bean with `@Transactional(propagation = REQUIRES_NEW, rollbackFor = InvalidRowException.class)`, and validate before `save`. If you don't want another class, use a `TransactionTemplate` inside the loop.
 ::::
 
-### Exercise 2: Read an `UnexpectedRollbackException` incident
+### Exercise 2: Find the cause of an `UnexpectedRollbackException`
 
 Since loyalty points were added, orders failing with a 500 have gone from 0.1% to 4%, exactly the rate at which awarding points fails. The log shows `UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only` in `OrderService.placeOrder`, right after `WARN loyalty failed`. Why, what do you do in the first 15 minutes, and where is the real fix?
 

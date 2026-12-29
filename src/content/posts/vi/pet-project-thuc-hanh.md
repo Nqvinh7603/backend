@@ -17,8 +17,8 @@ Trước khi mở IDE, viết ra những chỗ đề bài chưa nói và tự ch
 :::
 
 ::::sheet
-### Từ đề mơ hồ tới đặc tả
-Đề chỉ vài dòng: tìm khách sạn, xem chi tiết, đặt phòng. Chưa mở IDE vội: đi từ **câu hỏi mở** tới đặc tả kiểm chứng được, rồi mới thiết kế.
+### Các bước phân tích yêu cầu trước khi thiết kế
+Đề bài chỉ có một câu về đặt phòng. Bạn liệt kê câu hỏi mở, viết đặc tả kiểm chứng được, rồi mới thiết kế dữ liệu.
 
 ```mermaid
 flowchart TD
@@ -28,16 +28,16 @@ flowchart TD
   D --> E["Thiết kế dữ liệu"]
 ```
 
-### Hỏi gì và chốt phạm vi
-Mỗi câu hỏi làm đổi schema hoặc luồng. Câu quan trọng nhất hay bị bỏ qua: **"hai người cùng đặt căn phòng cuối cùng thì sao?"**
+### Câu hỏi làm rõ yêu cầu và phạm vi
+Mỗi câu trả lời có thể làm đổi schema. Câu hay bị bỏ qua nhất là hai người cùng đặt căn phòng cuối thì xử lý thế nào.
 
-- Giá có đổi theo ngày không, tiền tệ, thuế phí
-- Giữ phòng bao lâu, huỷ và hoàn tiền
-- Bao nhiêu khách sạn, bao nhiêu req/s, múi giờ
-- Ghi rõ "ngoài phạm vi" để chặn scope creep
+- Giá có đổi theo ngày không, có thuế phí không
+- Giữ phòng bao lâu, có cho huỷ và hoàn tiền không
+- Có bao nhiêu khách sạn, bao nhiêu req/s, múi giờ nào
+- Ghi rõ phần ngoài phạm vi để tránh scope creep
 
-### BDD và NFR đo được
-Tiêu chí chấp nhận viết **Given / When / Then** để chuyển thẳng thành test. NFR cần **số, điều kiện tải và cách đo**.
+### Tiêu chí chấp nhận BDD và yêu cầu phi chức năng (NFR)
+Tiêu chí chấp nhận viết theo **Given / When / Then** thì chuyển thẳng được thành test. Mỗi **NFR** cần có ngưỡng, mức tải và cách đo.
 
 | Yêu cầu | Kiểm chứng |
 | --- | --- |
@@ -46,8 +46,8 @@ Tiêu chí chấp nhận viết **Given / When / Then** để chuyển thẳng t
 | Idempotent theo key trong 24h | Integration test |
 | Sẵn sàng 99,9% (~43 phút/tháng) | Uptime monitor |
 
-### Tồn kho theo từng đêm
-Một cột `available_rooms` không trả lời được "còn phòng từ ngày A đến B?". Lưu **loại phòng × từng đêm**, kèm giá theo đêm.
+### Bảng room_inventory lưu phòng trống theo từng đêm
+Một cột `available_rooms` không cho biết còn phòng từ ngày A đến ngày B hay không. Vì vậy bạn lưu một dòng cho mỗi loại phòng mỗi đêm, kèm giá đêm đó.
 
 ```sql
 CREATE TABLE room_inventory (
@@ -59,44 +59,44 @@ CREATE TABLE room_inventory (
          BETWEEN 0 AND total_rooms));
 ```
 
-### Review thiết kế
-Năm thay đổi trước khi lên production, quan trọng nhất là tồn kho theo đêm. Booking lưu **ảnh chụp giá** lúc đặt.
+### Lỗi thiết kế bảng booking và cách sửa
+Bảng booking cần có trạng thái ngay từ đầu và lưu lại giá lúc đặt, gọi là **price snapshot**.
 
 | Vấn đề | Sửa |
 | --- | --- |
 | Thiếu trạng thái booking | `PENDING → CONFIRMED → ...` |
 | Ảnh, tiện ích là chuỗi | Bảng riêng hoặc JSON |
-| Review "ảo" | `booking_id` unique |
+| Người chưa ở vẫn viết review | Review có `booking_id` unique |
 | Tiền dùng `DOUBLE` | `DECIMAL` |
 
 ### Ghi nhớ
-- Hỏi trước, ghi giả định, rồi mới thiết kế.
-- Booking N–M Coupon qua bảng nối `booking_coupon`.
-- `CHECK` là lưới an toàn cuối, MySQL 8.0.16+ mới thực thi.
-- E-Learning: cùng phương pháp, cùng thứ tự các bước.
+- Hỏi trước, ghi lại giả định, rồi mới thiết kế.
+- Booking và coupon là quan hệ N–M, cần bảng nối `booking_coupon`.
+- `CHECK` là lớp bảo vệ cuối, MySQL từ 8.0.16 mới thực thi.
+- Luật không được vỡ đặt ở database, luật hay đổi đặt trong code.
 ### Điểm phỏng vấn
-- Vì sao booking lưu giá? → Khách sạn đổi giá thì booking cũ không đổi.
-- Vì sao tồn kho theo đêm? → Mỗi đêm số phòng trống khác nhau.
-- "Hệ thống phải nhanh" thành gì? → p95 có ngưỡng, tải cụ thể, cách đo.
+- Vì sao booking lưu giá? → Để khách sạn đổi giá thì booking cũ không đổi theo.
+- Vì sao lưu phòng trống theo đêm? → Mỗi đêm số phòng trống khác nhau.
+- Viết lại "hệ thống phải nhanh" thế nào? → Nêu ngưỡng p95, mức tải và cách đo.
 ### Lỗi thường gặp
-- NFR kiểu "phải nhanh, ổn định": không review hay test được.
-- Tiền dùng `FLOAT/DOUBLE`, sai số làm tròn.
-- E-Learning: cập nhật tiến độ bài và lượt đăng ký ở hai transaction.
+- Viết NFR kiểu "phải nhanh, ổn định" nên không test được.
+- Lưu tiền bằng `FLOAT/DOUBLE` nên bị sai số làm tròn.
+- Hiển thị giá hiện tại của phòng cho đơn đã đặt.
 ::::
 
 Bạn chọn pet project là trang đặt phòng khách sạn. Đề gói trong một câu: "người dùng tìm khách sạn theo địa điểm, số người, ngày ở, xem chi tiết rồi đặt phòng". Nghe đủ rõ, nên tối đó bạn mở IDE, tạo bảng loại phòng với cột `available_rooms`, mỗi lần đặt thì trừ một.
 
 Một tuần sau, khách đặt phòng tháng 12 làm phòng tháng 1 cũng hết. Rồi hai người cùng đặt được căn phòng cuối. Sửa lỗi thứ nhất phải đổi bảng, đổi bảng là đổi gần hết code đã viết.
 
-## Những câu nên hỏi trước
+## Câu hỏi làm rõ yêu cầu đặt phòng và phạm vi bản đầu
 
-Cả hai lỗi đều nằm trong câu đề bài, ở chỗ nó không nói gì. Đọc lại và gạch chân từng chữ còn mơ hồ. "Địa điểm" là tên thành phố hay một bán kính quanh toạ độ? Giá cuối tuần có khác không? Giữ phòng bao lâu khi khách chưa trả tiền? Và câu hay bị bỏ qua nhất: hai người cùng bấm đặt căn cuối thì sao?
+Cả hai lỗi đều đến từ những điều đề bài không nói tới. Đọc lại và gạch chân từng chữ còn mơ hồ. "Địa điểm" là tên thành phố hay một bán kính quanh toạ độ? Giá cuối tuần có khác không? Giữ phòng bao lâu khi khách chưa trả tiền? Và câu hay bị bỏ qua nhất: hai người cùng bấm đặt căn cuối thì sao?
 
-Đi làm thì hỏi người ra yêu cầu. Pet project không có ai để hỏi, nên bạn tự trả lời và ghi lại, kể cả những thứ quyết định không làm. Ví dụ bản đầu không thanh toán thật, không huỷ, không nhiều loại tiền. Danh sách "không làm" này cứu bạn khỏi việc ba tháng sau vẫn chưa xong bản đầu. Lúc phỏng vấn, nó cũng cho thấy bạn biết mình đã bỏ gì và vì sao.
+Đi làm thì hỏi người ra yêu cầu. Pet project không có ai để hỏi, nên bạn tự trả lời và ghi lại, kể cả những thứ quyết định không làm. Ví dụ bản đầu không thanh toán thật, không huỷ, không nhiều loại tiền. Danh sách "không làm" này giữ cho bản đầu đủ nhỏ để làm xong. Lúc phỏng vấn, nó cũng cho thấy bạn biết mình đã bỏ gì và vì sao.
 
-## Viết câu trả lời thành kịch bản
+## Viết tiêu chí chấp nhận theo BDD Given/When/Then
 
-"Không được đặt trùng" là một mong muốn. Để biết đã làm xong hay chưa, viết nó thành một chuyện cụ thể có đầu có cuối:
+"Không được đặt trùng" là một mong muốn. Để biết đã làm xong hay chưa, viết nó thành một kịch bản cụ thể, có điều kiện ban đầu, hành động và kết quả:
 
 ```gherkin
 Scenario: Hai người tranh căn phòng cuối cùng
@@ -110,19 +110,19 @@ Scenario: Gửi lại cùng một request
   Then tôi nhận lại booking cũ, không có booking thứ hai
 ```
 
-Kiểu viết Given, When, Then này gọi là BDD. Cái hay là mỗi kịch bản chuyển thẳng thành một test, và viết ra rồi mới lộ những ca mình chưa nghĩ. Kịch bản thứ hai thường chỉ xuất hiện khi có người hỏi: mạng chập, app gửi lại thì sao?
+Kiểu viết Given, When, Then này gọi là BDD. Mỗi kịch bản chuyển thẳng được thành một test, và lúc viết bạn sẽ phát hiện những trường hợp mình chưa nghĩ tới. Kịch bản thứ hai thường chỉ xuất hiện khi có người hỏi: mạng mất giữa chừng, app gửi lại thì sao?
 
 Đừng viết kịch bản cho mọi thứ. Đường chạy bình thường, vài ca lỗi, và chỗ hai người tranh nhau là đủ cho bản đầu.
 
-## Chữ "nhanh" cần một con số
+## Viết yêu cầu phi chức năng có ngưỡng, mức tải và cách đo
 
-Còn những yêu cầu không phải chức năng, như "tìm kiếm phải nhanh". Câu đó không ai sai được mà cũng không ai kiểm được. Thêm vào ba thứ là nó dùng được: ngưỡng, mức tải, và cách đo. Ví dụ "95% lượt tìm trả lời dưới 300 ms khi có 50 request mỗi giây, đo bằng k6 với 10.000 khách sạn".
+Còn những yêu cầu không phải chức năng, như "tìm kiếm phải nhanh". Không ai kiểm tra được hệ thống đã đạt câu đó hay chưa. Cần thêm ba thứ: ngưỡng, mức tải, và cách đo. Ví dụ "95% lượt tìm trả lời dưới 300 ms khi có 50 request mỗi giây, đo bằng k6 với 10.000 khách sạn".
 
-Con số đầu tiên có thể là đoán. Đoán rồi đo vẫn hơn, vì khi đo ra 900 ms bạn biết mình cần thêm index, còn với chữ "nhanh" thì cãi nhau tới tối.
+Con số đầu tiên có thể là đoán. Đoán rồi đo vẫn hơn, vì khi đo ra 900 ms bạn biết mình cần thêm index, còn với chữ "nhanh" thì không có gì để đối chiếu.
 
-## Một dòng cho mỗi đêm
+## Thiết kế bảng room_inventory lưu phòng trống theo từng đêm
 
-Giờ mới tới bảng. Câu cần trả lời là "loại phòng này còn chỗ từ ngày 2 tới ngày 5 không?", mà mỗi đêm trong khoảng đó có số phòng trống khác nhau. Vậy lưu một dòng cho mỗi loại phòng mỗi đêm, tiện thể để giá của đêm đó ở đấy luôn:
+Có yêu cầu rồi thì thiết kế bảng. Câu bảng này phải trả lời là "loại phòng này còn chỗ từ ngày 2 tới ngày 5 không?", mà mỗi đêm trong khoảng đó có số phòng trống khác nhau. Vậy lưu một dòng cho mỗi loại phòng mỗi đêm, và lưu giá của đêm đó trong cùng dòng:
 
 ```sql
 CREATE TABLE room_inventory (
@@ -138,9 +138,9 @@ CREATE TABLE room_inventory (
 --          CONSTRAINT uk_booking_idem UNIQUE (user_id, idempotency_key)
 ```
 
-Dòng `CHECK` là lưới cuối. Code có lỗi tranh nhau, hoặc có người chạy tay một câu UPDATE, database vẫn không cho số phòng đã đặt vượt tổng. MySQL trước 8.0.16 nhận cú pháp này rồi lặng lẽ bỏ qua, nên kiểm bằng cách thử chèn một dòng sai. `UNIQUE (user_id, idempotency_key)` làm việc tương tự cho kịch bản gửi lại.
+Dòng `CHECK` là lớp bảo vệ cuối cùng. Nếu code có race condition, hoặc có người chạy tay một câu UPDATE, database vẫn không cho số phòng đã đặt vượt tổng. MySQL trước 8.0.16 nhận cú pháp này nhưng bỏ qua mà không báo gì, nên hãy kiểm bằng cách thử chèn một dòng sai. `UNIQUE (user_id, idempotency_key)` làm việc tương tự cho kịch bản gửi lại.
 
-Những luật không bao giờ được vỡ thì đặt ở database như vậy. Luật hay đổi như mã giảm giá thì để trong code, nơi bạn sửa nhanh và trả được câu báo lỗi tử tế.
+Những luật không bao giờ được vỡ thì đặt ở database như vậy. Luật hay đổi như mã giảm giá thì để trong code, nơi bạn sửa nhanh và trả được câu báo lỗi rõ ràng.
 
 Nhìn qua bảng đặt phòng thêm một lượt. Nó phải lưu giá lúc đặt, đừng đi lấy giá hiện tại, vì tuần sau khách sạn tăng giá thì đơn cũ không được đổi theo. Tiền dùng `DECIMAL`, vì `DOUBLE` cộng vài lần là lệch. Và nó cần trạng thái ngay từ đầu: đang giữ chỗ, đã xác nhận, hết hạn, đã huỷ.
 
@@ -148,7 +148,7 @@ Nhìn qua bảng đặt phòng thêm một lượt. Nó phải lưu giá lúc đ
 
 ## Bài tập
 
-### Bài 1: Database cho ứng dụng nhắn tin
+### Bài 1: Thiết kế database cho ứng dụng nhắn tin
 
 Người dùng nhắn riêng hai người, hoặc lập phòng nhiều người. AI đề xuất hai bảng: `direct_message(sender, receiver, …)` và `group_message(group_id, …)`. Bạn thiết kế thế nào?
 
@@ -162,14 +162,14 @@ Tin đã đọc thì chỉ cần nhớ tin cuối cùng mỗi người đã xem,
 Tải tin cũ bằng `WHERE conversation_id = :c AND id < :beforeId ORDER BY id DESC LIMIT 50`. Dùng `OFFSET` thì càng cuộn lên càng chậm.
 ::::
 
-### Bài 2: Viết lại yêu cầu của AI
+### Bài 2: Viết lại yêu cầu phi chức năng để kiểm được
 
 AI viết: "Hệ thống phải nhanh, ổn định, bảo mật và dễ mở rộng". Viết lại thành những yêu cầu kiểm được cho trang đặt phòng.
 
 ::::deep[Lời giải Bài 2]
 Nhanh: 95% lượt tìm dưới 300 ms ở 50 request mỗi giây với 10.000 khách sạn, đo bằng k6.
 
-Ổn định: chạy được 99,9% thời gian mỗi tháng, tức được phép chết khoảng 43 phút, theo dõi từ bên ngoài. Với pet project trên một máy thì 99% là thật thà hơn.
+Ổn định: chạy được 99,9% thời gian mỗi tháng, tức được phép ngừng khoảng 43 phút, theo dõi từ bên ngoài. Với pet project trên một máy thì 99% là mức thực tế hơn.
 
 Bảo mật: chỉ chủ đơn và admin xem được đơn, có test đăng nhập bằng người khác và mong nhận lỗi.
 

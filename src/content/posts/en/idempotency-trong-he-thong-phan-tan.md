@@ -17,8 +17,8 @@ When no answer comes back, the sender can't tell whether the job was done, so al
 :::
 
 ::::sheet
-### Why retries are unavoidable
-The sender can't tell "request lost" from "response lost", so it must **retry**. Every channel is therefore **at-least-once**, and retries can duplicate work.
+### Timeouts and retries cause duplicate requests
+On a timeout, the sender can't tell whether the request or the response was lost, so it resends. This is **at-least-once** delivery, and the receiver may see duplicates.
 
 ```mermaid
 sequenceDiagram
@@ -32,17 +32,17 @@ sequenceDiagram
   S->>D: charge again?
 ```
 
-### Exactly-once lives at the receiver
-There's no exactly-once **delivery**. What you can build is exactly-once **processing**: at-least-once plus a receiver that spots the second attempt and skips it.
+### Exactly-once processing through deduplication
+No channel guarantees delivery exactly once. What you can build is **exactly-once processing**: messages may repeat, but only the first is processed.
 
 | Level | How | Result |
 | --- | --- | --- |
 | At-most-once | Send once, no retry | May be lost |
 | At-least-once | Retry until acked | May be duplicated |
-| Exactly-once processing | At-least-once + dedupe | You build it |
+| Exactly-once processing | At-least-once + dedupe | You write the dedupe |
 
-### Three ways to be idempotent
-Write "set the target state" instead of "add to it", let a **unique constraint** referee, or record "processed" in a **dedupe table** in the same transaction as the business change.
+### Three ways to write idempotent database operations
+You can change state with a conditional `UPDATE`, block duplicate rows with a **unique constraint**, or record processed ids in a **dedupe table** in the same transaction as the business change.
 
 ```sql
 -- conditional update on a state machine
@@ -55,16 +55,16 @@ VALUES (42, 'b1c9...', ...)
 ON CONFLICT (user_id, request_id) DO NOTHING;
 ```
 
-### Idempotency-Key in an API
-In **one transaction**: claim the key with `INSERT ... ON CONFLICT DO NOTHING`, run the business logic, save the response in the same row. 20 concurrent requests with one key create one transaction.
+### Handling the Idempotency-Key header in an API
+In one transaction, the server inserts the key with `INSERT ... ON CONFLICT DO NOTHING`, runs the business logic and saves the response in the same row. 20 concurrent requests with one key create one payment.
 
-- Claimed: run the logic, save the response, `COMPLETED`
-- Key exists, same hash: replay the stored response
+- Key inserted: run the logic, save the response, set `COMPLETED`
+- Key exists, same hash: return the stored response
 - Key exists, different hash: `422 IDEMPOTENCY_KEY_REUSED`
-- External calls: two phases `IN_PROGRESS` → `COMPLETED`
+- External call: commit `IN_PROGRESS`, call, then set `COMPLETED`
 
-### A lock doesn't replace idempotency
-A lock only stops two runs **at the same time**. A retry that arrives after the first run releases the lock starts over; idempotency needs a **durable record** that the work is done.
+### A distributed lock doesn't replace idempotency
+A lock only stops two runs at the same time. A retry that arrives after the lock is released runs everything again, so you need a database row recording that the work is done.
 
 ```mermaid
 flowchart TD
@@ -75,18 +75,18 @@ flowchart TD
 ```
 
 ### Remember
-- Every channel is at-least-once; the receiver must dedupe.
+- A channel that retries is at-least-once, so the receiver must dedupe.
 - The dedupe table and business change share one transaction.
-- Duplicates wait on the unique index, no extra lock needed.
-- Redis dedupe is an early filter, not the source of truth.
+- Duplicates wait on the unique index, so no extra lock is needed.
+- Use Redis only as an early filter; the database decides what is a duplicate.
 ### Interview points
 - Is there exactly-once delivery? → No, only exactly-once processing via dedupe.
-- Concurrent duplicate requests? → The second `INSERT` waits on the unique index.
-- Can a distributed lock replace idempotency? → No, locks don't stop repeat runs.
+- What happens to two duplicates at once? → The second `INSERT` waits on the unique index.
+- Can a distributed lock replace idempotency? → No, a lock doesn't stop a later repeat.
 ### Common mistakes
-- Storing `request_id` without UNIQUE: decorative data only.
-- `existsByRequestId` then insert: two concurrent requests both get through.
-- `DEL` on a lock with a constant value, deleting another client's lock.
+- Storing `request_id` without UNIQUE, so duplicate rows aren't blocked.
+- Calling `existsByRequestId` before inserting, so two concurrent requests both insert.
+- Using a constant lock value, so `DEL` removes another client's lock.
 ::::
 
 ::::lab
@@ -121,9 +121,9 @@ Drop the `PRIMARY KEY` and turn the claim into a `SELECT` that checks for the ke
 
 A homestay site has clients send a `request_id` and carefully stores it in the `booking` table. A guest taps book, the server writes it and commits, and then the response is lost on the way back. The app resends by itself. The server runs everything again, sees the night is taken and replies "no rooms left". The person who took it is this same guest.
 
-So the guest books somewhere else. At the end of the month they find two bookings and two charges. Both attempts carried the same `request_id`, and no line of code ever looked at it. The column has no UNIQUE constraint either.
+So the guest books somewhere else. At the end of the month they find two bookings and two charges. Both attempts carried the same `request_id`, but the code never checked it. The column has no UNIQUE constraint either.
 
-## The sender has no way of knowing
+## Timeouts lead to resends and at-least-once delivery
 
 From the app's side, a request lost on the way there and a response lost on the way back look the same: a timeout. Don't resend and you may lose the booking. Resend and you may create it twice.
 
@@ -139,13 +139,13 @@ sequenceDiagram
     S->>D: charge again?
 ```
 
-Kafka, payment gateway webhooks and even Nginx when configured to retry are all in this position. They all choose to resend, so what you receive is always at-least-once. When people say exactly-once, they mean the processing: the message still arrives several times, but only the first has an effect.
+Kafka, payment gateway webhooks and even Nginx when configured to retry all face the same situation. They all choose to resend, so what you receive is always at-least-once. When people say exactly-once, they mean the processing: the message still arrives several times, but only the first has an effect.
 
-## Let the database remember
+## UNIQUE and ON CONFLICT prevent duplicate bookings
 
-Some operations can be repeated safely as they are. The second time `UPDATE booking SET status = 'PAID' WHERE id = 981 AND status = 'PENDING_PAYMENT'` runs, it changes 0 rows, and that 0 tells you it is a repeat. Whenever a job is a change of state, I write it this way. In contrast, running `balance = balance + 100000` again adds more money.
+Some operations give the same result when repeated. The second time `UPDATE booking SET status = 'PAID' WHERE id = 981 AND status = 'PENDING_PAYMENT'` runs, it changes 0 rows, and that 0 tells you it is a repeat. Whenever a job is a change of state, I write it this way. In contrast, running `balance = balance + 100000` again adds more money.
 
-Creating a booking needs a mark you can recognise. The mark is `request_id`, and UNIQUE is what makes it count:
+When creating a booking, the database needs an id to recognise a request it has already seen. That id is `request_id`, and the UNIQUE constraint makes sure each one creates only one row:
 
 ```java
 @Transactional
@@ -170,9 +170,9 @@ The `INSERT` comes first, even before locking the room. If it adds a row, this i
 
 Two requests at the same moment are fine too. When PostgreSQL sees another transaction holding the same UNIQUE key, it makes the second `INSERT` wait until the other one commits or rolls back. Fire 20 requests at once with the same id and you get one transaction.
 
-Many people write `existsByRequestId` and then `save`. Two requests ask together, both hear "not yet", and both save. On MySQL, use `ON DUPLICATE KEY UPDATE id = id` and avoid `INSERT IGNORE`, which also swallows other errors such as a bad foreign key.
+Many people write `existsByRequestId` and then `save`. Two requests check together, both find nothing, and both save. On MySQL, use `ON DUPLICATE KEY UPDATE id = id` and avoid `INSERT IGNORE`, which also ignores other errors such as a bad foreign key.
 
-## When clients send an Idempotency-Key
+## Idempotency-Key prevents duplicate API requests
 
 Public APIs usually take this id in an `Idempotency-Key` header and keep a separate table, `idempotency_record`, with the primary key `(client_id, idem_key)`. Besides the key, the table stores a hash of the body and the response that was sent. A known key with the same hash gets the stored response. A known key with different content gets a 422, because the client is reusing the key for something else.
 
@@ -180,13 +180,13 @@ This table has to be written in the same transaction as the business change. Sep
 
 If the job has to call a payment gateway, you can't hold a transaction open while waiting on the network. Split it in two: write `IN_PROGRESS` and commit, make the call, then change it to `COMPLETED`. A duplicate that arrives in between gets a 409. Pass the same key on to the gateway so it can block duplicates too, and have a job ask the gateway about rows that stay `IN_PROGRESS` too long.
 
-## A Redis lock is no substitute
+## A Redis lock doesn't replace idempotency
 
-A distributed lock stops two runs at the same time. A resend usually comes later, when the first run has finished and released the lock, so it gets the lock and charges again. A lock has no memory of what happened; a row in a table does. I put a lock in front only to reduce contention, and leave the duplicate check to the database.
+A distributed lock stops two runs at the same time. A resend usually comes later, when the first run has finished and released the lock, so it gets the lock and charges again. A lock doesn't record that the work was done; a row in a table does. I put a lock in front only to reduce contention, and leave the duplicate check to the database.
 
 ## Exercises
 
-### Exercise 1: A top-up webhook
+### Exercise 1: Prevent double credits in a top-up webhook
 
 A bank calls `POST /topups` whenever money comes in. It may call several times, sometimes twice at almost the same moment. Design the table and the handler so the wallet is credited only once.
 
@@ -198,7 +198,7 @@ Check the webhook's signature first. Then, in one transaction, run `INSERT INTO 
 With two calls at once, the later one waits on the primary key and then gets 0 rows.
 ::::
 
-### Exercise 2: "Duplicates handled" with Redis
+### Exercise 2: Find the bugs in deduplication with Redis setIfAbsent
 
 AI writes `if (redis.setIfAbsent("pay:" + key, "1", Duration.ofSeconds(30))) { charge(); } else { return 409; }`. Find two cases where the customer is still charged twice, how to prove them, and the fix.
 

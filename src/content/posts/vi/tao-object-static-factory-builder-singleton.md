@@ -16,7 +16,7 @@ Constructor là đủ khi có vài tham số khác kiểu. Nhiều tham số tu�
 
 ::::sheet
 ### Static factory thay constructor
-Method `static` trả về instance: **có tên**, được trả object có sẵn, được trả lớp con ẩn. JDK dùng khắp nơi: `List.of`, `Integer.valueOf`, `Duration.ofSeconds`.
+**Static factory** là method `static` trả về object. Nó có tên riêng, trả lại được object có sẵn hoặc lớp con, như `List.of`, `Integer.valueOf`, `Duration.ofSeconds`.
 
 ```java
 public static Money of(BigDecimal a, String cur) {
@@ -28,16 +28,16 @@ public static Money vnd(long a) { ... }
 ```
 
 ### Builder cho nhiều tham số tuỳ chọn
-Từ khoảng bốn tham số, nhiều cái tuỳ chọn: tham số bắt buộc vào lúc tạo builder, tuỳ chọn qua method có tên, **kiểm tra trong `build()`**, ra object immutable.
+Dùng **builder** khi có từ bốn tham số và nhiều cái bỏ trống được. Tham số tuỳ chọn được gọi bằng tên, và `build()` kiểm tra rồi tạo object immutable.
 
-| Cách | Vấn đề |
+| Cách | Nhược điểm |
 | --- | --- |
-| Telescoping constructor | `2, 1` không ai đọc ra là gì |
-| JavaBeans + setter | Object dở dang, không immutable |
-| Builder | Rõ tên, kiểm tra tập trung |
+| Nhiều constructor dài dần | Đọc `2, 1` không biết số nào là gì |
+| JavaBeans + setter | Object dùng được khi chưa đủ dữ liệu |
+| Builder | Thêm một class phải bảo trì |
 
-### Viết singleton
-Singleton là một instance trong một phạm vi. Trong Spring, dùng **bean**; ngoài container, chọn theo nhu cầu lazy và mức phòng thủ.
+### Chọn cách viết singleton
+**Singleton** là một instance trong một phạm vi, ví dụ một JVM. Có Spring thì khai báo bean, không có thì dùng holder idiom hoặc enum.
 
 ```mermaid
 flowchart TD
@@ -47,36 +47,36 @@ flowchart TD
   Q -->|"Đơn giản nhất"| F["public static final INSTANCE"]
 ```
 
-### Bốn cách phá singleton
-"Constructor `private` + field `static`" chỉ chặn `new` từ bên ngoài. **Enum** chống được ba cách đầu vì chính JVM từ chối.
+### Bốn cách tạo ra instance thứ hai của singleton
+Constructor `private` chỉ chặn được `new` từ bên ngoài. Enum một hằng chặn được ba cách đầu trong bảng.
 
-| Cách phá | Cách chống |
+| Cách tạo thêm | Cách chống |
 | --- | --- |
-| Reflection | Cờ trong constructor; tuyệt đối thì enum |
+| Reflection | Dùng enum, cờ trong constructor vẫn vượt được |
 | Serialization | `readResolve()` trả `INSTANCE` |
 | Clone | Đừng implement `Cloneable` |
-| Nhiều ClassLoader | Đặt ở loader cha dùng chung |
+| Nhiều ClassLoader | Đặt class ở ClassLoader cha dùng chung |
 
-### Object thừa, rò bộ nhớ, dọn dẹp
-Tạo object rẻ, chỉ lo ở **hot path**. Quên bỏ tham chiếu mới là leak thật; tài nguyên ngoài heap đóng bằng **try-with-resources**.
+### Tránh tạo object thừa và rò bộ nhớ
+Tạo object rất rẻ, chỉ đáng lo trong vòng lặp nóng. Giữ tham chiếu không cần nữa gây rò bộ nhớ. File và connection đóng bằng **try-with-resources**.
 
-- `Long sum` 302 ms, `long sum` 54 ms
-- `Pattern.compile`, `ObjectMapper`: dựng một lần
-- Stack tự viết: gán `null` phần tử đã pop
-- Chép object: copy constructor, không `clone()`
+- Cộng 200 triệu lần, `Long` mất 302 ms, `long` 54 ms.
+- `Pattern` và `ObjectMapper` chỉ dựng một lần.
+- Stack tự viết phải gán `null` cho phần tử đã pop.
+- Chép object bằng copy constructor, tránh `clone()`.
 
 ### Ghi nhớ
-- Utility class: constructor `private` ném `AssertionError`.
+- Utility class có constructor `private` ném `AssertionError`.
 - Record vài field thì không cần builder.
-- Lombok `@Builder` không tự kiểm tra constraint.
-- Object pool chỉ cho thứ đắt: connection, thread.
+- Lombok `@Builder` không tự kiểm tra các luật.
+- Object pool chỉ dành cho thứ đắt như connection, thread.
 ### Điểm phỏng vấn
-- Static factory hơn constructor ở đâu? → Có tên, trả object cache, trả lớp con.
-- Singleton thread-safe chọn cách nào? → Bean Spring; ngoài Spring thì holder hoặc enum.
-- Vì sao không dùng `finalize()`? → Deprecated để xoá; dùng try-with-resources, `Cleaner`.
+- Static factory hơn constructor ở đâu? → Có tên, trả được object có sẵn hoặc lớp con.
+- Viết singleton thread-safe thế nào? → Dùng bean Spring, ngoài Spring thì holder hoặc enum.
+- Vì sao không dùng `finalize()`? → Nó sắp bị xoá, thay bằng try-with-resources hoặc `Cleaner`.
 ### Lỗi thường gặp
-- Đánh dấu utility class `abstract`: vẫn kế thừa được.
-- Tin cờ trong constructor chống reflection tuyệt đối.
+- Đánh dấu utility class là `abstract`, trong khi class đó vẫn kế thừa được.
+- Tin rằng cờ trong constructor chặn được mọi kiểu reflection.
 - Tự viết object pool cho object nhẹ.
 ::::
 
@@ -88,7 +88,7 @@ new FlightSearch("HAN", "DAD", departure, returnDate, 2, 1);
 
 Hai người lớn một trẻ em, hay một người lớn hai trẻ em? Phải mở class ra mới biết. Người viết đảo hai số cuối thì code vẫn biên dịch, test dùng 1 và 1 vẫn xanh, chỉ có khách là nhận giá vé sai. Compiler kiểm được kiểu của tham số, mà ở đây cả hai đều là `int`.
 
-## Gọi tên từng tham số
+## Dùng builder để gọi tên từng tham số
 
 Builder cho người đọc thấy số nào là gì:
 
@@ -99,11 +99,11 @@ FlightSearch s = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 20))
         .build();   // from == to hay ngày về trước ngày đi -> IllegalArgumentException
 ```
 
-Thứ bắt buộc nằm trong `builder(...)`, thiếu là không gọi được. Thứ tuỳ chọn thì gọi bằng tên. Và vì mọi đường đều đi qua `build()`, đó là chỗ kiểm những luật dính tới nhiều field, như ngày về phải sau ngày đi. Viết bằng setter thì không có chỗ nào như vậy, object còn dở dang mà ai cũng cầm được.
+Thứ bắt buộc nằm trong `builder(...)`, thiếu là không gọi được. Thứ tuỳ chọn thì gọi bằng tên. Và vì mọi đường đều đi qua `build()`, đó là chỗ kiểm những luật dính tới nhiều field, như ngày về phải sau ngày đi. Viết bằng setter thì không có chỗ kiểm như vậy, và code khác có thể dùng object khi nó chưa đủ dữ liệu.
 
-Đổi lại bạn có thêm một class phải giữ. Mình chỉ dùng builder khi có từ bốn tham số trở lên và nhiều cái bỏ trống được. Một record ba field nghĩa rõ ràng thì cứ `new`. Dùng `@Builder` của Lombok thì nhớ là nó chỉ sinh ra phần gọi tên, các luật bạn vẫn phải tự viết.
+Đổi lại bạn có thêm một class phải bảo trì. Mình chỉ dùng builder khi có từ bốn tham số trở lên và nhiều cái bỏ trống được. Một record ba field nghĩa rõ ràng thì cứ `new`. Dùng `@Builder` của Lombok thì nhớ là nó chỉ sinh ra phần gọi tên, các luật bạn vẫn phải tự viết.
 
-## Gọi tên cho chính việc tạo
+## Dùng static factory để đặt tên cho cách tạo object
 
 Constructor luôn mang tên class và luôn tạo ra object mới. Một method `static` thì được đặt tên và được chọn trả về cái gì:
 
@@ -114,15 +114,15 @@ public static Money of(BigDecimal amount, String currency) {
 }
 ```
 
-Số 0 đồng gặp ở khắp nơi, nên method này đưa lại một object có sẵn. Làm vậy an toàn vì `Money` không đổi được sau khi tạo. Bạn đã dùng kiểu này nhiều rồi: `List.of`, `Duration.ofSeconds`, `Integer.valueOf`. Tên gọi của nó là static factory, và nó còn trả về được class con: `List.of` đưa bạn một class nội bộ của JDK mà bạn không cần biết tên. Chỗ dở là nó nằm lẫn với các method static khác nên khó tìm hơn constructor, vì vậy cứ theo tên quen: `of`, `from`, `valueOf`.
+Số tiền 0 đồng xuất hiện rất nhiều, nên method này trả lại một object có sẵn. Làm vậy an toàn vì `Money` không đổi được sau khi tạo. Bạn đã dùng kiểu này nhiều rồi: `List.of`, `Duration.ofSeconds`, `Integer.valueOf`. Tên gọi của nó là static factory, và nó còn trả về được class con: `List.of` đưa bạn một class nội bộ của JDK mà bạn không cần biết tên. Chỗ dở là nó nằm lẫn với các method static khác nên khó tìm hơn constructor, vì vậy cứ theo tên quen: `of`, `from`, `valueOf`.
 
 Cũng đừng vì vậy mà dùng lại object khắp nơi. Tạo object trong Java rất rẻ, chỉ đáng lo trong vòng lặp nóng: cộng 200 triệu lần với `Long sum` mất 302 ms, đổi sang `long sum` còn 54 ms. Thứ nên dựng một lần rồi giữ lại là những cái đắt như `Pattern` hay `ObjectMapper`.
 
-## Chỉ cần một object cho cả app
+## Viết singleton bằng bean Spring hoặc holder idiom
 
-Có Spring thì khai báo bean là xong. Mặc định mỗi container giữ một cái, inject được, test thay được bằng mock. Thấy `getInstance()` tự viết trong một dự án Spring thì nên hỏi lại. Nhiều request cùng dùng chung bean đó một lúc, nên đừng cất dữ liệu của một request vào field. Bean cũng sống tới khi tắt app, một `Map` làm cache trong đó mà không bao giờ xoá sẽ phình tới lúc hết bộ nhớ.
+Khi cả app chỉ cần một object và dự án có Spring thì khai báo bean là đủ. Mặc định mỗi container giữ một cái, inject được, test thay được bằng mock. Thấy `getInstance()` tự viết trong một dự án Spring thì nên hỏi vì sao không dùng bean. Nhiều request cùng dùng chung bean đó một lúc, nên đừng cất dữ liệu của một request vào field. Bean cũng sống tới khi tắt app, một `Map` làm cache trong đó mà không bao giờ xoá sẽ phình tới lúc hết bộ nhớ.
 
-Không có Spring, ví dụ khi viết thư viện, thì dùng cách này:
+Không có Spring, ví dụ khi viết thư viện, thì dùng cách này, gọi là holder idiom:
 
 ```java
 public final class Lazy {
@@ -134,11 +134,11 @@ public final class Lazy {
 
 JVM chỉ khởi tạo `Holder` khi có người gọi `get()`, và tự lo chuyện nhiều thread gọi cùng lúc, nên bạn không cần viết khoá.
 
-Constructor `private` chỉ chặn được chữ `new`. Reflection, serialization, `clone()`, hay class bị nạp bởi hai ClassLoader vẫn tạo ra được cái thứ hai. Phần lớn ứng dụng không gặp chuyện này. Cần chặn thật thì viết enum một hằng: thử tạo thêm bằng reflection, JVM ném `Cannot reflectively create enum objects`. Riêng hai ClassLoader thì enum cũng chịu.
+Constructor `private` chỉ chặn được chữ `new`. Reflection, serialization, `clone()`, hay class bị nạp bởi hai ClassLoader vẫn tạo ra được object thứ hai. Phần lớn ứng dụng không gặp trường hợp này. Cần chặn thật thì viết enum một hằng: thử tạo thêm bằng reflection, JVM ném `Cannot reflectively create enum objects`. Riêng trường hợp hai ClassLoader thì enum cũng không chặn được.
 
-## Một object, ba pod, 37 cặp đơn trùng mã
+## Singleton chạy trên nhiều pod sinh mã đơn trùng
 
-`OrderNumberGenerator` là một singleton viết đúng bài. Lúc khởi động nó đọc `max(order_no)` từ database, rồi mỗi đơn mới tăng một `AtomicLong`. Chạy một pod thì không sao. Hôm service tăng từ 1 lên 3 pod, ngày đầu có 37 cặp đơn trùng mã. Code không đổi dòng nào, test vẫn xanh.
+`OrderNumberGenerator` là một singleton viết đúng cách. Lúc khởi động nó đọc `max(order_no)` từ database, rồi mỗi đơn mới tăng một `AtomicLong`. Chạy một pod thì không sao. Hôm service tăng từ 1 lên 3 pod, ngày đầu có 37 cặp đơn trùng mã. Code không đổi dòng nào, test vẫn xanh.
 
 Mỗi pod là một JVM riêng, nên có ba singleton. Cả ba cùng đọc một số `max` rồi cùng đếm tiếp từ đó. Bean Spring cũng y như vậy, vì nó là một trong mỗi container.
 
@@ -146,7 +146,7 @@ Thứ phải duy nhất trên cả cụm thì để database giữ. Đổi sang 
 
 ## Bài tập
 
-### Bài 1: Builder "immutable"
+### Bài 1: Tìm lỗi trong builder của object immutable
 
 AI viết builder cho `FlightSearch` và ghi: "immutable, builder dùng lại được cho nhiều lần tìm".
 
@@ -176,7 +176,7 @@ assertEquals(List.of("VN"), first.airlines());   // đỏ: [VN, VJ]
 Sửa bằng `this.airlines = List.copyOf(b.airlines)`. Lỗi thứ hai là `build()` bỏ sót các luật dính nhiều field: `from == to`, ngày về trước ngày đi, quá 2 trẻ em cho mỗi người lớn. Nên kiểm hết rồi báo mọi lỗi trong một lần.
 ::::
 
-### Bài 2: Viết lại singleton cho an toàn hơn
+### Bài 2: Sửa mã đơn trùng bằng holder idiom hay sequence
 
 Với vụ 37 cặp đơn trùng, AI đề nghị giữ `OrderNumberGenerator` nhưng viết lại bằng `Holder` như ở trên, "để thread-safe tuyệt đối". Cách đó có hết trùng không? Khi nào giữ bộ đếm trong bộ nhớ vẫn ổn? Và kế toán cần số hoá đơn liên tục không được nhảy số, dùng sequence có được không?
 

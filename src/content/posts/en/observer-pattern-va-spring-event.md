@@ -17,8 +17,8 @@ With Observer, the sender knows only an interface, and whoever is interested sub
 :::
 
 ::::sheet
-### What Observer is
-The publisher only knows a **listener interface**; anyone interested subscribes. When the state **really changes**, it calls each listener in turn. Adding a subscriber doesn't touch the publisher.
+### What the Observer pattern is
+The publisher only knows a listener interface, and anyone interested subscribes. When the state changes it calls each listener in turn, so new subscribers need no change to the publisher.
 
 ```mermaid
 sequenceDiagram
@@ -31,18 +31,18 @@ sequenceDiagram
   NM->>UI: onChange(false)
 ```
 
-### Four ways a naive publisher breaks
-An `ArrayList` plus a for loop works in a demo but breaks in a real app.
+### Four bugs when a publisher loops over an ArrayList
+A `for` loop over an `ArrayList` works in a demo but has four bugs in a real app.
 
 | Scenario | Result |
 | --- | --- |
-| Listener unsubscribes itself | silent skip or CME |
+| Listener unsubscribes itself | skipped listener or `ConcurrentModificationException` |
 | One listener throws | later listeners never run |
-| Nobody unsubscribes | memory leak |
-| Synchronous notify, many threads | a slow listener blocks the publisher |
+| Listener never unsubscribes | memory leak |
+| Synchronous calls, many threads | a slow listener blocks the publisher |
 
-### A sturdier publisher
-Iterate over a **snapshot**, catch errors **per listener**, return a handle to unsubscribe.
+### A safe publisher with CopyOnWriteArrayList
+The publisher iterates over a **snapshot**, catches errors per listener and returns an object used to unsubscribe.
 
 ```java
 List<L> ls = new CopyOnWriteArrayList<>();
@@ -56,16 +56,16 @@ for (L l : ls) {
 }
 ```
 
-### Spring events and transactions
-`@EventListener` runs **synchronously, on the same thread, in the same transaction**: a failing listener rolls back. `@TransactionalEventListener(AFTER_COMMIT)` runs only after a successful commit, but is **not durable**.
+### @EventListener and @TransactionalEventListener
+`@EventListener` runs in the current transaction, so a failing listener rolls it back. `@TransactionalEventListener(AFTER_COMMIT)` runs only after the commit, but loses the event if the app dies then.
 
-- Work tied to data correctness: inside the transaction
-- Telling the outside (email, cache): after commit
-- Must not be lost: transactional outbox
-- Listener order: only trust `@Order`
+- Write audit records inside the transaction.
+- Send email and clear caches after commit.
+- Use a **transactional outbox** for events you can't lose.
+- Set listener order with `@Order`.
 
-### Choosing the tool
-In-process events **decouple code**; a broker **decouples systems**.
+### Choosing Observer, Spring events or a message broker
+Spring events separate modules inside one service, while a broker separates services.
 
 | Tool | When |
 | --- | --- |
@@ -75,30 +75,30 @@ In-process events **decouple code**; a broker **decouples systems**.
 
 ### Remember
 - Notify only when the value actually changes.
-- `CopyOnWriteArrayList`: cheap with many reads, few writes.
-- Never `subscribe(this)` inside a constructor.
-- AFTER_COMMIT: crash at that moment and the work is lost.
+- `CopyOnWriteArrayList` suits many reads and few writes.
+- Never call `subscribe(this)` inside a constructor.
+- An `AFTER_COMMIT` listener loses its work if the app dies right after the commit.
 ### Interview points
 - What does Observer solve? → The publisher doesn't depend on concrete subscribers.
 - Where does `@EventListener` run? → Synchronously, same thread, same transaction.
-- What's wrong with publishing to Kafka inside a DB transaction? → Dual write: ghost or lost events.
+- What's wrong with publishing to Kafka inside a DB transaction? → It is a dual write, so events can be lost or sent for a rolled-back booking.
 ### Common mistakes
 - Iterating an `ArrayList` while a listener removes itself, skipping the next one.
-- Using Kafka so two classes in the same service can talk.
-- Trusting `WeakReference` against leaks: a lambda may be collected immediately.
+- Using Kafka between two classes in the same service.
+- Using `WeakReference` to prevent leaks, when a lambda may be collected immediately.
 ::::
 
-`NetworkManager` knows when the network drops and calls `DataSyncManager` directly. To add an offline banner you have to open `NetworkManager` and edit it. To add a photo uploader you edit it again. The team switches to a list: whoever wants to know subscribes, and `NetworkManager` goes round calling each of them. This is called Observer.
+`NetworkManager` knows when the network drops and calls `DataSyncManager` directly. To add an offline banner you have to open `NetworkManager` and edit it. To add a photo uploader you edit it again. The team switches to a list: whoever wants to know subscribes, and `NetworkManager` loops over the list and calls each listener. This is called Observer.
 
 Then one day the banner has a bug and throws an exception. It comes before the sync component in the list, the `for` loop stops there, and the sync component goes on believing the network is up.
 
-## That loop breaks in other ways too
+## Bugs when looping over listeners in an ArrayList
 
-Some listeners only need to hear once, so as soon as they are called they remove themselves from the `ArrayList`. Try it: with 2 listeners in the list, the second is skipped and nothing is reported. With 3, you get a `ConcurrentModificationException`. It is one bug that comes and goes with the number of subscribers.
+The `for` loop over an `ArrayList` has two more bugs. Some listeners only need to hear once, so as soon as they are called they remove themselves from the `ArrayList`. Try it: with 2 listeners in the list, the second is skipped and nothing is reported. With 3, you get a `ConcurrentModificationException`. It is one bug that comes and goes with the number of subscribers.
 
-Other listeners forget to leave. Open and close a screen 1,000 times and the list holds 1,000 listeners, each keeping its closed screen in memory.
+Other listeners never unsubscribe. Open and close a screen 1,000 times and the list holds 1,000 listeners, each keeping its closed screen in memory.
 
-This version copes with all that:
+This version handles those bugs:
 
 ```java
 static final class NetworkMonitor {
@@ -123,13 +123,13 @@ static final class NetworkMonitor {
 // banner throws: sync still sees online=true; 1000 screens with try-with-resources: 2 listeners left
 ```
 
-`CopyOnWriteArrayList` iterates over a snapshot of the list, so removing someone midway is fine. It copies the whole array on every add or remove, which suits a list that changes rarely and gets called often. `subscribe` returns something to close, and you tie that to the life of the screen, or to `@PreDestroy` for a bean.
+`CopyOnWriteArrayList` iterates over a snapshot of the list, so removing someone midway is fine. It copies the whole array on every add or remove, which suits a list that changes rarely and gets called often. `subscribe` returns an `AutoCloseable`; call `close()` when the screen closes, or in `@PreDestroy` for a bean.
 
 Both methods are `synchronized`. Otherwise someone who has just subscribed could receive the old state after the new one. The cost is that a slow listener holds the lock and blocks the thread reporting the network. Exercise 2 deals with that.
 
 Don't call `subscribe(this)` in a constructor either, since the listener would be called before the object is fully built. From JDK 21, `javac -Xlint:this-escape` warns you about it.
 
-## Who hears about a booking
+## @EventListener and @TransactionalEventListener in Spring
 
 On a backend you rarely write that list yourself, because Spring already has `ApplicationEventPublisher`:
 
@@ -147,19 +147,19 @@ void onBooked(BookingCreated event) { /* runs only if committed */ }
 
 A plain `@EventListener` runs right at the `publishEvent` line, on the same thread and in the same transaction. That suits work that must succeed together with the booking, such as an audit record. Put the email there and a failing mail server rolls the booking back with it.
 
-`AFTER_COMMIT` waits for the commit, so the email goes here. To write to the database from this listener you have to open a new transaction with `REQUIRES_NEW`. Since Spring 6.1, a bare `@Transactional` on it makes the app fail at startup. If one listener has to run before another, write `@Order` and don't trust the order of declaration.
+`AFTER_COMMIT` waits for the commit, so the email goes here. To write to the database from this listener you have to open a new transaction with `REQUIRES_NEW`. Since Spring 6.1, a bare `@Transactional` on it makes the app fail at startup. If one listener has to run before another, add `@Order` and don't rely on the order of declaration.
 
-## Work you can't afford to lose
+## Using a transactional outbox to avoid losing events
 
-An `AFTER_COMMIT` listener lives only in memory. If the commit succeeds and a deploy replaces the app at that very moment, the email doesn't go out, and nothing records that it ever should have. Lose one confirmation email and the guest can ask for it again. Lose the event that tells another service about the booking and the two stay out of step until somebody notices.
+An `AFTER_COMMIT` listener exists only in memory. If the commit succeeds and a deploy replaces the app at that very moment, the email doesn't go out, and nothing records that it ever should have. Lose one confirmation email and the guest can ask for it again. Lose the event that tells another service about the booking and the two stay out of step until somebody notices.
 
-For that kind, write the event to an `outbox` table in the same transaction as the booking. Another process reads the table and pushes to Kafka. It may push the same event twice, so the receiver has to handle repeats. The details are in [the question on dual writes and the outbox](https://steelreed.com/en/interview/messaging-kafka/kafka-dual-write-outbox/).
+When an event must not be lost, write it to an `outbox` table in the same transaction as the booking. Another process reads the table and pushes to Kafka. It may push the same event twice, so the receiver has to handle repeats. The details are in [the question on dual writes and the outbox](https://steelreed.com/en/interview/messaging-kafka/kafka-dual-write-outbox/).
 
-If only two classes in the same service need to talk, Spring events are enough, so leave Kafka out of it.
+If only two classes in the same service need to talk, Spring events are enough and you don't need Kafka.
 
 ## Exercises
 
-### Exercise 1: Review "send to Kafka when a booking succeeds"
+### Exercise 1: Find the bugs in a Kafka send inside @EventListener
 
 An AI wrote `@EventListener void onBooked(BookingCreated e) { kafka.send("bookings", e); }` and noted "only sent when the booking succeeds". Is that true? Say when it breaks, then fix it.
 
@@ -173,7 +173,7 @@ Switching to `AFTER_COMMIT` still isn't enough, because the app can die between 
 Fix: write to an `outbox` in the same transaction, let another process push to Kafka, and have the receiver skip any `bookingId` it has already handled. Tests: force the commit to fail after publishing and check that no message exists; stop the pushing process midway and check that the message still arrives after a restart.
 ::::
 
-### Exercise 2: Asynchronous delivery that keeps the order
+### Exercise 2: Calling listeners asynchronously in event order
 
 A listener that takes 50 ms makes `NetworkMonitor` block the thread reporting the network. The AI suggests delivering events through `Executors.newFixedThreadPool(4)`. What's wrong with that? How do you keep the order and deliver everything when the app shuts down?
 

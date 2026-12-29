@@ -17,25 +17,25 @@ For each screen, ask which query runs most often and what must never be wrong, t
 :::
 
 ::::sheet
-### Multilingual content
-A JSON column `{"vi": ..., "en": ...}` is enough when translations are **display only**; with a **translation workflow** (review, knowing which are stale) use a separate translation table.
+### Storing multilingual content
+A JSON column is enough when translations are only displayed. Once you need reviews and must know what is out of date, use a separate **translation table**.
 
-| Option | Fits when |
+| Storage | Suits |
 | --- | --- |
 | JSON column + `CHECK (title ? 'en')` | Few fields, mostly display |
-| Translation table `(entity, locale, field)` | Translation workflow, metadata |
-| One column per language | Small, fixed language set |
+| Translation table `(entity, locale, field)` | Reviews, status, modified date |
+| One column per language | Few languages that never change |
 
-### Drag-and-drop order
-Number **with gaps** (1000, 1500, 2000) and insert at the midpoint, so each drag writes one row. When gaps run out, renumber; don't switch to floats.
+### Storing drag-and-drop order
+With numbers 1000, 2000, 3000, an item dropped between the first two gets 1500 and only one row is written. When a gap is full, renumber the list.
 
-- Only 43 `double` midpoints exist between 1000 and 1001
-- String keys (fractional indexing): always insertable, grow longer
-- String keys need the `"C"` collation
-- Linked list: writes 2–3 rows, reads need recursion
+- Between 1000 and 1001, a `double` can be halved only 43 times
+- **Fractional indexing** uses string keys that always fit but get longer
+- String keys need `COLLATE "C"` to compare byte by byte
+- A linked list writes 2–3 rows and needs recursive reads
 
-### Homestay availability
-One row per (homestay, date). A booking is **one conditional UPDATE**, then **check the row count** equals the number of nights.
+### Booking a homestay for several nights
+Each homestay has one row per day. Run one **conditional UPDATE**, then compare the row count with the number of nights.
 
 ```sql
 UPDATE homestay_availability
@@ -47,8 +47,8 @@ WHERE homestay_id = 42
 -- must be exactly 3 rows, else ROLLBACK
 ```
 
-### Recurring events
-Store **local time + IANA zone id + RRULE**, generate each occurrence in local time, and only then convert to UTC.
+### Storing recurring events
+Store the local time, the IANA time zone name and the repeat rule, **RRULE**. Add the days in local time first, then convert to UTC.
 
 ```mermaid
 flowchart TD
@@ -57,47 +57,47 @@ flowchart TD
   B -->|"to local time"| D["Always 9:00 in Berlin"]
 ```
 
-### Tags and click reports
-A many-to-many table is the **source of truth** for tags; the dashboard reads a **per-minute rollup table** instead of running `count(*)` on every view.
+### Storing tags and counting views
+Tags live in a join table with foreign keys. The dashboard reads per-minute totals instead of running `count(*)`.
 
-| Problem | Lab numbers |
+| Operation | Measured time |
 | --- | --- |
-| Rename tag: array / N–N | 297 ms / 2 ms |
-| Total clicks: `count(*)` / rollup | 180–270 ms / 1.2 ms |
-| `count(DISTINCT user_id)` | 384 ms |
+| Rename a tag: array column / join table | 297 ms / 2 ms |
+| Total views: `count(*)` / per-minute table | 180–270 ms / 1.2 ms |
+| Distinct viewers: `count(DISTINCT user_id)` | 384 ms |
 
 ### Remember
-- Always have a fallback language for translations.
-- Rollup jobs must be idempotent: recompute the last 5 minutes.
-- Array + GIN reads fast but has no FK.
-- A JSON field in `WHERE` wants to be a column.
+- Translations always need a fallback language.
+- The rollup job recomputes and overwrites the last 5 minutes.
+- Tags in an array with a GIN index read fast but have no foreign key.
+- A JSON field used in `WHERE` should become a column.
 ### Interview points
-- Drag-and-drop runs out of gaps? → Renumber the list, or use string keys.
-- Booking several nights safely? → Conditional UPDATE, check row count equals nights.
-- What to store for a recurring event? → Local time, IANA zone id, RRULE.
+- What if drag and drop runs out of numbers? → Renumber the list, or use string keys.
+- How do you book several nights safely? → Use a conditional UPDATE and roll back if rows differ from nights.
+- What do you store for a recurring event? → Local time, IANA time zone name and RRULE.
 ### Common mistakes
-- Switching positions to float buys only ~43 halvings.
-- Testing recurring events in Vietnam: no DST, so always green.
-- Using HyperLogLog for total clicks: HLL counts distinct values.
+- Switching positions to `double` and expecting to halve forever.
+- Testing recurring events only in Vietnam, which has no daylight saving.
+- Using HyperLogLog, which counts distinct people, for total views.
 ::::
 
-You take over a homestay rental app with a list of jobs that all look small: room names in Vietnamese and English, owners dragging photos into order, guests checking free dates, a weekly team meeting, tags on rooms, and a dashboard of views. Somebody has broken each of these before, so let's take them in turn.
+You take over a homestay rental app with a list of jobs that all look small: room names in Vietnamese and English, owners dragging photos into order, guests checking free dates, a weekly team meeting, tags on rooms, and a dashboard of views. Each of these has a common design mistake, so let's take them in turn.
 
-## A room name in two languages
+## Store translations in a JSON column and tags in a join table
 
-The detail page reads one language and falls back to English. Name and description are always read together and nobody filters on them, so one JSON column, `{"vi": ..., "en": ...}`, is enough. Do require the fallback language, with `CHECK (title ? 'en')`.
+The detail page reads the room name in one language and falls back to English. Name and description are always read together and nobody filters on them, so one JSON column, `{"vi": ..., "en": ...}`, is enough. Do require the fallback language, with `CHECK (title ? 'en')`.
 
-The day you have a translator and somebody approving their work, you will need to know which Vietnamese version the English was made from and whether it is out of date. JSON has no place for that. Move to a translation table then, one row per language, with a status and a modified date.
+Once you have a translator and somebody approving their work, you will need to know which Vietnamese version the English was made from and whether it is out of date. This JSON column has no place for that. Move to a translation table then, one row per language, with a status and a modified date.
 
-Room tags should be a join table from the start. An array reads fast, but one day a tag gets renamed and 60,000 rows have to be rewritten, 297 ms against 2 ms, and no foreign key protects you from misspelled tags.
+Room tags should be a join table from the start. An array reads fast, but renaming one tag means rewriting 60,000 rows, 297 ms against 2 ms, and no foreign key protects you from misspelled tags.
 
-## Dragging photo 5 between photos 1 and 2
+## Store drag-and-drop order with gapped numbers or string keys
 
-Number the photos 1, 2, 3 and each drag has to update every photo after it. Leave gaps, 1000, 2000, 3000, and the dragged photo gets 1500, with a single row written. When a gap is full, renumber the album; it's a few dozen photos, so that's no trouble.
+The owner drags photo 5 between photos 1 and 2. If the photos are numbered 1, 2, 3, each drag has to update many of the photos after it. If you leave gaps, 1000, 2000, 3000, the dragged photo gets 1500 and only one row is written. When there is no room left between two numbers, renumber the album, which is quick for a few dozen photos.
 
-For a long list that many people drag at once, use string keys: between two strings you can always fit another, they only get longer. The column has to be compared byte by byte, `COLLATE "C"` on PostgreSQL or `ascii_bin` on MySQL, or the database will sort one way and the application another.
+For a long list that many people drag at once, use string keys: between two strings you can always fit another, but the strings get longer. The column has to be compared byte by byte, `COLLATE "C"` on PostgreSQL or `ascii_bin` on MySQL, or the database will sort one way and the application another.
 
-## Free for three nights
+## Book several nights with one conditional UPDATE
 
 A guest wants a room from December 24 for three nights. One row per room per day is the easiest model: each day's price is right there, and finding a free room is counting rows. The usual mistake is in the booking:
 
@@ -108,9 +108,9 @@ WHERE homestay_id = 42 AND stay_date >= '2026-12-24' AND stay_date < '2026-12-27
   AND status = 'OPEN';
 ```
 
-If somebody has just taken the 25th, this updates 2 rows and reports no error. The guest gets the 24th and the 26th. The code has to compare the row count with the number of nights and roll back when it falls short. The test for this screen is two guests fighting over a night in the middle.
+If somebody has just taken the 25th, this updates 2 rows and reports no error. The guest gets the 24th and the 26th. The code has to compare the row count with the number of nights and roll back when it falls short. The test for this screen is two guests booking at the same time with one night in the middle in common.
 
-## Nine o'clock on Monday in Berlin
+## Store recurring meetings in local time with a time zone
 
 The team meets colleagues in Berlin every Monday at 9:00. The code takes the first meeting, converts it to UTC, and adds 7 days for each one after that. Tests in Vietnam are always green, because Vietnam has no daylight saving time. From March 29, 2027, the meeting in Berlin jumps to 10:00.
 
@@ -128,17 +128,17 @@ FROM generate_series(timestamp '2027-03-15 09:00', timestamp '2027-04-05 09:00',
 
 People agree on the time their clocks show, so store exactly that: the local time, the zone name `Europe/Berlin` and the repeat rule (RRULE). Don't store `+01:00`, because that number changes twice a year. To answer "what's on this week" quickly, a job generates the meetings for the next few months, with another table for the ones that were moved or cancelled. The test has to cross a clock change in a place that has one.
 
-## A dashboard opened hundreds of times a minute
+## Count dashboard views with a per-minute rollup table
 
-Counting 24 hours of views with `count(*)` takes 180 to 270 ms, and everyone who opens the dashboard counts from the beginning again. Summed per minute into its own table, it takes 1.2 ms, and in return the number is about a minute behind. The job runs every minute, recomputes the last 5 minutes and overwrites them, so running it twice does no harm and late views are still counted.
+The dashboard is opened hundreds of times a minute. Counting 24 hours of views with `count(*)` takes 180 to 270 ms, and everyone who opens the dashboard counts from the beginning again. Summed per minute into its own table, it takes 1.2 ms, and in return the number is about a minute behind. The job runs every minute, recomputes the last 5 minutes and overwrites them, so running it twice does no harm and late views are still counted.
 
 Someone may recommend HyperLogLog. It estimates how many different people came, while a total of views is a plain sum, so ask which number the dashboard needs.
 
-Looking back, JSON was only used for the room name, where the data is read together and has few rules. Money, status and tags need the database to guard them, so they get columns or tables of their own. [Part 2](https://steelreed.com/en/posts/json-ddl-online-kieu-du-lieu-va-view/) covers adding a column once a table is big.
+Looking back, JSON was only used for the room name, where the data is read together and has few rules. Money, status and tags need database constraints, so they get columns or tables of their own. [Part 2](https://steelreed.com/en/posts/json-ddl-online-kieu-du-lieu-va-view/) covers adding a column once a table is big.
 
 ## Exercises
 
-### Exercise 1: Can you keep halving forever
+### Exercise 1: Kanban card positions in DOUBLE PRECISION
 
 The AI designs `task(id, list_id, position DOUBLE PRECISION)` for a Kanban board and says "you can always halve, so you never renumber". Is that true? Suggest another table that copes with two people dragging at once.
 
@@ -160,12 +160,12 @@ WHERE id = 9 AND version = 5;            -- 0 rows: someone else just moved it, 
 If two people drag the same card, `version` stops the second. If they drop two different cards into the same gap, both compute the same string, `UNIQUE` rejects one of them, and that one computes again and writes.
 ::::
 
-### Exercise 2: A meeting room from 9:15 to 10:40
+### Exercise 2: Book meeting rooms by the hour without overlaps
 
 Meeting rooms are booked for any stretch of time, bookings must not overlap, and cancelled ones don't count. The AI wants to reuse the homestay table with one row per day. What do you choose?
 
 ::::deep[Solution 2]
-One row per day suits a homestay because everyone stays whole nights. Here any minute is possible, so store the range and let PostgreSQL forbid overlaps:
+One row per day suits a homestay because everyone stays whole nights. A meeting room can be booked from any minute, so store the range and let PostgreSQL forbid overlaps:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;

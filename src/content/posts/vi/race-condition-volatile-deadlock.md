@@ -18,15 +18,15 @@ Kiểm tra rồi mới làm là hai bước, và thread khác có thể chen và
 
 ::::sheet
 ### Race condition là gì
-`count++` là ba bước **đọc, cộng, ghi**. Hai thread cùng đọc 10, cùng ghi 11 là mất một lượt: 4 thread × 1 triệu lần chỉ ra khoảng 1,25 triệu.
+**Race condition** là lỗi mà kết quả phụ thuộc vào thread nào chạy trước. `count++` gồm ba bước đọc, cộng, ghi, nên hai thread cùng đọc 10 sẽ cùng ghi 11.
 
-- **Read-modify-write**: `count++`, `balance -= amount`
-- **Check-then-act**: `if (stock > 0) stock--`
-- Giữa lúc kiểm tra và lúc làm, thread khác đã đổi
-- Kết quả phụ thuộc thứ tự xen kẽ, mỗi lần chạy một số
+- Read-modify-write: `count++`, `balance -= amount`
+- Check-then-act: `if (stock > 0) stock--`
+- Thread khác có thể đổi dữ liệu giữa hai bước
+- 4 thread × 1 triệu lần chỉ ra khoảng 1,25 triệu
 
-### Ba cách sửa
-Chọn theo số biến cần bảo vệ và mức contention. Tốt nhất là **không chia sẻ trạng thái**.
+### Chọn cách sửa race condition
+Tốt nhất là bỏ biến dùng chung. Nếu không được, chọn theo số biến cần bảo vệ và số thread.
 
 | Công cụ | Hợp khi |
 | --- | --- |
@@ -35,8 +35,8 @@ Chọn theo số biến cần bảo vệ và mức contention. Tốt nhất là 
 | `LongAdder` | rất nhiều thread cùng cộng |
 | Lock, constraint ở database | nhiều instance |
 
-### Visibility và volatile
-Không đồng bộ, thread ghi mà thread khác có thể **không bao giờ thấy**: JIT được biến vòng lặp thành `while (true)`. **`volatile`** bảo đảm nhìn thấy, không bảo đảm nguyên tử.
+### volatile và visibility giữa các thread
+Không đồng bộ thì một thread có thể không bao giờ thấy giá trị thread khác vừa ghi. **`volatile`** bảo đảm thấy giá trị mới, nhưng `count++` vẫn không nguyên tử.
 
 ```java
 static volatile boolean running = true;
@@ -46,16 +46,16 @@ while (running) { spins++; }
 running = false;   // worker dừng nhờ volatile
 ```
 
-### Happens-before
-Thread B chỉ chắc thấy ghi của A khi có quan hệ **happens-before**. Nhờ bắc cầu, ghi biến thường trước một ghi `volatile` cũng được thấy.
+### Happens-before trong Java
+Thread B chỉ chắc chắn thấy giá trị A ghi khi giữa hai bên có quan hệ **happens-before**.
 
-- `unlock` happens-before `lock` sau trên cùng monitor
-- Ghi `volatile` happens-before đọc sau đó
-- Trước `t.start()` thấy được trong `t`
-- Việc của `t` thấy được sau `t.join()`
+- `unlock` happens-before lần `lock` sau trên cùng monitor
+- Ghi `volatile` happens-before lần đọc sau đó
+- Thread `t` thấy mọi thứ ghi trước `t.start()`
+- Sau `t.join()` thấy mọi thứ `t` đã ghi
 
-### Deadlock
-Các thread giữ lock và chờ lock của nhau theo **vòng tròn**. Cần đủ bốn điều kiện Coffman; phá một là hết.
+### Deadlock và bốn điều kiện Coffman
+**Deadlock** xảy ra khi các thread giữ lock và chờ lock của nhau theo vòng tròn. Phá một trong bốn điều kiện Coffman là tránh được.
 
 ```mermaid
 flowchart TD
@@ -66,18 +66,18 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Một trạng thái chỉ được bảo vệ bởi đúng một lock.
-- Khoá theo thứ tự cố định, ví dụ id tăng dần.
-- `tryLock` có timeout, backoff ngẫu nhiên tránh livelock.
+- Mỗi trạng thái dùng chung được bảo vệ bằng đúng một lock.
+- Mọi nơi khoá theo cùng thứ tự, ví dụ id tăng dần.
+- `tryLock` cần có timeout và backoff ngẫu nhiên để tránh livelock.
 - `jstack` in "Found one Java-level deadlock".
 ### Điểm phỏng vấn
-- Vì sao `count++` không an toàn? → Ba bước đọc-cộng-ghi, thread xen vào giữa.
-- `volatile` có thay `synchronized` được không? → Không: chỉ nhìn thấy, không nguyên tử.
-- Tránh deadlock thế nào? → Khoá theo thứ tự cố định hoặc `tryLock` timeout.
+- Vì sao `count++` không an toàn? → Vì nó gồm ba bước, thread khác có thể xen vào giữa.
+- `volatile` có thay `synchronized` được không? → Không, nó chỉ bảo đảm thấy giá trị mới, không gộp các bước.
+- Tránh deadlock thế nào? → Khoá theo thứ tự cố định hoặc dùng `tryLock` có timeout.
 ### Lỗi thường gặp
-- Tách `get()` và `decrementAndGet()`: từng bước atomic, cả cụm thì không.
-- Trộn `synchronized` và `ReentrantLock` cho cùng một trạng thái.
-- Dùng lock trong JVM để giữ invariant giữa nhiều instance.
+- Gọi `get()` rồi `decrementAndGet()`, hai bước này gộp lại không nguyên tử.
+- Dùng cả `synchronized` và `ReentrantLock` cho cùng một trạng thái.
+- Dùng lock trong JVM để bảo vệ dữ liệu chung của nhiều instance.
 ::::
 
 ::::lab
@@ -113,11 +113,11 @@ Flash sale mở lúc trưa, kho còn 100 món. 10.000 request tới gần như c
 
 Đoạn trừ kho đọc rất xuôi: còn hàng thì trừ đi một, hết thì trả `false`. Chạy một mình thì nó luôn đúng.
 
-## Thread khác chen vào giữa hai bước
+## Race condition khi nhiều thread cùng trừ kho
 
 Kho còn 1. Thread A xem, thấy còn. Trước khi A kịp trừ, thread B cũng xem, cũng thấy còn. Cả hai cùng trừ, và kho thành -1. Lỗi mà kết quả tuỳ vào ai chạy trước như vậy gọi là race condition.
 
-Ngay cả một dòng `count++` cũng dính. Máy đọc giá trị ra, cộng một, rồi ghi lại, ba bước. Hai thread cùng đọc 10 thì cùng ghi 11, mất một lượt.
+Ngay cả một dòng `count++` cũng bị lỗi này. Máy đọc giá trị ra, cộng một, rồi ghi lại, ba bước. Hai thread cùng đọc 10 thì cùng ghi 11, mất một lượt.
 
 ```java
 // 4 thread, mỗi thread 1.000.000 lần
@@ -125,11 +125,11 @@ unsafeCount++;                // 1252965 (mỗi lần chạy một số khác)
 atomic.incrementAndGet();     // 4000000
 ```
 
-Gần ba triệu lượt cộng biến mất mà không có lỗi nào. Test chạy một thread thì không bao giờ thấy, nên code có biến dùng chung cần một test cho nhiều thread cùng lao vào.
+Gần ba triệu lượt cộng biến mất mà không có lỗi nào. Test chạy một thread thì không bao giờ thấy, nên code có biến dùng chung cần một test cho nhiều thread chạy cùng lúc.
 
-## Gộp xem và trừ thành một bước
+## Sửa race condition bằng synchronized và AtomicInteger
 
-Cách dễ hiểu nhất là khoá. Thread nào vào `synchronized` trước thì làm trọn cả hai bước, thread khác đứng ngoài chờ:
+Muốn hết lỗi thì bước kiểm tra và bước trừ phải thành một. Cách dễ hiểu nhất là khoá. Thread nào vào `synchronized` trước thì làm trọn cả hai bước, thread khác đứng ngoài chờ:
 
 ```java
 synchronized boolean buy() {
@@ -139,15 +139,15 @@ synchronized boolean buy() {
 }
 ```
 
-Mọi chỗ đụng tới `left`, kể cả chỗ chỉ đọc, phải dùng chung cái khoá này. Sót một chỗ là như không khoá. Và đừng gọi HTTP hay query database trong lúc giữ khoá, vì cả hàng người phía sau sẽ phải đợi theo.
+Mọi chỗ đụng tới `left`, kể cả chỗ chỉ đọc, phải dùng chung cái khoá này. Sót một chỗ thì race condition vẫn còn. Và đừng gọi HTTP hay query database trong lúc giữ khoá, vì mọi thread cần khoá này sẽ phải đợi theo.
 
 Chỉ có một con số thì `AtomicInteger` gọn hơn, từng thao tác của nó là một bước trọn vẹn. Để ý chữ "từng": gọi `get()` rồi `decrementAndGet()` vẫn là hai bước, Bài 1 ở dưới sẽ cho thấy.
 
-Trước khi chọn giữa hai thứ đó, mình xem có bỏ được biến dùng chung không. Mỗi request giữ dữ liệu của riêng nó thì chẳng có gì để tranh.
+Trước khi chọn giữa hai thứ đó, mình xem có bỏ được biến dùng chung không. Mỗi request giữ dữ liệu của riêng nó thì không còn race condition.
 
-## Có hai pod thì khoá trong JVM hết tác dụng
+## Sửa race condition giữa nhiều instance bằng câu UPDATE
 
-`synchronized` chỉ khoá trong một process. Chạy hai pod là có hai cái khoá, mỗi cái canh một cửa, và kho lại âm. Số lượng hàng vốn nằm trong database, nên để database giữ điều kiện:
+`synchronized` chỉ khoá trong một process. Chạy hai pod là có hai khoá riêng, khoá ở pod này không chặn được thread ở pod kia, và kho lại âm. Số lượng hàng vốn nằm trong database, nên để database giữ điều kiện:
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;  -- 0 dòng: hết hàng
@@ -155,9 +155,9 @@ UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;  -- 0 dòng: h�
 
 Kiểm tra và trừ nằm trong một câu lệnh, database tự khoá dòng đó. Câu lệnh sửa được 0 dòng nghĩa là hết hàng. Backend ngày nay gần như lúc nào cũng chạy nhiều instance, nên với tồn kho, số dư hay lượt dùng mã giảm giá mình đi thẳng tới cách này. Khi cần tính toán nhiều hơn một câu `UPDATE` thì đọc tiếp [optimistic hay pessimistic locking](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
 
-## Cờ đã tắt mà worker vẫn chạy
+## Dùng volatile để thread khác thấy giá trị mới
 
-Lỗi thứ hai ngược hẳn: không ai tranh ai, chỉ là không thấy. Một thread đặt `running = false`, worker đang lặp `while (running)` thì chạy tiếp, có khi chạy mãi.
+Lỗi thứ hai là một thread không thấy giá trị mà thread khác vừa ghi. Ví dụ một thread đặt `running = false`, worker đang lặp `while (running)` thì chạy tiếp, có khi chạy mãi.
 
 ```java
 static volatile boolean running = true;   // thiếu volatile: worker có thể chạy mãi
@@ -167,7 +167,7 @@ Khi biên dịch vòng lặp, JIT thấy trong đó không ai sửa `running`, n
 
 `volatile` không gộp các bước lại. `count++` trên biến `volatile` vẫn mất lượt. Mình chỉ dùng nó cho cờ bật tắt có một thread ghi.
 
-## Khoá hai tài khoản
+## Tránh deadlock bằng cách khoá theo cùng thứ tự
 
 Chuyển tiền phải giữ khoá của cả hai bên. An chuyển cho Bình: khoá An, rồi khoá Bình. Cùng lúc Bình chuyển cho An: khoá Bình, rồi khoá An. Mỗi bên giữ một khoá và chờ khoá kia, không bên nào nhả. Đó là deadlock: request treo mà CPU gần bằng 0.
 
@@ -185,7 +185,7 @@ Nghi deadlock thì chạy `jstack <pid>`. JVM tự tìm giùm và in `Found one 
 
 ## Bài tập
 
-### Bài 1: Đã dùng AtomicInteger rồi
+### Bài 1: Sửa hàm dùng AtomicInteger mà vẫn bán quá tồn kho
 
 AI viết hàm này và ghi "thread-safe vì dùng `AtomicInteger`". Nó vẫn bán lố. Viết test chỉ ra điều đó, rồi sửa mà không dùng `synchronized`.
 
@@ -219,14 +219,14 @@ boolean buy() {
 Chạy nhiều instance thì vẫn phải dùng câu `UPDATE ... WHERE stock > 0` và xem số dòng đã sửa.
 ::::
 
-### Bài 2: Checkout treo sau khi deploy
+### Bài 2: Đọc thread dump khi checkout treo sau deploy
 
 Vừa deploy xong, checkout timeout. CPU 3%, số thread `BLOCKED` từ 4 lên 180 trong 10 phút. Hai thread dump cách nhau 5 giây giống hệt nhau, và cả hai có dòng `Found one Java-level deadlock:`. Làm sao biết đây không chỉ là tranh khoá nặng, 15 phút đầu bạn làm gì, và tìm chỗ sửa ở đâu?
 
 ::::deep[Lời giải Bài 2]
-Tranh khoá nặng thì hai dump phải khác nhau, vì vẫn có thread đi qua được, chỉ là chậm. Ở đây không ai nhúc nhích, và JVM đã nói thẳng tên bệnh.
+Tranh khoá nặng thì hai dump phải khác nhau, vì vẫn có thread lấy được khoá, chỉ là chậm. Ở đây sau 5 giây không thread nào chạy tiếp, và JVM đã báo rõ là có deadlock.
 
-Lưu hai dump lại trước, rồi rollback. Deadlock không tự hết, và khởi động lại là mất bằng chứng. 180 thread kia chỉ là người xếp hàng phía sau hai thread đầu.
+Lưu hai dump lại trước, rồi rollback. Deadlock không tự hết, và khởi động lại là mất bằng chứng. Phần lớn trong 180 thread kia chỉ đang chờ khoá mà hai thread đầu giữ.
 
 Trong dump, đọc phần deadlock để biết thread nào giữ khoá nào, ở dòng nào. Đối chiếu với diff vừa deploy, tìm chỗ lấy hai khoá theo thứ tự ngược với chỗ cũ, rồi đưa về cùng một thứ tự.
 ::::

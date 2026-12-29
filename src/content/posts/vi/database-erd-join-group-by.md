@@ -17,8 +17,8 @@ tags: [erd, foreign-key, join, group-by, sql-execution-order]
 :::
 
 ::::sheet
-### Ba loại quan hệ
-**ERD** là bản vẽ thực thể, thuộc tính và quan hệ, làm trước `CREATE TABLE`. Mỗi quan hệ thành một **foreign key** (FK) hoặc một bảng trung gian.
+### Quan hệ 1-1, 1-n, n-n trong ERD
+**ERD** là bản vẽ thực thể, thuộc tính và quan hệ, vẽ trước khi viết `CREATE TABLE`. Mỗi quan hệ được cài bằng một **foreign key** (FK) hoặc một bảng trung gian.
 
 | Quan hệ | Ví dụ | Cài đặt |
 | --- | --- | --- |
@@ -26,15 +26,15 @@ tags: [erd, foreign-key, join, group-by, sql-execution-order]
 | 1-n | Khoá học có nhiều chương | FK ở bảng phía nhiều |
 | n-n | Sinh viên và môn học | Bảng trung gian, PK ghép |
 
-### Xoá cha thì con ra sao
-`ON DELETE` mặc định (`RESTRICT`) **chặn xoá cha còn con**. `CASCADE` xoá lan, `SET NULL` đặt FK con về NULL.
+### ON DELETE: NO ACTION, CASCADE và SET NULL
+Mặc định (`NO ACTION`), database không cho xoá dòng cha còn dòng con. `CASCADE` xoá luôn dòng con, `SET NULL` đặt FK con về NULL.
 
-- Dữ liệu quan trọng (đơn hàng): giữ `RESTRICT`
-- `CASCADE`: một `DELETE` có thể xoá nghìn dòng
-- MySQL tự index cột FK, PostgreSQL thì không
+- Dữ liệu quan trọng như đơn hàng nên giữ mặc định.
+- Với `CASCADE`, một lệnh `DELETE` có thể xoá nghìn dòng.
+- MySQL tự tạo index cho cột FK, PostgreSQL thì không.
 
 ### INNER JOIN và LEFT JOIN
-JOIN ghép dòng theo điều kiện `ON`. **INNER** chỉ giữ dòng khớp; **LEFT** giữ mọi dòng bảng trái, không khớp thì cột phải là NULL.
+`INNER JOIN` chỉ giữ các cặp dòng khớp điều kiện `ON`. `LEFT JOIN` giữ mọi dòng bảng trái, dòng không khớp thì cột bảng phải là NULL.
 
 ```sql
 -- Mọi sinh viên, ai không mượn thì NULL
@@ -45,8 +45,8 @@ LEFT JOIN book b
  AND b.year > 2020; -- đặt ở ON, không ở WHERE
 ```
 
-### GROUP BY và HAVING
-`WHERE` lọc **dòng** trước khi gom nhóm, `HAVING` lọc **nhóm** theo kết quả tổng hợp như `SUM`, `COUNT`.
+### GROUP BY, WHERE và HAVING
+`WHERE` lọc từng dòng trước khi gom nhóm. `HAVING` lọc nhóm theo kết quả tổng hợp như `SUM`, `COUNT`.
 
 ```sql
 SELECT customer_id, SUM(total) AS spent
@@ -56,8 +56,8 @@ GROUP BY customer_id
 HAVING SUM(total) > 10000000;
 ```
 
-### Thứ tự chạy của SELECT
-Ta viết `SELECT` trước, nhưng DBMS xử lý logic `FROM` trước. Vì thế **`WHERE` không thấy alias**, còn `ORDER BY` thấy.
+### Thứ tự thực thi câu SELECT
+Về logic, database xử lý `FROM` trước `SELECT`. Vì thế `WHERE` không dùng được alias, còn `ORDER BY` thì dùng được.
 
 ```mermaid
 flowchart TD
@@ -70,25 +70,25 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- 1-1 thiếu `UNIQUE` trên FK là thành 1-n.
-- Bảng n-n: PK ghép, thêm index cho FK thứ hai.
-- Sau LEFT JOIN, đếm bằng `COUNT(cột bảng phải)`.
-- Mỗi cột trong SELECT phải được group hoặc tổng hợp.
+- Quan hệ 1-1 mà FK thiếu `UNIQUE` thì thành 1-n.
+- Bảng n-n dùng PK ghép và thêm index cho FK thứ hai.
+- Sau `LEFT JOIN`, đếm bằng `COUNT(cột bảng phải)`.
+- Cột ở `SELECT` phải nằm trong `GROUP BY` hoặc hàm tổng hợp.
 ### Điểm phỏng vấn
-- WHERE khác HAVING? → WHERE lọc dòng trước, HAVING lọc nhóm sau.
-- Vì sao WHERE không dùng alias? → WHERE chạy trước SELECT nên alias chưa có.
-- Cài đặt quan hệ n-n? → Bảng trung gian, PK ghép hai foreign key.
+- WHERE khác HAVING thế nào? → WHERE lọc dòng trước, HAVING lọc nhóm sau.
+- Vì sao WHERE không dùng được alias? → WHERE chạy trước SELECT nên alias chưa có.
+- Cài đặt quan hệ n-n thế nào? → Bảng trung gian có PK ghép hai FK.
 ### Lỗi thường gặp
-- Điều kiện bảng phải đặt ở `WHERE`: LEFT JOIN thành INNER JOIN.
-- Join hai bảng con 1-n cùng lúc: fan-out, `SUM` bị nhân.
-- `SELECT * ... GROUP BY age`: MySQL 8 báo lỗi 1055.
+- Đặt điều kiện bảng phải ở `WHERE` làm `LEFT JOIN` thành `INNER JOIN`.
+- Join hai bảng con 1-n cùng lúc gây **fan-out**, `SUM` bị nhân lên.
+- MySQL 8 báo lỗi 1055 với `SELECT * ... GROUP BY age`.
 ::::
 
 Dashboard báo khách Lan chi 45 triệu tháng này. Kế toán cộng từng đơn ra 15 triệu. Câu SQL phía sau chạy 20 ms, không báo lỗi, test cũng xanh. Lan có 5 đơn hàng và lưu 3 địa chỉ giao, còn khách trong dữ liệu test thì ai cũng chỉ có một địa chỉ.
 
 45 đúng bằng 15 nhân 3, và 3 là số địa chỉ. Muốn biết vì sao địa chỉ lại nhân được tiền thì xem ba bảng này nối với nhau thế nào đã.
 
-## Khách, đơn hàng và địa chỉ
+## Quan hệ 1-n, foreign key và ERD
 
 Một khách có nhiều đơn, mỗi đơn thuộc về một khách. Quan hệ này gọi là một-nhiều (1-n). Để lưu nó, mỗi dòng trong bảng `orders` có cột `customer_id` ghi id của khách. Cột trỏ sang bảng khác như vậy là khoá ngoại (foreign key), và database sẽ không nhận một đơn trỏ tới khách không tồn tại. Bảng `address` cũng vậy. Khoá ngoại luôn nằm ở phía "nhiều".
 
@@ -96,9 +96,9 @@ Còn hai kiểu nữa. Mỗi người dùng có một hồ sơ là một-một, 
 
 Vẽ các bảng thành ô rồi kẻ đường nối trước khi gõ `CREATE TABLE`, bạn có một bản ERD (entity relationship diagram). Đầu đường có hình chân chim nghĩa là "nhiều".
 
-Khoá ngoại còn quyết định chuyện xoá. Mặc định, khách còn đơn thì database không cho xoá. Thêm `ON DELETE CASCADE` thì xoá khách là mất luôn mọi đơn của họ. Mình chỉ dùng nó cho thứ vô nghĩa khi đứng một mình, như các món trong giỏ hàng.
+Khoá ngoại còn quyết định điều gì xảy ra khi xoá. Mặc định, khách còn đơn thì database không cho xoá. Thêm `ON DELETE CASCADE` thì xoá khách là mất luôn mọi đơn của họ. Mình chỉ dùng nó cho thứ vô nghĩa khi đứng một mình, như các món trong giỏ hàng.
 
-## Năm đơn thành mười lăm dòng
+## JOIN hai bảng con làm số dòng nhân lên (fan-out)
 
 `JOIN` ghép dòng của hai bảng theo điều kiện viết sau `ON`. Lúc mới học dễ nghĩ rằng nó tra thêm thông tin cho từng đơn. Thật ra nó tạo ra một bảng mới, mỗi dòng là một cặp khớp nhau. Nối Lan với đơn hàng được 5 dòng. Nối tiếp với địa chỉ thì mỗi dòng trong 5 dòng đó khớp với cả 3 địa chỉ.
 
@@ -113,9 +113,9 @@ flowchart LR
 
 `GROUP BY c.id` gom 15 dòng ấy lại thành một dòng cho Lan, và `SUM` cộng mỗi đơn ba lần. Database làm đúng thứ được bảo nên chẳng có lỗi nào hiện ra. Lỗi này có tên là fan-out.
 
-Trước khi viết `SUM` hay `COUNT`, mình tự hỏi mỗi dòng bây giờ là cái gì. Chưa nối địa chỉ thì là một đơn. Nối rồi thì là một đơn đi với một địa chỉ, và cộng tiền trên những dòng như vậy là sai.
+Trước khi viết `SUM` hay `COUNT`, mình tự hỏi mỗi dòng lúc này đại diện cho cái gì. Chưa nối địa chỉ thì là một đơn. Nối rồi thì là một đơn đi với một địa chỉ, và cộng tiền trên những dòng như vậy là sai.
 
-## Gom từng bảng rồi mới nối
+## GROUP BY trong subquery trước khi JOIN
 
 ```sql
 -- Sai: 5 đơn × 3 địa chỉ = 15 dòng, SUM gấp ba
@@ -139,21 +139,21 @@ Với dữ liệu của Lan, câu đầu ra 45.000.000 và 15 địa chỉ, câu
 
 Trên mạng có người chữa bằng `SUM(DISTINCT o.total)`. Đừng dùng, vì Lan có hai đơn cùng giá 3 triệu thì một đơn sẽ bị bỏ.
 
-## Khách chưa mua gì phải hiện số 0
+## LEFT JOIN giữ cả khách chưa có đơn
 
 `JOIN` thường, tên đầy đủ là `INNER JOIN`, chỉ giữ dòng có cặp, nên khách chưa có đơn sẽ biến mất khỏi báo cáo. `LEFT JOIN` giữ mọi dòng của bảng bên trái, ai không có cặp thì các ô bên phải là NULL, tức là trống. `COALESCE(o.spent, 0)` đổi ô trống đó thành 0.
 
-Rất dễ làm mất tác dụng của nó mà không hay. Nếu bạn viết `WHERE o.status = 'PAID'` ở cuối câu, khách chưa mua có `o.status` là NULL, không khớp, và bị loại. Đặt điều kiện đó sau `ON`, hoặc trong câu con như ở trên. Đếm cũng vậy, `COUNT(*)` đếm luôn dòng trống nên khách không có đơn nào hiện số 1. Đếm một cột của bảng bên phải, `COUNT(o.id)`, thì ra 0.
+Có một lỗi hay gặp làm `LEFT JOIN` mất tác dụng. Nếu bạn viết `WHERE o.status = 'PAID'` ở cuối câu, khách chưa mua có `o.status` là NULL, không khớp, và bị loại. Đặt điều kiện đó sau `ON`, hoặc trong câu con như ở trên. Đếm cũng vậy, `COUNT(*)` đếm luôn dòng trống nên khách không có đơn nào hiện số 1. Đếm một cột của bảng bên phải, `COUNT(o.id)`, thì ra 0.
 
-## Lọc khách chi trên 10 triệu
+## HAVING lọc nhóm theo tổng, WHERE lọc từng dòng
 
-Viết `WHERE SUM(total) > 10000000` thì database báo lỗi, vì `WHERE` lọc từng dòng trước khi `GROUP BY` gom nhóm, lúc đó chưa có tổng nào để so. Lọc theo tổng của nhóm thì dùng `HAVING SUM(total) > 10000000`. `SELECT` tuy đứng đầu nhưng chạy sau cả `HAVING`, nên `WHERE` cũng không biết tên `spent` bạn đặt ở đó.
+Giả sử chỉ cần những khách chi trên 10 triệu. Viết `WHERE SUM(total) > 10000000` thì database báo lỗi, vì `WHERE` lọc từng dòng trước khi `GROUP BY` gom nhóm, lúc đó chưa có tổng nào để so. Lọc theo tổng của nhóm thì dùng `HAVING SUM(total) > 10000000`. `SELECT` tuy đứng đầu nhưng chạy sau cả `HAVING`, nên `WHERE` cũng không biết tên `spent` bạn đặt ở đó.
 
 Bài tiếp theo nói về [chuẩn hoá](https://steelreed.com/posts/database-phan-2/), tức là chia dữ liệu ra bảng nào cho đúng.
 
 ## Bài tập
 
-### Bài 1: Báo cáo AI viết
+### Bài 1: Tìm lỗi LEFT JOIN trong báo cáo AI viết
 
 Bạn cần danh sách mọi khách, kèm doanh thu từ đơn đã thanh toán tính từ đầu năm 2026 và số phiếu hỗ trợ. AI đưa câu này, ghi thêm "dùng LEFT JOIN nên không sót khách nào". Tìm lỗi, nghĩ ra dữ liệu làm lỗi lộ ra, rồi sửa.
 
@@ -174,7 +174,7 @@ Dữ liệu để thử: khách A có 2 đơn đã trả (100 và 200) cùng 3 p
 Sửa theo mẫu ở trên: một câu con gom `orders`, điều kiện `PAID` và ngày nằm bên trong, một câu con gom `ticket`, `LEFT JOIN` cả hai vào `customer` rồi `COALESCE` về 0.
 ::::
 
-### Bài 2: Xoá một giáo viên, mất 41.000 dòng
+### Bài 2: ON DELETE CASCADE xoá nhầm 41.000 dòng
 
 Quản trị viên chạy `DELETE FROM teacher WHERE id = 17` cho một giáo viên đã nghỉ việc, không có lỗi gì. Một giờ sau mới thấy 6 khoá học, 3.200 dòng `enrollment` (đăng ký học) và 41.000 dòng `lesson_progress` (tiến độ học) biến mất. Tuần trước AI viết một migration đặt `ON DELETE CASCADE` trên mọi khoá ngoại "cho sạch". Chuyện gì đã xảy ra, 15 phút đầu làm gì, và sửa gốc ở đâu?
 

@@ -18,30 +18,30 @@ Treat the LLM as a slow partner that is often overloaded: give it a limited numb
 :::
 
 ::::sheet
-### An LLM is a slow, expensive dependency
-- Latency grows with the tokens generated: 1–60 s, not 50 ms
-- Transient errors follow the provider's global load: 429, 5xx, overloaded
-- If you time out and call again, the first call may still be billed
-- Output isn't deterministic and can be cut off at the token limit
+### LLM APIs are slow and often fail temporarily
+- Response time grows with the tokens generated, from 1 to 60 seconds.
+- An overloaded provider returns temporary errors, 429 or 5xx.
+- If you time out and call again, the first call may still be billed.
+- Answers can differ between calls or be cut off at the token limit.
 
-### Four wrappers
-- **Deadline** for the whole request, client timeout below it
-- **Retry** in one layer, transient codes only, with jitter, honouring `retry-after`
-- **Bulkhead** just for the LLM, no shared threads with checkout
-- **Fallback** to another model or a default answer
+### Four ways to protect a service that calls an LLM
+- Set one **deadline** for the whole request, with a shorter timeout per call.
+- **Retry** temporary errors in one layer, with jitter, following `retry-after`.
+- Use a **bulkhead** so a slow LLM can't take all of checkout's threads.
+- Prepare a **fallback**: another model or a default answer.
 
 ### Interview points
-- Why not keep the default retries? → With Spring AI, Anthropic calls retry 2 times, OpenAI 3 times, Ollama and Mistral up to 10 times, waiting up to 3 minutes each time.
-- When do you switch to an async job? → When one call exceeds ~30 s or the proxy's timeout.
+- Why not keep the default retries? → There are too many. In Spring AI, Anthropic calls retry 2 times, OpenAI 3 times, Ollama and Mistral up to 10 times, waiting up to 3 minutes each time.
+- When do you switch to an async job? → When one call takes over about 30 seconds or exceeds the proxy's timeout.
 ::::
 
 The order page got a small new box: an AI summary of the order in three sentences. It ran quietly for a few weeks. Then one afternoon the provider slowed to 40 seconds and answered 429 to 30% of the calls. After 90 seconds, all 200 Tomcat threads were waiting for summaries. The checkout API lives in the same service and has nothing to do with AI, and it was returning 503 as well.
 
-Nobody complains when the summary box disappears. Losing checkout is another matter. So the first job is to put a wall between the two.
+Customers can still buy without the summary box, but not when checkout fails. So the first job is to separate the two, so that a slow LLM can't break checkout.
 
-## Twenty slots, and no queue
+## Limit concurrent LLM calls with a Semaphore (bulkhead)
 
-Limit how many LLM calls can run at once. This is called a bulkhead, after the walls inside a ship: a hole in one compartment floods only that compartment. A `Semaphore` is enough:
+Limit how many LLM calls can run at once. This is called a bulkhead: each dependency gets only part of the resources, so when it is slow the rest keeps running. A `Semaphore` is enough:
 
 ```java
 @Service
@@ -65,11 +65,11 @@ class OrderSummaryService {
 }
 ```
 
-Notice that `tryAcquire()` doesn't wait. With no slot free it returns the default straight away, because queueing here also holds a thread, which is the original problem again. The number 20 comes from your provider's rate limit and from how many threads you can afford to lose; adjust it once you have measurements.
+Notice that `tryAcquire()` doesn't wait. With no slot free it returns the default straight away, because queueing here also holds a thread, and Tomcat would run out of threads as in the incident above. The number 20 comes from your provider's rate limit and from how many threads you are willing to give the LLM; adjust it once you have measurements.
 
 With virtual threads, Tomcat no longer runs out of threads, but you still need this limit. Without it, a slow provider means you send thousands of calls at once and collect even more 429s.
 
-## Every layer kindly retries for you
+## Retry LLM calls in one layer only
 
 LLM APIs have more temporary failures than ordinary ones, so every library retries for you, often without you knowing. The Anthropic SDK retries twice, and Spring AI gives each attempt a 60-second timeout, so one click can hold a thread for over 3 minutes. For OpenAI, Spring AI retries 3 times by default, and for Ollama and Mistral up to 10.
 
@@ -77,7 +77,7 @@ Wrap your own `@Retryable` around that and the numbers multiply. Pick one layer 
 
 Retry only 429, 5xx and network errors. A 400 means the request is wrong, and it will be wrong again. Remember too that when your side times out first, the provider may still finish the work and bill you, so heavy retrying costs real money.
 
-## Fifteen seconds for the whole request
+## Set one deadline for the whole request and prepare a fallback
 
 Instead of tuning timeouts one by one, start from how long the user will wait. On this page that is 15 seconds for everything, retries included:
 
@@ -89,19 +89,19 @@ flowchart LR
   P -- "stream" --> C["Client via SSE"]
 ```
 
-Two calls of at most 7 seconds each (`spring.ai.anthropic.timeout=7s`) plus a short pause fit inside it. There is a hole in that sum: if the provider sends `retry-after: 30`, the SDK waits the full 30 seconds. For a hard stop, run the call in a `CompletableFuture` with `orTimeout`. The user gets an answer on time, while the semaphore slot is released only when the underlying call has really finished.
+Two calls of at most 7 seconds each (`spring.ai.anthropic.timeout=7s`) plus a short pause fit inside it. That sum misses one case: if the provider sends `retry-after: 30`, the SDK waits the full 30 seconds. To be sure of staying within 15 seconds, run the call in a `CompletableFuture` with `orTimeout`. The user gets an answer on time, while the semaphore slot is released only when the underlying call has really finished.
 
-The fallback can be another model, or just "no summary yet". Log it either way, or one day you will find the site has been running on the default text for a week.
+The fallback can be another model, or just "no summary yet". Log every use of it either way, or the page can show the default text for a week without anyone knowing.
 
-## When the answer outlasts people's patience
+## Choose between waiting, streaming over SSE and a background job
 
 Classification or JSON extraction usually finishes in a few seconds, so just call and wait. Chat is better streamed over SSE so people can read along. By then HTTP 200 has already been sent, so an error halfway has to travel as its own event, and you also need a timeout between chunks, for example `Flux.timeout(Duration.ofSeconds(10))`. Anything over 30 seconds, such as reading a long contract, should return `202` and run in the background.
 
-In every case, check why the model stopped. Hitting the token limit is still an HTTP 200, but the answer is cut off: Anthropic reports `stop_reason: "max_tokens"`, OpenAI `finish_reason: "length"`. Save half a JSON document to the database and you find out days later.
+In every case, check why the model stopped. Hitting the token limit is still an HTTP 200, but the answer is cut off: Anthropic reports `stop_reason: "max_tokens"`, OpenAI `finish_reason: "length"`. If you save that cut-off JSON to the database, you may not find out until days later.
 
 ## Exercises
 
-### Exercise 1: A retry to be safe
+### Exercise 1: Review a @Retryable around an LLM call
 
 AI added the code below, described as "handles temporary provider errors". The app calls Claude through Spring AI with default settings. Find the bugs, say how you would prove them, then fix them.
 
@@ -122,7 +122,7 @@ To prove it, have WireMock answer 429 every time and count the requests that arr
 The fix: drop `@Retryable`, set `max-retries` to 1, use a short timeout, and add the bulkhead and a default answer.
 ::::
 
-### Exercise 2: Fifteen minutes after launch
+### Exercise 2: Slow LLM calls use up Tomcat's threads
 
 "Suggested replies" went live for 100% of users 15 minutes ago. LLM call p99 went from 4 to 38 seconds and the 429 rate from 0 to 30%. Tomcat has 200 of 200 threads busy, and the checkout API in the same service fails 25% of the time. What happened, what do you do now, and where is the real fix?
 

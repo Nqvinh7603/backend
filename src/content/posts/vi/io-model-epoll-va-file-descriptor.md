@@ -17,25 +17,25 @@ Phần lớn thời gian của một request là chờ, nên điều quyết đ�
 :::
 
 ::::sheet
-### I/O tốn ở đâu
-**I/O** là trao đổi dữ liệu với bên ngoài (đĩa, mạng) qua kernel. Chờ thiết bị lâu hơn system call hàng nghìn lần, nên điều quyết định là **thread làm gì khi chờ**.
+### Thời gian chờ I/O và lệnh đo trên Linux
+I/O là việc đọc ghi đĩa hoặc mạng qua kernel. Thời gian chờ thường dài hơn nhiều so với một system call.
 
 - CPU: `top`, `vmstat 1` (cột `r`, `cs`)
 - Memory: `free -m`, tìm OOM killer trong `dmesg`
 - Disk: `iostat -x 1` (`r_await`, `w_await`)
 - Network: `ss -s`, `nstat` (retransmit)
 
-### Năm mô hình I/O
-Một lần đọc có hai pha: **chờ dữ liệu** tới kernel, rồi **chép** sang ứng dụng. Các mô hình khác nhau ở pha nào chặn thread; bốn cái đầu vẫn là synchronous.
+### Blocking I/O, multiplexing và asynchronous I/O
+Mỗi lần đọc phải chờ dữ liệu tới kernel rồi chép sang ứng dụng. Các mô hình khác nhau ở bước chặn thread. Blocking và multiplexing đều là synchronous.
 
 | Mô hình | Chờ dữ liệu | Ví dụ |
 | --- | --- | --- |
 | Blocking | Chặn | JDBC, `InputStream.read()` |
 | Multiplexing | Chặn ở `epoll_wait`, nhiều fd | Netty, Nginx, Redis |
-| Asynchronous | Không chặn cả hai pha | `io_uring` |
+| Asynchronous | Không chặn bước nào | `io_uring` |
 
-### Vì sao epoll thắng
-**Multiplexing** là một thread hỏi kernel "trong N socket, cái nào có dữ liệu?". **`epoll`** đăng ký fd một lần, `epoll_wait` chỉ trả fd sẵn sàng: chi phí theo số fd sẵn sàng, không theo tổng.
+### I/O multiplexing với epoll
+**I/O multiplexing** cho một thread theo dõi nhiều socket cùng lúc. Với **epoll**, mỗi file descriptor (fd) chỉ đăng ký một lần và `epoll_wait` chỉ trả về fd đã sẵn sàng, nên không phải duyệt cả danh sách.
 
 ```mermaid
 flowchart TD
@@ -46,16 +46,16 @@ flowchart TD
   E --> B
 ```
 
-### Tomcat, Netty và virtual thread
-Cả ba dựa trên epoll, khác ở chỗ code chạy trên thread nào. Tomcat giữ **8.192 kết nối** nhưng chỉ xử lý **200 request** cùng lúc; virtual thread dời giới hạn đó sang connection pool.
+### Thread chạy code trong Tomcat, Netty và virtual thread
+Trên Linux cả ba đều dùng epoll, chỉ khác thread chạy code. Mặc định Tomcat giữ 8.192 kết nối nhưng chỉ xử lý 200 request cùng lúc. Khi bật virtual thread, giới hạn tiếp theo là connection pool.
 
-- Tomcat: worker pool, request 201 chờ worker rảnh
-- Netty: handler chạy trên event loop
-- Event loop: một lệnh chặn làm đứng cả loop
-- Virtual thread: JDK đăng ký fd với epoll, park, unpark
+- Tomcat: code chạy trên worker pool, request 201 chờ worker rảnh
+- Netty: handler chạy ngay trên event loop
+- Lệnh chặn trên event loop làm mọi kết nối của nó phải chờ
+- Virtual thread: nhường thread thật trong lúc chờ mạng
 
-### Đĩa, fsync và file descriptor
-`write()` thành công chỉ nghĩa là dữ liệu vào **page cache**; muốn bền phải **`fsync`** hoặc replication. "Too many open files" là limit thấp hoặc **rò rỉ fd**.
+### Page cache, fsync và lỗi Too many open files
+Khi `write()` thành công, dữ liệu mới vào **page cache** trong RAM, phải gọi **fsync** mới chắc xuống đĩa. Lỗi "Too many open files" là do giới hạn thấp hoặc quên đóng file, kết nối.
 
 ```java
 // 20 MB: ~7 giây, một system call mỗi byte
@@ -65,17 +65,17 @@ new BufferedInputStream(new FileInputStream(f));
 ```
 
 ### Ghi nhớ
-- Quyết định là thread làm gì khi chờ thiết bị.
-- epoll chỉ trả fd sẵn sàng, chi phí theo số đó.
-- Hệ thống ghi nhiều đều append: tuần tự nhanh hơn hẳn.
-- `write()` chưa bền cho tới khi `fsync`.
+- Sức chịu tải phụ thuộc vào việc thread làm gì khi chờ.
+- epoll chỉ trả về những fd đã sẵn sàng.
+- Hệ thống ghi nhiều thường ghi nối tiếp vì nhanh hơn ghi ngẫu nhiên.
+- Dữ liệu từ `write()` chỉ chắc chắn xuống đĩa sau `fsync`.
 ### Điểm phỏng vấn
-- Server port 8080 giới hạn 65.535 kết nối? → Không; giới hạn là fd, bộ nhớ, thread.
-- Request 201 trên Tomcat 200 thread? → Được nhận, chờ worker rảnh.
-- `write()` xong mất điện? → Có thể mất; chỉ mới vào page cache.
+- Port 8080 có giới hạn 65.535 kết nối không? → Không, giới hạn là fd, bộ nhớ, thread.
+- Tomcat có 200 thread thì request 201 ra sao? → Vẫn được nhận và chờ worker rảnh.
+- `write()` xong thì mất điện, dữ liệu còn không? → Có thể mất vì mới vào page cache.
 ### Lỗi thường gặp
-- `read()` không buffer: một system call mỗi byte.
-- Thấy `%wa` (iowait) cao tưởng CPU đang bận.
+- Gọi `read()` không qua buffer, tốn một system call mỗi byte.
+- Thấy `%wa` (iowait) cao rồi tưởng CPU đang bận.
 - Tăng ulimit để chữa rò rỉ file descriptor.
 ::::
 
@@ -101,11 +101,11 @@ try (var in = Files.newInputStream(path)) { in.transferTo(out); }
 
 `FileInputStream` không giữ gì cho bạn. Mỗi lần `read()` là một lần chuyển sang kernel, xin một byte, rồi quay về. Một lần như vậy chưa tới một micro giây, nhưng 20 MB là gần 21 triệu lần. Đọc từng khối 64 KB thì chỉ còn vài trăm lần. Ghi cũng y như thế với `write(int)`.
 
-## Một cuộc gọi, phần lớn là chờ
+## Blocking I/O, non-blocking I/O và epoll
 
-Ví dụ trên tệ vì gọi kernel quá nhiều. Với mạng và database thì ngược lại, gọi rất ít mà chờ rất lâu. Một vòng đi về trong cùng datacenter mất 0,1 tới 0,5 ms, một câu query có thể vài chục ms. Trong khoảng đó CPU chẳng có gì để làm cho request này.
+Ví dụ trên chậm vì gọi kernel quá nhiều. Với mạng và database thì ngược lại, gọi rất ít mà chờ rất lâu. Một vòng đi về trong cùng datacenter mất 0,1 tới 0,5 ms, một câu query có thể vài chục ms. Trong khoảng đó CPU chẳng có gì để làm cho request này.
 
-Cách cũ là để thread đứng chờ. Dễ viết, dễ đọc, nhưng mỗi kết nối giữ một thread, mà thread thật thì có hạn. Cách thứ hai là hỏi liên tục "có dữ liệu chưa", tốn CPU vô ích.
+Cách cũ là để thread đứng chờ (blocking). Dễ viết, dễ đọc, nhưng mỗi kết nối giữ một thread, mà thread thật thì có hạn. Cách thứ hai là hỏi liên tục "có dữ liệu chưa" (non-blocking), tốn CPU vô ích.
 
 Cách thứ ba là giao cả danh sách cho kernel: đây là 10.000 kết nối, cái nào có dữ liệu thì báo. Trên Linux nó tên là `epoll`. Bạn đăng ký mỗi kết nối một lần, và mỗi lần hỏi chỉ nhận về những cái đã sẵn sàng.
 
@@ -117,21 +117,21 @@ flowchart LR
     R -->|"epoll_wait"| L["Event loop xử lý fd sẵn sàng"]
 ```
 
-Đời trước của nó, `select` và `poll`, phải xem lại cả danh sách mỗi lần hỏi, nên 10.000 kết nối mà chỉ 5 cái có việc thì vẫn phải duyệt 10.000. Redis, Nginx, Netty đều đứng trên `epoll`, và Tomcat bây giờ cũng vậy.
+Đời trước của nó, `select` và `poll`, phải xem lại cả danh sách mỗi lần hỏi, nên 10.000 kết nối mà chỉ 5 cái có việc thì vẫn phải duyệt 10.000. Trên Linux, Redis, Nginx, Netty đều dùng `epoll`, và Tomcat bây giờ cũng vậy.
 
-## Code của bạn chạy trên thread nào
+## Thread chạy code trong Tomcat, Netty và virtual thread
 
-Đã cùng dùng `epoll` thì các framework khác nhau ở bước sau: có dữ liệu rồi, ai chạy code của bạn?
+Các framework cùng dùng `epoll` nhưng khác nhau ở bước sau: khi đã có dữ liệu, thread nào chạy code của bạn.
 
-Tomcat giao cho một pool 200 thread. Nó giữ được 8.192 kết nối, nhưng cùng lúc chỉ xử lý 200 request, request thứ 201 đứng đợi. Với một service CRUD bình thường, chừng đó là đủ. Nó thiếu khi hàng nghìn request cùng chờ một API chậm.
+Tomcat giao việc đó cho một pool 200 thread. Nó giữ được 8.192 kết nối, nhưng cùng lúc chỉ xử lý 200 request, request thứ 201 đứng đợi. Với một service CRUD bình thường, chừng đó là đủ. Nó thiếu khi hàng nghìn request cùng chờ một API chậm.
 
-Netty, và WebFlux chạy trên nó, cho code của bạn chạy ngay trên vài thread đang trông kết nối, gọi là event loop. Rất ít thread mà giữ được rất nhiều kết nối, hợp với gateway hay streaming. Điều kiện là không ai được chặn. Một câu JDBC 500 ms ở đó thì mọi kết nối chung thread cùng đứng.
+Netty, và WebFlux chạy trên nó, cho code của bạn chạy ngay trên vài thread đang trông kết nối, gọi là event loop. Rất ít thread mà giữ được rất nhiều kết nối, hợp với gateway hay streaming. Điều kiện là code không được chặn thread đó. Một câu JDBC 500 ms chạy ở đó thì mọi kết nối chung thread đều phải chờ.
 
-Virtual thread cho bạn viết như cách cũ mà không giữ thread thật trong lúc chờ. Bật bằng `spring.threads.virtual.enabled=true`. Với service chủ yếu gọi database và gọi HTTP, mình chọn cách này trước. Mức trần 200 mất đi, và chỗ chật tiếp theo là connection pool, HikariCP mặc định 10 kết nối. Vậy là tốt, vì database cần được che chắn, miễn là đã đặt thời gian chờ tối đa khi xin kết nối. Đừng tăng pool lên hàng trăm chỉ vì giờ có nhiều thread.
+Virtual thread cho bạn viết như cách cũ mà không giữ thread thật trong lúc chờ. Bật bằng `spring.threads.virtual.enabled=true`. Với service chủ yếu gọi database và gọi HTTP, mình chọn cách này trước. Giới hạn 200 request không còn, và giới hạn tiếp theo là connection pool, HikariCP mặc định 10 kết nối. Giới hạn này có ích vì nó giữ cho database không bị quá tải, miễn là đã đặt thời gian chờ tối đa khi xin kết nối. Đừng tăng pool lên hàng trăm chỉ vì giờ có nhiều thread.
 
-## Ghi xong chưa chắc đã nằm trên đĩa
+## Page cache và fsync khi ghi file
 
-Còn một kiểu chờ mà nhiều người không biết là mình đã bỏ qua. `write()` trả về thành công khi dữ liệu mới vào RAM của kernel, gọi là page cache. Khoảng 30 giây sau nó mới xuống đĩa. App chết thì không sao, còn mất điện trong lúc đó là mất.
+Khi ghi file, nhiều người không biết rằng chương trình chưa hề chờ đĩa. `write()` trả về thành công khi dữ liệu mới vào RAM của kernel, gọi là page cache. Khoảng 30 giây sau nó mới xuống đĩa. Nếu chỉ app bị tắt thì dữ liệu vẫn còn, nhưng nếu mất điện trong lúc đó thì dữ liệu mất.
 
 Cần chắc thì gọi `FileChannel.force(true)` và chờ đĩa trả lời. Chờ như vậy tốn, nên database gom nhiều transaction vào chung một lần. Kafka thì chọn cách khác, dựa vào bản sao trên máy khác, như trong [bài Kafka](https://steelreed.com/posts/kafka-vi-sao-nhanh-va-ben/). Với file tạm hay log thường thì không cần làm gì cả.
 
@@ -150,11 +150,11 @@ Mono<Order> get(@PathVariable long id) {
 ```
 
 ::::deep[Lời giải Bài 1]
-`Mono.just(o)` chỉ gói một kết quả đã có. Câu JDBC phía trên chạy ngay trên event loop và chặn nó, nên mọi kết nối chung thread đó cùng chờ. CPU thấp vì ai cũng đang đợi.
+`Mono.just(o)` chỉ gói một kết quả đã có. Câu JDBC phía trên chạy ngay trên event loop và chặn nó, nên mọi kết nối chung thread đó cùng chờ. CPU thấp vì các thread đều đang chờ.
 
 Để chứng minh, thêm BlockHound vào test, nó ném lỗi ngay khi có lệnh chặn trên thread không được chặn. Hoặc cho database giả chậm 500 ms rồi đo một endpoint khác không đụng tới database: nó cũng chậm theo.
 
-Sửa nhanh là đẩy sang chỗ khác: `Mono.fromCallable(() -> jdbcTemplate.queryForObject(...)).subscribeOn(Schedulers.boundedElastic())`. Nếu cả service chủ yếu gọi database thì chuyển về Spring MVC với virtual thread sẽ gọn hơn. R2DBC cũng được, khi team chịu viết reactive từ trên xuống dưới.
+Cách sửa nhanh là chuyển câu JDBC sang một thread pool khác: `Mono.fromCallable(() -> jdbcTemplate.queryForObject(...)).subscribeOn(Schedulers.boundedElastic())`. Nếu cả service chủ yếu gọi database thì chuyển về Spring MVC với virtual thread sẽ gọn hơn. R2DBC cũng được, khi team chịu viết reactive từ trên xuống dưới.
 ::::
 
 ### Bài 2: `Too many open files` sau ba ngày

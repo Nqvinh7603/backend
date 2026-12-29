@@ -17,17 +17,17 @@ Nested loop tra từng dòng nên hợp khi ít dòng và bảng trong có index
 :::
 
 ::::sheet
-### Ba thuật toán join
-Database join bằng ba cách. Không cách nào luôn thắng; **optimizer** chọn theo số dòng ước lượng và index có sẵn.
+### So sánh nested loop, hash join và merge join
+Không cách ghép nào luôn nhanh nhất. **Optimizer** chọn theo số dòng nó ước lượng và index đang có.
 
 | Thuật toán | Cần gì | Hợp khi |
 | --- | --- | --- |
 | Nested loop | Index ở bảng trong | Ít dòng, có `LIMIT` |
 | Hash join | Bộ nhớ (`work_mem`) | Join phần lớn hai bảng lớn |
-| Merge join | Hai input đã sắp xếp | PostgreSQL; MySQL không có |
+| Merge join | Hai bên đã xếp theo cột nối | Có index hai bên (MySQL không có) |
 
-### Hash join chạy thế nào
-Pha **build** đọc input nhỏ vào hash table theo khoá join; pha **probe** đọc input lớn và tra bảng. O(n + m), không cần index, nhưng thiếu bộ nhớ thì **tràn đĩa** (`Batches > 1`).
+### Hash join dựng bảng băm rồi tra từng dòng
+Hash join đọc bảng nhỏ để dựng bảng băm (build), rồi đọc bảng lớn và tra từng dòng (probe). Nó không cần index, nhưng thiếu bộ nhớ thì ghi tạm xuống đĩa.
 
 ```mermaid
 flowchart TD
@@ -37,8 +37,8 @@ flowchart TD
   H -.->|"vượt work_mem"| D["Tràn đĩa: Batches > 1"]
 ```
 
-### Viết JOIN cho đúng
-Optimizer tự sắp thứ tự bảng; việc của bạn là index cột trong `ON` và đặt điều kiện đúng chỗ. Điều kiện trên bảng phải ở **`WHERE`** biến `LEFT JOIN` thành `INNER JOIN`.
+### Điều kiện ở WHERE làm LEFT JOIN mất dòng
+Khi `WHERE` so sánh một cột của bảng phải, các dòng không khớp mang NULL sẽ bị loại. Hãy đặt điều kiện đó ở `ON`.
 
 ```sql
 -- Sai: mất user chưa có đơn
@@ -50,16 +50,16 @@ LEFT JOIN orders o ON o.user_id = u.id
                AND o.status = 'PAID';
 ```
 
-### Partition hay shard
-**Partition** chia bảng thành nhiều mảnh trong **một** server: đọc ít hơn, xoá dữ liệu cũ rẻ. **Shard** chia qua **nhiều** server để tăng khả năng ghi.
+### Khác nhau giữa partition và sharding
+**Partition** chia bảng thành nhiều bảng con trong một server để đọc ít hơn, xoá dữ liệu cũ nhanh. **Sharding** chia ra nhiều server để ghi nhiều hơn.
 
-- Một tháng: 188 ms còn 11,6 ms nhờ pruning
-- Bỏ một tháng: `DELETE` 316 ms, `DETACH` 2 ms
-- PK/unique phải chứa partition key
-- Không lọc theo key: quét cả 15 partition
+- Đếm một tháng từ 188 ms còn 11,6 ms nhờ **partition pruning**
+- Bỏ một tháng: `DELETE` mất 316 ms, `DETACH` mất 2 ms
+- Khoá chính và unique phải chứa cột dùng để chia
+- Câu không lọc theo cột đó phải tìm cả 15 partition
 
-### Bảng quá lớn thì làm gì
-Đo trước, rồi **leo từng bậc**, chỉ lên bậc tiếp khi bậc hiện tại không đủ. Mỗi bậc đắt và khó quay lại hơn bậc trước.
+### Thứ tự xử lý khi bảng quá lớn
+Đo trước rồi làm từng bước, chưa đủ mới sang bước sau. Bước sau tốn công và khó quay lại hơn.
 
 ```mermaid
 flowchart TD
@@ -73,26 +73,26 @@ flowchart TD
 
 ### Ghi nhớ
 - Nested loop cần index ở bảng trong.
-- Hash join không cần index, cần bộ nhớ.
-- Partition: một server; shard: nhiều server.
-- Leo từng bậc, đừng nhảy thẳng tới sharding.
+- Hash join không cần index nhưng cần đủ bộ nhớ.
+- Partition nằm trong một server, sharding dùng nhiều server.
+- Thử index, dọn dữ liệu cũ, cache trước khi sharding.
 ### Điểm phỏng vấn
-- Khi nào hash join thắng? → Join phần lớn hai bảng lớn, điều kiện bằng.
-- `Batches: 4` ở node Hash? → Build không vừa `work_mem`, tràn đĩa.
-- Partition `orders` theo ngày hỏng gì? → Unique, FK, truy vấn thiếu key.
+- Khi nào hash join nhanh hơn? → Khi ghép phần lớn hai bảng lớn theo điều kiện bằng.
+- `Batches: 4` ở node Hash nghĩa là gì? → Bảng băm không vừa bộ nhớ, phải ghi xuống đĩa.
+- Partition `orders` theo ngày mất gì? → Unique phải kèm ngày, câu không lọc theo ngày chậm đi.
 ### Lỗi thường gặp
 - Lọc bảng bên phải của `LEFT JOIN` ở `WHERE`.
-- Partition bảng nhỏ hoặc bảng truy vấn chủ yếu theo id.
-- Quên `work_mem` tính cho từng node, không phải từng truy vấn.
+- Partition bảng nhỏ hoặc bảng chủ yếu được tra theo id.
+- Quên rằng `work_mem` tính cho từng node Sort, Hash trong câu.
 ::::
 
 Ghép 2,1 triệu booking với 3,1 triệu vé trên PostgreSQL. Để database tự chọn, nó dùng hash join và xong trong 0,7 giây. Bắt nó dùng nested loop thì mất 3,7 giây. Rồi thử lọc còn chừng 6% số booking trước khi ghép: hai cách gần như bằng nhau, đều quanh 0,4 giây.
 
 Câu SQL không nói phải ghép kiểu gì, database tự quyết theo số dòng nó đoán sẽ gặp. Đoán trúng thì bạn không cần quan tâm. Đoán sai thì một trang đang chạy bỗng treo, và lúc đó bạn phải đọc được plan.
 
-## Nested loop trả tiền theo từng dòng
+## Nested loop join hợp khi ít dòng và bảng trong có index
 
-Lấy từng dòng của bảng ngoài, sang bảng trong tìm dòng khớp. Đây là plan của câu đã lọc:
+Nested loop lấy từng dòng của bảng ngoài rồi sang bảng trong tìm dòng khớp. Đây là plan của câu đã lọc:
 
 ```text
 Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
@@ -102,9 +102,9 @@ Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
 
 Một lần tìm chỉ 0,002 ms, nghe như không đáng kể. Nhưng `loops=132789`, nhân lên là khoảng 270 ms. Con số `actual time` ở node trong là của một lần lặp, nên luôn nhớ nhân với `loops`.
 
-Vì vậy nested loop rất hợp với màn hình chỉ cần vài chục dòng, nhất là có `LIMIT`. Nó cần index trên cột nối của bảng trong; thiếu thì mỗi dòng bên ngoài là một lần quét hết bảng trong. Cảnh hay gặp trên production là planner đoán bên ngoài có 10 dòng, thật ra có 100.000. Thấy hai số `rows` ước lượng và thực tế lệch nhau xa thì chạy `ANALYZE` cho bảng trước, đừng vội trách thuật toán.
+Vì vậy nested loop rất hợp với màn hình chỉ cần vài chục dòng, nhất là có `LIMIT`. Nó cần index trên cột nối của bảng trong; thiếu thì mỗi dòng bên ngoài là một lần quét hết bảng trong. Lỗi hay gặp trên production là planner đoán bên ngoài có 10 dòng, thật ra có 100.000. Thấy hai số `rows` ước lượng và thực tế lệch nhau xa thì việc đầu tiên là chạy `ANALYZE` cho bảng để cập nhật thống kê.
 
-## Hash join trả tiền bằng bộ nhớ
+## Hash join cần đủ work_mem để không ghi tạm xuống đĩa
 
 Hash join đọc bên nhỏ trước, dựng thành một bảng băm trong bộ nhớ. Sau đó đọc bên lớn một lượt, dòng nào cũng tra vào bảng đó.
 
@@ -126,15 +126,15 @@ Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
   ->  Hash  (rows=132789)  Buckets: 262144  Batches: 1  Memory Usage: 7106kB
 ```
 
-Nó không cần index, chỉ cần đủ chỗ. `Batches: 1` nghĩa là bảng băm nằm gọn trong bộ nhớ. Hạ `work_mem` xuống 1 MB, cùng câu này ra `Batches: 4` kèm `temp written`: nó phải chia nhỏ rồi ghi tạm xuống đĩa.
+Nó không cần index, chỉ cần đủ bộ nhớ. `Batches: 1` nghĩa là bảng băm nằm gọn trong bộ nhớ. Hạ `work_mem` xuống 1 MB, cùng câu này ra `Batches: 4` kèm `temp written`: nó phải chia nhỏ rồi ghi tạm xuống đĩa.
 
 Thấy vậy, nhiều người tăng `work_mem` cho cả server. Con số đó tính cho từng node Sort hay Hash của từng câu. 200 connection, mỗi câu ba node, 256 MB một node thì không server nào chịu nổi. Hãy `SET LOCAL work_mem` trong transaction của riêng job báo cáo.
 
-PostgreSQL còn cách thứ ba là merge join, đi song song hai bên khi cả hai đã xếp sẵn theo cột nối, thường nhờ index. MySQL không có cách này. Hash join thì MySQL có từ 8.0.18.
+PostgreSQL còn cách thứ ba là merge join. Khi hai bên đã xếp sẵn theo cột nối, thường nhờ index, nó đọc cả hai từ đầu tới cuối và ghép dần. MySQL không có cách này. Hash join thì MySQL có từ 8.0.18.
 
-## LEFT JOIN mà mất khách
+## Điều kiện ở WHERE làm LEFT JOIN mất dòng
 
-Tốc độ xong thì tới chuyện đúng sai. Lỗi JOIN dễ lọt qua review nhất nằm ở chỗ đặt điều kiện:
+Ngoài tốc độ, câu JOIN còn phải trả về đúng dòng. Lỗi JOIN dễ lọt qua review nhất nằm ở chỗ đặt điều kiện:
 
 ```sql
 -- Mọi khách, kèm đơn PAID nếu có: điều kiện ở ON
@@ -149,9 +149,9 @@ WHERE o.status = 'PAID';
 -- An | 10            (plan ra Hash Join, không còn Hash Left Join)
 ```
 
-`WHERE` chạy sau khi ghép. Khách không có đơn mang `o.status` là NULL, không qua được phép so sánh, thế là biến mất. Điều kiện về bảng bên phải thì để ở `ON`.
+`WHERE` chạy sau khi ghép. Khách không có đơn mang `o.status` là NULL, không qua được phép so sánh nên bị loại khỏi kết quả. Điều kiện về bảng bên phải thì để ở `ON`.
 
-## Chia bảng theo tháng
+## Partition bảng theo tháng có lợi khi nào
 
 Bảng lớn lên, sẽ có người đề nghị partition. Đó là chia một bảng thành nhiều bảng con trong cùng một server, theo giá trị của một cột:
 
@@ -164,7 +164,7 @@ CREATE TABLE bookings_p_201703 PARTITION OF bookings_p
   FOR VALUES FROM ('2017-03-01') TO ('2017-04-01');
 ```
 
-Đếm booking của một tháng từ 188 ms xuống 11,6 ms, vì database bỏ qua các tháng khác. Bỏ một tháng cũ thì càng rõ: `DELETE` mất 316 ms và để lại rác, `DETACH PARTITION` mất 2 ms.
+Đếm booking của một tháng từ 188 ms xuống 11,6 ms, vì database bỏ qua các tháng khác. Bỏ một tháng cũ thì càng rõ: `DELETE` mất 316 ms và để lại dòng chết chờ `VACUUM` dọn, `DETACH PARTITION` mất 2 ms.
 
 Đổi lại, tra một booking theo `book_ref` giờ phải tìm trong cả 15 bảng con, vì câu đó không nói tháng nào. Khoá chính cũng buộc phải kèm `book_date`, nên database không còn bảo đảm `book_ref` là duy nhất trên toàn bảng.
 
@@ -172,7 +172,7 @@ Mình chỉ partition khi các câu chính đều lọc theo cột chia, hoặc 
 
 ## Bài tập
 
-### Bài 1: Báo cáo mất 8.600 khách
+### Bài 1: Sửa báo cáo LEFT JOIN bị mất 8.600 khách
 
 Báo cáo "mọi khách hàng và doanh thu tháng này" đang ra 12.000 dòng. AI sửa một chút, ghi "chỉ thêm điều kiện thời gian", báo cáo còn 3.400 dòng. Sửa thế nào, và bạn thêm kiểm tra gì để lần sau không lọt?
 
@@ -191,7 +191,7 @@ Khách không mua gì trong tháng bị `WHERE` loại, chỉ còn 3.400 khách 
 Kiểm tra: số dòng của báo cáo phải bằng `count(*)` của `customers`. Trong test, tạo một khách không có đơn nào và một khách chỉ có đơn tháng trước, cả hai phải ra doanh thu 0.
 ::::
 
-### Bài 2: Partition hay chưa
+### Bài 2: Chọn index hay partition cho bảng 800 triệu dòng
 
 Bảng `bookings` 800 triệu dòng, 600 GB. API "lịch sử đặt chỗ của hành khách" có p95 từ 50 ms lên 900 ms. Nó lọc theo `passenger_id`, sắp theo `book_date DESC`, phân trang bằng `OFFSET`. AI đề xuất partition theo tháng của `book_date`. Bạn đồng ý không?
 

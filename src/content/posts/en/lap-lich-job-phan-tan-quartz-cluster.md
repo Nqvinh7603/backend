@@ -15,8 +15,8 @@ A Quartz cluster makes sure that only one machine runs the job each time it is d
 :::
 
 ::::sheet
-### The Quartz model
-Quartz separates **work** (Job, JobDetail) from **schedule** (Trigger). Every run gets a new Job instance, so state lives in the **JobDataMap**, not in fields.
+### Job, JobDetail, Trigger and JobStore in Quartz
+Quartz separates the work (Job, JobDetail) from the schedule (Trigger). Every run gets a new Job instance, so keep state in the **JobDataMap**.
 
 | Component | Role |
 | --- | --- |
@@ -25,8 +25,8 @@ Quartz separates **work** (Job, JobDetail) from **schedule** (Trigger). Every ru
 | `Trigger` | Schedule: cron, simple, time zone |
 | `JobStore` | RAM, or `QRTZ_*` tables for clusters |
 
-### Two annotations interviewers ask about
-`@DisallowConcurrentExecution` blocks overlapping runs **per JobKey**, not per class. If you persist the JobDataMap you almost always need it too.
+### @DisallowConcurrentExecution blocks overlapping runs
+This annotation blocks overlapping runs of the same `JobKey`. A job with `@PersistJobDataAfterExecution` almost always needs it.
 
 ```java
 @DisallowConcurrentExecution  // per JobKey
@@ -38,8 +38,8 @@ public class SyncOrdersJob extends QuartzJobBean {
 }
 ```
 
-### How a Quartz cluster works
-There's no master. All nodes share the `QRTZ_*` tables and race for the `TRIGGER_ACCESS` **row lock**; the fastest node runs it, so each firing runs on **one** node.
+### A Quartz cluster picks one node with a row lock
+The nodes share the `QRTZ_*` tables and compete for the `TRIGGER_ACCESS` row lock. The winner runs the job, so each firing runs on one node.
 
 ```mermaid
 flowchart TD
@@ -50,17 +50,17 @@ flowchart TD
   F -.->|"A dies, misses check-in"| R["Another node reruns the job"]
 ```
 
-### Misfires: missing the slot
-A trigger late by more than **`misfireThreshold`** (60 seconds) gets its misfire instruction. App down 3 hours, job every 5 minutes: one catch-up run or 36.
+### Misfire instructions for missed runs
+A trigger later than `misfireThreshold` (60 seconds by default) is a **misfire**. If the app is down for 3 hours, a 5-minute job misses 36 runs, and the misfire instruction decides how many to catch up.
 
 | Instruction | Behaviour | Fits |
 | --- | --- | --- |
 | `FIRE_ONCE_NOW` | One catch-up run | Syncs, cleanups |
 | `DO_NOTHING` | Skip, wait for next | "Good morning" messages |
-| `IGNORE_MISFIRE_POLICY` | Run every missed one | Per-period work, idempotent |
+| `IGNORE_MISFIRE_POLICY` | Run every missed one | Rarely needed, job must be idempotent |
 
-### Big jobs: split into chunks
-A Quartz cluster does **not** split one job across nodes. A planner job splits by `user_id` range; workers claim chunks with a **lease** and `SKIP LOCKED`.
+### Split a big job into chunks with SKIP LOCKED
+A Quartz cluster doesn't split jobs. A planner job splits the data by `user_id` range, then workers claim chunks with `SKIP LOCKED` and hold them for a limited time (**lease**).
 
 ```sql
 UPDATE job_chunk
@@ -74,27 +74,27 @@ WHERE id = (SELECT id FROM job_chunk
 RETURNING id, from_user_id, to_user_id;
 ```
 
-### Choosing how to split
-Whatever you pick, the scheduler only **triggers** the planner. 10 million emails with a 1,000 email/s quota still take nearly 3 hours.
+### Chunk table, message queue or Spring Batch
+The scheduler only triggers the planner job. With a limit of 1,000 emails/s, 10 million emails still take nearly 3 hours.
 
-- Chunk table + `SKIP LOCKED`: just the DB, progress in SQL
-- One message per chunk: workers scale with queue depth
-- Spring Batch partitioning: restart where it stopped, heavier
-- One shared rate limiter for all workers
+- A chunk table with `SKIP LOCKED` only needs the DB and shows progress in SQL
+- A message queue lets you add workers as the queue grows
+- Spring Batch partitioning can restart where it stopped but is heavier
+- Every option needs one shared rate limiter
 
 ### Remember
 - Clusters need the JDBC JobStore and `isClustered=true` on every node.
-- Jobs must be idempotent: a dead node's job runs again.
+- Jobs must be idempotent, because `requestRecovery()` reruns them when a node dies.
 - Chunk by id range, not `OFFSET`.
-- Per-period jobs read the period to process from data.
+- Per-period jobs must read from the data which periods are missing.
 ### Interview points
-- How does a cluster prevent double runs? → A `QRTZ_LOCKS` row lock via `SELECT ... FOR UPDATE`.
-- What's a misfire? → Late past the threshold; catch up or skip.
-- Emailing 10 million users takes 2 days? → Chunks, leased workers, an idempotency key per email.
+- How does a cluster prevent double runs? → Nodes lock a row in `QRTZ_LOCKS` with `SELECT ... FOR UPDATE`.
+- What's a misfire? → A run later than the threshold, either caught up or skipped.
+- How do you speed up a 2-day email job? → Split it into chunks for many workers, with a unique key per email.
 ### Common mistakes
-- Clock skew between nodes: triggers fire at the wrong time, jobs run twice.
-- A non-clustered instance pointing at the same `QRTZ_*` tables.
-- Marking a chunk done without checking `owner`, overwriting the new holder.
+- Letting node clocks drift, so triggers fire at the wrong time or jobs run twice.
+- Pointing a non-clustered instance at the same `QRTZ_*` tables.
+- Marking a chunk done without checking `owner`, overwriting the current holder.
 ::::
 
 ::::lab
@@ -128,19 +128,19 @@ Drop the key table from step 3 and the `AND status IN (...)` condition from step
 
 A job that emails 10 million people runs on one pod. Each email takes 17 ms, which adds up to almost two days. The team turns on a Quartz cluster, goes up to 8 pods, and expects six hours. It still takes two days. The other seven pods do nothing.
 
-The configuration is correct. Quartz clustering was simply built for a different job.
+The configuration is correct. A Quartz cluster only picks one machine to run the job and lets another take over if it dies. It doesn't split one job across machines.
 
-## When it is time, one machine runs
+## A Quartz cluster runs each firing on one node
 
 Every pod has its own scheduler, and at 2 a.m. all 8 of them want to run. Quartz makes them share the `QRTZ_*` tables in the database. Whichever pod locks the `TRIGGER_ACCESS` row in `QRTZ_LOCKS` (with `SELECT … FOR UPDATE`) gets that run, and the others arrive later and see that it has been taken.
 
-The pods also check in regularly to say they are alive. If a pod goes silent for too long while running a job, it is considered dead, and a job declared with `requestRecovery()` is rerun by another pod from the beginning. From the beginning, so work already done may be done again. If the machines' clocks disagree, a job that is still running can even be rerun, so make sure NTP is on everywhere.
+The pods also check in regularly to say they are alive. If a pod goes silent for too long while running a job, it is considered dead, and a job declared with `requestRecovery()` is rerun by another pod from the beginning. Because it starts over, work already done may be done again. If the machines' clocks disagree, Quartz can even rerun a job that is still running, so make sure NTP is on everywhere.
 
-So the cluster gives you two things: no duplicate runs when all is well, and a replacement when a machine dies. If you only need the first, `@Scheduled` with ShedLock is much lighter; see [the cron job post](https://steelreed.com/en/posts/cron-job/). Quartz earns its keep when schedules are created at runtime, for example when each customer picks the hour for their report, or when you need explicit control over catch-up runs.
+So the cluster gives you two things: no duplicate runs while the nodes are working normally, and another node to take over when one dies. If you only need the first, `@Scheduled` with ShedLock is much lighter; see [the cron job post](https://steelreed.com/en/posts/cron-job/). Quartz is worth using when schedules are created at runtime, for example when each customer picks the hour for their report, or when you need explicit control over catch-up runs.
 
-## Cutting ten million into a thousand pieces
+## Split a big job into chunks with SKIP LOCKED and a lease
 
-For 8 pods to work together, there has to be something to share out. The Quartz job now only makes the plan: it cuts the users by `user_id` range, 10,000 to a piece, writes 1,000 rows into a `job_chunk` table, and ends within seconds. Workers on every pod go to that table and take pieces to work on.
+For 8 pods to work together, the job has to be split into small pieces, called chunks. The Quartz job now only makes the plan: it cuts the users by `user_id` range, 10,000 to a piece, writes 1,000 rows into a `job_chunk` table, and ends within seconds. Workers on every pod go to that table and take pieces to work on.
 
 ```mermaid
 flowchart LR
@@ -151,7 +151,7 @@ flowchart LR
   W["Workers on every node"] -->|"SKIP LOCKED + lease"| C
 ```
 
-Two workers must not take the same piece, and if a worker dies halfway its piece has to come back. One SQL statement handles both:
+Two workers must not take the same piece, and if a worker dies halfway its piece has to go to another worker. One SQL statement handles both:
 
 ```sql
 UPDATE job_chunk
@@ -165,17 +165,17 @@ WHERE id = (
 RETURNING id, from_user_id, to_user_id;
 ```
 
-`SKIP LOCKED` makes the second worker pass over a row that is being held and take the next one without waiting. `lease_until` is how long a piece may be kept: if it isn't finished after 5 minutes, someone else may take it. 10,000 emails at 17 ms each is about 3 minutes, so 5 is comfortable; for longer work, the worker has to extend the lease as it goes.
+`SKIP LOCKED` makes the second worker pass over a row that is being held and take the next one without waiting. `lease_until` is the time limit for holding a piece (the lease): if it isn't finished after 5 minutes, another worker may take it. 10,000 emails at 17 ms each is about 3 minutes, so 5 is comfortable; for longer work, the worker has to extend the lease as it goes.
 
-Cut by id range, and avoid `LIMIT 10000 OFFSET ?`. `OFFSET` gets slower the further you go, and if a user is deleted along the way the pages shift, so some people get two emails and some get none.
+Cut by id range, and avoid `LIMIT 10000 OFFSET ?`. `OFFSET` gets slower the further you go, and if a user is deleted along the way the later pages shift, so some people never get the email.
 
-## When more machines stop helping
+## A rate limiter for the email provider's limit
 
 Eight pods with one thread each bring it down to about six hours. To go faster, add threads until you reach the email provider's limit. If they allow 1,000 emails a second, the best you can do is almost 3 hours. More machines no longer help, and you need one rate limiter shared by all the workers.
 
-## What a job remembers between runs
+## Keep state between runs in the JobDataMap
 
-Each time a job is due, Quartz creates a new job object. Store "synced up to order number N" in a field and the next run finds it empty. What has to be remembered goes into the `JobDataMap`:
+Each time a job is due, Quartz creates a new job object. Store "synced up to order number N" in a field and the next run won't have the old value. Data that must be kept goes into the `JobDataMap`:
 
 ```java
 @DisallowConcurrentExecution          // per JobKey: runs never overlap, even across nodes
@@ -196,17 +196,17 @@ public class SyncOrdersJob extends QuartzJobBean {
 // spring.quartz.job-store-type=jdbc, ...jobStore.isClustered=true, ...scheduler.instanceId=AUTO
 ```
 
-The two annotations come as a pair. `@PersistJobDataAfterExecution` saves the map after the run, and `@DisallowConcurrentExecution` stops the next run from starting before the last one is done. Without the second, two overlapping runs overwrite each other's marker.
+Use the two annotations together. `@PersistJobDataAfterExecution` saves the map after the run, and `@DisallowConcurrentExecution` stops the next run from starting before the last one is done. Without the second, two overlapping runs overwrite each other's marker.
 
-## Down for three hours, with a job every 5 minutes
+## Misfire instructions decide how missed runs are caught up
 
-You start the app again at 4 a.m. and 36 runs have been missed. Anything more than 60 seconds late is what Quartz calls a misfire, and it asks what you want. For cron schedules the default is one catch-up run (`FIRE_ONCE_NOW`), which suits syncing and cleaning up, because one run collects everything outstanding. `DO_NOTHING` skips them and waits for the next, which suits things that are awkward when late. `IGNORE_MISFIRE_POLICY` runs all 36, and I have hardly ever seen a case that needs it.
+The app goes down at 1 a.m. and comes back at 4 a.m., so a job that runs every 5 minutes has missed 36 runs. Quartz calls any run more than 60 seconds late a misfire, and handles it with the misfire instruction set on the trigger. For cron schedules the default is one catch-up run (`FIRE_ONCE_NOW`), which suits syncing and cleaning up, because one run handles everything outstanding. `DO_NOTHING` skips them and waits for the next, which suits work that has no value once it is late. `IGNORE_MISFIRE_POLICY` runs all 36, and I have hardly ever seen a case that needs it.
 
 The safer way is not to let the job depend on the number of runs. Have it read from the data how far it has got, and then do what is missing.
 
 ## Exercises
 
-### Exercise 1: A worker comes back after six minutes
+### Exercise 1: A worker marks a chunk DONE after its lease expired
 
 The AI wrote the end of the worker like this, noting "marks it DONE when finished". Worker A takes piece number 7, gets halfway through sending, and stalls for 6 minutes in a long GC pause. What happens next, and what do you change?
 
@@ -215,7 +215,7 @@ UPDATE job_chunk SET status = 'DONE' WHERE id = :id;
 ```
 
 ::::deep[Solution to Exercise 1]
-At minute 5, A's lease runs out and worker B takes piece 7. At minute 6, A wakes up, doesn't know it has lost the piece, sends the rest and marks it `DONE`. If B dies right after that, nobody redoes the piece, because it is already `DONE`.
+At minute 5, A's lease runs out and worker B takes piece 7. At minute 6, A resumes, doesn't know it has lost the piece, sends the rest and marks it `DONE`. If B dies right after that, nobody redoes the piece, because it is already `DONE`.
 
 Only the current holder may mark it finished:
 
@@ -228,7 +228,7 @@ If it changes 0 rows, A knows it has lost the piece and stops. Keeping a former 
 This statement can't call back emails that were already sent. A and B both sent to some of the same people, so before sending, insert `campaign_id + user_id` into a table with a unique key and only send if the insert worked. This accepts losing one email if the worker dies right after the insert, which for a marketing email is still better than sending it twice. Test: run 8 workers, kill one that is holding a piece, then check that every piece is `DONE` and nobody has two rows.
 ::::
 
-### Exercise 2: Choose how to catch up
+### Exercise 2: Choose a misfire instruction for three jobs
 
 The app is down from 1 a.m. to 4 a.m. Choose what to do for: (a) an order sync every 5 minutes, (b) a morning newsletter at 3 a.m., (c) daily interest at 2 a.m.
 

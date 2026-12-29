@@ -31,16 +31,16 @@ flowchart LR
 :::
 
 ::::sheet
-### Review để làm gì
-Hai mục tiêu: **kiểm soát chất lượng** (sản phẩm và codebase) và **phát triển con người**. Kèm theo, kiến thức lan ra, tăng **bus factor** (số người mất đi thì dự án đứng).
+### Mục tiêu của code review
+Code review giữ chất lượng code và giúp người trong team học lẫn nhau. Nhiều người hiểu code thì **bus factor** tăng, tức là phải mất nhiều người hơn dự án mới dừng lại.
 
-- Sản phẩm: bug, lỗ hổng bảo mật, hành vi sai yêu cầu
-- Codebase: thiết kế, bảo trì, tính nhất quán
-- Con người: reviewer và tác giả học lẫn nhau
-- Không thay test, không áp khẩu vị cá nhân
+- Tìm bug, lỗ hổng bảo mật và hành vi sai yêu cầu
+- Giữ thiết kế nhất quán và dễ bảo trì
+- Reviewer và tác giả học lẫn nhau
+- Review không thay test và không để áp sở thích cá nhân
 
-### Quy trình một PR
-Tác giả chịu phần lớn trách nhiệm: **tự review**, viết mô tả, chỉ gán reviewer khi CI xanh. Thay đổi lớn thì group review.
+### Quy trình review một pull request
+Tác giả tự review, viết mô tả và chỉ gán reviewer khi CI xanh. Thay đổi lớn thì cả nhóm cùng review.
 
 ```mermaid
 flowchart TD
@@ -55,25 +55,25 @@ flowchart TD
   G -- không --> J["Approve, merge"]
 ```
 
-### Đọc PR theo thứ tự
-Đọc **mô tả → test → file thiết kế** (interface, entity, migration) → chi tiết. Đừng chỉ đọc diff: bug hay nằm ở chỗ lẽ ra phải đổi theo.
+### Thứ tự đọc một pull request
+Đọc mô tả trước, rồi tới test, file thiết kế (interface, entity, migration) và cuối cùng là chi tiết. Mở cả code ngoài diff, vì bug hay nằm ở chỗ lẽ ra phải đổi theo.
 
-- Đổi giá trị trả về mà không xem chỗ gọi
-- Thêm giá trị enum mà không xem các `switch`
-- Thêm cột mà không có migration
-- Backend: thêm concurrency, timeout, bảo mật, N+1
+- Đổi giá trị trả về thì xem các chỗ gọi
+- Thêm giá trị enum thì xem các `switch`
+- Thêm cột thì phải có migration
+- Code backend thì xem thêm concurrency, timeout, bảo mật, N+1
 
-### PR nhỏ được review kỹ
-Google: khoảng **100 dòng** là hợp lý, 1.000 là quá lớn. Con số ~400 dòng đến từ SmartBear tại Cisco, không phải Google.
+### Kích thước pull request và cách chia nhỏ
+Theo Google, PR khoảng 100 dòng là hợp lý và 1.000 dòng là quá lớn. Con số 400 dòng hay được trích là từ nghiên cứu của SmartBear tại Cisco.
 
 | Cách chia | Ví dụ |
 | --- | --- |
-| Tách refactor khỏi hành vi | Đổi tên package ở PR riêng |
+| Tách refactor khỏi thay đổi hành vi | Đổi tên package ở PR riêng |
 | Migration expand/contract | Thêm cột, backfill, rồi xoá cột cũ |
-| Feature flag | Merge từng phần chưa bật |
+| Feature flag | Merge từng phần khi tính năng còn tắt |
 
-### Comment có nhãn
-Comment về **code**, không về người; giải thích vì sao và đưa phương án. **Nhãn** cho tác giả biết cái nào chặn merge.
+### Nhãn comment TODO, NIT, OPTIONAL, FYI
+Comment nói về code, giải thích lý do và đưa phương án sửa. Nhãn cho tác giả biết comment nào chặn merge.
 
 | Nhãn | Nghĩa | Chặn merge? |
 | --- | --- | --- |
@@ -83,47 +83,47 @@ Comment về **code**, không về người; giải thích vì sao và đưa ph�
 | `FYI` | Thông tin để biết | Không |
 
 ### Ghi nhớ
-- Máy kiểm được gì thì để CI: format, lint, ArchUnit, secret.
-- Phản hồi đầu tiên tối đa một ngày làm việc.
-- Khen cụ thể để tác giả biết cái gì nên giữ.
-- Chỉ chặn merge bằng check nhanh và chắc; check flaky thì sửa ngay.
+- CI kiểm format, lint, luật ArchUnit và secret.
+- Reviewer phản hồi lần đầu trong một ngày làm việc.
+- Khen cụ thể để tác giả biết cách làm nào nên giữ.
+- Chỉ chặn merge bằng check nhanh và ổn định, check flaky thì sửa ngay.
 ### Điểm phỏng vấn
-- PR bao nhiêu dòng là vừa? → Càng nhỏ càng tốt, ~100 dòng theo Google.
-- 30 comment về format? → Đưa formatter lên CI, góp ý khẩu vị là NIT.
-- Review thành bottleneck? → PR nhỏ, đo thời gian phản hồi, CODEOWNERS.
+- PR bao nhiêu dòng là vừa? → Càng nhỏ càng tốt, Google gợi ý khoảng 100 dòng.
+- PR có 30 comment về format thì làm gì? → Chạy formatter trên CI, góp ý theo sở thích gắn nhãn NIT.
+- Review chậm thì sửa thế nào? → Chia nhỏ PR, đo thời gian phản hồi, chia người duyệt bằng CODEOWNERS.
 ### Lỗi thường gặp
-- Comment không nhãn: mọi góp ý khẩu vị thành điều kiện merge.
-- Chỉ đọc diff, bỏ sót chỗ gọi và `switch` lẽ ra phải đổi.
-- Ngưỡng coverage cứng 90%: sinh test rỗng cho đủ số.
+- Comment không có nhãn nên góp ý theo sở thích cũng chặn merge.
+- Chỉ đọc diff nên bỏ sót chỗ gọi và `switch` lẽ ra phải đổi.
+- Bắt coverage đủ 90% nên người viết thêm test rỗng cho đủ số.
 ::::
 
-## 1. Vấn đề
+## AI làm số PR tăng nhanh hơn khả năng review
 
 Team năm người bật agent viết code: PR mỗi tuần tăng từ 20 lên 55, trung bình 900 dòng, chờ review đầu 2 ngày. Một PR 1.500 dòng được approve sau hai phút; một PR 40 dòng khác nhận 30 comment về đặt tên.
 
-## 2. Ý chính
+## Ba vấn đề thường gặp khi code review và cách sửa
 
-Sức đọc của người duyệt cố định, lượng code thì không. Review hỏng khi người phải đọc thứ máy đọc được, hoặc phải đọc quá nhiều cùng lúc. Tìm mọi bug là việc của test và CI.
+Mỗi ngày người duyệt chỉ đọc kỹ được một lượng code nhất định, còn lượng code cần duyệt thì cứ tăng. Review kém hiệu quả khi người phải kiểm những thứ máy kiểm được, hoặc phải đọc quá nhiều cùng lúc. Tìm mọi bug là việc của test và CI.
 
-| Kiểu hỏng | Dấu hiệu | Sửa |
+| Vấn đề | Dấu hiệu | Cách sửa |
 | --- | --- | --- |
-| Hình thức | PR 1.500 dòng, approve 2 phút | chia PR, đặt mục tiêu thời gian phản hồi |
-| Chiến trường | 30 comment về đặt tên | đưa luật lên CI, khẩu vị là `NIT` |
-| Bottleneck | chờ 2 ngày, một senior duyệt tất cả | `CODEOWNERS`, đo thời gian tới review đầu |
+| Duyệt mà không đọc | PR 1.500 dòng, approve 2 phút | chia PR, đặt mục tiêu thời gian phản hồi |
+| Tranh luận chi tiết nhỏ | 30 comment về đặt tên | đưa luật lên CI, góp ý theo sở thích gắn `NIT` |
+| Chờ review lâu | chờ 2 ngày, một senior duyệt tất cả | `CODEOWNERS`, đo thời gian tới review đầu |
 
-### 2.1 Lớp nào kiểm gì?
+### Phân việc review giữa CI, AI và người duyệt
 
 | Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | Peer review trước merge | mặc định; mọi thứ chạm tiền, bảo mật, schema | tài liệu, cấu hình nhỏ có rollback nhanh |
-| AI duyệt lượt đầu | tóm tắt diff, lỗi phổ biến, test thiếu | thay chữ ký người ở vùng rủi ro cao |
-| Chặn merge bằng CI | check nhanh và chắc: build, test, format, secret | check chậm, flaky, hoặc cần phán đoán |
+| AI duyệt lượt đầu | tóm tắt diff, lỗi phổ biến, test thiếu | thay người duyệt ở vùng rủi ro cao |
+| Chặn merge bằng CI | check nhanh và ổn định: build, test, format, secret | check chậm, flaky, hoặc cần phán đoán |
 
-**Nhãn comment**: `TODO` (lỗi hoặc rủi ro, chặn merge), `NIT` (chi tiết nhỏ), `OPTIONAL` (gợi ý), `FYI` (để biết), thêm `QUESTION` và `PRAISE`. Mỗi `TODO` nêu hậu quả và cách sửa.
+Mỗi comment gắn một nhãn: `TODO` (lỗi hoặc rủi ro, chặn merge), `NIT` (chi tiết nhỏ), `OPTIONAL` (gợi ý), `FYI` (để biết), `QUESTION` (câu hỏi) hoặc `PRAISE` (lời khen). Mỗi `TODO` nêu hậu quả và cách sửa.
 
-## 3. Trong Java
+## Kiểm quy ước kiến trúc Java bằng ArchUnit
 
-Luật reviewer hay phải nhắc thì viết thành test ArchUnit, để không ai phải nhắc lại:
+Quy ước nào reviewer hay phải nhắc thì viết thành test ArchUnit, để CI kiểm thay người:
 
 ```java
 @AnalyzeClasses(packages = "com.example.booking")
@@ -152,7 +152,7 @@ Ngôn ngữ khác: dependency-cruiser cho TypeScript, import-linter cho Python.
 - Thứ tự đọc một PR: mô tả, test, file thiết kế, rồi chi tiết; mở cả chỗ gọi, `switch`, DTO lẽ ra phải đổi theo.
 ::::
 
-## 4. Làm việc với AI
+## Dùng AI trong code review
 
 **Giao cho AI:** tóm tắt diff theo vùng rủi ro, soạn mô tả PR, đề xuất cách chia PR lớn, gợi ý test còn thiếu.
 
@@ -163,9 +163,9 @@ Ngôn ngữ khác: dependency-cruiser cho TypeScript, import-linter cho Python.
 - [ ] "Không đổi hành vi" có bằng chứng: test đặc tả có trước, không chỉ "test vẫn xanh".
 - [ ] PR trên ~400 dòng thay đổi có nghĩa đã được yêu cầu chia, kể cả khi agent viết.
 
-## 5. Bài tập
+## Bài tập
 
-### Bài 1: Duyệt endpoint do AI viết
+### Bài 1: Duyệt endpoint tìm đơn hàng do AI viết
 
 Agent mở PR "Thêm API tìm đơn theo trạng thái, đã test tay". Viết comment có nhãn, mỗi `TODO` có hậu quả và cách sửa.
 
@@ -195,21 +195,21 @@ public List<OrderDto> search(@RequestParam String status, @RequestParam String f
 5. **TODO**: không phân trang, `SELECT *`: status phổ biến trả cả trăm nghìn dòng.
 6. **QUESTION**: `status` có danh sách hợp lệ không? Nếu có, dùng enum.
 
-"Đã test tay" với vài status thật thì không lỗi nào lộ: review đọc hành vi khi lỗi và khi tải, không chỉ happy path.
+"Đã test tay" với vài status thật thì không phát hiện được lỗi nào ở trên. Người review phải xem cả lúc có lỗi và lúc tải cao, ngoài trường hợp mọi thứ đều đúng.
 ::::
 
-### Bài 2: Đọc số liệu review của team
+### Bài 2: Phân tích số liệu code review của team
 
 Sau ba tháng dùng agent: thời gian tới review đầu trung vị 31 giờ; PR trung vị 870 dòng; 58% PR trên 500 dòng được approve dưới 5 phút; 40% comment là về format và đặt tên; một senior duyệt 70% PR. Chẩn đoán, nêu ba việc làm trong tuần này.
 
 ::::deep[Lời giải Bài 2]
-Đủ cả ba kiểu hỏng ở mục 2.
+Team này gặp đủ cả ba vấn đề trong bảng ở đầu bài.
 
-1. Bật formatter và linter chặn merge trên CI, khẩu vị là `NIT`: bỏ được phần lớn 40% comment kia.
+1. Bật formatter và linter chặn merge trên CI, góp ý theo sở thích gắn `NIT`. Cách này bỏ được phần lớn 40% comment kia.
 2. `CODEOWNERS` theo thư mục; senior chỉ bắt buộc ở vùng rủi ro cao.
 3. Quy ước kích thước (cảnh báo trên 400 dòng thay đổi có nghĩa) cho cả người và agent, ghi vào `AGENTS.md`; mục tiêu review đầu dưới một ngày làm việc.
 
-Approve dưới 5 phút cho PR 500 dòng là tín hiệu, không phải tội: hỏi người duyệt đã dựa vào gì.
+Approve dưới 5 phút cho PR 500 dòng là dấu hiệu cần tìm hiểu. Hỏi người duyệt đã dựa vào đâu để approve, đừng vội trách.
 ::::
 
 ## Tóm tắt
@@ -218,7 +218,7 @@ Approve dưới 5 phút cho PR 500 dòng là tín hiệu, không phải tội: h
 - CI cho luật cứng, AI cho lượt đọc đầu, người cho thiết kế, hành vi và rủi ro.
 - PR nhỏ mới được đọc thật; chia bằng tách refactor, stacked PRs, feature flag.
 - Mọi comment có nhãn; chỉ `TODO` chặn merge, kèm hậu quả và cách sửa.
-- Luật nhắc lần hai thì viết thành check máy.
+- Quy ước phải nhắc tới lần thứ hai thì viết thành check tự động trên CI.
 
 Đọc thêm: [Duyệt code AI viết](/posts/duyet-code-ai-viet).
 

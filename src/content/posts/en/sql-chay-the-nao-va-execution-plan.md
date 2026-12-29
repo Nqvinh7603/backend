@@ -17,8 +17,8 @@ PostgreSQL picks how to run a query from the number of rows it expects, so when 
 :::
 
 ::::sheet
-### Where a SQL statement goes
-A statement passes the parser, the analyzer, then the **planner**: it picks the cheapest way to run it based on **statistics** (estimated row counts). The planner decides fast or slow.
+### How PostgreSQL processes a SQL statement
+A statement goes through the parser, the analyzer and then the **planner**. The planner uses **statistics** to estimate row counts and picks the cheapest way.
 
 ```mermaid
 flowchart TD
@@ -29,26 +29,26 @@ flowchart TD
   E --> B["Buffers: shared_buffers, disk"]
 ```
 
-### Logical clause order
-Logically `FROM` runs first and `SELECT` near the end; the plan is the **physical order**, which the planner may change as long as results match.
+### Logical order of the clauses in a SELECT
+Logically, `FROM` runs first and `SELECT` runs near the end. The planner may change the order as long as the result is identical.
 
 - FROM → ON → WHERE → GROUP BY → HAVING
 - → SELECT → DISTINCT → ORDER BY → LIMIT
 - A `SELECT` alias can't be used in `WHERE`
-- Filter rows in `WHERE`, filter groups in `HAVING`
+- `WHERE` filters rows, `HAVING` filters groups
 
-### EXPLAIN and scan types
-`EXPLAIN` only estimates; **`EXPLAIN (ANALYZE, BUFFERS)`** really runs it, even a `DELETE`. A Seq Scan isn't bad when you need most of the table.
+### EXPLAIN ANALYZE and the scan types
+`EXPLAIN` only estimates, while `EXPLAIN (ANALYZE, BUFFERS)` really runs the statement, even a `DELETE`.
 
 | Scan | Good when |
 | --- | --- |
-| Seq Scan | Most of the table, small tables |
-| Index Scan | Few rows, index order needed |
-| Index Only Scan | Covering index, table vacuumed |
+| Seq Scan | You need most of the table, or it is small |
+| Index Scan | You need few rows, or the index order |
+| Index Only Scan | The index has every column, table vacuumed |
 | Bitmap Heap Scan | A medium number of rows |
 
-### Reading a plan
-Read it inside out. `actual time` and `rows` are for **one loop**: multiply by `loops` before comparing.
+### Reading actual time, rows and loops in a plan
+Read a plan from the most indented line outwards. `actual time` and `rows` are for one loop, so multiply by **`loops`** to get the total.
 
 ```text
 Index Scan on tickets
@@ -57,28 +57,28 @@ Index Scan on tickets
 -- real: 0.032 × 37 ≈ 1.2 ms
 ```
 
-### Picking queries to tune
-Rank by **total time** in `pg_stat_statements`: a 20 ms query run 5,000 times a minute beats a 2-second query run once a day.
+### Choosing queries to tune with pg_stat_statements
+Sort queries by total run time in `pg_stat_statements`. A 20 ms query run 5,000 times a minute is more worth fixing than a 2-second query run once a day.
 
-| When estimates are off | Fix |
+| Why the estimate is off | Fix |
 | --- | --- |
-| Right after a big import | `ANALYZE` to stop the bleeding |
-| Correlated columns | `CREATE STATISTICS` |
-| The data is the cause | Fix the data or query |
+| A large import just ran | Run `ANALYZE` |
+| Columns depend on each other | `CREATE STATISTICS` |
+| Fake values skew the data | Turn the fake values into `NULL` |
 
 ### Remember
-- Estimated `rows` off by over 10× is signal number one.
-- Stale statistics, bad plans: `ANALYZE` at the end of load jobs.
-- High `Heap Fetches` in an Index Only Scan: VACUUM is behind.
-- Tune directly (query, index) first, indirectly later.
+- Look first for estimated `rows` more than 10 times off the actual.
+- An import job should run `ANALYZE` as its last step.
+- High `Heap Fetches` in an Index Only Scan means the table needs `VACUUM`.
+- Fix queries and indexes first, database settings later.
 ### Interview points
-- EXPLAIN vs EXPLAIN ANALYZE? → Estimate vs a real run with measurements.
-- Is a Seq Scan always bad? → No, cheapest when you need most rows.
-- Turn off `enable_seqscan` to force indexes? → No, fix statistics or data.
+- How do `EXPLAIN` and `EXPLAIN ANALYZE` differ? → `EXPLAIN` only estimates, `EXPLAIN ANALYZE` runs and measures.
+- Is a Seq Scan always bad? → No, it is cheapest when you need most rows.
+- Should you turn off `enable_seqscan` to force an index? → No, fix statistics or data.
 ### Common mistakes
-- `EXPLAIN ANALYZE DELETE` really deletes: wrap it in `BEGIN` ... `ROLLBACK`.
-- Forgetting `loops`: "0.01 ms" × 100,000 loops is 1 second.
-- Trusting ORM SQL without its plan, like `upper(email)` skipping the index.
+- Running `EXPLAIN ANALYZE DELETE` without `BEGIN` ... `ROLLBACK` around it.
+- Forgetting `loops`, when 0.01 ms × 100,000 loops is 1 second.
+- Not checking ORM SQL, such as `upper(email)`, which can't use an index on `email`.
 ::::
 
 ::::lab
@@ -113,7 +113,7 @@ Filter with `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ...`: `I
 
 Last night 3 million bookings were imported. This morning the "booking history" API went from 40 ms to 2.5 seconds. Nobody deployed anything, and the SQL is the same as last month. When the code stays put and the speed changes, look at how the database is running that query.
 
-## PostgreSQL guesses first, then runs
+## The planner picks an execution plan from statistics
 
 ```mermaid
 flowchart LR
@@ -126,15 +126,15 @@ SQL only says what you want. Which way to get it is up to the planner: it comes 
 
 The plan for the slow query says `rows=1` estimated and `rows=48000` actual. The planner expected a single row, so it picked a nested loop, which is very fast for one row and very slow for 48,000. I look at this before anything else: when the two numbers are more than 10 times apart, the planner made its choice from a wrong figure.
 
-The estimate comes from statistics, a summary of the table written by the `ANALYZE` command. Autovacuum runs that command by itself, but by default only after about 10% of the table has changed. How to fix this case is left for exercise 2.
+The estimate comes from statistics, a summary of the table written by the `ANALYZE` command. Autovacuum runs that command by itself, but by default only after about 10% of the table has changed. The fix for this case is in exercise 2.
 
-## Read from the most indented line
+## Reading EXPLAIN ANALYZE: node order, actual time and loops
 
 A plan is a tree. The most indented line runs first and passes its result to the line above it.
 
 The numbers in the `actual` brackets are for one loop. `actual time=0.031..0.032 rows=1 loops=37` means it ran 37 times, about 1.2 ms and 37 rows in total. Nodes with the word `Parallel` are different: there `loops` is the number of processes running at the same time, so multiply to get the rows, but the time you wait is still about one loop.
 
-Under each node, `Index Cond` is the part of the condition used to walk the index. A `Filter` reads the row first and checks it afterwards, and `Rows Removed by Filter` tells you how many were read for nothing. A large number there is a place to think about an index.
+Under each node, `Index Cond` is the part of the condition used to walk the index. A `Filter` reads the row first and checks it afterwards, and `Rows Removed by Filter` tells you how many were read for nothing. If that number is large, consider adding an index.
 
 The plans in this post come from PostgreSQL 16. Since version 18, `EXPLAIN ANALYZE` includes `BUFFERS` by itself and actual rows have two decimals, as in `rows=1.00`; you read them the same way.
 
@@ -148,13 +148,13 @@ ROLLBACK;
 
 The data is still there afterwards, but while it runs it holds locks and writes to disk, so for production use a copy.
 
-## Sometimes a Seq Scan is the right choice
+## Choosing between Seq Scan, Index Scan and Bitmap Heap Scan
 
-On the airline dataset, finding one ticket without an index makes PostgreSQL read the whole table, called a Seq Scan: 30,000 pages, 98 ms. With an index it is 4 pages and 0.5 ms. So many people add an index whenever they see the words Seq Scan. But for a report that needs 90% of the table, reading straight from start to end is still cheaper, because going through an index means jumping somewhere else for every row.
+On the airline dataset, finding one ticket without an index makes PostgreSQL read the whole table, called a Seq Scan: 30,000 pages, 98 ms. With an index it is 4 pages and 0.5 ms. So many people add an index whenever they see the words Seq Scan. But for a report that needs 90% of the table, reading straight from start to end is still cheaper, because going through an index may mean reading a page in a different place for every row.
 
-For a medium amount, such as the 5,404 bookings of one day, it uses a Bitmap Heap Scan: collect the list of pages to read, then read them in order, 17 ms. If the index holds every column the query needs, you get an Index Only Scan, which can skip the table. A high `Heap Fetches` there means the table is missing a `VACUUM`.
+For a medium number of rows, such as the 5,404 bookings of one day, PostgreSQL uses a Bitmap Heap Scan: collect the list of pages to read, then read them in order, 17 ms. If the index holds every column the query needs, you get an Index Only Scan, which can skip the table. A high `Heap Fetches` there means the table is missing a `VACUUM`.
 
-## An index on email, and still half a million rows read
+## An index on email can't serve WHERE upper(email)
 
 ```java
 // Spring Data: findByEmailIgnoreCase(email)
@@ -170,15 +170,15 @@ For a medium amount, such as the 5,404 bookings of one day, it uses a Bitmap Hea
 //   Index Scan using users_upper_email_idx (actual time=0.03..0.03 rows=1)
 ```
 
-The index stores `email` while the query looks for `upper(email)`, so it is no help. Spring Data added that `upper` because of `IgnoreCase` in the method name, and you can't see it in the Java code. The index has to be built on exactly the expression the SQL uses; build it on `lower(email)` by mistake and the whole table is still read. So turn on SQL logging and look at the real query before you write the migration.
+The index stores `email` while the query looks for `upper(email)`, so PostgreSQL can't use that index. Spring Data added that `upper` because of `IgnoreCase` in the method name, and you can't see it in the Java code. The index has to be built on exactly the expression the SQL uses; build it on `lower(email)` by mistake and the whole table is still read. So turn on SQL logging and look at the real query before you write the migration.
 
-## Which query to fix first
+## Choosing queries to tune with pg_stat_statements
 
 The slowest query isn't always the one most worth fixing. Turn on `pg_stat_statements` and sort by `total_exec_time`. A 20 ms query that runs 5,000 times a minute takes 100 seconds of database time every minute, while a 2-second query that runs once a day can stay as it is. Test on realistic amounts of data, because for a 100-row table the planner nearly always picks a Seq Scan. The [index lab on the airline dataset](https://steelreed.com/en/posts/explain-analyze-postgres-thuc-hanh/) comes with data you can use.
 
 ## Exercises
 
-### Exercise 1: Read a plan
+### Exercise 1: Find the slowest node in a Nested Loop plan
 
 ```text
 Nested Loop (actual time=5.0..49.0 rows=17 loops=3)
@@ -188,7 +188,7 @@ Nested Loop (actual time=5.0..49.0 rows=17 loops=3)
   -> Index Scan using tickets_book_ref_idx on tickets t (actual time=0.031..0.032 rows=1 loops=37)
 ```
 
-An AI says "the Index Scan on tickets runs 37 times, so it's the culprit". Do you agree, and where do you fix it?
+An AI says "the Index Scan on tickets runs 37 times, so that is the slow part". Do you agree, and where do you fix it?
 
 ::::deep[Solution to Exercise 1]
 No. It runs 37 times at 0.032 ms each, about 1.2 ms altogether. The time is in `Parallel Seq Scan on bookings`: three processes run at once, each throws away 700,000 rows to keep about 12, and that takes 48.5 ms.
@@ -196,12 +196,12 @@ No. It runs 37 times at 0.032 ms each, about 1.2 ms altogether. The time is in `
 Add an index on `bookings(book_date)`. The `bookings` part becomes an Index Scan that reads a few pages for about 37 rows, it no longer needs to run in parallel, and the whole query drops below 1 ms.
 ::::
 
-### Exercise 2: Slow after an import
+### Exercise 2: A slow query after importing 3 million rows
 
 No deploy, just last night's job that imported 3 million rows. `mean_exec_time` of the heaviest query went from 3 ms to 1,800 ms. The plan estimates `rows=1`, and the actual is `rows=48000`. An AI suggests `SET enable_nestloop = off` for the whole database. What do you do?
 
 ::::deep[Solution to Exercise 2]
-Look at the table's `last_analyze` and `last_autoanalyze` in `pg_stat_user_tables`. If both are older than the import, the statistics describe yesterday's table. Run `ANALYZE tickets`, which takes a few seconds and doesn't block writes, then look at the plan again.
+Look at the table's `last_analyze` and `last_autoanalyze` in `pg_stat_user_tables`. If both are older than the import, the statistics still describe the table before the import. Run `ANALYZE tickets`, which takes a few seconds and doesn't block writes, then look at the plan again.
 
 Don't switch nested loops off for the whole database. Every other query would change its plan too, and the wrong estimate would still be there.
 

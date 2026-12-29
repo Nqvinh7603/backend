@@ -17,16 +17,16 @@ REST is still enough for public APIs and most internal services. gRPC is worth i
 :::
 
 ::::sheet
-### Five things to weigh
-When two components talk, ask five questions before picking a technology. In practice **don't put performance first**: 20% faster that the team can't debug is a bad choice.
+### Five criteria for choosing how services communicate
+Weigh delivery guarantees, compatibility, performance, error handling and security. Don't put performance first, because speed doesn't help if the team can't debug it.
 
-- Delivery guarantee: no retry is at-most-once, retries make at-least-once
-- Compatibility: old clients and new servers coexist during rolling deploys
-- Performance, error handling (timeouts, retries, circuit breakers)
-- Security: TLS or mTLS between services
+- No retries means at-most-once; retries mean at-least-once.
+- Old clients and new servers must coexist during rolling deploys.
+- Error handling covers timeouts, retries and circuit breakers.
+- Security between services uses TLS or mTLS.
 
-### The path of a message
-Every call passes through the same chain of **layers** on both sides, each carrying one concern. The receiver walks it in reverse.
+### The layers a message passes through in a service call
+Every call passes through the same chain of layers on both sides, each with one job.
 
 ```mermaid
 flowchart TD
@@ -37,8 +37,8 @@ flowchart TD
   E --> F(("Network"))
 ```
 
-### Reactor is not Actor
-The **Reactor** separates waiting on I/O (event loop) from computing (worker pool). The **Actor model** is an entirely different concurrency model; calling them one is wrong.
+### How the Reactor pattern differs from the Actor model
+The **Reactor** separates waiting on I/O (event loop) from computing (worker pool). The **Actor model** is a concurrency model in which actors exchange messages.
 
 | | Reactor | Actor model |
 | --- | --- | --- |
@@ -46,8 +46,8 @@ The **Reactor** separates waiting on I/O (event loop) from computing (worker poo
 | Unit | Connections and I/O events | Actors and messages |
 | Examples | Netty, event loops | Akka, Erlang |
 
-### JSON or Protobuf
-JSON is text, readable and easy to keep compatible. **Protobuf** is binary, several times smaller and faster, but needs a schema and strict compatibility rules.
+### How JSON and Protobuf differ
+JSON is text, so it is readable and easy to keep compatible. **Protobuf** is binary, smaller and faster, but it needs a schema and strict compatibility rules.
 
 ```protobuf
 message User {
@@ -59,51 +59,51 @@ message User {
 }
 ```
 
-### REST or gRPC
-REST fits public APIs and browsers; **gRPC** (HTTP/2 + Protobuf) fits busy internal services needing streaming and strict contracts. gRPC's cost is in **operations**.
+### When to use REST and when to use gRPC
+REST fits public APIs and browsers. **gRPC** (HTTP/2 and Protobuf) fits busy internal services that need streaming or strict contracts, but it is harder to operate.
 
 | | REST | gRPC |
 | --- | --- | --- |
 | Compatibility | Every browser, every tool | Browsers need gRPC-Web |
-| Debugging | Works with curl | Needs `grpcurl`, reflection |
-| Load balancing | L4 or L7 both fine | Needs L7 or client-side |
+| Debugging | Works with `curl` | Needs `grpcurl`, reflection |
+| Load balancing | L4 is enough with HTTP/1.1 | Needs L7 or client-side |
 
 ### Remember
-- HTTP/2: multiplexing, HPACK header compression, binary framing.
+- HTTP/2 has multiplexing, HPACK header compression and binary framing.
 - Chrome removed HTTP/2 server push in version 106.
-- REST over HTTP/2 gets multiplexing without code changes.
-- Virtual threads: blocking code, runtime multiplexes onto epoll.
+- REST over HTTP/2 also gets multiplexing without code changes.
+- Virtual threads allow blocking code while the runtime waits on I/O with epoll.
 ### Interview points
-- When pick gRPC? → Busy internal services, streaming, strict contracts.
-- Protobuf's golden rule? → Never change an existing field's number or type.
-- Reactor vs Actor? → Reactor handles I/O; Actor is a concurrency model.
+- When do you pick gRPC? → For busy internal services, streaming or strict contracts.
+- What is the key rule when editing a `.proto`? → Never change an existing field's number or type.
+- How does Reactor differ from the Actor model? → Reactor handles I/O; Actor is a concurrency model.
 ### Common mistakes
-- gRPC through a `ClusterIP` piles onto one pod: long-lived HTTP/2 connections.
-- Reusing a deleted Protobuf field number, misreading old data.
-- Choosing a protocol only for speed, ignoring operating cost.
+- Calling gRPC through a `ClusterIP` overloads a few pods, because HTTP/2 connections live long.
+- Reusing the number of a deleted Protobuf field makes the old side misread data.
+- Choosing a protocol only for speed and ignoring the operating cost.
 ::::
 
 The pricing service has just moved to gRPC to handle 30,000 requests a second. On the first busy day the team scales from 3 to 10 pods and waits for p99 to drop. It stays at 450 ms. The dashboard shows the 3 old pods at 85% CPU and the 7 new ones at 3%.
 
 Autoscaling isn't broken, and neither is the code.
 
-## Seven pods with nothing to do
+## ClusterIP doesn't spread gRPC load evenly
 
 A Kubernetes Service of type `ClusterIP` balances by connection. For each new TCP connection it picks a pod, and from then on everything on that connection goes to the same pod. With HTTP/1.1, clients open many connections and replace them often, so the load spreads by itself.
 
-gRPC runs on HTTP/2, which lets many requests share one connection. The client opens one connection to one pod and uses it all day. Pods that are born later have nobody connected to them.
+gRPC runs on HTTP/2, which lets many requests share one connection. The client opens one connection to one pod and uses it all day. Pods created later get no connections.
 
-In the first 15 minutes, restart the clients gradually so that they reconnect, and the load spreads out. The lasting fix is to balance per request, and there are two ways. If you already have a service mesh such as Linkerd, or a proxy that understands HTTP/2 such as Envoy, let it do the job. If not, let the client balance: a headless Service returns the address of every pod, and the client turns on `round_robin`. In that case also set `MAX_CONNECTION_AGE` on the server, because clients usually only ask for the address list again when a connection closes. Without it, new pods can still be forgotten.
+In the first 15 minutes, restart the clients gradually so that they reconnect, and the load spreads out. The lasting fix is to balance per request, and there are two ways. If you already have a service mesh such as Linkerd, or a proxy that understands HTTP/2 such as Envoy, let it do the job. If not, let the client balance: a headless Service returns the address of every pod, and the client turns on `round_robin`. In that case also set `MAX_CONNECTION_AGE` on the server, because clients usually only ask for the address list again when a connection closes. Without it, new pods may still receive no requests.
 
-## On the wire, a field is only a number
+## Protobuf identifies fields by their number in the .proto file
 
-The second big change when you leave JSON is that a message no longer says what it contains. JSON sends the name `"email"` along. Protobuf sends only the number 4 and the value, and the receiver looks up number 4 in its own `.proto` file. That makes it smaller and faster, and it also makes editing a `.proto` more dangerous than it looks.
+The second big change when you leave JSON is that a message no longer carries field names. JSON sends the name `"email"` along. Protobuf sends only the number 4 and the value, and the receiver looks up number 4 in its own `.proto` file. That makes it smaller and faster, but it also means that editing a `.proto` breaks things more easily than most people expect.
 
 During a rolling deploy the old and new versions live side by side for a while, and an app on a customer's phone may go a year without an update. Adding a field with a new number is safe, since the old side skips numbers it doesn't know. Change a number, change a type, or reuse the number of a deleted field, and the old side reads it wrong, usually with no error at all. When you delete a field, write `reserved` for both the number and the name so that nobody uses them again.
 
-People will forget this rule. Running `buf breaking` in CI, comparing the `.proto` files with the main branch, stops nearly all of it.
+This rule is easy to forget. Running `buf breaking` in CI, comparing the `.proto` files with the main branch, stops nearly all of it.
 
-## The deadline travels with the call
+## A gRPC deadline travels through the whole service chain
 
 The part of gRPC I like is the deadline. You say "this has to be done within 300 ms", and that limit follows the call to the next service, and the one after that. When the service at the end of the chain knows nobody is waiting any more, it drops the work and doesn't finish a result nobody will collect.
 
@@ -125,7 +125,7 @@ try {
 
 gRPC has no default deadline. If you forget it, you wait forever, so treat a call without one as a bug in review. The same goes for REST, which needs both a connect timeout and a read timeout.
 
-## Choosing REST or gRPC
+## When to use REST and when to use gRPC
 
 A call goes through the same chain of steps whichever you use:
 
@@ -137,13 +137,13 @@ flowchart LR
 
 REST and gRPC differ in the serialization step (JSON or Protobuf) and the protocol step (HTTP/1.1 or HTTP/2). The other steps are the same. So before you switch, measure where the time goes. If p99 is 200 ms and 180 ms of it is a query, a different encoding buys you nothing.
 
-I start with REST for public APIs, partners, mobile, and most internal services. Anyone can call it with `curl`, errors are readable, and every proxy understands it. If you want many requests to share a connection, set `server.http2.enabled=true` and the code stays as it is.
+I start with REST for public APIs, partners, mobile, and most internal services. Anyone can call it with `curl`, errors are readable, and every proxy understands it. If you want many requests to share a connection, set `server.http2.enabled=true` on the server and use a client that supports HTTP/2; the handler code stays as it is.
 
-gRPC pays off when internal services call each other tens of thousands of times a second with small messages, when data has to flow continuously in both directions, or when several teams with several languages need one contract to generate code from. In return, browsers can't call it directly, debugging needs `grpcurl`, and load balancing is your problem, as above. Mixing the two is normal: REST on the outside, gRPC on a few hot paths inside.
+gRPC pays off when internal services call each other tens of thousands of times a second with small messages, when data has to flow continuously in both directions, or when several teams with several languages need one contract to generate code from. In return, browsers can't call it directly, debugging needs `grpcurl`, and you have to take care of load balancing, as above. Mixing the two is normal: REST on the outside, gRPC for a few high-traffic internal calls.
 
 ## Exercises
 
-### Exercise 1: Review a `.proto` change
+### Exercise 1: Find the `.proto` changes that break old clients
 
 The AI describes the PR as "clearer names, adds phone, no client impact". Which changes break old clients, and how do you fix them?
 
@@ -159,12 +159,12 @@ The worst one is `phone` taking over number 4 from `email`. Both are strings, so
 
 `age` going from `int32` to `string` changes how it is encoded. The old side no longer recognises field 3, and the age becomes 0.
 
-`name` becoming `full_name` keeps number 2, so the binary form still works. It only breaks for those who convert messages to JSON, because there the field name is what gets sent.
+`name` becoming `full_name` keeps number 2, so the binary form still works. It breaks for those who convert messages to JSON, because JSON sends field names. Code that calls `getName()` also has to change once it is regenerated from the new file.
 
 The fix: keep `name` and `age` as they were, write `reserved 4; reserved "email";` and add `phone = 5`. Add `buf breaking` to CI.
 ::::
 
-### Exercise 2: Retrying after a timeout
+### Exercise 2: Retrying a payment call after the deadline
 
 The payment service is sometimes slow to answer. The AI adds this around the payment call, noting "retries transient errors, improves reliability". What can happen to a customer?
 
@@ -181,7 +181,7 @@ throw new PaymentUnavailableException(request.getOrderId());
 ```
 
 ::::deep[Solution to Exercise 2]
-`DEADLINE_EXCEEDED` only says that we stopped waiting. The other side may have finished charging the card at millisecond 310. Retry, and the customer pays twice, or three times with bad luck.
+`DEADLINE_EXCEEDED` only says that we stopped waiting. The other side may have finished charging the card at millisecond 310. Retry, and the customer may be charged two or three times.
 
 Calls that only read can be retried freely. Calls that change data have to carry the same idempotency key on all three attempts, and the receiver has to check it.
 

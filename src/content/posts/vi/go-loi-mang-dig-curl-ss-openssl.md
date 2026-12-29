@@ -17,7 +17,7 @@ Khi có người báo không vào được web, request thường còn chưa t�
 
 Chín giờ sáng thứ Hai, khách nhắn "web không vào được". CPU của server 5%, log app không có dòng lỗi nào. Bạn đọc lại log lần nữa, restart app cho chắc, hỏi khách thử lại, vẫn không được. 40 phút sau mới có người nghĩ tới việc xem DNS: bản ghi vừa bị đổi về IP của server cũ.
 
-Log app sạch vì chưa có request nào tới được app. Trước khi tới đó nó phải qua mấy chặng, chặng trước hỏng thì khỏi xem chặng sau:
+Log app sạch vì chưa có request nào tới được app. Request phải đi qua DNS, TCP, TLS và HTTP rồi mới tới app. Hãy kiểm tra theo đúng thứ tự đó, vì chặng trước hỏng thì chặng sau chưa chạy:
 
 ```mermaid
 flowchart TD
@@ -27,7 +27,7 @@ flowchart TD
   H --> A["App: log, journalctl"]
 ```
 
-## Tên miền đang trỏ đi đâu
+## Kiểm tra DNS của tên miền bằng dig
 
 ```bash
 dig +short api.example.com              # 203.0.113.10 -> có đúng IP server không?
@@ -35,32 +35,32 @@ dig api.example.com @8.8.8.8 | grep -A1 'ANSWER SECTION'   # cột thứ 2 là T
 getent hosts api.example.com            # kết quả resolver của hệ điều hành, gồm cả /etc/hosts (dig bỏ qua file này)
 ```
 
-So con số dòng đầu với IP thật của server, đừng nhìn qua rồi thấy quen là cho qua. Vụ ở đầu bài dừng ngay tại đây. Vừa sửa DNS xong mà vẫn ra IP cũ thì xem TTL, đó là số giây bản cũ còn nằm trong cache.
+So từng số của IP ở dòng đầu với IP thật của server. Sự cố ở đầu bài sẽ được tìm ra ngay ở bước này. Vừa sửa DNS xong mà vẫn ra IP cũ thì xem TTL, đó là số giây bản cũ còn nằm trong cache.
 
 Có khi `dig` đã ra IP mới mà app vẫn gọi IP cũ. `dig` hỏi thẳng DNS, còn app đi qua hệ điều hành, nơi `/etc/hosts` có thể đang ghi đè. App cũng có thể đang giữ những kết nối mở từ trước lúc đổi, khi đó phải làm mới connection pool.
 
-## Có ai nghe ở cổng đó không
+## Kiểm tra cổng bằng ss và đọc câu lỗi của curl
 
 ```bash
 sudo ss -ltnp | grep ':443'             # LISTEN 0.0.0.0:443 users:(("nginx",...))
 sudo ss -ltnp | grep ':8080'            # 127.0.0.1:8080 -> chỉ nhận từ chính máy
 ```
 
-Hai lệnh này chạy trên server. Dòng dưới là app Spring Boot nằm sau Nginx, nghe ở `127.0.0.1` là đúng ý. Nếu Nginx mà cũng chỉ nghe ở `127.0.0.1` thì bên ngoài không ai vào được.
+Hai lệnh này chạy trên server. Lệnh dưới kiểm app Spring Boot nằm sau Nginx, app này chỉ nghe ở `127.0.0.1` là đúng. Nếu Nginx mà cũng chỉ nghe ở `127.0.0.1` thì bên ngoài không ai vào được.
 
-Có người nghe rồi vẫn chưa chắc đã tới được, vì lệnh chạy trên server không đi qua firewall hay security group. Hãy thử thêm từ máy của bạn, và đọc xem curl than gì:
+Cổng đã có tiến trình nghe thì từ ngoài vẫn có thể chưa vào được, vì lệnh chạy trên server không đi qua firewall hay security group. Hãy chạy thêm `curl` từ máy của bạn và đọc câu lỗi:
 
 | curl báo | Đang kẹt ở đâu |
 | --- | --- |
 | `Could not resolve host` | DNS |
-| `Connection refused`, `Could not connect to server` (hiện ra ngay) | tới được máy, không ai nghe cổng đó |
-| `Connection timed out` (treo một lúc) | gói tin bị chặn, hoặc sai IP |
-| `SSL certificate problem` | chứng chỉ, app chưa nhận được gì |
-| HTTP 502, 504 | đã qua Nginx, app chết hoặc trả lời chậm |
+| `Connection refused`, `Could not connect to server` (hiện ra ngay) | TCP: tới được máy nhưng không có tiến trình nào nghe cổng đó |
+| `Connection timed out` (treo một lúc) | TCP: gói tin bị chặn, hoặc sai IP |
+| `SSL certificate problem` | TLS: chứng chỉ có lỗi, request chưa tới app |
+| HTTP 502, 504 | HTTP: đã tới Nginx, nhưng app không chạy hoặc trả lời chậm |
 
 Curl bản mới viết "Could not connect to server" ở dòng cuối, muốn thấy chữ "Connection refused" thì thêm `-v`.
 
-## Trình duyệt mở được mà curl báo lỗi chứng chỉ
+## Kiểm tra chứng chỉ TLS bằng openssl s_client
 
 ```bash
 openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null 2>/dev/null \
@@ -69,9 +69,9 @@ openssl s_client -connect api.example.com:443 -servername api.example.com </dev/
 
 Xem `notAfter` đã qua chưa và tên miền có nằm trong danh sách `DNS:` không. Hết hạn hay sai tên thì trình duyệt cũng báo lỗi nên dễ biết.
 
-Khó hơn là lúc trình duyệt vào bình thường mà curl và app Java của đối tác thì không. Server chỉ gửi chứng chỉ của mình, thiếu chứng chỉ trung gian nối nó với CA gốc. Trình duyệt thường tự tìm được phần thiếu, curl và JVM thì không. Chạy `openssl s_client` mà không lọc output sẽ thấy `Verify return code: 21 (unable to verify the first certificate)`. Trong cấu hình Nginx, đổi `cert.pem` thành `fullchain.pem` là hết.
+Khó hơn là lúc trình duyệt vào bình thường mà curl và app Java của đối tác thì không. Server chỉ gửi chứng chỉ của mình, thiếu chứng chỉ trung gian nối nó với CA gốc. Trình duyệt thường tự tìm được phần thiếu, curl và JVM thì không. Chạy `openssl s_client` mà không lọc output sẽ thấy `Verify return code: 21 (unable to verify the first certificate)`. Trong cấu hình Nginx, đổi `cert.pem` thành `fullchain.pem` rồi reload Nginx là hết lỗi.
 
-## Thử server mới mà chưa đổi DNS
+## Thử server mới bằng curl --resolve trước khi đổi DNS
 
 ```bash
 curl -v https://api.example.com/health  # * Connected to ... port 443; < HTTP/1.1 200
@@ -81,11 +81,11 @@ curl -v --resolve api.example.com:443:203.0.113.20 https://api.example.com/healt
 
 `curl -v` đi qua cả bốn chặng trong một lệnh, nên khi đã quen bạn có thể gõ nó đầu tiên rồi mới tách ra xem kỹ chặng hỏng. `--resolve` bảo curl dùng IP bạn chỉ định cho tên miền này, chứng chỉ vẫn được kiểm như thật. Trước khi chuyển server, chạy dòng đó, thấy 200 rồi hãy đổi DNS.
 
-Trong container thường không có mấy lệnh này. Chạy một container `nicolaka/netshoot` chung network với nó là đủ đồ nghề. Còn khi log app đã có stack trace thì đọc nó luôn, khỏi đi từ DNS.
+Trong container thường không có mấy lệnh này. Chạy một container `nicolaka/netshoot` chung network với nó là có đủ các lệnh trên. Còn khi log app đã có stack trace thì đọc stack trace trước, không cần kiểm tra từ DNS.
 
 ## Bài tập
 
-### Bài 1: Đọc sự cố
+### Bài 1: curl báo Connection timed out sau khi chuyển server
 
 Bạn vừa chuyển app sang server mới. Trên server mới, `curl -v http://localhost:8080/health` ra 200. Từ máy bạn, `curl -v https://api.example.com` báo `Connection timed out`. `dig +short api.example.com` ra đúng IP server mới. AI bảo app lỗi, restart đi. Bạn làm gì?
 
@@ -94,7 +94,7 @@ DNS đúng, app trả 200 ngay tại chỗ, vậy restart không giúp gì.
 
 Báo timed out, không phải refused, nghĩa là gói tin bị chặn trên đường. Xem security group (nếu là AWS) và `ufw status` đã mở 443 chưa. Server mới rất hay quên bước này.
 
-Mở rồi mà câu lỗi đổi thành refused thì đã tới được máy, nhưng chưa ai nghe 443. Chạy `ss -ltnp | grep ':443'` xem Nginx đã lên chưa.
+Mở rồi mà câu lỗi đổi thành refused thì đã tới được máy, nhưng chưa có tiến trình nào nghe cổng 443. Chạy `ss -ltnp | grep ':443'` xem Nginx đã lên chưa.
 
 Sửa xong thì thử lại từ máy bạn, đừng thử trên server, rồi mới báo khách.
 ::::

@@ -17,17 +17,17 @@ Refresh token nên là một chuỗi ngẫu nhiên, database chỉ giữ hash c�
 :::
 
 ::::sheet
-### Refresh token trong database
-Refresh token phải **thu hồi được**, nên nó là bản ghi trong DB: chuỗi ngẫu nhiên 256 bit, **không phải JWT**. DB chỉ lưu SHA-256, gắn `familyId` theo lần đăng nhập.
+### Lưu refresh token trong database
+Refresh token phải thu hồi được, nên nó là chuỗi ngẫu nhiên 256 bit lưu trong database, không dùng JWT. Bảng chỉ lưu hash SHA-256 và `familyId`.
 
 | Cột | Để làm gì |
 | --- | --- |
-| `tokenHash` | Lộ DB không lộ token |
-| `familyId` | Gom token cùng một lần đăng nhập |
-| `revokedAt`, `expiresAt` | Thu hồi, hết hạn |
+| `tokenHash` | Lộ database cũng không lộ token |
+| `familyId` | Gom các token cùng một lần đăng nhập |
+| `revokedAt`, `expiresAt` | Thời điểm thu hồi và hết hạn |
 
-### Xoay vòng và phát hiện dùng lại
-Mỗi lần refresh: thu hồi token cũ, phát token mới cùng family. Token **đã thu hồi** xuất hiện lại nghĩa là bị sao chép, nên thu hồi **cả family**.
+### Xoay vòng refresh token và phát hiện dùng lại
+Mỗi lần refresh, server thu hồi token cũ và phát token mới cùng **family**. Token đã thu hồi mà xuất hiện lại là dấu hiệu bị sao chép, nên thu hồi cả family.
 
 ```mermaid
 sequenceDiagram
@@ -40,23 +40,23 @@ sequenceDiagram
   API-->>A: 401, thu hồi cả family
 ```
 
-### Ba chi tiết quyết định đúng sai
-Code xoay vòng ngắn, nhưng thiếu một trong ba chi tiết này là hỏng âm thầm.
+### Khoá dòng, noRollbackFor và Clock khi xoay token
+Thiếu một trong hai chi tiết đầu, code vẫn chạy nhưng xử lý sai.
 
-- **`PESSIMISTIC_WRITE`**: hai tab refresh không cùng thành công
-- **`noRollbackFor`**: trả 401 mà việc thu hồi vẫn commit
-- `Clock` inject: test dời thời gian, không `sleep`
+- `PESSIMISTIC_WRITE` khoá dòng để hai tab không cùng refresh được
+- `noRollbackFor` giữ lại việc thu hồi family khi trả 401
+- Inject `Clock` để test đổi thời gian mà không cần `sleep`
 
-### Cookie và logout
-Refresh token đi trong cookie có `Path` hẹp, access token đi trong body. Logout thu hồi family của thiết bị và xoá cookie bằng `Max-Age=0`.
+### Cookie HttpOnly cho refresh token và logout
+Refresh token đi trong cookie có `Path` hẹp, access token trả trong body. Logout thu hồi family của thiết bị và xoá cookie bằng `Max-Age=0`.
 
 ```text
 Set-Cookie: refresh_token=...; HttpOnly; Secure;
   SameSite=Strict; Path=/api/v1/auth
 ```
 
-### Role, authority và permission
-Spring chỉ có **`GrantedAuthority`** (một chuỗi). Role là authority có tiền tố `ROLE_`; permission trong lab là (method, path) lưu DB, kiểm bằng `AuthorizationManager` tự viết.
+### Role, authority và permission trong Spring Security
+Spring Security chỉ kiểm tra chuỗi **`GrantedAuthority`**. Role là authority có tiền tố `ROLE_`. Permission trong lab là method và đường dẫn lưu trong database, do `AuthorizationManager` tự viết kiểm tra.
 
 ```mermaid
 flowchart TD
@@ -67,28 +67,28 @@ flowchart TD
   R -->|"không"| F["403"]
 ```
 
-### Hai lớp kiểm quyền
-Quyền URL hỏi "role này gọi endpoint này được không"; **`@PreAuthorize`** và service lo luật URL không diễn đạt được, như "không tự xoá mình".
+### Phân quyền theo URL và theo @PreAuthorize
+Lớp URL kiểm tra role có được gọi endpoint không. **`@PreAuthorize`** và service giữ luật mà URL không diễn đạt được, như không được tự xoá mình.
 
 | Ai gọi `DELETE /users/{id}` | Kết quả |
 | --- | --- |
-| HR có permission, không ADMIN | 403 |
+| HR có permission, không phải ADMIN | 403 |
 | ADMIN | 204 |
 | ADMIN xoá chính mình | 400 |
 
 ### Ghi nhớ
-- Refresh token: ngẫu nhiên, lưu hash, xoay mỗi lần dùng.
-- Dùng lại token đã thu hồi → thu hồi cả family.
-- `hasRole('ADMIN')` kiểm authority `ROLE_ADMIN`.
-- Test tích hợp đủ 200, 403 và 401.
+- Refresh token là chuỗi ngẫu nhiên, lưu dạng hash và đổi mỗi lần dùng.
+- Token đã thu hồi bị dùng lại thì thu hồi cả family.
+- `hasRole('ADMIN')` kiểm tra authority `ROLE_ADMIN`.
+- Test tích hợp cần có đủ 200, 403 và 401.
 ### Điểm phỏng vấn
-- Vì sao SHA-256 mà không BCrypt? → Token đã ngẫu nhiên 256 bit, cần tra nhanh.
-- Dễ sai gì khi cài xoay vòng? → Thiếu khoá dòng, rollback mất việc thu hồi.
-- Permission tra DB mỗi request, production đổi gì? → Cache permission theo role.
+- Vì sao dùng SHA-256 thay vì BCrypt? → Token ngẫu nhiên 256 bit không đoán được, và cần tra nhanh.
+- Cài xoay vòng dễ sai ở đâu? → Thiếu khoá dòng, hoặc rollback làm mất việc thu hồi.
+- Tải cao thì tra permission thế nào? → Cache permission theo role.
 ### Lỗi thường gặp
 - `@ExceptionHandler(Exception.class)` biến 403 của `@PreAuthorize` thành 500.
-- Đọc role sau khi transaction đóng: `LazyInitializationException`.
-- Mạng chập chờn gửi lại token cũ, người dùng thật bị đá ra.
+- Đọc role sau khi transaction đã đóng nên gặp `LazyInitializationException`.
+- Mạng yếu làm client gửi lại token cũ, và người dùng thật bị đăng xuất.
 ::::
 
 Chín giờ sáng, app của An đem refresh token R1 đổi lấy access token mới, như nó vẫn làm mỗi 15 phút. Chín rưỡi, một người khác cũng đem R1 ra đổi. Họ kịp chép nó ngay trước chín giờ, qua một lỗi XSS.
@@ -108,15 +108,15 @@ sequenceDiagram
   API-->>U: 401, phải đăng nhập lại
 ```
 
-R1 đã đổi rồi mà còn xuất hiện, tức là có hai người cùng cầm nó. Server không biết ai là An, nên huỷ cả chuỗi. An mất công đăng nhập lại một lần, kẻ trộm mất luôn đường vào.
+R1 đã đổi rồi mà còn xuất hiện, tức là có hai người cùng cầm nó. Server không biết ai là An, nên huỷ cả chuỗi. An phải đăng nhập lại một lần, còn kẻ trộm không dùng được token nào nữa.
 
-## Trong bảng refresh_token có gì
+## Lưu hash của refresh token trong database
 
 Refresh token chỉ có server đọc, nên một chuỗi ngẫu nhiên 256 bit là đủ. Dùng JWT ở đây dễ khiến người viết sau nghĩ "kiểm chữ ký là xong" rồi bỏ mất bước tra database.
 
-Bảng chỉ lưu SHA-256 của chuỗi đó, để lộ database cũng không lộ token. Mật khẩu cần BCrypt vì người ta đặt dễ đoán, còn 256 bit ngẫu nhiên thì không ai đoán nổi, nên dùng hàm nhanh để còn tra bằng index. Mỗi lần đăng nhập sinh một `family_id`, và mọi token đổi ra sau đó mang cùng mã này. Nhờ vậy, đăng xuất trên điện thoại không làm máy tính văng ra.
+Bảng chỉ lưu SHA-256 của chuỗi đó, để lộ database cũng không lộ token. Mật khẩu cần BCrypt vì người ta đặt dễ đoán, còn 256 bit ngẫu nhiên thì không ai đoán nổi, nên dùng hàm nhanh để còn tra bằng index. Mỗi lần đăng nhập sinh một `family_id`, và mọi token đổi ra sau đó mang cùng mã này. Nhờ vậy, đăng xuất trên điện thoại không làm máy tính bị đăng xuất theo.
 
-## Đổi token trong một transaction
+## Xoay refresh token trong một transaction
 
 ```java
 @Transactional(noRollbackFor = InvalidRefreshTokenException.class)   // thu hồi family vẫn commit khi trả 401
@@ -137,7 +137,7 @@ public Rotated rotate(String rawToken) {
 }
 ```
 
-Hai thứ hay bị thiếu nhất nằm trong hai chú thích đầu, `noRollbackFor` và khoá dòng. Thiếu chúng, code vẫn chạy và thử tay vẫn thấy ổn. Bài 1 ở cuối là đúng cảnh đó, bạn tự lần xem hỏng ở đâu.
+Hai thứ hay bị thiếu nhất nằm trong hai chú thích đầu, `noRollbackFor` và khoá dòng. Thiếu chúng, code vẫn chạy và thử tay vẫn thấy ổn. Bài 1 ở cuối là đúng trường hợp đó, bạn thử tự tìm xem code sai ở đâu.
 
 Role được đọc ngay trong transaction rồi bỏ vào một record. Trả thẳng entity `User` ra ngoài thì chỗ ký token sẽ gặp `LazyInitializationException`, và đừng chữa bằng open-in-view hay `EAGER`.
 
@@ -145,19 +145,19 @@ Khoá dòng có mặt trái. Hai tab cùng đổi R1, tab thứ hai chờ xong t
 
 Token hết hạn thì cứ nằm lại trong bảng, nên đặt một job mỗi đêm `DELETE` chúng đi.
 
-## Cookie chỉ đi đúng hai nơi
+## Gửi refresh token qua cookie HttpOnly và xử lý đăng xuất
 
-Refresh token về trình duyệt trong một cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript không đọc được nó, và nhờ `Path`, trình duyệt chỉ gửi nó cho refresh và logout. Frontend ở hẳn một tên miền khác thì `Strict` làm cookie không đi, phải đổi sang `None` và thêm CSRF token.
+Refresh token về trình duyệt trong một cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript không đọc được nó, và nhờ `Path`, trình duyệt chỉ gửi nó cho các endpoint dưới `/api/v1/auth`, như refresh và logout. Frontend ở hẳn một tên miền khác thì `Strict` làm cookie không đi, phải đổi sang `None` và thêm CSRF token.
 
 Lúc đăng xuất, thu hồi cả family và trả cookie với `Max-Age=0`. Access token đã phát vẫn sống nốt 15 phút của nó. Phần lớn hệ thống chấp nhận được, cần cắt ngay thì thêm danh sách chặn theo `jti`.
 
-## HR có quyền xoá mà vẫn nhận 403
+## @PreAuthorize trả 403 dù role đã có permission
 
-Có token rồi thì tới câu người này được làm gì. Spring Security chỉ biết một thứ là chuỗi quyền, `GrantedAuthority`. Role cũng là chuỗi đó, có thêm `ROLE_` ở đầu, nên `hasRole('ADMIN')` đi tìm `ROLE_ADMIN`.
+Có token rồi, bước tiếp theo là kiểm tra người này được làm gì. Spring Security chỉ biết một thứ là chuỗi quyền, `GrantedAuthority`. Role cũng là chuỗi đó, có thêm `ROLE_` ở đầu, nên `hasRole('ADMIN')` đi tìm `ROLE_ADMIN`.
 
 Trong lab của bài này, quyền nằm trong database theo cặp method và đường dẫn, ví dụ role HR được `DELETE /api/v1/users/{id}`. Một `AuthorizationManager` tự viết tra bảng đó ở mỗi request, nên thêm bớt quyền không phải deploy. Vậy mà HR gọi xoá user vẫn nhận 403, vì method bên trong có `@PreAuthorize("hasRole('ADMIN')")`.
 
-Hai lớp này trả lời hai câu khác nhau. Lớp ngoài xem role này có được gọi endpoint này không. Lớp trong giữ những luật mà URL không nói được, như admin không được tự xoá chính mình. Luật nào hay đổi thì mình để ở bảng, luật nào là nghiệp vụ thì để ở `@PreAuthorize` hoặc service, và ghi chú lại để người sau khỏi ngồi dò hai nơi.
+Hai lớp này kiểm tra hai việc khác nhau. Lớp ngoài xem role này có được gọi endpoint này không. Lớp trong giữ những luật mà URL không diễn đạt được, như admin không được tự xoá chính mình. Luật nào hay đổi thì mình để ở bảng, luật nào là nghiệp vụ thì để ở `@PreAuthorize` hoặc service, và ghi chú lại để người sau không phải tìm ở hai nơi.
 
 Tải cao thì cache quyền theo role, xoá cache khi có người sửa. Đừng nhét cả danh sách quyền vào JWT, vì quyền đã gỡ vẫn còn hiệu lực tới lúc token hết hạn.
 
@@ -165,7 +165,7 @@ Nếu app có `@ExceptionHandler(Exception.class)`, viết thêm một handler r
 
 ## Bài tập
 
-### Bài 1: Duyệt `rotate` "đã phát hiện dùng lại"
+### Bài 1: Tìm lỗi trong hàm rotate phát hiện token dùng lại
 
 AI viết `rotate` với `@Transactional` trơn, `findByTokenHash` không khoá, kèm câu "token cũ dùng lại thì thu hồi cả family". Bạn thử tay: dùng lại token cũ nhận 401 đúng như lời, nhưng sau đó token mới **vẫn** dùng được. Mở hai tab cho refresh cùng lúc thì cả hai đều nhận token mới. Vì sao, và viết test nào để bắt được?
 
@@ -177,7 +177,7 @@ Hai tab cùng thắng vì không ai khoá dòng, cả hai đều đọc thấy t
 Test thứ nhất: refresh R1 được R2, refresh R1 lần nữa nhận 401, rồi refresh R2 cũng phải nhận 401. Test thứ hai: hai thread cùng refresh R1 qua `CountDownLatch` trên database thật, đúng một thread thành công.
 ::::
 
-### Bài 2: Người dùng thật bị đá ra
+### Bài 2: Người dùng mobile bị đăng xuất khi mạng yếu
 
 Sau khi bật xoay vòng, mỗi ngày có 3% người dùng mobile bị đăng xuất, nhiều nhất ở vùng sóng yếu. Log có `Refresh token reuse detected` cho chính những người đó, hai request cách nhau 1 tới 2 giây từ cùng một IP. Chuyện gì đang xảy ra, và bạn đề xuất gì?
 

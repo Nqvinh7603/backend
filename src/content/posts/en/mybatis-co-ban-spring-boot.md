@@ -20,7 +20,7 @@ You join a bank project. The customer table has 80 columns, the monthly report j
 
 MyBatis sits between the two. You write the SQL, and it binds the parameters, runs the statement and turns each row into an object. It doesn't watch your objects and save them the way JPA does: to change a row, you write the `UPDATE` for it.
 
-## You write an interface and no class
+## Writing a mapper interface with @Mapper and @Select
 
 Add `mybatis-spring-boot-starter` (the 4.x line for Spring Boot 4), then write an interface:
 
@@ -54,33 +54,33 @@ flowchart TB
   R --> O["Return a User object"]
 ```
 
-## userName is null and the log is clean
+## Turning on map-underscore-to-camel-case to avoid null fields
 
 The first run very often looks like this: `id` is right, `status` is right, `userName` is `null`. MyBatis matches columns to fields by name. The column is `user_name`, the field is `userName`, it treats them as two different names and skips the column without a warning.
 
-Turning on `map-underscore-to-camel-case`, as in the code above, takes care of nearly all of it. For odd names like `cust_nm`, use an alias in the `SELECT`, or write a `resultMap` if several queries need it. With an 80-column table, have a test that reads one row back and checks that every field is non-`null`, because your eyes will miss one.
+Turning on `map-underscore-to-camel-case`, as in the code above, fixes nearly all the columns. For abbreviated names like `cust_nm`, use an alias in the `SELECT`, or write a `resultMap` if several queries need it. With an 80-column table, have a test that reads one row back and checks that every field is non-`null`, because it is easy to miss one when checking by eye.
 
-Be careful when `User` is a record. By default MyBatis then calls the constructor and fills it in the order of the columns in the `SELECT`, ignoring names. `findByStatus` above only selects two columns, so it would throw, and if you swap two columns of the same type the data lands in the wrong place and nobody notices. I use plain classes for MyBatis results.
+Be careful when `User` is a record. By default MyBatis then calls the constructor and fills it in the order of the columns in the `SELECT`, ignoring names. `findByStatus` above only selects two columns, so it would throw, and if you swap two columns of the same type the data goes into the wrong fields without any error. I use plain classes for MyBatis results.
 
-## The only place for ${}
+## Telling #{} from ${} to prevent SQL injection
 
-In `findByStatus`, `#{status}` becomes a `?` and the value is sent separately, so whatever the user types, the database only ever compares it as a string. `${sort}` is copied into the statement as is. Send `id; DROP TABLE users` and the statement has a second half. The PostgreSQL driver runs both halves. MySQL blocks that by default, but the sender can still slip a subquery into the `ORDER BY` to probe your data.
+In `findByStatus`, `#{status}` becomes a `?` and the value is sent separately, so whatever the user types, the database only ever compares it as a string. `${sort}` is copied into the statement as is. If someone sends `id; DROP TABLE users`, the SQL string now holds two statements. The PostgreSQL driver runs both. MySQL blocks that by default, but an attacker can still put a subquery into the `ORDER BY` to probe your data.
 
-So every value uses `#{}`. Keep `${}` for column and table names, where a `?` can't stand, and pass them through a list of allowed names written in Java. When you review code, search the mappers for every `${` and trace where the value comes from.
+So every value uses `#{}`. Keep `${}` for column and table names, where a `?` isn't allowed, and check them against a list of allowed names written in Java. When you review code, search the mappers for every `${` and trace where the value comes from.
 
-## Long queries move to XML
+## Moving long SQL into an XML mapper file
 
 A 6-table join inside an annotation is hard to read and hard to send to a DBA. Move it to `UserMapper.xml` and the calling code stays the same. The file's `namespace` must be the full name of the interface, and the tag's `id` must equal the method name. Get one letter wrong, or put the file somewhere `mybatis.mapper-locations` doesn't look, and you only find out on the first call: `Invalid bound statement (not found)`. Optional conditions, bulk inserts and paging are in [part 2](https://steelreed.com/en/posts/mybatis-nang-cao-dynamic-sql-cache-batch/).
 
-## Projects better left to JPA
+## Choosing between MyBatis and JPA for a project
 
-With a few dozen tables your own team designed and mostly create, update and delete, JPA is far less to write. MyBatis is worth it when the schema already exists with strange column names, when reports have many joins, or when SQL must be reviewed first, as in the project above.
+With a few dozen tables your own team designed and mostly create, update and delete, JPA needs far less code. MyBatis is worth it when the schema already exists with strange column names, when reports have many joins, or when SQL must be reviewed first, as in the project above.
 
 You can use both in one app, JPA for the everyday writes and MyBatis for the reports. Just remember that MyBatis can't see changes JPA is still holding in memory, so within one transaction call `flush()` before you call the mapper.
 
 ## Exercises
 
-### Exercise 1: A "safe" sort
+### Exercise 1: Check an ORDER BY built with ${}
 
 The AI wrote `ORDER BY ${sort} ${dir}` with the note: "safe because `sort` comes from a dropdown in the UI". Do you agree? How do you fix it?
 
@@ -95,14 +95,14 @@ String d = "desc".equalsIgnoreCase(dir) ? "DESC" : "ASC";
 Only `col` and `d` may reach `${}`. Test it by sending exactly that attack string: the result should still be sorted by `id`.
 ::::
 
-### Exercise 2: A field that is always `null`
+### Exercise 2: Find out why `createdAt` is always `null`
 
 The API returns `"createdAt": null` for every user, although the database has values. The SQL is `SELECT id, created_at FROM users` and the log shows no error. What is going on, and where do you fix it?
 
 ::::deep[Solution to Exercise 2]
 The column is called `created_at` and the field `createdAt`. They don't match, so the column is skipped. Turning on `map-underscore-to-camel-case: true` fixes it for the whole app, so do that first. If only one query is affected, use an alias, `created_at AS createdAt`, or write a `resultMap`.
 
-Then add a test that checks every field is non-`null` after a read, so a column added later doesn't fall into the same hole.
+Then add a test that checks every field is non-`null` after a read, so a column added later doesn't hit the same problem.
 ::::
 
 ## Useful phrases for interviews
