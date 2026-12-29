@@ -5,8 +5,8 @@ export const javaCore: Notebook = {
   id: "java-core",
   title: { vi: "Java core", en: "Java core" },
   summary: {
-    vi: "OOP, String và immutable, equals/hashCode, Collections, exception, generics.",
-    en: "OOP, Strings and immutability, equals/hashCode, Collections, exceptions, generics.",
+    vi: "OOP, String và immutable, equals/hashCode, Collections, exception, generics, lambda và Stream, Optional, bộ nhớ JVM và garbage collector.",
+    en: "OOP, Strings and immutability, equals/hashCode, Collections, exceptions, generics, lambdas and streams, Optional, JVM memory and garbage collection.",
   },
   priceVnd: 25_000,
   pages: [
@@ -29,29 +29,16 @@ export const javaCore: Notebook = {
           },
           points: [],
           art: {
-            kind: "table",
-            head: [
-              { vi: "Tính chất", en: "Pillar" },
-              { vi: "Nghĩa là", en: "Meaning" },
-            ],
-            rows: [
-              [
-                { vi: "Trừu tượng", en: "Abstraction" },
-                { vi: "cho biết làm được gì, giấu cách làm", en: "shows what it does, hides how" },
+            kind: "tree",
+            root: {
+              label: "OOP",
+              children: [
+                { label: { vi: "Trừu tượng", en: "Abstraction" }, note: { vi: "cho biết làm được gì, giấu cách làm", en: "shows what it does, hides how" } },
+                { label: { vi: "Đa hình", en: "Polymorphism" }, note: { vi: "cùng lời gọi, hành vi theo object thật", en: "same call, behaviour of the actual object" } },
+                { label: { vi: "Kế thừa", en: "Inheritance" }, note: { vi: "lớp con dùng lại và mở rộng lớp cha", en: "a subclass reuses and extends its parent" } },
+                { label: { vi: "Đóng gói", en: "Encapsulation" }, note: { vi: "field private, chỉ đổi qua method", en: "private fields, changed only via methods" } },
               ],
-              [
-                { vi: "Đa hình", en: "Polymorphism" },
-                { vi: "cùng lời gọi, hành vi theo object thật", en: "same call, behaviour of the actual object" },
-              ],
-              [
-                { vi: "Kế thừa", en: "Inheritance" },
-                { vi: "lớp con dùng lại và mở rộng lớp cha", en: "a subclass reuses and extends its parent" },
-              ],
-              [
-                { vi: "Đóng gói", en: "Encapsulation" },
-                { vi: "field private, chỉ đổi qua method", en: "private fields, changed only via methods" },
-              ],
-            ],
+            },
           },
         },
         {
@@ -178,14 +165,35 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "Lớp con dễ hỏng khi lớp cha đổi cách cài đặt.",
-              en: "A subclass can break when its parent changes its implementation.",
+              vi: "`java.util.Stack` kế thừa Vector là ví dụ sai ngay trong JDK.",
+              en: "`java.util.Stack` extending Vector is a mistake inside the JDK itself.",
             },
             {
-              vi: "Composition cho phép thay object bên trong, kể cả lúc chạy.",
-              en: "Composition lets you swap the inner object, even at runtime.",
+              vi: "Khi test, có thể truyền object giả vào field đó.",
+              en: "In a test you can pass a fake object into that field.",
             },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Kế thừa", en: "Inheritance" },
+                items: [
+                  "`class Stack extends Vector`",
+                  { vi: "Có luôn `add(0, x)`, chèn được xuống đáy", en: "Also gets `add(0, x)`, which inserts at the bottom" },
+                  { vi: "Lớp cha đổi bên trong, lớp con dễ hỏng", en: "Can break when the parent's implementation changes" },
+                ],
+              },
+              {
+                name: "Composition",
+                items: [
+                  { vi: "`class Stack` có field `Deque`", en: "`class Stack` has a `Deque` field" },
+                  { vi: "Chỉ mở `push`, `pop`, `peek`", en: "Exposes only `push`, `pop`, `peek`" },
+                  { vi: "Thay được object bên trong, kể cả lúc chạy", en: "The inner object can be swapped, even at runtime" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "solid",
@@ -228,8 +236,8 @@ export const javaCore: Notebook = {
               en: "Add a subtype and any switch missing that case fails to compile.",
             },
             {
-              vi: "Lớp con phải là final, sealed hoặc non-sealed; record vốn final.",
-              en: "Subclasses must be final, sealed or non-sealed; records are already final.",
+              vi: "`case Circle c` vừa kiểm tra kiểu vừa gán biến `c`.",
+              en: "`case Circle c` checks the type and assigns the variable `c`.",
             },
             {
               vi: "sealed có từ Java 17, switch pattern có từ Java 21.",
@@ -237,15 +245,20 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "sealed interface Shape permits Circle, Square {}" },
-              { code: "record Circle(double r) implements Shape {}" },
-              {
-                code: "switch (s) { case Circle c -> ...; case Square q -> ...; }",
-                note: { vi: "compiler kiểm đủ case", en: "compiler checks exhaustiveness" },
-              },
-            ],
+            kind: "tree",
+            root: {
+              label: "`sealed interface Shape`",
+              note: "`permits Circle, Square, Polygon`",
+              children: [
+                { label: "`record Circle`", note: { vi: "record vốn đã final", en: "a record is already final" } },
+                { label: "`final class Square`", note: { vi: "không ai kế thừa được nữa", en: "nobody can extend it" } },
+                {
+                  label: "`non-sealed class Polygon`",
+                  note: { vi: "mở lại cho kế thừa", en: "open for extension again" },
+                  children: [{ label: "`class Hexagon`", note: { vi: "switch xếp vào `case Polygon`", en: "a switch matches it as `Polygon`" } }],
+                },
+              ],
+            },
           },
         },
       ],
@@ -288,9 +301,11 @@ export const javaCore: Notebook = {
       id: "string-immutability",
       title: { vi: "String và class immutable", en: "Strings and immutable classes" },
       topics: ["java-core"],
+      picture: "post",
       blocks: [
         {
           id: "stack-heap",
+          wide: true,
           title: { vi: "Khác nhau giữa stack và heap", en: "Stack vs heap" },
           key: {
             vi: "Biến cục bộ nằm trên stack của thread, còn object nằm trên heap dùng chung.",
@@ -305,22 +320,17 @@ export const javaCore: Notebook = {
               vi: "Đệ quy không có điểm dừng gây StackOverflowError.",
               en: "Recursion without a base case causes StackOverflowError.",
             },
+            {
+              vi: "Heap đầy object còn dùng thì JVM ném OutOfMemoryError.",
+              en: "A heap full of objects still in use causes OutOfMemoryError.",
+            },
           ],
           art: {
-            kind: "table",
-            head: ["", "Stack", "Heap"],
+            kind: "slots",
             rows: [
-              [
-                { vi: "Chứa", en: "Holds" },
-                { vi: "biến cục bộ (primitive, tham chiếu)", en: "locals (primitives, references)" },
-                { vi: "object, mảng và field của chúng", en: "objects, arrays and their fields" },
-              ],
-              [
-                { vi: "Của ai", en: "Owner" },
-                { vi: "mỗi thread một cái", en: "one per thread" },
-                { vi: "chung mọi thread", en: "shared" },
-              ],
-              [{ vi: "Lỗi", en: "Error" }, "StackOverflowError", "OutOfMemoryError"],
+              { label: { vi: "Stack của thread 1", en: "Stack of thread 1" }, items: ["`total = 90`", "`order` → Order 7"] },
+              { label: { vi: "Stack của thread 2", en: "Stack of thread 2" }, items: ["`i = 3`", "`order` → Order 7"] },
+              { label: { vi: "Heap dùng chung", en: "Shared heap" }, items: ["`Order { id = 7 }`", '`"An"`', "`int[3]`"] },
             ],
           },
         },
@@ -336,34 +346,32 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "Các literal giống nhau dùng chung một object trong pool.",
-              en: "Identical literals share one object in the pool.",
+              vi: "`a == b` là true, còn `a == c` là false.",
+              en: "`a == b` is true, but `a == c` is false.",
             },
             {
-              vi: "`intern()` trả về bản trong pool của chuỗi đó.",
-              en: "`intern()` returns the pooled copy of that string.",
+              vi: "`a.equals(c)` là true vì hai chuỗi cùng nội dung.",
+              en: "`a.equals(c)` is true because both hold the same text.",
             },
             {
-              vi: "String pool nằm trong heap từ Java 7.",
-              en: "The String pool has lived in the heap since Java 7.",
+              vi: '`c.intern()` trả về bản `"hi"` trong pool.',
+              en: '`c.intern()` returns the pooled `"hi"`.',
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: 'String a = "hi", b = "hi"; a == b',
-                note: {
-                  vi: "true: cùng object trong pool",
-                  en: "true: same pooled object",
+            kind: "tree",
+            root: {
+              label: "Heap",
+              note: { vi: "chứa cả String pool từ Java 7", en: "has held the String pool since Java 7" },
+              children: [
+                {
+                  label: "String pool",
+                  note: { vi: "literal giống nhau dùng chung object", en: "identical literals share one object" },
+                  children: [{ label: '`"hi"`', note: { vi: '`a = "hi"` và `b = "hi"` cùng trỏ tới', en: '`a = "hi"` and `b = "hi"` both point here' } }],
                 },
-              },
-              {
-                code: 'new String("hi") == a',
-                note: { vi: "false: object mới", en: "false: new object" },
-              },
-              { code: 'new String("hi").equals(a)', note: "true" },
-            ],
+                { label: '`new String("hi")`', note: { vi: "object riêng, `c` trỏ tới", en: "a separate object, `c` points here" } },
+              ],
+            },
           },
         },
         {
@@ -377,8 +385,17 @@ export const javaCore: Notebook = {
             en: "String is immutable, so it is safe to share and stable as a HashMap key.",
           },
           hook: {
-            vi: "Lỗi hay gặp: gọi `s.toUpperCase()` mà quên gán lại, `s` vẫn như cũ.",
-            en: "Common mistake: calling `s.toUpperCase()` without assigning the result; `s` stays the same.",
+            vi: "Lỗi hay gặp: gọi `s.toUpperCase()` mà quên gán lại vào `s`.",
+            en: "Common mistake: calling `s.toUpperCase()` without assigning the result back to `s`.",
+          },
+          art: {
+            kind: "flow",
+            steps: [
+              '`s = "an"`',
+              "`s.toUpperCase()`",
+              { vi: 'tạo chuỗi mới `"AN"`', en: 'creates a new `"AN"`' },
+              { vi: '`s` vẫn là `"an"`', en: '`s` is still `"an"`' },
+            ],
           },
           points: [
             {
@@ -407,21 +424,27 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "Dùng `+` trong vòng lặp tạo chuỗi mới ở mỗi lượt.",
-              en: "Using `+` in a loop creates a new string on every pass.",
+              vi: "Dùng `+` trong vòng lặp thì mỗi lượt chép lại cả chuỗi.",
+              en: "Using `+` in a loop copies the whole string on every pass.",
             },
             {
               vi: "Nối vài chuỗi trong một câu lệnh thì `+` vẫn ổn.",
               en: "Joining a few strings in one statement with `+` is fine.",
             },
+            {
+              vi: "StringBuilder không thread-safe; StringBuffer thì có nhưng nay ít dùng.",
+              en: "StringBuilder is not thread-safe; StringBuffer is, but it is rarely used now.",
+            },
           ],
+          hook: {
+            vi: "Hình đếm số ký tự phải chép khi thêm 1.000 lần, mỗi lần một ký tự.",
+            en: "The bars count characters copied when you append one character 1,000 times.",
+          },
           art: {
-            kind: "table",
-            head: ["", { vi: "Đổi được", en: "Mutable" }, "Thread-safe"],
-            rows: [
-              ["String", { vi: "không", en: "no" }, { vi: "có (immutable)", en: "yes (immutable)" }],
-              ["StringBuilder", { vi: "có", en: "yes" }, { vi: "không", en: "no" }],
-              ["StringBuffer", { vi: "có", en: "yes" }, { vi: "có, method là synchronized", en: "yes, methods are synchronized" }],
+            kind: "bars",
+            bars: [
+              { label: { vi: "`s = s + c` trong vòng lặp", en: "`s = s + c` in a loop" }, value: 500_500, show: { vi: "500.500 ký tự", en: "500,500 characters" } },
+              { label: { vi: "`sb.append(c)`, tính cả lúc nới mảng", en: "`sb.append(c)`, array growth included" }, value: 2_122, show: { vi: "2.122 ký tự", en: "2,122 characters" } },
             ],
           },
         },
@@ -434,12 +457,16 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "Gán Integer đang `null` cho biến int ném NullPointerException.",
-              en: "Assigning a `null` Integer to an int throws NullPointerException.",
+              vi: "Java cache sẵn các Integer từ -128 đến 127.",
+              en: "Java caches the Integers from -128 to 127.",
             },
             {
               vi: "So sánh Integer với int thì Java so sánh giá trị.",
               en: "Comparing an Integer with an int compares the values.",
+            },
+            {
+              vi: "Gán Integer đang `null` cho biến int ném NullPointerException.",
+              en: "Assigning a `null` Integer to an int throws NullPointerException.",
             },
           ],
           hook: {
@@ -447,19 +474,11 @@ export const javaCore: Notebook = {
             en: "Tests with small numbers pass; the bug appears from 128 upwards.",
           },
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "Integer a = 127, b = 127; a == b",
-                note: {
-                  vi: "true: cache -128..127",
-                  en: "true: cached -128..127",
-                },
-              },
-              {
-                code: "Integer c = 128, d = 128; c == d",
-                note: { vi: "false: hai object", en: "false: two objects" },
-              },
+            kind: "slots",
+            rows: [
+              { label: "`a, b = 127`", items: [{ vi: "Integer 127 (chung, từ cache)", en: "Integer 127 (shared, cached)" }] },
+              { label: "`c = 128`", items: [{ vi: "Integer 128 (object thứ nhất)", en: "Integer 128 (first object)" }] },
+              { label: "`d = 128`", items: [{ vi: "Integer 128 (object thứ hai)", en: "Integer 128 (second object)" }] },
             ],
           },
         },
@@ -585,10 +604,6 @@ export const javaCore: Notebook = {
             vi: "Hai object bằng nhau theo `equals` thì bắt buộc phải có cùng `hashCode`.",
             en: "Two objects that are equal by `equals` must have the same `hashCode`.",
           },
-          hook: {
-            vi: "Chiều ngược lại không đúng: cùng `hashCode` chưa chắc `equals` trả true.",
-            en: "The reverse does not hold: the same `hashCode` does not mean `equals` returns true.",
-          },
           points: [
             {
               vi: "Hai object khác nhau mà trùng hash gọi là hash collision.",
@@ -603,6 +618,22 @@ export const javaCore: Notebook = {
               en: "`x.equals(null)` must return false, not throw.",
             },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "`equals` trả true", en: "`equals` returns true" },
+                items: [{ vi: "`hashCode` bắt buộc bằng nhau", en: "`hashCode` must be equal" }, '`"An"`, `new String("An")`'],
+              },
+              {
+                name: { vi: "`hashCode` bằng nhau", en: "Same `hashCode`" },
+                items: [
+                  { vi: "`equals` chưa chắc trả true", en: "`equals` may still return false" },
+                  { vi: '`"Aa"`, `"BB"` cùng hash 2112', en: '`"Aa"`, `"BB"` both hash to 2112' },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "how-lookup",
@@ -626,7 +657,14 @@ export const javaCore: Notebook = {
           ],
           art: {
             kind: "flow",
-            steps: ["hashCode()", { vi: "chọn bucket", en: "pick bucket" }, "equals()", { vi: "tìm thấy", en: "found" }],
+            steps: [
+              '`map.get("Lan")`',
+              { vi: "tính `hashCode()`", en: "compute `hashCode()`" },
+              { vi: "chọn bucket", en: "pick the bucket" },
+              { vi: "so hash từng node", en: "compare each node's hash" },
+              { vi: "gọi `equals()`", en: "call `equals()`" },
+              { vi: "trả value", en: "return the value" },
+            ],
           },
         },
         {
@@ -636,7 +674,15 @@ export const javaCore: Notebook = {
             vi: "Override `equals` mà quên `hashCode` thì HashSet không tìm thấy object bằng nó.",
             en: "If you override `equals` but not `hashCode`, HashSet cannot find an equal object.",
           },
+          hook: {
+            vi: "Hash mặc định của hai object thường khác nhau: `add` vào bucket 5, `contains` lại tìm ở bucket 11.",
+            en: "Default hashes of two objects usually differ: `add` used bucket 5, `contains` looks in bucket 11.",
+          },
           points: [
+            {
+              vi: "`set.contains(new Point(1, 2))` gần như luôn trả false.",
+              en: "`set.contains(new Point(1, 2))` is almost always false.",
+            },
             {
               vi: "HashSet còn chứa được hai phần tử bằng nhau theo `equals`.",
               en: "A HashSet can also end up holding two elements that are equal.",
@@ -647,16 +693,10 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              { code: "set.add(new Point(1, 2));" },
-              {
-                code: "set.contains(new Point(1, 2))",
-                note: {
-                  vi: "gần như luôn false: hash mặc định khác nhau",
-                  en: "almost always false: default hashes differ",
-                },
-              },
+            kind: "slots",
+            rows: [
+              { label: "bucket 5", items: ["`Point(1, 2)`"] },
+              { label: "bucket 11", items: [] },
             ],
           },
         },
@@ -681,6 +721,10 @@ export const javaCore: Notebook = {
               en: "A `record` generates both methods from all its components.",
             },
           ],
+          hook: {
+            vi: "Field là mảng thì dùng `Arrays.equals` và `Arrays.hashCode`, vì `equals` của mảng chỉ so sánh tham chiếu.",
+            en: "For an array field use `Arrays.equals` and `Arrays.hashCode`, because an array's own `equals` only compares references.",
+          },
           art: {
             kind: "code",
             lines: [
@@ -713,21 +757,17 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "set.add(p); p.x = 9;",
-                note: { vi: "hashCode đổi", en: "hashCode changes" },
-              },
-              {
-                code: "set.contains(p)",
-                note: {
-                  vi: "false: entry vẫn lưu theo hash cũ",
-                  en: "false: the entry is stored under the old hash",
-                },
-              },
+            kind: "lanes",
+            lanes: [{ vi: "Code của bạn", en: "Your code" }, "HashSet"],
+            steps: [
+              { lane: 0, text: { vi: "`set.add(p)`, `p` là Point(1, 2)", en: "`set.add(p)`, `p` is Point(1, 2)" }, to: true },
+              { lane: 1, text: { vi: "hash 994, lưu ở bucket 2", en: "hash 994, stored in bucket 2" } },
+              { lane: 0, text: { vi: "`p.x = 9`, hash thành 1242", en: "`p.x = 9`, the hash becomes 1242" } },
+              { lane: 0, text: "`set.contains(p)`", to: true },
+              { lane: 1, text: { vi: "tìm ở bucket 10, trả false", en: "looks in bucket 10, returns false" }, bad: true },
             ],
           },
+          wide: true,
         },
       ],
       questions: [
@@ -812,23 +852,22 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "table",
-            head: [
-              { vi: "Cần", en: "Need" },
-              { vi: "Dùng", en: "Use" },
-            ],
-            rows: [
-              [{ vi: "lấy theo index", en: "index access" }, "ArrayList"],
-              [{ vi: "không trùng", en: "no duplicates" }, "HashSet"],
-              [{ vi: "tra theo key", en: "lookup by key" }, "HashMap"],
-              [{ vi: "luôn sắp xếp", en: "always sorted" }, "TreeMap / TreeSet"],
-              [{ vi: "stack, hàng đợi", en: "stack, queue" }, "ArrayDeque"],
-            ],
+            kind: "tree",
+            root: {
+              label: { vi: "Chọn theo việc cần làm", en: "Choose by what you need" },
+              children: [
+                { label: "ArrayList", note: { vi: "lấy phần tử theo index", en: "access by index" } },
+                { label: "HashSet", note: { vi: "không chứa phần tử trùng", en: "no duplicates" } },
+                { label: "HashMap", note: { vi: "tra value theo key", en: "look up a value by key" } },
+                { label: "TreeMap, TreeSet", note: { vi: "luôn sắp xếp", en: "always sorted" } },
+                { label: "ArrayDeque", note: { vi: "stack hoặc hàng đợi", en: "a stack or a queue" } },
+              ],
+            },
           },
         },
         {
           id: "big-o",
-          title: { vi: "Độ phức tạp Big-O của các collection", en: "Big-O of the common collections" },
+          title: { vi: "Độ phức tạp của các collection", en: "Time complexity of the common collections" },
           key: {
             vi: "HashMap tra key trung bình O(1), TreeMap O(log n), tìm trong List là O(n).",
             en: "HashMap finds a key in O(1) on average, TreeMap in O(log n), searching a List is O(n).",
@@ -864,24 +903,37 @@ export const javaCore: Notebook = {
             vi: "Nên mặc định chọn ArrayList vì đọc theo index O(1) và ít tốn bộ nhớ.",
             en: "Default to ArrayList: reading by index is O(1) and it uses less memory.",
           },
-          hook: {
-            vi: "Hay nhầm: LinkedList chèn giữa vẫn O(n) vì phải duyệt tới vị trí đó.",
-            en: "Common mistake: inserting in the middle of a LinkedList is still O(n), because it must walk there first.",
-          },
           points: [
             {
               vi: "ArrayList đầy thì tạo mảng mới lớn khoảng 1.5 lần.",
               en: "A full ArrayList allocates a new array about 1.5 times larger.",
             },
             {
-              vi: "Mỗi node LinkedList giữ thêm hai tham chiếu trước và sau.",
-              en: "Each LinkedList node also stores previous and next references.",
-            },
-            {
               vi: "Cần queue hoặc stack thì dùng ArrayDeque.",
               en: "For a queue or a stack, use ArrayDeque.",
             },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: "ArrayList",
+                items: [
+                  { vi: "Tham chiếu nằm liền nhau trong một mảng", en: "References sit side by side in one array" },
+                  { vi: "`get(i)` tới thẳng ô thứ i, O(1)", en: "`get(i)` goes straight to slot i, O(1)" },
+                  { vi: "Chèn giữa: dời các ô phía sau, O(n)", en: "Middle insert: shifts later slots, O(n)" },
+                ],
+              },
+              {
+                name: "LinkedList",
+                items: [
+                  { vi: "Mỗi node giữ thêm tham chiếu trước, sau", en: "Each node also stores previous and next" },
+                  { vi: "`get(i)` đi qua từng node, O(n)", en: "`get(i)` walks node by node, O(n)" },
+                  { vi: "Chèn giữa: đi tới vị trí đó, O(n)", en: "Middle insert: walks to the position, O(n)" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "hashmap-inside",
@@ -907,75 +959,13 @@ export const javaCore: Notebook = {
           art: {
             kind: "slots",
             rows: [
-              { label: "bucket 0", items: ["An → 5"] },
-              { label: "bucket 1", items: [] },
-              { label: "bucket 2", items: ["Lan → 7", "Minh → 3", "Hoa → 9"] },
-              { label: "bucket 3", items: [] },
+              { label: "bucket 7", items: [] },
+              { label: "bucket 8", items: ["Lan → 7", "Long → 3", "Ngoc → 9"] },
+              { label: "bucket 9", items: [] },
+              { label: "bucket 10", items: ["Dung → 5"] },
             ],
           },
           wide: true,
-        },
-        {
-          id: "sets",
-          title: { vi: "Khác nhau giữa HashSet, LinkedHashSet, TreeSet", en: "HashSet vs LinkedHashSet vs TreeSet" },
-          key: {
-            vi: "Ba loại Set khác nhau ở thứ tự duyệt; HashSet không bảo đảm thứ tự nào.",
-            en: "The three Sets differ in iteration order; HashSet guarantees none.",
-          },
-          points: [
-            {
-              vi: "HashSet bên trong là một HashMap, phần tử làm key.",
-              en: "A HashSet is backed by a HashMap whose keys are the elements.",
-            },
-            {
-              vi: "TreeSet coi hai phần tử trùng khi `compareTo` trả về 0.",
-              en: "TreeSet treats two elements as duplicates when `compareTo` returns 0.",
-            },
-          ],
-          art: {
-            kind: "table",
-            head: ["", { vi: "Thứ tự", en: "Order" }, { vi: "Thêm / tìm", en: "Add / find" }],
-            rows: [
-              ["HashSet", { vi: "không bảo đảm", en: "not guaranteed" }, "O(1)"],
-              ["LinkedHashSet", { vi: "thứ tự thêm vào", en: "insertion order" }, "O(1)"],
-              ["TreeSet", { vi: "sắp xếp, mặc định không nhận null", en: "sorted, no null by default" }, "O(log n)"],
-            ],
-          },
-        },
-        {
-          id: "fail-fast",
-          title: { vi: "ConcurrentModificationException khi xoá trong vòng lặp", en: "ConcurrentModificationException when removing in a loop" },
-          key: {
-            vi: "Gọi `list.remove` trong vòng for-each thường ném ConcurrentModificationException, kể cả chỉ một thread.",
-            en: "Calling `list.remove` inside a for-each loop usually throws ConcurrentModificationException, even with one thread.",
-          },
-          points: [
-            {
-              vi: "Iterator phát hiện list bị sửa từ bên ngoài thì ném lỗi.",
-              en: "The iterator throws when it notices the list was changed elsewhere.",
-            },
-            {
-              vi: "Xoá bằng `iterator.remove()` cũng an toàn như `removeIf`.",
-              en: "Removing with `iterator.remove()` is as safe as `removeIf`.",
-            },
-            {
-              vi: "Java không bảo đảm luôn ném, đừng viết code dựa vào nó.",
-              en: "Java does not guarantee the exception, so never rely on it.",
-            },
-          ],
-          art: {
-            kind: "code",
-            lines: [
-              {
-                code: "for (var x : list) if (x < 0) list.remove(x);",
-                note: { vi: "sai: thường ném lỗi", en: "wrong: usually throws" },
-              },
-              {
-                code: "list.removeIf(x -> x < 0);",
-                note: { vi: "đúng", en: "correct" },
-              },
-            ],
-          },
         },
         {
           id: "concurrent",
@@ -1001,9 +991,91 @@ export const javaCore: Notebook = {
               en: "Neither keys nor values can be `null`.",
             },
           ],
-          hook: {
-            vi: "`Collections.synchronizedMap` dùng một khoá cho cả map nên các thread phải chờ nhau.",
-            en: "`Collections.synchronizedMap` uses one lock for the whole map, so threads wait for each other.",
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: "`synchronizedMap`",
+                items: [
+                  { vi: "Một khoá cho cả map", en: "One lock for the whole map" },
+                  { vi: "Đọc cũng phải chờ khoá", en: "Reads wait for the lock too" },
+                  { vi: "Mỗi lúc chỉ một thread truy cập", en: "Only one thread gets in at a time" },
+                ],
+              },
+              {
+                name: "ConcurrentHashMap",
+                items: [
+                  { vi: "Khoá riêng một bucket khi ghi", en: "Locks a single bucket on writes" },
+                  { vi: "Đọc không cần khoá", en: "Reads take no lock" },
+                  { vi: "Ghi hai bucket khác nhau chạy song song", en: "Writes to different buckets run in parallel" },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          id: "sets",
+          title: { vi: "Khác nhau giữa HashSet, LinkedHashSet, TreeSet", en: "HashSet vs LinkedHashSet vs TreeSet" },
+          key: {
+            vi: "Ba loại Set khác nhau ở thứ tự duyệt; HashSet không bảo đảm thứ tự nào.",
+            en: "The three Sets differ in iteration order; HashSet guarantees none.",
+          },
+          points: [
+            {
+              vi: "HashSet bên trong là một HashMap, phần tử làm key.",
+              en: "A HashSet is backed by a HashMap whose keys are the elements.",
+            },
+            {
+              vi: "HashSet và LinkedHashSet tìm trung bình O(1), TreeSet O(log n).",
+              en: "HashSet and LinkedHashSet find in O(1) on average, TreeSet in O(log n).",
+            },
+            {
+              vi: "TreeSet mặc định không nhận `null`, coi trùng khi `compareTo` trả 0.",
+              en: "By default TreeSet rejects `null`; two elements are duplicates when `compareTo` returns 0.",
+            },
+          ],
+          art: {
+            kind: "tree",
+            root: {
+              label: { vi: "Thêm lần lượt Lan, An, Minh", en: "Add Lan, An, Minh in turn" },
+              children: [
+                { label: "HashSet", note: "Minh, Lan, An" },
+                { label: "LinkedHashSet", note: { vi: "Lan, An, Minh (thứ tự thêm)", en: "Lan, An, Minh (insertion)" } },
+                { label: "TreeSet", note: { vi: "An, Lan, Minh (sắp xếp)", en: "An, Lan, Minh (sorted)" } },
+              ],
+            },
+          },
+        },
+        {
+          id: "fail-fast",
+          title: { vi: "ConcurrentModificationException khi xoá trong vòng lặp", en: "ConcurrentModificationException when removing in a loop" },
+          key: {
+            vi: "Gọi `list.remove` trong vòng for-each thường ném ConcurrentModificationException, kể cả chỉ một thread.",
+            en: "Calling `list.remove` inside a for-each loop usually throws ConcurrentModificationException, even with one thread.",
+          },
+          points: [
+            {
+              vi: "Cách đúng: `list.removeIf(x -> x < 0)` hoặc `iterator.remove()`.",
+              en: "The right way: `list.removeIf(x -> x < 0)` or `iterator.remove()`.",
+            },
+            {
+              vi: "Duyệt bằng index tăng dần mà xoá thì bỏ sót phần tử.",
+              en: "Removing while looping by a rising index skips elements.",
+            },
+            {
+              vi: "Java không bảo đảm luôn ném, đừng viết code dựa vào nó.",
+              en: "Java does not guarantee the exception, so never rely on it.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "for-each tạo iterator", en: "for-each creates an iterator" },
+              "`list.remove(x)`",
+              { vi: "list tăng số lần sửa", en: "the list's change count goes up" },
+              { vi: "`next()` thấy số bị lệch", en: "`next()` sees a mismatch" },
+              { vi: "ném exception", en: "throws the exception" },
+            ],
           },
         },
         {
@@ -1015,35 +1087,28 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "LRU bỏ phần tử lâu nhất chưa được dùng tới.",
-              en: "LRU evicts the entry that has gone unused the longest.",
+              vi: "`new LinkedHashMap<>(16, 0.75f, true)`: `true` là xếp theo truy cập.",
+              en: "`new LinkedHashMap<>(16, 0.75f, true)`: `true` means access order.",
+            },
+            {
+              vi: "`return size() > 3;` sẽ bỏ phần tử lâu chưa dùng nhất.",
+              en: "`return size() > 3;` evicts the entry unused the longest.",
             },
             {
               vi: "Không thread-safe: ở chế độ này `get` cũng sửa thứ tự.",
               en: "It is not thread-safe: in this mode even `get` changes the order.",
             },
-            {
-              vi: "Dự án thật thường dùng Caffeine vì có TTL và thread-safe.",
-              en: "Real projects often use Caffeine, which has TTL and is thread-safe.",
-            },
           ],
+          hook: {
+            vi: "Dự án thật thường dùng Caffeine vì có TTL và thread-safe.",
+            en: "Real projects often use Caffeine, which has TTL and is thread-safe.",
+          },
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "new LinkedHashMap<>(16, 0.75f, true)",
-                note: {
-                  vi: "true = thứ tự truy cập",
-                  en: "true = access order",
-                },
-              },
-              {
-                code: "protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > cap; }",
-                note: {
-                  vi: "quá cap thì bỏ phần tử cũ nhất",
-                  en: "past cap, drop the eldest entry",
-                },
-              },
+            kind: "slots",
+            rows: [
+              { label: "put A, B, C", items: ["A", "B", "C"] },
+              { label: "get A", items: ["B", "C", "A"] },
+              { label: { vi: "put D, bỏ B", en: "put D, drop B" }, items: ["C", "A", "D"] },
             ],
           },
         },
@@ -1121,23 +1186,40 @@ export const javaCore: Notebook = {
           },
           points: [
             {
+              vi: "Unchecked gồm Error, RuntimeException và các lớp con của chúng.",
+              en: "Unchecked means Error, RuntimeException and their subclasses.",
+            },
+            {
+              vi: "Các Exception còn lại là checked, như IOException.",
+              en: "Every other Exception is checked, such as IOException.",
+            },
+            {
               vi: "`catch (Exception e)` không bắt được OutOfMemoryError vì nó là Error.",
               en: "`catch (Exception e)` does not catch OutOfMemoryError, because it is an Error.",
             },
           ],
           art: {
-            kind: "table",
-            head: [{ vi: "Lớp (con của Throwable)", en: "Class (under Throwable)" }, { vi: "Loại", en: "Kind" }, { vi: "Ví dụ", en: "Example" }],
-            rows: [
-              ["Error", { vi: "unchecked, sự cố nghiêm trọng của JVM", en: "unchecked, serious JVM problem" }, "OutOfMemoryError"],
-              ["Exception", "checked", "IOException, SQLException"],
-              [
-                { vi: "RuntimeException (con của Exception)", en: "RuntimeException (extends Exception)" },
-                "unchecked",
-                "NullPointerException",
+            kind: "tree",
+            root: {
+              label: "Throwable",
+              children: [
+                {
+                  label: "Error",
+                  note: { vi: "unchecked, sự cố nghiêm trọng của JVM", en: "unchecked, serious JVM problems" },
+                  children: [{ label: "OutOfMemoryError" }, { label: "StackOverflowError" }],
+                },
+                {
+                  label: "Exception",
+                  note: "checked",
+                  children: [
+                    { label: "IOException, SQLException", note: "checked" },
+                    { label: "RuntimeException", note: { vi: "unchecked, ví dụ NullPointerException", en: "unchecked, e.g. NullPointerException" } },
+                  ],
+                },
               ],
-            ],
+            },
           },
+          wide: true,
         },
         {
           id: "checked-unchecked",
@@ -1157,11 +1239,24 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "table",
-            head: ["", { vi: "Ví dụ", en: "Example" }, { vi: "Dùng cho", en: "Used for" }],
-            rows: [
-              ["checked", "IOException", { vi: "lỗi bên ngoài, có thể phục hồi", en: "outside failures you can recover from" }],
-              ["unchecked", "IllegalStateException", { vi: "lỗi lập trình, sai điều kiện", en: "bugs, broken preconditions" }],
+            kind: "compare",
+            sides: [
+              {
+                name: "Checked",
+                items: [
+                  "`IOException`",
+                  { vi: "Phải catch hoặc khai `throws`", en: "Must be caught or declared" },
+                  { vi: "Lỗi bên ngoài, có thể phục hồi", en: "Outside failures you can recover from" },
+                ],
+              },
+              {
+                name: "Unchecked",
+                items: [
+                  "`IllegalStateException`",
+                  { vi: "Compiler không bắt xử lý", en: "The compiler does not enforce it" },
+                  { vi: "Lỗi lập trình, sai điều kiện", en: "Bugs, broken preconditions" },
+                ],
+              },
             ],
           },
         },
@@ -1174,26 +1269,27 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "Tài nguyên mở sau được đóng trước.",
-              en: "The resource opened last is closed first.",
+              vi: "Khai tài nguyên trong ngoặc: `try (var in = Files.newInputStream(path))`.",
+              en: "Declare it in the parentheses: `try (var in = Files.newInputStream(path))`.",
+            },
+            {
+              vi: "Tài nguyên mở sau được đóng trước, rồi mới tới `catch`.",
+              en: "The last one opened closes first, and only then does `catch` run.",
             },
             {
               vi: "Lỗi khi close được gắn vào lỗi chính, xem bằng `getSuppressed()`.",
               en: "A close failure is attached to the main error; read it with `getSuppressed()`.",
             },
-            {
-              vi: "Khối `catch` chạy sau khi tài nguyên đã đóng.",
-              en: "The `catch` block runs after the resources are closed.",
-            },
           ],
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "try (var in = Files.newInputStream(path)) {",
-                note: { vi: "tự close, kể cả khi lỗi", en: "closed even on error" },
-              },
-              { code: "} catch (IOException e) { e.getSuppressed(); }" },
+            kind: "flow",
+            steps: [
+              { vi: "mở A", en: "open A" },
+              { vi: "mở B", en: "open B" },
+              { vi: "khối try ném lỗi", en: "the try block throws" },
+              { vi: "đóng B", en: "close B" },
+              { vi: "đóng A", en: "close A" },
+              { vi: "chạy `catch`", en: "run `catch`" },
             ],
           },
         },
@@ -1206,10 +1302,6 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "finally không chạy khi gọi `System.exit()` hoặc JVM bị kill.",
-              en: "It does not run if you call `System.exit()` or the JVM is killed.",
-            },
-            {
               vi: "Đừng `return` trong finally vì exception đang ném sẽ bị mất.",
               en: "Never `return` in finally, because the exception being thrown is lost.",
             },
@@ -1218,6 +1310,27 @@ export const javaCore: Notebook = {
               en: "Reassigning a primitive in finally does not change the returned value.",
             },
           ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "finally vẫn chạy", en: "finally runs" },
+                items: [
+                  { vi: "try đã `return`", en: "try has returned" },
+                  { vi: "try ném exception", en: "try threw an exception" },
+                  { vi: "`catch` ném exception khác", en: "`catch` threw another exception" },
+                ],
+              },
+              {
+                name: { vi: "finally không chạy", en: "finally does not run" },
+                items: [
+                  { vi: "gọi `System.exit()`", en: "`System.exit()` is called" },
+                  { vi: "JVM bị kill", en: "the JVM is killed" },
+                  { vi: "máy mất điện", en: "the machine loses power" },
+                ],
+              },
+            ],
+          },
         },
         {
           id: "final-finally-finalize",
@@ -1266,6 +1379,10 @@ export const javaCore: Notebook = {
               en: "Catch subclasses before their parent, or it does not compile.",
             },
           ],
+          hook: {
+            vi: "Tầng này không xử lý được lỗi thì đừng catch, để tầng gọi nó xử lý.",
+            en: "If this layer cannot handle the error, don't catch it; let the caller deal with it.",
+          },
           art: {
             kind: "code",
             lines: [
@@ -1296,14 +1413,18 @@ export const javaCore: Notebook = {
               vi: "Exception nghiệp vụ ném rất nhiều thì có thể tắt stack trace.",
               en: "For business exceptions thrown very often, you can turn the stack trace off.",
             },
+            {
+              vi: "Cách tắt: gọi `super(msg, null, false, false)` trong constructor của exception.",
+              en: "To do so, call `super(msg, null, false, false)` in the exception's constructor.",
+            },
           ],
           art: {
-            kind: "code",
-            lines: [
-              {
-                code: "super(msg, null, false, false);",
-                note: { vi: "trong constructor: tắt suppressed và stack trace", en: "in the constructor: no suppression, no stack trace" },
-              },
+            kind: "layers",
+            items: [
+              { label: "`new NotFoundException()`", note: { vi: "ghi lại mọi frame bên dưới", en: "records every frame below" } },
+              { label: "`OrderService.find()`", note: { vi: "nơi ném exception", en: "where it is thrown" } },
+              { label: "`OrderController.get()`", note: { vi: "nơi gọi service", en: "calls the service" } },
+              { label: "Spring, Tomcat", note: { vi: "nhiều frame của framework", en: "many framework frames" } },
             ],
           },
         },
@@ -1362,15 +1483,23 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "code",
-            lines: [
+            kind: "compare",
+            sides: [
               {
-                code: "List raw = new ArrayList(); raw.add(1); (String) raw.get(0)",
-                note: { vi: "ClassCastException lúc chạy", en: "ClassCastException at runtime" },
+                name: "`List` (raw)",
+                items: [
+                  { vi: "`list.add(1)` vẫn compile", en: "`list.add(1)` compiles" },
+                  { vi: "Lấy ra phải ép kiểu `(String)`", en: "Reading needs a `(String)` cast" },
+                  { vi: "ClassCastException lúc chạy", en: "ClassCastException at runtime" },
+                ],
               },
               {
-                code: "List<String> list = new ArrayList<>(); list.add(1);",
-                note: { vi: "lỗi compile", en: "compile error" },
+                name: "`List<String>`",
+                items: [
+                  { vi: "`list.add(1)` lỗi compile", en: "`list.add(1)` does not compile" },
+                  { vi: "Lấy ra đã là String", en: "Reading gives a String" },
+                  { vi: "Sai kiểu lộ ra khi compile", en: "Type errors show up when compiling" },
+                ],
               },
             ],
           },
@@ -1411,24 +1540,27 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "T được thay bằng giới hạn của nó, không có thì Object.",
-              en: "T is replaced by its bound, or by Object if it has none.",
+              vi: "Không có `new T()`, `new T[n]` vì lúc chạy không biết T.",
+              en: "No `new T()` or `new T[n]`, because T is unknown at runtime.",
+            },
+            {
+              vi: "Không có `List<int>`, phải dùng `List<Integer>`.",
+              en: "No `List<int>`; use `List<Integer>`.",
             },
             {
               vi: "Cần biết kiểu lúc chạy thì truyền thêm `Class<T>`.",
               en: "If you need the type at runtime, pass a `Class<T>`.",
             },
           ],
+          hook: {
+            vi: "Hai method cùng tên chỉ khác `List<String>` và `List<Integer>` thì trùng chữ ký, lỗi compile.",
+            en: "Two methods with one name that differ only in `List<String>` and `List<Integer>` clash and do not compile.",
+          },
           art: {
-            kind: "table",
-            head: [
-              { vi: "Không được", en: "Not allowed" },
-              { vi: "Vì", en: "Because" },
-            ],
-            rows: [
-              ["new T(), new T[n]", { vi: "lúc chạy không biết T là gì", en: "T is unknown at runtime" }],
-              ["List<int>", { vi: "generics chỉ nhận object, dùng List<Integer>", en: "generics take objects only, use List<Integer>" }],
-              ["f(List<String>) + f(List<Integer>)", { vi: "hai method trùng chữ ký sau khi xoá kiểu", en: "both methods have the same signature after erasure" }],
+            kind: "compare",
+            sides: [
+              { name: { vi: "Trong code", en: "In your code" }, items: ["`List<String>`", "`List<Integer>`", "`T`", "`T extends Number`"] },
+              { name: { vi: "Lúc chạy", en: "At runtime" }, items: ["`List`", "`List`", "`Object`", "`Number`"] },
             ],
           },
         },
@@ -1441,10 +1573,6 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "Nếu gán được thì có thể thêm Double vào list Integer.",
-              en: "If it could, you could add a Double to a list of Integers.",
-            },
-            {
               vi: "Mảng thì gán được, nhưng thêm sai kiểu ném ArrayStoreException.",
               en: "Arrays allow it, but storing the wrong type throws ArrayStoreException.",
             },
@@ -1453,6 +1581,20 @@ export const javaCore: Notebook = {
               en: "A method that only reads should take `List<? extends Number>`.",
             },
           ],
+          hook: {
+            vi: "Hình giả sử phép gán hợp lệ để thấy hậu quả. Thật ra compiler chặn ngay lúc gán.",
+            en: "The drawing pretends the assignment is legal to show what would go wrong. In reality the compiler rejects it.",
+          },
+          art: {
+            kind: "lanes",
+            lanes: ["`List<Number> nums`", "`List<Integer> ints`"],
+            steps: [
+              { lane: 1, text: { vi: "đang chứa 1 và 2", en: "holds 1 and 2" } },
+              { lane: 0, text: { vi: "giả sử gán được `nums = ints`", en: "suppose `nums = ints` is allowed" } },
+              { lane: 0, text: { vi: "`nums.add(3.14)` hợp lệ", en: "`nums.add(3.14)` is legal" }, to: true },
+              { lane: 1, text: { vi: "list Integer lại chứa Double", en: "a list of Integers now holds a Double" }, bad: true },
+            ],
+          },
         },
         {
           id: "pecs",
@@ -1462,13 +1604,17 @@ export const javaCore: Notebook = {
             en: "Use `? extends` for a parameter you only read from and `? super` for one you only write to.",
           },
           hook: {
-            vi: "Ví dụ có sẵn trong JDK: `Collections.copy(List<? super T> dest, List<? extends T> src)`.",
-            en: "The JDK has a good example: `Collections.copy(List<? super T> dest, List<? extends T> src)`.",
+            vi: "PECS là Producer Extends, Consumer Super. Ví dụ trong JDK: `Collections.copy(List<? super T> dest, List<? extends T> src)`.",
+            en: "PECS means Producer Extends, Consumer Super. A JDK example: `Collections.copy(List<? super T> dest, List<? extends T> src)`.",
           },
           points: [
             {
-              vi: "PECS viết tắt của Producer Extends, Consumer Super.",
-              en: "PECS stands for Producer Extends, Consumer Super.",
+              vi: "Từ `? extends Number` đọc ra Number, chỉ thêm được `null`.",
+              en: "From `? extends Number` you read a Number and can add only `null`.",
+            },
+            {
+              vi: "Vào `? super Integer` thêm được Integer, đọc ra chỉ là Object.",
+              en: "Into `? super Integer` you can add an Integer, but you read back only an Object.",
             },
             {
               vi: "Vừa đọc vừa ghi cùng một list thì dùng `List<T>`.",
@@ -1476,17 +1622,17 @@ export const javaCore: Notebook = {
             },
           ],
           art: {
-            kind: "table",
-            head: ["", { vi: "Đọc ra", en: "Read" }, { vi: "Thêm vào", en: "Add" }],
+            kind: "slots",
             rows: [
-              ["List<? extends Number>", "Number", { vi: "không (trừ null)", en: "no (except null)" }],
-              ["List<? super Integer>", "Object", "Integer"],
+              { label: "`? extends Number`", items: ["`List<Number>`", "`List<Integer>`", "`List<Double>`"] },
+              { label: "`? super Integer`", items: ["`List<Integer>`", "`List<Number>`", "`List<Object>`"] },
             ],
           },
+          wide: true,
         },
         {
           id: "wildcard-vs-raw",
-          title: { vi: "Khác nhau giữa List<?>, List<Object> và raw List", en: "List<?> vs List<Object> vs raw List" },
+          title: { vi: "List<?>, List<Object> và raw List", en: "List<?> vs List<Object> vs raw List" },
           key: {
             vi: "`List<?>` nhận mọi List và vẫn kiểm tra kiểu, raw `List` thì bỏ kiểm tra.",
             en: "`List<?>` accepts any List and stays type-checked, while a raw `List` drops the checks.",
@@ -1527,25 +1673,29 @@ export const javaCore: Notebook = {
             en: "TypeReference tells Jackson the exact type `List<User>` even though generics are erased.",
           },
           points: [
+            "Jackson: `new TypeReference<List<User>>() {}`.",
+            "Spring RestClient: `new ParameterizedTypeReference<List<User>>() {}`.",
             {
               vi: "Cặp `{}` tạo lớp con ẩn danh, file class lưu kiểu cha.",
               en: "The `{}` creates an anonymous subclass whose class file stores the parent type.",
             },
-            {
-              vi: "Truyền `List.class` thì Jackson trả về list chứa Map.",
-              en: "With `List.class`, Jackson gives you a list of Maps.",
-            },
           ],
           art: {
-            kind: "code",
-            lines: [
+            kind: "compare",
+            sides: [
               {
-                code: "new TypeReference<List<User>>() {}",
-                note: { vi: "Jackson: đọc JSON thành List<User>", en: "Jackson: parses JSON into List<User>" },
+                name: "`List.class`",
+                items: [
+                  { vi: "Jackson chỉ biết là List", en: "Jackson only knows it is a List" },
+                  { vi: "Trả về list chứa Map", en: "Returns a list of Maps" },
+                ],
               },
               {
-                code: "new ParameterizedTypeReference<List<User>>() {}",
-                note: { vi: "Spring: dùng với RestClient", en: "Spring: used with RestClient" },
+                name: "`TypeReference`",
+                items: [
+                  { vi: "Jackson biết `List<User>`", en: "Jackson knows `List<User>`" },
+                  { vi: "Trả về list chứa User", en: "Returns a list of Users" },
+                ],
               },
             ],
           },
@@ -1584,6 +1734,544 @@ export const javaCore: Notebook = {
         { vi: "PECS: đọc ra dùng extends, ghi vào dùng super.", en: "PECS: extends to read, super to write." },
         { vi: "List<?> không thêm được phần tử, trừ null.", en: "You cannot add to a List<?>, except null." },
         { vi: "TypeReference giữ được kiểu List<User> lúc chạy.", en: "TypeReference keeps List<User> at runtime." },
+      ],
+    },
+    {
+      id: "streams-optional",
+      title: { vi: "Lambda, Stream và Optional", en: "Lambdas, streams and Optional" },
+      topics: ["java-core"],
+      blocks: [
+        {
+          id: "functional-interface",
+          title: { vi: "Functional interface và lambda", en: "Functional interfaces and lambdas" },
+          key: {
+            vi: "Lambda là cách viết ngắn một object của interface có đúng một method abstract.",
+            en: "A lambda is a short way to write an object of an interface with exactly one abstract method.",
+          },
+          points: [
+            { vi: "Biến cục bộ dùng trong lambda không được gán lại.", en: "A local variable used in a lambda must never be reassigned." },
+            { vi: "`this` trong lambda là object của class bên ngoài.", en: "`this` inside a lambda is the object of the enclosing class." },
+          ],
+          art: {
+            kind: "tree",
+            root: {
+              label: "`java.util.function`",
+              children: [
+                { label: "`Function<T, R>`", note: { vi: "nhận T, trả R", en: "takes T, returns R" } },
+                { label: "`Predicate<T>`", note: { vi: "nhận T, trả boolean", en: "takes T, returns boolean" } },
+                { label: "`Consumer<T>`", note: { vi: "nhận T, không trả gì", en: "takes T, returns nothing" } },
+                { label: "`Supplier<T>`", note: { vi: "không nhận gì, trả T", en: "takes nothing, returns T" } },
+              ],
+            },
+          },
+        },
+        {
+          id: "method-reference",
+          title: { vi: "Method reference với dấu ::", en: "Method references with ::" },
+          key: {
+            vi: "Method reference thay cho lambda chỉ gọi đúng một method có sẵn.",
+            en: "A method reference replaces a lambda that only calls one existing method.",
+          },
+          points: [
+            { vi: "Bốn loại: static, của tham số, của object có sẵn, constructor.", en: "Four kinds: static, of the argument, of a given object, constructor." },
+            { vi: "Lambda còn làm thêm việc khác thì giữ nguyên lambda.", en: "If the lambda does anything else, keep the lambda." },
+          ],
+          art: {
+            kind: "table",
+            head: [
+              { vi: "Viết", en: "Write" },
+              { vi: "Thay cho", en: "Instead of" },
+            ],
+            rows: [
+              ["`Integer::parseInt`", "`s -> Integer.parseInt(s)`"],
+              ["`String::length`", "`s -> s.length()`"],
+              ["`log::info`", "`s -> log.info(s)`"],
+              ["`ArrayList::new`", "`() -> new ArrayList<>()`"],
+            ],
+          },
+        },
+        {
+          id: "lazy-stream",
+          title: { vi: "Stream lười và phép kết thúc", en: "Lazy streams and terminal operations" },
+          key: {
+            vi: "Stream chỉ chạy khi gặp phép kết thúc, và đưa từng phần tử qua các bước.",
+            en: "A stream runs only at a terminal operation and passes elements through the steps one by one.",
+          },
+          points: [
+            {
+              vi: "`filter`, `map` chỉ khai báo bước; `findFirst`, `toList`, `forEach` mới chạy.",
+              en: "`filter` and `map` only declare steps; `findFirst`, `toList` and `forEach` run them.",
+            },
+            { vi: "`sorted` phải nhận đủ mọi phần tử rồi mới đưa tiếp.", en: "`sorted` has to receive every element before passing any on." },
+            { vi: "Mỗi stream dùng một lần, dùng lại ném IllegalStateException.", en: "A stream is used once; using it again throws IllegalStateException." },
+          ],
+          hook: {
+            vi: "Nguồn trong hình là 1, 2, 3, 4. Số 3 và 4 không được xét tới.",
+            en: "The source here is 1, 2, 3, 4. Elements 3 and 4 are never looked at.",
+          },
+          art: {
+            kind: "lanes",
+            lanes: ["`filter(x -> x > 1)`", "`map(x -> x * 10)`"],
+            steps: [
+              { lane: 0, text: { vi: "nhận 1, bỏ", en: "gets 1, drops it" } },
+              { lane: 0, text: { vi: "nhận 2, giữ", en: "gets 2, keeps it" }, to: true },
+              { lane: 1, text: { vi: "đổi 2 thành 20", en: "turns 2 into 20" } },
+              { lane: 1, text: { vi: "`findFirst()` nhận 20, dừng stream", en: "`findFirst()` gets 20 and stops the stream" } },
+            ],
+          },
+          wide: true,
+        },
+        {
+          id: "map-flatmap",
+          title: { vi: "Khác nhau giữa map và flatMap", en: "map vs flatMap" },
+          key: {
+            vi: "`map` đổi mỗi phần tử thành một, `flatMap` đổi thành nhiều rồi gộp phẳng.",
+            en: "`map` turns each element into one; `flatMap` turns it into many and flattens them.",
+          },
+          points: [
+            { vi: "Hàm của `flatMap` trả Stream: `o -> o.items().stream()`.", en: "The `flatMap` function returns a Stream: `o -> o.items().stream()`." },
+            { vi: "Optional cũng có `flatMap`, tránh ra `Optional<Optional<T>>`.", en: "Optional has `flatMap` too, which avoids `Optional<Optional<T>>`." },
+          ],
+          art: {
+            kind: "slots",
+            rows: [
+              {
+                label: "Stream",
+                items: [
+                  { vi: "đơn 1", en: "order 1" },
+                  { vi: "đơn 2", en: "order 2" },
+                ],
+              },
+              { label: "`map`", items: ["[A, B]", "[C]"] },
+              { label: "`flatMap`", items: ["A", "B", "C"] },
+            ],
+          },
+        },
+        {
+          id: "collect-grouping",
+          title: { vi: "collect và groupingBy", en: "collect and groupingBy" },
+          key: {
+            vi: "`collect` gom phần tử của stream thành List, Map hoặc String.",
+            en: "`collect` gathers stream elements into a List, a Map or a String.",
+          },
+          points: [
+            { vi: "`groupingBy(Order::status, counting())` đếm số đơn từng nhóm.", en: "`groupingBy(Order::status, counting())` counts the orders in each group." },
+            {
+              vi: "`toMap` gặp key trùng ném IllegalStateException nếu thiếu hàm gộp.",
+              en: "`toMap` throws IllegalStateException on a duplicate key unless you pass a merge function.",
+            },
+            { vi: "Chỉ cần List không sửa được thì gọi `toList()`.", en: "If you only need an unmodifiable List, call `toList()`." },
+          ],
+          art: {
+            kind: "tree",
+            root: {
+              label: "`groupingBy(Order::status)`",
+              children: [
+                { label: "PAID", note: { vi: "đơn 1, đơn 3", en: "order 1, order 3" } },
+                { label: "NEW", note: { vi: "đơn 2", en: "order 2" } },
+              ],
+            },
+          },
+        },
+        {
+          id: "optional-usage",
+          title: { vi: "Dùng Optional đúng chỗ", en: "Using Optional in the right place" },
+          key: {
+            vi: "Optional dùng làm kiểu trả về để báo rằng có thể không có kết quả.",
+            en: "Use Optional as a return type to say there may be no result.",
+          },
+          points: [
+            {
+              vi: "`Optional.of(null)` ném NullPointerException, nên dùng `ofNullable` khi có thể null.",
+              en: "`Optional.of(null)` throws NullPointerException, so use `ofNullable` when the value may be null.",
+            },
+            { vi: "Optional không implement Serializable.", en: "Optional does not implement Serializable." },
+          ],
+          hook: {
+            vi: 'Lấy email không cần `if`: `user.map(User::email)` rồi `orElse("N/A")`.',
+            en: 'Get the email without an `if`: `user.map(User::email)`, then `orElse("N/A")`.',
+          },
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Nên", en: "Do" },
+                items: [
+                  { vi: "Kiểu trả về của `findById`", en: "Return type of `findById`" },
+                  "`map`, `ifPresent`, `orElseThrow`",
+                  { vi: "Không có phần tử thì trả List rỗng", en: "Return an empty List when nothing matches" },
+                ],
+              },
+              {
+                name: { vi: "Không nên", en: "Don't" },
+                items: [
+                  { vi: "Field của class, tham số method", en: "Class fields, method parameters" },
+                  { vi: "`isPresent()` rồi `get()`", en: "`isPresent()` then `get()`" },
+                  "`Optional<List<T>>`",
+                ],
+              },
+            ],
+          },
+        },
+        {
+          id: "orelse-orelseget",
+          title: { vi: "Khác nhau giữa orElse và orElseGet", en: "orElse vs orElseGet" },
+          key: {
+            vi: "Tham số của `orElse` luôn được tính, hàm trong `orElseGet` chỉ chạy khi rỗng.",
+            en: "The `orElse` argument is always evaluated; the `orElseGet` function runs only when empty.",
+          },
+          points: [
+            { vi: 'Giá trị có sẵn như `"N/A"` thì dùng `orElse`.', en: 'For a ready value such as `"N/A"`, use `orElse`.' },
+            { vi: "Thiếu dữ liệu là lỗi thì dùng `orElseThrow`.", en: "When missing data is an error, use `orElseThrow`." },
+          ],
+          hook: {
+            vi: "Nếu `create()` ghi database thì `orElse` thêm một dòng dù đã có user.",
+            en: "If `create()` writes to the database, `orElse` adds a row even though the user exists.",
+          },
+          art: {
+            kind: "lanes",
+            lanes: ["`orElse(create())`", "`orElseGet(() -> create())`"],
+            steps: [
+              { lane: 0, text: { vi: "chạy `create()` trước", en: "runs `create()` first" }, bad: true },
+              { lane: 0, text: { vi: "đã có user, bỏ kết quả", en: "user exists, result discarded" } },
+              { lane: 1, text: { vi: "đã có user, trả luôn", en: "user exists, returned at once" } },
+              { lane: 1, text: { vi: "`create()` không chạy", en: "`create()` never runs" } },
+            ],
+          },
+        },
+        {
+          id: "parallel-stream",
+          title: { vi: "Khi nào không nên dùng parallel stream", en: "When not to use parallel streams" },
+          key: {
+            vi: "Chỉ dùng parallel stream khi đã đo và thấy nhanh hơn stream thường.",
+            en: "Use a parallel stream only after measuring that it beats a normal one.",
+          },
+          points: [
+            { vi: "Các parallel stream mặc định dùng chung `ForkJoinPool.commonPool()`.", en: "By default, parallel streams share `ForkJoinPool.commonPool()`." },
+            { vi: "Một stream chờ I/O giữ thread, làm stream khác chậm theo.", en: "One stream waiting on I/O holds threads and slows the others down." },
+            { vi: "Máy nhiều CPU: pool này có số CPU trừ một thread.", en: "On a multi-CPU machine this pool has one thread fewer than the CPU count." },
+          ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: { vi: "Có thể hợp", en: "May fit" },
+                items: [
+                  { vi: "Tính toán nặng CPU, nhiều phần tử", en: "CPU-heavy work, many elements" },
+                  { vi: "Mảng, ArrayList, `IntStream.range`", en: "Arrays, ArrayList, `IntStream.range`" },
+                  { vi: "Mỗi phần tử xử lý độc lập", en: "Each element is independent" },
+                ],
+              },
+              {
+                name: { vi: "Không nên dùng", en: "Avoid" },
+                items: [
+                  { vi: "Gọi database hoặc HTTP", en: "Database or HTTP calls" },
+                  { vi: "LinkedList, `Stream.iterate`: khó chia đều", en: "LinkedList, `Stream.iterate`: hard to split" },
+                  { vi: "Nhiều thread cùng ghi vào một ArrayList", en: "Several threads writing to one ArrayList" },
+                ],
+              },
+            ],
+          },
+          wide: true,
+        },
+      ],
+      questions: [
+        {
+          q: { vi: "Functional interface là gì, liên quan gì tới lambda?", en: "What is a functional interface and how does it relate to lambdas?" },
+          a: {
+            vi: "Là interface có đúng một method abstract, như Function hay Predicate. Compiler dựa vào method đó để biết kiểu tham số và kiểu trả về của lambda. Lambda chỉ gọi một method có sẵn thì em viết method reference.",
+            en: "It is an interface with exactly one abstract method, such as Function or Predicate. The compiler uses that method to work out the lambda's parameter and return types. If the lambda only calls one existing method, I write a method reference.",
+          },
+          question: { topic: "java-core", slug: "functional-interface-lambda-method-reference" },
+        },
+        {
+          q: { vi: "Vì sao nói Stream là lười? `map` khác `flatMap` thế nào?", en: "Why are streams called lazy? How do `map` and `flatMap` differ?" },
+          a: {
+            vi: "`filter` và `map` chỉ khai báo bước, tới phép kết thúc như `toList()` thì stream mới chạy. `map` đổi một phần tử thành một phần tử. `flatMap` đổi một phần tử thành một stream rồi gộp các stream lại.",
+            en: "`filter` and `map` only declare steps; the stream runs at a terminal operation such as `toList()`. `map` turns one element into one element. `flatMap` turns one element into a stream and merges those streams.",
+          },
+          question: { topic: "java-core", slug: "java-stream-pipeline-lazy-map-flatmap" },
+        },
+        {
+          q: { vi: "`orElse` và `orElseGet` khác nhau thế nào?", en: "`orElse` vs `orElseGet`?" },
+          a: {
+            vi: "Biểu thức trong `orElse` luôn được tính, kể cả khi Optional có giá trị. `orElseGet` nhận một hàm và chỉ gọi khi rỗng. Vì vậy khi giá trị thay thế phải gọi database, em dùng `orElseGet`.",
+            en: "The expression in `orElse` is always evaluated, even when the Optional has a value. `orElseGet` takes a function and calls it only when empty. So when the fallback needs a database call, I use `orElseGet`.",
+          },
+          question: { topic: "java-core", slug: "java-optional-best-practices" },
+        },
+      ],
+      recall: [
+        { vi: "Functional interface có đúng một method abstract.", en: "A functional interface has exactly one abstract method." },
+        { vi: "Stream chỉ chạy khi có phép kết thúc.", en: "A stream runs only when it has a terminal operation." },
+        { vi: "flatMap gộp nhiều stream con thành một stream.", en: "flatMap merges many inner streams into one." },
+        { vi: "toMap gặp key trùng thì cần hàm gộp.", en: "toMap needs a merge function for duplicate keys." },
+        { vi: "Optional làm kiểu trả về, không làm field.", en: "Optional is a return type, not a field type." },
+        { vi: "Giá trị thay thế tốn công thì dùng orElseGet.", en: "If the fallback is expensive, use orElseGet." },
+      ],
+    },
+    {
+      id: "jvm-memory",
+      title: { vi: "Bộ nhớ JVM và garbage collector", en: "JVM memory and garbage collection" },
+      topics: ["jvm"],
+      picture: "java",
+      blocks: [
+        {
+          id: "memory-areas",
+          title: { vi: "Heap, stack và metaspace", en: "Heap, stack and metaspace" },
+          key: {
+            vi: "Heap chứa object, stack chứa biến cục bộ, metaspace chứa thông tin class.",
+            en: "The heap holds objects, stacks hold local variables, and metaspace holds class data.",
+          },
+          points: [
+            { vi: "Garbage collector dọn object trên heap, không dọn stack.", en: "The garbage collector cleans objects on the heap, not the stacks." },
+            { vi: "Method chạy xong thì frame của nó rời khỏi stack.", en: "When a method returns, its frame leaves the stack." },
+            { vi: "Metaspace nằm ngoài heap, mặc định không đặt giới hạn.", en: "Metaspace is outside the heap and has no limit set by default." },
+          ],
+          art: {
+            kind: "tree",
+            root: {
+              label: { vi: "Bộ nhớ của tiến trình JVM", en: "Memory of the JVM process" },
+              children: [
+                {
+                  label: { vi: "Dùng chung mọi thread", en: "Shared by all threads" },
+                  children: [
+                    { label: "Heap", note: { vi: "object, mảng, String pool", en: "objects, arrays, the String pool" } },
+                    { label: "Metaspace", note: { vi: "thông tin class và method", en: "class and method data" } },
+                    { label: "Code cache", note: { vi: "mã máy do JIT tạo ra", en: "machine code produced by the JIT" } },
+                  ],
+                },
+                {
+                  label: { vi: "Riêng từng thread", en: "One per thread" },
+                  children: [{ label: "Stack", note: { vi: "mặc định 1 MB trên Linux x64", en: "1 MB by default on Linux x64" } }],
+                },
+              ],
+            },
+          },
+          wide: true,
+        },
+        {
+          id: "generations",
+          title: { vi: "Eden, Survivor và Old", en: "Eden, Survivor and Old" },
+          key: {
+            vi: "Object mới vào Eden, sống qua nhiều lần GC thì được chuyển sang Old.",
+            en: "New objects go to Eden, and those that survive several GCs move to Old.",
+          },
+          points: [
+            { vi: "Đa số object chết sớm nên GC dọn Eden, Survivor thường xuyên.", en: "Most objects die young, so the GC cleans Eden and Survivor often." },
+            { vi: "Tuổi là số lần sống sót, mặc định tối đa 15.", en: "Age is the number of GCs survived, at most 15 by default." },
+            { vi: "G1 đưa object lớn từ nửa region thẳng vào Old.", en: "G1 puts objects of half a region or more straight into Old." },
+          ],
+          hook: {
+            vi: "Lần GC chỉ dọn Eden và Survivor gọi là young GC. Full GC dọn cả heap nên thường dừng lâu hơn.",
+            en: "A GC that cleans only Eden and Survivor is a young GC. A full GC cleans the whole heap, so it usually pauses longer.",
+          },
+          art: {
+            kind: "slots",
+            rows: [
+              { label: "Eden", items: ["request DTO", { vi: "chuỗi tạm", en: "temporary string" }] },
+              {
+                label: "Survivor",
+                items: [
+                  { vi: "object tuổi 1", en: "object, age 1" },
+                  { vi: "object tuổi 2", en: "object, age 2" },
+                ],
+              },
+              { label: "Old", items: [{ vi: "bean của Spring", en: "Spring beans" }, "cache"] },
+            ],
+          },
+        },
+        {
+          id: "gc-roots",
+          title: { vi: "GC root và object bị thu hồi", en: "GC roots and which objects are collected" },
+          key: {
+            vi: "Object bị thu hồi khi từ GC root không còn tham chiếu nào dẫn tới nó.",
+            en: "An object is collected once no chain of references from a GC root reaches it.",
+          },
+          points: [
+            { vi: "Hai object trỏ vào nhau vẫn bị thu hồi như thường.", en: "Two objects that only point at each other are still collected." },
+            { vi: "`System.gc()` chỉ là yêu cầu, JVM có thể bỏ qua.", en: "`System.gc()` is only a request; the JVM may ignore it." },
+          ],
+          art: {
+            kind: "tree",
+            root: {
+              label: "GC root",
+              children: [
+                { label: { vi: "Biến cục bộ trên stack", en: "Local variable on a stack" }, children: [{ label: "`order`", note: { vi: "và các item của nó", en: "and its items" } }] },
+                { label: { vi: "Field static", en: "Static field" }, children: [{ label: "`cache`", note: { vi: "và mọi entry", en: "and every entry" } }] },
+                { label: { vi: "Thread đang chạy", en: "Running thread" }, note: { vi: "giữ giá trị ThreadLocal", en: "keeps its ThreadLocal values" } },
+              ],
+            },
+          },
+        },
+        {
+          id: "g1-zgc",
+          title: { vi: "Khác nhau giữa G1 và ZGC", en: "G1 vs ZGC" },
+          key: {
+            vi: "G1 là mặc định và hợp đa số ứng dụng, ZGC dành cho pause rất ngắn.",
+            en: "G1 is the default and suits most apps; ZGC is for very short pauses.",
+          },
+          points: [
+            { vi: "Dưới 2 CPU hoặc 1.792 MB RAM, Java 25 chọn Serial GC.", en: "Below 2 CPUs or 1,792 MB of RAM, Java 25 picks Serial GC." },
+            { vi: "Bật GC log bằng `-Xlog:gc*` trước khi chỉnh tham số.", en: "Turn on the GC log with `-Xlog:gc*` before tuning anything." },
+          ],
+          art: {
+            kind: "compare",
+            sides: [
+              {
+                name: "G1",
+                items: [
+                  { vi: "Mặc định từ Java 9", en: "Default since Java 9" },
+                  { vi: "Dừng ứng dụng khi chép object", en: "Pauses the app while copying objects" },
+                  { vi: "Mục tiêu pause mặc định 200 ms", en: "Default pause goal of 200 ms" },
+                ],
+              },
+              {
+                name: "ZGC",
+                items: [
+                  { vi: "Bật bằng `-XX:+UseZGC`", en: "Enabled with `-XX:+UseZGC`" },
+                  { vi: "Chép object khi ứng dụng vẫn chạy", en: "Copies objects while the app runs" },
+                  { vi: "Pause thường dưới 1 ms, tốn thêm CPU", en: "Pauses usually under 1 ms, uses more CPU" },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          id: "oom-types",
+          title: { vi: "Các loại OutOfMemoryError", en: "Types of OutOfMemoryError" },
+          key: {
+            vi: "Đọc thông báo đi kèm OutOfMemoryError để biết vùng nhớ nào đã hết.",
+            en: "Read the message of the OutOfMemoryError to see which memory area ran out.",
+          },
+          points: [],
+          art: {
+            kind: "table",
+            head: [
+              { vi: "Thông báo", en: "Message" },
+              { vi: "Nguyên nhân hay gặp", en: "Common cause" },
+            ],
+            rows: [
+              ["Java heap space", { vi: "heap đầy object còn được tham chiếu", en: "the heap is full of objects still referenced" }],
+              ["Metaspace", { vi: "nạp quá nhiều class, class cũ không được gỡ", en: "too many classes loaded, old ones never unloaded" }],
+              ["unable to create native thread", { vi: "quá nhiều thread, chạm giới hạn hệ điều hành", en: "too many threads, an operating system limit is hit" }],
+              ["Cannot reserve ... direct buffer memory", { vi: "buffer ngoài heap vượt giới hạn", en: "off-heap buffers went over the limit" }],
+            ],
+          },
+        },
+        {
+          id: "memory-leak",
+          title: { vi: "Memory leak trong Java", en: "Memory leaks in Java" },
+          key: {
+            vi: "Memory leak trong Java là object không còn cần nhưng vẫn bị tham chiếu.",
+            en: "A Java memory leak is an object you no longer need that is still referenced.",
+          },
+          points: [
+            { vi: "ThreadLocal quên `remove()` và listener không huỷ cũng gây leak.", en: "A ThreadLocal without `remove()` or a listener never unregistered leaks too." },
+            { vi: "Dấu hiệu: heap còn lại sau mỗi lần GC tăng dần.", en: "The sign: the heap left after each GC keeps growing." },
+          ],
+          hook: {
+            vi: "Tăng `-Xmx` khi đang leak chỉ làm ứng dụng sập muộn hơn.",
+            en: "Raising `-Xmx` on a leaking app only makes it crash later.",
+          },
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "request thêm entry vào `static Map`", en: "a request adds to a `static Map`" },
+              { vi: "không ai xoá entry", en: "nobody removes it" },
+              { vi: "GC không thu hồi được", en: "the GC cannot collect it" },
+              "OutOfMemoryError",
+            ],
+          },
+        },
+        {
+          id: "heap-dump",
+          title: { vi: "Tìm memory leak bằng heap dump", en: "Finding a leak with a heap dump" },
+          key: {
+            vi: "Mở heap dump, tìm object giữ nhiều bộ nhớ nhất rồi lần về GC root.",
+            en: "Open the heap dump, find what retains the most memory, then trace it to a GC root.",
+          },
+          points: [
+            {
+              vi: "`jcmd <pid> GC.heap_dump /tmp/h.hprof` ghi dump, ứng dụng dừng lúc ghi.",
+              en: "`jcmd <pid> GC.heap_dump /tmp/h.hprof` writes a dump and pauses the app meanwhile.",
+            },
+            { vi: "Bật sẵn `-XX:+HeapDumpOnOutOfMemoryError` để có dump khi hết heap.", en: "Set `-XX:+HeapDumpOnOutOfMemoryError` in advance to get a dump when the heap runs out." },
+            { vi: "Dump chứa dữ liệu thật, giữ kín như dữ liệu production.", en: "A dump contains real data, so protect it like production data." },
+          ],
+          hook: {
+            vi: "Eclipse MAT: mở Dominator Tree, rồi chọn Path to GC Roots.",
+            en: "In Eclipse MAT, open the Dominator Tree, then choose Path to GC Roots.",
+          },
+          art: {
+            kind: "layers",
+            items: [
+              { label: "`SessionCache.map`", note: { vi: "field static, chỗ cần sửa", en: "a static field, the place to fix" } },
+              { label: "`HashMap`", note: { vi: "giữ mọi entry", en: "holds every entry" } },
+              { label: "`UserSession`", note: { vi: "số lượng tăng mãi", en: "the count keeps growing" } },
+            ],
+          },
+        },
+        {
+          id: "heap-size",
+          title: { vi: "Đặt -Xmx và MaxRAMPercentage trong container", en: "Setting -Xmx and MaxRAMPercentage in a container" },
+          key: {
+            vi: "Không đặt gì thì heap tối đa thường chỉ bằng một phần tư RAM của container.",
+            en: "With no flags, the maximum heap is usually only a quarter of the container's RAM.",
+          },
+          points: [
+            { vi: "`-Xmx512m` đặt số cứng; có nó thì `MaxRAMPercentage` bị bỏ qua.", en: "`-Xmx512m` sets a fixed size; with it, `MaxRAMPercentage` is ignored." },
+            { vi: "`MaxRAMPercentage` tính theo memory limit, đổi limit thì heap đổi theo.", en: "`MaxRAMPercentage` follows the memory limit, so the heap changes with it." },
+            { vi: "Chừa phần còn lại cho metaspace, stack, buffer ngoài heap.", en: "Leave the rest for metaspace, stacks and off-heap buffers." },
+          ],
+          hook: {
+            vi: "Tiến trình vượt limit thì bị kill (OOMKilled), log Java không có OutOfMemoryError.",
+            en: "A process over the limit is killed (OOMKilled), with no OutOfMemoryError in the Java log.",
+          },
+          art: {
+            kind: "bars",
+            bars: [
+              { label: { vi: "Heap tối đa mặc định (25%)", en: "Default maximum heap (25%)" }, value: 256, show: "256 MB" },
+              { label: { vi: "Heap tối đa với `-XX:MaxRAMPercentage=75`", en: "Maximum heap with `-XX:MaxRAMPercentage=75`" }, value: 768, show: "768 MB" },
+              { label: { vi: "Memory limit của container", en: "Container memory limit" }, value: 1024, show: { vi: "1.024 MB", en: "1,024 MB" } },
+            ],
+          },
+          wide: true,
+        },
+      ],
+      questions: [
+        {
+          q: { vi: "JVM chia bộ nhớ thành những vùng nào?", en: "What memory areas does the JVM have?" },
+          a: {
+            vi: "Heap chứa object và dùng chung cho mọi thread. Mỗi thread có một stack riêng chứa biến cục bộ và các lời gọi method. Metaspace chứa thông tin class và nằm ngoài heap, nên tiến trình cần nhiều RAM hơn mức `-Xmx`.",
+            en: "The heap holds objects and is shared by all threads. Each thread has its own stack for locals and method calls. Metaspace holds class data outside the heap, so the process needs more RAM than `-Xmx`.",
+          },
+          question: { topic: "jvm", slug: "jvm-runtime-memory-areas" },
+        },
+        {
+          q: { vi: "Garbage collector biết object nào cần thu hồi bằng cách nào?", en: "How does the garbage collector know what to collect?" },
+          a: {
+            vi: "Nó đi từ các GC root như biến trên stack, field static, thread đang chạy, rồi theo tham chiếu tới các object khác. Object nào không tới được thì bị thu hồi, kể cả khi chúng trỏ vào nhau.",
+            en: "It starts from GC roots such as stack variables, static fields and running threads, and follows references. Anything it cannot reach is collected, even if those objects point at each other.",
+          },
+          question: { topic: "jvm", slug: "java-gc-reachability-generations-references" },
+        },
+        {
+          q: { vi: "Ứng dụng báo OutOfMemoryError thì bạn làm gì?", en: "What do you do when an app throws OutOfMemoryError?" },
+          a: {
+            vi: "Em đọc thông báo để biết vùng nào hết. Nếu là `Java heap space`, em xem heap sau GC có tăng dần không, rồi mở heap dump bằng Eclipse MAT để tìm chỗ đang giữ object. Em chỉ tăng `-Xmx` khi chắc không có leak.",
+            en: "I read the message to see which area ran out. For `Java heap space` I check whether the heap after GC keeps growing, then open a heap dump in Eclipse MAT to find what holds the objects. I raise `-Xmx` only once I'm sure there is no leak.",
+          },
+          question: { topic: "jvm", slug: "java-outofmemoryerror-types-memory-leak" },
+        },
+      ],
+      recall: [
+        { vi: "Heap dùng chung, mỗi thread một stack riêng.", en: "The heap is shared; each thread has its own stack." },
+        { vi: "Object mới vào Eden, sống lâu sang Old.", en: "New objects go to Eden, long-lived ones to Old." },
+        { vi: "Không tới được từ GC root thì bị thu hồi.", en: "What no GC root can reach gets collected." },
+        { vi: "G1 là mặc định, ZGC cho pause rất ngắn.", en: "G1 is the default; ZGC gives very short pauses." },
+        { vi: "Leak: heap sau mỗi lần GC tăng dần.", en: "Leak: the heap after each GC keeps growing." },
+        { vi: "Không đặt gì, heap tối đa bằng 1/4 RAM.", en: "With no flags, the maximum heap is 1/4 of RAM." },
       ],
     },
   ],
