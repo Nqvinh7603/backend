@@ -425,8 +425,15 @@
   overflow-wrap: anywhere;
   line-height: 1.6;
 }
+/* Lời giải thích nằm dòng riêng dưới lệnh, chữ thường: không giả làm comment vì mỗi ngôn ngữ một cú pháp (SQL, shell, Java). */
 .nb-code-note {
+  display: block;
+  padding-left: 0.75rem;
   color: var(--nb-light);
+  font-family: var(--font-sans);
+}
+.nb-code code + code {
+  margin-top: 0.25rem;
 }
 
 /* Các bước nối mũi tên. Bước cuối tô đậm: đó là kết quả. */

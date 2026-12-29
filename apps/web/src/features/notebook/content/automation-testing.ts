@@ -873,7 +873,7 @@ export const automationTesting: Notebook = {
       id: "flaky-tests",
       title: { vi: "Xử lý flaky test", en: "Handling flaky tests" },
       topics: [T],
-      picture: "monitor",
+      picture: "qa",
       blocks: [
         {
           id: "stale-element",
@@ -1225,8 +1225,8 @@ export const automationTesting: Notebook = {
           art: {
             kind: "bars",
             bars: [
-              { label: { vi: "UI E2E, mỗi test nhiều giây", en: "UI E2E, many seconds each" }, value: 10, show: "10%" },
-              { label: { vi: "API, thường dưới 1 giây", en: "API, usually under 1 s" }, value: 20, show: "20%" },
+              { label: { vi: "E2E qua giao diện, chậm nhất", en: "E2E through the UI, slowest" }, value: 10, show: "10%" },
+              { label: { vi: "Integration (gồm API test), thường vài giây", en: "Integration (includes API tests), a few seconds" }, value: 20, show: "20%" },
               { label: { vi: "Unit, tính bằng mili giây", en: "Unit, milliseconds each" }, value: 70, show: "70%" },
             ],
           },

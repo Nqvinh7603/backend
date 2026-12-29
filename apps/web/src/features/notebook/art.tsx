@@ -50,7 +50,7 @@ export function Art({ art }: { art: LocalArt }) {
           {art.lines.map((line, index) => (
             <code key={index}>
               {line.code}
-              {line.note && <span className="nb-code-note">{`  // ${line.note}`}</span>}
+              {line.note && <span className="nb-code-note">{line.note}</span>}
             </code>
           ))}
         </div>

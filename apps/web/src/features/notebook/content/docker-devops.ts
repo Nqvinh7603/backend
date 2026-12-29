@@ -4321,7 +4321,6 @@ export const dockerDevops: Notebook = {
       id: "devsecops",
       title: { vi: "DevSecOps và quản lý secret", en: "DevSecOps and secret management" },
       topics: ["devops"],
-      picture: "shield",
       blocks: [
         {
           id: "pipeline-scans",
