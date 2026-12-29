@@ -17,17 +17,17 @@ Microservices đáng làm khi nhiều đội giẫm chân nhau trong một codeb
 :::
 
 ::::sheet
-### Có nên dùng microservices
-Microservices giải **bài toán tổ chức** (nhiều đội cùng sửa một codebase) nhiều hơn bài toán kỹ thuật. Đội nhỏ, sản phẩm mới thường nhanh hơn với **modular monolith**.
+### Khi nào nên dùng microservices
+Microservices chủ yếu giải bài toán tổ chức, khi nhiều đội cùng sửa một codebase. Đội nhỏ làm sản phẩm mới thường nhanh hơn với **modular monolith**.
 
-| Mua được | Phải trả |
+| Lợi ích | Chi phí |
 | --- | --- |
-| Deploy độc lập | vận hành, giám sát nhiều thứ |
-| Mỗi đội sở hữu một service | test hợp đồng, môi trường tích hợp |
-| Scale riêng phần nóng | độ trễ mạng, dữ liệu lệch |
+| Deploy độc lập | vận hành, giám sát nhiều service |
+| Mỗi đội sở hữu một service | contract test, môi trường tích hợp |
+| Scale riêng phần tải cao | độ trễ mạng, dữ liệu có lúc lệch |
 
-### Các thành phần chính
-Nhiều service thì cần cách tìm nhau, một cửa vào, chia tải và quan sát xuyên service. Kubernetes lo sẵn discovery và load balancing.
+### API gateway, load balancer và service discovery
+Khi có nhiều service, bạn cần cách tìm địa chỉ, một cổng vào chung, chia tải và tracing. Kubernetes lo sẵn service discovery và load balancing.
 
 ```mermaid
 flowchart TD
@@ -40,16 +40,16 @@ flowchart TD
   U --> DB2[("User DB")]
 ```
 
-### Tìm ranh giới service
-Ranh giới đến từ **nghiệp vụ**, không từ bảng hay tầng kỹ thuật. Điểm khởi đầu tốt: **một bounded context = một service**.
+### Tìm ranh giới service bằng bounded context
+Ranh giới service đi theo nghiệp vụ, đừng cắt theo bảng hay tầng kỹ thuật. Điểm khởi đầu tốt là mỗi **bounded context** một service.
 
-- Event storming lộ ra các subdomain
-- Bounded Context Canvas: mục đích, ngôn ngữ, dữ liệu
-- Context map: ai upstream, ai downstream
-- "Product" ở Catalog, Inventory, Pricing là ba mô hình
+- Event storming giúp thấy các subdomain.
+- Bounded Context Canvas ghi mục đích, thuật ngữ và dữ liệu.
+- Context map cho biết ai upstream, ai downstream.
+- "Product" ở Catalog, Inventory và Pricing là ba mô hình.
 
-### Tách dần từ monolith
-Tách **service lớn trước, chia nhỏ sau**; thứ cần chung một transaction ở cùng service. Chạy song song bản cũ và mới sau gateway (**strangler fig**).
+### Tách dần monolith bằng strangler fig
+Tách thành service lớn trước rồi mới chia nhỏ, và giữ những gì cần chung một transaction trong cùng service. Với **strangler fig**, bản cũ và mới chạy song song sau gateway.
 
 ```mermaid
 flowchart TD
@@ -59,28 +59,28 @@ flowchart TD
   D --> E["Chuyển đọc 1% → 100%, rồi chuyển ghi"]
 ```
 
-### Ai sở hữu dữ liệu
-Mỗi service sở hữu database của mình; bên khác đọc qua **API** hoặc **bản sao từ event**, không truy vấn thẳng bảng của nhau.
+### Mỗi service có database riêng
+Chỉ service sở hữu mới được truy vấn database của nó. Service khác đọc qua API hoặc giữ một bản sao dựng từ event.
 
-| Cách đọc | Cái giá |
+| Cách đọc | Nhược điểm |
 | --- | --- |
-| Gọi API đồng bộ | service kia chết là mình lỗi |
+| Gọi API đồng bộ | service kia chết thì mình cũng lỗi |
 | Bản sao từ event | dữ liệu trễ vài giây |
 | CQRS read model | phải xử lý event trùng, lệch thứ tự |
 
 ### Ghi nhớ
 - Gộp lại hai service đắt hơn tách một service lớn.
 - Mỗi bước tách phải quay lui được bằng cờ cấu hình.
-- Ba service 99,9% nối đồng bộ còn khoảng 99,7%.
+- Ba service 99,9% gọi nối tiếp đồng bộ còn khoảng 99,7%.
 - Không đặt logic nghiệp vụ trong gateway.
 ### Điểm phỏng vấn
-- Xác định ranh giới thế nào? → Event storming, bounded context, context map.
-- Vì sao không dùng chung database? → Schema thành hợp đồng ngầm, mất deploy độc lập.
-- Màn hình cần 4 service? → Dựng CQRS read model nghe event.
+- Xác định ranh giới thế nào? → Dùng event storming, bounded context và context map.
+- Vì sao không dùng chung database? → Đổi schema làm hỏng service khác, mất deploy độc lập.
+- Màn hình cần dữ liệu của 4 service? → Dựng CQRS read model cập nhật từ event.
 ### Lỗi thường gặp
-- Tách theo bảng hoặc theo tầng kỹ thuật.
-- Distributed monolith: một tính năng phải deploy 4 service theo thứ tự.
-- Thư viện "common" chứa entity dùng chung giữa các service.
+- Tách service theo bảng hoặc theo tầng kỹ thuật.
+- Một tính năng phải deploy 4 service theo thứ tự, tức là distributed monolith.
+- Dùng thư viện "common" chứa entity chung cho các service.
 ::::
 
 ::::lab
@@ -117,25 +117,25 @@ Cho `payment-service` đọc thẳng bảng `account` của wallet lấy tên ch
 
 Một team tách monolith theo bảng, vì bảng thì có sẵn: `user-service`, `order-service`, `order-item-service`. Vài tháng sau cần thêm một trường giảm giá cho đơn hàng. Bốn service phải sửa, và phải deploy đúng thứ tự. Tạo một đơn đi qua 6 lần gọi đồng bộ, một chặng chậm là cả đơn chậm.
 
-Họ đã nhận đủ cái khó của hệ thống phân tán. Thứ họ tách ra để được, là deploy một phần mà không phải hỏi ai, thì không có. Người ta gọi kết quả này là distributed monolith.
+Team đó phải chịu mọi cái khó của hệ thống phân tán, trong khi mục đích ban đầu là deploy độc lập từng phần thì không đạt được. Kết quả này gọi là distributed monolith.
 
-## Đếm số đội trước đã
+## Khi nào nên tách monolith thành microservices
 
-Cái lợi lớn nhất của microservices là mỗi đội deploy phần của mình khi mình muốn. Chỉ có một đội thì chẳng có ai để chờ. Còn cái giá thì đến ngay: lần một lỗi phải đi qua nhiều service, gọi hàm thành gọi mạng, dữ liệu hai bên có lúc lệch nhau. Ba service đạt 99,9% mà nối đồng bộ với nhau thì cả chuỗi chỉ còn khoảng 99,7%.
+Cái lợi lớn nhất của microservices là mỗi đội deploy phần của mình khi mình muốn. Nếu chỉ có một đội thì lợi ích này gần như không có, vì không phải chờ đội nào khác. Chi phí thì có ngay: tìm một lỗi phải đi qua nhiều service, lời gọi hàm thành lời gọi mạng, dữ liệu giữa các service có lúc lệch nhau. Ba service đạt 99,9% mà nối đồng bộ với nhau thì cả chuỗi chỉ còn khoảng 99,7%.
 
-Vì vậy mình bắt đầu bằng một monolith chia module, có ArchUnit trong CI chặn module này thò tay vào ruột module kia. Khi có ba, bốn đội vướng nhau mỗi ngày, hoặc một phần cần scale hay deploy theo nhịp khác hẳn phần còn lại, thì tách. Lúc đó cũng cần có sẵn CI/CD, tracing và người trực.
+Vì vậy mình bắt đầu bằng một monolith chia module, có ArchUnit trong CI chặn module này gọi vào class nội bộ của module kia. Khi có ba, bốn đội phải chờ nhau mỗi ngày, hoặc một phần cần scale hay deploy theo nhịp khác hẳn phần còn lại, thì tách. Lúc đó cũng cần có sẵn CI/CD, tracing và người trực.
 
-## Đường cắt nằm ở chữ "product"
+## Tìm ranh giới service bằng bounded context và event storming
 
-Hỏi người làm catalog thì "product" là mô tả với ảnh. Hỏi kho, nó là số lượng. Hỏi bên định giá, nó là một mức giá. Vùng mà một từ giữ đúng một nghĩa gọi là bounded context, và mỗi context một service là điểm khởi đầu tốt. Muốn thấy các vùng đó, cho dân nghiệp vụ và kỹ sư cùng dán sự kiện ("Đơn đã đặt", "Đã thanh toán") lên tường theo thời gian rồi nhìn xem chúng tụ thành cụm nào. Buổi đó gọi là event storming.
+Cùng một từ "product", bộ phận catalog hiểu là mô tả và ảnh, kho hiểu là số lượng tồn, bên định giá hiểu là một mức giá. Phạm vi mà trong đó một từ chỉ có một nghĩa gọi là bounded context, và mỗi context một service là điểm khởi đầu tốt. Muốn tìm các bounded context, cho người làm nghiệp vụ và kỹ sư cùng dán sự kiện ("Đơn đã đặt", "Đã thanh toán") lên tường theo thứ tự thời gian, rồi xem những sự kiện nào nằm thành một nhóm. Buổi đó gọi là event storming.
 
-Có đường cắt nháp rồi thì thử nó. Mở `git log` xem những gì hay đổi cùng nhau có đang nằm cùng một bên không. Rồi tìm thao tác nào phải trọn vẹn trong một transaction: đơn hàng và dòng đơn hàng chắc chắn là vậy, nên chúng ở chung. Còn phân vân thì để to. Chẻ một service lớn về sau rẻ hơn gộp lại hai service đã tách.
+Có bản nháp ranh giới rồi thì kiểm tra lại. Mở `git log` xem những phần hay đổi cùng nhau có nằm trong cùng một service không. Rồi tìm những thao tác phải trọn vẹn trong một transaction. Đơn hàng và dòng đơn hàng chắc chắn thuộc loại này nên phải ở cùng một service. Nếu còn phân vân thì giữ service lớn, vì chia nhỏ nó về sau rẻ hơn gộp lại hai service đã tách.
 
-Cắt service thì cắt luôn dữ liệu. Nếu `report-service` đọc thẳng bảng của `order-service`, một hôm bên kia đổi tên cột là báo cáo chết. Cho nó gọi API, hoặc nghe event rồi giữ một bản sao và chấp nhận trễ vài giây.
+Khi tách service, bạn tách luôn dữ liệu. Nếu `report-service` đọc thẳng bảng của `order-service`, chỉ cần bên kia đổi tên một cột là báo cáo lỗi. Hãy cho nó gọi API, hoặc nghe event rồi giữ một bản sao và chấp nhận trễ vài giây.
 
-## Tách Mail trước, rồi mới tới User
+## Tách dần monolith bằng strangler fig và API gateway
 
-Phần đầu tiên nên là thứ ở ngoài rìa, như gửi mail. Hỏng cũng ít đau, mà cả đội tập được pipeline, tracing và cách trực. Phần gốc như User mở đường cho nhiều thứ phía sau nhưng rủi ro hơn, nên đừng chuyển nó trong một đêm. Đặt gateway đứng trước cả hai bản:
+Phần tách đầu tiên nên là phần ít module khác phụ thuộc vào, như gửi mail. Nó có lỗi thì ảnh hưởng cũng nhỏ, mà cả đội tập được pipeline, tracing và cách trực. Phần cốt lõi như User thì nhiều module cần tới và rủi ro hơn, nên hãy chuyển từng bước. Đặt gateway đứng trước cả hai bản:
 
 ```yaml
 # Spring Cloud Gateway: strangler fig cho module User
@@ -153,17 +153,17 @@ Kiểu thay dần này tên là strangler fig. Với User, nó đi qua mấy bư
 
 1. User service nhận bản sao bảng `users` qua CDC. Monolith vẫn là nơi ghi.
 2. Gateway gửi thêm một bản của request đọc sang v2, bỏ câu trả lời, chỉ ghi lại chỗ khác nhau (shadow read).
-3. Hết khác thì chuyển đọc sang v2: 1%, 10%, rồi 100%.
-4. Chuyển ghi. User service phát `UserUpdated`, monolith nghe để dữ liệu của nó không cũ đi.
+3. Khi hai bản trả lời giống nhau thì chuyển đọc sang v2: 1%, 10%, rồi 100%.
+4. Chuyển ghi. User service phát `UserUpdated`, monolith nghe để cập nhật dữ liệu của nó.
 5. Log gateway cho thấy không còn ai gọi v1 thì gỡ module cũ.
 
-Mỗi bước lui lại được bằng một cờ cấu hình, và đó là lý do chính để chịu khó đi chậm. Service chạy trên Kubernetes thì nó lo sẵn việc tìm địa chỉ và chia tải, khỏi dựng Eureka. Còn timeout và circuit breaker cho từng lời gọi thì bạn phải tự đặt.
+Mỗi bước đều quay lui được bằng một cờ cấu hình, và đó là lý do chính để làm từng bước dù mất nhiều thời gian hơn. Service chạy trên Kubernetes thì nó lo sẵn việc tìm địa chỉ và chia tải, khỏi dựng Eureka. Còn timeout và circuit breaker cho từng lời gọi thì bạn phải tự đặt.
 
-Sẽ tới lúc một thao tác buộc phải chạm hai service. [Phần 2](https://steelreed.com/posts/distributed-transaction-saga-2pc-outbox/) nói về chuyện đó.
+Khi một thao tác phải ghi dữ liệu ở hai service, bạn gặp bài toán distributed transaction. [Phần 2](https://steelreed.com/posts/distributed-transaction-saga-2pc-outbox/) nói về cách xử lý.
 
 ## Bài tập
 
-### Bài 1: Tách monolith mạng xã hội
+### Bài 1: Chọn thứ tự tách monolith mạng xã hội
 
 Monolith có User, Post, Reaction, Comment, Feed, Mail, Search. 25 người, 4 nhóm. Feed và Search tải cao. AI đề xuất "7 module thành 7 service ngay sprint này". Bạn tách theo thứ tự nào, và dữ liệu chia ra sao?
 
@@ -174,10 +174,10 @@ Tách Mail/Notification đầu tiên. Nó chỉ nghe `CommentCreated`, `UserFoll
 
 Sau đó tới Search và Feed. Chúng cần scale khác hẳn phần còn lại, và dữ liệu của chúng dựng lại được từ event.
 
-Post, Reaction, Comment thì để chung thành Content, vì hay đổi cùng nhau và cùng một nhóm làm. Tách cả 7 ngay thì 4 nhóm phải nuôi 7 hệ thống, và gần như chắc chắn ra distributed monolith.
+Post, Reaction, Comment thì để chung thành Content, vì hay đổi cùng nhau và cùng một nhóm làm. Tách cả 7 ngay thì 4 nhóm phải vận hành 7 hệ thống, và gần như chắc chắn ra distributed monolith.
 ::::
 
-### Bài 2: Nhận ra distributed monolith
+### Bài 2: Sửa ba dấu hiệu của distributed monolith
 
 Một hệ thống có ba dấu hiệu: mỗi tính năng phải deploy 4 service theo thứ tự; thư viện `shop-common` chứa entity `Order` và `User`; `report-service` đọc thẳng database của `order-service`. Sửa từng cái thế nào?
 

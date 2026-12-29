@@ -30,17 +30,17 @@ flowchart LR
 :::
 
 ::::sheet
-### Mentoring ở mức senior
-Mentoring là **nhân năng lực team** (multiplier): đo bằng việc người khác tự làm được gì, không phải bạn giải bao nhiêu ticket. Senior chuyển qua lại giữa mentor và coach.
+### Vai trò mentor, coach và sponsor của senior
+Mentoring là giúp cả team làm được nhiều hơn (**force multiplier**). Kết quả đo bằng những việc người khác tự làm được.
 
 | Vai trò | Làm gì |
 | --- | --- |
-| Mentor | Chia sẻ "nếu là anh thì làm sao" |
-| Coach | Hỏi để người kia tự tìm ra |
-| Sponsor | Dùng ảnh hưởng mở cơ hội |
+| Mentor | Chia sẻ "nếu là anh thì anh làm thế này" |
+| Coach | Hỏi để người kia tự tìm ra cách làm |
+| Sponsor | Dùng ảnh hưởng để mở cơ hội cho họ |
 
-### Onboarding dev mới
-Mục tiêu tuần đầu: **ship một thay đổi nhỏ lên production**, vì nó buộc người mới đi qua build, review, CI/CD, deploy, monitoring.
+### Onboarding dev mới trong tháng đầu
+Trong tuần đầu, người mới nên đưa được một thay đổi nhỏ lên production. Việc đó buộc họ đi qua đủ build, review, CI/CD, deploy và monitoring.
 
 ```mermaid
 flowchart TD
@@ -50,16 +50,16 @@ flowchart TD
   D --> E["Người mới sửa tài liệu onboarding"]
 ```
 
-### Pairing và review để dạy
-Pairing truyền **kiến thức ngầm** nhanh nhất; review là buổi dạy không đồng bộ. Quy tắc chung: người học cầm bàn phím, hỏi trước khi chỉ.
+### Pair programming và code review để dạy junior
+Pairing truyền kiến thức ngầm (**tacit knowledge**) nhanh nhất, còn review là buổi dạy không đồng bộ. Ở cả hai, bạn hỏi trước khi chỉ.
 
-- Strong-style: senior làm navigator, junior gõ.
-- Nói to suy nghĩ: dạy cách nghĩ, không chỉ kết quả.
-- Tối đa 2–3 điểm học chính mỗi PR.
-- Khen cụ thể để người kia biết nên lặp lại gì.
+- Với strong-style pairing, senior hướng dẫn còn junior gõ.
+- Senior nói to suy nghĩ để junior học cách nghĩ.
+- Mỗi PR chỉ nên có tối đa 2–3 điểm học chính.
+- Lời khen cụ thể giúp người kia biết nên lặp lại gì.
 
-### Feedback theo SBI
-**SBI** tách sự kiện khỏi phán xét: Situation (lúc nào), Behavior (hành vi quan sát được), Impact (ảnh hưởng), rồi hỏi góc nhìn và thống nhất bước tiếp.
+### Feedback theo mô hình SBI
+**SBI** gồm Situation (lúc nào), Behavior (hành vi quan sát được) và Impact (ảnh hưởng). Sau đó bạn hỏi góc nhìn của họ và thống nhất bước tiếp.
 
 ```text
 S: Trong buổi deploy chiều thứ Ba,
@@ -69,8 +69,8 @@ Hỏi: Lúc đó em gặp áp lực gì?
 Nói "merge khi CI đỏ", không nói "em ẩu".
 ```
 
-### Giao việc theo mức hướng dẫn
-Chọn mức theo năng lực của người đó **với chính việc đó**, rồi bớt dần. Giao **vấn đề**, không giao lời giải.
+### Giao việc theo bốn mức hướng dẫn
+Chọn mức theo năng lực của người đó với chính việc đó, rồi bớt dần. Bạn giao vấn đề và để họ tìm lời giải.
 
 | Mức | Bạn nói |
 | --- | --- |
@@ -80,38 +80,38 @@ Chọn mức theo năng lực của người đó **với chính việc đó**, 
 | Tự sở hữu | "Mảng này của em" |
 
 ### Ghi nhớ
-- Đo bằng tín hiệu: thời gian tới PR đầu, bus factor.
-- Bất đồng: khẩu vị thì nhường, nguyên tắc thì đưa dữ liệu.
-- Code AI viết vẫn phải giải thích được từng dòng.
-- Tài liệu theo Diátaxis: tutorial, how-to, reference, explanation.
+- Đo mentoring bằng thời gian tới PR đầu tiên và bus factor.
+- Khi bất đồng, nhường nếu là sở thích, đưa dữ liệu nếu là nguyên tắc.
+- Người gửi PR phải giải thích được từng dòng code AI viết.
+- Diátaxis chia tài liệu thành tutorial, how-to, reference và explanation.
 ### Điểm phỏng vấn
-- Onboard dev mới thế nào? → Chạy được ngày 1, PR lên production tuần 1.
-- Góp ý tiêu cực thế nào? → Riêng tư, sớm, theo SBI, hỏi góc nhìn họ.
-- Biết mentoring hiệu quả? → Họ tự làm việc mới, review ít vòng hơn.
+- Onboard dev mới thế nào? → Chạy được service ngày 1, có PR lên production trong tuần 1.
+- Góp ý tiêu cực thế nào? → Nói riêng, nói sớm, theo SBI và hỏi góc nhìn của họ.
+- Làm sao biết mentoring hiệu quả? → Họ tự làm được việc mới, PR cần ít vòng review hơn.
 ### Lỗi thường gặp
-- Tự làm hộ vì "nhanh hơn": bạn thành bottleneck mãi mãi.
-- Onboarding bằng một tuần đọc wiki, không lộ chỗ setup hỏng.
-- Thắng tranh luận bằng "vì anh là senior", dạy junior im lặng.
+- Tự làm hộ vì "nhanh hơn" khiến việc gì cũng phải chờ bạn.
+- Cho người mới đọc wiki cả tuần nên không phát hiện chỗ setup hỏng.
+- Thắng tranh luận bằng "vì anh là senior" khiến junior không dám nói.
 ::::
 
-## 1. Vấn đề
+## 1. Junior merge code AI viết mà không giải thích được
 
-Junior vào được 3 tháng, mỗi tuần mở 6 PR gọn gàng, test xanh, vì agent viết gần hết. 2 giờ sáng, IPN thanh toán bị gọi lại và một khách bị xác nhận đặt phòng hai lần. Người trực là junior đó: 3 tiếng không giải thích được handler mình đã merge.
+Junior vào được 3 tháng, mỗi tuần mở 6 PR gọn gàng, test xanh, vì agent viết gần hết. 2 giờ sáng, IPN thanh toán bị gọi lại và một khách bị xác nhận đặt phòng hai lần. Người trực đúng là junior đó, và sau 3 tiếng bạn ấy vẫn không giải thích được handler mình đã merge.
 
-## 2. Ý chính
+## 2. Đánh giá junior qua khả năng debug và giải thích code
 
-Mentoring là giúp người khác **lớn nhanh hơn họ tự lớn**. Trước đây code chạy được là tín hiệu đã học; nay AI tạo ra code chạy được mà người viết không cần hiểu.
+Mentoring là giúp người khác tiến bộ nhanh hơn so với khi họ tự học. Trước đây, viết được code chạy đúng là dấu hiệu một người đã học được. Bây giờ AI tạo ra code chạy được mà người gửi PR không cần hiểu.
 
-Anthropic thử ngẫu nhiên với 52 kỹ sư học thư viện async Trio: nhóm dùng AI đạt 50% bài kiểm tra hiểu, nhóm tự code 67%, khoảng cách lớn nhất ở câu hỏi debug. Vấn đề không phải công cụ mà là **ai làm phần vật lộn**.
+Anthropic thử ngẫu nhiên với 52 kỹ sư học thư viện async Trio: nhóm dùng AI đạt 50% bài kiểm tra hiểu, nhóm tự code 67%, khoảng cách lớn nhất ở câu hỏi debug. Khi AI làm luôn phần khó, người học mất cơ hội tự tìm lỗi và tự suy nghĩ, nên mentor phải giữ lại phần đó cho họ.
 
 | Tín hiệu | Trước khi có AI | Khi có AI |
 | --- | --- | --- |
 | PR gọn, test xanh | khá chắc đã hiểu | chỉ chứng minh agent viết tốt |
 | Tự debug sự cố, giải thích thiết kế | đã học | **vẫn là tín hiệu tốt nhất** |
 
-### 2.1 Hướng dẫn tới mức nào?
+### 2.1 Chọn mức hướng dẫn theo từng việc
 
-Chọn theo năng lực của người đó **với chính việc đó**, rồi bớt dần. Cùng một người có thể tự sở hữu REST API nhưng cần làm theo từng bước với Kafka.
+Chọn mức hướng dẫn theo năng lực của người đó với chính việc đó, rồi bớt dần. Cùng một người có thể tự sở hữu REST API nhưng cần làm theo từng bước với Kafka.
 
 | Cách làm | Dùng khi | Không dùng khi |
 | --- | --- | --- |
@@ -120,9 +120,9 @@ Chọn theo năng lực của người đó **với chính việc đó**, rồi 
 | Làm tay trước, không AI | lần đầu học transaction, concurrency, idempotency | boilerplate, mapping, dữ liệu test |
 | Giao AI viết, người học giải thích | đã nắm nền, cần tốc độ | người học chưa debug được phần đó |
 
-Ở review, tối đa 2–3 điểm học mỗi PR, **hỏi trước khi chỉ**. Khen công khai, góp ý riêng.
+Khi review, mỗi PR chỉ nên có tối đa 2–3 điểm học, và bạn hỏi trước khi chỉ cách sửa. Khen trước mặt mọi người, còn góp ý thì nói riêng.
 
-## 3. Áp dụng
+## 3. Mẫu câu feedback SBI, giao việc và review code AI viết
 
 ```text
 Feedback SBI
@@ -140,7 +140,7 @@ Câu hỏi khi review code AI viết
 "Xoá dòng này thì test nào đỏ?"  "IPN tới hai lần thì sao?"
 ```
 
-SBI nói hành vi quan sát được, không nhận xét tính cách ("em ẩu"). Lời giao việc có **kết quả**, **ràng buộc**, **khi nào phải hỏi**.
+SBI nói hành vi quan sát được, không nhận xét tính cách ("em ẩu"). Khi giao việc, bạn nói đủ kết quả cần đạt, các ràng buộc và khi nào phải hỏi lại.
 
 ::::deep[Onboarding và pairing]
 | Mốc | Việc |
@@ -150,12 +150,12 @@ SBI nói hành vi quan sát được, không nhận xét tính cách ("em ẩu")
 | Tuần 1 | PR đầu (sửa log, thêm test); một buổi pairing; xem một lần deploy |
 | 30 / 60 / 90 ngày | 3–5 PR và tự debug trên máy / một tính năng từ ticket tới production / được hỏi đầu tiên về một module |
 
-- Đừng onboarding bằng một tuần đọc wiki: không nhớ được bao nhiêu và không lộ chỗ setup hỏng. Setup mất quá nửa ngày thì sửa tài liệu setup.
-- **Strong-style pairing**: senior làm navigator, junior gõ; ý tưởng phải qua tay người khác vào máy. Nói to suy nghĩ ("anh đọc stack trace từ dưới lên vì…").
+- Đừng onboarding bằng một tuần đọc wiki: người mới không nhớ được bao nhiêu, còn chỗ setup hỏng thì không ai phát hiện. Setup mất quá nửa ngày thì sửa tài liệu setup.
+- **Strong-style pairing**: senior làm navigator, junior gõ; người có ý tưởng phải nói ra để người kia gõ. Nói to suy nghĩ ("anh đọc stack trace từ dưới lên vì…").
 - 1:1 hằng tuần trong tháng đầu với ba câu cố định: kẹt ở đâu, điều gì trong team khó hiểu, muốn học gì tiếp.
 ::::
 
-## 4. Làm việc với AI
+## 4. Dùng AI khi mentoring và kiểm tra PR có code AI viết
 
 **Giao cho AI:** soạn nháp tài liệu onboarding từ README và runbook, tạo bài luyện debug từ sự cố cũ, đóng vai "gia sư chỉ hỏi" cho junior.
 
@@ -168,7 +168,7 @@ SBI nói hành vi quan sát được, không nhận xét tính cách ("em ẩu")
 
 ## 5. Bài tập
 
-### Bài 1: Review PR "agent viết, test xanh"
+### Bài 1: Review PR xử lý IPN do agent viết, test xanh
 
 Tìm lỗi, viết comment review kiểu hỏi để dạy, nêu test.
 
@@ -189,7 +189,7 @@ public void onIpn(IpnRequest req) {
 - **Mentoring:** đây là việc nền, nên junior tự viết bản sửa sau khi giải thích luồng IPN trên giấy.
 ::::
 
-### Bài 2: Đọc tín hiệu của một mentee
+### Bài 2: Đánh giá mentee qua số PR, vòng review và on-call
 
 Sau 8 tuần: 31 PR đã merge (team trung bình 12), vòng review mỗi PR tăng từ 1,5 lên 3, hai lần on-call phải escalate, 1:1 gần đây họ nói "em ổn". Chẩn đoán và kế hoạch 2 tuần.
 
@@ -215,12 +215,12 @@ Sau 8 tuần: 31 PR đã merge (team trung bình 12), vòng review mỗi PR tăn
 | --- | --- | --- | --- |
 | mentee | /menˈtiː/ | người được mentor | "My mentee shipped her first feature end to end in week six." |
 | force multiplier | /fɔːs ˈmʌltɪplaɪə/ | người nhân năng lực của team | "As a senior, I try to be a force multiplier, not the hero." |
-| onboarding | /ˈɒnbɔːdɪŋ/ | đưa người mới vào guồng | "Our onboarding goal is a production PR in the first week." |
+| onboarding | /ˈɒnbɔːdɪŋ/ | giúp người mới làm quen với công việc và team | "Our onboarding goal is a production PR in the first week." |
 | pair programming | /peə ˈprəʊɡræmɪŋ/ | hai người cùng code | "In pairing sessions, the junior always drives." |
 | actionable feedback | /ˈækʃənəbəl ˈfiːdbæk/ | feedback làm theo được | "I keep feedback specific and actionable, using SBI." |
 | delegate | /ˈdelɪɡeɪt/ | giao việc | "I delegate the problem, not the solution." |
 | ownership | /ˈəʊnəʃɪp/ | tinh thần sở hữu, chịu trách nhiệm | "He took ownership of the reconciliation job." |
 | psychological safety | /ˌsaɪkəˈlɒdʒɪkəl ˈseɪfti/ | an toàn để hỏi và sai | "Psychological safety means juniors ask before they guess." |
 | disagree and commit | /ˌdɪsəˈɡriː ənd kəˈmɪt/ | không đồng ý nhưng vẫn cùng làm | "I disagreed, but once we decided, I committed fully." |
-| bus factor | /bʌs ˈfæktə/ | số người mất đi thì dự án đứng | "Pairing raised our bus factor on the payment module." |
+| bus factor | /bʌs ˈfæktə/ | số người nghỉ thì dự án phải dừng | "Pairing raised our bus factor on the payment module." |
 | brown bag session | /braʊn bæɡ ˈseʃən/ | buổi chia sẻ giờ trưa | "I run a monthly brown bag on incidents we've had." |
