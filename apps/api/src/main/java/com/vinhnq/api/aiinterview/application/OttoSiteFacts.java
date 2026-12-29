@@ -139,6 +139,8 @@ public class OttoSiteFacts {
 									+ "không.\n"));
 			b.append(en ? "- Course on Git and GitHub with AI agents (" + p + "/courses/git/): free for members\n"
 					: "- Khoá học Git và GitHub khi làm cùng AI agent (/courses/git/): miễn phí cho thành viên\n");
+			b.append(en ? "- Course on reviewing Spring Boot code written by AI (" + p + "/courses/review/): free for members\n"
+					: "- Khoá học Review code Spring Boot do AI viết (/courses/review/): miễn phí cho thành viên\n");
 		}
 
 		b.append(en ? "\nWhat each tier includes:\n" : "\nMỗi hạng có gì:\n");
