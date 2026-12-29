@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planChangeLine, priceChange } from "./price-change";
+import { planChangeCountdown, planChangeLine, priceChange } from "./price-change";
 import type { ProPlan } from "./types";
 
 const FROM = "2026-12-31T17:00:00Z";
@@ -15,6 +15,19 @@ describe("Announced price changes", () => {
     const life = plan("PRO_LIFE", 299_000, { availableUntil: FROM, nextPriceVnd: 399_000, nextPriceFrom: FROM });
     expect(planChangeLine(life, "vi")).toBe("Ngừng bán từ 01/01/2027");
     expect(planChangeLine(life, "en")).toBe("No longer sold from Jan 1, 2027");
+  });
+
+  it("given the last seven days, then a clock to the second, for a new price and for an end of sale", () => {
+    const now = Date.parse("2026-12-29T12:47:51Z");
+    expect(planChangeCountdown(plan("PRO_12M", 149_000, { nextPriceVnd: 349_000, nextPriceFrom: FROM }), now, "vi")).toBe("Còn 2 ngày 04:12:09, sau đó 349.000đ");
+    expect(planChangeCountdown(plan("PRO_LIFE", 299_000, { availableUntil: FROM }), now, "vi")).toBe("Còn 2 ngày 04:12:09 là ngừng bán");
+  });
+
+  it("given more than seven days, the time already reached, or no change, then there is no clock", () => {
+    const soon = plan("PRO_12M", 149_000, { nextPriceVnd: 349_000, nextPriceFrom: FROM });
+    expect(planChangeCountdown(soon, Date.parse("2026-12-20T00:00:00Z"), "vi")).toBeNull();
+    expect(planChangeCountdown(soon, Date.parse(FROM), "vi")).toBeNull();
+    expect(planChangeCountdown(plan("PRO_7D", 19_000), 0, "vi")).toBeNull();
   });
 
   it("given nothing scheduled, or an API that does not send the fields yet, then there is no line and no table", () => {

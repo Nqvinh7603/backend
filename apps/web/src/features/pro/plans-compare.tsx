@@ -27,10 +27,9 @@ import { fromPerMonth } from "./plan-note";
 import type { PlanArtId } from "./plan-art";
 import { PlanOpens, type BoardTile } from "./plan-board";
 import { policyPath } from "./policy";
-import { planChangeLine } from "./price-change";
 import { proStrings } from "./strings";
 import { timedPromoUntil } from "./deal";
-import { DealCountdown } from "./deal-countdown";
+import { DealCountdown, PlanChangeNote } from "./deal-countdown";
 import { discountLine, formatDeadline, maxPlansOnly } from "./max";
 import { TIER_COVERS, type Tier } from "./tier-covers";
 import { DEFAULT_TRIAL_PER_DAY } from "./upsell";
@@ -396,10 +395,9 @@ function PlanRows({ locale, plans, label, lifetime, tryCode, isLocked }: { local
     <ul aria-label={label} className="pp-rows">
       {plans.map((plan) => {
         const price = effectivePrice(plan);
-        const change = planChangeLine(plan, locale);
         const body = (
           <>
-            <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-ui text-foreground">
+            <span className="flex min-w-16 flex-1 flex-wrap items-baseline gap-x-2 text-ui text-foreground">
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
               {plan.code === tryCode && <span className="text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
@@ -415,7 +413,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode, isLocked }: { local
                   {plan.deal.code && `, ${locale === "vi" ? "mã" : "code"} ${plan.deal.code}`}
                 </span>
               )}
-              {change && <span className="block text-meta text-muted-foreground">{change}</span>}
+              <PlanChangeNote plan={plan} locale={locale} className="block text-meta text-muted-foreground" />
             </span>
           </>
         );
