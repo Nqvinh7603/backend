@@ -17,24 +17,23 @@ Chỉ chia shard khi một database đã có index, cache, replica và partition
 :::
 
 ::::sheet
-### Khi nào cần shard
-Shard khi một node (đã có index, cache, replica, partition) không chịu nổi **tải ghi** hoặc **dung lượng**. Đọc nhiều thì replica và cache thường đủ.
+### Khi nào cần shard database
+Chỉ shard khi một máy đã có index, cache, replica và partition mà vẫn không chịu nổi lượng ghi hoặc dung lượng. Đọc nhiều thì replica và cache thường đủ.
 
-- Gợi ý: ≥ 50M dòng thì partition trước
-- ≥ 200M dòng hoặc ≥ 3.000 TPS ghi thì nghĩ tới shard
-- Đừng shard sớm "cho chắc"
+- Từ khoảng 50 triệu dòng thì tính tới partition.
+- Từ 200 triệu dòng hoặc 3.000 lượt ghi mỗi giây thì bàn tới shard.
 
-### Range, hash hay directory
-Không chiến lược nào vừa chia đều vừa giữ truy vấn theo khoảng rẻ. **Hash** là lựa chọn mặc định.
+### So sánh range, hash và directory sharding
+Hash là lựa chọn mặc định vì chia đều số key, nhưng truy vấn theo khoảng phải hỏi mọi shard.
 
 | Chiến lược | Ưu | Nhược |
 | --- | --- | --- |
-| Range | Truy vấn khoảng rẻ | Điểm nóng ở shard mới nhất |
-| Hash | Chia đều | Khoảng phải hỏi mọi shard |
-| Directory | Di chuyển từng key | Bảng tra là nút thắt |
+| Range | Đọc theo khoảng nhanh | Shard mới nhất nhận hết lượt ghi |
+| Hash | Chia đều số key | Đọc theo khoảng chậm |
+| Directory | Chuyển được từng key | Phải hỏi bảng tra trước |
 
-### Logical shard tránh băm lại
-`hash % N` làm gần như mọi key đổi chỗ khi N đổi. **Logical shard**: `hash % 1024` không bao giờ đổi, chỉ bản đồ logic → vật lý thay đổi.
+### Dùng logical shard để không phải băm lại
+Với `hash % N`, gần như mọi key đổi chỗ khi N đổi. Cách dùng **logical shard** giữ nguyên `hash % 1024` và chỉ đổi bảng ánh xạ sang máy.
 
 ```mermaid
 flowchart TD
@@ -46,25 +45,25 @@ flowchart TD
   M -->|"768–1023"| D3["DB 3"]
 ```
 
-### Chọn shard key
-Liệt kê truy vấn phổ biến nhất trước, rồi chọn key mà truy vấn đó **luôn có**. Ví dụ đơn hàng theo `HASH(user_id)`, tin nhắn Discord theo `HASH(channel_id)`.
+### Chọn shard key theo truy vấn chạy nhiều nhất
+Chọn **shard key** là cột có mặt trong các truy vấn chạy nhiều nhất. Ví dụ đơn hàng chia theo `HASH(user_id)`.
 
-- **Entity gốc**: dữ liệu liên quan cùng một shard
-- **Nhỏ**: `bigint` tốt hơn chuỗi dài
-- **Nhiều giá trị**: `country_code` ~200 giá trị là tệ
-- Không đổi theo thời gian
+- Dữ liệu liên quan nên nằm cùng một shard.
+- Key nên nhỏ, `bigint` tốt hơn chuỗi dài.
+- Key cần nhiều giá trị, `country_code` chỉ có khoảng 200.
+- Key không được đổi theo thời gian.
 
-### Truy vấn xuyên shard
-Truy vấn không có shard key thành **scatter-gather**: hỏi mọi shard, latency bằng shard chậm nhất. Join và transaction xuyên shard gần như không có.
+### Truy vấn xuyên shard khi thiếu shard key
+Truy vấn không có shard key phải hỏi mọi shard rồi gộp kết quả, gọi là **scatter-gather**. Join và transaction giữa các shard gần như không dùng được.
 
 | Nhu cầu | Cách làm |
 | --- | --- |
 | Đơn theo `shop_id` | Bảng `order_by_shop` qua outbox/CDC |
-| Email unique toàn cục | Bảng tra `email → user_id` |
-| Join bảng nhỏ | Replicate lên mọi shard |
+| Email không trùng | Bảng tra `email → user_id` |
+| Join bảng nhỏ | Chép bảng đó lên mọi shard |
 
-### Resharding không downtime
-Làm một lần cho vài năm, ví dụ 1.024 logical shard trên 16 DB. Về sau chỉ chuyển **nguyên khối** logical shard sang máy mới.
+### Resharding không phải tắt hệ thống
+Khi đã có 1.024 logical shard, thêm máy chỉ cần chuyển một số logical shard sang máy mới.
 
 ```mermaid
 flowchart TD
@@ -75,18 +74,18 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Hash chia đều key, không chia đều tải.
-- Consistent hashing: thêm server chỉ khoảng 1/N key di chuyển.
-- Nhúng shard vào ID: đọc `order_id` là biết shard.
-- Mỗi shard vẫn cần primary + replica.
+- Hash chia đều số key, nhưng một key nóng vẫn dồn tải về một máy.
+- Với consistent hashing, thêm một máy chỉ khoảng 1/N số key phải chuyển.
+- Đặt số logical shard vào `order_id` thì đọc mã đơn là biết shard.
+- Mỗi shard vẫn cần primary và replica.
 ### Điểm phỏng vấn
-- Partition khác shard thế nào? → Partition trong một máy, shard chia ra nhiều máy.
-- Đang `hash % 8`, cần lên 12? → Chuyển sang logical shard, di chuyển bằng CDC.
-- Bảng transaction thanh toán shard thế nào? → Không shard tới khi buộc phải.
+- Partition khác shard thế nào? → Partition nằm trong một máy, shard chia ra nhiều máy.
+- Đang `hash % 8`, cần 12 máy thì làm gì? → Chuyển sang logical shard và chép dữ liệu bằng CDC.
+- Bảng giao dịch chuyển tiền shard thế nào? → Giữ trên một database lâu nhất có thể.
 ### Lỗi thường gặp
-- Shard theo range thời gian, 98% truy cập dồn vào một shard.
-- Tưởng unique constraint vẫn đúng trên toàn bộ các shard.
-- Double-write không job đối soát, sót đường ghi.
+- Shard theo khoảng thời gian nên mọi lượt ghi mới dồn vào một shard.
+- Tưởng ràng buộc `UNIQUE` vẫn đúng trên toàn bộ các shard.
+- Cho ứng dụng ghi song song hai nơi nhưng sót một chỗ ghi.
 ::::
 
 ::::lab
@@ -120,29 +119,29 @@ outbox, relay ran twice  : applied=1 then 0, An=990.00 Binh=1010.00 total=2000.0
 
 Bảng `order` được chia ra 4 database theo `hash(user_id) % 4`. Trang "đơn hàng của tôi" chạy tốt, vì có `user_id` là biết ngay phải hỏi database nào. Trang "đơn của shop" thì chỉ có `shop_id`, nên phải hỏi cả bốn rồi gộp lại, và chậm bằng database chậm nhất.
 
-Vài tuần sau, hai tài khoản đăng ký cùng một email mà đều thành công. Ràng buộc `UNIQUE` vẫn còn, nhưng mỗi database chỉ kiểm trong phần của mình. Rồi dữ liệu đầy, cần database thứ năm, và đổi `% 4` thành `% 5` thì khoảng 80% số dòng phải chuyển nhà.
+Vài tuần sau, hai tài khoản đăng ký cùng một email mà đều thành công. Ràng buộc `UNIQUE` vẫn còn, nhưng mỗi database chỉ kiểm trong phần của mình. Rồi dữ liệu đầy, cần database thứ năm, và đổi `% 4` thành `% 5` thì khoảng 80% số dòng phải chuyển sang database khác.
 
-Ba chuyện này đều đến từ những quyết định của ngày đầu, nên đáng nghĩ kỹ trước khi chia.
+Ba vấn đề này đều đến từ cách chia được chọn lúc đầu, nên cần nghĩ kỹ trước khi chia.
 
-## Còn cách nào khác thì khoan chia
+## Khi nào nên shard thay vì dùng replica và partition
 
 Đọc nhiều thì thêm cache và replica. Bảng to mà dữ liệu cũ ít ai đụng tới thì chuyển đi hoặc [partition](https://steelreed.com/interview/data-modeling/partition-vs-sharding/) trong cùng một máy. Chia shard chỉ đáng khi lượng ghi hoặc dung lượng đã vượt sức một máy, mà replica không giúp được vì replica nào cũng phải ghi lại đủ mọi thứ.
 
-Để có mốc mà nghĩ: tới khoảng 50 triệu dòng thì tính chuyện partition, tới 200 triệu dòng hoặc 3.000 lượt ghi mỗi giây thì bắt đầu bàn shard. Đây là mốc kinh nghiệm, số đo trên máy của bạn mới quyết định.
+Bạn có thể lấy vài mốc để bắt đầu: tới khoảng 50 triệu dòng thì tính tới partition, tới 200 triệu dòng hoặc 3.000 lượt ghi mỗi giây thì bắt đầu bàn shard. Đây là mốc kinh nghiệm, số đo trên máy của bạn mới quyết định.
 
-## Khoá chia phải có mặt trong truy vấn hay chạy nhất
+## Chọn shard key theo truy vấn chạy nhiều nhất
 
-Viết ra vài truy vấn chạy nhiều nhất rồi tìm cột mà truy vấn nào cũng có. Với shop online đó là `user_id`, với chat là `channel_id`. Khoá tốt còn phải có nhiều giá trị khác nhau và không đổi theo thời gian. Chia theo mã nước thì cả thế giới chỉ có khoảng 200 giá trị, riêng một nước lớn đã đủ làm đầy một máy.
+Shard key là cột quyết định mỗi dòng nằm ở database nào. Viết ra vài truy vấn chạy nhiều nhất rồi tìm cột mà truy vấn nào cũng có. Với shop online đó là `user_id`, với chat là `channel_id`. Khoá tốt còn phải có nhiều giá trị khác nhau và không đổi theo thời gian. Chia theo mã nước thì cả thế giới chỉ có khoảng 200 giá trị, riêng một nước lớn đã đủ làm đầy một máy.
 
-Băm khoá rồi chia là lựa chọn mặc định của mình. Chia theo khoảng ngày thì lấy dữ liệu một tháng rất tiện, nhưng đơn mới luôn rơi vào máy cuối cùng, một máy làm việc còn mấy máy kia ngồi xem.
+Băm khoá rồi chia là lựa chọn mặc định của mình. Chia theo khoảng ngày thì lấy dữ liệu một tháng rất tiện, nhưng đơn mới luôn rơi vào máy cuối cùng, nên máy đó nhận hết lượt ghi còn các máy khác gần như rảnh.
 
 Băm cũng chỉ chia đều số khoá. Một tài khoản 100 triệu người theo dõi vẫn dồn hết về một máy, và phải tách riêng thành nhiều khoá con như `celeb:42#0` tới `celeb:42#15`.
 
-Có bảng thì chọn khoá nào cũng dở. Một giao dịch chuyển tiền thuộc về hai tài khoản, chia theo bên nào thì bên kia cũng nằm máy khác, mất luôn transaction. Mình để bảng đó trên một database lâu nhất có thể.
+Có bảng thì chọn khoá nào cũng có nhược điểm lớn. Một giao dịch chuyển tiền thuộc về hai tài khoản. Chia theo tài khoản nào thì tài khoản kia cũng có thể nằm ở máy khác, và khi đó không dùng chung một transaction được nữa. Mình để bảng đó trên một database lâu nhất có thể.
 
-## Chia thành 1.024 ngăn trước, xếp lên máy sau
+## Dùng 1.024 logical shard để thêm máy không phải băm lại
 
-Muốn thêm máy mà không dời hết dữ liệu thì đừng chia lấy dư theo số máy. Lấy dư theo một số cố định, đủ lớn cho nhiều năm, rồi giữ một bảng nhỏ ghi ngăn nào ở máy nào.
+Muốn thêm máy mà không dời hết dữ liệu thì đừng chia lấy dư theo số máy. Lấy dư theo một số cố định, đủ lớn cho nhiều năm, rồi giữ một bảng nhỏ ghi ngăn nào ở máy nào. Mỗi ngăn như vậy gọi là một logical shard.
 
 ```mermaid
 flowchart LR
@@ -154,13 +153,13 @@ flowchart LR
   M -->|"768–1023"| D3[("DB 3")]
 ```
 
-Phép `% 1024` không bao giờ đổi. Khi DB 2 đầy, chuyển một nửa số ngăn của nó sang máy mới, các ngăn khác nằm yên. Chuyển cũng không phải tắt hệ thống: chép dữ liệu nền rồi bám theo thay đổi bằng CDC, so số dòng và checksum, chặn ghi vào mấy ngăn đó vài giây cho phần còn lại chạy hết, sửa bảng ánh xạ, mở lại. Giữ bản cũ ít hôm rồi mới xoá.
+Phép `% 1024` không bao giờ đổi. Khi DB 2 đầy, chuyển một nửa số ngăn của nó sang máy mới, các ngăn khác giữ nguyên chỗ. Khi chuyển cũng không phải tắt hệ thống: chép dữ liệu ở chế độ nền rồi cập nhật tiếp các thay đổi bằng CDC, so số dòng và checksum, chặn ghi vào mấy ngăn đó vài giây để chép xong những thay đổi cuối cùng, sửa bảng ánh xạ rồi cho ghi lại. Giữ bản cũ ít hôm rồi mới xoá.
 
 Có Vitess hoặc Citus thì dùng công cụ sẵn của chúng. Cho ứng dụng ghi song song hai nơi nghe dễ hơn, nhưng chỉ cần sót một chỗ ghi là hai bên lệch nhau.
 
-## Trả lời những truy vấn không có khoá
+## Xử lý truy vấn không có shard key
 
-Trang của shop thì thêm một bảng `order_by_shop` chia theo `shop_id`, cập nhật qua outbox hoặc CDC. Nó trễ hơn bảng chính một chút, trang quản lý đơn chịu được. Email không trùng thì có bảng `email → user_id` chia theo chính email, đăng ký phải ghi vào đó trước. Hỏi tất cả các máy rồi gộp chỉ nên dành cho mấy trang quản trị ít người mở.
+Với trang của shop, thêm một bảng `order_by_shop` chia theo `shop_id`, cập nhật qua outbox hoặc CDC. Nó trễ hơn bảng chính một chút, trang quản lý đơn chịu được. Để email không trùng, tạo bảng `email → user_id` chia theo chính email, đăng ký phải ghi vào đó trước. Hỏi tất cả các máy rồi gộp chỉ nên dành cho mấy trang quản trị ít người mở.
 
 Tra đơn theo `order_id` cũng thiếu `user_id`. Có thể nhét luôn số ngăn vào mã đơn:
 
@@ -186,7 +185,7 @@ Nhìn mã đơn là biết hỏi máy nào. Có một bẫy: trong mã không c�
 
 ## Bài tập
 
-### Bài 1: Bảng chuyến đi của app gọi xe
+### Bài 1: Chọn shard key cho bảng chuyến đi của app gọi xe
 
 `trip` có 2 tỷ dòng, giờ cao điểm 4.000 chuyến mới mỗi giây. Cần: (a) tài xế xem chuyến hiện tại và lịch sử, (b) khách xem lịch sử, (c) vận hành xem mọi chuyến đang chạy trong một thành phố, (d) tra theo `trip_id`. AI đề xuất `HASH(city_id)`. Bạn chọn gì?
 
@@ -198,9 +197,9 @@ Bảng chính chia theo `HASH(rider_id)`, vì khách rất đông và lịch s�
 Bắt đầu với 1.024 ngăn trên 8 database, mỗi máy khoảng 500 lượt ghi mỗi giây, còn dư để lớn gấp hai ba lần.
 ::::
 
-### Bài 2: "Chia sẵn cho chắc"
+### Bài 2: Đề xuất chia 8 shard khi mới có 50.000 người dùng
 
-Startup có 50.000 người dùng, bảng lớn nhất 3 triệu dòng, 40 lượt ghi mỗi giây. AI đề xuất chia ra 8 PostgreSQL theo `user_id % 8` ngay từ bây giờ để sau này khỏi khổ. Bạn trả lời sao?
+Startup có 50.000 người dùng, bảng lớn nhất 3 triệu dòng, 40 lượt ghi mỗi giây. AI đề xuất chia ra 8 PostgreSQL theo `user_id % 8` ngay từ bây giờ để sau này không phải chuyển dữ liệu. Bạn trả lời sao?
 
 ::::deep[Lời giải Bài 2]
 Một PostgreSQL nhỏ lo được chừng đó. Chia bây giờ là mất transaction, join và ràng buộc unique chung ngay từ hôm nay mà chưa được lợi gì. `user_id % 8` còn là kiểu chia khó mở rộng nhất: lên 9 máy là dời gần hết dữ liệu.

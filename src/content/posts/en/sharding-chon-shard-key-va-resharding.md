@@ -17,24 +17,23 @@ Shard only when one database, with indexes, caches, replicas and partitions in p
 :::
 
 ::::sheet
-### When you need to shard
-Shard when one node (with good indexes, cache, replicas, partitions) can't handle the **write load** or the **data size**. For read-heavy load, replicas and caches usually suffice.
+### When to shard a database
+Shard only when one machine with indexes, a cache, replicas and partitions can't take the writes or hold the data. For heavy reads, replicas and caches are usually enough.
 
-- Rule of thumb: ≥ 50M rows, partition first
-- ≥ 200M rows or ≥ 3,000 write TPS, consider sharding
-- Don't shard early "just in case"
+- From about 50 million rows, consider partitioning.
+- From 200 million rows or 3,000 writes per second, discuss sharding.
 
-### Range, hash or directory
-No strategy both spreads data evenly and keeps range queries cheap. **Hash** is the default choice.
+### Range, hash and directory sharding compared
+Hash is the default because it spreads keys evenly, but a range query has to ask every shard.
 
 | Strategy | Pro | Con |
 | --- | --- | --- |
-| Range | Cheap range queries | Hotspot on the newest shard |
-| Hash | Even spread | Ranges hit every shard |
-| Directory | Move single keys | Lookup table is a bottleneck |
+| Range | Fast range queries | Newest shard takes all writes |
+| Hash | Keys spread evenly | Slow range queries |
+| Directory | Single keys can move | Needs a lookup first |
 
-### Logical shards avoid rehashing
-`hash % N` moves almost every key when N changes. With **logical shards**, `hash % 1024` never changes; only the logical-to-physical map does.
+### Using logical shards to avoid rehashing
+With `hash % N`, almost every key moves when N changes. **Logical shards** keep `hash % 1024` and change only the map to machines.
 
 ```mermaid
 flowchart TD
@@ -46,25 +45,25 @@ flowchart TD
   M -->|"768–1023"| D3["DB 3"]
 ```
 
-### Choosing the shard key
-List the most common queries first, then pick a key those queries **always carry**. E.g. orders by `HASH(user_id)`, Discord messages by `HASH(channel_id)`.
+### Choosing a shard key from the most frequent queries
+The **shard key** should be a column that your most frequent queries all have. Orders, for example, are split by `HASH(user_id)`.
 
-- **Root entity**: related data lands on one shard
-- **Small**: a `bigint` beats a long string
-- **High cardinality**: `country_code` with ~200 values is bad
-- Doesn't change over time
+- Related data should share a shard.
+- A small `bigint` beats a long string.
+- It needs many values; `country_code` has about 200.
+- It must not change over time.
 
-### Cross-shard queries
-A query without the shard key becomes **scatter-gather**: ask every shard, latency equals the slowest one. Cross-shard joins and transactions barely exist.
+### Cross-shard queries without the shard key
+A query without the shard key has to ask every shard and merge the results, which is called **scatter-gather**. Cross-shard joins and transactions are mostly unavailable.
 
 | Need | Approach |
 | --- | --- |
 | Orders by `shop_id` | `order_by_shop` table via outbox/CDC |
 | Globally unique email | Lookup table `email → user_id` |
-| Join a small table | Replicate it to every shard |
+| Join a small table | Copy it to every shard |
 
 ### Resharding without downtime
-Do it once for several years, e.g. 1,024 logical shards on 16 DBs. Later you only move **whole** logical shards to new machines.
+With 1,024 logical shards in place, adding a machine only means moving some of them to it.
 
 ```mermaid
 flowchart TD
@@ -75,18 +74,18 @@ flowchart TD
 ```
 
 ### Remember
-- Hash spreads keys evenly, not load.
-- Consistent hashing: a new server moves only about 1/N keys.
-- Embed the shard in the ID: `order_id` tells you the shard.
-- Every shard still needs a primary + replica.
+- Hashing spreads keys evenly, but a hot key still loads one machine.
+- With consistent hashing, a new machine moves about 1/N of the keys.
+- An `order_id` that contains the logical shard number tells you the shard.
+- Every shard still needs a primary and a replica.
 ### Interview points
-- Partition vs shard? → Partition stays on one server; shards span servers.
-- On `hash % 8`, need 12? → Move to logical shards, migrate via CDC.
-- How to shard a payments transaction table? → Don't, until you must.
+- How does a partition differ from a shard? → Partitions stay within one machine; shards span machines.
+- You use `hash % 8` and need 12 machines? → Move to logical shards and copy the data with CDC.
+- How do you shard a money transfer table? → Keep it on one database as long as possible.
 ### Common mistakes
-- Range-sharding by time, sending 98% of traffic to one shard.
-- Assuming unique constraints still hold across all shards.
-- Double-writing without a reconciliation job, missing write paths.
+- Sharding by time range, so all new writes land on one shard.
+- Assuming a `UNIQUE` constraint still holds across all shards.
+- Double-writing from the application and missing one write path.
 ::::
 
 ::::lab
@@ -122,27 +121,27 @@ The `order` table is split over 4 databases by `hash(user_id) % 4`. The "my orde
 
 A few weeks later two accounts sign up with the same email and both succeed. The `UNIQUE` constraint is still there, but each database only checks its own part. Then the disks fill up, a fifth database is needed, and changing `% 4` to `% 5` means about 80% of the rows have to move.
 
-All three problems come from decisions made on day one, so they deserve some thought before you split.
+All three problems come from how the data was split at the start, so think it through before you split.
 
-## Hold off while there's another way
+## When to shard instead of using replicas and partitions
 
 If reads are heavy, add caches and replicas. If the table is big but nobody touches the old data, move it out or [partition](https://steelreed.com/en/interview/data-modeling/partition-vs-sharding/) within one machine. Sharding is worth it only when writes or data size have outgrown one machine, and replicas can't help there because each of them has to write everything again.
 
-Some markers to think with: at around 50 million rows consider partitions, and at 200 million rows or 3,000 writes per second start talking about shards. These are rules of thumb. Measurements on your own machine decide.
+Some numbers to start from: at around 50 million rows consider partitions, and at 200 million rows or 3,000 writes per second start talking about shards. These are rules of thumb. Measurements on your own machine decide.
 
-## The key must appear in the query you run most
+## Choosing a shard key from the most frequent queries
 
-Write down the few queries that run most and find the column they all have. For an online shop that's `user_id`, for chat it's `channel_id`. A good key also has many different values and never changes. Split by country code and the whole world gives you about 200 values, with one large country enough to fill a machine.
+The shard key is the column that decides which database each row lives in. Write down the few queries that run most and find the column they all have. For an online shop that's `user_id`, for chat it's `channel_id`. A good key also has many different values and never changes. Split by country code and the whole world gives you about 200 values, with one large country enough to fill a machine.
 
-Hashing the key is my default. Splitting by date range makes it easy to read one month, but new orders always land on the last machine, so one works while the others watch.
+Hashing the key is my default. Splitting by date range makes it easy to read one month, but new orders always land on the last machine, so it takes all the writes while the others are nearly idle.
 
 Hashing only spreads the number of keys, though. An account with 100 million followers still lands on one machine and has to be split into sub-keys such as `celeb:42#0` to `celeb:42#15`.
 
-For some tables every key is a bad one. A money transfer belongs to two accounts, and whichever side you choose, the other one lives elsewhere and the transaction is gone. I would keep that table on one database for as long as possible.
+For some tables every key has a serious drawback. A money transfer belongs to two accounts. Whichever account you split by, the other one may live on another machine, and then a single transaction can no longer cover both. I would keep that table on one database for as long as possible.
 
-## Split into 1,024 slots first, place them on machines later
+## Using 1,024 logical shards to add machines without rehashing
 
-To add machines without moving everything, don't take the remainder by the number of machines. Take it by a fixed number, large enough for many years, and keep a small table saying which slot lives where.
+To add machines without moving everything, don't take the remainder by the number of machines. Take it by a fixed number, large enough for many years, and keep a small table saying which slot lives on which machine. Each of these slots is called a logical shard.
 
 ```mermaid
 flowchart LR
@@ -154,11 +153,11 @@ flowchart LR
   M -->|"768–1023"| D3[("DB 3")]
 ```
 
-`% 1024` never changes. When DB 2 is full, move half of its slots to a new machine and the rest stay where they are. The system can stay up while you do it: copy the data in the background and follow changes with CDC, compare row counts and checksums, block writes to those slots for a few seconds while the remainder drains, update the map, open again. Keep the old copy for a few days before deleting it.
+`% 1024` never changes. When DB 2 is full, move half of its slots to a new machine and the rest stay where they are. The system can stay up while you do it: copy the data in the background and follow changes with CDC, compare row counts and checksums, block writes to those slots for a few seconds while the last changes are copied, update the map, then allow writes again. Keep the old copy for a few days before deleting it.
 
 If you run Vitess or Citus, use the tools they come with. Having the application write to both places sounds easier, but miss a single write path and the two sides drift apart.
 
-## Answering queries that don't have the key
+## Handling queries without the shard key
 
 For the shop page, add a table `order_by_shop` split by `shop_id` and updated through an outbox or CDC. It runs slightly behind the main table, which an order management page can live with. For unique emails, keep a table `email → user_id` split by the email itself, and make sign-up write there first. Asking every machine and merging should be left to admin pages that few people open.
 
@@ -186,7 +185,7 @@ The order id now tells you which machine to ask. There is a trap: the id doesn't
 
 ## Exercises
 
-### Exercise 1: The trips table of a ride-hailing app
+### Exercise 1: Choose a shard key for a ride-hailing trips table
 
 `trip` has 2 billion rows and 4,000 new trips per second at rush hour. You need: (a) drivers see their current trip and history, (b) riders see their history, (c) operations sees every active trip in a city, (d) lookup by `trip_id`. The AI suggests `HASH(city_id)`. What do you choose?
 
@@ -198,9 +197,9 @@ Split the main table by `HASH(rider_id)`, because there are many riders and thei
 Start with 1,024 slots on 8 databases. Each takes about 500 writes per second, which leaves room to grow two or three times.
 ::::
 
-### Exercise 2: "Split now, to be safe"
+### Exercise 2: A proposal for 8 shards with only 50,000 users
 
-A startup has 50,000 users, its largest table has 3 million rows, and it does 40 writes per second. The AI suggests splitting over 8 PostgreSQL servers by `user_id % 8` right now to avoid pain later. What do you answer?
+A startup has 50,000 users, its largest table has 3 million rows, and it does 40 writes per second. The AI suggests splitting over 8 PostgreSQL servers by `user_id % 8` right now to avoid moving data later. What do you answer?
 
 ::::deep[Solution to Exercise 2]
 One small PostgreSQL can handle that. Splitting now gives up transactions, joins and global uniqueness from today, with nothing gained. `user_id % 8` is also the hardest kind of split to extend: going to 9 machines moves almost all the data.
