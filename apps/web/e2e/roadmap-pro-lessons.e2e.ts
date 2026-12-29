@@ -64,7 +64,7 @@ test("Pro đọc trọn; tài khoản miễn phí mở bằng lượt đọc th�
 test("bài của chặng 8 mở từ Lộ trình: menu vẫn ở Lộ trình, có đường về chặng và bài tiếp theo", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/roadmap/#nhieu-nguoi-cung-luc");
-  await page.locator("#nhieu-nguoi-cung-luc a.path-lesson").first().click();
+  await page.locator("#nhieu-nguoi-cung-luc-lessons a.path-lesson").first().click();
   await expect(page).toHaveURL(/\/posts\/thread-va-concurrency-co-ban\/\?from=roadmap$/);
   const current = page.locator('aside [aria-current="page"], nav [aria-current="page"]').filter({ hasText: "Lộ trình" });
   await expect(current.first()).toBeVisible();

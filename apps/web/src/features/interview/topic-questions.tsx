@@ -148,7 +148,7 @@ function SetRow({ href, order, sub, rows, extra, labels }: { href: string; order
   const isComplete = done === rows.length;
   return (
     <li>
-      <Link href={href} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-4 transition-colors hover:bg-item-hover sm:px-5 @[56rem]:grid-cols-[2rem_minmax(0,1fr)_17rem_7rem]">
+      <Link href={href} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-4 transition-colors hover:bg-item-hover sm:px-5 @[56rem]:grid-cols-[2rem_minmax(0,1fr)_20rem_7rem]">
         <span className="row-span-2 pt-px text-ui text-muted-foreground tabular-nums">{order}.</span>
         <span className="min-w-0">
           <span className="block text-item text-pretty text-foreground group-hover:text-primary">{sub.title}</span>
@@ -175,7 +175,7 @@ function SetRow({ href, order, sub, rows, extra, labels }: { href: string; order
   );
 }
 
-// "3 câu hỏi: 2 Junior, 1 Mid".
+// "3 câu hỏi: 2 Junior, 1 Middle".
 function LevelLine({ rows, extra, labels, className }: { rows: Row[]; extra: number; labels: Labels; className?: string }) {
   const parts = LEVELS.map((level) => ({ level, count: rows.filter((row) => row.item.level === level).length })).filter(({ count }) => count > 0);
   return (
