@@ -17,8 +17,8 @@ Java reports errors at two moments: while it compiles your code and while the co
 :::
 
 ::::sheet
-### The smallest Java program
-A **class** with a **`main`** method. A file holds at most one `public` class, and the file name matches it. Classic `main` is `static` because the JVM calls it before any object exists; since Java 25 a small program can use `void main()`.
+### The structure of a Java program: class and main
+A Java program starts at its **`main`** method. Before Java 25, `main` had to be a `static` method in a class, because the JVM calls it before any object exists. Since Java 25 a small program only needs `void main()`.
 
 ```java
 public class Greeting { // Greeting.java
@@ -29,25 +29,25 @@ public class Greeting { // Greeting.java
 }
 ```
 
-### Compiling and running
-**`javac`** turns `.java` into **bytecode** `.class` (intermediate code the JVM understands). **`java`** starts the JVM and takes a **class name**, not a `.class` file.
+### Compiling with javac and running with java
+`javac` turns `.java` files into **bytecode** `.class` files for the JVM. `java` starts the JVM and runs a class by name.
 
-- `javac Greeting.java`: produces `Greeting.class`
-- `java Greeting`: runs by class name
-- `java Greeting.java`: Java 11+, compiles in memory, runs
-- In a package: `java com.vinhnq.demo.Greeting`
+- `javac Greeting.java` creates `Greeting.class`
+- `java Greeting` runs that class
+- `java Greeting.java` compiles in memory and runs (Java 11+)
+- For a class in a package, type `java com.vinhnq.demo.Greeting`
 
-### Three kinds of errors
-The later an error is found, the more it costs. A **logic error** never reports itself; only tests catch it.
+### Compile errors, runtime errors and logic errors
+The later an error is found, the more work it takes to fix. Java doesn't report a **logic error**, so work out the answer first and compare.
 
 | Kind | Found when | Example |
 | --- | --- | --- |
-| Compile | `javac` runs | Missing `;`, typo in a name |
-| Runtime | The program runs | `1 / 0`, a call on `null` |
-| Logic | Never | Integer division in an average |
+| Compile | Code is being compiled | Missing `;`, typo in a name |
+| Runtime | The program is running | `1 / 0`, a call on `null` |
+| Logic | Java doesn't find it | Integer division in an average |
 
 ### Integer division and int overflow
-Two `int`s divide as **integer division**, dropping the fraction. An `int * int` past 32 bits **wraps around** (often to a negative number) without a word.
+Dividing two `int`s drops the fraction. If a product needs more than 32 bits, the `int` **overflows** to a wrong number and Java reports no error.
 
 ```java
 int a = 7 / 2;        // 3
@@ -58,22 +58,22 @@ long m = 1_000_000L * 1_000_001; // correct
 Math.multiplyExact(x, y); // throws on overflow
 ```
 
-### Floating point has its own rules
-Integers and floating-point numbers treat division by zero differently. A **`double`** can't represent most decimals exactly, so don't compare with `==`.
+### Division by zero and comparing doubles
+Dividing an integer by zero throws an error, but dividing a `double` doesn't. A `double` can't store most decimals exactly, so don't compare with `==`.
 
 - `1 / 0` throws `ArithmeticException`
-- `1.0 / 0` gives `Infinity`, no exception
-- Compare with a tolerance: `Math.abs(a - b) < 1e-9`
+- `1.0 / 0` gives `Infinity`, `0.0 / 0` gives `NaN`
+- Compare with `Math.abs(a - b) < 1e-9`
 
 ### Remember
-- The file name matches the `public` class.
-- `java` takes a class name, not a `.class` file.
-- Logic errors are the most dangerous: they're silent.
-- Division gives a decimal only if one side is floating point.
+- The file name must match the `public` class.
+- The `java` command takes a class name, not a `.class` file.
+- Logic errors are the hardest to notice, as Java reports nothing.
+- Division keeps the fraction if one number is a `double`.
 ### Interview points
-- Why is `main` `public static`? → The JVM calls it from outside, before any object.
-- What is `7 / 2`? → 3, integer division; `7.0 / 2` gives 3.5.
-- Why is the product negative? → 32-bit `int` overflow; use `long`.
+- Why is `main` `public static`? → The JVM calls it from outside the class, before any object exists.
+- What is `7 / 2`? → It is 3, because both are integers; `7.0 / 2` gives 3.5.
+- Why is the product of two positives negative? → The `int` overflowed; use `long`.
 ### Common mistakes
 - Typing `java Greeting.class` and getting "could not find or load main class".
 - Writing `4 * (1 - 1/3 + 1/5)` and getting exactly 4.
@@ -92,7 +92,7 @@ void main() {
 
 `main` is where the program starts, and the machine works through the lines between the two curly braces one by one. `IO.println` prints a line of text on the screen. Open a terminal in the folder with the file, type `java Hello.java`, and you will see `Hello`. This short form needs Java 25; if you haven't installed it, see [part 1](https://steelreed.com/en/posts/java-co-ban/).
 
-## Forgetting a semicolon
+## Compile error: a missing semicolon
 
 Delete the `;` on line 2 and run it again:
 
@@ -106,9 +106,9 @@ error: compilation failed
 
 Read it from left to right: file `Hello.java`, line 2, a `;` was expected. The `^` points at the exact spot. Not a single line of the program has run. Java first has to translate your file into a form the machine understands, a step called compiling, and it stopped there.
 
-Compile errors are the easiest to live with, because the machine finds them for you and the fix takes seconds. Sometimes you get a dozen at once. Fix the top one and compile again, since the later ones are often caused by it.
+Compile errors are the easiest to fix, because Java shows you where they are and the fix usually takes seconds. Sometimes you get a dozen at once. Fix the top one and compile again, since the later ones are often caused by it.
 
-## The average of someone with no scores
+## Runtime error: division by zero and reading the stack trace
 
 The next program works out an average score. Save it as `Diem.java`:
 
@@ -133,11 +133,11 @@ Exception in thread "main" java.lang.ArithmeticException: / by zero
 	at Diem.main(Diem.java:3)
 ```
 
-The row of scores is empty, so `scores.length` is 0, and a whole number can't be divided by 0. Java stops the program and hands you an exception, which is a report of what went wrong. An error that happens while the program runs is called a runtime error. It only shows up when the bad data arrives, so it can sit there quietly for months.
+The row of scores is empty, so `scores.length` is 0, and a whole number can't be divided by 0. Java stops the program and hands you an exception, which is a report of what went wrong. An error that happens while the program runs is called a runtime error. It only happens when the data that triggers it arrives, so it can take months before anyone sees it.
 
 Read the report from top to bottom. The first line says what happened. The first `at` line is where it happened, line 9 in `average`. The next `at` line is the place that called `average`. The whole block is called a stack trace. In a bigger program the top `at` lines may begin with `java.base/`; that is Java's own code, so skip down to the first line with the name of your file. Open that line and look at it before you paste the whole block into an AI.
 
-## 37 of 40 lessons done, and it says 0%
+## Logic error: dividing two integers
 
 Now for the division from the beginning, in `Progress.java`:
 
@@ -155,11 +155,11 @@ void main() {
 
 The fix is to bring in a number with a fraction from the start: `done * 100.0 / total` gives `92.5`.
 
-This kind is called a logic error. Java did exactly what you wrote, and it has no way to know you wanted something else. Only you can catch it, by working out the answer to one example beforehand and comparing. Pick an example from the middle, because for someone who finished 40 of 40, this wrong code still gives 100.
+This kind is called a logic error. Java did exactly what you wrote, and it has no way to know you wanted something else. Only you can catch it, by working out the answer to one example beforehand and comparing. Pick an example of someone who is only partly done, because for someone who finished 40 of 40, this wrong code still gives 100.
 
-Here is another logic error you will meet soon: an `int` only holds numbers up to 2,147,483,647, so `1_000_000 * 1_000_001` prints `-726379968`. Write `Math.multiplyExact(1_000_000, 1_000_001)` and the program stops with `ArithmeticException: integer overflow`. Stopping is better than carrying on with a wrong number. [Part 3](https://steelreed.com/en/posts/bien-va-kieu-du-lieu-java/) goes into this.
+Here is another logic error you will meet soon: an `int` only holds numbers up to 2,147,483,647, so `1_000_000 * 1_000_001` prints `-726379968`. Write `Math.multiplyExact(1_000_000, 1_000_001)` and the program stops with `ArithmeticException: integer overflow`. When the program stops, you know there is something to fix; a wrong number that carries on is very hard to notice. [Part 3](https://steelreed.com/en/posts/bien-va-kieu-du-lieu-java/) explains the limits of `int` in detail.
 
-## When the book says public static void main
+## public static void main in code before Java 25
 
 Code from before Java 25, and most code at work, has a much longer opening:
 
@@ -188,7 +188,7 @@ The JVM in the diagram is the program that reads the `.class` file and runs it.
 
 ## Exercises
 
-### Exercise 1: A fix that makes the error disappear
+### Exercise 1: A try-catch fix for the division by zero
 
 You give an AI the `/ by zero` error from `Diem.java`. It wraps the body of `average` in `try { ... } catch (ArithmeticException e) { return 0; }`, which means "if dividing by zero fails, return 0", and calls it "fully handled". You run it again and the error is indeed gone. Do you accept the fix?
 
@@ -198,7 +198,7 @@ No. A runtime error with a line number and a reason has become a logic error tha
 Answer the real question first: what should the screen show for someone with no scores? If it is "no scores yet", check `scores.length == 0` at the top of the method and deal with that case separately. While you are there, an average usually has a fraction, so make the last line `(double) sum / scores.length` and let the method return `double`.
 ::::
 
-### Exercise 2: Pick one of three fixes
+### Exercise 2: Fix the integer division that gives 0.0
 
 `percent(37, 40)` gives `0.0`. An AI offers three fixes. Guess the result of each one first, then run them.
 
@@ -211,9 +211,9 @@ return done / total * 100.0;            // C
 ::::deep[Solution to Exercise 2]
 Pick B. `done * 100.0` already has a fractional part, and dividing keeps it, so you get `92.5`.
 
-A is the one that fools the eye, because it says `double`. The parentheses make Java finish the whole-number division before converting, and by then only 0 is left. C also divides whole numbers first.
+A is the easiest to get wrong, because it says `double`. The parentheses make Java finish the whole-number division before converting, and by then only 0 is left. C also divides whole numbers first.
 
-B still has one gap: a course with no lessons yet has a `total` of 0. Dividing by zero with fractional numbers doesn't fail, it gives `NaN` (not a number), and that is what the screen will show. Check `total == 0` before dividing.
+B still misses one case: a course with no lessons yet has a `total` of 0. Dividing by zero with fractional numbers doesn't fail, it gives `NaN` (not a number), and that is what the screen will show. Check `total == 0` before dividing.
 ::::
 
 ## Useful phrases for interviews
