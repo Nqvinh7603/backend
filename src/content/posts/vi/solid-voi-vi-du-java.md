@@ -15,17 +15,17 @@ SOLID là năm cách giữ cho một thay đổi không lan sang chỗ không li
 :::
 
 ::::sheet
-### SOLID để làm gì
-SOLID là năm cách giảm **chi phí thay đổi**: một thay đổi nghiệp vụ chạm ít file, ít người, ít test hơn.
+### Mục đích của năm nguyên lý SOLID
+SOLID là năm nguyên lý giúp một thay đổi nghiệp vụ không lan sang chỗ không liên quan, nên mỗi lần đổi bạn sửa ít file và ít test hơn.
 
-| Chữ | Ý một dòng |
+| Chữ | Ý chính |
 | --- | --- |
-| S, O | Một actor một class; thêm biến thể bằng class mới |
-| L | Lớp con giữ hợp đồng lớp cha |
-| I, D | Interface theo vai trò; nghiệp vụ sở hữu interface |
+| S, O | Mỗi class phục vụ một actor; thêm biến thể bằng class mới |
+| L | Lớp con giữ hợp đồng của lớp cha |
+| I, D | Chia interface theo nơi dùng; nghiệp vụ sở hữu interface |
 
-### Một actor, một lý do thay đổi
-SRP không phải "ít method": class chỉ phục vụ **một actor**, tức một nhóm người có thể yêu cầu nó đổi. Báo cáo mẫu trộn tài chính, vận hành và IT.
+### Single Responsibility: mỗi class phục vụ một actor
+**Actor** là một nhóm người có thể yêu cầu class thay đổi. Class báo cáo vừa tính tiền cho tài chính, vừa dựng CSV cho vận hành, nên cần tách ra.
 
 ```mermaid
 flowchart TD
@@ -34,8 +34,8 @@ flowchart TD
   J --> S["ReportSender: gửi mail"]
 ```
 
-### Thêm biến thể qua điểm mở rộng
-OCP: thêm loại khách STAFF giảm 30% bằng một class mới implement **`DiscountPolicy`**, `RevenueCalculator` không đổi dòng nào.
+### Open/Closed: thêm biến thể bằng class mới
+Để thêm loại khách STAFF giảm 30%, bạn viết một class mới implement `DiscountPolicy`, còn `RevenueCalculator` không phải sửa.
 
 ```java
 interface DiscountPolicy {
@@ -45,16 +45,16 @@ interface DiscountPolicy {
 // Spring inject List<DiscountPolicy>
 ```
 
-### Hợp đồng của lớp con
-LSP: chỗ nào chạy đúng với kiểu cha phải chạy đúng với mọi kiểu con. Compiler chỉ kiểm chữ ký; **hợp đồng hành vi** phải kiểm bằng contract test.
+### Liskov Substitution: lớp con giữ hợp đồng của lớp cha
+Code chạy đúng với kiểu cha thì phải chạy đúng với mọi kiểu con. Compiler chỉ kiểm chữ ký method, nên phần hành vi phải kiểm bằng **contract test**.
 
-- Tiền điều kiện không mạnh hơn cha
-- Hậu điều kiện không yếu hơn cha
-- Bất biến giữ nguyên
-- Không ném `RuntimeException` mới mà client không lường
+- Lớp con không đòi đầu vào chặt hơn lớp cha.
+- Lớp con không bảo đảm kết quả ít hơn lớp cha.
+- Điều luôn đúng ở lớp cha vẫn đúng ở lớp con.
+- Lớp con không ném exception mà phía gọi không ngờ tới.
 
-### Interface nhỏ và hướng phụ thuộc
-ISP: client chỉ thấy method nó dùng. DIP: interface như `ReportSender` đặt ở **package nghiệp vụ**, hạ tầng implement; DI chỉ là cách lắp ráp.
+### Interface Segregation và Dependency Inversion
+Interface Segregation yêu cầu phía gọi chỉ thấy những method nó dùng. Dependency Inversion đặt interface như `ReportSender` ở package nghiệp vụ, còn hạ tầng implement nó.
 
 | Khái niệm | Trả lời câu hỏi |
 | --- | --- |
@@ -62,37 +62,37 @@ ISP: client chỉ thấy method nó dùng. DIP: interface như `ReportSender` đ
 | IoC | Ai điều khiển luồng chạy |
 | DI | Object lấy dependency bằng cách nào |
 
-### Khi nào SOLID gây hại
-Áp cho thay đổi tưởng tượng chỉ thêm class và tầng gián tiếp. Đo bằng **chi phí thay đổi**, không bằng số nguyên lý tuân thủ.
+### Khi nào không nên áp dụng SOLID
+Áp SOLID cho thay đổi chưa chắc xảy ra chỉ làm code thêm class. Hãy đếm xem lần đổi tiếp theo phải sửa mấy file.
 
-- Interface một cài đặt thường thừa, trừ ranh giới hạ tầng
-- Rule of three: biến thể thứ ba thì rút điểm mở rộng
-- Mười class luôn sửa cùng nhau tệ hơn một class
+- Interface chỉ có một cài đặt thường thừa, trừ chỗ giáp hạ tầng.
+- Nên đợi biến thể thứ ba rồi mới tạo điểm mở rộng.
+- Mười class luôn phải sửa cùng nhau thì nên gộp lại.
 
 ### Ghi nhớ
-- S: tách theo actor, không theo số method.
-- O: tập biến thể đóng thì sealed + `switch` cũng hợp lệ.
-- I: method rỗng hoặc `UnsupportedOperationException` là dấu hiệu vi phạm.
-- D: abstraction thuộc về phía nghiệp vụ.
+- S: tách class theo người yêu cầu thay đổi.
+- O: tập biến thể đã đóng thì dùng sealed interface với `switch`.
+- I: method ném `UnsupportedOperationException` là dấu hiệu vi phạm.
+- D: interface thuộc về package nghiệp vụ.
 ### Điểm phỏng vấn
 - Trách nhiệm trong SRP là gì? → Một actor có thể yêu cầu class thay đổi.
-- DIP khác DI thế nào? → DIP là hướng phụ thuộc, DI là kỹ thuật lắp ráp.
-- Ví dụ vi phạm LSP? → Lớp con ném exception với đầu vào cha nhận.
+- DIP khác DI thế nào? → DIP quy định package nào import package nào, DI là cách đưa object vào class.
+- Ví dụ vi phạm LSP là gì? → Lớp con ném exception với đầu vào mà lớp cha vẫn nhận.
 ### Lỗi thường gặp
-- Tạo interface, factory "để sau này mở rộng" khi chỉ có một cài đặt.
-- Interface "của nghiệp vụ" trả `Page<BookingEntity>` của Spring Data.
-- Tách microservice chỉ vì SRP.
+- Tạo interface và factory "để sau này mở rộng" khi chỉ có một cài đặt.
+- Interface của nghiệp vụ lại trả về `Page<BookingEntity>` của Spring Data.
+- Tách microservice chỉ vì muốn theo SRP.
 ::::
 
 Tài chính nhờ đổi chiết khấu khách VIP từ 10% xuống 8%. Dev mở `BookingReportService`, class vừa tính tiền, vừa dựng file CSV, vừa gửi mail. Sửa xong con số, tiện đang mở file, bạn ấy xếp lại thứ tự cột cho dễ nhìn.
 
 Chiết khấu tính đúng. Nhưng job đối soát đọc CSV theo vị trí cột, và nó đọc nhầm cột suốt hai ngày.
 
-## Hỏi xem ai yêu cầu đổi
+## SRP, Open/Closed và Dependency Inversion trong class báo cáo
 
 Chạy `git log` trên file đó sẽ thấy commit "sửa chiết khấu" của tài chính nằm xen với "sửa định dạng" của vận hành. Hai nhóm người, hai lý do, cùng một class.
 
-Chữ S (Single Responsibility) hay được dạy là "class chỉ làm một việc", rồi người ta chẻ tới từng method. Câu dễ dùng hơn là: ai có quyền yêu cầu class này thay đổi? Mỗi nhóm một class, và class gọi chúng chỉ điều phối.
+Chữ S (Single Responsibility) hay được dạy là "class chỉ làm một việc", nên nhiều người tách nhỏ tới từng method. Câu hỏi dễ dùng hơn là: ai có quyền yêu cầu class này thay đổi? Mỗi nhóm một class, và class gọi chúng chỉ điều phối.
 
 ```java
 // O: thêm loại khách = thêm một class, RevenueCalculator không đổi
@@ -116,41 +116,41 @@ final class DailyReportJob {
 // VIP 2.000.000 -> 1.800.000; test không cần SMTP
 ```
 
-Giờ PR đổi chiết khấu không có lý do gì để mở `CsvFormatter`. Cũng đoạn code này đã có sẵn hai chữ nữa.
+Giờ PR đổi chiết khấu không có lý do gì để mở `CsvFormatter`. Đoạn code này còn áp dụng hai nguyên lý nữa là O và D.
 
-Chữ O (Open/Closed) nằm ở `DiscountPolicy`. Thêm loại khách nhân viên giảm 30% là viết một class mới, `RevenueCalculator` đang chạy ổn thì để yên. Nếu tập biến thể đã đóng, ví dụ kết quả thanh toán chỉ có `Success`, `Declined`, `Pending`, mình lại chọn sealed interface với `switch`. Thêm loại thứ tư, compiler chỉ ra từng chỗ còn thiếu nhánh. Phải sửa code cũ thật, nhưng không sót được chỗ nào.
+Chữ O (Open/Closed) nằm ở `DiscountPolicy`. Thêm loại khách nhân viên giảm 30% là viết một class mới, `RevenueCalculator` đang chạy ổn nên không phải sửa. Nếu tập biến thể đã đóng, ví dụ kết quả thanh toán chỉ có `Success`, `Declined`, `Pending`, mình lại chọn sealed interface với `switch`. Thêm loại thứ tư, compiler chỉ ra từng chỗ còn thiếu nhánh. Cách này phải sửa code cũ, nhưng compiler không để bạn bỏ sót chỗ nào.
 
-Chữ D (Dependency Inversion) nằm ở chỗ đặt `ReportSender`. Interface ở package nghiệp vụ, phần gửi mail ở ngoài implement nó, nên test tính tiền không cần SMTP. Nó nói về chuyện ai import ai, còn Dependency Injection là cách Spring đưa object vào. Hai chuyện đó khác nhau, xem [IoC và DI](https://steelreed.com/posts/ioc-va-dependency-injection/).
+Chữ D (Dependency Inversion) nằm ở chỗ đặt `ReportSender`. Interface ở package nghiệp vụ, phần gửi mail ở ngoài implement nó, nên test tính tiền không cần SMTP. Nguyên lý này quy định package nào import package nào, còn Dependency Injection là cách Spring đưa object vào. Hai chuyện đó khác nhau, xem [IoC và DI](https://steelreed.com/posts/ioc-va-dependency-injection/).
 
-## Cài đặt mới giữ lời hứa cũ
+## Liskov Substitution: cài đặt mới phải giữ đúng hợp đồng
 
-Có interface rồi sẽ có người viết cài đặt thứ hai, và compiler chỉ kiểm được chữ ký. Một cổng thanh toán giả trả "thành công" mà không trừ đồng nào vẫn biên dịch ngon lành. Một lớp con từ chối input mà lớp cha vẫn nhận cũng vậy.
+Có interface rồi sẽ có người viết cài đặt thứ hai, và compiler chỉ kiểm được chữ ký. Một cổng thanh toán giả trả "thành công" mà không trừ đồng nào vẫn biên dịch được. Một lớp con từ chối input mà lớp cha vẫn nhận cũng vậy.
 
-Chữ L (Liskov Substitution) cấm hai kiểu đó: không được đòi hỏi nhiều hơn, không được hứa ít hơn. Khi phía gọi bắt đầu có `instanceof` để né riêng một lớp con thì lời hứa đã vỡ rồi. Cách giữ là viết một bộ test cho interface rồi bắt mọi cài đặt chạy qua, kể cả bản fake dùng trong test. Bộ đó gọi là contract test.
+Chữ L (Liskov Substitution) cấm cả hai kiểu đó. So với hợp đồng của interface, cài đặt mới không được đòi đầu vào chặt hơn (tiền điều kiện) và không được bảo đảm kết quả ít hơn (hậu điều kiện). Khi phía gọi phải dùng `instanceof` để xử lý riêng một lớp con thì hợp đồng đã bị vi phạm. Để phát hiện sớm, viết một bộ test cho interface rồi chạy nó với mọi cài đặt, kể cả bản fake dùng trong test. Bộ đó gọi là contract test.
 
-## Mock mười method để test một
+## Interface Segregation: chia interface theo nơi sử dụng
 
-Bạn cần đúng một method, mà interface có mười, nên phải mock cả mười. Hoặc một class ném `UnsupportedOperationException` ở những method nó không làm được. Chữ I (Interface Segregation) bảo hãy chia interface theo người dùng nó: bên chỉ đọc thì nhận interface chỉ có phần đọc. Interface vốn đã nhỏ và chỉ một nơi dùng thì thôi.
+Bạn cần đúng một method mà interface có mười, nên bản giả viết tay cho test phải cài đủ cả mười. Hoặc một class ném `UnsupportedOperationException` ở những method nó không làm được. Chữ I (Interface Segregation) yêu cầu chia interface theo nơi sử dụng: code chỉ đọc dữ liệu thì nhận interface chỉ có các method đọc. Interface vốn đã nhỏ và chỉ một nơi dùng thì không cần chia.
 
-## Khi nào thì dừng
+## Khi nào không nên áp dụng SOLID
 
-Nhờ AI "refactor theo SOLID", bạn rất dễ nhận về sáu interface và một factory bọc quanh một class vốn chẳng sao. Khi duyệt, mình thử hỏi: nếu tuần sau tài chính lại đổi chiết khấu thì chạm mấy file? Nhiều hơn trước thì refactor đó làm mọi thứ tệ đi.
+Nhờ AI "refactor theo SOLID", bạn rất dễ nhận về sáu interface và một factory bọc quanh một class vốn không có vấn đề. Khi duyệt, mình thử hỏi: nếu tuần sau tài chính lại đổi chiết khấu thì phải sửa mấy file? Nếu nhiều hơn trước thì lần refactor đó làm code khó sửa hơn.
 
-Interface chỉ có một cài đặt thường bỏ được. Ngoại lệ là chỗ giáp với database, mail, HTTP hay đồng hồ, vì ở đó test cần bản thay thế. Điểm mở rộng thì đợi biến thể thứ ba, hoặc thứ hai nếu cái thứ ba đã nằm trong kế hoạch. Và nếu mười class lần nào cũng phải sửa cùng nhau, gộp chúng lại còn dễ sống hơn.
+Interface chỉ có một cài đặt thường bỏ được. Ngoại lệ là chỗ giáp với database, mail, HTTP hay đồng hồ, vì ở đó test cần bản thay thế. Điểm mở rộng thì đợi biến thể thứ ba, hoặc thứ hai nếu cái thứ ba đã nằm trong kế hoạch. Và nếu mười class lần nào cũng phải sửa cùng nhau, gộp chúng lại sẽ dễ bảo trì hơn.
 
 ## Bài tập
 
-### Bài 1: Hai cài đặt `RateLimiter` AI viết
+### Bài 1: Tìm vi phạm Liskov trong hai cài đặt `RateLimiter`
 
 Hợp đồng của `RateLimiter { boolean tryAcquire(String key); }`: mỗi key được tối đa `limit` lần `true`, key lạ vẫn hợp lệ. AI thêm `AlwaysAllow` (luôn `true`, "cho dev") và `RegisteredOnly` (ném exception với key chưa đăng ký, "an toàn hơn"). Cái nào vi phạm Liskov, vi phạm ở đâu, và test nào bắt được?
 
 ::::deep[Lời giải Bài 1]
-Cả hai. `AlwaysAllow` hứa ít hơn: nó cho qua quá `limit`, tức là làm yếu hậu điều kiện. `RegisteredOnly` đòi nhiều hơn: nó từ chối key lạ, tức là làm mạnh thêm tiền điều kiện.
+Cả hai đều vi phạm. `AlwaysAllow` cho qua quá `limit`, tức là làm yếu hậu điều kiện. `RegisteredOnly` từ chối key lạ, tức là làm mạnh thêm tiền điều kiện.
 
-Viết một abstract test class có method `createLimiter(int limit)`, mỗi cài đặt một lớp con. Test gọi `tryAcquire` 10 lần với limit 3, rồi gọi với một key lạ. Môi trường dev cần "luôn cho qua" thì cấu hình limit thật lớn, đừng viết một cài đặt nói sai về mình.
+Viết một abstract test class có method `createLimiter(int limit)`, mỗi cài đặt một lớp con. Test gọi `tryAcquire` 10 lần với limit 3, rồi gọi với một key lạ. Môi trường dev cần "luôn cho qua" thì cấu hình limit thật lớn, đừng viết một cài đặt làm trái hợp đồng.
 ::::
 
-### Bài 2: Sự cố sau khi thêm loại khách
+### Bài 2: Thiếu `DiscountPolicy` sau khi thêm `STAFF` vào enum
 
 Team thêm `STAFF` vào enum `CustomerType`, mọi test xanh. 02:00 job báo cáo chết với `IllegalStateException: no policy for STAFF`, lúc đó đã có 312 booking STAFF. Chuyện gì xảy ra, 15 phút đầu làm gì, và sửa gốc ở đâu?
 

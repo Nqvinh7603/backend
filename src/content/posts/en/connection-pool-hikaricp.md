@@ -15,16 +15,16 @@ When a pool runs dry, it is mostly because connections are held for too long. Mu
 :::
 
 ::::sheet
-### Why connection pools exist
-Opening a PostgreSQL connection costs TCP, TLS, authentication and **forking a server process**. A pool pays that once and **lends connections out**.
+### Why you need a connection pool
+Every new PostgreSQL connection needs a TCP handshake, TLS, authentication and a server process. A **connection pool** opens some in advance for reuse.
 
-| Approach (H2, loopback) | Per call |
+| Approach (H2, same machine) | Per call |
 | --- | --- |
 | Open new + `SELECT 1` + close | 1.09–1.18 ms |
 | Borrow from HikariCP + return | 0.042–0.048 ms |
 
-### How getConnection waits
-It tries to grab an idle connection lock-free (CAS); if none is free it **queues for a returned one**, up to **`connectionTimeout`** (30 seconds by default).
+### getConnection waits up to connectionTimeout
+`getConnection` takes an idle connection without locking (CAS). If none is free, it waits up to **`connectionTimeout`** (30 seconds by default).
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,16 @@ flowchart TD
   C -->|connectionTimeout passes| X["SQLTransientConnectionException"]
 ```
 
-### Sizing the pool
-The pool only needs enough for connections **busy** at once. A bigger pool is not faster; it just moves the queue into the DB.
+### Sizing the pool with Little's Law
+The pool only needs enough connections for those busy at the same time. A bigger pool is not faster, because queries then wait inside the database.
 
-- Start: `(DB cores × 2) + disks`, in total
+- Start from `(DB cores × 2) + disks` in total across all pods
 - **Little's Law**: 2,000 tx/s × 5 ms = 10 busy connections
-- Instances × pool < `max_connections` (PostgreSQL default 100)
-- Too many instances: add PgBouncer
+- Pods × pool size must stay below `max_connections` (default 100)
+- With too many pods, add PgBouncer
 
-### Hold connections briefly
-`@Transactional` holds the connection until commit. An HTTP call inside made 200 tasks slow down from **55 ms to 1,100 ms**.
+### Don't make HTTP calls inside @Transactional
+`@Transactional` holds the connection until commit. With an HTTP call inside, 200 tasks took about 1,100 ms instead of 55 ms.
 
 ```java
 @Transactional
@@ -57,29 +57,29 @@ public void pay(long orderId) {
 }
 ```
 
-### Settings and metrics
-`maxLifetime` must be **shorter than every timeout** of the DB, LB and NAT; `keepaliveTime` keeps idle connections alive.
+### HikariCP settings and metrics to watch
+**`maxLifetime`** must be shorter than every timeout of the database, load balancer and NAT. `keepaliveTime` stops idle connections from being dropped.
 
 | Set / watch | Suggestion |
 | --- | --- |
 | `connectionTimeout` | 1–3 s, below the request timeout |
 | `minimumIdle` | Keep equal to `maximumPoolSize` |
 | `pending` | Alert when > 0 for minutes |
-| `usage` p99 | Rising: pool about to run dry |
+| `usage` p99 | If it rises, find what holds connections |
 
 ### Remember
-- An empty pool usually means long holds, not a small pool.
+- A pool usually runs out because connections are held too long.
 - With virtual threads, connections become the main limit.
-- PgBouncer transaction mode: nothing session-scoped is reliable.
+- PgBouncer transaction mode can't keep `SET`, advisory locks or `LISTEN`.
 - Set `spring.jpa.open-in-view=false` for APIs.
 ### Interview points
-- How many connections are enough? → Little's Law, start small, watch `pending`.
-- Is a bigger pool faster? → No, a saturated DB slows every query.
-- `Connection is not available` error? → Find who holds connections, and for how long.
+- How many connections are enough? → Use Little's Law, start small and watch `pending`.
+- Is a bigger pool faster? → No, an overloaded database slows every query.
+- What do you do about `Connection is not available`? → Find the code that holds connections for long.
 ### Common mistakes
-- HTTP calls inside `@Transactional` hold the connection the whole call.
-- `maxLifetime` longer than the NAT timeout: the pool hands out dead connections.
-- Prepared statements through PgBouncer transaction mode: `S_1 does not exist`.
+- HTTP calls inside `@Transactional` hold the connection for the whole call.
+- With keepalive off and `maxLifetime` above the NAT timeout, the pool hands out dropped connections.
+- Prepared statements through PgBouncer before 1.21 fail with `S_1 does not exist`.
 ::::
 
 ::::lab
@@ -109,13 +109,13 @@ Write an endpoint counting ledger rows with `dataSource.getConnection()` and no 
 - Does `leakDetectionThreshold` give the connection back to the pool?
 ::::
 
-A payment service has just grown to 20 pods, each opening 10 connections. PostgreSQL has `max_connections = 100`, so the later pods report `FATAL: sorry, too many clients already` and die. The team drops a few pods to get by.
+A payment service has just grown to 20 pods, each opening 10 connections. PostgreSQL has `max_connections = 100`, so the later pods report `FATAL: sorry, too many clients already` and die. The team reduces the number of pods to get the service running again.
 
-A week later the partner's payment gateway slows down by 2 seconds. The log fills with `SQLTransientConnectionException ... (total=10, active=10, waiting=180)`. Over at the database, CPU is at 15%. It has almost nothing to do.
+A week later the partner's payment gateway slows down by 2 seconds. The log fills with `SQLTransientConnectionException ... (total=10, active=10, waiting=180)`. Meanwhile the database's CPU is at 15%, so it has almost nothing to do.
 
-## Who is holding the ten connections
+## HTTP calls inside @Transactional exhaust the connection pool
 
-Opening a connection to PostgreSQL means a TCP handshake, TLS, authentication, and then the server starts another process. Measured with H2 on a single machine, without any of those heavy steps, opening one already took about 1.1 ms, while borrowing an existing one took 0.045 ms. So an app opens a few up front and lends them around. The place that keeps them is the connection pool, and Spring Boot uses HikariCP.
+Opening a connection to PostgreSQL means a TCP handshake, TLS, authentication, and then the server starts another process. Measured with H2 on a single machine, without any of those heavy steps, opening one already took about 1.1 ms, while borrowing an existing one took 0.045 ms. So an app opens a few up front and lets requests reuse them. The component that manages them is the connection pool, and Spring Boot uses HikariCP.
 
 ```mermaid
 flowchart TD
@@ -126,7 +126,7 @@ flowchart TD
   E -- "time's up" --> X["SQLTransientConnectionException"]
 ```
 
-According to that log line, all 10 are lent out and 180 requests are waiting. The borrower is the first method here:
+According to that log line, all 10 are lent out and 180 requests are waiting. The code holding them is the first method here:
 
 ```java
 // Wrong: the connection is held for the whole 50 ms–30 s HTTP call
@@ -150,11 +150,11 @@ public void pay(long orderId) {
 
 The second version finishes the gateway call before opening a short transaction to write. You should still record that the order is being paid before you call, so a customer who clicks again isn't charged twice, see [the idempotency post](https://steelreed.com/en/posts/idempotency-trong-he-thong-phan-tan/).
 
-## Fixed, and the connection still isn't returned
+## spring.jpa.open-in-view holds the connection for the whole request
 
-A test that calls the service directly is much faster, but on the web nothing changes. The culprit is `spring.jpa.open-in-view`, which Spring Boot turns on by default. It keeps the JPA session open for the whole request, so the connection borrowed by that first `findById` stays there until the response is written, right through the 2-second wait. For an API, set it to `false`.
+After the fix, a test that calls the service directly is much faster, but calls through the API are as slow as before. The cause is `spring.jpa.open-in-view`, which Spring Boot turns on by default. It keeps the JPA session open for the whole request, so the connection borrowed by that first `findById` stays there until the response is written, right through the 2-second wait. For an API, set it to `false`.
 
-## How many connections are enough
+## Sizing the connection pool with Little's Law
 
 If the service runs 2,000 transactions per second and each holds a connection for 5 ms, then 2,000 × 0.005 = 10 connections are busy at any moment. This multiplication is called Little's Law. Let each transaction hold on for 50 ms and the number becomes 100, which is why shortening the hold time gains you more than enlarging the pool.
 
@@ -174,27 +174,27 @@ spring:
 
 Then watch two metrics. `hikaricp.connections.usage` tells you how long each loan lasts; if it is high, look for the code that holds on. `hikaricp.connections.pending` is how many are waiting. If it stays above 0 while connections come back quickly and the database has CPU to spare, that is the time to enlarge the pool. Virtual threads don't change this calculation: threads are cheap, so thousands of requests run at once, and the pool is where they have to queue.
 
-## When the number of pods keeps growing
+## Using PgBouncer when there are too many pods
 
-At 100 pods, even one connection each hits the ceiling. That is when you put PgBouncer in between, in transaction mode: many clients share a few real connections, and each connection belongs to one client only for the length of a transaction.
+At 100 pods, even one connection each reaches the `max_connections` limit. That is when you put PgBouncer in between, in transaction mode: many clients share a few real connections, and each connection belongs to one client only for the length of a transaction.
 
 In return, anything tied to the session can't be trusted any more, such as `SET`, advisory locks or `LISTEN`. The error people meet most is `prepared statement "S_1" does not exist`. PgBouncer has supported prepared statements since 1.21 through `max_prepared_statements`, and recent versions turn it on by default. If you are stuck on an old one, add `prepareThreshold=0` to the JDBC URL.
 
 ## Exercises
 
-### Exercise 1: Review a "raise the pool to 50" proposal
+### Exercise 1: Review a proposal to raise maximumPoolSize to 50
 
 The dashboard shows `pending` 180, `active = max = 10`, `usage` p99 at 2.1 seconds, database CPU at 15%. An AI proposes `maximumPoolSize: 50` for all 20 pods. The database has 8 cores, SSD, `max_connections = 100`. What do you answer?
 
 ::::deep[Solution 1]
 Turn it down. 20 × 50 = 1,000 connections, ten times what the database allows, and new pods won't even start.
 
-The numbers point elsewhere too. The database is idle and each loan lasts 2.1 seconds, so something takes a connection and then waits for something else. Look for an outside call inside `@Transactional`, usually the payment gateway, and move it out as shown above.
+The numbers point elsewhere too. The database is idle and each loan lasts 2.1 seconds, so some code holds a connection while it waits for something else. Look for an outside call inside `@Transactional`, usually the payment gateway, and move it out as shown above.
 
 Then work out the pool again. An 8-core database suits about 17 busy connections for the whole fleet, so 2 to 5 per pod is right. If you need still more pods, put PgBouncer in front.
 ::::
 
-### Exercise 2: Read a `Connection reset` error
+### Exercise 2: Fix a `Connection reset` error behind a NAT Gateway
 
 Every morning, the first request after a quiet night fails with `Connection reset`, and the ones after it are fine. The service sits behind an AWS NAT Gateway, with Hikari's `keepaliveTime=0` (off) and `maxLifetime` left at the default. What is happening, and how do you fix it?
 

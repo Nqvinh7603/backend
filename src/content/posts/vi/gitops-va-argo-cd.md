@@ -16,17 +16,17 @@ Với GitOps, cái gì chạy trên cluster đều được ghi trong một repo
 
 Đêm thứ sáu, pod chết vì thiếu bộ nhớ. Người trực gõ `kubectl edit`, tăng memory, mọi thứ chạy lại, đi ngủ. Sáng thứ hai có người deploy một thay đổi nhỏ. Pipeline áp file YAML cũ trong Git lên, memory về số cũ, pod lại `OOMKilled`.
 
-Không ai làm gì sai cả. Chỉ là cluster đang chạy cái gì thì phải hỏi ba nơi: Git, log của CI, và trí nhớ của người trực đêm đó.
+Từng người đều làm đúng việc của mình. Vấn đề là muốn biết cluster đang chạy cấu hình nào thì phải xem Git, xem log của CI, rồi hỏi thêm người trực đêm đó.
 
-## Để cluster tự đi hỏi Git
+## Argo CD kéo repo Git về và sửa cluster cho khớp
 
-Cách phổ biến là CI build xong thì tự chạy `kubectl apply`. CI phải giữ chìa khoá vào cluster, và áp xong là nó quên luôn. Ai sửa gì sau đó, nó không biết.
+Cách phổ biến là CI build xong thì tự chạy `kubectl apply`. CI phải giữ kubeconfig để vào cluster, và nó chỉ áp file một lần. Sau đó ai sửa gì trên cluster thì CI không biết.
 
-GitOps đổi chiều lại. Một repo Git ghi cluster phải trông ra sao. Argo CD chạy bên trong cluster, cứ vài phút kéo repo về so một lần. Lệch chỗ nào thì sửa cluster cho khớp chỗ đó. Bật `selfHeal` thì cả những sửa tay bằng `kubectl` cũng bị đưa về như trong Git, chỉ sau vài giây.
+GitOps làm theo chiều ngược lại. Một repo Git ghi cluster phải có những object nào, cấu hình ra sao. Argo CD chạy bên trong cluster, cứ vài phút kéo repo về so một lần. Lệch chỗ nào thì sửa cluster cho khớp chỗ đó. Bật `selfHeal` thì cả những sửa tay bằng `kubectl` cũng bị đưa về như trong Git, chỉ sau vài giây.
 
 Áp vào đêm thứ sáu kia, lệnh `kubectl edit` sẽ không giữ được lâu. Người trực phải sửa số memory trong repo. Lúc nửa đêm thì hơi bực, nhưng sáng thứ hai thay đổi đó vẫn còn, và ai cũng thấy ai đã sửa gì.
 
-## Một lần deploy đi qua những đâu
+## Các bước deploy từ push code tới Argo CD
 
 ```mermaid
 flowchart TD
@@ -59,32 +59,32 @@ spec:
       selfHeal: true                   # sửa tay sẽ bị đưa về Git
 ```
 
-Tới đây CI không còn cần kubeconfig nữa, hãy xoá nó đi. Đó là phần mình thấy đáng giá nhất, vì CI chạy đủ thứ action của người lạ, và lộ CI thì không còn kéo theo cả cluster.
+Tới đây CI không còn cần kubeconfig nữa, hãy xoá nó đi. Mình thấy đây là lợi ích lớn nhất, vì CI chạy nhiều action do người lạ viết. Nếu CI bị lộ, kẻ tấn công cũng không lấy được kubeconfig từ đó.
 
-## Bấm rollback thì bị từ chối
+## Rollback bằng git revert khi bật đồng bộ tự động
 
-Bản mới lỗi, bạn gõ `argocd app rollback` theo một bài hướng dẫn, và Argo CD không cho. Khi đang bật đồng bộ tự động, lệnh này không có nghĩa: đưa cluster về bản cũ xong thì lượt so sau lại kéo nó lên đúng như Git. Revert commit đổi tag trong repo cấu hình, vậy là rollback, và cũng có người duyệt như mọi thay đổi khác.
+Bản mới lỗi, bạn gõ `argocd app rollback` theo một bài hướng dẫn, và Argo CD không cho. Khi đang bật đồng bộ tự động, lệnh này bị chặn vì vô ích: đưa cluster về bản cũ xong thì lượt so sau lại kéo nó lên đúng như Git. Muốn rollback, bạn revert commit đổi tag trong repo cấu hình. Commit revert cũng có người duyệt như mọi thay đổi khác.
 
 Git đưa được image về bản cũ, còn database thì không. Nếu bản mới đã xoá một cột, image cũ chạy lên sẽ lỗi ngay. Vì vậy mỗi migration phải để image liền trước vẫn chạy được, việc xoá cột để dành cho lần deploy sau. Chạy migration bằng một Job có hook `PreSync`, để nó xong trước khi pod mới lên.
 
-## Xoá một file là mất một service
+## Rủi ro của prune: true và cách giữ secret ngoài Git
 
 `prune: true` nghĩa là thứ gì không còn trong Git thì cũng bị xoá khỏi cluster. Dọn repo mà lỡ tay bỏ một file, vài phút sau service đó biến mất. Khoá nhánh `main`, cho CI in ra phần YAML thay đổi ngay trong pull request, và đánh dấu những thứ không bao giờ được tự xoá, như ổ đĩa của database, bằng annotation `argocd.argoproj.io/sync-options: Prune=false`.
 
-Mật khẩu cũng cần một lối riêng, vì mọi thứ khác đều nằm trong Git. Dùng External Secrets để Git chỉ giữ tên của secret, giá trị thật lấy từ Vault hay AWS Secrets Manager.
+Mật khẩu thì không được ghi vào repo như các cấu hình khác. Dùng External Secrets để Git chỉ giữ tên của secret, giá trị thật lấy từ Vault hay AWS Secrets Manager.
 
-## Lúc nào thì chưa cần
+## Khi nào chưa cần dùng Argo CD
 
-Một hai service trên một môi trường thì `kubectl apply` trong CI vẫn đủ, thêm Argo CD là thêm một thứ phải nâng cấp và trông chừng. Không chạy Kubernetes thì càng không cần. Nó bắt đầu đáng công khi có nhiều service, vài môi trường, và câu "production đang chạy bản nào" không còn ai trả lời ngay được. Phần pipeline phía trước nó có ở [bài CI/CD](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
+Một hai service trên một môi trường thì `kubectl apply` trong CI vẫn đủ, thêm Argo CD là thêm một thứ phải nâng cấp và trông chừng. Argo CD chỉ deploy lên Kubernetes, nên không chạy Kubernetes thì không dùng tới. Nó bắt đầu có ích khi có nhiều service, vài môi trường, và không ai trả lời ngay được production đang chạy bản nào. Phần pipeline phía trước nó có ở [bài CI/CD](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
 
 ## Bài tập
 
-### Bài 1: Chữa cháy bị xoá
+### Bài 1: selfHeal ghi đè limit sửa bằng kubectl
 
 Pod production thiếu memory. Bạn chạy `kubectl set resources` để tăng limit, vài giây sau limit về số cũ và pod lại `OOMKilled`. AI đề xuất "tắt selfHeal cho tiện". Bạn làm gì?
 
 ::::deep[Lời giải Bài 1]
-Để `selfHeal` yên. Tắt nó là quay về đúng câu chuyện đầu bài.
+Giữ `selfHeal` bật. Tắt nó thì lần deploy sau lại ghi đè số bạn sửa tay, giống chuyện ở đầu bài.
 
 Sửa limit trong repo cấu hình, mở pull request khẩn, merge. Argo CD áp trong khoảng 1 tới 3 phút, cần nhanh hơn thì bấm Sync.
 

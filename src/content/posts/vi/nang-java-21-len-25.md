@@ -19,19 +19,19 @@ Một service Spring Boot chạy Java 21 trên Kubernetes. Pod mới mất 9 gi�
 
 Java 25 là bản LTS kế tiếp của 21 và có thứ cho cả ba chuyện này. Lần nâng này nhẹ hơn hồi lên 17 cùng Spring Boot 3, không có vụ đổi `javax` sang `jakarta`. Bản mới nhất hiện giờ là Java 27, nhưng nó không phải LTS nên với service chạy lâu dài mình dừng ở 25.
 
-## Đổi JDK trước, chưa bật gì thêm
+## Đổi JDK lên 25 trước, chưa thêm cờ JVM mới
 
-PR đầu tiên chỉ đổi toolchain và base image. Đừng kèm cờ mới, để lỡ có gì lạ thì biết ngay là do JDK.
+PR đầu tiên chỉ đổi toolchain và base image. Đừng kèm cờ mới, để khi có lỗi lạ thì bạn biết ngay là do JDK.
 
-Chỗ hay vỡ nhất là dòng lệnh khởi động đã copy qua nhiều đời. `-XX:+ZGenerational` thì nhẹ, JVM báo `Ignoring option ZGenerational; support was removed in 24.0` rồi chạy tiếp, vì ZGC giờ lúc nào cũng là generational. `-Djava.security.manager` thì JVM không khởi động: `Enabling a Security Manager is not supported`. Còn nếu log hiện cảnh báo về `sun.misc.Unsafe` thì có thư viện đang gọi API sắp bị bỏ, hãy nâng thư viện đó.
+Chỗ hay lỗi nhất là lệnh khởi động còn giữ các cờ JVM cũ. Cờ `-XX:+ZGenerational` không gây hại, JVM báo `Ignoring option ZGenerational; support was removed in 24.0` rồi chạy tiếp, vì ZGC giờ lúc nào cũng là generational. Còn với `-Djava.security.manager` thì JVM không khởi động: `Enabling a Security Manager is not supported`. Nếu log hiện cảnh báo về `sun.misc.Unsafe` thì có thư viện đang gọi API sắp bị bỏ, hãy nâng thư viện đó.
 
 Test xanh thì đưa lên một pod, để đó vài ngày rồi so thời gian khởi động, heap sau GC và p99 với các pod cũ.
 
-Ngay bước này team đã được một món. Từ JDK 24, virtual thread chờ trong `synchronized` không còn giữ chặt thread thật bên dưới nữa, nên cái driver kia hết là vấn đề và có thể bật lại virtual thread. Gọi xuống code native (JNI) mà chờ trong đó thì vẫn bị giữ.
+Ngay bước này team đã bật lại được virtual thread. Từ JDK 24, virtual thread chờ trong `synchronized` không còn chiếm luôn thread hệ điều hành bên dưới (hiện tượng này gọi là pinning), nên driver cũ kia không còn gây nghẽn. Nếu virtual thread chờ bên trong code native (JNI) thì vẫn bị pinning.
 
-## Chín giây khởi động
+## Giảm thời gian khởi động bằng AOT cache
 
-Một phần lớn của chín giây đó là JVM nạp và liên kết hàng nghìn class, lần nào cũng làm lại y như lần trước. AOT cache ghi kết quả đó ra một file. Bạn chạy ứng dụng một lần lúc build image, gọi là lần huấn luyện, từ đó về sau JVM đọc file thay vì làm lại. Tài liệu JEP 483 ghi ứng dụng mẫu Spring PetClinic khởi động nhanh hơn khoảng 40%. App của bạn được bao nhiêu thì phải tự đo.
+Một phần lớn trong 9 giây khởi động là để JVM nạp và liên kết hàng nghìn class, và lần khởi động nào cũng làm lại việc này. AOT cache ghi kết quả đó ra một file. Bạn chạy ứng dụng một lần lúc build image, gọi là lần huấn luyện, từ đó về sau JVM đọc file thay vì làm lại. Tài liệu JEP 483 ghi ứng dụng mẫu Spring PetClinic khởi động nhanh hơn khoảng 40%. App của bạn được bao nhiêu thì phải tự đo.
 
 ```dockerfile
 FROM eclipse-temurin:25-jre-noble
@@ -49,17 +49,17 @@ ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
 
 Cache chỉ dùng được với đúng bản JDK và đúng classpath đã huấn luyện. Lệch một thứ là JVM in vài dòng `[aot]` rồi khởi động chậm như cũ, không dừng. Vì vậy trong CI nên có một lần chạy thử với `-XX:AOTMode=on`. Ở chế độ này, không nạp được cache là JVM thoát luôn với lỗi `Unable to use AOT cache.` và bạn biết ngay.
 
-## Heap toàn object nhỏ
+## Giảm heap bằng compact object headers
 
 Mỗi object trong JVM có một phần đầu (header) để JVM ghi thông tin của nó. Trên Java 25 phần này dài 12 byte. Một `record Point(int x, int y)` chỉ có 8 byte dữ liệu mà chiếm 24 byte, vì JVM còn làm tròn lên bội của 8. Bật `-XX:+UseCompactObjectHeaders` thì header còn 8 byte. Mình đo với 5 triệu `Point` trên JDK 25, mỗi cái còn 16 byte.
 
 Heap của bạn chủ yếu là mảng byte vài KB thì cờ này gần như không giúp gì. Heap nhiều object nhỏ như service ở đầu bài thì đáng thử, và nhớ ghi lại heap sau GC với p99 trước khi bật. Java 25 để cờ này tắt, từ Java 27 thì bật sẵn.
 
-Có một chỗ hai thứ đụng nhau: AOT cache tạo lúc cờ này tắt thì không dùng được khi cờ bật. Thêm cờ vào `ENTRYPOINT` mà quên dòng huấn luyện là mất cache.
+Cờ này phải giống nhau lúc tạo và lúc dùng AOT cache. Cache tạo khi cờ tắt thì không dùng được khi cờ bật, nên nếu thêm cờ vào `ENTRYPOINT` thì phải thêm vào cả lệnh huấn luyện.
 
-## Bớt được vài vòng for
+## Gom lô và giới hạn lời gọi song song bằng Stream Gatherers
 
-Xong phần JVM thì API mới dùng dần cũng được. Thứ mình thấy có ích hằng ngày nhất là Gatherers, cho phép chen một bước tự chọn vào giữa stream. Trước đây muốn gom lô 500 hay gọi song song có giới hạn đều phải viết tay.
+Xong phần JVM thì API mới dùng dần cũng được. Thứ mình thấy có ích hằng ngày nhất là Gatherers, cho phép thêm một bước xử lý tự chọn vào giữa stream. Trước đây muốn gom lô 500 hay gọi song song có giới hạn đều phải viết tay.
 
 ```java
 // 100 mã sản phẩm, tối đa 10 lời gọi cùng lúc, kết quả giữ đúng thứ tự
@@ -80,16 +80,16 @@ Stream.of(1, 2, 3).gather(Gatherers.scan(() -> 0, Integer::sum)).toList(); // [1
 
 ## Bài tập
 
-### Bài 1: AOT cache không có tác dụng
+### Bài 1: Tìm lý do JVM bỏ qua AOT cache
 
-Thêm AOT cache rồi mà pod vẫn mất 9,0 giây, trước đó là 9,1. Log có dòng `[aot] shared class paths mismatch`. Dockerfile huấn luyện ở stage build, trên `eclipse-temurin:25-jdk`, với `-cp "app-classes.jar:lib/*"`. Lúc chạy thật thì dùng `java -jar app.jar` trên `eclipse-temurin:25-jre`, mỗi tuần kéo bản mới. Vì sao cache không ăn, và làm sao để lần sau không ai phải ngồi đoán?
+Thêm AOT cache rồi mà pod vẫn mất 9,0 giây, trước đó là 9,1. Log có dòng `[aot] shared class paths mismatch`. Dockerfile huấn luyện ở stage build, trên `eclipse-temurin:25-jdk`, với `-cp "app-classes.jar:lib/*"`. Lúc chạy thật thì dùng `java -jar app.jar` trên `eclipse-temurin:25-jre`, mỗi tuần kéo bản mới. Vì sao JVM không dùng cache, và làm sao để lần sau lỗi này được phát hiện ngay?
 
 ::::deep[Lời giải Bài 1]
 Classpath lúc huấn luyện là `app-classes.jar` cùng cả thư mục `lib`, lúc chạy lại là `app.jar`. Hai bên khác nhau nên JVM bỏ cache.
 
-Sửa chỗ đó xong vẫn còn một chỗ chờ sẵn: stage build và stage chạy là hai image, tag `25-jre` lại đổi bản mỗi tuần. Lệch bản JDK thì cache cũng bị bỏ.
+Sửa xong classpath vẫn còn một lỗi nữa: stage build và stage chạy là hai image, tag `25-jre` lại đổi bản mỗi tuần. Lệch bản JDK thì cache cũng bị bỏ.
 
-Cách sửa là huấn luyện ngay trong stage chạy thật, trên jar đã bung, với cùng lệnh `java -jar app.jar`, và ghim base image theo digest. Thêm một bước CI chạy với `-XX:AOTMode=on`. Lỗi này lọt được là vì JVM chỉ in log rồi chạy tiếp, có bước đó thì CI đỏ ngay.
+Cách sửa là huấn luyện ngay trong stage chạy thật, trên jar đã bung, với cùng lệnh `java -jar app.jar`, và ghim base image theo digest. Thêm một bước CI chạy với `-XX:AOTMode=on`. Lỗi này không bị phát hiện vì JVM chỉ in log rồi chạy tiếp. Có bước kiểm tra đó thì CI báo lỗi ngay.
 ::::
 
 ## Từ vựng tiếng Anh

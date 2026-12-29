@@ -17,17 +17,17 @@ Each Redis data type comes with commands that finish a whole job on the server. 
 :::
 
 ::::sheet
-### A hash or a JSON string
-The right structure means one round trip instead of five, and no races. Reading or changing **single fields**: use a **hash**; always the whole object: a JSON string.
+### Storing an object as a hash or a JSON string
+Use a **hash** to read or change single fields without a race condition. Use a JSON string if you always read and write the whole object.
 
 | Need | JSON string | Hash |
 | --- | --- | --- |
 | Read username | `GET` the whole string | `HGET` one field |
-| Update age | read-modify-write, racy | `HSET`, atomic |
+| Update age | Read, change, write back; race condition | `HSET`, atomic |
 | Get everything | `GET`, one command | `HGETALL` |
 
-### String, List and Stream
-**Strings** for caches, counters, locks. A **List** is a queue without acks: crash after `BRPOP` and the job is gone. Need acks and several consumer groups: use a **Stream**.
+### String, list and stream for counters and queues
+Strings suit caches, counters and locks. A list has no acks, so a consumer that dies after `BRPOP` loses the job. For acks and several consumer groups, use a **stream**.
 
 ```bash
 INCR rl:u1:202611181030   # rate-limit counter
@@ -37,16 +37,16 @@ XREADGROUP GROUP billing c1 STREAMS orders >
 XACK orders billing <id>  # ack only when done
 ```
 
-### Hash, Set and Sorted set
-Each type is a tool for one kind of problem. Set operations on big sets block all of Redis.
+### What hash, set and sorted set are for
+Each type suits one kind of problem.
 
-- **Hash**: shopping carts, `HINCRBY cart:{u1} p100 2`
-- **Set**: likes, dedup; `SINTER` on big sets blocks the main thread
-- **Sorted set**: leaderboards, top N, delay queues
-- On equal scores, a ZSET orders by member name
+- A hash stores a cart: `HINCRBY cart:{u1} p100 2`.
+- A set stores likes and removes duplicates; `SINTER` on big sets blocks the main thread.
+- A **sorted set** suits leaderboards, top N and delay queues.
+- Equal scores are ordered by member name.
 
-### Auto-cancelling a ride after 10 minutes
-A ZSET with `orderId` as member and the expiry time as score. Workers must **claim atomically**: reading then removing in two commands double-cancelled 784 of 2,000 rides.
+### Cancelling a ride after 10 minutes with a sorted set
+The member is the `orderId`, the score is the expiry time. Workers read and remove in one Lua script (an **atomic claim**). Two separate commands double-cancelled 784 of 2,000 rides.
 
 ```mermaid
 flowchart TD
@@ -57,38 +57,38 @@ flowchart TD
   F["DB scan every 5 min"] -.->|safety net| C
 ```
 
-### Good habits
-Few round trips, no long work on the server, and every key with a controlled size and TTL.
+### Fewer round trips, no big keys, no O(N) commands
+Call Redis less often, avoid long commands, and control every key's size and TTL.
 
 | Habit | How |
 | --- | --- |
 | Fewer round trips | `MGET`, pipelining |
-| Avoid big keys | `--bigkeys`, delete with `UNLINK` |
+| Avoid big keys | find with `--bigkeys`, delete with `UNLINK` |
 | Spread cache TTLs | add jitter |
-| O(N) commands | no `KEYS` in production |
+| Avoid O(N) commands | ban `KEYS` in production |
 
 ### Remember
-- `INCR` then a separate `EXPIRE`: the key may live forever.
-- Pipelines aren't atomic; use `MULTI/EXEC` or Lua.
-- Redis is fast but can lose data.
-- The database stays the source of truth.
+- With `INCR` and a separate `EXPIRE`, the key may live forever.
+- Pipelines aren't atomic; use `MULTI/EXEC` or Lua if you need that.
+- Redis is fast but can lose the last few writes.
+- Work you can't lose needs a copy in the database.
 ### Interview points
-- Hash or JSON string? → Per-field updates: hash; whole object: JSON.
-- What does a List queue lack? → Acks and multiple consumer groups.
-- Workers double-processing a ZSET? → Claim atomically with Lua, or `ZREM` returning 1.
+- Hash or JSON string? → A hash for single fields, JSON for the whole object.
+- What does a list queue lack? → Acks and multiple consumer groups.
+- How do you stop workers processing an item twice? → Claim it with Lua, or only when `ZREM` returns 1.
 ### Common mistakes
-- Caching JSON then editing one field read-modify-write, losing updates.
-- `SINTER` on two million-member sets while every `GET` waits.
-- Letting Redis be the only place that knows which rides to cancel.
+- Reading JSON, changing one field and writing it back, which loses other updates.
+- Running `SINTER` on two million-member sets while every `GET` waits.
+- Keeping rides to cancel only in Redis, not in the database.
 ::::
 
-A ride app has a rule: if no driver accepts within 10 minutes, the ride is cancelled. You put ride ids into a sorted set, scored by expiry time. Every second, four workers fetch the ones that are due with `ZRANGEBYSCORE`, cancel them, then remove them with `ZREM`.
+A ride app has a rule: if no driver accepts within 10 minutes, the ride is cancelled. You put ride ids into a sorted set, scored by expiry time. Every second, four workers fetch the ones that are due with `ZRANGE ... BYSCORE`, cancel them, then remove them with `ZREM`.
 
 Let 2,000 rides expire within the same second and 784 of them are cancelled more than once. Customers get two notifications, and some are refunded twice.
 
-## Four workers holding the same list
+## Sorted set and Lua script to avoid cancelling a ride twice
 
-A sorted set suits this job: it is always ordered by score, so finding what is due is quick. What breaks is the gap between the two commands. The first worker has read the list but hasn't removed anything yet, and the other three read exactly the same list.
+A sorted set suits this job: it is always ordered by score, so finding what is due is quick. The bug is in the time between the read and the removal. The first worker has read the list but hasn't removed anything yet, and the other three read exactly the same list.
 
 Redis runs a Lua script from start to finish without letting any other command in. Put the read and the removal in one script and only one worker gets each ride:
 
@@ -114,29 +114,29 @@ void cancel(String rideId) {                              // the DB is still the
 
 Look at the `UPDATE` in `cancel` too. A driver may tap accept just as the worker is cancelling, so the condition `status = 'WAITING'` in the database is what decides. If no row changes, the worker moves on and sends the customer nothing.
 
-One hole is left. If a worker takes a ride off the set and dies before the `UPDATE`, or Redis fails over and loses its last few writes, that ride stays `WAITING` forever. A job that scans the database every 5 minutes for rides that have waited over 11 minutes covers both cases.
+One case is left. If a worker takes a ride off the set and dies before the `UPDATE`, or Redis fails over and loses its last few writes, that ride stays `WAITING` forever. A job that scans the database every 5 minutes for rides that have waited over 11 minutes covers both cases.
 
-And if you need that scan anyway, ask whether you need the sorted set. For a few thousand jobs a minute, scanning the rides table with `FOR UPDATE SKIP LOCKED` is enough, and the truth lives in one place. I would add Redis only once those scans start to weigh on the database.
+And if you need that scan anyway, ask whether you need the sorted set. For a few thousand jobs a minute, scanning the rides table with `FOR UPDATE SKIP LOCKED` is enough, and the ride's status lives in one place. I would add Redis only once those scans start to weigh on the database.
 
-## The same gap in counters and carts
+## Race conditions in INCR counters and JSON carts
 
-Once you know what to look for, you will see the gap between two commands in other places.
+Doing one job with two separate commands causes bugs in other places too.
 
 Limiting API calls with `INCR` and then `EXPIRE` is one. If the app dies between them, the counter never expires and that user is blocked for good. Put both in `MULTI/EXEC` or in Lua.
 
 A cart stored as a JSON string has it too. A customer opens two tabs, each reads the cart, adds an item and writes it back, and the later write wipes out the other tab's item. With a hash, each item is a field, and adding two of item A is just `HINCRBY cart:{u1} p100 2`, with nobody reading the whole cart. I still use a JSON string for things that are always read and written whole, like a cached query result.
 
-## A queue that can lose work
+## List and stream when Redis is your queue
 
 A list is the shortest way to a queue: `LPUSH` at one end, `BRPOP` at the other. But `BRPOP` deletes the item as it hands it over, so if the consumer dies halfway, the job goes with it.
 
-Streams exist for this. The consumer calls `XACK` only when the job is done. If a job has been left hanging too long, another consumer takes it over with `XAUTOCLAIM`, and several groups can read the same stream. I use a list only where losing a few jobs doesn't matter. For large volumes, or work that must sit on disk for long, see [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+Streams solve this. The consumer calls `XACK` only when the job is done. If a job has been left hanging too long, another consumer takes it over with `XAUTOCLAIM`, and several groups can read the same stream. I use a list only where losing a few jobs doesn't matter. For large volumes, or work that must sit on disk for long, see [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
-## Likes and rankings
+## Set for likes, sorted set for leaderboards
 
 A set holds no duplicates, so when `SADD` returns 0 you know this person has already liked the post. It can also find mutual friends with `SINTER`, though intersecting two sets of a million members makes every other command wait.
 
-A leaderboard brings us back to the sorted set: points are the score, and the top 10 is one command. Players with equal points are ordered by name. If whoever got there first should rank higher, you have to fold the time into the score, as in exercise 1.
+A leaderboard uses a sorted set: points are the score, and the top 10 is one command. Players with equal points are ordered by name. If whoever got there first should rank higher, you have to combine the time with the score, as in exercise 1.
 
 When you aren't sure, follow this chart:
 
@@ -152,7 +152,7 @@ flowchart TD
 
 ## Exercises
 
-### Exercise 1: A monthly leaderboard
+### Exercise 1: A monthly leaderboard with a sorted set
 
 You need the top 10, the current player's rank, and on equal points whoever got there first goes on top. The maximum is 100,000 points. Old months are kept for 3 more months, then deleted. AI suggests `ZINCRBY lb 50 alice`. What is missing?
 
@@ -161,10 +161,10 @@ You need the top 10, the current player's rank, and on equal points whoever got 
 
 Set the score to `points × 10^10 + (9_999_999_999 − epochSecond when reached)`. With at most 100,000 points the score is around 10¹⁵, below 2⁵³, so a double still holds it exactly. Add points in Lua: read the old score, take the points out with `math.floor(score / 1e10)`, add, attach the new time and `ZADD`.
 
-The top 10 is `ZREVRANGE lb:{2026-11} 0 9 WITHSCORES`, and the rank is `ZREVRANK` plus 1. Set `EXPIREAT` to the end of the third month so Redis deletes the board itself. With tens of millions of players, keep only the top 10,000 with `ZREMRANGEBYRANK` and leave the full scores in the database.
+The top 10 is `ZRANGE lb:{2026-11} 0 9 REV WITHSCORES`, and the rank is `ZREVRANK` plus 1. Set `EXPIREAT` to the end of the third month so Redis deletes the board itself. With tens of millions of players, keep only the top 10,000 with `ZREMRANGEBYRANK` and leave the full scores in the database.
 ::::
 
-### Exercise 2: Emails that vanish on deploy
+### Exercise 2: An email queue on a Redis list loses jobs on deploy
 
 AI writes the consumer `String job = redis.opsForList().rightPop("mail:queue", Duration.ofSeconds(5)); send(job);` and calls it "reliable, never loses an email". Every deploy, a few dozen emails go missing. Why, and how do you fix it?
 

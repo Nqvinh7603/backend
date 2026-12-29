@@ -17,11 +17,11 @@ Most requests in a ticket launch are certain to leave empty-handed, so stop them
 
 The next morning's count showed 5,143 tickets sold for a concert with 5,000 seats. The evening before, 200,000 people had clicked "Buy" in the first three seconds, about 65,000 requests per second. The code read the `sold` column, saw there was room, added to it and wrote it back. Hundreds of requests read the same number before anyone had written, and 143 people held a ticket with no seat.
 
-One correct SQL statement is enough to stop the overselling. But with 65,000 requests per second hitting a single row, the database still freezes. With 5,000 tickets for 200,000 people, more than 97% of requests are certain to get nothing, so the first job is to keep them from going that deep.
+One correct SQL statement is enough to stop the overselling. But with 65,000 requests per second hitting a single row, the database still freezes. With 5,000 tickets for 200,000 people, more than 97% of requests are certain to get nothing, so the first job is to stop them before they reach the database.
 
-## Let in 500 people per second
+## A waiting room that admits 500 people per second
 
-Everyone who clicks gets a number and sees a waiting page. The system calls people in batches, 500 per second. If each buys one ticket, everything is gone in about 10 seconds, and the rest are told it's sold out without ever touching the ticket service.
+Everyone who clicks gets a number and sees a waiting page. The system calls people in batches, 500 per second. If each buys one ticket, everything is gone in about 10 seconds, and the rest are told it's sold out without their requests ever reaching the ticket service.
 
 ```mermaid
 flowchart TD
@@ -34,9 +34,9 @@ flowchart TD
 
 500 is a number you tune yourself. Every hold updates the same row in the `show` table, and only one transaction at a time can lock it. Measure how many it can take per second and stay below that.
 
-## Redis turns people away, the database decides
+## Holding tickets with Redis Lua and a conditional UPDATE
 
-Those who are called in meet Redis first. A small Lua script checks whether tickets are left and subtracts in the same go. Redis finishes the script before taking another command, so nobody gets in between. If there's nothing left, the answer is immediate.
+Requests from people who are called in go to Redis first. A small Lua script checks whether tickets are left and subtracts them in the same step. Redis finishes the script before taking another command, so no other request can change the count in between. If there's nothing left, the answer is immediate.
 
 ```java
 static final String HOLD = """
@@ -58,28 +58,28 @@ public HoldResult hold(long showId, long userId, int qty) {
 }
 ```
 
-The `UPDATE` is still needed after Redis has subtracted, because Redis can lose its last few writes when a replica takes over. It then believes there are tickets when there are none. The condition `sold + ? <= capacity` sits inside the write itself, so whatever Redis says, the database won't go past 5,000.
+The `UPDATE` is still needed after Redis has subtracted, because Redis can lose its last few writes when a replica takes over. The count in Redis is then higher than the real number of tickets. The condition `sold + ? <= capacity` sits inside the write itself, so even when Redis is wrong, the database won't sell more than 5,000.
 
-Drifting the other way is easier to live with. If the transaction rolls back, the database returns to where it was but Redis doesn't, and a few tickets sit there that nobody can buy. Have a job compare the two numbers and give back what's missing.
+Redis can also drift the other way, which is less serious. If the transaction rolls back, the database returns to where it was but Redis doesn't, so a few tickets are free but nobody can buy them. Have a job compare the two numbers and give back what's missing.
 
 If customers pick specific seats, you have to lock the seats in a fixed order. That part is in the [flight booking post](https://steelreed.com/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
 
-## The person who pays in minute 11
+## When the payment succeeds after the hold has expired
 
-A hold with no time limit leaves tickets stuck with people who closed the tab. After 10 minutes a job changes `HELD` to `EXPIRED`, takes the amount off `sold` and adds it back to Redis.
+Without a time limit, tickets held by people who closed the tab would never go back on sale. After 10 minutes a job changes `HELD` to `EXPIRED`, takes the amount off `sold` and adds it back to Redis.
 
 Sooner or later someone presses pay in minute 9 and the bank reports the result in minute 11, when the ticket is already back in stock. So when the payment gateway calls you, don't just issue the ticket. Run `UPDATE hold SET status = 'PAID' WHERE id = ? AND status = 'HELD'` and look at the row count. If it's 1, issue the ticket. If it's 0, check the current status: `PAID` means this is the second copy of the same message, so ignore it; `EXPIRED` means try to hold another ticket, and refund if there are none. Making the real limit a minute or two longer than the countdown the customer sees avoids many of these cases.
 
 ## Exercises
 
-### Exercise 1: 50 workshop tickets a month
+### Exercise 1: Choosing a design for 50 workshop tickets a month
 
 The AI offers two designs: (A) every request goes straight to the database with `SELECT ... FOR UPDATE` on the `show` row; (B) a waiting room, Redis, then a conditional UPDATE. Your shop sells 50 workshop tickets a month, with no fixed opening time. Which do you choose, and when would you change your mind?
 
 ::::deep[Solution to Exercise 1]
-Choose A, and you can even drop the `FOR UPDATE`: one conditional UPDATE is enough. The load is small and there's no rush, so Redis and a waiting room would be two more things to watch and reconcile.
+Choose A, and you can even drop the `FOR UPDATE`: one conditional UPDATE is enough. The load is small and there's no rush, so Redis and a waiting room would be two more components to run and reconcile.
 
-Switch to B when sales open at a fixed time and the people who want tickets outnumber them tens of times. The `show` row then becomes the place everyone fights over. Holding its lock for a few milliseconds each time limits you to a few hundred tickets per second, while tens of thousands of requests hold connections and wait.
+Switch to B when sales open at a fixed time and the people who want tickets outnumber them tens of times. Every request then waits for the lock on the `show` row. Holding that lock for a few milliseconds each time limits you to a few hundred tickets per second, while tens of thousands of requests hold connections and wait.
 ::::
 
 ## Useful phrases for interviews

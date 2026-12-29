@@ -17,16 +17,16 @@ Code costs the most when it has to change, and whoever changes it only finds wha
 :::
 
 ::::sheet
-### Why clean code
-Clean code is **easy to understand** and **easy to change**. Dirty code is cheaper only for the first few weeks; after that each change costs almost exponentially more.
+### What clean code is for
+Clean code is easy to understand and easy to change. Careless code is only faster at the start, then every change takes more work.
 
-- **Readable**: a newcomer understands a function without asking
-- **Maintainable**: changing one rule touches one place
-- **Testable**: test logic without DB, Kafka or real clock
-- **Scalable**: add people without slowing down
+- Readable: a newcomer understands a function without asking
+- Maintainable: changing one rule means editing one place
+- Testable: logic is tested without a DB, Kafka or real clock
+- Scalable: the team can grow without slowing down
 
-### Where dirty code comes from
-For Ousterhout, **complexity** comes from dependencies and obscurity and shows in three symptoms. The worst is **unknown unknowns**: not knowing what you need to know.
+### What makes code complex
+John Ousterhout traces complexity to dependencies and obscurity. The worst result is **unknown unknowns**, where you don't know what you are missing.
 
 ```mermaid
 flowchart TD
@@ -38,18 +38,18 @@ flowchart TD
   I --> U["Unknown unknowns"]
 ```
 
-### Naming
-Names are the documentation everyone reads. Name things **after the question** the value answers, and use **one word per concept**.
+### Naming variables, functions and classes
+A name should tell you which question the value answers. Across the repo, use one word per concept.
 
-| Poor | Good |
+| Unclear | Clear |
 | --- | --- |
 | `checkScope()` returning boolean | `hasScope(token, "orders:write")` |
 | `DiscountManager` | `DiscountCalculator` |
 | `CacheImpl`, `ICache` | `LocalCache`, `RemoteCache` |
 | `strName`, `listUsers` | `name`, `users` |
 
-### Functions do one thing
-Under **CQS**, a method either changes state (command) or answers (query), never both. Concurrency primitives like `putIfAbsent` merge them on purpose to avoid races.
+### Functions that do one thing, following CQS
+Under **CQS**, a method either changes state or answers a question, never both. Operations like `putIfAbsent` must combine the two to avoid a race condition.
 
 ```java
 boolean hasStock(String sku, int qty) {
@@ -63,8 +63,8 @@ void reserve(String sku, int qty) {
 }
 ```
 
-### Flattening control flow
-A **guard clause** rejects edge cases at the top, leaving the happy path unindented at the end. Throw domain exceptions.
+### Guard clauses instead of nested ifs
+A **guard clause** checks for a bad case at the top of the function and throws a business exception. The main path comes last, unindented.
 
 ```java
 if (!user.active())
@@ -75,25 +75,27 @@ return new Booking(user.id(), seat.number());
 ```
 
 ### Remember
-- DRY is about knowledge, not characters.
-- Consistency beats "most correct".
-- Add variants as sibling classes: `sealed interface` + `record`.
+- DRY is about repeated rules, not code that looks alike.
+- Matching the repo's naming matters more than the perfect word.
+- Add variants as sibling classes with `sealed interface` and `record`.
 - Keep one level of abstraction per function (SLAP).
 ### Interview points
-- What is CQS? → A method changes state or answers, never both.
-- When to merge duplicate code? → Rule of three; business constants merge immediately.
-- Add a new SQL statement type? → A sibling class, not a subclass of the old.
+- What is CQS? → A method either changes state or answers, never both.
+- When do you merge duplicate code? → On the third copy, but business rules at once.
+- How do you add a SQL statement type? → Add a sibling class, don't extend the old one.
 ### Common mistakes
-- Merging too early: a wrong abstraction full of boolean flags.
-- `UpdateGenerator extends SelectGenerator`: wrong meaning, breaks Liskov.
-- Guard clauses throwing plain `RuntimeException`: no proper 409 possible.
+- Merging code too early, so the shared function collects boolean parameters.
+- Writing `UpdateGenerator extends SelectGenerator`, which breaks Liskov.
+- Throwing a plain `RuntimeException`, so clients get 500 instead of 409.
 ::::
 
 Free shipping starts at 500,000 VND, and that number is typed straight into three places: the controller, the pricing service and an email template. You ask an AI to lower it to 300,000. It edits the two files it has open and says it's done. Two weeks later customers complain: the email still says 500,000.
 
-Someone new on the team could easily miss the same spot. People and AI alike find what to edit by typing into a search box and reading names. The third place had no name, only a number in the middle of some HTML, so nothing led anyone there.
+Someone new on the team could easily miss the same spot. People and AI alike find what to edit by typing into a search box and reading names. The third place had no name, only a number in the middle of some HTML, so searching by name didn't find it.
 
-## Give the number a name
+## Replace magic numbers with named constants
+
+Declare the threshold as a named constant:
 
 ```java
 static final long FREE_SHIPPING_THRESHOLD = 500_000;     // one place, not repeated in templates
@@ -101,13 +103,13 @@ static final long FREE_SHIPPING_THRESHOLD = 500_000;     // one place, not repea
 
 The email template receives this value as a parameter. Next time you change one line, and searching for the name shows everywhere it is used.
 
-John Ousterhout has two good terms for this. When one idea changes and many files have to follow, that's change amplification, which is tiring but at least visible. Not knowing what you're missing is called unknown unknowns, and it's much worse, because the first you hear of it is from a customer.
+John Ousterhout has two good terms for this. When one rule changes and you have to edit many files, that's change amplification, which is tedious, but at least you know where to edit. Not knowing what you're missing is called unknown unknowns, and it's much worse, because the first you hear of it is from a customer.
 
-Merge business numbers and rules as soon as you see them a second time. Two pieces of code that happen to look alike are another matter. The delivery fee and the return fee may share a formula today, but marketing changes one and the warehouse changes the other. Merge them early and before long the shared function grows a few boolean parameters to please both. For that kind I wait for the third copy.
+Merge business numbers and rules as soon as you see them a second time. Two pieces of code that happen to look alike are another matter. The delivery fee and the return fee may share a formula today, but marketing changes one and the warehouse changes the other. Merge them early and before long the shared function needs a few boolean parameters to serve both. For that kind I wait for the third copy.
 
-## The name should tell you what true means
+## Name boolean methods after the question they answer
 
-`checkStock("A1", 3)` returns `true`. Is it in stock, or sold out? Or did it just reserve three for me? You have to open it to know. Name it after the question and you don't:
+`checkStock("A1", 3)` returns `true`. Is it in stock, or sold out? Or did it just reserve three for me? You have to open the method to know. Name it after the question and the name is enough:
 
 ```java
 boolean hasStock(String sku, int qty) {                  // named as a question; a query changes nothing
@@ -115,11 +117,13 @@ boolean hasStock(String sku, int qty) {                  // named as a question;
 }
 ```
 
-If the name is a question, the body should only answer it. If it answers and also quietly takes stock, someone will call it one more time for a log line and the numbers will drift. Taking stock belongs in `reserve`. The exception is operations that have to be combined to be safe across threads, such as `putIfAbsent`.
+If the name is a question, the body should only answer it. If it answers and also quietly takes stock, someone will call it one more time for a log line and the stock count will be wrong. Taking stock belongs in `reserve`. The exception is operations that have to be combined to be safe across threads, such as `putIfAbsent`.
 
-If the repo says `find`, don't add `fetch` for the same thing, even if you like `fetch` better. An AI copies whichever pattern it meets first, and with two patterns around it copies a different one each day. When you're stuck for a name, ask it for a few and take the one that fits the words your team already uses.
+If the repo says `find`, don't add `fetch` for the same thing, even if you like `fetch` better. An AI follows the patterns it finds in the repo, and with two patterns around, new code uses `find` in one place and `fetch` in another. When you're stuck for a name, ask it for a few and take the one that fits the words your team already uses.
 
-## Bad cases go first
+## Use guard clauses instead of nested ifs
+
+This booking method checks for the bad cases first, then creates the booking:
 
 ```java
 public Booking createBooking(User user, Seat seat) {     // guard clauses: edge cases first
@@ -129,19 +133,19 @@ public Booking createBooking(User user, Seat seat) {     // guard clauses: edge 
 }
 ```
 
-With an `if` inside an `if`, the reader has to carry a stack of conditions down to the last `else`. Here they can look at one bad case and forget it, and by the last line only the real work is left. Turning cases away early like this is called a guard clause.
+With an `if` inside an `if`, the reader has to remember every outer condition down to the last `else`. Here they can look at one bad case and forget it, and by the last line only the real work is left. Checking early like this is called a guard clause.
 
 Exceptions deserve business names too. The outer layer can turn `SeatAlreadyBookedException` into a 409 for the client, while a plain `RuntimeException` can only become a 500.
 
-## When to leave it alone
+## Split functions and add interfaces only when needed
 
-If a 60-line function runs straight from top to bottom without nesting and makes sense in one read, don't chop it up. Eight little functions make the reader jump back and forth. Split when comments like `// step 2` divide it into chunks, or when the nesting reaches a third level.
+If a 60-line function runs straight from top to bottom without nesting and makes sense in one read, don't split it. Eight small functions make the reader jump back and forth. Split when comments like `// step 2` divide it into chunks, or when the nesting reaches a third level.
 
-The same goes for interfaces: wait until there is a real second implementation. And every time you tidy up, let a machine compare the old results with the new ones. The first exercise shows why. How to do that with a big function that has no tests is in [part 2](https://steelreed.com/en/posts/clean-code-loi-boundary-va-refactor/).
+The same goes for interfaces: wait until there is a real second implementation. And every time you refactor, run a test that compares the old results with the new ones. The first exercise shows why. How to do that with a big function that has no tests is in [part 2](https://steelreed.com/en/posts/clean-code-loi-boundary-va-refactor/).
 
 ## Exercises
 
-### Exercise 1: Review a "no behavior change" refactor
+### Exercise 1: Review a refactor of the shipping fee function
 
 An AI rewrote `feeNested` as `shippingFee` and wrote in the PR: "Pure refactor, no behavior change". Find where the behavior did change, decide whether to keep it, and rewrite the PR description.
 
@@ -172,7 +176,7 @@ Run both functions over 40 combinations (5 subtotals around the threshold, 2 cou
 What changed is the null cart: the old version returns `-1`, the new one throws `NullPointerException`. Keep the new behavior, because sooner or later someone will add that `-1` to a total. The PR description is wrong, though. Say plainly "a null cart now throws an NPE instead of returning -1", and put this change in its own commit, apart from the refactor-only one.
 ::::
 
-### Exercise 2: Choose between two designs
+### Exercise 2: Inheritance or a sealed interface for a SQL generator
 
 A SQL generator has a class that produces `SELECT`, and now it needs `UPDATE`. The AI offers two options: (A) `UpdateGenerator extends SelectGenerator`; (B) `sealed interface SqlStatement` with sibling `record`s `Select` and `Update`. Which do you pick, why, and when is an open interface better than `sealed`?
 

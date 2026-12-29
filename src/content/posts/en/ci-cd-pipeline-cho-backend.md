@@ -15,8 +15,8 @@ Production has to run the exact image that passed the tests, so build it once fr
 :::
 
 ::::sheet
-### CI, delivery and deployment
-Three steps in a row: **CI** builds and tests every commit, **continuous delivery** always has a build one click from production, **continuous deployment** drops the click.
+### CI, continuous delivery and continuous deployment
+CI builds and tests every commit. Continuous delivery keeps `main` ready to release after an approval, while continuous deployment releases automatically.
 
 | | Automated up to | Fits |
 | --- | --- | --- |
@@ -24,8 +24,8 @@ Three steps in a row: **CI** builds and tests every commit, **continuous deliver
 | Delivery | staging, prod awaits approval | most backend teams |
 | Deployment | production | web apps deploying daily |
 
-### The shape of a pipeline
-**Cheap, likely-to-fail steps go first**. PRs only build and test; `main` adds the image and staging; tag `v1.4.0` promotes that exact image.
+### The order of steps in a pipeline
+Steps that are fast and fail often go first. PRs only build and test, `main` also builds the image and deploys staging, and tag `v1.4.0` promotes that exact image.
 
 ```mermaid
 flowchart TD
@@ -37,16 +37,16 @@ flowchart TD
   PRO --> PROD["Approve, deploy production"]
 ```
 
-### Build once, promote many times
-The image is built from `main` **once**; staging and production run that exact **digest**. Environments differ only in config.
+### Build the image once, promote the same digest
+The image is built once from `main`, then staging and production run that **digest**. Environments differ only in configuration.
 
-- Immutable tag `sha-<commit>`, releases add SemVer `1.4.0`
-- Never deploy `latest`
+- The image is tagged `sha-<commit>`, and a release adds `1.4.0`
+- Never deploy the `latest` tag
 - Scan for vulnerabilities before pushing the image
-- Rebuilding per environment: production runs something never tested
+- Rebuilding per environment puts an untested image in production
 
-### Keeping secrets in CI
-Prefer **OIDC**: GitHub issues a short-lived token, the cloud swaps it for temporary credentials, no long-lived key to leak.
+### Protecting CI secrets with OIDC
+With **OIDC**, the job swaps a short-lived GitHub token for temporary cloud access, so the repo stores no long-lived key.
 
 ```yaml
 permissions:
@@ -57,41 +57,41 @@ jobs:
     environment: production
 ```
 
-### Migrations and rollback
-Flyway runs **before** the rollout and must stay backward compatible (**expand → contract**), since old and new pods share the new schema.
+### Flyway migrations and rollback
+Flyway runs before the new pods start, so old and new pods share the new schema. Migrations must be **backward compatible**, and column renames follow **expand and contract**.
 
 | Situation | What to do |
 | --- | --- |
 | Buggy code | Redeploy the previous digest |
-| Logic bug | Turn off the feature flag first |
-| Bad migration | Write a new forward fix |
+| Wrong logic in a new feature | Turn off its feature flag first |
+| Bad migration | Write a new migration that fixes it |
 | Renaming a column | Split across several releases |
 
 ### Remember
-- Rolling back code doesn't roll back the database; schema only moves forward.
-- Wire the quality gate into `main`'s required status checks.
-- Track DORA: deploy frequency, lead time, failure rate, recovery time.
+- Rolling back code does not restore the old schema.
+- Make the test job a required status check.
+- DORA tracks deploy frequency, lead time, change failure rate and recovery time.
 - A PR should get results in about 10 minutes.
-- Dependency bots and AI review only open PRs and comment; a human approves.
+- Bots open PRs, AI comments, and someone on the team approves.
 ### Interview points
-- Why build once and promote? → Production runs exactly what was tested.
-- How do you handle secrets? → Environment secrets, OIDC, minimal `permissions`.
-- Deploy fails after a migration? → Redeploy the old digest; fix schema forward.
+- Why build once and promote? → So production runs the image that was tested.
+- How do you handle CI secrets? → Use environment secrets, OIDC and minimal `permissions`.
+- What if a deploy fails after a migration? → Redeploy the old digest and write a new migration.
 ### Common mistakes
-- Using third-party actions by tag: a tag can be moved to malicious code.
-- Editing a migration that already ran: Flyway reports a checksum mismatch.
-- Using `pull_request_target` to build fork code with secrets.
+- Calling third-party actions by tag, which can be moved to malicious code.
+- Editing a migration that already ran, which causes a Flyway checksum mismatch.
+- Using `pull_request_target` to build fork code in a job that has secrets.
 ::::
 
 The team tags `v1.4.0`, the pipeline runs, and 30% of production requests return 500. Yesterday staging was green from start to finish, on the same commit. Everyone rolls back to the old version, which takes 20 minutes, and it still fails.
 
-Two problems are stacked here. Take them apart one at a time and you have most of a decent pipeline.
+This incident has two separate causes. Fix both and you have most of a pipeline you can trust.
 
-## One commit, two different images
+## Build the image once and deploy the same digest everywhere
 
-The production job in this story rebuilt the image from scratch. Same commit, but a SNAPSHOT dependency had been republished the evening before, and Maven pulled the new one. What ran in production was something nobody had tested.
+The first cause is that the production job rebuilt the image from scratch. Same commit, but a SNAPSHOT dependency had been republished the evening before, and Maven pulled the new one. The image running in production had never been tested.
 
-So build the image once, when the code lands on `main`, and tag it by commit: `sha-<commit>`. Staging runs that image. To release, a promote job finds that same digest, adds the label `1.4.0`, and deploys by digest. The two environments differ only in configuration.
+The fix is to build the image once, when the code lands on `main`, and to tag it by commit: `sha-<commit>`. Staging runs that image. To release, a promote job finds that same digest, adds the label `1.4.0`, and deploys by digest. The two environments differ only in configuration.
 
 ```mermaid
 flowchart LR
@@ -101,17 +101,17 @@ flowchart LR
   IMG --> ENV["Staging then production, same digest"]
 ```
 
-For the same reason, don't deploy the `latest` tag. Today it points at one version, tomorrow at another, and when you need to go back you no longer know where back is.
+For the same reason, don't deploy the `latest` tag. Today it points at one version, tomorrow at another, and when you need to roll back you no longer know which image was the previous one.
 
-## Rolled back, and still broken
+## Rolling back code does not undo a migration
 
-The second problem sits in the database. `v1.4.0` came with a migration that renamed a column. The old code came back, looked for the old column name, and it was gone. Rolling back the code doesn't take the database with it.
+The second cause is in the database. `v1.4.0` came with a migration that renamed a column. The old code came back, looked for the old column name, and it was gone. Rolling back the code doesn't restore the old schema.
 
-Flyway runs before the new pods start, while the old ones are still serving. So ask one thing of every migration: can the version running right now live with this schema? Adding a column is fine. Renaming or dropping one has to be spread over several releases, with the new thing added first and the old one removed last. This is called expand and contract, and exercise 2 below walks through it. If a bad migration gets out, write a new one that fixes it. Don't edit a file that has already run, or Flyway will report a checksum mismatch.
+Flyway runs before the new pods start, while the old ones are still serving. So ask one thing of every migration: can the version running right now work with this new schema? Adding a column is fine. Renaming or dropping one has to be spread over several releases, with the new thing added first and the old one removed last. This is called expand and contract, and exercise 2 below walks through it. If a bad migration gets out, write a new one that fixes it. Don't edit a file that has already run, or Flyway will report a checksum mismatch.
 
-## What runs on a PR
+## PR pipelines run only tests and static analysis
 
-On a PR I only want to know whether the code is right, and to know soon. The cheap steps that fail often go first: compile, unit tests, then Testcontainers and static analysis. The image, the vulnerability scan and the deploy wait for `main`.
+On a PR I only want to know whether the code is right, and to know soon. The fast steps that fail often go first: compile, unit tests, then Testcontainers and static analysis. The image, the vulnerability scan and the deploy wait for `main`.
 
 ```yaml
 on:
@@ -134,33 +134,33 @@ jobs:
   # deploy-*: staging or production environment, cloud login via OIDC
 ```
 
-Put `build-test` in the required status checks for `main`; a red job you can still merge past is decoration. Block on things that are clearly right or wrong, such as tests, new issues in new code, or a severe CVE that already has a fix. Don't block on naming preferences, because people will look for ways around the rules that matter as well.
+Put `build-test` in the required status checks for `main`; a red job you can still merge past doesn't stop any bug. Block on things that are clearly right or wrong, such as tests, new issues in new code, or a severe CVE that already has a fix. Don't block on naming preferences, because people will look for ways around the rules that matter as well.
 
 If a PR waits 25 minutes, people put more into each PR so they wait less often, and nobody reads a big PR carefully. Try to stay around 10 minutes.
 
 ::::deep[Bringing a PR down from 25 minutes]
-First find out which step is slowest. The time usually hides in the following places.
+First find out which step is slowest. Most of the time usually goes to the following places.
 
 For dependency downloads, turn on `cache: maven`, and minutes become seconds. If every test class starts its own PostgreSQL, share one container across the suite (`static` in a base class, same Spring context) and 40 startups become one. Move static analysis to its own job so it runs in parallel. Set `concurrency` with `cancel-in-progress` so a new push cancels the previous run. On `main`, let the Dockerfile copy the jar that was already tested instead of running `mvn package` again.
 
 Don't take integration tests off the PR to gain speed. SQL bugs then show up only after the merge, and a red `main` leaves the whole team waiting.
 ::::
 
-## Other people's actions are holding your secrets
+## Pin GitHub Actions to a commit SHA to protect secrets
 
-Every `uses:` line is someone else's code running in your job, able to read whatever the job can read. And a tag such as `@v4` can be moved. In March 2025 most tags of `tj-actions/changed-files` were pointed at a commit that printed secrets to the log, and every repo that referred to it by tag was exposed.
+Every `uses:` line is someone else's code running in your job, able to read whatever the job can read. And whoever controls the action can move a tag such as `@v4` to another commit. In March 2025 most tags of `tj-actions/changed-files` were pointed at a commit that printed secrets to the log, and every repo that referred to it by tag was exposed.
 
-Pin outside actions to the full 40-character commit SHA, and keep the version in a comment so a bot can still update it. Start the workflow with `permissions: contents: read` and let a job ask for more when it needs it. Log in to the cloud with OIDC: GitHub issues a token that lives a few minutes and is swapped for temporary rights, so there is no long-lived access key to leak. Stay away from `pull_request_target` combined with checking out the PR's code, because that hands your secrets to a stranger's script.
+Pin outside actions to the full 40-character commit SHA, and keep the version in a comment so a bot can still update it. Start the workflow with `permissions: contents: read` and let a job ask for more when it needs it. Log in to the cloud with OIDC: GitHub issues a token that lives a few minutes and is swapped for temporary rights, so there is no long-lived access key to leak. Stay away from `pull_request_target` combined with checking out the PR's code, because a stranger's code then runs in a job that can read your secrets.
 
-## Bots open the PR, a person approves it
+## Dependabot and AI review don't replace a human approver
 
 Dependabot or Renovate opens PRs that bump versions, and AI reads each PR first to point out obvious bugs, missing tests and leaked secrets. Both are worth turning on. Small patch releases that pass every check can merge themselves. A major version, Spring Boot, the JDK or a base image needs someone to read the changelog, and a comment from the AI doesn't count as an approval.
 
-The approval button before production is similar. Keep it if you really do choose the moment, as banks and payment teams do. If everyone clicks it without looking, start measuring how often deploys fail and how long recovery takes, then think about removing the button and deploying straight through.
+The approval button before production is similar. Keep it if the team really needs to choose the release time, as banks and payment teams do. If everyone clicks it without looking, start measuring how often deploys fail and how long recovery takes, then consider removing the approval and deploying automatically.
 
 ## Exercises
 
-### Exercise 1: Review a "faster" workflow
+### Exercise 1: Review a production deploy workflow edited by AI
 
 An AI changed the production job and wrote: "faster, no waiting for the promote job, still safe thanks to caching". Find the problems and fix them.
 
@@ -179,7 +179,7 @@ deploy-production:
 ::::deep[Solution 1]
 This job rebuilds the image in production, the very mistake from the start of this post. Caching makes the build faster, but the result can still differ from what was tested. Keep the `promote` job, find the digest by `sha-<commit>`, and deploy that digest.
 
-It deploys `latest`, so there is nothing to return to when you need a rollback. The scan runs after the image has been pushed and has no `exit-code: '1'`, so finding a vulnerability stops nothing. The actions are called by tag inside a job that can read production secrets, and the job declares no `permissions` of its own.
+It deploys `latest`, so when you need a rollback you can't tell which image was the previous one. The scan runs after the image has been pushed and has no `exit-code: '1'`, so the job carries on even when it finds a vulnerability. The actions are called by tag inside a job that can read production secrets, and the job declares no `permissions` of its own.
 
 To check the fix, read the running digest with `kubectl -n orders get deploy orders-service -o jsonpath='{..image}'` and compare it with the one that went to staging from the same commit.
 ::::

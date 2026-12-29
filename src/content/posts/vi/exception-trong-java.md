@@ -17,8 +17,8 @@ Exception tốt cho người gọi biết họ nên sửa dữ liệu, thử l�
 :::
 
 ::::sheet
-### Exception là gì
-Exception là một **object** mô tả sự cố lúc chạy. Chỗ phát hiện lỗi **`throw`**, chỗ đủ ngữ cảnh mới **`catch`**; không ai bắt thì thread chết.
+### Exception, `throw` và `catch`
+Exception là một object mô tả sự cố lúc chạy. Hàm phát hiện lỗi thì `throw`, hàm biết cách xử lý thì `catch`. Nếu không hàm nào bắt, thread sẽ dừng.
 
 ```mermaid
 flowchart TD
@@ -27,8 +27,8 @@ flowchart TD
   A -.->|không ai bắt| M["JVM in stack trace, thread dừng"]
 ```
 
-### Cây Throwable
-Mọi thứ ném được đều là `Throwable`. **Checked** bị compiler buộc "catch hoặc khai báo `throws`"; **unchecked** thì không.
+### Checked exception và unchecked exception
+Mọi thứ ném được đều là `Throwable`. Compiler buộc bạn `catch` hoặc khai báo `throws` với **checked exception**, còn **unchecked exception** thì không.
 
 | Nhánh | Loại | Ví dụ |
 | --- | --- | --- |
@@ -36,8 +36,8 @@ Mọi thứ ném được đều là `Throwable`. **Checked** bị compiler bu�
 | `Exception` (trừ Runtime) | checked | `IOException`, `SQLException` |
 | `RuntimeException` | unchecked, thường là bug | `NullPointerException` |
 
-### Bắt exception đúng thứ tự
-Các `catch` xét **từ trên xuống**, chỉ handler khớp đầu tiên chạy, nên **lớp con đứng trước lớp cha**.
+### Thứ tự các khối `catch`
+Java xét các khối `catch` từ trên xuống và chỉ chạy khối khớp đầu tiên, nên lớp con phải đứng trước lớp cha.
 
 ```java
 try {
@@ -49,35 +49,35 @@ try {
 }
 ```
 
-### finally và try-with-resources
-**`finally`** chạy cả khi `try` ném hay `return`. Với resource, dùng **try-with-resources**: đóng theo thứ tự ngược và giữ exception của `close()` dạng suppressed.
+### `finally` và try-with-resources
+`finally` chạy cả khi `try` ném lỗi hay `return`. Để đóng file và kết nối, hãy dùng **try-with-resources**, nó tự đóng theo thứ tự ngược với lúc mở.
 
-- Không có exception: `finally` và code phía sau đều chạy
-- Exception không `catch` nào khớp: `finally` chạy, code phía sau thì không
-- Không chạy `finally`: `System.exit()`, JVM crash, thread treo
-- `return` trong `finally` nuốt mất exception của `try`
+- Exception không được bắt thì `finally` vẫn chạy, code phía sau thì không
+- `finally` không chạy khi gọi `System.exit()` hoặc JVM crash
+- `return` trong `finally` làm mất exception của `try`
+- Lỗi khi đóng được gắn vào exception chính dưới dạng suppressed
 
-### Dùng exception cho đúng
-Ném khi method **không giữ được contract**; bọc lại thì luôn giữ **`cause`**. Chi phí chính là chụp stack trace lúc tạo exception.
+### Ném exception cụ thể và giữ `cause`
+Hãy ném exception khi method không làm được việc nó hứa. Khi bọc exception, luôn truyền exception gốc làm **cause**.
 
-- Đừng nuốt lỗi bằng `catch (Exception e) {}`
-- Đừng ném `Exception` chung, ném loại cụ thể
-- Đừng dùng exception cho luồng điều khiển thường
-- Bắt `InterruptedException` thì khôi phục cờ interrupt
+- Không để khối `catch (Exception e) {}` rỗng
+- Ném loại cụ thể, không ném `Exception` chung
+- Kết quả bình thường như không tìm thấy thì trả `Optional`
+- Bắt `InterruptedException` thì gọi lại `interrupt()` cho thread
 
 ### Ghi nhớ
-- Checked: compiler buộc catch hoặc khai báo; unchecked: không bắt buộc.
-- Catch lớp con trước lớp cha.
-- Resource mở bằng try-with-resources, không đóng tay trong `finally`.
-- Bọc exception luôn kèm cause.
+- Compiler chỉ bắt buộc xử lý checked exception.
+- Đặt `catch` của lớp con trước lớp cha.
+- Mở file và kết nối bằng try-with-resources.
+- Bọc exception thì truyền kèm exception gốc.
 ### Điểm phỏng vấn
-- Checked khác unchecked? → Checked bị compiler buộc catch hoặc `throws`.
-- `finally` có luôn chạy? → Gần như luôn, trừ `System.exit()`, JVM chết.
-- Exception tốn ở đâu? → Chụp stack trace lúc khởi tạo, tỉ lệ độ sâu stack.
+- Checked khác unchecked thế nào? → Compiler buộc bạn `catch` hoặc khai báo `throws` với checked.
+- `finally` có luôn chạy không? → Có, trừ khi gọi `System.exit()` hoặc JVM chết.
+- Vì sao tạo exception tốn thời gian? → JVM phải chụp stack trace, stack càng sâu càng tốn.
 ### Lỗi thường gặp
-- `return` trong `finally` làm exception gốc biến mất không dấu vết.
-- Bọc exception mà quên truyền `cause`, mất stack trace gốc.
-- Log production chỉ còn tên NPE, mất stack trace: do `OmitStackTraceInFastThrow`.
+- Viết `return` trong `finally` làm mất exception gốc.
+- Quên truyền `cause` khi bọc exception làm mất stack trace gốc.
+- Không biết `OmitStackTraceInFastThrow` làm NPE lặp lại mất stack trace.
 ::::
 
 ::::lab
@@ -126,11 +126,11 @@ Receipt pay(Gateway gateway, Order order) {
 }
 ```
 
-Có `try`, có ghi log, nhìn qua là cẩn thận. Nhưng controller nhận `null`, trả về 200 với body rỗng. Sau một giờ cao điểm, 1.200 đơn đứng ở "đang xử lý". Khách không biết nên bấm lại hay chờ. Trong log có đủ lỗi, còn mọi thứ phía trên `pay()` thì tưởng là đã xong.
+Có `try`, có ghi log, nhìn qua là cẩn thận. Nhưng controller nhận `null`, trả về 200 với body rỗng. Sau một giờ cao điểm, 1.200 đơn đứng ở "đang xử lý". Khách không biết nên bấm lại hay chờ. Trong log có đủ lỗi, còn các hàm gọi `pay()` thì vẫn coi như đã thanh toán xong.
 
-## Nói cho người gọi biết phải làm gì
+## Chọn exception theo cách người gọi xử lý lỗi
 
-`pay()` không biết ai đang gọi mình nên không tự quyết được. Việc của nó là báo lên cho đúng, và người gọi có ba hướng để đi.
+`pay()` không biết ai đang gọi mình nên không tự quyết được cách xử lý. Việc của nó là ném đúng loại exception, để người gọi chọn một trong ba cách xử lý.
 
 ```mermaid
 flowchart LR
@@ -139,9 +139,9 @@ flowchart LR
   F --> B["Bug, môi trường:<br/>dừng, log, báo 500"]
 ```
 
-Số tiền âm hay mã giảm giá hết hạn thì khách phải sửa rồi gửi lại, API trả 400 hoặc 409 kèm lý do. Timeout thì lát nữa có thể được, nên thử lại vài lần, vẫn không xong thì trả 503. Còn `null` lọt vào chỗ không được phép, hay máy hết bộ nhớ, thì phía trên không ai cứu được: dừng, ghi đủ stack trace, trả 500.
+Số tiền âm hay mã giảm giá hết hạn thì khách phải sửa rồi gửi lại, API trả 400 hoặc 409 kèm lý do. Timeout thì lát nữa có thể được, nên thử lại vài lần, vẫn không xong thì trả 503. Còn `null` lọt vào chỗ không được phép, hay máy hết bộ nhớ, thì người gọi không xử lý được: dừng request, ghi đủ stack trace, trả 500.
 
-Viết lại `pay()` để ba hướng đó tách nhau ra:
+Viết lại `pay()` để tách riêng ba trường hợp đó:
 
 ```java
 Receipt pay(Gateway gateway, Order order) {
@@ -162,31 +162,31 @@ Receipt pay(Gateway gateway, Order order) {
 
 Để ý chữ `e` ở cuối mỗi `throw` trong `catch`. Đó là nguyên nhân gốc (cause). Quên nó thì log chỉ còn "gateway timeout", mất luôn dòng cho biết hỏng ở đâu. Thứ tự hai `catch` cũng vậy: `SocketTimeoutException` là con của `IOException` nên phải đứng trước, đảo lại là không biên dịch được, compiler báo `exception SocketTimeoutException has already been caught`.
 
-## Compiler ép bắt IOException, bỏ qua IllegalArgumentException
+## Phân biệt checked exception và unchecked exception
 
-Mọi thứ ném được đều là `Throwable`, chia thành `Error` và `Exception`. `Error` là lúc chính JVM gặp nạn, như hết bộ nhớ, đừng bắt. `Exception` thì chia tiếp. `RuntimeException` cùng các con của nó, và cả `Error`, là unchecked: compiler không nhắc gì. Phần còn lại, như `IOException`, là checked: bạn phải `catch` hoặc ghi `throws` ở đầu hàm.
+Mọi thứ ném được đều là `Throwable`, chia thành `Error` và `Exception`. `Error` báo sự cố nghiêm trọng của chính JVM, như hết bộ nhớ, bạn không nên bắt. `Exception` thì chia tiếp. `RuntimeException` cùng các con của nó, và cả `Error`, là unchecked: compiler không nhắc gì. Phần còn lại, như `IOException`, là checked: bạn phải `catch` hoặc ghi `throws` ở đầu hàm.
 
 Khi tự viết exception cho nghiệp vụ, mình chọn unchecked. Checked bắt mọi hàm ở giữa phải ghi `throws` dù chúng chẳng làm được gì với lỗi, và vướng ngay khi gọi trong lambda hay stream. Nó chỉ đáng dùng khi người gọi ở sát bên và thật sự có cách xử lý.
 
 Cũng đừng ném exception cho chuyện bình thường. Tìm email mà không có là một kết quả hợp lệ, trả `Optional` cho gọn. Exception tốn nhất ở lúc tạo ra, vì JVM phải chụp lại cả call stack.
 
-## Bắt ở chỗ có việc để làm
+## Đặt try-catch ở tầng xử lý được exception
 
-Trước khi viết `catch`, thử nói thành lời xem bắt xong bạn làm gì. Đổi sang exception dễ hiểu hơn, như `pay()` vừa làm, là một việc. Thử lại cũng vậy. Nếu câu trả lời chỉ là "ghi log" thì để nó đi tiếp, vì mỗi tầng bắt, ghi rồi ném lại thì một lỗi hiện ra năm lần trong log.
+Trước khi viết `catch`, thử nói thành lời xem bắt xong bạn làm gì. Đổi sang exception dễ hiểu hơn, như `pay()` vừa làm, là một việc. Thử lại cũng vậy. Nếu câu trả lời chỉ là "ghi log" thì đừng bắt, để exception lên tầng trên, vì mỗi tầng bắt, ghi rồi ném lại thì một lỗi hiện ra năm lần trong log.
 
-`catch (Exception e)` có chỗ của nó ở vòng ngoài cùng: `@RestControllerAdvice` của Spring, vòng lặp đọc message, một job chạy nền. Chặn ở đó thì một message hỏng không kéo sập cả consumer. [Phần 2](https://steelreed.com/posts/xu-ly-loi-spring-boot/) làm tiếp chỗ này với Spring Boot.
+`catch (Exception e)` chỉ hợp lý ở tầng ngoài cùng: `@RestControllerAdvice` của Spring, vòng lặp đọc message, một job chạy nền. Bắt ở đó thì một message hỏng không làm dừng cả consumer. [Phần 2](https://steelreed.com/posts/xu-ly-loi-spring-boot/) làm tiếp chỗ này với Spring Boot.
 
-Có một exception dễ bị nuốt nhầm là `InterruptedException`. Nó là lời nhắn "dừng lại đi" gửi cho thread. Không ném lại được thì gọi `Thread.currentThread().interrupt()`, nếu không thread sẽ không biết mình được yêu cầu dừng.
+Có một exception hay bị bắt rồi bỏ qua là `InterruptedException`. Nó báo rằng có nơi khác yêu cầu thread này dừng lại. Không ném lại được thì gọi `Thread.currentThread().interrupt()`, nếu không thread sẽ không biết mình được yêu cầu dừng.
 
-## Đóng file mà không làm mất lỗi
+## Đóng file bằng try-with-resources thay cho finally
 
-`finally` chạy dù `try` xong êm, ném lỗi hay `return` giữa chừng, nên người ta từng dùng nó để đóng file. Cái bẫy là viết `return` trong đó: exception đang bay ra bị bỏ luôn, hàm trả về như không có chuyện gì.
+`finally` chạy dù `try` kết thúc bình thường, ném lỗi hay `return` giữa chừng, nên trước đây người ta dùng nó để đóng file. Lỗi hay gặp là viết `return` trong đó: exception đang được ném bị bỏ luôn, hàm trả về như không có lỗi.
 
 Giờ thì mở file, `Connection` hay stream bằng try-with-resources, `try (var in = Files.newInputStream(path)) { … }`. Ra khỏi khối là tự đóng, cái mở sau đóng trước. Lỡ lúc đóng cũng lỗi thì exception ban đầu vẫn đi ra, lỗi lúc đóng được gắn kèm và hiện trong stack trace với chữ `Suppressed`.
 
 ## Bài tập
 
-### Bài 1: Duyệt hàm retry
+### Bài 1: Tìm lỗi trong hàm retry bắt mọi exception
 
 Bạn nhờ AI làm cho `pay()` chịu lỗi tốt hơn, nó đưa hàm này kèm câu "thử lại 3 lần, an toàn". Test đường thuận vẫn xanh. Tìm lỗi, nghĩ ra một test làm nó đỏ, rồi sửa.
 
@@ -211,7 +211,7 @@ Receipt payWithRetry(Gateway gateway, Order order) {
 Sửa: gọi `pay()` ở trên thay cho `gateway.charge`, chỉ bắt lỗi tạm thời (`PaymentUnavailableException`), chờ một lúc giữa các lần, gửi cùng một idempotency key cho mọi lần thử, hết lượt thì ném lại kèm lỗi cuối làm `cause`.
 ::::
 
-### Bài 2: Log mất stack trace
+### Bài 2: Log NullPointerException bị mất stack trace
 
 Service chạy được 6 giờ thì log chỉ còn `java.lang.NullPointerException`, không có dòng `at` nào, khoảng 40.000 dòng mỗi phút. Lúc mới khởi động thì stack trace vẫn đầy đủ. Chuyện gì đang xảy ra, 15 phút đầu bạn làm gì, và sửa gốc ở đâu?
 

@@ -17,17 +17,17 @@ Với một con số như ghế trống hay tồn kho, gộp kiểm tra và tr�
 :::
 
 ::::sheet
-### Pessimistic và optimistic
-Khác nhau ở chỗ ai trả giá khi xung đột: **pessimistic** khoá trước nên người sau **chờ**; **optimistic** không khoá lúc đọc nên người sau **thất bại** và thử lại.
+### So sánh pessimistic và optimistic locking
+**Pessimistic locking** khoá dòng trước nên request sau phải chờ. **Optimistic locking** không khoá lúc đọc, nên request ghi sau thất bại và phải thử lại.
 
 | | Pessimistic | Optimistic |
 | --- | --- | --- |
 | Cách làm | `SELECT ... FOR UPDATE` | Kiểm cột `version` lúc ghi |
-| Hợp với | Dòng nóng, thử lại tốn kém | Ít contention, đọc nhiều |
-| Rủi ro | Deadlock, cạn pool | Retry storm, từ chối oan |
+| Hợp với | Nhiều request sửa một dòng | Ít tranh chấp, đọc nhiều |
+| Rủi ro | Deadlock, cạn connection pool | Thử lại nhiều, từ chối khi còn ghế |
 
-### Optimistic chạy bằng version
-Câu ghi là một phép **compare-and-swap** (so sánh rồi mới đổi): chỉ ghi khi `version` còn bằng giá trị đã đọc. JPA chỉ cần `@Version`.
+### Optimistic locking với cột version
+Câu `UPDATE` chỉ ghi khi `version` còn bằng giá trị đã đọc, gọi là compare-and-swap. Với JPA, bạn chỉ cần thêm `@Version`.
 
 ```sql
 UPDATE flight
@@ -37,18 +37,18 @@ WHERE id = 1 AND version = 7;
 -- 0 dòng: có người sửa trước, thử lại
 ```
 
-### Counter ghế dùng gì
-Đo 100 ghế, 400 request đồng thời: **conditional update** (`WHERE available_seats > 0`) đúng và nhanh nhất, vì kiểm tra và ghi nằm trong một câu.
+### Trừ số ghế bằng UPDATE có điều kiện
+Với 100 ghế và 400 request đồng thời, **conditional update** (`WHERE available_seats > 0`) đúng và nhanh nhất, vì kiểm tra và ghi nằm trong một câu.
 
 | Chiến lược | Kết quả | Thời gian |
 | --- | --- | --- |
-| Naive đọc rồi ghi | Bán 400 vé, sai | 571 ms |
+| Đọc rồi ghi, không khoá | Bán 400 vé, sai | 571 ms |
 | `FOR UPDATE` | Đúng, 0 retry | 266 ms |
 | Conditional `UPDATE` | Đúng, 0 retry | 203 ms |
-| Optimistic, 5 lần thử | 176 khách bị từ chối oan | 484 ms |
+| Optimistic, 5 lần thử | Đúng, 176 khách bị từ chối khi còn ghế | 484 ms |
 
-### Distributed lock cần fencing token
-Lock Redis có **TTL** nên có thể hết hạn giữa chừng (GC pause, mạng chậm). `version` ở database là **fencing token**: chặn lần ghi của người đã mất lock.
+### Redis distributed lock cần fencing token
+Redis lock có TTL nên có thể hết hạn giữa chừng khi GC dừng lâu hoặc mạng chậm. Cột `version` là **fencing token**, chặn lần ghi của request đã mất lock.
 
 ```mermaid
 flowchart TD
@@ -60,26 +60,26 @@ flowchart TD
   E -->|"Có"| G["DB từ chối A, đúng 100"]
 ```
 
-### Chống deadlock
-Deadlock cần đủ bốn điều kiện Coffman; phá **chờ vòng tròn** là dễ nhất.
+### Tránh deadlock bằng cách khoá theo thứ tự id
+Deadlock cần đủ bốn điều kiện Coffman, và điều kiện dễ phá nhất là chờ vòng tròn.
 
-- Khoá theo thứ tự cố định: id nhỏ trước, bất kể chiều chuyển.
-- Lấy mọi lock trong một câu: `ORDER BY id FOR UPDATE`.
-- Vẫn giữ vòng retry cho lỗi 1213.
-- "Trừ trước, cộng sau" là luật nghiệp vụ, không chống deadlock.
+- Luôn khoá id nhỏ trước, bất kể chiều chuyển tiền.
+- Lấy mọi lock trong một câu `ORDER BY id FOR UPDATE`.
+- Vẫn thử lại khi gặp lỗi 1213.
+- Quy tắc "trừ trước, cộng sau" không chống được deadlock.
 
 ### Ghi nhớ
-- Pessimistic: người sau chờ. Optimistic: người sau thất bại, thử lại.
-- Counter một dòng: conditional `UPDATE` là mặc định.
-- Distributed lock luôn kèm `version` ở nơi ghi cuối.
+- Pessimistic bắt request sau chờ, optimistic bắt request sau thử lại.
+- Trừ một con số trên một dòng thì thử conditional `UPDATE` trước.
+- Dùng distributed lock thì câu ghi cuối vẫn phải kiểm `version`.
 - `synchronized` chỉ khoá trong một JVM, không khoá database.
 ### Điểm phỏng vấn
-- Khi nào chọn optimistic? → Contention thấp; dòng nóng thì pessimistic hoặc conditional update.
-- Vì sao cần cả lock lẫn version? → Lock có TTL, version chặn người mất lock.
-- Vì sao không dùng timestamp làm version? → Trùng trong cùng giây, đồng hồ có thể chạy lùi.
+- Khi nào chọn optimistic? → Khi ít tranh chấp. Nhiều request sửa một dòng thì dùng pessimistic hoặc conditional update.
+- Vì sao cần cả lock lẫn version? → Lock có thể hết hạn, version chặn request đã mất lock.
+- Vì sao không dùng timestamp làm version? → Hai lần ghi có thể trùng giây, đồng hồ có thể chạy lùi.
 ### Lỗi thường gặp
-- Dùng optimistic trên dòng nóng: retry storm, từ chối khách khi còn ghế.
-- Nghĩ optimistic không bao giờ deadlock: `UPDATE` vẫn lấy X lock tới commit.
+- Dùng optimistic khi nhiều request sửa một dòng, khách bị từ chối dù còn ghế.
+- Nghĩ optimistic không bao giờ deadlock, trong khi `UPDATE` vẫn giữ X lock tới commit.
 - Đặt retry bên trong `@Transactional` thay vì bọc ngoài transaction.
 ::::
 
@@ -118,19 +118,19 @@ Chuyến bay có 100 ghế, 400 request đặt vé tới cùng lúc. Code đọc
 
 Nhiều request đọc cùng một con số rồi ghi đè lên nhau. Mấy cách sửa dưới đây được đo trên cùng một bài, 32 thread, MySQL 8.4.
 
-## synchronized chỉ giữ được một máy
+## synchronized chỉ khoá trong một JVM
 
-Cách đầu tiên nhiều người nghĩ tới là thêm `synchronized` vào method đặt vé. Test xanh. Production có ba instance thì lại bán lố, vì mỗi JVM giữ một khoá riêng, không biết tới hai cái kia. Ghế nằm trong database thì chỗ giữ trật tự cũng phải là database.
+Cách đầu tiên nhiều người nghĩ tới là thêm `synchronized` vào method đặt vé. Test chạy qua. Production có ba instance thì vẫn bán quá số ghế, vì mỗi JVM giữ một khoá riêng, không biết tới khoá của hai JVM kia. Số ghế nằm trong database nên việc khoá cũng phải làm ở database.
 
-## Cho người sau đứng chờ
+## SELECT FOR UPDATE bắt request sau phải chờ
 
 `SELECT ... FOR UPDATE` đọc một dòng và khoá luôn nó tới khi transaction kết thúc. Request thứ hai phải đợi, tới lượt mới thấy số ghế đã trừ. Cách này tên là pessimistic locking, khoá bi quan. Kết quả đúng 100 vé, không ai phải thử lại, hết 266 ms.
 
-Cái giá nằm ở lúc chờ, vì mỗi người đứng chờ giữ một connection. Đang cầm khoá mà gọi API của hãng bay, họ trả lời mất 8 giây là cả hàng phía sau đứng thêm 8 giây.
+Nhược điểm là mỗi request đang chờ giữ một connection. Nếu bạn gọi API của hãng bay trong lúc giữ khoá và API mất 8 giây để trả lời, mọi request phía sau phải chờ thêm 8 giây.
 
-## Kiểm tra và trừ trong cùng một câu
+## UPDATE có điều kiện kiểm tra và trừ ghế trong một câu
 
-Chỉ đếm ghế thì chưa cần khoá trước:
+Nếu chỉ cần trừ số ghế thì chưa cần khoá trước:
 
 ```java
 public interface FlightRepository extends JpaRepository<Flight, Long> {
@@ -151,31 +151,31 @@ class Flight {
 }
 ```
 
-`decrementIfAvailable` trả 1 là đặt được, trả 0 là hết ghế, giữa lúc xem và lúc trừ không còn khe hở nào. Đúng 100 vé, 203 ms, nhanh nhất trong cả bài. Với tồn kho, số ghế hay số lượt của mã giảm giá, mình thử cách này trước. Khi phải đọc thêm vài bảng mới biết có cho đặt hay không thì quay lại `findForUpdate`.
+`decrementIfAvailable` trả 1 là đặt được, trả 0 là hết ghế, và không request nào chen được vào giữa lúc kiểm tra và lúc trừ. Đúng 100 vé, 203 ms, nhanh nhất trong cả bài. Với tồn kho, số ghế hay số lượt của mã giảm giá, mình thử cách này trước. Khi phải đọc thêm vài bảng mới biết có cho đặt hay không thì quay lại `findForUpdate`.
 
 Để ý là câu `update` viết tay không tự tăng `version`. Nếu chỗ khác sửa chuyến bay qua entity và dựa vào `@Version`, thêm `f.version = f.version + 1` vào câu này.
 
-## Còn ghế mà khách vẫn bị từ chối
+## Optimistic locking từ chối khách khi nhiều người cùng ghi
 
 Field `@Version` ở trên là cách thứ ba, optimistic locking, khoá lạc quan. Lúc đọc không khoá gì. Lúc ghi, nếu ai đó đã sửa trước thì `version` khác rồi, câu ghi đổi 0 dòng và bạn nhận `OptimisticLockException`. Đọc lại, thử lại.
 
-Đem đi bán vé thì vẫn đúng 100 vé, nhưng 176 khách bị báo lỗi trong lúc còn ghế. Mỗi lượt chỉ một người ghi được, những người khác làm lại từ đầu, năm lần không trúng thì bị trả về. Tổng cộng 1.028 lần thử lại, 484 ms.
+Dùng cách này để bán vé thì vẫn đúng 100 vé, nhưng 176 khách bị báo lỗi trong lúc còn ghế. Mỗi lượt chỉ một người ghi được, những người khác làm lại từ đầu, thử năm lần không ghi được thì nhận lỗi. Tổng cộng 1.028 lần thử lại, 484 ms.
 
-Chỗ hợp với nó là form hồ sơ khách hàng, mở ra năm phút mới bấm lưu, và hiếm khi hai người cùng sửa một khách. Nhớ để vòng thử lại nằm ngoài transaction, và đừng lấy thời gian sửa cuối làm `version`, vì hai lần ghi trong cùng một giây sẽ lọt qua.
+Chỗ hợp với nó là form hồ sơ khách hàng, mở ra năm phút mới bấm lưu, và hiếm khi hai người cùng sửa một khách. Nhớ để vòng thử lại nằm ngoài transaction, và đừng lấy thời gian sửa cuối làm `version`, vì hai lần ghi trong cùng một giây có thể mang cùng giá trị và ghi đè lên nhau.
 
-## Redis lock bán ra 311 vé
+## Redis lock hết hạn giữa chừng làm bán quá số ghế
 
-Có team đặt thêm một cái khoá trong Redis trước khi chạm vào database. Khoá này phải có thời hạn (TTL) để lỡ máy giữ nó chết thì nó tự nhả. Khi đo, TTL được đặt 5 ms, ngắn hơn phần việc bên trong, và ra 311 vé. Người giữ khoá chưa làm xong thì khoá đã hết hạn, người khác lấy được, rồi cả hai cùng ghi. TTL 5 giây cũng ra cảnh đó, chỉ hiếm hơn, khi JVM dừng dọn rác lâu hay mạng chậm.
+Có team đặt thêm một cái khoá trong Redis trước khi chạm vào database. Khoá này phải có thời hạn (TTL) để lỡ máy giữ nó chết thì nó tự nhả. Khi đo, TTL được đặt 5 ms, ngắn hơn phần việc bên trong, và ra 311 vé. Người giữ khoá chưa làm xong thì khoá đã hết hạn, người khác lấy được, rồi cả hai cùng ghi. TTL 5 giây cũng gặp lỗi này khi JVM dừng lâu để dọn rác hoặc mạng chậm, chỉ là hiếm hơn.
 
-Thêm `version` vào câu ghi thì lại đúng 100 vé, vì người đã mất khoá sẽ ghi trượt. Cột `version` lúc này làm việc của một fencing token. Đổi lại mất 2.351 ms và 211 khách bị từ chối oan, nên chỉ để giữ một dòng trong database thì đừng dựng Redis lock. Nó đáng dùng khi việc cần độc quyền nằm ngoài database, xem [review distributed lock bằng Redis](https://steelreed.com/posts/redis-distributed-lock-review/).
+Thêm `version` vào câu ghi thì lại đúng 100 vé, vì câu ghi của request đã mất khoá đổi 0 dòng. Cột `version` lúc này làm việc của một fencing token. Đổi lại mất 2.351 ms và 211 khách bị từ chối dù còn ghế, nên chỉ để giữ một dòng trong database thì đừng dựng Redis lock. Nó đáng dùng khi việc cần độc quyền nằm ngoài database, xem [review distributed lock bằng Redis](https://steelreed.com/posts/redis-distributed-lock-review/).
 
-## Khi phải khoá hai dòng
+## Khoá hai dòng theo thứ tự id để tránh deadlock
 
 An chuyển tiền cho Bình đúng lúc Bình chuyển cho An. Mỗi bên khoá tài khoản người gửi rồi chờ tài khoản kia, InnoDB phải huỷ một bên với lỗi 1213. Khoá theo thứ tự id thì hết: `SELECT ... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. Dùng `version` cũng không tránh được, vì câu `UPDATE` nào cũng giữ khoá dòng tới lúc commit. Vòng thử lại cho lỗi 1213 viết sẵn ở [bài transaction](https://steelreed.com/posts/transaction-isolation-locking/).
 
 ## Bài tập
 
-### Bài 1: Duyệt "đã chống bán quá bằng Redis lock"
+### Bài 1: Tìm lỗi trong code đặt vé dùng Redis lock
 
 Bạn nhờ AI viết phần đặt vé và nhận được: lấy Redis lock `SET lock:flight:1 token NX PX 5000`, đọc ghế, gọi API giữ chỗ của hãng bay (thường 200 ms, lúc chậm 8 giây), ghi `available_seats = ?`, rồi xoá lock. Kèm câu "lock độc quyền nên không thể bán quá". Tìm lỗi và sửa.
 
@@ -189,7 +189,7 @@ Sửa ở câu ghi trước: `UPDATE ... SET available_seats = available_seats -
 Test: TTL 5 ms, việc bên trong 10 ms, 400 request. Số booking cộng số ghế còn phải luôn bằng 100.
 ::::
 
-### Bài 2: Chọn giữa optimistic và pessimistic
+### Bài 2: Chọn optimistic hay pessimistic locking
 
 (a) Sửa hồ sơ khách hàng, người dùng mở form 5 phút rồi bấm lưu. (b) Chuyển tiền giữa hai tài khoản. (c) Flash sale 1.000 suất, 50.000 request trong 10 giây. Chọn cách khoá cho từng trường hợp.
 

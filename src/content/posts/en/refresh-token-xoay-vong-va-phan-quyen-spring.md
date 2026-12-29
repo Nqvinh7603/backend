@@ -17,17 +17,17 @@ Make the refresh token a random string, keep only its hash in the database, and 
 :::
 
 ::::sheet
-### Refresh tokens in the database
-A refresh token must be **revocable**, so it's a DB row: a random 256-bit string, **not a JWT**. The DB stores only its SHA-256, tagged with a `familyId` per login.
+### Storing refresh tokens in the database
+A refresh token must be revocable, so it is a random 256-bit string in the database rather than a JWT. The table stores only its SHA-256 hash and `familyId`.
 
 | Field | Purpose |
 | --- | --- |
-| `tokenHash` | A DB leak doesn't leak tokens |
-| `familyId` | Groups tokens from one login |
-| `revokedAt`, `expiresAt` | Revocation, expiry |
+| `tokenHash` | A leaked database doesn't leak tokens |
+| `familyId` | Groups the tokens from one login |
+| `revokedAt`, `expiresAt` | Revocation and expiry times |
 
-### Rotation and reuse detection
-Each refresh revokes the old token and issues a new one in the same family. A **revoked** token showing up again means it was copied, so revoke the **whole family**.
+### Refresh token rotation and reuse detection
+Each refresh revokes the old token and issues a new one in the same **family**. If a revoked token shows up again, it was probably copied, so revoke the family.
 
 ```mermaid
 sequenceDiagram
@@ -40,23 +40,23 @@ sequenceDiagram
   API-->>A: 401, whole family revoked
 ```
 
-### Three details that decide correctness
-The rotation code is short, but missing any of these three breaks it silently.
+### Row lock, noRollbackFor and Clock when rotating tokens
+If either of the first two is missing, the code runs but behaves wrongly.
 
-- **`PESSIMISTIC_WRITE`**: two tabs can't both refresh successfully
-- **`noRollbackFor`**: return 401 and still commit the revocation
-- Injected `Clock`: tests move time, no `sleep`
+- `PESSIMISTIC_WRITE` locks the row so two tabs can't both refresh
+- `noRollbackFor` keeps the family revocation when the answer is 401
+- An injected `Clock` lets tests move time without `sleep`
 
-### Cookie and logout
-The refresh token travels in a cookie with a narrow `Path`; the access token goes in the body. Logout revokes this device's family and clears the cookie with `Max-Age=0`.
+### HttpOnly cookie for the refresh token and logout
+The refresh token travels in a cookie with a narrow `Path`, the access token in the body. Logout revokes the device's family and clears the cookie with `Max-Age=0`.
 
 ```text
 Set-Cookie: refresh_token=...; HttpOnly; Secure;
   SameSite=Strict; Path=/api/v1/auth
 ```
 
-### Roles, authorities and permissions
-Spring has only **`GrantedAuthority`** (a string). A role is an authority prefixed `ROLE_`; in the lab a permission is (method, path) in the DB, checked by a custom `AuthorizationManager`.
+### Roles, authorities and permissions in Spring Security
+Spring Security only checks the **`GrantedAuthority`** string. A role is an authority with the `ROLE_` prefix. In the lab a permission is a method and path in the database, checked by a custom `AuthorizationManager`.
 
 ```mermaid
 flowchart TD
@@ -67,8 +67,8 @@ flowchart TD
   R -->|"no"| F["403"]
 ```
 
-### Two layers of authorization
-URL permissions ask "may this role call this endpoint"; **`@PreAuthorize`** and the service enforce rules URLs can't express, like "you can't delete yourself".
+### Authorization by URL and by @PreAuthorize
+The URL layer checks whether a role may call an endpoint. **`@PreAuthorize`** and the service hold rules a URL can't express, such as no self-deletion.
 
 | Who calls `DELETE /users/{id}` | Result |
 | --- | --- |
@@ -77,18 +77,18 @@ URL permissions ask "may this role call this endpoint"; **`@PreAuthorize`** and 
 | ADMIN deleting themself | 400 |
 
 ### Remember
-- Refresh token: random, stored hashed, rotated on every use.
-- Reusing a revoked token → revoke the whole family.
+- A refresh token is random, stored hashed and replaced on every use.
+- If a revoked token is reused, revoke the whole family.
 - `hasRole('ADMIN')` checks the authority `ROLE_ADMIN`.
-- Integration tests cover 200, 403 and 401.
+- Integration tests should cover 200, 403 and 401.
 ### Interview points
-- Why SHA-256, not BCrypt? → Token is already 256 random bits; lookup must be fast.
-- What goes wrong implementing rotation? → No row lock, rollback undoes the revocation.
-- Per-request DB permission check in production? → Cache role-to-permission map.
+- Why SHA-256 instead of BCrypt? → The token can't be guessed, and lookup must be fast.
+- What goes wrong when implementing rotation? → No row lock, or a rollback undoes the revocation.
+- How do you check permissions under heavy load? → Cache them per role.
 ### Common mistakes
 - `@ExceptionHandler(Exception.class)` turns `@PreAuthorize`'s 403 into a 500.
-- Reading roles after the transaction closed: `LazyInitializationException`.
-- A flaky network resends the old token and logs the real user out.
+- Reading roles after the transaction closed, causing `LazyInitializationException`.
+- A weak network makes the client resend the old token, and the real user is logged out.
 ::::
 
 At nine in the morning, An's app exchanges refresh token R1 for a new access token, as it does every 15 minutes. At half past nine someone else tries to exchange R1 too. They copied it just before nine, through an XSS bug.
@@ -108,15 +108,15 @@ sequenceDiagram
   API-->>U: 401, must log in again
 ```
 
-R1 was already exchanged and it showed up again, so two people are holding it. The server can't tell which one is An, so it cancels the whole chain. An has to log in once more, and the thief has lost the way in.
+R1 was already exchanged and it showed up again, so two people are holding it. The server can't tell which one is An, so it cancels the whole chain. An has to log in once more, and the thief no longer has a token that works.
 
-## What the refresh_token table holds
+## Storing the refresh token hash in the database
 
 Only the server ever reads a refresh token, so a random 256-bit string is enough. Using a JWT here tempts the next developer to think "the signature is fine, we're done" and drop the database lookup.
 
-The table stores only the SHA-256 of that string, so a leaked database doesn't leak tokens. Passwords need BCrypt because people choose guessable ones. Nobody can guess 256 random bits, so a fast hash is fine and lets you look it up through an index. Each login creates a `family_id`, and every token exchanged after that carries the same one. That way, logging out on the phone doesn't throw the laptop out.
+The table stores only the SHA-256 of that string, so a leaked database doesn't leak tokens. Passwords need BCrypt because people choose guessable ones. Nobody can guess 256 random bits, so a fast hash is fine and lets you look it up through an index. Each login creates a `family_id`, and every token exchanged after that carries the same one. That way, logging out on the phone doesn't log out the laptop.
 
-## Exchange the token in one transaction
+## Rotating the refresh token in one transaction
 
 ```java
 @Transactional(noRollbackFor = InvalidRefreshTokenException.class)   // family revocation commits even on 401
@@ -145,19 +145,19 @@ The row lock has a downside. When two tabs exchange R1 at once, the second one w
 
 Expired tokens just stay in the table, so add a nightly job that `DELETE`s them.
 
-## The cookie goes to two places only
+## Sending the refresh token in an HttpOnly cookie, and logout
 
-The refresh token reaches the browser in a cookie with `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript can't read it, and thanks to `Path` the browser only sends it to refresh and logout. If the frontend is on a different site altogether, `Strict` keeps the cookie from being sent, so you need `None` plus a CSRF token.
+The refresh token reaches the browser in a cookie with `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript can't read it, and thanks to `Path` the browser only sends it to endpoints under `/api/v1/auth`, such as refresh and logout. If the frontend is on a different site altogether, `Strict` keeps the cookie from being sent, so you need `None` plus a CSRF token.
 
 On logout, revoke the family and return the cookie with `Max-Age=0`. An access token that is already out lives through the rest of its 15 minutes. Most systems can accept that. If you need to cut it off at once, add a blocklist by `jti`.
 
-## HR may delete, and still gets a 403
+## @PreAuthorize returns 403 even when the role has permission
 
 Once there is a token, the next question is what this person may do. Spring Security only knows one thing, a string called `GrantedAuthority`. A role is the same string with `ROLE_` in front, so `hasRole('ADMIN')` looks for `ROLE_ADMIN`.
 
 In the lab behind this post, permissions are stored in the database as a method and a path. For example, the HR role may call `DELETE /api/v1/users/{id}`. A custom `AuthorizationManager` looks at that table on every request, so permissions can change without a deploy. And yet HR gets a 403 when deleting a user, because the method inside has `@PreAuthorize("hasRole('ADMIN')")`.
 
-The two layers answer different questions. The outer one asks whether this role may call this endpoint. The inner one holds rules a URL can't express, such as admins not being allowed to delete themselves. I keep rules that change often in the table, and business rules in `@PreAuthorize` or the service, with a note so the next person doesn't have to search in two places.
+The two layers check different things. The outer one checks whether this role may call this endpoint. The inner one holds rules a URL can't express, such as admins not being allowed to delete themselves. I keep rules that change often in the table, and business rules in `@PreAuthorize` or the service, with a note so the next person doesn't have to search in two places.
 
 Under heavy load, cache permissions per role and clear the cache when someone edits them. Don't put the whole list into the JWT, because a permission you removed would keep working until the token expires.
 
@@ -165,7 +165,7 @@ If the app has an `@ExceptionHandler(Exception.class)`, add a separate handler f
 
 ## Exercises
 
-### Exercise 1: Review a `rotate` that "detects reuse"
+### Exercise 1: Find the bugs in a rotate method that detects reuse
 
 The AI writes `rotate` with a plain `@Transactional`, a `findByTokenHash` without a lock, and the note "reusing an old token revokes the whole family". You try it by hand: the old token gets a 401 as promised, but afterwards the new token **still** works. With two tabs refreshing at once, both receive a new token. Why, and which tests would catch it?
 
@@ -177,7 +177,7 @@ Both tabs win because nobody locks the row, so both read a token that isn't revo
 First test: refresh R1 and get R2, refresh R1 again and get 401, then refresh R2 and get 401 as well. Second test: two threads refresh R1 through a `CountDownLatch` against a real database, and exactly one succeeds.
 ::::
 
-### Exercise 2: Real users get kicked out
+### Exercise 2: Mobile users are logged out on weak networks
 
 Since rotation was turned on, 3% of mobile users are logged out every day, mostly in areas with weak signal. The log has `Refresh token reuse detected` for those same users, with two requests 1 to 2 seconds apart from the same IP. What is going on, and what do you suggest?
 

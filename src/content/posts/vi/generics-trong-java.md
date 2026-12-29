@@ -15,8 +15,8 @@ Compiler kiểm tra kiểu xong thì xoá phần trong dấu `<>`, nên lúc ch�
 :::
 
 ::::sheet
-### Vì sao cần generics
-Không có generics, nhét nhầm kiểu chỉ lộ ra **lúc chạy**. Có generics, compiler chặn ngay **lúc compile** và tự chèn cast luôn đúng.
+### Generics bắt lỗi sai kiểu lúc biên dịch
+Generics giúp compiler báo lỗi sai kiểu ngay khi biên dịch. Không có nó, lỗi chỉ lộ ra lúc chạy.
 
 ```java
 List names = new ArrayList();      // raw type
@@ -28,17 +28,17 @@ List<String> safe = new ArrayList<>();
 String first = safe.get(0);        // không cần cast
 ```
 
-### Generic class, generic method, thuật ngữ
-Đặt type parameter ở **class** khi kiểu là trạng thái của object; ở **method** khi kiểu chỉ gắn với một lần gọi. Static method không thấy `T` của class.
+### Generic class, generic method và type parameter
+Đặt type parameter ở class khi kiểu thuộc về object, ở method khi kiểu chỉ dùng cho một lần gọi. Static method không dùng được `T` của class.
 
-- `T` trong `class Box<T>`: type parameter; `String` trong `Box<String>`: type argument
-- `Box<String>`: parameterized type; `Box` trơn: raw type
-- `new Box<>(...)`: diamond, suy kiểu từ vế trái
-- Bound `<T extends X>`: luôn `extends`, nhiều bound nối `&`
-- Generic method: `static <T> T first(List<T>)`, kiểu gắn với một lần gọi
+- `T` trong `class Box<T>` là type parameter, `String` trong `Box<String>` là type argument.
+- `Box<String>` là parameterized type, `Box` là raw type.
+- `new Box<>(...)` để compiler suy ra kiểu từ vế trái.
+- Giới hạn kiểu viết `<T extends X>`, nhiều giới hạn nối bằng `&`.
+- Generic method khai báo `<T>` trước kiểu trả về.
 
-### Invariance và wildcard
-Nếu `List<Integer>` là `List<Number>` thì nhét được `Double` vào list số nguyên. Nên generics **invariant**; wildcard nới lỏng mà vẫn an toàn.
+### Invariance và wildcard trong generics
+Generics là **invariant**, nên `List<Integer>` không dùng thay `List<Number>` được. Wildcard cho method nhận nhiều kiểu hơn mà vẫn an toàn.
 
 | Wildcard | Đọc ra | Ghi vào |
 | --- | --- | --- |
@@ -46,8 +46,8 @@ Nếu `List<Integer>` là `List<Number>` thì nhét được `Double` vào list 
 | `? extends Number` | `Number` | Chỉ `null` |
 | `? super Integer` | `Object` | `Integer` và lớp con |
 
-### Quy tắc PECS
-**Producer Extends, Consumer Super** (Joshua Bloch, *Effective Java*). Hỏi: method **đọc** từ tham số hay **ghi** vào nó?
+### Quy tắc PECS để chọn extends hay super
+**PECS** viết tắt của Producer Extends, Consumer Super. Tham số chỉ đọc ra thì dùng `extends`, chỉ ghi vào thì dùng `super`.
 
 ```mermaid
 flowchart TD
@@ -68,8 +68,8 @@ void sort(Comparator<? super E> c)
     Function<? super T, ? extends R> mapper)
 ```
 
-### Type erasure và những gì nó cấm
-Compiler kiểm tra kiểu đầy đủ, rồi thay `T` bằng bound (hoặc `Object`), chèn cast và sinh bridge method. Lý do: **tương thích ngược** với code trước Java 5.
+### Type erasure và những điều generics không làm được
+**Type erasure** là việc compiler kiểm tra kiểu xong thì thay `T` bằng `Object` hoặc giới hạn của nó và chèn phép ép kiểu. Nhờ vậy code mới chạy chung được với code trước Java 5.
 
 | Không làm được | Thay bằng |
 | --- | --- |
@@ -78,11 +78,11 @@ Compiler kiểm tra kiểu đầy đủ, rồi thay `T` bằng bound (hoặc `Ob
 | `new T[n]` | `Array.newInstance`, `toArray(String[]::new)` |
 | Overload chỉ khác type argument | Đặt tên method khác nhau |
 
-### Raw type và heap pollution
-**Raw type** tắt kiểm tra generic; `ClassCastException` xảy ra ở chỗ đọc, xa chỗ ghi sai. Tìm thủ phạm bằng `Collections.checkedList(list, String.class)`.
+### Raw type gây heap pollution
+**Raw type** tắt kiểm tra generics, nên phần tử sai kiểu tới chỗ đọc mới báo lỗi. `Collections.checkedList(list, String.class)` báo lỗi ngay ở dòng ghi sai.
 
-### Lấy lại kiểu lúc runtime
-Khai báo (field, method, kiểu cha) vẫn nằm trong attribute `Signature` của `.class`. Cần kiểu lúc chạy thì **truyền kiểu vào như một giá trị**.
+### Lấy kiểu generic lúc chạy bằng Class và TypeReference
+Khai báo của field, method và lớp cha vẫn giữ kiểu trong file `.class`. Code cần kiểu lúc chạy thì nhận nó qua tham số.
 
 | Cách | Hợp khi |
 | --- | --- |
@@ -91,15 +91,15 @@ Khai báo (field, method, kiểu cha) vẫn nằm trong attribute `Signature` c�
 | `new TypeReference<List<User>>() {}` | Deserialize JSON, HTTP client |
 
 ### Điểm phỏng vấn
-- `List<Integer>` có phải `List<Number>`? → Không, generics invariant.
-- Vì sao không `add` vào `? extends Number`? → Kiểu thật có thể là `List<Double>`.
-- Type erasure là gì? → Kiểm tra kiểu lúc compile, xoá type argument khỏi bytecode.
-- Vì sao không `new T()`? → Runtime không biết `T`; truyền `Supplier<T>`.
+- `List<Integer>` có phải `List<Number>` không? → Không, vì generics là invariant.
+- Vì sao không `add` được vào `List<? extends Number>`? → Kiểu thật có thể là `List<Double>`.
+- Type erasure là gì? → Compiler kiểm tra kiểu xong thì xoá type argument khỏi object.
+- Vì sao không viết được `new T()`? → Lúc chạy không biết `T` là class nào, nên truyền `Supplier<T>`.
 ### Lỗi thường gặp
-- `var list = new ArrayList<>()` ra `ArrayList<Object>`, add gì cũng compile.
-- `<T> total(List<Item<T>>)` không nhận list trộn `Item<Integer>`, `Item<String>`.
-- Trả về `List<? extends Number>`, bắt caller mang wildcard khắp nơi.
-- `readValue(json, List.class)` trả list `LinkedHashMap`, không phải `User`.
+- `var list = new ArrayList<>()` tạo `ArrayList<Object>`, nên thêm kiểu gì cũng biên dịch được.
+- `<T> total(List<Item<T>>)` không nhận list chứa lẫn `Item<Integer>` và `Item<String>`.
+- Trả về `List<? extends Number>` khiến mọi nơi gọi phải mang theo wildcard.
+- `readValue(json, List.class)` trả về list `LinkedHashMap` thay vì `User`.
 ::::
 
 ::::lab
@@ -140,24 +140,24 @@ Job đối soát đêm đọc 12.000 đơn từ một file JSON:
 List<Order> orders = objectMapper.readValue(json, List.class);
 ```
 
-Dòng này biên dịch được, chỉ kèm một cảnh báo unchecked. Test chạy với list rỗng nên xanh. Lên production, `orders.get(0).total()` ném `ClassCastException`, nói rằng `LinkedHashMap` không ép được sang `Order`. Chỗ nổ cách chỗ đọc JSON ba tầng gọi hàm, và file có dòng nổ thì chẳng ai vừa sửa.
+Dòng này biên dịch được, chỉ kèm một cảnh báo unchecked. Test chạy với list rỗng nên xanh. Lên production, `orders.get(0).total()` ném `ClassCastException`, nói rằng `LinkedHashMap` không ép được sang `Order`. Chỗ ném lỗi cách chỗ đọc JSON ba tầng gọi hàm, và file có dòng đó thì gần đây không ai sửa.
 
-## Biên dịch xong là kiểu bị xoá
+## Type erasure xoá kiểu generic sau khi biên dịch
 
 `List.class` chỉ nói với Jackson "cho tôi một cái list". Nó không biết trong đó là đơn hàng nên dựng mỗi phần tử thành một `LinkedHashMap`. Gán list đó vào `List<Order>` thì compiler không kiểm được, đành cảnh báo rồi cho qua.
 
-Tới lúc chạy cũng không ai kiểm nữa. Java soát kiểu khi biên dịch, sau đó bỏ phần trong dấu `<>` khỏi object, gọi là type erasure. Đổi lại, ở mỗi chỗ lấy phần tử ra, compiler lén chèn một phép ép kiểu.
+Tới lúc chạy cũng không ai kiểm nữa. Java soát kiểu khi biên dịch, sau đó bỏ phần trong dấu `<>` khỏi object, gọi là type erasure. Đổi lại, ở mỗi chỗ lấy phần tử ra, compiler tự chèn một phép ép kiểu.
 
 ```java
 // lúc chạy hai list là cùng một class
 new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass();   // true
 ```
 
-Vì vậy lỗi nổ ở `get()`, nơi có phép ép kiểu, còn lúc nhét nhầm vào thì im lặng. Gặp `ClassCastException` ở một dòng trông vô can, hãy đi ngược lên xem list đó được đổ dữ liệu từ đâu.
+Vì vậy lỗi xảy ra ở `get()`, nơi có phép ép kiểu, còn lúc thêm nhầm kiểu vào thì không có lỗi nào. Gặp `ClassCastException` ở một dòng trông không có gì sai, hãy tìm ngược lại xem list đó nhận dữ liệu từ đâu.
 
-Hiểu chỗ này thì mấy điều cấm của generics cũng dễ đoán. `new T()` không viết được vì lúc chạy không biết `T` là class nào. `obj instanceof List<String>` với một `Object` bất kỳ cũng vậy. Hai hàm `f(List<String>)` và `f(List<Integer>)` xoá kiểu xong thì trùng chữ ký, nên không đứng chung một class được.
+Từ đó suy ra được phần lớn những điều generics không cho làm. `new T()` không viết được vì lúc chạy không biết `T` là class nào. `obj instanceof List<String>` với một `Object` bất kỳ cũng vậy. Hai hàm `f(List<String>)` và `f(List<Integer>)` xoá kiểu xong thì trùng chữ ký, nên không đứng chung một class được.
 
-## Đưa kiểu cho Jackson cầm
+## Truyền kiểu generic cho Jackson bằng TypeReference
 
 Cần kiểu lúc chạy thì truyền nó vào như một giá trị. Với JSON, giá trị đó là `TypeReference`:
 
@@ -170,7 +170,7 @@ Cặp ngoặc `{}` tạo ra một class con không tên. Kiểu ghi trong khai b
 
 Khi chỉ cần một class đơn thì `Class<T>` là đủ, ví dụ `readValue(json, Order.class)`. Khi hàm generic của bạn cần tạo object mới thì nhận một `Supplier<T>`, người gọi truyền `Order::new`, khỏi đụng tới reflection.
 
-## Hàm của bạn không nhận List<Integer>
+## Chọn extends hay super cho tham số collection (PECS)
 
 Chuyện thứ hai hay gặp là lúc tự viết hàm. Bạn khai báo tham số `List<Number>`, người khác đưa `List<Integer>` vào và compiler từ chối, dù `Integer` là con của `Number`.
 
@@ -192,17 +192,17 @@ copyInto(numbers, ints);                // [1, 2, 3]
 
 `? extends T` là "một kiểu nào đó từ `T` trở xuống". Lấy ra chắc chắn dùng được như `T`, nhưng không thêm vào được vì không biết chính xác là kiểu nào. `? super T` thì ngược lại: thêm `T` vào luôn được, còn lấy ra chỉ biết là `Object`. Sách gọi quy tắc này là PECS, producer extends, consumer super. Tham số vừa đọc vừa ghi thì để `T` trơn.
 
-Hai chỗ mình tránh. Đừng trả về `List<? extends Number>`, vì mọi người gọi sẽ phải mang dấu `?` đó theo. Và nếu `T` chỉ xuất hiện đúng một lần trong chữ ký thì nó chẳng nối cái gì với cái gì, viết `?` cho gọn.
+Hai chỗ mình tránh. Đừng trả về `List<? extends Number>`, vì mọi người gọi sẽ phải mang dấu `?` đó theo. Và nếu `T` chỉ xuất hiện đúng một lần trong chữ ký thì nó không liên kết tham số nào với nhau, viết `?` cho gọn.
 
-## Dòng cảnh báo mà ai cũng lướt qua
+## Xử lý cảnh báo unchecked của compiler
 
-Nhìn lại thì compiler đã báo từ đầu, bằng một dòng `unchecked` lẫn giữa log build. Phần lớn lỗi kiểu này đi qua đúng cửa đó: `List.class`, một phép ép kiểu `(T)`, hay raw type, tức viết `List` mà quên dấu `<>`.
+Với lỗi ở đầu bài, compiler đã báo trước bằng một dòng `unchecked` lẫn giữa log build. Phần lớn lỗi kiểu này đều có cảnh báo như vậy, và thường đến từ `List.class`, một phép ép kiểu `(T)`, hay raw type, tức viết `List` mà quên dấu `<>`.
 
 Mình bật `-Xlint:unchecked` và coi mỗi cảnh báo là một việc phải xử lý. Chỗ nào chắc chắn an toàn thì đặt `@SuppressWarnings("unchecked")` lên đúng biến đó, kèm một dòng ghi vì sao. Dự án cũ có hàng trăm cảnh báo thì không dọn trong một ngày được; khi đó cứ giữ cho con số không tăng.
 
 ## Bài tập
 
-### Bài 1: Hàm readList dùng chung
+### Bài 1: Tìm lỗi mất kiểu trong hàm readList đọc JSON
 
 Bạn nhờ AI gom chỗ đọc JSON vào một hàm. Nó đưa đoạn này và ghi "type-safe, dùng TypeReference nên không mất kiểu". Tìm lỗi, nghĩ một test làm nó đỏ, rồi sửa.
 
@@ -223,14 +223,14 @@ Test `assertInstanceOf(Order.class, readList(json).get(0))` sẽ đỏ. Test ch�
 Sửa bằng cách bắt người gọi đưa kiểu vào: `static <T> List<T> readList(String json, Class<T> type)`, bên trong dựng kiểu bằng `MAPPER.getTypeFactory().constructCollectionType(List.class, type)`. Hoặc để người gọi tự truyền `TypeReference<List<Order>>`.
 ::::
 
-### Bài 2: Báo cáo doanh thu vỡ ba đêm
+### Bài 2: Tìm nguồn ClassCastException trong báo cáo doanh thu
 
 Báo cáo đêm lỗi 3 lần trong tuần, lần nào cũng sau khi job nhập CSV cũ chạy. Log ghi `ClassCastException: class java.lang.String cannot be cast to class billing.Invoice at billing.ReportService.sumTotals(ReportService.java:41)`. Dòng 41 là `for (Invoice inv : invoices)`, file này 6 tháng không ai sửa. Tuần trước có merge hàm `LegacyCsvImporter.importInto(List rows)`. Lỗi nằm ở đâu, 15 phút đầu bạn làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-`importInto(List rows)` nhận `List<Invoice>` qua raw type rồi `add` chuỗi vào, compiler chỉ cảnh báo. Vòng `for` ở `ReportService` là chỗ đầu tiên có phép ép kiểu nên nó lãnh stack trace. List khai một kiểu mà chứa kiểu khác như vậy gọi là heap pollution.
+`importInto(List rows)` nhận `List<Invoice>` qua raw type rồi `add` chuỗi vào, compiler chỉ cảnh báo. Vòng `for` ở `ReportService` là chỗ đầu tiên có phép ép kiểu nên stack trace trỏ vào đó. List khai một kiểu mà chứa kiểu khác như vậy gọi là heap pollution.
 
-Trong 15 phút đầu, bọc list lại trước khi đưa cho importer: `Collections.checkedList(invoices, Invoice.class)`. List này kiểm kiểu ngay lúc `add`, nên lỗi nổ đúng dòng ghi sai. Cần báo cáo gấp thì tạm tắt job nhập rồi chạy lại.
+Trong 15 phút đầu, bọc list lại trước khi đưa cho importer: `Collections.checkedList(invoices, Invoice.class)`. List này kiểm kiểu ngay lúc `add`, nên lỗi hiện ra ở đúng dòng ghi sai. Cần báo cáo gấp thì tạm tắt job nhập rồi chạy lại.
 
 Sửa gốc: đổi chữ ký thành `importInto(Collection<? super Invoice> rows)` và đổi từng dòng CSV thành `Invoice` trước khi thêm. Thêm `-Xlint:unchecked -Werror` vào build để lần sau không merge được.
 ::::

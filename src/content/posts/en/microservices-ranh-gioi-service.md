@@ -17,17 +17,17 @@ Microservices are worth it when several teams trip over each other in one codeba
 :::
 
 ::::sheet
-### Should you use microservices
-Microservices solve an **organisational problem** (many teams editing one codebase) more than a technical one. A small team on a new product is usually faster with a **modular monolith**.
+### When to use microservices
+Microservices mainly solve an organisational problem, where many teams edit one codebase. A small team on a new product is usually faster with a **modular monolith**.
 
-| You buy | You pay |
+| Benefit | Cost |
 | --- | --- |
-| Independent deploys | operations, monitoring many things |
+| Independent deploys | many services to run and monitor |
 | One team owns one service | contract tests, integration environments |
-| Scale just the hot part | network latency, inconsistent data |
+| Scale only the busy part | network latency, data sometimes out of step |
 
-### The main components
-With many services you need a way to find each other, a single entry point, load balancing and cross-service observability. Kubernetes already handles discovery and load balancing.
+### API gateway, load balancer and service discovery
+With many services you need a way to find addresses, a single entry point, load balancing and tracing. Kubernetes already handles service discovery and load balancing.
 
 ```mermaid
 flowchart TD
@@ -40,16 +40,16 @@ flowchart TD
   U --> DB2[("User DB")]
 ```
 
-### Finding service boundaries
-Boundaries come from the **business**, not from tables or technical layers. A good starting point: **one bounded context = one service**.
+### Finding service boundaries with bounded contexts
+Service boundaries follow the business, so don't cut by table or technical layer. A good starting point is one service per **bounded context**.
 
-- Event storming surfaces the subdomains
-- Bounded Context Canvas: purpose, language, data
-- Context map: who's upstream, who's downstream
-- "Product" in Catalog, Inventory and Pricing is three models
+- Event storming helps you see the subdomains.
+- A Bounded Context Canvas records purpose, terms and data.
+- A context map shows who is upstream and downstream.
+- "Product" in Catalog, Inventory and Pricing is three models.
 
-### Splitting a monolith gradually
-Split **coarse first, fine later**; whatever needs one transaction stays in one service. Run old and new side by side behind the gateway (**strangler fig**).
+### Splitting a monolith gradually with the strangler fig
+Split into large services first, and keep whatever needs one transaction in one service. With the **strangler fig**, old and new run side by side behind the gateway.
 
 ```mermaid
 flowchart TD
@@ -59,28 +59,28 @@ flowchart TD
   D --> E["Shift reads 1% → 100%, then writes"]
 ```
 
-### Who owns the data
-Each service owns its database; others read through an **API** or a **copy built from events**, never by querying each other's tables.
+### Each service has its own database
+Only the owning service may query its database. Other services read through an API or keep a copy built from events.
 
-| Read via | Cost |
+| How to read | Drawback |
 | --- | --- |
-| Synchronous API call | if it's down, you fail |
-| Copy from events | data a few seconds stale |
-| CQRS read model | handle duplicate, out-of-order events |
+| Synchronous API call | when it's down, you fail too |
+| Copy from events | data is a few seconds old |
+| CQRS read model | must handle duplicate, out-of-order events |
 
 ### Remember
 - Merging two services costs more than splitting one big one.
 - Every split step must be reversible with a config flag.
-- Three 99.9% services chained synchronously give about 99.7%.
+- Three 99.9% services in a synchronous chain give about 99.7%.
 - Keep business logic out of the gateway.
 ### Interview points
-- How do you find boundaries? → Event storming, bounded contexts, a context map.
-- Why not share a database? → The schema becomes a hidden contract; no independent deploys.
-- A screen needs 4 services? → Build a CQRS read model from events.
+- How do you find boundaries? → With event storming, bounded contexts and a context map.
+- Why not share a database? → A schema change breaks other services, so deploys aren't independent.
+- A screen needs data from 4 services? → Build a CQRS read model updated from events.
 ### Common mistakes
-- Splitting by table or by technical layer.
-- Distributed monolith: one feature needs 4 services deployed in order.
-- A "common" library holding entities shared across services.
+- Splitting services by table or by technical layer.
+- Needing 4 services deployed in order for one feature, which is a distributed monolith.
+- Using a "common" library with entities shared across services.
 ::::
 
 ::::lab
@@ -117,25 +117,25 @@ Let `payment-service` read the wallet's `account` table directly to get the owne
 
 A team splits its monolith by table, because the tables were already there: `user-service`, `order-service`, `order-item-service`. A few months later orders need a discount field. Four services have to change, and they have to be deployed in the right order. Creating one order goes through 6 synchronous calls, and one slow hop makes the whole order slow.
 
-They have taken on every difficulty of a distributed system. What they split for, deploying one part without asking anybody, they didn't get. The name for this is a distributed monolith.
+The team now has every difficulty of a distributed system, but not the independent deploys it split the monolith for. This result is called a distributed monolith.
 
-## Count the teams first
+## When to split a monolith into microservices
 
-The biggest benefit of microservices is that each team deploys its own part when it wants to. With one team, there's nobody to wait for. The costs, on the other hand, arrive at once: tracing a bug crosses several services, function calls become network calls, and data on two sides is sometimes out of step. Chain three services that each reach 99.9% and the whole chain drops to about 99.7%.
+The biggest benefit of microservices is that each team deploys its own part when it wants to. With one team that benefit almost disappears, because there's no other team to wait for. The costs are there from the start: tracing a bug crosses several services, function calls become network calls, and data on two sides is sometimes out of step. Chain three services that each reach 99.9% and the whole chain drops to about 99.7%.
 
-So I start with a monolith divided into modules, with ArchUnit in CI stopping one module from reaching into another's insides. When three or four teams get in each other's way every day, or one part needs to scale or deploy at a very different pace from the rest, split. By then you also need CI/CD, tracing and someone on call.
+So I start with a monolith divided into modules, with ArchUnit in CI stopping one module from calling another's internal classes. When three or four teams have to wait for each other every day, or one part needs to scale or deploy at a very different pace from the rest, split. By then you also need CI/CD, tracing and someone on call.
 
-## The line runs through the word "product"
+## Finding service boundaries with bounded contexts and event storming
 
-Ask the catalog people and a "product" is a description with photos. Ask the warehouse and it's a quantity. Ask pricing and it's an amount of money. An area where a word keeps exactly one meaning is called a bounded context, and one service per context is a good place to start. To see those areas, have business people and engineers stick events ("Order placed", "Paid") on a wall in time order and look at how they cluster. That session is called event storming.
+Take the word "product". To the catalog team it means a description with photos, to the warehouse a quantity in stock, and to pricing an amount of money. An area where a word keeps exactly one meaning is called a bounded context, and one service per context is a good place to start. To find the bounded contexts, have business people and engineers stick events ("Order placed", "Paid") on a wall in time order and see which ones form a group. That session is called event storming.
 
-Once you have a draft line, test it. Open `git log` and check whether things that change together are on the same side. Then look for operations that must be complete within one transaction: an order and its lines certainly are, so they stay together. When in doubt, stay big. Splitting a large service later is cheaper than merging two you've already separated.
+Once you have draft boundaries, check them. Open `git log` and see whether parts that change together are in the same service. Then look for operations that must be complete within one transaction: an order and its lines certainly are, so they stay together. When in doubt, keep the service large, because splitting it later is cheaper than merging two you've already separated.
 
-Cut the service and you cut the data as well. If `report-service` reads `order-service`'s tables directly, one day the other side renames a column and the report dies. Have it call an API, or listen to events and keep a copy, accepting a delay of a few seconds.
+When you split a service, split its data as well. If `report-service` reads `order-service`'s tables directly, the report fails as soon as the other side renames a column. Have it call an API, or listen to events and keep a copy, accepting a delay of a few seconds.
 
-## Mail first, User later
+## Splitting a monolith gradually with the strangler fig and a gateway
 
-The first part to go should be something on the edge, like sending mail. If it breaks it hurts little, and the whole team gets to practise the pipeline, tracing and being on call. A core part like User opens the way for much of what follows but carries more risk, so don't move it overnight. Put a gateway in front of both versions:
+The first part to split off should be one that few other modules depend on, like sending mail. If it breaks the impact is small, and the whole team gets to practise the pipeline, tracing and being on call. A core part like User is needed by many modules and carries more risk, so move it step by step. Put a gateway in front of both versions:
 
 ```yaml
 # Spring Cloud Gateway: strangler fig for the User module
@@ -153,17 +153,17 @@ Replacing a system bit by bit like this is called the strangler fig. For User it
 
 1. The User service receives a copy of the `users` table through CDC. The monolith is still where writes go.
 2. The gateway sends an extra copy of each read request to v2, drops the answer, and only logs the differences (shadow reads).
-3. When the differences are gone, move reads to v2: 1%, 10%, then 100%.
+3. When both versions give the same answers, move reads to v2: 1%, 10%, then 100%.
 4. Move writes. The User service publishes `UserUpdated`, and the monolith listens so its own data doesn't go stale.
 5. When the gateway log shows nobody calling v1, remove the old module.
 
-Each step can be undone with a configuration flag, which is the main reason to put up with going slowly. If the services run on Kubernetes, it already takes care of finding addresses and balancing load, so there's no need for Eureka. Timeouts and circuit breakers on each call are still up to you.
+Each step can be undone with a configuration flag, which is the main reason to go step by step even though it takes longer. If the services run on Kubernetes, it already takes care of finding addresses and balancing load, so there's no need for Eureka. Timeouts and circuit breakers on each call are still up to you.
 
-Sooner or later one operation will have to touch two services. [Part 2](https://steelreed.com/en/posts/distributed-transaction-saga-2pc-outbox/) is about that.
+When one operation has to write data in two services, you face a distributed transaction. [Part 2](https://steelreed.com/en/posts/distributed-transaction-saga-2pc-outbox/) explains how to handle it.
 
 ## Exercises
 
-### Exercise 1: Split a social-network monolith
+### Exercise 1: Choose the order for splitting a social-network monolith
 
 The monolith has User, Post, Reaction, Comment, Feed, Mail and Search. 25 people in 4 groups. Feed and Search carry heavy load. The AI proposes "7 modules into 7 services this sprint". In what order would you split, and how do you divide the data?
 
@@ -177,7 +177,7 @@ After that, Search and Feed. They need to scale very differently from the rest, 
 Keep Post, Reaction and Comment together as Content, because they change together and one group works on them. Splitting all 7 at once leaves 4 groups running 7 systems, and almost certainly a distributed monolith.
 ::::
 
-### Exercise 2: Spot the distributed monolith
+### Exercise 2: Fix three signs of a distributed monolith
 
 A system shows three signs: every feature needs 4 services deployed in order; a `shop-common` library holds the `Order` and `User` entities; `report-service` reads `order-service`'s database directly. How do you fix each one?
 

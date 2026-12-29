@@ -17,16 +17,16 @@ N+1 is when one query fetches a list and every row then triggers another query. 
 :::
 
 ::::sheet
-### The persistence context
-Memory tied to one `EntityManager`; in Spring it lives for **one transaction** by default. It is a map `(entity type, id) → object`.
+### The persistence context is Hibernate's first-level cache
+The **persistence context** maps `(entity type, id)` to an object and by default lives for one transaction.
 
-- **First-level cache**: `findById(1)` twice runs one SQL
-- **Identity**: one DB row maps to exactly one object
-- Tracks changes to UPDATE automatically on flush
+- Calling `findById(1)` twice runs one SQL statement
+- Each DB row maps to exactly one object
+- Hibernate tracks changes and issues the UPDATE on flush
 - When the transaction ends, entities become detached
 
-### The four entity states
-Only **managed** entities are tracked. `merge` **copies** into a managed instance and returns it; the object you passed in stays detached.
+### The four JPA entity states
+Hibernate tracks only **managed** entities. `merge` returns a managed copy, and the object you passed in stays detached.
 
 ```mermaid
 flowchart TD
@@ -36,8 +36,8 @@ flowchart TD
   D -->|"merge() returns a new one"| M
 ```
 
-### Dirty checking and flush
-Hibernate keeps a **snapshot** at load time; on flush, every field that differs produces an UPDATE. **Flush is not commit**: flush sends SQL, commit makes it durable.
+### Dirty checking issues the UPDATE on flush
+In **dirty checking**, Hibernate compares each entity with its snapshot from load time and issues an UPDATE if they differ. A flush only sends the SQL, and the commit makes it permanent.
 
 ```java
 @Transactional
@@ -49,8 +49,8 @@ public void rename(long id, String title) {
 }
 ```
 
-### What N+1 is
-Keep every relation **LAZY** and fetch deliberately per use case. N+1 is the price of touching a lazy relation in a loop: 50 courses become **51 queries**.
+### What the N+1 query problem is
+**N+1** happens when a loop reads a LAZY relationship that isn't loaded, so 50 courses need 51 queries. Keep relationships LAZY and choose what to load for each screen.
 
 ```mermaid
 sequenceDiagram
@@ -62,29 +62,29 @@ sequenceDiagram
   end
 ```
 
-### Four ways to fix N+1
-Fetch the relation **in batches** or **in the same SQL**. Detect it with SQL logs or a test that counts queries.
+### Four ways to fix the N+1 query problem
+Load the relationship in the same SQL statement or in batches. SQL logs or a query-count test reveal it.
 
 | Fix | Queries | Note |
 | --- | --- | --- |
-| `join fetch` | 1 | Collection + paging: pages in RAM |
+| `join fetch` | 1 | A collection with paging is paged in RAM |
 | `@EntityGraph` | 1 | No JPQL needed |
-| Batch size 50 | 1 + N/50 | Safe with paging |
+| Batch size 50 | 1 + N/50 | Works with paging |
 | DTO projection | 1 | Lightest, read-only |
 
 ### Remember
 - Calling `save()` on a managed entity is redundant.
-- Tweaking a managed entity to format a response changes the DB.
-- Big jobs: `flush()` + `clear()` after each chunk.
-- Read-only: `@Transactional(readOnly = true)` skips dirty checking.
+- Changing a managed entity to format a response also changes the DB.
+- Big jobs should call `flush()` and `clear()` after each chunk.
+- `@Transactional(readOnly = true)` skips dirty checking.
 ### Interview points
-- persist vs merge? → persist makes that object managed; merge returns a new managed copy.
-- Fixing `LazyInitializationException`? → Fetch enough in the service; not EAGER or open-in-view.
-- Detecting and fixing N+1? → Count queries; fetch join, entity graph, batching, DTOs.
+- How do persist and merge differ? → persist makes that object managed, merge returns a different managed copy.
+- How do you fix `LazyInitializationException`? → Load what you need in the service, without EAGER or open-in-view.
+- How do you find and fix N+1? → Count queries, then use a fetch join, entity graph, batching or a DTO.
 ### Common mistakes
-- `join fetch` a collection with `Pageable`: loads everything, pages in RAM, OOM.
-- Editing the old object after `merge`; the change is never saved.
-- Leaving `@ManyToOne` at its EAGER default: JPQL adds a query per row.
+- Using `join fetch` on a collection with `Pageable`, so memory runs out.
+- Editing the old object after `merge`, so the change is never saved.
+- Leaving `@ManyToOne` at its EAGER default, so JPQL adds a query per row.
 ::::
 
 ::::lab
@@ -116,7 +116,7 @@ Step 5 throws `org.hibernate.LazyInitializationException: Could not initialize p
 - When do you choose a DTO projection over `@EntityGraph`?
 ::::
 
-The course list shows 50 rows, each with the teacher's name. On your machine it opens instantly. In production the database sits on another host, every SQL statement costs an extra 2 ms on the network, and this page sends 51 of them. That is over 100 ms of travel alone, and the request holds a connection the whole time. With 200 people opening the page together, the pool runs dry.
+The course list shows 50 rows, each with the teacher's name. On your machine it opens instantly. In production the database sits on another host, every SQL statement costs an extra 2 ms on the network, and this page sends 51 of them. That is over 100 ms of network time alone, and the request holds a connection the whole time. With 200 people opening the page together, the connection pool runs out of connections.
 
 The code behind it looks perfectly ordinary:
 
@@ -130,13 +130,13 @@ public List<CourseSummary> listCourses() {
 }
 ```
 
-`findAll()` loads 50 courses in one statement. The `teacher` relationship is LAZY, so at this point Hibernate only knows the teacher's id and puts a stand-in object there. When you call `getName()`, it finally asks the database. The loop calls it 50 times, so it asks 50 times, and with the first statement that makes 51. That is what people mean by N+1.
+`findAll()` loads 50 courses in one statement. The `teacher` relationship is LAZY, so at this point Hibernate only knows the teacher's id and puts a placeholder object there, called a proxy. Only when you call `getName()` does it send the SQL that loads the teacher. The loop calls it 50 times, so there are 50 statements, and with the first one that makes 51. This is called the N+1 problem.
 
-A common reflex is to switch the relationship to EAGER. With `findAll()` or JPQL nothing improves: Hibernate runs your query first, notices the teachers are missing and fires the extra statements anyway. Worse, every other screen that touches a course now pays as well. Keep everything LAZY, including `@ManyToOne` and `@OneToOne`, which are EAGER by default, and decide what to load screen by screen.
+Many people try to fix it by switching the relationship to EAGER. With `findAll()` or JPQL the number of statements stays the same, because Hibernate runs your query first, notices the teachers are missing and runs the extra statements anyway. Worse, every other screen that reads a course now loads the teacher too, even if it never uses it. Keep everything LAZY, including `@ManyToOne` and `@OneToOne`, which are EAGER by default, and decide what to load screen by screen.
 
-## Get the teacher's name in the same statement
+## DTO projections and join fetch fix N+1
 
-This page only displays data, so I would select the three columns it needs into a DTO:
+This page only displays data, so I would select the three columns it needs into a DTO. The teacher's name is joined in the same SQL statement:
 
 ```java
 // One statement: DTO projection, no entities loaded, no dirty checking
@@ -150,21 +150,21 @@ List<CourseSummary> findSummaries(@Param("status") CourseStatus status);   // 1 
 
 Where you need the entity itself in order to change it, write `join fetch c.teacher`, or put `@EntityGraph` on the method if you would rather not write JPQL. Both end up as the same kind of SQL.
 
-As the project grows, you will forget somewhere. Set `hibernate.default_batch_fetch_size` to around 50 from the start: when you touch one unloaded teacher, Hibernate gathers the ids of the others into a single `in (...)` query. The page above drops to 2 statements. It isn't as lean as the DTO, but forgetting no longer hurts much.
+As the project grows, you will forget to do this somewhere. Set `hibernate.default_batch_fetch_size` to around 50 from the start. When the code reads one unloaded teacher, Hibernate gathers the ids of the others into a single `in (...)` query. The page above drops to 2 statements. It costs a little more than the DTO, but a place you forgot no longer sends dozens of statements.
 
-To catch this before production, [write a test that counts SQL statements](https://steelreed.com/en/interview/jpa-hibernate/jpa-n-plus-one-query-count-test/) for your list endpoints, and run it with 5 rows and then 50. The number should stay put.
+To catch this before production, [write a test that counts SQL statements](https://steelreed.com/en/interview/jpa-hibernate/jpa-n-plus-one-query-count-test/) for your list endpoints, and run it with 5 rows and then 50. Both runs should send the same number of statements.
 
-## An UPDATE without calling save
+## Dirty checking issues an UPDATE without save()
 
 If all 50 courses had the same teacher, the first version would send only 2 statements. Hibernate remembers what it has loaded. Within a transaction it keeps a lookup from (entity type, id) to object, called the persistence context. Ask for the same id again and you get the same object back, with no SQL.
 
-Keeping the objects around is also how it knows what you changed. When an entity is loaded, Hibernate takes a snapshot of its values. Before the commit it compares every object with its snapshot and issues an `UPDATE` where they differ. The comparison is called dirty checking, and sending the SQL is called flushing. So inside a `@Transactional` method, loading a course and changing its title is enough, and the `save()` after it does nothing useful. A flush is still not a commit: if the transaction rolls back, everything just sent is gone.
+Keeping the objects around is also how it knows what you changed. When an entity is loaded, Hibernate takes a snapshot of its values. Before the commit it compares every object with its snapshot and issues an `UPDATE` for the row of each object that changed. The comparison is called dirty checking, and sending the SQL is called flushing. So inside a `@Transactional` method, loading a course and changing its title is enough, and the `save()` after it does nothing useful. A flush is still not a commit: if the transaction rolls back, everything just sent is gone.
 
 It's convenient, but it can't tell whether you changed a field to store it or only to display it. Exercise 2 is one of those cases. Mark read-only methods `@Transactional(readOnly = true)` and Hibernate skips the comparison altogether.
 
-## An entity after its transaction closes
+## Entities become detached when the transaction closes
 
-When the transaction closes, so does the persistence context. You still hold the object, but nobody is watching it any more. That state is called detached.
+When the transaction closes, so does the persistence context. You still hold the object, but Hibernate no longer tracks it. That state is called detached.
 
 ```mermaid
 stateDiagram-v2
@@ -176,13 +176,13 @@ stateDiagram-v2
   [*] --> Managed: find() / query
 ```
 
-Two things tend to go wrong here. Touch a LAZY relationship that was never loaded and you get a `LazyInitializationException`. Load what you need in the service before returning; turning on `open-in-view` hides the error but moves the N+1 into the controller, as [part 5](https://steelreed.com/en/posts/orm-va-jpa-phan-2/) explains. The other one is `merge`. It copies your object into a different, managed instance and returns that one, so use the return value. Changes you keep making to the old object are never saved.
+Two things tend to go wrong here. Read a LAZY relationship that was never loaded and you get a `LazyInitializationException`. Load what you need in the service before returning; turning on `open-in-view` hides the error but moves the N+1 into the controller, as [part 5](https://steelreed.com/en/posts/orm-va-jpa-phan-2/) explains. The other one is `merge`. It copies your object into a different, managed instance and returns that one, so use the return value. Changes you keep making to the old object are never saved.
 
 Spring Data's `save()` also goes through `merge` when the entity already has an id. If your app generates its own UUIDs, every insert gets an extra `SELECT` in front of it. Adding a `@Version` column or implementing `Persistable` fixes that.
 
 ## Exercises
 
-### Exercise 1: Review an "N+1 fix"
+### Exercise 1: join fetch on a collection with Pageable
 
 An AI fixed N+1 on an admin page with the code below and noted "1 query, with paging". The table has 2 million orders. Where does it break, what will the log say, and how do you fix it?
 
@@ -202,7 +202,7 @@ A list page usually needs only the total and the status, so page over `orders` a
 After a deploy, the production log fills up with `UPDATE courses SET title=?, ...` although nobody edits courses, and one by one the titles in the database turn upper case. `GET /courses/{id}` calls a `@Transactional` service that runs `course.setTitle(course.getTitle().toUpperCase())` and returns the entity. What is happening, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-`course` is being watched. At commit, Hibernate sees that `title` differs from the snapshot and issues an `UPDATE`. The author only wanted upper case on screen, and the read API has been writing to the database.
+`course` is a managed entity, so Hibernate tracks it. At commit, Hibernate sees that `title` differs from the snapshot and issues an `UPDATE`. The author only wanted upper case on screen, and the read API has been writing to the database.
 
 Map to a DTO and upper-case it there: `new CourseResponse(c.getId(), c.getTitle().toUpperCase())`. Put `readOnly = true` on read services so the next slip doesn't reach the database. Restore the damaged titles from a backup or the audit log, since you can't work out the original casing from upper case.
 ::::

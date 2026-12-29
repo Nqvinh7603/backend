@@ -17,11 +17,11 @@ Terraform nhớ những gì nó đã tạo trong một file state, và phần l�
 
 Plan báo sẽ `destroy` database production. Người viết thay đổi đó chỉ đổi tên một resource cho dễ đọc, và may là có người chịu đọc hết plan.
 
-Đây là lần thứ hai team 4 người này hú vía. Ai cũng chạy Terraform từ laptop, file state thì commit chung vào repo. Lần trước hai người apply gần như cùng lúc, người sau ghi đè state của người trước, và một security group biến mất khỏi đó. Trên AWS nó vẫn còn, nhưng Terraform không biết nó tồn tại nữa.
+Đây là lần thứ hai team 4 người này suýt gặp sự cố lớn. Ai cũng chạy Terraform từ laptop, file state thì commit chung vào repo. Lần trước hai người apply gần như cùng lúc, người sau ghi đè state của người trước, và một security group biến mất khỏi đó. Trên AWS nó vẫn còn, nhưng Terraform không biết nó tồn tại nữa.
 
-Cả hai lần đều dính tới state. Terraform không hỏi AWS "tôi đã tạo những gì", nó tra trong file này: tên trong code ứng với resource nào ngoài kia. File sai hoặc tên không khớp thì nó tính ra kế hoạch sai.
+Cả hai lần đều liên quan tới state. Terraform không hỏi AWS xem nó đã tạo những gì mà tra trong file này để biết tên trong code ứng với resource nào trên AWS. File sai hoặc tên không khớp thì nó tính ra kế hoạch sai.
 
-## Đưa state ra khỏi repo
+## Lưu Terraform state trên S3 có khoá
 
 ```hcl
 # envs/prod/main.tf
@@ -37,11 +37,11 @@ terraform {
 }
 ```
 
-State nằm trên S3 thì mọi người đọc cùng một bản. `use_lockfile` giữ cho mỗi lúc chỉ một người ghi, người thứ hai phải đợi. Bài cũ hay bảo tạo thêm bảng DynamoDB để khoá, từ Terraform 1.11 thì không cần nữa. Nhớ bật versioning cho bucket để còn đường quay lại. Trong state có cả mật khẩu database ở dạng đọc được, nên bucket này chỉ mở cho rất ít người.
+State nằm trên S3 thì mọi người đọc cùng một bản. `use_lockfile` giữ cho mỗi lúc chỉ một người ghi. Lệnh của người thứ hai báo lỗi ngay, muốn nó đợi thì thêm `-lock-timeout=5m`. Bài cũ hay bảo tạo thêm bảng DynamoDB để khoá, từ Terraform 1.11 thì không cần nữa. Nhớ bật versioning cho bucket để khôi phục được bản state cũ. Trong state có cả mật khẩu database ở dạng đọc được, nên bucket này chỉ mở cho rất ít người.
 
-Thỉnh thoảng bạn gặp `Error acquiring the state lock` dù chẳng ai đang chạy. Thường là một job CI bị ngắt giữa chừng, để khoá nằm lại. Hỏi cả team cho chắc rồi gỡ bằng `terraform force-unlock <LOCK_ID>`. Đừng thêm `-lock=false` cho qua, vì làm vậy là quay lại đúng cảnh hai người ghi đè lên nhau.
+Thỉnh thoảng bạn gặp `Error acquiring the state lock` dù chẳng ai đang chạy. Thường là một job CI bị ngắt giữa chừng, để khoá nằm lại. Hỏi cả team cho chắc rồi gỡ bằng `terraform force-unlock <LOCK_ID>`. Đừng thêm `-lock=false` để bỏ qua lỗi, vì khi đó hai người lại có thể ghi đè state của nhau.
 
-## Dev và prod đứng riêng
+## Tách môi trường dev và prod, dùng chung module
 
 ```mermaid
 flowchart TD
@@ -66,7 +66,7 @@ module "api" {
 
 Đổi lại, thêm môi trường là thêm một thư mục gần giống nhau phải giữ cho khớp. State của một môi trường lớn quá thì tách tiếp theo mức nguy hiểm, mạng một chỗ, database một chỗ, app một chỗ, để sửa app không có cơ hội đụng vào database.
 
-## Đổi tên mà không xoá
+## Đổi tên resource bằng moved block
 
 Khi bạn đổi tên resource hay dời nó vào module, Terraform thấy một tên cũ biến mất và một tên mới xuất hiện. Nó hiểu là xoá cái cũ, tạo cái mới. Phải nói cho nó biết hai tên là một:
 
@@ -79,15 +79,15 @@ moved {
 
 Chạy plan lại, dòng `destroy` biến thành "has moved". Resource ai đó từng tạo bằng tay thì dùng block `import` để nhận vào, kèm `terraform plan -generate-config-out=generated.tf` cho nó viết nháp phần code. Cả hai đều nằm trong code nên đi qua review được, khác với việc sửa state bằng lệnh trên laptop.
 
-## Chỉ CI được apply
+## Chỉ cho CI chạy terraform apply
 
-Mở PR thì CI chạy plan bằng một role chỉ có quyền đọc và dán kết quả vào PR. Có người duyệt, merge xong thì CI mới apply bằng role khác. Hai role này lấy quyền tạm qua OIDC, không có access key nào nằm trong biến CI. Role của prod còn phải giới hạn đúng repo và đúng environment nào được mượn.
+Mở PR thì CI chạy plan bằng một role chỉ có quyền đọc, cộng quyền ghi và xoá file khoá `.tflock`, rồi dán kết quả vào PR. Có người duyệt, merge xong thì CI mới apply bằng role khác. Hai role này lấy quyền tạm qua OIDC, không có access key nào nằm trong biến CI. Role của prod còn phải giới hạn đúng repo và đúng environment được phép dùng nó.
 
-Người duyệt đọc plan thì tìm chữ `destroy` và ký hiệu `-/+` (xoá rồi tạo lại) trước. Hai thứ đó mà đứng cạnh database hay bucket thì dừng lại hỏi. Plan đòi đổi thứ mà PR không nhắc tới thường là có người đã sửa tay trên console. Hoặc đưa thay đổi đó vào code, hoặc để Terraform trả về như cũ, nhưng phải chọn, đừng apply cho qua.
+Người duyệt đọc plan thì tìm chữ `destroy` và ký hiệu `-/+` (xoá rồi tạo lại) trước. Hai thứ đó mà đứng cạnh database hay bucket thì dừng lại hỏi. Plan đòi đổi thứ mà PR không nhắc tới thường là có người đã sửa tay trên console. Khi đó hãy quyết định đưa thay đổi đó vào code hoặc để Terraform trả về như cũ, rồi mới apply.
 
 ## Bài tập
 
-### Bài 1: Duyệt PR AI viết
+### Bài 1: Duyệt PR gom user IAM bằng count
 
 AI mô tả PR là "gom ba user IAM vào một list cho gọn, không đổi gì". Plan báo 3 to add, 3 to destroy. Sai ở đâu, sửa thế nào?
 

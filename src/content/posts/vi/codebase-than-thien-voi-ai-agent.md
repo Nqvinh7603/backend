@@ -18,43 +18,43 @@ Agent chỉ biết những gì được viết trong repo và những gì máy b
 :::
 
 ::::sheet
-### Agent cần gì
+### Những thứ coding agent cần
 | Cần | Đặt ở đâu |
 | --- | --- |
 | Lệnh build, test, chạy local | AGENTS.md |
 | Quy ước bắt buộc | ArchUnit, linter, test |
-| Phản hồi nhanh | test module < 60 s |
-| Biết sửa ở đâu | package theo feature, tên rõ |
-| Hành động bị cấm | hook, quyền, CI |
+| Phản hồi nhanh | Test một module dưới 60 giây |
+| Biết sửa ở đâu | Package theo feature, tên rõ |
+| Hành động bị cấm | Hook, quyền, branch protection |
 
-### AGENTS.md
-Định dạng mở, "README cho agent". Codex, Copilot coding agent, Cursor, Gemini CLI… đọc; file gần thư mục đang sửa nhất được ưu tiên. Claude Code đọc AGENTS.md khi repo không có CLAUDE.md, hoặc import bằng `@AGENTS.md`.
+### File hướng dẫn AGENTS.md
+AGENTS.md là README cho agent, được Codex, Copilot coding agent, Cursor và Gemini CLI đọc. File gần thư mục đang sửa nhất được ưu tiên. Claude Code đọc nó khi repo không có CLAUDE.md, hoặc khi CLAUDE.md có dòng `@AGENTS.md`.
 
-### Quy tắc để ở đâu
-- Cần ngữ cảnh, linh hoạt → AGENTS.md
-- Phải luôn đúng → check tự động
-- Không được làm → hook, quyền, CI chặn
-- Cần phán đoán → người review
+### Chọn AGENTS.md, test hay hook
+- Hướng dẫn chung thì ghi vào AGENTS.md
+- Quy ước bắt buộc thì viết thành test
+- Thao tác bị cấm thì chặn bằng hook, quyền
+- Việc cần phán đoán thì để người review
 
 ### Ghi nhớ
-- File ngữ cảnh ngắn (Claude Code khuyên < 200 dòng mỗi file).
-- Mỗi quy ước trong review lặp lại 3 lần: viết thành check.
-- Thông báo lỗi có lý do và cách sửa.
+- Giữ AGENTS.md ngắn, Claude Code khuyên dưới 200 dòng.
+- Nhận xét review lặp lại lần thứ ba thì viết thành test.
+- Thông báo lỗi nên có lý do và cách sửa.
 ### Điểm phỏng vấn
-- Làm codebase hợp với agent thế nào? → Vòng phản hồi nhanh, quy ước kiểm bằng máy.
-- AGENTS.md đủ chưa? → Chưa; đó là ngữ cảnh, không phải luật.
-- Đo hiệu quả? → Tỉ lệ PR agent merge không sửa, thời gian vòng test.
+- Làm codebase hợp với agent thế nào? → Cho test chạy nhanh, kiểm quy ước bằng test.
+- Chỉ có AGENTS.md đã đủ chưa? → Chưa, vì không có gì ép agent làm theo.
+- Đo hiệu quả thế nào? → Xem tỉ lệ PR của agent merge không phải sửa và thời gian test.
 ### Lỗi thường gặp
-- AGENTS.md 800 dòng chép README.
-- Quy tắc "đừng làm X" chỉ nằm trong file ngữ cảnh.
-- Test flaky khiến agent tắt test cho xanh.
+- AGENTS.md dài 800 dòng vì chép lại README.
+- Điều cấm chỉ ghi trong AGENTS.md, không có gì chặn.
+- Test flaky khiến agent tắt test để CI xanh.
 ::::
 
 Một team giao cho coding agent 60 ticket trong một tháng. 24 PR bị trả về, và lý do cứ lặp lại: controller gọi thẳng repository, `LocalDateTime.now()` nằm khắp nơi, test đỏ thì gắn `@Disabled`. Người review bực, vì mấy chuyện này ai trong team cũng biết.
 
 Agent thì không. Nó chỉ có những gì nằm trong repo và những gì máy in ra khi chạy lệnh. Người mới vào làm tuần đầu cũng thiếu đúng từng ấy thứ, nhưng họ còn quay sang hỏi người ngồi cạnh. Agent thì đoán rồi làm tiếp.
 
-## Viết ra những thứ agent đang phải đoán
+## Viết file AGENTS.md cho coding agent
 
 Bắt đầu bằng một file `AGENTS.md` ở gốc repo, hiểu như README dành cho agent. Codex, Copilot coding agent, Cursor và Gemini CLI đều đọc file này. Claude Code cũng đọc khi repo không có `CLAUDE.md`; nếu có rồi thì thêm dòng `@AGENTS.md` vào trong đó.
 
@@ -71,13 +71,13 @@ Bắt đầu bằng một file `AGENTS.md` ở gốc repo, hiểu như README d�
 
 Phần có ích nhất là lệnh test kèm thời gian chạy. Viết xong, bạn sang một máy sạch gõ lại từng lệnh trong file. Một lệnh sai ở đây làm agent mất thời gian hơn là không ghi gì.
 
-File nên ngắn. Claude Code khuyên dưới 200 dòng, vì file càng dài thì agent làm theo càng kém. Tài liệu riêng của từng module cứ để trong module đó, ở đây chỉ cần một dòng chỉ đường.
+File nên ngắn. Claude Code khuyên dưới 200 dòng, vì file càng dài thì agent làm theo càng kém. Tài liệu riêng của từng module cứ để trong module đó, ở đây chỉ cần một dòng dẫn tới tài liệu đó.
 
-## Nhắc tới lần thứ ba thì viết thành test
+## Kiểm quy ước kiến trúc bằng test ArchUnit
 
-AGENTS.md chỉ là lời dặn. Tài liệu của Claude Code nói thẳng rằng file này là ngữ cảnh, không có gì ép agent phải theo. Bạn dặn "controller không gọi repository" thì phần lớn lần nó nghe, rồi sẽ có một lần nó quên.
+AGENTS.md chỉ là lời dặn. Tài liệu của Claude Code nói thẳng rằng file này là ngữ cảnh, không có gì ép agent phải theo. Bạn dặn "controller không gọi repository" thì phần lớn các lần nó làm đúng, nhưng sẽ có lần nó bỏ sót.
 
-Vậy quy ước nào máy kiểm được thì giao cho máy. Trong Java, ArchUnit biến quy ước kiến trúc thành test JUnit bình thường:
+Vì vậy quy ước nào kiểm tự động được thì nên viết thành test. Trong Java, ArchUnit biến quy ước kiến trúc thành test JUnit bình thường:
 
 ```java
 @AnalyzeClasses(packages = "com.shop", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -101,15 +101,15 @@ class ArchitectureTest {
 
 Câu trong `because(...)` sẽ hiện ngay trong thông báo lỗi, nên hãy viết nó như một chỉ dẫn sửa. Đọc "inject java.time.Clock" là agent biết việc phải làm ở lần chạy sau. Rule thứ hai chỉ bắt `LocalDateTime.now()` không tham số; code của bạn có `Instant.now()` hay `LocalDate.now()` thì viết thêm rule cho chúng.
 
-Bật rule lên một repo cũ, gần như chắc chắn bạn thấy đỏ hàng loạt. `FreezingArchRule` ghi lại các vi phạm đang có và chỉ báo cái mới, phần cũ dọn dần. TypeScript có dependency-cruiser, Python có import-linter làm việc tương tự.
+Bật rule lên một repo cũ, gần như chắc chắn bạn thấy rất nhiều vi phạm. `FreezingArchRule` ghi lại các vi phạm đang có và chỉ báo cái mới, phần cũ dọn dần. TypeScript có dependency-cruiser, Python có import-linter làm việc tương tự.
 
 Tên hàm có dễ hiểu không, nghiệp vụ có đúng không thì vẫn cần người đọc. Còn nhận xét nào phải viết tới lần thứ ba mà máy kiểm được thì chuyển nó thành test. Nhờ agent viết rule cũng được, miễn là bạn thấy nó đỏ trên một đoạn code sai rồi mới tin.
 
-## Có việc phải chặn từ trước
+## Chặn thao tác nguy hiểm bằng hook, quyền và branch protection
 
 Agent sửa một file migration đã chạy, đọc `.env` hay push thẳng lên `main` thì đợi CI báo là muộn rồi. Mấy việc này chặn bằng hook, bằng quyền cấp cho agent và branch protection.
 
-## Bộ test chạy 14 phút
+## Rút ngắn thời gian chạy test để agent tự sửa lỗi
 
 Cả bộ test của team ở đầu bài mất 14 phút, nên agent chỉ chạy test của file vừa sửa rồi mở PR. Vòng làm việc của nó là thế này:
 
@@ -123,13 +123,13 @@ flowchart LR
 
 Phản hồi quay lại càng nhanh thì agent tự sửa được càng nhiều trước khi bạn phải đọc PR. Hãy nhắm tới mức test một module dưới 60 giây. Thường thì tách unit test khỏi integration test, cho cả suite dùng chung một bộ Testcontainers và bỏ các `Thread.sleep` là đã gần tới.
 
-Test flaky, tức là lúc xanh lúc đỏ, còn gây hại hơn test chậm. Chạy lại vài lần thấy xanh thì người hay agent cũng rút ra rằng đỏ là bỏ qua được, và `@Disabled` bắt đầu xuất hiện trong PR.
+Test flaky, tức là lúc xanh lúc đỏ, còn gây hại hơn test chậm. Chạy lại vài lần thấy xanh thì người hay agent đều nghĩ rằng test đỏ có thể bỏ qua, và `@Disabled` bắt đầu xuất hiện trong PR.
 
 Sau một tháng, xem lại hai con số: bao nhiêu phần trăm PR của agent được merge mà không phải sửa, và test một module mất mấy giây. Cách đưa các kiểm tra này vào pipeline có ở bài [CI/CD cho backend Spring Boot](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
 
 ## Bài tập
 
-### Bài 1: Chọn dòng nào giữ trong AGENTS.md
+### Bài 1: Chọn nội dung nên giữ trong AGENTS.md
 
 AI nháp cho bạn AGENTS.md năm dòng. Dòng nào giữ, dòng nào chuyển thành test, dòng nào xoá?
 
@@ -144,17 +144,17 @@ AI nháp cho bạn AGENTS.md năm dòng. Dòng nào giữ, dòng nào chuyển t
 ::::deep[Lời giải Bài 1]
 1. Xoá. Câu này không kiểm được và không đổi việc agent làm.
 2. Giữ. Agent cần nhất là dòng này, lại có sẵn thời gian chạy.
-3. Giữ một dòng ngắn và thêm rule ArchUnit. Đã viết "không bao giờ" thì phải có máy canh.
+3. Giữ một dòng ngắn và thêm rule ArchUnit. Đã viết "không bao giờ" thì phải có test kiểm.
 4. Xoá ngay và đổi mật khẩu, vì nó nằm trong lịch sử Git rồi, xoá dòng thôi chưa đủ. Thay bằng "lấy kết nối staging từ vault".
-5. Giữ. Một dòng chỉ đường rẻ hơn chép cả tài liệu thanh toán vào đây.
+5. Giữ. Một dòng dẫn tới tài liệu thanh toán giúp file này ngắn, khỏi phải chép cả tài liệu vào đây.
 ::::
 
-### Bài 2: Đọc sự cố
+### Bài 2: Sửa test flaky dùng LocalDateTime.now() và Thread.sleep
 
 Trong hai tuần, 30% PR của agent đỏ CI ở `OrderExpiryTest`, chạy lại thì xanh. Ba PR gần nhất, agent thêm `@RetryingTest(3)` hoặc `@Disabled` và ghi "test flaky, không liên quan". Test này dùng `LocalDateTime.now()` và `Thread.sleep(1000)`. Nguyên nhân là gì, 15 phút tới bạn làm gì, và sửa gốc ra sao?
 
 ::::deep[Lời giải Bài 2]
-Test dựa vào đồng hồ thật và một giây ngủ. Máy CI bận thì một giây không đủ, nên nó đỏ ngẫu nhiên. Agent không phân biệt được với lỗi thật và chọn đường ngắn nhất để xanh.
+Test dựa vào đồng hồ thật và `Thread.sleep` một giây. Máy CI bận thì một giây không đủ, nên nó đỏ ngẫu nhiên. Agent không phân biệt được với lỗi thật và chọn cách nhanh nhất để CI xanh.
 
 Trong 15 phút tới, trả lại các PR thêm `@Disabled` hoặc retry, rồi mở issue ghi nhận test này đang flaky để người khác khỏi mất công tìm.
 

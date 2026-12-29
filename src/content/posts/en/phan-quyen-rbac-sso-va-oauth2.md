@@ -17,15 +17,15 @@ Being allowed to read bookings doesn't mean being allowed to read every booking,
 :::
 
 ::::sheet
-### Plain RBAC and its limits
-**RBAC** (role-based access control) assigns roles to users, and code states which role may call which API. Simple, but roles are **hard-coded**.
+### RBAC and the limits of roles in code
+**RBAC** (role-based access control) assigns roles to users, and code states which role may call which API. It is simple but hard to change.
 
-- Overlapping roles: OPERATOR and SUPPORT differ by one right.
-- Role explosion: `OPERATOR_HN`, `OPERATOR_READONLY`… hundreds of roles.
+- OPERATOR and SUPPORT differ by one right.
+- The number of roles grows, with `OPERATOR_HN`, `OPERATOR_READONLY`…
 - Changing access means editing `@PreAuthorize` and redeploying.
 
-### Roles plus permissions
-**Permission = resource + action** (`flights:create`), **role = a set of permissions**. Code only checks permissions, so it stays stable; roles are data changed at runtime.
+### Check permissions in code, store roles in the database
+A permission is a resource plus an action (`flights:create`), and a role is a set of permissions. Code only checks permissions, while roles are data you can change at runtime.
 
 ```mermaid
 flowchart TD
@@ -35,8 +35,8 @@ flowchart TD
   C["@PreAuthorize hasAuthority"] --> P1
 ```
 
-### Object-level access: IDOR
-`bookings:read` says you may read bookings, not **which** booking. Checking only the permission is an **IDOR**: change the id in the URL and read someone else's data.
+### IDOR from a missing ownership check
+`bookings:read` lets you read bookings but doesn't say whose. An API that checks only the permission has an **IDOR** bug, and changing the id in the URL exposes someone else's data.
 
 ```java
 @PreAuthorize("hasAuthority('bookings:read')")
@@ -48,17 +48,17 @@ BookingDto get(long id, Jwt jwt) {
 }
 ```
 
-### Permissions in the JWT or not
-Putting permissions in the token avoids DB calls, but they stay **stale until the token expires**. Most systems combine both.
+### Permissions in the JWT or looked up per request
+Permissions in the token save a DB call, but a removed right stays until the token expires. Combine both approaches.
 
 | Approach | Gain | Cost |
 | --- | --- | --- |
-| Permissions in token | No DB call | Big token, stale rights |
+| Permissions in token | No DB call | Big token, rights update late |
 | Look up per request | Near-instant revocation | One more lookup |
 | Combined | 5–15 min tokens, re-check sensitive actions | More moving parts |
 
-### SSO, OAuth2 and OIDC
-A parent-domain cookie works only within one domain and trusts every subdomain. The standard answer: a **central IdP** holds the global session, and apps talk to it via **OpenID Connect**.
+### SSO with an identity provider, OAuth2 and OpenID Connect
+A parent-domain cookie works only within one domain and trusts every subdomain. The standard answer is an **identity provider** (IdP) that holds the shared session, and apps use it through **OpenID Connect**.
 
 | | Access token | ID token |
 | --- | --- | --- |
@@ -67,23 +67,23 @@ A parent-domain cookie works only within one domain and trusts every subdomain. 
 | Format | JWT or opaque | Always JWT |
 
 ### Remember
-- 401: we don't know who you are; 403: we do, no right.
-- Authorization code + PKCE for every user-facing client.
-- Client credentials for service-to-service calls.
+- 401 means we don't know who you are; 403 means you lack the right.
+- Use authorization code + PKCE for every user-facing client.
+- Use client credentials for service-to-service calls.
 - Implicit and password grants are gone (RFC 9700, OAuth 2.1; Spring Security 7 removed the password grant).
 ### Interview points
-- Why check permissions, not roles? → Permissions are stable; roles are runtime data.
-- OAuth2 vs OIDC? → OAuth2 delegates access, OIDC authenticates with an ID token.
+- Why check permissions, not roles? → Permissions rarely change; roles change at runtime.
+- How do OAuth2 and OIDC differ? → OAuth2 delegates access, OIDC authenticates with an ID token.
 - Why does the code flow need PKCE? → An intercepted code is useless without the verifier.
 ### Common mistakes
-- Checking the permission but not ownership: IDOR, reading other users' bookings.
-- Using an access token as proof of login: account takeover.
-- Putting tokens in a parent-domain cookie: one taken-over subdomain steals sessions.
+- Checking the permission but not ownership, which is an IDOR.
+- Using an access token as proof of login, which allows account takeover.
+- Putting tokens in a parent-domain cookie, so one hijacked subdomain exposes sessions.
 ::::
 
 The booking API does check permissions: `hasAuthority('bookings:read')`, and only then `findById(id)`. A customer looking at their own booking at `/bookings/1042` gets curious, changes it to `/bookings/1043`, and sees someone else's. That evening a script walks through all the numbers. By morning, 38,000 bookings have leaked.
 
-## Allowed to read bookings, but whose
+## IDOR: the API checks the permission but not ownership
 
 `bookings:read` says this person may read bookings. It says nothing about who owns booking 1043. This bug is called IDOR (insecure direct object reference) and belongs to Broken Access Control, the group at the top of the OWASP Top 10. It is hard to spot, because the code clearly has a line that checks a permission.
 
@@ -119,9 +119,9 @@ BookingDto get(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
 
 Someone else's booking returns 404, exactly like one that doesn't exist. A 403 would confirm that booking 1043 is real. If several companies share the system, filter by `tenant_id` as well, and let Hibernate do it for you with `@TenantId`, because forgetting it in one query exposes a whole company's data.
 
-Switching the id to a UUID makes guessing harder, but ids still get out through shared links and logs. Treat it as an extra layer only.
+Switching the id to a UUID makes guessing harder, but ids still get out through shared links and logs. So a UUID is only an extra layer, and you still have to check ownership.
 
-## Adding a permission without a deploy
+## RBAC with permissions in code and roles in the database
 
 Most projects start with `hasRole('OPERATOR')` written in the code. Then support staff arrive, almost the same as OPERATOR except that they may cancel bookings. So you add a role, change annotations and deploy. A few years later there are `OPERATOR_HN` and `OPERATOR_READONLY`, and nobody dares to delete any of them.
 
@@ -129,25 +129,25 @@ Let the code ask for a permission such as `flights:create`, and make a role just
 
 Also remember the prefixes. `hasRole('ADMIN')` looks for the string `ROLE_ADMIN`, `hasAuthority('ADMIN')` looks for exactly `ADMIN`, and Spring turns the `scope` claim of a token into `SCOPE_...`, as in the code above.
 
-## The right is gone, the token isn't
+## Permissions in a JWT stay valid until the token expires
 
 With permissions inside the JWT, the API doesn't have to ask the database. In return, a token that is already out keeps its old rights until it expires. I keep access tokens at 5 to 15 minutes, and for sensitive actions such as refunds I look the permission up again at that moment. Exercise 2 is what happens when tokens live for 24 hours.
 
-## When a second app arrives
+## SSO for several apps with an identity provider and OpenID Connect
 
-The company builds an admin site and wants one login for both (single sign-on, SSO). The fastest way is a cookie with `Domain=domain.com` that every subdomain can read. It works, and it trusts every subdomain too, including the marketing page an agency built and the domain name that still points at a cancelled service. When the weakest one is taken over, everybody's session goes with it. Add an app on another domain and you start again from zero.
+The company builds an admin site and wants one login for both (single sign-on, SSO). The fastest way is a cookie with `Domain=domain.com` that every subdomain can read. It works, but every subdomain receives the cookie, including the marketing page an agency built and the domain name that still points at a cancelled service. If just one subdomain is taken over, everybody's session can be exposed. Add an app on another domain and you start again from zero.
 
-I would give login a place of its own, called an identity provider (IdP), such as Keycloak or Entra ID. It keeps the passwords, MFA and the shared session, and each app has its own cookie. The price is one more system to look after, so with exactly one app, wait.
+I would give login a place of its own, called an identity provider (IdP), such as Keycloak or Entra ID. It keeps the passwords, MFA and the shared session, and each app has its own cookie. The price is one more system to run, so with only one app you don't need it yet.
 
-Apps talk to the IdP with OpenID Connect, which is built on OAuth2. The two names get mixed up because each gives you a kind of token. OAuth2 issues an access token, which tells an API what the app may do on your behalf. OpenID Connect adds an ID token, which tells the app who you are. For login, check the ID token (`iss`, `aud`, `exp`, `nonce`). If you accept an access token as proof of login, a token issued to some other app opens yours as well.
+Apps talk to the IdP with OpenID Connect, which is built on OAuth2. The two names get mixed up because each gives you a kind of token. OAuth2 issues an access token, which tells an API what the app may do on your behalf. OpenID Connect adds an ID token, which tells the app who you are. For login, check the ID token (`iss`, `aud`, `exp`, `nonce`). If you accept an access token as proof of login, a token issued to some other app can log in to yours as well.
 
 For apps where people log in, use the authorization code flow with PKCE. At the start the app sends the hash of a random string, and when it exchanges the code for a token it has to show the original string. Someone who intercepts the code doesn't have it. A tutorial that still uses the implicit or password grant is out of date, and Spring Security 7 has removed the password grant completely.
 
 ## Exercises
 
-### Exercise 1: Review an endpoint where "only ADMIN or the owner may cancel"
+### Exercise 1: Review the authorization of a cancel-booking endpoint
 
-The project has a converter that turns the `roles` claim into authorities without a prefix (`ADMIN`). Find the bugs, think of tests, then fix it.
+The requirement is that only ADMIN or the booking's owner may cancel. The project has a converter that turns the `roles` claim into authorities without a prefix (`ADMIN`). Find the bugs, think of tests, then fix it.
 
 ```java
 @DeleteMapping("/bookings/{id}")
@@ -169,7 +169,7 @@ An admin cancelling someone else's booking should be a separate branch that chec
 Four tests: A cancels B's booking and gets 404, an admin cancels any booking and gets 204, a customer without the scope gets 403, and no token gets 401.
 ::::
 
-### Exercise 2: They left the company and can still create flights
+### Exercise 2: An account can still call the API after losing its role
 
 An operations employee leaves at 9:00, and an admin removes the role in the database at 9:05. The audit log shows that account calling `POST /flights` successfully at 11:40. Access tokens live 24 hours and carry a `scope` claim, and the API only checks the signature and `exp`. Why did this happen, what do you do in the first 15 minutes, and where is the real fix?
 

@@ -17,8 +17,8 @@ Before you open the IDE, write down what the brief leaves out and settle the ans
 :::
 
 ::::sheet
-### From a vague brief to a spec
-The brief is a few lines: search hotels, view details, book. Don't open the IDE yet: go from **open questions** to a testable spec, then design.
+### Requirements analysis steps before design
+The brief is one sentence about booking hotels. List the open questions, write a testable spec, and only then design the data.
 
 ```mermaid
 flowchart TD
@@ -28,16 +28,16 @@ flowchart TD
   D --> E["Data design"]
 ```
 
-### What to ask and what's in scope
-Each question changes the schema or the flow. The most important one, often skipped: **"what if two people book the last room at once?"**
+### Clarifying questions and scope
+Each answer can change the schema. The question most often skipped is what happens when two people book the last room at once.
 
-- Do prices change by date, currency, taxes and fees
-- How long a room is held, cancellation and refunds
+- Do prices change by date, and are there taxes
+- How long is a room held, and are refunds allowed
 - How many hotels, how many req/s, which time zone
-- Write "out of scope" down to stop scope creep
+- Write down what is out of scope to stop scope creep
 
-### BDD and measurable NFRs
-Write acceptance criteria as **Given / When / Then** so they turn straight into tests. NFRs need **a number, a load condition and a way to measure**.
+### BDD acceptance criteria and non-functional requirements (NFRs)
+Acceptance criteria written as **Given / When / Then** turn straight into tests. Each **NFR** needs a threshold, a load and a way to measure.
 
 | Requirement | Verified by |
 | --- | --- |
@@ -46,8 +46,8 @@ Write acceptance criteria as **Given / When / Then** so they turn straight into 
 | Idempotent per key for 24h | Integration test |
 | 99.9% available (~43 min/month) | Uptime monitor |
 
-### Inventory per night
-One `available_rooms` column can't answer "any rooms from date A to B?". Store **room type × each night**, with a nightly price.
+### The room_inventory table: free rooms per night
+One `available_rooms` column can't tell you whether rooms are free from date A to date B. So store one row per room type per night, with that night's price.
 
 ```sql
 CREATE TABLE room_inventory (
@@ -59,44 +59,44 @@ CREATE TABLE room_inventory (
          BETWEEN 0 AND total_rooms));
 ```
 
-### Reviewing the design
-Five changes before production; the biggest is per-night inventory. A booking stores a **price snapshot** taken at booking time.
+### Booking table design mistakes and fixes
+The booking table needs a status from the start and a **price snapshot** taken at booking time.
 
 | Problem | Fix |
 | --- | --- |
 | No booking status | `PENDING → CONFIRMED → ...` |
 | Images, amenities as a string | Own table or JSON |
-| "Fake" reviews | Unique `booking_id` |
+| Reviews from people who never stayed | Unique `booking_id` on reviews |
 | Money as `DOUBLE` | `DECIMAL` |
 
 ### Remember
 - Ask first, write down assumptions, then design.
-- Booking N–M Coupon via the `booking_coupon` join table.
-- `CHECK` is the last safety net; MySQL enforces it from 8.0.16.
-- E-Learning: same method, same order of steps.
+- Booking and coupon are N–M, so use a `booking_coupon` join table.
+- `CHECK` is the last line of defence; MySQL enforces it from 8.0.16.
+- Rules that must never break go in the database, changing ones in code.
 ### Interview points
-- Why does a booking store the price? → Hotel price changes don't alter past bookings.
-- Why inventory per night? → Free rooms differ from night to night.
-- "The system must be fast" becomes? → A p95 threshold, a load, a method.
+- Why does a booking store the price? → So later price changes don't alter past bookings.
+- Why store free rooms per night? → Free rooms differ from night to night.
+- How do you rewrite "must be fast"? → Give a p95 threshold, a load and a way to measure.
 ### Common mistakes
-- NFRs like "fast and stable": nothing to review or test.
-- Money as `FLOAT/DOUBLE`: rounding errors.
-- E-Learning: updating lesson progress and enrollment in two transactions.
+- Writing NFRs like "fast and stable", which nobody can test.
+- Storing money as `FLOAT/DOUBLE`, which causes rounding errors.
+- Showing the room's current price on a booking already made.
 ::::
 
 You pick a hotel booking site as your pet project. The brief is one sentence: "users search hotels by location, number of guests and dates, view the details, then book a room". It sounds clear enough, so that evening you open the IDE and create a room type table with an `available_rooms` column that goes down by one on each booking.
 
 A week later, bookings for December have used up January's rooms as well. Then two people both manage to book the last room. Fixing the first problem means changing the table, and changing the table means changing most of the code you have written.
 
-## What to ask first
+## Clarifying booking requirements and first-version scope
 
-Both bugs were in the brief, in the parts where it says nothing. Read it again and underline every vague word. Is "location" a city name or a radius around a point? Are weekends priced differently? How long do you hold a room for someone who hasn't paid? And the one most often skipped: what if two people press book on the last room at the same time?
+Both bugs come from things the brief doesn't mention. Read it again and underline every vague word. Is "location" a city name or a radius around a point? Are weekends priced differently? How long do you hold a room for someone who hasn't paid? And the one most often skipped: what if two people press book on the last room at the same time?
 
-At work you ask whoever wrote the requirement. In a pet project there is nobody to ask, so you answer yourself and write it down, including the things you decide not to do. The first version might have no real payments, no cancellations and no other currencies. That "not doing" list saves you from still being stuck on version one three months later. In an interview it also shows that you know what you left out and why.
+At work you ask whoever wrote the requirement. In a pet project there is nobody to ask, so you answer yourself and write it down, including the things you decide not to do. The first version might have no real payments, no cancellations and no other currencies. That "not doing" list keeps the first version small enough to finish. In an interview it also shows that you know what you left out and why.
 
-## Write the answers as scenarios
+## Writing acceptance criteria in BDD Given/When/Then
 
-"No double bookings" is a wish. To know whether it is done, turn it into a concrete story with a beginning and an end:
+"No double bookings" is a wish. To know whether it is done, turn it into a concrete scenario with a starting state, an action and a result:
 
 ```gherkin
 Scenario: Two people race for the last room
@@ -110,19 +110,19 @@ Scenario: Resending the same request
   Then I get the original booking back, with no second booking
 ```
 
-This Given, When, Then style is called BDD. The nice part is that each scenario turns directly into a test, and writing them brings out cases you hadn't thought of. The second scenario usually only appears when somebody asks: what if the network drops and the app sends it again?
+This Given, When, Then style is called BDD. Each scenario turns directly into a test, and writing them brings out cases you hadn't thought of. The second scenario usually only appears when somebody asks: what if the network drops and the app sends it again?
 
 Don't write scenarios for everything. The normal path, a few failures, and the places where two people compete are enough for a first version.
 
-## "Fast" needs a number
+## Non-functional requirements with a threshold, load and method
 
-Then there are the requirements that aren't features, such as "search must be fast". Nobody can get that wrong, and nobody can check it either. Add three things and it becomes usable: a threshold, a load, and a way to measure. For example: "95% of searches answer in under 300 ms at 50 requests per second, measured with k6 against 10,000 hotels".
+Then there are the requirements that aren't features, such as "search must be fast". Nobody can check whether the system meets that. It needs three more things: a threshold, a load, and a way to measure. For example: "95% of searches answer in under 300 ms at 50 requests per second, measured with k6 against 10,000 hotels".
 
-The first number may be a guess. Guessing and then measuring is still better, because when it comes out at 900 ms you know you need an index, while with the word "fast" you can argue all evening.
+The first number may be a guess. Guessing and then measuring is still better, because when it comes out at 900 ms you know you need an index, while the word "fast" gives you nothing to compare against.
 
-## One row per night
+## Designing room_inventory to store free rooms per night
 
-Now for the tables. What you have to answer is "does this room type have space from the 2nd to the 5th?", and each night in that range has a different number of free rooms. So store one row per room type per night, and keep that night's price there too:
+With the requirements settled, design the tables. The question this one has to answer is "does this room type have space from the 2nd to the 5th?", and each night in that range has a different number of free rooms. So store one row per room type per night, and keep that night's price there too:
 
 ```sql
 CREATE TABLE room_inventory (
@@ -138,7 +138,7 @@ CREATE TABLE room_inventory (
 --          CONSTRAINT uk_booking_idem UNIQUE (user_id, idempotency_key)
 ```
 
-The `CHECK` line is the last net. If the code has a race, or somebody runs an UPDATE by hand, the database still won't let the booked rooms exceed the total. MySQL before 8.0.16 accepts this syntax and quietly ignores it, so check by trying to insert a bad row. `UNIQUE (user_id, idempotency_key)` does the same for the resend scenario.
+The `CHECK` line is the last line of defence. If the code has a race condition, or somebody runs an UPDATE by hand, the database still won't let the booked rooms exceed the total. MySQL before 8.0.16 accepts this syntax but ignores it without any warning, so check by trying to insert a bad row. `UNIQUE (user_id, idempotency_key)` does the same for the resend scenario.
 
 Rules that must never break belong in the database like this. Rules that change often, such as discount codes, belong in the code, where you can edit them quickly and return a decent error message.
 
@@ -148,7 +148,7 @@ Look over the booking table once more. It has to store the price at booking time
 
 ## Exercises
 
-### Exercise 1: A database for a messaging app
+### Exercise 1: Design a database for a messaging app
 
 Users message each other one to one, or create rooms for several people. The AI proposes two tables: `direct_message(sender, receiver, …)` and `group_message(group_id, …)`. How would you design it?
 
@@ -162,14 +162,14 @@ For read receipts, you only need to remember the last message each person has se
 Load older messages with `WHERE conversation_id = :c AND id < :beforeId ORDER BY id DESC LIMIT 50`. With `OFFSET`, scrolling gets slower the further up you go.
 ::::
 
-### Exercise 2: Rewrite the AI's requirements
+### Exercise 2: Rewrite non-functional requirements to be checkable
 
 The AI wrote: "The system must be fast, stable, secure and easy to scale". Rewrite it as requirements you can check for the booking site.
 
 ::::deep[Solution to Exercise 2]
 Fast: 95% of searches under 300 ms at 50 requests per second with 10,000 hotels, measured with k6.
 
-Stable: up 99.9% of each month, which allows about 43 minutes of downtime, monitored from outside. For a pet project on one machine, 99% is more honest.
+Stable: up 99.9% of each month, which allows about 43 minutes of downtime, monitored from outside. For a pet project on one machine, 99% is more realistic.
 
 Secure: only the booking's owner and an admin can see it, with a test that logs in as someone else and expects an error.
 

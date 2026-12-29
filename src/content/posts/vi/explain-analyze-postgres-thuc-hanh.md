@@ -17,8 +17,8 @@ Muốn biết index có giúp không, chạy `EXPLAIN ANALYZE` và nhìn số pa
 :::
 
 ::::sheet
-### Đo bằng page, không bằng mili giây
-`EXPLAIN ANALYZE` in plan thật kèm **số page** (khối 8 KB) đã đọc; từ PostgreSQL 18 không cần ghi `BUFFERS`. Tin `Buffers` hơn thời gian, vì thời gian đổi theo cache.
+### Đọc `Buffers` trong `EXPLAIN ANALYZE`
+`EXPLAIN ANALYZE` chạy câu lệnh rồi in plan kèm số **page** (khối 8 KB) đã đọc ở dòng `Buffers`. Hãy so sánh số page trước, vì thời gian chạy thay đổi theo cache.
 
 ```sql
 EXPLAIN ANALYZE
@@ -30,16 +30,16 @@ WHERE ticket_no = '0005434508964';
 -- Bảng gấp 10: B-tree cao thêm ~1 tầng
 ```
 
-### Hash index và LIKE
-Hash chỉ phục vụ `=` và chỉ nhỉnh hơn B-tree một page, nên mặc định chọn **B-tree**. Với **collation** ngôn ngữ như `en_US.utf8`, B-tree thường không phục vụ `LIKE 'abc%'`.
+### Chọn index cho `=` và `LIKE`
+Mặc định hãy chọn B-tree, vì hash index chỉ dùng được cho `=` và chỉ đọc ít hơn một page. Với **collation** ngôn ngữ như `en_US.utf8`, B-tree thường không dùng được cho `LIKE 'abc%'`.
 
-- `LIKE 'abc%'`: index `COLLATE "C"` hoặc `text_pattern_ops`
-- `LIKE '%abc'`: không B-tree nào cứu, dùng `pg_trgm` + GIN
-- Hash với `>=`: không dùng được, rơi về Seq Scan
-- MySQL InnoDB dùng index cho `LIKE 'abc%'` bình thường
+- `LIKE 'abc%'` cần index `COLLATE "C"` hoặc `text_pattern_ops`
+- `LIKE '%abc'` cần `pg_trgm` với GIN
+- Hash index không dùng được cho `>=`
+- MySQL InnoDB dùng được index cho `LIKE 'abc%'`
 
-### Khi nào planner bỏ index
-Index chỉ có lợi khi lấy **phần nhỏ** của bảng. Dữ liệu rải rác (**correlation** gần 0) thì Index Scan đọc lại cùng page hàng trăm lần.
+### Khi nào PostgreSQL chọn Seq Scan
+Index có lợi khi câu lệnh lấy một phần nhỏ của bảng. Khi lấy gần hết bảng mà dữ liệu nằm rải rác, Index Scan phải đọc lại cùng một page hàng trăm lần, nên quét cả bảng nhanh hơn.
 
 | Khoảng `book_date` | Plan | Thời gian |
 | --- | --- | --- |
@@ -47,8 +47,8 @@ Index chỉ có lợi khi lấy **phần nhỏ** của bảng. Dữ liệu rải
 | 1 năm (94%) | Seq Scan | 132 ms |
 | 1 năm, ép index | Index Scan, 1,97 triệu page | 1.194 ms |
 
-### Thứ tự cột composite index
-B-tree chỉ dùng range trên một cột để khoanh vùng; cột sau range chỉ còn lọc. Cột **bằng** trước, cột **range/sort** sau cùng, không theo cardinality.
+### Thứ tự cột trong composite index
+Trong **composite index**, đặt cột so sánh bằng trước, cột lấy theo khoảng hoặc sắp xếp sau. Khi cột đầu đã là điều kiện khoảng, cột sau chỉ còn dùng để lọc.
 
 ```mermaid
 flowchart TD
@@ -59,8 +59,8 @@ flowchart TD
   B --> B1["Khoanh 16% index: 1.370 page"]
 ```
 
-### ORDER BY và covering index
-Index `(a, b)` chỉ trả theo thứ tự `b` khi `a` là điều kiện **bằng**; range trên `a` vẫn phải Sort. **`INCLUDE`** thêm cột vào lá để có Index Only Scan.
+### Index cho `ORDER BY` và covering index
+Index `(a, b)` trả sẵn thứ tự theo `b` khi `a` là điều kiện bằng. **Covering index** thêm cột bằng `INCLUDE` để PostgreSQL trả kết quả từ index mà không đọc bảng.
 
 ```sql
 CREATE UNIQUE INDEX seats0_pk
@@ -71,18 +71,18 @@ CREATE UNIQUE INDEX seats0_pk
 ```
 
 ### Ghi nhớ
-- Mỗi index gắn với một truy vấn có thật.
+- Chỉ thêm index khi biết nó phục vụ truy vấn nào.
 - PostgreSQL không tự tạo index cho foreign key.
-- Mỗi index thêm là thêm một lần ghi mỗi `INSERT`.
-- Báo cáo quét phần lớn bảng: bảng tổng hợp hoặc BRIN.
+- Mỗi index làm `INSERT` phải ghi thêm một chỗ.
+- Báo cáo đọc gần hết bảng thì nên tính sẵn vào bảng tổng hợp.
 ### Điểm phỏng vấn
-- Khi nào Seq Scan tốt hơn index? → Lấy phần lớn bảng, dữ liệu rải rác.
-- Thứ tự cột composite? → Cột bằng trước, range hoặc sort sau cùng.
-- Vì sao `LIKE 'abc%'` không dùng index? → Collation khác `C`, cần `text_pattern_ops`.
+- Khi nào Seq Scan tốt hơn index? → Khi câu lệnh lấy phần lớn bảng.
+- Xếp cột trong composite index thế nào? → Cột so sánh bằng trước, cột khoảng hoặc sắp xếp sau.
+- Vì sao `LIKE 'abc%'` không dùng index? → Do collation khác `C`, cần `text_pattern_ops`.
 ### Lỗi thường gặp
-- "High cardinality trước": đo trên dữ liệu thật thì sai.
-- Tin `Index Cond` đủ cột mà không nhìn `Buffers`.
-- Đọc plan của bảng khác: luôn kiểm tên bảng trong plan.
+- Đặt cột nhiều giá trị khác nhau trước mà không xem câu truy vấn.
+- Thấy `Index Cond` đủ cột thì yên tâm, không xem `Buffers`.
+- Đọc nhầm plan của bảng khác vì không kiểm tên bảng.
 ::::
 
 Màn hình "đơn đặt trong ngày, giá từ 400 nghìn" chạy trên bảng 2 triệu booking. Index đã có, đủ cả hai cột giá và ngày, vậy mà riêng phần đọc index đã mất 1.370 page. Đổi chỗ hai cột rồi chạy lại đúng câu đó: 33 page.
@@ -108,31 +108,31 @@ Index B-tree là một danh sách đã xếp sẵn, như danh bạ xếp theo h�
 
 Phổ biến hơn là câu có một điều kiện bằng và một khoảng, ví dụ `customer_id = ?` trong tháng này. Khi đó cột bằng đứng trước, cột khoảng hoặc cột sắp xếp đứng sau. Bạn sẽ nghe lời khuyên "cột nào nhiều giá trị khác nhau thì đặt trước". Bỏ qua nó, vì thứ quyết định là câu truy vấn hỏi cột đó kiểu gì. Màn hình chỉ cần thêm một hai cột nữa thì cho chúng vào `INCLUDE`, database đọc index xong là đủ, khỏi ghé bảng.
 
-## Nhìn dòng Buffers trước khi nhìn mili giây
+## Đọc dòng Buffers trong EXPLAIN ANALYZE
 
-Chạy một câu hai lần, lần sau gần như luôn nhanh hơn vì dữ liệu đã nằm trong RAM. Mili giây vì vậy dễ đánh lừa. Số page thì đứng yên hơn nhiều. Mỗi page 8 KB, `hit` là lấy từ RAM, `read` là phải xin từ hệ điều hành hoặc đĩa. Từ PostgreSQL 18, `EXPLAIN ANALYZE` in sẵn dòng này, bản cũ phải ghi `EXPLAIN (ANALYZE, BUFFERS)`.
+Chạy một câu hai lần, lần sau gần như luôn nhanh hơn vì dữ liệu đã nằm trong RAM. Vì vậy chỉ nhìn mili giây thì dễ kết luận sai. Tổng số page ổn định hơn nhiều giữa các lần chạy. Mỗi page 8 KB, `hit` là page có sẵn trong bộ nhớ đệm của PostgreSQL (shared buffers), `read` là page phải đọc qua hệ điều hành, từ cache của hệ điều hành hoặc từ đĩa. Từ PostgreSQL 18, `EXPLAIN ANALYZE` in sẵn dòng này, bản cũ phải ghi `EXPLAIN (ANALYZE, BUFFERS)`.
 
 Tra một vé trong bảng 3,1 triệu dòng khi chưa có index là khoảng 29.000 page. Có B-tree thì còn 4. Hash index còn 3, chỉ hơn một page mà không làm được gì ngoài so sánh bằng, nên mình gần như không dùng nó.
 
-## Có index mà planner vẫn quét cả bảng
+## Lý do PostgreSQL chọn Seq Scan dù đã có index
 
-Đổi khoảng ngày thành một năm, tức 94% số booking, planner chuyển sang Seq Scan và xong trong 132 ms. Ép nó dùng index thì mất 1.194 ms, chậm hơn 9 lần, đọc tới 1,97 triệu page. Các booking của một ngày nằm rải rác khắp bảng, đi theo index là cứ quay lại cùng một page hàng trăm lần.
+Đổi khoảng ngày thành một năm, tức 94% số booking, planner chuyển sang Seq Scan và xong trong 132 ms. Ép nó dùng index thì mất 1.194 ms, chậm hơn 9 lần, đọc tới 1,97 triệu page. Các booking của một ngày nằm rải rác khắp bảng, nên đọc theo index phải quay lại cùng một page hàng trăm lần.
 
-Nên khi thấy Seq Scan, xem câu đó trả về bao nhiêu phần bảng đã. Lấy gần hết thì nó đang làm đúng. Báo cáo cả năm mà vẫn chậm thì tính sẵn vào một bảng tổng hợp.
+Nên khi thấy Seq Scan, xem câu đó trả về bao nhiêu phần bảng đã. Nếu lấy gần hết bảng thì planner đã chọn đúng. Báo cáo cả năm mà vẫn chậm thì tính sẵn vào một bảng tổng hợp.
 
-Có một ca khác trông giống mà do lý do khác: `LIKE 'abc%'` không dùng index dù chỉ trả vài dòng. Database tạo với collation ngôn ngữ như `en_US.utf8` thì B-tree thường không phục vụ được kiểu tìm này, phải tạo index với `text_pattern_ops`. Còn `LIKE '%abc'` thì cần `pg_trgm` với GIN.
+Có một trường hợp trông giống nhưng nguyên nhân khác: `LIKE 'abc%'` không dùng index dù chỉ trả vài dòng. Database tạo với collation ngôn ngữ như `en_US.utf8` thì B-tree thường không phục vụ được kiểu tìm này, phải tạo index với `text_pattern_ops`. Còn `LIKE '%abc'` thì cần `pg_trgm` với GIN.
 
-## Skip scan cứu được cột đầu ít giá trị
+## Skip scan trong PostgreSQL 18 khi không lọc cột đầu của index
 
 Từ PostgreSQL 18, câu không có điều kiện trên cột đầu vẫn có thể dùng index. Nó nhảy qua từng giá trị của cột đầu rồi tìm trong từng nhóm. Dòng `Index Searches` trong plan cho biết nó đã đi từ gốc cây xuống mấy lần.
 
-Với index `(passenger_name, ticket_no)` mà cột tên chỉ có 8 giá trị, tìm theo số vé mất 17 lần đi cây, 69 page. Với `(total_amount, book_date)`, cột giá có 5.667 giá trị, tìm theo ngày mất 1.958 lần và khoảng 15.000 page đọc nhảy cóc, lúc cache lạnh hết 212 tới 316 ms. Bài 2 kể chuyện gì xảy ra khi một job ban đêm gặp đúng ca này.
+Với index `(passenger_name, ticket_no)` mà cột tên chỉ có 8 giá trị, tìm theo số vé mất 17 lần đi từ gốc cây xuống, 69 page. Với `(total_amount, book_date)`, cột giá có 5.667 giá trị, tìm theo ngày mất 1.958 lần và khoảng 15.000 page đọc không liền nhau, hết 212 tới 316 ms khi dữ liệu chưa có trong cache. Vì vậy skip scan chỉ có lợi khi cột đầu có ít giá trị. Bài 2 là một job ban đêm gặp đúng trường hợp này.
 
 Trước khi thêm index nào, viết ra câu truy vấn nó phục vụ và chạy plan trước với sau. Không viết ra được thì đừng thêm, vì mỗi `INSERT` từ nay phải ghi thêm một chỗ. Trên production nhớ dùng `CREATE INDEX CONCURRENTLY`, ngoài transaction.
 
 ## Bài tập
 
-### Bài 1: "Mình thử rồi, 5 page thôi"
+### Bài 1: Chọn thứ tự cột index cho status và created_at
 
 Cần lấy 50 đơn lỗi mới nhất trong ngày. AI đề xuất index dưới đây vì "`created_at` có cardinality cao hơn `status`". Đồng nghiệp thử với `status = 'PAID'`, thấy đọc 5 page và không có Sort, nên duyệt. Đơn `FAILED` chỉ chiếm khoảng một phần nghìn. Index này hỏng ở đâu và bạn chứng minh thế nào?
 
@@ -150,16 +150,16 @@ Thử với 400.000 đơn trên PostgreSQL 19: câu `FAILED` đọc 222 page v�
 Sửa: `CREATE INDEX CONCURRENTLY orders_status_created ON orders (status, created_at DESC)`. Và khi duyệt index, thử với giá trị hiếm nhất mà màn hình thật sẽ hỏi.
 ::::
 
-### Bài 2: Nâng cấp xong, job đêm chậm đi
+### Bài 2: Truy vấn chậm đi sau khi nâng cấp lên PostgreSQL 18
 
 Nâng PostgreSQL 17 lên 18, job báo cáo 2 giờ sáng từ khoảng 50 ms lên 200 tới 300 ms. Sáng ra chạy lại thì 38 ms. Plan lần chậm có `Bitmap Index Scan on bookings1_amount_date`, `Index Cond` chỉ có `book_date`, `Index Searches: 1958`, `Buffers: shared hit=3904 read=11141`. Vì sao chậm, vì sao chạy lại thì nhanh, và bạn sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-Câu này không lọc `total_amount`, cột đầu của index. Bản 17 không dùng index được nên quét tuần tự cả bảng. Bản 18 chọn skip scan: gần 2.000 lần đi cây, đọc khoảng 15.000 page nhảy cóc.
+Câu này không lọc `total_amount`, cột đầu của index. Bản 17 chưa có skip scan nên planner chọn quét tuần tự cả bảng. Bản 18 chọn skip scan: gần 2.000 lần đi từ gốc cây xuống, đọc khoảng 15.000 page không liền nhau.
 
-Chạy lại thì nhanh vì các page đã ở trong RAM, `read` về 0. Job lúc 2 giờ sáng luôn gặp cache lạnh, nên hãy đo bằng số `read` của lần đầu.
+Chạy lại thì nhanh vì các page đã nằm trong shared buffers, `read` về 0. Lúc job chạy vào 2 giờ sáng, phần lớn page chưa có trong shared buffers, nên hãy đo bằng số `read` của lần đầu.
 
-Cần cứu ngay thì đặt `SET enable_bitmapscan = off` trong session của job rồi xem lại plan, đừng đặt cho cả server. Sửa gốc là tạo index bắt đầu bằng `book_date`, hoặc chuyển báo cáo sang bảng tổng hợp.
+Cần khắc phục ngay thì đặt `SET enable_bitmapscan = off` trong session của job rồi xem lại plan, đừng đặt cho cả server. Sửa gốc là tạo index bắt đầu bằng `book_date`, hoặc chuyển báo cáo sang bảng tổng hợp.
 ::::
 
 ## Từ vựng tiếng Anh

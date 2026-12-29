@@ -17,16 +17,16 @@ Giỏ hàng trỏ tới sản phẩm nên giá luôn mới, còn dòng đơn ch�
 :::
 
 ::::sheet
-### Giỏ, đơn và ảnh chụp giá
-Giỏ hàng giữ **tham chiếu** tới sản phẩm, giá luôn là giá hiện tại. Đơn hàng giữ **bản sao** tên và giá lúc đặt, nên admin đổi giá không làm đổi đơn cũ.
+### Thiết kế bảng giỏ hàng và đơn hàng
+Giỏ trỏ tới sản phẩm nên luôn hiện giá mới nhất. Đơn chép lại tên và giá lúc đặt nên không đổi theo giá mới.
 
-- `cart`: `user_id` unique, mỗi user một giỏ
-- `cart_item`: unique `(cart_id, product_id)`, một sản phẩm một dòng
-- `orders`: unique `(user_id, request_id)`, chống bấm hai lần
-- `order_line`: chụp `product_name`, `unit_price` lúc đặt
+- `cart`: `user_id` unique, mỗi user có một giỏ
+- `cart_item`: unique `(cart_id, product_id)`, mỗi sản phẩm một dòng
+- `orders`: unique `(user_id, request_id)`, chặn đơn trùng
+- `order_line`: chép `product_name`, `unit_price` lúc đặt
 
-### Thêm vào giỏ
-Logic "đã có sản phẩm chưa" nằm trong **`Cart.add`**: trùng thì cộng số lượng. Số trên icon giỏ là `totalQuantity()` **tính ra**, không lưu cột.
+### Thêm sản phẩm vào giỏ hàng
+`Cart.add` cộng số lượng nếu sản phẩm đã có trong giỏ. Số trên icon giỏ do `totalQuantity()` tính ra, không lưu thành cột.
 
 ```java
 @Transactional
@@ -41,16 +41,16 @@ public int add(Long userId, Long productId,
 }
 ```
 
-### Giỏ trong session hay database
-User id lấy từ principal, không lấy từ form. Web thật thường **kết hợp**: khách vãng lai dùng session, đăng nhập thì gộp vào giỏ DB bằng `Cart.add`.
+### Lưu giỏ hàng trong session hay database
+Nhiều web dùng cả hai. Khách chưa đăng nhập dùng session, đăng nhập xong thì gộp vào giỏ trong database bằng `Cart.add`. User id lấy từ principal, không lấy từ form.
 
-| Nơi giữ | Được | Mất |
+| Nơi lưu | Ưu điểm | Nhược điểm |
 | --- | --- | --- |
-| Session | Khách chưa đăng nhập dùng được | Mất khi hết hạn, không qua thiết bị |
-| Database | Bền, đồng bộ nhiều thiết bị | Mỗi thao tác một lần ghi |
+| Session | Khách chưa đăng nhập dùng được | Mất khi hết hạn, chỉ dùng trên một thiết bị |
+| Database | Không mất, dùng trên nhiều thiết bị | Mỗi thao tác tốn một lần ghi |
 
 ### Đặt hàng trong một transaction
-Bốn bước phải thành công cùng nhau trong một **`@Transactional`**. Một bước ném `OutOfStockException` thì Spring **rollback** hết: kho trả lại, giỏ còn nguyên.
+Tìm đơn cũ, trừ kho, tạo đơn và xoá giỏ nằm trong một `@Transactional`. Có món hết hàng thì `OutOfStockException` làm Spring **rollback** tất cả.
 
 ```mermaid
 flowchart TD
@@ -62,35 +62,35 @@ flowchart TD
   F --> G["Xoá giỏ, redirect /orders/thanks"]
 ```
 
-### Trừ kho chọn cách nào
-**UPDATE có điều kiện** để DB vừa kiểm vừa trừ trong một bước. Hai cách khoá khác hợp khi quy tắc không gói được trong `WHERE`.
+### Trừ kho bằng UPDATE có điều kiện, @Version hay FOR UPDATE
+**UPDATE có điều kiện** kiểm và trừ kho trong một câu lệnh, nên dùng trước tiên. Hai cách kia dành cho quy tắc không viết được trong `WHERE`.
 
-| Cách | Hợp khi | Giá |
+| Cách | Hợp khi | Nhược điểm |
 | --- | --- | --- |
-| `UPDATE ... WHERE stock >= :qty` | Quy tắc gói trong `WHERE` | Không đọc trước được |
-| Optimistic `@Version` | Quy tắc phức tạp, ít contention | Hàng hot retry liên tục |
-| `SELECT ... FOR UPDATE` | Dễ suy luận | Giữ khoá lâu, dễ deadlock |
+| `UPDATE ... WHERE stock >= :qty` | Quy tắc viết được trong `WHERE` | Phải tự kiểm số dòng trả về |
+| Optimistic `@Version` | Quy tắc phức tạp, ít đụng nhau | Hàng bán chạy phải thử lại nhiều |
+| `SELECT ... FOR UPDATE` | Quy tắc phức tạp, hay đụng nhau | Request sau phải chờ, có thể deadlock |
 
 ### Ghi nhớ
-- Tiền dùng `BigDecimal`, tổng đơn tính ở một chỗ.
+- Tiền dùng `BigDecimal` với cột `DECIMAL`, không dùng `double`.
 - Đặt tên bảng `orders` vì `ORDER` là từ khoá SQL.
-- Unique constraint là lưới an toàn cuối cho check-then-act.
-- Trạng thái đơn là máy trạng thái, chặn chuyển sai.
+- Ràng buộc unique chặn đơn trùng khi hai request chạy cùng lúc.
+- Đổi trạng thái đơn trong một method chỉ cho phép bước hợp lệ.
 ### Điểm phỏng vấn
-- Vì sao dòng đơn chụp lại giá? → Giá đổi sau không làm đổi đơn cũ.
-- Chống bấm "Đặt hàng" hai lần? → `requestId` ẩn + unique `(user_id, request_id)`.
-- Hai người mua món cuối cùng? → `UPDATE ... WHERE stock >= :qty`, 0 dòng là hết.
+- Vì sao dòng đơn chép lại giá? → Để giá đổi về sau không làm đổi đơn cũ.
+- Chống đơn trùng thế nào? → Form gửi `requestId`, database có unique `(user_id, request_id)`.
+- Hai người cùng mua món cuối thì sao? → `UPDATE ... WHERE stock >= :qty` trả về 0 dòng cho người đến sau.
 ### Lỗi thường gặp
-- `clearAutomatically = true` xoá persistence context, thay đổi trên giỏ mất lặng lẽ.
-- Lưu cột tổng số lượng rồi tự cộng trừ, lệch dữ liệu.
-- `@EntityGraph` fetch collection kèm `Pageable`: phân trang trong bộ nhớ.
+- Bật `clearAutomatically = true` làm giỏ không được xoá mà không báo lỗi.
+- Lưu tổng số lượng thành cột rồi tự cộng trừ, lâu dần bị lệch.
+- Dùng `@EntityGraph` nạp collection cùng `Pageable` khiến Hibernate phân trang trong bộ nhớ.
 ::::
 
 Đêm flash sale còn một chiếc laptop. Hai người bấm "Đặt hàng" gần như cùng lúc và cả hai đều thấy trang cảm ơn. Cùng đêm, một khách mạng yếu bấm nút hai lần, sáng ra có hai đơn. Vài hôm sau admin sửa giá sản phẩm, kế toán gọi hỏi sao hoá đơn tháng trước cũng đổi số.
 
 Ba chuyện này đều có cách chặn, và chuyện cuối dễ nhất nên làm trước.
 
-## Giỏ là tờ nháp, đơn là hoá đơn đã in
+## Thiết kế bảng giỏ hàng và đơn hàng
 
 Giỏ hàng khách còn sửa, nên mỗi dòng chỉ cần trỏ tới sản phẩm và giữ số lượng. Giá lấy từ bảng sản phẩm mỗi lần mở giỏ. Đơn hàng thì đã chốt: mỗi dòng chép lại tên và giá tại lúc đặt. Admin sửa giá hay xoá sản phẩm, hoá đơn cũ vẫn nguyên.
 
@@ -98,9 +98,9 @@ Vài ràng buộc nên đặt ngay trong database. Mỗi user một giỏ. Mỗi
 
 Lấy id người dùng từ phiên đăng nhập, đừng lấy từ form gửi lên. Xoá một dòng cũng vậy: nạp giỏ của người đang đăng nhập rồi xoá trong đó, để không ai xoá được hàng trong giỏ người khác bằng cách đổi số trên URL.
 
-## Bốn việc cùng xong hoặc cùng không
+## Đặt hàng trong một @Transactional
 
-Khi khách bấm đặt, server xem lần bấm này đã có đơn chưa, trừ kho, ghi đơn, rồi xoá giỏ. Trừ kho rồi mà ghi đơn hỏng thì mất hàng, nên tất cả nằm trong một `@Transactional`.
+Khi khách bấm đặt, server xem lần bấm này đã có đơn chưa, trừ kho, ghi đơn, rồi xoá giỏ. Nếu trừ kho xong mà ghi đơn bị lỗi thì kho thiếu hàng dù không có đơn nào, nên tất cả nằm trong một `@Transactional`.
 
 ```mermaid
 flowchart LR
@@ -132,7 +132,7 @@ public ShopOrder placeOrder(Long userId, CheckoutForm form) {
 
 Giỏ có ba món mà món thứ ba hết hàng thì exception làm transaction rollback: hai món đầu được trả về kho, giỏ còn nguyên, khách chỉ việc bỏ món kia ra. `OutOfStockException` phải là `RuntimeException`, vì mặc định Spring không rollback với checked exception.
 
-## Chiếc laptop cuối cùng
+## Trừ kho bằng UPDATE có điều kiện để không bán quá
 
 Cách viết tự nhiên nhất là đọc tồn kho, so sánh, rồi ghi số mới. Hai request cùng đọc được số 1, cùng thấy đủ, cùng ghi 0. `@Transactional` không ngăn được chuyện này.
 
@@ -146,13 +146,13 @@ int decreaseStock(Long id, int qty);
 
 Người tới sau phải chờ người trước commit, rồi database kiểm lại điều kiện với số mới. Kho còn 0 thì không dòng nào được sửa, bạn nhận về 0 và báo hết hàng.
 
-Mình dùng cách này trước tiên vì nó ngắn và không phải thử lại. Khi quy tắc không gói được trong một câu `WHERE`, ví dụ còn phải xem hạn mức của khách, thì khoá dòng bằng `SELECT ... FOR UPDATE`, hoặc dùng cột `@Version` nếu ít khi đụng nhau. Hàng đang sốt mà dùng `@Version` thì phần lớn request phải làm lại. Cách nào cũng vậy, giỏ nhiều món thì trừ kho theo thứ tự id sản phẩm tăng dần. Hai đơn khoá cùng những món đó theo thứ tự ngược nhau là gặp [deadlock](https://steelreed.com/interview/transactions/database-deadlock-prevention/).
+Mình dùng cách này trước tiên vì nó ngắn và không phải thử lại. Khi quy tắc không viết được trong một câu `WHERE`, ví dụ còn phải xem hạn mức của khách, thì khoá dòng bằng `SELECT ... FOR UPDATE`, hoặc dùng cột `@Version` nếu ít khi có hai request cùng sửa một sản phẩm. Với sản phẩm nhiều người mua cùng lúc, `@Version` khiến phần lớn request phải làm lại. Cách nào cũng vậy, giỏ nhiều món thì trừ kho theo thứ tự id sản phẩm tăng dần. Hai đơn khoá cùng những món đó theo thứ tự ngược nhau là gặp [deadlock](https://steelreed.com/interview/transactions/database-deadlock-prevention/).
 
-## Bấm hai lần vì mạng chậm
+## Chống đặt hàng trùng bằng requestId và ràng buộc unique
 
-Khi mở trang đặt hàng, server sinh một `requestId` rồi giấu trong form. Bấm mấy lần thì mã vẫn thế, nên lần sau tìm thấy đơn cũ và trả lại đơn đó.
+Khách mạng chậm hay bấm nút hai lần. Để xử lý, khi mở trang đặt hàng, server sinh một `requestId` rồi giấu trong form. Bấm mấy lần thì mã vẫn thế, nên lần sau tìm thấy đơn cũ và trả lại đơn đó.
 
-Hai cú bấm sát nhau thì cả hai có thể cùng thấy "chưa có đơn". Ràng buộc unique `(user_id, request_id)` chặn cái tới sau. Lúc này đừng vội báo lỗi cho khách. Bắt exception ở ngoài transaction, tìm lại đơn theo `requestId`, có thì trả về đơn đó. Làm vậy với cả `OutOfStockException`: nếu món vừa mua là món cuối, cú bấm thứ hai sẽ thấy hết hàng trong khi khách đã mua được rồi.
+Hai lần bấm sát nhau thì cả hai có thể cùng thấy "chưa có đơn". Ràng buộc unique `(user_id, request_id)` chặn request tới sau. Lúc này đừng vội báo lỗi cho khách. Bắt exception ở ngoài transaction, tìm lại đơn theo `requestId`, có thì trả về đơn đó. Làm vậy với cả `OutOfStockException`: nếu món vừa mua là món cuối, lần bấm thứ hai sẽ thấy hết hàng trong khi khách đã mua được rồi.
 
 Đặt xong thì redirect sang trang cảm ơn, để F5 không gửi lại form.
 
@@ -160,7 +160,7 @@ Sau đó đơn sẽ đi qua các trạng thái từ `PENDING` tới `DELIVERED`.
 
 ## Bài tập
 
-### Bài 1: "Có @Transactional nên an toàn"
+### Bài 1: Viết test bán quá kho dù đã có @Transactional
 
 AI viết method giữ hàng này và ghi "có `@Transactional` nên không bán quá kho". Viết test chứng minh là sai, rồi sửa.
 
@@ -174,21 +174,21 @@ public void reserve(Long productId, int qty) {
 ```
 
 ::::deep[Lời giải Bài 1]
-Test với PostgreSQL thật qua Testcontainers: kho 1, hai thread cùng gọi `reserve(id, 1)`, dùng `CountDownLatch` cho chúng xuất phát cùng lúc, rồi đếm số lần thành công. Bạn sẽ thấy 2, trong khi kho là 0. Nhìn mỗi cột tồn kho thì không thấy gì lạ, phải đếm đơn mới lộ.
+Test với PostgreSQL thật qua Testcontainers: kho 1, hai thread cùng gọi `reserve(id, 1)`, dùng `CountDownLatch` cho chúng xuất phát cùng lúc, rồi đếm số lần thành công. Bạn sẽ thấy 2, trong khi kho là 0. Nếu chỉ nhìn cột tồn kho thì không thấy gì lạ, phải đếm số lần thành công mới phát hiện ra lỗi.
 
 Ở mức READ COMMITTED, mặc định của PostgreSQL, hai transaction cùng đọc 1 rồi cùng ghi 0, và lần ghi sau đè lần ghi trước. Lỗi này tên là lost update.
 
 Sửa bằng câu `UPDATE` có điều kiện ở trên và kiểm số dòng trả về. Dùng `@Version` kèm thử lại, hoặc `@Lock(PESSIMISTIC_WRITE)` lúc đọc cũng được. Chạy lại test: 1 lần thành công, 1 lần hết hàng.
 ::::
 
-### Bài 2: Đặt xong mà giỏ vẫn còn ba món
+### Bài 2: Giỏ hàng không được xoá sau khi bật clearAutomatically
 
 Ai đó đổi `decreaseStock` thành `@Modifying(clearAutomatically = true, flushAutomatically = true)`. Từ đó đặt hàng vẫn thành công, đơn đúng, nhưng giỏ không được xoá. Không có exception nào. Chuyện gì xảy ra?
 
 ::::deep[Lời giải Bài 2]
-`clearAutomatically` gọi `EntityManager.clear()` sau câu `UPDATE`. Hibernate quên hết những entity đã nạp, trong đó có `Cart` lấy ra ở đầu method. `cart.clear()` sau đó chỉ sửa một object bình thường trong bộ nhớ, không ai theo dõi nó để sinh lệnh `DELETE`.
+`clearAutomatically` gọi `EntityManager.clear()` sau câu `UPDATE`. Hibernate ngừng theo dõi mọi entity đã nạp, trong đó có `Cart` lấy ra ở đầu method. `cart.clear()` sau đó chỉ sửa một object bình thường trong bộ nhớ, nên Hibernate không sinh lệnh `DELETE`.
 
-Bỏ `clearAutomatically`, giữ `flushAutomatically`. Cần đọc số tồn mới của sản phẩm thì `entityManager.refresh(product)`. Thêm vào test đặt hàng một dòng kiểm `cartItems.count() == 0`, vì lỗi kiểu này không bao giờ tự báo.
+Bỏ `clearAutomatically`, giữ `flushAutomatically`. Cần đọc số tồn mới của sản phẩm thì `entityManager.refresh(product)`. Thêm vào test đặt hàng một dòng kiểm `cartItems.count() == 0`, vì lỗi này không ném exception nào.
 ::::
 
 ## Từ vựng tiếng Anh

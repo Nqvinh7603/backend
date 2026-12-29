@@ -17,18 +17,18 @@ Redis trả lời OK khi dữ liệu mới nằm trong RAM của master, còn gh
 :::
 
 ::::sheet
-### RDB, AOF và hybrid
-Redis chạy trên RAM nên cần **persistence**. RDB chụp cả dataset, **AOF** ghi từng lệnh, hybrid gộp cả hai (mặc định từ 5.0).
+### RDB, AOF và hybrid để ghi dữ liệu xuống disk
+Redis giữ dữ liệu trong RAM nên cần **persistence**. RDB chụp toàn bộ dữ liệu, AOF ghi từng lệnh, hybrid kết hợp cả hai (mặc định từ 5.0).
 
 | Chế độ | Mất tối đa khi cả máy chết |
 | --- | --- |
 | RDB | Mọi thay đổi từ lần chụp cuối |
-| AOF `everysec` (mặc định) | ~1 giây |
+| AOF `everysec` (mặc định) | Khoảng 1 giây |
 | AOF `always` | Gần như không |
 | Hybrid | Như AOF, nạp nhanh như RDB |
 
-### Fork và copy-on-write
-`BGSAVE` gọi **`fork()`**: con ghi snapshot, cha vẫn phục vụ. Trang nào cha sửa sau fork mới bị copy (**copy-on-write**), xấu nhất bộ nhớ gần gấp đôi.
+### BGSAVE dùng fork() và copy-on-write
+`BGSAVE` gọi `fork()` để tiến trình con ghi snapshot. Trang nhớ bị sửa sau đó phải chép thêm một bản (**copy-on-write**), nên bộ nhớ có thể gần gấp đôi.
 
 ```mermaid
 flowchart TD
@@ -38,8 +38,8 @@ flowchart TD
   F -->|"rename nguyên tử"| R["dump.rdb"]
 ```
 
-### Replication bất đồng bộ
-Master trả **"OK" trước khi** replica nhận lệnh. Master chết ngay sau đó thì lệnh mất khi replica lên thay.
+### Replication bất đồng bộ có thể làm mất lệnh ghi
+Master trả OK trước khi replica nhận lệnh. Nếu master chết ngay lúc đó thì lệnh vừa ghi bị mất.
 
 ```mermaid
 sequenceDiagram
@@ -53,44 +53,44 @@ sequenceDiagram
   R-->>C: nil
 ```
 
-### Sentinel tự động failover
-Các tiến trình riêng giám sát master. **Quorum** đánh dấu master chết, nhưng bầu leader cần **đa số**, nên tối thiểu 3 sentinel.
+### Sentinel tự động failover khi master chết
+Sentinel theo dõi master. Đủ **quorum** thì coi master đã chết, nhưng bầu leader cần quá nửa, nên phải có ít nhất 3 sentinel.
 
-- SDOWN: một sentinel thấy master im lặng
-- ODOWN: đủ quorum đồng ý master chết
-- Leader đưa replica tốt nhất lên master
-- Client hỏi sentinel master hiện tại là ai
+- SDOWN: một sentinel thấy master không trả lời
+- ODOWN: đủ quorum đồng ý master đã chết
+- Leader đưa replica phù hợp nhất lên thay
+- Client hỏi sentinel để biết master hiện tại
 
-### Redis Cluster
-Chia keyspace thành **16.384 slot** theo `CRC16(key) mod 16384`, mỗi master giữ một tập slot. Lệnh nhiều key chỉ chạy trong một slot.
+### Redis Cluster chia dữ liệu theo hash slot
+Mỗi key thuộc một trong 16.384 **hash slot** theo `CRC16(key) mod 16384`. Lệnh nhiều key chỉ chạy khi các key cùng slot.
 
 | Khái niệm | Ý nghĩa |
 | --- | --- |
-| `MOVED` | Slot chuyển hẳn, cập nhật bảng |
-| `ASK` | Slot đang chuyển, chỉ lần này |
-| Hash tag `{34}` | Chỉ băm phần trong ngoặc |
-| `CROSSSLOT` | Lỗi khi key khác slot |
+| `MOVED` | Slot đã chuyển hẳn, cập nhật bảng slot |
+| `ASK` | Slot đang chuyển, chỉ áp dụng lần này |
+| Hash tag `{34}` | Chỉ phần trong ngoặc được băm |
+| `CROSSSLOT` | Lỗi khi các key khác slot |
 
 ### Ghi nhớ
-- Cache thuần: tắt persistence; cần bền: AOF `everysec` + hybrid.
-- `WAIT`, `min-replicas-to-write` chỉ thu hẹp khoảng có thể mất ghi.
-- Vừa một máy thì Sentinel thường đủ; vượt thì Cluster.
-- Không chế độ nào làm Redis không mất dữ liệu.
+- Chỉ làm cache thì tắt persistence, cần bền thì bật AOF `everysec`.
+- `WAIT`, `min-replicas-to-write` chỉ giảm số lệnh ghi có thể mất.
+- Dữ liệu vừa một máy thì dùng Sentinel, lớn hơn thì dùng Cluster.
+- Không chế độ nào đảm bảo Redis không mất dữ liệu.
 ### Điểm phỏng vấn
-- RDB và AOF? → Snapshot định kỳ so với log từng lệnh.
-- Vì sao cần 3 sentinel? → Bầu leader cần đa số tính trên tổng số sentinel, kể cả máy đã chết.
-- MOVED và ASK? → Chuyển hẳn, cập nhật bảng; ASK chỉ một lần.
+- RDB khác AOF thế nào? → RDB chụp định kỳ, AOF ghi từng lệnh.
+- Vì sao cần 3 sentinel? → Bầu leader cần quá nửa tổng số sentinel.
+- `MOVED` khác `ASK` thế nào? → `MOVED` là chuyển hẳn, `ASK` chỉ một lần.
 ### Lỗi thường gặp
-- `fork()` instance 50 GB: dừng hàng trăm ms, có thể OOM.
-- Đọc từ replica cho read-your-writes: thấy dữ liệu cũ.
-- `MGET` hai key khác slot mà không có hash tag.
+- Gọi `fork()` ở instance 50 GB làm Redis dừng hàng trăm ms.
+- Đọc từ replica ngay sau khi ghi nên thấy dữ liệu cũ.
+- Gọi `MGET` hai key khác slot mà không có hash tag.
 ::::
 
 Redis giữ session và giỏ hàng, chừng 3 GB, một master, hai replica, ba sentinel. Lúc 14:02 máy chạy master mất điện. Bốn mươi giây sau, một replica lên thay, đúng như thiết kế. Nhưng 1.200 giỏ hàng khách vừa thêm đã biến mất, dù ứng dụng nhận đủ 1.200 chữ OK và log không có lỗi nào.
 
-## OK được gửi đi trước khi replica biết
+## Replication bất đồng bộ làm mất lệnh ghi đã nhận OK
 
-Master sửa dữ liệu trong RAM, trả lời client, rồi mới gửi lệnh đó cho replica. Replica thường chỉ chậm vài mili giây, có khi mạng nghẽn thì chậm hơn nhiều. Master chết lúc nào thì những lệnh còn nằm trên đường mất lúc đó, và replica lên thay với những gì nó đã nhận.
+Master sửa dữ liệu trong RAM, trả lời client, rồi mới gửi lệnh đó cho replica. Replica thường chỉ chậm vài mili giây, có khi mạng nghẽn thì chậm hơn nhiều. Khi master chết, những lệnh chưa tới replica bị mất, và replica lên thay với những gì nó đã nhận.
 
 Lệnh ghi nào quan trọng thì bạn chờ thêm một chút cho replica xác nhận:
 
@@ -121,21 +121,21 @@ String profile = "user_profile:{34}", session = "user_session:{34}";
 
 Đoạn `readFrom` ở trên cho đọc từ replica. Danh mục hay bảng xếp hạng thì được. Trang mà khách vừa sửa xong rồi xem lại thì đọc từ master, nếu không họ sẽ thấy bản cũ.
 
-## Bật máy lên lại thì còn gì
+## RDB và AOF: dữ liệu còn lại sau khi Redis khởi động lại
 
 Có hai cách ghi xuống disk. RDB chụp toàn bộ dữ liệu theo lịch, nạp lại nhanh, nhưng mọi thứ từ lần chụp cuối tới lúc chết thì mất. AOF ghi nối từng lệnh vào file, và với `appendfsync everysec` thì mất tối đa khoảng một giây khi cả máy chết. Phần nền của AOF mặc định là một bản RDB, các lệnh mới nối tiếp phía sau, nên lúc nạp cũng nhanh.
 
 Instance nào chỉ làm cache, mất thì nạp lại từ database, mình tắt cả hai. Session, hàng đợi, bộ đếm hạn mức thì bật AOF `everysec`. Có người chọn `always` cho chắc, và mọi lệnh ghi chậm hẳn đi trong khi chuyện mất lệnh lúc replica lên thay vẫn y như cũ.
 
-Cái giá của việc chụp nằm ở `fork()`. Redis tạo một tiến trình con để ghi file, và bước tạo này chặn luồng chính khoảng 10 tới 20 ms cho mỗi GB. Instance 50 GB đứng hình hàng trăm mili giây. Trong lúc con đang ghi, trang nhớ nào bị sửa phải chép thêm một bản, nên hãy chừa 30 tới 50% RAM trống và để mắt tới `latest_fork_usec`.
+Phần tốn kém của việc chụp nằm ở `fork()`. Redis tạo một tiến trình con để ghi file, và bước tạo này chặn luồng chính khoảng 10 tới 20 ms cho mỗi GB. Instance 50 GB có thể dừng hàng trăm mili giây. Trong lúc tiến trình con đang ghi, trang nhớ nào bị sửa phải chép thêm một bản, nên hãy chừa 30 tới 50% RAM trống và theo dõi `latest_fork_usec`.
 
-## Sentinel cần quá bán
+## Sentinel cần ít nhất ba tiến trình để failover
 
-Sentinel là những tiến trình đứng ngoài canh master. Đủ số phiếu cấu hình (quorum) đồng ý là master đã chết thì chúng bầu một sentinel đứng ra đưa replica lên. Lần bầu này cần quá bán tính trên tổng số sentinel, kể cả những con đã chết theo máy. Hai sentinel mà mất một thì không bao giờ đủ, nên phải có ba, trên ba máy khác nhau.
+Sentinel là những tiến trình chạy riêng để theo dõi master. Đủ số phiếu cấu hình (quorum) đồng ý là master đã chết thì chúng bầu một sentinel đứng ra đưa replica lên. Lần bầu này cần quá bán tính trên tổng số sentinel, kể cả những sentinel đã chết theo máy. Hai sentinel mà mất một thì không bao giờ đủ, nên phải có ba, trên ba máy khác nhau.
 
 Có một cấu hình nhìn vô hại mà xoá sạch dữ liệu: master tắt persistence và được systemd tự bật lại. Nó chết rồi sống lại trong một giây với bộ nhớ trống, sentinel chưa kịp nhận ra. Replica nối vào, đồng bộ theo, và xoá luôn bản tốt của chính mình.
 
-## Khi một máy không chứa nổi
+## Redis Cluster chia dữ liệu ra nhiều máy theo hash slot
 
 Dữ liệu còn vừa một máy thì Sentinel là đủ và dễ vận hành hơn. Vượt quá thì dùng Cluster. Nó chia key vào 16.384 ô gọi là hash slot, mỗi master giữ một phần, và tự đưa replica lên mà không cần Sentinel.
 
@@ -143,7 +143,7 @@ Dữ liệu còn vừa một máy thì Sentinel là đủ và dễ vận hành h
 
 ## Bài tập
 
-### Bài 1: Cấu hình "HA đầy đủ, không mất session"
+### Bài 1: Hai sentinel và master tắt persistence
 
 Hai máy, mỗi máy một Redis và một sentinel, với `sentinel monitor mymaster 10.0.0.1 6379 1`. Master đặt `save ""`, `appendonly no` "vì replica đã có dữ liệu", systemd để `Restart=always`. Chỗ nào hỏng, bạn chứng minh ra sao và sửa thế nào?
 
@@ -157,7 +157,7 @@ Master không ghi disk mà tự bật lại thì trống trơn, replica đồng 
 Sửa: ba sentinel trên ba máy với quorum 2, master bật AOF `everysec`, thêm `min-replicas-to-write 1`.
 ::::
 
-### Bài 2: Ba việc, ba cách đặt
+### Bài 2: Chọn persistence và HA cho cache, session, giữ ghế
 
 (a) Cache kết quả tìm chuyến bay, 8 GB. (b) Session của 2 triệu người, 3 GB, mất thì họ đăng nhập lại. (c) Giữ ghế tạm 10 phút, 200 MB, mất thì có thể bán trùng ghế. AI đề xuất "một Cluster 6 node cho cả ba, `appendfsync always`". Bạn chọn gì?
 

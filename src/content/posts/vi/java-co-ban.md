@@ -18,7 +18,7 @@ Code Java được dịch ra bytecode, rồi một chương trình tên là JVM 
 
 ::::sheet
 ### Java là gì
-Java là ngôn ngữ **bậc cao**, kiểu tĩnh, ra đời năm 1995. Nó chạy mọi nơi nhờ **JVM**; code C thì phải biên dịch lại cho từng hệ điều hành.
+Java là ngôn ngữ bậc cao, kiểu tĩnh, ra đời năm 1995. File đã biên dịch chạy được trên mọi hệ điều hành có JVM, còn code C phải biên dịch lại cho từng hệ.
 
 | Tầng ngôn ngữ | Ví dụ |
 | --- | --- |
@@ -26,8 +26,8 @@ Java là ngôn ngữ **bậc cao**, kiểu tĩnh, ra đời năm 1995. Nó chạ
 | Hợp ngữ (dịch bằng assembler) | `mov eax, 2` |
 | Bậc cao | Java, Go, Python, C |
 
-### Java chạy như thế nào
-`javac` dịch code ra **bytecode** (lệnh trung gian, không phụ thuộc CPU). JVM thông dịch trước, rồi **JIT** biên dịch đoạn code chạy nhiều ra mã máy.
+### Cách Java chạy với bytecode, JVM và JIT
+`javac` dịch code ra **bytecode**, bộ lệnh trung gian không phụ thuộc CPU. JVM thông dịch bytecode trước, rồi **JIT** biên dịch đoạn chạy nhiều ra mã máy.
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,7 @@ flowchart LR
 ```
 
 ### JDK, JRE và JVM
-Ba lớp lồng nhau: **JVM** chạy bytecode, **JRE** thêm thư viện chuẩn để chạy app, **JDK** thêm công cụ để viết app. Lập trình viên cài JDK.
+JVM chạy bytecode. JRE gồm JVM và thư viện chuẩn để chạy app. **JDK** gồm JRE và công cụ để viết app, nên lập trình viên cài JDK.
 
 ```mermaid
 flowchart TD
@@ -55,45 +55,45 @@ flowchart TD
   end
 ```
 
-### Các bản LTS
-Cứ **6 tháng** có một bản mới, nhưng bản thường chỉ được vá tới khi bản sau ra. Doanh nghiệp đi từ **LTS** (hỗ trợ dài hạn) này sang LTS khác.
+### Các bản Java LTS
+Cứ 6 tháng có một bản Java mới, nhưng bản thường chỉ được vá tới khi bản sau ra. Doanh nghiệp thường dùng bản **LTS**, được vá lỗi nhiều năm.
 
-- **8**: lambda, Stream, `java.time`
-- **17**: record, sealed class, switch expression
-- **21**: virtual thread, pattern matching cho `switch`
-- **25**: compact source file, `main` không cần `static`
+- Java 8 có lambda, Stream, `java.time`
+- Java 17 có record, sealed class, switch expression
+- Java 21 có virtual thread, pattern matching cho `switch`
+- Java 25 có compact source file, `main` không cần `static`
 
 ### Chọn bản Java cho dự án mới
-Chọn **LTS mới nhất** mà thư viện chính (Spring Boot, agent giám sát, plugin build) đã hỗ trợ, rồi **ghim** phiên bản trong build và Docker image.
+Chọn LTS mới nhất mà Spring Boot và các thư viện chính đã hỗ trợ, rồi ghi cố định phiên bản đó trong file build và Docker image.
 
 | Bản | Khi nào chọn |
 | --- | --- |
-| 25 | Mặc định, vá lâu nhất; kiểm tra thư viện trước |
-| 21 | Lựa chọn an toàn, hệ sinh thái đã chín |
-| 26, 27 | Chỉ khi CI tốt, nâng cấp mỗi 6 tháng |
-| 8, 11 | Chỉ hệ thống cũ; Spring Boot 3 và 4 cần tối thiểu 17 |
+| 25 | Mặc định cho dự án mới, được vá lâu nhất |
+| 21 | Khi có thư viện bắt buộc chưa chạy được trên 25 |
+| 27 | Khi chấp nhận nâng cấp mỗi 6 tháng |
+| 8, 11 | Chỉ cho hệ thống cũ, vì Spring Boot 3 và 4 cần tối thiểu 17 |
 
-### Cài môi trường
-Cài **JDK** (IDE không thay được JDK), đặt `JAVA_HOME` để Maven, Gradle biết dùng JDK nào.
+### Cài JDK và đặt JAVA_HOME
+Cài JDK rồi đặt biến môi trường `JAVA_HOME` để Maven và Gradle biết dùng JDK nào.
 
-- Kiểm tra: `java -version` và `javac -version`
-- Maven ghim bản: `<maven.compiler.release>25</maven.compiler.release>`
-- Docker: `eclipse-temurin:25-jre`, đừng dùng `latest`
-- Nhiều JDK: chuyển bằng SDKMAN!, jenv hoặc asdf
+- Kiểm tra bằng `java -version` và `javac -version`
+- Maven đặt `<maven.compiler.release>25</maven.compiler.release>`
+- Docker dùng `eclipse-temurin:25-jre`, đừng dùng `latest`
+- Máy có nhiều JDK thì chuyển bằng SDKMAN!, jenv hoặc asdf
 
 ### Ghi nhớ
-- Java chạy mọi nơi nhờ JVM, không nhờ "bậc cao".
-- JVM ⊂ JRE ⊂ JDK; máy lập trình viên cần JDK.
-- LTS: 8, 11, 17, 21, 25; từ 17 cứ 2 năm một bản.
-- JIT: khởi động chậm, chạy lâu thì nhanh, cần warm-up.
+- Java chạy trên nhiều hệ điều hành nhờ mỗi hệ có JVM riêng.
+- JDK chứa JRE, JRE chứa JVM.
+- Các bản LTS là 8, 11, 17, 21, 25.
+- App Java chạy chậm lúc mới khởi động, nhanh dần nhờ JIT.
 ### Điểm phỏng vấn
-- JDK, JRE, JVM khác nhau thế nào? → JVM chạy, JRE thêm thư viện, JDK thêm công cụ.
-- Vì sao "write once, run anywhere"? → Bytecode chung, mỗi nền tảng có JVM riêng.
-- Dự án mới chọn bản nào? → LTS mới nhất thư viện đã hỗ trợ: 25 hoặc 21.
+- JDK, JRE, JVM khác nhau thế nào? → JVM chạy bytecode, JRE thêm thư viện chuẩn, JDK thêm công cụ viết code.
+- Vì sao Java "write once, run anywhere"? → Bytecode dùng chung, mỗi hệ điều hành có JVM riêng.
+- Dự án mới chọn bản nào? → Java 25, lùi về 21 nếu có thư viện chưa hỗ trợ.
 ### Lỗi thường gặp
-- Nói Java "thuần OOP": 8 primitive type không phải object.
-- Nói Java "an toàn nhờ sandbox": Security Manager bị vô hiệu hoá từ Java 24.
-- Benchmark service Java mà không warm-up, đo nhầm lúc JIT chưa chạy.
+- Nói Java "thuần OOP", trong khi 8 primitive type không phải object.
+- Nói Java "an toàn nhờ sandbox", trong khi Security Manager bị vô hiệu hoá từ Java 24.
+- Đo tốc độ service Java khi chưa warm-up, lúc JIT chưa biên dịch xong.
 ::::
 
 Bạn viết chương trình Java đầu tiên, lưu thành file `Hello.java`:
@@ -119,27 +119,27 @@ java.lang.UnsupportedClassVersionError: Hello has been compiled by a more recent
 
 69 là mã của Java 25, bản bạn đang dùng. 65 là Java 21, bản trên máy họ. Muốn hiểu vì sao chênh nhau như vậy lại không chạy được thì phải xem trong `Hello.class` có gì.
 
-## Bên trong Hello.class
+## Bytecode, JVM và số phiên bản trong file .class
 
 CPU chỉ hiểu bộ lệnh của riêng nó, gọi là mã máy. Code C hay Go được dịch thẳng ra mã máy, nên phải dịch riêng một bản cho Windows, một bản cho Mac, một bản cho server Linux. Việc dịch này gọi là biên dịch (compile).
 
-Java dừng lại ở giữa đường. `javac` dịch code của bạn ra bytecode, một bộ lệnh trung gian không thuộc về CPU nào. Khi bạn gõ `java`, máy khởi động một chương trình tên là JVM (Java Virtual Machine, máy ảo Java), và JVM đọc bytecode rồi làm theo. Mỗi hệ điều hành có JVM riêng, còn file `.class` thì dùng chung. Bạn dùng Mac, người kia dùng Windows cũng không sao.
+Java thì chia việc này làm hai bước. `javac` dịch code của bạn ra bytecode, một bộ lệnh trung gian không thuộc về CPU nào. Khi bạn gõ `java`, máy khởi động một chương trình tên là JVM (Java Virtual Machine, máy ảo Java), và JVM đọc bytecode rồi làm theo. Mỗi hệ điều hành có JVM riêng, còn file `.class` thì dùng chung. Bạn dùng Mac, người kia dùng Windows cũng không sao.
 
-Thứ JVM để ý là số bản. Đầu mỗi file `.class` có ghi nó được dịch cho bản Java nào. JVM chạy được bytecode cùng bản hoặc cũ hơn, còn gặp bản mới hơn thì từ chối ngay, vì trong đó có thể có thứ nó chưa biết. Người bạn kia cài Java 25 là chạy được.
+JVM có kiểm tra số phiên bản. Đầu mỗi file `.class` có ghi nó được dịch cho bản Java nào. JVM chạy được bytecode cùng bản hoặc cũ hơn, còn gặp bản mới hơn thì từ chối ngay, vì trong đó có thể có thứ nó chưa biết. Người bạn kia cài Java 25 là chạy được.
 
-## Cài JDK, bản 25
+## Phân biệt JVM, JRE, JDK và chọn Java 25 LTS
 
 Trang tải Java có ba chữ viết tắt dễ lẫn. JVM thì bạn vừa gặp. JVM kèm thư viện chuẩn, tức những đoạn code có sẵn như `IO.println`, gọi là JRE, đủ để chạy chương trình. Thêm `javac` và các công cụ cho người viết code nữa thì thành JDK. Bạn viết code nên cài JDK. Nhiều nơi cùng đóng gói JDK, mình chọn Eclipse Temurin vì miễn phí và có sẵn image cho Docker.
 
-Về số bản, cứ sáu tháng có một bản Java mới, nhưng đa số chỉ được vá lỗi tới khi bản sau ra. Bản được vá nhiều năm gọi là LTS (long-term support, hỗ trợ dài hạn), gồm 8, 11, 17, 21 và 25. LTS tiếp theo dự kiến là 29, tháng 9/2027. Java 27 mới hơn 25 thật, nhưng dùng nó là nhận luôn việc nâng cấp sáu tháng một lần.
+Về số bản, cứ sáu tháng có một bản Java mới, nhưng đa số chỉ được vá lỗi tới khi bản sau ra. Bản được vá nhiều năm gọi là LTS (long-term support, hỗ trợ dài hạn), gồm 8, 11, 17, 21 và 25. LTS tiếp theo dự kiến là 29, tháng 9/2027. Java 27 mới hơn 25 nhưng không phải LTS, nên dùng nó thì sáu tháng phải nâng cấp một lần.
 
 Vì vậy dự án mới mình chọn 25. Spring Boot 4, bộ khung làm web quen thuộc của Java, cần tối thiểu Java 17 và chạy được trên 25. Chỉ lùi về 21 khi có một thư viện bắt buộc phải dùng mà chưa chạy được trên 25.
 
-## Phần lớn code Java chạy trên server
+## Java trên server và giai đoạn warm-up của JIT
 
 Java có mặt nhiều nhất ở phía sau các trang web và app: ngân hàng, ví điện tử, sàn thương mại. Kafka và Elasticsearch, hai phần mềm mà người làm backend sớm muộn cũng gặp, cũng chạy trên JVM. App Android cũng từng viết chủ yếu bằng Java, giờ phần mới thường viết bằng Kotlin.
 
-Trên server, bạn sẽ để ý một nết của Java: vừa khởi động xong thì nó chạy chậm.
+Trên server, một chương trình Java thường chạy chậm trong lúc vừa khởi động xong.
 
 ```mermaid
 flowchart LR
@@ -148,11 +148,11 @@ flowchart LR
   C -->|"code nóng"| D["JIT ra mã máy"]
 ```
 
-Ban đầu JVM đọc từng lệnh bytecode rồi làm theo, gọi là thông dịch. Nó vừa chạy vừa đếm, đoạn nào được gọi nhiều thì bộ phận tên là JIT (just-in-time) dịch luôn đoạn đó ra mã máy, và từ đó đoạn ấy chạy nhanh hẳn. Quãng đầu này gọi là warm-up, đo tốc độ lúc đó thì số đo chưa nói lên điều gì.
+Ban đầu JVM đọc từng lệnh bytecode rồi làm theo, gọi là thông dịch. Nó vừa chạy vừa đếm, đoạn nào được gọi nhiều thì bộ phận tên là JIT (just-in-time) dịch luôn đoạn đó ra mã máy, và từ đó đoạn ấy chạy nhanh hẳn. Giai đoạn đầu này gọi là warm-up. Số đo lấy trong lúc này chưa phản ánh tốc độ thật của chương trình.
 
-## Gặp lại lỗi 69 và 65 khi đi làm
+## Ghi cố định bản Java trong pom.xml và Dockerfile
 
-Laptop dùng JDK 25, test chạy qua hết. App được đóng thành Docker image, một gói gồm app và mọi thứ nó cần để chạy, nhưng trong gói vẫn là Java 21. Lên tới server, app tắt ngay lúc khởi động.
+Lỗi 69.0 và 65.0 ở đầu bài cũng hay gặp khi đi làm. Ví dụ laptop dùng JDK 25, test chạy qua hết. App được đóng thành Docker image, một gói gồm app và mọi thứ nó cần để chạy, nhưng trong gói vẫn là Java 21. Lên tới server, app tắt ngay lúc khởi động.
 
 Cách tránh là ghi số bản vào những file nằm cùng code, và ghi giống nhau:
 
@@ -167,11 +167,11 @@ javap -v Hello.class | grep major    # major version: 69
 
 Đừng viết `latest` trong Dockerfile, vì hôm nay nó là bản này, vài tháng sau đã là bản khác. Nhờ AI nâng bản Java thì bảo nó liệt kê mọi file có ghi số bản trước khi sửa.
 
-Cài xong JDK, bạn có thể sang [phần 2](https://steelreed.com/posts/hello-world-va-ba-loai-loi-java/) để tự viết chương trình đầu tiên và xem nó hỏng theo mấy kiểu.
+Cài xong JDK, bạn có thể sang [phần 2](https://steelreed.com/posts/hello-world-va-ba-loai-loi-java/) để tự viết chương trình đầu tiên và phân biệt ba loại lỗi hay gặp.
 
 ## Bài tập
 
-### Bài 1: Duyệt PR "nâng lên Java 25"
+### Bài 1: Duyệt PR nâng service lên Java 25
 
 AI mở một PR (đề nghị thay đổi code) ghi "đã nâng service lên Java 25, build xanh". Trong đó có hai dòng: `pom.xml` đổi `<java.version>` từ 21 sang 25, và máy chạy test tự động (CI) đổi `java-version: '21'` thành `'25'`. Dockerfile giữ nguyên `FROM eclipse-temurin:21-jre`. Đưa lên server thì chuyện gì xảy ra, và PR còn thiếu gì?
 
@@ -183,14 +183,14 @@ PR phải đổi Dockerfile sang `eclipse-temurin:25-jre`, đổi cả `.sdkmanr
 Trước khi duyệt, mở trang "System Requirements" của đúng bản Spring Boot đang dùng để chắc nó hỗ trợ 25. Có gắn công cụ giám sát (agent APM) trong image thì kiểm cả nó.
 ::::
 
-### Bài 2: Chậm hai phút sau mỗi lần deploy
+### Bài 2: API Java chậm hai phút sau mỗi lần deploy
 
 Sau mỗi lần deploy, p99 của API (mức mà 99% request nhanh hơn) là 900 ms trong khoảng 2 phút đầu, rồi về 40 ms. CPU của máy mới lên 95% trong lúc đó rồi giảm. Log không có lỗi, bộ dọn bộ nhớ (GC) chạy bình thường. Chuyện gì đang xảy ra, làm gì ngay, và về lâu dài thì sao?
 
 ::::deep[Lời giải Bài 2]
 Đó là warm-up. JVM mới khởi động còn đang thông dịch, CPU dồn cho JIT dịch những đoạn chạy nhiều, nên các request đầu phải chờ.
 
-Làm ngay: cho app tự gọi thử vài trăm request trước khi báo là sẵn sàng (readiness probe), và chuyển khách sang máy mới từ từ.
+Làm ngay: cho app tự gọi thử vài trăm request trước khi báo là sẵn sàng (readiness probe), và chuyển dần request của khách sang máy mới.
 
 Về lâu dài, thử AOT cache của JDK 24 và 25, thứ lưu lại một phần công việc khởi động để lần sau khỏi làm lại. Đo trước và sau trên chính app của bạn rồi mới quyết.
 ::::

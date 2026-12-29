@@ -17,8 +17,8 @@ A `JOIN` builds a new table in which every row is a matching pair, so the number
 :::
 
 ::::sheet
-### Three kinds of relationship
-An **ERD** draws entities, attributes and relationships before any `CREATE TABLE`. Each relationship becomes a **foreign key** (FK) or a junction table.
+### 1-1, 1-n and n-n relationships in an ERD
+An **ERD** is a drawing of entities, attributes and relationships, made before any `CREATE TABLE`. Each relationship becomes a **foreign key** (FK) or a junction table.
 
 | Relationship | Example | Implementation |
 | --- | --- | --- |
@@ -26,15 +26,15 @@ An **ERD** draws entities, attributes and relationships before any `CREATE TABLE
 | 1-n | Course with many chapters | FK on the "many" side |
 | n-n | Students and subjects | Junction table, composite PK |
 
-### Deleting a parent row
-The default `ON DELETE` (`RESTRICT`) **blocks deleting a parent that still has children**. `CASCADE` deletes them too, `SET NULL` clears the child FK.
+### ON DELETE: NO ACTION, CASCADE and SET NULL
+By default (`NO ACTION`) the database won't delete a parent that still has children. `CASCADE` deletes the children too, and `SET NULL` clears their FK.
 
-- Important data (orders): keep `RESTRICT`
-- `CASCADE`: one `DELETE` can wipe thousands of rows
-- MySQL indexes FK columns itself, PostgreSQL does not
+- Keep the default for important data such as orders.
+- With `CASCADE`, one `DELETE` can remove thousands of rows.
+- MySQL indexes FK columns itself, PostgreSQL does not.
 
 ### INNER JOIN and LEFT JOIN
-A JOIN pairs rows by the `ON` condition. **INNER** keeps only matches; **LEFT** keeps every left row, with NULL right columns when nothing matches.
+`INNER JOIN` keeps only pairs of rows that match the `ON` condition. `LEFT JOIN` keeps every left row, with NULL on the right when nothing matches.
 
 ```sql
 -- Every student, NULL if they borrow nothing
@@ -45,8 +45,8 @@ LEFT JOIN book b
  AND b.year > 2020; -- in ON, not in WHERE
 ```
 
-### GROUP BY and HAVING
-`WHERE` filters **rows** before grouping, `HAVING` filters **groups** by aggregate results such as `SUM` or `COUNT`.
+### GROUP BY, WHERE and HAVING
+`WHERE` filters single rows before grouping. `HAVING` filters the groups by aggregate results such as `SUM` or `COUNT`.
 
 ```sql
 SELECT customer_id, SUM(total) AS spent
@@ -56,8 +56,8 @@ GROUP BY customer_id
 HAVING SUM(total) > 10000000;
 ```
 
-### SELECT evaluation order
-We write `SELECT` first, but the DBMS logically processes `FROM` first. That is why **`WHERE` cannot see aliases** while `ORDER BY` can.
+### Execution order of a SELECT statement
+The database logically processes `FROM` before `SELECT`. That is why `WHERE` cannot use an alias while `ORDER BY` can.
 
 ```mermaid
 flowchart TD
@@ -70,25 +70,25 @@ flowchart TD
 ```
 
 ### Remember
-- A 1-1 without `UNIQUE` on the FK is 1-n.
-- n-n table: composite PK, plus an index on the second FK.
-- After a LEFT JOIN, count with `COUNT(right_column)`.
-- Every SELECT column must be grouped or aggregated.
+- A 1-1 without `UNIQUE` on the FK is really 1-n.
+- An n-n table has a composite PK and an index on the second FK.
+- After a `LEFT JOIN`, count with `COUNT(right_column)`.
+- Every `SELECT` column must be in `GROUP BY` or an aggregate.
 ### Interview points
-- WHERE vs HAVING? → WHERE filters rows first, HAVING filters groups after.
+- How do WHERE and HAVING differ? → WHERE filters rows first, HAVING filters groups after.
 - Why can't WHERE use an alias? → WHERE runs before SELECT creates it.
-- How to model n-n? → A junction table with a composite PK of two FKs.
+- How do you model n-n? → A junction table with a composite PK of two FKs.
 ### Common mistakes
-- A right-table condition in `WHERE` turns LEFT JOIN into INNER JOIN.
-- Joining two 1-n child tables at once: fan-out multiplies `SUM`.
-- `SELECT * ... GROUP BY age`: MySQL 8 rejects it with error 1055.
+- A right-table condition in `WHERE` turns `LEFT JOIN` into `INNER JOIN`.
+- Joining two 1-n child tables at once causes a **fan-out** that multiplies `SUM`.
+- MySQL 8 rejects `SELECT * ... GROUP BY age` with error 1055.
 ::::
 
 The dashboard says a customer named Lan spent 45 million this month. Accounting adds up the orders and gets 15 million. The SQL behind it runs in 20 ms with no error, and the tests pass. Lan has 5 orders and 3 saved delivery addresses, while every customer in the test data has just one address.
 
 45 is exactly 15 times 3, and 3 is the number of addresses. To see how an address can multiply money, look at how these three tables are connected.
 
-## Customers, orders and addresses
+## One-to-many relationships, foreign keys and ERDs
 
 One customer has many orders, and each order belongs to one customer. That is a one-to-many relationship (1-n). To store it, each row in `orders` has a `customer_id` column with the customer's id. A column that points to another table like this is a foreign key, and the database refuses an order that points to a customer who doesn't exist. `address` works the same way. The foreign key always sits on the "many" side.
 
@@ -98,7 +98,7 @@ Draw the tables as boxes and connect them with lines before you type `CREATE TAB
 
 Foreign keys also decide what happens on delete. By default the database won't delete a customer who still has orders. With `ON DELETE CASCADE`, deleting the customer deletes all of their orders as well. I only use it for rows that mean nothing on their own, such as the items in a shopping cart.
 
-## Five orders become fifteen rows
+## Joining two child tables multiplies rows (fan-out)
 
 `JOIN` matches rows from two tables using the condition after `ON`. When you are new to it, it is easy to think it looks up extra information for each order. What it does is build a new table in which every row is a matching pair. Join Lan to the orders and you get 5 rows. Join the addresses as well, and each of those 5 rows matches all 3 addresses.
 
@@ -113,9 +113,9 @@ flowchart LR
 
 `GROUP BY c.id` then folds those 15 rows into one row for Lan, and `SUM` has added each order three times. The database did what it was told, so no error appears. This bug is called fan-out.
 
-Before I write a `SUM` or a `COUNT`, I ask what each row is at that point. Before the addresses are joined, a row is one order. Afterwards it is one order together with one address, and adding up money over rows like that is wrong.
+Before I write a `SUM` or a `COUNT`, I ask what each row stands for at that point. Before the addresses are joined, a row is one order. Afterwards it is one order together with one address, and adding up money over rows like that is wrong.
 
-## Reduce each table first, then join
+## GROUP BY in a subquery before the JOIN
 
 ```sql
 -- Wrong: 5 orders × 3 addresses = 15 rows, SUM tripled
@@ -139,21 +139,21 @@ With Lan's data, the first query returns 45,000,000 and 15 addresses, and the se
 
 You will see people fix this with `SUM(DISTINCT o.total)`. Don't, because Lan has two orders of 3 million each, and one of them would be dropped.
 
-## Customers with no orders should show 0
+## LEFT JOIN keeps customers with no orders
 
 A plain `JOIN`, in full `INNER JOIN`, only keeps rows that have a match, so customers without orders disappear from the report. `LEFT JOIN` keeps every row of the table on the left, and when there is no match the cells from the right are NULL, meaning empty. `COALESCE(o.spent, 0)` turns that empty cell into 0.
 
-It is easy to undo this without noticing. If you put `WHERE o.status = 'PAID'` at the end of the query, a customer with no orders has NULL in `o.status`, doesn't match, and is removed. Put the condition after `ON`, or inside the subquery as above. Counting has a similar trap: `COUNT(*)` counts the empty row too, so a customer with no orders shows 1. Count a column from the right-hand table, `COUNT(o.id)`, and you get 0.
+One common mistake cancels the effect of `LEFT JOIN`. If you put `WHERE o.status = 'PAID'` at the end of the query, a customer with no orders has NULL in `o.status`, doesn't match, and is removed. Put the condition after `ON`, or inside the subquery as above. Counting has a similar trap: `COUNT(*)` counts the empty row too, so a customer with no orders shows 1. Count a column from the right-hand table, `COUNT(o.id)`, and you get 0.
 
-## Customers who spent more than 10 million
+## HAVING filters groups by total, WHERE filters rows
 
-`WHERE SUM(total) > 10000000` gives you an error, because `WHERE` filters single rows before `GROUP BY` puts them into groups, and at that point there is no total to compare. To filter by a group's total, use `HAVING SUM(total) > 10000000`. `SELECT` comes first in the text but is processed after `HAVING`, which is also why `WHERE` doesn't know the name `spent` that you gave there.
+Say you only want customers who spent more than 10 million. `WHERE SUM(total) > 10000000` gives you an error, because `WHERE` filters single rows before `GROUP BY` puts them into groups, and at that point there is no total to compare. To filter by a group's total, use `HAVING SUM(total) > 10000000`. `SELECT` comes first in the text but is processed after `HAVING`, which is also why `WHERE` doesn't know the name `spent` that you gave there.
 
 The next part is about [normalization](https://steelreed.com/en/posts/database-phan-2/), or how to decide which data goes into which table.
 
 ## Exercises
 
-### Exercise 1: A report written by an AI
+### Exercise 1: Find the LEFT JOIN bugs in an AI-written report
 
 You need every customer, with revenue from paid orders since the start of 2026 and the number of support tickets. The AI gives you this and adds "it uses LEFT JOIN, so no customer is missing". Find the bugs, come up with data that reveals them, then fix it.
 
@@ -174,7 +174,7 @@ Data to try: customer A has 2 paid orders (100 and 200) and 3 tickets, customer 
 Fix it the same way as above: one subquery sums `orders` with the `PAID` and date conditions inside, another counts `ticket`, `LEFT JOIN` both to `customer`, and `COALESCE` to 0.
 ::::
 
-### Exercise 2: Delete one teacher, lose 41,000 rows
+### Exercise 2: ON DELETE CASCADE removes 41,000 rows by mistake
 
 An admin runs `DELETE FROM teacher WHERE id = 17` for a teacher who has left, and there is no error. An hour later someone notices that 6 courses, 3,200 `enrollment` rows and 41,000 `lesson_progress` rows are gone. Last week an AI wrote a migration that put `ON DELETE CASCADE` on every foreign key "to keep things clean". What happened, what do you do in the first 15 minutes, and where is the real fix?
 

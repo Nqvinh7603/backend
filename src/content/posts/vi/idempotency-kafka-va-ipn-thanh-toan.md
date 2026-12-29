@@ -17,8 +17,8 @@ Kafka và cổng thanh toán đều có lúc gửi lại một thứ bạn đã 
 :::
 
 ::::sheet
-### Consumer Kafka idempotent
-Consumer **at-least-once** có thể nhận lại cùng message. Ghi dấu "đã xử lý" vào bảng **`processed_message`** trong **cùng transaction** với nghiệp vụ; commit offset sau.
+### Consumer Kafka idempotent với bảng processed_message
+Consumer **at-least-once** có thể nhận lại message đã xử lý. Ta lưu id message vào `processed_message` cùng transaction với nghiệp vụ, rồi mới commit offset.
 
 ```java
 @KafkaListener(topics = "wallet-transactions")
@@ -32,16 +32,16 @@ public void on(FundTransferEvent e) {
 }
 ```
 
-### Khoá khử trùng phải ổn định
-Producer retry ở tầng ứng dụng mà sinh **`message_id` mới** thì dedupe theo id không chặn được. Dùng **khoá nghiệp vụ** ổn định thay thế.
+### Khoá chống trùng cố định khi producer gửi lại
+Bên gửi tạo `message_id` mới khi gửi lại thì consumer không nhận ra message trùng. Hãy sinh id một lần rồi lưu lại, hoặc dùng **khoá nghiệp vụ**.
 
-- Retry sinh event mới: id mới, lọt dedupe
-- Khoá nghiệp vụ như `(user_id, request_id)`: chặn được
-- Giữ dấu lâu hơn retention cộng cửa sổ replay
-- Email, gọi API: chấp nhận trùng hoặc qua bảng việc
+- Id trong dòng outbox không đổi khi gửi lại
+- Khoá nghiệp vụ có thể là mã giao dịch
+- Giữ id lâu hơn retention cộng thời gian đọc lại
+- Email chấp nhận trùng, hoàn tiền thì qua bảng việc
 
-### Idempotent producer
-**`enable.idempotence`** cho broker nhận ra batch gửi lại khi ack bị mất, nhờ **PID và sequence number**. Chỉ chống trùng do retry nội bộ của client, trong một session.
+### Idempotent producer của Kafka
+Khi ack bị mất, **idempotent producer** giúp broker nhận ra batch gửi lại nhờ PID và sequence number. Nó không chặn được trùng khi code gọi `send()` hai lần hay producer khởi động lại.
 
 | Điều kiện | Giá trị |
 | --- | --- |
@@ -49,8 +49,8 @@ Producer retry ở tầng ứng dụng mà sinh **`message_id` mới** thì dedu
 | `max.in.flight` | ≤ 5 |
 | Mặc định bật | Từ Kafka 3.0 |
 
-### IPN là nguồn sự thật
-Cổng thanh toán báo kết quả qua hai đường. **IPN** gọi thẳng backend, có chữ ký, có thể gửi lại nhiều lần; **return URL** đi qua trình duyệt, chỉ để hiển thị.
+### IPN và return URL của cổng thanh toán
+Cổng thanh toán gọi **IPN** thẳng tới backend, có chữ ký và có thể gửi lại, nên ta cập nhật đơn theo IPN. Return URL đi qua trình duyệt nên chỉ để hiển thị.
 
 ```mermaid
 sequenceDiagram
@@ -63,38 +63,38 @@ sequenceDiagram
   B->>BE: hỏi trạng thái thật
 ```
 
-### Handler IPN idempotent
-Kiểm theo thứ tự, rồi cập nhật bằng **conditional update** theo state machine. Lần gửi lại trả "đã xác nhận", **không** trả lỗi.
+### Handler IPN với câu UPDATE có điều kiện
+Handler kiểm chữ ký và số tiền, rồi chỉ cập nhật đơn đang chờ thanh toán. IPN gửi lại thì nhận mã "đã xác nhận", không nhận mã lỗi.
 
-- Xác minh chữ ký trước tiên
+- Kiểm chữ ký trước tiên
 - So số tiền với đơn
-- Chỉ chuyển từ `PENDING_PAYMENT`
-- Job đối soát vá đơn bị lỡ IPN
+- Chỉ đổi trạng thái từ `PENDING_PAYMENT`
+- Job đối soát cập nhật đơn thiếu IPN
 
 ### Ghi nhớ
-- Dấu dedupe và nghiệp vụ commit cùng transaction.
-- Khoá dedupe phải ổn định qua mọi lần retry.
-- Idempotent producer chỉ chống retry nội bộ client.
-- IPN là sự thật, return URL chỉ để hiển thị.
+- Id message và phần nghiệp vụ commit cùng transaction.
+- Khoá chống trùng không đổi qua mọi lần gửi lại.
+- Idempotent producer chỉ nhận ra lần gửi lại của client.
+- Cập nhật đơn theo IPN, return URL chỉ để hiển thị.
 ### Điểm phỏng vấn
-- Consumer idempotent thế nào? → Insert dấu ON CONFLICT cùng transaction, commit offset sau.
-- Vì sao không tin return URL? → Đi qua trình duyệt, sửa được, có thể không tới.
-- Có exactly-once, sao vẫn idempotent? → Ghi DB, email nằm ngoài transaction Kafka.
+- Làm consumer idempotent thế nào? → Lưu id cùng transaction với nghiệp vụ, commit offset sau.
+- Vì sao không tin return URL? → Khách sửa được, và đóng tab thì nó không tới.
+- Có exactly-once, sao vẫn cần idempotent? → Database và email nằm ngoài transaction Kafka.
 ### Lỗi thường gặp
-- Dedupe theo `message_id` khi producer retry sinh message mới.
-- Đặt `acks=1` mà không ghi rõ idempotence: bị tắt âm thầm.
-- Trả lỗi cho IPN gửi lại khiến cổng gửi mãi.
+- Chống trùng theo `message_id` khi bên gửi tạo id mới mỗi lần.
+- Đặt `acks=1` mà thiếu `enable.idempotence=true` nên idempotence tự tắt.
+- Trả lỗi cho IPN gửi lại nên cổng gửi tiếp.
 ::::
 
 Một consumer Kafka lưu thông báo "chuyển tiền thành công" vào database rồi crash trước khi commit offset. Partition được giao cho pod khác, pod đó đọc lại từ offset cũ, và 8.000 khách nhận thông báo lần thứ hai. Người thì tưởng bị trừ tiền hai lần, người thì gọi tổng đài.
 
 Cùng tháng, cổng thanh toán gửi kết quả của một đơn tới ba lần, handler cộng điểm thưởng cả ba.
 
-Không bên nào làm sai. Kafka hứa giao ít nhất một lần, cổng thanh toán cũng gửi cho tới khi nghe được câu trả lời nó muốn. Việc nhận ra "cái này mình làm rồi" là của bên nhận.
+Kafka và cổng thanh toán đều chạy đúng thiết kế. Kafka đảm bảo giao ít nhất một lần, cổng thanh toán cũng gửi lại cho tới khi nhận được mã xác nhận. Bên nhận phải tự biết message nào mình đã xử lý.
 
-## Ghi dấu chung một transaction
+## Lưu message_id trong cùng transaction với nghiệp vụ
 
-Muốn biết một message đã xử lý chưa thì phải ghi lại. Chỗ dễ sai là ghi ở đâu và lúc nào. Kiểm trước, xử lý, rồi ghi dấu ở một transaction khác thì vẫn còn khe: crash ở giữa là lần sau làm lại. Dấu và phần nghiệp vụ phải cùng xong hoặc cùng không.
+Muốn biết một message đã xử lý chưa thì phải lưu id của nó. Chỗ dễ sai là lưu ở đâu và lúc nào. Nếu xử lý xong mới lưu id ở một transaction khác thì vẫn có thể trùng, vì app crash ở giữa là lần sau làm lại. Việc lưu id và phần nghiệp vụ phải cùng commit hoặc cùng rollback.
 
 ```java
 @KafkaListener(topics = "wallet-transactions", groupId = "notification")
@@ -109,17 +109,17 @@ public void onFundTransfer(FundTransferEvent event) {
 // Crash trước commit offset: message tới lại, INSERT đụng khoá chính, bỏ qua.
 ```
 
-Bảng `processed_message` có khoá chính là `(consumer_group, message_id)`, để hai group đọc cùng topic không giẫm lên nhau. Message tới lần hai thì `INSERT` không thêm dòng nào, hàm trả về, offset vẫn được commit. Giữ các dòng này lâu hơn thời hạn lưu của topic, cộng thêm khoảng thời gian bạn có thể muốn đọc lại, rồi xoá theo lô.
+Bảng `processed_message` có khoá chính là `(consumer_group, message_id)`, để hai group đọc cùng topic không ảnh hưởng nhau. Message tới lần hai thì `INSERT` không thêm dòng nào, hàm trả về, offset vẫn được commit. Giữ các dòng này lâu hơn thời hạn lưu của topic, cộng thêm khoảng thời gian bạn có thể muốn đọc lại, rồi xoá theo lô.
 
-Cách này chỉ bao được những gì nằm trong database. Email hay lời gọi API đã đi rồi thì không rollback được. Email "đơn đã giao" tới hai lần cũng chẳng chết ai, cứ chấp nhận. Hoàn tiền thì khác: ghi nó thành một dòng trong bảng việc cần làm, để một worker gọi API kèm idempotency key cố định của dòng đó.
+Cách này chỉ bao được những gì nằm trong database. Email hay lời gọi API đã đi rồi thì không rollback được. Email "đơn đã giao" tới hai lần không gây thiệt hại gì, có thể chấp nhận. Hoàn tiền thì khác: ghi nó thành một dòng trong bảng việc cần làm, để một worker gọi API kèm idempotency key cố định của dòng đó.
 
-## Cùng một giao dịch, hai message_id
+## Giữ message_id cố định khi producer gửi lại
 
-Chống trùng theo `message_id` có một lỗ. Bên gửi gặp timeout, tự gọi lại hàm gửi, và hàm đó sinh một id mới. Với consumer, đây là hai message khác nhau. Vì vậy id phải sinh một lần rồi lưu cùng dữ liệu, chẳng hạn ngay trong dòng outbox. Có sẵn khoá nghiệp vụ như mã giao dịch thì dùng luôn khoá đó.
+Chống trùng theo `message_id` không đủ khi bên gửi tạo id mới. Bên gửi gặp timeout, tự gọi lại hàm gửi, và hàm đó sinh một id mới. Với consumer, đây là hai message khác nhau. Vì vậy id phải sinh một lần rồi lưu cùng dữ liệu, chẳng hạn ngay trong dòng outbox. Có sẵn khoá nghiệp vụ như mã giao dịch thì dùng luôn khoá đó.
 
-Kafka có một tính năng tên nghe như đã lo chuyện này là idempotent producer. Broker ghi xong mà ack bị mất, producer gửi lại, broker nhìn số thứ tự của batch và biết mình đã ghi rồi. Nó bật mặc định từ Kafka 3.0. Nhưng nó chỉ nhận ra lần gửi lại do chính client tự làm. Code của bạn gọi `send()` hai lần, hay producer khởi động lại, thì với broker đó là record mới.
+Kafka có tính năng idempotent producer, nghe tên dễ tưởng đã giải quyết được việc này. Broker ghi xong mà ack bị mất, producer gửi lại, broker nhìn số thứ tự của batch và biết mình đã ghi rồi. Nó bật mặc định từ Kafka 3.0. Nhưng nó chỉ nhận ra lần gửi lại do chính client tự làm. Code của bạn gọi `send()` hai lần, hay producer khởi động lại, thì với broker đó là record mới.
 
-## IPN gửi ba lần, cộng điểm một lần
+## Xử lý IPN gửi nhiều lần bằng UPDATE có điều kiện
 
 Cổng thanh toán kiểu VNPay báo kết quả qua hai đường. Return URL đưa khách quay về web, đi qua trình duyệt nên khách sửa được, và khách đóng tab là không tới. IPN thì cổng gọi thẳng vào backend của bạn, có chữ ký. Tin vào IPN. Return URL chỉ để mở trang rồi hỏi backend xem đơn thế nào.
 
@@ -140,27 +140,27 @@ public IpnReply ipn(@RequestParam Map<String, String> params) {
 
 Thứ tự kiểm có lý do. Chưa đúng chữ ký thì mọi tham số khác đều có thể là giả. Số tiền phải khớp với đơn trong database, nếu không người ta trả 10.000 đồng cho đơn 1 triệu. Sau đó mới tới trạng thái.
 
-Hai IPN có thể tới cùng một lúc và cùng qua được dòng `isFinal()`. Lúc đó câu `UPDATE ... WHERE status = 'PENDING_PAYMENT'` phân xử: một cái đổi được một dòng, cái kia được 0. Cộng điểm, gửi mail, hay bất cứ việc gì chỉ được làm một lần thì làm khi `changed == 1`, trong cùng transaction.
+Hai IPN có thể tới cùng một lúc và cùng qua được dòng `isFinal()`. Lúc đó câu `UPDATE ... WHERE status = 'PENDING_PAYMENT'` đảm bảo chỉ một IPN đổi được trạng thái: một câu đổi một dòng, câu kia đổi 0 dòng. Việc chỉ được làm một lần như cộng điểm thì làm khi `changed == 1`, trong cùng transaction. Email không rollback được, nên trong transaction đó chỉ ghi một dòng vào bảng việc cần làm để worker gửi sau.
 
-Lần gửi lại phải nhận mã "đã xác nhận" theo đúng tài liệu của cổng. Trả lỗi thì nó tưởng bạn chưa nhận được và gửi tiếp.
+Lần gửi lại phải nhận mã "đã xác nhận" theo đúng tài liệu của cổng. Nếu bạn trả lỗi, cổng coi như bạn chưa nhận được và gửi tiếp.
 
-Cũng có khi IPN không bao giờ tới, chẳng hạn server đang deploy đúng lúc cổng gọi. Cần một job tìm những đơn `PENDING_PAYMENT` đã quá vài phút, gọi API tra cứu của cổng rồi đi qua đúng hàm cập nhật ở trên. Quá hạn thanh toán thì chuyển `EXPIRED`. Tiền về sau khi đơn đã hết hạn lại là một chuyện khác, có trong [bài về IPN tới muộn](https://steelreed.com/posts/thanh-toan-ipn-muon-va-doi-soat/).
+Cũng có khi IPN không bao giờ tới, chẳng hạn server đang deploy đúng lúc cổng gọi. Cần một job tìm những đơn `PENDING_PAYMENT` đã quá vài phút, gọi API tra cứu của cổng rồi đi qua đúng hàm cập nhật ở trên. Quá hạn thanh toán thì chuyển `EXPIRED`. Trường hợp tiền về sau khi đơn đã hết hạn cần xử lý riêng, xem [bài về IPN tới muộn](https://steelreed.com/posts/thanh-toan-ipn-muon-va-doi-soat/).
 
 ## Bài tập
 
-### Bài 1: Producer cấu hình "cho nhanh"
+### Bài 1: Kafka producer với acks=1 và enable.idempotence=false
 
 AI đưa cấu hình `acks=1`, `retries=10`, `max.in.flight.requests.per.connection=10`, `enable.idempotence=false`, message không có key. Nó nói dòng `enable.idempotence=false` là để producer khởi động được. Có đúng không, cấu hình này có rủi ro gì, và bạn sửa ra sao?
 
 ::::deep[Lời giải Bài 1]
-Đúng là bỏ dòng đó đi thì producer của Kafka 4 không khởi động: `To use the idempotent producer, max.in.flight.requests.per.connection must be set to at most 5. Current value is 10.` Lỗi này đang nhắc bạn hạ số 10 xuống, tắt idempotence là dập chuông báo cháy.
+Đúng là bỏ dòng đó đi thì producer của Kafka 4 không khởi động: `To use the idempotent producer, max.in.flight.requests.per.connection must be set to at most 5. Current value is 10.` Lỗi này yêu cầu bạn giảm số 10 xuống. Tắt idempotence chỉ làm mất thông báo lỗi, còn rủi ro vẫn nguyên.
 
-Rủi ro: ack mất thì gửi lại tạo record trùng, và nhiều request đang bay cùng lúc nên gửi lại còn làm đảo thứ tự. `acks=1` mất dữ liệu khi leader chết trước lúc follower kịp chép. Không có key thì event của một tài khoản nằm rải ở nhiều partition.
+Rủi ro: ack mất thì gửi lại tạo record trùng, và nhiều request được gửi cùng lúc khi chưa có ack nên gửi lại còn làm đảo thứ tự. `acks=1` mất dữ liệu khi leader chết trước lúc follower kịp chép. Không có key thì event của một tài khoản nằm rải ở nhiều partition.
 
 Sửa: `enable.idempotence=true`, `acks=all`, bỏ dòng `max.in.flight` để dùng mặc định 5, key là `account_id`. Nên ghi rõ `enable.idempotence=true`, vì nếu không ghi mà ai đó đặt `acks=1` thì nó tự tắt và chỉ để lại một dòng log. Consumer vẫn phải chống trùng.
 ::::
 
-### Bài 2: Ba lần +5000 điểm
+### Bài 2: IPN gửi ba lần làm cộng điểm ba lần
 
 Log có 3 dòng `IPN received` cho cùng `txn_ref=ORD-88`, cách nhau 30 giây, sau mỗi dòng là `points +5000`. Lần 2 và 3 handler trả HTTP 200 với body `{"status":"error","msg":"order already paid"}`. Có hai lỗi ở đây. Tìm và sửa.
 
@@ -183,4 +183,4 @@ Sửa: kiểm trạng thái và chạy câu update có điều kiện trước, 
 | deduplication | /diːˌduː.plɪˈkeɪ.ʃən/ | khử trùng lặp | "Deduplication happens in the same transaction as the business write." |
 | idempotent | /ˌaɪ.dəmˈpoʊ.tənt/ | chạy nhiều lần như một lần | "The handler is idempotent, so redelivered messages are harmless." |
 | consumer group | /kənˈsuː.mər ɡruːp/ | nhóm consumer chia nhau partition | "Each consumer group keeps its own offsets and its own dedupe table." |
-| in-flight request | /ɪn flaɪt rɪˈkwest/ | request đang bay, chưa có ack | "With idempotence on, up to five in-flight requests still keep ordering." |
+| in-flight request | /ɪn flaɪt rɪˈkwest/ | request đã gửi, chưa có ack | "With idempotence on, up to five in-flight requests still keep ordering." |

@@ -15,11 +15,11 @@ tags: [docker-compose, docker, deployment, linux]
 A compose file from a dev laptop works on a server until something breaks and nobody is sitting there. Add limits for RAM and logs, automatic restarts, a wait for the database, images pinned to a commit, and ports open only to Nginx. Compose still has a few seconds of downtime on each deploy, and it won't restart a container that hangs.
 :::
 
-The VPS has 4 GB of RAM and runs the app, Postgres and Redis from a compose file copied straight from a dev laptop. One night the app leaks memory and grows to 3.8 GB. The machine runs out, the kernel has to kill a process, and it picks Postgres. In the morning there is a second surprise: the disk has 0% left, because Docker's JSON logs have reached 18 GB.
+The VPS has 4 GB of RAM and runs the app, Postgres and Redis from a compose file copied straight from a dev laptop. One night the app leaks memory and grows to 3.8 GB. The machine runs out, the kernel has to kill a process, and it picks Postgres. A check the next morning shows that the disk is full too, because Docker's JSON logs have reached 18 GB.
 
-On a laptop, when something breaks, you are right there to start it again. On a server in the middle of the night nobody is, so the things you used to do by hand have to be in the file.
+On a laptop, when something breaks, you are right there to start it again. On a server in the middle of the night nobody is, so the things you used to do by hand have to be declared in the compose file.
 
-## The file after the changes
+## compose.yaml for production: RAM limits, logs, health checks
 
 ```yaml
 services:
@@ -43,17 +43,17 @@ volumes:
 # put APP_TAG=3f9c2ab in .env, then: docker compose pull app && docker compose up -d   -> recreates only app
 ```
 
-That night is prevented by `mem_limit`. When the app leaks up to 1 GB, the app itself is killed and Postgres isn't involved. All the limits together have to be less than the machine's RAM, with some left for the operating system. `logging` keeps at most three 10 MB files per container. Without it, Docker by default keeps writing and never deletes anything.
+The `mem_limit` line prevents what happened that night. When the app leaks up to 1 GB, the app container itself is killed and Postgres is not affected. All the limits together have to be less than the machine's RAM, with some left for the operating system. The `logging` line keeps at most three 10 MB log files for the app container, and the other services should have it too. Without it, Docker by default keeps writing logs and never deletes them.
 
-`restart: unless-stopped` starts the container again when the process exits, and when the machine reboots. The second part is only true if Docker itself starts with the machine; check with `systemctl is-enabled docker`.
+`restart: unless-stopped` starts the container again when the process exits, and when the machine reboots. The reboot case only works if Docker itself starts with the machine; check with `systemctl is-enabled docker`.
 
-A plain `depends_on` only waits for the database container to be started, while Postgres needs a few more seconds before it accepts connections. With `condition: service_healthy`, the app waits until `pg_isready` answers.
+`depends_on` without a condition only waits for the database container to be started, while Postgres needs a few more seconds before it accepts connections. With `condition: service_healthy`, the app waits until `pg_isready` answers.
 
-The app's image is tagged with the commit. With `latest`, you don't know which version is running, and when you need to go back you don't know where to go.
+The app's image is tagged with the commit. With `latest`, you don't know which version is running, and when you need to roll back you don't know which version to return to.
 
-## Port 8080 is open to the whole internet
+## Docker opens port 8080 to the internet even when ufw blocks it
 
-On a laptop everybody writes `8080:8080`. On a server that line opens the port on every address, and Docker adds its own iptables rules, which go around ufw. `ufw status` says the port is blocked, yet anyone outside reaches the app directly, with no Nginx and no HTTPS. Put `127.0.0.1:` in front and only the machine itself can call it.
+On a laptop everybody writes `8080:8080`. On a server that line opens the port on every address, and Docker adds its own iptables rules, so the traffic never passes through ufw's rules. `ufw status` says the port is blocked, yet anyone outside reaches the app directly, with no Nginx and no HTTPS. Put `127.0.0.1:` in front and only processes on the server itself can call it.
 
 ```mermaid
 flowchart TD
@@ -67,24 +67,24 @@ The database needs no `ports` at all. The app calls `db:5432` over Compose's pri
 
 Passwords go into a `.env` file next to the compose file, with `chmod 600` and an entry in `.gitignore`. Before you start anything, run `docker compose config` to see the file with its variables filled in. A missing one shows up at once. The command prints passwords too, so don't paste the output into a chat.
 
-## Three things Compose won't do for you
+## Compose won't restart a hung app, size the heap or do blue-green
 
-A container marked `unhealthy` keeps running. `restart` only reacts when the process exits, so an app that hangs without dying stays there forever. Add `-XX:+ExitOnOutOfMemoryError` so the JVM quits when the heap is full, and set up an uptime check from outside so you hear about it early.
+A container marked `unhealthy` keeps running. `restart` only reacts when the process exits, so an app that hangs without exiting is never started again. Add `-XX:+ExitOnOutOfMemoryError` so the JVM quits when the heap is full, and set up an uptime check from outside so you find out early when the app stops answering.
 
-Compose doesn't know how much RAM a JVM needs either. The 1 GB covers the whole process: heap, metaspace and a stack for each thread. With `-Xmx1g` you will go over it sooner or later, and the container dies with exit 137 and no error in the log. With nothing set, the JVM takes only a quarter of the limit as heap, which is a bit of a waste. I would start with `-XX:MaxRAMPercentage=75` and adjust from the measurements.
+Compose doesn't know how much RAM a JVM needs either. The 1 GB covers the whole process: heap, metaspace and a stack for each thread. With `-Xmx1g` you will go over it sooner or later, and the container dies with exit 137 and no error in the log. With nothing set, the JVM takes only a quarter of the limit as heap, and much of the rest usually goes unused. I would start with `-XX:MaxRAMPercentage=75` and adjust from the measurements.
 
-The third is deploying without a gap. `up -d` stops the old container before it starts the new one, so there is always a hole. To close it completely, do blue-green yourself, as in [deploying Spring Boot to a VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx/).
+The third is deploying without downtime. `up -d` stops the old container before it starts the new one, so there is always a period when the app doesn't answer. To remove it completely, do blue-green yourself, as in [deploying Spring Boot to a VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx/).
 
-For one machine, a few services and a small team, I would still choose Compose. When you need several machines, automatic replacement of dead ones or scaling with load, move to ECS or Kubernetes and don't try to patch it with more scripts.
+For one machine, a few services and a small team, I would still choose Compose. When you need several machines, automatic replacement of dead ones or scaling with load, move to ECS or Kubernetes and don't write more scripts to make up for what Compose lacks.
 
 ## Exercises
 
-### Exercise 1: 502s after every deploy
+### Exercise 1: Find the cause of 502 errors after every deploy
 
 After each `docker compose pull && docker compose up -d`, users see 502 errors for about 20 seconds. An AI suggests adding `restart: always` to the app. Is it right?
 
 ::::deep[Solution to Exercise 1]
-No. The old container has stopped, and in the new one Spring Boot is still starting. For those 20 seconds Nginx has nobody to call, so it returns 502. `restart` has nothing to do with that gap.
+No. The old container has stopped, and in the new one Spring Boot is still starting. For those 20 seconds Nginx can't connect to the app, so it returns 502. `restart` has nothing to do with that gap.
 
 A faster startup helps a little. Letting Nginx retry (`proxy_next_upstream`) is only useful when there is another copy to try.
 

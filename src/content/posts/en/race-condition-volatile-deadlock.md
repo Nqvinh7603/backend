@@ -18,15 +18,15 @@ Checking and then acting are two steps, and another thread can get in between. M
 
 ::::sheet
 ### What a race condition is
-`count++` is three steps: **read, add, write**. Two threads both read 10 and both write 11, losing an update: 4 threads × 1 million gives only about 1.25 million.
+A **race condition** is a bug where the result depends on which thread runs first. `count++` is a read, an add and a write, so two threads that both read 10 both write 11.
 
-- **Read-modify-write**: `count++`, `balance -= amount`
-- **Check-then-act**: `if (stock > 0) stock--`
-- Between the check and the act, another thread changed it
-- The result depends on interleaving; every run differs
+- Read-modify-write: `count++`, `balance -= amount`
+- Check-then-act: `if (stock > 0) stock--`
+- Another thread can change the data between the two steps
+- 4 threads × 1 million gives about 1.25 million
 
-### Three ways to fix it
-Choose by how many variables you guard and how much contention there is. Best of all: **don't share state**.
+### Choosing a fix for a race condition
+Remove the shared variable if you can. If not, choose by how many variables you guard and how many threads compete.
 
 | Tool | Fits |
 | --- | --- |
@@ -35,8 +35,8 @@ Choose by how many variables you guard and how much contention there is. Best of
 | `LongAdder` | many threads adding at once |
 | Database lock or constraint | several instances |
 
-### Visibility and volatile
-Without synchronisation, one thread's write may **never be seen** by another: the JIT may turn the loop into `while (true)`. **`volatile`** guarantees visibility, not atomicity.
+### volatile and visibility between threads
+Without synchronisation, a thread may never see what another one wrote. **`volatile`** guarantees the new value is seen, but doesn't make `count++` atomic.
 
 ```java
 static volatile boolean running = true;
@@ -46,16 +46,16 @@ while (running) { spins++; }
 running = false;   // worker stops thanks to volatile
 ```
 
-### Happens-before
-Thread B is only guaranteed to see A's write when there's a **happens-before** edge. By transitivity, a plain write before a `volatile` write is seen too.
+### Happens-before in Java
+Thread B is only guaranteed to see A's write when there is a **happens-before** relationship between them.
 
 - `unlock` happens-before a later `lock` on the same monitor
 - A `volatile` write happens-before later reads
-- Everything before `t.start()` is visible in `t`
-- Everything `t` did is visible after `t.join()`
+- Thread `t` sees everything written before `t.start()`
+- After `t.join()` you see everything `t` wrote
 
-### Deadlock
-Threads hold locks and wait for each other's locks in a **cycle**. All four Coffman conditions are needed; break one and it's gone.
+### Deadlock and the four Coffman conditions
+A **deadlock** happens when threads hold locks and wait for each other's locks in a cycle. Breaking one of the four Coffman conditions prevents it.
 
 ```mermaid
 flowchart TD
@@ -66,18 +66,18 @@ flowchart TD
 ```
 
 ### Remember
-- Guard each piece of state with exactly one lock.
-- Lock in a fixed global order, e.g. ascending id.
-- `tryLock` with timeout; random backoff avoids livelock.
+- Guard each piece of shared state with exactly one lock.
+- Take locks in the same order everywhere, e.g. ascending id.
+- Give `tryLock` a timeout and random backoff to avoid livelock.
 - `jstack` prints "Found one Java-level deadlock".
 ### Interview points
-- Why isn't `count++` safe? → Read-add-write; another thread slips in between.
-- Can `volatile` replace `synchronized`? → No: visibility only, not atomicity.
-- How do you avoid deadlock? → Fixed lock order or `tryLock` with timeout.
+- Why isn't `count++` safe? → It is three steps, and another thread can get in between.
+- Can `volatile` replace `synchronized`? → No, it only makes new values visible and doesn't join steps.
+- How do you avoid deadlock? → Use a fixed lock order or `tryLock` with a timeout.
 ### Common mistakes
-- Splitting `get()` and `decrementAndGet()`: each step is atomic, the pair isn't.
-- Mixing `synchronized` and `ReentrantLock` for the same state.
-- Using in-JVM locks to keep invariants across several instances.
+- Calling `get()` and then `decrementAndGet()`, which together are not atomic.
+- Using both `synchronized` and `ReentrantLock` for the same state.
+- Using a JVM lock to protect data shared by several instances.
 ::::
 
 ::::lab
@@ -113,7 +113,7 @@ A flash sale opens at noon with 100 items in stock. 10,000 requests arrive almos
 
 The code that takes an item reads naturally: if there is stock, subtract one; if not, return `false`. Running alone, it is always right.
 
-## Another thread gets in between two steps
+## Race condition when many threads reduce the stock
 
 One item is left. Thread A looks and sees it. Before A has subtracted, thread B looks and sees it too. Both subtract, and the stock is -1. A bug where the result depends on who runs first is called a race condition.
 
@@ -125,11 +125,11 @@ unsafeCount++;                // 1252965 (a different number every run)
 atomic.incrementAndGet();     // 4000000
 ```
 
-Nearly three million increments disappeared without a single error. A single-threaded test will never show it, so code with shared variables needs a test that throws many threads at it at once.
+Nearly three million increments disappeared without a single error. A single-threaded test will never show it, so code with shared variables needs a test that runs many threads at once.
 
-## Make the look and the subtraction one step
+## Fix a race condition with synchronized and AtomicInteger
 
-The easiest way to understand is a lock. Whoever enters `synchronized` first does both steps, and the others wait outside:
+To fix this, the check and the subtraction have to become one step. The easiest way to understand is a lock. Whoever enters `synchronized` first does both steps, and the others wait outside:
 
 ```java
 synchronized boolean buy() {
@@ -139,15 +139,15 @@ synchronized boolean buy() {
 }
 ```
 
-Every place that touches `left`, even just to read it, has to use this same lock. Miss one and you might as well have no lock. And don't make HTTP calls or database queries while holding it, because the whole queue behind you waits as well.
+Every place that touches `left`, even just to read it, has to use this same lock. Miss one and the race condition is still there. And don't make HTTP calls or database queries while holding it, because every thread that needs the lock waits as well.
 
 If there is only one number, an `AtomicInteger` is shorter, since each of its operations is one complete step. Mind the word "each": `get()` followed by `decrementAndGet()` is still two steps, as Exercise 1 below will show.
 
-Before choosing between the two, I check whether the shared variable can go away. If every request keeps its own data, there is nothing to fight over.
+Before choosing between the two, I check whether the shared variable can go away. If every request keeps its own data, there is no race condition.
 
-## With two pods, a lock inside the JVM stops working
+## Fix a race condition across instances with one UPDATE
 
-`synchronized` only locks within one process. Two pods have two locks, each guarding its own door, and the stock goes negative again. The number of items lives in the database anyway, so let the database hold the condition:
+`synchronized` only locks within one process. Two pods have two separate locks, the lock in one pod can't stop a thread in the other, and the stock goes negative again. The number of items lives in the database anyway, so let the database hold the condition:
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;  -- 0 rows: sold out
@@ -155,9 +155,9 @@ UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;  -- 0 rows: sol
 
 The check and the subtraction are in one statement, and the database locks that row for you. If the statement changed 0 rows, the item is sold out. Backends almost always run several instances these days, so for stock, balances or coupon uses I go straight to this. When you need more than one `UPDATE` can express, continue with [optimistic or pessimistic locking](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
-## The flag is off and the worker keeps going
+## Use volatile so other threads see the new value
 
-The second bug is quite different: nobody is competing, someone just doesn't see. One thread sets `running = false`, and a worker looping on `while (running)` carries on, sometimes forever.
+The second bug is that one thread doesn't see a value another thread has just written. For example, one thread sets `running = false`, and a worker looping on `while (running)` carries on, sometimes forever.
 
 ```java
 static volatile boolean running = true;   // without volatile the worker may spin forever
@@ -167,7 +167,7 @@ When the JIT compiles the loop, it sees that nothing inside changes `running`, s
 
 `volatile` doesn't join steps together. `count++` on a `volatile` variable still loses increments. I only use it for on/off flags that a single thread writes.
 
-## Locking two accounts
+## Avoid deadlock by locking in the same order
 
 A money transfer has to hold the locks of both sides. An sends to Binh: lock An, then lock Binh. At the same moment Binh sends to An: lock Binh, then lock An. Each holds one lock and waits for the other, and neither lets go. That is a deadlock: requests hang while the CPU is close to 0.
 
@@ -185,7 +185,7 @@ If you suspect a deadlock, run `jstack <pid>`. The JVM looks for it on your beha
 
 ## Exercises
 
-### Exercise 1: It already uses AtomicInteger
+### Exercise 1: Fix an AtomicInteger method that still oversells
 
 An AI wrote this method and says it is "thread-safe because it uses `AtomicInteger`". It still oversells. Write a test that shows it, then fix it without `synchronized`.
 
@@ -219,14 +219,14 @@ boolean buy() {
 With several instances you still need `UPDATE ... WHERE stock > 0` and a look at how many rows changed.
 ::::
 
-### Exercise 2: Checkout hangs after a deploy
+### Exercise 2: Read a thread dump when checkout hangs after a deploy
 
 Right after a deploy, checkout times out. CPU is at 3% and the number of `BLOCKED` threads goes from 4 to 180 in 10 minutes. Two thread dumps taken 5 seconds apart are identical, and both contain the line `Found one Java-level deadlock:`. How do you know this isn't just heavy lock contention, what do you do in the first 15 minutes, and where do you look for the fix?
 
 ::::deep[Solution to Exercise 2]
-With heavy contention the two dumps would differ, because threads still get through, only slowly. Here nobody moves, and the JVM has named the problem outright.
+With heavy contention the two dumps would differ, because threads still get through, only slowly. Here no thread has moved on after 5 seconds, and the JVM reports a deadlock.
 
-Save the two dumps first, then roll back. A deadlock doesn't clear by itself, and a restart destroys the evidence. Most of the 180 threads are just queueing behind the first two.
+Save the two dumps first, then roll back. A deadlock doesn't clear by itself, and a restart destroys the evidence. Most of the 180 threads are just waiting for locks the first two hold.
 
 In the dump, read the deadlock section to see which thread holds which lock, and at which line. Compare that with the diff you just deployed, find the place that takes the two locks in the opposite order from the older code, and bring both to the same order.
 ::::

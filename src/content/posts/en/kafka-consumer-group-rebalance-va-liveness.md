@@ -17,8 +17,8 @@ Whenever a pod leaves or joins a group, Kafka shares out the partitions again, a
 :::
 
 ::::sheet
-### Classic rebalancing
-Every group has a **coordinator** (a broker). The classic protocol picks one consumer as **group leader** to compute the assignment; in eager mode the whole group stops between the two phases.
+### Rebalancing in the classic protocol
+Every group has one broker as its **coordinator** and one consumer as group leader, which computes the assignment. In eager mode the whole group stops reading until it is done.
 
 ```mermaid
 sequenceDiagram
@@ -32,26 +32,26 @@ sequenceDiagram
   GC-->>C1: C1's share
 ```
 
-### Four assignors, measured
-Choosing an assignor balances **even spread**, **little movement** and **little stopping**. Lab: two 3-partition topics, adding c2 then c3.
+### Four partition assignors compared
+A good assignor spreads partitions evenly and moves few of them. This was measured with two 3-partition topics, adding consumer c2 and then c3.
 
-| Assignor | Revocations c1 / c2 | Moved when c3 joins |
+| Assignor | Revocations on c1 / c2 | Partitions moved when c3 joins |
 | --- | --- | --- |
 | Range (eager) | 10 / 2 | 4 |
 | RoundRobin (eager) | 9 / 3 | 4 |
 | CooperativeSticky | 4 / 1 | 2 |
 | KIP-848 `uniform` | 4 / 1 | 2 |
 
-### Static membership
-Set a fixed **`group.instance.id`** (e.g. the pod name): a restart within `session.timeout.ms` gets the same share back and nobody is revoked.
+### Static membership with group.instance.id
+**Static membership** means giving each pod a fixed `group.instance.id`. A pod that restarts within `session.timeout.ms` gets its partitions back without a rebalance.
 
-- Rolling deploy of 20 pods: no more 40 rebalances
-- A truly dead pod: its partitions sit idle until the session ends
-- Session timeout slightly above the p99 pod restart time
-- Two instances with one id: the old one is fenced
+- A rolling deploy of 20 pods no longer causes 40 rebalances
+- If a pod really dies, its partitions wait for the session timeout
+- Set the session timeout above the p99 pod restart time
+- If two instances share an id, the classic protocol fences the old one
 
-### KIP-848: the new protocol
-Since Kafka 4.0, `group.protocol=consumer` moves assignment to the **broker**, delivered via heartbeats. No group leader, no group-wide barrier.
+### The new consumer group protocol, KIP-848
+Since Kafka 4.0, with `group.protocol=consumer` the broker computes the assignment and sends it in heartbeats. The group no longer stops to wait for everyone.
 
 | | Classic | KIP-848 |
 | --- | --- | --- |
@@ -59,8 +59,8 @@ Since Kafka 4.0, `group.protocol=consumer` moves assignment to the **broker**, d
 | One slow consumer | Slows the whole group | Slows only its share |
 | Session, heartbeat | Set by the client | Set by the broker |
 
-### Liveness: alive and working
-**Heartbeats** (background thread, 45 s) check "alive"; the gap between `poll()` calls (**`max.poll.interval.ms`**, 5 minutes) checks "making progress". Fail either and you're kicked out.
+### Heartbeats and max.poll.interval.ms
+**Heartbeats** from a background thread show the process is running; 45 seconds without one removes it. **`max.poll.interval.ms`** limits the time between `poll()` calls, 5 minutes by default.
 
 ```mermaid
 flowchart TD
@@ -70,8 +70,8 @@ flowchart TD
   D --> A
 ```
 
-### Poison pills on the client
-An undeserialisable record makes `poll()` throw **`RecordDeserializationException`** at the same offset forever. Record it, then `seek` past so the partition moves on.
+### Skipping a record that can't be deserialised
+A broken record makes `poll()` throw `RecordDeserializationException` at the same offset every time. Save the record somewhere, then `seek` to the next offset.
 
 ```java
 try {
@@ -85,27 +85,27 @@ try {
 ```
 
 ### Remember
-- Within a group, each partition is held by one consumer.
-- The Java client default since 3.0 still uses range.
-- `max.poll.records` × p99 per record < `max.poll.interval.ms`, with 2x margin.
-- `subscribe()` without `group.id` throws in `KafkaConsumer`.
+- Within a group, each partition is given to one consumer.
+- The Java client still uses range by default.
+- Keep `max.poll.records` × p99 per record under half of `max.poll.interval.ms`.
+- `KafkaConsumer` throws if you call `subscribe()` without a `group.id`.
 ### Interview points
-- Eager vs cooperative? → Eager returns everything; cooperative revokes only what must move.
-- Heartbeat vs `max.poll.interval.ms`? → Heartbeat: alive; poll interval: making progress.
-- Rolling deploy of 50 pods without lag? → Static membership, cooperative-sticky or KIP-848.
+- Eager vs cooperative? → Eager returns every partition; cooperative revokes only what must move.
+- Heartbeat vs `max.poll.interval.ms`? → Heartbeats show the process is running; the poll interval checks that processing makes progress.
+- How do you roll out 50 pods without lag? → Static membership with cooperative-sticky or KIP-848.
 ### Common mistakes
-- Raising `session.timeout.ms` to fix slow batches; it doesn't help.
-- Committing in `onPartitionsLost`: fails or overwrites the new owner's offset.
-- Enabling KIP-848 but keeping client `session.timeout.ms`: the consumer won't start.
+- Raising `session.timeout.ms` when batches are slow, which has no effect.
+- Committing in `onPartitionsLost`, when another consumer may own the partition.
+- Enabling KIP-848 but keeping `session.timeout.ms` on the client, so it won't start.
 ::::
 
 A service has 20 pods with one consumer each, reading a topic of 60 partitions. Every deploy sends lag shooting up, and it takes about ten minutes to come down. The log shows around 40 rebalances per deploy: one when each pod stops and one when it starts.
 
-The same month, another consumer spends a whole afternoon processing the same 5 records from offset 0. It hasn't died, its heartbeat is steady, and the dashboard is green.
+The same month, another consumer spends a whole afternoon processing the same 5 records from offset 0. The process is running, its heartbeat is steady, and the dashboard shows no errors.
 
-## Why one pod stopping halts the other 19
+## Eager rebalancing stops the whole consumer group
 
-Within a group, each partition is given to one consumer. When someone joins or leaves, the partitions have to be shared out again, which is called a rebalance. One broker runs it, the coordinator, but the one that works out who gets what is a consumer in the group.
+Within a group, each partition is given to one consumer. When a consumer joins or leaves, the partitions have to be shared out again, which is called a rebalance. One broker, the coordinator, runs it. Working out which consumer gets which partition is done by one consumer in the group, called the group leader.
 
 ```mermaid
 sequenceDiagram
@@ -121,25 +121,25 @@ sequenceDiagram
 
 The Java client's default is range, and range is eager: every consumer hands back everything it holds, waits for the new plan and picks up its share again. I measured it on Kafka 4.3 with two topics of 3 partitions each, adding a second and then a third consumer. The first consumer had partitions taken away 10 times. `CooperativeStickyAssignor` did the same job with 4, because it only takes back what has to move.
 
-If your brokers and clients are all on 4.x, set `group.protocol=consumer`. With this protocol (KIP-848) the broker works out the plan and tells each consumer separately, so the group never has to wait for itself. If you can't yet, name `CooperativeStickyAssignor` explicitly. The default list already has it behind range, so one rolling deploy that removes range is enough. Keep range when you join two topics and need the same partition number on the same consumer.
+If your brokers and clients are all on 4.x, set `group.protocol=consumer`. With this protocol (KIP-848) the broker works out the plan and tells each consumer separately, so the whole group never has to stop and wait. If you can't upgrade yet, name `CooperativeStickyAssignor` explicitly. The default list already has it behind range, so one rolling deploy that removes range is enough. Keep range when you join two topics and need the same partition number on the same consumer.
 
-## Gone for 40 seconds, then back
+## Static membership avoids a rebalance when a pod restarts
 
-A smoother rebalance is still a rebalance. In a deploy, a pod is away for some 40 seconds and then returns, so the best thing is to leave its share where it is.
+A cooperative rebalance is lighter, but partitions are still shared out again. In a deploy, each pod is down for only about 40 seconds, so it is best to keep its partitions for it while it restarts.
 
-`group.instance.id` does this (static membership). A pod with a fixed name doesn't announce that it is leaving, and the coordinator keeps its place until `session.timeout.ms` runs out. Set that a little above the restart time, around 60 seconds, and a deploy causes no rebalance at all. The price is that when a pod really dies, nobody reads its partitions for those 60 seconds. The name must stay the same across restarts, so on Kubernetes use a StatefulSet.
+Setting `group.instance.id` on the consumer does this, and it is called static membership. A pod with a fixed id doesn't announce that it is leaving, and the coordinator keeps its partitions until `session.timeout.ms` runs out. Set that a little above the restart time, around 60 seconds, and a deploy causes no rebalance at all. The price is that when a pod really dies, nobody reads its partitions for those 60 seconds. The id must stay the same across restarts, so on Kubernetes use a StatefulSet.
 
-## Alive but not moving forward
+## Exceeding max.poll.interval.ms removes a consumer from the group
 
-Kafka checks a consumer in two ways. A background thread sends heartbeats, and 45 seconds of silence means it is dead. For `poll()`, the time between two calls must not exceed `max.poll.interval.ms`, 5 minutes by default.
+Kafka checks a consumer in two ways. The first is the heartbeat sent by a background thread: after 45 seconds without one, the consumer is considered dead. The second is `poll()`: the time between two calls must not exceed `max.poll.interval.ms`, 5 minutes by default.
 
-The consumer in the second story took 5 records and needed 6 seconds for them, while its limit was only 4. It was removed from the group, its commit was refused with a `CommitFailedException`, and the next `poll()` rejoined and received the same 5 records from the old offset. The heartbeat stayed steady because the background thread has nothing to do with processing. Raising `session.timeout.ms` doesn't help here either.
+The consumer in the second incident took 5 records and needed 6 seconds for them, while its limit was only 4. It was removed from the group, its commit was refused with a `CommitFailedException`, and the next `poll()` rejoined and received the same 5 records from the old offset. The heartbeat stayed steady because the background thread has nothing to do with processing. Raising `session.timeout.ms` doesn't help here either.
 
-To avoid this, do the sum beforehand. Multiply `max.poll.records` by the p99 processing time of one record, and keep the result under half of `max.poll.interval.ms`. The metric `time-between-poll-max` getting close to the limit is your early warning.
+To avoid this, work out in advance how long a batch takes. Multiply `max.poll.records` by the p99 processing time of one record, and keep the result under half of `max.poll.interval.ms`. The metric `time-between-poll-max` getting close to the limit is your early warning.
 
-## A broken record at the front
+## A record that can't be deserialised blocks the partition
 
-There is another way to stand still: a record that can't be read, such as broken JSON. `poll()` throws, and next time it throws the same error at the same offset. You have to step over it yourself.
+A consumer can also get stuck on a record that can't be deserialised, such as broken JSON. `poll()` throws, and next time it throws the same error at the same offset. Your code has to `seek` past the record itself.
 
 ```java
 props.put(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, System.getenv("POD_NAME"));   // static member
@@ -159,13 +159,13 @@ while (running) {
 }
 ```
 
-When you step over a record, later events with the same key are processed before it. For notifications that is fine. For a ledger, stop the partition and call whoever is on duty. Spring Kafka has `ErrorHandlingDeserializer` and `DefaultErrorHandler` for this, covered in [the Spring Kafka post](https://steelreed.com/en/posts/spring-kafka-spring-amqp-thuc-chien/).
+When you skip a record, later events with the same key are processed before it. For notifications that is fine. For accounting data, stop the partition and alert whoever is on call. Spring Kafka has `ErrorHandlingDeserializer` and `DefaultErrorHandler` for this, covered in [the Spring Kafka post](https://steelreed.com/en/posts/spring-kafka-spring-amqp-thuc-chien/).
 
 If you go with `group.protocol=consumer`, remove `SESSION_TIMEOUT_MS` and `PARTITION_ASSIGNMENT_STRATEGY` from the code above. Leave them in and the consumer won't start: `session.timeout.ms cannot be set when group.protocol=CONSUMER`. That limit is now set on the broker.
 
 ## Exercises
 
-### Exercise 1: Read the log of the loop
+### Exercise 1: Read the log of a consumer repeating one batch
 
 Consumer log: `poll -> 5 records from offset 0`, 6 seconds later `commitSync FAILED: CommitFailedException ... kicked out of the group`, then `LOST [orders-0]`, `assigned [orders-0]`, and again `poll -> 5 records from offset 0`. It repeats three times. The config has `max.poll.interval.ms=4000`, `max.poll.records=5`, and each record takes 1.2 seconds. What do you change in the first 15 minutes, and what is the lasting fix?
 
@@ -177,7 +177,7 @@ In the first 15 minutes, lower `max.poll.records` to 1 or raise `max.poll.interv
 For the long run, work out `max.poll.records` from the p99 and leave twice the room. If a single record is slow by nature, move it to a separate jobs table and commit once the job is written there. Check the data too: every round really processed those 5 records, so anything that isn't idempotent has been written more than once.
 ::::
 
-### Exercise 2: "Raise the session timeout to 5 minutes"
+### Exercise 2: Raising session.timeout.ms to reduce deploy lag
 
 20 pods, 60 partitions, the default assignor, about 40 seconds per pod restart. To get rid of the lag during deploys, an AI suggests raising `session.timeout.ms` to 5 minutes. Does that help, and what would you do, in what order?
 

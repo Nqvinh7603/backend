@@ -15,8 +15,8 @@ A class should receive what it needs through its constructor and not `new` it in
 :::
 
 ::::sheet
-### IoC and DI
-**IoC** is the principle: the framework takes over creating and wiring objects ("Don't call us, we'll call you"). **DI** is how it's done: dependencies are handed to an object instead of it calling `new`.
+### IoC and Dependency Injection
+**IoC** is the principle of letting the framework create and connect objects. With **DI**, an object receives its dependencies from outside and doesn't call `new` itself.
 
 ```java
 // Tight coupling: news up a concrete class
@@ -29,54 +29,54 @@ class ReportService {
 }
 ```
 
-### Beans and the container
-A **bean** is an object the container (`ApplicationContext`) creates and manages. Singletons are created at startup, so configuration errors show up immediately (fail fast).
+### Beans and the ApplicationContext
+A bean is an object the container (`ApplicationContext`) creates and manages. Singleton beans are created at startup, so configuration errors are reported immediately.
 
-- Your own classes: `@Service`, `@Repository`, `@Controller`
-- Library classes: a `@Bean` method in a `@Configuration`
+- Mark your own classes `@Service`, `@Repository`, `@Controller`
+- Create library objects in a `@Bean` method in a `@Configuration`
 - `@Repository` translates JDBC/JPA exceptions into Spring's
-- Scanning covers the main class's package and below
+- Spring scans only the main class's package and below
 
-### Constructor injection by default
-There are three ways to inject; **constructor** wins: `final` fields, tests with `new`, cycles reported at startup.
+### Prefer constructor injection
+With constructor injection, fields can be `final`, tests only need `new`, and circular dependencies are reported at startup.
 
 | Style | `final` field | Test without Spring |
 | --- | --- | --- |
 | Field | No | Hard, needs reflection |
 | Constructor | Yes | Easy |
-| Setter | No | Yes, for optional dependencies |
+| Setter | No | Easy, suits optional dependencies |
 
-### Scope and thread safety
-The default is **singleton**: one instance per container, shared by every thread, so it must be **stateless**. Prototype creates a new one on each lookup.
+### Bean scope and thread safety
+By default a bean is a **singleton** shared by every thread, so it must be stateless. Prototype creates a new object on each lookup.
 
-- Per-request state in a field: race condition
-- Prototype injected into a singleton: fetched only once
-- Need a fresh one each time: `ObjectProvider`
+- Request data in a field causes race conditions
+- A prototype injected into a singleton is created once
+- `ObjectProvider` gives you a new object each time
 - DTOs and entities aren't beans
 
-### Proxies and self-invocation
-`@Transactional`, `@Async`, `@Cacheable` run through a **proxy** wrapping the bean. Calling `this.method()` inside the same class skips the proxy, so the annotation **is ignored**.
+### Spring proxies and self-invocation
+`@Transactional`, `@Async` and `@Cacheable` work through a **proxy** around the bean. Calling `this.method()` inside the same class skips the proxy, so the annotation is ignored.
 
 ```mermaid
 flowchart TD
   C["Controller"] --> P["Proxy: opens a transaction"]
   P --> T["Real bean: placeOrder()"]
-  T -->|"this.audit()"| A["audit(): no proxy, no transaction"]
+  T -->|"this.audit()"| A["audit(): no proxy, annotation ignored"]
 ```
 
 ### Remember
-- IoC is the principle, DI one way to implement it.
-- Constructor injection by default, with `final` fields.
+- IoC is the principle, and DI is one way to implement it.
+- Use constructor injection by default, with `final` fields.
 - Singleton beans must be stateless.
-- Circular dependency: redesign, don't re-enable it.
+- Fix a circular dependency by redesigning.
 ### Interview points
-- IoC vs DI? → IoC is the principle, DI the implementation.
-- Why doesn't `@Transactional` work? → Self-invocation calls the object directly, bypassing the proxy.
-- Two beans, one interface? → `@Primary` for the default, `@Qualifier` by name.
+- How do IoC and DI differ? → IoC is the principle, DI is the implementation.
+- Why doesn't `@Transactional` work? → A call within the same class bypasses the proxy.
+- What if two beans share an interface? → `@Primary` sets the default, `@Qualifier` picks by name.
 ### Common mistakes
 - Using `@RequiredArgsConstructor` on a non-`final` field, which stays `null`.
-- Annotating private or final methods behind a CGLIB proxy.
-- Both `@Service` and `@Bean` on one class, producing two beans.
+- Putting `@Transactional` on private or final methods, which CGLIB proxies ignore.
+- Declaring one class with both `@Service` and `@Bean`, producing two beans.
 ::::
 
 ::::lab
@@ -118,9 +118,9 @@ class CheckoutService {
 
 You write a test for `checkout`. It has to start the whole application, which takes 40 seconds, and then it sends a payment of 10,000 dong to Momo's test environment. On days when that environment is down for maintenance the test fails, although nothing in your code has changed. Next week you need to add VNPay, and that means opening this same class again.
 
-It all starts with the `new` on the third line. The class has chosen the payment gateway itself, and there is nowhere to hand it a different one from outside.
+The cause is the `new` on the third line. The class has chosen the payment gateway itself, and there is nowhere to hand it a different one from outside.
 
-## Receive it, don't create it
+## Receive dependencies through the constructor
 
 ```java
 interface PaymentGateway { PaymentResult pay(Order order); }
@@ -141,9 +141,9 @@ assertTrue(checkout.checkout(order).isSuccess());   // under 1 ms
 
 You will also meet `@Autowired` written directly on a field. It works, but the field can't be `final`, and the test loses its way to pass in a fake. Use the constructor. A class with a single constructor doesn't even need `@Autowired`. If the constructor grows to seven or eight parameters, the class is doing too much and should be split.
 
-## In the real application, Spring calls new
+## The Spring container creates and connects beans
 
-At startup, Spring finds the classes marked `@Service`, `@Repository`, `@Controller` or `@Component`, looks at what their constructors need, then creates them and connects them. An object that Spring creates and keeps is called a bean. The place that keeps them is the `ApplicationContext`, often called the container. Your class used to decide what to create and now the framework does, which is why the idea is called inversion of control (IoC). DI is the way it is put into practice.
+In the real application, Spring is the one that calls `new`. At startup, Spring finds the classes marked `@Service`, `@Repository`, `@Controller` or `@Component`, looks at what their constructors need, then creates them and connects them. An object that Spring creates and keeps is called a bean. The place that keeps them is the `ApplicationContext`, often called the container. Your class used to decide what to create and now the framework does, which is why the idea is called inversion of control (IoC). DI is the way it is put into practice.
 
 ```mermaid
 flowchart LR
@@ -165,25 +165,25 @@ class PaymentConfig {
 }
 ```
 
-Everything is connected at startup, so if a bean is missing the application doesn't start, and you find out before a customer presses "pay". If you see "No qualifying bean", check where that class lives: Spring only scans the package of the main class and the packages below it. Adding VNPay means there are two `PaymentGateway`s, and Spring won't guess. It reports `required a single bean, but 2 were found`. Put `@Primary` on the default one, or use `@Qualifier` to name the one you want.
+Everything is connected at startup, so if a bean is missing the application doesn't start, and you find out before a customer presses "pay". If you see "No qualifying bean", check where that class lives: Spring only scans the package of the main class and the packages below it. Adding VNPay means there are two `PaymentGateway`s, and Spring can't choose between them. It reports `required a single bean, but 2 were found`. Put `@Primary` on the default one, or use `@Qualifier` to name the one you want.
 
-## One bean for every request
+## Singleton beans are shared by all requests
 
-By default there is only one object per bean, called a singleton, and all requests share it. A server handles many requests at once, so with a field like `private Order currentOrder` in a service, one customer overwrites another. You will never see it when you run the application alone on your machine. Keep a request's data in parameters and local variables, and let fields hold only configuration and other beans.
+By default there is only one object per bean, called a singleton, and all requests share it. A server handles many requests at once, so with a field like `private Order currentOrder` in a service, one customer overwrites another. When you run the application alone on your machine there is usually only one request at a time, so the bug doesn't show. Keep a request's data in parameters and local variables, and let fields hold only configuration and other beans.
 
-You can ask Spring for a new object each time with `@Scope("prototype")`. But if you ask through the constructor of a singleton, that constructor runs only once, and you get a new object only once. Exercise 2 is about this.
+To have Spring create a new object each time the bean is requested, use `@Scope("prototype")`. But if that bean is injected through the constructor of a singleton, the constructor runs only once, so the object is created only once. Exercise 2 is an incident caused by this.
 
-## The wrapper around a bean
+## Spring proxies and calls within the same class
 
-For beans with `@Transactional`, `@Async` or `@Cacheable`, Spring creates another object that wraps the bean, called a proxy, and gives the proxy to whoever needs the bean. A call from outside goes through the proxy first, and that is how the transaction gets opened. When one method calls another in the same class, the call goes straight there. The proxy doesn't know about it, and the annotation is ignored without a word. The post on [@Transactional not working](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/) goes through one such case from start to finish.
+For beans with `@Transactional`, `@Async` or `@Cacheable`, Spring creates another object that wraps the bean, called a proxy, and gives the proxy to whoever needs the bean. A call from outside goes through the proxy first, and that is how the transaction gets opened. When one method calls another in the same class, the call doesn't go through the proxy, so the annotation on the called method is ignored and Spring reports no error. The post on [@Transactional not working](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/) goes through one such case from start to finish.
 
-## Two beans that need each other
+## Circular dependency between two beans
 
-A needs B in its constructor, and B needs A. Neither can be created first, and the application stops at startup with `BeanCurrentlyInCreationException`. Search the web and someone will tell you to add `@Lazy`. It runs, but the two classes are still stuck together. Usually there is some piece of work that both of them need. Move it into a third bean and the circle disappears.
+A needs B in its constructor, and B needs A. Spring can't create either one first, and the application stops at startup with `BeanCurrentlyInCreationException`. Many answers on the web suggest adding `@Lazy`. The application will start, but the two classes still depend on each other. Usually there is some piece of work that both of them need. Move it into a third bean, and A and B no longer need each other.
 
 ## Exercises
 
-### Exercise 1: Review a "just switched to Lombok" refactor
+### Exercise 1: Review a PR that moves to Lombok's @RequiredArgsConstructor
 
 Lombok's `@RequiredArgsConstructor` generates a constructor for the `final` fields. An AI moves `OrderService` over to it and reports "the application starts fine, tests are green". The next day, `POST /orders` returns 500 on the very first request. Find the bug, think of a test that catches it, then fix it.
 
@@ -209,7 +209,7 @@ The simplest test is `new OrderService(repo, pricing)`. It doesn't compile, beca
 The fix: `private final PricingService pricingService;`.
 ::::
 
-### Exercise 2: Read a mixed-data incident
+### Exercise 2: Two CSV import jobs mix up their data
 
 Two CSV import jobs run at the same time, file A with 1,000 rows and file B with 800. The import for A ends up with A's 1,000 rows and 312 of B's mixed in. `CsvParser` has `@Scope("prototype")` and keeps the rows it has read in a field. `ImportService` is a singleton and receives `CsvParser` through its constructor. Why did they mix, what do you do in the first 15 minutes, and where is the real fix?
 

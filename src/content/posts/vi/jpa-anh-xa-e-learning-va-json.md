@@ -17,8 +17,8 @@ Entity nối hai chiều mà trả ra API thì Jackson đi vòng mãi, và `@Jso
 :::
 
 ::::sheet
-### Schema E-Learning
-Mỗi quan hệ có một mapping riêng. Chuỗi 1-n **Teacher → Course → Chapter → Lesson** dùng `@ManyToOne(fetch = LAZY)` ở bảng con, không cascade `REMOVE`.
+### Các quan hệ trong schema E-Learning
+Chuỗi 1-n Teacher → Course → Chapter → Lesson đặt `@ManyToOne(fetch = LAZY)` ở entity con và không cascade `REMOVE`.
 
 ```mermaid
 flowchart TD
@@ -31,8 +31,8 @@ flowchart TD
   U -->|"n-n thuần"| A["address"]
 ```
 
-### Chọn mapping theo quan hệ
-Bên giữ FK là **owning side**. n-n **thuần** dùng `@ManyToMany`; n-n **có thuộc tính** (`rating`, `status`) phải thành entity riêng.
+### Chọn mapping JPA theo loại quan hệ
+Bên giữ khoá ngoại (FK) là **owning side**. Bảng nối chỉ có hai khoá thì dùng `@ManyToMany`, có thêm cột như `rating` thì phải là một entity riêng.
 
 | Quan hệ | Mapping |
 | --- | --- |
@@ -40,8 +40,8 @@ Bên giữ FK là **owning side**. n-n **thuần** dùng `@ManyToMany`; n-n **c�
 | User n-n Address | `@ManyToMany` + `@JoinTable`, `Set` |
 | User n-n Course | Entity `UserCourse`, `@EmbeddedId` |
 
-### Entity trung gian có khoá ghép
-**`@EmbeddedId`** là khoá ghép, **`@MapsId`** để hai cột khoá cũng là hai FK. Giá: id gán sẵn nên `save()` đi đường merge, bắn thêm một SELECT.
+### Khoá ghép với @EmbeddedId và @MapsId
+**`@EmbeddedId`** khai khoá chính gồm hai cột, còn **`@MapsId`** cho biết hai cột đó cũng là hai FK. Vì id có sẵn trước khi lưu nên `save()` gọi merge và chạy thêm một câu SELECT.
 
 ```java
 @Entity @Table(name = "user_course")
@@ -55,34 +55,34 @@ public class UserCourse {
 }
 ```
 
-### Sửa schema trước khi chạy
-Một sơ đồ E-Learning hay gặp có vài chỗ phải sửa trước khi chạy. FK ghép sang `user_course` chặn ghi tiến độ khi chưa đăng ký, nhưng **không** đảm bảo bài thuộc đúng khoá.
+### Tên cột, enum và khoá ngoại cần sửa trong schema
+FK ghép sang `user_course` chặn được việc ghi tiến độ khi chưa đăng ký, nhưng không đảm bảo bài học thuộc đúng khoá.
 
-- Sửa chính tả: `Tearcher`, `Lession`, `SLICE`
-- Tránh tên `order`, `user`: đụng từ khoá SQL
-- Lưu enum dạng chuỗi (`EnumType.STRING`)
-- "Bài thuộc khoá": kiểm trong service
+- Sửa lỗi chính tả `Tearcher`, `Lession`, `SLICE`
+- Không đặt tên `order`, `user` vì trùng từ khoá SQL
+- Lưu enum dạng chuỗi bằng `EnumType.STRING`
+- Kiểm tra bài học thuộc khoá học trong service
 
-### Trả JSON bằng DTO
-Quan hệ hai chiều làm **Jackson lặp vô hạn**, và trả entity là lộ mọi cột kể cả `password`. **`@JsonIgnore`** chỉ cắt vòng; cách đúng là map sang **DTO** trong service khi transaction còn mở.
+### Trả JSON bằng DTO thay cho entity
+Entity có quan hệ hai chiều làm Jackson lặp vô hạn, và trả entity thì lộ cả cột `password`. Hãy chép sang **DTO** trong service khi transaction còn mở.
 
 | Cách | Kết quả |
 | --- | --- |
-| `@JsonIgnore` | Cắt vòng, mất một chiều, vẫn lộ cột |
-| `@JsonIdentityInfo` | Lần hai chỉ ghi id |
-| DTO (record) | Kiểm soát hoàn toàn JSON |
+| `@JsonIgnore` | Hết lặp, mất một chiều, vẫn lộ các cột khác |
+| `@JsonIdentityInfo` | Hết lặp, từ lần thứ hai chỉ ghi id |
+| DTO (record) | JSON chỉ có các field bạn khai |
 
 ### Ghi nhớ
-- n-n có thêm cột thì thành entity riêng.
-- 1-1: bên giữ FK là owning side, thêm unique.
+- Bảng nối n-n có thêm cột thì ánh xạ thành entity riêng.
+- Quan hệ 1-1 đặt FK ở owning side và thêm unique.
 - Đổi tên `order`, `user` để tránh từ khoá SQL.
-- API thật luôn trả DTO, không trả entity.
+- API luôn trả DTO, không trả entity.
 ### Điểm phỏng vấn
-- Vì sao không trả entity ra API? → Lộ cột, lặp vô hạn, buộc API vào schema.
-- n-n có rating, status? → Entity riêng với hai `@ManyToOne`.
-- Lỗi `ByteBuddyInterceptor` là gì? → Jackson serialize proxy LAZY chưa load.
+- Vì sao không trả entity ra API? → Vì lộ cột, dễ lặp vô hạn và API đổi theo schema.
+- Bảng nối n-n có rating, status thì ánh xạ thế nào? → Tạo entity riêng với hai `@ManyToOne`.
+- Lỗi `ByteBuddyInterceptor` là gì? → Jackson đang serialize một proxy LAZY chưa được tải.
 ### Lỗi thường gặp
-- Trả entity hai chiều ra API, Jackson lặp mãi, client nhận lỗi 500.
+- Trả entity hai chiều ra API nên Jackson lặp mãi và client nhận lỗi 500.
 - Dùng `@JsonIgnore` rồi tưởng đã hết lộ `password`.
 - Tưởng FK ghép đảm bảo bài học thuộc đúng khoá.
 ::::
@@ -96,13 +96,13 @@ Document nesting depth (501) exceeds the maximum allowed (500, ...)
 
 `User` có `fullName`, `FullName` lại trỏ về `user`. Jackson cứ đi theo các field, từ người này sang tên rồi quay lại chính người đó. Spring Boot 4 dùng Jackson 3, nó dừng ở 500 tầng; Jackson 2 thì đi tới 1.000 mới dừng.
 
-## Cắt được vòng, lộ mật khẩu
+## Dùng DTO thay entity để không lộ mật khẩu trong JSON
 
-Tìm trên mạng thì cách đầu tiên thấy là gắn `@JsonIgnore` lên `FullName.user`. Gọi lại, có JSON. Kéo xuống thì thấy trong đó có `password`, đã hash nhưng vẫn là mật khẩu của học viên.
+Tìm cách sửa trên mạng, lời khuyên đầu tiên bạn gặp là gắn `@JsonIgnore` lên `FullName.user`. Gọi lại, có JSON. Kéo xuống thì thấy trong đó có `password`, đã hash nhưng vẫn là mật khẩu của học viên.
 
 `@JsonIgnore` chỉ bỏ một field. Entity vẫn đi ra ngoài nguyên vẹn, kể cả những cột ai đó sẽ thêm vào năm sau. Và từ nay đổi tên một cột trong database là đổi luôn API. `@JsonManagedReference` với `@JsonBackReference` cũng vậy, chỉ khác cách viết.
 
-Hãy khai rõ API trả gì:
+Hãy dùng một DTO để khai rõ API trả những field nào:
 
 ```java
 public record UserResponse(Long id, String username, String fullName) {}   // không có password
@@ -111,7 +111,7 @@ public record UserResponse(Long id, String username, String fullName) {}   // kh
 
 Chép trong service, lúc transaction còn mở, vì `fullName` có thể chưa được tải lên. Làm vậy thì tắt được `spring.jpa.open-in-view`, và entity không còn tới tay Jackson nên cũng chẳng cần `@JsonIgnore` nữa. Viết thêm một test gọi API qua MockMvc và kiểm JSON không có `password`; bản sửa bằng `@JsonIgnore` sẽ đỏ ở test này.
 
-## Ai giữ khoá ngoại
+## Đặt @ManyToOne ở entity giữ khoá ngoại
 
 Xong API, quay lại schema:
 
@@ -125,13 +125,13 @@ erDiagram
   USER_COURSE ||--o{ USER_COURSE_LESSON : tracks
 ```
 
-Với mỗi đường nối, hỏi cột khoá ngoại nằm ở bảng nào. Entity của bảng đó giữ quan hệ, bên kia chỉ soi lại bằng `mappedBy`. `full_name` có cột `user_id`, nên `FullName` giữ, kèm `unique = true` để mỗi người chỉ có một tên. Chương thuộc khoá, bài thuộc chương thì đặt `@ManyToOne(fetch = FetchType.LAZY)` ở phía con. Mặc định của `@ManyToOne` là tải luôn, nên phải ghi `LAZY` ra.
+Với mỗi đường nối, hỏi cột khoá ngoại nằm ở bảng nào. Entity của bảng đó giữ quan hệ, bên kia khai `mappedBy` và chỉ để đọc. `full_name` có cột `user_id`, nên `FullName` giữ, kèm `unique = true` để mỗi người chỉ có một tên. Chương thuộc khoá, bài thuộc chương thì đặt `@ManyToOne(fetch = FetchType.LAZY)` ở phía con. Mặc định `@ManyToOne` là EAGER, tức là tải luôn entity cha, nên phải ghi rõ `LAZY`.
 
-Trước khi chạy, đổi vài cái tên. `order` là từ khoá SQL ở đâu cũng vậy, `user` là từ khoá trong PostgreSQL và H2, nên dùng `sort_order` và `users`. Enum thì lưu dạng chữ bằng `EnumType.STRING`, kẻo có người chèn một giá trị vào giữa là dữ liệu cũ đổi nghĩa.
+Trước khi chạy, đổi vài cái tên. `order` là từ khoá SQL ở đâu cũng vậy, `user` là từ khoá trong PostgreSQL và H2, nên dùng `sort_order` và `users`. Enum thì lưu dạng chữ bằng `EnumType.STRING`. Nếu lưu theo số thứ tự, chỉ cần có người chèn một giá trị vào giữa enum là dữ liệu cũ bị hiểu sai.
 
-## Đăng ký học có điểm đánh giá
+## Dùng @EmbeddedId cho bảng đăng ký có điểm đánh giá
 
-Người học và khoá học là nhiều với nhiều, nên AI thường đề nghị `@ManyToMany Set<Course> courses` cho gọn. Nhưng bảng `user_course` còn có `rating` và `status`, mà `@ManyToMany` chỉ biết hai cột khoá, không có chỗ nào đọc hay ghi điểm. Bảng nối có thêm cột riêng thì cho nó làm entity:
+Người học và khoá học là nhiều với nhiều, nên AI thường đề nghị `@ManyToMany Set<Course> courses` cho gọn. Nhưng bảng `user_course` còn có `rating` và `status`, mà `@ManyToMany` chỉ biết hai cột khoá, không có chỗ nào đọc hay ghi điểm. Bảng nối có thêm cột riêng thì ánh xạ nó thành một entity:
 
 ```java
 @Embeddable
@@ -152,13 +152,13 @@ public class UserCourse extends BaseEntity {
 }
 ```
 
-`@EmbeddedId` là khoá chính gồm hai cột. `@MapsId` nói rằng hai cột ấy cũng chính là hai khoá ngoại, khỏi khai thành bốn. Dùng record cho khoá thì có sẵn `equals` và `hashCode`; Hibernate cho phép từ 6.2.
+`@EmbeddedId` là khoá chính gồm hai cột. `@MapsId` nói rằng hai cột ấy cũng chính là hai khoá ngoại, nên bảng không bị thừa thêm hai cột nữa. Dùng record cho khoá thì có sẵn `equals` và `hashCode`; Hibernate cho phép từ 6.2.
 
-Cách này có một cái giá nhỏ. Id đã có trước khi lưu nên `save()` của Spring Data tưởng đây là dòng cũ, chạy thêm một câu `SELECT` để tìm. Bảng nào còn được bảng khác trỏ tới, mình dùng id tự tăng cho gọn, và đặt `UNIQUE (user_id, course_id)` để không ai đăng ký một khoá hai lần. Còn `@ManyToMany` vẫn đúng cho bảng chỉ có hai khoá, như người dùng và địa chỉ.
+Cách này có một nhược điểm nhỏ. Id đã có trước khi lưu nên `save()` của Spring Data tưởng đây là dòng cũ, chạy thêm một câu `SELECT` để tìm. Bảng nào còn được bảng khác trỏ tới, mình dùng id tự tăng cho gọn, và đặt `UNIQUE (user_id, course_id)` để không ai đăng ký một khoá hai lần. Còn `@ManyToMany` vẫn đúng cho bảng chỉ có hai khoá, như người dùng và địa chỉ.
 
 ## Bài tập
 
-### Bài 1: Có khoá ngoại rồi, khỏi kiểm
+### Bài 1: Kiểm tra khoá ngoại của bảng user_course_lesson
 
 `user_course_lesson` ghi tiến độ từng bài. AI viết phần ràng buộc dưới đây và kết luận: "Khoá ngoại đã bảo đảm học viên chỉ ghi được tiến độ cho bài thuộc khoá mình đăng ký, service không cần kiểm nữa." Bạn tìm một dòng dữ liệu sai mà database vẫn nhận.
 
@@ -174,9 +174,9 @@ CREATE TABLE user_course_lesson (
 ```
 
 ::::deep[Lời giải Bài 1]
-Học viên 1 đăng ký khoá 1. Bài 91 thuộc khoá 2. Chèn `(1, 1, 91)`: cặp `(1, 1)` có trong `user_course`, bài 91 có trong `lesson`, cả hai khoá ngoại đều đồng ý. Học viên vừa hoàn thành ở khoá 1 một bài của khoá 2, và phần trăm tiến độ có thể vượt 100.
+Học viên 1 đăng ký khoá 1. Bài 91 thuộc khoá 2. Chèn `(1, 1, 91)`: cặp `(1, 1)` có trong `user_course`, bài 91 có trong `lesson`, nên cả hai khoá ngoại đều hợp lệ. Học viên vừa hoàn thành ở khoá 1 một bài của khoá 2, và phần trăm tiến độ có thể vượt 100.
 
-Hai khoá ngoại kiểm hai việc riêng, không cái nào hỏi bài 91 thuộc khoá nào. Cách nhẹ nhất là service chạy một câu `exists` đi từ bài lên chương lên khoá trước khi ghi. Muốn database tự giữ thì chép `course_id` vào `lesson`, đặt `UNIQUE (id, course_id)`, rồi cho `(lesson_id, course_id)` trỏ tới cặp đó.
+Hai khoá ngoại kiểm hai việc riêng, không cái nào kiểm bài 91 thuộc khoá nào. Cách nhẹ nhất là service chạy một câu `exists` đi từ bài lên chương lên khoá trước khi ghi. Muốn database tự giữ thì chép `course_id` vào `lesson`, đặt `UNIQUE (id, course_id)`, rồi cho `(lesson_id, course_id)` trỏ tới cặp đó.
 
 Hậu quả của lỗi này trên một dashboard thật nằm ở [bài SQL trên database E-Learning](https://steelreed.com/posts/bai-tap-sql-e-learning/).
 ::::

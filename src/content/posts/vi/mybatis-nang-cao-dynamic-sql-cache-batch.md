@@ -18,9 +18,9 @@ Danh sách có kèm dữ liệu con thì chạy hai câu, một câu lấy trang
 
 API danh sách user trả về trong 40 ms lúc test, khi database có 10 user. Lên production, mở log SQL ra thì mỗi trang 20 user chạy 21 câu, và ai bấm tới trang 5.000 thì ngồi chờ 3 giây. Dữ liệu trả về vẫn đúng nên không có test nào đỏ.
 
-## Hai mươi user, hai mươi mốt câu SQL
+## Sửa lỗi N+1 của collection select bằng WHERE IN
 
-Mỗi user hiện kèm danh sách role. Trong file mapper, role được khai bằng `<collection select="...">`, nghĩa là cứ lấy được một user thì MyBatis chạy thêm một câu đi tìm role của người đó. Một câu cho trang, hai mươi câu cho role. Đây là N+1, lỗi mà dân JPA nghe suốt, sang MyBatis thì nó nằm im trong XML nên ít ai để ý.
+Mỗi user hiện kèm danh sách role. Trong file mapper, role được khai bằng `<collection select="...">`, nghĩa là cứ lấy được một user thì MyBatis chạy thêm một câu đi tìm role của người đó. Một câu cho trang, hai mươi câu cho role. Đây là lỗi N+1. Người dùng JPA nghe nhắc tới nó thường xuyên, còn ở MyBatis thì nó nằm trong file XML nên ít người để ý.
 
 ```mermaid
 flowchart TB
@@ -39,17 +39,17 @@ Mình đi theo nhánh cuối: lấy 20 user trước, rồi lấy role của đ�
 </select>
 ```
 
-`<foreach>` nối các id thành `(?, ?, ?)`. Danh sách rỗng thì nó không viết ra gì, câu lệnh cụt ở chữ `IN` và database báo sai cú pháp, nên kiểm tra rỗng trong Java rồi trả về luôn. Màn tìm kiếm thì dùng `<if>` cho từng ô người dùng có điền, bọc ngoài bằng `<where>` để nó tự bỏ chữ `AND` thừa ở đầu. Còn trang chi tiết một user thì cứ JOIN một câu, nhớ khai `<id>` trong `resultMap` để MyBatis biết những dòng nào là cùng một người.
+`<foreach>` nối các id thành `(?, ?, ?)`. Danh sách rỗng thì nó không viết ra gì, câu lệnh kết thúc ngay ở chữ `IN` và database báo sai cú pháp. Vì vậy hãy kiểm tra danh sách rỗng trong Java và trả về luôn, không gọi câu này. Màn tìm kiếm thì dùng `<if>` cho từng ô người dùng có điền, bọc ngoài bằng `<where>` để nó tự bỏ chữ `AND` thừa ở đầu. Còn trang chi tiết một user thì cứ JOIN một câu, nhớ khai `<id>` trong `resultMap` để MyBatis biết những dòng nào là cùng một người.
 
-## Trang 5.000
+## Thay OFFSET lớn bằng phân trang keyset
 
-`LIMIT 20 OFFSET 99980` bắt database đọc rồi bỏ đi 99.980 dòng mới tới 20 dòng bạn cần, càng vào sâu càng chậm. Thay vì đếm lại từ đầu, để client gửi kèm id của dòng cuối trang trước, rồi viết `WHERE id > #{lastId} ORDER BY id LIMIT 20`. Có index trên `id` thì trang nào cũng nhanh như trang đầu. Cách này tên là keyset.
+Trang 5.000 được viết là `LIMIT 20 OFFSET 99980`. Câu này bắt database đọc rồi bỏ đi 99.980 dòng mới tới 20 dòng bạn cần, càng vào sâu càng chậm. Thay vì đếm lại từ đầu, để client gửi kèm id của dòng cuối trang trước, rồi viết `WHERE id > #{lastId} ORDER BY id LIMIT 20`. Có index trên `id` thì trang nào cũng nhanh như trang đầu. Cách này tên là keyset.
 
-Đổi lại, người dùng chỉ bấm được "trang sau" chứ không nhảy thẳng tới trang 5.000. Màn quản trị quanh quẩn vài trang đầu thì `OFFSET` vẫn ổn. Dùng cách nào cũng phải `ORDER BY` một cột không trùng, nếu không cùng một user có thể hiện ở hai trang.
+Đổi lại, người dùng chỉ bấm được "trang sau" chứ không nhảy thẳng tới trang 5.000. Màn quản trị mà người dùng chỉ xem vài trang đầu thì `OFFSET` vẫn ổn. Dùng cách nào cũng phải `ORDER BY` một cột không trùng, nếu không cùng một user có thể hiện ở hai trang.
 
-## Nhập 10.000 user trong một lần
+## Nhập 10.000 dòng theo lô bằng ExecutorType.BATCH
 
-Gọi `insert` 10.000 lần là 10.000 lượt đi về. Nối tất cả thành một câu `INSERT` bằng `<foreach>` thì vướng giới hạn của database: PostgreSQL nhận tối đa 65.535 tham số mỗi câu, 50.000 user với hai cột đã là 100.000. MyBatis có sẵn chế độ gom lô:
+Cần nhập 10.000 user mà gọi `insert` 10.000 lần thì app phải gửi tới database 10.000 lượt. Nối tất cả thành một câu `INSERT` bằng `<foreach>` thì vướng giới hạn của database: PostgreSQL nhận tối đa 65.535 tham số mỗi câu, 50.000 user với hai cột đã là 100.000. MyBatis có sẵn chế độ gom lô:
 
 ```java
 @Service
@@ -72,17 +72,17 @@ public class UserImporter {
 // MySQL: thêm rewriteBatchedStatements=true vào JDBC URL để lô thành INSERT nhiều VALUES
 ```
 
-Đừng bỏ `@Transactional`. Session tự mở này mượn connection của Spring, và ngoài transaction thì connection đang tự commit, `session.commit()` không gói các lô lại được. Mình thử nhập 3.000 user với một dòng hỏng ở lô thứ ba: không có `@Transactional` thì hai lô đầu nằm lại trong bảng, có thì bảng sạch. Khối `try` cũng phải giữ, vì Spring không đóng hộ session này.
+Đừng bỏ `@Transactional`. Session tự mở này mượn connection của Spring. Ngoài transaction thì connection đó tự commit những gì đã gửi, nên `session.commit()` không gộp các lô vào một transaction được. Mình thử nhập 3.000 user với một dòng hỏng ở lô thứ ba: không có `@Transactional` thì hai lô đầu nằm lại trong bảng, có thì bảng sạch. Khối `try` cũng phải giữ, vì Spring không đóng hộ session này.
 
-## Đọc lại mà log không có câu SQL nào
+## Dùng cache cấp 1 và cache cấp 2 của MyBatis đúng chỗ
 
-Trong một transaction, gọi `findById(7)` hai lần thì log chỉ có một câu. Lần sau MyBatis lấy từ cache cấp 1 của session. Thường thì có lợi, tới lúc service khác vừa sửa dòng đó mà bạn đọc lại vẫn ra số cũ. Hai lần gọi còn trả về cùng một object, nên bạn `setStatus` trên kết quả đầu mà chưa lưu thì lần đọc sau cũng thấy status mới, tưởng database đã đổi. Câu nào cần hỏi lại database thì đặt `flushCache="true"`.
+Trong một transaction, gọi `findById(7)` hai lần thì log chỉ có một câu. Lần sau MyBatis lấy từ cache cấp 1 của session. Cache này thường có lợi, nhưng nếu service khác vừa sửa dòng đó thì bạn đọc lại vẫn ra giá trị cũ. Hai lần gọi còn trả về cùng một object, nên bạn `setStatus` trên kết quả đầu mà chưa lưu thì lần đọc sau cũng thấy status mới, tưởng database đã đổi. Câu nào cần hỏi lại database thì đặt `flushCache="true"`.
 
 Cache cấp 2, bật bằng thẻ `<cache/>`, giữ kết quả qua nhiều request nhưng nằm trong bộ nhớ của từng instance. Chỉ hợp với bảng tra cứu ít đổi trên app chạy một máy. Từ hai instance trở lên, mình để nó tắt và dùng Redis với `@Cacheable`.
 
 ## Bài tập
 
-### Bài 1: Chọn trong hai đề xuất
+### Bài 1: Chọn JOIN kèm LIMIT hay hai câu SQL dùng IN
 
 API trả 20 user mỗi trang, kèm role. AI đưa hai phương án. (A) Một câu JOIN `users` với `user_roles`, `<collection>` gom role, `LIMIT 20`. (B) Hai câu: `SELECT ... FROM users ORDER BY id LIMIT 20`, rồi `SELECT ... FROM user_roles WHERE user_id IN (...)`. Chọn cách nào, và (A) sai ở đâu?
 
@@ -92,7 +92,7 @@ Chọn B. Ở A, `LIMIT 20` đếm dòng sau khi JOIN. User đầu có 15 role l
 B luôn chạy đúng 2 câu và luôn đủ 20 user. Gom role lại trong Java bằng `Collectors.groupingBy(UserRole::getUserId)`. Viết test với một user có 15 role, trang đầu vẫn phải đủ 20 người.
 ::::
 
-### Bài 2: Giá cũ sau khi cập nhật
+### Bài 2: Cache cấp 2 trả giá cũ khi app chạy 3 instance
 
 App chạy 3 instance. Admin đổi giá một sản phẩm: instance 1 trả giá mới, instance 2 và 3 trả giá cũ suốt 1 giờ. Trong `ProductMapper.xml` có `<cache flushInterval="3600000"/>`. Vì sao, 15 phút đầu bạn làm gì, và sửa gốc thế nào?
 

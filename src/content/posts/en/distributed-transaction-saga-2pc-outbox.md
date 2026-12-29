@@ -17,16 +17,16 @@ Once an operation touches several services, there is no shared rollback any more
 :::
 
 ::::sheet
-### What ACID keeps across services
-Inside one database you get full ACID. Across services we try to keep **atomicity** (all or nothing); **isolation** is mostly lost because each step commits locally at once.
+### ACID in a distributed transaction
+Inside one database, a transaction has full ACID. Across services we try to keep atomicity, but isolation is mostly lost because each step commits right away.
 
-- Atomicity: the main goal of a distributed transaction
-- Consistency, durability: each local transaction handles its part
-- Isolation: other sagas see half-done state
-- ACID-C isn't CAP-C (reads see the latest write)
+- Atomicity is the main goal of a distributed transaction.
+- Each local transaction handles its own consistency and durability.
+- Without isolation, other sagas can see half-done data.
+- The C in CAP means reads see the latest write, unlike ACID's C.
 
-### Two-phase commit
-A **coordinator** asks every party "can you prepare"; only when all say yes does it say "commit". Consistent on the happy path, but locks are held for both phases.
+### Two-phase commit (2PC)
+A coordinator asks every party if it is ready and orders the commit only when all say yes. They must hold their locks while waiting.
 
 ```mermaid
 sequenceDiagram
@@ -41,17 +41,17 @@ sequenceDiagram
   TM->>A: commit
 ```
 
-### The consistency ladder
-Further down the ladder means fewer global locks and more concurrency, but the app does more work and lives with **eventual consistency** for longer.
+### 2PC, TCC and saga compared
+From 2PC to saga, the system holds fewer locks and handles more concurrency. In return the app does more work, and data stays out of sync for longer.
 
 | Model | How | Fits |
 | --- | --- | --- |
-| 2PC / XA | Prepare, then commit | Few parties, low load |
+| 2PC / XA | Prepare, then commit | Few databases, low load |
 | TCC | Try, Confirm, Cancel | Reserving money, stock, seats |
-| Saga | Local transactions + compensation | Many steps, many services |
+| Saga | Local transactions and compensations | Many steps, many services |
 
 ### Sagas and the pivot transaction
-A saga is a chain of local transactions; on failure it runs **compensations** backwards. The **pivot** is the step after which the saga will surely finish, such as `authorizeCreditCard()`.
+A **saga** is a chain of local transactions; if a step fails, **compensations** run for the earlier ones. The **pivot** is the step after which the saga must run to the end.
 
 ```mermaid
 flowchart TD
@@ -62,16 +62,16 @@ flowchart TD
   E --> F["Retry until done"]
 ```
 
-### Making up for missing isolation
-Other sagas read or overwrite half-done state. Counter it with design-level **countermeasures**; orchestration suits many steps, choreography suits 2–3.
+### Handling missing isolation in a saga
+Another saga can read or overwrite half-done data, so the design must prevent it.
 
-- Semantic lock: `APPROVAL_PENDING`, other sagas fail and retry
-- Version: `UPDATE ... WHERE version = ?`
-- Reorder: put risk-increasing steps after the pivot
-- Re-read before writing; if changed, start over
+- A semantic lock keeps the order `PENDING`, and other flows wait.
+- A version column detects overwrites: `UPDATE ... WHERE version = ?`.
+- Hard-to-undo steps like loyalty points go after the pivot.
+- Re-read before writing; if the data changed, start over.
 
-### What the outbox solves
-The **transactional outbox** solves **dual write**: writing the DB and sending a message. The message goes into an `outbox` table in the same transaction, a relay sends it later; the receiver must be idempotent.
+### The transactional outbox solves dual write
+Saving to a database and sending a message are two writes, and one can fail. A **transactional outbox** stores the message in a table in the same transaction, and a relay sends it later.
 
 ```sql
 BEGIN;
@@ -84,18 +84,18 @@ COMMIT;
 ```
 
 ### Remember
-- The goal is correctness (atomicity), not more TPS.
-- 2PC > AT > TCC > 2-phase message > saga.
-- Before the pivot: compensatable; after it: retriable.
-- Every step and every compensation must be idempotent.
+- Distributed transactions keep data correct; they don't raise TPS.
+- Consistency gets weaker from 2PC to TCC to saga.
+- Steps before the pivot can be compensated; steps after it can be retried.
+- Every step, compensation and consumer must be idempotent.
 ### Interview points
-- Downsides of 2PC? → Long-held locks, stuck if the coordinator dies.
-- What's a pivot transaction? → Once it passes, the saga surely runs to the end.
+- What are the downsides of 2PC? → It holds locks for long and blocks if the coordinator dies.
+- What is a pivot transaction? → The step after which the saga must run to the end.
 - Is the outbox a distributed transaction? → No, it only solves dual write.
 ### Common mistakes
-- Treating compensation as rollback: it's a new business transaction that can fail.
-- Putting hard-to-undo steps (sending email) before the pivot.
-- Thinking event sourcing or the outbox "solves distributed transactions".
+- Treating compensation as a rollback, when it is a new transaction that can fail.
+- Putting steps you can't take back, like sending email, before the pivot.
+- Thinking an outbox alone can replace a saga.
 ::::
 
 ::::lab
@@ -130,31 +130,31 @@ Placing an order needs three things: Order creates the order, Inventory takes th
 
 The first version saves the order and then calls `kafka.send` to tell Inventory. One day the broker had trouble right after the commit, and 340 orders sat in the database while the warehouse never heard about them. Customers could order and pay, and only at packing time did anyone find out the stock was gone.
 
-## Make all three commit together
+## Two-phase commit (2PC) across several databases
 
-The first thought is to rebuild the shared transaction. Two-phase commit (2PC) does exactly that. A coordinator asks each side "are you ready", and once everyone has said yes it gives the order to commit.
+The first option is to rebuild one shared transaction for all three databases. Two-phase commit (2PC) does exactly that. A coordinator asks each side "are you ready", and once everyone has said yes it gives the order to commit.
 
-The trouble is in between. Whoever has said "ready" must hold its locks and wait for the order, and if the coordinator dies at that moment the locks just stay there. The more participants, the more locks waiting for each other. Kafka, Redis and a bank's API can't take part in this either. I only consider 2PC for two or three databases that all support XA, under a light load.
+The problem is the time between the two phases. A participant that has said "ready" must hold its locks and wait for the order, and if the coordinator dies at that moment the locks aren't released. The more participants there are, the more locks wait for each other. Kafka, Redis and a bank's API can't take part in this either. I only consider 2PC for two or three databases that all support XA, under a light load.
 
-## Reserve first, take later
+## TCC: Try reserves, then Confirm or Cancel
 
 Some things can be reserved: money in a wallet, seats on a plane, goods in a warehouse. For those there is TCC. Try makes the reservation, Confirm uses it when everyone succeeded, and Cancel releases it when someone didn't. The lock lives in a business column such as `reserved`, so no database transaction stays open.
 
-The cost is that every service has three functions to write where it had one, and has to think about messages that go astray. A Cancel can arrive when Try never ran, and then it must not give back something that was never held. A Try can also arrive after its Cancel and has to be refused, or the reservation is held forever.
+The cost is that every service has three functions to write where it had one, and has to handle messages that arrive out of order. A Cancel can arrive when Try never ran, and then it must not give back something that was never held. A Try can also arrive after its Cancel and has to be refused, or the reservation is held forever.
 
-## One step at a time, with a way back
+## Saga: local transactions, compensations and the pivot
 
 Most order flows use a saga. Each service commits its own part right away and tells the next one. If a step fails, compensating steps run in reverse: release the stock, reject the order.
 
-A compensation is a new transaction. A refund doesn't erase the charge, the customer's statement shows two lines, and the refund itself can fail and need retrying. That is why the order of the steps matters more than the code inside them. Somewhere in the chain there is a point after which you have to go all the way, called the pivot. For an order it is usually the payment. Before it, put only things you can release. After it, put things that are certain to work if you try often enough, together with the ones you can't take back, such as sending an email or creating a shipment.
+A compensation is a new transaction. A refund doesn't erase the charge, the customer's statement shows two lines, and the refund itself can fail and need retrying. That is why the order of the steps matters more than the code inside them. One step in the chain is the pivot: once it succeeds, the saga has to run to the end. For an order it is usually the payment. Before it, put only things you can release. After it, put things that are certain to work if you try often enough, together with the ones you can't take back, such as sending an email or creating a shipment.
 
 Since each step commits separately, others can see the order while it is half done. Give it the status `PENDING` from the first step, and make any other flow that wants to change the order wait until it leaves that status. Award loyalty points after the pivot, because points that have been spent are hard to get back.
 
-Someone has to say what the next step is. For two or three steps in a straight line, let each service listen for events and act, which is called choreography. With more steps, or with branches and timeouts, keep the state in one place that directs the others (orchestration), written yourself or with Temporal or Camunda. When you are looking for a stuck order at 2 a.m., you will be glad there is one place to ask.
+You also have to choose how the next step gets started. For two or three steps in a straight line, let each service listen for events and act, which is called choreography. With more steps, or with branches and timeouts, keep the state in one place that directs the others (orchestration), written yourself or with Temporal or Camunda. When you need to know which step an order is stuck at, there is only one place to look.
 
-## Save the order and send the event together
+## Transactional outbox: save the order and event together
 
-That leaves the 340 orders from the beginning. Saving to a database and then sending to a broker means writing to two places, and every saga that runs on messages meets this at each of its steps. A transactional outbox solves it by writing the event to a table in the same transaction as the order.
+Back to the 340 orders the warehouse never heard about. Saving to a database and then sending to a broker means writing to two places, and every saga that runs on messages meets this at each of its steps. A transactional outbox solves it by writing the event to a table in the same transaction as the order.
 
 ```mermaid
 flowchart LR
@@ -194,13 +194,13 @@ void onOrderPlaced(OrderPlaced evt) {
 
 `relay` can die after sending and before marking the row, and then it sends the event again. So the consumer has to check whether it has already handled that `eventId`. The same goes for compensations: calling one twice must give the same result as calling it once.
 
-You will hear people say "we use an outbox, so we have distributed transactions". An outbox only makes sure the event isn't lost. Who cancels the order when stock runs out, and who refunds the money once it is taken, are still questions for the saga.
+Many people think that using an outbox gives them distributed transactions. An outbox only makes sure the event isn't lost. Cancelling the order when stock runs out and refunding money already taken are still the saga's job.
 
 ## Exercises
 
-### Exercise 1: "Consistent, because it has @Transactional"
+### Exercise 1: Find the Kafka and HTTP bugs in @Transactional
 
-An AI wrote this order function together with that sentence. List the ways the data can drift apart, then fix it.
+An AI wrote this order function and said it was "consistent, because it has @Transactional". List the ways the data can drift apart, then fix it.
 
 ```java
 @Transactional
@@ -220,7 +220,7 @@ public Order place(PlaceOrder cmd) {
 The fix: inside the transaction, save only a `PENDING` order and an outbox row. Charging becomes a separate step of the saga and carries an idempotency key. The result comes back as an event, and the order moves to `CONFIRMED` or the compensations run.
 ::::
 
-### Exercise 2: Put the five parts of an order in sequence
+### Exercise 2: Order the steps and pick the pivot of an order saga
 
 There are five jobs: create the order, reserve stock, charge, add loyalty points, and create a shipment with a delivery partner (which can't be cancelled once created). Put them in order, mark the pivot and each step's compensation, and choose choreography or orchestration.
 

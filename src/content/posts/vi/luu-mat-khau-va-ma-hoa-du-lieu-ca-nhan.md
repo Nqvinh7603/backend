@@ -17,18 +17,18 @@ Mật khẩu thì băm bằng bcrypt hoặc Argon2id, vì bạn chỉ cần bi�
 :::
 
 ::::sheet
-### Lưu mật khẩu: từ tệ tới tốt
-Hệ thống không cần đọc lại mật khẩu, chỉ cần kiểm đúng sai. Vì vậy **băm** bằng hàm chậm có **salt**, không mã hoá.
+### So sánh các cách lưu mật khẩu
+Hệ thống chỉ cần kiểm mật khẩu đúng hay sai, nên băm nó bằng hàm chậm có **salt**, không mã hoá.
 
 | Cách | Vấn đề |
 | --- | --- |
-| Plaintext, mã hoá | Lộ server là lộ hết |
-| SHA-256, MD5 | Rainbow table, GPU thử hàng tỉ mỗi giây |
-| SHA-256 có salt | Vẫn nhanh, brute force từng tài khoản |
-| Argon2id, bcrypt | Chậm có chủ đích, chỉnh được chi phí |
+| Lưu chữ rõ hoặc mã hoá | Lộ server và khoá là lộ hết |
+| SHA-256, MD5 | Có rainbow table, GPU thử hàng tỉ lần mỗi giây |
+| SHA-256 có salt | Vẫn nhanh, nên dò được từng tài khoản |
+| Argon2id, bcrypt | Cố ý chậm, chỉnh được chi phí |
 
-### Hàm băm mật khẩu chậm
-Thứ tự OWASP: **Argon2id** > scrypt > bcrypt > PBKDF2. Mỗi bản ghi một salt ngẫu nhiên, lưu cùng thuật toán và tham số; một lần kiểm ~100–500 ms.
+### Băm mật khẩu bằng Argon2id hoặc bcrypt
+OWASP khuyên dùng Argon2id trước, rồi scrypt, bcrypt, PBKDF2. Mỗi mật khẩu có một salt ngẫu nhiên lưu trong chuỗi hash. Một lần kiểm nên mất 100 tới 500 ms.
 
 ```mermaid
 flowchart TD
@@ -38,8 +38,8 @@ flowchart TD
   R --> DB[("users.password_hash")]
 ```
 
-### Nâng cấp hash dần
-Lưu chuỗi có **tiền tố thuật toán** (`{bcrypt}...`) để đổi thuật toán mà không bắt mọi người đặt lại mật khẩu: băm lại khi người dùng đăng nhập thành công.
+### Đổi thuật toán băm bằng DelegatingPasswordEncoder
+Chuỗi hash có tiền tố như `{bcrypt}...`, nên hash cũ vẫn kiểm được. Khi người dùng đăng nhập đúng thì băm lại bằng cách mới.
 
 ```java
 @Bean
@@ -51,16 +51,16 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
-### AES-GCM cho dữ liệu cá nhân
-Mã hoá vài cột nhạy cảm (CCCD, số điện thoại) ở **tầng ứng dụng** bằng AES-GCM: ciphertext bị sửa thì giải mã báo lỗi, không ra rác.
+### Mã hoá dữ liệu cá nhân bằng AES-GCM
+Các cột như số CCCD, số điện thoại được mã hoá trong ứng dụng. Bản mã bị sửa thì giải mã báo lỗi.
 
-- **Nonce** 12 byte mới cho mỗi lần mã hoá
-- **AAD** gắn id dòng: chặn copy blob sang dòng khác
-- Blob = nonce + ciphertext + tag 16 byte
-- Lưu nhị phân (`bytea`); Base64 to thêm ~33%
+- Mỗi lần mã hoá dùng một **nonce** 12 byte mới
+- AAD chứa id dòng, nên bản mã chép sang dòng khác không giải mã được
+- Giá trị lưu gồm nonce, ciphertext và tag 16 byte
+- Lưu kiểu nhị phân (`bytea`), vì Base64 tốn thêm khoảng 33%
 
-### Envelope encryption
-Khoá chủ (**KEK**) không rời KMS; dữ liệu mã hoá bằng khoá dữ liệu (**DEK**), chỉ lưu DEK đã được KEK bọc. Xoay KEK chỉ mã hoá lại các DEK.
+### Quản lý khoá bằng envelope encryption
+Dữ liệu được mã hoá bằng khoá dữ liệu (**DEK**), còn DEK được bọc bằng khoá chủ (**KEK**) trong KMS. Đổi KEK chỉ phải bọc lại các DEK.
 
 ```mermaid
 flowchart TD
@@ -69,8 +69,8 @@ flowchart TD
   APP -->|"AES-GCM với DEK"| ROW["Dòng: key_id, ciphertext"]
 ```
 
-### Tìm kiếm bằng blind index
-Nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp. Thêm cột **HMAC** của giá trị đã normalize, khoá riêng; chỉ so bằng, rò rỉ giá trị trùng.
+### Tìm trên cột đã mã hoá bằng blind index
+Nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp. Hãy thêm cột HMAC của giá trị đã chuẩn hoá, dùng khoá riêng. Cột này chỉ so bằng được, và để lộ dòng trùng giá trị.
 
 ```sql
 CREATE TABLE customer (
@@ -84,35 +84,35 @@ CREATE INDEX idx_email_bidx
 ```
 
 ### Ghi nhớ
-- Bcrypt không lỗi thời, nhưng chỉ dùng 72 byte đầu.
-- Pepper nằm trong KMS, không nằm trong DB.
-- Khoá không nằm trong `application.yml`.
-- Không làm blind index cho cột ít giá trị (giới tính, tỉnh).
+- Bcrypt vẫn dùng tốt, nhưng chỉ tính 72 byte đầu.
+- Pepper nằm trong KMS, không nằm trong database.
+- Không để khoá trong `application.yml`.
+- Không làm blind index cho cột ít giá trị như giới tính, tỉnh thành.
 ### Điểm phỏng vấn
-- Vì sao không lưu bằng SHA-256? → Quá nhanh; GPU thử hàng tỉ mật khẩu mỗi giây.
-- Salt có cần bí mật? → Không; nó chỉ làm mỗi hash khác nhau.
-- Lặp nonce AES-GCM thì sao? → Lộ XOR plaintext, giả mạo được dữ liệu.
+- Vì sao không băm mật khẩu bằng SHA-256? → Nó quá nhanh, GPU thử được hàng tỉ mật khẩu mỗi giây.
+- Salt có cần giữ bí mật không? → Không, salt chỉ làm các hash khác nhau.
+- Lặp nonce trong AES-GCM thì sao? → Lộ XOR của các plaintext và dữ liệu bị giả mạo được.
 ### Lỗi thường gặp
-- Nonce cố định hoặc sinh bằng `Random` thay vì `SecureRandom`.
-- Tin mã hoá đĩa (TDE) chống được SQL injection.
-- Giới hạn bcrypt bằng `@Size(max = 72)`: đếm ký tự, không đếm byte.
+- Dùng nonce cố định, hoặc sinh bằng `Random` thay vì `SecureRandom`.
+- Tin rằng mã hoá ổ đĩa (TDE) chống được SQL injection.
+- Giới hạn bcrypt bằng `@Size(max = 72)`, vốn đếm ký tự chứ không đếm byte.
 ::::
 
-Ai đó để quên một file backup trên bucket công khai. Trong đó có bảng `users` với 2 triệu dòng, mật khẩu lưu bằng `md5(password)`. Người nhặt được chỉ mất một buổi chiều để tra ngược 60% số đó ra chữ. Cột số CCCD thì khỏi tra, nó để nguyên.
+Ai đó để quên một file backup trên bucket công khai. Trong đó có bảng `users` với 2 triệu dòng, mật khẩu lưu bằng `md5(password)`. Người nhặt được chỉ mất một buổi chiều để tra ngược 60% số đó ra chữ. Cột số CCCD không được mã hoá nên đọc được ngay.
 
-Một bảng dữ liệu có nhiều đường lọt ra ngoài: backup, máy của dev, một lỗi SQL injection. Việc của mình là để hôm đó, người cầm được nó không đọc được bao nhiêu.
+Một bảng dữ liệu có nhiều đường lọt ra ngoài: backup, máy của dev, một lỗi SQL injection. Vì vậy phải lưu sao cho người lấy được bảng đó cũng không đọc được mật khẩu và số CCCD.
 
-## MD5 nhanh quá nên mới hỏng
+## Băm mật khẩu bằng bcrypt hoặc Argon2id thay cho MD5
 
-Người ta đã băm sẵn hàng tỉ mật khẩu hay gặp thành một bảng tra ngược, gọi là rainbow table. Trộn thêm cho mỗi người một chuỗi ngẫu nhiên (salt) thì bảng đó hết dùng được. Nhưng GPU vẫn thử được hàng tỉ mật khẩu mỗi giây trên từng tài khoản, và đổi MD5 sang SHA-256 cũng không khá hơn.
+MD5 tính rất nhanh, nên người ta đã băm sẵn hàng tỉ mật khẩu hay gặp thành một bảng tra ngược, gọi là rainbow table. Trộn thêm cho mỗi người một chuỗi ngẫu nhiên (salt) thì bảng đó hết dùng được. Nhưng GPU vẫn thử được hàng tỉ mật khẩu mỗi giây trên từng tài khoản, và đổi MD5 sang SHA-256 cũng không khá hơn.
 
-Vì vậy phải dùng hàm cố tình chậm. bcrypt và Argon2id cho bạn chỉnh để mỗi lần kiểm mất khoảng 100 tới 500 ms. Người đăng nhập không để ý, người ngồi dò cả bảng thì thấy ngay. Cả hai tự sinh salt và cất luôn trong chuỗi kết quả, bạn không phải thêm cột nào.
+Vì vậy phải dùng hàm cố tình chậm. bcrypt và Argon2id cho bạn chỉnh để mỗi lần kiểm mất khoảng 100 tới 500 ms. Người đăng nhập không nhận ra độ trễ đó, còn người dò mật khẩu thì mỗi giây chỉ thử được rất ít. Cả hai tự sinh salt và cất luôn trong chuỗi kết quả, bạn không phải thêm cột nào.
 
-Dự án mới thì theo OWASP, chọn Argon2id trước. Đang chạy bcrypt thì không việc gì phải vội đổi, chỉ nhớ nó dùng tối đa 72 byte đầu, và `BCryptPasswordEncoder` bản mới từ chối luôn mật khẩu dài hơn thế. Chữ tiếng Việt có dấu tốn 2 tới 3 byte, nên `@Size(max = 72)` đếm ký tự là chưa đủ, phải kiểm `password.getBytes(UTF_8).length`.
+Dự án mới thì theo OWASP, chọn Argon2id trước. Đang chạy bcrypt thì chưa cần vội đổi, chỉ nhớ nó dùng tối đa 72 byte đầu, và `BCryptPasswordEncoder` bản mới từ chối luôn mật khẩu dài hơn thế. Chữ tiếng Việt có dấu tốn 2 tới 3 byte, nên `@Size(max = 72)` đếm ký tự là chưa đủ, phải kiểm `password.getBytes(UTF_8).length`.
 
 Hàm chậm cũng làm chính server tốn CPU, nên màn đăng nhập cần giới hạn số lần thử. Và mật khẩu `123456` thì băm kiểu gì cũng bị đoán ra.
 
-Đoạn code dưới có hai nửa. Nửa trên là toàn bộ phần mật khẩu trong Spring Security, nửa dưới để dành cho số CCCD.
+Đoạn code dưới có hai nửa. Nửa trên là toàn bộ phần mật khẩu trong Spring Security, nửa dưới là hàm mã hoá số CCCD, dùng ở mục sau.
 
 ```java
 @Bean
@@ -134,11 +134,11 @@ static byte[] encrypt(SecretKey dek, byte[] plain, byte[] aad) throws Exception 
 
 `DelegatingPasswordEncoder` ghi tên thuật toán ở đầu chuỗi, `{bcrypt}...`, nên gặp hash kiểu cũ nó vẫn biết kiểm bằng gì. Lúc người dùng đăng nhập đúng, bạn đang có mật khẩu gốc trong tay. Nếu `upgradeEncoding(stored)` trả `true` thì băm lại bằng cách mới rồi lưu, không ai phải đặt lại mật khẩu.
 
-## Số CCCD thì còn phải đọc lại
+## Mã hoá số CCCD bằng AES-GCM trong ứng dụng
 
-Băm xong là không lấy lại được, nên dữ liệu cá nhân phải mã hoá. Câu đầu tiên cần quyết là mã hoá ở tầng nào.
+Dữ liệu đã băm thì không lấy lại được. Số CCCD còn phải đọc lại, nên phải mã hoá. Việc đầu tiên là chọn mã hoá ở tầng nào.
 
-Mã hoá ổ đĩa của database (TDE) thì cứ bật, nó rẻ và che được khi mất ổ hay mất snapshot. Nhưng ai chạy được câu `SELECT` vẫn thấy chữ rõ, SQL injection cũng vậy, file xuất bằng lệnh dump cũng vậy. Cho nên với vài cột nhạy cảm nhất, mình mã hoá trong ứng dụng trước khi ghi xuống.
+Mã hoá ổ đĩa của database (TDE) thì nên bật, vì nó rẻ và bảo vệ được dữ liệu khi mất ổ đĩa hay mất snapshot. Nhưng ai chạy được câu `SELECT` vẫn thấy chữ rõ, SQL injection cũng vậy, file xuất bằng lệnh dump cũng vậy. Cho nên với vài cột nhạy cảm nhất, mình mã hoá trong ứng dụng trước khi ghi xuống.
 
 ```mermaid
 flowchart LR
@@ -149,13 +149,13 @@ flowchart LR
 
 Hàm `encrypt` ở trên dùng AES-GCM. Phải ghi đủ `AES/GCM/NoPadding`, vì viết mỗi `"AES"` thì Java dùng ECB, hai người cùng một giá trị sẽ ra cùng một bản mã. Nonce 12 byte phải mới ở mỗi lần mã hoá. Lặp lại nó với cùng một khoá là người ta suy ra được nội dung và làm giả được dữ liệu. Phần AAD, ví dụ `customer:42:phone`, buộc bản mã vào đúng dòng của khách 42. Có ai chép nó sang dòng khác thì lúc giải mã sẽ báo lỗi.
 
-## Khoá để ở đâu cho khỏi mất cùng dữ liệu
+## Quản lý khoá mã hoá bằng KMS và envelope encryption
 
 Khoá nằm trong `application.yml` thì đi theo code vào Git. Nên để một KMS giữ khoá chủ (KEK), khoá này không bao giờ ra khỏi đó. Dữ liệu được mã hoá bằng một khoá khác (DEK), và trong database chỉ có DEK đã được KEK bọc lại. Cách này gọi là envelope encryption.
 
-Nhờ có hai tầng, đổi khoá chủ chỉ phải bọc lại các DEK, không động tới hàng triệu dòng. Cho mỗi khách một DEK riêng thì khi họ yêu cầu xoá dữ liệu, huỷ DEK là bản sao trong mọi file backup cũng hết đọc được. Cạnh mỗi bản mã nhớ ghi `key_id`, để sau này biết nó dùng khoá nào.
+Nhờ có hai tầng, đổi khoá chủ chỉ phải bọc lại các DEK, không động tới hàng triệu dòng. Cho mỗi khách một DEK riêng thì khi họ yêu cầu xoá dữ liệu, huỷ DEK là bản sao trong mọi file backup cũng hết đọc được. Muốn vậy, DEK đã bọc phải lưu tách khỏi các backup đó, vì ai còn DEK đã bọc và dùng được KEK thì vẫn giải mã được. Cạnh mỗi bản mã nhớ ghi `key_id`, để sau này biết nó dùng khoá nào.
 
-## Tìm khách theo số điện thoại
+## Tìm theo số điện thoại đã mã hoá bằng blind index
 
 Mã hoá xong, chăm sóc khách hàng hỏi: khách đọc số điện thoại, làm sao tìm ra? Nonce mỗi lần một khác, nên cùng một số mà mã ra những chuỗi khác nhau, `WHERE phone_enc = ?` không bao giờ khớp.
 
@@ -163,7 +163,7 @@ Thêm một cột `phone_bidx` chứa HMAC của số đã chuẩn hoá, dùng k
 
 ## Bài tập
 
-### Bài 1: Chuyển MD5 cũ sang bcrypt ngay hôm nay
+### Bài 1: Chuyển hash MD5 cũ sang bcrypt
 
 2 triệu tài khoản đang lưu `md5(password)` không salt. AI đề xuất "băm lại bằng bcrypt khi người dùng đăng nhập". Như vậy đủ chưa? Nếu chưa, hôm nay bạn làm được gì?
 
@@ -175,7 +175,7 @@ Chạy một job ngay hôm nay: với mỗi dòng, tính `bcrypt(md5_hex)`, lưu
 Khi có người đăng nhập mà hash của họ là `{bcrypt-md5}`, kiểm `bcrypt.matches(md5Hex(input), legacy)`, đúng thì băm lại `input` bằng encoder hiện tại. Có thể đăng ký `{bcrypt-md5}` làm một encoder tự viết trong `DelegatingPasswordEncoder`, khỏi thêm nhánh `if` ở chỗ đăng nhập.
 ::::
 
-### Bài 2: Duyệt đoạn mã hoá "AES-256 an toàn"
+### Bài 2: Tìm lỗi trong đoạn code mã hoá AES-256
 
 AI viết: `Cipher c = Cipher.getInstance("AES"); c.init(ENCRYPT_MODE, key); return Base64.getEncoder().encodeToString(c.doFinal(pii));`, với `key` đọc từ `application.yml`. Tìm ba lỗi, và nghĩ ra test bắt được lỗi nặng nhất.
 

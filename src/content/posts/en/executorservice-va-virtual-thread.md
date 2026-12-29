@@ -17,15 +17,15 @@ An executor has to answer three questions: how many tasks run at once, how many 
 :::
 
 ::::sheet
-### Why thread pools
-Creating an OS thread per job is **expensive** (~1 MB stack) and **unbounded**. A **thread pool** keeps a few threads and a task queue; `ExecutorService` is the interface to submit tasks and manage the pool's lifecycle.
+### Thread pools and `ExecutorService`
+A **thread pool** reuses a set of threads and keeps waiting tasks in a queue. `ExecutorService` is the interface for submitting tasks and shutting the pool down.
 
-- `execute(runnable)`: fire and forget
-- `submit(callable)`: get the result through a `Future`
-- `invokeAll(tasks, 2, SECONDS)`: wait for all, with a deadline
+- `execute(runnable)` runs a task without returning a result
+- `submit(callable)` returns the result through a `Future`
+- `invokeAll(tasks, 2, SECONDS)` waits for all, at most 2 seconds
 
-### How a task is handled
-The pool **grows past `core` only when the queue is full**. With an unbounded queue, `max` and the rejection policy never take effect.
+### How `ThreadPoolExecutor` accepts a task
+The pool creates threads beyond `core` only when the queue is full. With an unbounded queue, `max` never takes effect.
 
 ```mermaid
 flowchart TD
@@ -38,18 +38,18 @@ flowchart TD
   F -->|no| H["Rejection policy"]
 ```
 
-### Configuring a pool for production
-Declare your own `ThreadPoolExecutor` with a **bounded queue**, a deliberate rejection policy and named threads. Shut down: `shutdown()` → bounded `awaitTermination` → `shutdownNow()`.
+### Thread count, queue and rejection policy
+Create your own `ThreadPoolExecutor` with a bounded queue and an explicit **rejection policy**. To stop it, call `shutdown()`, wait with `awaitTermination`, and call `shutdownNow()` if time runs out.
 
 | Decision | Suggestion |
 | --- | --- |
-| Threads, CPU bound | ≈ number of cores |
-| Threads, I/O bound | cores × (1 + wait/compute) |
-| Overload: report error | `AbortPolicy`, return 503 |
-| Overload: back-pressure | `CallerRunsPolicy` |
+| Threads for computation | ≈ number of cores |
+| Threads for I/O waits | cores × (1 + wait time/compute time) |
+| Report an error on overload | `AbortPolicy`, return 503 |
+| Slow the sender on overload | `CallerRunsPolicy` |
 
-### Virtual threads
-JVM-managed threads, cheap enough to create millions. When one blocks on I/O, the JVM **unmounts it from its carrier**. They raise **throughput** for I/O waits; they don't cut latency.
+### Virtual threads for I/O waits
+A **virtual thread** is managed by the JVM and very cheap. While it waits for I/O, its carrier thread can run something else. The server handles more requests at once, but each one is no faster.
 
 | 10,000 jobs waiting 1 second | Time |
 | --- | --- |
@@ -57,8 +57,8 @@ JVM-managed threads, cheap enough to create millions. When one blocks on I/O, th
 | A virtual thread per task | 1,050 ms |
 | 1,000 `synchronized` tasks of 100 ms, JDK 21, 10 cores | 10,394 ms (pinning) |
 
-### ThreadLocal in a pool
-Pool threads survive each task, so a value never `remove()`d leaks into **the next task**. Wherever you `set`, `remove()` in a `finally` right there.
+### Clearing `ThreadLocal` in a thread pool
+Pool threads are reused, so a `ThreadLocal` value you don't clear leaks into the next task. Call `remove()` in a `finally` right where you called `set`.
 
 ```java
 try {
@@ -70,18 +70,18 @@ try {
 ```
 
 ### Remember
-- Don't pool virtual threads; limit them with a `Semaphore`.
-- Separate pools per kind of work (bulkhead).
-- Java 24 removes `synchronized` pinning (JEP 491).
-- Thread count is capped by the narrowest resource behind it.
+- Don't pool virtual threads, limit them with a `Semaphore`.
+- Give each kind of work its own pool (bulkhead).
+- Since Java 24, `synchronized` no longer causes **pinning** (JEP 491).
+- Size the pool by the scarcest resource, usually database connections.
 ### Interview points
-- When does a pool grow past core? → Only once the queue is full.
+- When does a pool create threads beyond core? → When the queue is full.
 - Do virtual threads make code faster? → No, they raise throughput for I/O waits.
-- How to size a pool? → Start with the formula, cap by the DB, load-test.
+- How do you size a pool? → Use the formula, cap it by the connections, then load-test.
 ### Common mistakes
-- `newFixedThreadPool`: unbounded queue, overload means silent OOM.
-- `submit()` without `get()`: exceptions are swallowed.
-- Forgetting `ThreadLocal.remove()`: anonymous requests audited under another user.
+- The queue of `newFixedThreadPool` has no limit, so overload uses up the memory.
+- Calling `submit()` without `get()` hides exceptions.
+- Forgetting `ThreadLocal.remove()` puts the wrong user in the audit log.
 ::::
 
 ::::lab
@@ -113,9 +113,9 @@ A service sends email through `Executors.newFixedThreadPool(10)`. Normally an em
 
 Whatever can't be sent sits in the queue. It reaches 200,000, the heap keeps climbing, and the pod dies with an `OutOfMemoryError`. Nothing in the log had mentioned overload, and all 200,000 emails are gone with the pod.
 
-## The pool only adds threads once the queue is full
+## Bounding the queue and choosing a rejection policy
 
-`newFixedThreadPool` uses a queue without a limit. To have one, you create a `ThreadPoolExecutor` yourself. The order in which it takes on work is not what most people guess.
+`newFixedThreadPool` uses a queue without a limit. To have one, you create a `ThreadPoolExecutor` yourself. Many people expect the pool to reach max threads before it queues anything. In fact it queues tasks first and only creates more threads once the queue is full.
 
 ```mermaid
 flowchart LR
@@ -133,17 +133,17 @@ var cpuPool = new ThreadPoolExecutor(8, 8, 0, TimeUnit.SECONDS,
         new ThreadPoolExecutor.AbortPolicy());         // full: RejectedExecutionException
 ```
 
-The last argument is what to do when it is full. `AbortPolicy` throws, so you can return a 503 to the caller; I usually start here because the problem shows at once. `CallerRunsPolicy` makes the submitting thread do the work itself, which slows the sender down. Don't use it when the sender is a Netty event loop or a thread reading from Kafka.
+The last argument is the rejection policy, which decides what happens when both the pool and the queue are full. `AbortPolicy` throws, so you can return a 503 to the caller; I usually start here because overload shows up as an error at once. `CallerRunsPolicy` makes the submitting thread do the work itself, which slows the sender down. Don't use it when the sender is a Netty event loop or a thread reading from Kafka.
 
-For email, though, a rejected task is also a lost one. Work that must not be lost goes into a table or a message broker first, and the in-memory pool is only where it gets processed.
+For email, though, a rejected task is also a lost one. Work that must not be lost goes into a table or a message broker first, and the in-memory pool then picks it up and processes it.
 
-## How many threads are enough
+## Sizing a pool for CPU work and for I/O waits
 
-For pure computation, use as many threads as cores; more of them only fight over the CPU. For work that waits, count the waiting in: cores times (1 + wait time divided by compute time). On 8 cores, with 40 ms waiting for the database and 10 ms of computing per task, that is about 40 threads.
+For pure computation, use as many threads as cores; more of them only compete for the CPU. For work that waits, count the waiting in: cores times (1 + wait time divided by compute time). On 8 cores, with 40 ms waiting for the database and 10 ms of computing per task, that is about 40 threads.
 
-That number is only a starting point. If the database pool has 20 connections, opening 200 threads leaves 180 of them in line. Find the narrowest thing behind you, size for that, then measure under real load. And give each kind of work its own pool, so slow email doesn't take all the threads away from payments.
+That number is only a starting point. If the database pool has 20 connections, opening 200 threads leaves 180 of them in line. Find the most limited resource that the threads share, size the pool for that, then measure under real load. And give each kind of work its own pool, so slow email doesn't take all the threads away from payments.
 
-## When most of the time is waiting
+## Virtual threads for I/O waits, limited by a Semaphore
 
 While it calls HTTP or a database, a thread does almost nothing but wait. Since Java 21 there are virtual threads for this kind of work. When one waits for I/O, the JVM takes it off the real thread (the carrier thread) so the real one can do something else, and you can open tens of thousands. One virtual thread per task, thrown away when done, no pool needed.
 
@@ -157,28 +157,28 @@ try (var io = Executors.newVirtualThreadPerTaskExecutor()) {   // close() waits 
 }
 ```
 
-Dropping the pool also drops the limit it was keeping for you. The `Semaphore` above takes its place: 30 tasks may touch the database at a time and the rest wait, and waiting on a virtual thread is cheap. A single request doesn't get faster; you just serve more of them at the same time. CPU-heavy work still belongs in a fixed pool.
+Dropping the pool also drops the limit on how many tasks run at once. The `Semaphore` above replaces that limit: 30 tasks may call the database at a time and the rest wait, and waiting on a virtual thread is cheap. A single request doesn't get faster; you just serve more of them at the same time. CPU-heavy work still belongs in a fixed pool.
 
 If you are on JDK 21 to 23, look carefully before you switch this on. In those versions, waiting for I/O inside a `synchronized` block makes the virtual thread hold on to the real thread, which is called pinning. JDK 24 fixed it, apart from a few cases such as waiting in native code.
 
-## Three things that get lost without a word
+## Handling exceptions, ThreadLocal and shutdown in a thread pool
 
-Exceptions come first. `submit()` puts the error into the `Future`, and if nobody calls `get()` it stays there, with nothing in the log. Either read the `Future`, or put a `try/catch` with a log line inside the task.
+Three common problems with pools leave nothing in the log. The first is losing exceptions. `submit()` puts the exception into the `Future`, and if nobody calls `get()`, nobody knows the task failed. Either read the `Future`, or put a `try/catch` with a log line inside the task.
 
-The second is the line between requests. Pool threads are reused, so a `ThreadLocal` nobody cleaned up shows one person's data to the next:
+The second is leaking data between requests. Pool threads are reused, so if you forget to clear a `ThreadLocal`, the next request can read the previous one's data:
 
 ```java
 try { CURRENT_USER.set(user); handle(request); }
 finally { CURRENT_USER.remove(); }                     // remove where you set
 ```
 
-The third is work in progress during a deploy. Call `shutdown()` to stop taking new tasks, wait up to 30 seconds or so with `awaitTermination`, then call `shutdownNow()`. For the pool Spring Boot creates for you, turn on `spring.task.execution.shutdown.await-termination` and set `await-termination-period`; by default it doesn't wait.
+The third is losing work in progress during a deploy. Call `shutdown()` to stop taking new tasks, wait up to 30 seconds or so with `awaitTermination`, then call `shutdownNow()`. For the pool Spring Boot creates for you, turn on `spring.task.execution.shutdown.await-termination` and set `await-termination-period`; by default it doesn't wait.
 
 To start several calls and combine their results, continue with [part 4 on CompletableFuture](https://steelreed.com/en/posts/completablefuture-va-lap-trinh-bat-dong-bo/).
 
 ## Exercises
 
-### Exercise 1: Review a price fetcher
+### Exercise 1: Limit concurrent requests with virtual threads
 
 `fetchPrice(id)` takes 100 to 300 ms and now and then fails or hangs. The supplier allows at most 10 requests at a time, and 100 ids must be done within 4 seconds. The AI wrote this function and says it is "safe because the machine only has 10 cores". Find the bugs and fix them.
 
@@ -201,12 +201,12 @@ The other two bugs are in collecting the results. There is no deadline, so one h
 The fix: wrap `fetchPrice` in a `Semaphore(10)`, submit everything with `invokeAll(tasks, 4, SECONDS)` so late tasks are cancelled, then read each `Future` and collect errors into a `failures` map returned along with the results.
 ::::
 
-### Exercise 2: Slower after turning on virtual threads
+### Exercise 2: Throughput drops with virtual threads on JDK 21
 
 JDK 21, a 10-core machine, `spring.threads.virtual.enabled=true` just turned on. Throughput drops from 1,200 to 90 requests/s while CPU sits at 5%. JFR has thousands of `jdk.VirtualThreadPinned` events, with stacks stopping inside `synchronized` in an old JDBC driver. What is going on, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-The driver waits for I/O inside `synchronized`, so each virtual thread holds on to a real one. The machine has 10 real threads, which means only about 10 requests can run at a time and the rest wait. CPU is low because everyone is waiting.
+The driver waits for I/O inside `synchronized`, so each virtual thread holds on to a real one. The machine has 10 real threads, which means only about 10 requests can run at a time and the rest wait. CPU is low because the threads are all waiting for I/O.
 
 In the first 15 minutes, turn the flag off so Tomcat goes back to its old pool, and keep the JFR recording.
 

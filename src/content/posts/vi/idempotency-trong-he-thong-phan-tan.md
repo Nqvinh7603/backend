@@ -17,8 +17,8 @@ Khi không nhận được trả lời, bên gửi không biết việc đã xon
 :::
 
 ::::sheet
-### Vì sao phải retry
-Bên gửi không phân biệt được "request mất" với "response mất", nên buộc phải **retry**. Mọi kênh vì thế là **at-least-once**, và retry có thể làm trùng.
+### Timeout và retry làm trùng request
+Khi hết giờ chờ, bên gửi không biết request hay response bị mất nên phải gửi lại. Cách gửi **at-least-once** này có thể làm trùng.
 
 ```mermaid
 sequenceDiagram
@@ -32,17 +32,17 @@ sequenceDiagram
   S->>D: trừ tiền lần nữa?
 ```
 
-### Exactly-once nằm ở bên nhận
-Không có exactly-once **delivery**. Làm được exactly-once **processing**: at-least-once cộng bên nhận nhận ra lần hai và không làm lại.
+### Exactly-once processing nhờ khử trùng ở bên nhận
+Không kênh nào bảo đảm giao đúng một lần. Ta chỉ làm được **exactly-once processing**, tức là vẫn nhận nhiều lần nhưng chỉ xử lý lần đầu.
 
 | Mức | Cách làm | Hậu quả |
 | --- | --- | --- |
 | At-most-once | Gửi một lần, không retry | Có thể mất |
 | At-least-once | Retry tới khi có ack | Có thể trùng |
-| Exactly-once processing | At-least-once + khử trùng | Phải tự xây |
+| Exactly-once processing | At-least-once + khử trùng | Phải tự viết |
 
-### Ba cách làm idempotent
-Viết lệnh dạng "đặt trạng thái đích" thay vì "cộng thêm", để **unique constraint** làm trọng tài, hoặc ghi "đã xử lý" vào **bảng dedupe** cùng transaction với nghiệp vụ.
+### Ba cách viết thao tác idempotent trong database
+Bạn có thể chuyển trạng thái bằng `UPDATE` có điều kiện, hoặc chặn dòng trùng bằng **unique constraint**. Cách thứ ba là ghi mã đã xử lý vào **bảng dedupe** cùng transaction với nghiệp vụ.
 
 ```sql
 -- conditional update theo state machine
@@ -55,16 +55,16 @@ VALUES (42, 'b1c9...', ...)
 ON CONFLICT (user_id, request_id) DO NOTHING;
 ```
 
-### Idempotency-Key ở API
-Trong **một transaction**: claim key bằng `INSERT ... ON CONFLICT DO NOTHING`, chạy nghiệp vụ, lưu response vào cùng dòng. 20 request cùng key cùng lúc chỉ tạo một giao dịch.
+### Xử lý header Idempotency-Key ở API
+Trong một transaction, server chèn key bằng `INSERT ... ON CONFLICT DO NOTHING`, chạy nghiệp vụ rồi lưu response vào cùng dòng. 20 request cùng key chỉ tạo một giao dịch.
 
-- Claim được: chạy nghiệp vụ, lưu response, `COMPLETED`
+- Chèn được key: chạy nghiệp vụ, lưu response, đặt `COMPLETED`
 - Key đã có, cùng hash: trả lại đúng response cũ
 - Key đã có, khác hash: `422 IDEMPOTENCY_KEY_REUSED`
-- Gọi ra ngoài: hai pha `IN_PROGRESS` → `COMPLETED`
+- Gọi API ngoài: commit `IN_PROGRESS`, gọi xong đổi thành `COMPLETED`
 
-### Lock không thay được idempotency
-Lock chỉ ngăn hai lần chạy **cùng lúc**. Retry tới sau khi lần đầu nhả lock vẫn làm lại từ đầu; idempotency cần **bản ghi bền** rằng việc đã xong.
+### Distributed lock không thay được idempotency
+Lock chỉ ngăn hai lần chạy cùng lúc. Retry tới sau khi lock đã nhả vẫn chạy lại từ đầu, nên cần một dòng trong database ghi rằng việc đã xong.
 
 ```mermaid
 flowchart TD
@@ -75,18 +75,18 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Mọi kênh là at-least-once, bên nhận phải khử trùng.
+- Kênh có retry là at-least-once, nên bên nhận phải khử trùng.
 - Bảng dedupe và nghiệp vụ phải cùng một transaction.
-- Request trùng tự chờ ở unique index, không cần lock riêng.
-- Redis dedupe chỉ là bộ lọc sớm, không phải nguồn sự thật.
+- Request trùng tự chờ ở unique index nên không cần lock riêng.
+- Redis chỉ lọc sớm, database mới quyết định request có trùng không.
 ### Điểm phỏng vấn
 - Có exactly-once delivery không? → Không, chỉ exactly-once processing nhờ khử trùng.
-- Request trùng đồng thời xử lý sao? → `INSERT` thứ hai chờ ở unique index.
-- Distributed lock thay idempotency được? → Không, lock không chặn chạy lặp lại.
+- Hai request trùng tới cùng lúc thì sao? → `INSERT` thứ hai chờ ở unique index.
+- Distributed lock có thay được idempotency không? → Không, lock không chặn lần chạy sau.
 ### Lỗi thường gặp
-- Lưu `request_id` mà không có UNIQUE: chỉ là dữ liệu trang trí.
-- Kiểm tra `existsByRequestId` rồi insert: hai request đồng thời cùng lọt.
-- `DEL` lock với value hằng số, xoá nhầm lock của client khác.
+- Lưu `request_id` mà không có UNIQUE nên không chặn được dòng trùng.
+- Gọi `existsByRequestId` rồi mới insert, nên hai request đồng thời đều chèn được.
+- Đặt value của lock là hằng số, nên lệnh `DEL` xoá nhầm lock của client khác.
 ::::
 
 ::::lab
@@ -121,9 +121,9 @@ Bỏ `PRIMARY KEY`, đổi claim thành `SELECT` kiểm tra rồi `INSERT`. Bắ
 
 Một trang đặt homestay cho client gửi kèm `request_id`, lưu cẩn thận vào bảng `booking`. Khách bấm đặt, server ghi xong, commit xong, rồi câu trả lời rơi mất giữa đường. App tự gửi lại. Server chạy lại từ đầu, thấy đêm đó đã có người đặt và báo "phòng đã hết". Người đặt đó chính là khách này.
 
-Khách đành đặt chỗ khác. Cuối tháng họ thấy hai booking và bị trừ tiền hai lần. Cả hai lần gửi mang cùng một `request_id`, mà không dòng code nào xem tới. Cột đó cũng không có ràng buộc UNIQUE.
+Khách đành đặt chỗ khác. Cuối tháng họ thấy hai booking và bị trừ tiền hai lần. Cả hai lần gửi mang cùng một `request_id`, nhưng code không kiểm tra giá trị này. Cột đó cũng không có ràng buộc UNIQUE.
 
-## Bên gửi không có cách nào biết
+## Timeout dẫn tới gửi lại và at-least-once
 
 Nhìn từ phía app, yêu cầu bị mất trên đường đi và câu trả lời bị mất trên đường về trông như nhau, đều là hết giờ chờ. Không gửi lại thì có thể mất đơn. Gửi lại thì có thể trùng.
 
@@ -139,13 +139,13 @@ sequenceDiagram
     S->>D: trừ tiền lần nữa?
 ```
 
-Kafka, webhook của cổng thanh toán, và cả Nginx khi được cấu hình thử lại cũng ở thế này. Chúng đều chọn gửi lại, nên thứ bạn nhận được luôn là ít nhất một lần (at-least-once). Khi ai đó nói tới exactly-once, họ đang nói tới việc xử lý: vẫn nhận nhiều lần, nhưng chỉ lần đầu có tác dụng.
+Kafka, webhook của cổng thanh toán, và cả Nginx khi được cấu hình thử lại cũng gặp tình huống này. Chúng đều chọn gửi lại, nên thứ bạn nhận được luôn là ít nhất một lần (at-least-once). Khi ai đó nói tới exactly-once, họ đang nói tới việc xử lý: vẫn nhận nhiều lần, nhưng chỉ lần đầu có tác dụng.
 
-## Để database nhớ giúp
+## UNIQUE và ON CONFLICT chống tạo booking trùng
 
-Có thao tác vốn chạy lại không sao. `UPDATE booking SET status = 'PAID' WHERE id = 981 AND status = 'PENDING_PAYMENT'` lần thứ hai đổi 0 dòng, và số 0 đó cho bạn biết đây là lần lặp. Cứ là chuyển trạng thái thì mình viết theo kiểu này. Ngược lại, `balance = balance + 100000` chạy lại là cộng thêm tiền.
+Một số thao tác chạy lại vẫn cho cùng kết quả. `UPDATE booking SET status = 'PAID' WHERE id = 981 AND status = 'PENDING_PAYMENT'` lần thứ hai đổi 0 dòng, và số 0 đó cho bạn biết đây là lần lặp. Thao tác nào là chuyển trạng thái thì mình viết theo kiểu này. Ngược lại, `balance = balance + 100000` chạy lại là cộng thêm tiền.
 
-Tạo mới một booking thì cần một dấu vết để nhận ra. Dấu vết đó là `request_id`, và UNIQUE là thứ bắt nó có tác dụng:
+Khi tạo mới một booking, database cần một mã để nhận ra request đã gửi trước đó. Mã đó là `request_id`, và ràng buộc UNIQUE bảo đảm mỗi mã chỉ tạo được một dòng:
 
 ```java
 @Transactional
@@ -170,9 +170,9 @@ Câu `INSERT` đứng đầu tiên, trước cả bước khoá phòng. Nếu ch
 
 Hai request tới cùng lúc cũng ổn. PostgreSQL thấy một transaction khác đang giữ cùng khoá UNIQUE thì bắt câu `INSERT` thứ hai chờ, tới khi bên kia commit hoặc rollback. Bắn 20 request cùng lúc với cùng một mã chỉ ra một giao dịch.
 
-Nhiều người viết `existsByRequestId` rồi mới `save`. Hai request cùng hỏi, cùng nghe "chưa có", rồi cùng lưu. Còn trên MySQL thì dùng `ON DUPLICATE KEY UPDATE id = id`, tránh `INSERT IGNORE` vì nó bỏ qua luôn những lỗi khác như sai khoá ngoại.
+Nhiều người viết `existsByRequestId` rồi mới `save`. Hai request cùng kiểm tra, cùng nhận kết quả "chưa có", rồi cùng lưu. Còn trên MySQL thì dùng `ON DUPLICATE KEY UPDATE id = id`, tránh `INSERT IGNORE` vì nó bỏ qua luôn những lỗi khác như sai khoá ngoại.
 
-## Khi client gửi Idempotency-Key
+## Idempotency-Key chống trùng request ở API
 
 API công khai thường nhận mã này qua header `Idempotency-Key` và dùng một bảng riêng, `idempotency_record`, khoá chính là `(client_id, idem_key)`. Ngoài mã, bảng lưu thêm hash của body và câu trả lời đã gửi. Mã cũ mà hash giống thì trả lại câu trả lời đã lưu. Mã cũ mà nội dung khác thì trả 422, vì client đang dùng lại mã cho một việc khác.
 
@@ -180,13 +180,13 @@ Bảng này phải được ghi cùng transaction với nghiệp vụ. Tách ra 
 
 Nếu việc phải gọi ra cổng thanh toán, bạn không thể giữ transaction mở để chờ mạng. Lúc đó chia hai bước: ghi `IN_PROGRESS` rồi commit, gọi ra ngoài, xong thì đổi thành `COMPLETED`. Request trùng tới giữa chừng nhận 409. Gửi luôn mã đó sang cổng để họ cũng chống trùng, và cần một job hỏi lại cổng về những dòng nằm ở `IN_PROGRESS` quá lâu.
 
-## Khoá Redis không thay được
+## Khoá Redis không thay được idempotency
 
-Khoá phân tán ngăn hai lần chạy cùng lúc. Lần gửi lại thường tới sau, khi lần đầu đã xong và khoá đã nhả, nên nó lấy được khoá và trừ tiền lần nữa. Khoá không nhớ chuyện gì đã xảy ra, còn dòng trong bảng thì nhớ. Mình chỉ đặt khoá phía trước khi muốn giảm tranh chấp, và phần chống trùng vẫn để database giữ.
+Khoá phân tán ngăn hai lần chạy cùng lúc. Lần gửi lại thường tới sau, khi lần đầu đã xong và khoá đã nhả, nên nó lấy được khoá và trừ tiền lần nữa. Khoá không lưu lại việc đã làm xong, còn dòng trong bảng thì có. Mình chỉ đặt khoá phía trước khi muốn giảm tranh chấp, và phần chống trùng vẫn do database đảm nhiệm.
 
 ## Bài tập
 
-### Bài 1: Webhook nạp tiền
+### Bài 1: Chống cộng tiền trùng cho webhook nạp tiền
 
 Ngân hàng gọi `POST /topups` mỗi khi có tiền vào. Họ có thể gọi lại nhiều lần, đôi khi hai lần gần như cùng lúc. Thiết kế bảng và handler để ví chỉ được cộng một lần.
 
@@ -198,7 +198,7 @@ Kiểm chữ ký webhook trước. Sau đó trong một transaction, chạy `INS
 Hai lời gọi cùng lúc thì lời gọi sau chờ ở khoá chính rồi nhận 0 dòng.
 ::::
 
-### Bài 2: "Đã chống trùng" bằng Redis
+### Bài 2: Tìm lỗi khi chống trùng bằng Redis setIfAbsent
 
 AI viết `if (redis.setIfAbsent("pay:" + key, "1", Duration.ofSeconds(30))) { charge(); } else { return 409; }`. Tìm hai trường hợp khách vẫn bị trừ tiền hai lần, cách chứng minh, và sửa.
 

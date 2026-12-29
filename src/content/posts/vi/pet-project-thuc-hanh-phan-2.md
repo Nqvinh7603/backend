@@ -17,8 +17,8 @@ Người phỏng vấn dùng định nghĩa để mở đầu, còn điểm nằ
 :::
 
 ::::sheet
-### JDK, JRE và JVM
-Ba hộp lồng nhau: **JVM** chạy bytecode, **JRE** thêm thư viện chuẩn để chạy, **JDK** thêm công cụ để viết và build. Từ Java 11 Oracle chỉ phát hành JDK; Temurin vẫn có bản JRE, hoặc tự tạo runtime bằng `jlink`.
+### Phân biệt JDK, JRE và JVM
+JVM chạy bytecode, JRE gồm JVM và thư viện chuẩn, còn JDK gồm JRE và công cụ để viết, build. Từ Java 11 Oracle chỉ phát hành JDK. Temurin vẫn có bản JRE, hoặc bạn tự tạo runtime bằng `jlink`.
 
 ```mermaid
 flowchart TD
@@ -29,8 +29,8 @@ flowchart TD
   end
 ```
 
-### equals và hashCode
-`==` với tham chiếu hỏi "cùng một object không". **`equals()` mặc định chính là `==`**, chỉ so nội dung khi class override nó.
+### So sánh object bằng == và equals()
+Với tham chiếu, `==` kiểm tra hai biến có trỏ tới cùng một object không. `equals()` mặc định giống `==`, chỉ so nội dung khi class override nó.
 
 ```java
 String a = new String("hi"), b = new String("hi");
@@ -40,25 +40,25 @@ Integer p = 128, q = 128;
 p == q;        // false: ngoài cache -128..127
 ```
 
-### Overload, override, tham trị
-**Overload** chọn lúc biên dịch theo kiểu khai báo; **override** chọn lúc chạy theo kiểu thật. Java **luôn truyền tham trị**; với object, thứ được copy là tham chiếu.
+### Overload, override và truyền tham trị
+Method **overload** được chọn lúc biên dịch theo kiểu khai báo, còn method **override** được chọn lúc chạy theo kiểu thật. Java luôn **truyền tham trị**, với object thì copy tham chiếu.
 
 | Câu hỏi | Đáp án ngắn |
 | --- | --- |
 | `Object o = "hi"; print(o)` | gọi bản `print(Object)` |
 | Override đổi kiểu trả về? | được, nếu là kiểu con |
-| Gán tham số sang object mới? | người gọi không thấy |
+| Gán tham số sang object mới? | biến ở nơi gọi không đổi |
 
-### Mặc định nên chọn gì
-Chọn mặc định an toàn, chỉ đổi khi có **lý do cụ thể**.
+### Chọn interface, ArrayList và constructor injection
+Bạn chọn mặc định an toàn và chỉ đổi khi có lý do cụ thể.
 
-- **Interface** cho hợp đồng; abstract class khi chung trạng thái
-- **`ArrayList`**; hai đầu thì `ArrayDeque`
-- **Constructor injection**: field `final`, test bằng `new`
-- Path variable định danh, query param để lọc
+- Dùng interface cho hợp đồng, abstract class khi chung trạng thái
+- Dùng `ArrayList`, thêm bớt hai đầu thì dùng `ArrayDeque`
+- Constructor injection cho field `final`, test chỉ cần `new`
+- Path variable để định danh, query param để lọc
 
-### Web và kể dự án
-HTTPS = HTTP trên **TLS**: mã hoá, toàn vẹn, xác thực server. Kể dự án theo **khung sáu ý**, dồn sức vào vấn đề đã giải và kết quả có số.
+### HTTPS, HTTP method và cách kể dự án
+HTTPS là HTTP chạy trên **TLS**, nên dữ liệu được mã hoá, không bị sửa và server được xác thực. Khi kể dự án, bạn tập trung vào một vấn đề đã giải và kết quả tự đo.
 
 | Method | Safe | Idempotent |
 | --- | --- | --- |
@@ -68,13 +68,13 @@ HTTPS = HTTP trên **TLS**: mã hoá, toàn vẹn, xác thực server. Kể dự
 
 ### Ghi nhớ
 - Override `equals` thì bắt buộc override `hashCode`.
-- Getter/setter cho mọi field không phải đóng gói.
-- Wrapper luôn so bằng `equals`, không `==`.
+- Có getter/setter cho mọi field chưa phải là đóng gói.
+- Luôn so sánh wrapper bằng `equals`, không dùng `==`.
 - Chỉ ghi lên CV con số tự đo được.
 ### Điểm phỏng vấn
-- Java truyền tham trị hay tham chiếu? → Luôn tham trị, object thì copy tham chiếu.
-- Vì sao constructor injection? → Dependency `final`, không bao giờ thiếu.
-- ArrayList hay LinkedList? → Gần như luôn ArrayList, nhờ cache locality.
+- Java truyền tham trị hay tham chiếu? → Luôn truyền tham trị, với object thì copy tham chiếu.
+- Vì sao dùng constructor injection? → Dependency là `final` và không bao giờ thiếu.
+- ArrayList hay LinkedList? → Gần như luôn chọn ArrayList, nhờ cache locality.
 ### Lỗi thường gặp
 - Nói "Java không có con trỏ" để giải thích tham trị.
 - Nói override phải cùng kiểu trả về, quên covariant return type.
@@ -85,19 +85,19 @@ HTTPS = HTTP trên **TLS**: mã hoá, toàn vẹn, xác thực server. Kể dự
 
 Người phỏng vấn hỏi tiếp: "Gateway bên mình vừa bật retry sau 2 giây timeout. Giờ 1,8% đơn đặt phòng bị trùng. Em làm gì?" Nhiều người dừng ở đây, dù câu trả lời đầu tiên đã chứa gần đủ mọi thứ cần dùng.
 
-## Nói tiếp sau định nghĩa
+## Trả lời câu định nghĩa kèm ví dụ lỗi và cách xử lý
 
-Định nghĩa thì ai ôn cũng nói được, nên nó không giúp người ta phân biệt bạn với người khác. Thứ họ muốn nghe là bạn đã từng thấy nó hỏng, hoặc ít ra đã nghĩ tới. Thử trả lời lại câu trên:
+Định nghĩa thì ai ôn cũng nói được, nên nó không giúp người ta phân biệt bạn với người khác. Người phỏng vấn muốn biết bạn đã từng gặp lỗi liên quan, hoặc ít ra đã nghĩ tới. Thử trả lời lại câu trên:
 
 > "POST không idempotent, nên nguy hiểm khi có ai đó tự động gửi lại. Request đầu có thể đã chạy xong, chỉ là câu trả lời về muộn. Em sẽ tìm các cặp đơn giống nhau cách nhau khoảng 2 giây để xác nhận. Trước mắt em tắt retry cho POST, sau đó thêm idempotency key."
 
-Vẫn chừng nửa phút, mà có chỗ hỏng, có cách chứng minh, có việc làm trước và việc làm sau. Bài 2 ở dưới đi hết ca này với số liệu.
+Vẫn chừng nửa phút, mà có lỗi cụ thể, có cách xác nhận, có việc làm ngay và việc làm sau. Bài 2 ở dưới đi hết ca này với số liệu.
 
-Ôn theo cách đó thì mỗi khái niệm chỉ cần nhớ thêm một ví dụ làm nó sai. `equals` không đi cùng `hashCode` thì `HashSet` chứa hai phần tử bằng nhau. Biến `final` vẫn cho sửa object bên trong. Có ví dụ rồi thì định nghĩa tự nhớ ra.
+Ôn theo cách đó thì mỗi khái niệm chỉ cần nhớ thêm một ví dụ làm nó sai. `equals` không đi cùng `hashCode` thì `HashSet` chứa hai phần tử bằng nhau. Biến `final` vẫn cho sửa object bên trong. Nhớ được ví dụ thì cũng dễ nhớ lại định nghĩa.
 
-## Hai câu Java tưởng dễ
+## Java truyền tham trị và cách chọn method overload
 
-Câu "Java truyền tham trị hay tham chiếu" làm rối nhiều người vì họ cố nhớ chữ. Nhìn code thì rõ hơn:
+Câu "Java truyền tham trị hay tham chiếu" làm rối nhiều người vì họ học thuộc câu chữ. Nhìn code thì rõ hơn:
 
 ```java
 static void print(Object o) { System.out.println("Object"); }
@@ -112,29 +112,29 @@ rename(names); replace(names);
 System.out.println(names);                      // [A, B]
 ```
 
-Xem phần dưới trước. Hàm nhận được một bản sao của tham chiếu, giống như chép số nhà ra một tờ giấy khác. Theo số nhà đó vào sơn lại tường thì chủ nhà thấy. Còn xoá số trên tờ giấy của mình, ghi số khác vào, thì tờ giấy của người kia không đổi. Vậy Java luôn truyền tham trị, và với object thì giá trị được chép là tham chiếu.
+Xem phần dưới trước. Method nhận được một bản sao của tham chiếu, và bản sao này vẫn trỏ tới cùng một `List`. Vì thế `rename` thêm phần tử vào list thì nơi gọi nhìn thấy. Còn `replace` chỉ gán một list mới cho bản sao của nó, nên biến `names` ở nơi gọi vẫn trỏ tới list cũ. Vậy Java luôn truyền tham trị, và với object thì giá trị được chép là tham chiếu.
 
-Phần trên hỏi về overload. Trong bụng `o` là một `String`, nhưng trình biên dịch chỉ thấy nó được khai báo là `Object`, nên chọn bản `Object`. Override thì ngược lại, chọn lúc chạy theo kiểu thật. Câu nối tiếp thường là "vậy method static có override được không", và câu trả lời là không, vì nó cũng được chọn lúc biên dịch.
+Phần trên hỏi về overload. Object mà `o` trỏ tới là một `String`, nhưng trình biên dịch chỉ thấy nó được khai báo là `Object`, nên chọn bản `Object`. Override thì ngược lại, chọn lúc chạy theo kiểu thật. Câu nối tiếp thường là "vậy method static có override được không", và câu trả lời là không, vì nó cũng được chọn lúc biên dịch.
 
-## Có sẵn một lựa chọn, và lúc nào thì đổi
+## Trả lời câu so sánh ArrayList, interface, constructor injection
 
-"ArrayList hay LinkedList", "interface hay abstract class", "constructor injection hay field injection". Gặp câu so sánh, đừng kể hai cột ưu nhược. Nói bạn chọn gì rồi nói khi nào bạn đổi.
+"ArrayList hay LinkedList", "interface hay abstract class", "constructor injection hay field injection". Gặp câu so sánh như vậy, đừng chỉ liệt kê ưu điểm và nhược điểm. Nói bạn chọn gì rồi nói khi nào bạn đổi.
 
 Với danh sách, mình dùng `ArrayList`, và chỉ đổi sang `ArrayDeque` khi thêm bớt ở hai đầu. Với hợp đồng giữa các class thì dùng interface, đổi sang abstract class khi các lớp con có chung trạng thái và chung các bước. Với Spring thì truyền dependency qua constructor, vì field được `final` và lúc test chỉ cần `new`. Một dependency thật sự tuỳ chọn mới dùng setter.
 
 Vế "khi nào thì đổi" cho thấy bạn đã dùng thật. Không nghĩ ra được vế đó thì đấy là chỗ cần ôn thêm.
 
-## Khi họ hỏi về dự án
+## Kể về dự án và số liệu trong CV khi phỏng vấn
 
 Nói tên và vai trò của bạn thật nhanh, rồi đi thẳng vào một vấn đề: chuyện gì xảy ra, bạn thử những gì, cuối cùng chọn cách nào, và kết quả. Với dự án đặt phòng trong loạt bài này, chuyện đáng kể là [20 luồng tranh một phòng](https://steelreed.com/posts/pet-project-api-va-trien-khai/).
 
-Viết con số nào lên CV thì chuẩn bị sẵn câu "đo bằng gì". "p95 dưới 200 ms" mà không nói được công cụ, mức tải và số dòng dữ liệu thì tệ hơn là không ghi. Nhờ AI soạn câu trả lời thì được, nhưng con số thì phải là của bạn. Mình thấy AI có ích hơn khi đóng vai người hỏi vặn: dán CV vào, bảo nó cứ hỏi tiếp "rồi sao nữa" cho tới khi bạn bí.
+Viết con số nào lên CV thì chuẩn bị sẵn câu "đo bằng gì". "p95 dưới 200 ms" mà không nói được công cụ, mức tải và số dòng dữ liệu thì tệ hơn là không ghi. Nhờ AI soạn câu trả lời thì được, nhưng con số thì phải là của bạn. Mình thấy AI có ích hơn khi đóng vai người phỏng vấn hỏi sâu: dán CV vào, bảo nó cứ hỏi tiếp "rồi sao nữa" cho tới khi bạn không trả lời được.
 
 ## Bài tập
 
-### Bài 1: "Chỉ refactor, hành vi không đổi"
+### Bài 1: Đổi int sang Integer khi refactor
 
-AI đổi `int qty` thành `Integer qty` để cho phép null và ghi như trên. Test dùng số lượng 2 và 5, vẫn xanh. Tìm lỗi, nêu test, rồi sửa.
+AI đổi `int qty` thành `Integer qty` để cho phép null và ghi chú "chỉ refactor, hành vi không đổi". Test dùng số lượng 2 và 5, vẫn xanh. Tìm lỗi, nêu test, rồi sửa.
 
 ```java
 record Line(String sku, Integer qty) {}
@@ -146,15 +146,15 @@ boolean sameQuantity(Line ordered, Line shipped) {
 ::::deep[Lời giải Bài 1]
 Với `Integer`, dấu `==` hỏi hai bên có phải cùng một object không. Java giữ sẵn các object từ -128 tới 127 để dùng lại, nên 2 và 5 vẫn đúng. Từ 128 trở lên mỗi lần là một object mới, và đơn 128 cái bị coi là giao thiếu.
 
-Test với 127, 128, 1000 và `null`. Sửa thành `Objects.equals(ordered.qty(), shipped.qty())`. Mức 127 còn chỉnh được bằng cờ `-XX:AutoBoxCacheMax`, nên có khi máy này xanh máy kia đỏ.
+Test với 127, 128, 1000 và `null`. Sửa thành `Objects.equals(ordered.qty(), shipped.qty())`. Mức 127 còn chỉnh được bằng cờ `-XX:AutoBoxCacheMax`, nên cùng một test có thể qua ở máy này và lỗi ở máy khác.
 ::::
 
-### Bài 2: 220 đơn trùng trong một giờ
+### Bài 2: Đơn đặt phòng bị trùng sau khi gateway bật retry
 
 Sau khi gateway bật retry (timeout 2 giây, thử lại 1 lần), một giờ có 12.400 `POST /bookings`, 3,1% timeout, và 220 đơn trùng: cùng khách, cùng phòng, cùng ngày, cách nhau khoảng 2 giây. Log của app không có lỗi nào. Chuyện gì xảy ra, 15 phút đầu làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-Request đầu chậm quá 2 giây nhưng vẫn chạy xong. Gateway không biết điều đó, gửi lại, và app ngoan ngoãn tạo đơn thứ hai. Log sạch vì với app thì cả hai đều thành công. Khoảng cách 2 giây trùng với timeout là bằng chứng.
+Request đầu chậm quá 2 giây nhưng vẫn chạy xong. Gateway không biết điều đó, gửi lại, và app tạo đơn thứ hai. Log không có lỗi vì với app thì cả hai đều thành công. Khoảng cách 2 giây trùng với timeout là bằng chứng.
 
 Trong 15 phút đầu, tắt retry cho `POST` ở gateway, vẫn để cho `GET`. Lấy danh sách 220 đơn, huỷ bản thừa hoặc hoàn tiền, và báo cho bộ phận chăm sóc khách trước khi khách gọi tới.
 

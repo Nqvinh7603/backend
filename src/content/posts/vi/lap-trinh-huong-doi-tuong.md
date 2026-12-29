@@ -18,7 +18,7 @@ Class mô tả một loại dữ liệu kèm những việc làm được với 
 
 ::::sheet
 ### Class và object
-**Class** là khuôn (field + method), **object** là một instance đúc từ khuôn bằng `new`. Mỗi object có trạng thái, hành vi và định danh riêng.
+Class khai báo field và method, object là một **instance** tạo từ class bằng `new`. Mỗi object có trạng thái và định danh riêng.
 
 | Thành phần | Trong code | Ví dụ |
 | --- | --- | --- |
@@ -26,8 +26,8 @@ Class mô tả một loại dữ liệu kèm những việc làm được với 
 | Hành vi | method | ăn, kêu |
 | Định danh | tham chiếu | hai con chó cùng tên vẫn khác |
 
-### Constructor làm object hợp lệ
-**Constructor** trùng tên class, không có kiểu trả về, chỉ chạy qua `new`. Nó kiểm tra **invariant** (ràng buộc luôn đúng, ví dụ tuổi ≥ 0) ngay lúc sinh ra.
+### Constructor kiểm tra dữ liệu khi tạo object
+Constructor trùng tên class, không có kiểu trả về và chạy khi bạn gọi `new`. Nó kiểm tra **invariant**, tức điều kiện luôn phải đúng, ví dụ tuổi không âm.
 
 ```java
 Animal(String name) {
@@ -40,8 +40,8 @@ Animal(String name, int age) {
 }
 ```
 
-### static thuộc về class
-Thành viên **`static`** chỉ có một bản dùng chung cho mọi instance và không có `this`. Dùng khi giá trị không phụ thuộc trạng thái từng object.
+### Thành viên static thuộc về class
+Field `static` chỉ có một bản dùng chung cho mọi instance, và method `static` không có `this`. Bạn dùng `static` khi giá trị không phụ thuộc vào từng object.
 
 ```mermaid
 flowchart TD
@@ -52,35 +52,35 @@ flowchart TD
 ```
 
 ### Package và import
-**Package** nhóm class liên quan và tạo namespace, nên `java.util.Date` và `java.sql.Date` không đụng nhau. Class ở package khác phải `import`.
+Package nhóm các class liên quan và tạo **namespace**, nên `java.util.Date` và `java.sql.Date` không trùng tên nhau. Muốn gọi class ở package khác bằng tên ngắn thì phải `import`.
 
-- Tên chữ thường, tên miền đảo ngược: `com.company.module`
+- Tên package viết thường, theo tên miền đảo ngược như `com.company.module`
 - Thư mục phải khớp tên package
 - `java.lang` luôn được import sẵn
 - Chia theo tính năng thường dễ bảo trì hơn theo tầng
 
-### Bốn mức truy cập
-Bắt đầu từ **`private`** và chỉ mở khi thật cần, vì thứ đã `public` thành hợp đồng với bên ngoài.
+### Bốn mức truy cập từ private tới public
+Hãy bắt đầu từ `private` và chỉ mở khi cần, vì đóng lại thứ đã `public` sẽ làm hỏng code đang gọi nó.
 
 | Modifier | Ai thấy được |
 | --- | --- |
 | `private` | chỉ trong class |
-| default | cùng package |
+| không ghi gì (package-private) | cùng package |
 | `protected` | cùng package + lớp con |
 | `public` | mọi nơi |
 
 ### Ghi nhớ
 - Viết bất kỳ constructor nào là mất default constructor.
-- `static` mutable là biến toàn cục trá hình.
-- Class top-level chỉ được `public` hoặc default.
+- Field `static` thay đổi được thì giống như biến toàn cục.
+- Class top-level chỉ được `public` hoặc package-private.
 - Constructor gọi setter chỉ an toàn khi class `final`.
 ### Điểm phỏng vấn
-- Class khác object thế nào? → Class là khuôn, object là instance tạo bằng `new`.
-- Vì sao `main` là static? → JVM gọi nó khi chưa có object nào.
-- Static mutable state trong Spring hại gì? → Race condition, khó test, rò bộ nhớ.
+- Class khác object thế nào? → Class là mô tả, object là instance tạo bằng `new`.
+- Vì sao `main` thường là `static`? → Để JVM gọi được khi chưa có object, từ Java 25 không bắt buộc nữa.
+- Field `static` thay đổi được trong Spring hại gì? → Gây race condition, khó test, rò bộ nhớ.
 ### Lỗi thường gặp
-- Viết `void Animal()` tưởng constructor, thực ra là method thường.
-- Nghĩ `protected` chỉ mở cho lớp con: nó mở cả package.
+- Tưởng method `void Animal()` là constructor.
+- Nghĩ `protected` chỉ mở cho lớp con, thực ra cả package đều thấy.
 - Quên constructor không tham số mà JPA, Jackson cần.
 ::::
 
@@ -95,15 +95,15 @@ public class Order {
 
 Tìm trong dự án thì có 23 chỗ gán vào `quantity`. Một trong số đó là job nhập đơn từ file, nó gặp dòng ghi -3 và gán luôn -3. Thêm một câu `if` vào job là xong việc hôm nay. Nhưng còn 22 chỗ nữa, và tuần sau sẽ có người viết chỗ thứ 24.
 
-## Class, object và dấu ==
+## Class, object và phép so sánh ==
 
-Gọi tên mấy thứ trong đoạn code trước đã. `Order` là class, nó cho biết một đơn hàng gồm những gì. `id` và `quantity` là field, chỗ chứa dữ liệu. Viết `new Order()` là tạo ra một đơn cụ thể, gọi là object (hay instance). Tạo 500 đơn thì có 500 object, mỗi cái giữ `quantity` của riêng nó.
+Trước hết là tên gọi của từng phần trong đoạn code trên. `Order` là class, nó cho biết một đơn hàng gồm những gì. `id` và `quantity` là field, chỗ chứa dữ liệu. Viết `new Order()` là tạo ra một đơn cụ thể, gọi là object (hay instance). Tạo 500 đơn thì có 500 object, mỗi cái giữ `quantity` của riêng nó.
 
 Biến thì không chứa cả object. Nó chỉ giữ một tham chiếu (reference), hiểu nôm na là địa chỉ để tìm tới object. Vì vậy `==` giữa hai đơn chỉ hỏi hai biến có trỏ vào cùng một object không. Hai đơn tạo riêng, nội dung y hệt, `==` vẫn ra `false`. So nội dung là việc của `equals`, [phần 2](https://steelreed.com/posts/bat-bien-equals-hashcode-va-final/) nói kỹ chỗ này.
 
 Class còn có method, là những việc object biết làm. `Order` ở trên chưa có method nào. Nó giữ số lượng nhưng ai muốn ghi gì vào đó cũng được.
 
-## Khoá quantity lại
+## Dùng private và constructor để chặn quantity âm
 
 Luật ở đây là số lượng luôn lớn hơn 0. Một điều lúc nào cũng phải đúng như vậy gọi là invariant. Chỗ hợp nhất để giữ nó là bên trong `Order`:
 
@@ -130,11 +130,11 @@ public final class Order {
 // new Order("o1", -3);  // IllegalArgumentException: quantity must be > 0
 ```
 
-`private` nghĩa là chỉ code nằm trong `Order` đụng được tới field. Đổi xong chữ này, compiler (chương trình dịch code Java) báo `quantity has private access in Order` ở từng chỗ đang gán thẳng. Bạn có sẵn danh sách 23 chỗ phải sửa.
+`private` nghĩa là chỉ code nằm trong `Order` truy cập được field. Đổi `public` thành `private` xong, compiler (chương trình dịch code Java) báo `quantity has private access in Order` ở từng chỗ đang gán thẳng. Bạn có sẵn danh sách 23 chỗ phải sửa.
 
-Phần trùng tên với class và không có kiểu trả về là constructor. Nó chạy một lần, lúc `new`. Kiểm tra ở đó thì đơn -3 không kịp ra đời, vì `throw` dừng lại và báo lỗi ngay. `this.id` là field của object đang được tạo, còn `id` là giá trị người gọi đưa vào. Constructor thứ hai gọi sang constructor đầu bằng `this(id, 1)`, nên luật chỉ phải viết một lần.
+Phần trùng tên với class và không có kiểu trả về là constructor. Nó chạy một lần, lúc `new`. Kiểm tra ở đó thì đơn có số lượng -3 không được tạo ra, vì `throw` dừng constructor và báo lỗi ngay. `this.id` là field của object đang được tạo, còn `id` là giá trị người gọi đưa vào. Constructor thứ hai gọi sang constructor đầu bằng `this(id, 1)`, nên luật chỉ phải viết một lần.
 
-Ai muốn thêm hàng thì gọi `addItems`, method này cũng kiểm. Mình cố ý không viết `setQuantity`, vì một setter nhận gì gán nấy thì chẳng khác để field `public`.
+Ai muốn thêm hàng thì gọi `addItems`, method này cũng kiểm. Mình cố ý không viết `setQuantity`, vì một setter gán thẳng giá trị nhận được mà không kiểm tra thì chẳng khác gì để field `public`.
 
 ```mermaid
 flowchart LR
@@ -144,23 +144,23 @@ flowchart LR
   M --> O
 ```
 
-Lúc đầu `new Order()` chạy được vì class chưa có constructor nào thì Java tự thêm một cái rỗng. Bạn viết constructor của mình là cái rỗng đó mất. JPA, thư viện đọc ghi database, lại cần nó để dựng object, khi ấy hãy thêm lại một constructor rỗng và để `protected`.
+Lúc đầu `new Order()` chạy được vì class chưa có constructor nào thì Java tự thêm một cái rỗng. Khi bạn viết constructor của mình thì Java không thêm cái rỗng đó nữa. JPA, chuẩn của Java để đọc ghi database, lại cần nó để tạo object. Nếu lưu `Order` bằng JPA, hãy thêm lại một constructor rỗng để `protected`, đồng thời bỏ `final` ở class và ở field `id`.
 
-## Mở cho ai dùng
+## Bốn mức truy cập: private, package, protected, public
 
-Java có bốn mức mở, `private` là chặt nhất. Kế đó là không ghi gì, chỉ các class cùng package thấy nhau. Package là nhóm class liên quan để chung một thư mục, ví dụ `com.shop.order`. Rồi tới `protected`, dành cho class con kế thừa, và nhiều người quên rằng mọi class cùng package cũng thấy được nó. Rộng nhất là `public`, ai cũng gọi được.
+Java có bốn mức truy cập, `private` là chặt nhất. Kế đó là mức mặc định khi bạn không ghi từ khoá nào (package-private), chỉ các class cùng package thấy nhau. Package là nhóm class liên quan để chung một thư mục, ví dụ `com.shop.order`. Rồi tới `protected`, dành cho class con kế thừa, và nhiều người quên rằng mọi class cùng package cũng thấy được nó. Rộng nhất là `public`, ai cũng gọi được.
 
-Mình bắt đầu từ `private`, có người cần thật mới mở. Mở thêm lúc nào cũng được, còn đóng lại một thứ đã `public` là làm hỏng code của người đang gọi nó. Riêng class chỉ chở dữ liệu, không có luật gì để giữ, thì viết bằng `record` cho gọn.
+Mình bắt đầu từ `private`, có người cần thật mới mở. Mở thêm lúc nào cũng được, còn đóng lại một thứ đã `public` là làm hỏng code của người đang gọi nó. Riêng class chỉ chứa dữ liệu, không có luật nào cần kiểm tra, thì viết bằng `record` cho gọn.
 
-## Static là của chung
+## Field static dùng chung cho mọi object của class
 
 `CREATED` đếm số đơn đã tạo. Field thường thì mỗi object một bản, field `static` chỉ có một bản cho cả class, nên 500 đơn cùng cộng vào một bộ đếm. Nó dùng `AtomicInteger` vì nhiều thread (luồng chạy) có thể tạo đơn cùng lúc, và `++` trên một `int` thường sẽ đếm sót.
 
-Hằng số `static final` thì vô hại. Đáng ngại là dữ liệu thay đổi được. Để giỏ hàng của khách trong một field `static` thì mọi request vào server cùng sửa một chỗ, và dữ liệu nằm đó tới khi tắt ứng dụng. Bài tập 1 là đúng ca này.
+Hằng số `static final` có giá trị bất biến thì an toàn. Chỗ cần cẩn thận là dữ liệu `static` thay đổi được. Để giỏ hàng của khách trong một field `static` thì mọi request vào server cùng sửa một chỗ, và dữ liệu nằm đó tới khi tắt ứng dụng. Bài tập 1 là đúng ca này.
 
 ## Bài tập
 
-### Bài 1: Duyệt "cache đơn giản"
+### Bài 1: Tìm lỗi của cache giỏ hàng dùng HashMap static
 
 Bạn nhờ AI làm chỗ giữ giỏ hàng, nó gửi đoạn dưới kèm câu "Bean là singleton nên thread-safe, không cần Redis". Ý nó là Spring chỉ tạo một `CartService` cho cả ứng dụng, nên nhiều thread dùng chung vẫn an toàn. Tìm chỗ sai, nghĩ ra một test chứng minh, rồi sửa.
 
@@ -175,21 +175,21 @@ public class CartService {
 ```
 
 ::::deep[Lời giải Bài 1]
-Chỉ có một object thì càng dễ hỏng, vì mọi request cùng lúc sửa chung một `HashMap`, mà `HashMap` không chịu được chuyện đó. Test: cho 16 thread cùng gọi `cartOf` với 10.000 mã khách rồi xem `CARTS.size()`. Chạy thử trên JDK 25, có lần nó báo 13.117 và hơn 300 lời gọi ném exception.
+Chỉ có một object thì càng dễ lỗi, vì mọi request cùng lúc sửa chung một `HashMap`, mà `HashMap` không an toàn khi nhiều thread cùng ghi. Test: cho 16 thread cùng gọi `cartOf` với 10.000 mã khách rồi xem `CARTS.size()`. Chạy thử trên JDK 25, có lần nó báo 13.117 và hơn 300 lời gọi ném exception.
 
 Còn ba chuyện nữa. Không có chỗ nào xoá giỏ, nên bộ nhớ tăng mãi tới `OutOfMemoryError`. Chạy ba máy chủ thì có ba `Map`, khách bị chuyển sang máy khác là mất giỏ. Và vì `static`, các test chạy trong cùng một JVM nhìn thấy giỏ của nhau.
 
 Giỏ hàng là dữ liệu thật của khách, nên lưu vào Redis hoặc database. Nếu chỉ cần cache tạm trong máy thì dùng field thường với Caffeine, đặt số phần tử tối đa và thời gian hết hạn.
 ::::
 
-### Bài 2: Chọn giữa hai thiết kế
+### Bài 2: Chọn setStatus() hay pay() và ship()
 
 Cách A: `Order` có `setStatus(Status)`, còn `OrderService` tự kiểm là đã thanh toán mới được giao. Cách B: `Order` có `pay()` và `ship()`, không có setter, gọi `ship()` khi chưa `pay()` thì ném lỗi. Bạn chọn cách nào, và khi nào cách kia hợp lý?
 
 ::::deep[Lời giải Bài 2]
-Chọn B. Luật nằm một chỗ, và service, job chạy đêm hay trang quản trị đều phải đi qua nó. Với A, mỗi chỗ mới gọi `setStatus` là một chỗ có thể quên kiểm, lại thành chuyện 23 chỗ gán ở đầu bài.
+Chọn B. Luật nằm một chỗ, và service, job chạy đêm hay trang quản trị đều phải đi qua nó. Với A, mỗi chỗ mới gọi `setStatus` là một chỗ có thể quên kiểm, giống 23 chỗ gán thẳng vào `quantity` ở đầu bài.
 
-A ổn khi object chỉ chở dữ liệu và không có luật nào. Nhưng khi đó `record` còn gọn hơn một class có setter.
+A ổn khi object chỉ chứa dữ liệu và không có luật nào. Nhưng khi đó `record` còn gọn hơn một class có setter.
 ::::
 
 ## Từ vựng tiếng Anh

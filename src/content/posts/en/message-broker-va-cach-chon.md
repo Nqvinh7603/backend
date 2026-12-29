@@ -17,25 +17,25 @@ When the order service calls other services one after another, it is as slow as 
 :::
 
 ::::sheet
-### Request-response and its cost
-The caller **waits** for the response, so it slows down and fails with every service it calls. Latency is the **sum** of the calls; availability is the **product**.
+### Request-response adds latency and lowers availability
+The caller waits for the response, so it slows down or fails with every service it calls. The chain's latency is the sum of the calls, and its availability is the product.
 
-| Three services | Chain result |
+| Three services | Result for the chain |
 | --- | --- |
 | 99.9% available each | about 99.7% |
 | 50 ms each | 150 ms wait |
 | One is down | the whole chain fails |
 
-### Four problems a broker solves
-The sender drops a message at the **broker** and moves on; the broker delivers it to each receiver, like a post office.
+### Four problems a message broker solves
+The sender writes a message to the broker and carries on. The broker keeps it and delivers it to each receiver.
 
-- Waiting → **asynchrony**; the API only waits a few ms to write
-- Failing together → **decoupling**; messages wait in the broker
-- New receivers → **fan-out**, producer untouched
-- Traffic spikes → **load levelling** in front of the database
+- The API works asynchronously and waits only a few ms.
+- With **decoupling**, messages wait in the broker while a receiver is down.
+- With **fan-out**, you add receivers without touching the producer.
+- During a spike, the broker levels the load on the database.
 
-### Pub/sub and fan-out
-The producer publishes an event to a topic; whoever needs it subscribes. Each consumer group gets every message; within a group, the broker splits messages across instances.
+### Pub/sub and consumer groups
+The producer publishes an event to a topic, and any service that needs it subscribes. Each consumer group gets every message, while instances inside a group share the work.
 
 ```mermaid
 flowchart TD
@@ -46,18 +46,18 @@ flowchart TD
   X -.->|new subscriber| E["Loyalty"]
 ```
 
-### The operational cost
-A broker trades four benefits for complexity, latency and cost. An **event** is a fact that happened, immutable and replayable; a **command** is an order for one party.
+### Handling duplicates, ordering, dual writes and poison messages
+A broker adds complexity, delay and cost. An **event** already happened, so it can't change and can be replayed. A **command** is a request to one party.
 
-| Cost | How to live with it |
+| Problem | How to handle it |
 | --- | --- |
 | Duplicates (at-least-once) | idempotent consumers |
-| Order only within a partition | pick the right key |
-| `save()` then `send()` diverge | transactional outbox |
-| Poison messages | dead letter queue |
+| Order holds only within a partition | pick a suitable key |
+| `save()` succeeds, `send()` fails | transactional outbox |
+| Poison messages (always fail) | dead letter queue |
 
-### Choosing a broker, in order
-Performance can be bought; **delivery guarantees** and **features** can't. Filter on those first, then benchmark.
+### The order of criteria when choosing a message broker
+Look at delivery guarantees and features first, because more hardware can't make up for them. Benchmark performance after that.
 
 ```mermaid
 flowchart TD
@@ -69,17 +69,17 @@ flowchart TD
 
 ### Remember
 - Call directly when you need the result to continue.
-- Pub/sub when you only announce something that happened.
-- A DB table as a queue: `FOR UPDATE SKIP LOCKED`.
-- Redis Pub/Sub: an offline consumer loses messages.
+- Use pub/sub when you only announce something that happened.
+- Use a database table as a queue with `FOR UPDATE SKIP LOCKED`.
+- Redis Pub/Sub loses messages when a consumer is offline.
 ### Interview points
-- What does a broker solve? → Asynchrony, decoupling, fan-out, load levelling.
-- Event vs response? → Events are immutable, for many parties, replayable.
-- What's wrong with `save()` then `send()`? → Dual write; use a transactional outbox.
+- What does a broker solve? → Asynchronous work, decoupling, fan-out and load levelling.
+- How does an event differ from a response? → It never changes, serves many parties and can be replayed.
+- What's wrong with `save()` then `send()`? → It's a dual write; use a transactional outbox.
 ### Common mistakes
 - Picking the "fastest" broker before checking delivery guarantees.
-- Sending a command and holding the request for a reply: a distributed monolith.
-- Thinking address decoupling is enough; the message schema is still an API.
+- Sending a command and holding the request for a reply, which is a distributed monolith.
+- Forgetting that the message schema is still an API.
 ::::
 
 ::::lab
@@ -120,9 +120,9 @@ The method that creates an order calls Inventory, Notification and Analytics ove
 
 In a chain like this the times add up and the availabilities multiply. If each service is up 99.9% of the time, all three are up together only about 99.7% of it. Next month a Loyalty service wants to hear about new orders so it can award points, and you open the ordering code again to add a fourth call.
 
-## Leave the letter and move on
+## Sending events through a message broker instead of chained HTTP calls
 
-An HTTP call is like a phone call: both sides have to be free at the same moment. A message broker is like the post office. The sender leaves the letter and goes, and the receiver collects it when ready.
+With an HTTP call, both sides have to be running at the same moment. A message broker is software in the middle that holds messages. The sender writes a message to the broker and gets on with other work, and the receiver reads it when ready.
 
 ```mermaid
 flowchart TB
@@ -137,15 +137,15 @@ The order service sends one `OrderCreated` message to a topic, which takes a few
 
 Don't move everything over. The customer needs to know right away whether the card was declined, so leave that call synchronous. And don't send a command to the broker and then sit waiting for a reply on another topic. Both sides still have to be up at the same time, just as with HTTP, only now it is harder to debug.
 
-## A sale with 30,000 writes a second
+## Putting a message broker in front of the database for write spikes
 
-On a normal day, tracking events are written straight to the database. During a sale they reach 30,000 writes a second, the database can take 8,000, and it falls over.
+On a normal day, tracking events are written straight to the database. During a sale they reach 30,000 writes a second, the database can take 8,000, and it goes down.
 
-With a broker in between, the peak piles up there while workers take messages out at the pace the database can handle and write them in batches. Work out the storage beforehand. There are 22,000 extra messages every second, so a ten-minute peak leaves about 13 million of them, and it takes another 27 minutes or so after the peak to write them all. Whoever reads the reports has to accept numbers that are half an hour old.
+With a broker in between, the messages queue up there while workers take messages out at the pace the database can handle and write them in batches. Work out the storage beforehand. There are 22,000 extra messages every second, so a ten-minute peak leaves about 13 million of them, and it takes another 27 minutes or so after the peak to write them all. Whoever reads the reports has to accept numbers that are half an hour old.
 
-## The order is saved, the message never left
+## Fixing dual writes with a transactional outbox
 
-The first cost shows up in code that everyone writes in the beginning. Saving the order and then sending a message means writing to two places (a dual write), and nothing guarantees that both succeed.
+A broker brings new failures, and the first one sits in code that beginners often write. Saving the order and then sending a message means writing to two places (a dual write), and nothing guarantees that both succeed.
 
 ```java
 // Wrong: dual write. If send fails after commit, nobody learns the order exists.
@@ -170,9 +170,9 @@ The second version is called a transactional outbox. The event sits in the datab
 
 Two more things are worth sorting out from day one. A message that keeps failing needs a separate place to go, called a dead letter queue, or it blocks the ones behind it. And the message format is an API: change `amount` from a number to a string and every consumer reading it breaks.
 
-## Start with the table you already have
+## Choosing a PostgreSQL table, RabbitMQ, Kafka or Redis as a queue
 
-For a few thousand jobs a day with PostgreSQL already running, I keep the jobs in a table. `FOR UPDATE SKIP LOCKED` stops two workers from taking the same row.
+For a few thousand jobs a day with PostgreSQL already running, I keep the jobs in a table and use it as the queue. `FOR UPDATE SKIP LOCKED` stops two workers from taking the same row.
 
 ```sql
 WITH next AS (
@@ -187,9 +187,9 @@ FROM next WHERE q.id = next.id
 RETURNING q.order_no, q.payload;
 ```
 
-This runs in a short transaction that commits before the real work starts. If you keep the transaction open during an API call that takes 30 seconds, each worker holds a connection and the pool runs dry quickly. If a worker dies halfway, a cleanup job sees that `locked_until` has passed and puts the job back to `NEW`.
+This runs in a short transaction that commits before the real work starts. If you keep the transaction open during an API call that takes 30 seconds, each worker holds a connection and the connection pool is soon exhausted. If a worker dies halfway, a cleanup job sees that `locked_until` has passed and puts the job back to `NEW`.
 
-The table starts to struggle at tens of thousands of messages a second. At that point, if jobs are done once and need priorities or delays, choose RabbitMQ. If many teams read the same data and want to go back several days, choose Kafka. Redis Streams works for a light queue if you can live with losing a few messages during a failover. Redis Pub/Sub is only for things like clearing caches or refreshing a screen, because anyone who isn't connected at that moment misses the message for good. Choosing between the two big ones has [its own post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+A table-based queue starts to slow down at tens of thousands of messages a second. At that point, if jobs are done once and need priorities or delays, choose RabbitMQ. If many teams read the same data and want to go back several days, choose Kafka. Redis Streams works for a light queue if you can live with losing a few messages during a failover. Redis Pub/Sub is only for things like clearing caches or refreshing a screen, because anyone who isn't connected at that moment misses the message for good. Choosing between Kafka and RabbitMQ has [its own post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
 ## Exercises
 
@@ -207,7 +207,7 @@ The table starts to struggle at tens of thousands of messages a second. At that 
 One broker for all three only makes sense when nobody can operate two systems. In that case, write down which parts you will have to build yourself.
 ::::
 
-### Exercise 2: An order without an email
+### Exercise 2: Find out why saved orders get no confirmation email
 
 Every day about 0.1% of orders get no confirmation email. The logs show a few `TimeoutException`s from `kafka.send` right after `orders.save`, inside a `@Transactional` method. What is going on, and how do you fix it?
 

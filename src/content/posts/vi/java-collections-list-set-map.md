@@ -17,8 +17,8 @@ tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]
 :::
 
 ::::sheet
-### Collection và Map
-Java có hai nhóm container: **`Collection`** chứa tập phần tử, **`Map`** chứa cặp key/value (không kế thừa `Collection`). Chọn theo dữ liệu: cần thứ tự, cần duy nhất hay tra theo key.
+### Chọn giữa List, Set, Map và Queue
+`Collection` chứa từng phần tử, còn `Map` chứa các cặp key/value. Bạn chọn theo việc cần làm là giữ thứ tự, bỏ trùng hay tra theo key.
 
 | Interface | Đặc điểm | Class hay dùng |
 | --- | --- | --- |
@@ -27,8 +27,8 @@ Java có hai nhóm container: **`Collection`** chứa tập phần tử, **`Map`
 | `Map` | Key/value, key duy nhất | `HashMap` |
 | `Queue`/`Deque` | FIFO, LIFO, ưu tiên | `ArrayDeque`, `PriorityQueue` |
 
-### ArrayList và cách xoá an toàn
-**`ArrayList`** là mảng động. Khai báo bằng interface để đổi implementation chỉ sửa một dòng. Xoá lúc duyệt thì dùng **`removeIf`** hoặc `iterator.remove()`.
+### Xoá phần tử của ArrayList khi đang duyệt
+Xoá trong vòng for-each dễ gặp `ConcurrentModificationException` (CME). Hãy dùng **`removeIf`** hoặc `iterator.remove()`.
 
 ```java
 List<Integer> list = new ArrayList<>();
@@ -38,8 +38,8 @@ list.remove(1);                // xoá index 1
 list.remove(Integer.valueOf(1)); // xoá giá trị 1
 ```
 
-### HashSet tìm trùng thế nào
-`HashSet` là `HashMap` chỉ dùng key: **`hashCode`** chọn bucket (ô bảng băm), **`equals`** quyết định trùng. Class phải override cả hai.
+### HashSet tìm phần tử trùng bằng hashCode và equals
+`HashSet` dùng **`hashCode`** để chọn bucket (ngăn trong bảng băm), rồi dùng **`equals`** để so trong bucket đó. Class của bạn phải override cả hai.
 
 ```mermaid
 flowchart TD
@@ -49,8 +49,8 @@ flowchart TD
   C -->|không| E["Thêm vào bucket, trả true"]
 ```
 
-### Chọn loại Set
-Mặc định **`HashSet`**; cần thứ tự thêm vào thì **`LinkedHashSet`**; cần sắp xếp hoặc truy vấn khoảng thì **`TreeSet`** (cây đỏ-đen).
+### Chọn HashSet, LinkedHashSet hay TreeSet
+Thường dùng `HashSet`. Cần giữ thứ tự thêm vào thì dùng `LinkedHashSet`, cần sắp xếp hoặc tìm theo khoảng thì dùng `TreeSet`.
 
 | Set | Thứ tự duyệt | Chi phí |
 | --- | --- | --- |
@@ -58,27 +58,27 @@ Mặc định **`HashSet`**; cần thứ tự thêm vào thì **`LinkedHashSet`*
 | `LinkedHashSet` | Thứ tự thêm | O(1) trung bình |
 | `TreeSet` | Tăng dần | O(log n) |
 
-### Map gọn từ Java 8
-Bỏ kiểu "`get`, kiểm `null`, `put`" bằng các method mới. Hàm trong `merge`/`compute` trả `null` nghĩa là **xoá entry**.
+### Đếm và gom nhóm bằng merge, computeIfAbsent
+Các method này thay cho ba bước `get`, kiểm `null`, `put`. Hàm truyền vào `merge` hay `compute` trả về `null` thì entry bị xoá.
 
-- `getOrDefault(k, 0)`: chỉ đọc
-- `merge(word, 1, Integer::sum)`: đếm số lần
-- `computeIfAbsent(k, x -> new ArrayList<>())`: tạo khi thiếu
-- Nhiều thread dùng chung: `ConcurrentHashMap`
+- `getOrDefault(k, 0)` chỉ đọc, không ghi
+- `merge(word, 1, Integer::sum)` đếm số lần
+- `computeIfAbsent(k, x -> new ArrayList<>())` tạo khi thiếu
+- Nhiều thread cùng sửa thì dùng `ConcurrentHashMap`
 
 ### Ghi nhớ
 - `Map` không kế thừa `Collection`.
-- Override `equals` thì phải override `hashCode`.
-- Xoá lúc duyệt: `removeIf` hoặc `iterator.remove()`.
+- Override `equals` thì phải override cả `hashCode`.
+- Xoá khi đang duyệt thì dùng `removeIf` hoặc `iterator.remove()`.
 - Bọc tham số `removeAll` bằng `HashSet` để tránh O(n·m).
 ### Điểm phỏng vấn
-- Vì sao override cả hashCode? → Bằng nhau phải cùng hash, bucket chọn trước.
-- HashSet, LinkedHashSet, TreeSet? → Mặc định Hash; giữ thứ tự Linked; sắp xếp Tree.
-- ConcurrentHashMap khác synchronizedMap? → Đọc không khoá, ghi chỉ khoá bucket.
+- Vì sao phải override cả `hashCode`? → `HashSet` chọn bucket trước, nên hai object bằng nhau phải cùng hash.
+- Khi nào không dùng `HashSet`? → Giữ thứ tự thêm thì dùng `LinkedHashSet`, sắp xếp thì dùng `TreeSet`.
+- `ConcurrentHashMap` khác `synchronizedMap`? → Đọc không cần khoá, ghi chỉ khoá một bucket.
 ### Lỗi thường gặp
-- Quên `hashCode`, `HashSet` chứa hai object "bằng nhau".
-- `list.remove(1)` trên `List<Integer>` xoá index chứ không phải giá trị.
-- `Collections.copy` vào list rỗng: cần size đủ, capacity không tính.
+- Quên `hashCode` nên `HashSet` chứa hai object bằng nhau.
+- `list.remove(1)` trên `List<Integer>` xoá ở index 1, không xoá giá trị 1.
+- `Collections.copy` vào list rỗng báo lỗi vì list đích phải đủ size.
 ::::
 
 Job đồng bộ có hai danh sách mã khách, 100.000 người đang nhận tin và 100.000 mã đã huỷ. Nó cần bỏ những mã đã huỷ ra khỏi danh sách đầu. Java có sẵn lệnh cho việc này, viết được theo hai kiểu:
@@ -90,7 +90,7 @@ active.removeAll(new HashSet<>(cancelled));   // 5 mili giây
 
 Số đo trên JDK 25, trong trường hợp xấu nhất là hai danh sách không có mã nào chung. Kết quả của hai dòng giống hệt nhau.
 
-## Dò từng cái và tới thẳng ngăn
+## ArrayList dò từng phần tử, HashSet tìm theo hashCode
 
 Với mỗi khách trong `active`, `removeAll` hỏi: người này có trong `cancelled` không. `ArrayList` xếp phần tử thành một hàng dài, muốn trả lời thì so từ đầu hàng tới cuối hàng. 100.000 lần hỏi, mỗi lần so 100.000 cái, là 10 tỉ lần so.
 
@@ -98,7 +98,7 @@ Với mỗi khách trong `active`, `removeAll` hỏi: người này có trong `c
 
 `List` và `Set` là tên chung (interface): danh sách có thứ tự, và tập không trùng. `ArrayList` và `HashSet` là cách làm cụ thể. Khai báo biến bằng tên chung, `List<String> names = new ArrayList<>()`, thì sau này đổi cách làm chỉ sửa một chỗ.
 
-## Hai email giống hệt, Set giữ cả hai
+## HashSet giữ phần tử trùng khi thiếu equals và hashCode
 
 ```java
 class Email {
@@ -112,11 +112,11 @@ emails.add(new Email("a@x.com"));
 emails.size();   // 2
 ```
 
-Chưa ai nói cho Java biết thế nào là hai `Email` bằng nhau, nên mỗi lần `new` là một thứ riêng. `HashSet` dùng `hashCode` để chọn ngăn, rồi dùng `equals` để so với những cái đang nằm trong ngăn. Bạn phải viết cả hai, dựa trên cùng các field. Chỉ viết `equals` thì hai email bằng nhau nhưng rơi vào hai ngăn, và `size()` vẫn là 2.
+Hai email giống hệt nhau mà `HashSet` giữ cả hai. Class `Email` chưa định nghĩa thế nào là bằng nhau, nên Java coi mỗi lần `new` là một object khác. `HashSet` dùng `hashCode` để chọn ngăn, rồi dùng `equals` để so với những cái đang nằm trong ngăn. Bạn phải viết cả hai, dựa trên cùng các field. Chỉ viết `equals` thì hai email bằng nhau nhưng rơi vào hai ngăn, và `size()` vẫn là 2.
 
-Đổi class trên thành `record Email(String value) {}` thì Java tự sinh cả hai method, `size()` ra 1. Record cũng không sửa được sau khi tạo. Đó là điều nên có, vì sửa một object đang nằm trong `HashSet` thì nó ở lại ngăn cũ, còn lần tìm sau lại mở ngăn mới.
+Đổi class trên thành `record Email(String value) {}` thì Java tự sinh cả hai method, `size()` ra 1. Record cũng không sửa được sau khi tạo. Phần tử của `HashSet` nên như vậy, vì sửa một object đang nằm trong `HashSet` thì nó ở lại ngăn cũ, còn lần tìm sau lại mở ngăn mới.
 
-## Tra theo khoá
+## Đếm và gom nhóm theo khoá với HashMap
 
 `Map` giữ từng cặp khoá và giá trị, như danh bạ: đưa tên, nhận số điện thoại. `HashMap` tìm khoá theo đúng cách `HashSet` tìm phần tử, nên khoá cũng cần `equals` và `hashCode`. Hai việc hay làm nhất với nó là đếm và gom nhóm:
 
@@ -130,7 +130,7 @@ byCustomer.computeIfAbsent(order.customerId(), k -> new ArrayList<>()).add(order
 
 Dòng cuối đọc là: lấy danh sách đơn của khách này, chưa có thì tạo một danh sách rỗng, rồi thêm đơn vào.
 
-## Những lệnh add và remove dễ sai
+## Lỗi thường gặp khi gọi add và remove trên List
 
 ```java
 List<String> names = new ArrayList<>(List.of("An", "Binh", "Chi"));
@@ -144,11 +144,11 @@ List<String> fixed = List.of("a", "b");
 fixed.add("c");                               // UnsupportedOperationException
 ```
 
-`removeIf` thay cho vòng for-each có `remove` bên trong. Xoá trong for-each thường gặp `ConcurrentModificationException`, vì vòng lặp thấy danh sách bị sửa dưới chân mình. Khó chịu hơn là khi phần tử bị xoá đứng kế cuối: không có lỗi nào, vòng lặp chỉ dừng sớm và bỏ sót phần tử cuối.
+`removeIf` thay cho vòng for-each có `remove` bên trong. Xoá trong for-each thường gặp `ConcurrentModificationException`, vì vòng lặp phát hiện danh sách bị sửa trong lúc nó đang duyệt. Khó phát hiện hơn là khi phần tử bị xoá đứng kế cuối: không có lỗi nào, vòng lặp chỉ dừng sớm và bỏ sót phần tử cuối.
 
 Với danh sách số nguyên, `remove(1)` hiểu 1 là vị trí. Còn `List.of` và `stream().toList()` trả về danh sách không sửa được. Nhận một danh sách từ hàm khác mà cần thêm bớt thì chép ra trước, `new ArrayList<>(list)`.
 
-## Khi ba cái trên chưa đủ
+## Khi nào dùng LinkedHashSet, TreeMap, ConcurrentHashMap
 
 ```mermaid
 flowchart LR
@@ -163,7 +163,7 @@ Bỏ trùng mà vẫn giữ thứ tự thêm vào thì dùng `LinkedHashSet`. `T
 
 ## Bài tập
 
-### Bài 1: Duyệt hàm bỏ trùng
+### Bài 1: Tìm lỗi trong hàm bỏ email trùng
 
 AI viết hàm này, mô tả là "bỏ email trùng, giữ thứ tự". Danh sách thật có 50.000 email. Có hai lỗi, một về tốc độ, một về kết quả. Tìm cả hai, nêu cách chứng minh, rồi sửa.
 
@@ -183,14 +183,14 @@ Về kết quả, nó tìm bản chữ thường nhưng lại cất bản gốc.
 Sửa: thêm `Set<String> seen = new HashSet<>();`, trong vòng lặp viết `if (seen.add(e.toLowerCase(Locale.ROOT))) out.add(e);`. `add` của Set trả `false` khi đã có, nên một dòng làm được cả kiểm lẫn cất.
 ::::
 
-### Bài 2: Đọc sự cố `UnsupportedOperationException`
+### Bài 2: Tìm nguyên nhân lỗi `UnsupportedOperationException`
 
 AI viết lại `findActiveUsers()` từ vòng `for` sang `users.stream().filter(...).toList()` và ghi "không đổi hành vi". Sau đó `POST /users/import` trả 500, log báo `UnsupportedOperationException` tại `ImportService.java:58`, dòng `active.add(newUser)`. Vì sao, và sửa ở đâu?
 
 ::::deep[Lời giải Bài 2]
 Code cũ trả một `ArrayList` nên thêm vào được. `toList()` trả danh sách không sửa được. Nội dung như nhau, nhưng thứ người gọi được phép làm với nó đã đổi.
 
-Sửa ở `ImportService`: `var active = new ArrayList<>(findActiveUsers());`. Chỗ nào cần sửa thì tự chép ra, những chỗ khác vẫn yên tâm là không ai thêm bớt vào danh sách của mình. Viết thêm một test đi qua dòng `add` đó, vì test cũ rõ ràng chưa chạm tới.
+Sửa ở `ImportService`: `var active = new ArrayList<>(findActiveUsers());`. Chỗ nào cần sửa danh sách thì tự chép ra một bản, nhờ vậy danh sách gốc không bị ai thêm bớt. Viết thêm một test đi qua dòng `add` đó, vì test cũ rõ ràng chưa chạm tới.
 ::::
 
 ## Từ vựng tiếng Anh

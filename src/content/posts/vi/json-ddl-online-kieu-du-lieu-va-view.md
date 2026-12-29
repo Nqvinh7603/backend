@@ -17,8 +17,8 @@ Thêm cột giờ gần như tức thì, nhưng câu `ALTER` vẫn cần khoá c
 :::
 
 ::::sheet
-### Bỏ cột dự phòng c1..c6
-Cột JSON và cột dự phòng là lời giải cho giới hạn của **MySQL cũ**. Giờ thêm cột thật gần như miễn phí, nên cứ thêm qua migration.
+### Thêm cột bằng migration thay cho cột dự phòng c1..c6
+Người ta từng tạo sẵn cột dự phòng vì MySQL cũ phải chép lại cả bảng khi thêm cột. Giờ thêm cột chỉ mất vài mili giây.
 
 | Thao tác (1 triệu dòng) | Thời gian |
 | --- | --- |
@@ -26,8 +26,8 @@ Cột JSON và cột dự phòng là lời giải cho giới hạn của **MySQL
 | MySQL `ADD COLUMN`, `COPY` (cách cũ) | 3,56 s |
 | PostgreSQL 11+ thêm cột default hằng | 1–3 ms |
 
-### Cột thật hay JSON
-Thuộc tính để **lọc, JOIN, sắp xếp, constraint** thành cột thật; thuộc tính **thưa, chỉ hiển thị** để trong JSON. Trường JSON vẫn index được khi cần.
+### Chọn cột thật hay cột JSON
+Thuộc tính dùng để lọc, JOIN, sắp xếp hay ràng buộc thì làm cột thật. Thuộc tính ít dòng có và chỉ để hiển thị thì để trong JSON.
 
 ```sql
 -- MySQL 8: generated column + index thường
@@ -40,8 +40,8 @@ ALTER TABLE app_user
 CREATE INDEX ON app_user ((data->>'referral_code'));
 ```
 
-### ALTER online vẫn có thể tắc
-ALTER "online" vẫn cần **metadata lock** độc quyền một chốc ở đầu và cuối. Một **transaction dài** đang chạm bảng làm ALTER chờ, và mọi truy vấn mới xếp hàng sau nó.
+### ALTER TABLE online vẫn phải chờ khoá bảng
+ALTER online vẫn cần khoá độc quyền cả bảng trong chốc lát, MySQL gọi là **metadata lock**. Một transaction dài đang đọc bảng làm ALTER và mọi truy vấn mới phải chờ.
 
 ```mermaid
 flowchart TD
@@ -51,38 +51,37 @@ flowchart TD
   A -.->|phòng| L["lock_timeout 3 s, thử lại"]
 ```
 
-### Chọn kiểu dữ liệu
-**Nhỏ hơn** thường tốt hơn, **đơn giản** là tốt, tránh NULL nếu được nhưng không bịa giá trị giả.
+### Chọn kiểu dữ liệu cho tiền, giờ và id
+Nên chọn kiểu nhỏ và đơn giản nhất mà vẫn đủ dùng.
+- Tiền dùng `DECIMAL` hoặc số nguyên theo đơn vị nhỏ nhất
+- `TIMESTAMP` của MySQL đổi theo `time_zone`, chỉ tới năm 2038
+- `INT(1)` và `INT(11)` chỉ khác độ rộng hiển thị
+- Id của bảng có thể lớn thì dùng `BIGINT` ngay từ đầu
 
-- Tiền: `DECIMAL` hoặc số nguyên đơn vị nhỏ nhất, không `FLOAT`
-- MySQL: `TIMESTAMP` đổi theo `time_zone`, dừng ở 2038
-- `INT(1)` = `INT(11)`: chỉ là độ rộng hiển thị
-- Id có thể lớn: `BIGINT` ngay từ đầu
+### View và materialized view
+**View** chỉ lưu câu truy vấn. Nó chậm khi database phải tính gần hết view rồi mới lọc.
 
-### View: công thức, không phải món ăn
-**View** chỉ lưu câu truy vấn. Nhanh khi database gộp được vào truy vấn của bạn, chậm bất ngờ khi phải **tính toàn bộ view** trước.
-
-- View có `GROUP BY` bị JOIN: 65 ms, viết thẳng 0,05 ms
-- PostgreSQL: view mặc định chạy với quyền chủ view
-- Kiểm quyền người gọi: `security_invoker`
-- Materialized view: nhanh nhưng có thể cũ
+- JOIN vào view có `GROUP BY` mất 65 ms, viết thẳng mất 0,05 ms
+- View của PostgreSQL mặc định chạy với quyền của chủ view
+- `security_invoker` bắt view kiểm quyền của người gọi
+- **Materialized view** đọc nhanh nhưng dữ liệu có thể cũ
 
 ### Ghi nhớ
-- Cột dự phòng `c1..c6` là anti-pattern.
-- Lọc, JOIN, constraint: cột thật; thưa: JSON.
+- Không tạo sẵn cột dự phòng `c1..c6`.
+- Thuộc tính để lọc, JOIN dùng cột thật, chỉ hiển thị dùng JSON.
 - Migration đặt `lock_timeout` ngắn và thử lại.
 - Tiền không bao giờ dùng `FLOAT`/`DOUBLE`.
 ### Điểm phỏng vấn
-- Vì sao không lưu tiền bằng FLOAT? → Nhị phân không biểu diễn chính xác 0,1.
-- ALTER online vẫn tắc vì sao? → Chờ metadata lock sau transaction dài.
-- View có lưu dữ liệu không? → Không, chỉ lưu câu truy vấn.
+- Vì sao không lưu tiền bằng FLOAT? → Vì số nhị phân không biểu diễn chính xác được 0,1.
+- Vì sao ALTER online vẫn làm API đứng? → Vì nó chờ khoá sau một transaction dài và các truy vấn khác chờ theo.
+- View có lưu dữ liệu không? → Không, view chỉ lưu câu truy vấn.
 ### Lỗi thường gặp
-- JOIN vào view có `GROUP BY` rồi thắc mắc truy vấn chậm.
-- Tưởng `DATETIME` của MySQL đổi theo múi giờ; đó là `TIMESTAMP`.
-- Cấp quyền trên view để phân quyền, quên view chạy với quyền chủ.
+- JOIN vào view có `GROUP BY` mà không biết vì sao chậm.
+- Tưởng `DATETIME` của MySQL đổi theo múi giờ, trong khi kiểu đó là `TIMESTAMP`.
+- Phân quyền bằng view mà quên view chạy với quyền của chủ view.
 ::::
 
-Chuyện của một buổi chiều:
+Đây là diễn biến một sự cố khi thêm cột trên production:
 
 ```text
 13:58  job báo cáo bắt đầu đọc bảng orders
@@ -91,15 +90,15 @@ Chuyện của một buổi chiều:
 14:10  job báo cáo xong, API sống lại
 ```
 
-Câu `ALTER` này đã chạy thử, mất 3 ms. Nó không sai chỗ nào. Mười phút kia là thời gian đứng chờ.
+Câu `ALTER` này đã chạy thử, mất 3 ms. Bản thân câu lệnh không sai. Mười phút kia là thời gian nó chờ lấy khoá trên bảng `orders`.
 
-## Một câu chờ, cả bảng chờ theo
+## ALTER TABLE chờ khoá làm các truy vấn sau cũng phải chờ
 
-Thêm một cột cho phép NULL chỉ sửa phần mô tả bảng, không đụng tới dữ liệu, nên bảng to mấy cũng nhanh. Nhưng để sửa phần mô tả, nó cần một khoảnh khắc không ai đang dùng bảng. Job báo cáo đang đọc dở, nên `ALTER` đứng chờ.
+Thêm một cột cho phép NULL chỉ sửa phần mô tả bảng (metadata), không đụng tới dữ liệu, nên bảng to mấy cũng nhanh. Nhưng để sửa phần mô tả, nó cần một khoảnh khắc không ai đang dùng bảng. Job báo cáo đang đọc dở, nên `ALTER` đứng chờ.
 
 Khoá được cấp theo thứ tự tới. Các câu `SELECT` của khách tới sau `ALTER` thì xếp sau nó, dù chúng với job báo cáo vốn chẳng cản gì nhau. Vài giây sau connection pool cạn. Mở `pg_stat_activity` ra sẽ thấy cả hàng dài `wait_event = relation` trên `orders`.
 
-Gặp lúc đang xảy ra thì huỷ câu `ALTER` bằng `pg_cancel_backend`, hàng chờ chạy lại ngay. Còn để lần sau không có chuyện này, dặn nó đừng chờ lâu:
+Gặp lúc đang xảy ra thì huỷ câu `ALTER` bằng `pg_cancel_backend`, hàng chờ chạy lại ngay. Còn để lần sau không có chuyện này, hãy giới hạn thời gian nó được chờ khoá:
 
 ```sql
 SET lock_timeout = '3s';                     -- PostgreSQL
@@ -118,13 +117,13 @@ ALTER TABLE orders ADD CONSTRAINT note_nn NOT NULL note NOT VALID;
 ALTER TABLE orders VALIDATE CONSTRAINT note_nn;
 ```
 
-Sau 3 giây không lấy được khoá thì migration thất bại, chạy lại lúc khác. Deploy đỏ một lần vẫn dễ chịu hơn API đứng. Báo cáo dài thì cho chạy trên replica. Nếu `CREATE INDEX CONCURRENTLY` hỏng giữa chừng, nó để lại một index ở trạng thái `INVALID`, phải xoá rồi tạo lại.
+Sau 3 giây không lấy được khoá thì migration thất bại, chạy lại lúc khác. Một lần deploy thất bại vẫn đỡ hơn API ngừng phục vụ. Báo cáo dài thì cho chạy trên replica. Nếu `CREATE INDEX CONCURRENTLY` hỏng giữa chừng, nó để lại một index ở trạng thái `INVALID`, phải xoá rồi tạo lại.
 
 Đổi tên hay đổi kiểu cột thì đừng làm trong một câu, vì bản code cũ vẫn đang chạy lúc deploy. Thêm cột mới, ghi vào cả hai, chép dữ liệu cũ theo từng lô, chuyển phần đọc sang, rồi mới bỏ cột cũ. Cách này tên là expand/contract.
 
-## Cột thật hay nhét vào JSON
+## Thuộc tính để lọc dùng cột thật, để hiển thị dùng JSON
 
-Ngày thêm cột còn phải chép lại cả bảng, người ta đặt sẵn `c1` tới `c6` để dành, và vài năm sau không ai nhớ `c4` là gì. Giờ thêm cột mất vài mili giây, không còn lý do đó nữa.
+Hồi thêm cột còn phải chép lại cả bảng, người ta tạo sẵn các cột `c1` tới `c6` để dành, và vài năm sau không ai nhớ `c4` là gì. Giờ thêm cột mất vài mili giây nên không cần tạo sẵn như vậy nữa.
 
 ```mermaid
 flowchart TD
@@ -137,21 +136,21 @@ flowchart TD
 
 Mã giới thiệu, thứ bạn sẽ tìm theo và cần duy nhất, là cột thật. Màu áo của sản phẩm này, dung tích của sản phẩm kia, mỗi loại một kiểu và chỉ để hiện ra, thì để trong JSON. Thỉnh thoảng cần lọc theo một trường JSON thì đặt index lên biểu thức như trên. Khi trường đó có mặt trong hầu hết các `WHERE`, đưa nó ra thành cột.
 
-## Tiền, giờ và số lớn
+## Tiền dùng DECIMAL, giờ dùng timestamptz, id dùng BIGINT
 
 Vài kiểu dữ liệu chọn sai từ đầu thì sửa rất mệt. Tiền dùng `DECIMAL` hoặc số nguyên theo đơn vị nhỏ nhất, đừng dùng `FLOAT`, nó không ghi được chính xác 0,1. Giờ thì PostgreSQL dùng `timestamptz`. Ở MySQL, `TIMESTAMP` tự đổi theo múi giờ của connection và chỉ đi tới năm 2038, `DATETIME` thì để nguyên những gì bạn ghi. Id của bảng có thể lớn thì `BIGINT` ngay, vì đổi kiểu cột là phải ghi lại cả bảng.
 
-## View che mất một GROUP BY
+## View có GROUP BY làm truy vấn JOIN chậm
 
 View là câu truy vấn được đặt tên, tiện để che bớt JOIN hay giữ tên cũ sau khi đổi bảng. Nó không lưu dữ liệu, trừ materialized view, loại này đọc nhanh nhưng là số của lần làm mới gần nhất.
 
-Có một view đếm số bài của mỗi tác giả, trên 2 triệu bài. Ai đó JOIN ba tác giả vào nó, trông rất nhẹ, mà mất 65 ms, vì database đếm gần như cho mọi tác giả rồi mới lấy ba người. Viết thẳng, đếm riêng từng người bằng `LATERAL`, thì 0,05 ms. Gặp một view trong câu chậm, hãy mở định nghĩa của nó ra xem có `GROUP BY` không.
+Ví dụ một view đếm số bài của mỗi tác giả, trên 2 triệu bài. Câu truy vấn JOIN ba tác giả vào view này trông rất nhẹ mà mất 65 ms, vì database đếm gần như cho mọi tác giả rồi mới lấy ba người. Viết thẳng, đếm riêng từng người bằng `LATERAL`, thì 0,05 ms. Gặp một view trong câu truy vấn chậm, hãy mở định nghĩa của nó ra xem có `GROUP BY` không.
 
 Ở PostgreSQL, view còn chạy với quyền của người tạo ra nó. Bảng có phân quyền theo dòng mà đọc qua view thì phân quyền ấy bị bỏ qua, trừ khi tạo view với `security_invoker = true`.
 
 ## Bài tập
 
-### Bài 1: Migration "online, chạy vài ms"
+### Bài 1: Tìm lỗi trong migration thêm cột cho bảng 50 triệu dòng
 
 AI viết migration này cho PostgreSQL 19, bảng `app_user` có 50 triệu dòng, ghi "online, không downtime, chạy vài ms". Có ba chỗ hỏng. Bạn tìm ra, nói cách chứng minh, rồi sửa.
 
@@ -162,7 +161,7 @@ CREATE INDEX app_user_referral_idx ON app_user (referral_code);
 ```
 
 ::::deep[Lời giải Bài 1]
-Câu đầu ghi lại cả bảng. Mặc định là một hằng số thì PostgreSQL chỉ cần nhớ nó, còn `uuidv7()` cho mỗi dòng một giá trị khác nên phải ghi từng dòng, và khoá bảng suốt lúc đó. Một triệu dòng mất khoảng 1 giây, 50 triệu là cỡ một phút cả bảng đứng. Thêm cột cho phép NULL, đặt mặc định cho dòng mới, chép dòng cũ theo lô, rồi thêm `NOT NULL ... NOT VALID` và `VALIDATE`.
+Câu đầu ghi lại cả bảng. Mặc định là một hằng số thì PostgreSQL chỉ cần nhớ nó, còn `uuidv7()` cho mỗi dòng một giá trị khác nên phải ghi từng dòng, và khoá bảng suốt lúc đó. Một triệu dòng mất khoảng 1 giây, 50 triệu dòng thì cả bảng bị khoá khoảng một phút. Thêm cột cho phép NULL, đặt mặc định cho dòng mới, chép dòng cũ theo lô, rồi thêm `NOT NULL ... NOT VALID` và `VALIDATE`.
 
 Câu thứ hai không ghi `STORED` nên cột được tính lúc đọc, không nằm trên đĩa. Câu thứ ba vì vậy báo `indexes on virtual generated columns are not supported`. Bỏ cột đó, đặt index lên biểu thức `((data->>'referral_code'))`. MySQL thì cho index cột loại này.
 

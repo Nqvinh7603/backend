@@ -18,7 +18,7 @@ Java code is compiled to bytecode, and a program called the JVM runs that byteco
 
 ::::sheet
 ### What Java is
-Java is a **high-level**, statically typed language from 1995. It runs anywhere thanks to the **JVM**; C code has to be recompiled for every OS.
+Java is a high-level, statically typed language from 1995. A compiled file runs on every OS that has a JVM, while C code has to be recompiled for each OS.
 
 | Language layer | Example |
 | --- | --- |
@@ -26,8 +26,8 @@ Java is a **high-level**, statically typed language from 1995. It runs anywhere 
 | Assembly (translated by an assembler) | `mov eax, 2` |
 | High-level | Java, Go, Python, C |
 
-### How Java runs
-`javac` compiles code to **bytecode** (an intermediate instruction set, independent of the CPU). The JVM interprets it first, then the **JIT** compiles frequently run code to native code.
+### How Java runs with bytecode, the JVM and the JIT
+`javac` compiles code to **bytecode**, an intermediate instruction set that doesn't depend on the CPU. The JVM interprets it first, then the **JIT** compiles frequently run code to native code.
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,7 @@ flowchart LR
 ```
 
 ### JDK, JRE and JVM
-Three nested layers: the **JVM** runs bytecode, the **JRE** adds the standard library to run apps, the **JDK** adds the tools to build them. Developers install the JDK.
+The JVM runs bytecode. The JRE adds the standard library for running apps. The **JDK** adds the tools for writing them, so developers install the JDK.
 
 ```mermaid
 flowchart TD
@@ -55,45 +55,45 @@ flowchart TD
   end
 ```
 
-### The LTS releases
-A new release ships every **six months**, but regular releases are only patched until the next one ships. Companies move from one **LTS** (long-term support) release to the next.
+### The Java LTS releases
+A new Java release ships every six months, but regular releases are only patched until the next one. Companies usually run an **LTS** release, which gets fixes for years.
 
-- **8**: lambdas, Streams, `java.time`
-- **17**: records, sealed classes, switch expressions
-- **21**: virtual threads, pattern matching for `switch`
-- **25**: compact source files, `main` without `static`
+- Java 8 has lambdas, Streams, `java.time`
+- Java 17 has records, sealed classes, switch expressions
+- Java 21 has virtual threads, pattern matching for `switch`
+- Java 25 has compact source files, `main` without `static`
 
-### Picking a version for a new project
-Pick the **latest LTS** your key libraries (Spring Boot, monitoring agents, build plugins) support, then **pin** the version in the build and the Docker image.
+### Picking a Java version for a new project
+Pick the latest LTS that Spring Boot and your other key libraries support, then write that version in the build file and the Docker image.
 
 | Version | When to pick it |
 | --- | --- |
-| 25 | Default, longest patches; check libraries first |
-| 21 | The safe choice, mature ecosystem |
-| 26, 27 | Only with good CI, upgrade every six months |
-| 8, 11 | Legacy only; Spring Boot 3 and 4 need at least 17 |
+| 25 | The default for new projects, patched the longest |
+| 21 | When a library you must have doesn't run on 25 yet |
+| 27 | When you accept an upgrade every six months |
+| 8, 11 | Legacy systems only, as Spring Boot 3 and 4 need at least 17 |
 
-### Setting up your environment
-Install a **JDK** (an IDE doesn't replace it) and set `JAVA_HOME` so Maven and Gradle know which JDK to use.
+### Installing the JDK and setting JAVA_HOME
+Install a JDK, then set the `JAVA_HOME` environment variable so Maven and Gradle know which JDK to use.
 
-- Check: `java -version` and `javac -version`
-- Pin in Maven: `<maven.compiler.release>25</maven.compiler.release>`
-- Docker: `eclipse-temurin:25-jre`, never `latest`
-- Several JDKs: switch with SDKMAN!, jenv or asdf
+- Check with `java -version` and `javac -version`
+- In Maven set `<maven.compiler.release>25</maven.compiler.release>`
+- In Docker use `eclipse-temurin:25-jre`, never `latest`
+- With several JDKs, switch using SDKMAN!, jenv or asdf
 
 ### Remember
-- Java runs anywhere thanks to the JVM, not to being high-level.
-- JVM ⊂ JRE ⊂ JDK; developer machines need the JDK.
-- LTS: 8, 11, 17, 21, 25; since 17, one every two years.
-- JIT: slow start, fast later, so you need warm-up.
+- Java runs on many operating systems because each has its own JVM.
+- The JDK contains the JRE, which contains the JVM.
+- The LTS releases are 8, 11, 17, 21 and 25.
+- A Java app starts slow and speeds up thanks to the JIT.
 ### Interview points
-- JDK vs JRE vs JVM? → JVM runs, JRE adds libraries, JDK adds tools.
-- Why "write once, run anywhere"? → One bytecode, a JVM for every platform.
-- Which version for a new project? → Latest LTS your libraries support: 25 or 21.
+- How do JDK, JRE and JVM differ? → The JVM runs bytecode, the JRE adds the standard library, the JDK adds developer tools.
+- Why is Java "write once, run anywhere"? → The bytecode is shared, and each OS has its own JVM.
+- Which version for a new project? → Java 25, or 21 if a library doesn't support 25 yet.
 ### Common mistakes
-- Calling Java "purely OOP": its 8 primitive types aren't objects.
-- Calling Java "secure thanks to its sandbox": the Security Manager is disabled since Java 24.
-- Benchmarking a Java service without warm-up, before the JIT has kicked in.
+- Calling Java "purely OOP", although its 8 primitive types aren't objects.
+- Calling Java "secure thanks to its sandbox", although the Security Manager is disabled since Java 24.
+- Measuring a Java service without warm-up, before the JIT has compiled the busy code.
 ::::
 
 You write your first Java program and save it as `Hello.java`:
@@ -119,27 +119,27 @@ java.lang.UnsupportedClassVersionError: Hello has been compiled by a more recent
 
 69 is the code for Java 25, the version you have. 65 is Java 21, the version they have. To see why that gap stops the program, we need to look at what `Hello.class` contains.
 
-## Inside Hello.class
+## Bytecode, the JVM and the version number in a .class file
 
 A CPU only understands its own set of instructions, called machine code. C and Go are translated straight into machine code, so you need one build for Windows, another for Mac and another for a Linux server. That translation is called compiling.
 
-Java stops halfway. `javac` turns your code into bytecode, a set of in-between instructions that belongs to no CPU. When you type `java`, the machine starts a program called the JVM (Java Virtual Machine), which reads the bytecode and carries it out. Every operating system has its own JVM, while the `.class` file is shared. You can be on a Mac and your friend on Windows.
+Java splits this into two steps. `javac` turns your code into bytecode, a set of intermediate instructions that belongs to no CPU. When you type `java`, the machine starts a program called the JVM (Java Virtual Machine), which reads the bytecode and carries it out. Every operating system has its own JVM, while the `.class` file is shared. You can be on a Mac and your friend on Windows.
 
-What the JVM does care about is the version. Each `.class` file starts with a note of which Java it was compiled for. A JVM runs bytecode from its own version or older ones, and refuses anything newer right away, because there may be things in it that it doesn't know yet. Once your friend installs Java 25, the file runs.
+The JVM does check the version number. Each `.class` file starts with a note of which Java it was compiled for. A JVM runs bytecode from its own version or older ones, and refuses anything newer right away, because there may be things in it that it doesn't know yet. Once your friend installs Java 25, the file runs.
 
-## Install the JDK, version 25
+## JVM, JRE and JDK compared, and choosing Java 25 LTS
 
 The download page has three abbreviations that are easy to mix up. You have just met the JVM. Add the standard library, the ready-made code such as `IO.println`, and you get the JRE, which is enough to run programs. Add `javac` and the other tools for people who write code, and you get the JDK. You write code, so install the JDK. Several vendors package it; I use Eclipse Temurin because it is free and has Docker images ready.
 
-As for versions, a new Java comes out every six months, but most of them only get fixes until the next one arrives. The ones that get fixes for years are called LTS (long-term support): 8, 11, 17, 21 and 25. The next LTS is expected to be 29, in September 2027. Java 27 is indeed newer than 25, but choosing it means signing up for an upgrade every six months.
+As for versions, a new Java comes out every six months, but most of them only get fixes until the next one arrives. The ones that get fixes for years are called LTS (long-term support): 8, 11, 17, 21 and 25. The next LTS is expected to be 29, in September 2027. Java 27 is newer than 25 but isn't an LTS, so using it means upgrading every six months.
 
 So for a new project I pick 25. Spring Boot 4, the usual framework for web applications in Java, needs at least Java 17 and runs on 25. Step back to 21 only when a library you can't do without doesn't run on 25 yet.
 
-## Most Java code runs on servers
+## Java on servers and the JIT warm-up period
 
 You will find Java mostly behind websites and apps: banks, e-wallets, online marketplaces. Kafka and Elasticsearch, two pieces of software every backend developer meets sooner or later, run on the JVM too. Android apps were once written mainly in Java, and new ones are now usually in Kotlin.
 
-On a server you will notice one habit of Java: right after it starts, it is slow.
+On a server, a Java program is usually slow right after it starts.
 
 ```mermaid
 flowchart LR
@@ -148,11 +148,11 @@ flowchart LR
   C -->|"hot code"| D["JIT to machine code"]
 ```
 
-At first the JVM reads each bytecode instruction and carries it out, which is called interpreting. It also counts as it goes. When a piece of code is called often, a part of the JVM named the JIT (just-in-time compiler) translates it to machine code, and from then on that piece runs much faster. This early stretch is called warm-up, and a speed measured during it doesn't tell you much.
+At first the JVM reads each bytecode instruction and carries it out, which is called interpreting. It also counts as it goes. When a piece of code is called often, a part of the JVM named the JIT (just-in-time compiler) translates it to machine code, and from then on that piece runs much faster. This early stretch is called warm-up, and a measurement taken during it doesn't reflect the program's real speed.
 
-## Meeting 69 and 65 again at work
+## Set the same Java version in pom.xml and the Dockerfile
 
-Your laptop has JDK 25 and every test passes. The app is packed into a Docker image, a bundle holding the app and everything it needs to run, but the Java inside that bundle is still 21. On the server, the app stops the moment it starts.
+The 69.0 and 65.0 error from the start of this post is common at work too. Say your laptop has JDK 25 and every test passes. The app is packed into a Docker image, a bundle holding the app and everything it needs to run, but the Java inside that bundle is still 21. On the server, the app stops the moment it starts.
 
 To avoid this, write the version into the files that live next to the code, and write the same one everywhere:
 
@@ -167,11 +167,11 @@ javap -v Hello.class | grep major    # major version: 69
 
 Don't write `latest` in a Dockerfile, because it means one version today and another in a few months. If you ask an AI to upgrade Java, have it list every file that mentions the version before it changes anything.
 
-With the JDK installed, go on to [part 2](https://steelreed.com/en/posts/hello-world-va-ba-loai-loi-java/) to write your first program yourself and see the ways it can break.
+With the JDK installed, go on to [part 2](https://steelreed.com/en/posts/hello-world-va-ba-loai-loi-java/) to write your first program yourself and learn the three common kinds of errors.
 
 ## Exercises
 
-### Exercise 1: Review an "upgrade to Java 25" PR
+### Exercise 1: Review a PR that upgrades a service to Java 25
 
 An AI opens a PR (a proposed code change) that says "upgraded the service to Java 25, build green". It changes two lines: `<java.version>` in `pom.xml` goes from 21 to 25, and on the machine that runs the tests automatically (CI), `java-version: '21'` becomes `'25'`. The Dockerfile still says `FROM eclipse-temurin:21-jre`. What happens on the server, and what is missing from the PR?
 
@@ -183,7 +183,7 @@ The PR has to move the Dockerfile to `eclipse-temurin:25-jre`, and update `.sdkm
 Before approving, open the "System Requirements" page for your exact Spring Boot version and make sure it supports 25. If the image contains a monitoring agent (APM), check that too.
 ::::
 
-### Exercise 2: Two slow minutes after every deploy
+### Exercise 2: A Java API is slow for two minutes after every deploy
 
 After every deploy, the API's p99 (99% of requests are faster than this) is 900 ms for about 2 minutes, then drops to 40 ms. CPU on the new machines climbs to 95% during that time and then falls. The log has no errors, and memory cleanup (GC) looks normal. What is going on, what do you do now, and what about the long run?
 

@@ -17,11 +17,11 @@ Terraform remembers what it created in a state file, and most team accidents com
 
 The plan says it will `destroy` the production database. All the author did was rename a resource to make it easier to read, and luckily somebody took the time to read the plan to the end.
 
-It is the second scare for this team of 4. Everyone runs Terraform from a laptop, and the state file is committed to the repo. The time before, two people applied at almost the same moment, the second overwrote the first one's state, and a security group disappeared from it. It still exists on AWS, but Terraform no longer knows about it.
+It is the second time this team of 4 has come close to a serious incident. Everyone runs Terraform from a laptop, and the state file is committed to the repo. The time before, two people applied at almost the same moment, the second overwrote the first one's state, and a security group disappeared from it. It still exists on AWS, but Terraform no longer knows about it.
 
-Both times it was about the state. Terraform doesn't ask AWS "what have I created". It looks it up in this file, which says which name in the code belongs to which resource out there. If the file is wrong or the names don't match, the plan it works out is wrong too.
+Both times the cause was the state. Terraform doesn't ask AWS what it has created. It looks in this file, which records which name in the code belongs to which resource on AWS. If the file is wrong or the names don't match, the plan it works out is wrong too.
 
-## Getting state out of the repo
+## Storing Terraform state in S3 with a lock
 
 ```hcl
 # envs/prod/main.tf
@@ -37,11 +37,11 @@ terraform {
 }
 ```
 
-With state in S3, everybody reads the same copy. `use_lockfile` lets one person write at a time, and the second has to wait. Older articles tell you to create a DynamoDB table for the lock; since Terraform 1.11 you don't need it. Turn on versioning for the bucket so there is a way back. The state also contains things like the database password in readable form, so very few people should have access to that bucket.
+With state in S3, everybody reads the same copy. `use_lockfile` lets one person write at a time. The second person's command fails right away, unless you add `-lock-timeout=5m` to make it wait. Older articles tell you to create a DynamoDB table for the lock; since Terraform 1.11 you don't need it. Turn on versioning for the bucket so you can restore an older state. The state also contains things like the database password in readable form, so very few people should have access to that bucket.
 
-Now and then you get `Error acquiring the state lock` when nobody is running anything. Usually a CI job was cut off halfway and left its lock behind. Ask the team to be sure, then release it with `terraform force-unlock <LOCK_ID>`. Don't add `-lock=false` to get past it, because that puts you right back to two people overwriting each other.
+Now and then you get `Error acquiring the state lock` when nobody is running anything. Usually a CI job was cut off halfway and left its lock behind. Ask the team to be sure, then release it with `terraform force-unlock <LOCK_ID>`. Don't add `-lock=false` to get past the error, because then two people can overwrite each other's state again.
 
-## Dev and prod stand apart
+## Separating dev and prod with shared modules
 
 ```mermaid
 flowchart TD
@@ -66,7 +66,7 @@ The `?ref=v2.1.0` part pins the version. Without it, someone edits the module an
 
 In return, each new environment is one more nearly identical directory to keep in step. If the state of one environment grows too large, split it by how dangerous it is, with the network in one, the database in another and the app in a third, so that a change to the app has no chance of touching the database.
 
-## Renaming without deleting
+## Renaming resources with moved blocks
 
 When you rename a resource or move it into a module, Terraform sees an old name disappear and a new one appear. It takes that as delete one, create the other. You have to tell it the two are the same thing:
 
@@ -79,15 +79,15 @@ moved {
 
 Run the plan again and `destroy` turns into "has moved". For a resource somebody once created by hand, use an `import` block to take it in, along with `terraform plan -generate-config-out=generated.tf` to get a first draft of the code. Both live in the code, so they can be reviewed, unlike a command that edits state from someone's laptop.
 
-## Only CI applies
+## Letting only CI run terraform apply
 
-When a PR is opened, CI runs the plan with a role that can only read, and posts the result on the PR. After someone approves and it is merged, CI applies with a different role. Both roles get temporary credentials through OIDC, so there is no access key in the CI variables. The prod role should also be limited to the exact repo and environment allowed to borrow it.
+When a PR is opened, CI runs the plan with a role that can only read, plus write and delete the `.tflock` lock file, and posts the result on the PR. After someone approves and it is merged, CI applies with a different role. Both roles get temporary credentials through OIDC, so there is no access key in the CI variables. The prod role should also be limited to the exact repo and environment allowed to use it.
 
-Whoever reviews the plan looks first for the word `destroy` and the sign `-/+` (delete and create again). If either stands next to a database or a bucket, stop and ask. When the plan wants to change something the PR never mentions, somebody has probably edited it by hand in the console. Bring that change into the code, or let Terraform put it back, but choose one instead of applying to make it go away.
+Whoever reviews the plan looks first for the word `destroy` and the sign `-/+` (delete and create again). If either stands next to a database or a bucket, stop and ask. When the plan wants to change something the PR never mentions, somebody has probably edited it by hand in the console. Decide whether to bring that change into the code or let Terraform put it back, and only then apply.
 
 ## Exercises
 
-### Exercise 1: Review a PR written by AI
+### Exercise 1: Review a PR that groups IAM users with count
 
 The AI describes the PR as "group three IAM users into a list to tidy up, nothing changes". The plan says 3 to add, 3 to destroy. What is wrong, and how do you fix it?
 

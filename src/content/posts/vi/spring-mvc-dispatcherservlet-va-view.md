@@ -17,8 +17,8 @@ Mọi request vào Spring MVC đi qua cùng một chỗ là `DispatcherServlet`,
 :::
 
 ::::sheet
-### MVC trong Spring
-**Controller** nhận request và chọn view; **Model** là gói dữ liệu đưa cho view, không phải bảng database; **View** sinh HTML từ model.
+### Controller, Model và View trong Spring MVC
+Controller nhận request và chọn view. Model là dữ liệu đưa cho view, khác với bảng trong database.
 
 | Thành phần | Việc |
 | --- | --- |
@@ -26,8 +26,8 @@ Mọi request vào Spring MVC đi qua cùng một chỗ là `DispatcherServlet`,
 | Model | Map tên → giá trị cho view |
 | View | Template sinh HTML |
 
-### Đường đi của một request
-Filter (có Spring Security) chạy trước, rồi **DispatcherServlet** điều phối. Bảng URL → method dựng **một lần lúc khởi động**, mỗi request chỉ tra bảng.
+### Request đi qua DispatcherServlet
+Các filter, gồm cả Spring Security, chạy trước rồi request mới tới **DispatcherServlet**. Bảng URL được dựng một lần lúc khởi động, mỗi request chỉ tra bảng.
 
 ```mermaid
 flowchart TD
@@ -39,8 +39,8 @@ flowchart TD
   E -->|"@ResponseBody"| G["HttpMessageConverter ra JSON"]
 ```
 
-### Controller hay RestController
-`@Controller` trả **tên view** để render HTML ở server; `@RestController` = `@Controller` + `@ResponseBody`, ghi object thành **JSON**.
+### @Controller khác @RestController
+`@Controller` trả tên view để server render HTML. `@RestController` gộp `@Controller` với `@ResponseBody` nên ghi object thành JSON.
 
 ```java
 @GetMapping("/products")
@@ -51,16 +51,16 @@ String list(Pageable p, Model model) {
 }
 ```
 
-### Redirect, forward và PRG
-`forward:` chuyển trong server, trình duyệt không biết; `redirect:` trả 302 để trình duyệt GET mới. Sau POST thành công luôn redirect: **PRG**.
+### Redirect, forward và Post/Redirect/Get
+`forward:` chuyển tiếp trong server nên trình duyệt không biết. `redirect:` trả 302 để trình duyệt gửi GET mới. Redirect sau khi POST thành công gọi là **PRG**.
 
-- F5 sau PRG chỉ gửi lại GET, không gửi lại form
-- Form lỗi: không redirect, trả lại view giữ dữ liệu
-- Flash attribute sống qua đúng một redirect
-- Xoá, sửa bằng POST có CSRF, không bằng link GET
+- Bấm F5 sau PRG chỉ gửi lại GET, không gửi lại form.
+- Form nhập sai thì trả lại view kèm dữ liệu đã nhập, không redirect.
+- Flash attribute chỉ tồn tại qua đúng một lần redirect.
+- Xoá và sửa bằng POST có CSRF token, không dùng link GET.
 
-### Thymeleaf, JSP và file tĩnh
-Với Boot chọn **Thymeleaf**: chạy trong jar, cấu hình sẵn. JSP chỉ chạy khi đóng gói **war**. File trong `static/` được phục vụ sẵn.
+### Thymeleaf, JSP và file tĩnh trong Spring Boot
+Với Spring Boot nên chọn Thymeleaf vì nó chạy được trong jar. JSP chỉ chạy khi đóng gói war. Boot tự phục vụ file trong `static/`.
 
 | | Thymeleaf | JSP |
 | --- | --- | --- |
@@ -69,25 +69,25 @@ Với Boot chọn **Thymeleaf**: chạy trong jar, cấu hình sẵn. JSP chỉ 
 | Mở bằng trình duyệt | HTML hợp lệ | toàn tag `<c:...>` |
 
 ### Ghi nhớ
-- DispatcherServlet là lễ tân: tra sổ, chuyển việc, trả kết quả.
-- Trong Boot đừng thêm `@EnableWebMvc`, chỉ `implements WebMvcConfigurer`.
+- `DispatcherServlet` nhận mọi request và gọi đúng method xử lý.
+- Trong Boot chỉ cần `implements WebMvcConfigurer`, đừng thêm `@EnableWebMvc`.
 - Tên view không bắt đầu bằng `/`.
-- Security 6 kiểm cả FORWARD: cho phép `dispatcherTypeMatchers(FORWARD, ERROR)`.
+- Từ Security 6, forward cũng bị kiểm quyền nên cần cho phép `dispatcherTypeMatchers(FORWARD, ERROR)`.
 ### Điểm phỏng vấn
-- `redirect:` và `forward:`? → Trình duyệt gửi request mới so với chuyển trong server.
-- PRG giải quyết gì? → F5 sau POST không gửi lại form.
-- Vì sao tránh `@EnableWebMvc` trong Boot? → Tắt auto-config MVC, file tĩnh trả 404.
+- `redirect:` khác `forward:` thế nào? → Redirect làm trình duyệt gửi request mới, forward chuyển tiếp trong server.
+- PRG giải quyết việc gì? → Bấm F5 sau khi POST không gửi lại form.
+- Vì sao tránh `@EnableWebMvc` trong Boot? → Nó tắt auto-configuration của MVC, file tĩnh trả 404.
 ### Lỗi thường gặp
-- Tên view `"/auth/login"`: JSP bị firewall chặn `//`, Thymeleaf lỗi 500 trong jar.
-- JSP đóng gói jar: chạy trong IDE được, deploy thì hỏng.
+- Đặt tên view `"/auth/login"` làm JSP bị firewall chặn vì có `//`, còn Thymeleaf lỗi 500 trong jar.
+- Đóng gói JSP trong jar, chạy được trong IDE nhưng deploy thì hỏng.
 - Nhầm Model của MVC với entity trong database.
 ::::
 
-PR chỉ thêm một dòng: `@EnableWebMvc` trên `WebConfig`, ghi chú "để cấu hình CORS cho gọn". Test xanh, review qua. Deploy xong, `GET /css/app.css` đang từ 200 thành 404, trang quản trị trơ ra chữ đen nền trắng. Các dòng `spring.mvc.*` trong file cấu hình cũng thôi có tác dụng.
+PR chỉ thêm một dòng: `@EnableWebMvc` trên `WebConfig`, ghi chú "để cấu hình CORS cho gọn". Test xanh, review qua. Deploy xong, `GET /css/app.css` đang từ 200 thành 404, trang quản trị chỉ còn chữ đen trên nền trắng. Các dòng `spring.mvc.*` trong file cấu hình cũng thôi có tác dụng.
 
 Không test nào gọi thử một file tĩnh nên không ai thấy trước. Để hiểu vì sao một annotation làm được chuyện đó, hãy đi theo một request từ lúc nó vào app.
 
-## Từ cửa vào tới controller
+## Các chặng xử lý request trong Spring MVC và mã lỗi
 
 ```mermaid
 flowchart LR
@@ -117,13 +117,13 @@ Gặp 403 mà ngồi đặt breakpoint trong controller thì chờ mãi không t
 
 Thứ tự này cũng cho biết nên đặt việc chung ở đâu. Ghi log và trace id cho mọi request thì viết filter. Đo thời gian theo từng endpoint thì dùng `HandlerInterceptor`, vì lúc nó chạy Spring đã biết method nào được chọn.
 
-## Một annotation tắt cả phần cấu hình sẵn
+## @EnableWebMvc tắt auto-configuration của Spring Boot
 
-Spring Boot tự cấu hình sẵn cả chuỗi trên: phục vụ file trong `static/`, đọc `spring.mvc.*`, đăng ký bộ chuyển JSON. Phần cấu hình sẵn đó có một điều kiện: hễ thấy app tự khai cấu hình MVC đầy đủ thì nó nhường hết. `@EnableWebMvc` chính là lời khai ấy. Nó dành cho Spring không có Boot.
+Spring Boot tự cấu hình sẵn cả chuỗi trên: phục vụ file trong `static/`, đọc `spring.mvc.*`, đăng ký bộ chuyển JSON. Phần cấu hình sẵn đó có một điều kiện: nếu app đã tự khai cấu hình MVC đầy đủ thì Boot không áp dụng phần của mình nữa. Thêm `@EnableWebMvc` nghĩa là app tự khai đầy đủ. Annotation này dành cho Spring không có Boot.
 
 Cần thêm CORS, interceptor hay một thư mục tĩnh thì cho `WebConfig` `implements WebMvcConfigurer` rồi override đúng method cần dùng. Phần còn lại Boot vẫn lo. Sau khi sửa, thêm vào CI một bước chạy file jar thật và gọi thử `/css/app.css`.
 
-## Trả JSON hay trả HTML
+## @RestController trả JSON, @Controller trả HTML
 
 `@RestController` ghi object thành JSON. `@Controller` trả về một chuỗi, và chuỗi đó là tên view: Spring ghép thêm thư mục và đuôi file để tìm template rồi render ra HTML.
 
@@ -154,9 +154,9 @@ Có app mobile, có đối tác gọi vào, hoặc giao diện nhiều kéo th�
 
 ## Bài tập
 
-### Bài 1: "Đã permit trang login"
+### Bài 1: Trang login JSP bị redirect liên tục với Spring Security
 
-App JSP dùng Spring Security 6 trở lên, trang đăng nhập redirect vòng vòng. AI sửa thành thế này và ghi "đã permit trang login":
+App JSP dùng Spring Security 6 trở lên, trang đăng nhập bị redirect liên tục. AI sửa thành thế này và ghi "đã permit trang login":
 
 ```java
 @GetMapping("/login") String login() { return "/auth/login"; }
@@ -183,14 +183,14 @@ Sửa xong bạn sẽ gặp lỗi thứ hai, mã 400. Tên view `"/auth/login"` 
 Test bằng MockMvc: `get("/login")` mong `isOk()` và `forwardedUrl("/WEB-INF/view/auth/login.jsp")`. MockMvc không chạy JSP thật, nên vẫn cần gọi thử một lần trên file war.
 ::::
 
-### Bài 2: Trang quản trị cho 5 người
+### Bài 2: Chọn Thymeleaf hay React cho trang quản trị nội bộ
 
 Cần một trang nội bộ xem danh sách đơn và sửa trạng thái, 5 người dùng. Đội có 2 backend, không có frontend. AI đưa hai phương án: (A) `@Controller` với Thymeleaf trong service đang có, (B) một app React mới gọi REST API. Bạn chọn gì, và điều gì sẽ làm bạn đổi ý?
 
 ::::deep[Lời giải Bài 2]
 Chọn A. Một codebase, một lần deploy. Đăng nhập bằng session cookie, CSRF token Thymeleaf tự chèn vào form, khỏi phải lo CORS hay chỗ cất token.
 
-Đổi sang B khi có app mobile hoặc đối tác cần đúng những API đó, khi giao diện cần kéo thả hay cập nhật tức thời, hoặc khi đội có người làm frontend. Chuyển đổi cũng không quá đau nếu ngay từ đầu controller chỉ gọi service và không chứa nghiệp vụ.
+Đổi sang B khi có app mobile hoặc đối tác cần đúng những API đó, khi giao diện cần kéo thả hay cập nhật tức thời, hoặc khi đội có người làm frontend. Chuyển đổi cũng không quá khó nếu ngay từ đầu controller chỉ gọi service và không chứa nghiệp vụ.
 ::::
 
 ## Từ vựng tiếng Anh

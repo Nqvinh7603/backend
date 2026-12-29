@@ -18,52 +18,58 @@ Unit tests with a mocked model can't tell you whether the answers are any good. 
 :::
 
 ::::sheet
-### Three layers of checks
+### Three layers of LLM output checks
+Check with code first, then let a model grade the rest.
+
 | Layer | Example | Cost |
 | --- | --- | --- |
-| Hard checks | valid JSON schema, has citations, no banned phrases, length | near 0 |
-| Reference comparison | numbers match, correct answer matches | low |
-| LLM-as-judge | "does the answer match the policy?" | 1 call per case |
+| Code checks | JSON matches the schema, has citations | near 0 |
+| Answer comparison | right numbers, right answer | low |
+| LLM-as-judge | "does the answer match the policy?" | 1 call per question |
 
-### Golden set
-- 100–300 cases from real questions and incidents
-- Each case: question, documents/context, answer or criteria, slice
-- Never generate it from the current output
+### What a golden set contains
+A **golden set** is real questions with human-approved answers.
 
-### A judge is trustworthy when
-- The rubric is yes/no per criterion, not a 1–10 scale
-- It's a different model family from the generator
-- It agrees ≥ 80–90% with human labels on 50–100 samples
+- Take 100–300 questions from logs and past wrong answers
+- Each has documents and an answer or criteria
+- Don't use current output as the answers
+
+### When you can trust LLM-as-judge
+**LLM-as-judge** means another model grades the answers.
+
+- Each criterion is graded yes or no
+- The judge is from a different model family
+- It agrees with people on at least 80% of 50–100 answers
 
 ### Remember
-- Compare with the old version, not with 100%.
-- Run each case 2–3 times when the rate is near the threshold.
-- Look per slice, not just at the total.
+- Compare with the running version; don't ask for 100%.
+- Rerun 2–3 times when the score is near the threshold.
+- Check the pass rate of each group.
 ### Interview points
-- How do you test an LLM feature? → Golden set, layered checks, baseline comparison in CI.
-- Can you trust LLM-as-judge? → Once calibrated against human labels.
-- Is 92% vs 90% a real difference? → Not with 200 cases; repeat runs, add cases.
+- How do you test an LLM feature? → Run a golden set in CI and compare with the baseline.
+- Can you trust LLM-as-judge? → Yes, once it agrees with human graders.
+- Is 92% better than 90%? → Not certain with 200 questions, so rerun or add more.
 ### Common mistakes
-- Mocking the model and calling it a test of the LLM feature.
-- Using the generating model as judge, prompted "is this answer good".
-- Giving the judge the answer as both context and claim.
+- Mocking the model and assuming the answers are tested.
+- Letting the answering model grade itself on vague criteria.
+- Giving the judge the answer as its reference.
 ::::
 
 Someone on the team edited the support bot's prompt to make it "friendlier". Five sample answers read well, all 312 unit tests were green, and it was merged. A week later somebody noticed that 18% of the answers about refunds said the customer had 30 days. The policy says 14.
 
 Those tests weren't wrong. They mock the model, so they only check the code around it: is it called correctly, what happens on an error. Nobody was checking the words the model wrote.
 
-## Two hundred questions with answers
+## Build a golden set from real customer questions
 
-The same prompt gives two different answers on two runs, so `assertEquals` is no use. What you can do is give the bot an exam: take about 200 questions customers have really asked, attach an answer or a set of criteria to each, and count how many it gets right. This is called a golden set.
+The same prompt gives two different answers on two runs, so `assertEquals` is no use. What you can do is measure how often the bot is right: take about 200 questions customers have really asked, attach an answer or a set of criteria to each, and count how many it gets right. This is called a golden set.
 
-Take the questions from real logs and from the times the bot was wrong. Split them into groups such as refunds, delivery, or Vietnamese typed without accents, because an overall score can hide one group getting worse. A person has to read and approve the answers. Saving today's output as the expected answer is quick, but it also approves everything the bot is getting wrong today. And put a few dozen questions aside that you never look at while editing the prompt, so you can tell whether you are teaching to the test.
+Take the questions from real logs and from the times the bot was wrong. Split them into groups such as refunds, delivery, or Vietnamese typed without accents, because an overall score can hide one group getting worse. A person has to read and approve the answers. Saving today's output as the expected answer is quick, but it also approves everything the bot is getting wrong today. And put a few dozen questions aside that you never look at while editing the prompt, so you can tell whether the new prompt also works on questions you haven't seen.
 
-## Cheap checks first
+## Grade answers with code and LLM-as-judge
 
-Ordinary code catches many of the mistakes. A refund answer has to contain "14 days", JSON has to match the schema, there has to be a link to the source. These checks cost almost nothing and never grade unfairly.
+Check with code first, because ordinary code catches many of the mistakes. A refund answer has to contain "14 days", JSON has to match the schema, there has to be a link to the source. These checks cost almost nothing and always give the same result for the same answer.
 
-Avoid embedding similarity for deciding right or wrong. "You have 30 days to get a refund" and "You have 14 days to get a refund" are almost identical, and differ exactly where it matters most.
+Avoid embedding similarity for deciding right or wrong. "You have 30 days to get a refund" and "You have 14 days to get a refund" have very similar embeddings, yet the number of days, the part that matters most, is different.
 
 For what is left, such as whether the answer sticks to the policy, ask another model to grade it. This is LLM-as-judge:
 
@@ -91,13 +97,13 @@ class RefundAnswerEvalTest {
 }
 ```
 
-This examiner has habits of its own. It likes long answers, likes writing that sounds like itself, and goes easy when the question is vague. So ask yes or no for each criterion instead of a mark from 1 to 10, and use a different model family from the one taking the exam. Before you trust it, have people grade 50 to 100 answers by hand and see how often the two agree. Below 80%, fix the criteria before you start using it.
+The grading model has biases. It tends to favour long answers and writing that sounds like its own, and it passes answers too easily when the criteria are vague. So ask yes or no for each criterion instead of a mark from 1 to 10, and use a different model family from the one being evaluated. Before you trust it, have people grade 50 to 100 answers by hand and see how often the two agree. Below 80%, fix the criteria before you start using it.
 
-## Reading a score of 95%
+## Compare the pass rate with the baseline before merging
 
-The new version scores 95%, the running one 96%. Is it worse? With 200 questions, luck alone moves the result by about 1.5 points either way, so one point tells you nothing. In a group of 25 questions, a single extra miss costs 4 points. When a result is close to the line, run it two or three more times or add questions to that group, then open the list of failures and read them.
+Suppose the new version scores 95% and the running one, the baseline, scores 96%. With 200 questions, random variation alone moves the result by about 1.5 percentage points either way, so a one-point gap isn't enough to say the new version is worse. In a group of 25 questions, a single extra miss costs 4 points. When a result is close to the threshold, run it two or three more times or add questions to that group, then open the list of failures and read them.
 
-The bar for blocking a PR is the version in production. Don't ask for 100%, since today's version doesn't reach it either:
+The threshold for blocking a PR is the score of the version in production. Don't ask for 100%, since today's version doesn't reach it either:
 
 ```mermaid
 flowchart LR
@@ -111,11 +117,11 @@ flowchart LR
 
 Running all 200 questions costs money and takes a few minutes, so keep it behind its own tag and run it only when a PR touches the prompt, the model or the document search, plus once a night. The nightly run is there for a reason: some changes never go through a PR.
 
-The model name is one of them. Some providers offer names ending in `-latest`, which point to one version today and another next month. Put an exact version in your configuration. With Claude, an id such as `claude-sonnet-5-6` is already a fixed version. Moving to a newer one is a PR, and it sits this exam like any other.
+The model name is one of them. Some providers offer names ending in `-latest`, which point to one version today and another next month. Put an exact version in your configuration. With Claude, an id such as `claude-sonnet-5-6` is already a fixed version. Moving to a newer one is a PR, and it has to run against the golden set like any prompt change.
 
 ## Exercises
 
-### Exercise 1: The test that is always green
+### Exercise 1: Fix a FactCheckingEvaluator test that never fails
 
 AI wrote a test that "checks answers are factual using FactCheckingEvaluator". You deliberately change the prompt so the bot answers wrongly, and the test is still 100% green. Why?
 
@@ -131,10 +137,10 @@ assertThat(verdict.isPass()).isTrue();
 
 The fix: pass the policy, `new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)`, and grade with a different model family.
 
-To be sure it is really grading this time, add a fixed wrong answer ("30 days") and check that the result is `isPass() == false`. A grader has to go red once before you can trust it.
+To be sure it is really grading this time, add a fixed wrong answer ("30 days") and check that the result is `isPass() == false`. You can trust a pass from the grader only once you have seen it fail a wrong answer.
 ::::
 
-### Exercise 2: Nobody changed anything and the score dropped
+### Exercise 2: Find out why the LLM evaluation score dropped
 
 Nobody touched the prompt or the code. The nightly run fell from 94% to 90%; the group typed without accents went from 91% to 64% and the others stayed the same. Traces show `gen_ai.response.model` changing from `...-2026-05-01` to `...-2026-09-12` two days ago. Explain it, say what you do now, and how to stop it happening again.
 

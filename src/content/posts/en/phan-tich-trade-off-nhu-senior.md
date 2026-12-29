@@ -17,25 +17,25 @@ Design arguments drag on because each person cares most about something differen
 :::
 
 ::::sheet
-### Dimensions depend on context
-There is no "best option" in general. First agree with stakeholders on the **top three dimensions** and their order, **before** scoring anything.
+### Agree on priority criteria for the context
+Whether an option is good depends on the context. Before scoring, agree with the person responsible on the three most important criteria and their order.
 
-| Context | Priority dimensions |
+| Context | Priority criteria |
 | --- | --- |
 | Startup seeking product-market fit | Feature speed, cost |
 | Bank, large enterprise | Reliability, security, compliance |
 | B2C with many users | Performance, reliability |
 
-### Two kinds of trade-off
-**Dimensional**: between quality attributes. **Alternative**: between concrete options. Picking a technology means picking a point on the attribute curve.
+### Trade-offs between attributes and between options
+A trade-off can be between two quality attributes or between two concrete options. When you pick a technology, say which attribute you put first.
 
-- Dimensional: security vs performance, consistency vs availability.
-- Alternative: SQL vs NoSQL, monolith vs microservices.
-- Say "we favour throughput and replay, so Kafka".
-- Don't just say "I picked Kafka".
+- Attributes include security vs performance, consistency vs availability.
+- Options include SQL vs NoSQL, monolith vs microservices.
+- Say "we need throughput and replay, so I chose Kafka".
+- Don't just say "I chose Kafka".
 
-### Scoring with ideality
-The TRIZ formula forces you to look at the **denominator**, not only the benefits. Options that cost almost nothing often win.
+### Scoring options with ideality (TRIZ)
+**Ideality** divides the benefits by resources plus harm, so you have to count the costs too. Options that cost almost nothing often score highest.
 
 ```text
 Ideality = Σ Benefits
@@ -46,8 +46,8 @@ Lifts overloaded at rush hour:
   Stagger start times: denominator ~0, wins
 ```
 
-### Sweet spot or resolve it
-Options sit on a curve: better X means worse Y. Either pick a **sweet spot**, or redesign to push the whole curve toward the origin.
+### Pick a sweet spot or redesign
+When improving one side hurts the other, you can pick a reasonable middle, called the **sweet spot**. The other way is to redesign so the trade-off goes away.
 
 ```mermaid
 flowchart TD
@@ -58,8 +58,8 @@ flowchart TD
   D --> E
 ```
 
-### Coupling creates trade-offs
-Many trade-offs exist because two things that should be independent are **tied together**. Separate them with the **separation principles** and each side optimises on its own.
+### Remove coupling to reduce trade-offs
+Many trade-offs exist because two jobs that should be independent depend on each other, which is called **coupling**. Separate them and each side can be optimised on its own.
 
 | Separate by | Software example |
 | --- | --- |
@@ -70,17 +70,17 @@ Many trade-offs exist because two things that should be independent are **tied t
 
 ### Remember
 - Agree on priorities first, score the options second.
-- Default to boring technology; new tech hides unknown harms.
+- Default to **boring technology**; new tech has harms you don't know yet.
 - Separating components creates new trade-offs too.
 - Record weights and reasons in an ADR.
 ### Interview points
-- Two seniors disagree on Kafka vs RabbitMQ? → Agree top three attributes, score, PoC, ADR.
-- What does ideality help with? → It forces costs and harms into the open.
-- How to present a trade-off? → Conclusion, priorities, accepted cost, when you'd switch.
+- Two seniors disagree on Kafka vs RabbitMQ? → Agree on three criteria, score, run a PoC, write an ADR.
+- What does ideality help with? → It makes everyone state the costs and harms.
+- How do you present a trade-off? → Give your choice, the priorities, the cost and when you'd switch.
 ### Common mistakes
-- Saying "this option has no downsides": listeners assume you didn't analyse it.
-- Scoring five options before agreeing which dimension matters most.
-- Removing a coupling before it causes measurable pain.
+- Saying "this option has no downsides", which loses people's trust.
+- Scoring five options before agreeing which criterion matters most.
+- Removing a coupling before it causes a measurable problem.
 ::::
 
 ::::lab
@@ -112,13 +112,13 @@ Call `.block()` on the `WebClient` `Mono` inside the WebFlux handler: 100% of re
 
 The order list page is slow. One senior wants Redis in front of it, the other wants a read replica. Three meetings go by, both make sense, and nobody has written a line of code.
 
-The first is thinking about latency. The second worries about a customer who has just ordered and can't see the order. They are marking the same paper with two different scales, so three more meetings won't help. In the end somebody opens the query plan. An index is missing, and the deep pages are using `OFFSET`. Add the index, switch to keyset pagination, done.
+The first is thinking about latency. The second worries about a customer who has just ordered and can't see the order. They put different criteria first and neither says so, so three more meetings won't settle it. In the end somebody opens the query plan. An index is missing, and the deep pages are using `OFFSET`. Add the index, switch to keyset pagination, done.
 
-## Agree on three things first
+## Agree on three priority criteria before comparing options
 
-A family buying a car agrees on what it needs most, then goes to look at models. Design is the same. A startup looking for customers usually needs speed and low cost. A bank needs reliability and security. Ask the person responsible for the three things that matter most, put them in order, and write them on the board.
+The priorities depend on the context. A startup looking for customers usually needs speed and low cost. A bank needs reliability and security. Ask the person responsible for the three things that matter most, put them in order, and write them on the board.
 
-Once there is an order, you talk differently too. "I choose Kafka" sounds like a preference. "We need to replay old data and handle heavy load more than we need simplicity, so I choose Kafka" tells the others where to disagree.
+Once there is an order, you talk differently too. "I choose Kafka" doesn't tell anyone the reason. "We need to replay old data and handle heavy load more than we need simplicity, so I choose Kafka" tells the others which criterion to question.
 
 ```mermaid
 flowchart TD
@@ -129,21 +129,21 @@ flowchart TD
   D -->|"Redesign"| F["Remove the coupling"]
 ```
 
-## Count what you have to pay
+## Scoring options with the TRIZ ideality formula
 
-The TRIZ method has a compact formula called ideality: total benefits divided by the sum of the resources spent and the harm done. Anyone can list the benefits. The formula makes you write down the bottom part: money, people on call, data that may be stale, one more system that can break.
+The TRIZ method has a compact formula called ideality: total benefits divided by the sum of the resources spent and the harm done. Anyone can list the benefits. The formula makes you write down the denominator too: money, people on call, data that may be stale, one more system that can break.
 
 Try it on the order page, scoring from 1 to 5. Index and keyset: benefit 4, cost 1, harm 1, which gives 2. Redis: benefit 3, cost 2, harm 3 because of stale data and the difficulty of clearing the cache at the right moment, which gives 0.6. A read replica also gets 0.6, for the machines and the replication lag. Elasticsearch has a benefit of 5, but a cost of 5 and a harm of 4 bring it just below 0.6.
 
-Don't trust these numbers too much. They are useful because they make two people explain why one of them gives Redis a harm of 3 and the other a 1. Options that cost almost nothing often win at this step. So does boring technology, because everyone already knows how it breaks.
+Don't trust these numbers too much. They are useful because they make two people explain why one of them gives Redis a harm of 3 and the other a 1. Options that cost almost nothing often win at this step. So does boring technology, because everyone already knows how it usually fails.
 
-## Pick a point, or remove the need to pick
+## Choosing a cache TTL or invalidating the cache with CDC
 
-Say you do need a cache. Keep data for a long time and the database rests, but the data gets old; keep it briefly and it is the other way round. The quickest answer is a reasonable middle (the sweet spot), say 60 seconds, and then you move on. Where a mistake is easy to undo, that is what I choose.
+Say you do need a cache. A long time to live (TTL) takes load off the database but the data gets stale; a short TTL does the opposite. The quickest answer is a reasonable middle (the sweet spot), say 60 seconds, and then you move on. Where a mistake is easy to undo, that is what I choose.
 
-The other way is to redesign. Let the cache listen to database changes through CDC and drop an entry the moment it changes, and the argument about seconds disappears. In return you have another pipeline to look after. Do it when this spot keeps hurting and the team can run it.
+The other way is to redesign. Let the cache listen to database changes through CDC (change data capture) and drop an entry almost as soon as it changes, and there is no TTL left to argue about. In return you have a CDC pipeline to run. Do it when stale data keeps causing problems and the team can operate it.
 
-## Two jobs stuck together
+## Removing coupling with functional core, imperative shell
 
 Many trade-offs exist only because two jobs that should be independent live in the same place. That is coupling. Discount rules mixed into code that calls the database are an example: to test thoroughly you have to start a database, and to test quickly you skip cases. Separate them and you get both:
 
@@ -169,9 +169,9 @@ public Booking book(BookingRequest req) {
 
 The price calculation is now tested in a few milliseconds, and the rest is thin enough for a few integration tests. This style is called functional core, imperative shell. In the same spirit, CQRS separates the read model from the write model, and a sidecar separates networking from the application.
 
-Every separation brings a new price, such as another network hop or a read model that runs behind the writes. If a coupling isn't hurting anyone yet, leave it alone.
+Every separation brings a new price, such as another network hop or a read model that runs behind the writes. If a coupling isn't causing a problem yet, leave it alone.
 
-## Say the price out loud
+## Presenting a trade-off in interviews and in an ADR
 
 "This option has no downsides" is the quickest way to lose people's trust. A complete answer sounds like this:
 
@@ -181,7 +181,7 @@ Put those three points in the ADR: what you chose and for which priority, what y
 
 ## Exercises
 
-### Exercise 1: The option with no downsides
+### Exercise 1: HTTP, Kafka or an outbox for sending notifications
 
 A booking service has to tell a notification service about each booking. AI offers three ways: (a) an HTTP call inside the transaction, (b) publish to Kafka after the commit, (c) write to an outbox table and let a separate process send it. It concludes that "(b) is best because it is simple and has no downsides". Score them again.
 
@@ -195,9 +195,9 @@ Option (c): benefit 5, cost 3, harm 1. The event is written in the same transact
 For important notifications, such as payment confirmations, choose (c). For suggestions, where losing a few doesn't matter, (b) is enough.
 ::::
 
-### Exercise 2: Both fast and correct
+### Exercise 2: Fast product page reads with exact stock
 
-A product page has to serve 20,000 reads a second, while stock must be exact when someone orders. With one table and one model for both, the two requirements pull in opposite directions. How do you solve it?
+A product page has to serve 20,000 reads a second, while stock must be exact when someone orders. With one table and one model for both, the two requirements conflict. How do you solve it?
 
 ::::deep[Solution for Exercise 2]
 Separate looking from buying. The name, pictures and an approximate stock number come from a cache or a read model, and being a few seconds behind is fine.

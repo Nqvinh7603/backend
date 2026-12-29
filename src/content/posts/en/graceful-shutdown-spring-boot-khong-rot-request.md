@@ -16,7 +16,7 @@ Requests drop during a deploy because the load balancer still sends traffic to a
 
 At ten in the morning you deploy `order-api`. Kubernetes replaces the pods one by one, the new version has no bugs, and still the dashboard shows a handful of 502s before going quiet. The last deploy did the same. There are few of them and they go away, so nobody opens a ticket, but one of them may have been someone who had just pressed Pay.
 
-The new version has nothing to do with it. Those requests were lost on the old pods, in the half minute each one spends packing up. To lose none, an old pod has to go through these steps in this order:
+The new version has nothing to do with it. Those requests were lost on the old pods, in the half minute between being told to stop and actually exiting. To lose none, an old pod has to shut down in this order:
 
 ```mermaid
 flowchart LR
@@ -26,11 +26,11 @@ flowchart LR
   D --> E["Exit before the<br/>grace period"]
 ```
 
-## The pod was told to stop and customers keep coming
+## preStop keeps the pod serving until it leaves the load balancer
 
-When a pod is deleted, Kubernetes does two things at the same moment: it tells the container to stop, and it takes the pod out of the Service. That second change has to reach every node and every load balancer, which takes a few seconds. During those seconds new requests still arrive. If the app has already closed its port they hit a locked door, and the customer gets a 502.
+When a pod is deleted, Kubernetes does two things at the same moment: it tells the container to stop, and it takes the pod out of the Service. That second change has to reach every node and every load balancer, which takes a few seconds. During those seconds new requests still arrive. If the app has already closed its port the connection is refused, and the customer gets a 502.
 
-The fix sounds crude: make the pod stand still for a while. `preStop` runs before the JVM receives SIGTERM, so for those 10 seconds the app serves as usual while everyone else forgets its address.
+The fix is to make the pod wait a while before it stops. `preStop` runs before the JVM receives SIGTERM, so for those 10 seconds the app serves as usual, long enough for the nodes and load balancers to remove its address.
 
 ```yaml
 spec:
@@ -46,7 +46,7 @@ spec:
 
 For the rollout, set `maxUnavailable: 0` and `maxSurge: 1`, so a new pod is ready before an old one goes. `preStop.sleep` needs Kubernetes 1.30 or later. On an older cluster use `exec` to call `sleep 10`, and make sure your image actually contains that command.
 
-## SIGTERM arrives and Spring finishes what it started
+## server.shutdown=graceful waits for running requests
 
 After the 10 seconds the JVM receives SIGTERM. Spring Boot switches readiness to `REFUSING_TRAFFIC`, and the web server stops taking new requests and waits for the ones still running.
 
@@ -57,23 +57,23 @@ server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
-You only need the first property on versions older than 3.4. Set the second one yourself, because the default is 30 seconds and this number has to agree with the next part. A request still running after 25 seconds is cut off. If an endpoint takes longer than that, such as a two-minute report export, turn it into a background job and let the client ask for the result later. Raising the timeout to two minutes only makes every deploy drag.
+You only need the first property on versions older than 3.4. Set the second one yourself, because the default is 30 seconds and this number has to agree with the next part. A request still running after 25 seconds is cut off. If an endpoint takes longer than that, such as a two-minute report export, turn it into a background job and let the client ask for the result later. Raising the timeout to two minutes only makes every deploy slower.
 
-## Background work belongs to no request
+## await-termination waits for @Async tasks still in the queue
 
 A customer places an order, the app returns 200, and the confirmation email goes to `@Async`. On shutdown, `@Async` and `@Scheduled` follow their own rules. Since Spring 6.1 (Boot 3.2), tasks that are running get to use the timeout above. Tasks still waiting in the queue are dropped, and no exception tells you so. To run the whole queue as well, turn on `spring.task.execution.shutdown.await-termination=true` and give it an `await-termination-period`, say 20 seconds. That wait counts towards the total too.
 
-Even then, a queue in memory is lost when the machine dies, so anything that must not disappear belongs in a table or a broker. A Kafka listener finishes the batch it is holding before it stops, but write it so that reading a message twice does no harm. No timeout can wait for a job that runs an hour; split it up and record how far it got. The full shutdown order is in [this question](https://steelreed.com/en/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
+Even then, a queue in memory is lost when the machine dies, so anything that must not disappear belongs in a table or a broker. A Kafka listener finishes the batch it is holding before it stops, but write it so that reading a message twice does no harm. You can't set a timeout long enough for a job that runs an hour; split it up and record how far it got. The full shutdown order is in [this question](https://steelreed.com/en/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
 
-## When the app runs on Docker Compose
+## Docker Compose needs stop_grace_period and an array ENTRYPOINT
 
 A VPS has no `preStop`, so you do that step yourself: point Nginx at the new version first, then stop the old container. `docker stop` waits only 10 seconds before it kills, so add `stop_grace_period: 40s` to the compose file.
 
-One common mistake makes all the settings above useless. With `ENTRYPOINT java -jar app.jar`, Docker runs the command through `sh`; SIGTERM stops at `sh`, and the JVM never learns it is about to be shut down. In the array form, `ENTRYPOINT ["java", "-jar", "app.jar"]`, the signal goes straight to the JVM. If your container takes exactly 10 seconds to stop every time, check this line first.
+One common mistake makes all the settings above useless. With `ENTRYPOINT java -jar app.jar`, Docker runs the command through `sh`. In many images `sh` receives SIGTERM and doesn't pass it on, so the JVM never learns it is about to be shut down. In the array form, `ENTRYPOINT ["java", "-jar", "app.jar"]`, the signal goes straight to the JVM. If your container takes exactly 10 seconds to stop every time, check this line first.
 
-## Measure until the count is zero
+## k6 counts failed requests during a rollout
 
-Setting this up proves nothing yet. Send steady load to the service and roll out in the middle of it:
+You only know the settings work once you have measured them. Use k6 to send steady load to the service and roll out in the middle of it:
 
 ```bash
 k6 run --vus 50 --duration 3m smoke.js &
@@ -84,7 +84,7 @@ You want to see 0 failed requests. If some remain, compare their timestamps with
 
 ## Exercises
 
-### Exercise 1: Still exit 137
+### Exercise 1: An old pod sometimes exits with code 137
 
 You set the graceful shutdown timeout to 30 seconds and `preStop` to 10 seconds, and left everything else at its default. Most deploys are clean, but now and then an old pod ends with exit 137. Why only now and then, and which number do you change?
 

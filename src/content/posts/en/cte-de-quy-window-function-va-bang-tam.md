@@ -15,16 +15,16 @@ A subquery inside `SELECT` runs again for every row, so aggregating first and jo
 :::
 
 ::::sheet
-### Subqueries that loop
-A **correlated subquery** (one referencing the outer row) in `SELECT` re-runs **once per outer row**. Rewrite it as a JOIN against a pre-aggregated table.
+### Correlated subqueries are slow with many rows
+A **correlated subquery** uses an outer query column, so it runs again for every row. Use `GROUP BY` first, then `JOIN`.
 
-| Outer rows | Correlated | JOIN pre-aggregated |
+| Outer rows | Correlated subquery | GROUP BY then JOIN |
 | --- | --- | --- |
 | 2,000 | 307 ms | 98 ms |
 | 200,000 | 9,684 ms | 127 ms |
 
-### A CTE names a step
-A **CTE** (`WITH`) lets you read a long query step by step; it is **not** a temp table. PostgreSQL 12+ inlines a CTE that's used once.
+### CTEs split a long SQL query into steps
+A **CTE**, written with `WITH`, names each step of a query. Since PostgreSQL 12, a CTE used once is inlined into the main query.
 
 ```sql
 WITH paid AS (
@@ -37,8 +37,8 @@ FROM customer c JOIN paid p
   ON p.customer_id = c.id;
 ```
 
-### WITH RECURSIVE walks a tree
-An **anchor** (starting rows) `UNION ALL` a **recursive** part, looping until no new rows appear. A 5,000-node tree: one statement instead of 5,000 from Java.
+### WITH RECURSIVE walks tree-shaped data
+The anchor part gets the starting rows, and the recursive part gets their children until none are left. A 5,000-node tree needs one statement.
 
 ```mermaid
 flowchart TD
@@ -48,16 +48,16 @@ flowchart TD
   Q -->|no| E["Return result"]
 ```
 
-### Window functions
-Compute over a group while **keeping every row**. `OVER` has `PARTITION BY`, `ORDER BY` and a **frame** (which rows count for the current row).
+### Window functions compute per group and keep every row
+A **window function** computes over a group of rows without merging them. The **frame** decides which rows count for the current row.
 
-- Ranking: `ROW_NUMBER`, `RANK`, `DENSE_RANK`
-- Previous, next row: `LAG`, `LEAD`
-- Runs after `WHERE`: wrap it to filter on it
-- Top-N per group with an index: `LATERAL ... LIMIT` is faster
+- `ROW_NUMBER`, `RANK` and `DENSE_RANK` rank rows
+- `LAG` and `LEAD` read the previous and next row
+- To filter on the result, wrap the query
+- With an index, `LATERAL ... LIMIT` is faster for top-N per group
 
-### When to use a temp table
-A **temporary table** holds real data and indexes; good for multi-step batches and reports. The cost: it lives per connection.
+### Choosing a CTE or a temporary table
+A temporary table stores real data and can be indexed, so it suits multi-step batches. It exists until the connection closes.
 
 | | CTE | Temp table |
 | --- | --- | --- |
@@ -66,18 +66,18 @@ A **temporary table** holds real data and indexes; good for multi-step batches a
 | Fits | Queries in a request | Batches, heavy reports |
 
 ### Remember
-- `NOT IN` meeting a NULL returns nothing; use `NOT EXISTS`.
-- A CTE used twice gets materialized: filters aren't pushed in.
+- `NOT IN` returns nothing if the subquery has a NULL, so use `NOT EXISTS`.
+- A CTE used twice is materialized, so outside filters aren't pushed in.
 - PostgreSQL before 12 always materialized CTEs.
-- MySQL stops a recursive CTE at 1,000 iterations.
+- MySQL raises an error after 1,000 recursive iterations.
 ### Interview points
-- CTE vs subquery? → Same result; CTEs read better and allow recursion.
-- `SUM() OVER (ORDER BY day)` looks odd? → Default RANGE frame; use `ROWS`, add `id`.
-- A CTE hundreds of times slower after refactoring? → Materialized; move the filter inside.
+- How does a CTE differ from a subquery? → Same result, but CTEs read better and allow recursion.
+- Why does `SUM() OVER (ORDER BY day)` add same-day rows together? → The default frame is `RANGE`; switch to `ROWS`.
+- Why can a CTE make a query slower? → It was materialized, so move the filter inside.
 ### Common mistakes
-- Cyclic data: a recursive CTE runs forever on PostgreSQL.
-- Forgetting to `ANALYZE` a temp table: planner guesses 1,659 rows, not 50.
-- Temp tables leaking through the pool; use `ON COMMIT DROP`.
+- Not guarding against cycles, so PostgreSQL runs a recursive CTE forever.
+- Forgetting to `ANALYZE` a temp table, so row estimates are wrong.
+- Forgetting `ON COMMIT DROP`, so temp tables stay on pooled connections.
 ::::
 
 A report has to print each order, and next to it that customer's largest order:
@@ -90,7 +90,7 @@ FROM orders o;
 
 With 2,000 orders it takes 0.3 seconds and everyone is happy. With 200,000 it takes 9.7 seconds. The query in parentheses refers to `o.customer_id` from the outer one, which makes it a correlated subquery, and it runs once per order. For a customer with 40 orders, the same answer is computed 40 times. In the plan this shows up as `SubPlan`.
 
-## Aggregate once, then join
+## Replace a correlated subquery with a JOIN on GROUP BY results
 
 ```sql
 SELECT o.id, m.max_amount
@@ -99,17 +99,17 @@ JOIN (SELECT customer_id, max(amount) AS max_amount
       FROM orders GROUP BY customer_id) m USING (customer_id);
 ```
 
-For the same 200,000 orders this takes 127 ms, because `orders` is aggregated only once. A correlated subquery is still fine when the outer query returns a few dozen rows. And for a simple "is there one or not", keep using `EXISTS`.
+For the same 200,000 orders this takes 127 ms, because `orders` is aggregated only once. A correlated subquery is still fine when the outer query returns a few dozen rows. To check only whether a matching row exists, keep using `EXISTS`.
 
-## Split up for readability, hundreds of times slower
+## Avoid materializing a CTE that is used twice
 
 As a report grows, everyone wants to cut it into named steps. That is what a CTE is for, written with `WITH`. One such PR, described as "refactor only", took a single-customer lookup from 0.2 ms to 90 ms. The new plan had `CTE Scan on x` with `Seq Scan on orders (rows=1000000)` underneath.
 
-Since PostgreSQL 12, a CTE used once is folded into the main query as if you had never split it out. Using it twice is different. PostgreSQL computes the whole CTE into an intermediate result (it materializes it) and then reads that, so the `customer_id = ?` outside arrives too late: a million rows have already been read. That PR used `x` twice.
+Since PostgreSQL 12, a CTE used once is folded into the main query as if you had never split it out. Using it twice is different. PostgreSQL computes the whole CTE into an intermediate result (it materializes it) and then reads that, so the `customer_id = ?` condition outside is applied only after a million rows have been read. That PR used `x` twice.
 
 The fix is to move the condition inside the CTE. If you're in a hurry, write `AS NOT MATERIALIZED` and run `EXPLAIN ANALYZE` to see whether the Index Scan is back. When a CTE is used twice on a big table, I always ask for the plan before approving.
 
-## Walking down a whole branch
+## Walk a category tree with WITH RECURSIVE
 
 A CTE can also do something a subquery can't: refer to itself. To get category 1 and everything below it, however deep the tree goes:
 
@@ -126,7 +126,7 @@ The part above `UNION ALL` is where it starts. The part below fetches the childr
 
 The `CYCLE` line (PostgreSQL 14 and later) is there for the day someone makes a category the child of its own grandchild. Without it the query runs forever. MySQL has no `CYCLE`, but it stops with an error after 1,000 rounds; you can also add a depth column and limit it in `WHERE`.
 
-## Each customer's three largest orders
+## Get each customer's three largest orders with ROW_NUMBER
 
 `GROUP BY` squeezes each customer into one row. When you need to keep the individual orders and still compute per group, use a window function:
 
@@ -142,15 +142,15 @@ The extra layer is needed because window functions run after `WHERE`. The `id` a
 
 It still has to number every order. With an index on `(customer_id, amount DESC, id)`, you can go customer by customer and take the first three rows with `CROSS JOIN LATERAL (... LIMIT 3)`, which was more than ten times faster when I measured it.
 
-## When a temporary table is worth it
+## Use a temporary table for large intermediate results
 
-It's worth it when the intermediate result is large and several statements reuse it, usually in a nightly job. You can index a temporary table, and the planner knows what is in it, provided you run `ANALYZE` yourself after loading, because autovacuum doesn't touch temporary tables. When that step was forgotten, the planner guessed 1,659 rows for a result of 50.
+A temporary table is worth using when the intermediate result is large and several statements reuse it, usually in a nightly job. You can index a temporary table, and the planner knows what is in it, provided you run `ANALYZE` yourself after loading, because autovacuum doesn't touch temporary tables. When that step was forgotten, the planner guessed 1,659 rows for a result of 50.
 
 Don't use one in a user-facing request. A temporary table lives as long as its connection, so it is still there after the connection goes back to the pool. Create it with `ON COMMIT DROP`.
 
 ## Exercises
 
-### Exercise 1: A running total that passed its test
+### Exercise 1: Find the bug in a SUM() OVER (ORDER BY) running total
 
 The AI wrote the query below and says "tested, the total is right". Real data has several orders on the same day. Find the bug, think of data that exposes it, then fix it.
 
@@ -171,7 +171,7 @@ SELECT day, amount,
 FROM ord;
 ```
 
-`ROWS` adds row by row, and `id` decides which one comes first. The same default makes `last_value` return the current row, and many people who meet it for the first time think the function is broken.
+`ROWS` adds row by row, and `id` decides which one comes first. The same default makes `last_value` look only as far as the current row and its equals, so it doesn't return the last row of the whole group as many people expect.
 ::::
 
 ## Useful phrases for interviews

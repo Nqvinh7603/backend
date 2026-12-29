@@ -17,16 +17,16 @@ In dynamic programming, once you can say in one sentence what `dp[...]` means, t
 :::
 
 ::::sheet
-### Representing graphs
-Graphs are almost always stored as an **adjacency list**. A 2D grid is an implicit graph: each cell links to its 4 neighbours, no graph to build.
+### Adjacency list and adjacency matrix
+Most graph problems use an **adjacency list**. A 2D grid is a graph too: each cell connects to 4 neighbours.
 
 | Storage | Memory | Use when |
 | --- | --- | --- |
-| Adjacency list | O(V + E) | Sparse graphs: most problems |
-| Adjacency matrix | O(V²) | Dense graphs, small V |
+| Adjacency list | O(V + E) | Sparse graphs |
+| Adjacency matrix | O(V²) | Dense graphs with small V |
 
-### BFS, DFS and Dijkstra
-**BFS** uses a queue and gives the shortest path by edge count. With non-negative edge weights use **Dijkstra** with a `PriorityQueue`, O(E log V).
+### BFS, Dijkstra and Bellman-Ford
+**BFS** uses a queue and finds the path with the fewest edges. With non-negative weights, use **Dijkstra** with a `PriorityQueue`.
 
 ```mermaid
 flowchart TD
@@ -36,23 +36,23 @@ flowchart TD
 ```
 
 ### Topological sort and union-find
-**Topological sort** (Kahn) orders things with dependencies; if not every vertex gets placed, there is a cycle. **Union-find** answers "same group?" as edges arrive, in near O(1).
+Topological sort orders tasks that depend on each other. Union-find tells whether two vertices share a group as edges are added.
 
-- Kahn: queue in-degree-0 vertices, decrement their neighbours
-- Union-find: path compression + union by rank
-- An edge joining an existing group closes a cycle
+- Kahn takes in-degree 0 vertices and lowers their neighbours' in-degree.
+- Path compression and union by rank make union-find near O(1).
+- An edge inside one group creates a cycle.
 
-### Dynamic programming
-Use it when the problem asks for **number of ways or min/max** and subproblems repeat. Define `dp[...]` **in one sentence** first, then write the recurrence.
+### Dynamic programming: define dp, then the formula
+Use **dynamic programming** when a problem asks for a count, min or max and subproblems repeat. Say what `dp[...]` means in one sentence before writing the formula.
 
-| Problem | `dp` means | Transition |
+| Problem | `dp` means | Formula |
 | --- | --- | --- |
 | Climbing stairs | Ways to reach step i | `ways[i-1] + ways[i-2]` |
-| Coin change | Fewest coins for a | `min(dp[a-c] + 1)` |
-| 0/1 knapsack | Best value, capacity c | c descending |
+| Coin change | Fewest coins that make a | `min(dp[a-c] + 1)` |
+| 0/1 knapsack | Best value with capacity c | `max(dp[c], dp[c-w] + v)` |
 
-### Getting 0/1 knapsack right
-Loop capacity **from high to low** so `dp[c - w]` is still the value before this item. Looping upward reuses one item many times.
+### 0/1 knapsack loops capacity from high to low
+Going from high to low, `dp[c - w]` is still the value before this item. Going upward takes one item several times.
 
 ```java
 for (int i = 0; i < weight.length; i++)
@@ -62,25 +62,25 @@ for (int i = 0; i < weight.length; i++)
 ```
 
 ### Remember
-- State the signal, technique and complexity before coding.
-- Top-down memo is easy; bottom-up tables never overflow the stack.
-- Coin change: "infinity" is `amount + 1` to avoid overflow.
-- Knapsack O(n·C) is pseudo-polynomial; huge C rules it out.
+- State the signal, approach and complexity before coding.
+- Recursion with memo is easy; filling a table can't overflow the stack.
+- Coin change uses `amount + 1` as infinity to avoid overflow.
+- Knapsack runs in O(n·C), so a huge C rules it out.
 ### Interview points
-- BFS or Dijkstra? → Unweighted: BFS; non-negative weights: Dijkstra.
-- Detect a directed cycle? → Kahn fails to place every vertex.
-- Why not greedy coin change? → `{1, 3, 4}` for 6: greedy 3 coins, best 2.
+- When do you use BFS or Dijkstra? → BFS without weights, Dijkstra with non-negative weights.
+- How do you detect a directed cycle? → Run Kahn; vertices it can't place mean a cycle.
+- Why not use greedy for coin change? → With `{1, 3, 4}` for 6, greedy gives 3 coins and the answer is 2.
 ### Common mistakes
-- Marking visited when dequeuing instead of when enqueuing.
-- Recursive DFS on a 300×300 all-land grid: `StackOverflowError`.
-- Using Dijkstra with negative edges gives wrong answers.
+- Marking a cell visited when it leaves the queue instead of when it enters.
+- Recursive DFS on a large grid can cause `StackOverflowError`.
+- Using Dijkstra with negative edges can give wrong answers.
 ::::
 
 The problem: with coins of 1, 3 and 4, make 6 using as few coins as possible. What everyone thinks of first is to keep taking the largest coin that fits: 4, then 1, then 1, three coins. The answer is two 3s.
 
 That approach is called greedy. It tends to pass the sample tests, because the sample is usually `{1, 5, 10}`, a set where greedy is always right. Before you write one, spend two minutes looking for numbers that break it.
 
-## Say what dp means before you write it
+## Dynamic programming for coin change: define dp[a]
 
 Without greedy you have to try everything. To make 6, the last coin is a 1, a 3 or a 4, which leaves 5, 3 or 2. Each remainder is the same problem, only smaller, and those smaller problems keep coming back. Solving each of them once and writing the result in a table is dynamic programming, DP for short.
 
@@ -111,7 +111,7 @@ Other DP problems go the same way, with a different sentence:
 
 If you can't see the order for filling the table, write recursion that remembers its results (memo) first; it is easier to get right.
 
-## The shortest path when every step costs the same
+## BFS for the shortest path on a grid
 
 The second problem: find the shortest path from one corner to the other on a grid with walls. A grid is a graph where each cell connects to the four next to it, so there is no adjacency list to build. Every step costs the same, so use BFS: visit all cells 1 step away, then 2 steps, spreading outwards. The first time you reach the target is the shortest path.
 
@@ -119,9 +119,9 @@ The usual bug is marking a cell as visited when it is taken out of the queue. Be
 
 DFS can also cover the whole grid and suits problems that count connected regions, but it doesn't give you the shortest path. Written recursively on a large grid it can easily hit `StackOverflowError`, because the depth can equal the number of cells.
 
-## When every edge has its own cost
+## Dijkstra when edges have different weights
 
-If one road is 2 km and another is 50 km, counting steps means nothing. Dijkstra replaces the plain queue with a `PriorityQueue` and always takes out the node that is currently closest to the start:
+If one road is 2 km and another is 50 km, the path with the fewest steps may not be the shortest. Dijkstra replaces the plain queue with a `PriorityQueue` and always takes out the node that is currently closest to the start:
 
 ```java
 // PriorityQueue has no "decrease key", so push a new entry and skip the old one when it comes out
@@ -137,7 +137,7 @@ while (!pq.isEmpty()) {
 
 Interviewers often ask about the `continue`. When the code finds a shorter way to a node, it pushes a new entry while the old one is still in the heap, so the old one has to be skipped when it comes out. The complexity is O(E log V). Dijkstra needs every cost to be non-negative. With negative edges, switch to Bellman-Ford.
 
-## Hearing the type of problem in the text
+## Topological sort, union-find and spotting the problem type
 
 Two more types come up a lot. "Course A must be taken before course B" is topological sort: take out the courses that aren't waiting for anything, cross them off, repeat. If you can't take any more and some are left, those courses are waiting for each other in a circle. When edges are added over time and the question is "are these two in the same group yet", that is union-find, and each question costs close to O(1).
 
@@ -186,7 +186,7 @@ Remember to mark the start cell before it goes in. After the fix there are exact
 What keeps the AI's version from being much worse is the `continue`. Delete that line and duplicates produce more duplicates: a 14×14 grid, with 196 cells, already takes more than 40 million enqueues.
 ::::
 
-### Exercise 2: One item taken three times
+### Exercise 2: 0/1 knapsack takes one item three times
 
 The problem says "each item at most once", the capacity is W = 10, and there is a single item of weight 3 and value 5. The AI wrote `for (item) for (c = w; c <= W; c++) dp[c] = max(dp[c], dp[c - w] + v)` and gets 15. Why, and how do you fix it?
 
