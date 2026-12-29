@@ -15,16 +15,16 @@ An architecture should come from what forces it: the work to be done, the deadli
 :::
 
 ::::sheet
-### The four driver groups
-Architecture is chosen by **architectural drivers**: the things that force it into this shape rather than another. The most forgotten group is **quality attributes**.
+### The four groups of architectural drivers
+**Architectural drivers** are the requirements and constraints that decide a system's architecture. The most forgotten group is **quality attributes**.
 
-- **Functional**: what the system must do
-- **Business constraints**: deadline, people, money, law (GDPR)
-- **Technical constraints**: existing platform, mandated language
-- **Quality attributes**: how well, e.g. 99.5% availability
+- Functional requirements say what the system must do
+- Business constraints cover deadline, people, budget, law (GDPR)
+- Technical constraints cover the existing platform and mandated language
+- Quality attributes say how good it must be, like 99.5% availability
 
-### Drivers pull on each other
-Drivers are **connected**: pull one and you must give on another. An MVP one month earlier with the same people means cutting features.
+### Architectural drivers constrain each other
+When one driver changes, another has to change with it. An MVP one month earlier with the same people means cutting features.
 
 ```mermaid
 flowchart TD
@@ -34,18 +34,18 @@ flowchart TD
   R --- F
 ```
 
-### What each extra nine costs
-Each extra "nine" of availability cuts allowed downtime **tenfold**. Downtime = (1 − availability) × total time.
+### Allowed downtime at each availability level
+Each extra nine of availability cuts the allowed downtime tenfold. The formula is downtime = (1 − availability) × total time.
 
 | Availability | Downtime per month | Usually needs |
 | --- | --- | --- |
 | 99% | ≈ 7.2 hours | One instance |
 | 99.5% | ≈ 3.6 hours | Good backups, off-hours deploys |
 | 99.9% | ≈ 43 minutes | ≥ 2 instances, DB failover |
-| 99.99% | ≈ 4.3 minutes | Seconds-level failover, 24/7 on-call |
+| 99.99% | ≈ 4.3 minutes | Failover within seconds, 24/7 on-call |
 
-### Pragmatic, with doors open
-Solve the problem you **have or will have soon** with real data, not "we might need it next year". But keep clear **module boundaries** so you can split later.
+### Start with a modular monolith, split services later
+Solve the problem you have now or will have soon, based on real data. Keep clear **module boundaries** so you can split later.
 
 ```mermaid
 flowchart TD
@@ -55,18 +55,18 @@ flowchart TD
   D -->|"trigger threshold hit"| E["Split the module out"]
 ```
 
-### The modern architect
-No more ivory-tower diagrams: the architect **codes, decides and lives with the results** alongside the team; often it's a function in the team more than a title.
+### The role of a software architect
+The architect codes, decides and answers for the results together with the team. Many teams have someone in this role without a separate title.
 
-- The glue between developers, testers and business
-- Understands the domain; broad enough to join the pieces
-- Records why decisions were made, rejected options too
-- Dares to say "stop" when a decision goes wrong
+- Helps developers, testers and the business understand each other
+- Understands the domain and sees the whole system
+- Records reasons and rejected options in an **ADR**
+- Asks the team to stop when a decision turns out wrong
 
-### Case: a clinic SaaS
-Put the drivers in one table and **read the architecture off it**. Here every driver points one way: one deployment unit with tight modules, managed infrastructure.
+### Example: choosing an architecture for a clinic SaaS
+Put the drivers in one table and work out the architecture from it. These numbers call for one deployable application with clear modules and managed PostgreSQL.
 
-| Driver | Value | Reading |
+| Driver | Value | Conclusion |
 | --- | --- | --- |
 | Deadline | 2 months | No distributed platform |
 | Law | Medical data in the EU | Encryption, audit log, EU region |
@@ -77,14 +77,14 @@ Put the drivers in one table and **read the architecture off it**. Here every dr
 - Ask stakeholders for numbers, not just a feature list.
 - Quality attributes decide the shape of the architecture.
 - Nobody optimises every quality attribute; pick a few.
-- Module boundaries last when they match team boundaries (Conway).
+- Module boundaries are easier to keep when they match team boundaries (Conway's law).
 ### Interview points
-- How long can 99.9% be down? → About 8.8 hours a year, 43 minutes a month.
-- PM wants the MVP a month earlier? → Yes, but cut features; show the consequences.
-- Simple without closing the future? → Tight modules, a written trigger for splitting.
+- How much downtime does 99.9% allow? → About 8.8 hours a year, 43 minutes a month.
+- What if the PM wants the MVP a month earlier? → Agree, and list the features that have to go.
+- How do you keep a simple version splittable? → Keep module boundaries and write down when to split.
 ### Common mistakes
-- Following the microservices or Kubernetes hype when no driver demands it.
-- Agreeing to "just one more nine" without moving deadline or scope.
+- Using microservices or Kubernetes because they are popular when no driver demands it.
+- Agreeing to one more nine without moving deadline or scope.
 - Applying a good pattern everywhere without naming the driver behind it.
 ::::
 
@@ -92,27 +92,27 @@ A team of four takes on software for a few clinics in Europe that keep their app
 
 In that meeting, nobody asked for a single number.
 
-## Keep asking until you get a number
+## Defining architectural drivers with numbers
 
-How many users? Three to five clinics, about 100 staff, each doing around 200 actions a day. That's 20,000 requests a day, and spread over eight working hours it comes to 0.7 a second. Take ten times that for the peak and you get 7. One instance and one PostgreSQL carry that with ease.
+The first question is how many users there are. Three to five clinics, about 100 staff, each doing around 200 actions a day. That's 20,000 requests a day, and spread over eight working hours it comes to 0.7 a second. Take ten times that for the peak and you get 7. One instance and one PostgreSQL carry that with ease.
 
-How long may it be down? The clinics accept 99.5%, which is about 3.6 hours a month. One zone with good backups will do. Medical data has to stay in the EU and follow GDPR, so you need encryption, an audit log, and the right region from day one.
+The next question is how long the system may be down. The clinics accept 99.5%, which is about 3.6 hours a month. One zone with good backups will do. Medical data has to stay in the EU and follow GDPR, so you need encryption, an audit log, and the right region from day one.
 
-The things that force an architecture into its shape are called architectural drivers. Books sort them into four groups: what the system must do, business constraints like deadline and money, technical constraints like "it has to be Java", and quality attributes, meaning how good it has to be. The last group is the one people miss, because the client says "fast" and "stable" and everyone nods. Keep asking until you get something like "the report takes at most 7 seconds at peak". The same ten features may run on one server or need three regions, depending on the numbers in that group.
+The requirements and constraints that decide an architecture like this are called architectural drivers. Books sort them into four groups: what the system must do, business constraints like deadline and money, technical constraints like "it has to be Java", and quality attributes, meaning how good it has to be. The last group is the one people miss, because the client says "fast" and "stable" and everyone nods. Keep asking until you get something like "the report takes at most 7 seconds at peak". The same ten features may run on one server or need three regions, depending on the numbers in that group.
 
-Read it all back and no driver asks for six services. What to build is one application deployed as one unit, five modules along business lines, one managed PostgreSQL, and a schema per module.
+Read it all back and no driver asks for six services. What to build is one application deployed as one unit (a modular monolith), five modules along business lines, one managed PostgreSQL, and a schema per module.
 
-## What one more nine costs
+## The cost of raising availability to 99.9% and 99.99%
 
-Drivers pull on each other. Take a plan with 10 features, 3 months and 99% availability. If the client wants it a month earlier, drop features. If the client adds a feature that must be there, move the deadline.
+When one driver changes, another has to change with it. Take a plan with 10 features, 3 months and 99% availability. If the client wants it a month earlier, drop features. If the client adds a feature that must be there, move the deadline.
 
-And when the client says "let's make it 99.9%", it sounds like changing one digit. The time you may be down falls from 7.2 hours to 43 minutes a month. For that you need at least two instances, a database that fails over to a standby by itself, and deploys that don't stop anything. At 99.99% you have 4.3 minutes, too short for anyone to open a laptop, so everything has to switch over within seconds and someone has to be on call day and night.
+And when the client says "let's make it 99.9%", it sounds like changing one digit, but the time you may be down falls from 7.2 hours to 43 minutes a month. For that you need at least two instances, a database that fails over to a standby by itself, and deploys that don't interrupt the service. At 99.99% you have 4.3 minutes, too short for a person to step in and fix it by hand, so the system has to fail over within seconds and someone has to be on call day and night.
 
-Saying this before agreeing is the architect's job, whether or not anyone on the team has that title. Don't answer "we can't". Say yes, name the price, and let the client choose.
+Saying this before agreeing is the architect's job, whether or not anyone on the team has that title. Rather than refusing, say it can be done, explain the extra cost and time, and let the client choose.
 
-## Simple without locking yourself in
+## Keeping module boundaries and writing ADRs for a later split
 
-Starting simple slides easily into being careless. If every module reads every other module's tables, then by the time you need to split, untangling them is more work than a rewrite. So boundaries are the one thing I don't save on: modules call each other through interfaces, and nobody touches anybody else's schema.
+Starting simple can easily turn into careless work. If every module reads every other module's tables, then by the time you need to split, untangling them is more work than a rewrite. So keep the boundaries between modules from the very first version: modules call each other through interfaces, and nobody touches anybody else's schema.
 
 Then write down when you will look at it again, for example "over 300 clinics, or a second team". That sentence goes in an ADR, a one-page record of the decision with the rejected options and the reasons. Thanks to it, when someone brings up Kubernetes again in six months, the team looks at the numbers and doesn't have the argument all over again. When measurements show that a module needs to scale or deploy on its own, split it out. "Other companies use it" isn't enough.
 
@@ -122,7 +122,7 @@ To practise weighing two options, read [trade-off analysis like a senior](https:
 
 ## Exercises
 
-### Exercise 1: A driver changes mid-project
+### Exercise 1: The client asks for 99.9% availability mid-project
 
 One month in, a chain of 80 clinics wants to sign and asks for 99.9%, with the deadline unchanged. The AI suggests "split into 5 microservices to handle the load". What do you make of it, and what do you tell the business side?
 
@@ -134,7 +134,7 @@ What really changes the architecture is 99.9%, or 43 minutes a month. You need a
 Give the business side two choices. Keep the deadline, and the first version has 3 modules, scheduling, treatment and billing, with prescriptions and records sync in the next phase. Or have all 5 modules and move the date by a month. Both come with the extra infrastructure cost. Once they choose, record it as an ADR.
 ::::
 
-### Exercise 2: Find the unneeded component
+### Exercise 2: Find a component that no driver asks for
 
 Take a project you're working on, write its driver table with numbers, then point to one component that no driver asks for.
 
