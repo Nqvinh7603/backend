@@ -228,11 +228,11 @@ test("Given the free course, Then joining is one press: a guest signs in first, 
   await expect(page.getByText("Đoạn mở đầu mẫu của chương 2.")).toBeVisible();
 });
 
-test("Given the list, Then both courses, their price and the setup page are one click away", async ({ page, baseURL }) => {
+test("Given the list, Then every course, its price and the setup page are one click away", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
   await page.goto("/courses/");
-  await expect(page.getByRole("article")).toHaveCount(2);
-  await expect(page.getByText("Miễn phí", { exact: true })).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(3);
+  await expect(page.getByText("Miễn phí", { exact: true })).toHaveCount(2);
   await page.getByRole("link", { name: "Xem hướng dẫn cài đặt" }).click();
   await page.getByRole("tab", { name: "macOS" }).click();
   await expect(page.getByText("brew install git gh")).toBeVisible();
