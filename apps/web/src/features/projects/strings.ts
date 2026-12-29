@@ -138,7 +138,7 @@ const vi = {
   fields: {
     problem: { title: "Bài toán: làm gì, cho ai", hint: "Một câu nghiệp vụ. Chưa nói công nghệ." },
     architecture: { title: "Kiến trúc trong một câu", hint: "Mấy khối, nói chuyện với nhau bằng gì, dữ liệu nằm ở đâu." },
-    role: { title: "Phần của bạn", hint: "Tách ba phần. Chỉ nhận phần bạn giải thích được từng dòng khi bị hỏi vặn." },
+    role: { title: "Phần của bạn", hint: "Chia thành ba phần. Chỉ nhận phần bạn giải thích được từng dòng code khi người phỏng vấn hỏi kỹ." },
     challenge: { title: "Khó khăn lớn nhất (STAR)", hint: "Vấn đề có hậu quả thật (mất tiền, sập, chậm). Có phương án bị loại. Kết quả có số." },
     scale: { title: "Quy mô và cách đo", hint: "Số cao điểm, không chỉ trung bình. Mỗi số một nguồn. Chưa có user thật thì nói thật, đưa số test tải." },
     hindsight: { title: "Làm lại thì đổi gì", hint: "Một quyết định: vì sao lúc đó hợp lý, giờ biết thêm gì, cách mới tốn gì." },
