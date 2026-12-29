@@ -432,6 +432,10 @@
   color: var(--nb-light);
   font-family: var(--font-app), system-ui, sans-serif;
 }
+.nb-name {
+  display: inline-block;
+  max-width: 100%;
+}
 .nb-code code + code {
   margin-top: 0.25rem;
 }

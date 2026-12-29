@@ -9,14 +9,20 @@ import type { NotebookStrings } from "./strings";
 import "./notebook.css";
 
 // Khối chiếm cả hàng: khối `wide` trong dữ liệu, và khối lẻ đứng một mình trước một khối như vậy hay ở cuối trang (để hàng không trống nửa bên phải).
+// Bản xem thử: khối khoá chỉ có tên và ba vạch, đứng cạnh khối mở thì trống gần cả thẻ, nên hai loại không chung hàng.
 export function wideBlocks(blocks: LocalBlock[]): Set<string> {
   const wide = new Set<string>();
   let run: string[] = [];
+  let isLockedRun = false;
   const close = () => {
     if (run.length % 2 === 1) wide.add(run[run.length - 1]);
     run = [];
   };
   for (const block of blocks) {
+    if (Boolean(block.locked) !== isLockedRun) {
+      close();
+      isLockedRun = !isLockedRun;
+    }
     if (!block.locked && block.wide) {
       close();
       wide.add(block.id);
