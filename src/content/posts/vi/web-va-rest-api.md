@@ -13,10 +13,7 @@ tags: [http-methods, idempotency, status-codes, tls, http2, cors]
 > Cụm bài **Web và REST API**: **1. Web và HTTP** · [2. Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boot)
 
 :::summary
-- Mất mạng giữa chừng thì client không biết server đã làm hay chưa.
-- GET, PUT, DELETE gửi lại được. POST phải kèm `Idempotency-Key`.
-- Lời gọi nào ra ngoài cũng cần timeout.
-- 4xx thì sửa request, 502, 503, 504 thì chờ rồi thử lại.
+Khi không nhận được câu trả lời, client không biết server đã làm việc đó hay chưa. GET, PUT, DELETE gửi lại được, còn POST thì phải kèm một mã chống trùng (Idempotency-Key). Lời gọi nào ra ngoài cũng cần timeout, và status code cho biết nên sửa request hay chờ rồi thử lại.
 :::
 
 ::::sheet
@@ -95,11 +92,15 @@ Theo **same-origin policy**, trình duyệt chặn JavaScript đọc response t�
 - Cho phép mọi `Origin` gửi lên để hết lỗi CORS.
 ::::
 
-Khách bấm "Đặt hàng" trên điện thoại. Server lưu đơn xong thì sóng 4G rớt, câu trả lời không về tới máy. App tự gửi lại, và sáng hôm sau shop có hai đơn 1.250.000 đ.
+Khách bấm "Đặt hàng" trên điện thoại, đơn 1.250.000 đ. Server lưu đơn xong thì sóng 4G rớt, câu trả lời không về tới máy. App chờ mãi không thấy gì nên tự gửi lại. Sáng hôm sau shop gọi xác nhận hai đơn, khách ngạc nhiên vì chỉ bấm một lần.
+
+App gửi lại như vậy cũng có lý do. Hãy xem request đó đi qua những bước nào để hiểu lúc ấy app biết gì và không biết gì.
 
 ## Request HTTP đi qua DNS, TCP và TLS
 
-**Từ phía app, "server chưa nhận" và "server làm xong nhưng câu trả lời bị mất" trông giống hệt nhau.**
+App muốn gửi `POST https://api.example.com/v1/orders`. Trước hết nó hỏi DNS, một kiểu danh bạ, xem tên `api.example.com` ứng với địa chỉ IP nào. Có địa chỉ rồi thì mở kết nối TCP: hai bên bắt tay (handshake), và từ đó gói tin nào mất sẽ được gửi lại. Tiếp theo là TLS, phần tạo ra chữ "s" trong https: server đưa chứng chỉ để chứng minh mình là ai, và dữ liệu từ đây được mã hoá.
+
+Tới lúc này request HTTP mới đi. Nó gồm method (`POST`), đường dẫn, vài header và phần thân chứa đơn hàng. Server làm việc rồi trả về một status code cùng dữ liệu, thường là JSON.
 
 ```mermaid
 flowchart LR
@@ -109,50 +110,29 @@ flowchart LR
   R -->|"Timeout"| Q["Không biết server<br/>đã xử lý chưa"]
 ```
 
-| Bước | Việc nó làm |
-| --- | --- |
-| DNS | Đổi `api.example.com` thành địa chỉ IP |
-| TCP | Mở kết nối, gói tin nào mất thì gửi lại |
-| TLS | Server đưa chứng chỉ, dữ liệu từ đây được mã hoá |
-| HTTP | Gửi method, đường dẫn, header, thân. Nhận status code và JSON |
+Chặng nào cũng có thể đứt. Đứt trước khi server nhận được thì chưa có đơn. Đứt lúc trả lời thì đơn đã có. Từ phía app, hai chuyện này trông y hệt nhau: chờ hết giờ mà không thấy gì.
 
 ## Gửi lại request an toàn với Idempotency-Key
 
-**Chỉ gửi lại khi gửi hai lần cũng cho kết quả như một lần. Tính chất này gọi là idempotent.**
+Vì không biết server đã xử lý hay chưa, app chỉ được phép gửi lại khi gửi hai lần cũng như một. Tính chất đó gọi là idempotent.
 
-| Method | Gửi lại được không | Vì sao |
-| --- | --- | --- |
-| `GET` | Được | Chỉ đọc |
-| `PUT` | Được | Ghi đè cả bản ghi |
-| `DELETE` | Được | Lần hai trả 404, dữ liệu vẫn là đã xoá |
-| `PATCH` | Tuỳ | Đặt tên mới thì được, "cộng thêm 1" thì không |
-| `POST` | Không | Hai lần là hai đơn |
+`GET` chỉ đọc nên gửi bao nhiêu lần cũng được, miễn là bạn đừng viết một API `GET` có xoá hay sửa gì bên trong. `PUT` ghi đè cả bản ghi, làm hai lần kết quả vẫn thế. `DELETE` cũng vậy, lần hai có trả 404 thì dữ liệu đó vẫn là đã xoá. `PATCH` thì tuỳ: đặt tên mới thì được, "cộng thêm 1" thì không.
 
-Để `POST` gửi lại được:
-
-1. App sinh một mã cho mỗi lần bấm nút, gửi trong header `Idempotency-Key`. Gửi lại thì dùng đúng mã cũ.
-2. Server lưu mã vào cột có ràng buộc `UNIQUE`, database không cho trùng.
-3. Gặp mã cũ thì trả kết quả của lần trước.
+`POST` tạo thứ mới, gửi hai lần là hai đơn. Cách chữa là app sinh một mã cho mỗi lần bấm nút và gửi kèm trong header `Idempotency-Key`, gửi lại thì dùng đúng mã cũ. Server lưu mã đó vào một cột có ràng buộc `UNIQUE`, tức là database không cho trùng. Gặp lại mã cũ thì trả kết quả của lần trước.
 
 ## Status code 4xx, 5xx và khi nào nên retry
 
-**4xx là request sai, gửi lại y nguyên vẫn sai. 5xx là lỗi phía server, có thể thử lại.**
+Khi có câu trả lời, hãy nhìn chữ số đầu của status code. 2xx là xong. 4xx là request có vấn đề, gửi lại y nguyên vẫn sai: 401 là chưa đăng nhập, 403 là đăng nhập rồi nhưng không có quyền, 409 là đụng với dữ liệu đang có. Riêng 429 nghĩa là bạn gọi nhiều quá, chờ theo header `Retry-After` rồi gọi tiếp.
 
-| Mã | Nghĩa | Nên làm |
-| --- | --- | --- |
-| 401 | Chưa đăng nhập | Đăng nhập lại |
-| 403 | Không có quyền | Dừng |
-| 409 | Đụng với dữ liệu đang có | Đọc lại dữ liệu rồi sửa |
-| 429 | Gọi quá nhiều | Chờ theo `Retry-After` |
-| 502, 503, 504 | Server lỗi tạm thời | Thử lại, mỗi lần chờ lâu hơn (backoff) |
+5xx là lỗi phía server. Gặp 502, 503, 504 thì thử lại được, mỗi lần chờ lâu hơn lần trước (backoff) để server kịp hồi, và vẫn phải theo luật ở mục trên.
 
-Khi tự viết API, đừng trả 200 kèm `{"success": false}`. Công cụ giám sát chỉ nhìn status code, thấy 200 là báo mọi thứ ổn.
+Khi tự viết API, đừng trả 200 kèm `{"success": false}`. Công cụ giám sát và thư viện thử lại chỉ nhìn status code, thấy 200 là chúng tưởng mọi thứ ổn.
 
 ## Đặt connect timeout và read timeout cho HTTP client
 
-**Không đặt timeout thì một dịch vụ bị treo có thể làm treo cả trang của bạn.**
+Cùng tuần đó, dịch vụ thanh toán bị treo, mỗi lời gọi đứng 40 giây. Server của shop có 200 thread, mỗi thread lo một khách. Lời gọi sang thanh toán không đặt giới hạn thời gian, nên lần lượt cả 200 thread đứng chờ, và trang xem hàng dù không liên quan tới thanh toán cũng không phản hồi được.
 
-Dịch vụ thanh toán treo 40 giây mỗi lời gọi. Server có 200 thread, cả 200 lần lượt đứng chờ. Trang xem hàng không liên quan gì cũng ngừng phản hồi.
+Lời gọi nào ra ngoài cũng cần hai con số: chờ tối đa bao lâu để mở kết nối, và bao lâu để có câu trả lời.
 
 ```java
 // Tạo một lần (bean), dùng chung: client giữ connection pool
@@ -170,9 +150,7 @@ HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.o
 System.out.println(response.version() + " " + response.statusCode());   // HTTP_2 200
 ```
 
-- `connectTimeout`: chờ tối đa bao lâu để mở kết nối.
-- `timeout`: chờ tối đa bao lâu để có câu trả lời.
-- Tạo client một lần rồi dùng chung, vì nó giữ sẵn các kết nối đã mở.
+Client chỉ tạo một lần rồi dùng chung, vì nó giữ sẵn các kết nối đã mở. Tạo mới cho từng request là mỗi lần lại đi hết DNS, TCP, TLS từ đầu. `HTTP_2` cho phép nhiều request đi chung một kết nối. Còn HTTP/3 đỡ chậm khi mạng hay rớt gói, thường bật ở CDN chứ không phải trong code.
 
 ::::deep[Đặt timeout cho RestClient của Spring]
 Trong Spring thì dùng `RestClient`. `RestTemplate` đã bị đánh dấu ngừng dùng từ Spring Framework 7.1. Nếu bạn chọn `SimpleClientHttpRequestFactory` thì nhớ đặt cả hai timeout, vì mặc định của nó là 0, nghĩa là chờ vô hạn.
@@ -190,14 +168,9 @@ RestClient paymentClient(RestClient.Builder builder) {
 
 ## Lỗi CORS khi trình duyệt gọi API khác origin
 
-**Trình duyệt chặn JavaScript đọc câu trả lời từ origin khác, trừ khi server cho phép. CORS là cách server cho phép.**
+Làm trang web ở `https://app.example.com` gọi API ở `https://api.example.com`, bạn sẽ sớm gặp dòng lỗi đỏ có chữ CORS. Với trình duyệt, hai địa chỉ này là hai nguồn (origin) khác nhau, và nó không cho JavaScript của nguồn này đọc câu trả lời của nguồn kia. Nhờ vậy một trang lạ không đọc trộm được dữ liệu ở trang bạn đang đăng nhập.
 
-| Gọi từ `https://app.example.com` | Có lỗi CORS không |
-| --- | --- |
-| Trình duyệt gọi `https://api.example.com` | Có, nếu server chưa cho phép |
-| Postman hoặc curl gọi | Không, vì chúng không kiểm tra |
-
-Hãy ghi rõ từng origin được phép. API vẫn phải tự kiểm tra đăng nhập, vì CORS không làm việc đó.
+CORS là cách server nói với trình duyệt rằng nguồn nào được phép đọc. Hãy ghi rõ từng nguồn, đừng cho phép tất cả chỉ để hết báo lỗi. Postman và curl không kiểm tra chuyện này, nên API vẫn phải tự kiểm tra đăng nhập.
 
 ::::deep[Cấu hình CORS trong Spring]
 Với request có JSON, có header `Authorization`, hoặc dùng `PUT`, `PATCH`, `DELETE`, trình duyệt gửi trước một request `OPTIONS` để hỏi, gọi là preflight. Được phép thì nó mới gửi request thật.
