@@ -61,7 +61,7 @@ test("Given the owner, When opening the account menu, Then learning, plan, one r
   await expect(entry).toHaveAttribute("href", "/me/garden/");
 
   const menu = await openMenu(page);
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Tiến độ/, "Vườn linh thú3 cây chín", "Bảng xếp hạng", "Gói của tôi", /^Mời bạn bè/, "Plugin IntelliJ / VS Code", "Đăng xuất"]);
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Tiến độ/, "Vườn linh thú3 cây chín", "Bảng xếp hạng", "Gói của tôi", "Lịch sử mua hàng", /^Mời bạn bè/, "Plugin IntelliJ / VS Code", "Đăng xuất"]);
   const tops = await menu.getByRole("menuitemradio").evaluateAll((roles) => roles.map((role) => Math.round(role.getBoundingClientRect().top)));
   expect(tops).toHaveLength(4);
   expect(new Set(tops).size).toBe(1);
