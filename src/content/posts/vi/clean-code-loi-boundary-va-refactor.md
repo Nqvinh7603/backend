@@ -82,13 +82,11 @@ flowchart TD
 - Log rồi ném lại ở mọi tầng, khiến một lỗi bị log năm lần.
 ::::
 
-Hàm checkout dài 95 dòng, ai cũng ngại sửa. AI tách nó thành mấy hàm nhỏ, đọc dễ hơn hẳn, PR ghi "chỉ refactor", unit test cũ xanh hết. Trước khi merge, có người cho bản cũ và bản mới cùng chạy trên 20.000 đơn sinh sẵn rồi so từng kết quả. Có 338 đơn lệch một đồng. Bản mới làm tròn tiền giảm ngay khi tính ra, bản cũ để tới cuối mới làm tròn.
-
-Unit test cũ không sai. Nó kiểm những gì người viết từng nghĩ tới, và chưa ai nghĩ tới chuyện làm tròn.
+AI tách hàm checkout dài 95 dòng thành mấy hàm nhỏ, PR ghi "chỉ refactor", unit test cũ xanh hết. Trước khi merge, có người cho bản cũ và bản mới cùng chạy trên 20.000 đơn sinh sẵn, và 338 đơn lệch một đồng. Bản mới làm tròn tiền giảm ngay khi tính ra, bản cũ để tới cuối mới làm tròn. Unit test cũ chỉ kiểm những gì người viết từng nghĩ tới, và chưa ai nghĩ tới chuyện làm tròn.
 
 ## Ghi lại hành vi của code cũ bằng golden master
 
-Gặp một hàm như vậy, phản xạ thường là ngồi đọc cho hiểu hết rồi mới viết test. Làm ngược lại nhanh hơn: cho nó chạy trên thật nhiều input, lưu output làm chuẩn, bản mới phải khớp từng dòng. Bộ output đó gọi là golden master.
+**Trước khi refactor, chạy code cũ trên thật nhiều input và lưu output làm chuẩn. Bản mới phải khớp từng dòng. Bộ output đó gọi là golden master.**
 
 ```java
 @Test
@@ -106,9 +104,13 @@ void refactorKeepsBehaviour() {
 }
 ```
 
-Số `7` là seed cố định, nên hôm nay đỏ ở đơn nào thì mai chạy lại vẫn đỏ ở đơn đó. Trong 20.000 ca phải có cả input xấu. Output chuẩn thì phải lấy từ code cũ. Nhờ AI viết test này rất nhanh, nhưng nếu nó tự tính kết quả mong đợi thì bạn chỉ đang kiểm suy luận của nó. Còn dòng comment cuối cùng hay bị bỏ qua: đơn đã lưu, event đã gửi cũng là hành vi, phải so luôn.
+- Seed `7` cố định, nên đơn nào đỏ hôm nay thì mai chạy lại vẫn đỏ.
+- 20.000 ca phải có cả input xấu.
+- Output chuẩn phải lấy từ code cũ. AI tự tính kết quả mong đợi thì bạn chỉ đang kiểm suy luận của nó.
+- Đơn đã lưu, event đã gửi cũng là hành vi, phải so luôn.
+- Giờ chạy và id ngẫu nhiên thì cố định trước, như `ids` ở trên, nếu không lần nào so cũng đỏ.
 
-Có golden master rồi mới sửa code, mỗi lần một bước nhỏ.
+Có golden master rồi mới sửa code, mỗi lần một bước nhỏ:
 
 ```mermaid
 flowchart LR
@@ -118,21 +120,36 @@ flowchart LR
   S -->|không| R["Revert<br/>bước đó"]
 ```
 
-Output lệch thì revert bước vừa làm, không phải tìm lỗi trong nhiều thay đổi cùng lúc. Hàm có in giờ chạy hay id ngẫu nhiên thì cố định chúng trước, như `ids` ở đoạn code trên, nếu không lần nào so cũng đỏ.
+Output lệch thì revert bước vừa làm, khỏi tìm lỗi trong nhiều thay đổi cùng lúc.
 
 ## Test thêm giá trị biên và sửa bug ở commit riêng
 
-Golden master chỉ phát hiện được lỗi trên những input nó có. Bạn đổi `double` sang `BigDecimal`, 20.000 ca vẫn xanh vì không đơn nào có giá `NaN`. Lên production mới biết `Double.parseDouble("NaN")` trả về `NaN` bình thường còn `new BigDecimal("NaN")` ném lỗi. Mỗi lần đổi kiểu dữ liệu hoặc đổi thư viện đọc số, mình viết thêm vài ca riêng cho các giá trị biên. Chỉ đổi tên hay tách hàm bằng IDE thì không cần.
+**Golden master chỉ bắt được lỗi trên input nó có, nên đổi kiểu dữ liệu thì viết thêm test cho giá trị biên.**
 
-Rồi sẽ gặp một `catch (Exception e)` lặng lẽ bỏ qua dòng hàng hỏng và tính tiếp. Nó trông như bug, và nhiều khả năng đúng là bug. Nhưng sửa luôn trong PR này thì PR không còn là refactor nữa. Giữ nguyên, ghi lại, rồi sửa ở commit sau: ném một exception nghiệp vụ kế thừa `RuntimeException`, kèm `cause`, để Spring rollback cả đơn. Nếu commit đó gây lỗi, bạn revert riêng nó mà vẫn giữ được phần refactor.
+Ví dụ đổi `double` sang `BigDecimal`, 20.000 ca vẫn xanh vì không đơn nào có giá `NaN`:
+
+| Lời gọi | Kết quả |
+| --- | --- |
+| `Double.parseDouble("NaN")` | Trả về `NaN` |
+| `new BigDecimal("NaN")` | Ném lỗi |
+
+Đổi thư viện đọc số cũng cần test thêm. Chỉ đổi tên hay tách hàm bằng IDE thì không cần.
+
+Gặp `catch (Exception e)` lặng lẽ bỏ qua dòng hàng hỏng thì khoan sửa trong PR refactor:
+
+1. Giữ nguyên và ghi lại.
+2. Ở commit sau, ném exception nghiệp vụ kế thừa `RuntimeException`, kèm `cause`, để Spring rollback cả đơn.
+3. Commit đó gây lỗi thì revert riêng nó, phần refactor vẫn còn.
 
 ## Bọc SDK bên thứ ba trong một adapter
 
-SDK bên thứ ba cũng có thể đổi hành vi, và bạn không được review thay đổi đó. Nâng SDK gửi SMS lên một phiên bản, một mã lỗi có thể mang nghĩa khác.
+**Kiểu dữ liệu, mã lỗi và exception của SDK chỉ nằm trong một adapter, vì nâng phiên bản có thể đổi nghĩa của chúng.**
 
-Vì vậy kiểu dữ liệu, mã lỗi và exception của SDK chỉ nên nằm trong một adapter. Phần còn lại của code gọi interface của mình, ví dụ `SmsSender`. Muốn chắc thì thêm một luật ArchUnit, hay chỉ một lệnh `grep` trong CI, chặn việc import package của hãng ở nơi khác. Thư viện chuẩn như `java.time` thì không cần bọc.
+- Phần còn lại của code gọi interface của mình, ví dụ `SmsSender`.
+- Thêm luật ArchUnit hoặc một lệnh `grep` trong CI, chặn import package của hãng ở nơi khác.
+- Thư viện chuẩn như `java.time` thì không cần bọc.
 
-Đặt cạnh adapter vài test gọi thẳng SDK, ghi lại điều bạn đang dựa vào: mã nào là lỗi tạm thời, mã nào thử lại cũng vô ích. Người ta gọi đó là learning test. Chúng chẳng kiểm code của bạn, nhưng mỗi lần nâng phiên bản chạy lại là biết hãng đã đổi gì. Bài tập 2 là một sự cố xảy ra khi thiếu learning test.
+Đặt cạnh adapter vài learning test: test gọi thẳng SDK, ghi lại mã nào là lỗi tạm thời, mã nào thử lại cũng vô ích. Chạy lại mỗi lần nâng phiên bản là biết hãng đã đổi gì. Bài tập 2 là sự cố khi thiếu chúng.
 
 ## Bài tập
 

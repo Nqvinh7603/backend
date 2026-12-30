@@ -81,7 +81,7 @@ Ba hàm này của `String` có thể trả kết quả khác điều bạn đo�
 - Dùng mảng 3 chiều cho toạ độ điểm, dù chỉ cần `double[3]` hoặc `record`.
 ::::
 
-Đơn hàng của khách có trạng thái `ACTIVE` thì được duyệt tự động. Test chạy qua hết. Lên production, 3.200 đơn vẫn ở `PENDING`, dù in trạng thái khách ra thì ai cũng là `ACTIVE`. Ba dòng sau tái hiện lỗi đó:
+Đơn của khách có trạng thái `ACTIVE` thì được duyệt tự động. Test qua hết, nhưng lên production 3.200 đơn vẫn ở `PENDING`, dù in trạng thái khách ra thì ai cũng là `ACTIVE`. Ba dòng sau tái hiện lỗi đó:
 
 ```java
 String status = new String("ACTIVE");   // giống chuỗi đọc từ request
@@ -91,17 +91,18 @@ status == "ACTIVE";                     // false
 
 ## So sánh chuỗi bằng equals thay vì ==
 
-`String` là kiểu dành cho chuỗi ký tự. Biến `status` không chứa sáu chữ cái, nó chứa địa chỉ nơi sáu chữ cái đó nằm trong bộ nhớ. `==` so hai địa chỉ. Chuỗi đọc từ request hay database được dựng mới ở một chỗ riêng, nên `==` trả lời là khác. `equals` thì so từng ký tự của hai chuỗi.
+**`==` so địa chỉ của hai chuỗi, `equals` so từng ký tự. So chuỗi thì luôn dùng `equals`.**
 
-Test không thấy lỗi vì trong test cả hai chuỗi đều gõ thẳng trong code. Java giữ những chuỗi như vậy trong một vùng nhớ dùng chung (string pool), hai chỗ cùng gõ `"ACTIVE"` nhận cùng một địa chỉ, và `==` tình cờ đúng.
+| Chuỗi | `==` cho kết quả |
+| --- | --- |
+| Đọc từ request hay database | `false`, vì chuỗi được dựng mới ở chỗ riêng |
+| Gõ thẳng trong code, như trong test | `true`, vì Java giữ chung trong string pool |
 
-So chuỗi thì luôn dùng `equals`. Đặt chuỗi cố định bên trái như dòng cuối ở trên còn tránh được lỗi khi thiếu giá trị: nếu `status` là `null`, tức chưa trỏ tới đâu, thì kết quả chỉ là `false`. Viết ngược lại thì chương trình dừng với `NullPointerException`.
+Đặt chuỗi cố định bên trái, như `"ACTIVE".equals(status)`. Khi `status` là `null` thì kết quả chỉ là `false`, viết ngược lại thì gặp `NullPointerException`.
 
 ## Nối chuỗi trong vòng lặp bằng StringBuilder
 
-Chuỗi đã tạo thì không sửa được, tiếng Anh gọi là immutable. `name.toUpperCase()` trả về một chuỗi mới viết hoa, còn `name` vẫn như cũ, nên phải gán lại nếu muốn dùng.
-
-Vì không sửa được nên nối chuỗi khá tốn. Với `csv += line`, Java dựng một chuỗi mới, chép toàn bộ phần đã có sang rồi mới thêm dòng mới. Tới dòng 50.000 thì phải chép lại 49.999 dòng trước đó. `StringBuilder` thì giữ một vùng nhớ sửa được và cứ thế ghi tiếp vào cuối:
+**Chuỗi tạo rồi không sửa được (immutable), nên mỗi lần `+=` Java phải chép lại toàn bộ phần đã có.**
 
 ```java
 StringBuilder sb = new StringBuilder();
@@ -109,11 +110,16 @@ for (String line : lines) sb.append(line).append('\n');
 String csv = sb.toString();
 ```
 
-Mình chạy thử 50.000 dòng, mỗi dòng hơn 30 ký tự, trên JDK 25: `+=` mất khoảng 2 giây, `StringBuilder` khoảng 4 mili giây. Còn nối ba bốn mẩu trên cùng một dòng thì cứ dùng `+` cho dễ đọc.
+| Nối 50.000 dòng, mỗi dòng hơn 30 ký tự, JDK 25 | Thời gian |
+| --- | --- |
+| `+=` | Khoảng 2 giây |
+| `StringBuilder`, ghi tiếp vào cuối một vùng nhớ sửa được | Khoảng 4 mili giây |
+
+Nối ba bốn mẩu trên cùng một dòng thì cứ dùng `+` cho dễ đọc. Cũng vì chuỗi không sửa được, `name.toUpperCase()` trả về chuỗi mới, muốn dùng thì phải gán lại.
 
 ## Mảng (array) là dãy ô đánh số từ 0
 
-Cần giữ nhiều giá trị cùng kiểu thì dùng mảng (array):
+**Mảng tới ngay ô bất kỳ dù dài bao nhiêu, nhưng số ô cố định từ lúc tạo.**
 
 ```java
 int[] scores = {7, 9, 5};
@@ -124,13 +130,16 @@ IO.println(scores);           // [I@4470f8a6
 Arrays.toString(scores);      // [7, 9, 5]
 ```
 
-Các ô nằm sát nhau trong bộ nhớ, nên Java chỉ cần lấy địa chỉ ô đầu cộng thêm là tới ngay ô bất kỳ, mảng dài bao nhiêu cũng vậy. Đổi lại, số ô cố định từ lúc tạo. Giỏ hàng hay danh sách kết quả lúc dài lúc ngắn thì dùng `ArrayList`, nó tự chuyển sang mảng lớn hơn khi đầy. Trong code hằng ngày mình gần như luôn dùng `ArrayList`, mảng để dành cho dãy số lớn hoặc thứ có cỡ biết trước như bàn cờ.
+| Cần giữ | Dùng |
+| --- | --- |
+| Giỏ hàng, danh sách kết quả lúc dài lúc ngắn | `ArrayList`, tự chuyển sang mảng lớn hơn khi đầy |
+| Dãy số lớn, thứ có cỡ biết trước như bàn cờ | Mảng |
 
-Biến mảng cũng chỉ giữ địa chỉ. In thẳng ra thì thấy thứ như `[I@4470f8a6`, và so nội dung hai mảng phải dùng `Arrays.equals`.
+Biến mảng cũng chỉ giữ địa chỉ. Muốn in thì dùng `Arrays.toString`, so nội dung thì dùng `Arrays.equals`.
 
 ## clone() mảng hai chiều chỉ chép nông (shallow copy)
 
-Gán `b = a` là chép địa chỉ, cả hai tên cùng chỉ vào một mảng. Muốn có bản riêng thì phải chép dữ liệu, ví dụ bằng `a.clone()`:
+**`clone()` một mảng hai chiều chỉ chép địa chỉ của các hàng, nên sửa bản chép là sửa luôn bản gốc.**
 
 ```mermaid
 flowchart LR
@@ -139,7 +148,7 @@ flowchart LR
   C["Biến c = copy"] --> O2["Object khác,<br/>cùng nội dung"]
 ```
 
-"Heap" là vùng bộ nhớ chứa mảng và object. Với một dãy số thì `clone()` là đủ. Bàn cờ thì khác, vì nó là mảng hai chiều. Trong Java, mảng hai chiều là một mảng mà mỗi ô giữ địa chỉ của một hàng:
+Heap là vùng bộ nhớ chứa mảng và object. Gán `b = a` chỉ chép địa chỉ, còn `a.clone()` tạo bản riêng, đủ dùng cho một dãy số. Mảng hai chiều thì mỗi ô giữ địa chỉ của một hàng:
 
 ```java
 int[][] grid = {{1, 2}, {3, 4}};
@@ -151,11 +160,11 @@ int[][] deep = new int[grid.length][];
 for (int r = 0; r < grid.length; r++) deep[r] = grid[r].clone();
 ```
 
-`clone()` chỉ chép mảng ngoài, tức là chép địa chỉ của các hàng. Hai bàn cờ vì vậy dùng chung mọi hàng. Kiểu chép này gọi là chép nông (shallow copy). Hai dòng cuối chép từng hàng một, khi đó hai bản mới tách hẳn nhau.
+Hai dòng cuối chép từng hàng một, khi đó hai bản mới tách hẳn nhau.
 
 ## split nhận regex, toUpperCase phụ thuộc locale
 
-Hai hàm `split` và `toUpperCase` của `String` rất hay dùng, và đều có kết quả dễ nhầm:
+**Hai hàm này cho kết quả dễ nhầm: `split` hiểu dấu chấm là ký tự bất kỳ, `toUpperCase` viết hoa theo ngôn ngữ của máy.**
 
 ```java
 "a.b".split(".");                   // mảng rỗng
@@ -165,9 +174,9 @@ Hai hàm `split` và `toUpperCase` của `String` rất hay dùng, và đều c�
 "title".toUpperCase(Locale.ROOT);   // TITLE
 ```
 
-`split` cắt chuỗi theo một mẫu (regex), và trong mẫu thì dấu chấm nghĩa là ký tự nào cũng được, nên phải viết `\\.`. Nó cũng bỏ các ô rỗng ở cuối, một dòng CSV để trống hai cột cuối sẽ ngắn đi hai ô nếu bạn quên `-1`. File CSV thật còn có dấu phẩy nằm trong giá trị, gặp loại đó thì dùng thư viện.
-
-`toUpperCase()` không có tham số thì viết hoa theo ngôn ngữ cài trên máy, và có ngôn ngữ viết hoa chữ i khác tiếng Anh. Với mã, tên cột, header, thêm `Locale.ROOT` để máy nào cũng ra như nhau.
+- `split` cắt theo một mẫu (regex), nên dấu chấm phải viết `\\.`.
+- `split` bỏ các ô rỗng ở cuối, cần giữ thì thêm `-1`. File CSV có dấu phẩy nằm trong giá trị thì dùng thư viện.
+- Có ngôn ngữ viết hoa chữ i khác tiếng Anh. Với mã, tên cột, header, thêm `Locale.ROOT` để máy nào cũng ra như nhau.
 
 ## Bài tập
 

@@ -113,23 +113,23 @@ GET /p/4 -> 404
 - Form nhận `amount` từ query string: lúc submit server kiểm lại gì?
 ::::
 
-Bản đầu của một dịch vụ rút gọn link thường rất gọn: lưu URL vào database, lấy `id` tự tăng, đổi sang Base62 làm mã. Base62 là viết số bằng 62 ký tự gồm chữ số, chữ thường và chữ hoa, nhờ vậy số lớn mà chuỗi vẫn ngắn.
-
-Với 10 triệu link mỗi ngày, sau một tuần `id` tới 70 triệu, mã của nó là `4JIcg`. Link tạo ngay sau là `4JIch`, rồi `4JIci`. Ai nhìn thấy hai mã liền nhau cũng viết được một vòng lặp lấy hết các link đang lưu, trong đó có cả link tới hợp đồng và tài liệu nội bộ của khách.
+Bản đầu của một dịch vụ rút gọn link lấy `id` tự tăng, đổi sang Base62 (viết số bằng 62 ký tự: chữ số, chữ thường, chữ hoa) làm mã. Với 10 triệu link mỗi ngày, sau một tuần `id` tới 70 triệu, mã là `4JIcg`, kế tiếp là `4JIch`. Ai thấy hai mã liền nhau cũng viết được vòng lặp lấy hết các link, kể cả link tới hợp đồng nội bộ của khách.
 
 ## Sinh số không trùng bằng token range
 
-Cách sinh mã dễ nghĩ nhất là lấy ngẫu nhiên 8 ký tự. Dùng được, chỉ là lần ghi nào cũng phải kèm điều kiện "mã này chưa có" và chuẩn bị thử lại khi trùng.
+**Mỗi instance xin một khoảng một triệu số từ PostgreSQL rồi tự phát trong RAM, nên không trùng và ít phụ thuộc database.**
 
-Băm URL rồi cắt 7 ký tự thì có vấn đề khác. Hai khách cùng rút gọn một trang sẽ nhận chung một mã, không đếm click riêng được, mà cắt ngắn rồi thì URL khác nhau vẫn có thể trùng. Snowflake thì không trùng, nhiều người trả lời sai điểm này. Nó bị loại vì 64 bit viết ra Base62 dài 11 ký tự, lại tăng theo thời gian nên cũng dễ đoán.
-
-Mình chọn phát số theo khoảng, hay được gọi là token range. Một dòng trong PostgreSQL giữ số kế tiếp, instance nào cần thì chạy:
+| Cách sinh mã | Vấn đề |
+| --- | --- |
+| Ngẫu nhiên 8 ký tự | Dùng được, nhưng mỗi lần ghi phải kiểm trùng và thử lại |
+| Băm URL, cắt 7 ký tự | Hai khách rút gọn cùng trang nhận chung mã, không đếm click riêng được. URL khác nhau vẫn có thể trùng |
+| Snowflake | Không trùng, nhưng 64 bit ra Base62 dài 11 ký tự, lại tăng theo thời gian nên dễ đoán |
 
 ```sql
 UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start;
 ```
 
-`RETURNING` trả giá trị sau khi cộng, nên khoảng vừa nhận là một triệu số nằm ngay trước nó. Từ đó instance tự phát số trong RAM, hết mới hỏi tiếp. Cả hệ thống ghi khoảng 116 link mỗi giây, một khoảng đủ cho hơn hai tiếng, nên PostgreSQL có chết một lúc thì vẫn tạo link được. Instance chết giữa chừng thì phần số còn lại bỏ phí. Bốn năm chỉ cần 14,6 tỷ số nên phí chừng đó không đáng lo.
+Cách mình chọn gọi là token range. `RETURNING` trả giá trị sau khi cộng, nên khoảng vừa nhận là một triệu số nằm ngay trước nó.
 
 ```mermaid
 flowchart LR
@@ -140,9 +140,14 @@ flowchart LR
   U["GET /code"] --> R[("Redis")] --> DB
 ```
 
+- Hệ thống ghi khoảng 116 link mỗi giây, một khoảng đủ hơn hai tiếng, nên PostgreSQL chết một lúc vẫn tạo link được.
+- Instance chết giữa chừng thì phần số còn lại bỏ phí. Bốn năm chỉ cần 14,6 tỷ số nên không đáng lo.
+
 ## Xáo số bằng mạng Feistel để mã khó đoán
 
-Số phát ra vẫn là 1, 2, 3, nên phải xáo trước khi đổi sang Base62. Phép xáo cần một tính chất: hai số khác nhau luôn cho hai kết quả khác nhau, nếu không thì mã lại bị trùng. Mạng Feistel làm được việc này. Nó cắt số thành hai nửa, trộn nửa này vào nửa kia vài vòng với khoá bí mật, vòng nào cũng đi ngược lại được.
+**Mạng Feistel xáo số bằng khoá bí mật mà không làm trùng: hai số khác nhau luôn cho hai kết quả khác nhau.**
+
+Số phát ra vẫn là 1, 2, 3 nên phải xáo trước khi đổi sang Base62. Feistel cắt số thành hai nửa rồi trộn nửa này vào nửa kia vài vòng, vòng nào cũng đi ngược lại được.
 
 ```java
 final class CodeGenerator {
@@ -165,17 +170,34 @@ final class CodeGenerator {
 // chạy thử với 4 khoá: n = 1, 2, 3 ra 6WsH7zf, fAzIf1B, 4pVQ4Ee; một triệu số đầu không trùng số nào
 ```
 
-Cách này chặn được việc đoán mã kế tiếp bằng cách cộng dần, nhưng ai lấy được khoá thì vẫn tính ra mã. Tài liệu nhạy cảm phải kiểm quyền ở trang đích, đừng dựa vào mã khó đoán.
+Cách này chặn việc đoán mã kế tiếp bằng cách cộng dần, nhưng ai lấy được khoá thì vẫn tính ra mã. Tài liệu nhạy cảm phải kiểm quyền ở trang đích.
 
 ## Chuyển hướng 302 hay 301 và cache link trong Redis
 
-Trả 301 thì trình duyệt nhớ luôn địa chỉ đích, lần sau nó đi thẳng. Nhẹ cho server, nhưng bạn không đếm được click nữa, và đổi đích cũng không tới được người đã từng mở. Sản phẩm này bán thống kê nên mình chọn 302 kèm `Cache-Control: private, max-age=0`, để click nào cũng đi qua server. Chỉ khi không cần đếm và tải là nỗi lo lớn nhất thì mới dùng 301.
+**Cần đếm click thì trả 302. Trả 301 thì trình duyệt nhớ địa chỉ đích và không quay lại server nữa.**
 
-Đọc gấp 100 lần ghi, khoảng 12.000 mỗi giây, đỉnh 35.000. Hầu hết dừng ở Redis: link của một ngày chỉ chiếm chừng 2,2 GB. Không có trong Redis mới xuống ScyllaDB, nơi bảng chỉ có một kiểu truy vấn là tìm theo mã. Click được đẩy vào Kafka mà không chờ xác nhận, vì thống kê có trễ cũng không được làm chậm người đang mở link. Bot hay dò những mã không tồn tại, lần nào cũng lọt xuống database, nên hãy cache cả câu trả lời "không có" trong vài chục giây.
+| Mã | Được | Mất |
+| --- | --- | --- |
+| 301 | Nhẹ cho server | Không đếm được click, đổi đích không tới được người đã từng mở |
+| 302 kèm `Cache-Control: private, max-age=0` | Click nào cũng qua server, nên mình chọn vì sản phẩm bán thống kê | Tải nặng hơn |
+
+Đọc gấp 100 lần ghi, khoảng 12.000 mỗi giây, đỉnh 35.000:
+
+- Hầu hết dừng ở Redis, link của một ngày chỉ chừng 2,2 GB. Không có mới xuống ScyllaDB, nơi bảng chỉ có một kiểu truy vấn là tìm theo mã.
+- Click đẩy vào Kafka mà không chờ xác nhận, vì thống kê trễ không được làm chậm người đang mở link.
+- Bot hay dò mã không tồn tại, nên cache cả câu trả lời "không có" trong vài chục giây.
 
 ## Mỗi URL một mã với INSERT IF NOT EXISTS
 
-Người phỏng vấn hay đổi đề thành mỗi URL chỉ có một mã. Cách nhiều người nghĩ tới đầu tiên là tra xem URL đã có mã chưa, chưa có thì ghi. Hai request cùng tra một lúc, cùng thấy chưa có, và bạn có hai mã. Hãy để database quyết định: một bảng `url_by_hash` với khoá là hash của URL, ghi bằng `INSERT ... IF NOT EXISTS`. Ai thua thì đọc lại mã của người thắng. Cho khách tự đặt mã cũng làm y như vậy.
+**Muốn mỗi URL một mã thì để database quyết định bằng `INSERT ... IF NOT EXISTS`, đừng tra trước rồi mới ghi.**
+
+Tra trước thì hai request cùng thấy chưa có, và bạn có hai mã.
+
+1. Tạo bảng `url_by_hash` với khoá là hash của URL.
+2. Ghi bằng `INSERT ... IF NOT EXISTS`.
+3. Ai thua thì đọc lại mã của người thắng.
+
+Cho khách tự đặt mã cũng làm y như vậy.
 
 ## Bài tập
 

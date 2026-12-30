@@ -179,36 +179,47 @@ COMMIT;                                         -- số dư cuối cùng: 110
 
 ## So sánh isolation level mặc định của PostgreSQL và MySQL
 
-Transaction bảo đảm các câu lệnh bên trong cùng được ghi, hoặc không câu nào được ghi. A và B ở trên đều đúng như vậy, nhưng transaction không bắt B chờ A đọc và ghi xong. Còn hai bên nhìn thấy việc của nhau tới đâu thì do isolation level (mức cô lập) quyết định, và mỗi database đặt mặc định một kiểu.
+**Transaction không bắt B chờ A đọc và ghi xong. Isolation level (mức cô lập) quyết định hai bên thấy gì của nhau, và mỗi database một kiểu.**
 
-PostgreSQL mặc định là READ COMMITTED, mỗi câu `SELECT` thấy những gì đã commit tính tới lúc nó chạy. MySQL mặc định là REPEATABLE READ: từ lần đọc đầu tiên, transaction nhìn vào một bản chụp (snapshot), đọc lại mấy lần cũng ra số cũ. Cách này có vẻ an toàn hơn, nhưng tới lúc A ghi 110 thì nó vẫn đè lên 150 của B. Cũng tên REPEATABLE READ, PostgreSQL lại báo lỗi cho A để A chạy lại. Vì vậy khi đổi database, đừng nhìn tên mức cô lập mà đoán.
+- **PostgreSQL mặc định READ COMMITTED:** mỗi câu `SELECT` thấy những gì đã commit tính tới lúc câu đó chạy.
+- **MySQL mặc định REPEATABLE READ:** đọc từ một bản chụp (snapshot) có từ lần đọc đầu tiên, nhưng A ghi 110 vẫn đè lên 150 của B.
+- **PostgreSQL ở REPEATABLE READ:** báo lỗi cho A để A chạy lại. Cùng tên mà khác cách xử lý, nên khi đổi database đừng nhìn tên mà đoán.
 
-Nâng cả hệ thống lên SERIALIZABLE thì chặn được, đổi lại là chờ nhau nhiều hơn ở MySQL và chạy lại nhiều hơn ở PostgreSQL. Thường chỉ cần sửa đúng chỗ đang sai.
+SERIALIZABLE chặn được, đổi lại là chờ nhau nhiều hơn ở MySQL và chạy lại nhiều hơn ở PostgreSQL. Thường chỉ cần sửa đúng chỗ đang sai.
 
 ## Sửa lost update bằng UPDATE nguyên tử hoặc khoá dòng
 
-Phép cộng đang nằm ở Java, giữa lúc đọc và lúc ghi. Đưa nó vào một câu `UPDATE` nguyên tử, `UPDATE wallet SET balance = balance + 10 WHERE id = 1`, thì câu tới sau tự chờ câu trước rồi cộng tiếp vào số mới. Trừ kho cũng vậy, thêm `AND stock >= 1` vào `WHERE` rồi xem câu lệnh đổi được mấy dòng. Mình luôn thử cách này trước.
+**Thử `UPDATE` nguyên tử trước: để database tự cộng trừ, câu tới sau sẽ chờ câu trước rồi cộng tiếp vào số mới.**
 
-Khi phải đọc ra, xét vài điều kiện rồi mới quyết, thì đọc bằng `SELECT ... FOR UPDATE` để giữ dòng đó tới lúc commit. Chỗ ít khi hai người cùng sửa thì dùng cột `version`. Hai cách này được đo cạnh nhau ở [bài đặt vé 100 ghế](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
+| Tình huống | Cách sửa |
+| --- | --- |
+| Cộng số dư | `UPDATE wallet SET balance = balance + 10 WHERE id = 1` |
+| Trừ kho | Thêm `AND stock >= 1` vào `WHERE`, xem đổi được mấy dòng |
+| Phải đọc ra, xét vài điều kiện rồi mới quyết | `SELECT ... FOR UPDATE`, giữ dòng tới lúc commit |
+| Ít khi hai người cùng sửa | Cột `version` |
+| Dòng chưa tồn tại, hai request cùng tạo một email | Unique constraint, bên tới sau nhận lỗi trùng |
 
-Có một trường hợp khoá không giúp được, là khi dòng đó chưa tồn tại. Hai request cùng tìm một email, cùng không thấy, cùng tạo tài khoản. Thêm `FOR UPDATE` ở MySQL còn tệ hơn: cả hai cùng giữ được khoá trên khoảng trống (gap lock), rồi cùng `INSERT` và deadlock. Chỗ này cần unique constraint trên email, bên tới sau nhận lỗi trùng.
+Dòng chưa tồn tại mà thêm `FOR UPDATE` ở MySQL thì còn tệ hơn: cả hai cùng giữ khoá trên khoảng trống (gap lock), rồi cùng `INSERT` và deadlock. `FOR UPDATE` và `version` được đo cạnh nhau ở [bài đặt vé 100 ghế](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
 
 ## Chặn write skew bằng SELECT FOR UPDATE
 
-Ca 7 có hai bác sĩ trực, quy định là lúc nào cũng còn ít nhất một người. Cả hai bấm xin nghỉ cùng lúc. Transaction nào cũng đếm ra 2, thấy cho nghỉ được, rồi sửa dòng của chính mình. Không ai ghi đè ai nên kiểm `version` cũng qua, và ca 7 không còn người nào. Kiểu này tên là write skew.
+**Write skew là khi hai transaction đọc cùng dữ liệu rồi sửa hai dòng khác nhau. Bắt cả hai khoá cùng một dòng trước khi đếm.**
 
-Cách sửa là bắt hai bên khoá cùng một dòng trước khi đếm:
+Ca 7 có hai bác sĩ trực, phải còn ít nhất một người. Cả hai xin nghỉ cùng lúc, transaction nào cũng đếm ra 2 rồi sửa dòng của mình. Không ai ghi đè ai nên kiểm `version` cũng qua, và ca 7 không còn ai.
 
 ```sql
 SELECT id FROM shift WHERE id = 7 FOR UPDATE;  -- khoá dòng "đại diện" cho cả ca
 -- rồi mới đếm và UPDATE doctor_shift
 ```
 
-Để câu này đứng đầu transaction. Ở MySQL, lỡ có một câu `SELECT` thường chạy trước nó thì lần đếm phía sau vẫn nhìn vào bản chụp cũ. PostgreSQL chạy ở SERIALIZABLE thì tự phát hiện được write skew và báo lỗi cho một bên.
+- Để câu này đứng đầu transaction. Ở MySQL, có một câu `SELECT` thường chạy trước thì lần đếm phía sau vẫn nhìn vào bản chụp cũ.
+- PostgreSQL ở SERIALIZABLE tự phát hiện write skew và báo lỗi cho một bên.
 
 ## Retry cả transaction khi gặp deadlock
 
-Khi dùng khoá, sẽ có lúc hai transaction chờ nhau, gọi là deadlock. A chuyển tiền cho B đúng lúc B chuyển cho A, mỗi bên giữ một tài khoản và xin cái còn lại. InnoDB huỷ cả transaction của một bên, báo lỗi 1213. Luôn khoá id nhỏ trước thì gần như hết. Phần còn lại phải thử lại, và thử lại cả transaction:
+**Luôn khoá id nhỏ trước để gần như hết deadlock, và khi vẫn gặp thì chạy lại cả transaction từ bên ngoài.**
+
+Deadlock là hai transaction chờ nhau: A chuyển tiền cho B đúng lúc B chuyển cho A, mỗi bên giữ một tài khoản và xin tài khoản còn lại. InnoDB huỷ cả transaction của một bên, báo lỗi 1213.
 
 ```java
 // KHÔNG đặt @Transactional ở method này
@@ -226,9 +237,10 @@ public void transfer(long from, long to, BigDecimal amount) {
 // doTransfer khoá id nhỏ trước: 200 request hai chiều, total=2000.00
 ```
 
-Vòng lặp nằm ngoài vì transaction cũ đã bị huỷ, không còn gì để làm tiếp trong đó. Cũng vì sẽ chạy lại nên đừng gửi email hay gọi API trong `doTransfer`.
-
-Hai thói quen giúp giảm deadlock và thời gian chờ khoá. Cột trong `WHERE` của `UPDATE` nên có index, vì InnoDB khoá mọi bản ghi nó quét qua, thiếu index là gần như khoá cả bảng. Và giữ transaction ngắn: mở lâu thì khoá giữ lâu, database cũng không dọn được bản cũ của các dòng, bảng phình ra và query chậm dần.
+- Vòng lặp nằm ngoài vì transaction cũ đã bị huỷ.
+- Đừng gửi email hay gọi API trong `doTransfer`, vì method này có thể chạy lại.
+- Cột trong `WHERE` của `UPDATE` nên có index. InnoDB khoá mọi bản ghi quét qua, thiếu index là gần như khoá cả bảng.
+- Giữ transaction ngắn. Mở lâu thì khoá giữ lâu, database không dọn được bản cũ của các dòng, bảng phình ra và query chậm dần.
 
 ## Bài tập
 

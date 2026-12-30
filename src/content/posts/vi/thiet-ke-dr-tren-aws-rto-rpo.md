@@ -15,17 +15,22 @@ tags: [aws, disaster-recovery, availability, rto, rpo]
 Trước khi chọn dịch vụ nào, hỏi người làm kinh doanh hai câu: ngừng bao lâu thì chịu được, và mất bao nhiêu phút dữ liệu thì chịu được. Có hai con số đó và ngân sách thì chọn mức rẻ nhất còn đạt. Multi-AZ không cứu được khi xoá nhầm hay khi mất cả region, và bản dự phòng chưa từng diễn tập thì đừng tính là có.
 :::
 
-Một shop online chạy ở region Singapore, database là RDS bật Multi-AZ, mỗi ngày có người bấm một bản snapshot. Backup tự động thì đang tắt. Một buổi chiều, ai đó xoá nhầm bảng đơn hàng. Multi-AZ chép ngay lệnh xoá đó sang bản dự phòng. Restore từ snapshot mất 4 giờ, và 18 giờ đơn hàng kể từ lúc bấm snapshot thì mất hẳn. Trước hôm đó chưa ai từng thử restore.
-
-Bản sao nào chép theo thời gian thực cũng chép luôn cả lỗi. Multi-AZ giữ cho bạn khi một trung tâm dữ liệu hỏng, còn xoá nhầm thì phải có backup tự động của RDS để quay về đúng phút trước khi lệnh xoá chạy. Nên bật nó ngay, trước khi bàn tới region thứ hai.
+Một shop online chạy ở region Singapore, database là RDS bật Multi-AZ, backup tự động thì tắt, mỗi ngày có người bấm một bản snapshot. Một buổi chiều, ai đó xoá nhầm bảng đơn hàng, và Multi-AZ chép ngay lệnh xoá sang bản dự phòng. Restore từ snapshot mất 4 giờ, 18 giờ đơn hàng mất hẳn. Hãy bật backup tự động trước khi bàn tới region thứ hai, vì chỉ nó mới quay về được đúng phút trước lệnh xoá.
 
 ## Hỏi RTO và RPO trước khi chọn dịch vụ AWS
 
-Rồi sếp hỏi "Singapore sập cả region thì sao". Đừng trả lời bằng tên dịch vụ vội. Hỏi lại hai điều. Ngừng bao lâu thì chịu được, con số đó là RTO. Mất bao nhiêu phút dữ liệu thì chịu được, con số đó là RPO. Ở vụ vừa rồi, RTO thực tế là 4 giờ, RPO là 18 giờ, chỉ là chẳng ai từng đồng ý với hai số đó.
+**Chốt hai con số với người chịu trách nhiệm trước: ngừng bao lâu thì chịu được, và mất bao nhiêu dữ liệu thì chịu được.**
 
-Ai cũng sẽ nói "không được mất gì cả". Đưa kèm giá tiền thì họ trả lời thực tế hơn nhiều. Chốt xong thì ghi lại, có người ký.
+| | Câu hỏi | Trong sự cố trên |
+| --- | --- | --- |
+| RTO | Ngừng bao lâu thì chịu được? | 4 giờ |
+| RPO | Mất bao nhiêu phút dữ liệu thì chịu được? | 18 giờ |
+
+Ai cũng nói "không được mất gì cả" cho tới khi thấy giá tiền. Chốt xong thì ghi lại, có người ký.
 
 ## Bốn chiến lược DR trên AWS, từ rẻ tới đắt
+
+**Chọn mức rẻ nhất vẫn đạt RTO và RPO đã chốt. Hệ thống bán hàng cỡ vừa thường nên bắt đầu ở pilot light.**
 
 ```mermaid
 flowchart TD
@@ -38,15 +43,18 @@ flowchart TD
   W -->|"có"| MS["Multi-site"]
 ```
 
-Rẻ nhất là backup and restore. AWS Backup chép bản sao sang region khác, có chuyện thì dựng lại tất cả bằng Terraform. Mất vài giờ, và mất dữ liệu từ lần backup cuối. Công cụ nội bộ thì chừng này là đủ.
+| Chiến lược | Có sẵn ở region phụ | Chạy lại sau | Mất dữ liệu |
+| --- | --- | --- | --- |
+| Backup and restore | Bản sao AWS Backup, dựng lại bằng Terraform | Vài giờ | Từ lần backup cuối |
+| Pilot light | Read replica hoặc Aurora Global Database, app tắt | Vài chục phút | Vài giây tới vài phút |
+| Warm standby | Như trên, app chạy sẵn vài máy | Vài phút | Như pilot light |
+| Multi-site | Cả hai region cùng nhận khách | Gần 0 | Gần 0, nhưng phải có cách xử lý khi hai bên cùng ghi một đơn |
 
-Pilot light giữ sẵn phần khó dựng nhất là dữ liệu: một read replica ở region kia, hoặc Aurora Global Database. App thì tắt, khi cần mới bật lên. Dữ liệu mất vài giây tới vài phút, chạy lại sau vài chục phút, tiền thêm chủ yếu là cái database phụ. Phần lớn hệ thống bán hàng cỡ vừa mình sẽ bắt đầu ở đây.
-
-Warm standby là pilot light mà app đã chạy sẵn vài máy, chuyển sang chỉ còn là tăng số máy, mất vài phút. Đắt nhất là multi-site, hai region cùng nhận khách. Chi phí gần gấp đôi, và khi hai region cùng ghi một đơn hàng thì phải có cách quyết định bản nào đúng. Chỉ nên chọn mức này khi thiệt hại do ngừng hệ thống lớn hơn chi phí đó.
+Công cụ nội bộ thì backup and restore là đủ. Multi-site tốn gần gấp đôi, chỉ chọn khi thiệt hại do ngừng hệ thống lớn hơn chi phí đó.
 
 ## Runbook chuyển region cho mô hình pilot light
 
-Khi sự cố xảy ra, ai cũng vội và dễ làm sót, nên từng bước chuyển region phải viết sẵn trong một runbook:
+**Viết sẵn từng bước chuyển region, vì lúc có sự cố ai cũng vội và dễ làm sót.**
 
 ```text
 # Pilot light: ap-southeast-1 sập, chuyển sang ap-southeast-2
@@ -58,17 +66,22 @@ Khi sự cố xảy ra, ai cũng vội và dễ làm sót, nên từng bước c
 6. Báo khách, theo dõi lỗi và độ trễ 1 giờ đầu
 ```
 
-Bước 5 cố tình không có ai sửa DNS bằng tay. API sửa bản ghi của Route 53 chạy ở us-east-1, đúng lúc sự cố lớn có thể không gọi được. Bản ghi failover kèm health check thì đặt sẵn từ trước, và việc chuyển hướng theo health check vẫn chạy khi API đó hỏng. Vì vậy ALB ở region phụ cũng phải dựng sẵn, có chỗ cho bản ghi trỏ tới.
-
-Để ý luôn state của Terraform. Nếu bucket state nằm ở Singapore thì lúc Singapore sập, bước 3 không chạy được.
+- Bước 5 không sửa DNS bằng tay, vì API của Route 53 chạy ở us-east-1, lúc sự cố lớn có thể không gọi được. Bản ghi failover kèm health check đặt sẵn thì vẫn tự chuyển, miễn là ALB ở region phụ đã dựng sẵn.
+- Bucket state của Terraform đừng để ở Singapore. Singapore sập thì bước 3 không chạy được.
 
 ## Lỗi thường gặp khi failover sang region phụ
 
-Thứ thiếu ở region phụ thường rất nhỏ: image chưa chép sang ECR bên đó, secret chưa có, key KMS không dùng được, hoặc quota EC2 của account ở region ấy chỉ đủ vài máy. Đọc sơ đồ thì không thấy, chạy thử mới thấy.
+**Chạy thử mỗi quý, vì những thứ còn thiếu ở region phụ chỉ lộ ra khi chạy thật.**
 
-Nguy hiểm hơn là region Singapore hoạt động lại trong lúc bạn đã ghi dữ liệu ở region mới. Hai database cùng nhận ghi thì dữ liệu lệch nhau và rất khó gộp lại. Phải chặn ghi ở bản cũ trước khi đưa bản mới lên làm chính. Lúc quay về cũng vậy, dựng bản cũ thành replica của bản mới, đợi nó đuổi kịp rồi chuyển vào một giờ đã hẹn. Những đơn chưa kịp chép sang lúc sự cố thì phải đối soát tay.
+Hay thiếu: image chưa chép sang ECR bên đó, secret chưa có, key KMS không dùng được, quota EC2 chỉ đủ vài máy. Khi diễn tập, bấm giờ và ghi số đo được bên cạnh số đã ký.
 
-Mỗi quý chạy thử một lần, bấm giờ, ghi số đo được bên cạnh số đã ký. Lần đầu thường không đạt, và phát hiện trong buổi diễn tập vẫn tốt hơn là lúc có sự cố thật. Các câu hay bị hỏi thêm về phần này có ở [trang phỏng vấn DR](https://steelreed.com/interview/devops/aws-disaster-recovery-strategies-rto-rpo/).
+Nguy hiểm hơn là Singapore hoạt động lại khi bạn đã ghi ở region mới. Hai database cùng nhận ghi thì rất khó gộp lại:
+
+1. Chặn ghi ở bản cũ trước khi đưa bản mới lên làm chính.
+2. Lúc quay về, dựng bản cũ thành replica của bản mới, đợi đuổi kịp rồi chuyển vào giờ đã hẹn.
+3. Đối soát tay những đơn chưa kịp chép sang.
+
+Các câu hay bị hỏi thêm có ở [trang phỏng vấn DR](https://steelreed.com/interview/devops/aws-disaster-recovery-strategies-rto-rpo/).
 
 ## Bài tập
 

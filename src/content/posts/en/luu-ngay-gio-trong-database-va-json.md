@@ -81,38 +81,46 @@ Send points in time as **RFC 3339** strings with `Z`, and calendar dates as `"20
 - Using `new Date("2023-09-25")` for a calendar date; US users see the 24th.
 ::::
 
-Accounting asks for the revenue of June 10. The app gives one number. You open DBeaver on your laptop, run exactly the same SQL and get another. The data hasn't changed, and neither has the query:
+The accountant asks for the revenue of June 10. The app gives one number. You run the same SQL in DBeaver on your machine and get another:
 
 ```sql
 WHERE created_at::date = '2024-06-10'
 ```
 
-The app runs in UTC and your laptop is on Vietnam time. `::date` cuts the day by the time zone of the current connection, so the two versions of "June 10" are 7 hours apart. An order placed at 6 a.m. on the 10th in Vietnam still belongs to the 9th as far as the app is concerned.
-
-State the time zone of the day you are filtering by, and both sides give the same number:
+The app runs in UTC, your machine on Vietnam time. `::date` cuts days by the connection's time zone, so the two "10ths" are 7 hours apart. Write the time zone explicitly and both give the same number, and the index on `created_at` can be used too:
 
 ```sql
 WHERE created_at >= '2024-06-10T00:00+07:00'
   AND created_at <  '2024-06-11T00:00+07:00'
 ```
 
-Written this way, the query can also use an index on `created_at`. The old one couldn't.
-
 ## Choosing timestamptz, TIMESTAMP or DATETIME for points in time
 
-`timestamptz` is short for `timestamp with time zone`. The name makes many people think PostgreSQL stores the `+07`. It uses the `+07` to convert to UTC on write, then throws it away. On read, it converts from UTC to the time zone of the connection. That is all you need for things that have already happened: when an order was created, when the money arrived. I use this type for every `*_at` column, with `Instant` on the Java side.
+**Store moments that have happened in UTC: `timestamptz` in PostgreSQL, `DATETIME(6)` in MySQL, `Instant` in Java.**
 
-Plain `timestamp` is more dangerous. Send `16:20+07:00` and it drops the `+07:00` without any error and stores `16:20`. If another service sends `09:20Z` for the same moment, it stores `09:20`. Later nobody can tell which row uses which time zone.
+| Type | How it stores | Use when |
+| --- | --- | --- |
+| `timestamptz` (PostgreSQL) | Converts to UTC on write, drops the `+07`, converts to the connection's time zone on read | Every `*_at` column |
+| Plain `timestamp` (PostgreSQL) | Drops `+07:00` without an error | Avoid it for moments |
+| `TIMESTAMP` (MySQL) | UTC, converted per connection | Only up to January 19, 2038, which a 15-year contract already passes |
+| `DATETIME` (MySQL) | Exactly the value you give | New systems, with the rule that every value is UTC |
+| `date` | A calendar day with no time | Birthdays, expiry dates. Converting time zones may shift the day |
 
-MySQL uses similar names with different meanings. Its `TIMESTAMP` stores UTC and converts per connection, but only up to January 19, 2038, which a 15-year contract already passes. `DATETIME` stores exactly what you give it. For new systems I use `DATETIME(6)`, agree that every value is UTC, and hold the driver to it with `connectionTimeZone=UTC` and `forceConnectionTimeZoneToSession=true`.
+With a plain `timestamp`, `16:20+07:00` and `09:20Z` are the same moment but are stored as `16:20` and `09:20`. Later nobody can tell which row used which time zone.
 
-For a birthday or a contract's expiry date, use `date`. It is a day on a calendar with no time attached, so converting it between time zones can move it to another day.
+With `DATETIME`, make the driver follow UTC using `connectionTimeZone=UTC` and `forceConnectionTimeZoneToSession=true`.
 
 ## Truncating fractional seconds before saving an Instant
 
-The 6 in `DATETIME(6)` is how many fractional digits of a second are kept. With a bare `DATETIME`, MySQL keeps none, and it rounds: `09:20:52.6` becomes `09:20:53`. PostgreSQL keeps microseconds, and rounds the nanoseconds as well.
+**Databases round fractional seconds they can't keep. Truncate an `Instant` to microseconds before you write it.**
 
-Java's `Instant.now()`, on the other hand, may carry nanoseconds, depending on the machine. On a Mac it stops at microseconds, so a save-and-read-back test usually passes; on a Linux CI server the extra nanoseconds make it fail. Cut the value before writing and both sides agree:
+| Where | Keeps |
+| --- | --- |
+| `DATETIME` (MySQL) | 0 fractional digits, `09:20:52.6` becomes `09:20:53` |
+| `DATETIME(6)`, `timestamptz` | Microseconds |
+| `Instant.now()` | Possibly nanoseconds, depending on the machine |
+
+So a save-and-read-back test is usually green on a Mac (which stops at microseconds) and red on Linux CI.
 
 ```java
 // Every layer speaks UTC: JVM, hibernate.jdbc.time_zone=UTC, Connector/J connectionTimeZone=UTC
@@ -124,9 +132,9 @@ Instant read = rs.getObject("created_at", OffsetDateTime.class).toInstant();
 
 ## Storing future appointments with a time zone name
 
-A customer books 9 a.m. on July 1, 2027 in Paris. By today's rules that is 7:00 UTC, and you are about to store that. But if France drops summer time before then, 7:00 UTC becomes 8 a.m. in Paris. The customer still shows up at 9, and your system has sent the reminder an hour early.
+**For future appointments, store the clock time plus the time zone name, because the rules may change before the date.**
 
-What the customer asked for was "9 o'clock in Paris", so store exactly that: the time on the clock, plus the name of the time zone.
+A customer books 9 a.m. on July 1, 2027 in Paris, which is 7:00 UTC under today's rules. If France drops summer time, 7:00 UTC becomes 8 a.m. in Paris, and the system reminds an hour early.
 
 ```java
 record Appointment(LocalDateTime localStart, ZoneId zone) {
@@ -136,15 +144,23 @@ record Appointment(LocalDateTime localStart, ZoneId zone) {
 // 2027-07-01T07:00:00Z (per current tzdata)
 ```
 
-In PostgreSQL that is a `timestamp` column and a `text` column. If you need a fast search for "appointments in the next hour", add a precomputed `timestamptz` column and recompute it when the rules change. Store the name `Europe/Paris`, never `+02:00`, because Paris uses `+01:00` in winter. PostgreSQL has a trap of its own here: `AT TIME ZONE '+07:00'` actually means UTC minus 7.
+- PostgreSQL: a `timestamp` column and a `text` column. To find "appointments in the next hour" quickly, add a precomputed `timestamptz` column, and recompute it when the rules change.
+- Store the name `Europe/Paris`, never `+02:00`, because Paris is on `+01:00` in winter.
+- In PostgreSQL, `AT TIME ZONE '+07:00'` actually means UTC minus 7.
 
 ## Sending dates and times as JSON with Jackson
 
-Send a point in time as an RFC 3339 string with `Z`, like `"2023-09-25T09:20:52.342Z"`. Send a calendar date as `"2023-10-01"`. From Spring Boot 4 on (Jackson 3), you get this without configuring anything.
+**Send moments as RFC 3339 strings with `Z`, and calendar days as `"2023-10-01"`. Spring Boot 4 (Jackson 3) does this by default.**
 
-If the project is still on Jackson 2, look for places that call `new ObjectMapper()` themselves. That mapper doesn't know what an `Instant` is and throws `InvalidDefinitionException`. Adding `JavaTimeModule` stops the error, but an `Instant` comes out as a number and a `LocalDate` as `[2023,10,1]` until you turn off `WRITE_DATES_AS_TIMESTAMPS`. The simplest fix is to inject the `ObjectMapper` that Spring Boot has already configured.
+An example moment: `"2023-09-25T09:20:52.342Z"`. If the project is still on Jackson 2, look for places that write `new ObjectMapper()`:
 
-The browser has a trap with calendar dates too. `new Date("2023-09-25")` is read as midnight UTC, so someone in the US sees the 24th. For birthdays, just keep the string.
+| Mapper | Result |
+| --- | --- |
+| `new ObjectMapper()` | Throws `InvalidDefinitionException` on an `Instant` |
+| With `JavaTimeModule` | `Instant` becomes a number and `LocalDate` becomes `[2023,10,1]`, until you turn off `WRITE_DATES_AS_TIMESTAMPS` |
+| Inject Spring Boot's `ObjectMapper` | Already configured, the simplest option |
+
+In the browser, `new Date("2023-09-25")` is midnight UTC, so someone in the US sees the 24th. Keep birthdays as strings.
 
 ## Exercises
 

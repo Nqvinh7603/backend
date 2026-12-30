@@ -113,7 +113,7 @@ Wrap the body of `transfer` in `try` and add `finally { return transferId; }`. T
 - Writing the ledger throws `IOException` after the debit: where do you wrap it, how do you keep the `cause`, and what about the balance?
 ::::
 
-Your payment method runs quietly for months, until one evening the payment gateway is slow and every call times out after 3 seconds:
+A payment method runs quietly for months, until one evening the payment gateway is slow and every call times out after 3 seconds:
 
 ```java
 Receipt pay(Gateway gateway, Order order) {
@@ -126,11 +126,11 @@ Receipt pay(Gateway gateway, Order order) {
 }
 ```
 
-There is a `try` and there is a log line, so at a glance it looks careful. But the controller receives `null` and returns 200 with an empty body. After one peak hour, 1,200 orders are stuck at "processing". Customers don't know whether to click again or wait. The log has every error, while the methods that called `pay()` carry on as if the payment went through.
+The log has every error, but the controller receives `null` and returns 200 with an empty body. After one peak hour, 1,200 orders are stuck at "processing", and customers don't know whether to click again or wait.
 
 ## Choosing an exception by how the caller will handle it
 
-`pay()` doesn't know who is calling, so it can't decide how to handle the error by itself. Its job is to throw the right type of exception, so the caller can pick one of three responses.
+**Throw the right type of exception so the caller knows what to do: fix the input, retry or stop.**
 
 ```mermaid
 flowchart LR
@@ -139,7 +139,11 @@ flowchart LR
   F --> B["Bug, environment:<br/>stop, log, return 500"]
 ```
 
-A negative amount or an expired discount code means the customer has to fix it and send again, so the API returns 400 or 409 with the reason. A timeout may work in a moment, so try a few more times and return 503 if it still fails. A `null` where none is allowed, or a machine out of memory, can't be handled by the caller: stop the request, log the full stack trace, return 500.
+| Case | Example | The API returns |
+| --- | --- | --- |
+| Bad input | Negative amount, expired discount code | 400 or 409 with the reason |
+| Temporary | Timeout | Retry a few times, then 503 |
+| Bug, environment | `null` where none is allowed, out of memory | 500, with the full stack trace logged |
 
 Here is `pay()` rewritten to keep those three cases separate:
 
@@ -158,31 +162,45 @@ Receipt pay(Gateway gateway, Order order) {
 // timeout -> PaymentUnavailableException, cause=java.net.SocketTimeoutException: Read timed out
 ```
 
-`throw` stops the method on that line. The JVM walks back up through the methods still waiting for a result, which is called the call stack, and looks for the first `catch` of a matching type. If nobody catches it, the thread stops and prints a stack trace.
-
-Look at the `e` at the end of each `throw` inside a `catch`. That is the original cause. Leave it out and the log only says "gateway timeout", with nothing about where it broke. The order of the two `catch` blocks matters as well: `SocketTimeoutException` is a subclass of `IOException`, so it goes first. Swap them and the code doesn't compile: `exception SocketTimeoutException has already been caught`.
+- `throw` stops the method. The JVM walks back up the methods still waiting (the call stack) to the first `catch` of a matching type. If nobody catches it, the thread stops and prints a stack trace.
+- Always pass `e`, the original cause, to the new exception. Leave it out and the log no longer says where it broke.
+- `SocketTimeoutException` is a subclass of `IOException`, so it goes first. Swap them and the compiler says `exception SocketTimeoutException has already been caught`.
 
 ## Checked exceptions versus unchecked exceptions
 
-Everything you can throw is a `Throwable`, which splits into `Error` and `Exception`. An `Error` reports a serious problem in the JVM itself, such as running out of memory; don't catch it. `Exception` splits again. `RuntimeException` and its subclasses are unchecked, and so is `Error`: the compiler says nothing. The rest, such as `IOException`, are checked: you have to `catch` them or write `throws` on the method.
+**The compiler makes you handle or declare checked exceptions. Your own business exceptions should be unchecked.**
 
-For my own business exceptions I choose unchecked. A checked one makes every method in between declare `throws`, although none of them can do anything about the error, and it gets in the way as soon as you use a lambda or a stream. It is only worth it when the caller is right next to the code and really has a way to recover.
+| Group under `Throwable` | Kind | What to do |
+| --- | --- | --- |
+| `Error`, such as out of memory | Unchecked | A problem in the JVM; don't catch it |
+| `RuntimeException` and its subclasses | Unchecked | The compiler says nothing |
+| Every other `Exception`, such as `IOException` | Checked | `catch` it or write `throws` |
 
-Don't throw for ordinary situations either. Looking up an email and finding nothing is a valid result, so return an `Optional`. The expensive part of an exception is creating it, because the JVM has to capture the whole call stack.
+A checked exception makes every method in between declare `throws` although none can do anything about it, and it gets in the way of lambdas and streams. It is worth it when the caller is right next to the code and really has a way to recover.
+
+Looking up an email and finding nothing is a valid result, so return an `Optional`. Creating an exception is expensive, because the JVM has to capture the whole call stack.
 
 ## Placing try-catch in the layer that can handle the exception
 
-Before you write `catch`, try saying out loud what you will do after catching. Turning it into a clearer exception, as `pay()` just did, is something. So is retrying. If the answer is only "log it", don't catch it and let the exception reach the layer above, because when every layer catches, logs and rethrows, one error shows up five times in the log.
+**Only `catch` when you can do something about the error. If all you would do is log it, let it reach the layer above.**
 
-`catch (Exception e)` only makes sense in the outermost layer: Spring's `@RestControllerAdvice`, a loop that reads messages, a background job. Catching there means one bad message doesn't stop the whole consumer. [Part 2](https://steelreed.com/en/posts/xu-ly-loi-spring-boot/) continues from here with Spring Boot.
+| Catching to | Good idea? |
+| --- | --- |
+| Turn it into a clearer exception, or retry | Yes |
+| Log and rethrow | No, one error shows up five times in the log |
+| `catch (Exception e)` in the outermost layer: `@RestControllerAdvice`, a message loop, a background job | Yes, so one bad message doesn't stop the whole consumer |
 
-One exception that often gets caught and ignored is `InterruptedException`. It means that something else has asked this thread to stop. If you can't rethrow it, call `Thread.currentThread().interrupt()`, otherwise the thread never learns that it was asked to stop.
+`InterruptedException` means something else has asked this thread to stop. If you can't rethrow it, call `Thread.currentThread().interrupt()`, otherwise that request is lost.
+
+[Part 2](https://steelreed.com/en/posts/xu-ly-loi-spring-boot/) continues from here with Spring Boot.
 
 ## Closing files with try-with-resources instead of finally
 
-`finally` runs whether `try` ended normally, threw, or returned halfway, so people used to close files there. A common mistake is writing `return` inside it: the exception being thrown is dropped, and the method returns as if there had been no error.
+**Open files, `Connection`s and streams with try-with-resources so they close by themselves when the block ends.**
 
-These days, open files, `Connection`s and streams with try-with-resources: `try (var in = Files.newInputStream(path)) { … }`. They close by themselves when the block ends, the last one opened first. If closing fails too, the original exception still comes out, and the closing error is attached to it and shows up in the stack trace under `Suppressed`.
+You write `try (var in = Files.newInputStream(path)) { … }`. The last one opened closes first. If closing fails too, the original exception still comes out, with the closing error attached under `Suppressed`.
+
+`finally` runs whether `try` ended normally, threw or returned. Don't write `return` inside it: the exception being thrown is dropped, and the method returns as if there had been no error.
 
 ## Exercises
 

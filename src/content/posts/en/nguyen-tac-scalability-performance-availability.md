@@ -114,11 +114,13 @@ Remove the retry (`proxy_next_upstream off`, `max_fails=0`) and kill instance 2 
 - What makes retrying a `POST` in nginx safe? When could it still move money twice?
 ::::
 
-Press "Place order" and the request goes through the gateway (up 99.95% of the time), order (99.9%), inventory (99.9%), payment (99.5%) and PostgreSQL (99.95%). Each of them looks fine. But they call each other in a row and one failure stops the whole flow, so the numbers multiply to about 99.2%. That's roughly 70 hours a year when customers can't order, although no team sees anything wrong with its own service.
+Press "Place order" and the request goes through the gateway (up 99.95% of the time), order (99.9%), inventory (99.9%), payment (99.5%) and PostgreSQL (99.95%). They call each other in a row and one failure stops the whole flow, so the numbers multiply to about 99.2%. That's roughly 70 hours a year when customers can't order.
 
 ## Make fewer synchronous calls to raise availability
 
-In that multiplication, payment pulls the result down the most. Yet the customer doesn't need to wait for the charge before the order exists. Create the order as "awaiting payment", put the charge in a queue, and orders keep coming in even when payment is down.
+**Availabilities of services called in a row multiply, so cut synchronous calls before you add machines.**
+
+Payment pulls the result down the most. Create the order as "awaiting payment" and put the charge in a queue, and orders keep coming in even when payment is down.
 
 ```text
 Ordering flow, in a row:   0.9995 × 0.999 × 0.999 × 0.995 × 0.9995 ≈ 99.2%
@@ -128,13 +130,12 @@ Inventory, 2 copies in 2 AZs: 0.9995 × 0.999 × 0.999999 × 0.9995  ≈ 99.8%
 Order 99.95%, DB 99.99% (automatic failover):                      ≈ 99.9%
 ```
 
-Adding machines comes after that step. Two copies of inventory in two places, each at 99.9%, are down only when both are down, which works out to 99.9999%. The calculation holds when the copies fail independently. The same bug in a new deploy takes both down at once.
-
-There's another direction people forget: recover faster. A database that fails once every 30 days and takes 1 hour to bring back is up 99.86%. Let it fail just as often but switch to a standby automatically within 5 minutes, and you get 99.99%. Making it fail less often usually costs much more.
+- **Add a spare copy:** two 99.9% copies are down only when both are down, which works out to 99.9999%. This holds only when they fail independently, and a bug in a new deploy takes both down.
+- **Recover faster:** a database that fails once every 30 days and takes 1 hour to bring back is up 99.86%. Switch to a standby automatically within 5 minutes and you get 99.99%. Making it fail less often usually costs much more.
 
 ## Choose consistency or availability with CAP and PACELC
 
-Having a spare means the data is in two places, and sooner or later the network between them will break for a while (a network partition). CAP is about exactly that moment. A machine gets a read and can't ask the other one, so it has two options: return an error to be sure it never serves old data (choosing C), or return what it has even though it may be old (choosing A).
+**When the network between two copies breaks (a network partition), choose an error (C) or possibly old data (A), separately for each kind of data.**
 
 ```mermaid
 flowchart TD
@@ -146,21 +147,38 @@ flowchart TD
   E -->|"C"| G["Wait for replicas to confirm"]
 ```
 
-You don't get to choose whether the network breaks, so "my system is CA" is a wrong answer in an interview. PACELC adds the other half: when the network is fine you still choose between answering quickly and waiting for the copies to agree. PostgreSQL with a synchronous standby waits, and if the standby dies, writes hang. With asynchronous replicas it's quick, but reading a replica may show old data. Cassandra lets you adjust this per query.
+PACELC adds the normal case: when the network is fine, you still choose between answering quickly and waiting for the copies to agree.
 
-Choose separately for each kind of data. For a wallet balance, an error is better than a wrong number, while nobody notices a like count that's off by a few. This C is also different from the C in ACID, which means keeping the constraints inside one database valid.
+| Database | When the network is fine |
+| --- | --- |
+| PostgreSQL, synchronous standby | Waits, and writes hang if the standby dies |
+| Asynchronous replicas | Quick, but reading a replica may show old data |
+| Cassandra | Adjustable per query |
+
+- For a wallet balance, an error is better than a wrong number. Nobody notices a like count that's off by a few.
+- "My system is CA" is a wrong answer, because you don't get to choose whether the network breaks.
+- The C in ACID is something else: keeping the constraints inside one database valid.
 
 ## Scale out the stateless application tier before the database
 
-When more customers arrive, the application tier is the easiest place to grow, as long as it keeps nothing of its own in RAM. With sessions in Redis, any machine can serve anyone. The database comes last: buy a bigger machine, add a cache, add replicas for reads, and [shard](https://steelreed.com/en/posts/sharding-chon-shard-key-va-resharding/) only when nothing else is left.
+**Add machines to the application tier first, as long as the application keeps nothing of its own in RAM. The database comes last.**
+
+1. Put sessions in Redis, so any machine can serve anyone.
+2. For the database, buy a bigger machine, add a cache, add replicas for reads.
+3. [Shard](https://steelreed.com/en/posts/sharding-chon-shard-key-va-resharding/) only when nothing else is left.
 
 Some evenings get so busy that you can't add machines in time. Prepare feature flags that turn off product recommendations and reviews, so the capacity goes to ordering.
 
 ## Measure p99 and tell CPU from I/O load before optimising
 
-An average response time of 80 ms is good, but 1% of your customers may still be waiting 3 seconds. That's why people look at p99, the time that 99% of requests beat. If a page calls 100 services in parallel and each is slow 1% of the time, 63% of page views hit at least one slow call.
+**Measure p99 to find the slow spot, then see whether it is computing or waiting, because the fixes are different.**
 
-Once you've found the slow spot, see whether it is computing or waiting. A CPU near 100% is computing, more threads would only compete with each other, and you have to fix the algorithm or add cores. A low CPU with slow requests is waiting for the database or the network, and that's when batching queries, adding indexes and having more threads help. A quick way to size the pool:
+p99 is the time that 99% of requests beat. With an average of 80 ms, 1% of customers may still wait 3 seconds. If a page calls 100 services in parallel and each is slow 1% of the time, 63% of page views hit at least one slow call.
+
+- **CPU near 100%, computing:** fix the algorithm or add cores. More threads would only compete with each other.
+- **Low CPU but slow requests, waiting for the database or network:** batch queries, add indexes, add threads.
+
+A quick way to size the pool:
 
 ```text
 threads ≈ cores × (1 + wait time ÷ run time)

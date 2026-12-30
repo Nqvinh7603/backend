@@ -79,19 +79,21 @@ A 401 means the server doesn't know who you are, because the token is missing, i
 - Returning entities from the API, causing JSON loops and leaked passwords.
 ::::
 
-The refresh token test returns 500. The log holds an 80-line stack trace with `DispatcherServlet` at the top. You guess three causes, change all three, the test turns green and you push. A week later the bug is back, and you can't remember which of the three changes ever did anything.
-
-People who fix bugs quickly spend most of their time reading logs and code before they change anything.
+The refresh token test returns 500, with an 80-line stack trace that has `DispatcherServlet` at the top. You guess three causes, change all three, the test turns green and you push. A week later the bug is back, and you don't know which of the three changes ever did anything.
 
 ## Reading a stack trace from the last Caused by
 
-Frameworks wrap an exception in several layers, and each layer prints its own part. The one on top is the outermost and says the least. Scroll down to the last `Caused by`; that is the original error. From there, find the first line with your own package in it, which is usually the line to open. Then read the whole message, including what's in square brackets, because that's where the table name, the constraint and the id are.
+**The original error is in the last `Caused by`, because each framework layer wraps another exception around it.**
 
-If you ask an AI to read it, give it the part from the last `Caused by`, the code involved, and one sentence about what you expected. Paste all 80 lines and you get a list of guesses back.
+1. Scroll down to the last `Caused by`.
+2. From there, find the first line with your own package, usually the line to open.
+3. Read the whole message, including the square brackets. The table name, constraint and id are there.
+
+If you ask an AI, give it just that part, the code involved and one sentence about what you expected. Paste all 80 lines and you get guesses.
 
 ## Fixing a Spring Boot app that won't start
 
-The `APPLICATION FAILED TO START` block has two parts: `Description` says what happened and `Action` suggests a fix. Many people scroll past it looking for a stack trace. This table collects the startup and build errors you'll meet most often:
+**Read the `APPLICATION FAILED TO START` block before any stack trace: `Description` says what happened, `Action` suggests a fix.**
 
 | What you see | Usually because | What to do |
 | --- | --- | --- |
@@ -100,11 +102,15 @@ The `APPLICATION FAILED TO START` block has two parts: `Description` says what h
 | `form a cycle` | A needs B, B needs A | move the shared part to a third bean |
 | `NoSuchMethodError`, `ClassNotFoundException` | leftovers of an old build, or two versions of a library | `./mvnw clean`, then look at `dependency:tree` |
 
-The last row is common while moving to Boot 4, when the pom still has some Boot 3 starters in it. Remove every hand-written version for libraries that Boot manages. For the cycle, don't turn on `allow-circular-references`; the app will start, but the two classes still depend on each other. To stop an app, use a plain `kill` first so it can close its connections, and keep `kill -9` for when nothing else works.
+- The last row is common while moving to Boot 4 with Boot 3 starters still in the pom. Remove hand-written versions for libraries Boot manages.
+- Don't turn on `allow-circular-references`: the app starts, but the two classes still depend on each other.
+- A plain `kill` lets the app close its connections; `kill -9` is the last resort.
 
 ## Fixing LazyInitializationException by returning a DTO
 
-Back to the refresh token test from the start of this post. The last `Caused by` is a `LazyInitializationException`, and the first line in our own package is `user.getRoles()` in the controller. A lazy relation is only loaded when code reads it, and by the time the controller reads it `rotate()` has returned and the transaction is closed.
+**Load what you need while the transaction is open and return a record. Don't let the controller read lazy relations.**
+
+The error at the start was a `LazyInitializationException` at `user.getRoles()` in the controller. A lazy relation is loaded only when code reads it, and by then `rotate()` had returned and its transaction was closed.
 
 ```java
 // LazyInitializationException: the controller calls user.getRoles() after rotate() closed its transaction.
@@ -119,15 +125,18 @@ public Rotated rotate(String rawToken) {
 }
 ```
 
-Load what you need while the transaction is open, then return a record. That also saves you from endless JSON when `User` points to `Role` and `Role` points back.
-
-Search the web and you'll find advice to turn on `spring.jpa.open-in-view`. Spring Boot actually has it on by default, so if you see this error in a controller, someone on your project turned it off, and they were right. With it on, every request holds a database connection until the response has been written, and N+1 queries keep running without any error, so they are hard to notice.
+- A record also avoids endless JSON when `User` and `Role` point to each other.
+- Spring Boot has `spring.jpa.open-in-view` on by default; turn it off. With it, every request holds a connection until the response is written, and N+1 queries run without any error.
 
 ## Telling 401 from 403, and a 403 that comes back as 500
 
-A 401 means the server doesn't know who you are: the token is missing, badly signed or expired. The `WWW-Authenticate` header usually gives the reason. A 403 means it knows and says no. Set `logging.level.org.springframework.security=TRACE` to see which filter refused and what authorities the user has.
+**401 means the server doesn't know who you are, 403 means it knows and says no. A 500 may be a 403 caught by a handler.**
 
-Harder to guess is the ordinary user who calls an admin API and gets a 500. `@PreAuthorize` checks permissions at the moment the controller method is called, so its exception also lands in the `@ExceptionHandler(Exception.class)` you wrote to catch everything. That handler returns 500, and Spring Security never gets the chance to return 403. Add a separate handler that throws it again:
+| Code | Cause | Where to look |
+| --- | --- | --- |
+| 401 | Token missing, badly signed or expired | The `WWW-Authenticate` header |
+| 403 | No permission | `logging.level.org.springframework.security=TRACE` shows which filter refused |
+| 500 when an ordinary user calls an admin API | `@ExceptionHandler(Exception.class)` catches the `@PreAuthorize` exception before Spring Security | Add the rethrowing handler below |
 
 ```java
 @ExceptionHandler(AccessDeniedException.class)
@@ -136,9 +145,14 @@ void accessDenied(AccessDeniedException ex) { throw ex; }   // rethrow so Spring
 
 ## Writing a test that reproduces the bug before fixing it
 
-Before fixing anything, write a test or a `curl` command that fails every single time. Change one thing and run it again. Once it's green, take the fix out: if it turns red you know you found the cause, and if it stays green, what you changed had nothing to do with it. Keep the test in the repo.
+**Only when you take the fix out and the test turns red again do you know you found the cause.**
 
-When you need to look inside a running app, exception breakpoints are well worth using, because they stop where the exception is thrown, even if the framework catches it afterwards. If the bug is happening in production right now, roll back first and look for the cause later.
+1. Write a test or a `curl` command that fails every time.
+2. Change one thing and run it again.
+3. Once it's green, take the fix out. Still green means your change had nothing to do with it.
+4. Keep the test in the repo.
+
+An exception breakpoint stops where the exception is thrown, even if the framework catches it later. If the bug is in production now, roll back first.
 
 ## Exercises
 

@@ -81,17 +81,13 @@ flowchart TD
 - Using `CopyOnWriteArrayList` with frequent writes; each write copies the array.
 ::::
 
-A game keeps its leaderboard in a `TreeSet` sorted by descending score. Tested with 5 players on different scores, it is right. In real use 1,000 players have submitted a score and the page shows 880. The log is clean, and the other 120 are writing in to ask where their scores went.
-
-You can reproduce that exact number: take 1,000 players with scores from `new Random(42).nextInt(5000)`, put them in the `TreeSet`, and `size()` is 880.
+A game keeps its leaderboard in a `TreeSet` sorted by descending score. Tested with 5 players on different scores, it is right. In real use 1,000 players have submitted a score and the page shows 880, with no error in the log. You can reproduce it with scores from `new Random(42).nextInt(5000)`.
 
 ## TreeSet treats elements as equal when the comparator returns 0
 
-A `TreeSet` is a search tree. To add an element it walks down from the root and calls the comparator at each node to decide whether to go left, go right or stop. When the comparator returns 0, the tree stops and treats the element as already present. On the leaderboard, two players with 3,200 points compare as 0. The later one isn't added, `add` returns `false`, and nobody looks at that return value.
+**A `TreeSet` only asks the comparator and never calls `equals`. So the comparator must end with a key that never repeats, called a tie-breaker.**
 
-`equals` is never called. However carefully you wrote it to compare ids, the tree doesn't know.
-
-The fix is to end the comparator with a key that never repeats, called a tie-breaker:
+A `TreeSet` is a search tree that calls the comparator at each node to go left, go right or stop. Two players with 3,200 points compare as 0, so the later one isn't added and `add` returns `false`.
 
 ```java
 // A final tie-breaker: nobody with a tied score gets swallowed
@@ -100,13 +96,15 @@ Comparator<Player> ranking = Comparator.comparingInt(Player::score).reversed()
 NavigableSet<Player> board = new TreeSet<>(ranking);   // 1,000 in, 1,000 out
 ```
 
-`TreeMap` behaves the same way, except that on a repeated key it overwrites the old value. A test for this kind of code needs two elements that tie on everything except the id, and then checks that `size()` equals the number added.
-
-There is one more weak spot. If you change the score of an element that is already in the tree, the tree doesn't rearrange itself, and the next search goes the wrong way. Putting only immutable records into it is the safest habit.
+- `TreeMap` behaves the same way, except that a repeated key overwrites the old value.
+- A test needs two elements that tie on everything except the id, then checks that `size()` equals the number added.
+- If you change the score of an element already in the tree, the tree doesn't rearrange itself and the next search goes the wrong way. Put only immutable records into it.
 
 ## Finding the nearest key with TreeMap and floorEntry
 
-`HashMap` is faster and is the default choice. What it can't do is find the nearest threshold. Membership tiers are a familiar example: STANDARD from 0, SILVER from 5 million, GOLD from 20 million. A customer has spent 7.5 million, and no key equals 7.5 million.
+**`HashMap` is faster and is the default choice. Use a `TreeMap` when you need the nearest key or a range of keys.**
+
+For example, which tier is a customer who has spent 7.5 million in, when no key equals 7.5 million:
 
 ```java
 // Membership tiers: each key is the tier's starting threshold
@@ -117,22 +115,27 @@ NavigableMap<BigDecimal, String> tiers = new TreeMap<>(Map.of(
 tiers.floorEntry(new BigDecimal("7500000")).getValue();   // "SILVER"
 ```
 
-`floorEntry` finds the largest threshold that doesn't exceed the value you pass. `TreeMap` also has `ceilingEntry` for the other direction and `subMap` for a range, such as every appointment from 8:00 to 15:00. Adding a tier means adding one row of data, with no chain of `if`s to edit.
+| Method | Returns |
+| --- | --- |
+| `floorEntry` | The largest key that doesn't exceed the value you pass |
+| `ceilingEntry` | The other direction |
+| `subMap` | A range, such as appointments from 8:00 to 15:00 |
 
-If you only need to print in order once, keep the `HashMap` and sort when you print. A `TreeMap` has to keep its order after every insert and removal, so each operation costs O(log n).
+Adding a tier means adding one row of data, with no chain of `if`s to edit. In return, each operation costs O(log n) to keep the order. If you only print in order once, use a `HashMap` and sort when you print.
 
 ## ConcurrentModificationException when removing while iterating
 
-This bug shows up with most everyday collections, such as `ArrayList`, `HashMap` and `TreeMap`. You walk a list of sessions with a `for` loop, call `list.remove(s)` on an expired one, and get a `ConcurrentModificationException`. The name says "concurrent", but one thread is enough. The iterator remembers how many times the list has been modified, compares on each `next()`, and throws when the numbers differ.
+**Don't call `list.remove(s)` inside a `for` loop; use `removeIf`. Seeing no exception doesn't prove the code is right.**
 
-The more worrying case is when it doesn't throw. Take a list with a, b, c, d and remove c inside the `for` loop: the loop ends right after c, d is never looked at, and there is no error. So don't take the absence of an exception as proof that the code is right. Hand the removal to the collection:
+- The iterators of `ArrayList`, `HashMap` and `TreeMap` remember how many times the collection was modified. If `next()` sees a different number it throws, even with one thread.
+- Sometimes it doesn't throw: with a, b, c, d, removing c ends the loop at once and d is never looked at.
 
 ```java
 // Removing while iterating
 sessions.removeIf(s -> s.expiresAt().isBefore(now));
 ```
 
-If one thread iterates while another adds, `removeIf` isn't enough, and you need a type made for several threads. That is usually `ConcurrentHashMap`. `CopyOnWriteArrayList` only suits lists that are hardly ever written, because each write copies the whole thing.
+If one thread iterates while another adds, `removeIf` isn't enough, and you usually need a `ConcurrentHashMap`. `CopyOnWriteArrayList` only suits lists that are hardly ever written, because each write copies the whole thing.
 
 ## Exercises
 

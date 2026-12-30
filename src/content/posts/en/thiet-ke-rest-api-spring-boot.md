@@ -118,29 +118,46 @@ Switch to `offset`: fetch page 1 (`limit=2&offset=0`), insert a transfer, fetch 
 - What breaks if you return `200` with `{"error": ...}`?
 ::::
 
-A team changes `price` from the number `250000` to the object `{"amount": 250000, "currency": "VND"}`, because it is more correct. The website is updated together with the server and works fine. But 30% of users are still on an old version of the app. It expects a number, gets an object, and crashes on the cart screen.
-
-The server can be redeployed in minutes, but the app on a customer's phone can't be called back. So before every change, think of the oldest client that is still running.
+A team changes `price` from the number `250000` to the object `{"amount": 250000, "currency": "VND"}`, because it is more correct. The website is updated together with the server and works fine, but 30% of users are still on an old version of the app. It expects a number, gets an object, and crashes on the cart screen. The server can be redeployed in minutes, but the app on a customer's phone can't be called back.
 
 ## Breaking changes: adding a field is compatible, changing one isn't
 
-The team could have kept `price` and added a new field, say `priceInfo`, for the object. Old apps read the old field, new apps read the new one. Adding a field or an endpoint is compatible as long as clients ignore fields they don't know, so write that into your API docs. Renaming, removing, changing a type, or keeping the name but changing the meaning all break old clients.
+**Add a new field and keep the old one, and old apps still work. Renaming, removing, or changing a type or meaning breaks old clients.**
 
-If a breaking change is unavoidable, open `/v2` and keep `/v1` running next to it. Warn users with the `Deprecation` and `Sunset` headers, and switch it off once the logs show no more callers. For a public API, put the version in the URL, where it is easy to spot in logs. If you prefer a header, Spring Framework 7 (Boot 4) has `@GetMapping(version = "1.1")` built in; also set `spring.mvc.apiversion.*` so it knows where to read the version.
+The team could have kept `price` and added a `priceInfo` field for the object.
 
-The server's own tests don't catch this, because the server and its tests move to the new name together. It happens most easily when you ask an AI to "tidy up the DTOs". Have CI compare the old and new OpenAPI files with `oasdiff` and fail on a breaking change.
+| Change | Old clients |
+| --- | --- |
+| Add a field or an endpoint | Still work, as long as they ignore unknown fields. Write that into your API docs |
+| Rename, remove, change a type, keep the name but change the meaning | Break |
+
+If a breaking change is unavoidable:
+
+1. Open `/v2` and keep `/v1` running. For a public API, put the version in the URL, where it is easy to spot in logs. For a header, Spring Framework 7 (Boot 4) has `@GetMapping(version = "1.1")` and `spring.mvc.apiversion.*`.
+2. Warn users with the `Deprecation` and `Sunset` headers.
+3. Switch `/v1` off once the logs show no more callers.
+
+The server's own tests don't catch this, because they move to the new name too, especially when an AI "tidies up the DTOs". Have CI compare the old and new OpenAPI files with `oasdiff`.
 
 ## Offset pagination repeats rows, a cursor doesn't
 
-The same week, a partner reports that page 2 contains an order they already saw on page 1. The API pages with `LIMIT 10 OFFSET 10`. Between the two calls a new order arrived at the top, everything moved down by one, and the last order of page 1 slid onto page 2. Offset also gets slower the deeper you go: to skip 1000 rows, the database still has to read those 1000 rows.
+**Offset counts positions, so a new order repeats a row. A cursor continues from the last order the client saw.**
 
-With a cursor, the client sends back the position of the last order it saw, and the server continues from there: `WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC`. A new order at the top changes nothing. The `id` has to be there because two orders can be created at the same moment.
+| | Offset | Cursor |
+| --- | --- | --- |
+| SQL | `LIMIT 10 OFFSET 10` | `WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC` |
+| A new order at the top | The last order of page 1 shows again on page 2 | No effect |
+| Going deep | Slower and slower, skipping 1000 rows still reads those 1000 rows | |
+| Jump to page 37 | Yes | No |
+| Use it for | Small admin tables | Feeds, large tables, partner APIs |
 
-The drawback is that a cursor can't jump straight to page 37. For a small admin table, offset is fine. For feeds, large tables and partner APIs, use a cursor. Either way, cap `size`, at 100 for example.
+The cursor needs `id` because two orders can be created at the same moment. Either way, cap `size`, at 100 for example.
 
 ## Return DTOs and ProblemDetail instead of entities
 
-Returning an `@Entity` straight from the controller is quick, until the table gains a sensitive column and it shows up in the JSON by itself. Renaming a column becomes an API change too. Jackson also follows lazy relations and fires extra queries while the response is being written. So the service returns a DTO:
+**Return a DTO from the controller, never an `@Entity`, so that changes in the table don't leak into the API.**
+
+With an entity, a new sensitive column shows up in the JSON by itself, renaming a column becomes an API change, and Jackson follows lazy relations, firing extra queries while writing the response.
 
 ```java
 public record CourseResponse(String id, String title, long version) {}   // string id: safe for JS
@@ -166,21 +183,34 @@ class ApiExceptionHandler {
 }
 ```
 
-The `id` in the DTO is a string, because JavaScript keeps integers exact only up to 2^53, and larger ids get rounded. Send timestamps as RFC 3339 strings in UTC, and don't use `double` for money.
-
-Errors should share one format too, and Spring ships `ProblemDetail`, which follows RFC 9457. Clients look at the status to decide whether to fix the request or wait and retry, so don't return `200` with `{"error": ...}`. Add a `trace_id` so you can find the logs, and leave the stack trace out.
-
-For data sent by the client, an endpoint like `/me/...` must take the user from the token; don't trust a `user_id` sent by the client.
+- `id` is a string, because JavaScript keeps integers exact only up to 2^53 and rounds larger ones.
+- Send timestamps as RFC 3339 strings in UTC. Don't use `double` for money.
+- Use Spring's `ProblemDetail`, which follows RFC 9457, for all errors. Add a `trace_id` to find the logs, and leave the stack trace out.
+- Don't return `200` with `{"error": ...}`, because clients look at the status to decide whether to fix the request or wait and retry.
+- An endpoint like `/me/...` takes the user from the token. Don't trust a `user_id` sent by the client.
 
 ## ETag and If-Match prevent overwrites when two people edit
 
-You and a colleague both open a course at version 7. They save first, you save second, and their work is gone without anyone noticing.
+**The client sends the version it read when saving. If the version has changed, the server refuses, so the first person's work isn't overwritten.**
 
-The `.eTag(...)` line in the code above helps you detect this overwrite. `GET` returns the header `ETag: "7"`. When saving, the client sends `If-Match: "7"`, and if the course is already at 8, the server answers `412` so the client loads it again. You have to write the `If-Match` comparison for `PUT` yourself, and the entity still needs `@Version` so that two saves at the very same moment don't slip through. Reads benefit too: the client sends `If-None-Match: "7"`, and if nothing has changed, Spring answers `304` with no body.
+Two people open a course at version 7:
+
+1. `GET` returns the header `ETag: "7"`, thanks to the `.eTag(...)` line above.
+2. When saving, the client sends `If-Match: "7"`.
+3. If the course is already at 8, the server answers `412` so the client loads it again.
+
+You have to write the `If-Match` comparison for `PUT` yourself, and the entity still needs `@Version` so two saves at the very same moment don't slip through. On reads, the client sends `If-None-Match: "7"`, and if nothing changed, Spring answers `304` with no body.
 
 ## When to use gRPC or GraphQL instead of REST
 
-If internal services call each other constantly and need low latency, gRPC suits them better, but browsers can't call it directly. GraphQL is worth considering when the website, the app and your partners need very different slices of data; in return, HTTP caching gets harder to use. For a small team, REST is nearly always enough. From here, [Advanced REST API design](https://steelreed.com/en/posts/thiet-ke-rest-api-nang-cao/) covers idempotent methods, URLs behind a gateway and sorting.
+**For a small team, REST is nearly always enough. The other two solve specific needs and come at a cost.**
+
+| | When it fits | Trade-off |
+| --- | --- | --- |
+| gRPC | Internal services that call each other constantly and need low latency | Browsers can't call it directly |
+| GraphQL | The website, the app and partners need very different slices of data | HTTP caching gets harder to use |
+
+[Advanced REST API design](https://steelreed.com/en/posts/thiet-ke-rest-api-nang-cao/) continues with idempotent methods, URLs behind a gateway and sorting.
 
 ## Exercises
 

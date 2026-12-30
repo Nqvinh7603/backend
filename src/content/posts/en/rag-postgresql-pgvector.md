@@ -53,13 +53,11 @@ SET hnsw.iterative_scan = strict_order; -- pgvector 0.8; on by default since 1.0
 - Mixing vectors from two embedding models in one column.
 ::::
 
-A company has 12 branches, 40,000 internal documents and a bot that answers questions from them. An employee in Da Nang asked about "the Tet bonus policy" and got a very thorough answer, including the salary and bonus table of the Hanoi branch. The prompt already contained the line "only answer according to the user's permissions".
-
-That line couldn't help. By the time the model read it, the salary table was sitting right underneath.
+A company has 12 branches, 40,000 internal documents and a bot that answers from them. An employee in Da Nang asked about "the Tet bonus policy" and got the salary and bonus table of the Hanoi branch. The prompt said "only answer according to the user's permissions", but by the time the model read that, the table was sitting right underneath.
 
 ## RAG and filtering permissions in the retrieval SQL
 
-This kind of bot uses RAG (retrieval-augmented generation). Ahead of time, documents are cut into passages of a few hundred tokens, and each one goes through an embedding model that turns it into a list of numbers. Passages with similar meaning get similar numbers. When a question arrives, it is turned into numbers the same way, the nearest passages are found and pasted into the prompt, and only then is the model called.
+**Filter permissions with `WHERE` in the search query, so passages the user may not see never enter the prompt.**
 
 ```mermaid
 flowchart LR
@@ -69,7 +67,13 @@ flowchart LR
   P --> L["LLM answers with sources"]
 ```
 
-So the leak is in the search step. Look closely and it is just a `SELECT` with an `ORDER BY` distance, and it was missing its `WHERE`. Permissions work here exactly as they do on an orders table:
+RAG (retrieval-augmented generation) works like this:
+
+1. Ahead of time, documents are cut into passages of a few hundred tokens. An embedding model turns each into numbers, and similar meanings get similar numbers.
+2. The question is turned into numbers and the nearest passages are found.
+3. Those passages are pasted into the prompt and the model is called.
+
+The leak is in step 2: a `SELECT` ordered by distance that was missing its `WHERE`.
 
 ```java
 record Chunk(long id, String text, String source) {}
@@ -91,25 +95,35 @@ List<Chunk> search(Principal user, float[] q) {
 }
 ```
 
-`tenantId` and the groups come from the logged-in user. Take them from a request parameter and anyone can change them. When a document's permissions change, update `acl_groups` on all of its passages in the same transaction. You can do that because the vectors live in the same database as the original data, and to me that is the biggest reason to use pgvector.
+- `tenantId` and the groups come from the logged-in user. Take them from a request parameter and anyone can change them.
+- When a document's permissions change, update `acl_groups` on all its passages in the same transaction. You can because the vectors live in the same database as the original data.
 
 ## HNSW indexes filter WHERE after scanning and return too few rows
 
-A large table needs an index, usually HNSW with `vector_cosine_ops`. That operator class goes with `<=>`; write `<->` by mistake and PostgreSQL scans the whole table.
+**HNSW takes about 40 nearest passages from the entire table and only then applies `WHERE`, so a small branch may be left with nothing.**
 
-HNSW searches approximately, and it filters afterwards. It picks about 40 nearest passages from the entire table (`hnsw.ef_search`), and only then looks at the `WHERE`. A branch with 10% of the passages is left with 4 on average, and one with 1% often has none. The bot says "no information" while the document is right there.
+A branch with 10% of the passages is left with 4 on average, one with 1% often has none. The 40 is `hnsw.ef_search`. The fix depends on your version and the size of the branch:
 
-pgvector 1.0, released in December 2026, changed the default: when there are too few results, the index keeps scanning. Version 0.8 has the feature too, but switched off, so you have to run `SET hnsw.iterative_scan = strict_order` yourself. Check which version you have with `SELECT extversion FROM pg_extension WHERE extname = 'vector'`, because hosted databases are often slow to upgrade.
+- pgvector 1.0 (December 2026): the index keeps scanning when there are too few results.
+- pgvector 0.8: run `SET hnsw.iterative_scan = strict_order` yourself. Check the version with `SELECT extversion FROM pg_extension WHERE extname = 'vector'`.
+- A small branch: use a B-tree on `tenant_id` to narrow down to a few thousand passages, then compare each one. This is exact, while the extra scanning stops at about 20,000 rows.
+- A really large branch: give it its own partial index.
 
-The extra scanning stops as well, at about 20,000 rows. So for a small branch, a B-tree on `tenant_id` is the safer choice: narrow down to a few thousand passages first, then compare the distance to each one, which is exact and still fast. A really large branch can have its own partial index.
+An index built with `vector_cosine_ops` goes with the `<=>` operator. Write `<->` by mistake and PostgreSQL scans the whole table.
 
 ## Limits of pgvector and when to use a separate vector database
 
-Below about 50,000 passages after filtering, you don't need a vector index. From there to a few million, pgvector with HNSW works well as long as the index fits in RAM. At hundreds of millions, or when searches slow down your main transactions, consider a separate vector database, and remember that permissions then have to be synchronised to a second place.
+**pgvector is enough for up to a few million passages if the index fits in RAM. Split off a vector database well beyond that, or when search slows down your main transactions.**
 
-There is one kind of question vectors handle badly: exact codes such as "error E1042". If you get many of those, add [keyword search](https://steelreed.com/en/posts/tim-kiem-lai-full-text-vector-rerank/) next to it.
+| Passages | Use |
+| --- | --- |
+| Below about 50,000 after filtering | No vector index needed |
+| Up to a few million | pgvector with HNSW |
+| Hundreds of millions, or searches slow down your main transactions | Consider a separate vector database; permissions then have to be synchronised to a second place |
 
-Last, the name of the embedding model, the `embedding_model` column in the SQL. Vectors from two different models can't be compared. Changing the model means computing everything again: add a new column, fill it in the background, and only then switch the query over. If you never stored the name, the day search results turn to nonsense you won't know which row came from which model.
+Vectors handle exact codes such as "error E1042" badly, so add [keyword search](https://steelreed.com/en/posts/tim-kiem-lai-full-text-vector-rerank/) next to them.
+
+Always store the model's name in `embedding_model`, because vectors from two models can't be compared. To change models, add a new column, recompute everything in the background, and only then switch the query over.
 
 ## Exercises
 

@@ -50,13 +50,11 @@ AGENTS.md là README cho agent, được Codex, Copilot coding agent, Cursor và
 - Test flaky khiến agent tắt test để CI xanh.
 ::::
 
-Một team giao cho coding agent 60 ticket trong một tháng. 24 PR bị trả về, và lý do cứ lặp lại: controller gọi thẳng repository, `LocalDateTime.now()` nằm khắp nơi, test đỏ thì gắn `@Disabled`. Người review bực, vì mấy chuyện này ai trong team cũng biết.
-
-Agent thì không. Nó chỉ có những gì nằm trong repo và những gì máy in ra khi chạy lệnh. Người mới vào làm tuần đầu cũng thiếu đúng từng ấy thứ, nhưng họ còn quay sang hỏi người ngồi cạnh. Agent thì đoán rồi làm tiếp.
+Một team giao cho coding agent 60 ticket trong một tháng. 24 PR bị trả về với các lý do lặp lại: controller gọi thẳng repository, `LocalDateTime.now()` nằm khắp nơi, test đỏ thì gắn `@Disabled`. Ai trong team cũng biết các quy ước này. Agent chỉ biết những gì nằm trong repo và những gì máy in ra, thiếu thì đoán rồi làm tiếp.
 
 ## Viết file AGENTS.md cho coding agent
 
-Bắt đầu bằng một file `AGENTS.md` ở gốc repo, hiểu như README dành cho agent. Codex, Copilot coding agent, Cursor và Gemini CLI đều đọc file này. Claude Code cũng đọc khi repo không có `CLAUDE.md`; nếu có rồi thì thêm dòng `@AGENTS.md` vào trong đó.
+**Đặt ở gốc repo một file `AGENTS.md` ngắn, ghi lệnh test kèm thời gian chạy và các quy ước agent phải theo.**
 
 ```text
 ## Lệnh
@@ -69,15 +67,15 @@ Bắt đầu bằng một file `AGENTS.md` ở gốc repo, hiểu như README d�
 - Không thêm @Disabled hay retry; báo lại kèm log.
 ```
 
-Phần có ích nhất là lệnh test kèm thời gian chạy. Viết xong, bạn sang một máy sạch gõ lại từng lệnh trong file. Một lệnh sai ở đây làm agent mất thời gian hơn là không ghi gì.
-
-File nên ngắn. Claude Code khuyên dưới 200 dòng, vì file càng dài thì agent làm theo càng kém. Tài liệu riêng của từng module cứ để trong module đó, ở đây chỉ cần một dòng dẫn tới tài liệu đó.
+- Codex, Copilot coding agent, Cursor và Gemini CLI đều đọc file này. Claude Code đọc khi repo không có `CLAUDE.md`; có rồi thì thêm dòng `@AGENTS.md` vào đó.
+- Gõ lại từng lệnh trên một máy sạch. Lệnh sai làm agent mất thời gian hơn là không ghi.
+- Claude Code khuyên dưới 200 dòng, vì file càng dài agent làm theo càng kém. Tài liệu riêng của module thì để trong module đó và dẫn tới bằng một dòng.
 
 ## Kiểm quy ước kiến trúc bằng test ArchUnit
 
-AGENTS.md chỉ là lời dặn. Tài liệu của Claude Code nói thẳng rằng file này là ngữ cảnh, không có gì ép agent phải theo. Bạn dặn "controller không gọi repository" thì phần lớn các lần nó làm đúng, nhưng sẽ có lần nó bỏ sót.
+**`AGENTS.md` chỉ là lời dặn, agent vẫn có lúc bỏ sót, nên quy ước nào máy kiểm được thì viết thành test.**
 
-Vì vậy quy ước nào kiểm tự động được thì nên viết thành test. Trong Java, ArchUnit biến quy ước kiến trúc thành test JUnit bình thường:
+Trong Java, dùng ArchUnit:
 
 ```java
 @AnalyzeClasses(packages = "com.shop", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -99,19 +97,22 @@ class ArchitectureTest {
 }
 ```
 
-Câu trong `because(...)` sẽ hiện ngay trong thông báo lỗi, nên hãy viết nó như một chỉ dẫn sửa. Đọc "inject java.time.Clock" là agent biết việc phải làm ở lần chạy sau. Rule thứ hai chỉ bắt `LocalDateTime.now()` không tham số; code của bạn có `Instant.now()` hay `LocalDate.now()` thì viết thêm rule cho chúng.
+- Câu trong `because(...)` hiện trong thông báo lỗi, nên viết nó như một chỉ dẫn sửa.
+- Rule thứ hai chỉ bắt `LocalDateTime.now()` không tham số. Code có `Instant.now()` hay `LocalDate.now()` thì viết thêm rule.
+- Repo cũ có nhiều vi phạm thì dùng `FreezingArchRule`: ghi lại vi phạm đang có, chỉ báo cái mới.
+- TypeScript có dependency-cruiser, Python có import-linter.
 
-Bật rule lên một repo cũ, gần như chắc chắn bạn thấy rất nhiều vi phạm. `FreezingArchRule` ghi lại các vi phạm đang có và chỉ báo cái mới, phần cũ dọn dần. TypeScript có dependency-cruiser, Python có import-linter làm việc tương tự.
-
-Tên hàm có dễ hiểu không, nghiệp vụ có đúng không thì vẫn cần người đọc. Còn nhận xét nào phải viết tới lần thứ ba mà máy kiểm được thì chuyển nó thành test. Nhờ agent viết rule cũng được, miễn là bạn thấy nó đỏ trên một đoạn code sai rồi mới tin.
+Tên hàm và nghiệp vụ vẫn cần người đọc. Nhận xét nào viết tới lần thứ ba mà máy kiểm được thì chuyển thành test. Agent viết rule cũng được, nhưng phải thấy rule đỏ trên code sai rồi mới tin.
 
 ## Chặn thao tác nguy hiểm bằng hook, quyền và branch protection
 
-Agent sửa một file migration đã chạy, đọc `.env` hay push thẳng lên `main` thì đợi CI báo là muộn rồi. Mấy việc này chặn bằng hook, bằng quyền cấp cho agent và branch protection.
+**Việc gây hại ngay khi chạy phải chặn trước bằng hook, quyền cấp cho agent và branch protection, vì đợi CI báo là muộn.**
+
+Ví dụ: sửa một file migration đã chạy, đọc `.env`, push thẳng lên `main`.
 
 ## Rút ngắn thời gian chạy test để agent tự sửa lỗi
 
-Cả bộ test của team ở đầu bài mất 14 phút, nên agent chỉ chạy test của file vừa sửa rồi mở PR. Vòng làm việc của nó là thế này:
+**Test chạy càng nhanh thì agent tự sửa được càng nhiều lỗi trước khi bạn phải đọc PR.**
 
 ```mermaid
 flowchart LR
@@ -121,11 +122,15 @@ flowchart LR
   F -->|xanh| P["Mở PR"]
 ```
 
-Phản hồi quay lại càng nhanh thì agent tự sửa được càng nhiều trước khi bạn phải đọc PR. Hãy nhắm tới mức test một module dưới 60 giây. Thường thì tách unit test khỏi integration test, cho cả suite dùng chung một bộ Testcontainers và bỏ các `Thread.sleep` là đã gần tới.
+Bộ test của team trên mất 14 phút, nên agent chỉ chạy test của file vừa sửa rồi mở PR. Để test một module chạy dưới 60 giây:
 
-Test flaky, tức là lúc xanh lúc đỏ, còn gây hại hơn test chậm. Chạy lại vài lần thấy xanh thì người hay agent đều nghĩ rằng test đỏ có thể bỏ qua, và `@Disabled` bắt đầu xuất hiện trong PR.
+- Tách unit test khỏi integration test.
+- Dùng chung một bộ Testcontainers.
+- Bỏ các `Thread.sleep`.
 
-Sau một tháng, xem lại hai con số: bao nhiêu phần trăm PR của agent được merge mà không phải sửa, và test một module mất mấy giây. Cách đưa các kiểm tra này vào pipeline có ở bài [CI/CD cho backend Spring Boot](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
+Test flaky (lúc xanh lúc đỏ) còn hại hơn test chậm, vì người và agent quen dần với việc bỏ qua test đỏ.
+
+Sau một tháng, xem lại tỉ lệ PR của agent được merge mà không phải sửa. Cách đưa các kiểm tra này vào pipeline có ở bài [CI/CD cho backend Spring Boot](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
 
 ## Bài tập
 

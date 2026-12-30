@@ -106,15 +106,13 @@ Switch step 3 to `ZoneOffset.UTC`: the purchase date becomes 30 January and inst
 - A customer in Japan places an order: which calendar sets the due date, and what extra do you store?
 ::::
 
-The homestay is in Da Nang and the server runs in UTC. At 6:30 a.m. on 24 December, a guest opens the app and manages to book the night of the 23rd, which is already over. The check looks correct at first glance: if the check-in date is before `LocalDate.now()`, refuse.
-
-In UTC it was only 23:30 on the 23rd. For the server, today was still 23 December, so the check-in date wasn't in the past at all. The bug only shows between midnight and 7 a.m. Vietnam time, so nobody meets it while testing during the day.
+The homestay is in Da Nang and the server runs in UTC. At 6:30 a.m. on 24 December, a guest manages to book the night of the 23rd, which is already over, although the code refuses check-in dates before `LocalDate.now()`. In UTC it was only 23:30 on the 23rd. The bug shows only between midnight and 7 a.m. Vietnam time, so nobody meets it while testing during the day.
 
 ## `LocalDate.now()` uses the server's time zone
 
-`LocalDate.now()` without arguments uses the time zone of the machine it runs on. On your laptop that is Vietnam time and on the server it is UTC, so the two give different answers.
+**Keep servers in UTC, and wherever the code needs a calendar date, pass the customer's time zone explicitly.**
 
-Keep the servers, databases and containers in UTC, so that logs and data line up. Wherever the code needs a calendar date, pass the time zone explicitly, here the homestay's:
+Without arguments, `LocalDate.now()` uses the time zone of the machine it runs on, so your laptop and the server give different answers.
 
 ```java
 // the zone is part of the homestay's data; the clock is injected
@@ -122,25 +120,32 @@ LocalDate today = LocalDate.now(clock.withZone(homestay.zone()));
 long nights = ChronoUnit.DAYS.between(checkIn, checkOut);   // two LocalDates
 ```
 
-The `Clock` is there for testing. In a test you pass in a `Clock` fixed at 23:30 UTC, so the test reproduces the bug above at any time of day.
-
-Write the time zone as `ZoneId.of("Asia/Ho_Chi_Minh")`. Mistype it as `Asia/Hanoi`, a name that doesn't exist, and `ZoneId` throws straight away. The old `TimeZone` class reports no error and returns GMT, so your times are 7 hours off.
+- With servers, databases and containers all in UTC, logs and data line up.
+- The `Clock` is for testing: pass one fixed at 23:30 UTC and the test reproduces the bug at any time of day.
+- Use `ZoneId.of("Asia/Ho_Chi_Minh")`. Mistype it as `Asia/Hanoi` and `ZoneId` throws straight away, while the old `TimeZone` class returns GMT and your times are 7 hours off.
 
 ## Epoch seconds are different from epoch milliseconds
 
-The same week, someone notices that login tokens never expire. The code says `exp = System.currentTimeMillis() + 3600_000`, meaning one hour from now.
+**Java and JavaScript count the epoch in milliseconds, JWT and Unix in seconds. Mix them up and a token practically never expires.**
 
-A computer keeps a moment as a number: how long it has been since midnight on 1 January 1970 in UTC, called the epoch. The number is the same in every time zone, but the unit depends on the system. Java and JavaScript count milliseconds, while JWT and Unix count seconds. Put milliseconds where seconds are expected and you get a very distant year, which is why the token above lives for over 50,000 years:
+The epoch is the time since midnight on 1 January 1970 in UTC, the same in every time zone. Someone set a token's expiry to `exp = System.currentTimeMillis() + 3600_000`, and the token lives for over 50,000 years:
 
 ```java
 Instant.ofEpochSecond(1695718262342L);   // +55705-03-04T18:39:02Z
 ```
 
-You can usually tell by the length: these days an epoch in seconds has 10 digits, and in milliseconds 13. I put the unit in the field name, as in `expiresAtEpochSeconds`. In JSON, send a string like `2023-09-25T09:20:52Z` (the RFC 3339 format), and neither people nor programs have to guess the unit.
+| Unit | Digits these days |
+| --- | --- |
+| Seconds | 10 |
+| Milliseconds | 13 |
+
+Put the unit in the field name, as in `expiresAtEpochSeconds`. In JSON, send a string like `2023-09-25T09:20:52Z` (the RFC 3339 format) so nobody has to guess.
 
 ## `plusDays(1)` differs from adding 24 hours on DST days
 
-Vietnam doesn't change its clocks, so this is easy to miss until the app has guests in Europe. In Paris, every year has one day of 23 hours and one of 25. Here is a reminder for a 9 a.m. checkout the next morning, on the very night the clocks change:
+**`plusDays(1)` keeps the local time. Adding 24 hours is an hour off on the day the clocks change.**
+
+Vietnam doesn't change its clocks, but in Paris every year has one day of 23 hours and one of 25. Here is a reminder for a 9 a.m. checkout the next morning, on the night the clocks change:
 
 ```java
 ZoneId paris = ZoneId.of("Europe/Paris");
@@ -149,13 +154,16 @@ before.plusDays(1);                 // 2024-03-31T09:00+02:00[Europe/Paris]
 before.plus(Duration.ofHours(24));  // 2024-03-31T10:00+02:00[Europe/Paris]
 ```
 
-Use `plusDays` for appointments, reminders and "expires at the end of tomorrow", because users think in local time. Use `Duration` for a token that lives 24 hours, for timeouts and for rate limits.
+| For | Use |
+| --- | --- |
+| Appointments, reminders, "expires at the end of tomorrow" | `plusDays` |
+| A token that lives 24 hours, timeouts, rate limits | `Duration` |
 
-This is also why you shouldn't store `+01:00`. That number is right for Paris only in winter; in summer it is `+02:00`. The name `Europe/Paris` comes with the full set of clock-change rules. Each government sets its own rules and changes them now and then, and the JDK picks the changes up in its patch releases, so install those regularly.
+Don't store `+01:00`, because in summer Paris is `+02:00`. Store the name `Europe/Paris`, which carries the clock-change rules. Those rules change now and then and the JDK updates them in patch releases, so install patches regularly.
 
 ## Choosing `Instant`, `LocalDate` or local time plus `ZoneId`
 
-When I meet a new date or time field, I ask myself: if the guest flies to another country, should the date and time they see change to the new time zone?
+**Ask yourself: if the guest flies to another country, should the date and time they see change to the new time zone?**
 
 ```mermaid
 flowchart TD
@@ -165,11 +173,15 @@ flowchart TD
   LZ -.-> DST["DST: 23- or 25-hour days"]
 ```
 
-The time a guest paid is a moment that each place shows in its own local time, so it is an `Instant`. A birthday or a check-in date is a calendar date that reads the same everywhere, so it is a `LocalDate` with no time attached. A 9 a.m. appointment in Paris next month is stored as local time plus a `ZoneId`. Convert it to UTC today and, if the clock-change rules are amended, the appointment ends up at the wrong time.
+| Value | Type | Why |
+| --- | --- | --- |
+| When a guest paid | `Instant` | Each place shows it in its own local time |
+| Birthday, check-in date | `LocalDate` | It reads the same everywhere, so attach no time |
+| A 9 a.m. appointment in Paris next month | Local time plus `ZoneId` | Converted to UTC today, it ends up wrong if the clock-change rules are amended |
 
-When you format a date as text, write `yyyy`. `YYYY` is the week-based year, which is right for almost the whole year and then, at the end of December, prints 30 December 2024 as `2025-12-30`.
+When you format a date as text, write `yyyy`. `YYYY` is the week-based year, and at the end of December it prints 30 December 2024 as `2025-12-30`.
 
-[The next post](https://steelreed.com/en/posts/luu-ngay-gio-trong-database-va-json/) continues with how these types are stored in PostgreSQL, MySQL and JSON.
+[The next post](https://steelreed.com/en/posts/luu-ngay-gio-trong-database-va-json/) covers storing these types in PostgreSQL, MySQL and JSON.
 
 ## Exercises
 

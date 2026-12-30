@@ -78,13 +78,11 @@ The owning side declares `@ManyToMany` and `@JoinTable`, and the other side decl
 - Cascading `ALL` on a relationship that isn't composition.
 ::::
 
-A teacher leaves the company and an admin deletes the account. `DELETE /teachers/7` returns 204, nice and clean. A little later students call to ask where their courses went. The database has lost 12 courses and 3,400 enrolments.
-
-Search the code and no line deletes a course. The cause is `cascade = CascadeType.ALL` on the `Teacher` entity, copied from some example. To avoid it you have to know how Hibernate writes a relationship between two tables, starting with the foreign key column.
+A teacher leaves and an admin deletes the account; `DELETE /teachers/7` returns 204. A little later students call to ask where their courses went: the database has lost 12 courses and 3,400 enrolments. No line of code deletes a course. The cause is `cascade = CascadeType.ALL` on the `Teacher` entity, copied from some example.
 
 ## @ManyToOne holds the foreign key, mappedBy only reads
 
-One teacher has many courses. The database records that with a `teacher_id` column in the `courses` table; the `teachers` table holds nothing about it. On the Java side there are two ends: `course.getTeacher()` and `teacher.getCourses()`. Both talk about the same column, so Hibernate uses only one of them to write it.
+**Hibernate writes the foreign key only from the side with `@JoinColumn`. Adding to the `mappedBy` list does not change `teacher_id`.**
 
 ```mermaid
 flowchart LR
@@ -92,7 +90,10 @@ flowchart LR
   T["Teacher.courses<br/>mappedBy"] -.->|"read only"| F
 ```
 
-The end used for writing is called the owning side, where you put `@JoinColumn`. The other end declares `mappedBy`, which means the `teacher` field on `Course` manages the foreign key column and this list is only for reading. So adding a course to the teacher's list does not change `teacher_id`.
+| End | Role |
+| --- | --- |
+| `Course.teacher`, with `@JoinColumn` | Owning side, writes the column `courses.teacher_id` |
+| `Teacher.courses`, with `mappedBy = "teacher"` | Only for reading; the `teacher` field on `Course` manages the column |
 
 ```java
 @Entity
@@ -115,25 +116,32 @@ public class Teacher {
 }
 ```
 
-That is why `addCourse` exists. Call `teacher.getCourses().add(c)` directly and everything looks right in memory, while the saved `teacher_id` is still empty. With `addCourse`, nobody has to remember to set two places.
+Call `teacher.getCourses().add(c)` directly and memory looks right, while the saved `teacher_id` is still empty. `addCourse` sets both ends, so nobody has to remember.
 
-Often you don't need the `courses` end at all. I start with just the `@ManyToOne` and write a paged query for the screen that lists courses. If a teacher has a handful of courses, adding the collection is convenient; if there can be tens of thousands of children, leave it out.
+Start with just the `@ManyToOne`, and write a paged query when you need the list. Add the collection only for a handful of children, never for tens of thousands.
 
 ## CascadeType.ALL deletes child entities with their parent
 
-`cascade` says that whatever you do to the parent is also done to the children: save, merge, remove. `ALL` includes remove. Hibernate deletes the children first, row by row, and then the parent, so the foreign key raises no error and nothing warns you.
+**Cascade deletes only when a child means nothing without its parent. Students still take a course after its teacher has left.**
 
-Before typing `ALL`, ask what a child still means once its parent is gone. An order line without an order means nothing, so `cascade = ALL` suits `Order` and `OrderLine`. Add `orphanRemoval = true` and taking a line out of `order.getLines()` deletes it from the table. Courses are different: the teacher has left, and the students are still studying. A relationship like that should only cascade `PERSIST` and `MERGE`, as in the code above.
+| Relationship | What to declare |
+| --- | --- |
+| `Order` and `OrderLine` | `cascade = ALL`, plus `orphanRemoval = true` so that removing a line from `order.getLines()` deletes it from the table |
+| `Teacher` and `Course` | Only `PERSIST` and `MERGE` |
 
-I also add a second layer of protection in the database, with `ON DELETE RESTRICT` on the important foreign keys. It can't stop Hibernate once the children are already deleted, but it does stop any hand-written `DELETE` that forgot about them.
+`ALL` includes remove. Hibernate deletes the children row by row, then the parent, so the foreign key raises no error and nothing warns you.
+
+Add `ON DELETE RESTRICT` to important foreign keys. It can't stop Hibernate once the children are gone, but it does stop a hand-written `DELETE` that forgot about them.
 
 ## 1-1 relationships use @MapsId, n-n relationships use a Set
 
-A user profile is the usual 1-1. Use `@MapsId` so that `UserProfile` shares the primary key of `User` and needs no extra column. Don't declare the opposite end on `User` unless you need it. The `User` table has no column that says whether a profile exists, so Hibernate has to run an extra query every time it loads a `User`, even if you wrote LAZY.
+**Share the primary key with `@MapsId` for 1-1, use a `Set` for n-n, and make the join table an entity once it needs more columns.**
 
-Courses and tags are n-n and need a join table. Declare it as a `Set`. With a `List`, removing one tag makes Hibernate delete all of that course's join rows and insert the remaining ones again. Keep cascading deletes away from here too, since other courses still use the "Java" tag.
-
-When the join table needs one more column, such as the enrolment date or a score, turn it into its own entity, like `Enrollment` with two `@ManyToOne`s. For anything that looks likely to grow, I usually start that way, because changing it later is far more work.
+| Relationship | How to declare it | Why |
+| --- | --- | --- |
+| `UserProfile` and `User` | `@MapsId`, no opposite end on `User` unless needed | The `User` table can't tell whether a profile exists, so every load runs an extra query, even with LAZY |
+| Courses and tags | `Set`, no cascading deletes | With a `List`, removing one tag deletes all join rows and inserts the rest again. Other courses still use the tag |
+| Join table with more columns, such as enrolment date or score | An `Enrollment` entity with two `@ManyToOne`s | If it looks likely to grow, start this way; changing later is far more work |
 
 ## Exercises
 

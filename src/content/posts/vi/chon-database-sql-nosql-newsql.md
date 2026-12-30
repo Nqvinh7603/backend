@@ -80,19 +80,23 @@ Khi nhiều request cùng sửa một dòng, đổi database hay chia shard khô
 - Insert từng dòng vào ClickHouse gây lỗi *too many parts*.
 ::::
 
-Cuộc họp gần như đã chốt: chuyển bảng đơn hàng từ PostgreSQL sang Cassandra, vì bảng to và ghi chậm. Có người đề nghị đo trước. 50 triệu đơn mỗi ngày là khoảng 580 đơn mỗi giây, giờ cao điểm gấp 5 thành 2.900. Con số không nhỏ, nhưng lúc hệ thống chậm thật thì mới khoảng vài trăm.
-
-Xem kỹ thì mấy phút đó là flash sale, và request nào cũng đang chờ để sửa dòng `product_id = 42`. Sang Cassandra thì vẫn chỉ có một món hàng số 42 cho mọi người tranh nhau, mà đội còn mất luôn transaction đang dùng để trừ kho và tạo đơn cùng lúc.
+Đội định chuyển bảng đơn hàng từ PostgreSQL sang Cassandra vì ghi chậm. 50 triệu đơn mỗi ngày là khoảng 580 đơn mỗi giây, cao điểm gấp 5 thành 2.900, nhưng lúc chậm thật mới có vài trăm. Mấy phút đó là flash sale, request nào cũng chờ sửa dòng `product_id = 42`. Sang Cassandra vẫn tranh nhau món đó, mà mất luôn transaction trừ kho và tạo đơn.
 
 ## Giới hạn đọc và ghi của một máy PostgreSQL/MySQL
 
-Để nhẩm nhanh cho một máy tầm trung, có thể lấy mức này: đọc theo khoá khoảng 20.000 lượt mỗi giây, ghi khoảng 1.000 transaction, và khi mọi người tranh một dòng thì chỉ còn chừng 200. Đây là mức thận trọng cho transaction có vài câu lệnh. Máy mạnh và transaction ngắn sẽ chịu được nhiều hơn hẳn, nên hãy chạy tải thử với đúng transaction của mình.
+**Hỏi xem các request có sửa cùng một dòng không trước khi hỏi có bao nhiêu request, vì tranh nhau làm số lượt ghi giảm năm lần.**
 
-Quan trọng là khoảng cách giữa hai số cuối. Cùng một máy, chỉ khác ở chỗ có tranh nhau hay không mà chênh năm lần. Cho nên câu hỏi đầu tiên là request có đụng cùng một dòng không, rồi mới tới có bao nhiêu request.
+| Tải trên máy tầm trung | Mỗi giây, khoảng |
+| --- | --- |
+| Đọc theo khoá | 20.000 lượt |
+| Ghi | 1.000 transaction |
+| Ghi, mọi người tranh một dòng | 200 transaction |
+
+Đây là mức thận trọng cho transaction có vài câu lệnh, nên hãy chạy tải thử với đúng transaction của mình.
 
 ## Giảm contention khi nhiều request sửa cùng một dòng
 
-Nếu số request tranh nhau dòng 42 ở mức vừa phải thì một câu `UPDATE` có điều kiện là đủ. Đừng đọc tồn kho ra, tính trong Java rồi ghi lại. Có khoá thì khoá bị giữ lâu hơn, không khoá thì dễ bán quá số hàng đang có.
+**Tranh nhau vừa phải thì một câu `UPDATE` có điều kiện là đủ. Vẫn nghẽn thì chia dòng đó thành nhiều dòng con.**
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = 42 AND stock > 0;  -- 0 dòng: hết hàng
@@ -102,11 +106,16 @@ UPDATE product_stock SET stock = stock - 1
 WHERE product_id = 42 AND bucket = ? AND stock > 0;
 ```
 
-Có mười dòng con thì tối đa mười request sửa được cùng lúc. Đổi lại, lúc gần hết hàng, bucket này trống mà bucket kia còn, phải thử thêm vài bucket trước khi báo hết. Đông hơn nữa thì đặt Redis phía trước để từ chối sớm. Chia shard không giúp gì ở đây, dòng 42 vẫn nằm trọn trên một máy.
+| Cách | Đánh đổi |
+| --- | --- |
+| Đọc tồn kho ra, tính trong Java rồi ghi lại | Đừng dùng: có khoá thì giữ khoá lâu hơn, không khoá thì dễ bán quá số hàng |
+| Chia 10 bucket | Tối đa mười request sửa cùng lúc. Gần hết hàng phải thử thêm vài bucket trước khi báo hết |
+| Đặt Redis phía trước | Cho lúc đông hơn nữa, để từ chối sớm |
+| Chia shard | Không giúp gì, dòng 42 vẫn nằm trọn trên một máy |
 
 ## Chọn NewSQL, Cassandra hoặc shard khi một máy không đủ
 
-Trước khi chia dữ liệu ra nhiều máy, còn vài cách rẻ hơn: sửa truy vấn và index, chuyển dữ liệu cũ đi, thêm cache, thêm replica để đọc, partition bảng lớn. Làm hết các cách đó mà vẫn thiếu thì mới chọn theo sơ đồ dưới đây.
+**Chỉ chia dữ liệu ra nhiều máy khi đã sửa truy vấn và index, chuyển dữ liệu cũ đi, thêm cache, replica, partition mà vẫn thiếu.**
 
 ```mermaid
 flowchart TD
@@ -119,22 +128,28 @@ flowchart TD
   F -->|"metric theo thời gian"| K["TimescaleDB"]
 ```
 
-Cần sửa nhiều bản ghi trong một transaction thì vẫn nên dùng database SQL. Bạn có thể chia shard PostgreSQL hoặc MySQL bằng Citus, Vitess, hoặc dùng NewSQL như TiDB, CockroachDB. Loại sau tự chia dữ liệu mà vẫn giữ transaction xuyên máy, đổi lại mỗi lần commit phải chờ đa số các máy đồng ý, chậm hơn một hai vòng mạng.
+| Lựa chọn | Hợp khi | Đánh đổi |
+| --- | --- | --- |
+| Shard bằng Citus, Vitess | Cần transaction nhiều bản ghi | Vẫn là PostgreSQL, MySQL |
+| NewSQL: TiDB, CockroachDB | Như trên, muốn hệ tự chia dữ liệu | Commit chờ đa số máy đồng ý, chậm hơn một hai vòng mạng |
+| Cassandra, ScyllaDB | Ghi rất nhiều, luôn đọc theo một khoá, như tin nhắn theo cuộc trò chuyện | Phải biết truy vấn trước, thêm kiểu tìm mới thường là thêm bảng |
 
-Không cần transaction như vậy, ghi rất nhiều và luôn đọc theo một khoá, như tin nhắn theo cuộc trò chuyện, thì Cassandra hay ScyllaDB hợp. Bạn phải nghĩ ra truy vấn trước rồi mới thiết kế bảng, thêm một kiểu tìm mới thường là thêm một bảng. Còn chỉ cần vài thuộc tính linh hoạt cho sản phẩm thì cột `jsonb` của PostgreSQL thường đủ, chưa phải thêm MongoDB.
+Chỉ cần vài thuộc tính linh hoạt cho sản phẩm thì cột `jsonb` của PostgreSQL thường đủ, chưa phải thêm MongoDB.
 
 ## ClickHouse cho báo cáo, TimescaleDB cho dữ liệu cảm biến
 
-Báo cáo doanh thu hai năm phải quét hàng trăm triệu dòng nhưng chỉ dùng hai ba cột. PostgreSQL lưu theo dòng nên phải kéo cả dòng lên. ClickHouse lưu riêng từng cột, chỉ đọc cột cần và nén rất tốt. Nó không hợp để sửa từng dòng, và insert từng dòng một sẽ sinh ra hàng nghìn phần nhỏ rồi báo lỗi *too many parts*. Hãy chép dữ liệu sang theo lô, còn bản gốc vẫn ở PostgreSQL.
+**Báo cáo quét nhiều dòng thì hợp ClickHouse. Dữ liệu chỉ thêm vào rồi xoá khi cũ thì hợp TimescaleDB.**
 
-Dữ liệu cảm biến hay metric thì chủ yếu được thêm vào, ít khi sửa, và bị xoá khi đã cũ. TimescaleDB là extension của PostgreSQL, tự cắt bảng theo ngày, nên xoá dữ liệu cũ là bỏ hẳn một mảnh, gần như tức thì:
+TimescaleDB là extension của PostgreSQL, tự cắt bảng theo ngày, nên xoá dữ liệu cũ là bỏ hẳn một mảnh, gần như tức thì:
 
 ```sql
 SELECT create_hypertable('device_metric', by_range('ts', INTERVAL '1 day'));
 SELECT drop_chunks('device_metric', older_than => INTERVAL '90 days');
 ```
 
-Mỗi hệ thêm vào là thêm một thứ phải backup, theo dõi và có người biết xử lý khi gặp sự cố. Đội vài người thì mình sẽ để tất cả trong PostgreSQL tới khi có số đo nói rằng không được nữa.
+ClickHouse lưu riêng từng cột nên báo cáo chỉ đọc cột cần, còn PostgreSQL phải đọc cả dòng. Đổi lại nó không hợp để sửa từng dòng, và phải chép dữ liệu sang theo lô, vì insert từng dòng gây lỗi *too many parts*.
+
+Hệ nào thêm vào cũng cần backup, theo dõi và người xử lý sự cố. Đội vài người nên giữ tất cả trong PostgreSQL tới khi số đo cho thấy không đủ.
 
 ## Bài tập
 

@@ -15,17 +15,22 @@ tags: [aws, disaster-recovery, availability, rto, rpo]
 Before choosing any service, ask the business two things: how long can we be down, and how many minutes of data can we lose. With those two numbers and a budget, pick the cheapest level that still meets them. Multi-AZ doesn't help when someone deletes data or a whole region is gone, and a standby that has never been rehearsed shouldn't be counted.
 :::
 
-An online shop runs in the Singapore region. The database is RDS with Multi-AZ, and once a day somebody clicks to take a snapshot. Automated backups are off. One afternoon someone deletes the orders table by mistake. Multi-AZ copies the delete to the standby at once. Restoring the snapshot takes 4 hours, and the 18 hours of orders since that snapshot are gone for good. Until that day nobody had ever tried a restore.
-
-Any copy that follows in real time copies the mistakes as well. Multi-AZ protects you when a data centre fails. For a wrong delete you need RDS automated backups, which can take you back to the minute before it ran. Turn them on now, before discussing a second region.
+An online shop runs in the Singapore region on RDS with Multi-AZ. Automated backups are off, and once a day somebody clicks to take a snapshot. One afternoon someone deletes the orders table by mistake, and Multi-AZ copies the delete to the standby at once. Restoring the snapshot takes 4 hours, and 18 hours of orders are gone for good. Turn on automated backups before discussing a second region, because only they can take you back to the minute before the delete.
 
 ## Ask for RTO and RPO before choosing AWS services
 
-Then the boss asks "what if all of Singapore goes down". Don't answer with the name of a service yet. Ask two things back. How long can we be down: that number is the RTO. How many minutes of data can we lose: that number is the RPO. In the accident above the real RTO was 4 hours and the RPO 18 hours, only nobody had ever agreed to them.
+**Settle two numbers with whoever is responsible first: how long you can be down, and how much data you can lose.**
 
-Everyone will say "we can't lose anything". Put a price next to it and the answer becomes much more realistic. Once it is settled, write it down and have someone sign it.
+| | Question | In the accident above |
+| --- | --- | --- |
+| RTO | How long can we be down? | 4 hours |
+| RPO | How many minutes of data can we lose? | 18 hours |
+
+Everyone says "we can't lose anything" until they see the price. Once it is settled, write it down and have someone sign it.
 
 ## Four DR strategies on AWS, from cheap to expensive
+
+**Pick the cheapest level that still meets the agreed RTO and RPO. Most mid-sized shops should start with pilot light.**
 
 ```mermaid
 flowchart TD
@@ -38,15 +43,18 @@ flowchart TD
   W -->|"yes"| MS["Multi-site"]
 ```
 
-The cheapest is backup and restore. AWS Backup copies to another region, and when something happens you rebuild everything with Terraform. It takes hours, and you lose whatever came after the last backup. For an internal tool that is enough.
+| Strategy | Ready in the second region | Back after | Data lost |
+| --- | --- | --- | --- |
+| Backup and restore | AWS Backup copies, rebuilt with Terraform | Hours | Since the last backup |
+| Pilot light | A read replica or Aurora Global Database, app off | Tens of minutes | Seconds to minutes |
+| Warm standby | The same, with a few app instances running | Minutes | Same as pilot light |
+| Multi-site | Both regions serve customers | Near 0 | Near 0, but it needs a rule for when both sides write the same order |
 
-Pilot light keeps the hardest part ready, which is the data: a read replica in the other region, or Aurora Global Database. The app is off and only started when needed. You lose seconds to minutes of data and are back within tens of minutes, and most of the extra cost is the second database. For most mid-sized shops I would start here.
-
-Warm standby is a pilot light with a few app instances already running, so moving over is only a matter of adding more, which takes minutes. The most expensive is multi-site, with both regions serving customers. It costs nearly twice as much, and when both regions write the same order you need a rule for which version is correct. Choose it only when the losses from downtime are greater than that cost.
+For an internal tool, backup and restore is enough. Multi-site costs nearly twice as much, so choose it only when the losses from downtime are greater than that.
 
 ## A region failover runbook for pilot light
 
-During an outage everyone is in a hurry and steps get missed, so each step of the region failover has to be written in a runbook beforehand:
+**Write down each step of the region failover beforehand, because during an outage everyone is in a hurry and steps get missed.**
 
 ```text
 # Pilot light: ap-southeast-1 is down, move to ap-southeast-2
@@ -58,17 +66,22 @@ During an outage everyone is in a hurry and steps get missed, so each step of th
 6. Tell customers, watch errors and latency for the first hour
 ```
 
-In step 5, on purpose, nobody edits DNS by hand. The API that changes Route 53 records runs in us-east-1 and may be unreachable during a big outage. A failover record with a health check is set up beforehand, and switching by health check keeps working when that API is down. For the same reason the load balancer in the second region has to exist already, so the record has something to point to.
-
-Watch the Terraform state too. If the state bucket is in Singapore, then when Singapore is down, step 3 can't run.
+- Step 5 doesn't edit DNS by hand, because the Route 53 API runs in us-east-1 and may be unreachable in a big outage. A failover record with a health check still switches by itself, as long as the load balancer in the second region already exists.
+- Don't keep the Terraform state bucket in Singapore. When Singapore is down, step 3 can't run.
 
 ## Common failures when failing over to the second region
 
-What's missing in the second region is often tiny: the image was never copied to ECR there, a secret doesn't exist, a KMS key can't be used, or the account's EC2 quota in that region only allows a few machines. You won't see it on the diagram, only when you run it.
+**Rehearse every quarter, because what is missing in the second region only shows up when you actually run it.**
 
-It is more dangerous when the Singapore region comes back while you are already writing to the new region. With two databases taking writes, the data diverges and is very hard to merge. Block writes on the old one before you promote the new one. Going back works the same way: rebuild the old one as a replica of the new one, wait for it to catch up, and switch at an agreed hour. Orders that hadn't been copied when the outage hit have to be reconciled by hand.
+Often missing: the image was never copied to ECR there, a secret doesn't exist, a KMS key can't be used, the EC2 quota only allows a few machines. In the rehearsal, time it and write the measured number next to the signed one.
 
-Rehearse once a quarter, time it, and write the measured number next to the signed one. The first attempt usually misses the target, and it is better to learn that in a rehearsal than in a real outage. More questions on this topic are on the [DR interview page](https://steelreed.com/en/interview/devops/aws-disaster-recovery-strategies-rto-rpo/).
+It is more dangerous when Singapore comes back while you are already writing to the new region. Two databases taking writes are very hard to merge:
+
+1. Block writes on the old one before you promote the new one.
+2. To go back, rebuild the old one as a replica of the new one, wait for it to catch up, and switch at an agreed hour.
+3. Reconcile by hand the orders that hadn't been copied.
+
+More questions on this topic are on the [DR interview page](https://steelreed.com/en/interview/devops/aws-disaster-recovery-strategies-rto-rpo/).
 
 ## Exercises
 

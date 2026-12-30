@@ -80,9 +80,7 @@ Số nguyên chia cho 0 thì báo lỗi, còn số `double` thì không. `double
 - So sánh hai số `double` bằng `==` nên nhận kết quả sai.
 ::::
 
-Trang tiến độ của một khoá học hiện 0% cho mọi học viên suốt một tuần, kể cả người đã xong 37 trên 40 bài. Không có thông báo lỗi nào. Nguyên nhân là một phép chia, và lát nữa bạn sẽ gõ lại đúng phép chia đó. Trước hết cần một chương trình chạy được đã.
-
-Tạo file `Hello.java` với ba dòng:
+Trang tiến độ của một khoá học hiện 0% cho mọi học viên suốt một tuần, kể cả người đã xong 37 trên 40 bài, mà không có thông báo lỗi nào. Nguyên nhân là một phép chia, lát nữa bạn sẽ gõ lại nó. Trước hết tạo file `Hello.java`:
 
 ```java
 void main() {
@@ -90,9 +88,11 @@ void main() {
 }
 ```
 
-`main` là nơi chương trình bắt đầu, máy làm lần lượt từng dòng nằm giữa hai dấu ngoặc nhọn. `IO.println` in một dòng chữ ra màn hình. Mở terminal ở thư mục chứa file, gõ `java Hello.java`, bạn sẽ thấy `Xin chào`. Cách viết ngắn này cần Java 25, chưa cài thì xem [phần 1](https://steelreed.com/posts/java-co-ban/).
+Gõ `java Hello.java` trong thư mục chứa file, bạn sẽ thấy `Xin chào`. `main` là nơi chương trình bắt đầu, `IO.println` in một dòng chữ. Cách viết ngắn này cần Java 25, chưa cài thì xem [phần 1](https://steelreed.com/posts/java-co-ban/).
 
 ## Lỗi biên dịch khi thiếu dấu chấm phẩy
+
+**Lỗi biên dịch dễ sửa nhất: Java chỉ ra đúng file, dòng và chỗ sai trước khi chạy dòng nào.**
 
 Xoá dấu `;` ở dòng 2 rồi chạy lại:
 
@@ -104,13 +104,15 @@ Hello.java:2: error: ';' expected
 error: compilation failed
 ```
 
-Đọc từ trái sang: file `Hello.java`, dòng 2, đang thiếu dấu `;`. Dấu `^` chỉ đúng chỗ thiếu. Chương trình chưa chạy dòng nào cả. Java phải dịch file của bạn sang dạng máy hiểu được trước, bước này gọi là biên dịch (compile), và nó dừng luôn ở đó.
+File `Hello.java`, dòng 2, thiếu dấu `;` ở chỗ dấu `^` chỉ. Java phải dịch file sang dạng máy hiểu được, gọi là biên dịch (compile), và nó dừng luôn ở bước này.
 
-Lỗi biên dịch dễ sửa nhất, vì Java chỉ ra chỗ sai và bạn thường sửa xong trong vài giây. Có lúc hiện ra cả chục lỗi, bạn cứ sửa lỗi trên cùng rồi dịch lại, vì những lỗi sau thường do nó kéo theo.
+Hiện ra cả chục lỗi thì sửa lỗi trên cùng rồi dịch lại, vì những lỗi sau thường do nó kéo theo.
 
 ## Lỗi runtime khi chia cho 0 và cách đọc stack trace
 
-Chương trình tiếp theo tính điểm trung bình, lưu thành `Diem.java`:
+**Lỗi runtime chỉ xảy ra khi gặp đúng dữ liệu gây lỗi, và stack trace cho biết nó xảy ra ở dòng nào.**
+
+`Diem.java` tính điểm trung bình. `int[]` là một dãy số nguyên, `average` là hàm nhận dãy điểm và trả lại điểm trung bình:
 
 ```java
 void main() {
@@ -125,7 +127,7 @@ int average(int[] scores) {
 }
 ```
 
-`int` là số nguyên, `int[]` là một dãy số nguyên. `average` là một hàm: đưa cho nó dãy điểm, nó trả lại điểm trung bình. Đoạn này biên dịch được, nhưng chạy thì gặp lỗi:
+Đoạn này biên dịch được, nhưng dãy điểm rỗng nên `scores.length` là 0, và số nguyên không chia cho 0 được:
 
 ```text
 Exception in thread "main" java.lang.ArithmeticException: / by zero
@@ -133,13 +135,19 @@ Exception in thread "main" java.lang.ArithmeticException: / by zero
 	at Diem.main(Diem.java:3)
 ```
 
-Dãy điểm đang rỗng nên `scores.length` là 0, mà số nguyên thì không chia cho 0 được. Java dừng chương trình và đưa ra một exception, tức là một bản báo cáo sự cố. Lỗi xảy ra trong lúc chạy như thế này gọi là lỗi runtime. Nó chỉ xảy ra khi gặp đúng dữ liệu gây lỗi, nên có thể nhiều tháng sau mới có người thấy.
+Java dừng và đưa ra một exception, bản báo cáo sự cố. Đọc từ trên xuống:
 
-Bản báo cáo đọc từ trên xuống. Dòng đầu cho biết chuyện gì xảy ra. Dòng `at` đầu tiên là nơi xảy ra, dòng 9 trong `average`. Dòng `at` kế tiếp là nơi đã gọi `average`. Cả khối này gọi là stack trace. Ở chương trình lớn hơn, mấy dòng `at` trên cùng có thể mở đầu bằng `java.base/`, đó là code có sẵn của Java, bạn bỏ qua và đi xuống tới dòng đầu tiên mang tên file của mình. Mở dòng đó ra xem trước khi dán cả khối cho AI.
+1. Dòng đầu cho biết chuyện gì xảy ra.
+2. Dòng `at` đầu tiên là nơi xảy ra: dòng 9 trong `average`.
+3. Dòng `at` kế tiếp là nơi đã gọi `average`.
+
+Dòng `at` mở đầu bằng `java.base/` là code có sẵn của Java. Bỏ qua, tìm dòng đầu tiên mang tên file của bạn và mở ra xem trước khi dán cả khối cho AI.
 
 ## Lỗi logic khi chia hai số nguyên
 
-Giờ tới phép chia ở đầu bài, trong `Progress.java`:
+**Số nguyên chia số nguyên thì mất phần lẻ, và Java không báo gì vì nó làm đúng những gì bạn viết.**
+
+Đây là phép chia ở đầu bài, trong `Progress.java`:
 
 ```java
 double percent(int done, int total) {
@@ -151,17 +159,20 @@ void main() {
 }
 ```
 
-`double` là kiểu số có phần lẻ, nên nhìn qua tưởng đã ổn. Nhưng Java tính `done / total` trước, và cả hai đều là số nguyên. Số nguyên chia số nguyên ra số nguyên, phần lẻ bị bỏ đi, nên 0,925 chỉ còn 0. Nhân tiếp với 100 vẫn là 0.
+Java tính `done / total` trước, 0,925 chỉ còn 0, nhân 100 vẫn là 0. Sửa thành `done * 100.0 / total` thì ra `92.5`.
 
-Sửa bằng cách đưa một số có phần lẻ vào ngay từ đầu: `done * 100.0 / total` ra `92.5`.
+Muốn bắt lỗi logic, tính sẵn đáp số cho một ví dụ rồi đem so. Chọn người mới học xong một phần, vì với người xong 40 trên 40 thì code sai này vẫn ra 100.
 
-Loại này gọi là lỗi logic. Java đã làm đúng những gì bạn viết, nó không có cách nào biết bạn muốn khác. Chỉ có bạn bắt được, bằng cách tính sẵn đáp số cho một ví dụ rồi so với kết quả. Nhớ chọn ví dụ của người mới học xong một phần, vì với người xong 40 trên 40 thì đoạn code sai này vẫn ra 100.
+Một lỗi logic nữa là tràn số, vì `int` chỉ chứa tới 2.147.483.647 ([phần 3](https://steelreed.com/posts/bien-va-kieu-du-lieu-java/) giải thích kỹ):
 
-Một lỗi logic nữa bạn sẽ sớm gặp: `int` chỉ chứa được tới 2.147.483.647, nên `1_000_000 * 1_000_001` in ra `-726379968`. Viết `Math.multiplyExact(1_000_000, 1_000_001)` thì chương trình dừng với `ArithmeticException: integer overflow`. Chương trình dừng thì bạn biết có lỗi để sửa, còn chạy tiếp với số sai thì rất khó phát hiện. [Phần 3](https://steelreed.com/posts/bien-va-kieu-du-lieu-java/) giải thích kỹ về giới hạn của `int`.
+| Viết | Kết quả |
+| --- | --- |
+| `1_000_000 * 1_000_001` | `-726379968`, chạy tiếp với số sai |
+| `Math.multiplyExact(1_000_000, 1_000_001)` | Dừng với `ArithmeticException: integer overflow`, nên bạn biết để sửa |
 
 ## public static void main trong code trước Java 25
 
-Code trước Java 25, và phần lớn code ở công ty, mở đầu dài hơn nhiều:
+**Code trước Java 25 phải tự viết class bao ngoài và `public static void main`. Nó làm đúng việc của `Hello.java`.**
 
 ```java
 public class Greeting {
@@ -171,9 +182,10 @@ public class Greeting {
 }
 ```
 
-Nó làm đúng việc của `Hello.java`. `class` là cái khung chứa code, ở bản ngắn thì Java tự dựng khung giúp bạn. Class có chữ `public` phải nằm trong file trùng tên, đúng cả chữ hoa chữ thường. Đặt sai thì `javac` báo `class Greeting is public, should be declared in a file named Greeting.java`.
+Dự án thật tách bước dịch khỏi bước chạy:
 
-Dự án thật cũng tách bước dịch khỏi bước chạy: `javac Greeting.java` sinh ra `Greeting.class`, rồi `java Greeting` chạy nó. Lệnh sau nhận tên class, nên gõ `java Greeting.class` sẽ gặp `Could not find or load main class Greeting.class`.
+1. `javac Greeting.java` sinh ra `Greeting.class`.
+2. `java Greeting` chạy class đó trên JVM.
 
 ```mermaid
 flowchart LR
@@ -184,7 +196,10 @@ flowchart LR
   JVM -.->|"im lặng, đắt nhất"| E3["Lỗi logic"]
 ```
 
-JVM trong hình là chương trình đọc file `.class` và chạy nó.
+| Viết sai | Thông báo |
+| --- | --- |
+| Class `public` nằm trong file khác tên, kể cả khác chữ hoa chữ thường | `class Greeting is public, should be declared in a file named Greeting.java` |
+| `java Greeting.class` thay vì tên class | `Could not find or load main class Greeting.class` |
 
 ## Bài tập
 

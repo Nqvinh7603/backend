@@ -88,22 +88,27 @@ Bạn kiểm DNS, thời gian mở TCP và TLS, trạng thái socket, rồi mớ
 - Chỉnh `tcp_tw_reuse` thay vì dùng chung một client có keep-alive.
 ::::
 
-Tám giờ sáng, service gọi API nội bộ qua một ALB của AWS báo vài chục lỗi `Connection reset` trong hai phút, rồi tự hết. Cùng giờ đó, job báo cáo treo 15 phút ở câu query đầu tiên tới PostgreSQL rồi mới báo lỗi. Chỉ buổi sáng mới bị, chạy lại thì được.
-
-Hai lỗi này có chung một nguyên nhân là kết nối để không cả đêm.
+Tám giờ sáng, service gọi API nội bộ qua một ALB của AWS báo vài chục lỗi `Connection reset` trong hai phút, rồi tự hết. Cùng giờ đó, job báo cáo treo 15 phút ở câu query đầu tiên tới PostgreSQL. Cả hai có chung một nguyên nhân là kết nối để không cả đêm.
 
 ## Mở kết nối HTTPS mới tốn ba vòng đi về (RTT)
 
-Muốn biết vì sao người ta giữ kết nối qua đêm thì xem mở một kết nối mới tốn bao lâu. Lệnh này đo từng chặng của một lần gọi HTTPS:
+**Mở một kết nối HTTPS mới tốn ba vòng đi về tới server, nên HTTP client và JDBC giữ sẵn kết nối trong connection pool.**
 
 ```bash
 curl -o /dev/null -sS -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} new=%{num_connects}\n' https://example.com/
 # dns=0.0019 connect=0.0479 tls=0.1066 ttfb=0.1660 new=1   (mốc cộng dồn: lấy hiệu từng pha)
 ```
 
-Các số cộng dồn, nên lấy hiệu của hai số cạnh nhau. Hỏi DNS gần như không mất gì vì đã có trong cache. Mở kết nối TCP mất 46 ms. Thoả thuận mã hoá TLS thêm 59 ms, rồi gửi request và chờ byte đầu tiên thêm 59 ms nữa. Mỗi chặng xấp xỉ một vòng đi về tới server, ở đây khoảng 48 ms. Tổng là 166 ms.
+Các số cộng dồn, lấy hiệu hai số cạnh nhau thì ra từng chặng. Một vòng ở đây khoảng 48 ms:
 
-Gọi lần thứ hai trên cùng kết nối thì chỉ còn chặng cuối, đo được 52 ms. Vì vậy HTTP client và JDBC đều giữ sẵn một nhóm kết nối đang mở, gọi là connection pool.
+| Chặng | Thời gian |
+| --- | --- |
+| DNS | Gần như 0, đã có trong cache |
+| TCP | 46 ms |
+| TLS | 59 ms |
+| Gửi request, chờ byte đầu tiên | 59 ms |
+
+Tổng là 166 ms. Gọi lần hai trên cùng kết nối chỉ còn chặng cuối, đo được 52 ms.
 
 ```mermaid
 flowchart LR
@@ -114,17 +119,18 @@ flowchart LR
 
 ## Idle timeout của ALB, NAT gây lỗi Connection reset
 
-Giữa bạn và server còn có load balancer, NAT, firewall. Mỗi thiết bị nhớ các kết nối đi qua nó trong một bảng. Bảng có giới hạn nên kết nối nào quá lâu không truyền dữ liệu thì bị xoá, khoảng thời gian đó gọi là idle timeout. ALB mặc định xoá sau 60 giây, NAT Gateway và NLB của AWS là 350 giây. Pool trong app thường không hay biết, vẫn tưởng kết nối đó dùng được.
+**Thiết bị giữa đường xoá kết nối rảnh quá lâu mà pool không biết, nên hãy cho pool bỏ kết nối trước khi bị xoá.**
 
-Buổi sáng, request đầu tiên trên mỗi kết nối cũ đi tới thiết bị đã xoá kết nối đó. ALB, NAT Gateway và NLB trả lời bằng một gói RST, và Java báo `Connection reset`. Khi pool đã bỏ hết các kết nối cũ thì lỗi cũng hết.
+Load balancer, NAT và firewall nhớ kết nối trong một bảng có giới hạn. Kết nối không truyền dữ liệu quá idle timeout thì bị xoá: ALB mặc định 60 giây, NAT Gateway và NLB 350 giây. Request sau đó nhận gói RST, và Java báo `Connection reset`.
 
-Cách sửa là để pool bỏ kết nối trước khi thiết bị kia xoá nó. Đi qua ALB 60 giây thì cho HTTP client bỏ kết nối đã rảnh quá 50 giây. Thêm một lần thử lại cho những request gọi hai lần cũng không sao, như GET. Đừng làm vậy với lệnh tạo đơn hàng.
+- Đi qua ALB 60 giây thì cho HTTP client bỏ kết nối rảnh quá 50 giây.
+- Thử lại một lần với request gọi hai lần cũng không sao, như GET. Đừng làm vậy với lệnh tạo đơn hàng.
 
 ## Firewall bỏ gói tin làm query treo 15 phút
 
-Nhiều firewall không gửi RST khi gặp gói tin của kết nối đã xoá. Chúng bỏ gói tin và không báo gì. Job báo cáo mở một kết nối riêng từ hôm trước rồi giữ luôn, sáng ra gửi câu query và không có ai trả lời. Hệ điều hành tưởng mất gói nên gửi lại, giãn dần ra, và Linux chỉ bỏ cuộc sau khoảng 15 phút.
+**Nhiều firewall bỏ gói tin mà không báo gì, nên phải tự đặt timeout, nếu không Linux gửi lại khoảng 15 phút mới bỏ cuộc.**
 
-Mình sẽ cho job mượn kết nối từ HikariCP như phần còn lại của app, và đặt:
+Job báo cáo giữ một kết nối riêng từ hôm trước nên gặp đúng trường hợp này. Hãy cho job mượn kết nối từ HikariCP, và đặt:
 
 ```properties
 # HikariCP: tuổi thọ ngắn hơn idle timeout giữa đường (NAT Gateway, NLB: 350 s)
@@ -137,19 +143,28 @@ spring.datasource.hikari.connection-timeout=2000
 spring.datasource.url=jdbc:postgresql://db:5432/app?socketTimeout=30
 ```
 
-HikariCP kiểm tra kết nối trước khi đưa cho bạn, nên cái đã chết bị loại ngay từ đầu. `keepalive-time` kiểm tra kết nối rảnh mỗi 30 giây, nên thiết bị giữa đường luôn thấy kết nối có dữ liệu và không xoá. `socketTimeout` là giới hạn cuối cùng, quá 30 giây không có dữ liệu trả về thì báo lỗi. Có báo cáo chạy lâu hơn thế thì cho nó một datasource riêng với số lớn hơn.
+- HikariCP kiểm tra kết nối trước khi đưa, nên kết nối đã chết bị loại ngay.
+- `keepalive-time` kiểm tra kết nối rảnh mỗi 30 giây, nhờ vậy thiết bị giữa đường không xoá.
+- `socketTimeout` báo lỗi khi quá 30 giây không có dữ liệu trả về. Báo cáo chạy lâu hơn thì cần một datasource riêng.
 
 ## Phân biệt Connection refused, Connect timed out, Read timed out
 
-`Connection refused` hiện ra gần như tức thì. Bạn đã tới được máy, nhưng không ai nghe ở cổng đó, thường là app chưa chạy hoặc sai cổng. `Connect timed out` thì ngược lại, gói tin đi rồi không có hồi âm, thường do firewall, security group hoặc sai IP. `Read timed out` là đã nối được, bên kia trả lời quá chậm.
+**Tên lỗi cho biết request dừng ở đâu: tới máy nhưng cổng không ai nghe, không tới được, hay tới rồi mà trả lời chậm.**
 
-Hai lỗi sau tương ứng với hai cái timeout bạn phải tự đặt. Connect timeout 1 tới 2 giây là đủ. Read timeout thì nhìn p99 của bên kia rồi cộng thêm một ít. Đừng để trống, vì nhiều client Java mặc định chờ mãi mãi. Khi vẫn không rõ ai cắt kết nối thì `tcpdump` cho thấy gói RST tới từ địa chỉ nào.
+| Lỗi | Nghĩa | Kiểm tra |
+| --- | --- | --- |
+| `Connection refused` | Tới được máy, không ai nghe ở cổng đó | App chưa chạy, sai cổng |
+| `Connect timed out` | Gói tin đi rồi không có hồi âm | Firewall, security group, sai IP |
+| `Read timed out` | Đã nối được, bên kia trả lời quá chậm | Bên kia |
+
+Đặt connect timeout 1 tới 2 giây, read timeout bằng p99 của bên kia cộng thêm một ít. Đừng để trống, vì nhiều client Java mặc định chờ mãi. Không rõ ai cắt kết nối thì `tcpdump` cho thấy gói RST tới từ đâu.
 
 ## Đặt max-lifetime cho DNS failover và tránh hết cổng do TIME_WAIT
 
-Database chuyển sang máy dự phòng bằng cách đổi DNS, mà service vẫn lỗi thêm vài phút. DNS chỉ được hỏi khi mở kết nối mới, và JVM còn nhớ câu trả lời thêm 30 giây. Những kết nối đang mở vẫn nối tới máy cũ cho tới khi hết tuổi thọ. Đây là thêm một lý do để đặt `max-lifetime` ngắn.
+**Đặt `max-lifetime` ngắn để kết nối chuyển sang máy mới sau failover, và dùng chung một HTTP client để không hết cổng.**
 
-Không dùng lại kết nối thì gặp lỗi khác. Mỗi request mở một kết nối mới thì bên gọi hết cổng, lỗi là `Cannot assign requested address`. Mỗi kết nối đóng xong còn chiếm cổng 60 giây ở trạng thái TIME_WAIT. Dùng chung một HTTP client cho cả app là tránh được lỗi này, không cần chỉnh kernel.
+- Database failover bằng cách đổi DNS: DNS chỉ được hỏi khi mở kết nối mới, JVM còn nhớ câu trả lời thêm 30 giây. Kết nối đang mở vẫn nối tới máy cũ tới khi hết tuổi thọ.
+- Mỗi request mở một kết nối mới thì gặp `Cannot assign requested address`: kết nối đóng xong còn chiếm cổng 60 giây ở trạng thái TIME_WAIT. Dùng chung client là đủ, không cần chỉnh kernel.
 
 ## Bài tập
 

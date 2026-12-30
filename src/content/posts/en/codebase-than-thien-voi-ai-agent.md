@@ -50,13 +50,11 @@ AGENTS.md is a README for agents, read by Codex, Copilot coding agent, Cursor an
 - Flaky tests lead the agent to disable tests so CI passes.
 ::::
 
-A team handed a coding agent 60 tickets in one month. 24 PRs were sent back, for the same reasons over and over: controllers calling repositories directly, `LocalDateTime.now()` all over the place, `@Disabled` on tests that failed. The reviewers were annoyed, since everyone on the team knows these things.
-
-The agent doesn't. It has what is in the repo and what the machine prints when it runs a command. Someone in their first week at the company lacks exactly the same information, but they can turn to the person next to them and ask. The agent guesses and carries on.
+A team handed a coding agent 60 tickets in one month. 24 PRs were sent back for the same reasons over and over: controllers calling repositories directly, `LocalDateTime.now()` all over the place, `@Disabled` on tests that failed. Everyone on the team knows these conventions. The agent only knows what is in the repo and what the machine prints, and guesses the rest.
 
 ## Writing an AGENTS.md for coding agents
 
-Start with an `AGENTS.md` at the root of the repo. Think of it as a README for agents. Codex, Copilot coding agent, Cursor and Gemini CLI all read it. Claude Code reads it too when the repo has no `CLAUDE.md`; if you already have one, add the line `@AGENTS.md` to it.
+**Put a short `AGENTS.md` at the root of the repo, with the test commands, their running times and the conventions the agent must follow.**
 
 ```text
 ## Commands
@@ -69,15 +67,15 @@ Start with an `AGENTS.md` at the root of the repo. Think of it as a README for a
 - Don't add @Disabled or retries; report back with the log.
 ```
 
-The most useful part is the test command with its running time. Once the file is written, go to a clean machine and type every command in it. A wrong command here costs the agent more time than a missing one.
-
-Keep it short. Claude Code advises staying under 200 lines, because agents follow long files less reliably. Documentation for one module can stay in that module, with a single line here pointing to it.
+- Codex, Copilot coding agent, Cursor and Gemini CLI all read it. Claude Code reads it when the repo has no `CLAUDE.md`; if there is one, add the line `@AGENTS.md` to it.
+- Type every command on a clean machine. A wrong command costs the agent more time than a missing one.
+- Claude Code advises under 200 lines, because agents follow long files less reliably. Keep a module's own documentation in that module and link to it in one line.
 
 ## Checking architecture conventions with ArchUnit tests
 
-AGENTS.md is only advice. Claude Code's own documentation says plainly that the file is context and nothing enforces it. Tell the agent "controllers don't call repositories" and most of the time it does as told, but sooner or later it will miss one.
+**`AGENTS.md` is only advice and the agent will sometimes miss it, so write any convention a machine can check as a test.**
 
-So when a convention can be checked automatically, write it as a test. In Java, ArchUnit turns architecture conventions into ordinary JUnit tests:
+In Java, use ArchUnit:
 
 ```java
 @AnalyzeClasses(packages = "com.shop", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -99,19 +97,22 @@ class ArchitectureTest {
 }
 ```
 
-The text in `because(...)` appears in the failure message, so write it as an instruction for the fix. An agent that reads "inject java.time.Clock" knows what to do on the next run. The second rule only catches `LocalDateTime.now()` without arguments; if your code also uses `Instant.now()` or `LocalDate.now()`, add rules for those.
+- The text in `because(...)` appears in the failure message, so write it as an instruction for the fix.
+- The second rule only catches `LocalDateTime.now()` without arguments. If your code uses `Instant.now()` or `LocalDate.now()`, add rules for those.
+- In an old repo with many violations, use `FreezingArchRule`: it records the existing ones and reports only new ones.
+- TypeScript has dependency-cruiser and Python has import-linter.
 
-Switch these on in an old repo and you will almost certainly see a lot of violations. `FreezingArchRule` records the violations you already have and reports only new ones, so you can clean up the rest gradually. TypeScript has dependency-cruiser and Python has import-linter for the same job.
-
-Whether a function name is clear or the business logic is right still takes a human reader. But when you write the same comment for the third time and a machine could check it, make it a test. The agent can write the rule for you, as long as you see it fail on a piece of bad code before you trust it.
+Naming and business logic still need a human reader. When you write the same comment for the third time and a machine could check it, make it a test. The agent can write the rule, but see it fail on bad code before you trust it.
 
 ## Blocking risky actions with hooks, permissions and branch protection
 
-If the agent edits a migration that has already run, reads `.env` or pushes straight to `main`, hearing about it from CI is too late. Block these with hooks, with the permissions you give the agent, and with branch protection.
+**Actions that do harm the moment they run must be blocked up front with hooks, agent permissions and branch protection, because CI reports them too late.**
+
+Examples: editing a migration that has already run, reading `.env`, pushing straight to `main`.
 
 ## Making tests fast enough for the agent to fix its own errors
 
-The full suite of the team from the beginning took 14 minutes, so the agent ran only the tests for the file it had just changed and opened the PR. Its working loop looks like this:
+**The faster the tests run, the more errors the agent fixes on its own before you have to read the PR.**
 
 ```mermaid
 flowchart LR
@@ -121,11 +122,15 @@ flowchart LR
   F -->|green| P["Open a PR"]
 ```
 
-The faster the feedback comes back, the more the agent fixes on its own before you have to read the PR. Aim for module tests under 60 seconds. Separating unit tests from integration tests, sharing one set of Testcontainers across the suite and removing every `Thread.sleep` usually gets you most of the way.
+That team's full suite took 14 minutes, so the agent ran only the tests for the file it had changed and opened the PR. To get one module's tests under 60 seconds:
 
-Flaky tests, the ones that pass and fail at random, do more harm than slow ones. After a few reruns that turn green, people and agents alike conclude that failing tests can be ignored, and `@Disabled` starts showing up in PRs.
+- Separate unit tests from integration tests.
+- Share one set of Testcontainers.
+- Remove every `Thread.sleep`.
 
-After a month, look at two numbers: what share of the agent's PRs were merged without changes, and how many seconds one module's tests take. To put these checks in a pipeline, see [CI/CD for Spring Boot backends](https://steelreed.com/en/posts/ci-cd-pipeline-cho-backend/).
+Flaky tests, which pass and fail at random, do more harm than slow ones, because people and agents get used to ignoring failures.
+
+After a month, look at the share of the agent's PRs merged without changes. To put these checks in a pipeline, see [CI/CD for Spring Boot backends](https://steelreed.com/en/posts/ci-cd-pipeline-cho-backend/).
 
 ## Exercises
 

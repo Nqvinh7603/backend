@@ -15,13 +15,13 @@ tags: [deployment, linux, systemd, nginx, blue-green, docker-compose]
 Một VPS vẫn deploy êm được. Để systemd khởi động lại app khi nó chết hoặc khi máy reboot, để Nginx giữ HTTPS, rồi chạy bản mới cạnh bản cũ và chỉ chuyển khách sang khi bản mới đã khoẻ. Bản cũ cứ để chạy thêm vài phút, muốn quay lại chỉ mất vài giây.
 :::
 
-Service của bạn chạy trên một VPS 4 GB bằng `nohup java -jar app.jar &`. Mỗi lần deploy là kill bản cũ, chạy bản mới, và 40 giây khách thấy trang 502. Đêm qua nhà cung cấp khởi động lại máy. App không tự lên, và tới 8 giờ sáng mới có người gọi báo.
-
-Chưa cần Kubernetes cho chuyện này. Ba việc dưới đây làm theo thứ tự, và mỗi việc làm xong là có tác dụng ngay.
+Service của bạn chạy trên một VPS 4 GB bằng `nohup java -jar app.jar &`. Mỗi lần deploy, khách thấy trang 502 trong 40 giây. Đêm qua nhà cung cấp khởi động lại máy, app không tự lên, và tới 8 giờ sáng mới có người gọi báo.
 
 ## Chạy Spring Boot bằng systemd để app tự khởi động lại
 
-Việc đầu tiên là để app tự chạy lại sau khi máy reboot như đêm qua. Ubuntu có sẵn systemd, chương trình khởi động và theo dõi các service trên máy. Bạn mô tả app trong một file, gọi là unit file:
+**Để systemd chạy app, thì app lỗi hay máy reboot nó cũng tự được chạy lại.**
+
+systemd có sẵn trong Ubuntu, là chương trình khởi động và theo dõi các service. Bạn mô tả app trong một unit file:
 
 ```ini
 # /etc/systemd/system/order-api.service
@@ -42,17 +42,28 @@ SuccessExitStatus=143
 WantedBy=multi-user.target
 ```
 
-Chạy `systemctl enable --now order-api`. Từ giờ app gặp lỗi và thoát thì 5 giây sau được chạy lại, máy reboot thì app tự lên, còn log xem bằng `journalctl -u order-api -f`. Mật khẩu database để trong `app.env` với quyền 600. Sửa unit file xong nhớ `systemctl daemon-reload`, không thì systemd vẫn dùng bản cũ.
+| Việc | Lệnh |
+| --- | --- |
+| Bật app, và tự lên khi reboot | `systemctl enable --now order-api` |
+| Xem log | `journalctl -u order-api -f` |
+| Sau khi sửa unit file | `systemctl daemon-reload`, không thì systemd vẫn dùng bản cũ |
+
+Mật khẩu database để trong `app.env` với quyền 600.
 
 ## Đặt Nginx làm reverse proxy và bật HTTPS với certbot
 
-App đang mở cổng 8080 ra Internet, không có HTTPS. Đặt Nginx phía trước để nhận request ở cổng 80 và 443 rồi chuyển cho app, còn app chỉ nghe `127.0.0.1`. Trỏ tên miền về máy rồi chạy `sudo certbot --nginx -d api.example.com`, certbot xin chứng chỉ, sửa cấu hình Nginx và chuyển HTTP sang HTTPS cho bạn. Giữ cổng 80 mở vì certbot cần nó mỗi lần gia hạn. Chạy thử `certbot renew --dry-run` ngay hôm nay để chắc việc gia hạn chạy được.
+**Nginx nhận request ở cổng 80 và 443 rồi chuyển cho app, còn app chỉ nghe `127.0.0.1`.**
 
-Firewall chỉ mở 22, 80 và 443. Nếu app chạy trong Docker thì cần để ý thêm: `ports: "8081:8080"` mở cổng ra Internet, kể cả khi ufw đang chặn cổng đó. Phải viết `127.0.0.1:8081:8080`.
+1. Trỏ tên miền về máy.
+2. Chạy `sudo certbot --nginx -d api.example.com`. certbot xin chứng chỉ, sửa cấu hình Nginx và chuyển HTTP sang HTTPS.
+3. Chạy thử `certbot renew --dry-run` để chắc việc gia hạn chạy được.
+4. Firewall chỉ mở 22, 80 và 443. Giữ cổng 80 vì certbot cần nó mỗi lần gia hạn.
+
+Trong Docker, `ports: "8081:8080"` mở cổng ra Internet kể cả khi ufw đang chặn cổng đó. Phải viết `127.0.0.1:8081:8080`.
 
 ## Deploy blue-green với Docker Compose và Nginx reload
 
-Việc còn lại là 40 giây lỗi 502 mỗi lần deploy. Lỗi xảy ra từ lúc bản cũ tắt tới khi bản mới khởi động xong. Cách sửa là chạy bản mới trước, chuyển request sang rồi mới tắt bản cũ, gọi là deploy blue-green.
+**Chạy bản mới trước, chuyển request sang rồi mới tắt bản cũ thì khách không gặp 502. Cách này gọi là deploy blue-green.**
 
 ```mermaid
 flowchart TD
@@ -63,7 +74,11 @@ flowchart TD
   G --> D
 ```
 
-Từ bước này app chạy bằng Docker Compose, và `restart: unless-stopped` làm phần việc của unit file ở trên. Compose có hai service `blue` (`127.0.0.1:8081`) và `green` (`127.0.0.1:8082`), cùng dùng `image: registry.example.com/order-api:${TAG}`. Trong cấu hình Nginx có `upstream app { include /etc/nginx/upstream-app.conf; }`, và script chỉ việc đổi file nhỏ đó:
+Từ bước này app chạy bằng Docker Compose:
+
+- `restart: unless-stopped` thay cho unit file ở trên.
+- Hai service `blue` (`127.0.0.1:8081`) và `green` (`127.0.0.1:8082`) cùng dùng `image: registry.example.com/order-api:${TAG}`.
+- Nginx có `upstream app { include /etc/nginx/upstream-app.conf; }`, script chỉ đổi file nhỏ đó.
 
 ```bash
 #!/usr/bin/env bash
@@ -85,21 +100,28 @@ echo "$NEXT" > live
 # rollback: ghi lại port của $LIVE vào upstream, reload Nginx, ghi $LIVE vào file live
 ```
 
-`reload` không ngắt request đang chạy: worker cũ của Nginx xử lý xong request đang giữ rồi mới thoát, worker mới nhận request theo cấu hình mới. Nếu sau 60 giây bản mới vẫn chưa sẵn sàng thì script dừng, và khách vẫn dùng bản cũ bình thường.
-
-Đừng gộp `nginx -t && systemctl reload nginx` vào một dòng. Với `set -e`, vế đầu của `&&` lỗi thì bash vẫn chạy tiếp, file `live` bị ghi sai, và lần deploy sau sẽ thay đúng bản đang phục vụ khách.
-
-Địa chỉ `/actuator/health/readiness` có sẵn từ Spring Boot 4. Boot 3 chạy ngoài Kubernetes thì phải bật `management.endpoint.health.probes.enabled=true`.
+- `reload` không ngắt request đang chạy: worker cũ của Nginx xử lý xong rồi mới thoát.
+- Đừng gộp `nginx -t && systemctl reload nginx` vào một dòng. Với `set -e`, vế đầu của `&&` lỗi thì bash vẫn chạy tiếp và ghi sai file `live`, lần deploy sau sẽ thay đúng bản đang phục vụ khách.
+- `/actuator/health/readiness` có sẵn từ Spring Boot 4. Boot 3 chạy ngoài Kubernetes thì phải bật `management.endpoint.health.probes.enabled=true`.
 
 ## Rollback, migration và RAM khi hai bản cùng chạy
 
-Bản cũ còn chạy thì bạn còn rollback nhanh được, nên giữ nó thêm 5 tới 10 phút. Muốn quay lại thì ghi port cũ vào file upstream, reload Nginx, rồi ghi tên bản cũ (`blue` hoặc `green`) vào file `live`. Quên bước cuối thì lần deploy sau thay nhầm bản đang phục vụ khách.
+**Rollback chỉ dùng được khi bản cũ còn chạy và database vẫn tương thích với code cũ.**
 
-Rollback chỉ dùng được nếu database vẫn tương thích với code cũ. Hai bản dùng chung một PostgreSQL, nên migration đổi tên hay xoá cột trong cùng lần deploy là bản cũ hỏng ngay, kể cả khi chưa ai rollback. Hãy thêm cột mới trước, và để việc xoá cột cũ sang lần deploy sau.
+Giữ bản cũ thêm 5 tới 10 phút. Muốn quay lại:
 
-Máy nhỏ dễ thiếu RAM trong lúc deploy. Trong vài phút đó máy chạy hai JVM cùng PostgreSQL, nên với 4 GB phải tính `-Xmx` cho cả hai. Job hẹn giờ cũng chạy ở cả hai bản, cần [khoá chung](https://steelreed.com/posts/cron-job/). Còn kết nối WebSocket hay SSE thì ở lại worker cũ tới khi đóng, đặt `worker_shutdown_timeout` và cho client tự nối lại.
+1. Ghi port cũ vào file upstream.
+2. Reload Nginx.
+3. Ghi tên bản cũ (`blue` hoặc `green`) vào file `live`. Quên thì lần deploy sau thay nhầm bản đang phục vụ khách.
 
-Cách này phù hợp khi có một máy và vài service. Máy hỏng thì cả hai bản cùng ngừng. Khi không chấp nhận được rủi ro đó thì thêm máy thứ hai và load balancer.
+| Hai bản dùng chung | Việc cần làm |
+| --- | --- |
+| PostgreSQL | Thêm cột mới trước, xoá cột cũ ở lần deploy sau. Đổi tên hay xoá cột trong cùng lần deploy là bản cũ hỏng ngay |
+| RAM | Máy 4 GB phải tính `-Xmx` cho cả hai JVM cùng PostgreSQL |
+| Job hẹn giờ | Dùng [khoá chung](https://steelreed.com/posts/cron-job/), vì job chạy ở cả hai bản |
+| Kết nối WebSocket, SSE | Ở lại worker cũ tới khi đóng. Đặt `worker_shutdown_timeout`, client tự nối lại |
+
+Cách này hợp với một máy và vài service. Máy hỏng thì cả hai bản cùng ngừng, không chấp nhận được rủi ro đó thì thêm máy thứ hai và load balancer.
 
 ## Bài tập
 

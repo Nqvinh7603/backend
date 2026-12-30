@@ -30,17 +30,11 @@ First ask whether anyone needs to read old messages again. If so, use Kafka: it 
 - Saying RabbitMQ isn't durable despite quorum queues and publisher confirms.
 ::::
 
-The team has three things to build this quarter. Tell 5 other services about `OrderPaid`. Send 200,000 emails a day, retrying only the ones that fail. Remind customers who still haven't paid 30 minutes after ordering. One engineer wants Kafka for all three, another wants RabbitMQ, and the meeting is into its second hour.
-
-These meetings tend to drift into which one is faster. Do the division and 200,000 emails a day is just over 2 messages a second, and even squeezed into one hour it is about 56. RabbitMQ handles tens of thousands of messages a second, Kafka hundreds of thousands. Either has plenty to spare. Going through the jobs one by one helps more.
+The team has three things to build this quarter: tell 5 services about `OrderPaid`, send 200,000 emails a day, and remind customers who haven't paid after 30 minutes. The Kafka or RabbitMQ meeting is into its second hour. Speed doesn't decide it: 200,000 emails squeezed into one hour is about 56 messages a second, while RabbitMQ handles tens of thousands and Kafka hundreds of thousands.
 
 ## Use Kafka when several services need to re-read events
 
-Five services need to know that an order has been paid. A few months from now there will be a loyalty service too, and it will want last week's orders as well.
-
-Kafka appends messages to a log. A message stays there until its retention time is over (7 days by default), no matter who has read it. Each service is a consumer group and remembers the position it has reached; that number is called the offset. The loyalty service arrives late and simply reads from the oldest message still stored.
-
-With RabbitMQ, each service has its own queue, and every message is copied into each queue. When the service has done its work and says so (an ack), the message is deleted. Adding a service doesn't touch the sender here either, but the new queue only has messages from the moment it was connected.
+**Choose Kafka when a service added later still needs events that happened before it existed.**
 
 ```java
 // Kafka: each group reads everything; a new group with earliest replays the retention window
@@ -55,29 +49,48 @@ void loyalty(OrderPaid e) { points.add(e.customerId(), e.total()); }
 void loyaltyRabbit(OrderPaid e) { points.add(e.customerId(), e.total()); }
 ```
 
-Day to day the two behave alike. The difference is the first day: the top one can award points for the past 7 days, while the bottom one only counts orders that arrive after the queue is connected. So I would pick Kafka for this. Being able to read again is also why copying database changes to a search engine or an analytics store (CDC, usually with Debezium) tends to run on Kafka. Remember that Kafka only keeps order within a partition, so [use the order id as the key](https://steelreed.com/en/interview/messaging-kafka/kafka-message-key-partitioning/) to keep all events of one order together. If your team already runs RabbitMQ and only one place needs replay, look at RabbitMQ Streams first.
+| | Kafka | RabbitMQ |
+| --- | --- | --- |
+| Messages live in | One shared log | A separate queue per service |
+| Deleted when | Retention is over (7 days by default) | The service finishes and says so (an ack) |
+| A new service gets | Everything from the oldest stored message | Messages from the moment its queue is connected |
+
+Each service is a consumer group and remembers how far it has read with a number called the offset. That is why a loyalty service that arrives late can still count last week's orders.
+
+- Kafka only keeps order within a partition, so [use the order id as the key](https://steelreed.com/en/interview/messaging-kafka/kafka-message-key-partitioning/).
+- Copying database changes elsewhere (CDC) also tends to run on Kafka because it can be read again.
+- If you already run RabbitMQ and only one place needs replay, look at RabbitMQ Streams first.
 
 ## Use RabbitMQ when each message needs its own retry
 
-Nobody needs to read an email job again once it is sent. What you need is twenty workers taking jobs at the same time, and one bad address that doesn't hold up the thousands of emails behind it.
+**Choose RabbitMQ when each message is a job you finish and forget, and one failure must not hold up the jobs behind it.**
 
-RabbitMQ fits this job because each message is acked on its own. If, say, email 41 fails, only that one goes back to the queue, and after too many failures it moves to a separate place where a person can look at it, called a dead letter exchange (DLX). Since version 4.3, quorum queues can also space out the retries for you. If VIP customers should go first, there are priorities, and for routes by a pattern such as `tenant.region.type` there are [topic exchanges](https://steelreed.com/en/posts/rabbitmq-exchange-queue-routing/).
+| You need | RabbitMQ | Kafka |
+| --- | --- | --- |
+| Retrying one failed email | Each message is acked on its own | A group only stores an offset, so you add retry topics. Share groups (production-ready since 4.2) can ack each message |
+| Spacing out retries | Quorum queues since 4.3 | Can't be scheduled |
+| Too many failures | Goes to a dead letter exchange (DLX) for a person to look at | The consumer moves it to a separate topic; `@RetryableTopic` in Spring Kafka does this for you |
+| Priorities, routing by pattern | Priorities, [topic exchanges](https://steelreed.com/en/posts/rabbitmq-exchange-queue-routing/) | Not available |
 
-With Kafka, more of the work is yours. A consumer group only stores the offset it has reached and can't mark message 41 separately, so people add extra topics just for retries. Share groups, production-ready since Kafka 4.2, do let you ack each message, but you still can't ask for a retry in 5 minutes.
-
-If someone tells you RabbitMQ loses messages, ask whether they used quorum queues and publisher confirms. With those two it is durable enough for this job.
+If someone says RabbitMQ loses messages, ask whether they used quorum queues and publisher confirms. With those two it is durable enough for this job.
 
 ## Schedule messages with RabbitMQ or a table-scanning job
 
-Kafka has no delayed delivery. With RabbitMQ it depends on the version. Since 4.4 (October 2026), you send to a quorum queue with an `x-opt-delivery-time` header, and consumers only receive the message at that time. On older versions, the message waits in a queue nobody reads, with a TTL of 30 minutes, and on expiry goes through a DLX to the real queue. Many older articles tell you to install the delayed message exchange plugin; it stopped being maintained in September 2026, so keep it out of new systems.
+**Kafka has no delayed delivery. For payment reminders, a job scanning the orders table every minute is often simpler than either broker.**
 
-Before building it, think about the customer who pays at minute 29. The scheduled message still arrives, so the consumer has to open the order and check before it sends a reminder. That is why, for this particular job, a task that scans the orders table every minute for orders unpaid after 30 minutes is often simpler than either broker.
+| RabbitMQ | How to schedule |
+| --- | --- |
+| Since 4.4 (October 2026) | Send to a quorum queue with an `x-opt-delivery-time` header |
+| Older versions | Wait in a queue nobody reads, TTL 30 minutes, then go through a DLX to the real queue |
+| Delayed message exchange plugin | Unmaintained since September 2026, keep it out of new systems |
+
+If the customer pays at minute 29, the scheduled message still arrives, so the consumer has to check the order before it sends a reminder.
 
 ## Use a PostgreSQL table with SKIP LOCKED for small loads
 
-In a smaller system, with around 2,000 background jobs a day and PostgreSQL already there, I would keep them all in one table and let workers pick jobs with [`FOR UPDATE SKIP LOCKED`](https://steelreed.com/en/interview/transactions/select-for-update-skip-locked/). The job is written in the same transaction as the order, so you never have an order saved and its message missing.
+**With around 2,000 background jobs a day and PostgreSQL already there, one table is enough and you don't need a broker yet.**
 
-Back to the team from the beginning: Kafka for `OrderPaid`, RabbitMQ for email, and a table scan for the reminders. Running both brokers is normal if someone can operate them. If nobody can, keep one and accept building what it lacks, or pay for a managed version.
+Workers pick jobs with [`FOR UPDATE SKIP LOCKED`](https://steelreed.com/en/interview/transactions/select-for-update-skip-locked/). The job is written in the same transaction as the order, so you never have an order saved and its message missing.
 
 ```mermaid
 flowchart TD
@@ -87,7 +100,7 @@ flowchart TD
   B -->|"no, a few thousand jobs/day"| D["DB table + SKIP LOCKED"]
 ```
 
-When an interviewer asks "why not the other one", you can walk through this diagram and leave messages per second for the end.
+The team from the beginning uses Kafka for `OrderPaid`, RabbitMQ for email and a table scan for reminders. If nobody can operate both brokers, keep one and build what it lacks, or pay for a managed version.
 
 ## Exercises
 

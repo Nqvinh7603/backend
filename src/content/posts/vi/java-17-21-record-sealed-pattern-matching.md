@@ -118,13 +118,13 @@ flowchart TD
 - Dùng `--add-opens` lâu dài thay vì nâng thư viện cũ.
 ::::
 
-Service thanh toán giữ kết quả trong một class có `String status` và năm field, field nào không dùng tới thì để `null`. Một ngày team thêm trạng thái `REFUNDED`. Ở chỗ hiển thị có một chuỗi `if`, nhánh `else` cuối cùng trả về "đã thanh toán". Ba tuần sau mới có người để ý: 37 giao dịch đã hoàn tiền vẫn hiện "đã thanh toán".
-
-Không test nào đỏ, vì không ai viết test cho trạng thái chưa từng có. Compiler cũng không báo lỗi, vì với nó `status` là một chuỗi bất kỳ. Trong code không có chỗ nào khai báo danh sách các trạng thái hợp lệ.
+Service thanh toán giữ kết quả trong một class có `String status` và năm field, field nào không dùng thì `null`. Một ngày team thêm trạng thái `REFUNDED`. Chỗ hiển thị là một chuỗi `if` có nhánh `else` trả về "đã thanh toán", nên ba tuần sau mới có người thấy 37 giao dịch hoàn tiền vẫn hiện "đã thanh toán". Compiler không báo gì, vì với nó `status` là một chuỗi bất kỳ.
 
 ## Khai báo các trường hợp bằng sealed interface và switch
 
-Từ Java 17, bạn viết được danh sách đó vào code bằng `sealed`. Mỗi kết quả là một kiểu riêng, chỉ mang dữ liệu nó cần:
+**Khai báo các trường hợp bằng `sealed`, compiler sẽ chỉ ra mọi `switch` chưa xử lý khi bạn thêm trường hợp mới.**
+
+`sealed` có từ Java 17. `switch` theo kiểu, lấy luôn dữ liệu bên trong, có từ Java 21:
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, RequiresAction, Failed {}
@@ -146,35 +146,46 @@ static int toStatus(PaymentResult r) {
 // Thêm Refunded vào permits: "the switch expression does not cover all possible input values"
 ```
 
-Chữ `permits` nói rằng chỉ bốn kiểu này được là `PaymentResult`. `switch` ở dưới, dạng dùng được từ Java 21, xét theo kiểu và lấy luôn dữ liệu bên trong ra. Vì compiler biết đủ bốn kiểu nên nó không đòi `default`. Thêm `Refunded` vào thì mọi `switch` chưa xử lý đều không biên dịch được, và bạn có ngay danh sách những chỗ phải sửa.
+- Đừng thêm `default`. Có nó thì kiểu mới rơi vào `default`, giống `REFUNDED` rơi vào `else`.
+- Nhánh có `when` phải đứng trước nhánh chung của cùng kiểu, đảo lại là lỗi biên dịch.
+- `r` bằng `null` thì `switch` vẫn ném `NullPointerException`, trừ khi có `case null`.
 
-Nếu bạn thêm `default` thì compiler không kiểm tra được như vậy nữa. Kiểu mới sẽ rơi vào `default`, giống như trạng thái `REFUNDED` rơi vào nhánh `else` ở đầu bài.
-
-Hai điều nhỏ khi viết. Nhánh có `when` phải đứng trước nhánh chung của cùng kiểu, đảo lại là compiler báo lỗi. Và `r` bằng `null` thì `switch` vẫn ném `NullPointerException`, trừ khi có `case null`.
-
-Đừng dùng sealed cho mọi thứ. Các trường hợp chỉ khác nhau cái tên thì [enum](https://steelreed.com/posts/enum-va-nested-class/) gọn hơn. Còn nếu người ngoài team cần tự thêm kiểu của họ, như một hệ plugin, thì không nên dùng sealed, vì `permits` chặn họ làm việc đó.
+Các trường hợp chỉ khác nhau cái tên thì [enum](https://steelreed.com/posts/enum-va-nested-class/) gọn hơn. Người ngoài team cần tự thêm kiểu thì đừng dùng sealed, vì `permits` chặn họ.
 
 ## Dùng record cho DTO, không dùng cho JPA entity
 
-Mấy dòng `record` ở trên tự có constructor, `equals`, `hashCode` và `toString`. Mình dùng nó cho DTO, message Kafka, class cấu hình, và những giá trị như `Money`.
+**Record hợp với DTO và giá trị như `Money`, còn JPA entity thì vẫn phải viết bằng class thường.**
 
-JPA entity thì không viết bằng record được. Hibernate cần một constructor rỗng, cần gán lại field sau khi tạo, và cần sinh lớp con để chỉ tải dữ liệu khi dùng tới (lazy loading). Record không cho phép cả ba việc này, nên entity vẫn viết bằng class thường.
+Record tự có constructor, `equals`, `hashCode` và `toString`. Hibernate cần ba thứ mà record không cho phép:
 
-Record cũng chỉ chặn việc gán lại field. Nếu field là một `List` thì nơi khác vẫn `add` vào list đó được, nên hãy chép lại bằng `List.copyOf` trong constructor.
+- Constructor rỗng.
+- Gán lại field sau khi tạo object.
+- Sinh lớp con để chỉ tải dữ liệu khi dùng tới (lazy loading).
+
+Record chỉ chặn gán lại field. Field là `List` thì nơi khác vẫn `add` vào được, nên chép lại bằng `List.copyOf` trong constructor.
 
 ## Ghi tên kiểu con vào JSON bằng @JsonTypeInfo
 
-Nhìn `{"txId":"t1"}`, client không biết đó là một `Approved`. Đặt `@JsonTypeInfo(use = Id.NAME, property = "type")` lên interface, Jackson sẽ ghi thêm trường `type`. Với Jackson 2 bạn còn phải liệt kê các kiểu con bằng `@JsonSubTypes`. Jackson 3, đi cùng Spring Boot 4, tự đọc được từ `permits`.
+**JSON không cho biết object thuộc kiểu con nào, nên thêm trường `type` và coi tên trong đó là một phần của API.**
 
-Tên trong trường `type` từ đó là một phần của API. Đổi tên class mà không giữ tên cũ trong JSON thì client sẽ lỗi.
+Nhìn `{"txId":"t1"}`, client không biết đó là `Approved`. Đặt `@JsonTypeInfo(use = Id.NAME, property = "type")` lên interface thì Jackson ghi thêm trường `type`.
+
+- Jackson 2: phải liệt kê các kiểu con bằng `@JsonSubTypes`.
+- Jackson 3 (đi cùng Spring Boot 4): tự đọc từ `permits`.
+
+Đổi tên class mà không giữ tên cũ trong JSON thì client sẽ lỗi.
 
 ## Nâng cấp lên Java 25 theo ba bước
 
-Java 25 là bản LTS mới nhất. Java 27 mới hơn nhưng không phải LTS, chạy nó thì cứ sáu tháng lại phải nâng. Spring Boot 4 chỉ đòi Java 17 trở lên, và phần cú pháp trong bài này cần 21.
+**Đổi JDK, đổi framework và đổi cú pháp là ba lần deploy riêng, để lúc hỏng biết do bước nào và rollback được.**
 
-Mình chia làm ba bước, mỗi bước là một lần deploy có thể rollback. Đầu tiên chỉ đổi JDK, giữ nguyên code. Lỗi thường đến từ bản cũ của các thư viện như Lombok, Mockito, hoặc từ thư viện dùng API nội bộ của JDK. Sau đó mới tới framework, và phần tốn công nhất là đổi `javax` sang `jakarta` khi lên Spring Boot 3. Cuối cùng mới tới record và sealed, dùng dần ở những chỗ đang sửa. Gộp cả ba vào một PR thì lúc hỏng không biết do cái nào.
+1. Chỉ đổi JDK, giữ nguyên code. Lỗi thường do bản cũ của Lombok, Mockito, hoặc thư viện dùng API nội bộ của JDK.
+2. Nâng framework. Tốn công nhất là đổi `javax` sang `jakarta` khi lên Spring Boot 3.
+3. Dùng dần record và sealed ở những chỗ đang sửa.
 
-Có một lý do để đi thẳng tới 25 mà không dừng ở 21: từ JDK 24, virtual thread chờ bên trong `synchronized` không còn chiếm giữ một thread của hệ điều hành. Trên 21, một thư viện cũ dùng `synchronized` quanh lời gọi mạng có thể làm nghẽn cả service.
+Nên đi thẳng tới Java 25, bản LTS mới nhất, vì từ JDK 24 virtual thread chờ trong `synchronized` không còn giữ một thread của hệ điều hành. Trên 21, một thư viện cũ dùng `synchronized` quanh lời gọi mạng có thể làm nghẽn cả service.
+
+Java 27 không phải LTS, dùng nó thì sáu tháng phải nâng một lần. Spring Boot 4 chỉ đòi Java 17 trở lên, còn cú pháp trong bài cần 21.
 
 ## Bài tập
 

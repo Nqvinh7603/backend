@@ -88,19 +88,25 @@ Stop the old primary from writing (fencing), promote the replica with the newest
 - Failing over without fencing, leaving two primaries accepting writes.
 ::::
 
-A team adds two replicas and sends every `@Transactional(readOnly = true)` method to them. The main database gets much lighter. The next day there are two bug reports. Someone changed their name, the page reloaded with the old one, and pressing F5 fixed it. And there are two accounts with the same email, although the code checks before creating one.
-
-Both involve reading from a replica, but they need two different fixes.
+A team adds two replicas and sends every `@Transactional(readOnly = true)` method to them. The next day there are two bug reports. Someone changed their name and the page reloaded with the old one. And there are two accounts with the same email, although the code checks before creating one.
 
 ## Replication lag: replicas are always behind the primary
 
-The primary takes every write and records it in a sequential log (WAL in PostgreSQL, binlog in MySQL). Replicas pull the log and apply it in the same order. By default the primary reports a commit right away without waiting for them. The delay between the commit and the data arriving on a replica is called replication lag. It's usually under a second, but one `UPDATE` over a few million rows can push it to minutes.
+**The primary reports a commit without waiting for replicas, so a read from a replica can return old data.**
 
-You can make the primary wait. MySQL semi-sync waits until one replica has received the log, so losing data when the primary dies becomes unlikely. Receiving the log is not the same as applying it, though, so the person who changed their name may still see the old one. PostgreSQL with `synchronous_commit = remote_apply` waits until the standby has applied it, and every commit gets slower for it.
+The primary records changes in a log (WAL in PostgreSQL, binlog in MySQL), and replicas pull and apply it. The delay is called replication lag. It is usually under a second, but one `UPDATE` over a few million rows can push it to minutes.
+
+| Mode | What the primary waits for | Reading a replica |
+| --- | --- | --- |
+| Default | Nothing | May show old data |
+| MySQL semi-sync | One replica has received the log, so data loss is unlikely | May still be old, because received is not yet applied |
+| PostgreSQL `synchronous_commit = remote_apply` | The standby has applied it, and every commit gets slower | Shows the new data |
 
 Every replica has to apply every write, so adding replicas does nothing when writes are your bottleneck.
 
 ## Read-your-writes: read the primary right after a write
+
+**People must see what they just wrote, so let them read from the primary for a while after each write.**
 
 ```mermaid
 flowchart LR
@@ -112,15 +118,19 @@ flowchart LR
   F -.->|"fencing"| P
 ```
 
-The name bug has three fixes. The simplest is for the API to return the profile it just saved, so nothing needs reading again. When other pages show the name too, pin this user to the primary for a few seconds after each write, meaning all their reads in that window go to the primary. Choose a time several times longer than the p99 lag. I'd try this first because no query has to change, but it fails when lag is longer than the time you picked.
-
-The most precise way is to remember the log position of the write and only read from a replica that has applied the log up to that point. You used to have to track each replica yourself. PostgreSQL 19 has a command for it, `WAIT FOR LSN '0/0306EE20'`, which you run on the standby: it waits until the data has arrived, and then you read. Set a `TIMEOUT`, because by default it waits forever.
+1. Simplest: the API returns the profile it just saved, so nothing is read again.
+2. Several pages show the name: pin the user to the primary for a few seconds, several times the p99 lag. This fails when lag is longer than that.
+3. Most precise: wait until the replica has applied the log position of the write. PostgreSQL 19 has `WAIT FOR LSN '0/0306EE20'`, run on the standby. Set a `TIMEOUT`, because by default it waits forever.
 
 ## Preventing duplicate emails: UNIQUE on the primary
 
-Neither pinning nor waiting fixes the duplicate accounts. Even with zero lag, two sign-up requests running side by side both read "no such email" and both write. A read that decides a write has to be in the same transaction as that write, on the primary, and the database must be able to stop the second write with a `UNIQUE` constraint, a conditional `UPDATE`, or a row lock. Stock, balances and remaining coupon uses all belong in this group.
+**A read that decides a write belongs on the primary, in the same transaction, with the database blocking the second write.**
+
+Even with zero lag, two sign-up requests side by side both see "no such email" and both write. Block it with `UNIQUE`, a conditional `UPDATE`, or a row lock. The same goes for stock, balances and remaining coupon uses.
 
 ## Read/write splitting in Spring Boot: AbstractRoutingDataSource
+
+**Route by the `readOnly` flag and wrap it in `LazyConnectionDataSourceProxy`, or every query still goes to the primary with no error.**
 
 ```java
 public class ReadWriteRoutingDataSource extends AbstractRoutingDataSource {
@@ -142,15 +152,20 @@ DataSource dataSource(HikariDataSource primaryDataSource, HikariDataSource repli
 }
 ```
 
-Leave out `LazyConnectionDataSourceProxy` on the last line and everything still runs, with no error, and every query still goes to the primary. The reason is that Spring takes a connection as soon as the transaction opens, before the `readOnly` flag is set. This wrapper waits until the first SQL statement.
+Spring takes a connection as soon as the transaction opens, before the `readOnly` flag is set. This wrapper waits until the first SQL statement.
 
-If you don't need pinning, you can skip the routing class: since Spring 6.1.2 the same wrapper has `setReadOnlyDataSource(replica)`. Either way, turn on logging once and check that reads really go to the replica.
+If you don't need pinning, since Spring 6.1.2 you can just call `setReadOnlyDataSource(replica)` on that wrapper. Either way, turn on logging once and check that reads really go to the replica.
 
 ## Failover: fence the old primary, then promote a replica
 
-When the primary dies, you have to promote the replica with the newest log. Before that, stop the old primary from writing, which is called fencing. Skip this step, and when the network comes back there are two primaries accepting writes, the data splits into two branches, and joining them is very hard. Patroni or your cloud's database service already does this whole sequence, so don't script it yourself. With asynchronous replication the last few transactions may be lost, so tell the business side in advance.
+**Stop the old primary from writing before you promote a replica, or two primaries will accept writes.**
 
-You still need backups after adding replicas. If someone runs a `DELETE` without `WHERE`, the replicas repeat it a few milliseconds later.
+1. Block the old primary (fencing), or the data splits into two branches that are very hard to join.
+2. Promote the replica with the newest log.
+
+Patroni or your cloud's database service already does this, so don't script it yourself. With asynchronous replication the last few transactions may be lost, so tell the business side in advance.
+
+You still need backups. If someone runs a `DELETE` without `WHERE`, the replicas repeat it a few milliseconds later.
 
 ## Exercises
 

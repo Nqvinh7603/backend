@@ -98,21 +98,19 @@ CREATE INDEX idx_email_bidx
 - Limiting bcrypt with `@Size(max = 72)`, which counts characters, not bytes.
 ::::
 
-Someone forgets a backup file in a public bucket. It contains the `users` table with 2 million rows, and passwords stored as `md5(password)`. Whoever finds it needs one afternoon to turn 60% of them back into text. The national ID column is not encrypted, so it can be read straight away.
-
-A table has many ways to get out: a backup, a developer's laptop, an SQL injection bug. So we have to store it in a way that whoever gets the table still can't read the passwords and national IDs.
+Someone forgets a backup file in a public bucket. It contains the `users` table with 2 million rows and passwords stored as `md5(password)`, and whoever finds it needs one afternoon to turn 60% of them back into text. The national ID column is not encrypted, so it can be read straight away. We have to store data so that whoever gets the table still can't read passwords and national IDs.
 
 ## Hashing passwords with bcrypt or Argon2id instead of MD5
 
-MD5 is very fast to compute, so people have already hashed billions of common passwords into a reverse lookup table, called a rainbow table. Mixing in a random string for each user (a salt) makes that table useless. But a GPU can still try billions of passwords per second against each account, and moving from MD5 to SHA-256 doesn't change much.
+**Hash passwords with a deliberately slow function such as bcrypt or Argon2id, so an attacker can try only very few per second.**
 
-So the function has to be slow on purpose. bcrypt and Argon2id let you tune each check to take about 100 to 500 ms. A person logging in doesn't notice the delay, while an attacker can only try very few passwords per second. Both create the salt themselves and store it inside the result, so you don't need an extra column.
+| Storage | What someone with the table can do |
+| --- | --- |
+| MD5 | Look values up in a rainbow table of billions of pre-hashed common passwords |
+| MD5 or SHA-256 with a salt, a random string per user | The rainbow table is useless, but a GPU still tries billions per second against each account |
+| bcrypt, Argon2id | Each try takes about 100 to 500 ms, which you can tune. The salt is stored inside the result |
 
-For a new project, follow OWASP and try Argon2id first. If you already run bcrypt there is no hurry to change, only remember that it uses at most the first 72 bytes, and recent versions of `BCryptPasswordEncoder` refuse anything longer. An accented Vietnamese letter takes 2 to 3 bytes, so counting characters with `@Size(max = 72)` isn't enough; check `password.getBytes(UTF_8).length`.
-
-A slow hash costs your own server CPU as well, so the login page needs a limit on attempts. And no way of hashing will save the password `123456`.
-
-The code below has two halves. The top one is all the password handling you need in Spring Security. The bottom one encrypts the national ID and is used in the next section.
+In the code below, the top half is the password handling in Spring Security, and the bottom half encrypts the national ID for the next section:
 
 ```java
 @Bean
@@ -132,13 +130,17 @@ static byte[] encrypt(SecretKey dek, byte[] plain, byte[] aad) throws Exception 
 // 10-char phone -> 38-byte blob (12 nonce + 10 + 16 tag); wrong AAD -> AEADBadTagException
 ```
 
-`DelegatingPasswordEncoder` writes the algorithm's name at the front of the string, `{bcrypt}...`, so it knows how to check older hashes too. When someone logs in correctly, you have their real password in hand for a moment. If `upgradeEncoding(stored)` returns `true`, hash it again the new way and save it, and nobody has to reset anything.
+- New projects should try Argon2id first, following OWASP. If you already run bcrypt there is no hurry to change.
+- bcrypt uses only the first 72 bytes, and recent versions of `BCryptPasswordEncoder` refuse anything longer. An accented Vietnamese letter takes 2 to 3 bytes, so check `password.getBytes(UTF_8).length` instead of `@Size(max = 72)`.
+- A slow hash costs your own CPU too, so limit login attempts. No hashing will save the password `123456`.
+
+`DelegatingPasswordEncoder` puts the algorithm's name at the front, `{bcrypt}...`, so it can still check old hashes. When someone logs in correctly and `upgradeEncoding(stored)` returns `true`, hash the password again the new way and save it.
 
 ## Encrypting national IDs with AES-GCM in the application
 
-A hash can't be undone. A national ID has to be read back, so it is encrypted instead. The first thing to decide is at which level.
+**A national ID has to be read back, so encrypt it instead of hashing it, and do it in the application before writing.**
 
-Turn on disk encryption in the database (TDE) in any case. It is cheap and covers you when a disk or snapshot is lost. But anyone who can run a `SELECT` still sees plain text, and so does an SQL injection, and so does a file exported with a dump command. That is why I encrypt the few most sensitive columns in the application, before they are written.
+Disk encryption in the database (TDE) is cheap and worth turning on, but it only covers a lost disk or snapshot. A `SELECT`, an SQL injection or a dump file still shows plain text. So encrypt the few most sensitive columns in the application.
 
 ```mermaid
 flowchart LR
@@ -147,19 +149,30 @@ flowchart LR
   K["KMS holds the KEK"] -->|"wraps the DEK"| G
 ```
 
-The `encrypt` method above uses AES-GCM. Write `AES/GCM/NoPadding` in full, because with only `"AES"` Java uses ECB, and two people with the same value get the same ciphertext. The 12-byte nonce has to be new for every encryption. Repeat it with the same key and people can work out the content and forge data. The AAD, for example `customer:42:phone`, ties the ciphertext to customer 42's row. If someone copies it to another row, decryption fails.
+Three things must be right in `encrypt`:
+
+- Write `AES/GCM/NoPadding` in full. With only `"AES"` Java uses ECB, and equal values give the same ciphertext.
+- The nonce, a random 12-byte string, has to be new for every encryption. Repeat it with the same key and people can work out the content and forge data.
+- The AAD, for example `customer:42:phone`, ties the ciphertext to customer 42's row. Copied to another row, it fails to decrypt.
 
 ## Managing encryption keys with a KMS and envelope encryption
 
-A key in `application.yml` follows the code into Git. Let a KMS hold the master key (KEK), which never leaves it. The data is encrypted with a different key (DEK), and the database only contains the DEK wrapped by the KEK. This is called envelope encryption.
+**A key in `application.yml` follows the code into Git. Let a KMS hold the master key and store only wrapped data keys.**
 
-With two levels, changing the master key only means wrapping the DEKs again, without touching millions of rows. If each customer has their own DEK, then when they ask you to delete their data, destroying the DEK makes the copies in every backup unreadable too. For that to work, keep the wrapped DEKs out of those backups, because anyone who has a wrapped DEK and can use the KEK can still decrypt. Store a `key_id` next to each ciphertext so you know later which key it used.
+The master key (KEK) never leaves the KMS. Data is encrypted with another key (DEK), and the database only holds the DEK wrapped by the KEK. This is called envelope encryption.
+
+- Changing the master key only means wrapping the DEKs again, without touching millions of rows.
+- With one DEK per customer, destroying it when they ask for deletion makes the copies in backups unreadable too. Keep wrapped DEKs out of those backups, because anyone who has one and can use the KEK can still decrypt.
+- Store a `key_id` next to each ciphertext so you know which key it used.
 
 ## Searching encrypted phone numbers with a blind index
 
-Once that is done, customer support asks: a caller gives us a phone number, how do we find them? The nonce is different each time, so the same number encrypts to different bytes, and `WHERE phone_enc = ?` never matches.
+**To search an encrypted value, store an extra column with its HMAC and index that. The column is called a blind index.**
 
-Add a `phone_bidx` column with an HMAC of the normalised number, made with its own key, index it and search on that. It is called a blind index. It only finds exact values, with no `LIKE` and no sorting. It also shows which rows share a value, so don't build one for a column with few values, such as gender or province.
+The nonce is different each time, so the same number encrypts to different bytes and `WHERE phone_enc = ?` never matches. A `phone_bidx` column holds an HMAC of the normalised number, made with its own key.
+
+- It only finds exact values, with no `LIKE` and no sorting.
+- It shows which rows share a value, so don't use it for a column with few values, such as gender or province.
 
 ## Exercises
 

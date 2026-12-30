@@ -82,13 +82,14 @@ Tốc độ gửi giữ ở khoảng 80% quota nhà cung cấp. Mỗi người d
 - Không xoá token hỏng, chiến dịch nào cũng gửi vào đó.
 ::::
 
-Tám giờ tối, marketing bấm gửi 5 triệu push khuyến mãi. Cùng phút đó có người đứng ở màn hình đăng nhập chờ mã OTP. Hai loại tin đi chung một topic 12 partition, nên mã OTP xếp sau hàng triệu lời mời giảm giá, tới nơi sau 4 phút, lúc đã hết hạn.
-
-Server hôm đó không quá tải. Cả ngày hệ thống gửi 16 triệu tin, chia ra chỉ khoảng 185 tin mỗi giây. Nguyên nhân là tin gấp phải xếp hàng sau tin không gấp.
+Tám giờ tối, marketing gửi 5 triệu push khuyến mãi, cùng lúc có người chờ mã OTP để đăng nhập. Hai loại tin đi chung một topic 12 partition, nên mã OTP tới sau 4 phút, lúc đã hết hạn. Server không quá tải, cả ngày 16 triệu tin chỉ khoảng 185 tin mỗi giây.
 
 ## Tách hàng đợi theo kênh gửi và mức ưu tiên
 
-Tách theo hai chiều: kênh gửi (push, SMS, email) và mức gấp (OTP, giao dịch, khuyến mãi). `otp-sms` có worker riêng luôn chạy sẵn, `marketing-push` chậm tới đâu cũng không ảnh hưởng tới nó. Tách theo kênh còn có một cái lợi nữa: nhà cung cấp email chậm thì chỉ email trễ.
+**Mỗi kênh gửi và mỗi mức gấp có hàng đợi riêng, để tin gấp không phải xếp sau tin không gấp.**
+
+- **Theo mức gấp:** `otp-sms` có worker riêng luôn chạy sẵn, `marketing-push` chậm tới đâu cũng không làm trễ OTP.
+- **Theo kênh:** nhà cung cấp email chậm thì chỉ email trễ.
 
 ```mermaid
 flowchart LR
@@ -102,19 +103,29 @@ flowchart LR
   W --> P["APNs, FCM, SMS, email"]
 ```
 
-Service đặt hàng gọi vào API thông báo rồi nhận `202` ngay. API kiểm dữ liệu, xem người dùng có tắt loại tin này không, dựng nội dung, ghi một dòng trạng thái `PENDING` rồi đẩy vào hàng. Đừng gọi thẳng SendGrid trong lúc xử lý đơn, vì hôm SendGrid mất 10 giây để trả lời thì trang đặt hàng của bạn cũng mất 10 giây. Ghi database và đẩy hàng đợi là hai hệ thống khác nhau, tin nào không được phép mất thì nối hai bước bằng [outbox](https://steelreed.com/interview/messaging-kafka/kafka-dual-write-outbox/).
+API kiểm dữ liệu, xem người dùng có tắt loại tin này không, dựng nội dung, ghi một dòng `PENDING`, đẩy vào hàng rồi trả `202`. Đừng gọi thẳng SendGrid lúc xử lý đơn: SendGrid mất 10 giây thì trang đặt hàng cũng mất 10 giây.
+
+Database và hàng đợi là hai hệ thống khác nhau, nên tin không được phép mất thì nối hai bước bằng [outbox](https://steelreed.com/interview/messaging-kafka/kafka-dual-write-outbox/).
 
 ## Chống gửi trùng thông báo ở API và ở worker
 
-Hàng đợi có thể giao một việc hai lần, service gọi tới cũng có thể thử lại. Với email thì hơi phiền, với SMS thì mất tiền thật, và khách nhận hai mã OTP khác nhau sẽ không biết nhập mã nào.
+**Chặn trùng ở cả API và worker, vì service gọi tới có thể thử lại và hàng đợi có thể giao một việc hai lần.**
 
-Ở API, bên gọi gửi kèm một khoá như `order-98765-confirmed`. Cột đó có ràng buộc `UNIQUE`, gặp lại khoá cũ thì trả kết quả cũ.
+| Chỗ | Cách chặn |
+| --- | --- |
+| API | Bên gọi gửi khoá như `order-98765-confirmed`, cột có `UNIQUE`, gặp khoá cũ thì trả kết quả cũ |
+| Worker | `UPDATE` đổi `PENDING` thành `SENDING` trước khi gửi, 0 dòng là worker khác đang làm |
 
-Ở worker, trước khi gửi phải nhận việc bằng một câu `UPDATE` đổi `PENDING` thành `SENDING`. Sửa được 0 dòng nghĩa là worker khác đang làm. Trạng thái `SENDING` chỉ có hiệu lực vài phút, quá hạn mà chưa xong thì người khác được nhận lại, phòng khi worker chết giữa chừng.
+`SENDING` chỉ có hiệu lực vài phút, để worker chết giữa chừng thì người khác nhận lại.
 
-Vẫn còn một trường hợp gửi trùng: gửi xong rồi worker chết trước khi kịp ghi `SENT`. Chỉ sửa ở phía mình thì không loại bỏ hẳn được trường hợp này. Với push, gửi kèm một mã cố định để máy người dùng thay thông báo cũ bằng thông báo mới: iOS dùng `apns-collapse-id`, Android dùng `tag`. Nhiều người dùng `collapse_key` của FCM cho việc này, nhưng nó chỉ gộp những tin chưa giao tới máy. Với SMS thì hỏi nhà cung cấp xem họ có nhận khoá chống trùng không.
+Worker chết sau khi gửi mà chưa ghi `SENT` thì vẫn gửi trùng, và phía mình không loại bỏ hẳn được:
+
+- **Push:** gửi kèm mã cố định để thông báo mới thay thông báo cũ, iOS dùng `apns-collapse-id`, Android dùng `tag`. `collapse_key` của FCM chỉ gộp những tin chưa giao tới máy.
+- **SMS:** gửi trùng là mất tiền thật, nên hỏi nhà cung cấp có nhận khoá chống trùng không.
 
 ## Phân loại lỗi để retry hoặc đưa vào dead letter queue
+
+**Chỉ thử lại lỗi tạm thời. Lỗi vĩnh viễn hoặc hết lượt thì đưa vào dead letter queue, hàng đợi chứa tin gửi hỏng.**
 
 ```java
 SendResult handle(Notification n) {                              // n.attempt() bắt đầu từ 1, đi theo message
@@ -133,15 +144,22 @@ SendResult handle(Notification n) {                              // n.attempt() 
 }
 ```
 
-Timeout, lỗi 5xx và 429 là tạm thời, chờ một chút rồi thử lại. Khoảng chờ tăng dần và có phần ngẫu nhiên, để cả trăm worker không cùng quay lại một lúc. Số điện thoại sai hay app đã gỡ thì thử mấy lần cũng vậy, đưa sang dead letter và xoá token luôn. OTP quá hạn thì bỏ, gửi muộn chỉ làm khách bối rối.
+- **Timeout, 5xx, 429:** chờ rồi thử lại. Khoảng chờ tăng dần và có phần ngẫu nhiên, để cả trăm worker không cùng quay lại một lúc.
+- **Số điện thoại sai, app đã gỡ:** đưa sang dead letter, xoá token.
+- **OTP quá hạn:** bỏ, gửi muộn chỉ làm khách bối rối.
 
-Việc thử lại phải đi qua một hàng có hẹn giờ. SQS có sẵn tính năng này, RabbitMQ làm được bằng TTL kèm dead letter exchange, còn Kafka thì phải tự dựng thêm topic, đây là một điểm nên cân nhắc khi [chọn giữa Kafka và RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+Việc thử lại đi qua một hàng có hẹn giờ. SQS có sẵn, RabbitMQ dùng TTL kèm dead letter exchange, Kafka phải tự dựng thêm topic. Nên cân nhắc điểm này khi [chọn giữa Kafka và RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
 ## Rate limit theo quota nhà cung cấp và theo người dùng
 
-Lúc chiến dịch lên đỉnh, hệ thống cần khoảng 2.800 tin mỗi giây. Thêm worker thì dễ, nhưng nhà cung cấp có mức trần của họ, vượt là nhận 429 hàng loạt. Đặt một bộ giới hạn chung cho cả cụm ở khoảng 80% quota, mỗi worker tự giới hạn riêng thì cộng lại vẫn vượt. Nhận `429` kèm `Retry-After` thì giảm tốc cả kênh.
+**Giới hạn tốc độ gửi theo quota của nhà cung cấp cho cả cụm, và giới hạn số tin khuyến mãi theo từng người dùng.**
 
-Giới hạn thứ hai tính theo từng người dùng, để khách không thấy phiền: hai tin khuyến mãi mỗi ngày, ban đêm không gửi. OTP và cảnh báo bảo mật không chịu giới hạn này, chỉ cần chặn chuyện xin OTP liên tục. Push cũng không chắc tới nơi, nên tin về đơn hàng và thanh toán hãy lưu thêm một bản trong app.
+| Giới hạn | Mức | Lưu ý |
+| --- | --- | --- |
+| Nhà cung cấp | Khoảng 80% quota, chung cho cả cụm | Mỗi worker tự giới hạn thì cộng lại vẫn vượt. Nhận `429` kèm `Retry-After` thì giảm tốc cả kênh |
+| Người dùng | Hai tin khuyến mãi mỗi ngày, ban đêm không gửi | Không áp cho OTP và cảnh báo bảo mật, nhưng phải chặn xin OTP liên tục |
+
+Đỉnh chiến dịch cần khoảng 2.800 tin mỗi giây, thêm worker không giúp vượt trần của nhà cung cấp. Push không chắc tới nơi, nên tin về đơn hàng và thanh toán hãy lưu thêm một bản trong app.
 
 ## Bài tập
 

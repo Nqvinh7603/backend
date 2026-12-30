@@ -119,13 +119,11 @@ Drop the `PRIMARY KEY` and turn the claim into a `SELECT` that checks for the ke
 - If `transfer` had to call a bank over HTTP, where does this design break?
 ::::
 
-A homestay site has clients send a `request_id` and carefully stores it in the `booking` table. A guest taps book, the server writes it and commits, and then the response is lost on the way back. The app resends by itself. The server runs everything again, sees the night is taken and replies "no rooms left". The person who took it is this same guest.
-
-So the guest books somewhere else. At the end of the month they find two bookings and two charges. Both attempts carried the same `request_id`, but the code never checked it. The column has no UNIQUE constraint either.
+A guest books a homestay, the server commits, and the response is lost on the way back. The app resends by itself, and the server sees the night is taken and replies "no rooms left". The person who took it is this same guest, who books somewhere else and is charged twice that month. Both attempts carried the same `request_id`, but the code never checked it and the column has no UNIQUE constraint.
 
 ## Timeouts lead to resends and at-least-once delivery
 
-From the app's side, a request lost on the way there and a response lost on the way back look the same: a timeout. Don't resend and you may lose the booking. Resend and you may create it twice.
+**A lost request and a lost response look the same: a timeout. Don't resend and you may lose the booking; resend and you may create it twice.**
 
 ```mermaid
 sequenceDiagram
@@ -139,13 +137,17 @@ sequenceDiagram
     S->>D: charge again?
 ```
 
-Kafka, payment gateway webhooks and even Nginx when configured to retry all face the same situation. They all choose to resend, so what you receive is always at-least-once. When people say exactly-once, they mean the processing: the message still arrives several times, but only the first has an effect.
+Kafka, payment gateway webhooks, and Nginx when configured to retry all choose to resend, so what you receive is always at-least-once. Exactly-once is about the processing: the message still arrives several times, but only the first has an effect.
 
 ## UNIQUE and ON CONFLICT prevent duplicate bookings
 
-Some operations give the same result when repeated. The second time `UPDATE booking SET status = 'PAID' WHERE id = 981 AND status = 'PENDING_PAYMENT'` runs, it changes 0 rows, and that 0 tells you it is a repeat. Whenever a job is a change of state, I write it this way. In contrast, running `balance = balance + 100000` again adds more money.
+**A UNIQUE constraint on `request_id` makes sure each id creates only one row, so any number of resends still gives one booking.**
 
-When creating a booking, the database needs an id to recognise a request it has already seen. That id is `request_id`, and the UNIQUE constraint makes sure each one creates only one row:
+| Operation | What happens when it runs again |
+| --- | --- |
+| `UPDATE booking SET status = 'PAID' WHERE id = 981 AND status = 'PENDING_PAYMENT'` | Changes 0 rows, which tells you it is a repeat |
+| `balance = balance + 100000` | Adds more money |
+| Creating a booking | Needs `request_id` to recognise the repeat |
 
 ```java
 @Transactional
@@ -166,23 +168,34 @@ public BookingResponse book(long userId, BookingRequest req) {
 // Needs: ALTER TABLE booking ADD CONSTRAINT booking_user_request_uq UNIQUE (user_id, request_id);
 ```
 
-The `INSERT` comes first, even before locking the room. If it adds a row, this is the first attempt, so carry on. If not, read the existing booking and return it just as before. The guest never needs to know they sent it twice. If there is no room, `lockAndBook` throws, the transaction rolls back, and the new row goes with it, so the guest can try again.
-
-Two requests at the same moment are fine too. When PostgreSQL sees another transaction holding the same UNIQUE key, it makes the second `INSERT` wait until the other one commits or rolls back. Fire 20 requests at once with the same id and you get one transaction.
-
-Many people write `existsByRequestId` and then `save`. Two requests check together, both find nothing, and both save. On MySQL, use `ON DUPLICATE KEY UPDATE id = id` and avoid `INSERT IGNORE`, which also ignores other errors such as a bad foreign key.
+- The `INSERT` comes before locking the room. If there is no room, `lockAndBook` throws and the rollback removes the new row, so the guest can try again.
+- Two requests at the same moment: PostgreSQL makes the second `INSERT` wait until the other one commits or rolls back. Fire 20 requests with the same id and you get one transaction.
+- Don't write `existsByRequestId` and then `save`: two requests both find nothing, then both save.
+- On MySQL, use `ON DUPLICATE KEY UPDATE id = id`. Avoid `INSERT IGNORE`, which also ignores other errors such as a bad foreign key.
 
 ## Idempotency-Key prevents duplicate API requests
 
-Public APIs usually take this id in an `Idempotency-Key` header and keep a separate table, `idempotency_record`, with the primary key `(client_id, idem_key)`. Besides the key, the table stores a hash of the body and the response that was sent. A known key with the same hash gets the stored response. A known key with different content gets a 422, because the client is reusing the key for something else.
+**Store the key in an `idempotency_record` table in the same transaction as the business change. Separate them and one day the money is taken before the key is saved.**
 
-This table has to be written in the same transaction as the business change. Separate them and one day the money will be taken before the key is saved.
+The primary key is `(client_id, idem_key)`. The table also stores a hash of the body and the response that was sent:
 
-If the job has to call a payment gateway, you can't hold a transaction open while waiting on the network. Split it in two: write `IN_PROGRESS` and commit, make the call, then change it to `COMPLETED`. A duplicate that arrives in between gets a 409. Pass the same key on to the gateway so it can block duplicates too, and have a job ask the gateway about rows that stay `IN_PROGRESS` too long.
+| A request with a known key | Response |
+| --- | --- |
+| Same hash | The stored response |
+| Different content | 422, because the client is reusing the key for something else |
+| The first attempt is still `IN_PROGRESS` | 409 |
+
+If you have to call a payment gateway, don't hold a transaction open while waiting on the network:
+
+1. Write `IN_PROGRESS` and commit.
+2. Call the gateway with the same key so it can block duplicates too, then change the row to `COMPLETED`.
+3. Have a job ask the gateway about rows that stay `IN_PROGRESS` too long.
 
 ## A Redis lock doesn't replace idempotency
 
-A distributed lock stops two runs at the same time. A resend usually comes later, when the first run has finished and released the lock, so it gets the lock and charges again. A lock doesn't record that the work was done; a row in a table does. I put a lock in front only to reduce contention, and leave the duplicate check to the database.
+**A lock only stops two runs at the same time. It doesn't record that the work was done; a row in a table does.**
+
+A resend usually comes when the first run has finished and released the lock, so it gets the lock and charges again. Put a lock in front only to reduce contention, and leave the duplicate check to the database.
 
 ## Exercises
 

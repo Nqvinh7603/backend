@@ -83,15 +83,13 @@ Flyway chạy trước khi pod mới lên, nên pod cũ và pod mới cùng dùn
 - Dùng `pull_request_target` để build code từ fork trong job có secret.
 ::::
 
-Team gắn tag `v1.4.0`, pipeline chạy, và 30% request trên production trả 500. Staging hôm qua xanh từ đầu tới cuối, cùng một commit. Mọi người rollback về bản cũ, mất 20 phút, và vẫn lỗi.
-
-Sự cố này có hai nguyên nhân riêng biệt. Xử lý xong cả hai, bạn có gần đủ một pipeline đáng tin.
+Team gắn tag `v1.4.0`, pipeline chạy, và 30% request trên production trả 500. Staging hôm qua xanh từ đầu tới cuối, cùng một commit. Mọi người rollback về bản cũ, mất 20 phút, và vẫn lỗi. Sự cố này có hai nguyên nhân riêng biệt.
 
 ## Build image một lần, dùng cùng digest cho mọi môi trường
 
-Nguyên nhân thứ nhất là job production build lại image từ đầu. Cùng commit, nhưng một dependency dạng SNAPSHOT đã có bản mới từ tối hôm trước, và Maven kéo bản mới đó về. Image chạy trên production vì vậy chưa từng được test.
+**Build lại image cho production thì image đó chưa từng được test, dù cùng một commit. Chỉ build một lần rồi deploy cùng digest.**
 
-Cách sửa là chỉ build image một lần, lúc code vào `main`, và gắn tag theo commit: `sha-<commit>`. Staging chạy image đó. Khi phát hành, job promote tìm đúng digest ấy, dán thêm nhãn `1.4.0` rồi deploy theo digest. Hai môi trường chỉ khác nhau ở cấu hình.
+Trong sự cố này, một dependency dạng SNAPSHOT có bản mới từ tối hôm trước, và job production build lại nên Maven kéo bản mới đó về.
 
 ```mermaid
 flowchart LR
@@ -101,17 +99,26 @@ flowchart LR
   IMG --> ENV["Staging rồi production, cùng digest"]
 ```
 
-Cũng vì lý do này mà đừng deploy tag `latest`. Hôm nay nó trỏ vào bản này, mai trỏ bản khác, tới lúc cần rollback thì không biết bản trước là image nào.
+1. Code vào `main` thì build image và gắn tag `sha-<commit>`. Staging chạy image đó.
+2. Khi phát hành, job promote tìm đúng digest ấy, dán nhãn `1.4.0` rồi deploy theo digest. Hai môi trường chỉ khác cấu hình.
+
+Đừng deploy tag `latest`. Mỗi hôm nó trỏ một bản khác, tới lúc rollback thì không biết bản trước là image nào.
 
 ## Rollback code không hoàn tác được migration
 
-Nguyên nhân thứ hai nằm ở database. Bản `v1.4.0` có một migration đổi tên cột. Code cũ quay lại, đi tìm tên cột cũ, và cột đó không còn nữa. Rollback code không đưa database về schema cũ.
+**Bản `v1.4.0` đã đổi tên một cột, nên code cũ quay lại không tìm thấy cột đó. Migration nào cũng phải dùng được với bản đang chạy.**
 
-Flyway chạy trước khi pod mới lên, trong lúc pod cũ còn phục vụ. Nên câu hỏi cho mỗi migration là: bản đang chạy có dùng được schema mới này không? Thêm cột thì được. Đổi tên hay xoá cột thì phải tách ra nhiều lần phát hành, thêm cái mới trước, bỏ cái cũ sau cùng. Cách làm đó gọi là expand and contract, bài tập 2 bên dưới đi qua từng bước. Lỡ có migration sai thì viết một migration mới để sửa, đừng sửa file đã chạy, Flyway sẽ báo checksum mismatch.
+Flyway chạy trước khi pod mới lên, trong lúc pod cũ còn phục vụ.
+
+| Thay đổi | Cách làm |
+| --- | --- |
+| Thêm cột | Phát hành một lần là được |
+| Đổi tên, xoá cột | Tách ra nhiều lần phát hành: thêm cái mới trước, bỏ cái cũ sau cùng (expand and contract, xem bài tập 2) |
+| Migration đã chạy bị sai | Viết migration mới để sửa. Sửa file đã chạy thì Flyway báo checksum mismatch |
 
 ## Pipeline của PR chỉ chạy test và static analysis
 
-Ở PR, mình chỉ muốn biết code có đúng không, và biết sớm. Bước chạy nhanh và hay lỗi đứng trước: compile, unit test, rồi Testcontainers và static analysis. Image, quét lỗ hổng và deploy để dành cho `main`.
+**PR chỉ cần biết sớm code có đúng không, nên bước nhanh và hay lỗi chạy trước. Image, quét lỗ hổng và deploy để dành cho `main`.**
 
 ```yaml
 on:
@@ -134,9 +141,9 @@ jobs:
   # deploy-*: environment staging hoặc production, đăng nhập cloud bằng OIDC
 ```
 
-Đưa `build-test` vào danh sách required status check của `main`, vì một job đỏ mà vẫn merge được thì không ngăn được lỗi nào. Chặn bằng những thứ rõ đúng sai như test, lỗi mới trong code mới, hay CVE nặng đã có bản vá. Đừng chặn vì sở thích đặt tên, mọi người sẽ tìm cách né cả những luật quan trọng.
-
-Nếu PR phải chờ 25 phút thì người ta sẽ gộp việc thành PR to cho đỡ chờ, và PR to thì không ai đọc kỹ. Cố giữ quanh 10 phút.
+- Đưa `build-test` vào required status check của `main`, để job đỏ thì không merge được.
+- Chặn bằng thứ rõ đúng sai: test, lỗi mới trong code mới, CVE nặng đã có bản vá. Chặn vì sở thích đặt tên thì mọi người sẽ né cả những luật quan trọng.
+- Giữ quanh 10 phút. PR phải chờ 25 phút thì người ta gộp thành PR to, và PR to thì không ai đọc kỹ.
 
 ::::deep[Rút PR từ 25 phút xuống]
 Xem bước nào lâu nhất trước đã. Thường thời gian nằm ở mấy chỗ sau.
@@ -148,15 +155,25 @@ Tải dependency thì bật `cache: maven`, từ vài phút còn vài chục gi�
 
 ## Ghim GitHub Actions theo commit SHA để bảo vệ secret
 
-Mỗi dòng `uses:` là code của người khác chạy trong job của bạn, đọc được những gì job đọc được. Chủ repo của action có thể trỏ một tag như `@v4` sang commit khác. Tháng 3/2025, phần lớn tag của `tj-actions/changed-files` bị trỏ sang một commit in secret ra log, repo nào gọi theo tag đều có thể bị lộ secret.
+**Mỗi dòng `uses:` là code của người khác, đọc được những gì job đọc được. Tag như `@v4` có thể bị trỏ sang commit khác, còn SHA thì không.**
 
-Ghim action bên ngoài theo commit SHA đủ 40 ký tự, để số version trong comment cho bot còn cập nhật được. Mở đầu workflow bằng `permissions: contents: read`, job nào cần hơn thì xin riêng. Đăng nhập cloud thì dùng OIDC: GitHub cấp một token có hạn vài phút để đổi lấy quyền tạm, không còn access key dài hạn để lộ. Tránh `pull_request_target` rồi checkout code của PR, vì khi đó code của người lạ chạy trong job đọc được secret của bạn.
+Tháng 3/2025, phần lớn tag của `tj-actions/changed-files` bị trỏ sang một commit in secret ra log. Repo nào gọi theo tag đều có thể bị lộ.
+
+- Ghim action bên ngoài theo commit SHA đủ 40 ký tự, để version trong comment cho bot còn cập nhật được.
+- Mở đầu workflow bằng `permissions: contents: read`, job nào cần hơn thì xin riêng.
+- Đăng nhập cloud bằng OIDC: GitHub cấp token có hạn vài phút để đổi lấy quyền tạm, không còn access key dài hạn để lộ.
+- Tránh `pull_request_target` rồi checkout code của PR, vì code của người lạ sẽ chạy trong job đọc được secret.
 
 ## Dependabot và AI review không thay người duyệt PR
 
-Dependabot hoặc Renovate mở PR nâng version, AI đọc PR trước và chỉ ra lỗi rõ ràng, chỗ thiếu test, chỗ lộ secret. Cả hai đáng bật. Bản vá nhỏ qua hết check thì cho tự merge cũng được. Bản major, Spring Boot, JDK và base image thì cần người đọc changelog, và nhận xét của AI không được tính là một approve.
+**Bot nâng version và AI đọc PR đều đáng bật, nhưng nhận xét của AI không được tính là một approve.**
 
-Nút duyệt trước production cũng vậy. Giữ nó nếu team thật sự cần chọn giờ phát hành, như ngân hàng hay thanh toán. Còn nếu ai cũng bấm mà không nhìn, hãy đo tỉ lệ deploy lỗi và thời gian khôi phục, rồi cân nhắc bỏ bước duyệt để deploy tự động.
+| Loại PR | Ai quyết định |
+| --- | --- |
+| Bản vá nhỏ, qua hết check | Cho tự merge cũng được |
+| Bản major, Spring Boot, JDK, base image | Người đọc changelog rồi duyệt |
+
+Giữ nút duyệt trước production nếu team cần chọn giờ phát hành, như ngân hàng hay thanh toán. Nếu ai cũng bấm mà không nhìn, hãy đo tỉ lệ deploy lỗi và thời gian khôi phục, rồi cân nhắc deploy tự động.
 
 ## Bài tập
 

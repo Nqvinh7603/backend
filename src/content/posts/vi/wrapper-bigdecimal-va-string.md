@@ -110,13 +110,16 @@ divide(3, 0, DOWN) = 333333
 - Đơn đã trả 1 trên 3 kỳ thì bị hoàn: trả lại hạn mức bao nhiêu?
 ::::
 
-Một hoá đơn có ba dòng, mỗi dòng 333.333đ, thuế VAT 10%. Màn hình giỏ hàng ghi tiền thuế 99.999đ. Báo cáo của kế toán ghi 100.000đ. Cả hai bên đều tính bằng `BigDecimal`, kiểu số thập phân chính xác của Java, và soát lại từng phép tính thì không bên nào sai.
+Một hoá đơn có ba dòng, mỗi dòng 333.333đ, thuế VAT 10%. Giỏ hàng ghi tiền thuế 99.999đ, báo cáo của kế toán ghi 100.000đ. Cả hai đều tính bằng `BigDecimal`, kiểu số thập phân chính xác của Java, và không bên nào tính sai.
 
 ## Làm tròn VAT từng dòng hay cả hoá đơn
 
-10% của 333.333 là 33.333,3. Giỏ hàng làm tròn từng dòng thành 33.333 rồi cộng ba dòng lại. Kế toán cộng cả hoá đơn được 999.999, lấy 10% là 99.999,9 rồi mới làm tròn, thành 100.000. Cách nào cũng dùng được. Một hệ thống có cả hai thì ngày nào đối soát cũng lệch.
+**Cách nào cũng dùng được, nhưng cả hệ thống phải dùng chung một cách. Hãy hỏi kế toán, rồi viết quy tắc vào đúng một hàm.**
 
-Câu hỏi này kế toán mới có quyền trả lời, nên hỏi họ trước. Có câu trả lời rồi thì viết nó vào đúng một hàm, chỗ nào cần VAT cũng gọi hàm đó:
+| Cách làm | Phép tính | Tiền thuế |
+| --- | --- | --- |
+| Làm tròn từng dòng | 33.333,3 thành 33.333, cộng ba dòng | 99.999 |
+| Làm tròn cả hoá đơn | 10% của 999.999 là 99.999,9, rồi mới làm tròn | 100.000 |
 
 ```java
 static BigDecimal vat(BigDecimal amount) {
@@ -125,15 +128,17 @@ static BigDecimal vat(BigDecimal amount) {
 }
 ```
 
-`setScale(0, …)` nghĩa là giữ 0 chữ số sau dấu phẩy. `HALF_UP` là làm tròn như ở trường, từ nửa trở lên thì lên. Báo cáo cộng rất nhiều số có khi dùng `HALF_EVEN`, gặp đúng một nửa thì về số chẵn, để phần lệch không dồn mãi về một phía.
+- `setScale(0, …)` là giữ 0 chữ số sau dấu phẩy.
+- `HALF_UP`: từ nửa trở lên thì làm tròn lên.
+- `HALF_EVEN`: đúng một nửa thì về số chẵn. Báo cáo cộng rất nhiều số có khi dùng cách này để phần lệch không dồn về một phía.
 
-Chia đều cũng mất tiền theo cách tương tự. 100.000đ chia ba người, mỗi người 33.333đ, cộng lại còn 99.999đ. Đổi cách làm tròn cũng không hết lệch, vì phép chia có dư. Phải chọn một người trả thêm phần dư, và cộng các phần lại phải ra đúng số ban đầu. Bài tập 1 luyện đúng việc này.
+Chia đều cũng mất tiền: 100.000đ chia ba người, mỗi người 33.333đ, cộng lại còn 99.999đ. Đổi cách làm tròn không hết lệch vì phép chia có dư, phải chọn một người trả thêm phần dư (xem bài tập 1).
 
 ## Ba lỗi BigDecimal khi khởi tạo, chia và so sánh
 
-Tiền không để trong `double` vì kiểu này lưu số bằng các bit 0 và 1, mà 0,1 đổi sang hệ nhị phân thì dài vô hạn nên phải cắt bớt. `0.1 + 0.2` ra `0.30000000000000004`. `BigDecimal` tránh chuyện đó bằng cách giữ một số nguyên, kèm một con số cho biết có mấy chữ số sau dấu phẩy, gọi là scale. `19.99` được giữ là 1999 với scale 2.
+**Tạo `BigDecimal` từ chuỗi, chia thì ghi rõ số chữ số và cách làm tròn, so sánh thì dùng `compareTo`.**
 
-Khi dùng `BigDecimal`, hãy để ý ba chỗ:
+`double` lưu số ở hệ nhị phân, mà 0,1 đổi sang hệ này thì dài vô hạn nên bị cắt bớt: `0.1 + 0.2` ra `0.30000000000000004`. `BigDecimal` giữ một số nguyên kèm số chữ số sau dấu phẩy (scale), như `19.99` là 1999 với scale 2.
 
 ```java
 new BigDecimal(0.1);      // 0.1000000000000000055511151231257827021181583404541015625
@@ -148,17 +153,22 @@ new BigDecimal("2.0").equals(new BigDecimal("2.00"));      // false
 new BigDecimal("2.0").compareTo(new BigDecimal("2.00"));   // 0, tức là bằng nhau
 ```
 
-Dòng đầu nhận một `double` nên chép luôn phần lệch của nó. Hãy tạo từ chuỗi trong ngoặc kép.
+- Tạo từ `double` thì chép luôn phần lệch của nó.
+- `divide` không ghi số chữ số thì ném exception khi chia không hết. Test với 100 chia 4 vẫn xanh, tới hoá đơn chia ba mới hỏng.
+- `equals` so cả scale, nên `2.0` và `2.00` thành hai khoá trong `HashMap`. So tiền bằng `compareTo(...) == 0`.
 
-`divide` mà không nói giữ mấy chữ số thì gặp phép chia không hết là ném exception. Test với 100 chia 4 vẫn xanh, tới hoá đơn chia ba mới hỏng, nên lúc nào cũng ghi rõ số chữ số và cách làm tròn.
+| Khi nào | Kiểu Java | Cột database |
+| --- | --- | --- |
+| Một loại tiền, chủ yếu cộng trừ | `long` theo đơn vị nhỏ nhất (đồng, cent), nhanh và tránh được cả ba lỗi | `BIGINT` |
+| Có thuế, lãi suất, tỉ giá | `BigDecimal` | `NUMERIC(19, 4)` |
 
-`equals` so cả scale, nên coi `2.0` và `2.00` là khác nhau. Dùng chúng làm khoá trong `HashMap` thì thành hai khoá. So tiền bằng `compareTo(...) == 0`.
-
-Chỉ có một loại tiền và chủ yếu cộng trừ thì mình chọn `long` tính theo đơn vị nhỏ nhất, như đồng hay cent. Nó nhanh và tránh được cả ba chỗ trên. Có thuế, lãi suất, tỉ giá thì dùng `BigDecimal`. Cột trong database đi theo kiểu Java: `BIGINT` cho `long`, `NUMERIC(19, 4)` cho `BigDecimal`. Số nguyên vượt cả `long` thì có `BigInteger`, code nghiệp vụ hiếm khi cần tới.
+Số nguyên vượt cả `long` thì có `BigInteger`, code nghiệp vụ hiếm khi cần.
 
 ## So sánh Long bằng == sai từ số 128
 
-Danh sách và `Map` của Java chỉ chứa được object, mà `int`, `long` thì không phải object. Vì vậy mỗi kiểu số có một class bọc bên ngoài, gọi là wrapper: `Integer` cho `int`, `Long` cho `long`. Java tự bọc (boxing) và tự mở (unboxing) khi cần, bạn ít khi để ý tới, cho tới lúc gặp hai chuyện này:
+**`==` giữa hai `Long` hỏi chúng có phải cùng một object không, nên hãy so bằng `Objects.equals` hoặc giữ id là `long`.**
+
+`List` và `Map` chỉ chứa được object, nên Java tự bọc `int` thành `Integer`, `long` thành `Long` (boxing) và tự mở ra (unboxing) khi cần:
 
 ```java
 Long a = 127L, b = 127L;    // a == b là true
@@ -169,15 +179,18 @@ Map<String, Integer> stock = new HashMap<>();
 int q = stock.get("x");     // NullPointerException
 ```
 
-`==` giữa hai object kiểm tra xem chúng có phải cùng một object trong bộ nhớ không. Java giữ sẵn object cho các số từ -128 tới 127 và dùng chung, nên số nhỏ thì tình cờ đúng. Test thường dùng id 1, 2, 3, còn khách thật có id 10452. Dùng `Objects.equals`, hoặc giữ id là `long` trong code của mình.
-
-Dòng cuối bị lỗi lúc unboxing: không có khoá `x` nên `get` trả về `null`, và Java không lấy được số `int` nào từ `null`.
+- Java giữ sẵn object cho các số từ -128 tới 127 và dùng chung, nên số nhỏ thì tình cờ đúng. Test thường dùng id 1, 2, 3, còn khách thật có id 10452.
+- Dòng cuối lỗi lúc unboxing: không có khoá `x` nên `get` trả về `null`, và Java không lấy được `int` từ `null`.
 
 ## So sánh String bằng equals, nối chuỗi bằng StringBuilder
 
-`String` cũng là object. Hai chuỗi giống nhau chưa chắc là cùng một object, nên phải so bằng `equals`. Ngoài ra, `String` tạo xong thì không sửa được (immutable). Nhờ vậy nhiều nơi giữ chung một chuỗi mà không sợ ai đổi.
+**Hai chuỗi giống nhau chưa chắc là cùng một object, nên phải so bằng `equals`. Mỗi lần nối lại tạo một chuỗi mới.**
 
-Đổi lại, mỗi lần nối là một chuỗi mới. Ghép vài mẩu trên một dòng thì dùng `+`. Có sẵn danh sách thì `String.join(",", ids)`. Trong vòng lặp thì dùng `StringBuilder`, bài [mảng và chuỗi](https://steelreed.com/posts/mang-va-chuoi-java/) có đo thử hai cách chênh nhau bao nhiêu.
+`String` tạo xong thì không sửa được (immutable), nhờ vậy nhiều nơi giữ chung một chuỗi mà không sợ ai đổi. Chọn cách nối:
+
+- Vài mẩu trên một dòng: `+`.
+- Có sẵn danh sách: `String.join(",", ids)`.
+- Trong vòng lặp: `StringBuilder`. Bài [mảng và chuỗi](https://steelreed.com/posts/mang-va-chuoi-java/) có đo thử `+` và `StringBuilder` chênh nhau bao nhiêu.
 
 ## Bài tập
 

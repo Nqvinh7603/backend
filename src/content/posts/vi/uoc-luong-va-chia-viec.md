@@ -97,11 +97,13 @@ Hãy đưa vài phương án để PM chọn, đừng tự hạ con số.
 
 ## 1. Tích hợp VNPay ước lượng 3 ngày, làm mất bốn tuần
 
-Agent dựng xong khung tích hợp VNPay trong một buổi sáng: tạo URL, ký HMAC, controller IPN. Dev báo PM "3 ngày là xong". **Bốn tuần sau** vẫn chưa lên production: IPN tới sau khi giữ chỗ hết hạn, job đối soát, tài khoản production chờ VNPay duyệt.
+**Khung code chạy được trong một buổi sáng chưa nói lên khi nào tính năng lên được production.**
+
+Agent dựng xong khung tích hợp VNPay: tạo URL, ký HMAC, controller IPN. Dev báo PM "3 ngày là xong". Bốn tuần sau vẫn chưa lên production, vì còn IPN tới sau khi giữ chỗ hết hạn, job đối soát, và tài khoản production chờ VNPay duyệt.
 
 ## 2. Nguyên nhân ước lượng phần mềm hay trượt
 
-Ước lượng thường trượt vì việc chưa chia đủ nhỏ, vì quên những việc ngoài viết code, và vì người ước lượng quá lạc quan. AI giúp viết code nhanh hơn, nên càng dễ quên phần còn lại.
+**Ước lượng trượt vì việc chưa chia đủ nhỏ, quên những việc ngoài viết code, và người ước lượng quá lạc quan.**
 
 | Nguyên nhân | Cách chữa | Khi có AI |
 | --- | --- | --- |
@@ -110,7 +112,7 @@ Agent dựng xong khung tích hợp VNPay trong một buổi sáng: tạo URL, k
 | Việc quá to ("tích hợp thanh toán: 5 ngày") | chia tới khi mỗi việc ≤ 2–3 ngày | AI liệt kê việc con, người duyệt |
 | Coi 5 ngày công là 5 ngày lịch | chia cho focus factor (thường 50–70%) | không đổi |
 
-Cảm nhận tốc độ không đáng tin: trong nghiên cứu METR 2025, 16 dev giàu kinh nghiệm chậm hơn 19% khi dùng AI mà tin mình nhanh hơn 20%. METR coi số đó đã cũ, nhưng bài học còn: **đo bằng số của team**.
+Hãy đo bằng số của team. Trong nghiên cứu METR 2025, 16 dev giàu kinh nghiệm chậm hơn 19% khi dùng AI mà tin mình nhanh hơn 20%. METR coi số đó đã cũ.
 
 ### 2.1 Khi nào dùng PERT, spike, story point và buffer
 
@@ -119,9 +121,11 @@ Cảm nhận tốc độ không đáng tin: trong nghiên cứu METR 2025, 16 de
 | PERT ba điểm | việc đã chia nhỏ, đã hiểu | còn nhiều điều chưa biết: spike trước |
 | Spike có timebox | chưa biết spec, sandbox, thư viện | đã làm việc tương tự ba lần |
 | Story point | trong team, lập kế hoạch theo velocity | nói với stakeholder; so hai team |
-| Buffer chung ở cuối | rủi ro đã biết | đệm vào từng việc (theo Parkinson's law, việc sẽ kéo dài cho hết phần đệm) |
+| Buffer chung ở cuối | rủi ro đã biết | đệm vào từng việc, vì việc sẽ kéo dài cho hết phần đệm (Parkinson's law) |
 
 ## 3. Cách tính PERT và báo khoảng thời gian cho PM
+
+**Báo PM một khoảng kèm giả định và rủi ro, tính từ E của từng lát rồi quy ra ngày lịch.**
 
 ```text
 Mỗi lát: O (suôn sẻ), M (khả năng cao nhất), P (rủi ro hợp lý xảy ra)
@@ -137,7 +141,7 @@ Giả định: tài khoản production VNPay được duyệt trong 2 tuần.
 Rủi ro: IPN muộn, sẽ rõ sau spike thứ Tư. Cập nhật lại thứ Sáu."
 ```
 
-Khi không kịp deadline, hãy đưa PM vài phương án để chọn: cắt scope, thêm người hoặc lùi ngày. Đừng tự hạ con số và đừng cắt chất lượng.
+Không kịp deadline thì đưa PM chọn: cắt scope, thêm người hoặc lùi ngày. Đừng tự hạ con số và đừng cắt chất lượng.
 
 ::::deep[Vertical slice và walking skeleton]
 Mỗi lát là một hành vi chạy được qua mọi tầng ("tạo URL thanh toán": API + ký + lưu attempt), không phải "viết toàn bộ entity". Chia theo tầng thì tới cuối mới biết các tầng có khớp không.
@@ -149,9 +153,9 @@ Theo dõi bằng **lát chạy trên staging**, không bằng "% code": "90% xon
 
 ## 4. Dùng AI để chia việc và kiểm lại bảng ước lượng
 
-**Giao cho AI:** chia tính năng thành lát dọc, liệt kê những việc hay bị quên (migration, alert, runbook, đối soát), tính PERT và σ, đề xuất câu hỏi cho spike.
+**Để AI liệt kê và tính, còn bạn kiểm xem bảng có đủ việc ngoài viết code và có dùng số đo của team không.**
 
-**Tự kiểm trong bảng ước lượng AI đưa:**
+Giao cho AI: chia tính năng thành lát dọc, liệt kê việc hay bị quên (migration, alert, runbook, đối soát), tính PERT và σ, đề xuất câu hỏi cho spike. Rồi tự kiểm:
 
 - [ ] Có test, review, migration, cấu hình, deploy, theo dõi cho từng lát.
 - [ ] Không lát nào > 3 ngày; điều chưa biết là spike có timebox.

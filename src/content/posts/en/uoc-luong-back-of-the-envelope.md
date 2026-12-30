@@ -110,17 +110,19 @@ Drop the `ledger_entry (account_id, id)` index to get the row near 40 bytes: it 
 - Where does peak ×10 come from? What about payday?
 ::::
 
-A team building a link shortener worked out 10,000 reads per second and chose 2 instances and one database. On the first campaign night the load reached 30,000. The connection pool ran dry and p99 went to 8 seconds.
-
-There was nothing wrong with their multiplication. They stopped at the average, but systems get overloaded at rush hour. Let's redo it from the start with the numbers they had: 10 million new links a day, each read about 100 times, kept for 4 years.
+A team building a link shortener works out 10,000 reads per second and picks 2 instances and one database. On campaign night, load reaches 30,000, the connection pool runs dry and p99 climbs to 8 seconds. They multiplied correctly but stopped at the average. This post redoes it: 10 million new links a day, each read about 100 times, kept for 4 years.
 
 ## Calculate QPS and storage from daily volume
 
-A day has 86,400 seconds. Round it to 100,000 and you can do the math in your head: 10 million links a day is 100 writes per second, times 100 is 10,000 reads. The error is about 15%, which won't change any decision.
+**Divide the daily volume by 100,000 seconds for the average, then multiply by a peak factor, because systems overload at the busiest hour.**
 
-The next step is the one that team missed: multiply by a peak factor. Rush hour is usually 2 to 3 times the average, and a flash sale can be 10 to 100 times. With 3 we get 30,000 reads and 300 writes per second.
-
-For storage, group the thousands: a million records of 1 KB is 1 GB. A link takes about 1.1 KB, so that's 11 GB a day, 16 TB in four years, and 48 TB with three copies. If the question doesn't give you a record size, guess one and say you're guessing.
+| Step | Calculation | Result |
+| --- | --- | --- |
+| Average writes | 10 million divided by 100,000 (rounded from 86,400, about 15% off) | 100 per second |
+| Average reads | 100 times the writes | 10,000 per second |
+| Peak | Times 3 (usually 2 to 3, a flash sale 10 to 100) | 30,000 reads, 300 writes |
+| Storage per day | About 1.1 KB per link, and a million 1 KB records is 1 GB | 11 GB |
+| Storage for four years | Times three copies | 16 TB becomes 48 TB |
 
 ```java
 long writesPerDay   = 10_000_000L;
@@ -135,33 +137,45 @@ long instances      = (long) Math.ceil(inFlight / 100) + 1;     // 100 per insta
 double codes        = Math.pow(62, 7);                   // 3.5 × 10¹²: 7 base62 chars is plenty
 ```
 
-The usual mistake here is mixing up KB and MB: you're a thousand times off and the number looks perfectly normal. Write the unit next to every number, and in code put it in the variable name as above.
+- If the task gives no record size, guess and say so.
+- Write the unit next to every number, and in code put it in the variable name. Mixing up KB and MB is off by a thousand and hard to notice.
 
 ## Calculate instances and connections with Little's Law
 
-Knowing there are 30,000 requests per second still doesn't tell you how many machines you need. You also need to know how long each one takes to process. If each takes 20 ms, then at any given moment 30,000 × 0.02 = 600 requests are being processed. This multiplication is called Little's Law, written `L = λ × W`.
+**Little's Law, `L = λ × W`: requests in progress equal requests per second times the time each one takes.**
 
-If one instance can hold about 100 requests at once, you need 6, plus one spare makes 7. That team had 2.
+| Case | Calculation | Needed |
+| --- | --- | --- |
+| 30,000 requests per second, 20 ms each | 30,000 × 0.02 = 600 requests at once | 6 machines holding about 100 each, plus one spare makes 7. The team had 2 |
+| 2,000 queries per second, 5 ms each | | 10 connections |
+| The database slows to 50 ms, same number of requests | | 100 connections |
 
-The same formula shows how a pool runs dry. With 2,000 queries per second at 5 ms each, only 10 connections are busy. Let the database slow down to 50 ms: the number of requests hasn't changed, but now you need 100 connections. Latecomers queue, their waiting time is added on top of the processing time, and everything keeps getting slower. So when a pool runs dry, check whether queries have become unusually slow before you make the pool bigger.
+When connections run short, newcomers queue and everything keeps getting slower. If a pool runs dry, check for unusually slow queries before you enlarge it.
 
 ## Use the estimate to choose caching, replicas and sharding
 
-Only calculate numbers that affect the design. Here, 30,000 reads is the reason to put Redis in front: at a 90% hit rate the database sees 3,000 reads per second, which a primary with one or two replicas can handle. 300 writes is easy for one database, so don't shard because of that. Storage is what will eventually force you to split the data, but in the first year each copy only reaches 4 TB, so there is time to prepare.
+**Only calculate numbers that affect the design, and estimate generously for things that are hard to change later.**
 
-Estimate high for things that are hard to change later, such as the length of the short code or the key you split data by. You can add instances and cache nodes any time, so estimate those tightly.
+| Number | Decision |
+| --- | --- |
+| 30,000 reads | Put Redis in front. With a 90% hit rate, 3,000 per second remain, which a primary and one or two replicas can handle |
+| 300 writes | One database is plenty, don't shard for this |
+| Storage | It will force you to split the data, but the first year is only 4 TB per copy, so there is time |
 
-When you compare options you'll also need a few numbers about speed. The order of magnitude is enough:
+- Estimate generously: code length, the key used to split data.
+- Estimate closely: instances and cache nodes, because you can add them at any time.
+
+Orders of magnitude worth remembering:
 
 | Operation | Takes about |
 | --- | --- |
 | Read from RAM | 100 ns |
-| Read a random 4 KB from an NVMe SSD | 10–100 µs |
-| One round trip inside a datacenter | 0.5 ms |
+| Random 4 KB read from an NVMe SSD | 10–100 µs |
+| Round trip inside one datacenter | 0.5 ms |
 | Simple indexed query on PostgreSQL | 1 ms |
-| One round trip Hanoi – Singapore | 30–50 ms |
+| Round trip Hanoi – Singapore | 30–50 ms |
 
-The last row is often forgotten in a design: calling a database in Singapore 5 times in a row costs at least 150 ms before any work gets done.
+Calling a database in Singapore 5 times in a row costs at least 150 ms before any work gets done.
 
 ## Exercises
 

@@ -90,17 +90,18 @@ A **blameless** postmortem asks how the system let the mistake through and blame
 - An action item like "remind the team to double-check" doesn't stop a repeat.
 ::::
 
-At 14:02 a deploy finishes. At 14:06 checkout starts failing for 15% of requests. Five engineers enter the chat channel almost together. Two restart pods. One raises the connection pool to 100. One hurries out a patch. The fifth reads logs. Nobody rolls back the 14:02 deploy, and nobody tells the customers.
-
-It takes 33 minutes for the errors to stop, when going back would have taken about 5. When they look for the cause there is no data left to examine, because the restarts have wiped the state of the pods.
-
-All five are good engineers and all of them were working. What they didn't have was an agreement, made beforehand, on who does what.
+At 14:02 a deploy finishes. At 14:06 checkout starts failing for 15% of requests. Five engineers jump in: two restart pods, one raises the connection pool to 100, one pushes a patch, one reads logs. Nobody rolls back the deploy or tells the customers, so it takes 33 minutes for the errors to stop, when going back would have taken about 5.
 
 ## Assign an incident commander and comms, declare the SEV
 
-The first person in the channel should take the coordinating role, called incident commander, and say so out loud. This person doesn't open the logs. They ask who is doing what, decide whether to roll back, call in more people, and make sure only one change happens at a time. If three people change three things and the errors stop, nobody knows which one did it.
+**One person coordinates, one handles communication, the rest fix. Only one change happens at a time.**
 
-Someone else handles communication (comms). Customers and managers want to know what is broken, what is being done, and when they will hear more. With a time given, nobody has to come in and ask "is it fixed yet":
+| Role | Job |
+| --- | --- |
+| Incident commander (IC), usually the first person in the channel | Doesn't open the logs. Asks who is doing what, decides whether to roll back, calls in more people |
+| Comms | Tells customers and managers what is broken, what is being done, and when they will hear more |
+
+If three people change three things and the errors stop, nobody knows which one did it. Give a time for the next update, so nobody has to come in and ask "is it fixed yet":
 
 ```text
 [SEV2] Card payments partially failing - IN PROGRESS
@@ -109,7 +110,7 @@ Doing: rolled back the 14:00 release, watching the error rate.
 IC: @an  Comms: @binh  Channel: #inc-payment  Next update: 14:45
 ```
 
-SEV is the severity, judged by how users are affected. If you aren't sure, go high. Lowering a SEV2 to a SEV3 costs a few messages, while calling a big incident SEV3 costs the first half hour, because too few people come.
+SEV is the severity, judged by the effect on users. If you aren't sure, go high. Lowering a SEV2 to a SEV3 costs a few messages, while calling a big incident too low costs the first half hour, because too few people come.
 
 ```mermaid
 flowchart LR
@@ -122,15 +123,19 @@ flowchart LR
 
 ## Roll back first, find the root cause later
 
-The first question is what just changed. If errors start 4 minutes after a deploy, roll that deploy back without waiting to know what is wrong with it. Yesterday's version ran all day, and a patch written in 10 minutes has been tried by nobody. If the feature is behind a flag, turning the flag off is faster still.
+**Ask first what just changed. If errors start after a deploy, roll it back without waiting to know what is wrong with it.**
 
-Sometimes you can't go back, for example when a migration has dropped a column the old version needs. Only then fix forward, with a very small patch. Adding pods helps only when the load has really grown. If the database is the bottleneck, more pods only give it more connections to serve and slow it down further.
-
-When nothing has changed, go from wide to narrow. Metrics tell you which service is failing and since when. Logs tell you what the error is. Traces tell you which step is slow.
+| Situation | What to do |
+| --- | --- |
+| Just deployed | Roll back. Yesterday's version ran all day, while a patch written in 10 minutes has been tried by nobody |
+| The feature has a flag | Turn the flag off, which is faster still |
+| You can't go back, for example a migration dropped a column the old version needs | Fix forward with a very small patch |
+| The load has really grown | Add pods. If the database is the bottleneck, more pods only slow it down further |
+| Nothing has changed | Check metrics (which service, since when), logs (what error), then traces (which step is slow) |
 
 ## Save thread dumps, heap dumps and logs before a pod restart
 
-A restart often stops the errors, but it also erases the data that would have told you why. If you have a few minutes, take one broken pod out of the load balancer and collect these from it. Restart the others.
+**A restart erases the data that shows why it failed. If you have a few minutes, keep one broken pod for its data and restart the others.**
 
 ```bash
 kubectl describe pod <pod>                    # Last State: OOMKilled, Exit Code 137
@@ -141,13 +146,14 @@ openssl s_client -connect host:443 -servername host </dev/null \
   | openssl x509 -noout -checkend 2592000     # exit 1 if it expires within 30 days
 ```
 
-The two `jcmd` commands need a JDK in the image. If the image only has a JRE, `kill -3 1` also prints a thread dump into the container's log. A heap dump freezes the JVM for a while, so take the pod out of traffic first. If you see exit code 137, that container is already dead and has no heap left to dump: take it from another pod whose memory is climbing.
-
-The last command checks when a TLS certificate expires. Use it when many connections start failing at the same moment and nobody deployed anything, because the usual cause is an expired certificate.
+- Take that pod out of the load balancer first, because a heap dump freezes the JVM for a while.
+- `jcmd` needs a JDK in the image. With only a JRE, `kill -3 1` also prints a thread dump into the container's log.
+- Exit code 137 means the container is dead and has no heap left. Take it from another pod whose memory is climbing.
+- The last command checks when a TLS certificate expires. Use it when many connections fail at the same moment and nobody deployed anything.
 
 ## Write a blameless postmortem with action items
 
-Within a day or two, while people still remember, write the postmortem. The outline is short:
+**Within a day or two, write down how the system let the mistake through, without blaming anyone.**
 
 ::::deep[Postmortem outline]
 ```markdown
@@ -161,11 +167,14 @@ Within a day or two, while people still remember, write the postmortem. The outl
 ```
 ::::
 
-The hard part is writing it without blaming anyone. "Engineer A ran the wrong command" gives you nothing to fix, and next time A will hide it. "The delete command in production doesn't ask for confirmation" can be fixed. Ask how the system let the mistake through.
+| Part | Doesn't help | Write this |
+| --- | --- | --- |
+| Cause | "Engineer A ran the wrong command"; next time A will hide it | "The delete command in production doesn't ask for confirmation" |
+| Action item | "Be more careful next time" | CI rejects a certain kind of query |
 
-The part about luck is worth writing too. "Luckily it happened during office hours" means it would have been worse at night, and you have just found something to do.
+Pick three to five tasks, each with a name and a date. Write down the luck as well: "luckily it happened during office hours" means it would have been worse at night, and that is something to work on.
 
-Finally pick three to five tasks, each with a name and a date. A good task changes the system, such as making CI reject a certain kind of query. "Be more careful next time" is forgotten within weeks. An AI can put the timeline together from the chat channel, but check it against the logs and the deploy history, because it tends to mix up time zones.
+If an AI puts the timeline together from the chat channel, check it against the logs and the deploy history, because it tends to mix up time zones.
 
 ## Exercises
 

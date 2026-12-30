@@ -95,30 +95,35 @@ void unlock(String key) {
 }
 ```
 
-Thử cho A lấy khoá với hạn 200 ms, rồi bị JVM dừng để dọn rác mất 300 ms. Khoá hết hạn, B lấy được. A tỉnh dậy, làm nốt việc và gọi `unlock`, xoá luôn khoá của B. C tới sau cũng lấy được. Lúc này B và C cùng đang bán một cái ghế.
+A lấy khoá với hạn 200 ms, rồi bị JVM dừng để dọn rác mất 300 ms. Khoá hết hạn, B lấy được. A chạy tiếp và gọi `unlock`, xoá luôn khoá của B, nên C cũng lấy được. Lúc này B và C cùng đang bán một cái ghế.
 
 ## Giá trị của khoá phải là token ngẫu nhiên của người giữ
 
-Giá trị của khoá là số `1`, giống nhau với mọi người, nên `unlock` không có cách nào biết khoá trong Redis còn là của mình không. Đó là lỗi thứ nhất.
+**Lỗi thứ nhất: giá trị khoá là `1` với mọi người, nên `unlock` không biết khoá trong Redis còn là của mình không.**
 
-Mỗi lần lấy khoá, sinh một mã ngẫu nhiên và ghi nó làm giá trị: `SET lock:order:42 <mã> NX PX 30000`. Lúc nhả thì so mã trước rồi mới xoá. Hai bước này phải nằm trong một script Lua, vì khoá có thể hết hạn đúng vào giữa. Redis 8.4 có sẵn lệnh làm việc đó là `DELEX key IFEQ <mã>`, Valkey 9 thì có `DELIFEQ`. Gia hạn khoá cũng phải so mã y như vậy.
+1. Lúc lấy khoá, sinh một mã ngẫu nhiên làm giá trị: `SET lock:order:42 <mã> NX PX 30000`.
+2. Lúc nhả hay gia hạn, so mã trước rồi mới làm.
+
+So mã và xoá phải nằm trong một script Lua, vì khoá có thể hết hạn đúng vào giữa. Redis 8.4 có sẵn lệnh `DELEX key IFEQ <mã>`, Valkey 9 có `DELIFEQ`.
 
 ## Bốn lỗi khác: TTL, nhiều khoá, unlock bất đồng bộ, retry
 
-Đọc tiếp các hàm gọi tới `lock`, bạn gặp thêm bốn lỗi:
+**Bốn lỗi này nằm ở các hàm gọi tới `lock`, nên chỉ đọc hai hàm `lock` và `unlock` thì không thấy.**
 
-1. Hạn khoá bị nhân 1000 hai lần, ở hai lớp khác nhau. Cấu hình ghi 300.000, ý là 5 phút, ra tới Redis thành 9,5 năm. Khai báo bằng `Duration` và viết `ttl: 30s` thì không còn chỗ để nhầm.
-2. Đặt nhiều ghế thì các khoá được lấy song song. Hai khách chọn chung vài ghế sẽ mỗi người giữ một nửa rồi cùng thất bại, thử lại, lại thất bại. Lấy lần lượt theo thứ tự đã sắp xếp, và khi hỏng giữa chừng thì chỉ nhả những khoá mình đang giữ.
-3. `unlock` được đẩy sang một thread pool. Method trả về rồi mà khoá vẫn còn, nhả lỗi cũng không ai biết. Pool này lại không giới hạn số thread, nên khi Redis chậm, số thread cứ tăng cho tới khi service chết. Nhả ngay trong `finally`.
-4. Vòng chờ khoá bắt mọi exception rồi trả `false`. Redis chết thì khách thấy "ghế đang bận". Đặt một hạn chót cho cả vòng chờ, nghỉ một khoảng ngẫu nhiên giữa các lần, còn lỗi kết nối thì ném ra ngoài.
+| Lỗi | Hậu quả | Sửa |
+| --- | --- | --- |
+| Hạn khoá bị nhân 1000 hai lần, ở hai lớp | Cấu hình 300.000, ý là 5 phút, thành 9,5 năm | Khai báo bằng `Duration`, viết `ttl: 30s` |
+| Đặt nhiều ghế thì lấy khoá song song | Hai khách mỗi người giữ một nửa rồi cùng thất bại, thử lại vẫn vậy | Lấy lần lượt theo thứ tự đã sắp xếp. Hỏng giữa chừng thì chỉ nhả khoá mình đang giữ |
+| `unlock` đẩy sang thread pool không giới hạn | Method trả về mà khoá vẫn còn, nhả lỗi không ai biết. Redis chậm thì số thread tăng tới khi service chết | Nhả ngay trong `finally` |
+| Vòng chờ bắt mọi exception rồi trả `false` | Redis chết mà khách thấy "ghế đang bận" | Đặt hạn chót cho cả vòng chờ, nghỉ ngẫu nhiên giữa các lần, ném lỗi kết nối ra ngoài |
 
 ## Khoá Redis hết hạn khi đang xử lý và fencing token
 
-Sửa hết năm lỗi trên thì vẫn còn lỗi thứ sáu: hai người cùng giữ khoá. Trong ví dụ ở đầu bài, dù A không còn xoá nhầm khoá của B, A vẫn tỉnh dậy sau khi khoá đã hết hạn và vẫn ghi xuống database. Khoá nào có hạn giờ cũng gặp lỗi này. Redis failover sang replica cũng gây ra lỗi tương tự, khi replica chưa kịp nhận khoá vừa ghi.
+**Khoá nào có hạn giờ cũng có lúc hai người cùng giữ. Muốn chặn thì nơi nhận lệnh ghi phải tự kiểm bằng fencing token.**
 
-Thử với một chuyến bay 100 ghế, khoá hạn 5 ms mà mỗi lượt xử lý mất 10 ms, kết quả là bán ra 311 vé.
+Dù A không còn xoá nhầm khoá của B, A vẫn chạy tiếp sau khi khoá hết hạn và vẫn ghi xuống database. Redis failover khi replica chưa kịp nhận khoá cũng gây ra lỗi này.
 
-Muốn chặn thì nơi nhận lệnh ghi phải tự kiểm. Mỗi lần cấp khoá kèm một số tăng dần, gọi là fencing token. Bảng ghế nhớ số lớn nhất nó từng thấy và từ chối số nhỏ hơn:
+Fencing token là số tăng dần, cấp kèm mỗi lần lấy khoá. Bảng ghế nhớ số lớn nhất từng thấy và từ chối số nhỏ hơn:
 
 ```java
 try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Duration.ofSeconds(2))
@@ -132,15 +137,22 @@ try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Dur
 // B ghi với token 2: true; A tỉnh dậy ghi với token 1: false
 ```
 
-Khi câu lệnh ghi có kiểm tra phiên bản như vậy, bài thử trên bán đúng 100 vé.
+Thử với chuyến bay 100 ghế, khoá hạn 5 ms, mỗi lượt xử lý mất 10 ms: không có fencing token thì bán ra 311 vé, có thì bán đúng 100.
 
-Redisson làm sẵn mã người giữ và tự gia hạn khoá mỗi 10 giây khi bạn không đặt hạn, nên dùng nó tốt hơn tự viết. `RFencedLock` của nó còn cấp luôn số tăng dần. Nhưng JVM dừng thì phần gia hạn cũng dừng, và việc so số ở bảng ghế vẫn là của bạn. Redlock, tức lấy khoá trên đa số của nhiều node Redis, đỡ được chuyện một node chết và không đỡ được chuyện client bị treo.
+- Redisson làm sẵn mã người giữ và tự gia hạn mỗi 10 giây khi bạn không đặt hạn, nên tốt hơn tự viết. JVM dừng thì phần gia hạn cũng dừng.
+- `RFencedLock` của Redisson cấp luôn số tăng dần, nhưng việc so số ở bảng ghế vẫn là của bạn.
+- Redlock lấy khoá trên đa số của nhiều node Redis. Cách này chịu được một node chết, không chịu được client bị treo.
 
 ## Khi nào dùng khoá của database thay cho Redis lock
 
-Trước khi duyệt, hỏi người viết xem khoá hỏng thì chuyện gì xảy ra. Nếu chỉ là hai máy cùng gửi một báo cáo, khoá một node Redis với mã ngẫu nhiên là đủ. Nếu là bán một ghế cho hai người thì đừng chỉ dựa vào khoá Redis.
+**Thứ cần giữ là một dòng trong bảng thì dùng khoá của database. Khoá Redis để dành cho việc nằm ngoài database.**
 
-Với ghế, thứ cần giữ là một dòng trong bảng. `UPDATE ... WHERE holder IS NULL` rồi xem có dòng nào đổi không, vậy là xong, khoá tự nhả khi transaction kết thúc. Mình để dành khoá Redis cho việc nằm ngoài database, như gọi API của đối tác hay chạy job trên một máy duy nhất. Các cách khoá trong database có ở bài [optimistic và pessimistic locking](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
+| Khoá hỏng thì sao | Nên dùng |
+| --- | --- |
+| Bán một ghế cho hai người | `UPDATE ... WHERE holder IS NULL` rồi xem có dòng nào đổi không. Khoá tự nhả khi transaction kết thúc |
+| Hai máy cùng gửi một báo cáo | Khoá một node Redis với mã ngẫu nhiên là đủ |
+
+Việc ngoài database là gọi API của đối tác hay chạy job trên một máy duy nhất. Các cách khoá trong database có ở bài [optimistic và pessimistic locking](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
 
 ## Bài tập
 

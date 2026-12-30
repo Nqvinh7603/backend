@@ -81,19 +81,17 @@ Server chỉ sắp xếp theo field trong whitelist, đổi tên field sang tên
 - Sắp xếp theo `updated_at`, dòng nhảy qua lại giữa các trang.
 ::::
 
-Job đối soát chạy mỗi đêm, gọi `GET /transactions?page=N&size=100` từ trang 0 tới khi hết. Đêm qua, giữa lúc nó đang đọc, có người xoá hai giao dịch ở trang đầu. Mọi dòng phía sau dồn lên hai chỗ. Hai giao dịch đáng lẽ mở đầu trang kế tiếp giờ nằm ở cuối trang vừa đọc xong, và job không quay lại đó nữa.
-
-Job không báo lỗi gì, nhưng hai giao dịch đó chưa từng được đối soát. Trong khi đó trang 1.500 mất 800 ms, vì database phải đọc 150.000 dòng rồi bỏ đi để lấy 100 dòng.
+Job đối soát chạy mỗi đêm, gọi `GET /transactions?page=N&size=100` tới khi hết. Đêm qua có người xoá hai giao dịch ở trang đầu lúc job đang đọc, mọi dòng phía sau dồn lên hai chỗ. Hai giao dịch rơi vào trang đã đọc nên không được đối soát, mà job không báo lỗi. Trang 1.500 còn mất 800 ms, vì database đọc 150.000 dòng rồi bỏ đi để lấy 100 dòng.
 
 ## Cursor pagination: nhớ dòng cuối thay cho số trang
+
+**Nhớ dòng cuối đã đọc rồi xin các dòng đứng sau nó, thì xoá dữ liệu phía trước không làm sót dòng nào.**
 
 ```mermaid
 flowchart LR
   O["OFFSET 100000"] --> S["đọc rồi vứt 100.000 dòng<br/>sót/lặp khi dữ liệu đổi"]
   C["cursor: (created_at, id) < (...)"] --> F["đọc đúng 10 dòng<br/>không sót"]
 ```
-
-Số trang là một vị trí, mà vị trí thì xê dịch. Nếu client nhớ dòng cuối đã đọc và lần sau xin những dòng đứng sau nó, thì ai xoá gì ở phía trước cũng không ảnh hưởng. Database nhảy thẳng tới chỗ đó trên index nên trang nào cũng nhanh như trang đầu. Cách này gọi là cursor hoặc keyset pagination.
 
 ```java
 record Cursor(Instant createdAt, long id) {
@@ -114,13 +112,19 @@ String sql = """
 // trang 1 hay trang 10.000 đều ~0,02 ms; dòng bị xoá giữa hai lần gọi không làm sót dòng khác
 ```
 
-Làm sai một trong ba điểm sau thì cursor vẫn sót dòng. Hai giao dịch có thể cùng `created_at`, nên phải kèm `id` để phân định. Index phải đúng thứ tự với `ORDER BY`. Và đừng đổi thời gian sang mili giây khi đóng gói cursor: PostgreSQL lưu tới micro giây, phần bị cắt đi đủ để vài dòng trong cùng mili giây đó biến mất.
+Cách này gọi là cursor hoặc keyset pagination. Database nhảy thẳng tới chỗ đó trên index nên trang nào cũng nhanh như trang đầu. Làm sai một trong ba điểm sau thì vẫn sót dòng:
 
-Lấy dư một dòng để biết còn trang sau không, khỏi phải `COUNT(*)`. Trả cursor ra dưới tên `next_cursor` và coi nó là một chuỗi client không cần hiểu, để sau này bạn đổi cách sắp xếp mà không làm hỏng client nào. Nhưng Base64 ai cũng giải mã được, nên mỗi request vẫn phải kiểm quyền và áp lại điều kiện lọc. Đừng nhét `tenant_id` vào cursor rồi tin nó.
+- Kèm `id`, vì hai giao dịch có thể cùng `created_at`.
+- Index đúng thứ tự với `ORDER BY`.
+- Giữ đủ micro giây khi đóng gói cursor. Cắt xuống mili giây là mất vài dòng trong cùng mili giây đó.
+
+Lấy dư một dòng để biết còn trang sau không, khỏi `COUNT(*)`. Client coi `next_cursor` là chuỗi không cần hiểu, để sau này bạn đổi được cách sắp xếp.
+
+Base64 ai cũng giải mã được, nên mỗi request vẫn phải kiểm quyền và lọc lại. Đừng tin `tenant_id` lấy từ cursor.
 
 ## Deferred join: giảm chi phí OFFSET khi cần số trang
 
-Cursor chỉ lấy được trang kế tiếp, không nhảy thẳng tới trang 37. Trang quản trị cần thanh số trang thì vẫn dùng `OFFSET`, và giảm chi phí bằng deferred join: phân trang trên index để lấy mười `id` trước, rồi mới lấy đủ cột cho mười dòng đó.
+**Cần nhảy tới một số trang thì vẫn phải dùng `OFFSET`, nhưng chỉ chạy nó trên index rồi mới lấy đủ cột.**
 
 ```sql
 SELECT u.* FROM (
@@ -130,23 +134,41 @@ SELECT u.* FROM (
 ORDER BY u.created_at DESC, u.id DESC;
 ```
 
-Đo trên bảng 200.000 dòng, cách này đọc ít hơn khoảng 10 lần. Nó vẫn chậm dần theo số trang, và trên PostgreSQL chỉ nhanh khi bảng đã `VACUUM`. Job quét toàn bộ dữ liệu thì đừng dùng.
+| | Cursor | Deferred join |
+| --- | --- | --- |
+| Nhảy tới trang 37 | Không | Được |
+| Trang càng sâu | Vẫn nhanh | Chậm dần, dù đọc ít hơn khoảng 10 lần (bảng 200.000 dòng) |
+| Dùng cho | Job quét toàn bộ, danh sách xem tiếp | Trang quản trị có thanh số trang |
+
+Trên PostgreSQL, deferred join chỉ nhanh khi bảng đã `VACUUM`.
 
 ## Method idempotent: gọi lại an toàn khi timeout
 
-Timeout không cho bạn biết server đã làm hay chưa. Thư viện HTTP, proxy, service mesh nhiều khi tự gọi lại giúp, và gọi lại có an toàn không thì tuỳ method.
+**Timeout không cho biết server đã làm hay chưa, nên chỉ gọi lại khi gọi nhiều lần cũng ra cùng một trạng thái.**
 
-Một method gọi là idempotent khi gọi một lần hay năm lần, trạng thái trên server cuối cùng như nhau. PUT ghi đè toàn bộ nên idempotent. DELETE cũng vậy, dù lần thứ hai trả 404, vì điều được nói tới là dữ liệu chứ không phải response. GET thì còn không đổi gì cả. POST tạo ra thứ mới mỗi lần gọi, nên gọi lại một lệnh chuyển tiền là chuyển lần hai, trừ khi có `Idempotency-Key` như ở [phần 2](https://steelreed.com/posts/rest-api-async-job-va-idempotency-key/).
+| Method | Gọi lại được không | Vì sao |
+| --- | --- | --- |
+| GET | Được | Không đổi gì |
+| PUT | Được | Ghi đè toàn bộ |
+| DELETE | Được | Lần hai trả 404, nhưng dữ liệu vẫn như nhau |
+| PATCH | Tuỳ nội dung | `{"age": 34}` thì được, "cộng thêm 10 vào số dư" thì không |
+| POST | Không | Chuyển tiền lần hai, trừ khi có `Idempotency-Key` như ở [phần 2](https://steelreed.com/posts/rest-api-async-job-va-idempotency-key/) |
 
-PATCH thì tuỳ nội dung. `{"age": 34}` gửi mấy lần cũng thế. "Cộng thêm 10 vào số dư" thì mỗi lần một khác. Khi thiết kế, cố cho client gửi giá trị cuối cùng họ muốn, đừng gửi phần chênh lệch.
+Thư viện HTTP, proxy, service mesh nhiều khi tự gọi lại. Vì vậy PATCH nên nhận giá trị cuối cùng, đừng nhận phần chênh lệch.
 
 ## Đặt URL, version và tham số sort cho API công khai
 
-Khi API thay đổi, client nội bộ có thể sửa ngay, còn client của đối tác có khi mất cả năm. Vì vậy hãy viết đặc tả OpenAPI và cho người dùng nó xem trước khi code, rồi để CI so bản mới với bản cũ và báo khi có thay đổi làm hỏng client.
+**Client của đối tác có khi mất cả năm mới sửa được, nên hãy chốt URL, version và `sort` từ đầu.**
 
-URL dùng danh từ số nhiều kèm phiên bản: `/v1/orders`. Hành động không khớp với method nào thì biến nó thành danh từ, như `POST /v1/orders/145/cancellation`. Nhiều team để cả tên service vào đường dẫn, `/order-service/v1/orders`, vì gateway dễ chia đường. Gọi nội bộ thì được. Với API công khai, khi bạn tách `order-service` làm đôi thì mọi đối tác phải sửa code, nên để gateway tự ánh xạ `/v1/orders` tới service bên trong.
+| Việc | Nên làm |
+| --- | --- |
+| Đặc tả | Viết OpenAPI cho người dùng xem trước khi code, CI báo khi có thay đổi làm hỏng client |
+| URL | Danh từ số nhiều kèm phiên bản: `/v1/orders` |
+| Hành động không khớp method nào | Biến thành danh từ: `POST /v1/orders/145/cancellation` |
+| Tên service trong URL, `/order-service/v1/orders` | Chỉ dùng nội bộ. API công khai thì gateway ánh xạ, nếu không tách service là mọi đối tác phải sửa code |
+| `sort` | Bảng tên được phép như `SORTABLE`, mỗi cột có index, luôn thêm `id` vào cuối |
 
-Tham số `sort` cũng nên quyết từ đầu. Tên cột trong `ORDER BY` không truyền như tham số được, còn ghép thẳng chuỗi client gửi thì tạo lỗ hổng SQL injection. Giữ một bảng tên được phép như `SORTABLE` ở trên, mỗi cột trong đó phải có index, và luôn thêm `id` vào cuối.
+Tên cột trong `ORDER BY` không truyền như tham số được. Ghép thẳng chuỗi client gửi là tạo lỗ hổng SQL injection.
 
 ## Bài tập
 

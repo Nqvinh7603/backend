@@ -85,13 +85,11 @@ Write many unit tests and few E2E tests. The most valuable one is a **concurrenc
 - Calling `this.create(...)` inside the class, so there is no transaction.
 ::::
 
-The first version of the booking method reads naturally: look up the free rooms, and if there are enough, subtract and save the booking. The single-threaded test is green. You add a test with 20 threads booking the last room, and 3 bookings succeed.
-
-`@Transactional` doesn't prevent this, because the method already had it. A transaction makes everything save together or not at all. It doesn't stop two people from both reading "1 left".
+The first version of the booking method looks up the free rooms, and if there are enough, subtracts and saves the booking. The single-threaded test is green, but with 20 threads booking the last room, 3 bookings succeed. The method already has `@Transactional`, but a transaction doesn't stop two people from both reading "1 left".
 
 ## Prevent overbooking with a conditional UPDATE
 
-The bug happens because another thread can read the same old number between your read and your write. If the database checks and subtracts in a single statement, that gap is gone:
+**Let the database check and subtract in a single `UPDATE`, so no thread can read the old room count in between.**
 
 ```java
 public interface RoomInventoryRepository extends JpaRepository<RoomInventory, RoomInventoryId> {
@@ -104,15 +102,22 @@ public interface RoomInventoryRepository extends JpaRepository<RoomInventory, Ro
 }
 ```
 
-The `room_inventory` table from [part 1](https://steelreed.com/en/posts/pet-project-thuc-hanh/) has one row per night. A guest staying three nights needs this statement to change three rows. The second person waits for the first one's row locks, and when their turn comes MySQL checks the condition against the latest numbers, finds no room left, and changes nothing.
+The `room_inventory` table from [part 1](https://steelreed.com/en/posts/pet-project-thuc-hanh/) has one row per night, so a three-night stay needs this statement to change three rows.
 
-Fewer rows than nights means some night was full. Throw a `RuntimeException`, and the nights that were just taken are given back too. Notice `stay_date < :checkout`: a guest who checks out on the 5th doesn't occupy the night of the 5th. Write `<=` by mistake and every booking is off by one night.
+- The second person waits for the first one's row locks. Then MySQL checks the condition against the latest numbers, finds no room left, and changes nothing.
+- Fewer rows than nights means some night was full. Throw a `RuntimeException` so the nights just taken are given back.
+- It is `stay_date < :checkout` because a guest who checks out on the 5th doesn't occupy that night. With `<=`, every booking is off by one night.
 
-Locking first with `SELECT … FOR UPDATE` is also correct, and you need it when the check takes several steps in Java. I keep it as the second choice because the locks are held longer. Optimistic locking with a `version` column suits places with little contention. For a holiday room that many people book at the same moment, most of them would have to try again.
+| Alternative | When to use it | Trade-off |
+| --- | --- | --- |
+| `SELECT … FOR UPDATE` | The check takes several steps in Java | Locks are held longer |
+| Optimistic locking, `version` column | Little contention | For a holiday room, most people have to try again |
 
 ## Use an Idempotency-Key to prevent duplicate bookings
 
-A guest books on a phone, the network drops, and the app never gets the answer, so it sends the request again. The server sees two valid requests and creates two bookings. To recognize the repeat, the app has to send a code generated when the guest pressed the button, in the `Idempotency-Key` header, and reuse the same code when it resends. The database keeps a unique key on the pair of user and code.
+**The app sends a code generated at the button press and reuses it on a resend. A unique key on user and code blocks the duplicate.**
+
+When the network drops, the app resends. Without this code, the server sees two valid requests and creates two bookings. The code goes in the `Idempotency-Key` header.
 
 ```java
 @Transactional
@@ -127,25 +132,41 @@ public BookingResponse create(long userId, String idemKey, CreateBookingRequest 
 }
 ```
 
-The second attempt violates `UNIQUE`, the whole transaction is dropped, and the rooms it took are given back. Catch that error outside `create`, read the existing booking, and return it to the app. Catching it inside doesn't work, because that transaction is already broken. The caller has to live in a different bean, otherwise `@Transactional` [doesn't run](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/). There is one more bug in this part, and you will look for it in Exercise 1.
+1. The second attempt violates `UNIQUE`, the whole transaction is dropped, and the rooms it took are given back.
+2. Catch that error outside `create`, because the transaction inside is already broken. Read the existing booking and return it to the app.
+3. Keep the caller in a different bean, otherwise `@Transactional` [doesn't run](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/).
 
-A new booking is pending and holds the room for 15 minutes. A job clears the expired ones, again with a conditional statement, `WHERE status = 'PENDING'`, so that it doesn't cancel a guest who has just paid.
+There is one more bug in this part, and you will look for it in Exercise 1.
+
+A new booking holds the room for 15 minutes. The job that clears expired ones also uses a condition, `WHERE status = 'PENDING'`, so it doesn't cancel a guest who has just paid.
 
 ## Booking API design, the 409 status and time zones
 
-Searching is `GET /api/v1/hotels` with the filters in the URL, so a guest can copy the link and send it to someone. Booking is `POST /api/v1/bookings`, which returns 201 with the address of the new booking, or 409 when the rooms are gone. Keep 409 apart from 400: 400 means the request is malformed or missing data, while 409 means the request is fine but the rooms are gone. The app can then show a different message for each.
+**Return 409 when the request is fine but the rooms are gone, and 400 when the request is wrong, so the app can show different messages.**
 
-"Today" is also easy to get wrong. The server runs on UTC, the hotel is in Hanoi, and at 6 in the morning the server still thinks it is yesterday. Pass in a `Clock` and calculate in the hotel's time zone.
+- Search: `GET /api/v1/hotels`, with filters in the URL so a guest can copy the link and send it to someone.
+- Booking: `POST /api/v1/bookings`, which returns 201 with the address of the new booking.
+- "Today" follows the hotel's time zone, using an injected `Clock`. At 6 in the morning in Hanoi, a server on UTC still thinks it is yesterday.
 
 ## Test 20 concurrent threads with Testcontainers and MySQL
 
-This is the test most worth writing in this project: exactly 1 room left, and 20 threads waiting on one `CountDownLatch` before they all go. Expect 1 successful booking, 19 `RoomUnavailableException`s, and `booked_rooms` equal to `total_rooms`. Run it against the old version first and watch it fail, otherwise you don't know whether it can catch the bug.
+**Run the multi-threaded test on real MySQL, and run it against the old code first to be sure it catches the bug.**
 
-Use Testcontainers to run a real MySQL. H2 locks rows differently, so a green test on H2 doesn't prove the code is correct on MySQL. Being able to describe this test in an interview, with the 3 bookings you saw before the fix, is far more convincing than "I handled concurrency".
+1. Leave exactly 1 room, with 20 threads waiting on one `CountDownLatch` before they all go.
+2. Expect 1 successful booking, 19 `RoomUnavailableException`s, and `booked_rooms` equal to `total_rooms`.
+
+Testcontainers runs a real MySQL. H2 locks rows differently, so a green test on H2 doesn't prove the code is correct on MySQL. In an interview, describe this test with the 3 bookings you saw before the fix.
 
 ## Packages by feature and the build order
 
-The code is split by feature: `hotel`, `inventory`, `booking`, each folder with its own controller, service and repository. To change how booking works, you open one folder. Build it in steps that each run on their own: a skeleton with CI, search, booking together with its multi-threaded test, and only then a load test to see whether you meet 300 ms at 50 requests per second.
+**Split the code by feature, `hotel`, `inventory`, `booking`, so changing how booking works opens only one folder.**
+
+Each folder has its own controller, service and repository. Build in steps that each run on their own:
+
+1. A skeleton with CI.
+2. Search.
+3. Booking together with its multi-threaded test.
+4. A load test to see whether you meet 300 ms at 50 requests per second.
 
 ## Exercises
 

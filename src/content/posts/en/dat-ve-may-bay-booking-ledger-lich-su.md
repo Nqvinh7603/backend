@@ -82,9 +82,11 @@ Several parties edit one booking. With **optimistic locking**, every write carri
 - Using optimistic locking on the seat counter, which makes hundreds of requests retry.
 ::::
 
-A customer buys a round trip for 6,820,000 VND and a week later asks for a refund on the return flight only. The support agent opens the booking and finds one `amount` column. Nothing says what the return leg cost or which fees were in it, so they halve the total, although the two directions rarely cost the same.
+A customer buys a round trip for 6,820,000 VND and a week later asks for a refund on the return flight only. The support agent opens the booking and finds one `amount` column, with nothing about what the return leg cost. They halve the total, although the two directions rarely cost the same.
 
 ## Split a booking by flight direction and by charge
+
+**Store a booking like a receipt, with one row per direction and one per charge, and each direction can be refunded on its own.**
 
 ```mermaid
 erDiagram
@@ -94,24 +96,36 @@ erDiagram
     LEDGER_TRANSACTION ||--|{ ENTRY : "sums to 0"
 ```
 
-To refund one direction on its own, store the booking like a receipt: the top says who bought and the total, and each charge has its own line below. `booking` holds who booked, the status and the total. `booking_direction` has one row per direction. `booking_line` has each charge for that direction: fare, fees, VAT. Refunding the return means finding the `RETURN` direction and adding up its lines.
+| Table | What it holds |
+| --- | --- |
+| `booking` | Who booked, the status, the total sent to the payment gateway |
+| `booking_direction` | One row per direction |
+| `booking_line` | Each charge for that direction: fare, fees, VAT |
 
-The total on `booking` could be recomputed from the lines, but store it anyway, because it's the number you sent to the payment gateway. Add a daily reconciliation query that reports when the two disagree.
+Refunding the return means adding up the lines of the `RETURN` direction. The total on `booking` and the sum of the lines can differ because of rounding, so run a daily reconciliation query.
 
-They usually disagree because of rounding. Take three lines of 333,333 VND with 10% VAT: rounding each line and adding gives 99,999, while working from the total gives 100,000. Either is fine as long as the whole system uses one of them, written in one place, and stores the rounded value in `booking_line`. Keep money as a `bigint` in the smallest unit, with a currency code. Avoid `double`, whose errors add up.
+| 10% VAT on three lines of 333,333 VND | Result |
+| --- | --- |
+| Round each line, then add | 99,999 |
+| Work from the total | 100,000 |
+
+- Pick one way for the whole system, write it in one place, and store the rounded value in `booking_line`.
+- Keep money as a `bigint` in the smallest unit, with a currency code. Errors in `double` add up.
 
 ## Record payments and gateway fees in a double-entry ledger
 
-The customer paid 6,820,000 VND, and a few days later the bank receives only 6,744,980, because the payment gateway took a 1.1% fee, which is 75,020. With nothing but a `paid = true` column, nobody can explain the gap. Accountants record each movement of money as a transaction whose lines always add up to 0:
+**Record each movement of money as a transaction whose lines add up to 0, so that every gap can be explained.**
+
+The customer paid 6,820,000 VND, but the bank receives only 6,744,980 because the gateway took a 1.1% fee, which is 75,020. A `paid = true` column can't explain that gap.
 
 ```text
 PAYMENT   GATEWAY_CLEARING +6820000   CUSTOMER_PREPAID -6820000
 PAYOUT    BANK             +6744980   GATEWAY_FEE        +75020   GATEWAY_CLEARING -6820000
 ```
 
-`GATEWAY_CLEARING` is money the gateway is holding for you. After both transactions its balance is back to 0. If it isn't, the gateway hasn't paid out in full. AI tools often suggest a tidier table, one row per transaction with `debit_account` and `credit_account` columns. That table can't record the second transaction, which has three lines.
+`GATEWAY_CLEARING` is money the gateway is holding for you; until it is back to 0, the gateway hasn't paid out in full. A one-row table with `debit_account` and `credit_account` can't record the second transaction, which has three lines.
 
-A transaction can have any number of lines, so something has to guarantee that they add up to 0. A `CHECK` only sees one row. PostgreSQL has a kind of trigger that waits until `COMMIT`, when all the lines are in:
+A `CHECK` only sees one row. To check the sum, PostgreSQL has a kind of trigger that waits until `COMMIT`:
 
 ```sql
 CREATE TABLE entry (
@@ -133,15 +147,24 @@ CREATE CONSTRAINT TRIGGER entry_balanced AFTER INSERT ON entry
 -- a single +100 entry fails at COMMIT. Add REVOKE UPDATE, DELETE ON entry.
 ```
 
-Insert a single +100 line and commit, and PostgreSQL answers `ledger transaction 1 is not balanced` and rolls the whole transaction back. Rows in `entry` are only added, never changed. A mistake is fixed by adding a reversing transaction, which is why `UPDATE` and `DELETE` are revoked. Gateways often send their payment notification (IPN) twice, so the gateway's transaction id needs a `UNIQUE` constraint to keep it from being posted twice. MySQL has no such trigger; there you check in code and run `GROUP BY txn_id HAVING sum(amount) <> 0` every day.
+- Insert a single +100 line and commit: PostgreSQL reports `ledger transaction 1 is not balanced` and rolls the whole transaction back.
+- A wrong entry: add a reversing transaction. `UPDATE` and `DELETE` are revoked.
+- The gateway sends its payment notification (IPN) twice: put `UNIQUE` on the gateway's transaction id.
+- MySQL has no such trigger: check in code and run `GROUP BY txn_id HAVING sum(amount) <> 0` every day.
 
 ## Use version and booking_history when several parties edit a booking
 
-Several parties edit a booking: the customer, the IPN, support staff, the job that expires unpaid bookings. When two of them read and then both write, the second overwrites the first. A `version` column is enough: every write carries `WHERE version = ?` and adds one, and 0 updated rows means somebody else wrote first. JPA does this with `@Version` and throws `ObjectOptimisticLockingFailureException`.
+**Every write carries `WHERE version = ?` and adds one to `version`. If 0 rows are updated, somebody else wrote first.**
 
-In the same transaction, copy a row into `booking_history`: the version number, the new status and who changed it. Support uses this table to answer customers who ask why their booking changed. Don't use `version` for the seat counter. There, hundreds of requests read the same version, one wins and all the others retry. Use a [conditional UPDATE](https://steelreed.com/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi/) for that.
+The customer, the IPN, support staff and the job that expires unpaid bookings all edit a booking. Without `version`, the later write overwrites the earlier one.
 
-A booking also comes with passengers' documents. ID and passport numbers are personal data, protected in Vietnam by Law 91/2025/QH15 since January 1, 2026, and by GDPR in Europe. Encrypt that column with a key kept in a KMS, and mask it in logs.
+| Task | How |
+| --- | --- |
+| Check the version in JPA | `@Version`, which throws `ObjectOptimisticLockingFailureException` when someone wrote first |
+| Answer why a booking changed status | In the same transaction, write `booking_history`: version number, new status, who changed it |
+| Count seats | Use a [conditional UPDATE](https://steelreed.com/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi/), because `version` would make hundreds of requests retry |
+
+Passengers' ID and passport numbers are personal data, protected in Vietnam by Law 91/2025/QH15 since January 1, 2026, and by GDPR in Europe. Encrypt that column, keep the key in a KMS (a key management service), and mask it in logs.
 
 ## Exercises
 

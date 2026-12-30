@@ -86,15 +86,11 @@ Handler kiểm chữ ký và số tiền, rồi chỉ cập nhật đơn đang c
 - Trả lỗi cho IPN gửi lại nên cổng gửi tiếp.
 ::::
 
-Một consumer Kafka lưu thông báo "chuyển tiền thành công" vào database rồi crash trước khi commit offset. Partition được giao cho pod khác, pod đó đọc lại từ offset cũ, và 8.000 khách nhận thông báo lần thứ hai. Người thì tưởng bị trừ tiền hai lần, người thì gọi tổng đài.
-
-Cùng tháng, cổng thanh toán gửi kết quả của một đơn tới ba lần, handler cộng điểm thưởng cả ba.
-
-Kafka và cổng thanh toán đều chạy đúng thiết kế. Kafka đảm bảo giao ít nhất một lần, cổng thanh toán cũng gửi lại cho tới khi nhận được mã xác nhận. Bên nhận phải tự biết message nào mình đã xử lý.
+Một consumer Kafka lưu thông báo "chuyển tiền thành công" rồi crash trước khi commit offset. Pod khác đọc lại từ offset cũ, và 8.000 khách nhận thông báo lần thứ hai. Cùng tháng, cổng thanh toán gửi kết quả một đơn tới ba lần, handler cộng điểm thưởng cả ba. Cả hai bên gửi đều chạy đúng thiết kế, nên bên nhận phải tự biết message nào mình đã xử lý.
 
 ## Lưu message_id trong cùng transaction với nghiệp vụ
 
-Muốn biết một message đã xử lý chưa thì phải lưu id của nó. Chỗ dễ sai là lưu ở đâu và lúc nào. Nếu xử lý xong mới lưu id ở một transaction khác thì vẫn có thể trùng, vì app crash ở giữa là lần sau làm lại. Việc lưu id và phần nghiệp vụ phải cùng commit hoặc cùng rollback.
+**Lưu id của message và phần nghiệp vụ phải cùng commit hoặc cùng rollback, nếu không thì app crash ở giữa là làm lại lần nữa.**
 
 ```java
 @KafkaListener(topics = "wallet-transactions", groupId = "notification")
@@ -109,19 +105,32 @@ public void onFundTransfer(FundTransferEvent event) {
 // Crash trước commit offset: message tới lại, INSERT đụng khoá chính, bỏ qua.
 ```
 
-Bảng `processed_message` có khoá chính là `(consumer_group, message_id)`, để hai group đọc cùng topic không ảnh hưởng nhau. Message tới lần hai thì `INSERT` không thêm dòng nào, hàm trả về, offset vẫn được commit. Giữ các dòng này lâu hơn thời hạn lưu của topic, cộng thêm khoảng thời gian bạn có thể muốn đọc lại, rồi xoá theo lô.
+- Khoá chính là `(consumer_group, message_id)`, để hai group đọc cùng topic không ảnh hưởng nhau.
+- Giữ các dòng này lâu hơn thời hạn lưu của topic cộng khoảng thời gian có thể muốn đọc lại, rồi xoá theo lô.
 
-Cách này chỉ bao được những gì nằm trong database. Email hay lời gọi API đã đi rồi thì không rollback được. Email "đơn đã giao" tới hai lần không gây thiệt hại gì, có thể chấp nhận. Hoàn tiền thì khác: ghi nó thành một dòng trong bảng việc cần làm, để một worker gọi API kèm idempotency key cố định của dòng đó.
+Email hay lời gọi API đã đi thì không rollback được. Email "đơn đã giao" tới hai lần thì chấp nhận được. Hoàn tiền thì ghi thành một dòng trong bảng việc cần làm, worker gọi API kèm idempotency key cố định của dòng đó.
 
 ## Giữ message_id cố định khi producer gửi lại
 
-Chống trùng theo `message_id` không đủ khi bên gửi tạo id mới. Bên gửi gặp timeout, tự gọi lại hàm gửi, và hàm đó sinh một id mới. Với consumer, đây là hai message khác nhau. Vì vậy id phải sinh một lần rồi lưu cùng dữ liệu, chẳng hạn ngay trong dòng outbox. Có sẵn khoá nghiệp vụ như mã giao dịch thì dùng luôn khoá đó.
+**Sinh id một lần rồi lưu cùng dữ liệu, vì gửi lại với id mới thì consumer coi là hai message khác nhau.**
 
-Kafka có tính năng idempotent producer, nghe tên dễ tưởng đã giải quyết được việc này. Broker ghi xong mà ack bị mất, producer gửi lại, broker nhìn số thứ tự của batch và biết mình đã ghi rồi. Nó bật mặc định từ Kafka 3.0. Nhưng nó chỉ nhận ra lần gửi lại do chính client tự làm. Code của bạn gọi `send()` hai lần, hay producer khởi động lại, thì với broker đó là record mới.
+Lưu id ngay trong dòng outbox, hoặc dùng luôn khoá nghiệp vụ như mã giao dịch. Idempotent producer của Kafka, bật mặc định từ 3.0, chỉ chặn được một phần:
+
+| Tình huống | Broker nhận ra trùng? |
+| --- | --- |
+| Ack bị mất, client tự gửi lại batch | Có, nhờ số thứ tự của batch |
+| Code gọi `send()` hai lần | Không |
+| Producer khởi động lại | Không |
 
 ## Xử lý IPN gửi nhiều lần bằng UPDATE có điều kiện
 
-Cổng thanh toán kiểu VNPay báo kết quả qua hai đường. Return URL đưa khách quay về web, đi qua trình duyệt nên khách sửa được, và khách đóng tab là không tới. IPN thì cổng gọi thẳng vào backend của bạn, có chữ ký. Tin vào IPN. Return URL chỉ để mở trang rồi hỏi backend xem đơn thế nào.
+**Cập nhật đơn theo IPN, và chỉ đổi trạng thái khi đơn đang chờ thanh toán.**
+
+| | Return URL | IPN |
+| --- | --- | --- |
+| Đường đi | Qua trình duyệt của khách | Cổng gọi thẳng backend, có chữ ký |
+| Rủi ro | Khách sửa được, đóng tab là không tới | Có thể gửi lại nhiều lần |
+| Dùng để | Mở trang rồi hỏi backend trạng thái đơn | Cập nhật đơn |
 
 ```java
 @GetMapping("/payment/ipn")
@@ -138,13 +147,15 @@ public IpnReply ipn(@RequestParam Map<String, String> params) {
 }
 ```
 
-Thứ tự kiểm có lý do. Chưa đúng chữ ký thì mọi tham số khác đều có thể là giả. Số tiền phải khớp với đơn trong database, nếu không người ta trả 10.000 đồng cho đơn 1 triệu. Sau đó mới tới trạng thái.
+1. Kiểm chữ ký trước, vì chưa đúng chữ ký thì mọi tham số đều có thể là giả.
+2. So số tiền với đơn, nếu không người ta trả 10.000 đồng cho đơn 1 triệu.
+3. Đổi trạng thái bằng `UPDATE ... WHERE status = 'PENDING_PAYMENT'`. Hai IPN tới cùng lúc thì chỉ một câu đổi được dòng.
+4. Cộng điểm chỉ khi `changed == 1`, trong cùng transaction. Email thì ghi vào bảng việc cần làm để worker gửi sau.
+5. Lần gửi lại nhận mã "đã xác nhận". Trả lỗi thì cổng gửi tiếp.
 
-Hai IPN có thể tới cùng một lúc và cùng qua được dòng `isFinal()`. Lúc đó câu `UPDATE ... WHERE status = 'PENDING_PAYMENT'` đảm bảo chỉ một IPN đổi được trạng thái: một câu đổi một dòng, câu kia đổi 0 dòng. Việc chỉ được làm một lần như cộng điểm thì làm khi `changed == 1`, trong cùng transaction. Email không rollback được, nên trong transaction đó chỉ ghi một dòng vào bảng việc cần làm để worker gửi sau.
+IPN có khi không bao giờ tới. Cần một job tìm đơn `PENDING_PAYMENT` đã quá vài phút, gọi API tra cứu của cổng rồi đi qua đúng hàm cập nhật ở trên. Quá hạn thanh toán thì chuyển `EXPIRED`.
 
-Lần gửi lại phải nhận mã "đã xác nhận" theo đúng tài liệu của cổng. Nếu bạn trả lỗi, cổng coi như bạn chưa nhận được và gửi tiếp.
-
-Cũng có khi IPN không bao giờ tới, chẳng hạn server đang deploy đúng lúc cổng gọi. Cần một job tìm những đơn `PENDING_PAYMENT` đã quá vài phút, gọi API tra cứu của cổng rồi đi qua đúng hàm cập nhật ở trên. Quá hạn thanh toán thì chuyển `EXPIRED`. Trường hợp tiền về sau khi đơn đã hết hạn cần xử lý riêng, xem [bài về IPN tới muộn](https://steelreed.com/posts/thanh-toan-ipn-muon-va-doi-soat/).
+Tiền về sau khi đơn hết hạn cần xử lý riêng, xem [bài về IPN tới muộn](https://steelreed.com/posts/thanh-toan-ipn-muon-va-doi-soat/).
 
 ## Bài tập
 

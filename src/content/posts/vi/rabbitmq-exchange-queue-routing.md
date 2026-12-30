@@ -32,21 +32,27 @@ Bên gửi không gửi thẳng vào queue. Nó đưa message cho exchange kèm 
 - Dùng classic queue cho dữ liệu tiền, nên message chỉ nằm trên một node, hỏng ổ đĩa là mất.
 ::::
 
-Shop của bạn đẩy khoảng 20.000 việc nền mỗi giờ vào RabbitMQ: gửi email, xuất hoá đơn PDF, đồng bộ kho. Tất cả nằm chung một queue tên `jobs`. Chiều nay kế toán bấm xuất 3.000 hoá đơn một lượt, và khách bấm "quên mật khẩu" phải đợi 10 phút mới thấy email.
-
-Thêm worker thì đỡ được hôm nay. Lần sau kế toán xuất 10.000 hoá đơn là lại như cũ, vì email vẫn phải xếp hàng sau PDF. Cần tách ra, mà đừng bắt code đặt hàng phải biết phía sau có những queue nào.
+Shop của bạn đẩy khoảng 20.000 việc nền mỗi giờ vào một queue RabbitMQ tên `jobs`: gửi email, xuất hoá đơn PDF, đồng bộ kho. Chiều nay kế toán xuất 3.000 hoá đơn một lượt, và khách bấm "quên mật khẩu" phải đợi 10 phút mới thấy email. Thêm worker thì email vẫn phải xếp hàng sau PDF. Cần tách ra, mà code đặt hàng không phải biết phía sau có những queue nào.
 
 ## Exchange, binding và routing key trong RabbitMQ
 
-RabbitMQ có sẵn cơ chế cho việc này. Bên gửi luôn gửi message vào một exchange, kèm một chuỗi gọi là routing key. Exchange đọc routing key rồi chuyển message tới queue phù hợp, bản thân nó không lưu message nào. Luật cho biết routing key nào thì vào queue nào gọi là binding.
+**Bên gửi đưa message vào exchange kèm routing key, và exchange chuyển nó tới queue phù hợp. Nhờ vậy thêm queue không phải sửa bên gửi.**
 
-Với các việc nền ở trên, một exchange kiểu direct là đủ. Kiểu này so khớp đúng từng chữ: key `email` vào queue email, key `pdf` vào queue PDF. Mỗi queue có worker riêng, kế toán xuất bao nhiêu hoá đơn cũng không chạm tới email. Mai này thêm việc gửi SMS thì thêm một queue và một binding.
+| Tên | Là gì |
+| --- | --- |
+| Exchange | Nơi nhận message rồi chuyển đi, không lưu lại |
+| Routing key | Chuỗi gửi kèm message |
+| Binding | Luật: routing key nào vào queue nào |
 
-Có lẽ bạn từng gọi `convertAndSend("jobs", payload)` và thấy message vào thẳng queue `jobs`. Đó là nhờ default exchange, nó tự hiểu routing key là tên queue.
+Với các việc nền ở trên, exchange kiểu direct là đủ. Nó so khớp đúng từng chữ: key `email` vào queue email, key `pdf` vào queue PDF, mỗi queue có worker riêng.
+
+`convertAndSend("jobs", payload)` vào thẳng queue `jobs` là nhờ default exchange, nó hiểu routing key là tên queue.
 
 ## Topic exchange: ký tự * và # trong binding
 
-Khi event có nhiều chiều, ví dụ loại sự kiện và quốc gia, người ta ghép chúng thành routing key ngăn bằng dấu chấm rồi dùng exchange kiểu topic. Billing chỉ cần đơn đã trả tiền, audit thì cần mọi thứ về đơn hàng:
+**Exchange kiểu topic so khớp theo mẫu: `*` thay đúng một chữ, `#` thay bao nhiêu chữ cũng được, kể cả không có.**
+
+Routing key gồm nhiều chữ ngăn bằng dấu chấm, ví dụ loại sự kiện và quốc gia:
 
 ```mermaid
 flowchart LR
@@ -58,7 +64,10 @@ flowchart LR
   Q2 --> C2["Consumer"]
 ```
 
-Trong binding, `*` thay cho đúng một chữ, `#` thay cho bao nhiêu chữ cũng được, kể cả không có chữ nào. Vì vậy `order.paid.*` bắt được `order.paid.vn` nhưng bỏ qua `order.paid`, còn `order.#` bắt cả hai. Lỗi routing hay nằm ở chỗ đếm chữ này: hôm trước key có hai chữ, hôm nay ai đó thêm mã quốc gia vào, và một queue ngừng nhận message mà không có lỗi nào.
+| Binding | `order.paid.vn` | `order.paid` |
+| --- | --- | --- |
+| `order.paid.*` | Khớp | Không |
+| `order.#` | Khớp | Khớp |
 
 ```java
 @Bean TopicExchange orders() { return new TopicExchange("orders"); }
@@ -74,23 +83,41 @@ rabbit.convertAndSend("orders", "order.paid.vn", event);   // → billing
 rabbit.convertAndSend("orders", "order.created.vn", event); // → không vào billing
 ```
 
-Còn hai kiểu nữa. Fanout bỏ qua routing key và gửi cho mọi queue đã nối vào, hợp với việc báo tất cả instance xoá cache. Headers thì so theo header, hiếm khi cần tới.
+Ai đó thêm mã quốc gia vào key là số chữ thay đổi, và một queue có thể ngừng nhận message mà không có lỗi nào.
+
+Còn hai kiểu nữa. Fanout bỏ qua routing key và gửi cho mọi queue đã nối, hợp với việc báo tất cả instance xoá cache. Headers so theo header, hiếm khi cần.
 
 ## Queue riêng cho mỗi service cần nhận đủ event
 
-Billing chạy ổn, rồi team kho cũng muốn biết đơn đã trả tiền. Họ cho service của mình đọc luôn queue `billing`. Chạy thử vài đơn thì thấy có nhận. Lên production, một nửa số đơn không trừ kho, nửa kia không xuất hoá đơn.
+**Nhiều consumer trên một queue thì chia nhau message. Hai service đều cần đủ event thì mỗi bên phải có queue riêng.**
 
-Nhiều consumer trên một queue thì chia nhau việc, mỗi message chỉ tới một người. Bốn worker PDF cùng đọc queue `pdf` là dùng đúng tính chất này. Hai service khác nhau đều cần đủ event thì mỗi bên phải có queue riêng, cùng bind vào exchange `orders`. Bên gửi không phải sửa gì.
+| Trường hợp | Cách nối |
+| --- | --- |
+| Bốn worker PDF chia nhau việc | Cùng đọc queue `pdf` |
+| Billing và kho đều cần đơn đã trả tiền | Mỗi bên một queue, cùng bind vào exchange `orders`, bên gửi không phải sửa |
+
+Nếu kho đọc chung queue `billing`, thử vài đơn vẫn thấy có nhận. Lên production, một nửa số đơn không trừ kho, nửa kia không xuất hoá đơn.
 
 ## Tránh mất message: mandatory, quorum queue, publisher confirm
 
-Gõ nhầm `order.piad.vn`, message tới exchange, không khớp binding nào, và bị bỏ. Không có exception, không có log. Hai dòng `mandatory` và `ReturnsCallback` trong đoạn code trên là để bắt chuyện đó: message không có chỗ đi được trả lại cho bên gửi. Nhớ bật cả `spring.rabbitmq.publisher-returns`, thiếu nó thì callback không được gọi.
+**Message có thể mất ở ba chỗ: không khớp binding nào, chưa tới broker, và lúc broker sập. Mỗi chỗ cần một thiết lập riêng.**
 
-Còn message đã vào đúng queue mà broker sập thì sao? Muốn message còn sau khi broker chạy lại thì nên dùng quorum queue. Loại queue này chép message sang nhiều node, thường là ba, và luôn ghi xuống đĩa. Với classic queue thì queue phải durable và message phải là persistent, Spring AMQP mặc định gửi message persistent. Ngoài ra, bên gửi phải chờ broker báo đã ghi xong, gọi là publisher confirm, bật bằng `publisher-confirm-type: correlated`. Thiếu publisher confirm thì app vẫn coi như đã gửi xong, kể cả khi mạng đứt và message chưa tới broker.
+| Mất vì | Cách chặn |
+| --- | --- |
+| Gõ nhầm `order.piad.vn`, không khớp binding nào, bị bỏ mà không có log | `mandatory` và `ReturnsCallback` trả message lại cho bên gửi. Phải bật cả `spring.rabbitmq.publisher-returns` |
+| Broker sập | Quorum queue: chép sang nhiều node, thường là ba, và luôn ghi xuống đĩa |
+| Mạng đứt, message chưa tới broker mà app coi như đã gửi | Publisher confirm: chờ broker báo đã ghi xong, bật bằng `publisher-confirm-type: correlated` |
+
+Dùng classic queue thì queue phải durable và message phải persistent. Spring AMQP mặc định gửi message persistent.
 
 ## Khi nào chọn RabbitMQ, khi nào chọn Kafka
 
-RabbitMQ hợp với việc cần định tuyến tới đúng queue và xoá message sau khi làm xong. Việc cần hẹn giờ, cần ưu tiên, cần thử lại riêng từng cái cũng nên dùng RabbitMQ, và nó xử lý được vài chục nghìn message mỗi giây. Khi có service cần đọc lại event của tuần trước thì hãy nghĩ tới Kafka. Bài [chọn Kafka hay RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) đi qua từng tình huống.
+**Việc cần định tuyến và xoá sau khi làm xong thì chọn RabbitMQ. Cần đọc lại event cũ thì nghĩ tới Kafka.**
+
+- RabbitMQ: thêm việc cần hẹn giờ, ưu tiên, thử lại riêng từng cái. Nó xử lý được vài chục nghìn message mỗi giây.
+- Kafka: có service cần đọc lại event của tuần trước.
+
+Bài [chọn Kafka hay RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) đi qua từng tình huống.
 
 ## Bài tập
 

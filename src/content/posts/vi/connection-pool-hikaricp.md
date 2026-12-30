@@ -109,13 +109,13 @@ Viết endpoint đếm ledger bằng `dataSource.getConnection()` không `close(
 - `leakDetectionThreshold` có trả connection về pool không?
 ::::
 
-Service thanh toán vừa tăng lên 20 pod, mỗi pod mở sẵn 10 connection. PostgreSQL để `max_connections = 100`, nên những pod lên sau báo `FATAL: sorry, too many clients already` rồi chết. Team tạm giảm số pod để service chạy lại.
-
-Tuần sau, cổng thanh toán của đối tác chậm đi 2 giây. Log đầy `SQLTransientConnectionException ... (total=10, active=10, waiting=180)`. Trong khi đó CPU của database chỉ 15%, tức là nó gần như không có việc.
+Cổng thanh toán của đối tác chậm đi 2 giây. Log của service đầy `SQLTransientConnectionException ... (total=10, active=10, waiting=180)`: cả 10 connection đang được mượn, 180 request đứng chờ. Trong khi đó CPU của database chỉ 15%.
 
 ## Gọi HTTP trong @Transactional làm cạn connection pool
 
-Mở một connection tới PostgreSQL là bắt tay TCP, TLS, xác thực, rồi server sinh thêm một process. Đo bằng H2 trên cùng một máy, chưa có mấy bước nặng đó, mở mới đã mất khoảng 1,1 ms, còn mượn cái có sẵn chỉ 0,045 ms. Vì vậy app mở sẵn vài connection rồi cho các request dùng lại. Phần quản lý chúng gọi là connection pool, Spring Boot dùng HikariCP.
+**`@Transactional` giữ connection từ lúc vào method tới lúc commit, nên gọi HTTP bên trong là giữ connection suốt lời gọi đó.**
+
+Connection pool mở sẵn một số connection cho các request mượn, vì mở mới tốn hơn nhiều: 1,1 ms so với 0,045 ms khi đo bằng H2 trên cùng máy. Spring Boot dùng HikariCP.
 
 ```mermaid
 flowchart TD
@@ -126,7 +126,7 @@ flowchart TD
   E -- "hết giờ" --> X["SQLTransientConnectionException"]
 ```
 
-Theo dòng log thì cả 10 cái đang được mượn, 180 request đứng chờ. Đoạn code giữ chúng là method đầu tiên dưới đây:
+Method đầu tiên dưới đây là chỗ giữ connection:
 
 ```java
 // Sai: connection bị giữ suốt lời gọi HTTP 50 ms–30 s
@@ -146,19 +146,26 @@ public void pay(long orderId) {
 // 200 virtual thread, pool 10, gọi ngoài 50 ms: 1.112 ms -> 55 ms, connectionTimeout 500 ms: 102 lỗi -> 0
 ```
 
-`@Transactional` mượn connection từ lúc vào method và giữ tới lúc commit. Trong 2 giây chờ cổng thanh toán, connection đó không chạy câu SQL nào. Mười cái, mỗi cái kẹt 2 giây, thành ra một pod chỉ qua được khoảng 5 đơn mỗi giây.
+Mười connection, mỗi cái kẹt 2 giây, thì một pod chỉ qua được khoảng 5 đơn mỗi giây.
 
-Bản dưới gọi cổng thanh toán xong rồi mới mở một transaction ngắn để ghi. Trước khi gọi, vẫn nên ghi lại là đơn đang được thanh toán, để khách bấm lần nữa không bị trừ hai lần, xem [bài idempotency](https://steelreed.com/posts/idempotency-trong-he-thong-phan-tan/).
+Trước khi gọi cổng thanh toán, vẫn nên ghi lại là đơn đang được thanh toán, để khách bấm lần nữa không bị trừ hai lần, xem [bài idempotency](https://steelreed.com/posts/idempotency-trong-he-thong-phan-tan/).
 
 ## spring.jpa.open-in-view giữ connection tới hết request
 
-Sau khi sửa, test gọi thẳng service thì nhanh hẳn, nhưng gọi qua API vẫn chậm như cũ. Nguyên nhân là `spring.jpa.open-in-view`, Spring Boot mặc định bật. Nó giữ session JPA mở cho cả request, nên connection mượn từ câu `findById` đầu tiên nằm lại đó tới khi viết xong response, qua luôn 2 giây chờ kia. Với API thì đặt nó thành `false`.
+**Với API, đặt `spring.jpa.open-in-view=false`, nếu không thì bản sửa ở trên không có tác dụng.**
+
+Spring Boot mặc định bật nó. Session JPA mở suốt request, nên connection mượn từ câu `findById` đầu tiên bị giữ tới khi viết xong response, qua luôn 2 giây chờ kia.
 
 ## Tính kích thước connection pool bằng Little's Law
 
-Service chạy 2.000 transaction mỗi giây, mỗi cái giữ connection 5 ms, thì cùng lúc có 2.000 × 0,005 = 10 connection đang bận. Phép nhân này tên là Little's Law. Để mỗi transaction giữ 50 ms thì con số thành 100. Rút ngắn thời gian giữ có lợi hơn nới pool là vì vậy.
+**Số connection cần bằng số transaction mỗi giây nhân thời gian mỗi cái giữ connection. Phép tính này gọi là Little's Law.**
 
-Phía database cũng có giới hạn. Người ta hay bắt đầu từ số core nhân hai cộng số đĩa, tức khoảng 17 với máy 8 core. Quá mức đó thì các query giành nhau CPU và cùng chậm đi. Con số này tính cho cả cụm, nên 20 pod thì mỗi pod chỉ vài cái:
+| 2.000 transaction mỗi giây, mỗi cái giữ | Connection bận cùng lúc |
+| --- | --- |
+| 5 ms | 10 |
+| 50 ms | 100 |
+
+Vì vậy rút ngắn thời gian giữ có lợi hơn nới pool. Database cũng có giới hạn: hay bắt đầu từ số core nhân hai cộng số đĩa, khoảng 17 với máy 8 core, tính cho cả cụm. Quá mức đó các query giành nhau CPU.
 
 ```yaml
 spring:
@@ -172,13 +179,21 @@ spring:
       keepalive-time: 60000      # mỗi phút chạm vào connection rảnh một lần
 ```
 
-Sau đó nhìn hai metric. `hikaricp.connections.usage` cho biết mỗi lần mượn kéo dài bao lâu, cao thì tìm chỗ đang giữ lâu. `hikaricp.connections.pending` là số người đang chờ. Nó cứ trên 0 trong khi connection được trả nhanh và CPU database còn dư, lúc đó mới nới pool. Chuyển sang virtual thread cũng không đổi cách tính này: thread rẻ nên hàng nghìn request chạy cùng lúc, và pool là chỗ chúng phải xếp hàng.
+| Metric | Nghĩa | Khi cao |
+| --- | --- | --- |
+| `hikaricp.connections.usage` | Mỗi lần mượn kéo dài bao lâu | Tìm chỗ đang giữ lâu |
+| `hikaricp.connections.pending` | Số request đang chờ | Chỉ nới pool khi connection được trả nhanh và CPU database còn dư |
+
+Virtual thread không đổi cách tính này: hàng nghìn request chạy cùng lúc vẫn phải xếp hàng ở pool.
 
 ## Dùng PgBouncer khi có quá nhiều pod
 
-Tới 100 pod thì mỗi pod một connection cũng đã chạm giới hạn `max_connections`. Lúc đó đặt PgBouncer ở giữa, chạy chế độ transaction: rất nhiều client dùng chung một ít connection thật, mỗi cái chỉ thuộc về một client trong một transaction.
+**Khi mỗi pod một connection cũng chạm `max_connections`, PgBouncer cho rất nhiều client dùng chung một ít connection thật.**
 
-Đổi lại, thứ gì gắn với session đều không tin được nữa, như `SET`, advisory lock hay `LISTEN`. Lỗi hay gặp nhất là `prepared statement "S_1" does not exist`. PgBouncer từ 1.21 đã hỗ trợ prepared statement qua `max_prepared_statements`, bản mới bật sẵn. Nếu còn phải dùng bản cũ thì thêm `prepareThreshold=0` vào JDBC URL.
+Ở chế độ transaction, mỗi connection thật chỉ thuộc về một client trong một transaction. Đổi lại:
+
+- Thứ gắn với session không dùng được nữa: `SET`, advisory lock, `LISTEN`.
+- Bản trước 1.21 báo `prepared statement "S_1" does not exist`, phải thêm `prepareThreshold=0` vào JDBC URL. Từ 1.21 có `max_prepared_statements`, bản mới bật sẵn.
 
 ## Bài tập
 

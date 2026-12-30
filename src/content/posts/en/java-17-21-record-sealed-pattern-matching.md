@@ -118,13 +118,13 @@ flowchart TD
 - Keeping `--add-opens` forever instead of upgrading old libraries.
 ::::
 
-A payment service keeps its result in a class with a `String status` and five fields, and any field that doesn't apply is `null`. One day the team adds a `REFUNDED` status. The code that displays it is a chain of `if`s whose last `else` returns "paid". It takes three weeks for someone to notice: 37 refunded transactions still show "paid".
-
-No test went red, because nobody writes tests for a status that never existed before. The compiler reported nothing either, because to it `status` is just any string. Nowhere does the code declare the list of valid statuses.
+A payment service keeps its result in a class with a `String status` and five fields, where any field that doesn't apply is `null`. One day the team adds a `REFUNDED` status. The display code is a chain of `if`s whose `else` returns "paid", so it takes three weeks for someone to notice 37 refunds showing "paid". The compiler reported nothing, because to it `status` is just any string.
 
 ## Declare the cases with a sealed interface and a switch
 
-Since Java 17 you can write that list into the code with `sealed`. Each result is its own type and carries only the data it needs:
+**Declare the cases with `sealed`, and the compiler points out every `switch` that doesn't handle a new one.**
+
+`sealed` has been available since Java 17. A `switch` that branches on the type and takes the data out came with Java 21:
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, RequiresAction, Failed {}
@@ -146,35 +146,46 @@ static int toStatus(PaymentResult r) {
 // Add Refunded to permits: "the switch expression does not cover all possible input values"
 ```
 
-`permits` says that only these four types can be a `PaymentResult`. The `switch` below it, in a form available since Java 21, branches on the type and takes the data out at the same time. Since the compiler knows all four types, it doesn't ask for a `default`. Add `Refunded` and every `switch` that doesn't handle it stops compiling, which gives you the list of places to change.
+- Don't add a `default`. With one, a new type falls into it, just as `REFUNDED` fell into the `else`.
+- A branch with `when` must come before the general branch for the same type, or it doesn't compile.
+- If `r` is `null`, the `switch` still throws a `NullPointerException` unless there is a `case null`.
 
-If you add a `default`, the compiler can no longer check this for you. The new type falls into `default`, just as `REFUNDED` fell into the `else` at the start of this post.
-
-Two small things when writing these. A branch with `when` has to come before the general branch for the same type, and the compiler complains if you swap them. And if `r` is `null`, the `switch` still throws a `NullPointerException` unless there is a `case null`.
-
-Don't use sealed types for everything. If the cases differ only by name, an [enum](https://steelreed.com/en/posts/enum-va-nested-class/) is shorter. And if people outside your team need to add types of their own, as in a plugin system, don't use sealed types, because `permits` stops them from doing that.
+If the cases differ only by name, an [enum](https://steelreed.com/en/posts/enum-va-nested-class/) is shorter. If people outside your team need to add types, don't use sealed types, because `permits` stops them.
 
 ## Use records for DTOs, not for JPA entities
 
-Each `record` line above comes with a constructor, `equals`, `hashCode` and `toString`. I use them for DTOs, Kafka messages, configuration classes, and values such as `Money`.
+**Records suit DTOs and values such as `Money`, but JPA entities still have to be ordinary classes.**
 
-JPA entities can't be written as records. Hibernate needs an empty constructor, needs to set fields after creating the object, and needs to generate a subclass for lazy loading. A record allows none of the three, so leave entities as ordinary classes.
+A record comes with a constructor, `equals`, `hashCode` and `toString`. Hibernate needs three things a record doesn't allow:
 
-A record also only stops its fields from being reassigned. If a field is a `List`, other code can still `add` to that list, so copy it with `List.copyOf` in the constructor.
+- An empty constructor.
+- Setting fields after the object is created.
+- Generating a subclass to load data only when it is used (lazy loading).
+
+A record only stops its fields from being reassigned. If a field is a `List`, other code can still `add` to it, so copy it with `List.copyOf` in the constructor.
 
 ## Write the subtype name into JSON with @JsonTypeInfo
 
-From `{"txId":"t1"}`, a client can't tell that this is an `Approved`. Put `@JsonTypeInfo(use = Id.NAME, property = "type")` on the interface and Jackson writes an extra `type` field. With Jackson 2 you also have to list the subtypes in `@JsonSubTypes`. Jackson 3, which comes with Spring Boot 4, reads them from `permits`.
+**JSON doesn't say which subtype an object is, so add a `type` field and treat its names as part of your API.**
 
-From then on, the names in `type` are part of your API. If you rename a class without keeping the old name in the JSON, clients will fail.
+From `{"txId":"t1"}`, a client can't tell that this is an `Approved`. Put `@JsonTypeInfo(use = Id.NAME, property = "type")` on the interface and Jackson writes a `type` field.
+
+- Jackson 2: you have to list the subtypes in `@JsonSubTypes`.
+- Jackson 3 (comes with Spring Boot 4): reads them from `permits`.
+
+If you rename a class without keeping the old name in the JSON, clients will fail.
 
 ## Upgrade to Java 25 in three steps
 
-Java 25 is the latest LTS. Java 27 is newer but isn't an LTS, so running it means upgrading every six months. Spring Boot 4 only asks for Java 17 or later, and the syntax in this post needs 21.
+**Change the JDK, the framework and the syntax in three separate deploys, so you know which one broke and can roll it back.**
 
-I split the work into three steps, each one a deploy that can be rolled back. First change only the JDK and leave the code alone. Errors usually come from old versions of libraries such as Lombok or Mockito, or from a library that uses JDK internals. The framework comes next, and the most work there is moving from `javax` to `jakarta` for Spring Boot 3. Records and sealed types come last, a few at a time, in code you are already changing. Put all three in one PR and, when something breaks, you won't know which one did it.
+1. Change only the JDK and leave the code alone. Errors usually come from old versions of Lombok or Mockito, or a library that uses JDK internals.
+2. Upgrade the framework. The most work is moving from `javax` to `jakarta` for Spring Boot 3.
+3. Introduce records and sealed types gradually, in code you are already changing.
 
-There is one reason to go straight to 25 and not stop at 21: since JDK 24, a virtual thread waiting inside `synchronized` no longer holds on to an operating system thread. On 21, an old library with `synchronized` around a network call can block the whole service.
+Go straight to Java 25, the latest LTS, because since JDK 24 a virtual thread waiting in `synchronized` no longer holds on to an operating system thread. On 21, an old library with `synchronized` around a network call can block the whole service.
+
+Java 27 isn't an LTS, so using it means upgrading every six months. Spring Boot 4 only asks for Java 17 or later, and the syntax in this post needs 21.
 
 ## Exercises
 

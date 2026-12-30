@@ -76,9 +76,11 @@ Insertion sort gần O(n) với dữ liệu gần có thứ tự. JDK dùng nó 
 - Trả lời space complexity mà không nói có tính input hay không.
 ::::
 
-Job đối soát so từng giao dịch của hệ thống với sao kê ngân hàng. Trên staging, bản dùng để chạy thử, mỗi bên có 10.000 dòng và job xong trong 1 giây. Lên production, mỗi bên 1 triệu dòng. Dữ liệu gấp 100 thì đoán là chưa tới hai phút. Nó chạy khoảng 3 tiếng.
+Job đối soát so từng giao dịch của hệ thống với sao kê ngân hàng. Trên staging, mỗi bên 10.000 dòng, job xong trong 1 giây. Lên production, mỗi bên 1 triệu dòng. Dữ liệu gấp 100 thì đoán là chưa tới hai phút, nhưng nó chạy khoảng 3 tiếng.
 
 ## Đếm số phép so sánh để tính Big-O
+
+**Hai vòng lặp lồng nhau trên cùng cỡ dữ liệu là O(n²): dữ liệu gấp 100 thì việc gấp 10.000.**
 
 ```java
 for (Txn t : txns)
@@ -86,11 +88,7 @@ for (Txn t : txns)
         if (b.ref().equals(t.ref())) match(t, b);
 ```
 
-Với mỗi giao dịch, vòng trong đi hết sao kê để tìm dòng cùng mã. 10.000 nhân 10.000 là 100 triệu lần so. 1 triệu nhân 1 triệu là 1.000 tỉ. Dữ liệu gấp 100, việc gấp 10.000.
-
-Java làm được cỡ 100 triệu phép đơn giản mỗi giây, con số này nên nhớ. Lấy 1.000 tỉ chia cho nó ra 10.000 giây, gần 3 tiếng. Phép chia này làm được trước khi viết dòng code nào.
-
-Gọi số dòng là n thì job cần khoảng n × n phép, viết là O(n²). Cách ghi này tên là Big-O. Nó bỏ hết hằng số, `3n + 5` cũng chỉ ghi là O(n), vì nó chỉ quan tâm số việc tăng nhanh cỡ nào khi n lớn lên.
+Java làm được cỡ 100 triệu phép đơn giản mỗi giây. 1 triệu nhân 1 triệu là 1.000 tỉ lần so, chia ra 10.000 giây, gần 3 tiếng. Phép chia này làm được trước khi viết code.
 
 | Big-O | n = 1.000 | n = 1 triệu | 1 triệu dòng mất |
 | --- | --- | --- | --- |
@@ -99,17 +97,24 @@ Gọi số dòng là n thì job cần khoảng n × n phép, viết là O(n²). 
 | O(n log n) | ~10.000 | ~20 triệu | 0,2 giây |
 | O(n²) | 1 triệu | 1.000 tỉ | khoảng 3 tiếng |
 
-Khi n chỉ vài chục thì độ phức tạp nào trong bảng cũng chạy tức thì, nên cứ viết cách dễ đọc nhất.
+Big-O bỏ hết hằng số, `3n + 5` cũng chỉ ghi là O(n), vì nó chỉ xét việc tăng nhanh cỡ nào. Khi n chỉ vài chục thì cứ viết cách dễ đọc nhất.
 
 ## Đọc Big-O từ vòng lặp và list.contains()
 
-Đọc Big-O từ code chủ yếu là tìm vòng lặp. Hai vòng đứng nối nhau thì cộng, n + n vẫn là O(n). Vòng này nằm trong vòng kia thì nhân. Mỗi bước bỏ được một nửa, như tra từ điển giấy bằng cách mở ở giữa, thì chỉ cần khoảng log n bước: một triệu từ, 20 lần mở.
+**Vòng lặp nối nhau thì cộng, lồng nhau thì nhân, và `list.contains()` cũng là một vòng lặp.**
 
-Khó thấy hơn là những vòng lặp không có chữ `for`. `list.contains(x)`, `indexOf`, `removeAll` trông như một bước, nhưng bên trong đi hết danh sách. Đặt chúng vào vòng lặp là có O(n²) dù nhìn code chỉ thấy một vòng. Code AI viết hay có kiểu này, nên lúc duyệt mình tìm `contains` trong thân vòng lặp trước tiên.
+| Trong code | Big-O |
+| --- | --- |
+| Hai vòng đứng nối nhau | n + n, vẫn là O(n) |
+| Vòng này nằm trong vòng kia | O(n²) |
+| Mỗi bước bỏ một nửa, như mở từ điển ở giữa | O(log n), một triệu từ chỉ 20 lần mở |
+| `contains`, `indexOf`, `removeAll` trong vòng lặp | O(n²), vì bên trong chúng đi hết danh sách |
+
+Code AI viết hay có kiểu cuối cùng, nên khi duyệt hãy tìm `contains` trong vòng lặp trước.
 
 ## Thay hai vòng lặp lồng nhau bằng HashMap
 
-Vòng trong chỉ để trả lời một câu: dòng nào có mã này. `HashMap` giữ các cặp khoá và giá trị, đưa khoá là nó tìm ra giá trị gần như trong một bước.
+**Dựng sẵn một `HashMap` rồi tra theo mã thì job từ 3 tiếng còn dưới 1 giây, đổi lại tốn bộ nhớ cho bảng.**
 
 ```java
 Map<String, BankLine> byRef = new HashMap<>(lines.size() * 2);
@@ -121,11 +126,11 @@ for (Txn t : txns) {
 // 1 triệu mỗi bên: từ 1.000 tỉ phép còn khoảng 2 triệu, chạy dưới 1 giây
 ```
 
-Đi qua sao kê một lần để dựng bảng, đi qua giao dịch một lần để tra. Cái giá là bộ nhớ cho bảng. Để ý thêm một chỗ: hai dòng sao kê trùng mã thì bảng chỉ giữ dòng sau, trong khi bản cũ khớp cả hai. Nếu dữ liệu của bạn có thể trùng, cho mỗi khoá giữ một danh sách.
+`HashMap` tìm giá trị theo khoá gần như trong một bước, nên chỉ cần đi qua mỗi bên một lần. Để ý hai dòng sao kê trùng mã thì bảng chỉ giữ dòng sau. Dữ liệu có thể trùng thì cho mỗi khoá giữ một danh sách.
 
 ## Đoán Big-O bằng cách gấp đôi dữ liệu
 
-Nhiều khi bạn chỉ biết job ngày càng chậm mà chưa có code trước mặt. Chạy nó với một lượng dữ liệu, rồi gấp đôi, và so hai thời gian:
+**Chưa có code trước mặt thì chạy job với một lượng dữ liệu, rồi gấp đôi, và so hai thời gian.**
 
 ```mermaid
 flowchart LR
@@ -136,11 +141,15 @@ flowchart LR
 
 ## So sánh insertion sort, selection sort và bubble sort
 
-Đi làm thì bạn gọi `list.sort` hay `Arrays.sort`, chúng chạy O(n log n). Ba cách dưới đây chậm hơn nhưng ngắn và hay bị hỏi. Cứ tưởng tượng đang xếp bài trên tay.
+**Đi làm thì gọi `list.sort` hay `Arrays.sort`, chạy O(n log n). Phải chọn trong ba cách này thì chọn insertion sort.**
 
-Insertion sort lấy từng lá, chèn vào đúng chỗ trong phần đã xếp bên trái. Bài gần có thứ tự sẵn thì mỗi lá chỉ nhích một chút, tổng cộng gần O(n). Nhờ vậy bên trong `Arrays.sort` vẫn dùng nó cho những đoạn ngắn. Selection sort tìm lá nhỏ nhất, đổi chỗ với lá đầu tiên, rồi làm lại với phần còn lại. Nó đổi chỗ ít nhất, nhưng bài có sẵn thứ tự vẫn phải dò đủ. Bubble sort đi dọc xấp bài, gặp hai lá cạnh nhau sai thứ tự thì đổi, lặp tới khi hết. Nó đổi chỗ nhiều nhất và hầu như không có dịp dùng.
+| | Cách làm, như xếp bài trên tay | Đặc điểm | Ổn định |
+| --- | --- | --- | --- |
+| Insertion | Chèn từng lá vào đúng chỗ bên trái | Gần O(n) khi gần có thứ tự. `Arrays.sort` dùng cho đoạn ngắn | Có |
+| Selection | Tìm lá nhỏ nhất, đổi chỗ với lá đầu, làm lại với phần còn lại | Đổi chỗ ít nhất, luôn phải dò đủ | Không |
+| Bubble | Đổi hai lá cạnh nhau sai thứ tự, lặp tới khi hết | Đổi chỗ nhiều nhất, hầu như không dùng | Có |
 
-Người phỏng vấn thường hỏi tiếp cách nào ổn định (stable). Hai đơn cùng giá, A đứng trước B, sắp theo giá xong mà A vẫn đứng trước thì là ổn định. Insertion và bubble giữ được, vì chúng chỉ dời một lá qua lá lớn hơn nó. Selection đổi chỗ hai lá ở xa nhau nên có thể đưa A ra sau B. Nếu phải chọn một trong ba, mình chọn insertion.
+Ổn định (stable) nghĩa là hai đơn cùng giá, A trước B, sắp theo giá xong A vẫn đứng trước. Selection đổi chỗ hai lá ở xa nhau nên có thể đưa A ra sau B.
 
 ## Bài tập
 

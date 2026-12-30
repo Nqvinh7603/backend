@@ -85,11 +85,11 @@ flowchart TD
 - Thinking an abstract class must have at least one abstract method.
 ::::
 
-`CheckoutService` calls `StripeClient` directly in 14 places. With only Stripe around, nobody minds. Then the company signs with VNPay, and adding a second gateway means reopening all 14 to squeeze in an `if`. The checkout tests also call the real Stripe sandbox, which makes every CI run 6 minutes slower.
+`CheckoutService` calls `StripeClient` directly in 14 places. The company then signs with VNPay, so all 14 have to be reopened to squeeze in an `if`. The checkout tests also call the real Stripe sandbox, which makes every CI run 6 minutes slower.
 
 ## Moving StripeClient behind a PaymentGateway interface
 
-Read those 14 places again, and checkout needs just one thing: charge this order and tell me how it went. It doesn't need to know about Stripe or VNPay, HTTP or gRPC. Write exactly that need down as an interface:
+**Checkout should know only an interface that states exactly what it needs: charge this order and report the result.**
 
 ```java
 public interface PaymentGateway {                      // the contract: no state
@@ -101,17 +101,30 @@ public sealed interface PaymentResult permits Success, Failure { }
 // switch (result) { case Success s -> ...; case Failure f -> ...; }  // compiler checks every branch
 ```
 
-`CheckoutService` takes a `PaymentGateway` through its constructor. Production passes a `StripeGateway`, tests pass a fake of a few lines, and those 6 minutes are gone. Adding VNPay means adding a class, with no change in checkout.
+`CheckoutService` takes a `PaymentGateway` through its constructor, so swapping the implementation doesn't touch it:
 
-Two things in the code deserve a look. `supportsRefund` has a body thanks to `default`, so you can add it to an interface that many classes already implement without breaking any of them. And `PaymentResult` is `sealed`, meaning there are exactly two kinds of result. Add a third later, and any `switch` that doesn't handle it won't compile. To keep that benefit, leave the `default` branch out of the `switch`. `sealed` suits things with a fixed number of kinds, such as results or statuses. `PaymentGateway` shouldn't be `sealed`, because more gateways will be added.
+- Production passes a `StripeGateway`.
+- Tests pass a fake of a few lines, which saves those 6 minutes.
+- VNPay is one more class.
+
+| Keyword | What it does |
+| --- | --- |
+| `default` | Adds `supportsRefund` without breaking classes that already implement the interface |
+| `sealed` | Allows exactly two kinds of result. Add a third, and any `switch` that doesn't handle it won't compile |
+
+The compiler can only check this if the `switch` has no `default` branch. `PaymentGateway` shouldn't be `sealed`, because more gateways will be added.
 
 ## NullPointerException from an overridden method in the constructor
 
-With the second class written, the two gateways turn out to have a lot in common: build a request, make an HTTP call, read the response. Moving the common part into a parent called `BasePaymentGateway` sounds sensible. That version goes to staging, and `VnpayGateway` throws a `NullPointerException` at startup, on a `private final` field that clearly has a value assigned.
+**The parent's constructor runs before the child's fields are assigned, so never call a method there that a child can override.**
 
-The reason is the order in which an object is built. Java runs the parent's constructor first and only then assigns the child's fields. Here the parent's constructor calls a method that `VnpayGateway` overrides. Java picks the child's version as it always does, so that version runs while its field is still `null`.
+The code both gateways share moves into a parent, `BasePaymentGateway`. On staging, `VnpayGateway` throws a `NullPointerException` on a `private final` field that has a value assigned:
 
-The simplest way out is a constructor that only takes values and assigns them. If the child has something to compute, it does that first and passes it up with `super(value)`. Since Java 25, the child can also assign its own fields before calling `super()`:
+1. Java runs the parent's constructor first.
+2. That constructor calls an overridden method, and Java picks `VnpayGateway`'s version.
+3. This version reads the child's field, which is still `null`.
+
+To avoid it, let the constructor only take values and assign them; the child computes first and passes the result up with `super(value)`. If you can't change the parent, since Java 25 the child can assign its own fields before `super()`:
 
 ```java
 VnpayGateway(Path keyDir) {
@@ -120,13 +133,13 @@ VnpayGateway(Path keyDir) {
 }
 ```
 
-This rescues old code when you can't change the parent. In a parent class of your own, fixing the cause is still better. Compile with `-Xlint:this-escape` and `javac` warns about constructors of `public` classes that call an overridable method.
+Compile with `-Xlint:this-escape` and `javac` warns about constructors of `public` classes that call an overridable method.
 
 ## When to use an abstract class
 
-An abstract class can do two things an interface can't: it has fields for each object, and it has a constructor. In return, a class gets only one parent, while it can implement as many interfaces as it likes.
+**Use an abstract class when the children really share data and steps. The price is that each class gets only one parent.**
 
-The gateways here all hold an `ApiClient` and all go through the same three steps, so a parent class makes sense. Written properly, it looks like this:
+The gateways here all hold an `ApiClient` and go through the same three steps:
 
 ```java
 public abstract class HttpGateway implements PaymentGateway {
@@ -140,9 +153,16 @@ public abstract class HttpGateway implements PaymentGateway {
 }
 ```
 
-`charge` is `final`, so no subclass can change the sequence; they only write `buildRequest` and `parse`. This is called the Template Method pattern. Checkout still knows only `PaymentGateway`. If a gateway with its own SDK comes along, it implements the interface directly and never touches the parent.
+`charge` is `final`, so subclasses can't change the sequence; they only write `buildRequest` and `parse`. This is the Template Method pattern.
 
-When all you share is a few functions, such as signing a request or formatting an amount, I don't build a parent class. Put them in a `RequestSigner` and pass it to the constructor; it is easier to test and nobody is tied to an inheritance tree. Also stop when a subclass has to override a method just to throw `UnsupportedOperationException`. The parent then declares something the child can't do. [SOLID with Java examples](https://steelreed.com/en/posts/solid-voi-vi-du-java/) goes further into this.
+| Situation | What to do |
+| --- | --- |
+| Shared fields and sequence | Abstract class |
+| A gateway with its own SDK | Implement the interface directly |
+| Only a few shared functions, such as signing a request | Pass a `RequestSigner` to the constructor; it is easier to test |
+| A child overrides a method just to throw `UnsupportedOperationException` | Stop: the parent declares something the child can't do |
+
+[SOLID with Java examples](https://steelreed.com/en/posts/solid-voi-vi-du-java/) goes further into the last case.
 
 ## Exercises
 

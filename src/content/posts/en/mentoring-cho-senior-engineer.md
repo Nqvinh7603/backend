@@ -96,13 +96,15 @@ Pick the level by the person's skill at this particular task, then reduce the gu
 
 ## 1. A junior merges AI-written code they can't explain
 
-Three months in, a junior opens 6 tidy PRs a week with green tests, because an agent writes most of it. At 2 a.m. a payment IPN is retried and a customer's booking is confirmed twice. That same junior is on call, and after 3 hours they still can't explain the handler they merged.
+**A tidy PR with green tests doesn't tell you whether the author understands the code. You find out when something breaks.**
+
+Three months in, a junior opens 6 PRs a week, mostly written by an agent. At 2 a.m. a payment IPN is retried and a customer's booking is confirmed twice. That junior is on call, and after 3 hours still can't explain the handler they merged.
 
 ## 2. Judge juniors by how they debug and explain code
 
-Mentoring is helping someone improve faster than they would alone. Writing working code used to show that a person had learned something. Now AI produces working code that the author doesn't need to understand.
+**AI produces working code that the author doesn't need to understand, so judge juniors by how well they debug alone and explain a design.**
 
-Anthropic ran a randomised trial with 52 engineers learning the async library Trio: the AI group scored 50% on a comprehension test, the hand-coding group 67%, with the biggest gap on debugging questions. When AI also does the hard part, the learner loses the chance to find bugs and reason things out, so a mentor has to keep that part for them.
+Anthropic ran a randomised trial with 52 engineers learning the async library Trio: the AI group scored 50% on a comprehension test, the hand-coding group 67%, with the biggest gap on debugging. A mentor has to keep the hard part for the learner.
 
 | Signal | Before AI | With AI |
 | --- | --- | --- |
@@ -111,7 +113,7 @@ Anthropic ran a randomised trial with 52 engineers learning the async library Tr
 
 ### 2.1 Choosing the level of guidance for each task
 
-Pick the level of guidance by the person's skill with this specific task, then reduce it. The same person can own REST APIs yet need step-by-step guidance with Kafka.
+Pick the level by the person's skill with this specific task, then reduce it. The same person can own REST APIs yet need step-by-step guidance with Kafka.
 
 | Approach | Use when | Don't use when |
 | --- | --- | --- |
@@ -123,6 +125,8 @@ Pick the level of guidance by the person's skill with this specific task, then r
 In reviews, keep to 2–3 teaching points per PR, and ask before you tell. Praise in public, critique in private.
 
 ## 3. Sample SBI feedback, delegation and AI code review questions
+
+**SBI describes observable behaviour, not character ("you're careless"). When you delegate, state the outcome, the constraints and when to ask.**
 
 ```text
 SBI feedback
@@ -140,8 +144,6 @@ Questions when reviewing AI-written code
 "If we delete this line, which test goes red?"  "What if the IPN arrives twice?"
 ```
 
-SBI describes observable behaviour, not character ("you're careless"). When you delegate, state the outcome, the constraints and when to ask.
-
 ::::deep[Onboarding and pairing]
 | Milestone | Work |
 | --- | --- |
@@ -157,9 +159,11 @@ SBI describes observable behaviour, not character ("you're careless"). When you 
 
 ## 4. Using AI in mentoring and checking PRs with AI-written code
 
-**Delegate to AI:** drafting onboarding docs from the README and runbooks, turning old incidents into debugging drills, playing a "questions-only tutor" for juniors.
+**AI can write drafts and drills, but checking whether a mentee understands the code is something you have to do yourself.**
 
-**Check when a mentee submits a PR with AI-written code:**
+Delegate to AI: drafting onboarding docs from the README and runbooks, turning old incidents into debugging drills, playing a "questions-only tutor" for juniors.
+
+Check when a mentee submits a PR with AI-written code:
 
 - [ ] They can explain every line and answer "if we delete this line, which test goes red?".
 - [ ] Edge cases are tested: timeouts, duplicate calls, nulls, bad data.

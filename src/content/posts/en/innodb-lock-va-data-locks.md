@@ -87,7 +87,7 @@ To see what a statement locks, run it in an open transaction and read **`perform
 - Guessing locks instead of reading `data_locks` on your exact version.
 ::::
 
-Account A holds 50. Two transfers arrive at almost the same moment, one for 30 and one for 40. The code reads the balance, sees that there is enough and subtracts. Both transfers succeed, and A is left with -20.
+Account A holds 50. Transfers of 30 and 40 arrive at almost the same moment. The code reads the balance, sees enough and subtracts, so both succeed and A is left with -20.
 
 ```mermaid
 sequenceDiagram
@@ -100,11 +100,11 @@ sequenceDiagram
   R2->>DB: UPDATE amount - 40 (-20)
 ```
 
-The code sits inside `@Transactional` and the database runs at REPEATABLE READ, MySQL's default. The author believed that was safe. But a plain `SELECT` locks nothing; it only reads a snapshot. By the time the second request subtracts, the 50 it read is out of date.
+The code sits inside `@Transactional` at REPEATABLE READ, MySQL's default. But a plain `SELECT` locks nothing, it only reads a snapshot, so the 50 the second request read is out of date when it subtracts.
 
 ## Conditional UPDATE and FOR UPDATE prevent a negative balance
 
-The cheapest fix is to drop the read altogether:
+**Put the balance check inside the `UPDATE` itself. If you need other data to decide, read with `FOR UPDATE`.**
 
 ```sql
 -- Fold the check into the write: one atomic statement, one record lock
@@ -118,15 +118,17 @@ UPDATE account SET amount = amount - 30 WHERE id = 'A';
 COMMIT;
 ```
 
-When two requests run the first statement together, one of them has to wait. When its turn comes, it compares `amount >= 30` with the latest number, and if there isn't enough it changes no rows. Your part is to check the affected row count. Forget that, and the customer is told the transfer succeeded while the money hasn't moved.
+| Way | When to use it | Remember |
+| --- | --- | --- |
+| Conditional `UPDATE` | Only the balance matters | Check the affected row count, or you report success while the money hasn't moved |
+| `FOR UPDATE` | You need a daily limit or the account status | The lock is held until commit, so no HTTP calls in between |
+| A `version` column, checked on write | Few people touch the same row | Compared in detail in [part 4](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/) |
 
-When you need other data to decide, such as a daily limit or the account status, use the second way. `FOR UPDATE` takes the write lock at the moment of reading, and the next request waits there. The lock is held until commit, so don't make an HTTP call in between.
-
-Another way is to add a `version` column and check it on write. It suits rows that few people touch at the same time; [part 4](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/) compares them in detail.
+When two `UPDATE`s run together, one waits. On its turn it compares `amount >= 30` with the latest number, and changes no rows if there isn't enough.
 
 ## The data_locks table shows what a statement locks
 
-Many people guess what a statement locks, although MySQL can show you directly. Open a transaction, run the statement, don't commit yet, and switch to another session:
+**To see what a statement locks, run it in an uncommitted transaction and read `data_locks` from another session.**
 
 ```sql
 -- See exactly what a statement locks (from another session while the transaction is open)
@@ -135,9 +137,7 @@ FROM performance_schema.data_locks WHERE object_name = 'account';
 -- PRIMARY | RECORD | X,REC_NOT_GAP | GRANTED | 'A'
 ```
 
-`X` is a write lock, and `REC_NOT_GAP` means it covers that row and nothing else. This is the smallest possible lock: a lookup by primary key, one row, and nobody working with other accounts is affected.
-
-Change the condition and the result changes quite a lot. The table below was measured on MySQL 8.4, on a four-row table with keys 1, 2, 5 and 9. The `owner_id` column has an index, `note` doesn't.
+`X` is a write lock, `REC_NOT_GAP` means only that row. The table below was measured on MySQL 8.4, on a four-row table with keys 1, 2, 5 and 9. `owner_id` has an index, `note` doesn't.
 
 | Statement | REPEATABLE READ | READ COMMITTED |
 | --- | --- | --- |
@@ -147,21 +147,28 @@ Change the condition and the result changes quite a lot. The table below was mea
 | `WHERE note = 'c'` (unindexed) | `X` on **all 4 rows** + supremum | only the matching row |
 | `WHERE id = 4 FOR UPDATE` (missing) | `X,GAP` on 5 | no lock |
 
-Many diagrams online show the second row also locking 9. Older MySQL versions did that; 8.4 doesn't. When in doubt, try it on the version you actually run.
+Older MySQL versions also locked 9 in the second row, 8.4 doesn't. When in doubt, try it on the version you actually run.
 
 ## Gap locks and next-key locks at REPEATABLE READ
 
-In the last line of the table above, the statement searches for 4, finds nothing, and still takes a lock. It locks the empty space before 5, which is called a gap lock. While it is held, nobody can insert a 3 or a 4.
+**At REPEATABLE READ, InnoDB also locks the gaps between rows, and a statement without an index locks every row it scans.**
 
-MySQL does this to guarantee REPEATABLE READ for locking reads: run the statement again in the same transaction and no new row will have slipped in. A next-key lock is a row together with the gap right before it. PostgreSQL has no such lock.
+- A gap lock covers empty space. The search for 4 finds nothing but still locks the space before 5, so nobody can insert a 3 or a 4.
+- A next-key lock is a row together with the gap right before it.
 
-What this means in practice shows in the `note` line. Without an index the statement has to scan the whole table, and it locks every row it scans. A job that changes three rows can block the entire system. So every column in the `WHERE` of a frequently run `UPDATE` or `DELETE` needs an index. Moving a job to READ COMMITTED also helps a great deal, because rows that don't match are released right away.
+This way, repeating a locking read in the same transaction never shows a new row. PostgreSQL has no such lock.
+
+Without an index, a job that changes three rows can block the entire system. Index every column in the `WHERE` of a frequently run `UPDATE` or `DELETE`. READ COMMITTED also cuts locks a lot, because rows that don't match are released right away.
 
 ## Lock contention on a hot row
 
-Correct locking can still be slow. The seat counter of a popular flight is one row, and only one transaction can hold it at a time. If each holds it for 5 ms, the ceiling is 200 transactions a second, however many servers you add.
+**Only one transaction can hold a row at a time, so a row many people write to stays slow however many servers you add.**
 
-Start by shortening the hold: put the `UPDATE` on the hot row at the end of the transaction, right before the commit. If that isn't enough, spread it over several rows, for example by dividing the seats into ten parts. To see who is waiting for whom, look at `sys.innodb_lock_waits`.
+Take the seat counter of a popular flight: if each transaction holds it for 5 ms, the ceiling is 200 a second.
+
+1. See who is waiting for whom in `sys.innodb_lock_waits`.
+2. Put the `UPDATE` on the hot row at the end of the transaction, right before the commit.
+3. If that isn't enough, spread it over several rows, for example by dividing the seats into ten parts.
 
 ## Exercises
 

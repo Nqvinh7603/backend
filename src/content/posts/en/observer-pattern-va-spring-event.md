@@ -88,17 +88,17 @@ Spring events separate modules inside one service, while a broker separates serv
 - Using `WeakReference` to prevent leaks, when a lambda may be collected immediately.
 ::::
 
-`NetworkManager` knows when the network drops and calls `DataSyncManager` directly. To add an offline banner you have to open `NetworkManager` and edit it. To add a photo uploader you edit it again. The team switches to a list: whoever wants to know subscribes, and `NetworkManager` loops over the list and calls each listener. This is called Observer.
-
-Then one day the banner has a bug and throws an exception. It comes before the sync component in the list, the `for` loop stops there, and the sync component goes on believing the network is up.
+`NetworkManager` knows when the network drops and calls `DataSyncManager` directly, so adding an offline banner or a photo uploader means editing it each time. The team switches to Observer: whoever wants to know subscribes to a list, and `NetworkManager` loops over it and calls each listener. Then one day the banner throws an exception. It comes before the sync component, the `for` loop stops there, and the sync component goes on believing the network is up.
 
 ## Bugs when looping over listeners in an ArrayList
 
-The `for` loop over an `ArrayList` has two more bugs. Some listeners only need to hear once, so as soon as they are called they remove themselves from the `ArrayList`. Try it: with 2 listeners in the list, the second is skipped and nothing is reported. With 3, you get a `ConcurrentModificationException`. It is one bug that comes and goes with the number of subscribers.
+**Loop over a snapshot of the listeners, catch each one's errors, and give subscribers a way to unsubscribe.**
 
-Other listeners never unsubscribe. Open and close a screen 1,000 times and the list holds 1,000 listeners, each keeping its closed screen in memory.
-
-This version handles those bugs:
+| Bug with `ArrayList` | Result |
+| --- | --- |
+| A listener throws | The listeners after it are never called |
+| A listener removes itself while being called | With 2 listeners the second is skipped, with 3 you get a `ConcurrentModificationException` |
+| Forgetting to unsubscribe | Open and close a screen 1,000 times and 1,000 listeners keep their closed screens in memory |
 
 ```java
 static final class NetworkMonitor {
@@ -123,15 +123,17 @@ static final class NetworkMonitor {
 // banner throws: sync still sees online=true; 1000 screens with try-with-resources: 2 listeners left
 ```
 
-`CopyOnWriteArrayList` iterates over a snapshot of the list, so removing someone midway is fine. It copies the whole array on every add or remove, which suits a list that changes rarely and gets called often. `subscribe` returns an `AutoCloseable`; call `close()` when the screen closes, or in `@PreDestroy` for a bean.
+- `CopyOnWriteArrayList` copies the whole array on every add or remove, which suits a list that changes rarely and gets called often.
+- `subscribe` returns an `AutoCloseable`. Call `close()` when the screen closes, or in `@PreDestroy` for a bean.
+- Don't call `subscribe(this)` in a constructor, or the listener is called before the object is fully built. From JDK 21, `javac -Xlint:this-escape` warns about it.
 
-Both methods are `synchronized`. Otherwise someone who has just subscribed could receive the old state after the new one. The cost is that a slow listener holds the lock and blocks the thread reporting the network. Exercise 2 deals with that.
-
-Don't call `subscribe(this)` in a constructor either, since the listener would be called before the object is fully built. From JDK 21, `javac -Xlint:this-escape` warns you about it.
+Both methods are `synchronized`, or a new subscriber could receive the old state after the new one. The cost is that a slow listener holds the lock and blocks the thread reporting the network. Exercise 2 deals with that.
 
 ## @EventListener and @TransactionalEventListener in Spring
 
-On a backend you rarely write that list yourself, because Spring already has `ApplicationEventPublisher`:
+**Use `@EventListener` for work that must succeed with the transaction, and `AFTER_COMMIT` for work that waits for the commit, such as emails.**
+
+Spring already has `ApplicationEventPublisher`, so you rarely write the listener list yourself:
 
 ```java
 @Transactional
@@ -145,17 +147,26 @@ public Booking book(BookingRequest request) {
 void onBooked(BookingCreated event) { /* runs only if committed */ }
 ```
 
-A plain `@EventListener` runs right at the `publishEvent` line, on the same thread and in the same transaction. That suits work that must succeed together with the booking, such as an audit record. Put the email there and a failing mail server rolls the booking back with it.
+| Listener | When it runs | Suits |
+| --- | --- | --- |
+| `@EventListener` | Right at the `publishEvent` line, same thread, same transaction | An audit record. With the email here, a failing mail server rolls the booking back |
+| `AFTER_COMMIT` | After the commit | Sending email |
 
-`AFTER_COMMIT` waits for the commit, so the email goes here. To write to the database from this listener you have to open a new transaction with `REQUIRES_NEW`. Since Spring 6.1, a bare `@Transactional` on it makes the app fail at startup. If one listener has to run before another, add `@Order` and don't rely on the order of declaration.
+- To write to the database from an `AFTER_COMMIT` listener, open a new transaction with `REQUIRES_NEW`. Since Spring 6.1, a bare `@Transactional` makes the app fail at startup.
+- If one listener has to run before another, add `@Order` and don't rely on the order of declaration.
 
 ## Using a transactional outbox to avoid losing events
 
-An `AFTER_COMMIT` listener exists only in memory. If the commit succeeds and a deploy replaces the app at that very moment, the email doesn't go out, and nothing records that it ever should have. Lose one confirmation email and the guest can ask for it again. Lose the event that tells another service about the booking and the two stay out of step until somebody notices.
+**An `AFTER_COMMIT` listener exists only in memory. Write events that must not be lost to an `outbox` table, in the booking's transaction.**
 
-When an event must not be lost, write it to an `outbox` table in the same transaction as the booking. Another process reads the table and pushes to Kafka. It may push the same event twice, so the receiver has to handle repeats. The details are in [the question on dual writes and the outbox](https://steelreed.com/en/interview/messaging-kafka/kafka-dual-write-outbox/).
+If a deploy stops the app right after the commit, the event is lost, and nothing records that it should have been sent.
 
-If only two classes in the same service need to talk, Spring events are enough and you don't need Kafka.
+| Event | If it is lost | Use |
+| --- | --- | --- |
+| Confirmation email | The guest can ask for it again | `AFTER_COMMIT` |
+| Telling another service about the booking | The two stay out of step until somebody notices | `outbox` |
+
+Another process reads the `outbox` table and pushes to Kafka. It may push the same event twice, so the receiver has to handle repeats, see [the question on dual writes and the outbox](https://steelreed.com/en/interview/messaging-kafka/kafka-dual-write-outbox/). For two classes in the same service, Spring events are enough and you don't need Kafka.
 
 ## Exercises
 

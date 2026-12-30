@@ -91,39 +91,47 @@ Khi dừng pod, Kubernetes gửi SIGTERM tới **PID 1**, chờ 30 giây rồi g
 - Script khởi động thiếu `exec` nên Java không nhận được SIGTERM.
 ::::
 
-Dashboard nói pod chỉ dùng 40% CPU được cấp. Vậy mà p99 thỉnh thoảng vọt thêm 50 tới 100 ms, không theo giờ nào cả. Log và code đều không cho thấy nguyên nhân, vì chỗ chậm nằm ở hệ điều hành.
-
-Cùng tuần đó, mỗi lần deploy có khoảng 0,5% request lỗi 502. Hai lỗi này nghe không liên quan, nhưng muốn sửa thì đều phải hiểu hệ điều hành đang làm gì.
+Dashboard nói pod chỉ dùng 40% CPU được cấp, vậy mà p99 thỉnh thoảng vọt thêm 50 tới 100 ms. Cùng tuần đó, mỗi lần deploy có khoảng 0,5% request lỗi 502. Log và code đều không cho thấy nguyên nhân, vì cả hai lỗi nằm ở cách hệ điều hành chạy process.
 
 ## CPU limit gây throttling dù pod chỉ dùng 40% CPU
 
-`limits.cpu: 1` nghe như "một core", nhưng kernel tính nó theo thời gian chạy. Cứ mỗi 100 ms, mọi thread trong container cộng lại được dùng 100 ms CPU. Node có 8 core, và có lúc 8 thread của bạn cùng tính toán thì sau 12,5 ms là hết quota. 87,5 ms còn lại cả container đứng yên, kể cả thread đang trả lời khách. Hiện tượng này gọi là throttling.
+**CPU limit tính theo từng 100 ms, nên vài thread chạy cùng lúc là hết quota và cả container phải đứng yên.**
 
-Dashboard lấy trung bình theo phút nên không thấy. Muốn thấy thì xem bộ đếm của kernel:
+`limits.cpu: 1` nghĩa là cứ mỗi 100 ms, mọi thread cộng lại được dùng 100 ms CPU. Tám thread cùng tính trên node 8 core thì hết quota sau 12,5 ms, rồi đứng yên 87,5 ms (throttling). Dashboard lấy trung bình theo phút nên không thấy:
 
 ```bash
 kubectl exec <pod> -- cat /sys/fs/cgroup/cpu.stat   # nr_throttled tăng đều là đang bị hãm
 ```
 
-Với API cần phản hồi đều, mình thường chỉ đặt CPU request và bỏ limit. Request vẫn đảm bảo phần CPU của bạn khi node bận, còn lúc node rảnh thì pod được dùng thêm. Đổi lại, một pod chạy sai có thể lấn CPU của các pod cùng node, nên node dùng chung với nhiều đội thì vẫn cần limit, chỉ là đặt rộng ra.
-
-Bỏ limit thì nhớ một việc. JVM nhìn quota để đoán mình có mấy core, từ đó chọn số thread cho GC và `ForkJoinPool`. Không có quota, nó thấy cả node, và trên máy 64 core nó sẽ tạo rất nhiều thread. Đặt `-XX:ActiveProcessorCount` để nói rõ con số bạn muốn.
+- API cần phản hồi đều thì thường chỉ đặt CPU request và bỏ limit. Vẫn có phần CPU khi node bận, dùng thêm được khi node rảnh.
+- Đổi lại, pod chạy sai có thể lấn CPU của pod khác. Node nhiều đội dùng chung thì vẫn cần limit, đặt rộng ra.
+- Bỏ limit thì đặt `-XX:ActiveProcessorCount`. JVM đoán số core theo quota, không có quota thì nó thấy cả node 64 core và tạo rất nhiều thread cho GC và `ForkJoinPool`.
 
 ## Platform thread của Java do kernel Linux xếp lịch
 
-Kernel, phần lõi của hệ điều hành, quyết định thread nào được chạy. Nó cho mỗi thread chạy vài mili giây rồi đổi sang thread khác. Mỗi platform thread của Java là một thread thật mà kernel phải xếp lịch, và `top -H -p <pid>` liệt kê được từng cái.
+**Mỗi platform thread là một thread thật của kernel, nên với việc tính toán, mở nhiều hơn số core chỉ tốn thêm thời gian chuyển thread.**
 
-Mỗi lần đổi thread tốn vài micro giây, cộng thêm thời gian nạp lại dữ liệu vào cache của CPU. Vì vậy với việc thuần tính toán, mở nhiều thread hơn số core chỉ tốn thêm thời gian chuyển thread.
+| Việc | Chi phí hoặc cách làm |
+| --- | --- |
+| Đổi thread | Vài micro giây, cộng thời gian nạp lại cache của CPU |
+| Chờ database, HTTP | Không dùng CPU. Virtual thread hợp ở đây: hàng nghìn cái chạy chung vài thread thật |
+| System call (nhờ kernel đọc đĩa, gửi mạng) | Khoảng 100 nano giây tới vài micro giây mỗi lần |
 
-Việc chờ database hay chờ HTTP thì khác, thread nằm chờ chứ không dùng CPU. Virtual thread sinh ra cho chỗ này: hàng nghìn cái chạy chung trên vài thread thật, cái nào đang chờ thì nhường chỗ.
+Đọc file 20 MB từng byte không qua buffer mất tới vài giây, vì mỗi byte tốn một system call. Xem [phần 3](https://steelreed.com/posts/io-model-epoll-va-file-descriptor/).
 
-Một lỗi hay bị sửa sai cách là `OutOfMemoryError: unable to create native thread`. Thấy chữ OutOfMemory, nhiều người tăng `-Xmx`, và lỗi càng tới sớm hơn. Stack của thread nằm ngoài heap, nên heap to ra thì chỗ cho thread càng ít. Đếm bằng `ls /proc/<pid>/task | wc -l`, so với `ulimit -u` và `pids.max` của container, rồi đi tìm chỗ nào tạo thread mà không có giới hạn.
+Gặp `OutOfMemoryError: unable to create native thread` thì đừng tăng `-Xmx`. Stack của thread nằm ngoài heap, heap to ra thì chỗ cho thread càng ít.
 
-Kernel còn quản lý việc truy cập phần cứng. Code của bạn không được tự đọc đĩa hay gửi dữ liệu qua card mạng. Nó phải gọi kernel làm giúp, mỗi lần gọi là một system call, tốn từ khoảng 100 nano giây tới vài micro giây. Một lần thì không đáng kể. Đọc file từng byte không qua buffer thì mỗi byte tốn một system call, và file 20 MB mất tới vài giây. Phần này được giải thích kỹ ở [phần 3](https://steelreed.com/posts/io-model-epoll-va-file-descriptor/).
+1. Đếm thread bằng `ls /proc/<pid>/task | wc -l`, hoặc liệt kê bằng `top -H -p <pid>`.
+2. So với `ulimit -u` và `pids.max` của container.
+3. Tìm chỗ tạo thread mà không có giới hạn.
 
 ## Java phải là PID 1 để nhận SIGTERM khi deploy
 
-Khi thay pod, Kubernetes gửi SIGTERM cho process số 1 (PID 1) trong container, chờ 30 giây, chưa tắt thì giết bằng SIGKILL. Spring Boot nhận SIGTERM thì làm nốt request đang dở rồi mới tắt, từ bản 3.4 đây là mặc định. Vậy chỉ còn một điều kiện: process số 1 phải là Java.
+**Java phải là process số 1 trong container thì mới nhận được SIGTERM và làm nốt request đang dở trước khi tắt.**
+
+1. Kubernetes gửi SIGTERM cho PID 1 và chờ 30 giây.
+2. Spring Boot nhận được thì làm nốt request rồi tắt, mặc định từ bản 3.4.
+3. Hết giờ mà chưa tắt thì bị giết bằng SIGKILL.
 
 ```dockerfile
 FROM eclipse-temurin:25-jre-noble
@@ -132,7 +140,7 @@ COPY app.jar /app/app.jar
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
 ```
 
-Nhờ có `exec`, Java thay thế process của shell và giữ luôn PID 1. Thiếu `exec` thì Java thường chỉ là process con của shell. Cách kiểm nhanh là chạy `cat /proc/1/cmdline` trong pod, và nhìn exit code. 143 là Java tự tắt sau SIGTERM, 137 là bị SIGKILL.
+Có `exec`, Java thay thế process của shell và giữ luôn PID 1. Thiếu `exec`, Java thường chỉ là process con của shell. Kiểm bằng `cat /proc/1/cmdline` trong pod và exit code: 143 là Java tự tắt sau SIGTERM, 137 là bị SIGKILL.
 
 ## Bài tập
 

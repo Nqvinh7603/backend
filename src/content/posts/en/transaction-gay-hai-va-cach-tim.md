@@ -83,13 +83,11 @@ Each layer catches only one kind of failure. Set database timeouts per user, hig
 - Assuming two `UPDATE`s share one transaction while autocommit is on.
 ::::
 
-`checkout()` is `@Transactional`. It locks the order with `FOR UPDATE`, calls the payment gateway and writes the result. Normally the gateway answers in half a second. Tonight it hangs for 30.
-
-The pool has 20 connections. The 20th request takes the last one. From request 21 on, every API stops, including the product list, which has nothing to do with payments. You open the database and see CPU close to zero and 20 open transactions. They aren't running anything; they're waiting for your code.
+`checkout()` is `@Transactional`: it locks the order with `FOR UPDATE`, calls the payment gateway and writes the result. Tonight the gateway hangs for 30 seconds. The pool has 20 connections, and from request 21 on every API stops, including the product list. Database CPU is close to zero, with 20 open transactions waiting for your code.
 
 ## Move HTTP calls outside the transaction
 
-Split the work into two short transactions, with the HTTP call in between:
+**Split the work into two short transactions with the HTTP call in between, so a hanging gateway no longer holds a connection.**
 
 ```java
 public void checkout(long orderId, String idemKey) {
@@ -99,15 +97,15 @@ public void checkout(long orderId, String idemKey) {
 }
 ```
 
-If the gateway hangs now, only that request's thread waits. The connection is already back in the pool.
+If the app dies right after the money was taken, the order is stuck as "paying". You need a job that finds such orders, asks the gateway again and writes the result. `idemKey` lets you call again without charging twice.
 
-This leaves one case that you have to handle yourself. If the app dies right after the money was taken, the order is stuck as "paying". So you need a job that looks for such orders, asks the gateway again and writes the result. `idemKey` is what lets you call again without charging the customer twice. Sending email, rendering PDFs and uploading to S3 belong outside the transaction for the same reason.
+Sending email, rendering PDFs and uploading to S3 belong outside the transaction too.
 
 ## Find and fix connection leaks
 
-This kind is harder to see. Some code borrows a connection by hand, opens a transaction, hits an exception and leaves without closing anything, which is called a connection leak. The connection never returns to the pool, and its transaction stays open. MySQL waits for `wait_timeout`, 8 hours by default, before cutting it off.
+**Code that borrows a connection, hits an exception and leaves without closing keeps its transaction open. MySQL waits 8 hours before cutting it off.**
 
-To find it, look for connections that are asleep while their transaction is still open:
+This is called a connection leak, and 8 hours is the default `wait_timeout`. Look for connections that are asleep while their transaction is open:
 
 ```sql
 -- MySQL: open transactions whose connection is Sleeping
@@ -122,13 +120,15 @@ SELECT pid, application_name, now() - xact_start AS trx_age, now() - state_chang
 FROM pg_stat_activity WHERE state = 'idle in transaction' ORDER BY xact_start;
 ```
 
-Give each service its own name so you can tell who is holding the transaction. PostgreSQL uses `ApplicationName`, which shows up in the `application_name` column. MySQL uses `connectionAttributes`, which you look up in `performance_schema.session_connect_attrs`. To find the line of code, turn on HikariCP's `leakDetectionThreshold`, which prints the stack trace of the place that borrowed. The fix is try-with-resources, or letting Spring handle all of it. There is more in [how to catch a connection leak](https://steelreed.com/en/interview/sql-queries/hikaricp-connection-leak-detection/).
+1. Name each service so you can tell who is holding: `ApplicationName` on PostgreSQL (column `application_name`), `connectionAttributes` on MySQL (table `performance_schema.session_connect_attrs`).
+2. Turn on HikariCP's `leakDetectionThreshold` to print the stack trace of the place that borrowed ([how to catch a connection leak](https://steelreed.com/en/interview/sql-queries/hikaricp-connection-leak-detection/)).
+3. Fix it with try-with-resources, or let Spring handle all of it.
 
-Don't rush to `KILL`. If the transaction has changed many rows, MySQL must roll all of them back, and the locks stay in place while it does.
+Don't rush to `KILL`. If the transaction has changed many rows, MySQL must roll them all back, and the locks stay in place while it does.
 
 ## Split a large UPDATE into batches
 
-The first two kinds hold a transaction open while doing nothing. This one does too much work in one transaction, for example a single `UPDATE` changing the status of millions of old orders. It locks all those rows until it finishes, and the replicas fall behind as well. Split it up:
+**One `UPDATE` of millions of rows holds its locks until it finishes and delays the replicas. Use batches of 5,000 rows, one transaction each.**
 
 ```java
 // Batching: one short transaction per batch, walking the primary key
@@ -147,17 +147,27 @@ while (true) {
 }
 ```
 
-Each batch is 5,000 rows and commits before the next one starts. In exchange, stopping midway leaves half the table changed and half not. That's acceptable if running it again does no harm, and the condition `status <> 'ARCHIVED'` takes care of that. If everything has to change at the same moment, don't batch it this way.
-
-When a transaction is slow because of a missing index or an N+1, fix the query. Batching won't help.
+| Case | Batch it? |
+| --- | --- |
+| Running again does no harm, thanks to a condition like `status <> 'ARCHIVED'` | Yes. Stopping midway leaves half the table changed, and you can continue |
+| Everything has to change at the same moment | No |
+| Slow because of a missing index or an N+1 | It won't help; fix the query |
 
 ## Set timeouts in the application and the database
 
-Many people believe that `@Transactional(timeout = 5)` cuts a transaction off after exactly 5 seconds. In fact Spring only checks when you run the next SQL statement. While the code is stuck in an HTTP call it can do nothing, so the HTTP client needs a timeout of its own.
+**Set timeouts in several layers, because `@Transactional(timeout = 5)` is only checked when the next SQL statement runs.**
 
-On PostgreSQL, `idle_in_transaction_session_timeout` cuts off transactions that are open but running nothing, `lock_timeout` limits the wait for a lock, and since version 17 `transaction_timeout` covers the whole transaction. MySQL has no timeout just for idle transactions, only `wait_timeout`, which cuts any connection that sleeps too long, so add an alert for transaction age. It does have `innodb_lock_wait_timeout`, 50 seconds by default, which is far too long for a web page; I usually bring it down to a few seconds.
+While the code is stuck in an HTTP call Spring can't cut it off, so the HTTP client needs a timeout of its own.
 
-Set these per database user: low for the web app's user, higher for the jobs' user. Put one low number on the whole server and sooner or later it will kill a job that was doing exactly what it should.
+| Database | Timeout | Effect |
+| --- | --- | --- |
+| PostgreSQL | `idle_in_transaction_session_timeout` | Cuts off open transactions that run nothing |
+| PostgreSQL | `lock_timeout` | Limits the wait for a lock |
+| PostgreSQL 17 and later | `transaction_timeout` | Limits the whole transaction |
+| MySQL | `innodb_lock_wait_timeout` | Lock wait, 50 seconds by default; bring it down to a few seconds for web |
+| MySQL | `wait_timeout` | Cuts any connection that sleeps too long. There is none just for transactions, so add an alert for transaction age |
+
+Set these per database user: low for the web app, higher for jobs. One low number for the whole server will sooner or later kill a job that was running correctly.
 
 ## Exercises
 

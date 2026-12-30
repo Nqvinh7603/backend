@@ -83,13 +83,11 @@ Mỗi tầng chỉ phát hiện một kiểu lỗi. Timeout database đặt theo
 - Tưởng hai câu `UPDATE` nằm chung transaction khi autocommit đang bật.
 ::::
 
-Hàm `checkout()` có `@Transactional`. Nó khoá đơn hàng bằng `FOR UPDATE`, gọi cổng thanh toán, rồi ghi kết quả. Bình thường cổng trả lời trong nửa giây. Tối nay nó treo 30 giây.
-
-Pool có 20 connection. Request thứ 20 lấy connection cuối cùng. Từ request 21, mọi API đều đứng, kể cả trang danh sách sản phẩm chẳng liên quan gì tới thanh toán. Bạn mở database ra xem thì CPU gần như bằng không, chỉ có 20 transaction đang mở. Chúng không chạy câu nào, chúng đang đợi code của bạn.
+Hàm `checkout()` có `@Transactional`: khoá đơn hàng bằng `FOR UPDATE`, gọi cổng thanh toán, rồi ghi kết quả. Tối nay cổng treo 30 giây. Pool có 20 connection, từ request 21 mọi API đều đứng, kể cả trang danh sách sản phẩm. CPU database gần như bằng không, chỉ có 20 transaction đang mở và đợi code của bạn.
 
 ## Đưa lời gọi HTTP ra ngoài transaction
 
-Tách thành hai transaction ngắn, lời gọi HTTP nằm ở giữa:
+**Tách thành hai transaction ngắn, lời gọi HTTP nằm ở giữa, để cổng có treo thì connection đã trả lại pool.**
 
 ```java
 public void checkout(long orderId, String idemKey) {
@@ -99,15 +97,15 @@ public void checkout(long orderId, String idemKey) {
 }
 ```
 
-Cổng có treo thì chỉ thread của request đó phải chờ, connection đã trả lại pool.
+App chết ngay sau khi trừ tiền thì đơn mắc ở trạng thái đang thanh toán. Cần một job quét các đơn đó, hỏi lại cổng rồi ghi kết quả. `idemKey` giúp gọi lại mà không trừ tiền hai lần.
 
-Cách này còn một trường hợp bạn phải tự xử lý. App chết ngay sau khi trừ tiền thì đơn mắc lại ở trạng thái đang thanh toán. Vì vậy cần một job quét các đơn như thế, hỏi lại cổng rồi ghi nốt kết quả. `idemKey` là để gọi lại mà khách không bị trừ tiền hai lần. Gửi email, dựng PDF, đẩy file lên S3 cũng nên ở ngoài transaction như vậy.
+Gửi email, dựng PDF, đẩy file lên S3 cũng nên ở ngoài transaction.
 
 ## Tìm và sửa connection leak
 
-Kiểu này khó phát hiện hơn. Một đoạn code tự mượn connection, mở transaction, gặp exception rồi thoát ra mà không đóng, gọi là connection leak (rò connection). Connection đó không về pool nữa, còn transaction của nó vẫn mở. MySQL đợi tới `wait_timeout`, mặc định 8 giờ, mới cắt.
+**Code mượn connection, gặp exception rồi thoát mà không đóng thì transaction vẫn mở. MySQL đợi 8 giờ mới cắt.**
 
-Muốn tìm nó thì lọc những connection đang ngủ mà transaction vẫn mở:
+Lỗi này gọi là connection leak, 8 giờ là mặc định của `wait_timeout`. Lọc những connection đang ngủ mà transaction vẫn mở:
 
 ```sql
 -- MySQL: transaction mở mà connection đang Sleep
@@ -122,13 +120,15 @@ SELECT pid, application_name, now() - xact_start AS trx_age, now() - state_chang
 FROM pg_stat_activity WHERE state = 'idle in transaction' ORDER BY xact_start;
 ```
 
-Nên đặt tên riêng cho từng service để biết ai đang giữ. PostgreSQL dùng `ApplicationName`, tên hiện ở cột `application_name`. MySQL dùng `connectionAttributes`, tên nằm trong bảng `performance_schema.session_connect_attrs`. Để tìm đúng dòng code, bật `leakDetectionThreshold` của HikariCP, nó in stack trace nơi đã mượn. Sửa thì dùng try-with-resources, hoặc để Spring lo hết. Xem thêm [cách bắt connection leak](https://steelreed.com/interview/sql-queries/hikaricp-connection-leak-detection/).
+1. Đặt tên cho từng service để biết ai đang giữ: `ApplicationName` ở PostgreSQL (cột `application_name`), `connectionAttributes` ở MySQL (bảng `performance_schema.session_connect_attrs`).
+2. Bật `leakDetectionThreshold` của HikariCP để in stack trace nơi đã mượn ([cách bắt connection leak](https://steelreed.com/interview/sql-queries/hikaricp-connection-leak-detection/)).
+3. Sửa bằng try-with-resources, hoặc để Spring lo hết.
 
-Đừng vội `KILL`. Transaction đã sửa nhiều dòng thì MySQL phải rollback hết chỗ đó, trong lúc ấy khoá vẫn còn.
+Đừng vội `KILL`. Transaction đã sửa nhiều dòng thì MySQL phải rollback hết, trong lúc ấy khoá vẫn còn.
 
 ## Chia UPDATE lớn thành nhiều lô
 
-Hai kiểu trên giữ transaction mở mà không làm gì. Kiểu này làm quá nhiều việc trong một transaction, ví dụ một câu `UPDATE` đổi trạng thái cho hàng triệu đơn cũ. Nó khoá từng ấy dòng tới khi xong, replica cũng trễ theo. Chia nhỏ ra:
+**Một câu `UPDATE` hàng triệu dòng giữ khoá tới khi xong và làm replica trễ. Chia lô 5.000 dòng, mỗi lô một transaction.**
 
 ```java
 // Chia lô: mỗi lô một transaction ngắn, đi theo khoá chính
@@ -147,17 +147,27 @@ while (true) {
 }
 ```
 
-Mỗi lô 5.000 dòng, commit xong mới sang lô sau. Đổi lại, dừng giữa chừng thì nửa bảng đã đổi, nửa chưa. Chấp nhận được nếu chạy lại không gây hại, và điều kiện `status <> 'ARCHIVED'` lo việc đó. Việc nào bắt buộc đổi tất cả cùng một lúc thì đừng chia kiểu này.
-
-Transaction chạy lâu vì thiếu index hay vì N+1 thì sửa câu truy vấn, chia lô không giải quyết được.
+| Trường hợp | Có nên chia lô |
+| --- | --- |
+| Chạy lại không gây hại, nhờ điều kiện như `status <> 'ARCHIVED'` | Nên. Dừng giữa chừng thì nửa bảng đã đổi, chạy tiếp được |
+| Bắt buộc đổi tất cả cùng một lúc | Không |
+| Chậm vì thiếu index hay N+1 | Không giải quyết được, phải sửa câu truy vấn |
 
 ## Đặt timeout cho ứng dụng và database
 
-Nhiều người tin rằng `@Transactional(timeout = 5)` sẽ cắt transaction đúng sau 5 giây. Thật ra Spring chỉ kiểm khi bạn chạy câu SQL tiếp theo. Đang kẹt trong lời gọi HTTP thì nó không làm gì được, nên HTTP client phải có timeout của riêng nó.
+**Đặt timeout ở nhiều tầng, vì `@Transactional(timeout = 5)` chỉ được kiểm khi chạy câu SQL tiếp theo.**
 
-Phía PostgreSQL, `idle_in_transaction_session_timeout` cắt những transaction mở mà không chạy gì, `lock_timeout` giới hạn thời gian chờ khoá, và từ bản 17 có `transaction_timeout` cho cả transaction. MySQL không có timeout riêng cho transaction mở mà không chạy gì, chỉ có `wait_timeout` cắt mọi connection ngủ quá lâu, nên cần thêm cảnh báo tuổi transaction. Nó có `innodb_lock_wait_timeout`, mặc định 50 giây, quá dài cho một trang web; mình thường hạ xuống vài giây.
+Đang kẹt trong lời gọi HTTP thì Spring không cắt được, nên HTTP client phải có timeout riêng.
 
-Đặt các số này theo user của database: thấp cho user của web app, cao hơn cho user của job. Đặt một số thấp cho cả server thì sớm muộn nó cũng huỷ một job đang chạy đúng.
+| Database | Timeout | Tác dụng |
+| --- | --- | --- |
+| PostgreSQL | `idle_in_transaction_session_timeout` | Cắt transaction mở mà không chạy gì |
+| PostgreSQL | `lock_timeout` | Giới hạn thời gian chờ khoá |
+| PostgreSQL 17 trở lên | `transaction_timeout` | Giới hạn cả transaction |
+| MySQL | `innodb_lock_wait_timeout` | Chờ khoá, mặc định 50 giây, web nên hạ xuống vài giây |
+| MySQL | `wait_timeout` | Cắt mọi connection ngủ quá lâu, không riêng transaction, nên cần cảnh báo tuổi transaction |
+
+Đặt theo user của database: thấp cho web app, cao hơn cho job. Đặt một số thấp cho cả server thì sớm muộn nó huỷ một job đang chạy đúng.
 
 ## Bài tập
 

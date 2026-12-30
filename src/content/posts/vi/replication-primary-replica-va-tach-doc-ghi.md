@@ -88,19 +88,25 @@ Chặn primary cũ không cho ghi (fencing), đưa replica có log mới nhất 
 - Failover không fencing nên hai primary cùng nhận ghi.
 ::::
 
-Team thêm hai replica và cho mọi method `@Transactional(readOnly = true)` đọc ở đó. Database chính nhẹ hẳn. Hôm sau có hai phiếu lỗi. Một người đổi tên, trang tải lại vẫn hiện tên cũ, bấm F5 thì đúng. Và có hai tài khoản trùng email, dù code có kiểm tra trước khi tạo.
-
-Cả hai đều liên quan tới việc đọc ở replica, nhưng phải sửa bằng hai cách khác nhau.
+Team thêm hai replica và cho mọi method `@Transactional(readOnly = true)` đọc ở đó. Hôm sau có hai phiếu lỗi. Một người đổi tên, trang tải lại vẫn hiện tên cũ. Và có hai tài khoản trùng email, dù code có kiểm tra trước khi tạo.
 
 ## Replication lag: replica luôn chậm hơn primary
 
-Primary nhận mọi lệnh ghi và ghi chúng vào một log tuần tự (WAL ở PostgreSQL, binlog ở MySQL). Replica kéo log về và áp dụng lại đúng thứ tự. Mặc định primary báo commit thành công ngay, không chờ replica. Khoảng trễ từ lúc primary commit tới lúc replica có dữ liệu gọi là replication lag. Nó thường dưới một giây, nhưng một câu `UPDATE` vài triệu dòng có thể kéo nó lên hàng phút.
+**Primary báo commit xong mà không chờ replica, nên đọc ở replica có thể ra dữ liệu cũ.**
 
-Có thể bắt primary chờ. MySQL bán đồng bộ (semi-sync) chờ một replica nhận được log, nhờ vậy primary chết cũng khó mất dữ liệu. Nhưng replica nhận được log chưa có nghĩa là đã áp dụng xong, nên người đổi tên vẫn có thể thấy tên cũ. PostgreSQL với `synchronous_commit = remote_apply` thì chờ tới khi standby áp dụng xong, và mọi lần commit đều chậm theo.
+Primary ghi thay đổi vào một log (WAL ở PostgreSQL, binlog ở MySQL), replica kéo về áp dụng lại. Khoảng trễ này gọi là replication lag, thường dưới một giây, nhưng một câu `UPDATE` vài triệu dòng có thể kéo nó lên hàng phút.
 
-Replica nào cũng phải áp dụng lại mọi lệnh ghi, nên thêm replica không giúp gì khi bạn nghẽn ở phía ghi.
+| Chế độ | Primary chờ gì | Đọc replica |
+| --- | --- | --- |
+| Mặc định | Không chờ | Có thể thấy dữ liệu cũ |
+| MySQL bán đồng bộ (semi-sync) | Một replica nhận được log, nên khó mất dữ liệu | Vẫn có thể cũ, vì nhận chưa phải là áp dụng xong |
+| PostgreSQL `synchronous_commit = remote_apply` | Standby áp dụng xong, mọi commit chậm theo | Thấy dữ liệu mới |
+
+Replica nào cũng phải áp dụng lại mọi lệnh ghi, nên nghẽn ở phía ghi thì thêm replica không giúp gì.
 
 ## Read-your-writes: đọc primary ngay sau khi ghi
+
+**Người vừa ghi phải thấy dữ liệu của mình, nên cho họ đọc ở primary một lúc sau mỗi lần ghi.**
 
 ```mermaid
 flowchart LR
@@ -112,15 +118,19 @@ flowchart LR
   F -.->|"fencing"| P
 ```
 
-Lỗi đổi tên có ba cách sửa. Đơn giản nhất là API trả luôn hồ sơ vừa lưu, khỏi đọc lại. Khi còn những trang khác cũng hiện tên đó, hãy ghim người này vào primary vài giây sau mỗi lần ghi, tức là mọi lần đọc của họ trong khoảng đó đều đi primary. Chọn số giây dài hơn lag p99 vài lần. Mình chọn cách này trước vì không phải sửa từng câu truy vấn, nhưng nó sẽ sai khi lag dài hơn số giây đã chọn.
-
-Cách chính xác nhất là nhớ vị trí trong log của lần ghi rồi chỉ đọc ở replica đã áp dụng tới đó. Trước đây phải tự theo dõi từng replica. PostgreSQL 19 có sẵn lệnh `WAIT FOR LSN '0/0306EE20'` chạy trên standby, chờ tới khi dữ liệu tới nơi rồi bạn đọc. Nhớ đặt `TIMEOUT`, vì mặc định nó chờ mãi.
+1. Đơn giản nhất: API trả luôn hồ sơ vừa lưu, khỏi đọc lại.
+2. Nhiều trang cùng hiện tên đó: ghim người này vào primary vài giây, dài hơn lag p99 vài lần. Cách này sai khi lag dài hơn số giây đã chọn.
+3. Chính xác nhất: chờ replica áp dụng tới vị trí log của lần ghi. PostgreSQL 19 có `WAIT FOR LSN '0/0306EE20'` chạy trên standby. Nhớ đặt `TIMEOUT`, vì mặc định nó chờ mãi.
 
 ## Chặn trùng email: dùng UNIQUE trên primary
 
-Lỗi hai tài khoản trùng email thì ghim hay chờ cũng không hết. Giả sử lag bằng 0, hai request đăng ký chạy song song vẫn cùng đọc thấy "chưa có email này" rồi cùng ghi. Đọc để quyết định ghi thì phải nằm trong cùng transaction với lần ghi, trên primary, và database phải chặn được lần ghi thứ hai bằng ràng buộc `UNIQUE`, một câu `UPDATE` có điều kiện, hoặc khoá dòng. Tồn kho, số dư, lượt dùng mã giảm giá đều thuộc nhóm này.
+**Đọc để quyết định ghi thì phải đọc trên primary, cùng transaction với lần ghi, và để database chặn lần ghi thứ hai.**
+
+Kể cả khi lag bằng 0, hai request đăng ký song song vẫn cùng thấy "chưa có email này" rồi cùng ghi. Chặn bằng `UNIQUE`, câu `UPDATE` có điều kiện, hoặc khoá dòng. Tồn kho, số dư, lượt dùng mã giảm giá cũng vậy.
 
 ## Tách đọc/ghi trong Spring Boot: AbstractRoutingDataSource
+
+**Định tuyến theo cờ `readOnly`, và phải bọc bằng `LazyConnectionDataSourceProxy`, nếu không mọi truy vấn vẫn đi primary mà không báo lỗi.**
 
 ```java
 public class ReadWriteRoutingDataSource extends AbstractRoutingDataSource {
@@ -142,15 +152,20 @@ DataSource dataSource(HikariDataSource primaryDataSource, HikariDataSource repli
 }
 ```
 
-Thiếu `LazyConnectionDataSourceProxy` ở dòng cuối thì mọi thứ vẫn chạy, không báo lỗi, và mọi truy vấn vẫn đi primary. Lý do là Spring lấy connection ngay khi mở transaction, trước lúc cờ `readOnly` được đặt. Lớp bọc này đợi tới câu SQL đầu tiên mới lấy.
+Spring lấy connection ngay khi mở transaction, trước lúc cờ `readOnly` được đặt. Lớp bọc này đợi tới câu SQL đầu tiên mới lấy.
 
-Không cần ghim thì khỏi viết class định tuyến: từ Spring 6.1.2, chính lớp bọc đó có `setReadOnlyDataSource(replica)`. Làm cách nào cũng nên bật log một lần để kiểm tra truy vấn đọc có sang replica thật không.
+Không cần ghim thì từ Spring 6.1.2, chỉ cần gọi `setReadOnlyDataSource(replica)` trên lớp bọc đó. Hãy bật log một lần để kiểm tra truy vấn đọc có sang replica không.
 
 ## Failover: fencing primary cũ rồi promote replica
 
-Khi primary chết, phải chọn replica có log mới nhất để đưa lên thay. Trước đó phải chặn primary cũ không cho ghi nữa, việc này gọi là fencing. Bỏ qua bước này thì lúc mạng nối lại sẽ có hai primary cùng nhận ghi, dữ liệu tách thành hai nhánh và rất khó ghép. Patroni hay dịch vụ database của cloud làm sẵn chuỗi việc này, đừng tự viết script. Với replication bất đồng bộ, vài giao dịch cuối có thể mất, nên nói trước điều đó với phía nghiệp vụ.
+**Chặn primary cũ không cho ghi trước khi đưa replica lên thay, nếu không sẽ có hai primary cùng nhận ghi.**
 
-Có replica rồi vẫn phải backup. Ai đó chạy `DELETE` quên `WHERE` thì replica làm theo chỉ sau vài mili giây.
+1. Chặn primary cũ (fencing), nếu không dữ liệu tách thành hai nhánh rất khó ghép.
+2. Đưa replica có log mới nhất lên thay.
+
+Patroni hay dịch vụ database của cloud làm sẵn việc này, đừng tự viết script. Với replication bất đồng bộ, vài giao dịch cuối có thể mất, hãy nói trước với phía nghiệp vụ.
+
+Vẫn phải backup. Ai đó chạy `DELETE` quên `WHERE` thì replica làm theo sau vài mili giây.
 
 ## Bài tập
 

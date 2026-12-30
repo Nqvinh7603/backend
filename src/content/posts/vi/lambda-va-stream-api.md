@@ -93,7 +93,7 @@ List<Integer> safe = IntStream.range(0, 100_000)
 - Dùng `toMap` không có hàm merge, tới production mới lỗi vì trùng key.
 ::::
 
-Hàm tính doanh thu theo khách là một vòng `for` mười dòng, chạy đúng cả năm nay. Ai đó nhờ AI viết lại cho gọn và nhận được bản này:
+Hàm tính doanh thu theo khách là một vòng `for` chạy đúng cả năm nay. Ai đó nhờ AI viết lại cho gọn:
 
 ```java
 Map<String, Long> revenue = new HashMap<>();
@@ -102,13 +102,13 @@ orders.parallelStream()
     .forEach(o -> revenue.merge(o.customer(), o.amount(), Long::sum));
 ```
 
-Test với 50 đơn thì qua. Production có 100.000 đơn, tổng hụt khoảng 10%, và mỗi lần chạy hụt một số khác nhau. Không có exception nào để lần theo.
-
-Đoạn code dùng stream nhưng vẫn làm theo cách của vòng `for`: có một cái map ở ngoài, đi qua từng đơn thì cộng vào. Vòng `for` chạy trên một thread nên cộng vậy được. `parallelStream` chia đơn cho nhiều thread cùng ghi vào một `HashMap`, mà `HashMap` không an toàn khi nhiều thread cùng ghi, nên có những lần cộng ghi đè lên nhau và bị mất.
+Test với 50 đơn thì qua. Production có 100.000 đơn, tổng hụt khoảng 10%, mỗi lần chạy hụt một số khác nhau và không có exception nào.
 
 ## Dùng groupingBy thay cho forEach ghi vào HashMap
 
-Cách viết hợp với stream là khai báo kết quả mình muốn rồi để `collect` gom:
+**Khai báo kết quả mình muốn rồi để `collect` gom, đừng cho lambda ghi vào biến ở ngoài.**
+
+Bản lỗi cho nhiều thread cùng ghi vào một `HashMap`. `HashMap` không an toàn khi ghi như vậy, nên có những lần cộng đè lên nhau và bị mất.
 
 ```java
 record Order(String id, String customer, String status, long amount) {}
@@ -120,19 +120,23 @@ Map<String, Long> revenue = orders.stream()
 // {an=320, binh=300}
 ```
 
-Lambda không còn ghi vào biến nào ở ngoài. Mỗi lambda nhận một đơn và trả ra một giá trị, cùng một đơn thì luôn ra cùng kết quả. Hàm như vậy gọi là hàm thuần (pure function). `o -> o.status()...` và `Order::customer` thật ra là hai cách viết gọn một object có đúng một method: `filter` cần một `Predicate`, còn `groupingBy` cần một `Function`.
-
-`TreeMap::new` ở giữa là để map có thứ tự. Bỏ nó đi thì bạn nhận `HashMap`, thứ tự in ra không nói trước được.
+- Mỗi lambda nhận một đơn và trả ra một giá trị, cùng một đơn luôn ra cùng kết quả. Hàm như vậy gọi là hàm thuần (pure function).
+- `o -> o.status()...` và `Order::customer` là hai cách viết gọn một object có đúng một method: `filter` cần `Predicate`, `groupingBy` cần `Function`.
+- `TreeMap::new` giữ map có thứ tự. Bỏ đi thì nhận `HashMap`, không đoán được thứ tự in ra.
 
 ## Stream là lazy, chỉ chạy khi có thao tác kết thúc
 
-`filter` và `map` chỉ ghi lại việc cần làm. Phải có một thao tác kết thúc (terminal operation) như `collect`, `toList` hay `findFirst` thì stream mới xử lý dữ liệu, và từng đơn đi hết cả chuỗi rồi mới tới đơn sau. Nhờ vậy `findFirst` thấy đơn đầu tiên khớp là dừng, không cần đọc hết 100.000 đơn.
+**`filter` và `map` chỉ ghi lại việc cần làm. Tới thao tác kết thúc như `collect` hay `findFirst`, stream mới xử lý dữ liệu.**
 
-Hệ quả là đừng đoán một lambda chạy lúc nào, hay có chạy không. Dòng `List.of(1, 2, 3).stream().peek(System.out::println).count()` không in ra số nào, vì Java biết sẵn list có 3 phần tử nên bỏ qua cả chuỗi. `peek` chỉ nên dùng để in giá trị lúc gỡ lỗi. Nếu bạn gửi email trong `peek` thì sẽ có lúc email không được gửi.
+Từng đơn đi hết cả chuỗi rồi mới tới đơn sau, nên `findFirst` thấy đơn đầu tiên khớp là dừng, không đọc hết 100.000 đơn.
+
+Đừng đoán lambda có chạy hay không. `List.of(1, 2, 3).stream().peek(System.out::println).count()` không in gì, vì Java biết sẵn list có 3 phần tử nên bỏ qua cả chuỗi. Chỉ dùng `peek` để in giá trị lúc gỡ lỗi, đừng gửi email trong đó.
 
 ## toMap ném lỗi Duplicate key khi trùng key
 
-Tuần sau, một đoạn khác báo lỗi: `toMap` ném `Duplicate key an`, vì khách `an` có hai đơn. Lúc viết, ai cũng nghĩ mỗi khách một đơn. Gặp key trùng, `map.put` ghi đè mà không báo gì, còn `toMap` ném exception để bạn tự quyết định cách gộp.
+**`toMap` hai tham số ném exception khi key trùng. Chưa chắc key là duy nhất thì truyền thêm hàm gộp.**
+
+Khách `an` có hai đơn, và `toMap` ném `Duplicate key an`.
 
 ```java
 // Key có thể trùng: nói rõ cách gộp
@@ -141,25 +145,37 @@ Map<String, Long> maxByCustomer = orders.stream()
 // {an=200, binh=300, chi=50}
 ```
 
-Đọc code thấy `toMap` có hai tham số thì mình hỏi ngay vì sao key không thể trùng. Khoá chính của bảng thì được. Câu trả lời là "thường thì không trùng" thì thêm hàm gộp, hoặc đổi sang `groupingBy`.
+| Key | Cách viết |
+| --- | --- |
+| Chắc chắn không trùng, như khoá chính | `toMap` hai tham số |
+| "Thường thì không trùng" | Thêm hàm gộp, hoặc đổi sang `groupingBy` |
 
-Đổi code cũ sang stream còn một lỗi hay gặp nữa: `toList()` trả về list không sửa được. Code phía sau gọi `add` vào list đó thì sẽ gặp `UnsupportedOperationException`.
+Đổi code cũ sang stream còn hay gặp một lỗi nữa: `toList()` trả về list không sửa được, gọi `add` vào đó sẽ gặp `UnsupportedOperationException`.
 
 ## Parallel stream dùng chung ForkJoinPool.commonPool
 
-`parallel()` đẩy việc vào `ForkJoinPool.commonPool()`, một pool dùng chung cho cả JVM, số thread bằng số nhân trừ một. Một request giữ các thread đó để chờ mạng thì mọi chỗ khác cần pool này đều phải chờ theo.
+**`parallel()` dùng một pool chung cho cả JVM, nên một chỗ giữ thread để chờ mạng thì mọi chỗ khác phải chờ theo.**
 
-Mình chỉ bật khi có đủ ba điều: hàng triệu phần tử, việc thuần tính toán, và đã đo thấy nhanh hơn thật. Job đêm thì có lúc đáng, còn trong request handler thì mình không bật.
+Pool có số thread bằng số nhân trừ một. Chỉ bật khi đủ ba điều, và đừng bật trong request handler:
 
-Thấy stream chậm thì xem kiểu số trước. Đo sơ bộ với 10 triệu số trên JDK 21, `IntStream` mất khoảng 30 ms, `Stream<Long>` với `reduce` mất khoảng 73 ms, vì mỗi số bị bọc thành một object (boxing). Đổi sang `mapToLong` thường có lợi hơn là thêm `parallel()`. Với vài trăm phần tử thì chênh lệch này không đáng kể.
+- Có hàng triệu phần tử.
+- Việc thuần tính toán.
+- Đã đo và thấy nhanh hơn thật.
+
+Stream chậm thì xem kiểu số trước. `Stream<Long>` bọc mỗi số thành một object (boxing), nên đổi sang `mapToLong` thường có lợi hơn thêm `parallel()`. Vài trăm phần tử thì chênh lệch không đáng kể.
+
+| 10 triệu số trên JDK 21, đo sơ bộ | Thời gian |
+| --- | --- |
+| `IntStream` | khoảng 30 ms |
+| `Stream<Long>` với `reduce` | khoảng 73 ms |
 
 ## Các trường hợp nên dùng vòng for thay cho stream
 
-Lọc, biến đổi, nhóm, đếm thì stream đọc nhanh hơn. Mình quay về `for` khi cần dừng giữa chừng theo vài điều kiện, khi phải cộng dồn và sửa nhiều biến một lúc, hoặc khi bên trong ném checked exception.
+**Lọc, biến đổi, nhóm, đếm thì dùng stream. Cần dừng giữa chừng, sửa nhiều biến hay ném checked exception thì dùng `for`.**
 
-Trường hợp cuối hay bị chữa sai. `map(Files::readString)` không biên dịch vì `map` không cho ném `IOException`, thế là người ta `catch` rồi `return null`, và không ai biết file nào đọc lỗi, vì sao. Vòng `for` với một `throws` ở đầu hàm rõ ràng hơn. Buộc phải ở trong stream thì bọc lại thành `UncheckedIOException` và giữ nguyên nhân gốc.
+`map(Files::readString)` không biên dịch vì `map` không cho ném `IOException`. Đừng `catch` rồi `return null`, vì sẽ không ai biết file nào lỗi. Dùng `for` với `throws` ở đầu hàm, hoặc bọc thành `UncheckedIOException` và giữ nguyên nhân gốc.
 
-Chuỗi dài quá bốn, năm bước thì tách bớt ra thành hàm có tên, để người đọc sau hiểu nhanh từng bước.
+Chuỗi dài quá bốn, năm bước thì tách bớt thành hàm có tên.
 
 ## Bài tập
 

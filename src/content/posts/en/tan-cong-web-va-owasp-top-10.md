@@ -84,15 +84,13 @@ A provider mitigates DDoS at the network layer, and you handle the application l
 - Filtering "dangerous characters" on input instead of encoding on output.
 ::::
 
-In the username box, type `' OR 1=1 --`. Type anything in the password box. Click, and you're in. The SQL behind it matches all 4 users in the table, and the app takes that as a correct login. On the product page of the same app, a comment containing `<script>` runs on the machine of everyone who opens the page, admins included.
-
-The tests are still green, because they only enter ordinary data. This post tries each kind of attack on the app in turn and fixes each bug.
+Type `' OR 1=1 --` in the username box and anything in the password box, click, and you're in. The SQL behind it matches all 4 users in the table. On the product page of the same app, a comment containing `<script>` runs on the machine of everyone who opens the page, admins included. The tests are still green, because they only enter ordinary data.
 
 ## SQL injection: string concatenation in login and ORDER BY
 
-The code concatenates the username into an SQL string. The quote in the input closes the string early and the rest becomes a command. This is SQL injection. The usual fix is to put a `?` there and pass the value separately, so the database never reads it as a command.
+**Pass values through `?` so the database never reads them as commands. Column names can't use `?`, so look them up in an allowed list.**
 
-What often gets missed is the part where `?` doesn't work. Column names and `ORDER BY` can't be bound, so a screen with a sort button often still concatenates strings:
+With concatenation, a quote in the input closes the string early and the rest becomes a command. What often gets missed is `ORDER BY` on a screen with a sort button:
 
 ```java
 // SQL: values bound with ?, identifiers through a whitelist
@@ -110,37 +108,54 @@ http.csrf(Customizer.withDefaults())
         .anyRequest().authenticated());
 ```
 
-The user sends `created` and the code looks up `created_at` itself. Anything outside the list gets a 400. The lower half of this block is the Spring Security configuration, used in the CSRF section below.
+The user sends `created` and the code looks up `created_at`. Anything outside the list gets a 400. The lower half is the Spring Security configuration, used in the CSRF section below.
 
 ## XSS: a script in a comment runs in every reader's browser
 
-When data printed on a page is understood by the browser as code, that is XSS. Fix it at the moment of printing: Thymeleaf's `th:text` turns `<` into `&lt;` for you, while `th:utext` leaves it alone. Filtering odd characters on input can't replace this, because a string that is harmless in HTML can become code inside a piece of JavaScript. If users may write HTML, run it through a sanitizer that keeps only the tags you allow.
+**Escape special characters when you print data on a page, so the browser doesn't read it as code.**
 
-The second layer is a CSP header with a nonce: a script that doesn't carry the code the server just issued won't run. The `HttpOnly` flag only hides the cookie. A foreign script can still call your API with the victim's session, without ever reading it.
+| Layer of defense | What it does |
+| --- | --- |
+| Thymeleaf `th:text` | Turns `<` into `&lt;`, while `th:utext` leaves it alone |
+| Sanitizer | If users may write HTML, keeps only the tags you allow |
+| CSP header with a nonce | A script without the code the server just issued won't run |
+| `HttpOnly` flag | Only hides the cookie. A foreign script can still call your API with the victim's session |
+
+Filtering characters on input can't replace this. A string that is harmless in HTML can become code inside a piece of JavaScript.
 
 ## CSRF: another site sends requests with the user's cookie
 
-The victim is logged in to your app and opens a different site in the next tab. That site has a form that sends a `POST` to your app by itself. The browser attaches the cookie, and the server sees a perfectly valid request. This is CSRF.
+**The browser attaches cookies even when another site sends the request, so the form must carry a token that site can't read.**
 
-Spring Security has CSRF tokens on by default to stop it: the form must include a code that a foreign site can't read. The trouble starts when an AJAX form gets a 403 and the first advice online is `csrf.disable()`. That 403 shows the CSRF protection is working correctly. Send the token in a header instead. Turn it off only when the API is purely bearer tokens with no cookies. `SameSite=Lax` helps a bit more.
+Spring Security has CSRF tokens on by default. A 403 on an AJAX form means the protection is working correctly; send the token in a header.
 
-The configuration above has one more point to remember: rules are checked from top to bottom. If `/api/**` with permit all comes before `/api/admin/**`, the admin line is never reached.
+- Use `csrf.disable()` only when the API is purely bearer tokens with no cookies.
+- `SameSite=Lax` helps a bit more.
+- Rules in the configuration above are checked from top to bottom. If `/api/**` with permit all comes before `/api/admin/**`, the admin line is never reached.
 
 ## Replay attack: resending a signed request
 
-A partner calls `POST /partner/orders` over HTTPS. TLS stops someone in the middle, provided the caller checks the certificate. If you hit a PKIX error, add the CA to the truststore and leave the check on. To be sure who is calling, use mTLS or make them sign requests with an HMAC.
+**Sign the timestamp and a one-time code (a nonce) too, because a signed request sent again unchanged still has a valid signature.**
 
-Even with signing, one vulnerability is left. Anyone who gets hold of a signed request, from a log for example, can send it again unchanged and the signature is still right. So the timestamp and a one-time code (a nonce) have to be signed too. The receiver rejects requests more than 5 minutes off and only has to remember the nonces from that window. The order of the checks matters as well, and exercise 2 asks about that order.
+| To stop | Do this |
+| --- | --- |
+| Someone in the middle | TLS, with the caller checking the certificate. On a PKIX error, add the CA to the truststore and leave the check on |
+| Someone posing as the partner | mTLS, or requests signed with an HMAC |
+| An old request sent again, taken from a log for example | Reject requests more than 5 minutes off, and remember the nonces from that window |
+
+The order of the checks matters as well, and exercise 2 asks about it.
 
 ## DDoS: put the rate limit before password hashing
 
-Your app can't absorb a DDoS attack that floods the network with packets, so leave that to Cloudflare or AWS Shield. Your part is the endpoints that use a lot of CPU. Hashing a password takes about 100 ms of CPU, so ten logins a second already use up a whole core. The limit on attempts has to come before the hashing, with a 429 beyond it.
+**Limit login attempts before the password hash and return 429 beyond that, because each hash takes about 100 ms of CPU.**
+
+Ten logins a second already use up a whole core. A flood of packets at the network level is more than your app can absorb, so leave that to Cloudflare or AWS Shield.
 
 ## OWASP Top 10: a priority list, unlike ASVS
 
-The OWASP Top 10 is a list of ten common groups of bugs, and the current edition is from 2025. At the top is Broken Access Control: you are logged in, but you can read someone else's order. No library fixes that group for you, see [the authorization post](https://steelreed.com/en/posts/phan-quyen-rbac-sso-va-oauth2/).
+**Use the OWASP Top 10 to decide what to worry about first. To check item by item, use ASVS, also from OWASP.**
 
-I use the list to decide what to worry about first. When you need something to check item by item, use ASVS, also from OWASP. If your app calls an LLM, there is one more kind of attack, covered in [the prompt injection post](https://steelreed.com/en/posts/prompt-injection-va-bao-mat-ung-dung-llm/).
+The current edition is from 2025. At the top is Broken Access Control: you are logged in, but you can read someone else's order. No library fixes that group for you, see [the authorization post](https://steelreed.com/en/posts/phan-quyen-rbac-sso-va-oauth2/). If your app calls an LLM, also see [the prompt injection post](https://steelreed.com/en/posts/prompt-injection-va-bao-mat-ung-dung-llm/).
 
 ## Exercises
 

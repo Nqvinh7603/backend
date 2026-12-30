@@ -111,9 +111,11 @@ Lọc bằng `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ...`: `
 - Buộc phải lọc theo ngày thì giữ index thế nào?
 ::::
 
-Đêm qua có đợt nhập 3 triệu booking. Sáng nay API "lịch sử đặt chỗ" từ 40 ms lên 2,5 giây. Không ai deploy gì, câu SQL vẫn là câu của tháng trước. Code giữ nguyên mà tốc độ đổi thì phải xem database đang chạy câu đó theo cách nào.
+Đêm qua có đợt nhập 3 triệu booking. Sáng nay API "lịch sử đặt chỗ" từ 40 ms lên 2,5 giây, dù không ai deploy gì và câu SQL vẫn như tháng trước. Code giữ nguyên mà tốc độ đổi thì phải xem database đang chạy câu đó theo cách nào.
 
 ## Planner chọn execution plan dựa vào statistics
+
+**Planner chọn cách chạy theo số dòng nó đoán. Số đoán lệch số thật quá 10 lần thì đừng tin lựa chọn đó.**
 
 ```mermaid
 flowchart LR
@@ -122,23 +124,24 @@ flowchart LR
   S["ANALYZE → pg_stats"] -.-> O
 ```
 
-Câu SQL chỉ nói bạn muốn lấy gì. Lấy bằng đường nào là do planner chọn: nó nghĩ ra vài cách, ước lượng mỗi cách phải đụng bao nhiêu dòng, rồi lấy cách rẻ nhất. Bản kế hoạch đó gọi là execution plan. Muốn xem thì đặt `EXPLAIN (ANALYZE, BUFFERS)` trước câu SQL.
+Planner ước lượng vài cách rồi lấy cách rẻ nhất, gọi là execution plan, xem bằng `EXPLAIN (ANALYZE, BUFFERS)`. Câu đang chậm ghi ước lượng `rows=1`, thực tế `rows=48000`. Nested loop rất nhanh với một dòng và rất chậm với 48.000.
 
-Plan của câu đang chậm ghi ước lượng `rows=1`, thực tế `rows=48000`. Planner tưởng chỉ có một dòng nên chọn nested loop, rất nhanh với một dòng và rất chậm với 48.000. Mình nhìn chỗ này trước mọi thứ khác: hai số lệch nhau quá 10 lần thì planner đã chọn dựa trên một con số sai.
-
-Con số ước lượng lấy từ statistics, bản thống kê do lệnh `ANALYZE` ghi lại. Autovacuum có tự chạy lệnh này, nhưng mặc định phải đợi khoảng 10% bảng thay đổi. Cách sửa trường hợp này nằm ở bài tập 2.
+Số ước lượng lấy từ statistics, do lệnh `ANALYZE` ghi lại. Autovacuum tự chạy lệnh này, nhưng mặc định phải đợi khoảng 10% bảng thay đổi. Cách sửa nằm ở bài tập 2.
 
 ## Đọc EXPLAIN ANALYZE: thứ tự node, actual time và loops
 
-Plan là một cái cây. Dòng thụt vào sâu nhất chạy trước rồi đưa kết quả lên dòng trên nó.
+**Đọc từ dòng thụt sâu nhất ra ngoài, và nhân số trong `actual` với `loops` mới ra tổng.**
 
-Số trong ngoặc `actual` là của một vòng lặp. `actual time=0.031..0.032 rows=1 loops=37` nghĩa là chạy 37 lần, tổng khoảng 1,2 ms và 37 dòng. Riêng node có chữ `Parallel` thì `loops` là số tiến trình cùng chạy một lúc: nhân lên để ra số dòng, còn thời gian phải chờ thì vẫn cỡ một vòng.
+| Thấy gì | Nghĩa là |
+| --- | --- |
+| `actual time=0.031..0.032 rows=1 loops=37` | Chạy 37 lần, tổng khoảng 1,2 ms và 37 dòng |
+| `loops` ở node có chữ `Parallel` | Số tiến trình chạy cùng lúc: nhân lên ra số dòng, thời gian chờ vẫn cỡ một vòng |
+| `Index Cond` | Điều kiện dùng để đi trong index |
+| `Filter`, `Rows Removed by Filter` | Đọc dòng lên rồi mới xét. Số dòng đọc thừa lớn thì cân nhắc thêm index |
 
-Dưới mỗi node, `Index Cond` là phần điều kiện dùng để đi trong index. `Filter` thì đọc dòng lên rồi mới xét, và `Rows Removed by Filter` cho biết đã đọc thừa bao nhiêu. Số này lớn thì nên cân nhắc thêm index.
+Plan trong bài chạy trên PostgreSQL 16. Bản 18 tự kèm `BUFFERS` và ghi `rows=1.00`, cách đọc vẫn vậy.
 
-Các plan trong bài chạy trên PostgreSQL 16. Từ bản 18, `EXPLAIN ANALYZE` tự kèm `BUFFERS` và số dòng thực tế có hai số lẻ, như `rows=1.00`, cách đọc thì vẫn vậy.
-
-Có một điều phải nhớ trước khi thử trên máy thật: `EXPLAIN ANALYZE` chạy câu lệnh thật. Đặt nó trước `DELETE` là mất dữ liệu, nên bọc lại:
+`EXPLAIN ANALYZE` chạy câu lệnh thật. Đặt trước `DELETE` là mất dữ liệu, nên bọc lại:
 
 ```sql
 BEGIN;
@@ -146,15 +149,24 @@ EXPLAIN (ANALYZE, BUFFERS) DELETE FROM bookings WHERE book_date < '2017-01-01';
 ROLLBACK;
 ```
 
-Dữ liệu còn nguyên, nhưng trong lúc chạy vẫn giữ khoá và vẫn ghi đĩa, nên với production thì làm trên một bản sao.
+Trong lúc chạy nó vẫn giữ khoá và ghi đĩa, nên với production thì làm trên một bản sao.
 
 ## Chọn giữa Seq Scan, Index Scan và Bitmap Heap Scan
 
-Trên bộ dữ liệu hãng bay, tìm một vé khi chưa có index thì PostgreSQL đọc cả bảng, gọi là Seq Scan: 30.000 page, 98 ms. Có index thì còn 4 page, 0,5 ms. Vì vậy nhiều người cứ thấy chữ Seq Scan là thêm index. Nhưng một báo cáo cần tới 90% bảng thì đọc thẳng từ đầu tới cuối vẫn rẻ hơn, vì khi đi qua index, mỗi dòng có thể phải đọc một page ở vị trí khác.
+**Seq Scan không phải lúc nào cũng xấu: cần phần lớn bảng thì đọc thẳng vẫn rẻ hơn đi qua index.**
 
-Khi số dòng ở mức vừa, như 5.404 booking trong một ngày, PostgreSQL dùng Bitmap Heap Scan: gom danh sách page cần đọc rồi đọc theo thứ tự, 17 ms. Index chứa đủ mọi cột câu SQL cần thì có Index Only Scan, khỏi phải vào bảng. Thấy `Heap Fetches` cao ở đó là bảng đang thiếu `VACUUM`.
+| Kiểu | Hợp khi | Đo trên bộ dữ liệu hãng bay |
+| --- | --- | --- |
+| Seq Scan, đọc cả bảng | Báo cáo cần tới 90% bảng | Tìm một vé: 30.000 page, 98 ms |
+| Index Scan | Cần ít dòng | Tìm một vé: 4 page, 0,5 ms |
+| Bitmap Heap Scan, gom page rồi đọc theo thứ tự | Số dòng ở mức vừa | 5.404 booking trong một ngày: 17 ms |
+| Index Only Scan | Index chứa đủ mọi cột cần | |
+
+Đi qua index, mỗi dòng có thể phải đọc một page ở vị trí khác. Thấy `Heap Fetches` cao ở Index Only Scan là bảng thiếu `VACUUM`.
 
 ## Index trên email không dùng được khi WHERE có upper(email)
+
+**Index phải dựng trên đúng biểu thức mà câu SQL dùng, nên hãy xem SQL thật trước khi viết migration.**
 
 ```java
 // Spring Data: findByEmailIgnoreCase(email)
@@ -170,11 +182,15 @@ Khi số dòng ở mức vừa, như 5.404 booking trong một ngày, PostgreSQL
 //   Index Scan using users_upper_email_idx (actual time=0.03..0.03 rows=1)
 ```
 
-Index lưu `email`, câu SQL lại tìm `upper(email)`, nên PostgreSQL không dùng được index đó. Hàm `upper` này do Spring Data thêm vào vì `IgnoreCase` trong tên method, đọc code Java thì không thấy. Index phải dựng trên đúng biểu thức mà câu SQL dùng, dựng nhầm trên `lower(email)` là vẫn đọc cả bảng. Vì vậy hãy bật log để xem SQL thật trước khi viết migration.
+Hàm `upper` do Spring Data thêm vào vì `IgnoreCase` trong tên method, phải bật log SQL mới thấy. Index trên `email` hay `lower(email)` đều không giúp gì, vẫn đọc cả bảng.
 
 ## Chọn câu SQL cần tối ưu bằng pg_stat_statements
 
-Câu chậm nhất chưa chắc đáng sửa nhất. Bật `pg_stat_statements` rồi xếp theo `total_exec_time`. Câu 20 ms chạy 5.000 lần mỗi phút lấy của database 100 giây mỗi phút, còn câu 2 giây chạy mỗi ngày một lần thì để đó cũng được. Khi thử, dùng dữ liệu cỡ thật, vì với bảng 100 dòng thì planner gần như luôn chọn Seq Scan. [Lab index trên dataset hãng bay](https://steelreed.com/posts/explain-analyze-postgres-thuc-hanh/) có sẵn dữ liệu để bạn làm.
+**Xếp theo tổng thời gian chạy, vì câu chậm nhất chưa chắc là câu tốn nhiều nhất.**
+
+Bật `pg_stat_statements` rồi xếp theo `total_exec_time`. Câu 20 ms chạy 5.000 lần mỗi phút tốn 100 giây mỗi phút, còn câu 2 giây chạy mỗi ngày một lần thì để đó được.
+
+Thử trên dữ liệu cỡ thật, vì bảng 100 dòng thì planner gần như luôn chọn Seq Scan. [Lab index trên dataset hãng bay](https://steelreed.com/posts/explain-analyze-postgres-thuc-hanh/) có sẵn dữ liệu.
 
 ## Bài tập
 

@@ -85,9 +85,9 @@ CREATE UNIQUE INDEX seats0_pk
 - Đọc nhầm plan của bảng khác vì không kiểm tên bảng.
 ::::
 
-Màn hình "đơn đặt trong ngày, giá từ 400 nghìn" chạy trên bảng 2 triệu booking. Index đã có, đủ cả hai cột giá và ngày, vậy mà riêng phần đọc index đã mất 1.370 page. Đổi chỗ hai cột rồi chạy lại đúng câu đó: 33 page.
+Màn hình "đơn đặt trong ngày, giá từ 400 nghìn" chạy trên bảng 2 triệu booking. Index có đủ hai cột giá và ngày mà vẫn phải đọc 1.370 page. Đổi chỗ hai cột rồi chạy lại đúng câu đó: 33 page.
 
-Số liệu trong bài đo trên dữ liệu tự sinh theo dáng bộ demo hãng bay của Postgres Pro. Bạn tải bộ đó về là làm lại được, con số lệch đi một chút. Chép ra một bảng riêng để thoải mái thêm xoá index:
+Số liệu đo trên dữ liệu tự sinh theo dáng bộ demo hãng bay của Postgres Pro. Làm lại với bộ đó thì con số lệch một chút. Chép ra bảng riêng để thử:
 
 ```sql
 CREATE TABLE bookings0 AS TABLE bookings;       -- không chép index, constraint
@@ -104,31 +104,57 @@ CREATE INDEX b_amount_date ON bookings0 (total_amount, book_date);
 -- cùng câu: node index đọc 1.370 page (range đứng trước, cột sau chỉ còn lọc)
 ```
 
-Index B-tree là một danh sách đã xếp sẵn, như danh bạ xếp theo họ rồi tới tên. Tìm "Nguyễn An" thì lật thẳng tới một trang. Tìm "họ từ A tới M, tên An" thì phải lật nửa cuốn, vì các ông An nằm rải ở mọi họ. Trong câu trên cả hai điều kiện đều là khoảng, nên khoảng nào hẹp thì cho đứng trước: một ngày chỉ là 0,26% bảng, giá từ 400 nghìn là 16%.
+| Câu truy vấn có | Xếp cột trong index |
+| --- | --- |
+| Hai khoảng, như câu trên | Khoảng hẹp trước: một ngày là 0,26% bảng, giá từ 400 nghìn là 16% |
+| Một điều kiện bằng và một khoảng, như `customer_id = ?` trong tháng này | Cột bằng trước, cột khoảng hoặc cột sắp xếp sau |
+| Thêm một hai cột để hiển thị | Cho vào `INCLUDE`, khỏi phải đọc bảng |
 
-Phổ biến hơn là câu có một điều kiện bằng và một khoảng, ví dụ `customer_id = ?` trong tháng này. Khi đó cột bằng đứng trước, cột khoảng hoặc cột sắp xếp đứng sau. Bạn sẽ nghe lời khuyên "cột nào nhiều giá trị khác nhau thì đặt trước". Bỏ qua nó, vì thứ quyết định là câu truy vấn hỏi cột đó kiểu gì. Màn hình chỉ cần thêm một hai cột nữa thì cho chúng vào `INCLUDE`, database đọc index xong là đủ, khỏi ghé bảng.
+B-tree xếp sẵn như danh bạ theo họ rồi tới tên. Tìm "họ từ A tới M, tên An" thì phải lật nửa cuốn.
+
+Bỏ qua lời khuyên "cột nào nhiều giá trị khác nhau thì đặt trước". Thứ quyết định là câu truy vấn hỏi cột đó kiểu gì.
 
 ## Đọc dòng Buffers trong EXPLAIN ANALYZE
 
-Chạy một câu hai lần, lần sau gần như luôn nhanh hơn vì dữ liệu đã nằm trong RAM. Vì vậy chỉ nhìn mili giây thì dễ kết luận sai. Tổng số page ổn định hơn nhiều giữa các lần chạy. Mỗi page 8 KB, `hit` là page có sẵn trong bộ nhớ đệm của PostgreSQL (shared buffers), `read` là page phải đọc qua hệ điều hành, từ cache của hệ điều hành hoặc từ đĩa. Từ PostgreSQL 18, `EXPLAIN ANALYZE` in sẵn dòng này, bản cũ phải ghi `EXPLAIN (ANALYZE, BUFFERS)`.
+**So số page ở dòng `Buffers` thay vì mili giây, vì lần chạy sau gần như luôn nhanh hơn nhờ dữ liệu đã nằm trong RAM.**
 
-Tra một vé trong bảng 3,1 triệu dòng khi chưa có index là khoảng 29.000 page. Có B-tree thì còn 4. Hash index còn 3, chỉ hơn một page mà không làm được gì ngoài so sánh bằng, nên mình gần như không dùng nó.
+- Mỗi page 8 KB. `hit` là có sẵn trong bộ nhớ đệm của PostgreSQL (shared buffers), `read` là đọc qua hệ điều hành, từ cache hoặc từ đĩa.
+- Trước PostgreSQL 18 phải ghi `EXPLAIN (ANALYZE, BUFFERS)`.
+
+| Tra một vé trong 3,1 triệu dòng | Số page |
+| --- | --- |
+| Không có index | Khoảng 29.000 |
+| B-tree | 4 |
+| Hash index, chỉ dùng được cho so sánh bằng | 3 |
 
 ## Lý do PostgreSQL chọn Seq Scan dù đã có index
 
-Đổi khoảng ngày thành một năm, tức 94% số booking, planner chuyển sang Seq Scan và xong trong 132 ms. Ép nó dùng index thì mất 1.194 ms, chậm hơn 9 lần, đọc tới 1,97 triệu page. Các booking của một ngày nằm rải rác khắp bảng, nên đọc theo index phải quay lại cùng một page hàng trăm lần.
+**Câu lấy gần hết bảng thì quét cả bảng nhanh hơn đi theo index, nên Seq Scan là lựa chọn đúng.**
 
-Nên khi thấy Seq Scan, xem câu đó trả về bao nhiêu phần bảng đã. Nếu lấy gần hết bảng thì planner đã chọn đúng. Báo cáo cả năm mà vẫn chậm thì tính sẵn vào một bảng tổng hợp.
+| Lấy một năm, 94% số booking | Thời gian |
+| --- | --- |
+| Seq Scan | 132 ms |
+| Ép dùng index | 1.194 ms, đọc 1,97 triệu page |
 
-Có một trường hợp trông giống nhưng nguyên nhân khác: `LIKE 'abc%'` không dùng index dù chỉ trả vài dòng. Database tạo với collation ngôn ngữ như `en_US.utf8` thì B-tree thường không phục vụ được kiểu tìm này, phải tạo index với `text_pattern_ops`. Còn `LIKE '%abc'` thì cần `pg_trgm` với GIN.
+Booking của một ngày nằm rải rác khắp bảng, nên đọc theo index phải quay lại cùng một page hàng trăm lần. Báo cáo cả năm vẫn chậm thì tính sẵn vào bảng tổng hợp.
+
+Có khi index bị bỏ dù câu chỉ trả vài dòng:
+
+- `LIKE 'abc%'` khi collation là ngôn ngữ như `en_US.utf8`: tạo index với `text_pattern_ops`.
+- `LIKE '%abc'`: cần `pg_trgm` với GIN.
 
 ## Skip scan trong PostgreSQL 18 khi không lọc cột đầu của index
 
-Từ PostgreSQL 18, câu không có điều kiện trên cột đầu vẫn có thể dùng index. Nó nhảy qua từng giá trị của cột đầu rồi tìm trong từng nhóm. Dòng `Index Searches` trong plan cho biết nó đã đi từ gốc cây xuống mấy lần.
+**Skip scan dùng được index khi thiếu điều kiện trên cột đầu, nhưng chỉ có lợi nếu cột đầu có ít giá trị.**
 
-Với index `(passenger_name, ticket_no)` mà cột tên chỉ có 8 giá trị, tìm theo số vé mất 17 lần đi từ gốc cây xuống, 69 page. Với `(total_amount, book_date)`, cột giá có 5.667 giá trị, tìm theo ngày mất 1.958 lần và khoảng 15.000 page đọc không liền nhau, hết 212 tới 316 ms khi dữ liệu chưa có trong cache. Vì vậy skip scan chỉ có lợi khi cột đầu có ít giá trị. Bài 2 là một job ban đêm gặp đúng trường hợp này.
+Nó nhảy qua từng giá trị của cột đầu rồi tìm trong từng nhóm. Dòng `Index Searches` cho biết nó đã đi từ gốc cây xuống mấy lần.
 
-Trước khi thêm index nào, viết ra câu truy vấn nó phục vụ và chạy plan trước với sau. Không viết ra được thì đừng thêm, vì mỗi `INSERT` từ nay phải ghi thêm một chỗ. Trên production nhớ dùng `CREATE INDEX CONCURRENTLY`, ngoài transaction.
+| Index | Giá trị ở cột đầu | Index Searches | Số page |
+| --- | --- | --- | --- |
+| `(passenger_name, ticket_no)` | 8 | 17 | 69 |
+| `(total_amount, book_date)` | 5.667 | 1.958 | Khoảng 15.000, không liền nhau, 212 tới 316 ms khi chưa có trong cache |
+
+Trước khi thêm index, viết ra câu truy vấn nó phục vụ và so plan trước với sau, vì mỗi index làm `INSERT` phải ghi thêm một chỗ. Trên production dùng `CREATE INDEX CONCURRENTLY`, ngoài transaction.
 
 ## Bài tập
 

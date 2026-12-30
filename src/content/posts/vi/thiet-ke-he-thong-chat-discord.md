@@ -82,13 +82,11 @@ Tin được giao **ít nhất một lần**, nên client bỏ tin trùng theo `
 - Mọi client nối lại cùng lúc khi một gateway chết.
 ::::
 
-Một server Discord có một triệu thành viên, 100.000 người đang mở app, và admin gõ `@everyone tối nay bảo trì`. Nếu service chat gửi riêng cho từng người online thì một dòng chữ thành 100.000 lời gọi nội bộ.
-
-Mà đó là lúc hệ thống vốn đã bận. 3 tỷ tin mỗi ngày là 35.000 tin mỗi giây, mỗi tin trung bình có 20 người đang nhìn, vậy là 700.000 lượt giao mỗi giây. Cộng thêm 10 triệu kết nối phải giữ mở suốt. Ghi tin xuống database là phần nhẹ, phần nặng là đưa nó tới tay người đọc trong nửa giây.
+Một server Discord có 100.000 người đang mở app, và admin gõ `@everyone tối nay bảo trì`. Gửi riêng cho từng người là 100.000 lời gọi nội bộ. Lúc đó hệ thống vốn đã bận: 35.000 tin mỗi giây, mỗi tin 20 người đang nhìn là 700.000 lượt giao, phải tới nơi trong nửa giây.
 
 ## Gửi tin bằng REST và nhận tin qua WebSocket gateway
 
-Gửi tin là một request REST như mọi API khác, lỗi thì gửi lại, cần chịu tải cao hơn thì thêm máy. Nhận tin mới cần WebSocket, vì server phải chủ động đẩy xuống. Các máy giữ WebSocket gọi là gateway. Mỗi máy giữ khoảng 50.000 kết nối, 10 triệu kết nối cần chừng 200 máy. Đừng đặt logic nghiệp vụ ở đó, vì mỗi lần deploy gateway là hàng chục nghìn người bị ngắt.
+**Gửi tin là một request REST bình thường. Chỉ chiều nhận mới cần WebSocket, vì server phải chủ động đẩy xuống.**
 
 ```mermaid
 flowchart LR
@@ -100,19 +98,31 @@ flowchart LR
   GW -->|"WebSocket"| C
 ```
 
-Một tin đi như sau. Client gửi kèm `nonce`, một chuỗi ngẫu nhiên tự sinh cho tin đó. Mạng chập chờn mà client gửi lại, server thấy `nonce` quen thì trả về tin cũ, người dùng không thấy hai tin giống nhau. Message service kiểm quyền, cấp mã, ghi database ở mức `QUORUM` rồi mới báo thành công. Sau đó tin sang Kafka. Nếu bước Kafka lỗi thì tin vẫn còn trong lịch sử, ai mở lại kênh sẽ thấy. Muốn chắc hơn thì dùng outbox.
+1. Client gửi tin kèm `nonce`, chuỗi ngẫu nhiên tự sinh. Gửi lại cùng `nonce` thì server trả về tin cũ.
+2. Message service kiểm quyền, cấp mã, ghi database ở mức `QUORUM` rồi mới báo thành công.
+3. Tin sang Kafka. Lỗi ở đây thì tin vẫn còn trong lịch sử, muốn chắc hơn thì dùng outbox.
+
+Máy giữ WebSocket gọi là gateway. Mỗi máy giữ khoảng 50.000 kết nối, 10 triệu kết nối cần chừng 200 máy. Đừng đặt logic nghiệp vụ ở đó, vì mỗi lần deploy là hàng chục nghìn người bị ngắt.
 
 ## Fan-out @everyone theo gateway để giảm lời gọi nội bộ
 
-Với tin `@everyone` ở đầu bài, 100.000 người online nằm rải trên khoảng 200 gateway. Guild service biết ai đang ở máy nào, nên nó gửi mỗi máy một bản kèm danh sách người nhận, máy đó tự đẩy xuống từng kết nối của mình. 100.000 lời gọi còn 200.
+**Gửi mỗi gateway một bản kèm danh sách người nhận, để máy đó tự chia. 100.000 lời gọi còn 200.**
 
-Trạng thái online (presence) và dòng "đang gõ" cũng phải giảm số lần gửi. Trong server lớn, chỉ gửi trạng thái của những người đang hiện trong danh sách bên phải, và chỉ báo đang gõ cho người đang mở đúng kênh đó. Bỏ qua chuyện này thì một server lớn đủ làm nghẽn cả gateway chỉ vì mọi người đăng nhập buổi tối.
+Guild service biết ai đang ở máy nào nên làm được việc này. Hai loại sự kiện sau cũng phải gửi ít đi, nếu không một server lớn đủ làm nghẽn gateway khi mọi người đăng nhập buổi tối:
+
+- Trạng thái online (presence): chỉ gửi của những người đang hiện trong danh sách.
+- "Đang gõ": chỉ gửi cho người đang mở đúng kênh đó.
 
 ## Lưu tin nhắn trong ScyllaDB với bucket và Snowflake ID
 
-Server, kênh, vai trò, quyền thì ít thay đổi và có nhiều quan hệ với nhau, nên để ở PostgreSQL. Tin nhắn thì khác: khoảng 330 TB mỗi năm chưa tính bản sao, ghi liên tục, và gần như chỉ có một kiểu đọc là "50 tin trước mốc này trong kênh này". Kiểu đó hợp với ScyllaDB hoặc Cassandra.
+**Tin nhắn chia partition theo kênh và cửa sổ 10 ngày, để kênh bận nhất cũng dưới khoảng 100 MB mỗi partition.**
 
-Chia partition theo `channel_id` thôi thì chưa đủ. Kênh đông vài năm sẽ thành một partition nhiều GB, đọc rất chậm. Thêm một cửa sổ 10 ngày vào khoá, kênh bận nhất cũng giữ được dưới khoảng 100 MB.
+| Dữ liệu | Đặc điểm | Lưu ở |
+| --- | --- | --- |
+| Server, kênh, vai trò, quyền | Ít thay đổi, nhiều quan hệ | PostgreSQL |
+| Tin nhắn | 330 TB mỗi năm chưa tính bản sao, ghi liên tục, chỉ đọc kiểu "50 tin trước mốc này trong kênh này" | ScyllaDB hoặc Cassandra |
+
+Chỉ chia theo `channel_id` thì kênh đông vài năm thành một partition nhiều GB, đọc rất chậm.
 
 ```java
 // Snowflake: 41 bit mili giây | 10 bit máy | 12 bit sequence
@@ -134,13 +144,19 @@ static int bucket(long messageId) {                   // cửa sổ 10 ngày
 // chưa đủ 50 tin thì lùi về bucket trước
 ```
 
-Mã Snowflake có thời gian ở mấy bit đầu, nên một con số dùng được cho ba việc: phân biệt tin, xếp thứ tự, và làm mốc để tải tiếp. Client phải sắp tin theo mã này. Sắp theo thứ tự nhận được thì hai người có thể thấy một cuộc trò chuyện khác nhau. Cũng đừng sắp theo giờ trên điện thoại, vì đồng hồ của máy có thể sai.
+Mã Snowflake có thời gian ở mấy bit đầu, nên dùng được để xếp thứ tự và làm mốc tải tiếp. Client phải sắp theo mã này, vì thứ tự nhận có thể khác nhau giữa hai người và giờ trên điện thoại có thể sai.
 
 ## Nối lại WebSocket và tải bù tin sau khi mất mạng
 
-Client cứ khoảng 40 giây gửi một nhịp heartbeat để gateway biết nó còn sống. Mất mạng vài phút rồi quay lại, nó gửi `session_id` cùng số thứ tự sự kiện cuối, gateway phát bù phần thiếu. Lâu hơn thì mở phiên mới và tải bằng `?after=<mã tin cuối>`. Tin có thể tới hai lần, client thấy mã đã có thì bỏ qua.
+**Client nhớ sự kiện cuối đã nhận để tải bù, và chờ một khoảng ngẫu nhiên trước khi nối lại.**
 
-Nguy hiểm hơn là lúc một gateway chết, 50.000 client cùng nối lại trong một giây và cùng tải lịch sử của một kênh. Hai việc giúp ở đây: client chờ một khoảng ngẫu nhiên trước khi nối lại, và phía trước database có một service gộp các lần đọc giống nhau thành một truy vấn.
+| Tình huống | Cách xử lý |
+| --- | --- |
+| Còn kết nối | Gửi heartbeat khoảng 40 giây một lần |
+| Mất mạng vài phút | Gửi `session_id` và số thứ tự sự kiện cuối, gateway phát bù |
+| Lâu hơn | Mở phiên mới, tải bằng `?after=<mã tin cuối>` |
+| Tin tới hai lần | Bỏ qua mã đã có |
+| Một gateway chết, 50.000 client cùng nối lại | Client chờ ngẫu nhiên. Một service trước database gộp các lần đọc giống nhau |
 
 ## Bài tập
 

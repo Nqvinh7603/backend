@@ -93,7 +93,7 @@ List<Integer> safe = IntStream.range(0, 100_000)
 - Using `toMap` without a merge function, which fails in production on duplicate keys.
 ::::
 
-The method that adds up revenue per customer is a ten-line `for` loop that has been right all year. Someone asks an AI to tidy it up and gets this:
+The method that adds up revenue per customer is a `for` loop that has been right all year. Someone asks an AI to tidy it up:
 
 ```java
 Map<String, Long> revenue = new HashMap<>();
@@ -102,13 +102,13 @@ orders.parallelStream()
     .forEach(o -> revenue.merge(o.customer(), o.amount(), Long::sum));
 ```
 
-The test with 50 orders passes. Production has 100,000 orders, and the total is about 10% short, by a different amount on every run. There is no exception to follow.
-
-The code uses a stream but still works the way a `for` loop does: there is a map outside, and each order adds to it. A `for` loop runs on one thread, so that works. `parallelStream` hands the orders to several threads that all write to one `HashMap`. A `HashMap` isn't safe for concurrent writes, so some additions overwrite each other and are lost.
+The test with 50 orders passes. Production has 100,000 orders, and the total is about 10% short, by a different amount on every run and with no exception.
 
 ## Use groupingBy instead of forEach writing to a HashMap
 
-The way that suits a stream is to declare the result you want and let `collect` build it:
+**Declare the result you want and let `collect` build it. Don't let a lambda write to a variable outside.**
+
+The broken version has several threads writing to one `HashMap`, which isn't safe for that. Some additions overwrite each other and are lost.
 
 ```java
 record Order(String id, String customer, String status, long amount) {}
@@ -120,19 +120,23 @@ Map<String, Long> revenue = orders.stream()
 // {an=320, binh=300}
 ```
 
-The lambdas no longer write to anything outside. Each one takes an order and returns a value, and the same order always gives the same result. A function like that is called a pure function. `o -> o.status()...` and `Order::customer` are really two short ways to write an object with exactly one method: `filter` wants a `Predicate`, `groupingBy` wants a `Function`.
-
-The `TreeMap::new` in the middle keeps the map in order. Leave it out and you get a `HashMap`, whose printing order you can't predict.
+- Each lambda takes an order and returns a value, and the same order always gives the same result. That is called a pure function.
+- `o -> o.status()...` and `Order::customer` are two short ways to write an object with exactly one method: `filter` wants a `Predicate`, `groupingBy` wants a `Function`.
+- `TreeMap::new` keeps the map in order. Without it you get a `HashMap`, whose printing order you can't predict.
 
 ## Streams are lazy and run only at a terminal operation
 
-`filter` and `map` only record what has to be done. The stream starts processing data when it reaches a terminal operation such as `collect`, `toList` or `findFirst`, and each order goes through the whole chain before the next one starts. That is how `findFirst` can stop at the first match without reading all 100,000 orders.
+**`filter` and `map` only record what to do. Data is processed when the stream reaches a terminal operation such as `collect` or `findFirst`.**
 
-So don't guess when a lambda will run, or whether it will. The line `List.of(1, 2, 3).stream().peek(System.out::println).count()` prints no numbers, because Java already knows the list has 3 elements and skips the chain. Use `peek` only to print values while debugging. If you send an email inside `peek`, there will be times when it isn't sent.
+Each order goes through the whole chain before the next one starts, so `findFirst` stops at the first match without reading all 100,000 orders.
+
+Don't guess whether a lambda will run. `List.of(1, 2, 3).stream().peek(System.out::println).count()` prints nothing, because Java already knows the list has 3 elements and skips the chain. Use `peek` only to print values while debugging, never to send an email.
 
 ## toMap throws Duplicate key when keys repeat
 
-A week later another piece of code fails: `toMap` throws `Duplicate key an`, because the customer `an` has two orders. When it was written, everybody assumed one order per customer. On a repeated key, `map.put` silently overwrites, while `toMap` throws so that you decide how to merge.
+**`toMap` with two arguments throws on a repeated key. Unless you are sure keys are unique, pass a merge function.**
+
+The customer `an` has two orders, and `toMap` throws `Duplicate key an`.
 
 ```java
 // Keys may repeat: say how to merge
@@ -141,25 +145,37 @@ Map<String, Long> maxByCustomer = orders.stream()
 // {an=200, binh=300, chi=50}
 ```
 
-When I read a `toMap` with two arguments, I ask right away why the key can't repeat. A primary key is a fine answer. If the answer is "it usually doesn't", add a merge function or switch to `groupingBy`.
+| Key | How to write it |
+| --- | --- |
+| Certain to be unique, such as a primary key | `toMap` with two arguments |
+| "It usually doesn't repeat" | Add a merge function, or switch to `groupingBy` |
 
-There is one more common mistake when moving old code to streams: `toList()` returns a list that can't be modified. If something further down calls `add` on it, you get an `UnsupportedOperationException`.
+Another common mistake when moving old code to streams: `toList()` returns a list that can't be modified, so calling `add` on it gives an `UnsupportedOperationException`.
 
 ## Parallel streams share ForkJoinPool.commonPool
 
-`parallel()` pushes work into `ForkJoinPool.commonPool()`, one pool for the whole JVM with as many threads as cores minus one. If one request holds those threads to wait on the network, everything else that needs the pool has to wait as well.
+**`parallel()` uses one pool for the whole JVM, so if one place holds its threads to wait on the network, everything else waits too.**
 
-I only turn it on when three things are true: there are millions of elements, the work is pure computation, and I have measured that it is faster. A nightly job sometimes qualifies. In a request handler I leave it off.
+The pool has as many threads as cores minus one. Turn it on only when all three are true, and never in a request handler:
 
-When a stream seems slow, look at the number type first. In a rough measurement of 10 million numbers on JDK 21, `IntStream` took about 30 ms and `Stream<Long>` with `reduce` about 73 ms, because every number is wrapped in an object (boxing). Switching to `mapToLong` usually gains more than adding `parallel()`. For a few hundred elements, the difference doesn't matter.
+- There are millions of elements.
+- The work is pure computation.
+- You have measured that it is faster.
+
+When a stream seems slow, look at the number type first. `Stream<Long>` wraps every number in an object (boxing), so switching to `mapToLong` usually gains more than adding `parallel()`. For a few hundred elements the difference doesn't matter.
+
+| 10 million numbers on JDK 21, rough measurement | Time |
+| --- | --- |
+| `IntStream` | about 30 ms |
+| `Stream<Long>` with `reduce` | about 73 ms |
 
 ## Cases where a for loop is better than a stream
 
-For filtering, transforming, grouping and counting, a stream reads faster. I go back to `for` when I have to stop halfway on several conditions, when I'm keeping a running total and changing several variables at once, or when the code inside throws a checked exception.
+**Use a stream to filter, transform, group and count. Use `for` to stop halfway, change several variables or throw checked exceptions.**
 
-That last case is often fixed badly. `map(Files::readString)` doesn't compile, because `map` won't let an `IOException` out, so people `catch` it and `return null`, and nobody can tell which file failed or why. A `for` loop with `throws` on the method is clearer. If it has to stay in the stream, wrap it in an `UncheckedIOException` and keep the original cause.
+`map(Files::readString)` doesn't compile, because `map` won't let an `IOException` out. Don't `catch` it and `return null`, or nobody can tell which file failed. Use `for` with `throws` on the method, or wrap it in an `UncheckedIOException` and keep the original cause.
 
-Once a chain is longer than four or five steps, pull part of it out into a named method, so the next reader can follow each step quickly.
+Once a chain is longer than four or five steps, pull part of it out into a named method.
 
 ## Exercises
 

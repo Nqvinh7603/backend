@@ -85,11 +85,11 @@ flowchart TD
 - Nghĩ abstract class bắt buộc có ít nhất một method abstract.
 ::::
 
-`CheckoutService` gọi thẳng `StripeClient` ở 14 chỗ. Lúc chỉ có Stripe thì không ai phiền. Rồi công ty ký với VNPay, và thêm một cổng thanh toán nghĩa là mở lại cả 14 chỗ đó để chèn `if`. Test của checkout cũng gọi sandbox của Stripe thật, mỗi lần chạy CI chậm thêm 6 phút.
+`CheckoutService` gọi thẳng `StripeClient` ở 14 chỗ. Công ty ký thêm với VNPay, thế là phải mở lại cả 14 chỗ để chèn `if`. Test của checkout cũng gọi sandbox của Stripe thật, mỗi lần chạy CI chậm thêm 6 phút.
 
 ## Tách StripeClient ra sau interface PaymentGateway
 
-Đọc lại 14 chỗ kia sẽ thấy checkout chỉ cần đúng một việc: trừ tiền cho đơn này, rồi cho biết kết quả. Nó không cần biết Stripe hay VNPay, gọi HTTP hay gRPC. Ghi đúng nhu cầu đó ra thành một interface:
+**Checkout chỉ nên biết một interface nói đúng việc nó cần: trừ tiền cho đơn này và cho biết kết quả.**
 
 ```java
 public interface PaymentGateway {                      // hợp đồng: không trạng thái
@@ -101,17 +101,30 @@ public sealed interface PaymentResult permits Success, Failure { }
 // switch (result) { case Success s -> ...; case Failure f -> ...; }  // compiler kiểm đủ nhánh
 ```
 
-`CheckoutService` nhận một `PaymentGateway` qua constructor. Chạy thật thì đưa `StripeGateway`, test thì đưa một bản giả viết vài dòng, và 6 phút kia biến mất. Thêm VNPay là thêm một class, checkout không phải sửa.
+`CheckoutService` nhận một `PaymentGateway` qua constructor, nên không phải sửa khi đổi cài đặt:
 
-Trong đoạn code có hai thứ đáng để ý. `supportsRefund` có sẵn thân hàm nhờ `default`, nên thêm nó vào một interface đang có nhiều class cài đặt mà không class nào vỡ. Còn `PaymentResult` là `sealed`, tức chỉ có đúng hai loại kết quả. Sau này thêm loại thứ ba, `switch` nào chưa xử lý là không biên dịch được. Muốn giữ được cái lợi đó thì đừng viết nhánh `default` trong `switch`. `sealed` hợp với những thứ có số loại cố định như kết quả hay trạng thái. `PaymentGateway` thì không nên `sealed`, vì sau này còn thêm cổng khác.
+- Chạy thật thì truyền `StripeGateway`.
+- Test thì truyền một bản giả viết vài dòng, bớt được 6 phút.
+- Có VNPay thì viết thêm một class.
+
+| Từ khoá | Tác dụng |
+| --- | --- |
+| `default` | Thêm `supportsRefund` mà không vỡ class đã cài interface |
+| `sealed` | Chỉ có đúng hai loại kết quả. Thêm loại thứ ba thì `switch` nào chưa xử lý sẽ không biên dịch được |
+
+Muốn compiler kiểm được như vậy thì `switch` không được có nhánh `default`. `PaymentGateway` không nên `sealed`, vì sau này còn thêm cổng khác.
 
 ## Constructor lớp cha gọi method bị ghi đè gây NullPointerException
 
-Viết tới class thứ hai thì thấy hai cổng giống nhau khá nhiều: cùng tạo request, gọi HTTP, đọc response. Gom phần chung lên một lớp cha `BasePaymentGateway` nghe rất hợp lý. Bản đó lên staging, `VnpayGateway` ném `NullPointerException` ngay lúc khởi động, ở một field `private final` được gán giá trị đàng hoàng.
+**Constructor lớp cha chạy trước khi field của lớp con được gán, nên đừng gọi ở đó method mà lớp con có thể ghi đè.**
 
-Lý do nằm ở thứ tự dựng object. Java chạy constructor của lớp cha trước, xong mới gán các field của lớp con. Constructor lớp cha ở đây lại gọi một method mà `VnpayGateway` ghi đè. Java vẫn chọn bản của lớp con như mọi khi, nên bản đó chạy trong lúc field của nó còn là `null`.
+Phần chung của hai cổng được gom lên lớp cha `BasePaymentGateway`. Lên staging, `VnpayGateway` ném `NullPointerException` ở một field `private final` có gán giá trị:
 
-Cách tránh đơn giản nhất là constructor chỉ nhận giá trị rồi gán. Lớp con cần tính gì thì tính trước, đưa lên bằng `super(value)`. Từ Java 25, lớp con còn được gán field của mình trước khi gọi `super()`:
+1. Java chạy constructor của lớp cha trước.
+2. Constructor đó gọi một method bị ghi đè, và Java chọn bản của `VnpayGateway`.
+3. Bản này đọc field của lớp con, lúc đó còn là `null`.
+
+Cách tránh: constructor chỉ nhận giá trị rồi gán, lớp con tính trước rồi đưa lên bằng `super(value)`. Nếu không sửa được lớp cha, từ Java 25 lớp con được gán field của mình trước `super()`:
 
 ```java
 VnpayGateway(Path keyDir) {
@@ -120,13 +133,13 @@ VnpayGateway(Path keyDir) {
 }
 ```
 
-Cách này cứu được code cũ khi bạn không sửa được lớp cha. Còn ở lớp cha của mình thì sửa tận gốc vẫn hơn. Bật `-Xlint:this-escape` khi biên dịch, `javac` sẽ cảnh báo constructor nào của class `public` gọi method có thể bị ghi đè.
+Biên dịch với `-Xlint:this-escape`, `javac` sẽ cảnh báo constructor nào của class `public` gọi method có thể bị ghi đè.
 
 ## Khi nào nên dùng abstract class
 
-Abstract class làm được hai việc mà interface không làm được: có field riêng cho từng object, và có constructor. Đổi lại, một class chỉ có một lớp cha, trong khi cài bao nhiêu interface cũng được.
+**Dùng abstract class khi các lớp con thật sự chung dữ liệu và chung các bước làm. Đổi lại, mỗi class chỉ có một lớp cha.**
 
-Các cổng ở đây cùng giữ một `ApiClient` và cùng đi qua đúng ba bước, nên lớp cha là hợp lý. Viết lại cho đúng thì nó như thế này:
+Các cổng ở đây cùng giữ một `ApiClient` và cùng đi qua ba bước:
 
 ```java
 public abstract class HttpGateway implements PaymentGateway {
@@ -140,9 +153,16 @@ public abstract class HttpGateway implements PaymentGateway {
 }
 ```
 
-`charge` là `final` nên không lớp con nào đổi được trình tự, chúng chỉ viết `buildRequest` và `parse`. Cách viết này có tên là Template Method. Checkout vẫn chỉ biết `PaymentGateway`. Mai này có cổng gọi bằng SDK riêng, nó cài thẳng interface và không đụng tới lớp cha.
+`charge` là `final` nên lớp con không đổi được trình tự, chỉ viết `buildRequest` và `parse`. Cách viết này tên là Template Method.
 
-Nếu thứ dùng chung chỉ là vài hàm như ký request hay định dạng số tiền, mình không dựng lớp cha. Cho chúng vào một class `RequestSigner` rồi truyền vào constructor, dễ test hơn và không ai bị buộc vào cây kế thừa. Cũng nên dừng lại khi thấy lớp con phải ghi đè một method chỉ để ném `UnsupportedOperationException`. Lúc đó lớp cha khai báo một việc mà lớp con không làm được. [SOLID với ví dụ Java](https://steelreed.com/posts/solid-voi-vi-du-java/) nói kỹ hơn về chỗ này.
+| Tình huống | Nên làm |
+| --- | --- |
+| Chung field và trình tự | Abstract class |
+| Cổng gọi bằng SDK riêng | Cài thẳng interface |
+| Chỉ chung vài hàm như ký request | Truyền `RequestSigner` vào constructor, dễ test hơn |
+| Lớp con ghi đè chỉ để ném `UnsupportedOperationException` | Dừng lại, lớp cha đang khai báo việc lớp con không làm được |
+
+[SOLID với ví dụ Java](https://steelreed.com/posts/solid-voi-vi-du-java/) nói kỹ hơn về trường hợp cuối.
 
 ## Bài tập
 

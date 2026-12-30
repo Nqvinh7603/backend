@@ -91,9 +91,7 @@ The test's transaction stays open from start to end, so it hides bugs production
 - Letting `@ExceptionHandler(Exception.class)` turn a 403 into a 500.
 ::::
 
-The delete-user API has `@PreAuthorize("hasRole('ADMIN')")` and a green slice test. In production, a regular user calls it, gets a 200, and the other user really is deleted. An admin who tries to delete themselves gets a 500 where it should be a 400. Both bugs slipped through because no test sent a request the whole way, through the real security, the real controller and the real error handling.
-
-Each kind of Spring Boot test builds only part of the app, so each can only answer one kind of question:
+The delete-user API has `@PreAuthorize("hasRole('ADMIN')")` and a green slice test. In production, a regular user calls it, gets a 200, and the other user really is deleted. An admin who tries to delete themselves gets a 500 where it should be a 400. Each kind of test builds only part of the app, so choose by the question you need answered:
 
 ```mermaid
 flowchart TD
@@ -105,19 +103,36 @@ flowchart TD
 
 ## @WebMvcTest skips SecurityConfig, so it can't test permissions
 
-`@WebMvcTest(UserController.class)` builds just the web layer: the controller, `@ControllerAdvice`, JSON conversion and validation. Services aren't there, so you supply fakes with `@MockitoBean`. It is fast, and a good fit for questions like "does a malformed email give a 400".
+**A green `@WebMvcTest` doesn't prove that permissions work, because it skips your `SecurityConfig`.**
 
-To be that fast, it skips your `@Configuration` classes, and `SecurityConfig` is one of them. The test runs with Spring Boot's default security. The test has no `@EnableMethodSecurity`, so `@PreAuthorize` has no effect. The test for the delete-user API was green because it never checked permissions.
+| In `@WebMvcTest` | Not in it |
+| --- | --- |
+| The controller, `@ControllerAdvice` | Services, so supply fakes with `@MockitoBean` |
+| JSON conversion, validation | `@Configuration` classes, including `SecurityConfig` |
+| Spring Boot's default security | `@EnableMethodSecurity`, so `@PreAuthorize` has no effect |
+
+It is fast, and fits questions like "does a malformed email give a 400".
 
 ## Testing authorization with @SpringBootTest and MockMvc
 
-To check permissions you need the whole app. `@SpringBootTest` builds the entire app. Add `@AutoConfigureMockMvc` and requests go through your real security filter chain without opening a port. Sign tokens with the app's own `JwtEncoder`, create users with exactly the permissions you want to check, then call: no token gives 401, a missing permission 403, an admin 204, an admin deleting themselves 400.
+**To check permissions, build the whole app with `@SpringBootTest` and send requests through the real security filter chain.**
 
-The 403 case turns up the most bugs. `@PreAuthorize` throws `AccessDeniedException` once the request has already reached the controller layer, so an `@ExceptionHandler(Exception.class)` catches it too and answers 500.
+Add `@AutoConfigureMockMvc` so no port is needed. Sign tokens with the app's own `JwtEncoder`, then check four cases:
 
-If you need to check cookies or Tomcat filters, set `webEnvironment = RANDOM_PORT` to get a real server. It is slower, and a few of these are enough.
+| Caller | Correct result |
+| --- | --- |
+| No token | 401 |
+| Missing permission | 403 |
+| Admin | 204 |
+| Admin deleting themselves | 400 |
+
+The 403 case turns up the most bugs, because `@ExceptionHandler(Exception.class)` also catches the `AccessDeniedException` from `@PreAuthorize` and answers 500.
+
+To check cookies or Tomcat filters, set `webEnvironment = RANDOM_PORT`. It is slower, and a few of these are enough.
 
 ## Testing repositories with @DataJpaTest, flush and Testcontainers
+
+**Call `flush()` then `clear()` before reading back, or JPA returns the object you just saved and the test is green despite a wrong mapping.**
 
 ```java
 @DataJpaTest
@@ -139,23 +154,32 @@ class UserRepositoryPostgresTest {
 }
 ```
 
-Take out the `flush` and `clear` line and this test stays green even when the join table mapping is wrong. JPA remembers the object you just saved and hands you the same one, with the role still inside it. `flush()` makes the SQL run, `clear()` drops the old object, and the next read has to rebuild it from the database.
-
-The PostgreSQL here is real: Testcontainers starts it in Docker and stops it when the tests are done. H2 is quicker, but it locks rows and compares strings differently, so some queries pass on H2 and fail in production. `@ServiceConnection` lets Boot take the URL, user and password from the container. Many older posts also add `@AutoConfigureTestDatabase(replace = NONE)`, which you no longer need since Boot 3.4.
-
-With `disabledWithoutDocker = true`, a machine without Docker skips this test instead of failing. That is convenient for someone who has just cloned the code, but on CI keep an eye on the number of skipped tests.
+- `flush()` makes the SQL run, `clear()` drops the old object so the next read rebuilds it from the database.
+- Testcontainers starts a real PostgreSQL in Docker. H2 is quicker but locks rows and compares strings differently, so some queries pass on H2 and fail in production.
+- `@ServiceConnection` lets Boot take the URL, user and password. Since Boot 3.4 you no longer need `@AutoConfigureTestDatabase(replace = NONE)`.
+- `disabledWithoutDocker = true` skips the test on a machine without Docker. On CI, watch the number of skipped tests.
 
 ## @Transactional on @SpringBootTest hides bugs at commit
 
-`@DataJpaTest` rolls back after each test. It is so convenient that many people put `@Transactional` on their `@SpringBootTest` as well. The whole test then lives in one long transaction, and it hides common bugs. Reading a lazy relation in the controller works while production throws `LazyInitializationException`, and an `AFTER_COMMIT` listener is never called, since nothing commits. With `RANDOM_PORT` the server runs on another thread, so the test's rollback can't undo what the server wrote.
+**With `@Transactional` on a `@SpringBootTest`, one transaction stays open and never commits, so many production bugs don't show.**
 
-For the flows that matter, I let them commit and delete the data in `@BeforeEach`.
+| In a test with `@Transactional` | In production |
+| --- | --- |
+| Reading a lazy relation in the controller works | Throws `LazyInitializationException` |
+| An `AFTER_COMMIT` listener is never called | Runs after the commit |
+
+With `RANDOM_PORT` the server runs on another thread, so the test's rollback can't undo what it wrote. For flows that matter, I let them commit and delete the data in `@BeforeEach`.
 
 ## Reusing the Spring context to keep the suite fast
 
-Once a context is built, Spring keeps it for the next test class, as long as the configuration is identical. One different `@MockitoBean` is enough to make it build another context, which means starting the app one more time. Share the container too: declare a `@Bean @ServiceConnection` in one `@TestConfiguration` and `@Import` it into the tests that need it.
+**Test classes with identical configuration share one context. One different `@MockitoBean` starts the app one more time.**
 
-If you are moving to Spring Boot 4, two things need changing by hand. `@MockBean` is gone and replaced by `@MockitoBean`, and each technology has its own test starter, such as `spring-boot-starter-webmvc-test`.
+Share the container too: declare a `@Bean @ServiceConnection` in one `@TestConfiguration` and `@Import` it where needed.
+
+Moving to Spring Boot 4, change two things by hand:
+
+- `@MockBean` is gone, replaced by `@MockitoBean`.
+- Each technology has its own test starter, such as `spring-boot-starter-webmvc-test`.
 
 ## Exercises
 

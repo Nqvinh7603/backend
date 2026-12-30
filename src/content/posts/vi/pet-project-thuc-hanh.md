@@ -84,19 +84,24 @@ Bảng booking cần có trạng thái ngay từ đầu và lưu lại giá lúc
 - Hiển thị giá hiện tại của phòng cho đơn đã đặt.
 ::::
 
-Bạn chọn pet project là trang đặt phòng khách sạn. Đề gói trong một câu: "người dùng tìm khách sạn theo địa điểm, số người, ngày ở, xem chi tiết rồi đặt phòng". Nghe đủ rõ, nên tối đó bạn mở IDE, tạo bảng loại phòng với cột `available_rooms`, mỗi lần đặt thì trừ một.
-
-Một tuần sau, khách đặt phòng tháng 12 làm phòng tháng 1 cũng hết. Rồi hai người cùng đặt được căn phòng cuối. Sửa lỗi thứ nhất phải đổi bảng, đổi bảng là đổi gần hết code đã viết.
+Đề pet project gói trong một câu: "người dùng tìm khách sạn theo địa điểm, số người, ngày ở, xem chi tiết rồi đặt phòng". Tối đó bạn tạo bảng loại phòng với cột `available_rooms`, mỗi lần đặt thì trừ một. Một tuần sau, khách đặt tháng 12 làm phòng tháng 1 cũng hết, và hai người cùng đặt được căn phòng cuối. Sửa thì phải đổi bảng, kéo theo gần hết code.
 
 ## Câu hỏi làm rõ yêu cầu đặt phòng và phạm vi bản đầu
 
-Cả hai lỗi đều đến từ những điều đề bài không nói tới. Đọc lại và gạch chân từng chữ còn mơ hồ. "Địa điểm" là tên thành phố hay một bán kính quanh toạ độ? Giá cuối tuần có khác không? Giữ phòng bao lâu khi khách chưa trả tiền? Và câu hay bị bỏ qua nhất: hai người cùng bấm đặt căn cuối thì sao?
+**Tìm những chỗ đề bài chưa nói, tự chốt câu trả lời và ghi cả những thứ quyết định không làm.**
 
-Đi làm thì hỏi người ra yêu cầu. Pet project không có ai để hỏi, nên bạn tự trả lời và ghi lại, kể cả những thứ quyết định không làm. Ví dụ bản đầu không thanh toán thật, không huỷ, không nhiều loại tiền. Danh sách "không làm" này giữ cho bản đầu đủ nhỏ để làm xong. Lúc phỏng vấn, nó cũng cho thấy bạn biết mình đã bỏ gì và vì sao.
+| Chữ trong đề | Câu cần hỏi |
+| --- | --- |
+| "Địa điểm" | Tên thành phố hay bán kính quanh toạ độ? |
+| Giá | Cuối tuần có khác không? |
+| "Đặt phòng" | Giữ phòng bao lâu khi khách chưa trả tiền? |
+| "Đặt phòng" | Hai người cùng bấm đặt căn cuối thì sao? Câu này hay bị bỏ qua nhất |
+
+Đi làm thì hỏi người ra yêu cầu. Pet project thì tự chốt, ví dụ bản đầu không thanh toán thật, không huỷ, không nhiều loại tiền. Nhờ vậy bản đầu đủ nhỏ để làm xong.
 
 ## Viết tiêu chí chấp nhận theo BDD Given/When/Then
 
-"Không được đặt trùng" là một mong muốn. Để biết đã làm xong hay chưa, viết nó thành một kịch bản cụ thể, có điều kiện ban đầu, hành động và kết quả:
+**Viết yêu cầu thành kịch bản có điều kiện, hành động và kết quả thì mới biết đã làm xong hay chưa.**
 
 ```gherkin
 Scenario: Hai người tranh căn phòng cuối cùng
@@ -110,19 +115,25 @@ Scenario: Gửi lại cùng một request
   Then tôi nhận lại booking cũ, không có booking thứ hai
 ```
 
-Kiểu viết Given, When, Then này gọi là BDD. Mỗi kịch bản chuyển thẳng được thành một test, và lúc viết bạn sẽ phát hiện những trường hợp mình chưa nghĩ tới. Kịch bản thứ hai thường chỉ xuất hiện khi có người hỏi: mạng mất giữa chừng, app gửi lại thì sao?
+Kiểu viết này gọi là BDD. Mỗi kịch bản chuyển thẳng thành một test, và lúc viết bạn thấy ra trường hợp chưa nghĩ tới.
 
-Đừng viết kịch bản cho mọi thứ. Đường chạy bình thường, vài ca lỗi, và chỗ hai người tranh nhau là đủ cho bản đầu.
+Bản đầu chỉ cần kịch bản cho đường chạy bình thường, vài ca lỗi và chỗ hai người tranh nhau.
 
 ## Viết yêu cầu phi chức năng có ngưỡng, mức tải và cách đo
 
-Còn những yêu cầu không phải chức năng, như "tìm kiếm phải nhanh". Không ai kiểm tra được hệ thống đã đạt câu đó hay chưa. Cần thêm ba thứ: ngưỡng, mức tải, và cách đo. Ví dụ "95% lượt tìm trả lời dưới 300 ms khi có 50 request mỗi giây, đo bằng k6 với 10.000 khách sạn".
+**"Phải nhanh" thì không ai kiểm tra được. Yêu cầu phi chức năng cần đủ ngưỡng, mức tải và cách đo.**
 
-Con số đầu tiên có thể là đoán. Đoán rồi đo vẫn hơn, vì khi đo ra 900 ms bạn biết mình cần thêm index, còn với chữ "nhanh" thì không có gì để đối chiếu.
+| Phần | Ví dụ cho tìm kiếm |
+| --- | --- |
+| Ngưỡng | 95% lượt tìm trả lời dưới 300 ms |
+| Mức tải | 50 request mỗi giây |
+| Cách đo | k6 với 10.000 khách sạn |
+
+Con số đầu tiên có thể là đoán. Đo ra 900 ms thì bạn biết mình cần thêm index, còn chữ "nhanh" không cho gì để đối chiếu.
 
 ## Thiết kế bảng room_inventory lưu phòng trống theo từng đêm
 
-Có yêu cầu rồi thì thiết kế bảng. Câu bảng này phải trả lời là "loại phòng này còn chỗ từ ngày 2 tới ngày 5 không?", mà mỗi đêm trong khoảng đó có số phòng trống khác nhau. Vậy lưu một dòng cho mỗi loại phòng mỗi đêm, và lưu giá của đêm đó trong cùng dòng:
+**Mỗi đêm có số phòng trống khác nhau, nên lưu một dòng cho mỗi loại phòng mỗi đêm và để database chặn đặt quá.**
 
 ```sql
 CREATE TABLE room_inventory (
@@ -138,13 +149,21 @@ CREATE TABLE room_inventory (
 --          CONSTRAINT uk_booking_idem UNIQUE (user_id, idempotency_key)
 ```
 
-Dòng `CHECK` là lớp bảo vệ cuối cùng. Nếu code có race condition, hoặc có người chạy tay một câu UPDATE, database vẫn không cho số phòng đã đặt vượt tổng. MySQL trước 8.0.16 nhận cú pháp này nhưng bỏ qua mà không báo gì, nên hãy kiểm bằng cách thử chèn một dòng sai. `UNIQUE (user_id, idempotency_key)` làm việc tương tự cho kịch bản gửi lại.
+| Luật | Đặt ở đâu |
+| --- | --- |
+| Không đặt quá số phòng | `CHECK`, chặn cả race condition lẫn câu UPDATE chạy tay |
+| Gửi lại không tạo booking thứ hai | `UNIQUE (user_id, idempotency_key)` |
+| Luật hay đổi như mã giảm giá | Code, sửa nhanh và báo lỗi rõ |
 
-Những luật không bao giờ được vỡ thì đặt ở database như vậy. Luật hay đổi như mã giảm giá thì để trong code, nơi bạn sửa nhanh và trả được câu báo lỗi rõ ràng.
+MySQL trước 8.0.16 nhận cú pháp `CHECK` nhưng bỏ qua, không báo gì. Hãy thử chèn một dòng sai để kiểm.
 
-Nhìn qua bảng đặt phòng thêm một lượt. Nó phải lưu giá lúc đặt, đừng đi lấy giá hiện tại, vì tuần sau khách sạn tăng giá thì đơn cũ không được đổi theo. Tiền dùng `DECIMAL`, vì `DOUBLE` cộng vài lần là lệch. Và nó cần trạng thái ngay từ đầu: đang giữ chỗ, đã xác nhận, hết hạn, đã huỷ.
+Bảng booking cần thêm ba điều:
 
-[Phần 2](https://steelreed.com/posts/pet-project-api-va-trien-khai/) viết câu lệnh trừ phòng trên bảng này sao cho hai người không cùng thắng.
+- Lưu giá lúc đặt, để khách sạn tăng giá thì đơn cũ không đổi theo.
+- Tiền dùng `DECIMAL`, vì `DOUBLE` cộng vài lần là lệch.
+- Có trạng thái từ đầu: đang giữ chỗ, đã xác nhận, hết hạn, đã huỷ.
+
+[Phần 2](https://steelreed.com/posts/pet-project-api-va-trien-khai/) viết câu lệnh trừ phòng sao cho hai người không cùng thắng.
 
 ## Bài tập
 

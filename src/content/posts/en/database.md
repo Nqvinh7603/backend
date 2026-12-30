@@ -83,11 +83,11 @@ flowchart TD
 - `LIMIT` without `ORDER BY` has no defined order, so pages repeat or miss rows.
 ::::
 
-You are building your first shop site and need a table for orders. The `CREATE TABLE` takes five minutes: `id INT`, `total FLOAT`, it runs, done. Five years later, in the middle of a sale night, nobody can place an order. Every insert fails with a duplicate key, because the id has reached 2,147,483,647, the largest number an `INT` can hold. Moving to a wider type means copying the whole 300 GB table, with writes blocked for hours.
-
-A database here is the software that keeps your data in tables, such as MySQL or PostgreSQL. A table looks like a spreadsheet, except that every column has a type. Let's create the orders table again and think about each column this time. Read the SQL for whichever database you use.
+You create your first orders table in five minutes: `id INT`, `total FLOAT`. Five years later, in the middle of a sale night, every insert fails with a duplicate key, because the id has reached 2,147,483,647, the largest number an `INT` can hold. Moving to a wider type means copying a 300 GB table, with no writes for hours.
 
 ## Choosing data types: BIGINT, DECIMAL, utf8mb4, UTC
+
+**Use `BIGINT` for ids, `DECIMAL` for money, `utf8mb4` for text and UTC for time. A wrong choice is expensive to fix.**
 
 ```sql
 -- MySQL 8.4 LTS, InnoDB (session time_zone = '+00:00' to store UTC)
@@ -109,35 +109,57 @@ CREATE TABLE orders (
 );
 ```
 
-`id` is the primary key, the value that points to exactly one row. It can't repeat and can't be empty. `BIGINT` costs 4 more bytes per row than `INT` and goes up to more than 9 quintillion, which you won't use up.
-
-`total` is money. `FLOAT` and `DOUBLE` store numbers in binary, so 0.1 + 0.2 comes out as 0.30000000000000004, and after enough orders your total may no longer match accounting. `DECIMAL(12,2)` keeps every digit exactly, up to 12 of them, 2 after the decimal point.
-
-`utf8mb4` on the last line is the character set for text. MySQL also has one called `utf8`, which sounds like the right choice, but it only allows 3 bytes per character, so the first customer who types an emoji gets `Incorrect string value`. `created_at` is stored in UTC, the world's common clock, and [converted to local time](https://steelreed.com/en/posts/luu-ngay-gio-trong-database-va-json/) only when you display it.
+| Column | Choose | If you choose wrong |
+| --- | --- | --- |
+| `id`, the primary key: points to exactly one row, never repeated, never empty | `BIGINT`, 4 more bytes per row, holds over 9 quintillion | `INT` runs out one day |
+| `total` | `DECIMAL(12,2)`: up to 12 digits, 2 after the point, all exact | `FLOAT`, `DOUBLE`: 0.1 + 0.2 gives 0.30000000000000004, and totals drift from the accountant's |
+| Character set (MySQL) | `utf8mb4` | `utf8` allows only 3 bytes per character, so an emoji fails with `Incorrect string value` |
+| `created_at` | UTC, [converted to local time](https://steelreed.com/en/posts/luu-ngay-gio-trong-database-va-json/) only for display | |
 
 ## An increasing primary key and a UUID public_id
 
-Put an increasing id in a URL such as `/orders/1042` and anyone can guess the next order, and roughly how many orders you have. `public_id` is the one you show to the outside. It is a UUID, 128 bits long, and any machine can generate one with practically no chance of a clash.
+**Use an increasing id as the primary key for fast writes, and a UUID as the public id so it is hard to guess.**
 
-Using the UUID as the primary key as well means one id column instead of two, but it can slow down writes. InnoDB, MySQL's default storage engine, keeps rows on disk in primary key order, like a phone book sorted by name. With an increasing id, new rows always go at the end. UUID v4 is random, so new rows keep squeezing into the middle, and inserts get slower as the table grows. If you really need a UUID as the primary key, take v7: it starts with the time, so it is almost increasing.
+| Key | Advantage | Drawback as a primary key or a public id |
+| --- | --- | --- |
+| Increasing id | New rows always go at the end of the table | `/orders/1042` reveals the next order and how many orders the shop has |
+| UUID v4 (128 bits, random) | Any machine can generate one with almost no chance of a duplicate | New rows go into the middle, and writes slow down as the table grows |
+| UUID v7 | Starts with the time, so it is almost increasing | |
+
+InnoDB, MySQL's default storage engine, orders rows on disk by primary key, so key order affects write speed. If you really need a UUID as the primary key, choose v7.
 
 ## NULL in SQL and the NOT NULL constraint
 
-Any column without `NOT NULL` may be left empty, and an empty cell is called NULL. NULL means "unknown", which is different from 0 and from an empty string. Compare anything with an unknown and the answer is unknown too, and `WHERE` only keeps rows that are definitely true.
+**NULL means "unknown". Comparing with NULL is also unknown, and `WHERE` silently drops those rows.**
 
-So `phone = NULL` finds nobody, and you have to write `phone IS NULL`. `phone <> '0900000000'` silently skips people who have no number at all. `NOT IN` with a list that contains one NULL returns no rows, so I use `NOT EXISTS`.
+| What you write | Result | Write this instead |
+| --- | --- | --- |
+| `phone = NULL` | Finds nobody | `phone IS NULL` |
+| `phone <> '0900000000'` | Also skips people with no number | |
+| `NOT IN` with one NULL in the list | Returns no rows | `NOT EXISTS` |
 
-That is why no column in the table above may be empty. Allow it only when "unknown" really means something, such as the delivery date of an order that hasn't been delivered.
+NULL is different from 0 and from an empty string. A column without `NOT NULL` may be left empty. Allow that only when "unknown" has a real meaning, like the delivery date of an undelivered order.
 
 ## ALTER TABLE on a big table and the metadata lock
 
-The command is `ALTER TABLE`. When you add a column, MySQL only edits the table's description and finishes at once. When you change a column's type, it copies the whole table and blocks writes while it copies. Add `ALGORITHM=INSTANT` at the end, and if MySQL can't do it the quick way it gives you an error instead of quietly copying 300 GB.
+**`ALTER TABLE` may copy the whole table, or wait for a lock and block every later statement. Set limits first.**
 
-A quick command can still freeze the table. `ALTER` needs a lock on the table's description (a metadata lock) for a moment. If a transaction, a group of statements that succeed or fail together, is still open on that table, the `ALTER` has to wait, and every statement after it waits behind the `ALTER`. Run `SET SESSION lock_wait_timeout = 5;` first, and the `ALTER` stops with an error after waiting 5 seconds for the lock.
+| Situation | What happens | Protection |
+| --- | --- | --- |
+| Adding a column | MySQL only edits the table's description and finishes at once | |
+| Changing a column's type | Copies the whole table and blocks writes meanwhile | `ALGORITHM=INSTANT`: fails if it can't be instant |
+| A transaction is open on the table | `ALTER` waits for the lock on the table's description (metadata lock), later statements wait for `ALTER` | `SET SESSION lock_wait_timeout = 5;`: fails after waiting 5 seconds |
 
-Renaming a column has another catch at deploy time, because old and new code run side by side for a few minutes. Add the new column and have the code write to both, copy the old data over, switch the code to read the new column, and only then drop the old one. This step-by-step approach is called expand/contract. Keep table changes in numbered SQL files called migrations, and let Flyway or Liquibase run them in the same order on every machine.
+During a deploy, old and new code run side by side for a few minutes, so rename a column in several steps (expand/contract):
 
-Once you have several tables, you need to [join them](https://steelreed.com/en/posts/database-erd-join-group-by/), which is part 2.
+1. Add the new column, code writes to both.
+2. Copy the old data over.
+3. Switch the code to read the new column.
+4. Drop the old column.
+
+Keep these statements in numbered SQL files, called migrations, so Flyway or Liquibase runs them in order on every machine.
+
+Once you have several tables, [join them](https://steelreed.com/en/posts/database-erd-join-group-by/) in part 2.
 
 ## Exercises
 

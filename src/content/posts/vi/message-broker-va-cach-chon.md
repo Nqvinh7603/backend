@@ -116,13 +116,11 @@ Bật lại với group mới `notification-v2` và `auto-offset-reset=latest`: 
 - Vì sao key là tài khoản gửi, mọi event ở đây vào partition nào?
 ::::
 
-Hàm tạo đơn gọi lần lượt Inventory, Notification rồi Analytics qua HTTP, mỗi cái khoảng 50 ms. Khách chờ 150 ms. Một chiều Analytics chết, và cả cửa hàng không nhận được đơn nào, chỉ vì dịch vụ đếm số liệu.
-
-Gọi nối đuôi như vậy thì thời gian cộng lại, còn độ sẵn sàng nhân với nhau. Mỗi dịch vụ sống 99,9% thời gian thì cả ba cùng sống chỉ còn khoảng 99,7%. Tháng sau có thêm Loyalty muốn biết đơn mới để tích điểm, bạn lại mở code đặt hàng ra thêm một lời gọi thứ tư.
+Hàm tạo đơn gọi lần lượt Inventory, Notification rồi Analytics qua HTTP, mỗi cái khoảng 50 ms, nên khách chờ 150 ms. Một chiều Analytics chết, và cả cửa hàng không nhận được đơn nào. Gọi nối đuôi thì thời gian cộng lại, còn độ sẵn sàng nhân với nhau: ba dịch vụ 99,9% chỉ còn khoảng 99,7%.
 
 ## Gửi event qua message broker thay cho gọi HTTP lần lượt
 
-Khi gọi HTTP, cả hai bên phải đang chạy cùng một lúc. Message broker là phần mềm đứng giữa để giữ message. Bên gửi ghi message vào broker rồi làm việc khác, bên nhận đọc ra khi sẵn sàng.
+**Broker giữ message ở giữa, nên bên gửi ghi xong là đi tiếp và bên nhận chết cũng không làm mất đơn.**
 
 ```mermaid
 flowchart TB
@@ -133,19 +131,33 @@ flowchart TB
   X -.->|"thêm consumer, không sửa producer"| E["Loyalty"]
 ```
 
-Dịch vụ đặt hàng gửi một message `OrderCreated` vào một topic, mất vài mili giây, rồi trả lời khách. Mỗi dịch vụ phía sau là một consumer group và nhận đủ mọi message. Analytics chết thì message của nó nằm chờ trong broker, bật lại là đọc tiếp. Loyalty vào sau thì tự đăng ký nghe topic, code đặt hàng không đổi một dòng.
+| Tình huống | Gọi HTTP lần lượt | Qua broker |
+| --- | --- | --- |
+| Khách chờ | Tổng thời gian mọi dịch vụ | Vài mili giây để ghi message |
+| Analytics chết | Không tạo được đơn | Message nằm chờ, bật lại thì đọc tiếp |
+| Thêm Loyalty | Sửa code đặt hàng | Loyalty tự đăng ký nghe topic |
 
-Đừng chuyển hết sang kiểu này. Thẻ có bị từ chối không thì khách phải biết ngay, lời gọi đó cứ để đồng bộ. Cũng đừng gửi một lệnh lên broker rồi đứng đợi câu trả lời ở topic khác. Hai bên vẫn phải chạy cùng lúc như khi gọi HTTP, mà lại khó tìm lỗi hơn.
+Mỗi dịch vụ phía sau là một consumer group, nhận đủ mọi message.
+
+Việc khách cần biết ngay, như thẻ có bị từ chối không, vẫn gọi đồng bộ. Đừng gửi lệnh lên broker rồi đứng đợi trả lời ở topic khác: hai bên vẫn phải chạy cùng lúc mà lại khó tìm lỗi hơn.
 
 ## Đặt message broker trước database khi lượt ghi tăng đột biến
 
-Ngày thường, event theo dõi hành vi ghi thẳng vào database. Tới đợt sale, nó lên 30.000 lượt ghi mỗi giây trong khi database chịu được 8.000, và database sập.
+**Broker chứa phần ghi vượt sức database, để worker ghi dần theo lô. Đổi lại, số liệu tới trễ.**
 
-Đặt broker ở giữa thì message dồn lại trong broker, còn worker lấy ra với tốc độ database chịu được và ghi theo lô. Nhớ tính trước dung lượng cần để chứa message. Mỗi giây dư 22.000 message, đỉnh kéo dài 10 phút là khoảng 13 triệu, hết đỉnh rồi vẫn cần thêm chừng 27 phút mới ghi xong. Người xem báo cáo phải chấp nhận số liệu trễ nửa tiếng.
+| Trong đợt sale | Con số |
+| --- | --- |
+| Lượt ghi tới | 30.000 mỗi giây |
+| Database chịu được | 8.000 mỗi giây |
+| Dư ra | 22.000 mỗi giây |
+| Dồn lại sau đỉnh 10 phút | Khoảng 13 triệu message |
+| Ghi hết phần dồn | Thêm chừng 27 phút |
+
+Tính trước dung lượng để chứa từng đó message. Người xem báo cáo phải chấp nhận số liệu trễ nửa tiếng.
 
 ## Sửa lỗi dual write bằng transactional outbox
 
-Dùng broker thì gặp thêm lỗi mới, và lỗi đầu tiên nằm ngay ở đoạn code người mới hay viết. Lưu đơn vào database rồi gửi message là ghi vào hai nơi (dual write), và không có gì bảo đảm cả hai cùng xong.
+**Lưu đơn rồi gửi message là ghi hai nơi, có thể chỉ một nơi thành công. Hãy ghi event vào database cùng transaction với đơn.**
 
 ```java
 // Sai: dual write. Commit xong mà send lỗi thì không ai biết đơn tồn tại.
@@ -166,13 +178,15 @@ public void placeOrderWithOutbox(Order order) {
 // Consumer lưu event id đã xử lý (UNIQUE) để bỏ qua bản trùng.
 ```
 
-Cách thứ hai gọi là transactional outbox. Event nằm trong database cùng đơn hàng, một tiến trình riêng đọc bảng đó và gửi đi. Tiến trình này có thể gửi xong rồi chết trước khi kịp đánh dấu đã gửi, nên lần sau nó gửi lại. Vì vậy consumer nào cũng phải chịu được một message tới hai lần (idempotent), thường bằng cách lưu id đã xử lý.
+Đây là transactional outbox: một tiến trình riêng đọc bảng outbox và gửi đi. Nó có thể gửi xong rồi chết trước khi đánh dấu, nên lần sau gửi lại. Vì vậy:
 
-Còn hai chuyện nữa nên lo từ ngày đầu. Message lỗi mãi phải có chỗ riêng để chuyển sang, gọi là dead letter queue, nếu không nó chặn những cái phía sau. Và cấu trúc message là một API: đổi `amount` từ số sang chuỗi thì mọi consumer đang đọc đều hỏng.
+- Consumer phải chịu được message tới hai lần (idempotent), thường bằng cách lưu id đã xử lý.
+- Message lỗi mãi thì chuyển sang dead letter queue, nếu không nó chặn những cái phía sau.
+- Cấu trúc message là một API: đổi `amount` từ số sang chuỗi thì mọi consumer đang đọc đều hỏng.
 
 ## Chọn bảng PostgreSQL, RabbitMQ, Kafka hay Redis làm queue
 
-Với vài nghìn việc mỗi ngày và PostgreSQL đã chạy sẵn, mình lưu các việc cần làm trong một bảng và dùng nó làm queue. `FOR UPDATE SKIP LOCKED` giúp hai worker không lấy trùng một dòng.
+**Vài nghìn việc mỗi ngày thì một bảng PostgreSQL là đủ. Broker chỉ cần khi tải hoặc cách dùng vượt quá nó.**
 
 ```sql
 WITH next AS (
@@ -187,9 +201,17 @@ FROM next WHERE q.id = next.id
 RETURNING q.order_no, q.payload;
 ```
 
-Câu này chạy trong một transaction ngắn, commit rồi mới đi làm việc. Giữ transaction mở trong lúc gọi một API mất 30 giây thì mỗi worker chiếm một connection và connection pool hết chỗ rất nhanh. Worker chết giữa chừng thì một job dọn thấy `locked_until` đã qua và trả việc về `NEW`.
+`FOR UPDATE SKIP LOCKED` giúp hai worker không lấy trùng một dòng. Commit rồi mới làm việc, vì giữ transaction mở trong lúc gọi API 30 giây sẽ làm hết connection pool. Worker chết thì một job dọn trả việc quá `locked_until` về `NEW`.
 
-Queue bằng bảng bắt đầu chậm khi lên hàng chục nghìn message mỗi giây. Lúc đó, việc làm xong là bỏ, cần ưu tiên hay hẹn giờ thì chọn RabbitMQ. Nhiều team cùng đọc và muốn đọc lại dữ liệu mấy ngày trước thì chọn Kafka. Redis Streams dùng được cho queue nhẹ nếu bạn chịu được việc mất vài message khi Redis failover sang máy dự phòng. Redis Pub/Sub thì chỉ để báo xoá cache hay cập nhật màn hình, vì ai không kết nối đúng lúc đó là mất luôn. Cách chọn giữa Kafka và RabbitMQ có [bài riêng](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+| Nhu cầu | Chọn |
+| --- | --- |
+| Tới hàng chục nghìn message mỗi giây thì bảng bắt đầu chậm | Một trong các loại dưới đây |
+| Xong là bỏ, cần ưu tiên hoặc hẹn giờ | RabbitMQ |
+| Nhiều team cùng đọc, đọc lại dữ liệu cũ | Kafka |
+| Queue nhẹ, chịu được mất vài message khi failover | Redis Streams |
+| Báo xoá cache, cập nhật màn hình | Redis Pub/Sub, ai không kết nối lúc đó là mất luôn |
+
+Kafka và RabbitMQ có [bài so sánh riêng](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
 ## Bài tập
 

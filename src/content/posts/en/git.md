@@ -77,15 +77,11 @@ Commits can't change, so amend creates a new one with a new hash. Amend freely b
 - Amending a commit already pushed to a branch others use.
 ::::
 
-The bug in the delivery fee takes 3 lines to fix. When the files are saved, the formatter also rearranges 300 lines in 14 files. The AI agent writing the code with you types `git add .`, which picks up the `.env` file with the payment gateway key, and commits to `main` with the message "fix stuff".
-
-Three days later the new fee turns out to be wrong and has to be undone quickly. Git has `git revert` for that, but it undoes a whole commit. To drop 3 lines you would have to drop the other 300 as well. And anyone who can read the repo has already seen the key.
-
-Let's redo it from the moment the 3 lines were fixed.
+The bug in the delivery fee takes 3 lines to fix, but the formatter also rearranges 300 lines in 14 files. The AI agent types `git add .`, which picks up the `.env` file with the payment gateway key, and commits it all as "fix stuff". Three days later those 3 lines have to be undone, but `git revert` undoes a whole commit.
 
 ## Choosing changes for each commit with git add -p
 
-A commit is a saved point in the life of your code. Between editing a file and making a commit, Git has a stop in the middle called the staging area, which works as a draft of the next commit. `git add` puts changes into the draft, and `git commit` turns the draft into a saved point.
+**Keep each commit to one idea: pick changes with `git add -p` and read them again with `git diff --staged` before saving.**
 
 ```bash
 git status                     # what's modified, staged, untracked
@@ -98,19 +94,33 @@ git commit --amend --no-edit   # fold staged changes into the last commit (not p
 git log --oneline --graph --decorate
 ```
 
-`git add -p` shows you each changed piece and asks whether to take it, and you answer `y` or `n`. That way the 3-line fix becomes one commit and the 300 lines of formatting become another. Three days later you only `git revert` the first one.
+1. `git add -p` asks about each changed piece, and you answer `y` or `n`. Accepted pieces go to the staging area, a draft of the commit.
+2. `git diff --staged` shows the draft. This is where `.env` turns up.
+3. `git commit` turns the draft into a saved point.
 
-If you pick up just one habit, make it `git diff --staged`. It shows exactly what is about to be committed, and that is where `.env` would have turned up. It matters even more when an agent commits for you, because agents tend to take every file that changed. List `.env` in the `.gitignore` file from the start, and `git add .` will skip it too.
+The fee fix and the formatting become two commits, so you only `git revert` the first.
+
+Reading the draft matters even more when an agent commits, because agents tend to take every changed file. With `.env` in `.gitignore`, `git add .` skips it too.
 
 ## Writing commit messages with Conventional Commits
 
-The message "fix stuff" doesn't tell later readers what the commit fixed. Many teams follow Conventional Commits, `type(scope): description`, like the two commits above. The ones you will see most are `feat` for a new feature, `fix` for a bug fix, `style` when only the layout of the code changed, and `refactor` when the code was rewritten but the program behaves as before. Put a `!` before the colon when the change breaks code that others already use.
+**A message in the form `type(scope): description` tells later readers what the commit changed.**
 
-Keep the first line to about 72 characters and start it with a plain verb such as "add" or "remove". If there is more to say, leave a blank line and write the reason. The diff already shows what changed, but others only know the reason if you write it down.
+| Type | Use it when |
+| --- | --- |
+| `feat` | Adding a feature |
+| `fix` | Fixing a bug |
+| `style` | Only the layout of the code changed |
+| `refactor` | The code was rewritten but the program behaves as before |
+| `!` before the colon | The change breaks code that others already use |
+
+Keep the first line to about 72 characters, starting with a verb such as "add". Leave a blank line and write the reason; the diff only shows what changed.
 
 ## Looking at the blobs, tree and hash inside a commit
 
-Many people think a commit stores the difference between two versions. Try it with a small repo of two files, committing twice and changing only `b.txt` the second time:
+**A commit is a snapshot of the whole folder. For unchanged files Git reuses the copy it already has, with no extra space.**
+
+Make a repo with two files and commit twice, changing only `b.txt` the second time:
 
 ```bash
 git init -b main lab && cd lab
@@ -122,7 +132,7 @@ git ls-tree HEAD                 # second commit:  a.txt ce01362…  b.txt bfb3e
 cat .git/refs/heads/main         # a branch is one line holding a hash
 ```
 
-The second commit still lists both files. It is a snapshot of the whole folder. `ce01362` is a code calculated from the content of the file itself, called a hash. `a.txt` didn't change, so its hash is the same and Git reuses the copy it already has, with no extra space.
+`ce01362` is a hash, a code calculated from the file's content. `a.txt` didn't change, so its hash is the same.
 
 ```mermaid
 flowchart TD
@@ -132,17 +142,26 @@ flowchart TD
   B["Branch = file holding a hash"] --> C
 ```
 
-In the picture, a blob is the content of one file and a tree is the list of file names in one folder. The commit has a hash of its own, calculated from the tree, the commit before it, the author and the message. Change any of those and you get a different hash, which means a different commit. A branch is just a name pointing to a commit, so creating one costs almost nothing.
+| Name | What it is |
+| --- | --- |
+| blob | The content of one file |
+| tree | The list of file names in one folder |
+| commit | Tree, previous commit, author, message. Change any of them and you get a different commit |
+| branch | A name pointing to a commit, so creating one costs almost nothing |
 
 ## Undoing with git commit --amend and git restore
 
-`git commit --amend` adds more changes to the last commit. From what we just saw, it really makes a new commit that takes the old one's place. If you haven't pushed, go ahead. If you have pushed to a branch other people work on, they still have the old commit and you no longer match, so add a follow-up commit instead.
+**Change a commit freely before you push. Once it is on a branch others work on, add a follow-up commit instead.**
 
-`git restore <file>` throws away edits you haven't run `git add` on, and they are gone for good. With `--staged` it only takes the file out of the draft and leaves your edits alone.
+| Command | What it does |
+| --- | --- |
+| `git commit --amend` | Makes a new commit in place of the last one; anyone who has the old one no longer matches |
+| `git restore <file>` | Throws away edits you haven't run `git add` on; they are gone for good |
+| `git restore --staged <file>` | Only takes the file out of the draft, edits stay |
 
-A key that has been pushed counts as leaked. Go to whoever issued it, revoke it and get a new one, and only then think about removing it from the history.
+A pushed key counts as leaked. Revoke it and get a new one, and only then think about removing it from the history.
 
-This is enough when you work alone. Once other people join, you need [branches, merge and rebase](https://steelreed.com/en/posts/git-branching-merge-rebase/).
+To work with other people you also need [branches, merge and rebase](https://steelreed.com/en/posts/git-branching-merge-rebase/).
 
 ## Exercises
 

@@ -81,23 +81,24 @@ HTTPS is HTTP over **TLS**, which encrypts data, detects changes and authenticat
 - Writing "p95 < 200 ms" without being able to explain how you measured it.
 ::::
 
-"Is POST idempotent?" You answer at once: no, calling it twice creates two records. Correct, and it took five seconds.
-
-The interviewer goes on: "Our gateway just turned on retries after a 2-second timeout. Now 1.8% of bookings are duplicated. What do you do?" Many people stop here, although their first answer already held nearly everything they need.
+"Is POST idempotent?" You answer at once: no, calling it twice creates two records. The interviewer goes on: "Our gateway just turned on retries after a 2-second timeout. Now 1.8% of bookings are duplicated. What do you do?" Many people stop here.
 
 ## Answering a definition question with a failure and a fix
 
-Anyone who has studied can give the definition, so it doesn't set you apart. Interviewers want to know that you have met a related bug, or at least thought about one. Try the answer again:
+**Anyone who has studied can give the definition. Add a related failure, how you would confirm it, what to do now and what to do later.**
 
 > "POST isn't idempotent, so it gets dangerous when something resends automatically. The first request may well have finished; only its answer came late. I'd look for pairs of identical bookings about 2 seconds apart to confirm it. Right away I'd turn off retries for POST, and after that add an idempotency key."
 
-It is still about half a minute, and it names the failure, a way to confirm it, what to do now and what to do later. Exercise 2 below goes through this case with the numbers.
+This answer takes about half a minute. Exercise 2 below goes through the case with the numbers.
 
-If you study this way, each concept only needs one extra thing to remember: an example that makes it fail. If `equals` doesn't come with `hashCode`, a `HashSet` holds two equal elements. A `final` variable still lets you change the object inside. If you remember the example, the definition is easy to recall.
+When you study, remember one example that makes each concept fail:
+
+- If `equals` doesn't come with `hashCode`, a `HashSet` holds two equal elements.
+- A `final` variable still lets you change the object inside.
 
 ## Java pass-by-value and how overloads are chosen
 
-"Is Java pass by value or pass by reference" confuses people because they memorise the wording. The code is clearer:
+**Java always passes by value, and for objects the value being copied is the reference. Overloads are chosen at compile time, by declared type.**
 
 ```java
 static void print(Object o) { System.out.println("Object"); }
@@ -112,23 +113,32 @@ rename(names); replace(names);
 System.out.println(names);                      // [A, B]
 ```
 
-Look at the lower part first. The method gets a copy of the reference, and that copy still points to the same `List`. When `rename` adds an element, the caller sees it. `replace` only assigns a new list to its own copy, so the caller's `names` still points to the old list. So Java always passes by value, and for objects the value being copied is the reference.
-
-The upper part is about overloading. The object `o` points to is a `String`, but the compiler only sees that it was declared as `Object`, so it picks the `Object` version. Overriding works the other way, chosen at runtime by the actual type. The follow-up is usually "so can a static method be overridden", and the answer is no, because it is also chosen at compile time.
+| Question | Answer |
+| --- | --- |
+| Why does the caller see `rename`? | The copied reference still points to the same `List` |
+| Why not `replace`? | It only assigns a new list to its copy; the caller's `names` still points to the old one |
+| When is an override chosen? | At runtime, by the actual type |
+| Can a static method be overridden? | No, because it is also chosen at compile time |
 
 ## Comparing ArrayList, interfaces and constructor injection
 
-"ArrayList or LinkedList", "interface or abstract class", "constructor or field injection". When you get a comparison like this, don't just list pros and cons. Say what you choose, then say when you would change.
+**When you get a comparison question, don't just list pros and cons. Say what you choose, then say when you would change.**
 
-For lists I use `ArrayList`, and only move to `ArrayDeque` when adding and removing at both ends. For a contract between classes I use an interface, and move to an abstract class when the subclasses share state and share the same steps. In Spring I pass dependencies through the constructor, because the fields can be `final` and a test only needs `new`. A setter is for a dependency that is truly optional.
+| Question | Choose | Change when |
+| --- | --- | --- |
+| ArrayList or LinkedList | `ArrayList` | Adding and removing at both ends: `ArrayDeque` |
+| Interface or abstract class | Interface | Subclasses share state and steps: abstract class |
+| Constructor or field injection | Constructor, because fields can be `final` and a test only needs `new` | A truly optional dependency: setter |
 
 The "when I'd change" part shows that you have really used it. If you can't come up with one, that is where to study more.
 
 ## Presenting your project and CV numbers in an interview
 
-Give the name and your role quickly, then go straight to one problem: what happened, what you tried, what you chose in the end, and the result. For the booking project in this series, the story worth telling is [20 threads fighting over one room](https://steelreed.com/en/posts/pet-project-api-va-trien-khai/).
+**Give the project name and your role quickly, then tell one problem: what happened, what you tried, what you chose, and the result.**
 
-For any number on your CV, have the answer to "measured with what" ready. "p95 under 200 ms" without the tool, the load and the number of rows is worse than leaving it out. It is fine to have an AI draft your answers, but the numbers have to be yours. I find AI more useful as an interviewer who digs deeper: paste in your CV and tell it to keep asking "and then what" until you can't answer.
+- For the booking project in this series, the story worth telling is [20 threads fighting over one room](https://steelreed.com/en/posts/pet-project-api-va-trien-khai/).
+- For any number on your CV, be ready to say what you measured it with. "p95 under 200 ms" without the tool, the load and the number of rows is worse than leaving it out.
+- AI may draft your answers, but the numbers have to be yours. AI is more useful as an interviewer: paste in your CV and tell it to keep asking "and then what" until you can't answer.
 
 ## Exercises
 

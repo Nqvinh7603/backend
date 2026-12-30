@@ -79,7 +79,7 @@ Many Nginx defaults suit static sites better than APIs.
 - Enabling `non_idempotent` retries, so an order can be created twice.
 ::::
 
-You have three services, a frontend, an API and a blog, and you want customers to see a single address. Put Nginx in front, let it read the path and pass each request to the right place. Something in this position is called a reverse proxy.
+You have a frontend, an API and a blog, and you want customers to see a single address. Put Nginx in front to read the path and pass each request to the right place. This is a reverse proxy.
 
 ```mermaid
 flowchart LR
@@ -89,27 +89,36 @@ flowchart LR
   P -- "/blog/... (prefix stripped)" --> BL["Blog :9000"]
 ```
 
-For the API you write one line, `location /api { proxy_pass http://be:8080/; }`, and call `/api/orders`. The backend answers 404. Its log says it received `//orders`. You try `/apiv2`, a path that doesn't exist anywhere in the system, and that gets through to the backend too, under the name `/v2`.
+For the API you write one line, `location /api { proxy_pass http://be:8080/; }`, and call `/api/orders`. The backend answers 404 because it received `//orders`. Call `/apiv2`, a path that doesn't exist in the system, and it also reaches the backend, as `/v2`.
 
 ## The trailing slash in location and proxy_pass
 
-Nginx handles the path with a single rule. If the address in `proxy_pass` is only a host, like `http://backend`, the path goes through untouched. If anything follows the host, even just a `/`, the part of the path that matched the `location` is replaced by it.
+**If anything follows the host in `proxy_pass`, even just a `/`, it replaces the part of the path that matched the `location`.**
 
-Apply that to the line above: `/api` is replaced by `/`, what remains is `/orders`, and together they make `//orders`. For `/apiv2` what remains is `v2`, which gives `/v2`. It got in because `location /api` only compares the first characters, and `/apiv2` does start with `/api`.
+In the line above, `/api` is replaced by `/`, and with `/orders` that makes `//orders`. `/apiv2` got in because `location /api` only compares the first characters. So end the `location` with a `/`, then choose:
 
-So write `location /api/` with the slash, then choose. If the backend should still see `/api/orders`, use `proxy_pass http://backend;`. To strip the prefix, use `proxy_pass http://blog:9000/;`, and `/blog/posts/1` arrives as `/posts/1`. For an API I keep the prefix. Once it is stripped, the service doesn't know it lives under `/blog`, so any link or redirect it builds lacks the prefix and sends people to the wrong address.
+| You want to | `proxy_pass` | Backend receives |
+| --- | --- | --- |
+| Keep the prefix | `http://backend;` | `/api/orders` |
+| Strip the prefix | `http://blog:9000/;` | `/blog/posts/1` as `/posts/1` |
+
+For an API, keep the prefix. Once it is stripped, the service doesn't know it lives under `/blog`, so the links and redirects it builds send people to the wrong address.
 
 ## Location matching order: prefix, regex, ^~ and =
 
-With several `location` blocks, Nginx looks for the longest prefix that matches, whatever order you wrote them in. It doesn't use it right away, though. It goes on to check the regex locations in file order, and the first one that matches wins.
+**A matching regex beats even the longest prefix, so write `location ^~ /api/` to keep regexes from taking API requests.**
 
-That is how a `location ~* \.png$` added for caching images can also take `/api/reports/42.png`. Writing `location ^~ /api/` prevents it: once this prefix matches, Nginx skips the regexes. And `location = /healthz` takes exactly that path and stops there.
+1. `location = /healthz` takes exactly that path and stops there.
+2. Nginx finds the longest matching prefix, whatever order you wrote them in. If it has `^~`, Nginx uses it and skips the regexes.
+3. Without `^~`, it checks the regexes in file order, and the first match wins.
+
+For example, a `location ~* \.png$` added for caching images can also take `/api/reports/42.png`.
 
 ## proxy_set_header inheritance and the X-Forwarded headers
 
-Behind the proxy, the backend only sees a connection from Nginx. It doesn't know the client's IP, the domain, or whether the request came over http or https, so Nginx has to send those along as headers: `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`. People usually set these once at `server` level. Later you add a single `proxy_set_header` line to `location /api/`, and the API starts building links with the wrong domain.
+**One `proxy_set_header` line in a `location` drops the whole set from `server` level, so `include` that set again.**
 
-The reason is that `proxy_set_header` is only inherited when the inner level has none of its own. One line there and the whole outer set is dropped. To avoid it, keep the headers in a file and `include` it again in those places:
+The backend only sees a connection from Nginx. The client's IP, the domain, and http or https must be sent as `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`. Without them, the API builds links with the wrong domain.
 
 ```nginx
 upstream backend { server be:8080; keepalive 32; }
@@ -133,9 +142,12 @@ Spring Boot also has to be told to read these headers, or the app still believes
 
 ## Getting the client IP from X-Forwarded-For
 
-Suppose the API allows 100 requests a minute per IP and takes the IP from the first entry of `X-Forwarded-For`. Someone sends `X-Forwarded-For: 6.6.6.6`, a different number next time, and never reaches the limit.
+**Read `X-Forwarded-For` from the right and skip your own proxies, because the first entry is written by the client.**
 
-Nginx doesn't remove what the client sent; it adds the IP it sees to the end. The backend receives `6.6.6.6, 172.22.0.1`: the first was written by the client, the second by your proxy. Read from the right, skip your own proxies, and the first IP left is the client's. In Nginx, `set_real_ip_from` with `real_ip_recursive on` does exactly this. In Spring Boot, give the proxies' IP range in `server.tomcat.remoteip.internal-proxies`.
+Nginx keeps what the client sent and adds the IP it sees to the end, so the backend receives `6.6.6.6, 172.22.0.1`. If the API limits each IP to 100 requests a minute by the first entry, a client who keeps changing it never reaches the limit.
+
+- **Nginx:** `set_real_ip_from` with `real_ip_recursive on`.
+- **Spring Boot:** give the proxies' IP range in `server.tomcat.remoteip.internal-proxies`.
 
 ::::deep[A few defaults to change when an API sits behind it]
 | Setting | Default | What it causes | Set it to |
@@ -150,7 +162,9 @@ Nginx doesn't remove what the client sent; it adds the IP it sees to the end. Th
 
 ## When to use an API gateway instead of Nginx
 
-One Nginx file is enough while you only split paths, hold TLS and limit by IP. When many teams plug in services, and outside customers need token checks and quotas per API key, something like Kong or Spring Cloud Gateway starts to be worth running as one more system.
+**One Nginx file is enough while you only split paths, hold TLS and limit by IP.**
+
+When many teams plug in services, and outside customers need token checks and quotas per API key, Kong or Spring Cloud Gateway starts to be worth running as one more system.
 
 ## Exercises
 

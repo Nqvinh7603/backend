@@ -78,13 +78,11 @@ With **graceful shutdown**, an app that receives SIGTERM stops taking new reques
 - Using shell-form `ENTRYPOINT`, so the JVM may miss SIGTERM and get SIGKILL.
 ::::
 
-Two teams run on the same Kubernetes cluster. Team A goes from 2 to 20 pods in a minute, and when a release is bad it is back on the old one in 30 seconds. Team B builds a separate jar for each environment. Every deploy gives clients a few dozen 502 errors, and adding pods logs users out.
-
-The platform is identical, so the difference is in how the apps are written. In 2011 engineers at Heroku collected what an app needs to live on a platform like this into twelve items and published them at 12factor.net. This post leaves their order aside and follows the errors team B runs into.
+Two teams run on the same Kubernetes cluster. Team A goes from 2 to 20 pods in a minute, and a bad release is rolled back in 30 seconds. Every deploy by team B gives clients a few dozen 502 errors, and adding pods logs users out. The difference is in how the apps are written, which engineers at Heroku summed up in twelve items at 12factor.net in 2011.
 
 ## Build one image for every environment, keep config outside
 
-Team B builds three times for three environments, because the database URL and password sit in `application-prod.yml`, packed into the jar. So what runs in production has never been tested, and anyone who can read the repo has the password.
+**Build once and supply config at run time, and what runs in production is exactly what was tested.**
 
 ```mermaid
 flowchart LR
@@ -95,7 +93,7 @@ flowchart LR
   D --> L["Logs to stdout"]
 ```
 
-Each service has one codebase, lists all its libraries in `pom.xml`, and is built once into an image tagged with the commit. Join the image with the config of one environment and you have a release, and going back means running the previous release. Config is whatever differs between environments. To find out whether you have separated all of it, ask yourself: if this repo were opened to the whole world right now, would anything leak?
+Team B builds three times for three environments, with the database password in `application-prod.yml`. The production build has never been tested, and anyone who can read the repo has the password.
 
 ```yaml
 # application.yml (Spring Boot 4): defaults for local, environment overrides in production
@@ -119,31 +117,51 @@ lifecycle:
     sleep: { seconds: 5 }                   # let the ingress drop the pod before closing the listener
 ```
 
-The database URL has a default for the dev machine. The password deliberately has none: if it is missing the app doesn't start, which beats starting and failing later. Environment variables are handy for ordinary config but leak easily through logs and debug pages, so I would mount secrets as files or fetch them from a secret manager.
+- One codebase per service, all libraries in `pom.xml`, the image tagged with the commit.
+- An image joined with one environment's config is a release. Going back means running the previous release.
+- Config is whatever differs between environments. If opening the repo to the world would leak nothing, you have separated enough.
+- The password deliberately has no default: if it is missing, the app doesn't start.
+- Environment variables leak easily through logs and debug pages, so mount secrets as files or use a secret manager.
 
-Keeping the dev machine close to production belongs here too. The most common gap is testing on H2 while production runs PostgreSQL. Use Testcontainers and test on the real PostgreSQL.
+Keep the dev machine close to production too: test on PostgreSQL with Testcontainers, not on H2.
 
 ## Store sessions in Redis so adding pods keeps users logged in
 
-Team B's users are logged out because `HttpSession` lives in the memory of one pod. When the next request lands on another pod, that pod doesn't know who they are. Sticky sessions hide the problem until the next deploy, when the pod holding the session is replaced.
+**When a process keeps nothing that has to outlive a request, any pod can answer any request.**
 
-The fix is to keep nothing in the process that has to outlive a request. Sessions move to Redis with Spring Session, and uploaded files go to S3. The database, Redis and S3 are all services attached through config, so changing one means changing a URL. Now any pod can answer any request, and you handle more load by adding processes.
+| Now inside the pod | Move it to |
+| --- | --- |
+| `HttpSession` in memory | Redis, with Spring Session |
+| Uploaded files | S3 |
+| `@Scheduled`, which runs five times on five pods | A Kubernetes CronJob, or ShedLock so only one pod runs it each time |
 
-One thing is often forgotten when adding pods: `@Scheduled`. With five pods the report job runs five times and the customer gets five emails. Move it to a Kubernetes CronJob, or use ShedLock so only one pod runs it each time. Either way, the job should be safe to run again.
+Sticky sessions only hide the problem until the next deploy replaces the pod holding the session. Either way, a background job should be safe to run again.
+
+The database, Redis and S3 are all attached through config, so changing one means changing a URL.
 
 ## Graceful shutdown to avoid 502 errors on deploy
 
-A pod can be stopped at any moment, so the app has to start fast and shut down without cutting off requests in progress. Kubernetes announces the stop with SIGTERM. If the Dockerfile says `ENTRYPOINT java -jar app.jar`, the main process is usually a shell. It receives the signal and doesn't pass it to the JVM, and when time runs out the whole container is stopped with SIGKILL. The array form in the config above delivers the signal straight to Java. Spring Boot then stops accepting new requests and finishes the ones in progress. That has been the default since 3.4; `graceful` is written out to make it visible.
+**A deploy has no 502s when the JVM receives SIGTERM, the app finishes its requests, and the load balancer stops sending in time.**
 
-There is one more window for errors. When Kubernetes stops a pod, the load balancer only hears about it a few seconds later. The 5-second sleep in `preStop` waits for that. Then add it up: 5 seconds of sleep and 20 to finish, so a `terminationGracePeriodSeconds` of 40 leaves some room.
+1. Write `ENTRYPOINT` as an array so SIGTERM goes straight to Java. With `ENTRYPOINT java -jar app.jar`, a shell receives it and doesn't pass it on, and the container ends in SIGKILL.
+2. Spring Boot stops accepting requests and finishes those in progress. This has been the default since 3.4.
+3. `preStop` sleeps 5 seconds, because the load balancer hears about the stop a few seconds late.
+4. Add 5 seconds of sleep and 20 to finish, and set `terminationGracePeriodSeconds` to 40 to leave room.
 
 ## Logs to stdout, port binding and database migrations
 
-Print logs to stdout and let the platform collect them. If you write to a file inside the container, the logs go when the pod goes. Spring Boot opens its own HTTP port without a separate Tomcat, so the item called port binding comes for free.
+**A pod can disappear at any moment, so neither your logs nor a long migration should depend on it.**
 
-Database migrations are best run as a separate task from the same image, before the pods are replaced. Letting Flyway run at startup is still fine for a small service with quick migrations. With a long one, the pod sits waiting, is taken for dead and gets restarted halfway. At that point, move it to a Kubernetes Job.
+| Item | How |
+| --- | --- |
+| Logs | Print to stdout for the platform to collect. A file in the container goes when the pod goes |
+| Port binding | Built in: Spring Boot opens its own HTTP port |
+| Quick migration, small service | Flyway at startup is still fine |
+| Long migration | A Kubernetes Job from the same image, before pods are replaced |
 
-Don't force everything into these twelve items. Databases and message brokers exist to keep state. They need a StatefulSet and volumes, or a managed service if you would like less to worry about.
+With a long migration at startup, the pod is taken for dead and restarted halfway.
+
+Databases and message brokers exist to keep state, so don't force them into these twelve items. They need a StatefulSet and volumes, or a managed service.
 
 ## Exercises
 

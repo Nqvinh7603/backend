@@ -14,27 +14,39 @@ tags: [automation-test, selenium, java, testng, rest-assured, roadmap]
 Learn how to choose test cases first, then just enough Java, then Selenium. After that come Page Objects, tests through the API, and running on CI. At a steady pace it takes about 9 to 14 weeks, and you can follow a single feature the whole way.
 :::
 
-You test an online shop by hand. A new version ships every two weeks, and each time you click through the same 60 old cases, which takes a full day. You want a machine to do the clicking, so you look for tutorials, and every one of them opens Selenium in the first minute.
-
-Learning that way, you soon have a script that clicks a button, but you soon abandon it as well, because one UI change breaks it. The order below is slower in the first weeks, and it follows one feature: a 10% discount code for orders from 500,000 đồng.
+You test an online shop by hand. A new version ships every two weeks, and each time you click through the same 60 old cases, which takes a full day. Start straight from Selenium and you soon have a script that clicks a button, but one UI change breaks it. The order below follows one feature: a 10% discount code for orders from 500,000 đồng.
 
 ## Test case design with boundary values and decision tables
 
-You don't need to write code in the first two weeks. Write down on paper which order totals you would try for the discount code. 499,999 gets no discount, 500,000 does, 500,001 does. Bugs are often right at the 500,000 boundary, because it is easy to write `>` where `>=` was meant. Picking numbers at the boundary is called boundary value analysis, and it comes with [equivalence partitioning](https://steelreed.com/en/interview/automation-testing/equivalence-partitioning-boundary-value/): 600,000 and 700,000 behave the same, so one of them is enough.
+**Spend the first two weeks on choosing test cases, because wrong or missing cases still let bugs through, however fast the automated runs are.**
 
-Besides the total, there are expired codes, new customers and returning ones. Put the conditions together in a [decision table](https://steelreed.com/en/interview/automation-testing/decision-table-state-transition-testing/) and you can see which case you missed. If the cases are wrong or incomplete, automated runs will still miss bugs, however fast they are.
+| Technique | For the discount code |
+| --- | --- |
+| Boundary values | Try 499,999 (no discount), 500,000 and 500,001 (discount), because it is easy to write `>` instead of `>=` |
+| [Equivalence partitioning](https://steelreed.com/en/interview/automation-testing/equivalence-partitioning-boundary-value/) | 600,000 and 700,000 behave the same, so one is enough |
+| [Decision table](https://steelreed.com/en/interview/automation-testing/decision-table-state-transition-testing/) | Combine total, expired code, new and returning customers to see which case you missed |
 
-Automation interviews still ask about this part, usually with two more questions: [how severity differs from priority](https://steelreed.com/en/interview/automation-testing/bug-life-cycle-severity-priority/), and how [smoke, sanity and regression testing](https://steelreed.com/en/interview/automation-testing/smoke-sanity-regression-testing/) differ.
+Interviews often add [how severity differs from priority](https://steelreed.com/en/interview/automation-testing/bug-life-cycle-severity-priority/), and how [smoke, sanity and regression testing](https://steelreed.com/en/interview/automation-testing/smoke-sanity-regression-testing/) differ.
 
 ## The Java you need for automation testing
 
-This part takes two to three weeks, and you don't have to go as deep as a backend developer. Classes, objects and inheritance matter most, because in the Page Object step every web page becomes a class. `List` and `Map` hold test data and help you check a list of products. Spend a little extra time on exceptions: a red test shows you a stack trace, and you have to be able to read it yourself. For lambdas, understanding `wait.until(d -> ...)` is enough. For Maven, know how to add a library and run `mvn test`.
+**Two to three weeks cover the Java you need for testing. Leave Spring, JPA and threads for later.**
 
-Leave Spring, JPA and threads for later. If you have never written Java, follow the [learning path from zero](https://steelreed.com/en/learn/) up to the lesson on exceptions.
+| Learn | What for |
+| --- | --- |
+| Classes, objects, inheritance | Most important: in the Page Object step every web page becomes a class |
+| `List`, `Map` | Hold test data, check a list of products |
+| Exceptions | Read the stack trace of a red test yourself |
+| Lambdas | Understand `wait.until(d -> ...)` |
+| Maven | Add a library, run `mvn test` |
+
+If you have never written Java, follow the [learning path from zero](https://steelreed.com/en/learn/) up to the lesson on exceptions.
 
 ## Selenium WebDriver, explicit waits and locators
 
-After Java comes Selenium, a library that controls the browser from code. This part takes about two to three weeks and starts with this code:
+**Tests break least when they wait for a condition with an explicit wait and find elements by `data-testid`.**
+
+Selenium is a library that controls the browser from code, and takes about two to three weeks to learn:
 
 ```java
 WebDriver driver = new ChromeDriver();
@@ -43,31 +55,47 @@ driver.get("https://shop.local/login");
 wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector("[data-testid='login-submit']"))).click();
 ```
 
-The first line opens Chrome. Selenium now finds the right driver for your Chrome version by itself, so skip the tutorials that tell you to download `chromedriver`. The last line is the one worth learning: wait until the button can be clicked, for at most 10 seconds, and click as soon as it can. Beginners often write `Thread.sleep(3000)` here. On a fast day you waste three seconds, and on a slow day the test still fails. See [the kinds of waits](https://steelreed.com/en/interview/automation-testing/selenium-implicit-explicit-fluent-wait/).
+- Selenium finds the right driver for your Chrome version by itself, so skip tutorials that tell you to download `chromedriver`.
+- The last line waits until the button can be clicked, for at most 10 seconds. `Thread.sleep(3000)` wastes three seconds on a fast day and still fails on a slow one. See [the kinds of waits](https://steelreed.com/en/interview/automation-testing/selenium-implicit-explicit-fluent-wait/).
+- `data-testid` is an attribute developers add just for tests, so the button can change colour, position or text. If you can't get them added, look at [other ways to choose locators](https://steelreed.com/en/interview/automation-testing/selenium-locator-strategy-stable-selectors/).
 
-`data-testid` is an attribute developers add just for tests. The button can change colour, position or text and the test still finds it. If the page doesn't have any, ask the developers. Only if you can't get them, look at [other ways to choose locators](https://steelreed.com/en/interview/automation-testing/selenium-locator-strategy-stable-selectors/).
-
-After that, practise with [iframes, new tabs and dialogs](https://steelreed.com/en/interview/automation-testing/selenium-iframe-window-alert-file-upload/), and read [how WebDriver talks to the browser](https://steelreed.com/en/interview/automation-testing/selenium-webdriver-architecture-w3c/), because interviewers like that question.
+After that, practise with [iframes, new tabs and dialogs](https://steelreed.com/en/interview/automation-testing/selenium-iframe-window-alert-file-upload/), and read [how WebDriver talks to the browser](https://steelreed.com/en/interview/automation-testing/selenium-webdriver-architecture-w3c/), because interviewers often ask about it.
 
 ## The Page Object Model with TestNG or JUnit
 
-You now have 20 tests, and each one starts by logging in. One day a developer renames `login-submit` to `signin-submit`, all 20 tests fail, and you have 20 places to fix.
+**A Page Object keeps a page's locators and actions in one class, so renaming a button means changing one line.**
 
-Page Objects solve exactly this problem. Write a `LoginPage` class that holds the locators and actions of the login page, and let tests only call `loginPage.loginAs(user)`. The next rename is a one-line change. Give this about two weeks, together with a framework that runs your tests. When you run into the name Page Factory, read [this comparison](https://steelreed.com/en/interview/automation-testing/page-object-model-vs-page-factory/).
+Say 20 tests all log in, and a developer renames `login-submit` to `signin-submit`: you have 20 places to fix. With a `LoginPage` class, tests only call `loginPage.loginAs(user)`. For the name Page Factory, read [this comparison](https://steelreed.com/en/interview/automation-testing/page-object-model-vs-page-factory/).
 
-For the framework, choose TestNG or JUnit and learn that one well, preferably the one used where you want to work. If you don't know yet, I would take TestNG for a UI suite, because groups, multiple data sets and parallel runs are all built in. If a Spring project already has JUnit, stay with JUnit. It is at version 6 now, but material written for JUnit 5 still works. Details in [TestNG or JUnit](https://steelreed.com/en/interview/automation-testing/testng-vs-junit5-automation/).
+Plan about two weeks and learn one framework well, preferably the one used where you want to work:
+
+| Framework | Choose it when |
+| --- | --- |
+| TestNG | You don't know what they use and you write UI tests: groups, multiple data sets and parallel runs are built in |
+| JUnit | A Spring project already has it. It is at version 6 now, material for JUnit 5 still works |
+
+Details in [TestNG or JUnit](https://steelreed.com/en/interview/automation-testing/testng-vs-junit5-automation/).
 
 ## API testing with REST Assured
 
-Go back to the sheet of paper from week one. Your discount code has about ten combinations. Checking them through the UI means logging in, adding a product and opening the cart ten times, just to read one number.
+**Check most pricing rules through the API, and keep only one or two key flows in the UI, such as placing an order from start to finish.**
 
-Calling the cart API directly with REST Assured is much faster and rarely breaks because of a UI change. Most pricing rules belong here, and the UI only keeps one or two of the most important flows, such as placing an order from start to finish. The API also creates users and products for the UI tests, with no clicking. Plan one to two weeks, and read [when to test through the API](https://steelreed.com/en/interview/automation-testing/rest-assured-api-vs-ui-tests/) and [when to automate](https://steelreed.com/en/interview/automation-testing/when-to-automate-vs-manual-testing/).
+- The discount code has about ten combinations. Through the UI, all ten mean logging in, adding a product and opening the cart.
+- Calling the API directly with REST Assured is much faster and rarely breaks because of a UI change.
+- The API also creates users and products for the UI tests.
+
+Plan one to two weeks, and read [when to test through the API](https://steelreed.com/en/interview/automation-testing/rest-assured-api-vs-ui-tests/) and [when to automate](https://steelreed.com/en/interview/automation-testing/when-to-automate-vs-manual-testing/).
 
 ## Run tests on CI with GitHub Actions
 
-If the suite only runs on your machine, nobody else on the team can use it. In the last one to two weeks, move it to [GitHub Actions in headless mode](https://steelreed.com/en/interview/automation-testing/selenium-headless-ci-github-actions/) and save a screenshot whenever a test fails. Add an [Allure report](https://steelreed.com/en/interview/automation-testing/allure-report-automation/) so that others on the team can read the results, then [Selenium Grid with Docker](https://steelreed.com/en/interview/automation-testing/selenium-grid-parallel-docker/) once the suite is long enough to need parallel runs.
+**In the last one to two weeks, move the suite to CI so the whole team can use it.**
 
-Mid-level interviews ask a lot about this part and the API part. Once you are on CI you will meet tests that pass and fail at random, which is the time to read [7 causes of flaky tests](https://steelreed.com/en/posts/test-flaky-selenium-7-nguyen-nhan/). To find out what you still need to learn, open the [tester question set](https://steelreed.com/en/interview/automation-testing/).
+1. Run it on [GitHub Actions in headless mode](https://steelreed.com/en/interview/automation-testing/selenium-headless-ci-github-actions/) and save a screenshot when a test fails.
+2. Add an [Allure report](https://steelreed.com/en/interview/automation-testing/allure-report-automation/) so others can read the results.
+3. When the suite gets long, run it in parallel with [Selenium Grid with Docker](https://steelreed.com/en/interview/automation-testing/selenium-grid-parallel-docker/).
+4. When tests pass and fail at random, read [7 causes of flaky tests](https://steelreed.com/en/posts/test-flaky-selenium-7-nguyen-nhan/).
+
+Mid-level interviews ask a lot about this part and the API part. To find out what you still need to learn, open the [tester question set](https://steelreed.com/en/interview/automation-testing/).
 
 ## Exercises
 

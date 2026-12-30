@@ -38,15 +38,13 @@ Code AI viết hiếm khi sai cú pháp, nó sai ở những thứ không hiện
 - Test xanh có đủ không? → Chưa, mutation test cho biết test có bắt được lỗi.
 ::::
 
-Agent mở một PR 1.400 dòng, tiêu đề "refactor service hoàn tiền, không đổi hành vi". Mô tả rõ ràng, 212 test xanh. Người duyệt lướt qua, thấy tên hàm đẹp hơn trước, bấm approve sau 9 phút. Tuần sau kế toán gửi một danh sách 37 đơn: tiền đã hoàn, trạng thái vẫn là "đã thanh toán".
+Agent mở một PR 1.400 dòng, tiêu đề "refactor service hoàn tiền, không đổi hành vi". 212 test xanh, người duyệt bấm approve sau 9 phút. Tuần sau kế toán gửi một danh sách 37 đơn: tiền đã hoàn, trạng thái vẫn là "đã thanh toán".
 
-Lần lại thì thấy `@Transactional` đã bị chuyển từ method ngoài vào một method gọi nội bộ, và ở đó nó không có tác dụng. Dòng annotation vẫn còn trong diff, chỉ là nằm ở chỗ khác. Đọc 1.400 dòng trong chín phút thì rất khó phát hiện.
-
-Đọc nhanh hơn không giải quyết được việc này. Cần giảm số dòng mà người duyệt phải đọc kỹ.
+Lần lại thì thấy `@Transactional` đã bị chuyển từ method ngoài vào một method gọi nội bộ, nơi nó không có tác dụng. Muốn bắt được lỗi như vậy, phải giảm số dòng mà người duyệt cần đọc kỹ.
 
 ## Kiểm tra quy ước code tự động bằng ArchUnit
 
-Có những lỗi AI lặp lại nhiều lần, và công cụ tự động phát hiện tốt hơn người. Code gọi một method không tồn tại thì không compile được. Thêm một thư viện có tên gần giống thư viện thật thì bước quét phụ thuộc sẽ báo. Còn quy ước riêng của team, thứ hay bị vi phạm nhất, thì viết thành test bằng ArchUnit:
+**Quy ước riêng của team là thứ AI hay vi phạm nhất. Viết nó thành test bằng ArchUnit để build đỏ ngay khi có vi phạm.**
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
@@ -65,17 +63,25 @@ class ArchitectureTest {
 // mvn verify -> vi phạm làm build đỏ, kèm tên class và method
 ```
 
-Quy tắc thứ hai chặn đúng kiểu lỗi trong câu chuyện trên, khi `@Transactional` rơi vào một method không public. Nó không bắt được trường hợp method public gọi nhau trong cùng class, nên người duyệt vẫn phải tự kiểm tra trường hợp này. Viết quy ước thành test còn có một cái lợi nữa: agent đọc được lỗi build và tự sửa trước khi bạn phải mở PR ra.
+| Lỗi AI hay lặp lại | Cái gì bắt được |
+| --- | --- |
+| Gọi method không tồn tại | Compiler |
+| Thêm thư viện tên gần giống thư viện thật | Bước quét phụ thuộc |
+| `@Transactional` trên method không public | Quy tắc thứ hai ở trên |
+| Method public gọi nhau trong cùng class | Không công cụ nào ở đây, người duyệt phải tự kiểm tra |
+
+Agent còn đọc được lỗi build và tự sửa trước khi bạn phải mở PR ra.
 
 ## Đánh giá test AI viết bằng mutation test và test đặc tả
 
-212 test xanh trong PR trên cũng do AI viết, từ chính đoạn code nó vừa viết. Nó hay giả lập một thứ rồi kiểm đúng thứ vừa giả lập, nên code hiểu sai thì test cũng hiểu sai y như vậy.
+**AI viết test từ chính đoạn code nó vừa viết, nên code hiểu sai thì test cũng hiểu sai. Test xanh chưa chứng minh được gì.**
 
-Muốn biết test có bắt được lỗi không, hãy cố ý sửa sai code rồi xem test có đỏ không. Mutation test làm việc đó tự động: đổi `>` thành `>=`, bỏ bớt một lời gọi, chạy lại test. Code đã sai mà test vẫn xanh thì chỗ đó chưa được kiểm. Với Java có PIT, và chỉ nên chạy trên những gói vừa sửa, chạy cả dự án thì lâu.
-
-Với PR nói "không đổi hành vi", yêu cầu một PR đi trước, chỉ gồm test ghi lại hành vi hiện tại, gọi là test đặc tả (characterization test). Merge nó xong mới tới refactor. Test cũ vẫn xanh trên code mới thì câu "không đổi hành vi" mới có căn cứ.
+- Mutation test cố ý làm sai code, như đổi `>` thành `>=` hay bỏ một lời gọi, rồi chạy lại test. Test vẫn xanh thì chỗ đó chưa được kiểm. Java có PIT, chỉ nên chạy trên những gói vừa sửa vì chạy cả dự án thì lâu.
+- Test đặc tả (characterization test) ghi lại hành vi hiện tại. Với PR "không đổi hành vi", yêu cầu một PR chỉ gồm test này và merge trước. Test đó vẫn xanh sau refactor thì lời mô tả mới có căn cứ.
 
 ## Phân loại rủi ro để chọn phần code phải đọc từng dòng
+
+**Đọc từng dòng ở phần dính tới tiền, quyền và dữ liệu, kể cả code quanh diff, vì diff không cho thấy dòng code bị thiếu.**
 
 ```mermaid
 flowchart LR
@@ -85,11 +91,13 @@ flowchart LR
   R -- "cao: tiền, quyền, migration" --> H["Người đọc từng dòng"]
 ```
 
-Nhóm rủi ro cao gồm tiền, quyền truy cập, dữ liệu cá nhân, migration, code chạy song song và API đã công khai. PR sửa vào những phần này thì đọc hết, đọc chậm, và đọc cả code quanh diff, vì diff không cho thấy dòng code bị thiếu. Một hàm lấy đơn theo id mà không kiểm chủ đơn trông hoàn toàn bình thường.
+| PR sửa vào | Cách duyệt |
+| --- | --- |
+| Tiền, quyền truy cập, dữ liệu cá nhân, migration, code chạy song song, API đã công khai | Đọc hết, đọc chậm |
+| Tài liệu, đổi tên bằng IDE | Lướt qua |
+| Đổi tên trộn với đổi logic | Trả lại, nhờ agent tách đôi, chỉ mất vài phút |
 
-Phần còn lại như tài liệu hay đổi tên bằng IDE thì lướt qua là được. Nếu PR trộn đổi tên với đổi logic, trả lại và nhờ tách đôi. Agent tách PR trong vài phút, nên đừng ngại.
-
-Bạn cũng có thể nhờ một AI khác đọc lượt đầu, miễn là hỏi cho đúng. Hỏi "code này ổn không" thì thường được khen. Mình hỏi thế này:
+Có thể nhờ một AI khác đọc lượt đầu. Hỏi "code này ổn không" thì thường được khen, nên mình hỏi thế này:
 
 ```text
 Đây là diff của PR "refactor, không đổi hành vi".
@@ -98,7 +106,7 @@ Bạn cũng có thể nhờ một AI khác đọc lượt đầu, miễn là h�
 Không sửa code. Không kết luận "an toàn" nếu chưa có test cho mục 2.
 ```
 
-Danh sách nó đưa ra cho biết nên đọc kỹ chỗ nào. Người bấm approve vẫn là bạn, và khi có sự cố thì người ta cũng hỏi bạn.
+Danh sách AI đưa ra cho biết nên đọc kỹ chỗ nào. Người bấm approve và chịu trách nhiệm vẫn là bạn.
 
 ## Bài tập
 

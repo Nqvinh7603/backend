@@ -1,10 +1,13 @@
 // Kiểm tra phân loại và các khối có loại trong bài: npm run check:posts
 // Build đã kiểm frontmatter theo schema; script này kiểm những thứ schema không thấy được.
 import { readdir, readFile } from "node:fs/promises";
+import { keyLineProblems } from "./key-line.mjs";
 import { CALLOUT_KINDS, LAYOUT_KINDS, extractCallouts } from "../src/lib/callouts.mjs";
 
 const root = new URL("../src/content/posts/", import.meta.url);
 const problems = [];
+// Các mục không cần câu ý chính (docs/writing-voice.md, "Dáng một mục").
+const NO_KEY_LINE = ["Bài tập", "5. Bài tập", "Exercises", "5. Exercises", "Từ vựng tiếng Anh", "English vocabulary", "Useful phrases for interviews", "Tóm tắt", "Summary", "Tham khảo", "References"];
 const report = (file, message) => problems.push(`${file}: ${message}`);
 
 function frontmatter(source) {
@@ -21,6 +24,8 @@ for (const locale of ["vi", "en"]) {
     const data = frontmatter(source);
     if (data.draft === "true") continue;
     if (data.series && (!data.area || !data.level)) report(file, "bài trong series phải có area và level");
+
+    for (const problem of keyLineProblems(source.replace(/^---\n[\s\S]*?\n---\n/, ""), NO_KEY_LINE)) report(file, problem);
 
     const lines = source.split("\n");
     // Bài tiếng Anh phải link sang bản /en/posts/, bài tiếng Việt sang /posts/; link nhầm vẫn mở được nên check:links không bắt.

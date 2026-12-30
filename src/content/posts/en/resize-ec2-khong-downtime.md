@@ -14,17 +14,25 @@ tags: [aws, ec2, auto-scaling, alb, instance-refresh, zero-downtime]
 Changing the type of an EC2 instance requires a stop, so with a single machine the app will be down for a few minutes. To avoid that, put a load balancer in front, launch a new machine, wait until it is healthy and only then take the old one out. With an Auto Scaling Group, an instance refresh does this for you.
 :::
 
-Your app runs on one `t3.medium` and the CPU sits at 90% much of the time. You want an `m7i.large`, open the console, find "Change instance type", and it is greyed out. You have to stop the machine first. And when it stops, so does the app.
+Your app runs on one `t3.medium` and the CPU sits at 90% much of the time. You want an `m7i.large`, open the console, find "Change instance type", and it is greyed out. You have to stop the machine first, and when it stops, so does the app.
 
 ## Check drivers, AMI and disks before changing the instance type
 
-Do this before you touch the running one. From `t3` to `m7i` you are fine: both are x86 and both run on Nitro. Coming from an older family such as `t2` or `m4`, install the ENA and NVMe drivers first, and check whether `fstab` has hard-coded device names, because those names will change. Otherwise the machine may not boot, or may come up without a network. Graviton (`m7g`) means an ARM chip, so you need an ARM AMI and a new machine.
+**Check that the old and new types share the same chip and both run on Nitro, because without the right drivers the machine may not boot.**
 
-Check for instance store volumes as well. Whatever is on them disappears when the machine stops; only EBS volumes survive.
+| From, to | What to do |
+| --- | --- |
+| `t3` to `m7i` | Nothing extra, both x86 and Nitro |
+| `t2`, `m4` to Nitro | Install the ENA and NVMe drivers first, and check `fstab` for hard-coded device names, because they will change |
+| To Graviton (`m7g`) | ARM chip: use an ARM AMI and a new machine |
+
+Data on instance store volumes disappears when the machine stops; only EBS volumes survive.
 
 ## Change the instance type when you have one EC2 machine
 
-For an internal app, or a site with few visitors at night, picking a quiet hour and stopping for a few minutes is the sensible choice. Create an AMI so you can restore if something breaks, then check that the machine has an Elastic IP. Without one it gets a new public IP after the start, while your DNS still points at the old address, which is no longer yours.
+**For an internal app or a site with few visitors at night, stopping for a few minutes at a quiet hour is the sensible choice.**
+
+Create an AMI first so you can restore, and check that the machine has an Elastic IP. Without one it gets a new public IP, while your DNS still points at the old address.
 
 ```bash
 aws ec2 stop-instances --instance-ids i-0abc
@@ -33,22 +41,22 @@ aws ec2 modify-instance-attribute --instance-id i-0abc --instance-type Value=m7i
 aws ec2 start-instances --instance-ids i-0abc
 ```
 
-When it is back, open the app through its real domain to check. The word "running" in the console only says the machine is on; it doesn't tell you the app is up.
+When it is back, open the app through its real domain. "Running" only says the machine is on; it doesn't tell you the app is up.
 
 ## Replace an EC2 machine behind an ALB without downtime
 
-When even a few minutes are too many, leave the running machine alone and launch another one next to it.
+**When you can't stop, leave the old machine alone, launch a new one next to it, and take the old one out once the new one is healthy.**
 
 1. Create an AMI from the old machine and launch an `m7i.large` from it.
-2. Register the new machine in the target group and wait until it reports healthy.
-3. Deregister the old one. The ALB stops sending it new requests and waits for the ones in flight. That wait is called the deregistration delay, 300 seconds by default.
-4. Watch errors and latency for a few minutes, and if all is well, terminate the old machine.
+2. Register the new machine in the target group and wait until it is healthy.
+3. Deregister the old one. The ALB waits for requests in flight, 300 seconds by default (the deregistration delay).
+4. Watch errors and latency for a few minutes, then terminate the old machine if all is well.
 
-Be careful with step 1: `create-image` reboots the machine by default so that the disk image is consistent. Run it on the only machine serving traffic and you have caused the downtime yourself. Add `--no-reboot`, and accept that data not yet written to disk won't be in the image.
+`create-image` reboots the machine by default. On the only machine serving traffic, add `--no-reboot`, and accept that data not yet written to disk won't be in the image.
 
 ## Change the launch template and run an ASG instance refresh
 
-An Auto Scaling Group (ASG) builds machines from a launch template. Create a new version with the new type, then ask the group to replace its machines gradually:
+**With an Auto Scaling Group (ASG), create a new launch template version and run an instance refresh to replace the machines gradually.**
 
 ```bash
 aws ec2 create-launch-template-version --launch-template-id lt-0abc \
@@ -58,19 +66,23 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name order-api \
   --preferences '{"MinHealthyPercentage":100,"MaxHealthyPercentage":150,"InstanceWarmup":180,"AutoRollback":true}'
 ```
 
-The 100 and the 150 tell the ASG to keep the full number of healthy machines and allow extra ones during the swap. Leave both out and the default is to terminate old machines at the same time as it launches new ones, so for a while the group has fewer machines serving than usual.
-
-If a new machine fails its health check, the ASG keeps retrying for up to an hour before it gives up, and only then does `AutoRollback` take the group back to the old version. The first time you do this, watch until the first machine is healthy. Rollback also doesn't work if the group points at `$Latest` or `$Default` rather than a specific version number.
+- The 100 and 150 keep the full number of healthy machines and allow extra ones. Left out, old machines are terminated while new ones launch, so you run short for a while.
+- If a new machine fails its health check, the ASG retries for up to an hour before `AutoRollback` starts. The first time, watch until the first machine is healthy.
+- Rollback only works if the group points at a specific version number, so avoid `$Latest` and `$Default`.
 
 ## Fix 502s during the swap: graceful shutdown and health checks
 
-If you followed the steps above and still see a few 502s, the app is usually shutting down too quickly and cutting off requests in progress. Since version 3.4, Spring Boot waits for them by default; on older versions set `server.shutdown=graceful`.
+**502s during the swap usually mean the old app shut down too quickly or the new machine took traffic too early.**
 
-The opposite problem is a new machine taking traffic too early. A health check on `/` can return 200 while the app still has no database connection, so point it at `/actuator/health`. With an ASG, remember to turn on ELB health checks, since by default it only looks at the state of the EC2 instance itself. That brings a new risk: `/actuator/health` includes the database, so when the database goes down for a moment the ASG thinks every machine is broken and replaces them all. Once you run several machines, give the ASG a separate health group without the database.
+| Symptom | Fix |
+| --- | --- |
+| Requests in progress are cut off | Spring Boot waits for them by default since 3.4. On older versions set `server.shutdown=graceful` |
+| A new machine takes traffic before it has a database connection | Point the health check at `/actuator/health`. With an ASG, also turn on ELB health checks, since by default it only looks at the EC2 state |
+| The database goes down briefly and the ASG replaces everything | Give the ASG a separate health group without the database |
+| New machines keep being replaced | `InstanceWarmup` and the grace period must be longer than the JVM's startup |
+| Customers are logged out in bulk | Move sessions from memory to Redis |
 
-If new machines keep coming up and being replaced, measure how long your JVM takes to start; `InstanceWarmup` and the grace period have to be longer than that. If customers are logged out in bulk, their sessions were in the memory of the machine you just stopped, so move them to Redis.
-
-To try the commands yourself, there are [AWS labs on SteelReed](https://steelreed.com/en/project/?tab=aws-labs). In interviews this topic tends to appear as two questions: [resizing a single EC2 instance safely](https://steelreed.com/en/interview/devops/aws-ec2-resize-instance-safely/) and [changing the type for a whole group behind an ALB](https://steelreed.com/en/interview/devops/aws-asg-instance-refresh-change-instance-type/).
+To try the commands, there are [AWS labs on SteelReed](https://steelreed.com/en/project/?tab=aws-labs). Two common interview questions: [resizing a single EC2 instance safely](https://steelreed.com/en/interview/devops/aws-ec2-resize-instance-safely/) and [changing the type for a whole group behind an ALB](https://steelreed.com/en/interview/devops/aws-asg-instance-refresh-change-instance-type/).
 
 ## Exercises
 

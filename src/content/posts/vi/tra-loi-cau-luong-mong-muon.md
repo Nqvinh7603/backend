@@ -15,52 +15,66 @@ tags: [interview, salary, offer, negotiation, career]
 Trả lời bằng một khoảng có lý do, đầu dưới là mức bạn vẫn vui vẻ nhận. Chưa rõ mặt bằng thì hỏi khoảng của công ty trước. Trước khi gật, hỏi cho đủ tháng 13, bảo hiểm đóng trên mức nào và thử việc nhận bao nhiêu phần trăm lương.
 :::
 
-Buổi phỏng vấn đang trôi chảy thì HR hỏi: "Em mong muốn mức lương bao nhiêu?" Bạn nghĩ nhanh trong đầu, nói 20 triệu cho an toàn. HR gật đầu ngay, không hỏi thêm câu nào. Tối về bạn cứ nghĩ mãi: gật nhanh vậy, hay là mình nói thấp?
-
-Có thể thấp, có thể không. Bạn không biết được, vì con số đó nghĩ ra trong ba giây.
+HR hỏi: "Em mong muốn mức lương bao nhiêu?" Bạn nghĩ trong ba giây, nói 20 triệu cho an toàn. HR gật đầu ngay, không hỏi thêm. Tối về bạn cứ nghĩ mãi, hay là mình nói thấp?
 
 ## Tra mức lương thị trường trước buổi phỏng vấn
 
-Tối hôm trước, mở vài tin tuyển đúng vị trí đó, đúng thành phố đó, tin nào ghi lương thì chép lại. Hỏi thêm một hai người bạn cùng nghề. Xem một bản khảo sát lương công khai nếu có. Bạn sẽ có một khoảng, chẳng hạn người hai năm kinh nghiệm ở đây hay được trả từ đâu tới đâu.
+**Chuẩn bị hai con số từ tối hôm trước: khoảng lương thị trường và mức sàn, dưới mức đó thì từ chối.**
 
-Rồi tự đặt cho mình một mức sàn, dưới mức đó thì từ chối. Con số này để trong đầu, không nói với ai ở buổi phỏng vấn. Khoảng bạn sắp nói ra phải bắt đầu từ mức sàn trở lên, vì khi nghe một khoảng, công ty hay trả gần đầu dưới.
+1. Mở vài tin tuyển đúng vị trí, đúng thành phố, chép lại lương.
+2. Hỏi một hai người bạn cùng nghề, xem khảo sát lương công khai nếu có.
+3. Đặt mức sàn cho mình và không nói ra ở buổi phỏng vấn.
+
+Khoảng bạn nói ra phải bắt đầu từ mức sàn trở lên, vì công ty hay trả gần đầu dưới.
 
 ## Trả lời bằng khoảng lương khi đã biết mức thị trường
 
-Nói thẳng khoảng lương bạn mong, kèm lý do:
+**Nói một khoảng kèm lý do. Nói đúng một số 20 thì gần như chắc bạn nhận 20.**
 
 > "Với vị trí backend Java khoảng 2 năm kinh nghiệm, em thấy các nơi đang trả quanh tầm này, nên em mong trong khoảng 20 đến 24 triệu, tuỳ phạm vi công việc và chế độ đi kèm ạ."
 
-20 đến 24 chỉ là số ví dụ, thay bằng khoảng bạn tìm được. Câu này có hai phần quan trọng. "Em thấy các nơi đang trả" cho người nghe biết bạn có tìm hiểu. "Tuỳ phạm vi công việc và chế độ" cho phép bạn đổi con số sau khi hiểu rõ hơn về công việc. Nói đúng một số 20 thì gần như chắc bạn nhận 20.
+20 đến 24 chỉ là số ví dụ, thay bằng khoảng bạn tìm được.
+
+- "Em thấy các nơi đang trả" cho thấy bạn có tìm hiểu.
+- "Tuỳ phạm vi công việc và chế độ" cho phép bạn đổi con số khi hiểu rõ hơn.
 
 ## Hỏi ngân sách của công ty khi chưa rõ công việc
 
-Có lúc bạn chưa hiểu việc này gồm những gì, có trực đêm không, có phải lo cho người khác không. Khi đó hỏi lại là hợp lý:
+**Chưa rõ việc gồm những gì thì hỏi lại khoảng ngân sách, nhưng chỉ hỏi lại một lần.**
 
 > "Em muốn hiểu rõ phạm vi công việc hơn một chút. Anh chị chia sẻ giúp em khoảng ngân sách cho vị trí này được không ạ?"
 
-Nhiều công ty có thang lương sẵn và sẽ nói. Nếu HR vẫn muốn nghe bạn trước thì trả lời đi, bằng câu ở phần trên. Hỏi lại một lần là bình thường, tránh trả lời tới lần thứ hai thì buổi nói chuyện bắt đầu khó chịu.
+Nhiều công ty có thang lương sẵn và sẽ nói. Nếu HR vẫn muốn nghe bạn trước thì trả lời bằng câu ở phần trên, đừng tránh lần thứ hai.
 
 ## So sánh hai offer theo tổng thu nhập cả năm
 
-Một nơi trả 20 triệu, có tháng 13 ghi trong hợp đồng, thử việc nhận đủ lương. Nơi kia cũng 20 triệu, tháng 13 "tuỳ tình hình", thử việc hai tháng nhận 85%. Lấy tháng 13 bằng một tháng lương thì sau năm đầu, nơi thứ hai có thể kém 26 triệu: 20 triệu tháng 13 và 6 triệu của hai tháng thử việc.
+**Cùng 20 triệu mỗi tháng, hai offer vẫn có thể chênh 26 triệu sau năm đầu.**
 
-Nên trước khi bàn con số, hỏi luôn một lượt:
+| | Nơi thứ nhất | Nơi thứ hai |
+| --- | --- | --- |
+| Tháng 13 | Ghi trong hợp đồng | "Tuỳ tình hình", có thể kém 20 triệu (tính bằng một tháng lương) |
+| Thử việc | Nhận đủ lương | Hai tháng nhận 85%, kém 6 triệu |
+
+Trước khi bàn con số, hỏi luôn một lượt:
 
 > "Em quan tâm tổng thu nhập cả năm. Mức mình đang nói là gross hay net ạ? Tháng 13 có ghi trong hợp đồng không, bảo hiểm đóng trên mức lương nào, và thử việc nhận bao nhiêu phần trăm?"
 
-Về thử việc, luật lao động cho phép trả thấp nhất 85% lương chính thức, nên nghe 85% thì đừng nghĩ mình bị ép. Chỉ là biết trước lúc ký vẫn dễ chịu hơn biết vào ngày nhận lương đầu tiên. Bạn cũng nên hỏi một năm xét tăng lương mấy lần và xét theo gì.
+Luật lao động cho phép trả lương thử việc thấp nhất 85% lương chính thức. Bạn cũng nên hỏi một năm xét tăng lương mấy lần và xét theo gì.
 
 ## Trả lời khi bị hỏi lương hiện tại
 
-Câu này khó hơn, vì lương mới hay bị kéo về gần lương cũ. Đừng khai gian, có nơi xin xem phiếu lương. Bạn có thể nói con số kèm điều đã đổi từ đó tới giờ:
+**Đừng khai gian. Nói con số kèm điều đã đổi từ đó tới giờ, hoặc xin phép không chia sẻ.**
 
 > "Hiện em nhận 14 triệu, mức này từ lúc em mới vào. Một năm nay em làm thêm phần thanh toán và trực sự cố, nên em mong mức mới theo đúng việc đang làm."
 
-Không muốn nói cũng được. "Em xin phép không chia sẻ mức hiện tại, còn mức em mong là…" là một câu bình thường.
+Lương mới hay bị kéo về gần lương cũ, và có nơi xin xem phiếu lương. Không muốn nói thì dùng câu: "Em xin phép không chia sẻ mức hiện tại, còn mức em mong là…"
 
 ## Trả lời và thương lượng offer đầu tiên
 
-Offer đầu tiên chưa cần trả lời ngay trong cuộc gọi. Cảm ơn, xin một hai ngày để xem kỹ, hiếm nơi nào rút offer vì chuyện đó. Nếu thấp hơn mong muốn thì hỏi lại đúng một lần, có lý do đi kèm: một offer khác đang có, hay phần việc nhiều hơn lúc trao đổi. Họ giữ nguyên thì lúc đó bạn so với mức sàn của mình rồi quyết.
+**Đừng trả lời ngay trong cuộc gọi. Xin một hai ngày, và nếu thấp thì hỏi lại đúng một lần kèm lý do.**
 
-Câu lương thường tới sau khi phần kỹ thuật đã xong, mà phần đó mới quyết định họ muốn trả bạn gần đầu trên hay đầu dưới của khoảng. Còn thời gian thì luyện trước hai câu gần như buổi nào cũng gặp: [giới thiệu dự án gần nhất](https://steelreed.com/interview/behavioral/introduce-your-recent-project/) và [vai trò của bạn trong dự án](https://steelreed.com/interview/behavioral/your-role-in-the-project/).
+1. Cảm ơn và xin thời gian xem kỹ. Hiếm nơi nào rút offer vì chuyện đó.
+2. Nếu thấp thì hỏi lại, lý do có thể là một offer khác đang có, hay phần việc nhiều hơn lúc trao đổi.
+3. Họ giữ nguyên thì so với mức sàn của mình rồi quyết.
+
+Phần kỹ thuật mới quyết định họ muốn trả gần đầu trên hay đầu dưới của khoảng. Còn thời gian thì luyện trước hai câu gần như buổi nào cũng gặp: [giới thiệu dự án gần nhất](https://steelreed.com/interview/behavioral/introduce-your-recent-project/) và [vai trò của bạn trong dự án](https://steelreed.com/interview/behavioral/your-role-in-the-project/).

@@ -35,17 +35,11 @@ LLM API cost and latency follow tokens, so two chatbots with the same number of 
 - How do you cut p99? → Ask the model for shorter answers.
 ::::
 
-A shop's support chatbot sends 30 pages of policy with every question, about 20,000 tokens. It gets 50,000 questions a day, which makes 1 billion input tokens. At December 2026 prices, Claude Sonnet 5.6 costs $2 per million input tokens and $10 per million output tokens, so the reading alone costs $2,000 a day. Answers average 400 tokens, which adds another $200. And users still complain that it is slow: p99 is 9 seconds.
-
-Splitting the bill into those two lines already tells you where to start. More than nine tenths of the money pays for the model to read the same 30 pages it read for the previous question.
+A shop's support chatbot sends 30 pages of policy with every question, about 20,000 tokens, 50,000 times a day. At December 2026 prices for Claude Sonnet 5.6 ($2 per million input tokens, $10 per million output), 1 billion input tokens cost $2,000 a day, and answers averaging 400 tokens add $200. More than nine tenths of the money pays for reading those same 30 pages again, and p99 is still 9 seconds.
 
 ## Cutting input cost with prompt caching
 
-A provider can keep the work it has already done on the start of a prompt. This is prompt caching. When a later request opens in exactly the same way, that part is billed at the cache-read price, $0.10 per million tokens for Sonnet 5.6. The billion tokens above drop to about $100 a day, and the first word arrives sooner too.
-
-In return, writing to the cache costs 25% more than normal input, and an entry lives only 5 minutes from its last use. A chatbot with a steady stream of customers pays almost only for reads. An internal feature with a few questions an hour writes entries that usually expire before they are read again, so caching makes it more expensive.
-
-"Exactly the same" means byte for byte, counted from the start of the prompt. So the order in which you assemble the prompt decides whether the cache hits:
+**Put the fixed part first in the prompt so the provider can reuse work it has already done. Cached input is far cheaper and the first word arrives sooner.**
 
 ```mermaid
 flowchart LR
@@ -55,27 +49,42 @@ flowchart LR
   S -. "prompt cache" .-> M
 ```
 
-Put a timestamp, a request id or the customer's name at the top and everything after it has to be computed again. The tool list matters as well: Claude places tools before the system prompt, so an app that restarts and registers its tools in a different order loses the cache.
+On Sonnet 5.6 a cache read costs $0.10 per million tokens, so the billion tokens above drop to about $100 a day. In return, a cache write costs 25% more than normal input, and an entry lives only 5 minutes from its last use.
 
-With Claude, caching is not on by default. In Spring AI, set `spring.ai.anthropic.chat.cache-options.strategy=SYSTEM_ONLY`, because the default is `NONE`. A prompt below the minimum length (512 tokens on current Claude models) is skipped without any error. After turning it on, check that `getCacheReadInputTokens()` in `usage` is above 0 instead of trusting the configuration.
+- A steady stream of customers: you pay almost only for reads.
+- A few questions an hour: entries usually expire before they are read again, so caching costs more.
+
+The cache only hits when the start is identical byte for byte. A timestamp or customer name at the top breaks it. So do tools registered in a different order, because Claude places tools before the system prompt.
+
+With Claude, caching is not on by default. In Spring AI:
+
+1. Set `spring.ai.anthropic.chat.cache-options.strategy=SYSTEM_ONLY`, because the default is `NONE`.
+2. The prompt must be long enough. Below 512 tokens (current Claude models) it is skipped without an error.
+3. Check that `getCacheReadInputTokens()` in `usage` is above 0.
 
 ## Cutting p99 latency with shorter answers
 
-Most of the 9 seconds is spent writing the answer. The model reads a prompt fairly quickly, but output tokens are generated one after another. An answer twice as long takes nearly twice as long, and each output token costs five times as much as an input token. To bring p99 down, ask for brevity in the prompt itself ("at most 5 sentences"), or ask for JSON with a schema.
+**Output tokens are generated one after another and cost five times as much as input, so to cut p99, ask the model for shorter answers.**
 
-Many people set `max_tokens` and think they are done. It only caps the number of tokens. When the limit is hit the answer is cut off, because the model doesn't know the limit and can't plan for it. Recent Claude models also think before answering, and that is billed as output too, so lower `effort` for easy jobs.
-
-For chat, stream the words to the user. The total time is the same, but they can start reading early, so the wait bothers them less.
+| Method | Effect |
+| --- | --- |
+| Ask for "at most 5 sentences" in the prompt, or JSON with a schema | Cuts both the wait and the cost |
+| Lower `effort` for easy jobs | Less thinking, which is billed as output too |
+| Stream the words | Same total time, but users start reading early |
+| `max_tokens` | Cuts the answer off at the limit, because the model doesn't know the limit |
 
 ## Cutting cost with the Batch API and a cheaper model
 
-Nobody is sitting there waiting for you to classify 200,000 old tickets or write an end-of-day summary. Send those through the Batch API at half the price, with results within 24 hours.
+**Send work nobody is waiting for through the Batch API at half the price. Leave a cheaper model until last, because it can lower quality.**
 
-Judging by the price list, changing the model looks like the biggest win. Claude Haiku 5.5 costs one twentieth of Sonnet 5.6, as long as the prompt stays within 100,000 tokens, and it is usually good enough for classification and extraction. I would still leave it until last, because the earlier steps barely touch the quality of the answers and this one can. Have a [set of questions to score against](https://steelreed.com/en/posts/danh-gia-output-llm/) before you switch.
+- Batch API: suits classifying 200,000 old tickets or an end-of-day summary. Results come within 24 hours.
+- Claude Haiku 5.5: one twentieth of the price of Sonnet 5.6, as long as the prompt stays within 100,000 tokens. Usually good enough for classification and extraction.
+
+Before you switch models, have a [set of questions to score against](https://steelreed.com/en/posts/danh-gia-output-llm/).
 
 ## Limiting and measuring tokens per user
 
-One person running a script against the chatbot all night is enough to push the cost far beyond the numbers above. So you need a limit per user, and token counts recorded after each call:
+**Give each user a token limit, because one person running a script all night is enough to push the cost far beyond the plan.**
 
 ```java
 String answer(String userId, String question) {
@@ -99,7 +108,8 @@ String answer(String userId, String question) {
 }
 ```
 
-The limit is checked before the call and updated after it, so a few concurrent requests can go slightly over. For a daily limit that is acceptable. One more thing: with Claude, `getPromptTokens()` already includes tokens read from the cache. To turn tokens into money correctly, count the cached part separately, because on Sonnet 5.6 the two prices are twenty times apart.
+- The limit is checked before the call and updated after it, so a few concurrent requests can go slightly over. For a daily limit that is acceptable.
+- With Claude, `getPromptTokens()` already includes tokens read from the cache. To turn tokens into money, count that part separately, because on Sonnet 5.6 the two prices are twenty times apart.
 
 ## Exercises
 

@@ -30,17 +30,16 @@ When a listener throws, Spring Kafka retries 10 times in a row and then skips th
 - Testing only with H2 and `@EmbeddedKafka`, then trusting it to work on real Kafka.
 ::::
 
-At 3 a.m. the database doesn't answer for 2 seconds. The Kafka listener that charges orders throws, Spring makes all 10 attempts within 50 ms, writes one `ERROR` line and moves on to the next message. By the time the database is back, 1,200 orders have been skipped. The offset has moved past them, so nothing comes back by itself, and no alert has fired.
-
-The service next door uses RabbitMQ and has the opposite problem. One message with invalid business data is delivered again and again, 4,000 times a second. The CPU is full and every other message waits.
-
-The two annotations, `@KafkaListener` and `@RabbitListener`, look the same. When something fails they do opposite things.
+At 3 a.m. the database doesn't answer for 2 seconds. The Kafka listener that charges orders throws, Spring makes all 10 attempts within 50 ms, writes one `ERROR` line and moves on. 1,200 orders are skipped with no alert. The service next door uses RabbitMQ and has the opposite problem: one message with bad data is redelivered 4,000 times a second, the CPU is full and every other message waits.
 
 ## Default error handling in Spring Kafka and Spring AMQP
 
-Spring Kafka uses `DefaultErrorHandler`, which by default makes 10 attempts without a pause, then logs the error and moves on. It has to move on, because Kafka is read in order and stopping at one record stops the whole partition.
+**By default Spring Kafka tries 10 times without a pause and drops the message, while Spring AMQP redelivers forever. You have to configure error handling yourself.**
 
-Spring AMQP returns the message to the queue whenever the listener throws, and RabbitMQ delivers it again right away. On a classic queue this never ends. Quorum queues stop after 20 times since RabbitMQ 4.0, but if the queue has no dead letter exchange (DLX), the message is then deleted.
+| | Spring Kafka | Spring AMQP |
+| --- | --- | --- |
+| When the listener throws | `DefaultErrorHandler` makes 10 attempts without a pause | Back to the queue, and RabbitMQ delivers it again at once |
+| After that | Logs and moves on, because stopping at one record stops the whole partition | Classic queues loop forever. Quorum queues stop after 20 times since RabbitMQ 4.0, and without a dead letter exchange (DLX) the message is deleted |
 
 ```mermaid
 flowchart LR
@@ -51,7 +50,7 @@ flowchart LR
   L -->|"permanent error"| D
 ```
 
-The picture shows what you want on both sides. A temporary error, such as a database that is down or a timeout, should wait and try again. A permanent one, such as bad data, should skip the retries and go straight to a place where a person looks at it.
+A temporary error, such as a dead database or a timeout, should wait and try again. A permanent one, such as bad data, should go straight to where a person looks at it.
 
 ```java
 @Bean DefaultErrorHandler kafkaErrors(KafkaTemplate<Object, Object> template) {
@@ -71,29 +70,36 @@ void onOrder(OrderPaid e) { billing.chargeOnce(e); }          // idempotent by e
 //         + an x-dead-letter-exchange on the orders queue
 ```
 
-Spring Boot attaches this `DefaultErrorHandler` bean to your listeners. Broken messages go to the topic `orders-dlt`, to the same partition number as the original, so create that topic with at least as many partitions. Older articles often call it `orders.DLT`; the suffix changed in Spring Kafka 3.3.
-
-On the RabbitMQ side, a Spring Boot 4.2 project declares `spring-boot-starter-rabbitmq` to get `RabbitTemplate`. Older guides name `spring-boot-starter-amqp`, which no longer brings `RabbitTemplate` in this version.
-
-Waiting 1, 2 and then 4 seconds is reasonable. The partition stands still during the wait, so don't stretch it to minutes. If you need a long wait, `@RetryableTopic` moves the message to a separate topic to try later, and in exchange events with the same key are no longer in order.
-
-On the Rabbit side, `default-requeue-rejected=false` sends failed messages to the DLX and keeps them out of the queue. How to space out the attempts is covered in [the post on acks and DLX](https://steelreed.com/en/posts/rabbitmq-ack-prefetch-dlx-retry/).
+- Spring Boot attaches this bean to your listeners. Create `orders-dlt` with at least as many partitions as the original topic. Before Spring Kafka 3.3 the suffix was `.DLT`.
+- The partition stands still during the wait, so don't stretch it to minutes. For long waits use `@RetryableTopic`; in exchange, events with the same key lose their order.
+- For Rabbit, `default-requeue-rejected=false` sends failed messages to the DLX. Spacing out attempts is covered in [the post on acks and DLX](https://steelreed.com/en/posts/rabbitmq-ack-prefetch-dlx-retry/).
+- Spring Boot 4.2 needs `spring-boot-starter-rabbitmq` for `RabbitTemplate`; `spring-boot-starter-amqp` no longer brings it.
 
 ## Match listener concurrency to the partition count
 
-`concurrency = "6"` in the code above matches 6 partitions. Each partition goes to only one consumer in the group, so with 12, six threads have no work. Count the pods as well: 3 pods with a concurrency of 6 make 18 consumers for 6 partitions. To go faster, add partitions or make each message cheaper to process.
+**With Kafka, any consumers beyond the number of partitions sit idle.**
 
-RabbitMQ has no partitions, so adding consumers to a queue really does add capacity. What you lose is order, because two consumers hold two neighbouring messages and the later one may finish first. If a flow needs order, declare its queue with `x-single-active-consumer`.
+| | Kafka | RabbitMQ |
+| --- | --- | --- |
+| Adding consumers | At most one per partition, counting all pods: 3 pods with a concurrency of 6 make 18 consumers | Really adds capacity |
+| Order | Kept within each partition | Lost; use `x-single-active-consumer` if you need it |
+
+To make Kafka faster still, add partitions or make each message cheaper to process.
 
 ## @Transactional on a listener doesn't give exactly-once
 
-AI-written code often puts `@Transactional` on a listener and calls it exactly-once. That transaction belongs to the database. If the commit succeeds and the pod dies before committing the offset, the message is delivered again and processed once more.
+**`@Transactional` only covers the database. If the pod dies before committing the offset, the message is delivered and processed again.**
 
-Kafka has its own transactions, turned on with `transaction-id-prefix`. They tie together reading, writing to another topic and committing the offset, and the database is still outside. So `chargeOnce` above has to notice by itself that an order has already been charged, using [a table of processed ids](https://steelreed.com/en/posts/idempotency-kafka-va-ipn-thanh-toan/) in the same transaction. If the listener needs to send an event onward, write it to an outbox.
+| Transaction | Ties together | Leaves out |
+| --- | --- | --- |
+| `@Transactional` | Database writes | The offset commit |
+| Kafka, turned on with `transaction-id-prefix` | Reading, writing to another topic, committing the offset | The database |
+
+So `chargeOnce` has to notice by itself that an order was already charged, using [a table of processed ids](https://steelreed.com/en/posts/idempotency-kafka-va-ipn-thanh-toan/) in the same transaction. To send an event onward, write it to an outbox.
 
 ## Test Kafka and RabbitMQ listeners with Testcontainers
 
-If you mock `KafkaTemplate`, the tests are green while the error configuration is still wrong, because everything above happens in the listener container and in the broker.
+**With a mocked `KafkaTemplate` tests stay green while the error configuration is wrong, because error handling happens in the listener container and the broker.**
 
 ```java
 @SpringBootTest @Testcontainers
@@ -109,9 +115,14 @@ class OrderListenerIT {
 }
 ```
 
-`@ServiceConnection` puts the container's address into Spring's configuration for you. Keep the containers `static` so tests share them, since starting them again for each class costs 5 to 10 seconds every time. Change the image tags to match what you run in production.
+`@ServiceConnection` puts the container's address into Spring's configuration for you. Keep containers `static` so tests share them, since a restart costs 5 to 10 seconds. Match the image tags to production.
 
-Four cases are worth having: a normal message is processed exactly once, the same message sent twice writes only one row, a broken message ends up in the DLT, and a temporary error is retried and then succeeds.
+Cases worth testing:
+
+1. A normal message is processed exactly once.
+2. The same message sent twice writes only one row.
+3. A broken message ends up in the DLT.
+4. A temporary error is retried and then succeeds.
 
 ## Exercises
 

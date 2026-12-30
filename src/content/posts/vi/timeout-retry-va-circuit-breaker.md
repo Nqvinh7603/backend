@@ -81,13 +81,17 @@ flowchart TD
 - Báo thanh toán thành công khi cổng timeout, dù chưa chắc đã thu tiền.
 ::::
 
-Nhà cung cấp SMS bị treo, mỗi lời gọi mất hai phút mới lỗi. Code gửi OTP dùng một `RestTemplate` tạo bằng `new`, không đặt timeout. Mỗi khách đăng nhập giữ một thread của Tomcat đứng chờ, và chỉ vài phút sau, cả 200 thread đều đang chờ SMS. Lúc này API thanh toán cũng không trả lời được nữa, dù nó chẳng gửi tin nhắn nào.
+Nhà cung cấp SMS bị treo, mỗi lời gọi mất hai phút mới lỗi. Code gửi OTP dùng một `RestTemplate` tạo bằng `new`, không đặt timeout, nên mỗi khách đăng nhập giữ một thread của Tomcat. Chỉ vài phút sau, cả 200 thread đều đang chờ SMS, và API thanh toán cũng không trả lời được dù chẳng gửi tin nhắn nào.
 
 ## Đặt connect timeout, read timeout và deadline
 
-Client HTTP có sẵn của Java không đặt giới hạn nào cho bạn. `RestTemplate` cũ hay `RestClient` mới cũng vậy nếu bạn không cấu hình. Có ba con số cần tự đặt.
+**Client HTTP của Java, `RestTemplate` và `RestClient` đều không tự đặt giới hạn thời gian. Bạn phải tự đặt ba con số.**
 
-Thời gian kết nối thì ngắn, 1 tới 2 giây, vì máy còn sống sẽ nhận kết nối rất nhanh. Thời gian chờ trả lời thì lấy theo p99 đo được của bên kia, cộng thêm một ít. Đừng đặt 30 giây cho chắc, vì đó chính là 30 giây mỗi thread bị giữ. Con số thứ ba hay bị quên nhất là deadline, tức tổng thời gian cho cả việc, tính luôn những lần thử lại. API của bạn hứa trả lời trong 3 giây thì mọi thứ bên trong phải vừa trong 3 giây đó.
+| Con số | Đặt bao nhiêu |
+| --- | --- |
+| Connect timeout | 1 tới 2 giây, vì máy còn sống nhận kết nối rất nhanh |
+| Read timeout | p99 đo được của bên kia cộng thêm một ít. Đặt 30 giây cho chắc là giữ mỗi thread 30 giây |
+| Deadline | Tổng thời gian cả việc, tính luôn các lần thử lại. API hứa trả lời trong 3 giây thì mọi thứ phải vừa trong đó |
 
 ```java
 HttpClient http = HttpClient.newBuilder()
@@ -104,21 +108,25 @@ long sleep = ThreadLocalRandom.current().nextLong(         // full jitter
 // server nhận đúng một idempotency key cho cả ba lần
 ```
 
-Trên Java 25, `timeout` của `HttpRequest` chỉ tính tới lúc nhận xong header. Bên kia gửi header xong rồi gửi body rất chậm thì lời gọi không bị cắt. Từ Java 26, `timeout` mới tính cả phần body. Nhiều SDK của đối tác giấu client ở trong và cũng không đặt timeout, nên khi tích hợp hãy tìm xem chỗ chỉnh nằm ở đâu.
+- Trên Java 25, `timeout` của `HttpRequest` chỉ tính tới lúc nhận xong header, body về chậm thì không bị cắt. Từ Java 26 mới tính cả body.
+- Nhiều SDK của đối tác giấu client ở trong và không đặt timeout, hãy tìm xem chỗ chỉnh nằm ở đâu.
 
 ## Retry an toàn với idempotency key, backoff và jitter
 
-Hết giờ, mất kết nối, 429, 502, 503, 504 là những lỗi lát nữa có thể hết, đáng thử lại. Còn 400, 401, 404, 422 thì gửi bao nhiêu lần cũng ra kết quả cũ.
+**Chỉ thử lại lỗi tạm thời. Lệnh ghi thì phải gửi kèm cùng một `Idempotency-Key`, và chỉ một tầng được thử lại.**
 
-Với lệnh ghi thì khó hơn. Hết giờ chờ không cho bạn biết bên kia đã làm xong hay chưa, gửi lại có thể thành trừ tiền hai lần. Vì vậy đoạn code trên gửi cùng một `Idempotency-Key` cho mọi lần thử, để bên nhận nhận ra và trả lại kết quả cũ. Đối tác không hỗ trợ key thì hỏi trạng thái giao dịch trước, rồi mới quyết định gửi tiếp.
+| Lỗi | Thử lại? |
+| --- | --- |
+| Hết giờ, mất kết nối, 429, 502, 503, 504 | Có |
+| 400, 401, 404, 422 | Không, gửi lại vẫn ra kết quả cũ |
 
-Giữa các lần thử, hãy chờ lâu dần (exponential backoff) và thêm yếu tố ngẫu nhiên (jitter). Đối tác vừa hồi phục mà một nghìn client cùng thử lại trong một giây thì họ lại quá tải.
-
-Cuối cùng, chỉ một tầng được thử lại. Client, gateway và service mỗi nơi thử 3 lần thì một cú bấm thành 27 lời gọi, đúng lúc bên kia đang yếu nhất. Mình để việc này ở service gọi trực tiếp, vì chỉ nó biết lệnh nào gửi lại được.
+- Hết giờ không cho biết bên kia đã trừ tiền hay chưa. Gửi cùng key thì bên nhận trả lại kết quả cũ. Đối tác không hỗ trợ key thì hỏi trạng thái giao dịch trước.
+- Chờ lâu dần giữa các lần thử (exponential backoff) và thêm yếu tố ngẫu nhiên (jitter), để một nghìn client không cùng dồn vào lúc đối tác vừa hồi phục.
+- Client, gateway và service mỗi nơi thử 3 lần thì một cú bấm thành 27 lời gọi. Nên để service gọi trực tiếp làm, vì chỉ nó biết lệnh nào gửi lại được.
 
 ## Dùng circuit breaker và bulkhead khi đối tác lỗi liên tục
 
-Đối tác đã ngừng trả lời mười phút mà mỗi request vẫn chờ đủ 3 giây rồi mới báo lỗi thì khách chờ vô ích, còn đối tác phải nhận thêm request lúc đang quá tải. Circuit breaker đếm tỉ lệ lỗi gần đây, quá ngưỡng thì từ chối ngay mà không gọi nữa. Sau một khoảng nghỉ, nó cho vài lời gọi đi thử, nếu thành công thì breaker đóng lại và các lời gọi chạy bình thường.
+**Circuit breaker ngừng gọi khi tỉ lệ lỗi vượt ngưỡng. Bulkhead giới hạn số lời gọi cùng lúc, bảo vệ bạn khi breaker chưa kịp mở.**
 
 ```mermaid
 stateDiagram-v2
@@ -129,15 +137,23 @@ stateDiagram-v2
     HALF_OPEN --> OPEN: gọi thử thất bại
 ```
 
-Breaker chỉ có tác dụng sau khi đã thấy đủ lỗi. Trong lúc đó, thứ giữ cho API thanh toán còn sống là bulkhead: mỗi đối tác chỉ được chiếm một số lời gọi cùng lúc, ví dụ 20 cho SMS. SMS treo thì 20 thread đứng chờ, 180 thread còn lại vẫn phục vụ.
+| | Circuit breaker | Bulkhead |
+| --- | --- | --- |
+| Làm gì | Từ chối ngay, nghỉ một khoảng rồi cho vài lời gọi đi thử | Mỗi đối tác chỉ chiếm một số lời gọi, ví dụ 20 cho SMS |
+| Tránh được | Khách chờ đủ 3 giây vô ích, đối tác quá tải nhận thêm request | SMS treo chiếm hết thread, vì 180 thread còn lại vẫn phục vụ |
 
-Trên Spring Boot 4, thêm `resilience4j-spring-boot4` rồi gắn `@CircuitBreaker`, `@Retry`, `@Bulkhead`. Mặc định `@Retry` bọc ngoài cùng nên lần thử nào cũng đi qua breaker. Spring Framework 7 đã có sẵn `@Retryable` và `@ConcurrencyLimit`, nếu bạn chỉ cần thử lại và giới hạn số lời gọi thì chưa phải thêm thư viện. Breaker thì nó chưa có.
+- Spring Boot 4: thêm `resilience4j-spring-boot4`, gắn `@CircuitBreaker`, `@Retry`, `@Bulkhead`. Mặc định `@Retry` bọc ngoài cùng nên lần thử nào cũng đi qua breaker.
+- Chỉ cần thử lại và giới hạn số lời gọi: dùng `@Retryable` và `@ConcurrencyLimit` có sẵn trong Spring Framework 7, bản này chưa có breaker.
 
 ## Chọn fallback theo nghiệp vụ
 
-Fallback là cách xử lý thay thế khi không gọi được đối tác. Chọn cách nào thì nên hỏi người làm nghiệp vụ. SMS và email có thể chuyển sang nhà cung cấp dự phòng, với điều kiện đường dự phòng đó đã được chạy thử. Tỉ giá hay phí ship ước tính thì hiện số cũ trong cache kèm giờ cập nhật.
+**Fallback là cách xử lý khi không gọi được đối tác. Hãy hỏi người làm nghiệp vụ, và đừng bao giờ báo thanh toán thành công khi cổng hết giờ.**
 
-Thanh toán thì báo lỗi rõ ràng, hoặc "đang xử lý" nếu chưa biết kết quả. Đừng bao giờ báo thành công khi cổng hết giờ trả lời, vì bạn sẽ giao hàng cho một đơn chưa ai trả tiền.
+| Việc | Fallback |
+| --- | --- |
+| SMS, email | Nhà cung cấp dự phòng, với điều kiện đã chạy thử |
+| Tỉ giá, phí ship ước tính | Số cũ trong cache kèm giờ cập nhật |
+| Thanh toán | Báo lỗi rõ ràng, hoặc "đang xử lý" nếu chưa biết kết quả. Báo thành công là giao hàng cho đơn chưa ai trả tiền |
 
 ## Bài tập
 

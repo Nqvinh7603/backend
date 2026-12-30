@@ -81,38 +81,46 @@ Thời điểm gửi dạng chuỗi **RFC 3339** có `Z`, ngày lịch gửi d�
 - Dùng `new Date("2023-09-25")` cho ngày lịch, người ở Mỹ sẽ thấy ngày 24.
 ::::
 
-Kế toán hỏi doanh thu ngày 10/06. App trả một con số. Bạn mở DBeaver trên máy mình, chạy đúng câu SQL đó, ra con số khác. Dữ liệu không đổi, câu lệnh cũng không:
+Kế toán hỏi doanh thu ngày 10/06. App trả một con số. Bạn chạy đúng câu SQL đó trong DBeaver trên máy mình, ra con số khác:
 
 ```sql
 WHERE created_at::date = '2024-06-10'
 ```
 
-App chạy ở UTC, máy bạn ở giờ Việt Nam. `::date` cắt ngày theo múi giờ của kết nối đang chạy, nên "ngày 10" của hai bên lệch nhau 7 tiếng. Đơn lúc 6 giờ sáng ngày 10 ở Việt Nam, với app vẫn là ngày 9.
-
-Ghi rõ múi giờ của ngày cần lọc thì hai bên ra cùng một con số:
+App chạy ở UTC, máy bạn ở giờ Việt Nam. `::date` cắt ngày theo múi giờ của kết nối, nên "ngày 10" của hai bên lệch nhau 7 tiếng. Ghi rõ múi giờ thì hai bên ra cùng một số, và còn dùng được index trên `created_at`:
 
 ```sql
 WHERE created_at >= '2024-06-10T00:00+07:00'
   AND created_at <  '2024-06-11T00:00+07:00'
 ```
 
-Viết như vậy còn dùng được index trên `created_at`, câu cũ thì không.
-
 ## Chọn timestamptz, TIMESTAMP hay DATETIME để lưu thời điểm
 
-`timestamptz` là tên viết tắt của `timestamp with time zone`. Cái tên này làm nhiều người tưởng PostgreSQL lưu cả `+07`. Nó dùng `+07` để đổi sang UTC lúc ghi, rồi bỏ đi. Lúc đọc, nó đổi từ UTC sang múi giờ của kết nối. Lưu như vậy là đủ cho những gì đã xảy ra: đơn được tạo lúc nào, tiền về lúc nào. Mọi cột tên `*_at` mình đều dùng kiểu này, bên Java là `Instant`.
+**Thời điểm đã xảy ra thì lưu theo UTC: PostgreSQL dùng `timestamptz`, MySQL dùng `DATETIME(6)`, Java dùng `Instant`.**
 
-Kiểu `timestamp` trơn thì nguy hiểm hơn. Bạn gửi `16:20+07:00`, nó bỏ `+07:00` mà không báo lỗi, rồi lưu `16:20`. Service khác gửi `09:20Z` cho cùng thời điểm đó thì nó lưu `09:20`. Về sau không ai phân biệt được dòng nào theo múi giờ nào.
+| Kiểu | Cách lưu | Dùng khi |
+| --- | --- | --- |
+| `timestamptz` (PostgreSQL) | Đổi sang UTC lúc ghi, bỏ `+07`, lúc đọc đổi theo múi giờ kết nối | Mọi cột `*_at` |
+| `timestamp` trơn (PostgreSQL) | Bỏ `+07:00` mà không báo lỗi | Tránh dùng cho thời điểm |
+| `TIMESTAMP` (MySQL) | UTC, tự đổi theo kết nối | Chỉ tới ngày 19/01/2038, hợp đồng 15 năm là đã vượt |
+| `DATETIME` (MySQL) | Nguyên giá trị bạn đưa | Hệ thống mới, quy ước mọi giá trị là UTC |
+| `date` | Ngày trên lịch, không gắn giờ | Ngày sinh, ngày hết hạn. Đổi múi giờ có thể lệch ngày |
 
-MySQL có hai kiểu tên gần giống nhưng nghĩa khác. `TIMESTAMP` của nó lưu UTC và tự đổi theo kết nối, nhưng chỉ tới ngày 19/01/2038, một hợp đồng 15 năm là đã vượt. `DATETIME` lưu nguyên giá trị bạn đưa. Hệ thống mới mình dùng `DATETIME(6)`, quy ước mọi giá trị là UTC, và ép driver theo quy ước đó bằng `connectionTimeZone=UTC` cùng `forceConnectionTimeZoneToSession=true`.
+Với `timestamp` trơn, `16:20+07:00` và `09:20Z` là cùng một thời điểm nhưng được lưu thành `16:20` và `09:20`. Về sau không ai phân biệt được dòng nào theo múi giờ nào.
 
-Ngày sinh hay ngày hết hạn hợp đồng thì dùng `date`. Đó là ngày trên lịch, không gắn với giờ nào, nên đổi múi giờ cho nó có thể làm lệch sang ngày khác.
+Dùng `DATETIME` thì ép driver theo UTC bằng `connectionTimeZone=UTC` và `forceConnectionTimeZoneToSession=true`.
 
 ## Cắt phần lẻ của giây trước khi lưu Instant
 
-Số 6 trong `DATETIME(6)` là số chữ số lẻ của giây. Nếu chỉ viết `DATETIME` thì MySQL giữ 0 chữ số, và nó làm tròn: `09:20:52.6` thành `09:20:53`. PostgreSQL giữ tới micro giây, phần nano cũng bị làm tròn.
+**Database làm tròn phần lẻ của giây mà nó không giữ được. Hãy cắt `Instant` về micro giây trước khi ghi.**
 
-`Instant.now()` của Java lại có thể mang cả nano giây, tuỳ máy. Trên máy Mac nó dừng ở micro giây nên test lưu rồi đọc lại thường xanh, lên CI chạy Linux có thêm nano là đỏ. Cắt trước khi ghi thì hai bên khớp nhau:
+| Nơi lưu | Giữ tới |
+| --- | --- |
+| `DATETIME` (MySQL) | 0 chữ số lẻ, `09:20:52.6` thành `09:20:53` |
+| `DATETIME(6)`, `timestamptz` | Micro giây |
+| `Instant.now()` | Có thể tới nano giây, tuỳ máy |
+
+Vì vậy test lưu rồi đọc lại thường xanh trên Mac (dừng ở micro giây) mà đỏ trên CI chạy Linux.
 
 ```java
 // Mọi tầng nói UTC: JVM, hibernate.jdbc.time_zone=UTC, Connector/J connectionTimeZone=UTC
@@ -124,9 +132,9 @@ Instant read = rs.getObject("created_at", OffsetDateTime.class).toInstant();
 
 ## Lưu lịch hẹn tương lai kèm tên múi giờ
 
-Khách đặt lịch 9 giờ sáng ngày 1/7/2027 tại Paris. Theo luật giờ hiện nay, đó là 7 giờ UTC, và bạn định lưu luôn số đó. Nhưng nếu trước ngày hẹn Pháp bỏ giờ mùa hè, 7 giờ UTC sẽ thành 8 giờ sáng ở Paris. Khách vẫn tới lúc 9 giờ, còn hệ thống đã nhắc sớm một tiếng.
+**Lịch hẹn tương lai thì lưu giờ trên đồng hồ cộng tên múi giờ, vì luật giờ có thể đổi trước ngày hẹn.**
 
-Điều khách muốn là "9 giờ ở Paris", nên lưu đúng như vậy: giờ trên đồng hồ, cộng tên múi giờ.
+Khách đặt 9 giờ sáng ngày 1/7/2027 tại Paris, theo luật hiện nay là 7 giờ UTC. Nếu Pháp bỏ giờ mùa hè, 7 giờ UTC thành 8 giờ sáng ở Paris, và hệ thống nhắc sớm một tiếng.
 
 ```java
 record Appointment(LocalDateTime localStart, ZoneId zone) {
@@ -136,15 +144,23 @@ record Appointment(LocalDateTime localStart, ZoneId zone) {
 // 2027-07-01T07:00:00Z (theo tzdata hiện tại)
 ```
 
-Trong PostgreSQL là một cột `timestamp` và một cột `text`. Cần tìm nhanh "lịch trong một giờ tới" thì thêm cột `timestamptz` tính sẵn, và tính lại khi luật giờ thay đổi. Lưu tên `Europe/Paris`, đừng lưu `+02:00`, vì mùa đông Paris dùng `+01:00`. Trong PostgreSQL còn có bẫy riêng: `AT TIME ZONE '+07:00'` lại nghĩa là UTC trừ 7.
+- PostgreSQL: một cột `timestamp` và một cột `text`. Cần tìm nhanh "lịch trong một giờ tới" thì thêm cột `timestamptz` tính sẵn, và tính lại khi luật giờ thay đổi.
+- Lưu tên `Europe/Paris`, đừng lưu `+02:00`, vì mùa đông Paris dùng `+01:00`.
+- Trong PostgreSQL, `AT TIME ZONE '+07:00'` lại nghĩa là UTC trừ 7.
 
 ## Gửi ngày giờ qua JSON với Jackson
 
-Thời điểm thì gửi chuỗi RFC 3339 có `Z`, như `"2023-09-25T09:20:52.342Z"`. Ngày lịch thì gửi `"2023-10-01"`. Từ Spring Boot 4 (Jackson 3), bạn không cấu hình gì cũng ra như vậy.
+**Thời điểm gửi chuỗi RFC 3339 có `Z`, ngày lịch gửi `"2023-10-01"`. Spring Boot 4 (Jackson 3) mặc định đã như vậy.**
 
-Dự án còn Jackson 2 thì để ý những chỗ tự viết `new ObjectMapper()`. Mapper đó không biết `Instant` là gì và ném `InvalidDefinitionException`. Thêm `JavaTimeModule` thì hết lỗi nhưng `Instant` ra dạng số, `LocalDate` ra `[2023,10,1]`, tới khi bạn tắt `WRITE_DATES_AS_TIMESTAMPS`. Cách gọn nhất là inject `ObjectMapper` mà Spring Boot đã cấu hình sẵn.
+Ví dụ thời điểm: `"2023-09-25T09:20:52.342Z"`. Dự án còn Jackson 2 thì tìm những chỗ tự viết `new ObjectMapper()`:
 
-Phía trình duyệt cũng có một cái bẫy với ngày lịch. `new Date("2023-09-25")` được hiểu là nửa đêm UTC, người ở Mỹ sẽ thấy ngày 24. Với ngày sinh, cứ giữ nó là chuỗi.
+| Mapper | Kết quả |
+| --- | --- |
+| `new ObjectMapper()` | Ném `InvalidDefinitionException` với `Instant` |
+| Thêm `JavaTimeModule` | `Instant` ra số, `LocalDate` ra `[2023,10,1]`, tới khi tắt `WRITE_DATES_AS_TIMESTAMPS` |
+| Inject `ObjectMapper` của Spring Boot | Đã cấu hình sẵn, gọn nhất |
+
+Trên trình duyệt, `new Date("2023-09-25")` là nửa đêm UTC, người ở Mỹ sẽ thấy ngày 24. Với ngày sinh, cứ giữ nó là chuỗi.
 
 ## Bài tập
 

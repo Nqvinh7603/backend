@@ -84,25 +84,33 @@ Java uses two algorithms because equal primitives cannot be told apart, while eq
 - `long` overflows without an error, so `pow(2, 64)` returns 0.
 ::::
 
-A staircase has n steps and you climb one or two at a time. How many ways are there to reach the top? The answer fits on one line:
+A staircase has n steps and you climb one or two at a time. How many ways are there to reach the top?
 
 ```java
 static long ways(int n) { return n < 2 ? 1 : ways(n - 1) + ways(n - 2); }
 ```
 
-The test with `n = 20` passes in under a millisecond. Then somebody sends `n = 50` in production. On a recent Mac with JDK 25 the answer took 21 seconds. It was correct; the function had just called itself more than 40 billion times.
+The test with `n = 20` passes in under a millisecond. Then somebody sends `n = 50` in production, and on a recent Mac with JDK 25 the answer takes 21 seconds. It is correct, but the function has called itself more than 40 billion times.
 
 ## Work out recursion complexity with a recurrence
 
-Draw the calls on paper and you get a tree: `ways(50)` at the root, `ways(49)` and `ways(48)` below it, each splitting again. The running time follows the number of nodes in that tree. For `n = 20` there are 21,891 of them, and every extra step makes the tree about 1.6 times bigger, so at 50 you wait for tens of seconds.
+**A recursive function's running time follows its number of calls, so count how many times each run calls itself.**
 
-The short way to write this count is a recurrence. `T(n) = T(n − 1) + T(n − 2)` says that a job of size n costs as much as one of size n − 1 plus one of size n − 2. Two other common forms run much faster. If each step throws away half and follows only one branch, as binary search does, then `T(n) = T(n/2) + O(1)` and you get O(log n). If you split in half, do both halves and then merge, as merge sort does, you get O(n log n).
+A recurrence is the short way to write this count: `T(n)` is the cost of a job of size n, in terms of smaller jobs.
 
-When I read someone else's code, the number of self-calls is the first thing I look at. One extra call inside an expression can take the complexity from O(log n) to O(n). Exercise 1 below has exactly that bug.
+| Each step | Recurrence | Time |
+| --- | --- | --- |
+| Calls n − 1 and n − 2, like `ways` | `T(n) = T(n − 1) + T(n − 2)` | Grows about 1.6 times per step |
+| Drops half, follows one branch, like binary search | `T(n) = T(n/2) + O(1)` | O(log n) |
+| Splits, does both halves, then merges, like merge sort | | O(n log n) |
+
+`ways(20)` takes 21,891 calls, and at 50 you wait for tens of seconds. Even one extra call inside an expression can turn O(log n) into O(n), which is the bug in Exercise 1.
 
 ## Use memoization to avoid recomputing subproblems
 
-In the call tree above, `ways(48)` is computed twice, `ways(47)` three times, and it gets worse further down. So store each result in an array and read it back next time. This is called memoization. Here it is for Fibonacci, which has the same shape:
+**When a subproblem is computed repeatedly, store its result in an array and read it back next time. This is called memoization.**
+
+Inside `ways(50)`, `ways(48)` is computed twice, `ways(47)` three times, and it gets worse further down. Fibonacci does the same:
 
 ```java
 static long fibMemo(int n, long[] memo) {     // O(n), each n computed once
@@ -112,15 +120,13 @@ static long fibMemo(int n, long[] memo) {     // O(n), each n computed once
 }
 ```
 
-More than 40 billion calls become about a hundred. Many people like to swap the array for a `HashMap` and write `computeIfAbsent(n, k -> …)` because it is shorter. Don't do that when the inner function recurses: the map gets modified while it is already being modified, and you get a `ConcurrentModificationException`. Use `get` and then `put`.
-
-For this particular problem, a loop that keeps the last two numbers is simpler still and needs no array. Memoization is worth using when the order of computation is hard to arrange as a loop.
+- More than 40 billion calls become about a hundred.
+- Don't recurse inside `computeIfAbsent(n, k -> …)` on a `HashMap`: the map is modified while already being modified and throws `ConcurrentModificationException`. Use `get` and then `put`.
+- For this problem, a loop that keeps the last two numbers is simpler and needs no array. Memoization fits when the order of computation is hard to write as a loop.
 
 ## Replace recursion with ArrayDeque to avoid StackOverflowError
 
-Every call that hasn't returned holds some space on the thread's stack. Java doesn't turn a call at the end of a method into a loop the way a few other languages do, so the deeper you go, the more stack you use. I counted the nodes of a tree with a single branch: 12,000 levels still worked, 100,000 levels gave a `StackOverflowError`.
-
-Merge sort and balanced trees are only a few dozen levels deep, so keep the recursion there because it reads well. The ones to worry about are trees that users build, such as nested categories or replies to replies. For those, keep the list of remaining work yourself, where it lives on the heap:
+**When users' data decides the depth, write a loop and keep the list of remaining work yourself, on the heap.**
 
 ```java
 static int count(Category root) {             // not limited by -Xss
@@ -135,7 +141,13 @@ static int count(Category root) {             // not limited by -Xss
 }
 ```
 
-If the data can form a circle, where A is a child of B and B is a child of A, this loop never ends. In that case add a `Set` of the nodes you have already visited.
+| Case | What to do |
+| --- | --- |
+| Merge sort, balanced trees: a few dozen levels | Keep the recursion, it reads well |
+| Nested categories, replies to replies | A loop with `ArrayDeque` |
+| Data that can form a circle, A under B and B under A | Add a `Set` of visited nodes, or it loops forever |
+
+Every call that hasn't returned holds some stack, and Java doesn't turn a final call into a loop. I tried a single-branch tree: 12,000 levels still worked, 100,000 gave a `StackOverflowError`.
 
 ## Exercises
 

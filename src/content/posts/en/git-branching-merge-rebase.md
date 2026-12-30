@@ -77,11 +77,11 @@ GitHub Flow suits a web app you deploy often. Go trunk-based to merge several ti
 - Expecting the reflog to recover changes that were never committed.
 ::::
 
-Two people change the `totalPrice` method, each on a separate branch, and both branches wait three weeks before they are merged. Git reports conflicts in 12 files. Everything gets resolved, the build is green, it goes live, and prices no longer include the discount. The next day someone wants to go back to an older version, types `git reset --hard` and then `git push --force` on the release branch. Two of a colleague's commits disappear from the server.
-
-A branch is a separate line of work where you can change things without touching the shared code on `main`. This post follows one branch from creation to merge and shows how to avoid both of these problems.
+Two people change the `totalPrice` method, each on a separate branch, and both branches wait three weeks before they are merged. Git reports conflicts in 12 files. Everything gets resolved, the build is green, it goes live, and prices no longer include the discount. The next day someone types `git reset --hard` and then `git push --force` on the release branch, and two of a colleague's commits disappear from the server.
 
 ## Creating a branch, rebasing and opening a pull request
+
+**Rebase your branch onto `origin/main` every morning, so you are only a few commits behind and any conflict is small.**
 
 ```bash
 git fetch                                  # download new commits, your code is untouched
@@ -97,19 +97,23 @@ git revert 9f8e7d                          # undo on main: add an inverse commit
 git reflog                                 # oops: find the hash, branch from it
 ```
 
-`git rebase origin/main` lifts your commits off and puts them back after the newest commit on `main`. Do it every morning and you are only a few commits behind each time, so any conflict is small. Write `origin/main` in full, because the `main` on your machine is still where it was when you last pulled. When I tried it with new commits on the server, `git rebase main` still answered "is up to date".
-
-When the work is done, open a pull request (PR), which asks to merge your branch into `main` so that someone else can read it first. GitLab calls it a merge request.
+- `git rebase origin/main` lifts your commits off and puts them back after the newest commit on `main`.
+- Write `origin/main` in full, because the `main` on your machine is where it was when you last pulled.
+- When the work is done, open a pull request (PR; GitLab calls it a merge request) so someone else can read it first.
 
 ## Resolving merge conflicts and rerunning the tests
 
-A conflict happens when both sides change the same place. Git puts both versions in the file, separated by `=======`, and waits for you to decide. It doesn't understand the code, so if you delete one side at random, it considers the conflict resolved. That is how the discount at the top of this post was lost: one side added it, the other changed something else on the same line, and whoever merged kept only one side.
+**Git doesn't understand code, so deleting one side at random counts as resolved. Look at the original, then rerun the whole test suite.**
 
-With `git config --global merge.conflictStyle zdiff3`, the file also shows the original version from before either change. Only by looking at the original can you see what each side meant to add. Then run the whole test suite, and not just the tests for the files you merged. An AI can help with the merge, but have it explain what each side changed from the original before it edits anything, and check that yourself.
+The discount was lost because both sides changed one line and whoever merged kept only one side.
+
+1. Set `git config --global merge.conflictStyle zdiff3` so the file also shows the original from before either change.
+2. Compare with the original to see what each side meant to add. If an AI helps, have it explain this before it edits.
+3. Run the whole test suite, and not just the tests for the files you merged.
 
 ## Rebasing your own branch, merging into shared ones
 
-A merge keeps the commits from both sides and adds one commit that ties them together. If `main` has nothing new, Git just moves the pointer forward, which is called a fast-forward. A rebase copies your commits into new ones with new hashes (a commit's id), and in return the history is one straight line that is easy to read.
+**Rebase commits nobody else has built on. Once someone else uses them, only merge or revert.**
 
 ```mermaid
 flowchart TD
@@ -118,23 +122,37 @@ flowchart TD
   P --> F["Push again with<br/>--force-with-lease"]
 ```
 
-On a branch only I work on, I rebase. To bring it into `main`, press "Squash and merge" on the PR if it is full of small, minor commits, and the whole PR becomes one commit. If each commit is clear and works by itself, keep them, so that `git bisect` can later find exactly which one caused a bug.
+| | Merge | Rebase |
+| --- | --- | --- |
+| Commits | Kept, plus one commit that joins them | Copied into new commits with new hashes (commit ids) |
+| History | Shows the branches | One straight line that is easy to read |
 
-After a rebase, `git push` is rejected because the server still has the old commits. This is when you need to overwrite, and you do it with `--force-with-lease` instead of `--force`. If someone has just pushed to that branch, it stops and reports `stale info`. An IDE that runs `git fetch` in the background can make it think you have seen the new commits, and adding `--force-if-includes` still blocks the push.
+If `main` has nothing new, a merge just moves the pointer forward (a fast-forward). For a PR full of small commits, press "Squash and merge". If each commit is clear and works by itself, keep them, so `git bisect` can find which one caused a bug.
+
+After a rebase, push with `--force-with-lease` instead of `--force`: if someone has just pushed, it stops with `stale info`. An IDE's background `git fetch` can make it think you have seen their commits, so add `--force-if-includes`.
 
 ## Recovering lost commits with git reflog
 
-`git reset --hard` moves the branch back to an older commit and overwrites the files on your machine. On your own branch that is fine, as long as you have committed everything you want to keep. On a release branch, the right command is `git revert`. It adds a commit that does the opposite of the bad one, and nobody loses anything.
+**After a mistaken reset, `git reflog` can still find the commits. On a release branch, use `git revert` in the first place.**
 
-If it has already happened, open `git reflog`. Git writes down every place your branch has been, including commits that are no longer on any branch. Find the hash from before the reset, run `git branch rescue <hash>`, and you have them again. This log exists only on your machine, keeps such commits for 30 days, and can't recover anything you never committed.
+| Command | What it does | Where to use it |
+| --- | --- | --- |
+| `git reset --hard` | Moves the branch to an older commit and overwrites your files | Your own branch, once everything you need is committed |
+| `git revert` | Adds a commit that does the opposite of the bad one | Shared branches, nobody loses anything |
 
-To keep it from happening again, turn on branch protection for `main` and the release branches: no force push, and changes only through a PR with green CI (a machine that builds the code and runs the tests). Don't give an AI agent the right to push straight to those branches.
+Find the hash from before the reset in `git reflog`, then run `git branch rescue <hash>`. This log exists only on your machine, keeps such commits for 30 days, and can't recover anything you never committed.
+
+Turn on branch protection for `main` and the release branches: no force push, and changes only through a PR with green CI, for AI agents too.
 
 ## Choosing GitHub Flow, trunk-based or Git Flow
 
-If you deploy a web app often, I would choose the simplest way: branches that last a day or two, a PR, and a merge into `main` when CI is green. It is called GitHub Flow. In trunk-based development you merge several times a day and hide unfinished features behind a switch in the code (a feature flag). That needs a test suite you can trust.
+**For a web app you deploy often, choose GitHub Flow. Use Git Flow only when you maintain several versions at once.**
 
-Git Flow adds a `develop` branch and `release/*` branches, so it has many more steps. It fits when you have to maintain several versions at once, such as a phone app or software installed at customers' sites.
+| Workflow | How it works | Fits when |
+| --- | --- | --- |
+| GitHub Flow | Branches of a day or two, a PR, merge when CI is green | You deploy a web app often |
+| Trunk-based | Merge several times a day, hide unfinished features behind a feature flag (a switch in the code) | You have a test suite you can trust |
+| Git Flow | Adds `develop` and `release/*` branches, many more steps | Phone apps, software installed at customers' sites |
 
 ## Exercises
 

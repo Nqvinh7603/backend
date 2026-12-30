@@ -83,13 +83,11 @@ Spring Cloud chạy trong app Java, Kubernetes chạy ngoài app. Trên Kubernet
 - Tin rằng Eureka biết một instance trả lỗi 500 là đã hỏng.
 ::::
 
-`payment-service` gọi `order-service` qua một danh sách sáu địa chỉ `host:port` ghi trong file cấu hình. Tối thứ Sáu tải lên cao, hệ thống tự thêm hai máy nữa. Hai máy đó cả buổi không nhận được request nào, vì địa chỉ của chúng không có trong file. Cùng tối ấy một máy cũ chết, và cứ sáu lượt gọi lại có một lượt đi vào máy đã chết.
-
-Sửa file rồi deploy lại thì chỉ đúng được một hôm. Máy được thêm và bớt liên tục, nên mỗi máy phải tự đăng ký địa chỉ của mình vào danh sách.
+`payment-service` gọi `order-service` qua sáu địa chỉ `host:port` ghi trong file cấu hình. Tối thứ Sáu tải lên cao, hệ thống tự thêm hai máy, nhưng chúng không nhận được request nào vì địa chỉ không có trong file. Cùng tối ấy một máy cũ chết, và cứ sáu lượt gọi lại có một lượt đi vào máy đã chết.
 
 ## Service discovery với Kubernetes và Eureka
 
-Ý tưởng là gọi nhau bằng tên. `order-service` lên máy nào thì báo máy đó với một nơi chung, bên gọi hỏi nơi đó để lấy địa chỉ. Tìm địa chỉ kiểu này gọi là service discovery. Việc này có thể do nền tảng lo, hoặc do một thư viện trong app lo.
+**Các service gọi nhau bằng tên, còn địa chỉ thì mỗi máy tự đăng ký vào một nơi chung. Cách này gọi là service discovery.**
 
 ```mermaid
 flowchart LR
@@ -99,21 +97,32 @@ flowchart LR
   L --> R
 ```
 
-Cách thứ nhất là để nền tảng lo. Trong Kubernetes, bạn gọi `http://order-service`, DNS và Service của cụm đưa request tới một pod đang sẵn sàng, app viết bằng ngôn ngữ gì cũng được. Cách thứ hai là dùng một thư viện nằm trong app, và với Java thì quen nhất là Eureka của Spring Cloud. Mỗi máy tự đăng ký rồi 30 giây báo một lần rằng mình còn sống. Eureka chỉ là danh bạ service (service registry), tức là nơi giữ danh sách địa chỉ, và không chuyển request. Bên gọi tải danh sách về rồi tự chọn máy.
+| | Kubernetes | Eureka |
+| --- | --- | --- |
+| Ai lo | Nền tảng: DNS và Service của cụm | Thư viện trong app Java |
+| Cách gọi | `http://order-service`, app viết bằng ngôn ngữ gì cũng được | Bên gọi tải danh sách rồi tự chọn máy |
+| Biết máy còn sống | Chỉ đưa tới pod đang sẵn sàng | Mỗi máy báo 30 giây một lần |
 
-Dùng Eureka mà gọi từ code thì `RestClient.Builder` phải có `@LoadBalanced`. Quên nó, `http://order-service` bị đem đi tra DNS và bạn nhận `UnknownHostException`.
+Eureka chỉ là danh bạ service (service registry), không chuyển request. Gọi từ code thì `RestClient.Builder` phải có `@LoadBalanced`, quên thì `http://order-service` bị đem đi tra DNS và bạn nhận `UnknownHostException`.
 
 ## Eureka vẫn trả về instance đã chết sau kill -9
 
-Dựng hai máy `order-service` sau một gateway, dùng Eureka, rồi `kill -9` một máy và gọi đều trong 200 giây. Kết quả là 96 lượt thành công, 98 lượt lỗi. Gần nửa số request vẫn đi vào máy đã chết suốt hơn ba phút.
+**Danh bạ service nào cũng trễ, nên sau khi một máy chết đột ngột, bên gọi vẫn nhận được địa chỉ của nó một lúc.**
 
-Máy chết đột ngột thì không kịp báo. Eureka chỉ nhận ra khi thiếu tín hiệu quá 90 giây, và 60 giây mới đi quét một lượt. Gateway giữ bản sao danh sách, 30 giây mới tải lại. Bộ chọn máy (LoadBalancer) lại có cache riêng 35 giây nữa.
+Thử với hai máy `order-service` sau một gateway: `kill -9` một máy rồi gọi đều trong 200 giây. 96 lượt thành công, 98 lượt lỗi. Độ trễ cộng lại từ nhiều chỗ:
 
-Ở đây còn thêm một lý do. Mất một trong hai máy là lượng tín hiệu tụt còn một nửa, dưới ngưỡng 85%. Eureka cho rằng có lẽ mạng của chính nó đang hỏng, nên ngừng xoá để khỏi xoá nhầm máy còn sống. Chế độ này gọi là self-preservation. Hợp lý khi có vài trăm máy, còn với hai máy thì máy chết nằm lại trong danh bạ mãi.
+| Chỗ | Thời gian |
+| --- | --- |
+| Eureka coi máy là chết | Thiếu tín hiệu quá 90 giây |
+| Eureka quét danh bạ | 60 giây một lượt |
+| Gateway tải lại danh sách | 30 giây |
+| Cache của LoadBalancer (bộ chọn máy) | 35 giây |
 
-Bạn có thể chỉnh cho các con số trên ngắn lại, nhưng không về không được. Danh bạ nào cũng trễ, của Kubernetes cũng vậy, chỉ ngắn hơn. Phần còn lại bên gọi phải tự lo.
+Mất một trong hai máy còn làm lượng tín hiệu xuống dưới ngưỡng 85%. Eureka nghi mạng của chính nó hỏng nên ngừng xoá (self-preservation). Chỉnh các con số ngắn lại được nhưng không về không, danh bạ của Kubernetes cũng trễ, chỉ ngắn hơn.
 
 ## Retry sang instance khác trong Spring Cloud Gateway
+
+**Gateway thử lại thì lần sau rơi vào máy còn sống, nhưng chỉ nên thử lại request GET và chỉ ở một tầng.**
 
 ```properties
 # order-service: lấy cấu hình lúc khởi động, đăng ký vào Eureka
@@ -131,19 +140,25 @@ spring.cloud.gateway.server.webflux.httpclient.response-timeout=2s
 # kill -9 một instance: ok=40 fail=0
 ```
 
-Thêm `Retry=2` rồi làm lại thí nghiệm, 40 lượt gọi đều thành công dù máy chết vẫn nằm trong danh bạ. Mỗi lần thử đi qua bộ chọn máy lần nữa, nên lần sau rơi vào máy còn sống. Timeout kết nối 500 ms giữ cho lượt gọi hỏng không làm khách chờ lâu.
+Có `Retry=2`, 40 lượt gọi đều thành công dù máy chết vẫn nằm trong danh bạ. Timeout kết nối 500 ms giữ cho lượt hỏng không làm khách chờ lâu.
 
-Mặc định filter này chỉ thử lại request GET, và bạn nên để yên như vậy. `POST /payments` có thể đã trừ tiền xong rồi mới đứt mạng. Cũng chỉ retry ở một tầng thôi: gateway thử 3 lần, service bên trong lại thử 3 lần, thì một cú bấm của khách thành 9 lượt gọi vào một hệ thống đang yếu. Cách chọn timeout và lúc nào nên ngắt hẳn có ở [bài về timeout, retry và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
+- Mặc định filter chỉ thử lại GET, hãy để yên. `POST /payments` có thể đã trừ tiền rồi mới đứt mạng.
+- Gateway thử 3 lần, service bên trong lại thử 3 lần thì một cú bấm thành 9 lượt gọi vào hệ thống đang yếu.
+- Gateway WebFlux dùng rất ít thread, một filter gọi JDBC là mọi route phải chờ. Đội quen viết code chặn thì chọn bản MVC.
 
-Gateway chạy trên WebFlux dùng rất ít thread cho rất nhiều request. Một filter gọi JDBC trong đó là đủ làm mọi route đứng lại chờ. Đội bạn quen viết code chặn thì chọn bản gateway MVC.
+Cách chọn timeout và lúc nào nên ngắt hẳn có ở [bài về timeout, retry và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
 
 ## Bỏ Eureka và Config Server khi chạy trên Kubernetes
 
-Khi cụm đã lo việc tìm máy, mình bỏ Eureka, và thường bỏ luôn Config Server vì ConfigMap với Secret đã đủ. Chạy hai hệ service discovery song song thì hai danh sách có thể lệch nhau. Gateway thì tuỳ: chỉ cần TLS và chia đường theo path thì Ingress hoặc Gateway API làm được, cần logic bằng Java thì giữ Spring Cloud Gateway.
+**Chạy trên Kubernetes thì bỏ Eureka, vì hai hệ service discovery song song có thể đưa ra hai danh sách lệch nhau.**
 
-Còn chạy trên máy ảo, toàn service Java, không ai vận hành Kubernetes thì Eureka và Config Server vẫn đáng dùng. Config Server đọc cấu hình từ Git nên có lịch sử thay đổi.
+| Môi trường | Nên dùng |
+| --- | --- |
+| Kubernetes | Service của cụm. ConfigMap và Secret thường đủ thay Config Server |
+| Gateway trên Kubernetes | Ingress hoặc Gateway API nếu chỉ cần TLS và chia theo path. Cần logic Java thì giữ Spring Cloud Gateway |
+| Máy ảo, toàn service Java | Eureka và Config Server. Config Server đọc từ Git nên có lịch sử thay đổi |
 
-Trước khi chép cấu hình từ mạng, xem số phiên bản. Spring Cloud 2026.0 đi với Boot 4.2, bản 2025.1 đi với Boot 4.0 và 4.1. Lệch nhau thì app thường chết lúc khởi động với `ClassNotFoundException`.
+Xem số phiên bản trước khi chép cấu hình: Spring Cloud 2026.0 đi với Boot 4.2, bản 2025.1 đi với Boot 4.0 và 4.1. Lệch nhau thì app thường chết lúc khởi động với `ClassNotFoundException`.
 
 ## Bài tập
 

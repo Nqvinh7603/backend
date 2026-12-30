@@ -14,21 +14,25 @@ tags: [kubernetes, configmap, secret, ingress, hpa]
 Kubernetes không khởi động lại pod khi ConfigMap đổi, nên hãy coi mỗi lần sửa cấu hình là một lần deploy. Nhiều API HTTP thì đi chung một Gateway hoặc Ingress, các Service bên trong để `ClusterIP`. HPA hợp với tải tăng dần trong vài phút, còn đợt tăng trong mười giây thì phải có sẵn đủ pod từ trước.
 :::
 
-Bạn đổi `DB_POOL_SIZE` trong ConfigMap từ 10 lên 20. `kubectl apply` báo thành công. Một giờ sau, pool vẫn là 10. Cùng tuần đó, hoá đơn cloud có 10 load balancer cho 10 API, và HPA thêm 8 pod sau mỗi lần deploy dù khách không đông hơn.
-
-Pod và Service thì [phần 1](https://steelreed.com/posts/kubernetes-cho-backend-dev/) đã dựng xong. Phần này giải thích nguyên nhân và cách sửa ba lỗi trên, theo thứ tự.
+Bạn đổi `DB_POOL_SIZE` trong ConfigMap từ 10 lên 20, `kubectl apply` báo thành công, mà một giờ sau pool vẫn là 10. Cùng tuần đó, hoá đơn cloud có 10 load balancer cho 10 API, và HPA thêm 8 pod sau mỗi lần deploy dù khách không đông hơn. Pod và Service đã dựng ở [phần 1](https://steelreed.com/posts/kubernetes-cho-backend-dev/), phần này sửa ba lỗi trên theo thứ tự.
 
 ## Đổi ConfigMap nhưng pod không tự khởi động lại
 
-ConfigMap là chỗ để cấu hình bên ngoài image, Secret cũng vậy nhưng dành cho mật khẩu. Cả hai vào pod bằng một trong hai đường: biến môi trường, hoặc file.
+**Biến môi trường chỉ được đặt lúc container khởi động, nên sửa ConfigMap xong phải thay pod. Hãy coi mỗi lần sửa cấu hình là một lần deploy.**
 
-Biến môi trường chỉ được đặt một lần, lúc container khởi động. `kubectl apply` đã sửa ConfigMap thật, nhưng không ai khởi động lại pod, nên app vẫn dùng giá trị 10. Chạy `kubectl rollout restart deploy/order-service` thì pod mới nhận giá trị 20.
+ConfigMap giữ cấu hình bên ngoài image, Secret cũng vậy nhưng dành cho mật khẩu. Cả hai vào pod bằng một trong hai đường:
 
-Đi bằng file thì Kubernetes tự cập nhật file sau khoảng một phút, trừ khi bạn mount bằng `subPath`, kiểu đó không bao giờ cập nhật. Cách này có vẻ tiện hơn, nhưng Spring chỉ đọc file một lần lúc khởi động, nên cuối cùng vẫn phải thay pod.
+| Đường vào | Khi ConfigMap đổi |
+| --- | --- |
+| Biến môi trường | Giữ giá trị cũ tới khi pod được thay |
+| File | Tự cập nhật sau khoảng một phút, trừ khi mount bằng `subPath`. Spring chỉ đọc lúc khởi động nên vẫn phải thay pod |
 
-Vì vậy mình coi mỗi lần sửa cấu hình là một lần deploy, và để công cụ tự kích hoạt việc thay pod. Kustomize gắn hash của nội dung vào tên ConfigMap, với Helm thì người ta đặt hash đó vào annotation của pod. Cấu hình đổi thì bản khai của Deployment đổi theo, và pod được thay lần lượt.
+- Thay pod bằng tay: `kubectl rollout restart deploy/order-service`.
+- Để công cụ tự làm: Kustomize gắn hash nội dung vào tên ConfigMap, với Helm thì đặt hash vào annotation của pod. Cấu hình đổi thì Deployment đổi theo và pod được thay lần lượt.
 
 ## Mount Secret thành file cho Spring Boot
+
+**Nên đưa mật khẩu vào pod bằng file, vì biến môi trường hay bị in ra trong log lỗi và trang debug.**
 
 ```yaml
 # Deployment: mount Secret thành file
@@ -46,13 +50,17 @@ containers:
 # trong app: @Value("${spring.datasource.password}") đọc từ file
 ```
 
-`configtree` của Spring Boot biến mỗi file thành một property, tên file là tên key. Mình thích để mật khẩu ở file hơn, vì biến môi trường hay bị in ra trong log lỗi và trang debug.
+`configtree` của Spring Boot biến mỗi file thành một property, tên file là tên key.
 
-Secret chỉ được ghi ở dạng base64 và chưa được mã hoá, nên ai đọc được object đó là đọc được mật khẩu. Giới hạn người đọc bằng RBAC, bật mã hoá cho etcd, và đừng commit file Secret vào Git. Đã có Vault hay AWS Secrets Manager thì đồng bộ từ đó sang.
+Secret chỉ được ghi ở dạng base64, chưa mã hoá, nên ai đọc được object là đọc được mật khẩu:
+
+- Giới hạn người đọc bằng RBAC và bật mã hoá cho etcd.
+- Đừng commit file Secret vào Git.
+- Đã có Vault hay AWS Secrets Manager thì đồng bộ từ đó sang.
 
 ## Gom nhiều API qua một Ingress hoặc Gateway
 
-Mỗi Service kiểu `LoadBalancer` yêu cầu cloud tạo một load balancer riêng, và cái nào cũng tính tiền. Mười API HTTP chỉ cần một điểm vào chung:
+**Mỗi Service kiểu `LoadBalancer` là một load balancer tính tiền riêng. Mười API HTTP chỉ cần một điểm vào chung.**
 
 ```mermaid
 flowchart TD
@@ -63,17 +71,23 @@ flowchart TD
   H["HPA"] -->|"thêm bớt pod"| P
 ```
 
-Điểm vào này xem tên miền và đường dẫn rồi chuyển tới đúng Service. Chứng chỉ TLS cũng gom về một chỗ. Mười Service phía sau đổi hết sang `ClusterIP`.
+Điểm vào này chọn Service theo tên miền và đường dẫn, và giữ luôn chứng chỉ TLS. Mười Service phía sau đổi hết sang `ClusterIP`.
 
-Có hai cách viết luật định tuyến cho điểm vào này, Ingress và Gateway API. Làm mới thì mình chọn Gateway API, vì tính năng mới được thêm ở đó. Dù chọn cái nào, bản thân luật không làm gì cả, phải cài một controller để đọc và chạy nó. Nhiều bài hướng dẫn vẫn chỉ cài ingress-nginx, bản đó đã ngừng bảo trì từ 03/2026.
+Luật định tuyến viết bằng Ingress hoặc Gateway API. Làm mới thì nên chọn Gateway API, vì tính năng mới được thêm ở đó. Luật chỉ chạy khi có cài controller. Tránh ingress-nginx mà nhiều bài vẫn chỉ, bản đó đã ngừng bảo trì từ 03/2026.
 
 ## HPA tính số pod theo CPU requests
 
-HPA tính số pod bằng `ceil(số pod × mức hiện tại / mục tiêu)`, trong đó CPU là phần trăm so với `requests`. Pod không khai `requests` thì HPA không tính được. Khai quá thấp thì phần trăm tăng rất cao dù CPU chỉ tăng một chút, và HPA thêm pod không cần thiết. Vì sao CPU tăng sau mỗi lần deploy thì bạn tự tìm trong bài 1.
+**HPA so CPU đang dùng với `requests`, nên khai `requests` quá thấp thì CPU tăng một chút là HPA thêm pod thừa.**
 
-HPA không giải quyết được mọi trường hợp. Nếu chỗ nghẽn là database thì thêm pod chỉ thêm connection dồn vào đó. Đo theo bộ nhớ của JVM cũng ít khi có ích, vì JVM giữ lại heap đã xin và số pod khó mà giảm xuống. Còn flash sale tăng vọt trong 10 giây thì HPA tới muộn: nó cần vài chục giây để thấy, pod Java cần thêm chừng đó để lên. Hãy giữ `minReplicas` đủ lớn, hoặc tăng số pod theo lịch trước giờ mở bán.
+Công thức là `ceil(số pod × mức hiện tại / mục tiêu)`. Pod không khai `requests` thì HPA không tính được. Vì sao CPU tăng sau mỗi lần deploy thì bạn tự tìm trong bài 1.
 
-HPA giảm pod chậm có chủ ý, mặc định chờ 5 phút rồi mới bớt. Đừng vội rút ngắn, vì khoảng chờ này giữ cho số pod khỏi tăng giảm liên tục.
+| Trường hợp HPA không giúp được | Vì sao |
+| --- | --- |
+| Nghẽn ở database | Thêm pod chỉ thêm connection dồn vào đó |
+| Đo theo bộ nhớ của JVM | JVM giữ lại heap đã xin, số pod khó giảm |
+| Flash sale tăng vọt trong 10 giây | HPA cần vài chục giây để thấy, pod Java cần chừng đó để lên. Giữ `minReplicas` đủ lớn hoặc tăng pod theo lịch |
+
+HPA mặc định chờ 5 phút rồi mới bớt pod. Đừng vội rút ngắn, vì khoảng chờ này giữ cho số pod khỏi tăng giảm liên tục.
 
 ## Bài tập
 

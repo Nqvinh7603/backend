@@ -111,9 +111,11 @@ Filter with `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ...`: `I
 - If you must filter by day, how do you keep the index?
 ::::
 
-Last night 3 million bookings were imported. This morning the "booking history" API went from 40 ms to 2.5 seconds. Nobody deployed anything, and the SQL is the same as last month. When the code stays put and the speed changes, look at how the database is running that query.
+Last night 3 million bookings were imported. This morning the "booking history" API went from 40 ms to 2.5 seconds, though nobody deployed anything and the SQL is the same as last month. When the code stays put and the speed changes, look at how the database is running that query.
 
 ## The planner picks an execution plan from statistics
+
+**The planner chooses from the row count it guesses. When guess and reality are more than 10 times apart, don't trust the choice.**
 
 ```mermaid
 flowchart LR
@@ -122,23 +124,24 @@ flowchart LR
   S["ANALYZE → pg_stats"] -.-> O
 ```
 
-SQL only says what you want. Which way to get it is up to the planner: it comes up with a few ways, estimates how many rows each would touch, and takes the cheapest. The result is called the execution plan. To see it, put `EXPLAIN (ANALYZE, BUFFERS)` in front of the query.
+The planner estimates a few ways and takes the cheapest, called the execution plan; see it with `EXPLAIN (ANALYZE, BUFFERS)`. The slow query shows `rows=1` estimated, `rows=48000` actual. A nested loop is very fast for one row and very slow for 48,000.
 
-The plan for the slow query says `rows=1` estimated and `rows=48000` actual. The planner expected a single row, so it picked a nested loop, which is very fast for one row and very slow for 48,000. I look at this before anything else: when the two numbers are more than 10 times apart, the planner made its choice from a wrong figure.
-
-The estimate comes from statistics, a summary of the table written by the `ANALYZE` command. Autovacuum runs that command by itself, but by default only after about 10% of the table has changed. The fix for this case is in exercise 2.
+The estimate comes from statistics written by the `ANALYZE` command. Autovacuum runs it by itself, but by default only after about 10% of the table has changed. The fix is in exercise 2.
 
 ## Reading EXPLAIN ANALYZE: node order, actual time and loops
 
-A plan is a tree. The most indented line runs first and passes its result to the line above it.
+**Read from the most indented line outwards, and multiply the `actual` numbers by `loops` to get the total.**
 
-The numbers in the `actual` brackets are for one loop. `actual time=0.031..0.032 rows=1 loops=37` means it ran 37 times, about 1.2 ms and 37 rows in total. Nodes with the word `Parallel` are different: there `loops` is the number of processes running at the same time, so multiply to get the rows, but the time you wait is still about one loop.
+| What you see | What it means |
+| --- | --- |
+| `actual time=0.031..0.032 rows=1 loops=37` | Ran 37 times, about 1.2 ms and 37 rows in total |
+| `loops` on a `Parallel` node | Processes running at once: multiply for the rows, but the wait is about one loop |
+| `Index Cond` | The condition used to walk the index |
+| `Filter`, `Rows Removed by Filter` | Rows are read first and checked afterwards. If many are wasted, consider an index |
 
-Under each node, `Index Cond` is the part of the condition used to walk the index. A `Filter` reads the row first and checks it afterwards, and `Rows Removed by Filter` tells you how many were read for nothing. If that number is large, consider adding an index.
+The plans here come from PostgreSQL 16. Version 18 includes `BUFFERS` by itself and shows `rows=1.00`; you read it the same way.
 
-The plans in this post come from PostgreSQL 16. Since version 18, `EXPLAIN ANALYZE` includes `BUFFERS` by itself and actual rows have two decimals, as in `rows=1.00`; you read them the same way.
-
-One thing to remember before you try this on a real server: `EXPLAIN ANALYZE` really runs the statement. In front of a `DELETE` it deletes your data, so wrap it:
+`EXPLAIN ANALYZE` really runs the statement. In front of a `DELETE` it deletes your data, so wrap it:
 
 ```sql
 BEGIN;
@@ -146,15 +149,24 @@ EXPLAIN (ANALYZE, BUFFERS) DELETE FROM bookings WHERE book_date < '2017-01-01';
 ROLLBACK;
 ```
 
-The data is still there afterwards, but while it runs it holds locks and writes to disk, so for production use a copy.
+While it runs it still holds locks and writes to disk, so for production use a copy.
 
 ## Choosing between Seq Scan, Index Scan and Bitmap Heap Scan
 
-On the airline dataset, finding one ticket without an index makes PostgreSQL read the whole table, called a Seq Scan: 30,000 pages, 98 ms. With an index it is 4 pages and 0.5 ms. So many people add an index whenever they see the words Seq Scan. But for a report that needs 90% of the table, reading straight from start to end is still cheaper, because going through an index may mean reading a page in a different place for every row.
+**A Seq Scan isn't always bad: when you need most of the table, reading straight through is cheaper than using an index.**
 
-For a medium number of rows, such as the 5,404 bookings of one day, PostgreSQL uses a Bitmap Heap Scan: collect the list of pages to read, then read them in order, 17 ms. If the index holds every column the query needs, you get an Index Only Scan, which can skip the table. A high `Heap Fetches` there means the table is missing a `VACUUM`.
+| Type | Suits | Measured on the airline dataset |
+| --- | --- | --- |
+| Seq Scan, reads the whole table | A report that needs 90% of the table | Finding one ticket: 30,000 pages, 98 ms |
+| Index Scan | Few rows | Finding one ticket: 4 pages, 0.5 ms |
+| Bitmap Heap Scan, collects pages and reads them in order | A medium number of rows | 5,404 bookings of one day: 17 ms |
+| Index Only Scan | The index holds every column needed | |
+
+Through an index, every row may mean reading a page in a different place. A high `Heap Fetches` on an Index Only Scan means the table is missing a `VACUUM`.
 
 ## An index on email can't serve WHERE upper(email)
+
+**An index must be built on exactly the expression the SQL uses, so look at the real query before writing a migration.**
 
 ```java
 // Spring Data: findByEmailIgnoreCase(email)
@@ -170,11 +182,15 @@ For a medium number of rows, such as the 5,404 bookings of one day, PostgreSQL u
 //   Index Scan using users_upper_email_idx (actual time=0.03..0.03 rows=1)
 ```
 
-The index stores `email` while the query looks for `upper(email)`, so PostgreSQL can't use that index. Spring Data added that `upper` because of `IgnoreCase` in the method name, and you can't see it in the Java code. The index has to be built on exactly the expression the SQL uses; build it on `lower(email)` by mistake and the whole table is still read. So turn on SQL logging and look at the real query before you write the migration.
+Spring Data added `upper` because of `IgnoreCase` in the method name, and only SQL logging shows it. An index on `email` or `lower(email)` doesn't help; the whole table is still read.
 
 ## Choosing queries to tune with pg_stat_statements
 
-The slowest query isn't always the one most worth fixing. Turn on `pg_stat_statements` and sort by `total_exec_time`. A 20 ms query that runs 5,000 times a minute takes 100 seconds of database time every minute, while a 2-second query that runs once a day can stay as it is. Test on realistic amounts of data, because for a 100-row table the planner nearly always picks a Seq Scan. The [index lab on the airline dataset](https://steelreed.com/en/posts/explain-analyze-postgres-thuc-hanh/) comes with data you can use.
+**Sort by total running time, because the slowest query isn't always the one that costs the most.**
+
+Turn on `pg_stat_statements` and sort by `total_exec_time`. A 20 ms query run 5,000 times a minute costs 100 seconds a minute, while a 2-second query run once a day can stay.
+
+Test on realistic amounts of data, because for a 100-row table the planner nearly always picks a Seq Scan. The [index lab on the airline dataset](https://steelreed.com/en/posts/explain-analyze-postgres-thuc-hanh/) comes with data.
 
 ## Exercises
 

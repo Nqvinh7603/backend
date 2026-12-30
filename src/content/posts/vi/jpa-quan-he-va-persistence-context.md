@@ -78,13 +78,11 @@ Owning side khai `@ManyToMany` và `@JoinTable`, bên kia khai `mappedBy`. Kiể
 - Cascade `ALL` cho quan hệ không phải composition.
 ::::
 
-Một giảng viên nghỉ việc, admin bấm xoá tài khoản. `DELETE /teachers/7` trả về 204, gọn gàng. Lát sau học viên gọi tới hỏi khoá học của họ đâu rồi. Trong database mất 12 khoá học và 3.400 lượt đăng ký.
-
-Tìm khắp code không có dòng nào xoá khoá học. Nguyên nhân là `cascade = CascadeType.ALL` trên entity `Teacher`, được chép từ một ví dụ nào đó. Muốn tránh thì phải hiểu Hibernate ghi quan hệ giữa hai bảng thế nào, bắt đầu từ cột khoá ngoại.
+Một giảng viên nghỉ việc, admin bấm xoá tài khoản, `DELETE /teachers/7` trả về 204. Lát sau học viên gọi tới hỏi khoá học của họ đâu: database mất 12 khoá học và 3.400 lượt đăng ký. Không có dòng code nào xoá khoá học. Nguyên nhân là `cascade = CascadeType.ALL` trên entity `Teacher`, chép từ một ví dụ nào đó.
 
 ## @ManyToOne giữ khoá ngoại, mappedBy chỉ để đọc
 
-Một giảng viên có nhiều khoá học. Database ghi điều đó bằng cột `teacher_id` ở bảng `courses`, bảng `teachers` không có gì cả. Bên Java thì lại có hai đầu: `course.getTeacher()` và `teacher.getCourses()`. Hai đầu cùng nói về một cột, nên Hibernate chỉ dựa vào một đầu để ghi cột đó.
+**Hibernate chỉ ghi khoá ngoại từ bên có `@JoinColumn`. Thêm vào danh sách phía `mappedBy` không làm `teacher_id` thay đổi.**
 
 ```mermaid
 flowchart LR
@@ -92,7 +90,10 @@ flowchart LR
   T["Teacher.courses<br/>mappedBy"] -.->|"chỉ để đọc"| F
 ```
 
-Đầu dùng để ghi gọi là owning side, chỗ bạn đặt `@JoinColumn`. Đầu kia khai `mappedBy`, nghĩa là cột khoá ngoại do field `teacher` bên `Course` quản lý, còn danh sách này chỉ để đọc. Vì vậy thêm một khoá học vào danh sách của giảng viên không làm `teacher_id` thay đổi.
+| Đầu | Vai trò |
+| --- | --- |
+| `Course.teacher`, có `@JoinColumn` | Owning side, ghi cột `courses.teacher_id` |
+| `Teacher.courses`, có `mappedBy = "teacher"` | Chỉ để đọc, cột do field `teacher` bên `Course` quản lý |
 
 ```java
 @Entity
@@ -115,25 +116,32 @@ public class Teacher {
 }
 ```
 
-Method `addCourse` có mặt vì lý do đó. Gọi thẳng `teacher.getCourses().add(c)` thì trong bộ nhớ thấy đủ, còn `teacher_id` lưu xuống vẫn trống. Có `addCourse` thì người khác khỏi phải nhớ gán hai chỗ.
+Gọi thẳng `teacher.getCourses().add(c)` thì trong bộ nhớ thấy đủ, còn `teacher_id` lưu xuống vẫn trống. `addCourse` gán cả hai đầu nên không ai phải nhớ.
 
-Nhiều khi bạn chẳng cần tới đầu `courses`. Mình bắt đầu bằng một mình `@ManyToOne`, màn hình nào cần danh sách khoá học thì viết query có phân trang. Giảng viên có vài khoá thì thêm collection cho tiện, còn con lên tới hàng chục nghìn dòng thì đừng.
+Hãy bắt đầu bằng một mình `@ManyToOne`, cần danh sách thì viết query có phân trang. Chỉ thêm collection khi có ít con. Con lên tới hàng chục nghìn dòng thì đừng.
 
 ## CascadeType.ALL xoá luôn entity con khi xoá entity cha
 
-`cascade` nói rằng việc gì làm với cha thì làm luôn với con: lưu, gộp, xoá. `ALL` gồm cả xoá. Hibernate xoá con trước, từng dòng một, rồi mới xoá cha, nên khoá ngoại không báo lỗi và không có cảnh báo nào.
+**Chỉ cascade xoá khi dòng con vô nghĩa nếu thiếu cha. Khoá học vẫn có người học sau khi giảng viên nghỉ.**
 
-Trước khi viết chữ `ALL`, hãy nghĩ xem dòng con còn ý nghĩa gì khi dòng cha bị xoá. Một dòng hàng không có đơn thì vô nghĩa, nên `Order` với `OrderLine` dùng `cascade = ALL` là hợp. Thêm `orphanRemoval = true` thì gỡ một dòng hàng khỏi `order.getLines()` là nó bị xoá khỏi bảng. Khoá học thì khác: giảng viên nghỉ, học viên vẫn đang học. Quan hệ kiểu đó chỉ nên cascade `PERSIST` và `MERGE`, như code ở trên.
+| Quan hệ | Nên khai |
+| --- | --- |
+| `Order` với `OrderLine` | `cascade = ALL`, thêm `orphanRemoval = true` để gỡ dòng khỏi `order.getLines()` là xoá khỏi bảng |
+| `Teacher` với `Course` | Chỉ `PERSIST` và `MERGE` |
 
-Mình cũng để database chặn thêm một lớp bằng cách khai `ON DELETE RESTRICT` cho các khoá ngoại quan trọng. Nó không cản được Hibernate đã xoá con trước, nhưng cản được mọi câu `DELETE` viết tay còn bỏ sót con.
+`ALL` gồm cả xoá. Hibernate xoá từng dòng con trước rồi mới xoá cha, nên khoá ngoại không báo lỗi và không có cảnh báo nào.
+
+Khai thêm `ON DELETE RESTRICT` cho khoá ngoại quan trọng. Nó không cản được Hibernate đã xoá con trước, nhưng cản được câu `DELETE` viết tay còn bỏ sót con.
 
 ## Quan hệ 1-1 dùng @MapsId, quan hệ n-n dùng Set
 
-Hồ sơ người dùng là kiểu 1-1 hay gặp. Dùng `@MapsId` để `UserProfile` lấy luôn khoá chính của `User`, khỏi thêm cột. Đừng khai thêm đầu ngược lại bên `User` nếu không cần. Bảng của `User` không có cột nào cho biết hồ sơ có hay không, nên Hibernate phải chạy thêm một query mỗi lần tải `User`, kể cả khi bạn ghi LAZY.
+**Quan hệ 1-1 dùng chung khoá chính bằng `@MapsId`, n-n khai bằng `Set`, bảng nối có thêm cột thì tách thành entity.**
 
-Khoá học và tag là n-n, cần một bảng nối. Khai kiểu `Set`. Với `List`, gỡ một tag thì Hibernate xoá hết dòng nối của khoá học đó rồi chèn lại những dòng còn lại. Và đừng cho cascade xoá ở đây, vì tag "Java" còn khoá khác đang dùng.
-
-Khi bảng nối cần thêm một cột, chẳng hạn ngày đăng ký hay điểm, hãy biến nó thành entity riêng như `Enrollment` với hai `@ManyToOne`. Mình thường làm vậy ngay từ đầu cho những thứ có vẻ sẽ lớn, đổi về sau mệt hơn nhiều.
+| Quan hệ | Cách khai | Vì sao |
+| --- | --- | --- |
+| `UserProfile` với `User` | `@MapsId`, không khai đầu ngược bên `User` nếu không cần | Bảng `User` không biết hồ sơ có hay không, nên mỗi lần tải phải thêm một query, kể cả ghi LAZY |
+| Khoá học với tag | `Set`, không cascade xoá | Với `List`, gỡ một tag là xoá hết dòng nối rồi chèn lại. Tag còn khoá khác dùng |
+| Bảng nối cần thêm cột, như ngày đăng ký, điểm | Entity `Enrollment` với hai `@ManyToOne` | Có vẻ sẽ lớn thì làm ngay từ đầu, đổi về sau mệt hơn nhiều |
 
 ## Bài tập
 

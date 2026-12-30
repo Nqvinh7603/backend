@@ -85,21 +85,23 @@ WHERE invoice_no = 1003
 
 > Thư viện cho thành viên mượn sách. Mỗi cuốn chỉ một người mượn. Quá hạn thì phạt theo ngày. In danh sách sách chưa trả.
 
-Đề thực hành nào cũng na ná vậy, kèm một sơ đồ bảng có sẵn. Nhiều người đưa cả đề cho AI, và một phút sau có đủ DDL cùng ba mươi câu truy vấn. Trước khi làm thế, hãy đọc kỹ từng câu của đề và đối chiếu với sơ đồ.
+Đề thực hành này kèm một sơ đồ bảng có sẵn. Đưa cả đề cho AI thì một phút sau có đủ DDL cùng ba mươi câu truy vấn. Trước khi làm thế, hãy đối chiếu từng câu của đề với sơ đồ.
 
 ## Schema thiếu ngày trả nên không biết sách nào chưa trả
 
-Câu cuối của đề yêu cầu in danh sách sách chưa trả. Bảng phiếu mượn trong sơ đồ có ngày mượn, hạn trả, tiền phạt, và không có ngày trả. Với các cột đó, không câu truy vấn nào trả lời được. Thêm `returned_at`, để NULL khi chưa trả.
+**Đọc từng câu của đề và tìm cột trả lời được nó, thiếu cột thì không câu truy vấn nào cứu được.**
 
-Đọc tiếp thì thấy thêm vài chỗ cần sửa. Hạn trả đang cho phép NULL, mà phiếu không có hạn thì không bao giờ quá hạn, nên cả hai ngày phải `NOT NULL`. Tiền phạt có thể âm, thêm `CHECK (penalty >= 0)`. Sơ đồ vẽ sách và phiếu mượn là 1-1, trong khi một cuốn được mượn nhiều lần qua các năm. Yêu cầu "xoá sách" cũng chưa rõ là xoá hẳn hay chỉ ẩn đi. Sách đã có người mượn mà xoá hẳn là mất lịch sử. Câu này phải hỏi lại người ra đề.
+| Chỗ sai trong sơ đồ | Sửa |
+| --- | --- |
+| Không có ngày trả | Thêm `returned_at`, NULL khi chưa trả |
+| Hạn trả cho phép NULL, phiếu đó không bao giờ quá hạn | Cả hai ngày `NOT NULL` |
+| Tiền phạt có thể âm | `CHECK (penalty >= 0)` |
+| Sách và phiếu mượn vẽ là 1-1 | Một cuốn có nhiều phiếu qua các năm |
+| "Xoá sách" chưa rõ là xoá hẳn hay ẩn đi | Hỏi lại người ra đề, vì xoá hẳn sách đã có người mượn là mất lịch sử |
 
 ## UNIQUE(book_id) và kiểm tra bằng Java đều chưa đúng
 
-"Mỗi cuốn chỉ một người mượn" dễ làm người ta đặt `UNIQUE(book_id)` trên bảng phiếu mượn. Test vẫn xanh: người thứ hai mượn cùng cuốn bị từ chối. Sang tuần thứ hai, sách được trả về và không cuốn nào mượn lại được nữa.
-
-Đề nói mỗi cuốn chỉ có một người mượn tại một thời điểm, còn `UNIQUE` tính mọi dòng từ trước tới nay. Test thiếu mất một bước: mượn, trả, rồi mượn lại.
-
-Bản sửa bỏ `UNIQUE`, chuyển sang kiểm tra trong Java: tìm xem cuốn này có phiếu nào đang mở không, không có thì thêm phiếu. Một buổi chiều hai thủ thư bấm "cho mượn" cách nhau 40 ms. Cả hai cùng tìm, cùng không thấy, và cuốn B0001 nằm trong hai phiếu đang mở.
+**"Mỗi cuốn chỉ một người mượn" nghĩa là tại một thời điểm, tức là mỗi cuốn có tối đa một phiếu đang mở.**
 
 ```mermaid
 flowchart LR
@@ -108,9 +110,16 @@ flowchart LR
   R --> P["tối đa một phiếu mở<br/>ràng buộc trong DB"]
 ```
 
+| Cách | Vì sao sai |
+| --- | --- |
+| `UNIQUE(book_id)` | Tính mọi phiếu từ trước tới nay, nên sách trả rồi cũng không mượn lại được |
+| Tìm phiếu đang mở bằng Java, không có thì thêm | Hai thủ thư bấm cách nhau 40 ms, cả hai cùng không thấy, thành hai phiếu đang mở |
+
+Test hay thiếu một bước: mượn, trả, rồi mượn lại.
+
 ## Partial unique index chỉ áp cho phiếu mượn đang mở
 
-Cần một ràng buộc nằm trong database, nhưng chỉ áp cho phiếu chưa trả. PostgreSQL có sẵn, gọi là partial unique index, viết một dòng. MySQL không có, nên phải dùng một cột sinh ra (generated column):
+**Đặt ràng buộc trong database, chỉ áp cho phiếu chưa trả: PostgreSQL có partial unique index, MySQL dùng cột sinh ra kèm `UNIQUE`.**
 
 ```sql
 -- MySQL: cột sinh ra chỉ có giá trị khi phiếu còn mở
@@ -128,15 +137,23 @@ CREATE TABLE loan (
 -- PostgreSQL: CREATE UNIQUE INDEX ON loan (book_id) WHERE returned_at IS NULL;
 ```
 
-Phiếu đang mở thì `open_book_id` bằng mã sách, trả rồi thì thành NULL. `UNIQUE` cho phép bao nhiêu NULL cũng được, nên một cuốn có bao nhiêu phiếu đã trả cũng được, còn phiếu đang mở thì chỉ có một.
+- Phiếu đang mở thì `open_book_id` bằng mã sách, trả rồi thì thành NULL. `UNIQUE` cho phép nhiều NULL, nên phiếu đã trả bao nhiêu cũng được.
+- Người bấm sau nhận lỗi 1062, Spring đổi thành `DuplicateKeyException`. Bắt nó và trả lời "sách đang được mượn", đừng để thành lỗi 500.
+- Vẫn giữ được phần kiểm tra trong Java để báo sớm cho người dùng.
 
-Hai thủ thư bấm cùng lúc, giờ người sau nhận lỗi 1062. Spring đổi nó thành `DuplicateKeyException`, bạn bắt exception này và trả lời "sách đang được mượn" thay vì để thành lỗi 500. Phần kiểm tra trong Java vẫn giữ được, để báo sớm cho người dùng, còn việc chặn trùng là của ràng buộc trong database.
-
-Bảng thật còn cần khoá ngoại tới sách, thành viên và nhân viên lập phiếu. Mã sách in trên nhãn có ngày sẽ đổi, nên ở hệ thống thật mình dùng id riêng làm khoá chính và để mã sách là một cột `UNIQUE`.
+Bảng thật còn cần khoá ngoại tới sách, thành viên và nhân viên lập phiếu. Mã sách in trên nhãn có ngày sẽ đổi, nên dùng id riêng làm khoá chính và để mã sách là cột `UNIQUE`.
 
 ## Ba lỗi cần kiểm khi truy vấn phiếu mượn
 
-Schema đúng rồi thì truy vấn thường ngắn. Có ba chỗ mình luôn xem lại, dù ai viết. Câu nào hỏi quá hạn cũng phải kèm `returned_at IS NULL`, nếu không thì sách trả từ năm ngoái vẫn bị tính. "Mỗi thành viên kèm số lần mượn" phải ra số 0 cho người chưa mượn, tức là `LEFT JOIN` và đếm cột của bảng phiếu. "Phiếu hôm nay" thì so `date_out` với khoảng từ đầu ngày tới đầu ngày mai, theo giờ Việt Nam. Lý do được giải thích ở [bài JOIN và GROUP BY](https://steelreed.com/posts/bai-tap-sql-join-group-by/).
+**Truy vấn phiếu mượn hay sai ở ba chỗ: quên phiếu đã trả, mất người chưa mượn, và so ngày sai múi giờ.**
+
+| Câu hỏi | Phải có |
+| --- | --- |
+| Sách quá hạn | `returned_at IS NULL`, nếu không thì sách trả từ năm ngoái vẫn bị tính |
+| Mỗi thành viên kèm số lần mượn | `LEFT JOIN` và đếm cột của bảng phiếu, để người chưa mượn ra 0 |
+| Phiếu hôm nay | So `date_out` từ đầu ngày tới đầu ngày mai, theo giờ Việt Nam |
+
+Lý do có ở [bài JOIN và GROUP BY](https://steelreed.com/posts/bai-tap-sql-join-group-by/).
 
 Dữ liệu thử nên có đủ năm người: trả đúng hạn, trả trễ, đang quá hạn, mới mượn hôm nay, và chưa mượn bao giờ.
 

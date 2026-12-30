@@ -88,9 +88,11 @@ SELECT o.id,
 FROM orders o;
 ```
 
-Chạy thử với 2.000 đơn mất 0,3 giây, ai cũng thấy ổn. Lên 200.000 đơn thì mất 9,7 giây. Câu trong ngoặc nhắc tới `o.customer_id` của câu ngoài, gọi là correlated subquery, và nó được chạy lại cho mỗi đơn một lần. Khách có 40 đơn thì cùng một đáp án được tính 40 lần. Trong plan, chỗ này hiện chữ `SubPlan`.
+Chạy thử với 2.000 đơn mất 0,3 giây, lên 200.000 đơn thì mất 9,7 giây. Câu trong ngoặc nhắc tới `o.customer_id` của câu ngoài, gọi là correlated subquery, và chạy lại cho mỗi đơn một lần. Trong plan, chỗ này hiện chữ `SubPlan`.
 
 ## Thay correlated subquery bằng JOIN với kết quả GROUP BY
+
+**Tính sẵn giá trị lớn nhất của mọi khách trong một lần `GROUP BY` rồi `JOIN`, thay vì tính lại cho từng đơn.**
 
 ```sql
 SELECT o.id, m.max_amount
@@ -99,19 +101,24 @@ JOIN (SELECT customer_id, max(amount) AS max_amount
       FROM orders GROUP BY customer_id) m USING (customer_id);
 ```
 
-Cũng 200.000 đơn, câu này chạy 127 ms, vì bảng `orders` chỉ phải gom một lần. Correlated subquery vẫn ổn khi câu ngoài trả về vài chục dòng. Còn để kiểm tra có hay không có, cứ dùng `EXISTS`.
+Cũng 200.000 đơn, câu này chạy 127 ms, vì bảng `orders` chỉ phải gom một lần. Trước đó, khách có 40 đơn thì cùng một đáp án được tính 40 lần.
+
+Correlated subquery vẫn ổn khi câu ngoài trả về vài chục dòng. Để kiểm tra có hay không có, cứ dùng `EXISTS`.
 
 ## Tránh CTE bị materialize khi dùng hai lần
 
-Báo cáo dài ra thì ai cũng muốn chia thành từng bước có tên. Đó là việc của CTE, viết bằng `WITH`. Một PR như vậy, mô tả "chỉ refactor", đã đưa câu tra một khách từ 0,2 ms lên 90 ms. Plan mới có `CTE Scan on x`, bên dưới là `Seq Scan on orders (rows=1000000)`.
+**CTE dùng hai lần thì PostgreSQL tính trọn nó trước, nên điều kiện lọc đặt bên ngoài được áp dụng quá muộn.**
 
-Từ PostgreSQL 12, CTE dùng một lần được nhúng thẳng vào câu chính, như thể bạn chưa tách. Dùng hai lần thì khác. PostgreSQL tính trọn CTE ra một kết quả trung gian (materialize) rồi mới đọc lại, nên điều kiện `customer_id = ?` ở bên ngoài chỉ được áp dụng sau khi một triệu dòng đã bị đọc hết. PR đó dùng `x` hai lần.
+CTE là bước có tên, viết bằng `WITH`. Từ PostgreSQL 12, CTE dùng một lần được nhúng thẳng vào câu chính. Dùng hai lần thì nó được tính ra kết quả trung gian (materialize) rồi mới đọc lại.
 
-Sửa bằng cách đưa điều kiện vào trong CTE. Cần gấp thì viết `AS NOT MATERIALIZED`, rồi chạy `EXPLAIN ANALYZE` xem Index Scan đã quay lại chưa. CTE dùng hai lần trên bảng lớn thì mình luôn đòi xem plan trước khi duyệt.
+Một PR "chỉ refactor" dùng CTE `x` hai lần, đưa câu tra một khách từ 0,2 ms lên 90 ms. Plan có `CTE Scan on x` trên `Seq Scan on orders (rows=1000000)`: đọc hết một triệu dòng rồi mới lọc `customer_id = ?`.
+
+- Sửa: đưa điều kiện vào trong CTE.
+- Cần gấp: viết `AS NOT MATERIALIZED`, rồi chạy `EXPLAIN ANALYZE` xem Index Scan đã quay lại chưa.
 
 ## Duyệt cây danh mục bằng WITH RECURSIVE
 
-CTE còn làm được một việc mà subquery không làm được, là gọi lại chính nó. Lấy danh mục số 1 và mọi danh mục con cháu, không cần biết cây sâu mấy tầng:
+**CTE gọi lại được chính nó, nên một câu SQL lấy được cả cây danh mục, sâu mấy tầng cũng được.**
 
 ```sql
 WITH RECURSIVE sub AS (
@@ -122,13 +129,15 @@ WITH RECURSIVE sub AS (
 SELECT id FROM sub WHERE NOT is_cycle;
 ```
 
-Phần trên `UNION ALL` là chỗ bắt đầu, phần dưới lấy con của những dòng vừa tìm được, lặp tới khi không còn dòng mới. Cây 5.000 node lấy xong trong một câu, thay vì mỗi node một câu từ Java.
+1. Phần trên `UNION ALL` lấy dòng bắt đầu, ở đây là danh mục số 1.
+2. Phần dưới lấy con của những dòng vừa tìm được, lặp tới khi hết dòng mới.
+3. `CYCLE` (PostgreSQL 14 trở lên) chặn vòng lặp khi danh mục cha bị đặt nhầm thành cháu của chính nó. Thiếu nó thì câu lệnh chạy mãi.
 
-Dòng `CYCLE` (PostgreSQL 14 trở lên) để phòng một ngày có người đặt nhầm danh mục cha thành cháu của chính nó. Không có nó thì câu lệnh chạy mãi. MySQL không có `CYCLE` nhưng tự dừng và báo lỗi ở 1.000 vòng; bạn có thể thêm cột độ sâu rồi chặn trong `WHERE`.
+Cây 5.000 node chỉ cần một câu, thay vì mỗi node một câu từ Java. MySQL không có `CYCLE` nhưng tự báo lỗi ở 1.000 vòng, hoặc bạn thêm cột độ sâu rồi chặn trong `WHERE`.
 
 ## Lấy ba đơn lớn nhất mỗi khách bằng ROW_NUMBER
 
-`GROUP BY` gộp mỗi khách còn một dòng. Khi cần giữ từng đơn mà vẫn tính theo nhóm thì dùng window function:
+**Cần giữ từng đơn mà vẫn tính theo nhóm thì dùng window function, vì `GROUP BY` gộp mỗi khách còn một dòng.**
 
 ```sql
 SELECT * FROM (
@@ -138,15 +147,19 @@ SELECT * FROM (
 WHERE rn <= 3;
 ```
 
-Phải bọc thêm một lớp vì window function chạy sau `WHERE`. Cột `id` ở cuối `ORDER BY` để hai đơn bằng tiền luôn xếp theo một thứ tự, thiếu nó thì mỗi lần chạy có thể ra một kết quả. Cũng câu này, đổi `PARTITION BY` thành các cột bị trùng và lấy `rn > 1`, là ra những dòng thừa cần xoá.
+- Phải bọc thêm một lớp vì window function chạy sau `WHERE`.
+- `id` ở cuối `ORDER BY` giữ thứ tự cố định cho hai đơn bằng tiền. Thiếu nó, mỗi lần chạy có thể ra một kết quả.
+- Muốn tìm dòng thừa để xoá, đổi `PARTITION BY` thành các cột bị trùng và lấy `rn > 1`.
 
-Câu trên vẫn phải đánh số mọi đơn. Nếu có index `(customer_id, amount DESC, id)` thì đi từng khách, mỗi người lấy ba dòng đầu bằng `CROSS JOIN LATERAL (... LIMIT 3)`, nhanh hơn trên mười lần trong lần đo của mình.
+Câu này vẫn đánh số mọi đơn. Có index `(customer_id, amount DESC, id)` thì đi từng khách và lấy ba dòng đầu bằng `CROSS JOIN LATERAL (... LIMIT 3)`, nhanh hơn trên mười lần khi mình đo.
 
 ## Dùng bảng tạm cho kết quả trung gian lớn
 
-Bảng tạm đáng dùng khi kết quả trung gian lớn và được vài câu dùng lại, thường là trong job đêm. Bảng tạm đánh được index, và planner biết nó có gì, với điều kiện bạn tự chạy `ANALYZE` sau khi đổ dữ liệu, vì autovacuum không đụng tới bảng tạm. Quên bước này, planner từng đoán 1.659 dòng cho một kết quả 50 dòng.
+**Bảng tạm hợp với kết quả trung gian lớn được vài câu dùng lại, thường là trong job đêm.**
 
-Đừng dùng nó trong request của người dùng. Bảng tạm sống theo connection, nên khi connection đã trả về pool thì bảng vẫn còn đó. Hãy tạo với `ON COMMIT DROP`.
+- Bảng tạm đánh được index.
+- Tự chạy `ANALYZE` sau khi đổ dữ liệu, vì autovacuum không đụng tới bảng tạm. Quên bước này, planner từng đoán 1.659 dòng cho kết quả 50 dòng.
+- Đừng dùng trong request của người dùng. Bảng sống theo connection, nên vẫn còn đó khi connection đã về pool. Hãy tạo với `ON COMMIT DROP`.
 
 ## Bài tập
 

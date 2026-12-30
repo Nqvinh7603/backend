@@ -81,27 +81,34 @@ flowchart TD
 - Nói chữ ký số là "mã hoá hash bằng khoá bí mật" là sai.
 ::::
 
-Khách bấm thanh toán, shop chuyển trình duyệt của họ sang cổng thanh toán với chuỗi `order=981&amount=2000000`. Chuỗi này đi qua máy của khách nên khách sửa được, và shop biết vậy, nên đã ký: gắn thêm `sha256(secret + payload)`. Thế mà vẫn có người trả 1 đồng cho đơn 2 triệu.
-
-Để thấy chữ ký đó sai ở đâu, mình dựng lại từ đầu và sửa từng lỗi một.
+Khách bấm thanh toán, shop chuyển trình duyệt của họ sang cổng thanh toán với chuỗi `order=981&amount=2000000`. Khách sửa được chuỗi này nên shop đã ký, gắn thêm `sha256(secret + payload)`. Thế mà vẫn có người trả 1 đồng cho đơn 2 triệu.
 
 ## Base64 không bảo mật vì ai cũng giải mã được
 
-Có người đề nghị đổi cả chuỗi sang Base64 cho khó nhìn. Khách dán vào một trang giải mã là đọc được, sửa xong thì mã lại. Base64 sinh ra để chở dữ liệu nhị phân qua chỗ chỉ nhận chữ, như nhét ảnh vào JSON, và nó không có khoá nào. Header `Authorization: Basic` và phần thân của JWT cũng chỉ là Base64, ai lấy được là đọc được.
+**Base64 chỉ đổi định dạng và không có khoá nào, nên ai lấy được chuỗi cũng đọc và sửa được.**
+
+Base64 sinh ra để chở dữ liệu nhị phân qua chỗ chỉ nhận chữ, như nhét ảnh vào JSON. Header `Authorization: Basic` và phần thân của JWT cũng chỉ là Base64.
 
 ## SHA-256 không chặn được người cố ý sửa dữ liệu
 
-Bước tiếp theo là gắn thêm `sha256(payload)`. Hash là một chuỗi có độ dài cố định tính từ dữ liệu. Đổi một chữ thì hash khác hẳn, và từ hash không suy ngược lại được dữ liệu. Nhưng khách sửa `amount` xong thì tự tính lại được hash, vì phép tính này không cần secret.
+**Hash không cần secret, nên khách sửa `amount` xong thì tự tính lại được hash.**
 
-Hash một mình chỉ bắt được lỗi ngẫu nhiên, như file tải về bị hỏng, hoặc tìm hai file trùng nhau. Riêng MD5 và SHA-1 thì người ta còn tạo được hai nội dung khác nhau có cùng hash, nên chỉ để làm checksum.
+Hash là chuỗi độ dài cố định tính từ dữ liệu. Từ hash không suy ngược lại được dữ liệu.
+
+- Hash một mình chỉ bắt được lỗi ngẫu nhiên, như file tải về bị hỏng, hoặc tìm hai file trùng nhau.
+- MD5 và SHA-1 chỉ để làm checksum, vì người ta tạo được hai nội dung khác nhau có cùng hash.
 
 ## Dùng HMAC để tránh tấn công length extension
 
-Shop ở đầu bài đã làm tới bước này. `sha256(secret + payload)` nghe hợp lý: không có secret thì không tính được.
+**Đừng tự ghép `sha256(secret + payload)`. HMAC băm hai lớp cùng với khoá nên người không có secret không nối thêm dữ liệu được.**
 
-Lỗ hổng nằm ở cách SHA-256 tính. Nó xử lý dữ liệu từng khối, và kết quả cuối cùng cũng chính là trạng thái để xử lý khối tiếp theo. Biết hash và độ dài secret (đoán vài chục lần là ra), người ta tính tiếp được hash của chuỗi cũ nối thêm một đoạn đệm và `&amount=1`. Mình thử bằng một đoạn Python ngắn với secret 16 byte, chữ ký giả khớp hoàn toàn mà không đụng tới secret. Cổng thanh toán lấy `amount` cuối cùng trong chuỗi, và thu 1 đồng. Kiểu tấn công này tên là length extension.
+Kết quả SHA-256 cũng là trạng thái để xử lý khối tiếp theo. Vì vậy có thể tấn công kiểu length extension:
 
-HMAC được thiết kế để chặn đúng chuyện đó, nó băm hai lớp cùng với khoá. Java có sẵn, bạn không phải tự ghép gì:
+1. Lấy hash và đoán độ dài secret, vài chục lần là ra.
+2. Tính tiếp hash của chuỗi cũ nối thêm đoạn đệm và `&amount=1`. Mình thử bằng Python với secret 16 byte, chữ ký giả khớp hoàn toàn.
+3. Cổng thanh toán lấy `amount` cuối cùng và thu 1 đồng.
+
+Java có sẵn HMAC, là nửa trên của đoạn này:
 
 ```java
 static boolean verifyHmac(byte[] key, String data, String sigHex) throws Exception {
@@ -121,23 +128,32 @@ signer.update(payload.getBytes(StandardCharsets.UTF_8));
 byte[] sig = signer.sign();                                  // 64 byte; ai có khoá công khai cũng kiểm được
 ```
 
-Nửa trên là HMAC. Để ý chỗ so sánh bằng `MessageDigest.isEqual`. `String.equals` dừng ở ký tự sai đầu tiên, nên đo thời gian trả lời là dò được chữ ký từng ký tự một.
+So sánh bằng `MessageDigest.isEqual`. `String.equals` dừng ở ký tự sai đầu tiên, nên đo thời gian trả lời là dò được chữ ký từng ký tự một.
 
-HMAC chưa chặn được việc gửi lại nguyên một request cũ. Chuyện đó cần ký thêm thời gian và một mã dùng một lần, xem [bài tấn công web](https://steelreed.com/posts/tan-cong-web-va-owasp-top-10/).
+HMAC chưa chặn được việc gửi lại nguyên một request cũ. Muốn chặn thì ký thêm thời gian và một mã dùng một lần, xem [bài tấn công web](https://steelreed.com/posts/tan-cong-web-va-owasp-top-10/).
 
 ## Dùng chữ ký số khi nhiều service cùng kiểm một token
 
-HMAC dùng chung secret, nên ai kiểm được thì cũng ký được. Giữa shop và cổng thanh toán, hay với webhook của một đối tác, như vậy là ổn. Còn access token cho 30 service nội bộ thì khác, một service lộ secret là có người phát token giả cho cả hệ thống.
+**Với HMAC, ai kiểm được thì cũng ký được. Nhiều bên cùng kiểm thì dùng chữ ký số, chỉ bên phát giữ khoá ký.**
 
-Chữ ký số tách làm hai khoá. Bên phát giữ khoá bí mật để ký, ai muốn kiểm thì lấy khoá công khai, như nửa dưới của đoạn code với Ed25519. Vì chỉ một bên ký được, bên đó cũng không chối được là mình đã ký, nên hoá đơn điện tử dùng cách này. Đổi lại, bạn phải lo việc phân phối và đổi khoá. Hai bên tin nhau và cần đơn giản thì mình vẫn chọn HMAC.
+| | HMAC | Chữ ký số |
+| --- | --- | --- |
+| Khoá | Một secret chung | Khoá bí mật để ký, khoá công khai để kiểm |
+| Lộ khoá ở bên kiểm | Phát được token giả cho cả hệ thống | Khoá công khai không ký được |
+| Chối đã ký | Được | Không, nên hoá đơn điện tử dùng cách này |
+| Hợp với | Shop và cổng thanh toán, webhook của một đối tác | Access token cho 30 service nội bộ |
+
+Nửa dưới của đoạn code dùng Ed25519. Đổi lại, bạn phải lo phân phối và đổi khoá, nên hai bên tin nhau thì HMAC vẫn đơn giản hơn.
 
 ## Mã hoá nội dung bằng AES-GCM và giới hạn của HTTPS
 
-HMAC và chữ ký số không giấu nội dung, nên ai cũng đọc được `amount`. Với đơn hàng này thì không sao. Số CCCD trong database thì phải giấu, lúc đó mới cần mã hoá. Dùng AES, ghi đủ `AES/GCM/NoPadding`, vì viết `"AES"` trơn thì Java dùng ECB và để lộ những giá trị trùng nhau. RSA và ECC chậm hơn nhiều, người ta dùng chúng để trao khoá và để ký. Phần này được hướng dẫn kỹ ở [bài 2](https://steelreed.com/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan/).
+**HMAC và chữ ký số không giấu nội dung. Dữ liệu cần giấu như số CCCD thì phải mã hoá bằng AES-GCM.**
 
-Có HTTPS rồi thì sao shop còn phải ký? HTTPS giữ kín từng chặng, từ shop tới trình duyệt, rồi từ trình duyệt tới cổng thanh toán. Ở giữa là máy của khách, nơi dữ liệu đã được giải mã và khách sửa được. Cũng đừng tắt kiểm chứng chỉ để "cho chạy được": đường truyền vẫn mã hoá, nhưng bạn không còn biết đang nói chuyện với ai. Gặp CA nội bộ thì thêm nó vào truststore.
+- Ghi đủ `AES/GCM/NoPadding`. Viết `"AES"` trơn thì Java dùng ECB và để lộ những giá trị trùng nhau.
+- RSA và ECC chậm hơn nhiều, dùng để trao khoá và để ký. Xem kỹ ở [bài 2](https://steelreed.com/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan/).
+- Đừng tắt kiểm chứng chỉ, vì bạn sẽ không biết đang nói chuyện với ai. CA nội bộ thì thêm vào truststore.
 
-Lần sau gặp một việc khác, bắt đầu từ câu mình cần đảm bảo điều gì:
+HTTPS chỉ giữ kín từng chặng: shop tới trình duyệt, trình duyệt tới cổng thanh toán. Ở giữa là máy của khách, nơi dữ liệu đã được giải mã và sửa được, nên shop vẫn phải ký.
 
 ```mermaid
 flowchart LR

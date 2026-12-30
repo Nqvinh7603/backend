@@ -84,13 +84,13 @@ Spring has already created the beans, so code only picks one. Use a `switch` bel
 long vnd = (int) amount * 26000;
 ```
 
-A 12.99 USD order charges 312,000 VND, which is 25,740 short. A 0.99 USD order charges 0. A 99,999 USD order comes out negative. The `(int)` applies before the multiplication, so the cents are gone from the start, and then two `int`s multiplied together overflow. All three cases compile, run without an error, and get noticed by accounting.
+A 12.99 USD order charges 312,000 VND, which is 25,740 short. A 0.99 USD order charges 0, because `(int)` drops the cents before multiplying. A 99,999 USD order overflows `int` and comes out negative. Nothing reports an error; accounting finds it.
 
 ## Adapter converts the SDK's money types and error codes
 
-A class that sits in the middle and turns their interface into the one you need is called an adapter. Everyone remembers to rename the methods. What gets missed is everything that comes along: money as a `double`, codes like `"00"` and `"51"`, `SocketTimeoutException`. Let those out and before long `OrderService` contains `if (code.equals("51"))`, and switching gateways means edits all over the repo.
+**An adapter turns the SDK's money types, error codes and exceptions into yours, so switching gateways doesn't mean edits all over the repo.**
 
-So I write down first what I want to receive: `Money` for amounts, and a `PaymentResult` with three outcomes. The adapter does the rest.
+Write down first what you want to receive: `Money`, and a `PaymentResult` with three outcomes.
 
 ```java
 record Money(BigDecimal amount, Currency currency) { }
@@ -117,19 +117,26 @@ final class LocalPayAdapter implements PaymentGateway {
 }
 ```
 
-The rate in this example is 26,000.5, which is where the .495 comes from. The amount is rounded exactly once, here, to the number of decimals the currency has (`Currency.getDefaultFractionDigits()` gives 0 for VND and 2 for USD). Store the rate you used on the transaction too, so a later refund has something to calculate from. And write `new BigDecimal("19.99")` with the quotes. Pass a `double` and you pass its error along with it.
+- Round exactly once, to the currency's number of decimals (`Currency.getDefaultFractionDigits()`: 0 for VND, 2 for USD).
+- Store the rate you used on the transaction so a later refund can be calculated. Here it is 26,000.5, hence the .495.
+- Write `new BigDecimal("19.99")` with the quotes. A `double` brings its error along.
+
+Let the SDK's codes leak out and `OrderService` soon contains `if (code.equals("51"))`.
 
 ## A payment timeout must return Unknown
 
-The `catch` branch returning `Unknown` is the first thing I look at when reviewing a payment adapter. A timeout only means you haven't heard the answer. The gateway may have charged the card already. Report "failed" and the customer clicks pay again, the system creates a new reference, and they pay twice.
+**A timeout only means you haven't heard the answer. The gateway may have taken the money, so the adapter must return `Unknown`.**
 
-With `Unknown`, the order sits in `PAYMENT_PENDING`. A job asks the gateway again using the same `ref`, or waits for the gateway to call back. How to ask again safely is covered in [the question on timeouts in external calls](https://steelreed.com/en/interview/microservices/idempotency-key-external-call-timeout/).
+- Report "failed": the customer clicks again, the system creates a new reference, and they pay twice.
+- Return `Unknown`: the order sits in `PAYMENT_PENDING`. A job asks the gateway again using the same `ref`, or waits for it to call back.
+
+How to ask again safely is covered in [the question on timeouts in external calls](https://steelreed.com/en/interview/microservices/idempotency-key-external-call-timeout/).
 
 ## Picking a handler in Spring with a switch or a registry
 
-A booking site has villas, homestays and resorts, each handled its own way. Something has to take a listing type and hand back the right handler, and people tend to call that something a factory.
+**Pick handlers in a way that breaks the build or stops startup when a type is missing.**
 
-With fewer than five types, a `switch` on the enum is enough, as long as you leave out `default`. Add `RESORT`, forget the case, and the compiler tells you. With a `default`, resorts quietly go down some other type's path. When several teams add types, or the handlers live in different modules, I let Spring collect them. Each handler is a bean that declares its own `type()`, and the registry takes the whole list:
+A booking site has villas, homestays and resorts, each with its own handler. With a registry, each handler is a bean that declares its `type()`, and Spring passes in the whole list:
 
 ```java
 BookingHandlerRegistry(List<BookingHandler> handlers) {
@@ -140,9 +147,16 @@ BookingHandlerRegistry(List<BookingHandler> handlers) {
 }
 ```
 
-If one is missing or duplicated the app doesn't start, so you find out during the deploy, before any guest books a homestay. The price is that no single place lists all the types anymore.
+| | `switch` on the enum | Registry |
+| --- | --- | --- |
+| Use it when | Fewer than five types | Several teams add types, handlers in many modules |
+| A type is missing | The compiler tells you, if there is no `default` | The app doesn't start |
+| The price | With a `default`, a new type takes the wrong path | No single place lists all the types |
 
-Both of these only pick an object that already exists, and the proper name for that is a simple factory. A Factory Method has an abstract method that lets a subclass decide what to create. An Abstract Factory creates a whole set that must belong together, for example the URL builder and the signature verifier of one gateway, since they share a secret. If you find a class called Abstract Factory that returns a single bean, rename it so the next reader isn't misled.
+Both only pick an existing object, which is properly called a simple factory. Two names that often get misused:
+
+- Factory Method: an abstract method lets a subclass decide what to create.
+- Abstract Factory: creates a set that must belong together, such as one gateway's URL builder and signature verifier, since they share a secret.
 
 ## Exercises
 

@@ -91,9 +91,7 @@ The URL layer checks whether a role may call an endpoint. **`@PreAuthorize`** an
 - A weak network makes the client resend the old token, and the real user is logged out.
 ::::
 
-At nine in the morning, An's app exchanges refresh token R1 for a new access token, as it does every 15 minutes. At half past nine someone else tries to exchange R1 too. They copied it just before nine, through an XSS bug.
-
-If R1 is a 30-day JWT and the server never wrote it down, nothing looks wrong. The signature is good, it hasn't expired, so the server issues a new token and will keep doing so for a month. If An logs out, that only deletes the copy on An's machine. But if the server remembers what it issued, and each token can be exchanged only once, it goes like this:
+At nine in the morning, An's app exchanges refresh token R1 for a new access token. At half past nine someone else exchanges R1 too, having copied it through an XSS bug. If R1 is a 30-day JWT the server never recorded, that person can use it all month, even if An logs out. If the server remembers each token and allows one exchange only:
 
 ```mermaid
 sequenceDiagram
@@ -108,15 +106,22 @@ sequenceDiagram
   API-->>U: 401, must log in again
 ```
 
-R1 was already exchanged and it showed up again, so two people are holding it. The server can't tell which one is An, so it cancels the whole chain. An has to log in once more, and the thief no longer has a token that works.
+R1 showing up after it was exchanged means two people hold it. The server can't tell which one is An, so it cancels the whole chain, and An has to log in again once.
 
 ## Storing the refresh token hash in the database
 
-Only the server ever reads a refresh token, so a random 256-bit string is enough. Using a JWT here tempts the next developer to think "the signature is fine, we're done" and drop the database lookup.
+**A refresh token only needs to be a random 256-bit string, and the database stores only its SHA-256.**
 
-The table stores only the SHA-256 of that string, so a leaked database doesn't leak tokens. Passwords need BCrypt because people choose guessable ones. Nobody can guess 256 random bits, so a fast hash is fine and lets you look it up through an index. Each login creates a `family_id`, and every token exchanged after that carries the same one. That way, logging out on the phone doesn't log out the laptop.
+| Choice | Reason |
+| --- | --- |
+| A random string instead of a JWT | A JWT tempts later developers to check only the signature and drop the database lookup |
+| Store the hash | A leaked database doesn't leak tokens |
+| SHA-256 instead of BCrypt | 256 random bits can't be guessed, so use a fast function that still allows an index lookup |
+| A `family_id` per login, carried by every token exchanged later | Logging out on the phone doesn't log out the computer |
 
 ## Rotating the refresh token in one transaction
+
+**The exchange must lock the row, and revoking the family must be committed even though the request returns 401.**
 
 ```java
 @Transactional(noRollbackFor = InvalidRefreshTokenException.class)   // family revocation commits even on 401
@@ -137,31 +142,37 @@ public Rotated rotate(String rawToken) {
 }
 ```
 
-The two things people leave out most often are in the first two comments, `noRollbackFor` and the row lock. Without them the code still runs and looks fine when you try it by hand. Exercise 1 at the end is exactly that situation, and you get to work out what breaks.
+- `noRollbackFor` and the row lock are what people forget most. Without them the code still runs and looks fine by hand, see Exercise 1.
+- Roles are read inside the transaction and put in a record. Return the `User` entity instead and signing the token hits `LazyInitializationException`. Don't fix that with open-in-view or `EAGER`.
+- Run a nightly job to `DELETE` expired tokens.
 
-The roles are read inside the transaction and put into a record. If you return the `User` entity itself, the code that signs the token runs into a `LazyInitializationException`. Don't cure that with open-in-view or `EAGER`.
-
-The row lock has a downside. When two tabs exchange R1 at once, the second one waits, then finds R1 already revoked, and An is logged out for nothing. So the frontend should allow only one refresh request at a time. A weak connection causes something similar, see exercise 2.
-
-Expired tokens just stay in the table, so add a nightly job that `DELETE`s them.
+The row lock has a downside: when two tabs exchange R1, the second waits, finds R1 revoked, and An is logged out for nothing. The frontend should run only one refresh request at a time. A weak network causes something similar, see exercise 2.
 
 ## Sending the refresh token in an HttpOnly cookie, and logout
 
-The refresh token reaches the browser in a cookie with `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript can't read it, and thanks to `Path` the browser only sends it to endpoints under `/api/v1/auth`, such as refresh and logout. If the frontend is on a different site altogether, `Strict` keeps the cookie from being sent, so you need `None` plus a CSRF token.
+**Send the refresh token in a cookie with `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` so JavaScript can't read it.**
 
-On logout, revoke the family and return the cookie with `Max-Age=0`. An access token that is already out lives through the rest of its 15 minutes. Most systems can accept that. If you need to cut it off at once, add a blocklist by `jti`.
+| Situation | What to do |
+| --- | --- |
+| Normal requests | Because of `Path`, the cookie only goes to endpoints under `/api/v1/auth`, such as refresh and logout |
+| The frontend is on a completely different domain | `Strict` stops the cookie, so switch to `None` and add a CSRF token |
+| Logout | Revoke the whole family and return the cookie with `Max-Age=0` |
+
+An access token already issued lives out its 15 minutes. Most systems can accept that. To cut it off at once, add a blocklist by `jti`.
 
 ## @PreAuthorize returns 403 even when the role has permission
 
-Once there is a token, the next question is what this person may do. Spring Security only knows one thing, a string called `GrantedAuthority`. A role is the same string with `ROLE_` in front, so `hasRole('ADMIN')` looks for `ROLE_ADMIN`.
+**URL permissions and `@PreAuthorize` are two separate checks. A request has to pass both.**
 
-In the lab behind this post, permissions are stored in the database as a method and a path. For example, the HR role may call `DELETE /api/v1/users/{id}`. A custom `AuthorizationManager` looks at that table on every request, so permissions can change without a deploy. And yet HR gets a 403 when deleting a user, because the method inside has `@PreAuthorize("hasRole('ADMIN')")`.
+In the lab, the HR role may `DELETE /api/v1/users/{id}` according to a database table, yet it still gets 403 because the method inside has `@PreAuthorize("hasRole('ADMIN')")`. `hasRole('ADMIN')` looks for the authority string `ROLE_ADMIN`.
 
-The two layers check different things. The outer one checks whether this role may call this endpoint. The inner one holds rules a URL can't express, such as admins not being allowed to delete themselves. I keep rules that change often in the table, and business rules in `@PreAuthorize` or the service, with a note so the next person doesn't have to search in two places.
+| Layer | Checks | Rules to keep here |
+| --- | --- | --- |
+| `AuthorizationManager` reading the table | May this role call this endpoint | Rules that change often, with no deploy needed |
+| `@PreAuthorize` or the service | What a URL can't express, like an admin not deleting their own account | Business rules |
 
-Under heavy load, cache permissions per role and clear the cache when someone edits them. Don't put the whole list into the JWT, because a permission you removed would keep working until the token expires.
-
-If the app has an `@ExceptionHandler(Exception.class)`, add a separate handler for `AccessDeniedException`. Without it, the 403 from `@PreAuthorize` turns into a 500.
+- Under high load, cache permissions by role and clear the cache on edits. Don't put the whole permission list in the JWT, because a removed permission stays valid until the token expires.
+- If the app has `@ExceptionHandler(Exception.class)`, add a handler for `AccessDeniedException`, or the 403 from `@PreAuthorize` turns into a 500.
 
 ## Exercises
 

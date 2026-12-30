@@ -84,15 +84,11 @@ Interface Segregation yêu cầu phía gọi chỉ thấy những method nó dù
 - Tách microservice chỉ vì muốn theo SRP.
 ::::
 
-Tài chính nhờ đổi chiết khấu khách VIP từ 10% xuống 8%. Dev mở `BookingReportService`, class vừa tính tiền, vừa dựng file CSV, vừa gửi mail. Sửa xong con số, tiện đang mở file, bạn ấy xếp lại thứ tự cột cho dễ nhìn.
-
-Chiết khấu tính đúng. Nhưng job đối soát đọc CSV theo vị trí cột, và nó đọc nhầm cột suốt hai ngày.
+Tài chính nhờ đổi chiết khấu khách VIP từ 10% xuống 8%. Dev mở `BookingReportService`, class vừa tính tiền, vừa dựng file CSV, vừa gửi mail, sửa xong thì tiện tay xếp lại thứ tự cột. Chiết khấu tính đúng, nhưng job đối soát đọc CSV theo vị trí cột, và nó đọc nhầm cột suốt hai ngày.
 
 ## SRP, Open/Closed và Dependency Inversion trong class báo cáo
 
-Chạy `git log` trên file đó sẽ thấy commit "sửa chiết khấu" của tài chính nằm xen với "sửa định dạng" của vận hành. Hai nhóm người, hai lý do, cùng một class.
-
-Chữ S (Single Responsibility) hay được dạy là "class chỉ làm một việc", nên nhiều người tách nhỏ tới từng method. Câu hỏi dễ dùng hơn là: ai có quyền yêu cầu class này thay đổi? Mỗi nhóm một class, và class gọi chúng chỉ điều phối.
+**Mỗi nhóm người có quyền yêu cầu thay đổi thì có một class riêng, và class gọi chúng chỉ điều phối.**
 
 ```java
 // O: thêm loại khách = thêm một class, RevenueCalculator không đổi
@@ -116,27 +112,49 @@ final class DailyReportJob {
 // VIP 2.000.000 -> 1.800.000; test không cần SMTP
 ```
 
-Giờ PR đổi chiết khấu không có lý do gì để mở `CsvFormatter`. Đoạn code này còn áp dụng hai nguyên lý nữa là O và D.
+| Nguyên lý | Trong đoạn code | Được gì |
+| --- | --- | --- |
+| S (Single Responsibility) | Tài chính, vận hành, gửi mail tách riêng | Đổi chiết khấu không phải mở `CsvFormatter` |
+| O (Open/Closed) | `DiscountPolicy` | Khách nhân viên giảm 30% là một class mới, `RevenueCalculator` giữ nguyên |
+| D (Dependency Inversion) | `ReportSender` nằm ở package nghiệp vụ | Test tính tiền không cần SMTP |
 
-Chữ O (Open/Closed) nằm ở `DiscountPolicy`. Thêm loại khách nhân viên giảm 30% là viết một class mới, `RevenueCalculator` đang chạy ổn nên không phải sửa. Nếu tập biến thể đã đóng, ví dụ kết quả thanh toán chỉ có `Success`, `Declined`, `Pending`, mình lại chọn sealed interface với `switch`. Thêm loại thứ tư, compiler chỉ ra từng chỗ còn thiếu nhánh. Cách này phải sửa code cũ, nhưng compiler không để bạn bỏ sót chỗ nào.
+Tập biến thể đã đóng, như `Success`, `Declined`, `Pending`, thì mình chọn sealed interface với `switch`: phải sửa code cũ, nhưng compiler chỉ ra từng chỗ thiếu nhánh.
 
-Chữ D (Dependency Inversion) nằm ở chỗ đặt `ReportSender`. Interface ở package nghiệp vụ, phần gửi mail ở ngoài implement nó, nên test tính tiền không cần SMTP. Nguyên lý này quy định package nào import package nào, còn Dependency Injection là cách Spring đưa object vào. Hai chuyện đó khác nhau, xem [IoC và DI](https://steelreed.com/posts/ioc-va-dependency-injection/).
+Dependency Inversion quy định package nào import package nào. Dependency Injection là cách Spring đưa object vào, xem [IoC và DI](https://steelreed.com/posts/ioc-va-dependency-injection/).
 
 ## Liskov Substitution: cài đặt mới phải giữ đúng hợp đồng
 
-Có interface rồi sẽ có người viết cài đặt thứ hai, và compiler chỉ kiểm được chữ ký. Một cổng thanh toán giả trả "thành công" mà không trừ đồng nào vẫn biên dịch được. Một lớp con từ chối input mà lớp cha vẫn nhận cũng vậy.
+**Compiler chỉ kiểm chữ ký, nên cần test để chắc cài đặt mới giữ đúng điều interface đã hứa.**
 
-Chữ L (Liskov Substitution) cấm cả hai kiểu đó. So với hợp đồng của interface, cài đặt mới không được đòi đầu vào chặt hơn (tiền điều kiện) và không được bảo đảm kết quả ít hơn (hậu điều kiện). Khi phía gọi phải dùng `instanceof` để xử lý riêng một lớp con thì hợp đồng đã bị vi phạm. Để phát hiện sớm, viết một bộ test cho interface rồi chạy nó với mọi cài đặt, kể cả bản fake dùng trong test. Bộ đó gọi là contract test.
+Một cổng thanh toán giả trả "thành công" mà không trừ đồng nào vẫn biên dịch được. Chữ L (Liskov Substitution) cấm cài đặt mới:
+
+- Đòi đầu vào chặt hơn hợp đồng (tiền điều kiện), như từ chối input mà lớp cha vẫn nhận.
+- Bảo đảm kết quả ít hơn hợp đồng (hậu điều kiện).
+
+Phía gọi phải dùng `instanceof` cho riêng một lớp con là hợp đồng đã vỡ. Hãy viết một bộ test cho interface rồi chạy với mọi cài đặt, kể cả bản fake, gọi là contract test.
 
 ## Interface Segregation: chia interface theo nơi sử dụng
 
-Bạn cần đúng một method mà interface có mười, nên bản giả viết tay cho test phải cài đủ cả mười. Hoặc một class ném `UnsupportedOperationException` ở những method nó không làm được. Chữ I (Interface Segregation) yêu cầu chia interface theo nơi sử dụng: code chỉ đọc dữ liệu thì nhận interface chỉ có các method đọc. Interface vốn đã nhỏ và chỉ một nơi dùng thì không cần chia.
+**Code chỉ đọc dữ liệu thì nên nhận interface chỉ có các method đọc.**
+
+Hai dấu hiệu cần chia interface, theo chữ I (Interface Segregation):
+
+- Bạn cần một method mà bản giả viết tay cho test phải cài đủ cả mười.
+- Class ném `UnsupportedOperationException` ở những method nó không làm được.
+
+Interface đã nhỏ và chỉ một nơi dùng thì không cần chia.
 
 ## Khi nào không nên áp dụng SOLID
 
-Nhờ AI "refactor theo SOLID", bạn rất dễ nhận về sáu interface và một factory bọc quanh một class vốn không có vấn đề. Khi duyệt, mình thử hỏi: nếu tuần sau tài chính lại đổi chiết khấu thì phải sửa mấy file? Nếu nhiều hơn trước thì lần refactor đó làm code khó sửa hơn.
+**Refactor xong mà lần đổi tiếp theo phải sửa nhiều file hơn trước thì code đã khó sửa hơn.**
 
-Interface chỉ có một cài đặt thường bỏ được. Ngoại lệ là chỗ giáp với database, mail, HTTP hay đồng hồ, vì ở đó test cần bản thay thế. Điểm mở rộng thì đợi biến thể thứ ba, hoặc thứ hai nếu cái thứ ba đã nằm trong kế hoạch. Và nếu mười class lần nào cũng phải sửa cùng nhau, gộp chúng lại sẽ dễ bảo trì hơn.
+Nhờ AI "refactor theo SOLID", bạn dễ nhận về sáu interface và một factory quanh một class vốn ổn. Khi duyệt, hãy đếm số file phải sửa nếu đổi chiết khấu lần nữa.
+
+| Trường hợp | Nên làm |
+| --- | --- |
+| Interface chỉ có một cài đặt | Bỏ, trừ chỗ giáp database, mail, HTTP, đồng hồ, vì test cần bản thay thế |
+| Muốn thêm điểm mở rộng | Đợi biến thể thứ ba, hoặc thứ hai nếu cái thứ ba đã có kế hoạch |
+| Mười class luôn phải sửa cùng nhau | Gộp lại |
 
 ## Bài tập
 

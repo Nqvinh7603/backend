@@ -82,11 +82,11 @@ flowchart TD
 - Using `@SneakyThrows` with `@Transactional`, so a failed booking still commits.
 ::::
 
-The booking flow has seven steps in one `@Transactional` method. While the site only had homestays, you could read it from top to bottom and understand it. Then came apartments: check that the building is open, and notify its management. A developer added `if (type == APARTMENT)` to two steps. Resorts need a deposit, villas need the owner to confirm. By now every step has branches, and each new type means editing the class all the other types share.
-
-The order of the seven steps is the same for every type. Only the content of a few steps differs. [Strategy in the previous post](https://steelreed.com/en/posts/design-pattern-qua-refactor/) replaces the whole way of doing something. Here we want to keep the order and change only the content of a few steps.
+The booking flow has seven steps in one `@Transactional` method. Then came apartments, and a developer added `if (type == APARTMENT)` to two steps. Resorts need a deposit, villas need the owner to confirm, and now every step has branches. The order is the same for every type and only a few steps differ, so there is no need to replace the whole approach like [Strategy in the previous post](https://steelreed.com/en/posts/design-pattern-qua-refactor/).
 
 ## Template Method keeps the order of steps in the parent class
+
+**The parent class keeps the order of steps in a `final` method, and subclasses only fill in a few of them.**
 
 ```java
 abstract class BookingTemplate {
@@ -108,25 +108,32 @@ abstract class BookingTemplate {
 // villa (overrides nothing):  OK [nights locked, email guest]
 ```
 
-This is called Template Method. A subclass can't change the order because `book` is `final`, and can't skip the guest check because `validate` is `private`. It only overrides the two empty methods, called hooks. A villa overrides nothing and can still be booked.
+| Declaration | Use it for | Subclass |
+| --- | --- | --- |
+| `final`, like `book` | The order of steps | Can't change it |
+| `private`, like `validate` | A step that must not be skipped | Can't override it |
+| `abstract` | A step every type must have, such as confirming a booking | The compiler requires it |
+| Empty method (a hook), like `afterBooked` | An optional step | The compiler says nothing if it's forgotten |
 
-Empty hooks have a downside: if a new type forgets to write one, the compiler says nothing. When every type must have a step, such as how a booking gets confirmed, declare it `abstract` so the compiler requires it.
-
-And if `validate` is made `protected` "for flexibility", sooner or later a subclass overrides it, forgets to call `super`, and from that day nobody checks capacity. If these kinds of methods are still new to you, read [abstract classes and interfaces](https://steelreed.com/en/posts/abstract-class-va-interface/) first.
+If `validate` is `protected`, sooner or later a subclass overrides it, forgets to call `super`, and nobody checks capacity any more. These kinds of methods are covered in [abstract classes and interfaces](https://steelreed.com/en/posts/abstract-class-va-interface/).
 
 ## The Spring proxy ignores @Transactional inside the template
 
-`lockAndPrice` uses `FOR UPDATE`, so it has to run in a transaction, and many people would put `@Transactional` on `book`. But `book` is `final`. Spring opens transactions through a subclass it generates at runtime (a CGLIB proxy), and a subclass can't override a `final` method. The call runs on the proxy object itself, where the dependencies are still `null`, with no transaction at all. Put `@Transactional` on the `BookingService` outside, the one that calls the template.
+**Put `@Transactional` on the `BookingService` outside, the one that calls the template. Inside the template it has no effect.**
 
-Putting `@Transactional(propagation = REQUIRES_NEW)` on a step like `afterBooked` doesn't help either. The template calls it through `this`, which bypasses the proxy, and the annotation is ignored without any warning. A step that needs its own transaction should move to another bean. [The traps of @Transactional](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/) goes into this.
+| You write | What happens |
+| --- | --- |
+| `@Transactional` on `book` | `book` is `final`, so the CGLIB proxy, a subclass Spring generates at runtime, can't override it. The call runs on the proxy, where dependencies are `null`, with no transaction |
+| `REQUIRES_NEW` on `afterBooked` | The template calls it through `this`, bypassing the proxy, and the annotation is ignored without warning |
+| Lombok's `@SneakyThrows` | Checked exceptions don't roll back, so the booking fails and the data is committed anyway |
 
-If you see Lombok's `@SneakyThrows` in this flow, check that too. It lets you throw checked exceptions without declaring `throws`, while Spring by default only rolls back on `RuntimeException` and `Error`. The booking reports a failure and the data is committed anyway.
+A step that needs its own transaction should move to another bean. See also [the traps of @Transactional](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/).
 
 ## Switching to composition when variants combine
 
-A Java class has one parent. Corporate guests have their own rules, long stays have theirs, and one booking can be an apartment with both. When you need a class name like `CorporateLongStayApartmentBooking`, inheritance no longer fits.
+**One booking can be an apartment and also have corporate rules, but a class has only one parent. That's when to combine lists of rules.**
 
-That's the time to switch to composition. Each rule is an object, and each listing type is a list of rules:
+Needing a class name like `CorporateLongStayApartmentBooking` is a sign that inheritance no longer fits.
 
 ```java
 interface BookingRule { void check(Homestay h, BookingRequest r); }
@@ -139,9 +146,13 @@ Map<ListingType, BookingPolicy> policies = Map.of(
     VILLA,     new BookingPolicy(List.of(GUEST_LIMIT), List.of(EMAIL_GUEST)));
 ```
 
-A new rule is one more item in a list, and each rule has its own test. What you lose is seeing the whole flow in one place: to know what a villa goes through, you have to read the policy declarations. It's also easy to forget a type, so walk through `ListingType.values()` in the constructor and throw if one is missing. The app then stops at startup with `no policy for APARTMENT`, before any guest books.
+| | Template Method | Composition |
+| --- | --- | --- |
+| Choose it when | Two or three types, stable order | Variants combine, or subclasses override more than half the steps |
+| You gain | The whole flow in one place | A new rule is one more list item, with its own test |
+| You lose | Only one parent class | You must read the policy declarations to know what a villa goes through |
 
-With two or three types and a stable order of steps, I still use Template Method because it reads better. When subclasses have to override more than half the steps, or variants start to combine, switch to composition.
+So that no type is forgotten, walk through `ListingType.values()` in the constructor and throw if one is missing. The app then stops at startup with `no policy for APARTMENT`.
 
 ## Exercises
 

@@ -78,23 +78,23 @@ flowchart TD
 - Saying QUIC retransmits lost TCP packets, when QUIC runs on UDP.
 ::::
 
-A football app pushes live scores to 1 million viewers over WebSocket. A goal is scored, the load climbs, and one of the nodes holding connections dies. The 200,000 phones on it lose their connection together, and a second later they all reconnect together. The remaining nodes have to handle all those handshakes, logins and state reloads at once, and go down one after another.
-
-There are two questions here. Do people watching a score need WebSocket? And if they do, who holds that million connections?
+A football app pushes live scores to 1 million viewers over WebSocket. A goal is scored, load jumps, and one node holding connections dies. 200,000 devices drop, and one second later they all reconnect together. The remaining nodes have to handshake, authenticate and reload state at once, and they go down one after another.
 
 ## Use SSE when the client only receives data
 
-The simplest way to find out what's new is to ask again every 30 seconds (polling). For an unread notification count that is fine, so don't build anything more.
+**When data only flows from the server down, use SSE. WebSocket is for cases where both sides send.**
 
-If it has to be faster but the data only flows down from the server, such as scores, prices or the progress of a file, use server-sent events (SSE). It is an HTTP response that never closes, and the server writes another line when there is news. The browser reconnects by itself when it drops. Run it over HTTP/2, because with HTTP/1.1 a browser opens only about six connections per domain.
+| Approach | Good for | What to know |
+| --- | --- | --- |
+| Polling: ask again every 30 seconds | Unread notification count | If it is enough, build nothing more |
+| Server-sent events (SSE): an HTTP response that stays open while the server adds lines | Scores, prices, file progress | The browser reconnects by itself. Use HTTP/2, because HTTP/1.1 allows only about six connections to one domain |
+| WebSocket: a two-way channel | Chat, games, editing together | You handle authentication, reconnecting, and heartbeats to know the other side is alive |
 
-WebSocket opens a channel in both directions and suits chat, games and shared documents. In exchange, you take over everything the browser was doing for you: heartbeats to know the other side is alive, authentication, reconnecting. Load balancers also like to cut silent connections, so the heartbeat interval must be shorter than their idle timeout.
-
-The score app above only sends data one way, so SSE is enough.
+Load balancers often cut silent connections, so send heartbeats more often than the balancer's idle timeout. The score app only sends one way, so SSE is enough.
 
 ## Separate the WebSocket gateway and choose a broker behind it
 
-Whichever you choose, a million open connections need memory and file descriptors. If you keep them inside your business service, every deploy disconnects every user.
+**Let a separate gateway hold connections and receive messages through a broker, so deploying a business service doesn't disconnect users.**
 
 ```mermaid
 flowchart TB
@@ -103,21 +103,36 @@ flowchart TB
   K --> G2["WebSocket gateway 2"] --> C2["Client"]
 ```
 
-A gateway only holds connections and passes messages on. The business service sends one message to the broker, and every gateway with someone interested pushes it down. More gateways means more capacity.
+A million open connections still need memory and file descriptors. The gateway only holds connections and passes messages on, so adding gateways adds capacity.
 
-The rest is up to the client. When the connection drops, it should wait a random time before reconnecting, and longer the next time (backoff with jitter). Spread 200,000 phones over 30 seconds and it is under 7,000 a second, which the remaining nodes can take. The server should also limit handshakes per second to protect itself.
+To stop every device from reconnecting at once:
 
-When the receivers are weak devices on a shaky network, such as sensors or door locks, there is MQTT. A device subscribes to topics and picks a delivery level: 0 may lose a message, 1 may repeat it, 2 delivers exactly once and is the slowest.
+- The client waits a random time, longer the next time (backoff with jitter). 200,000 devices spread over 30 seconds is under 7,000 per second.
+- The server limits the number of handshakes per second.
 
-As for the broker behind it, choose by whether a message is still needed after it is sent. If nobody needs old scores, Redis pub/sub is enough. When the events are used elsewhere too, or have to be read again, I choose Kafka. When each message is a job to be done, with routing keys or delays, RabbitMQ. [The comparison post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/) goes through the cases one by one.
+Choose the broker by whether a message is still needed after sending:
+
+| Need | Choose |
+| --- | --- |
+| Nobody needs old messages, like scores | Redis pub/sub |
+| The events are used elsewhere too, or have to be read again | Kafka |
+| Each message is a job to do, with routing keys or delays | RabbitMQ |
+| Weak devices on unstable networks, like sensors or door locks | MQTT, with a delivery level: 0 may lose messages, 1 may repeat them, 2 is exactly once and slowest |
+
+See also [the comparison post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/) on Kafka and RabbitMQ.
 
 ## Scoring payment fraud within 100 ms
 
-A common interview problem: 50 million transactions a day, a peak of about 3,000 a second, and each one needs a risk score before it goes through, with a p99 under 100 ms.
+**Make the step the customer waits for synchronous, and let it read only precomputed numbers. Everything else goes through Kafka.**
 
-Start by separating the work the customer has to wait for from the work that can happen later. The customer is looking at the payment screen, so scoring has to be synchronous: Payment calls the Risk API over gRPC with a 100 ms deadline and gets back `ALLOW`, `REVIEW` or `DENY`. Everything else, such as computing features or learning from transactions that are disputed weeks later, goes through Kafka.
+A common question: 50 million transactions a day, a peak of about 3,000 per second, risk scored before approval, p99 under 100 ms.
 
-To make it in 100 ms, the Risk API can't scan a database. It reads numbers prepared in Redis, for instance how many times this card was used in the last hour:
+| Work | How it runs |
+| --- | --- |
+| Scoring risk | Payment calls the Risk API over gRPC with a 100 ms deadline and gets `ALLOW`, `REVIEW` or `DENY` |
+| Computing features, learning from transactions disputed weeks later | Through Kafka |
+
+The Risk API must not scan a database. It reads precomputed numbers in Redis, for example how often this card was used in the past hour:
 
 ```java
 // Run in a pipeline or Lua script to keep one round trip
@@ -130,9 +145,14 @@ redis.expire(key, 3_700);                                   // unused cards expi
 if (countLastHour > 10) return Decision.REVIEW;
 ```
 
-Each transaction is an element scored by its time; remove what is older than an hour, then count. Put the commands in one pipeline or Lua script so they cost a single round trip.
+Put the commands in one pipeline or Lua script so they cost one round trip.
 
-Then the interviewer will ask what happens when the Risk API doesn't answer in time. Let everything through and fraudsters wait for exactly that moment; block everything and you lose revenue. My answer depends on the amount: small transactions go through and are scored later, large ones need an OTP. Be careful with new rules as well, and let them run for a while only recording results before they are allowed to block anyone.
+If the Risk API is late, approving everything gives fraudsters a moment to wait for, and blocking everything loses revenue. I split by amount:
+
+- Small transactions: approve now and score later.
+- Large transactions: ask for an OTP.
+
+Let a new rule run for a while in record-only mode before it blocks anyone.
 
 ## Exercises
 

@@ -84,7 +84,7 @@ Start from `private` and widen access only when you must, because closing someth
 - Forgetting the no-arg constructor JPA and Jackson need.
 ::::
 
-At the end of the month, accounting asks why 41 invoices have a negative quantity. You open the code, and this is all there is to the order class:
+At the end of the month, accounting asks why 41 invoices have a negative quantity. This is all there is to the order class:
 
 ```java
 public class Order {
@@ -93,19 +93,27 @@ public class Order {
 }
 ```
 
-A search of the project finds 23 places that assign to `quantity`. One of them is a job that imports orders from a file. It met a line with -3 and stored -3. Adding an `if` to that job settles today's problem. There are still 22 other places, though, and next week somebody will write the 24th.
+The project has 23 places that assign to `quantity`. One is a job that imports orders from a file; it met a line with -3 and stored -3. An `if` in that job settles today's problem, but next week somebody will write the 24th place.
 
 ## Classes, objects and comparing with ==
 
-First, the names of the parts in that code. `Order` is a class: it says what an order is made of. `id` and `quantity` are fields, the places where data is kept. Writing `new Order()` creates one particular order, called an object (or an instance). Create 500 orders and you have 500 objects, each with its own `quantity`.
+**A variable only holds a reference, so `==` asks whether two variables point to the same object. To compare contents, use `equals`.**
 
-A variable doesn't contain the whole object. It only holds a reference, which you can think of as the address where the object lives. So `==` between two orders only asks whether both variables point to the same object. Two orders created separately with identical contents still give `false`. Comparing contents is the job of `equals`, covered in [part 2](https://steelreed.com/en/posts/bat-bien-equals-hashcode-va-final/).
+| Name | In the example |
+| --- | --- |
+| Class | `Order`, which says what an order is made of |
+| Field | `id`, `quantity`, where data is kept |
+| Object (instance) | One particular order created with `new Order()`, with its own `quantity` |
+| Reference | The address where the object lives |
+| Method | Something an object can do; this `Order` has none |
 
-A class can also have methods, the things an object knows how to do. The `Order` above has none. It holds the quantity, but anyone can write whatever they like into it.
+Two orders created separately with identical contents still give `false` with `==`. [Part 2](https://steelreed.com/en/posts/bat-bien-equals-hashcode-va-final/) covers `equals`.
 
 ## Use private and a constructor to block negative quantities
 
-The rule here is that the quantity is always greater than 0. Something that must be true at all times is called an invariant. The best place to guard it is inside `Order`:
+**Lock the field with `private` and check in the constructor and methods, and nobody can create an order with a negative quantity.**
+
+The rule "the quantity is always greater than 0" is called an invariant, something that must be true at all times.
 
 ```java
 public final class Order {
@@ -130,11 +138,10 @@ public final class Order {
 // new Order("o1", -3);  // IllegalArgumentException: quantity must be > 0
 ```
 
-`private` means that only code inside `Order` can access the field. As soon as you change `public` to `private`, the compiler (the program that translates Java code) reports `quantity has private access in Order` at every place that writes to it directly. That is your list of 23 places to fix.
-
-The part with the same name as the class and no return type is the constructor. It runs once, at `new`. With the check there, an order with quantity -3 is never created, because `throw` stops the constructor and reports the error. `this.id` is the field of the object being created, and `id` is the value the caller passed in. The second constructor calls the first one with `this(id, 1)`, so the rule is written only once.
-
-To add more items, you call `addItems`, and that method checks too. I left out `setQuantity` on purpose. A setter that stores whatever it receives without checking is no better than a public field.
+- `private`: only code inside `Order` can access the field. The compiler reports `quantity has private access in Order` at every direct write, which gives you the list of 23 places to fix.
+- Constructor: runs once, at `new`. `throw` stops it, so an order with quantity -3 is never created.
+- `this(id, 1)`: calls the first constructor, so the rule is written once.
+- No `setQuantity`: a setter that stores anything without checking is no better than a public field.
 
 ```mermaid
 flowchart LR
@@ -144,19 +151,30 @@ flowchart LR
   M --> O
 ```
 
-At the start, `new Order()` worked because Java adds an empty constructor to a class that has none. Once you write your own, Java no longer adds the empty one. JPA, the Java standard for reading and writing a database, needs it to create objects. If you store `Order` with JPA, add an empty constructor back as `protected`, and remove `final` from the class and from the `id` field.
+Once you write a constructor, Java no longer adds an empty one, and JPA needs it to create objects. To store `Order` with JPA, add an empty `protected` constructor and remove `final` from the class and the `id` field.
 
 ## Four access levels: private, package, protected, public
 
-Java has four levels of access, and `private` is the tightest. Next comes the default level, when you write no keyword (package-private), which lets only classes in the same package see each other. A package is a group of related classes kept in one folder, such as `com.shop.order`. Then there is `protected`, meant for subclasses that inherit from the class, and many people forget that every class in the same package can see it too. The widest is `public`, which anyone can call.
+**Start with `private` and open up only when someone really needs it, because closing something `public` breaks the code that calls it.**
 
-I start with `private` and open things up when someone really needs them. You can widen access at any time, but closing something that was already `public` breaks the code of whoever is calling it. If a class only carries data and has no rule to check, write it as a `record` and keep it short.
+| Level | Who can see it |
+| --- | --- |
+| `private` | Only the class itself |
+| No keyword (package-private) | Classes in the same package, a group sharing one folder such as `com.shop.order` |
+| `protected` | Subclasses, and also every class in the same package |
+| `public` | Everyone |
+
+If a class only carries data and has no rule to check, write it as a `record`.
 
 ## A static field is shared by every object of the class
 
-`CREATED` counts how many orders have been created. A normal field has one copy per object. A `static` field has one copy for the whole class, so all 500 orders add to the same counter. It is an `AtomicInteger` because several threads (lines of execution) may create orders at the same time, and `++` on a plain `int` would lose some of the counts.
+**A `static` field has one copy for the whole class, so don't keep any one person's data in it.**
 
-A `static final` constant with an immutable value is safe. The thing to be careful with is `static` data that changes. Keep customers' carts in a `static` field and every request to the server modifies the same place, and the data stays there until the application stops. Exercise 1 is exactly this case.
+| `static` field | Is it safe? |
+| --- | --- |
+| A `static final` constant with an immutable value | Yes |
+| The counter `CREATED` | With `AtomicInteger`, because `++` on an `int` loses counts when several threads create orders |
+| Customers' carts | No. Every request modifies the same place, and the data stays until the application stops (Exercise 1) |
 
 ## Exercises
 

@@ -140,43 +140,47 @@ Job đối soát đêm đọc 12.000 đơn từ một file JSON:
 List<Order> orders = objectMapper.readValue(json, List.class);
 ```
 
-Dòng này biên dịch được, chỉ kèm một cảnh báo unchecked. Test chạy với list rỗng nên xanh. Lên production, `orders.get(0).total()` ném `ClassCastException`, nói rằng `LinkedHashMap` không ép được sang `Order`. Chỗ ném lỗi cách chỗ đọc JSON ba tầng gọi hàm, và file có dòng đó thì gần đây không ai sửa.
+Dòng này biên dịch được, chỉ kèm một cảnh báo unchecked. Test chạy với list rỗng nên xanh. Lên production, `orders.get(0).total()` ném `ClassCastException`: `LinkedHashMap` không ép được sang `Order`. Chỗ ném lỗi cách chỗ đọc JSON ba tầng gọi hàm.
 
 ## Type erasure xoá kiểu generic sau khi biên dịch
 
-`List.class` chỉ nói với Jackson "cho tôi một cái list". Nó không biết trong đó là đơn hàng nên dựng mỗi phần tử thành một `LinkedHashMap`. Gán list đó vào `List<Order>` thì compiler không kiểm được, đành cảnh báo rồi cho qua.
-
-Tới lúc chạy cũng không ai kiểm nữa. Java soát kiểu khi biên dịch, sau đó bỏ phần trong dấu `<>` khỏi object, gọi là type erasure. Đổi lại, ở mỗi chỗ lấy phần tử ra, compiler tự chèn một phép ép kiểu.
+**Java soát kiểu khi biên dịch rồi bỏ phần trong `<>` khỏi object (type erasure), nên lúc chạy không ai biết list chứa kiểu gì.**
 
 ```java
 // lúc chạy hai list là cùng một class
 new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass();   // true
 ```
 
-Vì vậy lỗi xảy ra ở `get()`, nơi có phép ép kiểu, còn lúc thêm nhầm kiểu vào thì không có lỗi nào. Gặp `ClassCastException` ở một dòng trông không có gì sai, hãy tìm ngược lại xem list đó nhận dữ liệu từ đâu.
+`List.class` không cho Jackson biết phần tử là đơn hàng, nên Jackson dựng mỗi phần tử thành `LinkedHashMap`. Compiler tự chèn phép ép kiểu ở chỗ lấy ra, nên lỗi nằm ở `get()`. Gặp `ClassCastException` lạ, hãy tìm ngược xem list nhận dữ liệu từ đâu.
 
-Từ đó suy ra được phần lớn những điều generics không cho làm. `new T()` không viết được vì lúc chạy không biết `T` là class nào. `obj instanceof List<String>` với một `Object` bất kỳ cũng vậy. Hai hàm `f(List<String>)` và `f(List<Integer>)` xoá kiểu xong thì trùng chữ ký, nên không đứng chung một class được.
+Những thứ không viết được vì type erasure:
+
+- `new T()`: lúc chạy không biết `T` là class nào.
+- `obj instanceof List<String>` với một `Object` bất kỳ: cùng lý do.
+- `f(List<String>)` và `f(List<Integer>)` trong một class: xoá kiểu xong thì trùng chữ ký.
 
 ## Truyền kiểu generic cho Jackson bằng TypeReference
 
-Cần kiểu lúc chạy thì truyền nó vào như một giá trị. Với JSON, giá trị đó là `TypeReference`:
+**Cần kiểu lúc chạy thì truyền nó vào như một giá trị. Với JSON, giá trị đó là `TypeReference`.**
 
 ```java
 // nhớ dấu {}
 List<Order> orders = objectMapper.readValue(json, new TypeReference<List<Order>>() {});
 ```
 
-Cặp ngoặc `{}` tạo ra một class con không tên. Kiểu ghi trong khai báo của class con này được giữ lại trong file `.class`, và Jackson đọc từ đó. Người ta gọi chung kiểu làm này là type token.
+Cặp ngoặc `{}` tạo ra một class con không tên. Kiểu ghi trong khai báo của class con được giữ lại trong file `.class`, và Jackson đọc từ đó. Cách này gọi là type token.
 
-Khi chỉ cần một class đơn thì `Class<T>` là đủ, ví dụ `readValue(json, Order.class)`. Khi hàm generic của bạn cần tạo object mới thì nhận một `Supplier<T>`, người gọi truyền `Order::new`, khỏi đụng tới reflection.
+| Cần gì | Truyền gì |
+| --- | --- |
+| Kiểu có `<>` như `List<Order>` | `TypeReference` |
+| Một class đơn | `Class<T>`, ví dụ `readValue(json, Order.class)` |
+| Tạo object mới trong hàm generic | `Supplier<T>`, người gọi truyền `Order::new`, khỏi dùng reflection |
 
 ## Chọn extends hay super cho tham số collection (PECS)
 
-Chuyện thứ hai hay gặp là lúc tự viết hàm. Bạn khai báo tham số `List<Number>`, người khác đưa `List<Integer>` vào và compiler từ chối, dù `Integer` là con của `Number`.
+**Tham số chỉ đọc ra thì dùng `? extends T`, chỉ ghi vào thì dùng `? super T`. Quy tắc này gọi là PECS: producer extends, consumer super.**
 
-Nó từ chối đúng. Nếu cho qua, trong hàm bạn có quyền `add(3.14)`, và list số nguyên của người ta có một số lẻ nằm trong. Mảng thì cho qua: `Integer[]` dùng được như `Number[]`, gán `3.14` vào vẫn biên dịch, tới lúc chạy mới ném `ArrayStoreException`.
-
-Muốn hàm nhận rộng hơn mà vẫn an toàn thì nói rõ bạn định làm gì với tham số đó:
+Tham số `List<Number>` không nhận `List<Integer>`, vì nếu nhận thì trong hàm có thể `add(3.14)` vào list số nguyên. Mảng thì cho qua: `Integer[]` dùng như `Number[]` vẫn biên dịch, tới lúc chạy mới ném `ArrayStoreException`.
 
 ```java
 List<Integer> ints = List.of(1, 2, 3);
@@ -190,15 +194,21 @@ List<Number> numbers = new ArrayList<>();
 copyInto(numbers, ints);                // [1, 2, 3]
 ```
 
-`? extends T` là "một kiểu nào đó từ `T` trở xuống". Lấy ra chắc chắn dùng được như `T`, nhưng không thêm vào được vì không biết chính xác là kiểu nào. `? super T` thì ngược lại: thêm `T` vào luôn được, còn lấy ra chỉ biết là `Object`. Sách gọi quy tắc này là PECS, producer extends, consumer super. Tham số vừa đọc vừa ghi thì để `T` trơn.
+| Khai báo | Lấy ra | Thêm vào |
+| --- | --- | --- |
+| `? extends T` | Dùng được như `T` | Không được, vì không biết chính xác kiểu nào |
+| `? super T` | Chỉ biết là `Object` | Thêm `T` luôn được |
+| `T` | Được | Được |
 
-Hai chỗ mình tránh. Đừng trả về `List<? extends Number>`, vì mọi người gọi sẽ phải mang dấu `?` đó theo. Và nếu `T` chỉ xuất hiện đúng một lần trong chữ ký thì nó không liên kết tham số nào với nhau, viết `?` cho gọn.
+Đừng trả về `List<? extends Number>`, vì mọi người gọi phải mang dấu `?` đó theo. Nếu `T` chỉ xuất hiện một lần trong chữ ký thì viết `?` cho gọn.
 
 ## Xử lý cảnh báo unchecked của compiler
 
-Với lỗi ở đầu bài, compiler đã báo trước bằng một dòng `unchecked` lẫn giữa log build. Phần lớn lỗi kiểu này đều có cảnh báo như vậy, và thường đến từ `List.class`, một phép ép kiểu `(T)`, hay raw type, tức viết `List` mà quên dấu `<>`.
+**Phần lớn lỗi kiểu này đã được compiler báo trước bằng một dòng `unchecked` trong log build, nên hãy coi mỗi cảnh báo là một việc phải xử lý.**
 
-Mình bật `-Xlint:unchecked` và coi mỗi cảnh báo là một việc phải xử lý. Chỗ nào chắc chắn an toàn thì đặt `@SuppressWarnings("unchecked")` lên đúng biến đó, kèm một dòng ghi vì sao. Dự án cũ có hàng trăm cảnh báo thì không dọn trong một ngày được; khi đó cứ giữ cho con số không tăng.
+- Bật `-Xlint:unchecked`. Cảnh báo thường đến từ `List.class`, phép ép kiểu `(T)`, hay raw type, tức viết `List` mà quên dấu `<>`.
+- Chỗ chắc chắn an toàn thì đặt `@SuppressWarnings("unchecked")` lên đúng biến đó, kèm lý do.
+- Dự án cũ có hàng trăm cảnh báo thì trước hết giữ cho con số không tăng.
 
 ## Bài tập
 

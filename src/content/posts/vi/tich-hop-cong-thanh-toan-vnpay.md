@@ -82,11 +82,11 @@ Cổng gửi lại IPN khi bạn báo lỗi hoặc trả lời chậm. `UPDATE .
 - Quên nhân 100 nên vé 6,8 triệu chỉ thu 68.200đ.
 ::::
 
-Trang bán vé nối với VNPay, chạy thử trơn tru. Khách trả xong, trình duyệt quay về trang của mình kèm `vnp_ResponseCode=00`, code thấy `00` thì đổi booking sang `PAID` và gửi vé. Tuần đầu có một người tự gõ địa chỉ đó vào trình duyệt với số `00`, và nhận vé mà không trả đồng nào. Cũng tuần đó, một khách trả tiền thật rồi đóng luôn tab. Trình duyệt không quay về, đơn đã trả tiền cứ nằm chờ.
-
-Hai lỗi này có chung một nguyên nhân. Backend đổi trạng thái đơn theo dữ liệu đi qua trình duyệt, mà dữ liệu đó khách sửa được và có thể không bao giờ tới.
+Trang bán vé nối với VNPay, thấy trình duyệt quay về kèm `vnp_ResponseCode=00` thì đổi booking sang `PAID` và gửi vé. Tuần đầu có một người tự gõ địa chỉ đó và nhận vé mà không trả đồng nào. Cũng tuần đó, một khách trả tiền thật rồi đóng luôn tab, đơn đã trả tiền cứ nằm chờ.
 
 ## Nhận kết quả thanh toán qua IPN và return URL
+
+**Chỉ IPN được ghi xuống database. Dữ liệu đi qua trình duyệt thì khách sửa được, và có thể không bao giờ tới.**
 
 ```mermaid
 sequenceDiagram
@@ -99,13 +99,18 @@ sequenceDiagram
     G->>U: 9.2 về return URL: chỉ hiển thị
 ```
 
-Cổng báo kết quả về bằng hai đường. Đường qua trình duyệt gọi là return URL, chính là đường đã gây ra hai lỗi trên. Đường còn lại là IPN, server của cổng gọi thẳng server của bạn, kèm chữ ký. Chỉ IPN được ghi xuống database. Trang quay về thì hỏi trạng thái đơn từ backend rồi hiện ra.
+| Đường | Ai gọi | Dùng để |
+| --- | --- | --- |
+| IPN | Server của cổng gọi thẳng server của bạn, kèm chữ ký | Đổi trạng thái đơn |
+| Return URL | Trình duyệt của khách | Hỏi trạng thái đơn từ backend rồi hiện ra |
 
-Hai đường chạy song song, không biết đường nào tới trước. Trang quay về mà đơn chưa chốt thì hiện "đang xác nhận" và hỏi lại sau vài giây, đừng báo thất bại.
+Không biết đường nào tới trước. Trang quay về mà đơn chưa chốt thì hiện "đang xác nhận" và hỏi lại sau vài giây, đừng báo thất bại.
 
 ## Lưu từng lần thử thanh toán trong bảng payment
 
-Khách trả lần đầu bị từ chối thẻ, bấm lại lần hai. Cổng không nhận lại một mã đã dùng, nên dùng mã booking làm mã thanh toán là lần hai hỏng ngay. Tách riêng một bảng `payment`, mỗi lần thử một `txn_ref`, ví dụ `PAY-<booking>-<n>`:
+**Mỗi lần thử thanh toán cần một mã `txn_ref` riêng, ví dụ `PAY-<booking>-<n>`, vì cổng không nhận lại một mã đã dùng.**
+
+Dùng mã booking làm mã thanh toán thì khách bị từ chối thẻ, bấm lại lần hai là hỏng ngay.
 
 ```sql
 CREATE TABLE payment (
@@ -120,11 +125,12 @@ CREATE TABLE payment (
 CREATE UNIQUE INDEX one_pending_payment ON payment (booking_id) WHERE status = 'PENDING';
 ```
 
-Index ở cuối bảo đảm mỗi booking chỉ có một lần thanh toán đang chờ, kể cả khi khách mở hai tab. Hạn của URL nên ngắn hơn hạn giữ ghế, chẳng hạn 15 và 20 phút, để không ai trả tiền cho cái ghế vừa bị nhả.
+- Index ở cuối bảo đảm mỗi booking chỉ có một lần thanh toán đang chờ, kể cả khi khách mở hai tab.
+- Hạn của URL nên ngắn hơn hạn giữ ghế, chẳng hạn 15 và 20 phút, để không ai trả tiền cho ghế vừa bị nhả.
 
 ## Ký URL thanh toán bằng HMAC-SHA512
 
-Số tiền do backend tính từ database, frontend chỉ gửi mã booking lên. Sau đó bạn ghép các tham số thành một chuỗi rồi ký bằng khoá bí mật cổng cấp. Ai sửa số tiền trên URL thì chữ ký không còn khớp.
+**Backend tính số tiền từ database rồi ký các tham số bằng khoá bí mật cổng cấp. Ai sửa số tiền trên URL thì chữ ký không còn khớp.**
 
 ```java
 final class Signer {
@@ -145,21 +151,29 @@ final class Signer {
 // vnp_Amount: 6.820.000đ -> 682000000; đổi đơn vị ở đúng một chỗ
 ```
 
-Cổng làm lại đúng phép tính này ở phía họ, nên hai bên phải ra cùng một chuỗi tới từng ký tự. `vnp_Amount` là số tiền nhân 100. Quên nhân thì vé 6,8 triệu chỉ thu 68.200 đồng, nên để việc đổi đơn vị ở một chỗ duy nhất, còn trong database cứ lưu đúng số tiền. Khoá bí mật nằm trong secret manager, đừng để trong repo.
+- Cổng làm lại đúng phép tính này, nên hai bên phải ra cùng một chuỗi tới từng ký tự.
+- `vnp_Amount` là số tiền nhân 100. Quên nhân thì vé 6,8 triệu chỉ thu 68.200 đồng. Đổi đơn vị ở một chỗ duy nhất, database lưu đúng số tiền.
+- Khoá bí mật nằm trong secret manager, đừng để trong repo.
 
-Tên tham số ở đây theo tài liệu VNPay 2.1.0, khi làm hãy đối chiếu với bản cổng đưa cho bạn. Momo, ZaloPay hay OnePay đi cùng một luồng, chỉ khác tên và cách ghép chuỗi.
+Tên tham số theo tài liệu VNPay 2.1.0, hãy đối chiếu với bản cổng đưa cho bạn. Momo, ZaloPay hay OnePay đi cùng một luồng, chỉ khác tên và cách ghép chuỗi.
 
 ## Xử lý IPN và trả RspCode cho cổng
 
-Việc đầu tiên là lưu nguyên văn những gì cổng gửi vào một bảng riêng, trước khi kiểm bất cứ thứ gì. Sau này có tranh cãi thì đó là bằng chứng duy nhất bạn có.
+**`RspCode` cho cổng biết bạn đã nhận được tin hay chưa. Khách trả thất bại thì vẫn ghi `FAILED` và trả `00`.**
 
-Rồi kiểm theo thứ tự: chữ ký, đơn có tồn tại không, số tiền có khớp không, đơn đã chốt chưa. Kiểm chữ ký trước vì chưa qua bước đó thì chưa có gì trong request đáng tin. Giao dịch thành công khi cả `vnp_ResponseCode` và `vnp_TransactionStatus` đều là `00`.
+1. Lưu nguyên văn những gì cổng gửi vào một bảng riêng, làm bằng chứng khi có tranh cãi.
+2. Kiểm chữ ký trước, vì chưa qua bước này thì chưa có gì trong request đáng tin. Rồi kiểm đơn có tồn tại, số tiền có khớp, đơn đã chốt chưa.
+3. Giao dịch thành công khi cả `vnp_ResponseCode` và `vnp_TransactionStatus` đều là `00`.
+4. Đổi trạng thái bằng `UPDATE payment ... WHERE txn_ref = ? AND status IN ('PENDING','EXPIRED')`. Có `EXPIRED` vì tin báo có thể tới muộn mà tiền đã trừ thật.
+5. Xuất vé, gửi email, xuất hoá đơn thì ghi một dòng vào bảng outbox cùng transaction, worker làm sau. Handler chậm thì cổng tưởng bạn không trả lời và gọi lại.
 
-Cổng đọc `RspCode` bạn trả về để biết có cần gọi lại không. Theo tài liệu VNPay, `00` và `02` là đã xong, các mã khác hoặc hết giờ chờ thì họ gọi lại, tối đa 10 lần, cách nhau 5 phút. Vì vậy khách trả thất bại thì bạn vẫn ghi `FAILED` và trả `00`, vì bạn đã nhận được tin. Chỉ khi database của mình lỗi mới trả `99`, để họ gọi lại sau.
+| Trả về | Khi nào | Cổng làm gì |
+| --- | --- | --- |
+| `00` | Đã ghi kết quả, kể cả `FAILED` | Dừng |
+| `02` | `UPDATE` đổi 0 dòng, tức đã xử lý rồi | Dừng |
+| `99` | Database của mình lỗi | Gọi lại |
 
-Đã có gọi lại thì sẽ có gọi trùng. Đổi trạng thái bằng `UPDATE payment ... WHERE txn_ref = ? AND status IN ('PENDING','EXPIRED')`, đổi được 0 dòng nghĩa là đã xử lý rồi, trả `02`. `EXPIRED` có mặt ở đó vì tin báo có thể tới muộn mà tiền thì đã trừ thật.
-
-Xuất vé, gửi email, xuất hoá đơn thì đừng làm trong handler này. Ghi một dòng vào bảng outbox cùng transaction, một worker làm sau. Mail server chậm mà nằm trong handler thì cổng tưởng bạn không trả lời và gọi lại.
+Theo tài liệu VNPay, các mã khác `00`, `02` hoặc hết giờ chờ thì cổng gọi lại, tối đa 10 lần, cách nhau 5 phút.
 
 ## Bài tập
 

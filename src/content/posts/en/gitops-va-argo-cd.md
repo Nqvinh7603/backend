@@ -14,19 +14,23 @@ tags: [gitops, argo-cd, kubernetes, ci-cd]
 With GitOps, everything that runs on the cluster is written down in a Git repo, and Argo CD sits inside the cluster, keeps pulling that repo and corrects the cluster to match. CI only builds the image and changes a tag in the repo, so it needs no key to the cluster. To go back to the previous version you revert a commit, but Git can't take the database back for you.
 :::
 
-On Friday night, pods are dying because they run out of memory. The person on call types `kubectl edit`, raises the memory, everything runs again, and they go to bed. On Monday morning someone deploys a small change. The pipeline applies the old YAML file from Git, the memory goes back to the old number, and the pods are `OOMKilled` again.
-
-Each person did their own job correctly. The problem is that to know which configuration the cluster is running, you have to check Git, check the CI log, and then ask whoever was on call that night.
+On Friday night, pods are dying because they run out of memory. The person on call types `kubectl edit`, raises the memory, and everything runs again. On Monday morning someone deploys a small change. The pipeline applies the old YAML file from Git, the memory goes back to the old number, and the pods are `OOMKilled` again.
 
 ## Argo CD pulls the Git repo and corrects the cluster
 
-The common way is that CI builds and then runs `kubectl apply` itself. CI has to hold a kubeconfig for the cluster, and it applies the files only once. If someone changes something on the cluster afterwards, CI doesn't know.
+**With GitOps, a Git repo says what the cluster should run. Argo CD sits inside the cluster, pulls the repo every few minutes and corrects any difference.**
 
-GitOps works in the opposite direction. A Git repo says which objects the cluster should have and how they are configured. Argo CD runs inside the cluster and pulls the repo every few minutes to compare. Where they differ, it corrects the cluster. With `selfHeal` on, manual changes made with `kubectl` are put back to what Git says as well, within seconds.
+| | CI runs `kubectl apply` | GitOps with Argo CD |
+| --- | --- | --- |
+| Kubeconfig | CI has to hold it | CI doesn't need it |
+| Applying the config | Once | Compared again and again |
+| Manual `kubectl` changes | CI doesn't know | With `selfHeal` on, put back to Git within seconds |
 
-On that Friday night, the `kubectl edit` wouldn't have lasted. The person on call would have had to change the memory in the repo. In the middle of the night that is a little annoying, but on Monday morning the change is still there, and everyone can see who changed what.
+On that Friday night, the person on call would have had to change the memory in the repo. In return, the change is still there on Monday and everyone can see who changed what.
 
 ## Deploy steps from git push to Argo CD
+
+**CI only builds the image and changes one line, the tag, in the config repo. Replacing the pods is Argo CD's job.**
 
 ```mermaid
 flowchart TD
@@ -36,7 +40,9 @@ flowchart TD
   AR -->|"compare Git and cluster, fix drift"| K["Cluster"]
 ```
 
-You push code. CI runs the tests, builds an image and tags it with the git SHA. Then it changes exactly one line, the tag, in the config repo, a separate repo with Helm values or Kustomize files. For staging it merges by itself; for production it opens a pull request for someone to approve. After the merge, Argo CD sees a new commit and replaces the pods.
+1. You push code. CI runs the tests, builds an image and tags it with the git SHA.
+2. CI changes the tag in the config repo, a separate repo with Helm values or Kustomize files. Staging merges by itself; production opens a pull request for someone to approve.
+3. Argo CD sees the new commit and replaces the pods.
 
 Argo CD knows which repo to watch from an object called `Application`:
 
@@ -59,23 +65,30 @@ spec:
       selfHeal: true                   # manual edits get reverted to Git
 ```
 
-At this point CI no longer needs a kubeconfig, so delete it. To me that is the biggest benefit, because CI runs many actions written by strangers. If CI is compromised, there is no kubeconfig in it for an attacker to take.
+Now delete the kubeconfig from CI. To me that is the biggest benefit, because CI runs many actions written by strangers. If CI is compromised, there is no kubeconfig to take.
 
 ## Roll back with git revert when automatic sync is on
 
-The new version is broken, you type `argocd app rollback` as a tutorial told you, and Argo CD won't do it. With automatic sync on, the command is blocked because it would achieve nothing: after it puts the cluster back, the next comparison makes it match Git again. To roll back, revert the commit that changed the tag in the config repo. The revert gets reviewed like any other change.
+**To roll back, revert the commit that changed the tag in the config repo. Git can bring the old image back, but not the database.**
 
-Git can bring the old image back, but not the database. If the new version has already dropped a column, the old image fails as soon as it starts. So every migration has to leave the previous image able to run, and dropping the column waits for a later deploy. Run migrations in a Job with a `PreSync` hook, so they finish before the new pods come up.
+With automatic sync on, `argocd app rollback` is blocked because it would achieve nothing: the next comparison makes the cluster match Git again.
+
+- Every migration has to leave the previous image able to run. Dropping a column waits for a later deploy, or the old image fails as soon as it starts.
+- Run migrations in a Job with a `PreSync` hook, so they finish before the new pods come up.
 
 ## The risk of prune: true, and keeping secrets out of Git
 
-`prune: true` means that anything no longer in Git is deleted from the cluster too. Remove one file by mistake while tidying the repo, and a few minutes later that service is gone. Protect the `main` branch, have CI print the YAML that changes right in the pull request, and mark things that must never be deleted automatically, such as the database's disk, with the annotation `argocd.argoproj.io/sync-options: Prune=false`.
+**`prune: true` deletes from the cluster anything no longer in Git. Remove one file by mistake, and a few minutes later that service is gone.**
 
-Passwords must not be written into the repo like the rest of the configuration. Use External Secrets, so that Git only holds the secret's name and the real value comes from Vault or AWS Secrets Manager.
+- Protect the `main` branch, and have CI print the YAML that changes right in the pull request.
+- Mark things that must never be deleted automatically, such as the database's disk, with the annotation `argocd.argoproj.io/sync-options: Prune=false`.
+- Don't write passwords into the repo. Use External Secrets, so that Git only holds the secret's name and the real value comes from Vault or AWS Secrets Manager.
 
 ## When you don't need Argo CD yet
 
-With one or two services in one environment, `kubectl apply` in CI is still enough, and Argo CD is one more thing to upgrade and watch. Argo CD only deploys to Kubernetes, so without Kubernetes you have no use for it. It starts to pay off when there are many services and several environments, and nobody can say right away which version production is running. The pipeline in front of it is in [the CI/CD post](https://steelreed.com/en/posts/ci-cd-pipeline-cho-backend/).
+**With one or two services in one environment, `kubectl apply` in CI is still enough. Argo CD is one more thing to upgrade and watch.**
+
+Argo CD only deploys to Kubernetes. It starts to pay off when there are many services and several environments, and nobody can say right away which version production is running. The pipeline in front of it is in [the CI/CD post](https://steelreed.com/en/posts/ci-cd-pipeline-cho-backend/).
 
 ## Exercises
 

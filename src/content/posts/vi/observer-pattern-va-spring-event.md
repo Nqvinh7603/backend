@@ -88,17 +88,17 @@ Spring event tách các module trong một service, còn broker tách các servi
 - Dùng `WeakReference` chống leak, trong khi lambda có thể bị GC thu ngay.
 ::::
 
-`NetworkManager` biết lúc nào mất mạng và gọi thẳng `DataSyncManager`. Muốn thêm banner báo offline thì phải mở `NetworkManager` ra sửa. Muốn thêm bộ tải ảnh lại sửa lần nữa. Team đổi sang một danh sách: ai muốn biết thì tự đăng ký, `NetworkManager` duyệt danh sách và gọi từng listener. Cách này tên là Observer.
-
-Rồi một hôm banner dính bug và ném exception. Nó đứng trước bộ đồng bộ trong danh sách, vòng `for` dừng ở đó, nên bộ đồng bộ vẫn tưởng còn mạng.
+`NetworkManager` biết lúc nào mất mạng và gọi thẳng `DataSyncManager`, nên muốn thêm banner báo offline hay bộ tải ảnh đều phải mở nó ra sửa. Team đổi sang Observer: ai muốn biết thì tự đăng ký vào một danh sách, `NetworkManager` duyệt danh sách và gọi từng listener. Rồi một hôm banner ném exception. Banner đứng trước bộ đồng bộ, vòng `for` dừng ở đó, nên bộ đồng bộ vẫn tưởng còn mạng.
 
 ## Lỗi khi duyệt listener bằng ArrayList và cách sửa
 
-Vòng `for` trên `ArrayList` còn hai lỗi khác. Có listener chỉ cần nghe một lần, nên vừa được gọi là tự gỡ mình khỏi `ArrayList`. Chạy thử thì danh sách có 2 listener sẽ bỏ qua cái thứ hai, không báo gì. Có 3 thì ném `ConcurrentModificationException`. Cùng một bug mà lúc hiện lúc không, tuỳ số người đăng ký.
+**Duyệt listener trên bản chụp của danh sách, bắt lỗi từng listener, và cho người đăng ký một cách để huỷ đăng ký.**
 
-Cũng có listener quên gỡ. Mở rồi đóng một màn hình 1.000 lần, danh sách giữ 1.000 listener, mỗi cái giữ luôn màn hình đã đóng trong bộ nhớ.
-
-Bản dưới đây xử lý được các lỗi đó:
+| Lỗi với `ArrayList` | Hậu quả |
+| --- | --- |
+| Listener ném exception | Các listener phía sau không được gọi |
+| Listener tự gỡ mình khi đang được gọi | Có 2 listener thì bỏ qua cái thứ hai, có 3 thì ném `ConcurrentModificationException` |
+| Quên gỡ | Mở đóng màn hình 1.000 lần thì giữ 1.000 listener cùng màn hình đã đóng trong bộ nhớ |
 
 ```java
 static final class NetworkMonitor {
@@ -123,15 +123,17 @@ static final class NetworkMonitor {
 // banner ném lỗi: sync vẫn thấy online=true; 1000 màn hình dùng try-with-resources: còn 2 listener
 ```
 
-`CopyOnWriteArrayList` duyệt trên bản chụp của danh sách nên gỡ giữa chừng không sao. Mỗi lần thêm bớt nó chép lại cả mảng, hợp với chỗ ít đăng ký mà gọi nhiều. `subscribe` trả về một `AutoCloseable`, bạn gọi `close()` khi đóng màn hình, hoặc trong `@PreDestroy` nếu là bean.
+- `CopyOnWriteArrayList` chép lại cả mảng mỗi lần thêm bớt, hợp với chỗ ít đăng ký mà gọi nhiều.
+- `subscribe` trả về `AutoCloseable`. Gọi `close()` khi đóng màn hình, hoặc trong `@PreDestroy` nếu là bean.
+- Đừng gọi `subscribe(this)` trong constructor, listener sẽ bị gọi khi object chưa dựng xong. Từ JDK 21, `javac -Xlint:this-escape` nhắc lỗi này.
 
-Hai method cùng `synchronized`, nếu không, người vừa đăng ký có thể nhận trạng thái cũ sau khi đã nhận trạng thái mới. Đổi lại, một listener chậm sẽ giữ khoá và chặn luôn thread báo mạng. Bài tập 2 xử lý vấn đề này.
-
-Cũng đừng gọi `subscribe(this)` trong constructor, vì listener sẽ bị gọi khi object chưa dựng xong. Từ JDK 21, `javac -Xlint:this-escape` nhắc giúp bạn.
+Hai method cùng `synchronized`, nếu không người vừa đăng ký có thể nhận trạng thái cũ sau trạng thái mới. Đổi lại, một listener chậm sẽ giữ khoá và chặn thread báo mạng. Bài tập 2 xử lý chuyện này.
 
 ## @EventListener và @TransactionalEventListener trong Spring
 
-Trên backend bạn ít khi phải tự viết danh sách đó, Spring có sẵn `ApplicationEventPublisher`:
+**Việc phải thành công cùng transaction thì dùng `@EventListener`. Việc chỉ làm sau khi commit, như gửi email, thì dùng `AFTER_COMMIT`.**
+
+Spring có sẵn `ApplicationEventPublisher`, nên bạn ít khi phải tự viết danh sách listener:
 
 ```java
 @Transactional
@@ -145,17 +147,26 @@ public Booking book(BookingRequest request) {
 void onBooked(BookingCreated event) { /* chỉ chạy nếu đã commit */ }
 ```
 
-Nếu listener dùng `@EventListener` thường, nó chạy ngay tại dòng `publishEvent`, cùng thread và cùng transaction. Hợp với việc phải thành công cùng booking, như ghi nhật ký kiểm toán. Gửi email mà đặt ở đó thì máy chủ mail lỗi là booking bị rollback theo.
+| Loại listener | Chạy lúc nào | Hợp với |
+| --- | --- | --- |
+| `@EventListener` | Ngay tại dòng `publishEvent`, cùng thread, cùng transaction | Ghi nhật ký kiểm toán. Đặt email ở đây thì máy chủ mail lỗi là booking bị rollback |
+| `AFTER_COMMIT` | Sau khi commit xong | Gửi email |
 
-`AFTER_COMMIT` đợi commit xong mới chạy, nên email để ở đây. Muốn ghi database trong listener này thì phải mở transaction mới bằng `REQUIRES_NEW`. Từ Spring 6.1, để `@Transactional` trơn là app báo lỗi ngay lúc khởi động. Còn cần listener nào chạy trước thì ghi `@Order`, đừng dựa vào thứ tự khai báo.
+- Listener `AFTER_COMMIT` muốn ghi database thì mở transaction mới bằng `REQUIRES_NEW`. Từ Spring 6.1, để `@Transactional` trơn là app báo lỗi lúc khởi động.
+- Cần listener nào chạy trước thì ghi `@Order`, đừng dựa vào thứ tự khai báo.
 
 ## Dùng transactional outbox để không mất event
 
-Listener `AFTER_COMMIT` chỉ nằm trong bộ nhớ. Nếu app bị tắt để deploy bản mới ngay sau khi commit thì email không được gửi, và không có dòng nào ghi lại rằng email đó cần gửi. Email xác nhận mất một cái, khách bấm gửi lại được. Event báo cho service khác biết đã có booking mà mất thì hai bên lệch nhau cho tới khi có người phát hiện.
+**Listener `AFTER_COMMIT` chỉ nằm trong bộ nhớ. Event không được phép mất thì ghi vào bảng `outbox`, cùng transaction với booking.**
 
-Với loại event không được mất, hãy ghi nó vào một bảng `outbox`, cùng transaction với booking. Một tiến trình khác đọc bảng này rồi đẩy sang Kafka. Nó có thể đẩy trùng, nên bên nhận phải xử lý được cùng một event hai lần. Chi tiết ở [câu về dual write và outbox](https://steelreed.com/interview/messaging-kafka/kafka-dual-write-outbox/).
+App bị tắt để deploy ngay sau khi commit thì event mất, và không có dòng nào ghi lại là cần gửi.
 
-Chỉ có hai class trong cùng một service cần nói chuyện thì Spring event là đủ, không cần thêm Kafka.
+| Event | Mất thì sao | Dùng |
+| --- | --- | --- |
+| Email xác nhận | Khách bấm gửi lại được | `AFTER_COMMIT` |
+| Báo service khác đã có booking | Hai bên lệch nhau tới khi có người phát hiện | `outbox` |
+
+Một tiến trình khác đọc bảng `outbox` rồi đẩy sang Kafka. Nó có thể đẩy trùng, nên bên nhận phải xử lý được cùng một event hai lần, xem [câu về dual write và outbox](https://steelreed.com/interview/messaging-kafka/kafka-dual-write-outbox/). Hai class trong cùng một service thì Spring event là đủ, không cần Kafka.
 
 ## Bài tập
 

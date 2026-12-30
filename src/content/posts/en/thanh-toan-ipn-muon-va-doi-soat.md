@@ -78,13 +78,11 @@ Tests sign their own IPNs with a test key and call the endpoint directly. Each *
 - Releasing a seat while the customer still has a payment waiting.
 ::::
 
-The system holds seats for 15 minutes. A customer opens the payment page at minute 13, hunts around for the OTP, and is charged 3,000,000 VND at minute 16. The expiry job released the seat at minute 15 and someone else has just booked it. The gateway sends an IPN saying it succeeded; the handler sees the booking is `EXPIRED` and ignores it.
-
-There is no error in the log. The customer has lost their money, has no ticket, and the team only finds out when they call.
+The system holds seats for 15 minutes. A customer opens the payment page at minute 13 and is charged 3,000,000 VND at minute 16, but the seat was released at minute 15 and someone else has just booked it. The gateway sends an IPN saying it succeeded, and the handler sees the booking is `EXPIRED` and ignores it. The log shows no error, the customer has no money and no ticket, and the team only finds out when they call.
 
 ## Recording the payment when the IPN arrives after expiry
 
-The booking expiry is a rule inside your own system, but the money has already left the customer's account. So the first step is always to record `SUCCEEDED` for that payment:
+**Once the money has left the customer's account, always record `SUCCEEDED` first, even if the booking expired. Then find a seat or refund.**
 
 ```java
 @Transactional
@@ -97,17 +95,30 @@ public void apply(GatewayResult r) {
 }
 ```
 
-If the booking has expired, `markPaid` tries to hold another seat in the same class. If there is one, the customer gets a ticket as usual. If not, the payment moves to `REFUND_PENDING` and a worker requests the refund. The status condition inside `markResult` means an IPN sent twice is still processed only once.
+| Situation | Result |
+| --- | --- |
+| Booking expired, a seat in the same class is left | `markPaid` holds one, and the customer gets a ticket |
+| Booking expired, no seats left | The payment moves to `REFUND_PENDING`, and a worker requests the refund |
+| The IPN is sent twice | The status condition in `markResult` lets it be processed only once |
 
 ## Making the payment URL expire before the seat hold
 
-A refunded customer still has no ticket, so adjust the times to make this case rare. Counting from the start of the hold, let the payment URL expire at minute 15 and keep the seat until minute 20. A customer who opens the payment page at minute 13 gets a URL that is valid for only 2 more minutes. That way nobody can start paying once the seat is gone, and a slow gateway has 5 minutes to finish. The expiry job also has to check the `payment` table. If a booking still has a payment waiting, ask the gateway first, and release the seat only once it confirms nothing was paid.
+**Let the payment URL expire before the seat is released, so nobody can start paying for a seat that is gone.**
 
-Count the successful IPNs that arrive after their booking expired and put an alert on that number. If it isn't 0, review the times again.
+| Time from the start of the hold | What happens |
+| --- | --- |
+| Minute 13 | The customer opens the payment page, the URL is valid for only 2 more minutes |
+| Minute 15 | The URL expires, and a slow gateway has 5 minutes to finish |
+| Minute 20 | The seat is released |
+
+- The expiry job has to check the `payment` table. If a payment is still waiting, ask the gateway, and release the seat only once it confirms nothing was paid.
+- Count successful IPNs that arrive after their booking expired and put an alert on that number. If it isn't 0, review the times.
 
 ## Asking the gateway with querydr when the IPN never arrives
 
-If your endpoint is down at that moment, or you change domains and forget to tell the gateway, the IPN is lost for good. So you also need a job that asks. VNPay has an API called `querydr`, and you use it to ask about each `txn_ref` that is overdue with no answer:
+**An IPN can be lost for good, so you also need a job that asks the gateway about overdue payments with no answer.**
+
+It gets lost when your endpoint is down at that moment, or you change domains and forget to tell the gateway. VNPay has an API called `querydr` to ask about each `txn_ref`:
 
 ```java
 @Scheduled(fixedDelay = 60_000)
@@ -133,19 +144,26 @@ flowchart TD
   H["Daily reconciliation"] -.-> D
 ```
 
-Some people want to drop the IPN and only ask the gateway, to keep things simple. Gateways limit how often you can ask, and customers would wait for the next run of the job to see their ticket. I keep the IPN as the main route.
+Keep the IPN as the main route, because gateways limit how often you can ask and customers would wait for the next run to see their ticket.
 
 ## Daily reconciliation with the gateway statement
 
-Every day the gateway sends a statement. `FULL JOIN` it with your successful payments for the same day, so you see what is missing on either side.
+**Every day, `FULL JOIN` the gateway's statement with your successful payments to see what is missing on either side.**
 
-If the gateway collected money and you still have `PENDING`, run `apply` with the data from the statement, then find out why both the IPN and the job missed it. If the gateway has a transaction you never created, raise the alarm: the merchant may be misconfigured or a key may have leaked. If the amounts differ, lock the order and investigate. The worst case is a payment you recorded as successful that the gateway doesn't have, because a ticket may have gone to someone who never paid.
+| Difference | What to do |
+| --- | --- |
+| The gateway collected, you still have `PENDING` | Run `apply` with the statement data, then find out why both the IPN and the job missed it |
+| The gateway has a transaction you never created | Raise the alarm: the merchant may be misconfigured or a key may have leaked |
+| The amounts differ | Lock the order and investigate |
+| You recorded success, the gateway has nothing | The worst case, a ticket may have gone to someone who never paid |
 
-The statement divides days by Vietnam time. Filter with a range that names its offset, `paid_at >= '2026-11-18 00:00+07' AND paid_at < '2026-11-19 00:00+07'`. If you keep a double-entry ledger, compare against that as well; see [booking and ledger](https://steelreed.com/en/posts/dat-ve-may-bay-booking-ledger-lich-su/).
+The statement divides days by Vietnam time, so filter with a range that names its offset: `paid_at >= '2026-11-18 00:00+07' AND paid_at < '2026-11-19 00:00+07'`. If you keep a double-entry ledger, compare against that as well, see [booking and ledger](https://steelreed.com/en/posts/dat-ve-may-bay-booking-ledger-lich-su/).
 
 ## Writing a test for each payment failure mode
 
-Gateway sandboxes are sometimes unavailable, so don't let CI depend on one. The tests sign their own IPNs with a test key and call the endpoint directly. This table is the list to write tests from, and to look things up in during an incident:
+**Tests sign their own IPNs with a test key and call the endpoint directly. Don't let CI depend on the gateway's sandbox, which is sometimes unavailable.**
+
+This table is the list to write tests from, and to look things up in during an incident:
 
 | What happens | What the system must do |
 | --- | --- |

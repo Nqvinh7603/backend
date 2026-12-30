@@ -96,13 +96,15 @@ Chọn mức theo năng lực của người đó với chính việc đó, rồ
 
 ## 1. Junior merge code AI viết mà không giải thích được
 
-Junior vào được 3 tháng, mỗi tuần mở 6 PR gọn gàng, test xanh, vì agent viết gần hết. 2 giờ sáng, IPN thanh toán bị gọi lại và một khách bị xác nhận đặt phòng hai lần. Người trực đúng là junior đó, và sau 3 tiếng bạn ấy vẫn không giải thích được handler mình đã merge.
+**PR gọn, test xanh không cho biết người gửi có hiểu code hay không. Tới lúc có sự cố mới lộ ra.**
+
+Junior vào được 3 tháng, mỗi tuần mở 6 PR do agent viết gần hết. 2 giờ sáng, IPN thanh toán bị gọi lại và một khách bị xác nhận đặt phòng hai lần. Junior đó trực, và sau 3 tiếng vẫn không giải thích được handler mình đã merge.
 
 ## 2. Đánh giá junior qua khả năng debug và giải thích code
 
-Mentoring là giúp người khác tiến bộ nhanh hơn so với khi họ tự học. Trước đây, viết được code chạy đúng là dấu hiệu một người đã học được. Bây giờ AI tạo ra code chạy được mà người gửi PR không cần hiểu.
+**AI tạo ra code chạy được mà người gửi PR không cần hiểu, nên hãy đánh giá junior qua khả năng tự debug và giải thích thiết kế.**
 
-Anthropic thử ngẫu nhiên với 52 kỹ sư học thư viện async Trio: nhóm dùng AI đạt 50% bài kiểm tra hiểu, nhóm tự code 67%, khoảng cách lớn nhất ở câu hỏi debug. Khi AI làm luôn phần khó, người học mất cơ hội tự tìm lỗi và tự suy nghĩ, nên mentor phải giữ lại phần đó cho họ.
+Anthropic thử ngẫu nhiên với 52 kỹ sư học thư viện async Trio: nhóm dùng AI đạt 50% bài kiểm tra hiểu, nhóm tự code 67%, chênh nhiều nhất ở câu hỏi debug. Mentor phải giữ lại phần khó cho người học tự làm.
 
 | Tín hiệu | Trước khi có AI | Khi có AI |
 | --- | --- | --- |
@@ -111,7 +113,7 @@ Anthropic thử ngẫu nhiên với 52 kỹ sư học thư viện async Trio: nh
 
 ### 2.1 Chọn mức hướng dẫn theo từng việc
 
-Chọn mức hướng dẫn theo năng lực của người đó với chính việc đó, rồi bớt dần. Cùng một người có thể tự sở hữu REST API nhưng cần làm theo từng bước với Kafka.
+Chọn mức theo năng lực của người đó với chính việc đó, rồi bớt dần. Cùng một người có thể tự sở hữu REST API nhưng cần làm theo từng bước với Kafka.
 
 | Cách làm | Dùng khi | Không dùng khi |
 | --- | --- | --- |
@@ -120,9 +122,11 @@ Chọn mức hướng dẫn theo năng lực của người đó với chính vi
 | Làm tay trước, không AI | lần đầu học transaction, concurrency, idempotency | boilerplate, mapping, dữ liệu test |
 | Giao AI viết, người học giải thích | đã nắm nền, cần tốc độ | người học chưa debug được phần đó |
 
-Khi review, mỗi PR chỉ nên có tối đa 2–3 điểm học, và bạn hỏi trước khi chỉ cách sửa. Khen trước mặt mọi người, còn góp ý thì nói riêng.
+Khi review, mỗi PR chỉ nên có tối đa 2–3 điểm học, hỏi trước khi chỉ cách sửa. Khen trước mặt mọi người, góp ý thì nói riêng.
 
 ## 3. Mẫu câu feedback SBI, giao việc và review code AI viết
+
+**SBI nói hành vi quan sát được, không nhận xét tính cách ("em ẩu"). Giao việc thì nói đủ kết quả, ràng buộc và khi nào phải hỏi lại.**
 
 ```text
 Feedback SBI
@@ -140,8 +144,6 @@ Câu hỏi khi review code AI viết
 "Xoá dòng này thì test nào đỏ?"  "IPN tới hai lần thì sao?"
 ```
 
-SBI nói hành vi quan sát được, không nhận xét tính cách ("em ẩu"). Khi giao việc, bạn nói đủ kết quả cần đạt, các ràng buộc và khi nào phải hỏi lại.
-
 ::::deep[Onboarding và pairing]
 | Mốc | Việc |
 | --- | --- |
@@ -157,9 +159,11 @@ SBI nói hành vi quan sát được, không nhận xét tính cách ("em ẩu")
 
 ## 4. Dùng AI khi mentoring và kiểm tra PR có code AI viết
 
-**Giao cho AI:** soạn nháp tài liệu onboarding từ README và runbook, tạo bài luyện debug từ sự cố cũ, đóng vai "gia sư chỉ hỏi" cho junior.
+**AI soạn nháp và ra bài luyện được, còn việc kiểm tra mentee có hiểu code hay không thì bạn phải tự làm.**
 
-**Tự kiểm khi mentee nộp PR có code AI viết:**
+Giao cho AI: soạn nháp tài liệu onboarding từ README và runbook, tạo bài luyện debug từ sự cố cũ, đóng vai "gia sư chỉ hỏi" cho junior.
+
+Tự kiểm khi mentee nộp PR có code AI viết:
 
 - [ ] Họ giải thích được từng dòng, trả lời được "xoá dòng này thì test nào đỏ?".
 - [ ] Có test cho chỗ biên: timeout, gọi trùng, null, dữ liệu sai.

@@ -152,9 +152,7 @@ The customer profile API takes 80 ms. You put Redis in front of it and it takes 
 
 ## Why cache-aside returns stale data after an update
 
-The app reads with cache-aside: it asks Redis first and returns the value if it is there. If it isn't (a cache miss), it reads the database, stores the result in Redis with a time to live (TTL) of ten minutes, and returns it. When the customer changes their age, the code writes only to the database. Redis keeps the 33 until the key expires, so F5 still shows 33.
-
-So a write has to deal with the cached key as well. The last line in the picture is the missing step:
+**The code writes only to the database and ignores the key in Redis, so the cache keeps the 33 until the key expires.**
 
 ```mermaid
 sequenceDiagram
@@ -167,19 +165,24 @@ sequenceDiagram
   Note over A,D: Write: commit DB, then DEL key
 ```
 
-It is one line of code, but there are two things to get right: what you do to the key, and when you do it.
+This is cache-aside: when Redis has no value (a cache miss), the app reads the database and stores the result with a time to live (TTL) of ten minutes. The last line in the picture is the missing step.
 
 ## On an update, delete the key and don't SET the new value
 
-The first idea is usually to `SET` 34 in Redis right away. With one person editing, that works. With two requests it can go wrong: the first writes 34, the second writes 35, and the database holds 35. But the first request's `SET` reaches Redis last, so the cache holds 34 until the TTL runs out.
+**`DEL` carries no value, so whichever order two deletes arrive in, the next read fetches the right number from the database.**
 
-`DEL` carries no value. Whichever order two deletes arrive in, the key ends up empty, and the next read fetches the right number from the database.
+| Two requests write 34, then 35 | Database | Cache |
+| --- | --- | --- |
+| `SET`, and the first request's command reaches Redis last | 35 | 34 until the TTL runs out |
+| `DEL`, in any order | 35 | Empty |
+
+`SET` is only right when one person is editing.
 
 ## Deleting the key after commit with @TransactionalEventListener
 
-If you delete the key and then write the database, a read that slips in between finds the key empty, reads 33 and stores 33 again. On a key that many people read, nearly every edit will hit this.
+**If you delete the key before the commit, a read that slips in between reads 33 and stores 33 again. Wait for the commit, then delete.**
 
-Putting the delete after the `UPDATE` inside the same `@Transactional` method is still the same bug. When the delete runs, the transaction hasn't committed, so everyone else still reads 33. You have to wait for the commit:
+Putting the delete after the `UPDATE` inside the same `@Transactional` method still deletes before the commit. On a key that many people read, nearly every edit will hit this.
 
 ```java
 public Customer find(long id) {
@@ -203,25 +206,37 @@ void evict(CustomerChanged e) {
 }
 ```
 
-`redis` here is a thin wrapper you write yourself, which catches errors when reading and filling the cache and treats them as a miss. Give it a short timeout: the Lettuce client waits up to 60 seconds by default, so if Redis hangs, your API hangs with it even though the database is healthy.
-
-One more thing: if you publish the event while no transaction is running, the listener is skipped with no error or warning, so forgetting `@Transactional` on `updateAge` brings the F5 bug back. Keep the retries to two or three, because the user is waiting for the response.
+- `redis` is a thin wrapper you write yourself. It catches errors when reading and filling the cache and treats them as a miss.
+- Give it a short timeout. The Lettuce client waits up to 60 seconds by default, so if Redis hangs, your API hangs with it.
+- If you forget `@Transactional` on `updateAge`, the listener is skipped with no warning and the F5 bug comes back.
+- Retry only two or three times, because the user is waiting for the response.
 
 ## The remaining race, replica lag and failed DEL commands
 
-With the right order there is still one rare race condition. A read misses, reads 33 just before you commit, gets held up, and stores 33 in Redis after your `DEL`. The cache is then wrong for about ten minutes at most, until the TTL runs out. If the data can't be wrong for that long, delete once more a few hundred milliseconds later, or store a version with the value so that an old copy can't overwrite a newer one.
+**Deleting after the commit still leaves three gaps where an old value can get into the cache, so every key needs a TTL to limit how long it stays wrong.**
 
-Reading from a replica makes this much more likely. If the replica is one second behind, a read after the delete still fetches the old value and puts it in the cache. On a miss, read from the primary.
+| Remaining gap | What happens | What to do |
+| --- | --- | --- |
+| A rare race condition | A read misses, reads 33 just before the commit, and stores it in Redis after your `DEL` | Wrong for about ten minutes at most. If that is too long, delete again a few hundred milliseconds later, or store a version with the value |
+| Replica lag | A read right after the delete still gets the old value | On a miss, read from the primary |
+| `DEL` never reaches Redis | The network drops, Redis fails over, or the pod is killed right after the commit | A single-service app: retries plus a TTL |
 
-The last case is a `DEL` that never reaches Redis because the network drops, Redis is failing over, or the pod is killed right after the commit. For a single-service app, retries plus a TTL are enough to start with. If you already have an outbox table, write the key to delete there in the same transaction as the `UPDATE`, so the key still gets deleted later if the pod dies. When several services write to the same table, use CDC, for example Debezium reading the database's log and deleting the keys, so you don't have to fix every place that writes.
+If you already have an outbox table, write the key there in the same transaction as the `UPDATE`, so it still gets deleted if the pod dies. If several services write to the same table, use CDC, for example Debezium reading the database's log and deleting the keys.
 
 ## Which data suits cache-aside
 
-Cache-aside suits things that are read a lot, changed rarely, and harmless if wrong for a few minutes: products, profiles, articles. To see whether it is helping, look at the hit rate, the share of reads served by the cache. At 10,000 reads per second, a 95% hit rate lets 500 queries through to the database, and 99% lets through only 100.
+**Cache-aside suits data that is read a lot, changed rarely, and allowed to be a few minutes old.**
 
-A small list that almost never changes, such as provinces, can live in the app's own memory with Caffeine. View counts can be added up in Redis and written to the database at intervals, if you accept losing a few when Redis dies. For the balance when approving a withdrawal, read the database directly.
+| Data | What to do |
+| --- | --- |
+| Products, profiles, articles | Cache-aside |
+| A small list that almost never changes, such as provinces | Keep it in the app's memory with Caffeine |
+| View counts | Add up in Redis, write to the database at intervals, accept losing a few if Redis dies |
+| The balance when approving a withdrawal | Read the database directly |
 
-Once the cache is correct, the next worry is what happens when it fails or expires all at once. That is in [Cache failures](https://steelreed.com/en/posts/su-co-cache-avalanche-breakdown-penetration/).
+To see whether the cache is helping, look at the hit rate, the share of reads it serves. At 10,000 reads per second, a 95% hit rate lets 500 queries through to the database, and 99% lets through only 100.
+
+For a cache that fails or expires all at once, see [Cache failures](https://steelreed.com/en/posts/su-co-cache-avalanche-breakdown-penetration/).
 
 ## Exercises
 

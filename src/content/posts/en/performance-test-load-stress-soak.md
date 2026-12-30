@@ -76,15 +76,21 @@ RED (Rate, Errors, Duration) measures services, USE (Utilization, Saturation, Er
 - Using small data and fixed ids, so you only measure the cache.
 ::::
 
-The team runs a load test with 100 virtual users, p99 comes out at 3 ms, and the release is approved. Three weeks later people complain that pages hang for a whole second. The GC log agrees: now and then the JVM stops for 1 second. It did the same during the test, and the report shows no trace of it.
+The team runs a load test with 100 virtual users, p99 comes out at 3 ms, and the release is approved. Three weeks later people complain that pages hang for a whole second. The GC log shows that now and then the JVM stops for 1 second. It did the same during the test, and the report shows no trace of it.
 
 ## Coordinated omission makes p99 look lower than it is
 
-You can reproduce this measuring error with a small Java program on JDK 21: a server that answers in about 1 ms but stops for 1 second out of every 5, with 200 requests a second for 20 seconds. Users who arrive while it is stopped have to wait, and that is a fifth of the time.
+**A tool that waits for each answer before sending again stops sending when the server stops, so it misses exactly the slowest requests.**
 
-A tool that sends one request, waits for the answer and then sends the next reports a p99 of 2.63 ms. Each time the server stops, only one of its requests gets stuck, and the other 199 it should have sent during that second are never sent. Measure latency from the moment each request should have left, and p99 becomes 974.7 ms. Send on schedule without waiting for anyone, and it is 956.9 ms.
+To reproduce it with a Java program on JDK 21: a server answers in about 1 ms but stops for 1 second out of every 5, at 200 requests a second for 20 seconds.
 
-This measuring mistake is called coordinated omission. It is dangerous because the wrong p99 is low, so nobody questions it.
+| How it is measured | p99 |
+| --- | --- |
+| Send, wait for the answer, send again | 2.63 ms |
+| Recomputed from when each request should have left | 974.7 ms |
+| Sent on schedule, waiting for no one | 956.9 ms |
+
+This error is called coordinated omission. Each stop catches one request, and the other 199 are never sent. The wrong p99 is low, so nobody questions it.
 
 ```mermaid
 flowchart LR
@@ -94,9 +100,17 @@ flowchart LR
   M -.->|"closed model"| CO["Coordinated omission: fake-good p99"]
 ```
 
-Sending and then waiting is called a closed model. Besides measuring wrongly, it lowers the load by itself when the server slows down. With 100 users who each pause 1 second between clicks and a server that answers in 0.1 seconds, you get about 91 requests a second. If the server slows to 2 seconds, only 33 are left. Real users on the Internet don't send fewer requests when the server slows down; they keep coming. Sending on a fixed schedule is called an open model, and public APIs should be tested that way. A closed model is still right when the number of callers is fixed, such as ten workers reading a queue.
+| | Closed model | Open model |
+| --- | --- | --- |
+| Sending | Send, then wait | On a fixed schedule |
+| When the server slows down | Load drops by itself | Keeps sending, like real users |
+| Use it for | A fixed number of callers, such as ten workers reading a queue | Public APIs |
+
+In a closed model with 100 users pausing 1 second between clicks, answers in 0.1 seconds give 91 requests a second; at 2 seconds only 33 are left.
 
 ## Write a k6 script with constant-arrival-rate and thresholds
+
+**Send at a fixed rate and put the thresholds in the script, so the pipeline goes red by itself when they aren't met.**
 
 ```javascript
 import http from 'k6/http';
@@ -121,23 +135,40 @@ export default function () {
 }
 ```
 
-`constant-arrival-rate` is k6's open model. The 450 comes from a real peak of 300 requests a second, times 1.5 for safety. The numbers in `thresholds` come from what you promised users. If they aren't met, k6 exits with an error code and the pipeline goes red, so nobody has to read a chart to approve the run.
+| Line | Why |
+| --- | --- |
+| `constant-arrival-rate` | k6's open model |
+| `rate: 450` | A peak of 300 requests a second, times 1.5 for safety |
+| `thresholds` | What you promised users |
+| `dropped_iterations` | Fails the run when a weak k6 machine quietly drops requests |
+| Random page number | The same page over and over only measures the cache |
 
-The line that is easy to miss is `dropped_iterations`. When the machine running k6 isn't strong enough, it quietly drops requests and you believe the server handled 450. With this line, that run counts as failed.
-
-The random page number is there for a reason as well. Ask for the same page over and over and the data sits in a cache, so you measure the cache. The test database should also be close to production in size, and the first few minutes, while the JVM is warming up, should be left out of the results.
+The test database should be close to production in size. Leave out the first few minutes, while the JVM is still compiling (warm-up).
 
 ## When to run a load, stress, spike or soak test
 
-All four tests use the script above and only change the load and the duration. Hold 450 requests a second for 30 minutes to see whether the expected load is fine: that is a load test, and it belongs before every large release. Raise the load until the system can't keep up and you have a stress test, which shows how it fails. Fast 503s followed by recovery are good; staying stuck after the load has gone down needs fixing. A spike test pours the load in within seconds, which suits an upcoming flash sale. A soak test holds a moderate load for many hours to expose slow leaks, such as connections borrowed and never returned.
+**All four use the same script with a different load and duration. If there is only time for two, pick load and soak.**
 
-If there is only time for two, I would pick load and soak, because they catch the most common problems.
+| Type | How to run it | What it tells you |
+| --- | --- | --- |
+| Load | 450 requests a second for 30 minutes, before a large release | Whether the expected load is fine |
+| Stress | Raise the load until the system can't keep up | 503s then recovery is good. Staying stuck after the load drops needs fixing |
+| Spike | Pour the load in within seconds | Whether it survives a flash sale |
+| Soak | A moderate load for many hours | Slow leaks, such as connections never returned |
 
 ## Find the bottleneck when throughput stops at 40% CPU
 
-Say you raise the load step by step, and at 800 requests a second throughput stops growing while the CPU is only at 40%. That means requests are queueing somewhere. The first place to look is the connection pool: if a thread dump shows many threads waiting in `getConnection`, the pool is empty. Many `BLOCKED` threads mean a lock in the code. If average CPU is low but p99 is high, check whether the container is held back by its CPU limit (throttling), using the `nr_throttled` counter. Once you fix one place the bottleneck moves to another, so measure again from the start.
+**If throughput stops growing at 800 requests a second with the CPU at only 40%, requests are queueing somewhere.**
 
-When you combine numbers from 10 pods, don't average the 10 p99 values. The other nine pull the average down, so one very slow pod is hard to notice. Add up the histograms of all pods first and compute p99 from that; Prometheus does it with `histogram_quantile`.
+| Sign | Bottleneck |
+| --- | --- |
+| Many threads waiting in `getConnection` (look here first) | The connection pool is empty |
+| Many `BLOCKED` threads | A lock in the code |
+| Low average CPU but high p99, `nr_throttled` rising | The container is held back by its CPU limit (throttling) |
+
+After fixing one place, measure again from the start, because the bottleneck moves.
+
+Don't average the p99 of 10 pods, which hides one very slow pod. Add up the histograms and compute p99 from that, with `histogram_quantile` in Prometheus.
 
 ## Exercises
 

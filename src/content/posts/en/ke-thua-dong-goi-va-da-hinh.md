@@ -136,13 +136,11 @@ else if (tier == Tier.PREMIUM) fee = amount.multiply(new BigDecimal("0.005"));
 else                           fee = BigDecimal.ZERO;   // VIP
 ```
 
-This piece of code, which works out the fee for a transfer, sits in 9 files. The company adds a `CORPORATE` tier, you ask an AI to update the code, and it changes 8 files and says it is done. The 9th file is the one that produces invoices. There, `CORPORATE` matches none of the branches, falls into `else`, and gets a fee of 0. It takes a week for someone to notice, and by then 1,200 transfers have gone through without a fee.
-
-Java never complained, because as far as it can tell the code is correct. As long as the calculation lives with the callers, each new tier means hunting down all 9 places again.
+This transfer fee code sits in 9 files. The company adds a `CORPORATE` tier, and an AI changes 8 files and says it is done. In the 9th, `CORPORATE` falls into `else` and gets a fee of 0. It takes a week for someone to notice, and by then 1,200 transfers have gone through without a fee.
 
 ## Replace an if chain with polymorphism and an interface
 
-Let the caller only ask "what is the fee for this amount", and leave the answer to each kind of fee:
+**Let each kind of fee know its own calculation, and adding a type means adding one class while the callers stay as they are.**
 
 ```java
 interface FeePolicy { BigDecimal feeFor(BigDecimal amount); }
@@ -159,9 +157,12 @@ record PercentFee(BigDecimal rate) implements FeePolicy {
 BigDecimal fee = policy.feeFor(amount);   // replaces the whole if chain
 ```
 
-An interface says which methods a class must have: any class that says `implements FeePolicy` must have a `feeFor` method. Two classes do that here, one charging a fixed fee and one charging a percentage. A `record` is a short way to write a class that only holds a few values that never change.
+An interface says which methods a class must have. A `record` is a short way to write a class that only holds a few values that never change. When the same call makes each type run its own version, that is polymorphism:
 
-The last line always looks the same, but which calculation runs depends on the object inside `policy`. For a transfer of 200,000, a `PercentFee` of 0.5% gives 1,000 and the `FlatFee` gives 1,100. When the same call makes each type run its own version, that is called polymorphism. If `CORPORATE` needs its own calculation, you write one more class and never reopen those 9 files.
+| Object in `policy` | `policy.feeFor(200,000)` |
+| --- | --- |
+| `FlatFee` | 1,100 |
+| `PercentFee` 0.5% | 1,000 |
 
 ```mermaid
 flowchart LR
@@ -171,19 +172,23 @@ flowchart LR
   I -.-> X["New type:<br/>add a class, callers unchanged"]
 ```
 
-You still need one place that connects a customer tier to a fee. Put it in the `Tier` enum, with each tier carrying its own `FeePolicy`, and a new tier without a fee won't compile.
+Connect each customer tier to a fee in the `Tier` enum, with every tier carrying its own `FeePolicy`. A new tier without a fee won't compile.
 
 ## Overrides are chosen at runtime, overloads at compile time
 
-`FeePolicy policy = new PercentFee(rate)` involves two types. The one on the left is the declared type, and the one on the right is the object's actual type. The compiler only looks at the declared type, so `policy.rate()` is an error even though `PercentFee` has that method. When the program runs, Java looks at the actual type to choose which `feeFor` to call.
+**The declared type decides which methods you can call and picks the overload. The object's actual type decides which override runs.**
 
-When a subclass rewrites a method that already exists in its parent class or interface, that is overriding. Put `@Override` above it, and the compiler tells you at once if you mistype the name.
+| | Overriding | Overloading |
+| --- | --- | --- |
+| What it is | A subclass rewrites a method of its parent class or interface | Several methods share a name but take different parameters |
+| Example | `FeePolicy policy = new PercentFee(rate)`, `feeFor` runs the `PercentFee` version | `Object x = "hello"`, `print(x)` runs `print(Object o)`, not `print(String s)` |
 
-Overloading sounds similar and is something else: several methods share a name but take different parameters. Say you have `print(Object o)` and `print(String s)`. With a variable declared as `Object x = "hello"`, calling `print(x)` runs the `Object` version, even though there is a string inside. The overload is settled at compile time, from the declared type.
+- `policy.rate()` is an error even though `PercentFee` has that method, because the compiler only looks at the declared type `FeePolicy`.
+- With `@Override`, the compiler tells you at once if you mistype the method name.
 
 ## Use encapsulation so Account checks its own balance
 
-Once you have the fee, you take the money. A common way to write this is an `Account` with `getBalance` and `setBalance`, where the caller fetches the balance, compares, subtracts and stores it back. The field is `private`, but the rule "never withdraw more than the balance" lives outside, with each caller. One caller that forgets the check is a bug, just like the fee code in 9 files.
+**Encapsulation means an object keeps its data together with the rules for that data, so no caller can forget a check.**
 
 ```java
 class Account {
@@ -195,15 +200,20 @@ class Account {
 }
 ```
 
-Now the only way to take money out is to call `withdraw`, and that method always checks the balance first. Keeping the data together with its rules like this is called encapsulation. When I review a class that is nothing but getters and setters, I go looking for where its rules are kept. Usually they are spread over several places, and one of those places is missing a check.
+If `Account` only had `getBalance` and `setBalance`, the field would still be `private`, but the rule "never withdraw more than the balance" would live with each caller. When a class is all getters and setters, look for where its rules are kept.
 
 ## Use composition instead of extends to reuse code
 
-Write `class B extends A`, and B gets everything A has. This is inheritance, and it sounds so convenient that it is easy to overuse.
+**Inheritance makes the subclass depend on the code inside its parent, so choose composition first.**
 
-Suppose you want a `HashSet` that counts how many elements were added. You write a class that `extends HashSet`, override `add` to count 1, and override `addAll` to count the number of elements passed in. Call `addAll` with 3 elements and the counter says 6. Inside `HashSet`, `addAll` calls `add` for every element, so each one was counted twice. Whether your subclass is right depends on the code inside the parent, which you didn't write and which may change in the next Java version.
+| Approach | Counter after `addAll` with 3 elements on a counting `HashSet` |
+| --- | --- |
+| `extends HashSet`, override `add` and `addAll` to count | 6, because `addAll` in `HashSet` calls `add` for every element |
+| Keep a `HashSet` in a field and call it (composition) | This bug can't happen |
 
-Keep a `HashSet` in a field and call it from your own methods, and this can't happen. That approach is called composition, and it is the one I reach for first. I keep `extends` for cases where the subclass can take the parent's place anywhere and the code there still works. This requirement is known as the Liskov substitution principle, and exercise 1 shows what breaking it looks like.
+You didn't write the code inside the parent, and it may change in the next Java version.
+
+Use `extends` only when the subclass can take the parent's place anywhere and the code there still works. This is the Liskov substitution principle, and exercise 1 shows what breaking it looks like.
 
 ## Exercises
 

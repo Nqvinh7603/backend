@@ -15,13 +15,11 @@ tags: [system-design, flash-sale, ticketing, oversell, waiting-room, redis]
 Phần lớn request trong đợt mở bán chắc chắn không mua được vé, nên cho chúng dừng ở phòng chờ và Redis. Database là nơi quyết định cuối cùng, bằng một câu UPDATE có điều kiện. Vé giữ chỗ có hạn 10 phút, và lúc tiền về phải kiểm lại xem chỗ đó còn được giữ hay không.
 :::
 
-Sáng hôm sau đếm lại thì hệ thống đã bán 5.143 vé cho một đêm nhạc có 5.000 ghế. Tối trước đó 200.000 người bấm "Mua" trong ba giây đầu, khoảng 65.000 request mỗi giây. Code đọc cột `sold`, thấy còn chỗ thì cộng thêm rồi ghi lại. Hàng trăm request đọc cùng một con số trước khi có ai kịp ghi, và 143 người cầm vé không có ghế.
-
-Sửa cho hết bán lố thì chỉ cần một câu SQL đúng. Nhưng 65.000 request mỗi giây cùng sửa một dòng thì database vẫn treo. Với 5.000 vé cho 200.000 người, hơn 97% số request chắc chắn không mua được vé, nên việc đầu tiên là chặn chúng trước khi tới database.
+Một đêm nhạc có 5.000 ghế, hệ thống bán ra 5.143 vé. 200.000 người bấm "Mua" trong ba giây đầu, khoảng 65.000 request mỗi giây. Hàng trăm request đọc cùng một số `sold` trước khi có ai kịp ghi. Một câu SQL đúng là hết bán lố, nhưng ngần ấy request cùng sửa một dòng thì database vẫn treo.
 
 ## Phòng chờ (waiting room) cho 500 người vào mỗi giây
 
-Ai bấm mua cũng được phát một số thứ tự và thấy trang chờ. Hệ thống gọi vào từng đợt, 500 người mỗi giây. Nếu ai cũng mua một vé thì khoảng 10 giây là hết, người còn lại nhận tin hết vé mà request của họ không tới service bán vé.
+**Hơn 97% số request chắc chắn không mua được vé, nên chặn chúng ở phòng chờ trước khi tới database.**
 
 ```mermaid
 flowchart TD
@@ -32,11 +30,15 @@ flowchart TD
   P -->|"quá hạn"| X["Trả ghế, cộng lại Redis"]
 ```
 
-500 là con số bạn tự chỉnh. Mọi lần giữ vé đều sửa cùng một dòng trong bảng `show`, mà dòng đó mỗi lúc chỉ một transaction được khoá. Đo xem nó chịu bao nhiêu lượt mỗi giây rồi đặt thấp hơn.
+1. Ai bấm mua cũng được phát số thứ tự và thấy trang chờ.
+2. Hệ thống gọi vào 500 người mỗi giây.
+3. Mỗi người một vé thì khoảng 10 giây là hết. Request của người còn lại không tới service bán vé.
+
+500 là con số bạn tự chỉnh. Mọi lần giữ vé đều khoá cùng một dòng trong bảng `show`, nên hãy đo dòng đó chịu bao nhiêu lượt mỗi giây rồi đặt thấp hơn.
 
 ## Giữ vé bằng Redis Lua và UPDATE có điều kiện trong database
 
-Request của người được gọi vào sẽ tới Redis trước. Một đoạn Lua kiểm xem còn vé không rồi trừ luôn số vé. Redis chạy hết đoạn đó rồi mới nhận lệnh khác, nên không request nào sửa số vé ở giữa được. Hết vé thì hệ thống trả lời ngay.
+**Redis từ chối nhanh khi hết vé. Điều kiện trong câu `UPDATE` của database mới bảo đảm không bán lố.**
 
 ```java
 static final String HOLD = """
@@ -58,17 +60,30 @@ public HoldResult hold(long showId, long userId, int qty) {
 }
 ```
 
-Đã trừ trong Redis rồi mà vẫn cần câu `UPDATE` phía dưới, vì Redis có thể mất vài lệnh ghi cuối khi máy dự phòng lên thay. Lúc đó số vé trong Redis cao hơn số vé thật. Điều kiện `sold + ? <= capacity` nằm trong chính câu lệnh ghi, nên dù số trong Redis sai, database cũng không bán vượt 5.000 vé.
+Redis chạy hết đoạn Lua rồi mới nhận lệnh khác, nên không request nào sửa số vé ở giữa được. Nhưng số trong Redis có thể lệch:
 
-Redis cũng có thể lệch theo chiều ngược lại, và trường hợp này ít nghiêm trọng hơn. Transaction bị rollback thì database quay lại như cũ, còn Redis thì không, nên có vài vé còn trống mà không ai mua được. Hãy có một job đối soát hai con số và trả lại phần thiếu.
+| Redis lệch vì | Hậu quả | Cách xử lý |
+| --- | --- | --- |
+| Mất vài lệnh ghi cuối khi máy dự phòng lên thay | Số vé cao hơn thật | `sold + ? <= capacity` nằm trong câu lệnh ghi nên vẫn không vượt 5.000 vé |
+| Transaction bị rollback mà Redis không quay lại | Vài vé trống không ai mua được | Job đối soát hai con số và trả lại phần thiếu |
 
-Nếu khách được chọn ghế cụ thể thì phải khoá từng ghế theo một thứ tự cố định, phần đó có ở [bài đặt vé máy bay](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
+Khách được chọn ghế cụ thể thì phải khoá từng ghế theo một thứ tự cố định, xem [bài đặt vé máy bay](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
 
 ## Thanh toán thành công sau khi vé giữ chỗ hết hạn
 
-Giữ chỗ mà không có hạn thì vé của người đã đóng tab không bao giờ được bán lại. Sau 10 phút, một job đổi `HELD` thành `EXPIRED`, trừ lại `sold` và cộng lại vào Redis.
+**Tiền có thể về sau khi vé đã trả lại kho, nên chỉ xuất vé khi đổi được trạng thái từ `HELD` sang `PAID`.**
 
-Rồi sẽ có người bấm thanh toán ở phút thứ 9 và ngân hàng báo kết quả ở phút thứ 11, khi vé đã trả lại kho. Vì vậy lúc nhận tin từ cổng thanh toán, đừng xuất vé ngay. Chạy `UPDATE hold SET status = 'PAID' WHERE id = ? AND status = 'HELD'` và xem số dòng. Được 1 thì xuất vé. Được 0 thì xem trạng thái hiện tại: đã `PAID` là tin báo tới lần hai, bỏ qua; đã `EXPIRED` thì thử giữ lại vé khác, không còn thì hoàn tiền. Có thể để hạn thật dài hơn đồng hồ khách nhìn thấy một hai phút, sẽ bớt được nhiều trường hợp như vậy.
+Giữ chỗ phải có hạn, nếu không, vé của người đã đóng tab không bao giờ được bán lại. Sau 10 phút, một job đổi `HELD` thành `EXPIRED`, trừ `sold` và cộng lại vào Redis.
+
+Khách trả tiền ở phút thứ 9, ngân hàng báo ở phút thứ 11. Lúc nhận tin, chạy `UPDATE hold SET status = 'PAID' WHERE id = ? AND status = 'HELD'` rồi xem số dòng:
+
+| Kết quả | Việc cần làm |
+| --- | --- |
+| 1 dòng | Xuất vé |
+| 0 dòng, đang là `PAID` | Tin báo tới lần hai, bỏ qua |
+| 0 dòng, đang là `EXPIRED` | Thử giữ lại vé khác, không còn thì hoàn tiền |
+
+Đặt hạn thật dài hơn đồng hồ khách thấy một hai phút thì ít gặp chuyện này hơn.
 
 ## Bài tập
 

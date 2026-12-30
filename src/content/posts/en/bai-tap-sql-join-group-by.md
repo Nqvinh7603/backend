@@ -85,7 +85,7 @@ Wrapping a column in a function such as `DATE(col)` makes the condition **non-sa
 - Using a SELECT alias in `WHERE`, where it doesn't exist yet.
 ::::
 
-Twelve people worked at the library today. The end-of-day report has 9 rows. This is the SQL an AI wrote for it, on MySQL, with no error and no warning:
+Twelve people worked at the library today, but the end-of-day report has only 9 rows. The SQL an AI wrote runs on MySQL with no error and no warning:
 
 ```sql
 SELECT e.name, COUNT(*) AS invoices_today
@@ -95,26 +95,28 @@ WHERE DATE(i.date_out) = CURRENT_DATE
 GROUP BY e.emp_id, e.name;
 ```
 
-Whoever wrote it knew to use a `LEFT JOIN` so that people without invoices would stay. Three of them are gone anyway.
+It uses a `LEFT JOIN` to keep people without invoices, yet three of them are gone.
 
 ## A WHERE condition drops rows from a LEFT JOIN
 
-The database runs a statement in a different order from the one we write:
+**A condition on the right-hand table in `WHERE` turns a `LEFT JOIN` into an ordinary join. Put it in `ON`.**
 
 ```mermaid
 flowchart LR
   A["FROM / JOIN"] --> B["WHERE"] --> C["GROUP BY"] --> D["HAVING"] --> E["SELECT"] --> F["ORDER BY / LIMIT"]
 ```
 
-The `LEFT JOIN` did its job: the three people without invoices are still there, with NULL in every `book_invoice` column. Then comes `WHERE`. Comparing NULL with today's date is neither true nor false, it is UNKNOWN, and `WHERE` keeps only the rows that are true. So one condition on the right-hand table in `WHERE` is enough to turn a `LEFT JOIN` into an ordinary join.
+After the `LEFT JOIN`, the three people are still there, with NULL in the `book_invoice` columns. Comparing NULL with today's date gives UNKNOWN, and `WHERE` keeps only true rows, so they drop out.
 
-That condition belongs in `ON`. There it only decides which invoices get attached, and the employees stay as they are. A condition on the left-hand table, such as only the morning shift, still goes in `WHERE`. A condition on the count itself, like "who issued more than 20", has to wait until the groups exist, so it goes in `HAVING`.
+| Condition on | Goes in |
+| --- | --- |
+| The right-hand table (today's invoices) | `ON`, where it only decides which invoices get attached |
+| The left-hand table (morning shift) | `WHERE` |
+| The count (more than 20 invoices) | `HAVING`, because the groups must exist first |
 
 ## COUNT(*) after a LEFT JOIN counts people with no invoices as 1
 
-With the condition moved, the report has all 12 rows, but those three people now have 1 invoice each. They still take up one row after the join even though its right side is empty, and `COUNT(*)` counts rows. Count a column of the right-hand table instead, `COUNT(i.invoice_no)`, and the NULL is skipped, giving 0. Reports of books per publisher often go wrong this way: a publisher who has just signed and has no books yet shows "1 book".
-
-The corrected query:
+**After a `LEFT JOIN`, count a column of the right-hand table. `COUNT(*)` counts rows, so people with no invoices still get 1.**
 
 ```sql
 SELECT e.emp_id, e.name, COUNT(i.invoice_no) AS invoices_today   -- no invoices: 0
@@ -126,25 +128,36 @@ LEFT JOIN book_invoice i
 GROUP BY e.emp_id, e.name;                                       -- 12 rows
 ```
 
-PostgreSQL writes `INTERVAL '1 day'`. When I review a report query, I first look for the word "including" in the request. If it's there, the test data needs someone who has nothing yet, because on tidy data the wrong version and the right one give the same result.
+| How you count | Person with no invoices |
+| --- | --- |
+| `COUNT(*)` | 1, because they still take up a row |
+| `COUNT(i.invoice_no)` | 0, because NULL is skipped |
+
+PostgreSQL writes `INTERVAL '1 day'`.
+
+When you review a report query, look for the word "including" in the request. If it's there, the test data needs someone who has nothing yet; otherwise the wrong version and the right one give the same result.
 
 ## Wrapping a date column in a function stops index use
 
-The corrected version has one more change: `DATE(i.date_out) = CURRENT_DATE` became a range from the start of today up to the start of tomorrow. The result is the same. The difference is whether the database can use an index.
+**Leave the column alone in the condition. Wrapped in a function, it must be computed for every row and the index can't be used.**
 
-The "overdue by more than 7 days" report shows how slow a query gets without the index. It ran in 40 ms at launch. A year later `book_invoice` has 8 million rows, the report takes 9 seconds, and `EXPLAIN` says `type: ALL`, `rows: 8100000`, meaning it reads the whole table. Its condition is:
+That is why the corrected query replaces `DATE(i.date_out) = CURRENT_DATE` with a date range. The "overdue by more than 7 days" report has this mistake too:
 
 ```sql
 WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7
 ```
 
-An index on `due_date` stores the values in the order of that column. Here the column is wrapped in a function, so the database has to compute `DATEDIFF` for every row before it knows which ones it needs. Move the arithmetic to the other side and the column stands alone:
+It ran in 40 ms at launch. A year later the table has 8 million rows and the report takes 9 seconds. `EXPLAIN` says `type: ALL`, `rows: 8100000`, meaning it reads the whole table. Move the arithmetic to the other side:
 
 ```sql
 WHERE i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY
 ```
 
-Add an index on `(return_date, due_date)` and look at `EXPLAIN` again; `type` should become `range`. A condition written so that an index can serve it is called sargable. If the report is choking the whole system right now, move it to a replica first and fix the SQL afterwards. How an index is laid out is covered in [the post on indexes and performance](https://steelreed.com/en/posts/database-phan-3/).
+1. If the report is choking the whole system, move it to a replica first.
+2. Rewrite the condition so that an index can serve it, which is called sargable.
+3. Add an index on `(return_date, due_date)`, then look at `EXPLAIN` again: `type` should become `range`.
+
+How an index is laid out is covered in [the post on indexes and performance](https://steelreed.com/en/posts/database-phan-3/).
 
 ## Exercises
 

@@ -96,17 +96,21 @@ nhân tay.
 
 ## Tình huống: PR thanh toán chờ kiểm tra gian lận 5 phút
 
-Một PR thanh toán cho request chờ kết quả kiểm tra gian lận tới 300.000 ms. Reviewer chặn merge, tác giả không đồng ý, còn bot review AI gợi ý "tăng timeout để giảm lỗi". Sau ba vòng comment và 9 ngày, PR vẫn chưa merge.
+**Sau ba vòng comment và 9 ngày, PR vẫn chưa merge vì hai bên chỉ tranh luận bằng ý kiến.**
+
+PR cho request thanh toán chờ kết quả kiểm tra gian lận tới 300.000 ms. Reviewer chặn merge, tác giả không đồng ý, bot review AI gợi ý "tăng timeout để giảm lỗi".
 
 ## Ba loại bất đồng trong code review và cách giải quyết
 
-Hai bên đang tranh luận bằng ý kiến, trong khi họ cần dữ kiện hoặc một ưu tiên chung. Hãy tìm dữ kiện trước, rồi chốt một quyết định mà cả nhóm làm theo, kể cả người không đồng ý (disagree and commit), và ghi lại bằng ADR.
+**Tìm dữ kiện trước, rồi chốt một quyết định mà cả nhóm làm theo và ghi lại bằng ADR.**
 
 | Loại bất đồng | Dấu hiệu | Cách giải |
 | --- | --- | --- |
 | Sở thích cá nhân | đặt tên, cách viết vòng lặp | `NIT`, hoặc đưa thành luật formatter/linter |
 | Giả định đo được | "chậm", "không chịu tải" | đo, load test, PoC nhỏ |
 | Khác ưu tiên | đúng hạn hay an toàn, nhanh hay rẻ | xác lập bối cảnh, leo thang, ghi ADR |
+
+Người không đồng ý cũng làm theo quyết định đã chốt (disagree and commit).
 
 ### Khi nào trả lời trong MR, nói trực tiếp, đo hoặc leo thang
 
@@ -120,7 +124,9 @@ Hai bên đang tranh luận bằng ý kiến, trong khi họ cần dữ kiện h
 
 ## Timeout nghiệp vụ trong Java với completeOnTimeout
 
-Tính bằng định luật Little trước khi tranh luận: Tomcat có 200 worker thread, mỗi request chờ 5 giây thì 40 request/giây là hết thread. Team quyết định đặt một timeout nghiệp vụ riêng dài 2 giây, hết giờ thì trả `PENDING_REVIEW`.
+**Đặt một timeout nghiệp vụ riêng dài 2 giây, hết giờ thì trả `PENDING_REVIEW`.**
+
+Tính bằng định luật Little trước khi tranh luận: Tomcat có 200 worker thread, mỗi request chờ 5 giây thì 40 request/giây là hết thread.
 
 ```java
 @ConfigurationProperties("payment.fraud-check")
@@ -150,9 +156,9 @@ Ngôn ngữ khác: Go dùng `context.WithTimeout`; Node.js dùng `AbortSignal.ti
 
 ## Dùng AI khi có bất đồng trong code review
 
-Bạn có thể giao cho AI việc tóm tắt lập luận của mỗi bên, lập bảng ưu nhược, viết script load test và soạn nháp ADR. Người trong team vẫn quyết định ưu tiên, hành vi khi lỗi, việc giữ hay đổi ADR cũ, và là người approve.
+**AI tóm tắt lập luận, lập bảng ưu nhược, viết script load test, soạn nháp ADR. Người trong team quyết định và approve.**
 
-Khi AI tham gia tranh luận, hãy kiểm các điểm sau:
+Phần người quyết định gồm ưu tiên, hành vi khi lỗi, và giữ hay đổi ADR cũ. Khi AI tham gia, hãy kiểm:
 
 - [ ] Gợi ý của bot được xử lý như comment `OPTIONAL`, trừ khi người duyệt nâng lên `TODO`.
 - [ ] Số liệu AI đưa (thread, latency, tải) đã được đo hoặc tính lại.

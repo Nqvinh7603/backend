@@ -76,9 +76,11 @@ Insertion sort is close to O(n) on nearly sorted data. The JDK uses it for short
 - Answering "space complexity" without saying whether input counts.
 ::::
 
-A reconciliation job compares every transaction in the system with the bank statement. On staging, the copy used for trying things out, each side has 10,000 rows and the job is done in 1 second. In production each side has 1 million. With 100 times the data you would guess a bit under two minutes. It takes about 3 hours.
+A reconciliation job compares every transaction in the system with the bank statement. On staging each side has 10,000 rows and the job takes 1 second. In production each side has 1 million. With 100 times the data you would guess under two minutes, but it takes about 3 hours.
 
 ## Counting comparisons to work out Big-O
+
+**Two nested loops over data of the same size are O(n²): 100 times the data means 10,000 times the work.**
 
 ```java
 for (Txn t : txns)
@@ -86,11 +88,7 @@ for (Txn t : txns)
         if (b.ref().equals(t.ref())) match(t, b);
 ```
 
-For each transaction, the inner loop goes through the whole statement looking for the same reference. 10,000 times 10,000 is 100 million comparisons. 1 million times 1 million is 1,000 billion. The data grew 100 times, and the work grew 10,000 times.
-
-Java does roughly 100 million simple operations per second, a number worth remembering. Divide 1,000 billion by that and you get 10,000 seconds, nearly 3 hours. You can do this division before you write any code.
-
-Call the number of rows n, and the job needs about n × n operations, written O(n²). This notation is called Big-O. It throws away constants, so `3n + 5` is just O(n), because it only cares about how the work grows when n gets large.
+Java does roughly 100 million simple operations per second. 1 million times 1 million is 1,000 billion comparisons, which gives 10,000 seconds, nearly 3 hours. You can do this division before writing any code.
 
 | Big-O | n = 1,000 | n = 1 million | 1 million rows take |
 | --- | --- | --- | --- |
@@ -99,17 +97,24 @@ Call the number of rows n, and the job needs about n × n operations, written O(
 | O(n log n) | ~10,000 | ~20 million | 0.2 seconds |
 | O(n²) | 1 million | 1,000 billion | about 3 hours |
 
-When n is only a few dozen, every row of the table is instant, so write whatever is easiest to read.
+Big-O throws away constants, so `3n + 5` is just O(n), because it only cares how the work grows when n gets large. When n is only a few dozen, write whatever is easiest to read.
 
 ## Reading Big-O from loops and list.contains()
 
-Reading Big-O from code is mostly a matter of finding the loops. Two loops one after the other add up, and n + n is still O(n). A loop inside another loop multiplies. If each step throws away half of what is left, like opening a paper dictionary in the middle, you need only about log n steps: a million words, 20 openings.
+**Loops in a row add up, nested loops multiply, and `list.contains()` is a loop too.**
 
-The loops that are harder to see don't have the word `for`. `list.contains(x)`, `indexOf` and `removeAll` look like one step, but inside they go through the whole list. Put them in a loop and you have O(n²) while the code shows a single loop. AI-written code does this a lot, so when I review it, a `contains` in the body of a loop is the first thing I look for.
+| In the code | Big-O |
+| --- | --- |
+| Two loops one after the other | n + n, still O(n) |
+| A loop inside another loop | O(n²) |
+| Each step throws away half, like opening a dictionary in the middle | O(log n), 20 openings for a million words |
+| `contains`, `indexOf`, `removeAll` in a loop | O(n²), because inside they go through the whole list |
+
+AI-written code does the last one a lot, so in review, look for a `contains` in the body of a loop first.
 
 ## Replacing nested loops with a HashMap
 
-The inner loop is there to answer one question: which row has this reference. A `HashMap` stores pairs of a key and a value, and given a key it finds the value in about one step.
+**Build a `HashMap` first and look up by reference, and the job goes from 3 hours to under 1 second, at the cost of memory for the table.**
 
 ```java
 Map<String, BankLine> byRef = new HashMap<>(lines.size() * 2);
@@ -121,11 +126,13 @@ for (Txn t : txns) {
 // 1 million on each side: 1,000 billion operations become about 2 million, under 1 second
 ```
 
-You go through the statement once to build the table, and through the transactions once to look them up. The price is the memory for the table. One more thing to watch: if two statement rows share a reference, the table keeps only the later one, while the old version matched both. If your data can have duplicates, let each key hold a list.
+Given a key, a `HashMap` finds the value in about one step, so you go through each side only once.
+
+If two statement rows share a reference, the table keeps only the later one, while the old version matched both. If your data can have duplicates, let each key hold a list.
 
 ## Estimating Big-O by doubling the data
 
-Often you only know that a job keeps getting slower, and don't have the code in front of you yet. Run it with some amount of data, then with twice as much, and compare the times:
+**Without the code in front of you, run the job with some amount of data, then with twice as much, and compare the times.**
 
 ```mermaid
 flowchart LR
@@ -136,11 +143,15 @@ flowchart LR
 
 ## Comparing insertion sort, selection sort and bubble sort
 
-At work you call `list.sort` or `Arrays.sort`, which run in O(n log n). The three below are slower, but they are short and interviewers like them. Imagine sorting a hand of playing cards.
+**At work you call `list.sort` or `Arrays.sort`, which run in O(n log n). If you must choose one of these three, choose insertion sort.**
 
-Insertion sort takes one card at a time and slides it into its place among the sorted cards on the left. If the cards are nearly in order already, each one moves only a little and the total is close to O(n). That is why `Arrays.sort` still uses it inside for short stretches. Selection sort finds the smallest card, swaps it with the first one, then does the same with the rest. It makes the fewest swaps, but it looks through everything even when the cards are already in order. Bubble sort walks along the cards, swaps any two neighbours that are in the wrong order, and repeats until there are none. It swaps the most, and there is hardly ever a reason to use it.
+| | How it works, like sorting playing cards | What to know | Stable |
+| --- | --- | --- | --- |
+| Insertion | Slides each card into its place among the sorted ones on the left | Close to O(n) when nearly sorted. `Arrays.sort` uses it for short stretches | Yes |
+| Selection | Finds the smallest card, swaps it with the first, repeats with the rest | Fewest swaps, but always looks through everything | No |
+| Bubble | Swaps neighbours in the wrong order until there are none | Most swaps, hardly ever a reason to use it | Yes |
 
-The next question is usually which of them are stable. Take two orders with the same price, A before B. If A still comes before B after sorting by price, the sort is stable. Insertion and bubble manage this, because they only move a card past a larger one. Selection swaps two cards that are far apart, so it can move A behind B. If I had to choose one of the three, I would choose insertion.
+Stable means that if two orders have the same price and A comes before B, A still comes first after sorting by price. Selection swaps two cards that are far apart, so it can move A behind B.
 
 ## Exercises
 

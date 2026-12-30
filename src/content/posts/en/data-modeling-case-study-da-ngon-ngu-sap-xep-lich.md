@@ -81,25 +81,37 @@ Tags live in a join table with foreign keys. The dashboard reads per-minute tota
 - Using HyperLogLog, which counts distinct people, for total views.
 ::::
 
-You take over a homestay rental app with a list of jobs that all look small: room names in Vietnamese and English, owners dragging photos into order, guests checking free dates, a weekly team meeting, tags on rooms, and a dashboard of views. Each of these has a common design mistake, so let's take them in turn.
+You take over a homestay rental app with a list of jobs that look small: room names in two languages, dragging photos into order, free dates, a weekly meeting, tags and a dashboard of views. Each has a common design mistake.
 
 ## Store translations in a JSON column and tags in a join table
 
-The detail page reads the room name in one language and falls back to English. Name and description are always read together and nobody filters on them, so one JSON column, `{"vi": ..., "en": ...}`, is enough. Do require the fallback language, with `CHECK (title ? 'en')`.
+**One JSON column is enough for data that is only read together for display. Data that needs constraints gets its own table.**
 
-Once you have a translator and somebody approving their work, you will need to know which Vietnamese version the English was made from and whether it is out of date. This JSON column has no place for that. Move to a translation table then, one row per language, with a status and a modified date.
+| Data | Storage | Reason |
+| --- | --- | --- |
+| Room name, description | JSON column `{"vi": ..., "en": ...}` | Always read together, nobody filters on them |
+| Translations somebody approves | Translation table, one row per language | Needs a status, a modified date, and a way to see what is out of date |
+| Tags | Join table from the start | A foreign key stops misspelled tags |
 
-Room tags should be a join table from the start. An array reads fast, but renaming one tag means rewriting 60,000 rows, 297 ms against 2 ms, and no foreign key protects you from misspelled tags.
+With the JSON column, require the fallback language using `CHECK (title ? 'en')`. Tags in an array read fast, but renaming one means rewriting 60,000 rows, 297 ms against 2 ms.
 
 ## Store drag-and-drop order with gapped numbers or string keys
 
-The owner drags photo 5 between photos 1 and 2. If the photos are numbered 1, 2, 3, each drag has to update many of the photos after it. If you leave gaps, 1000, 2000, 3000, the dragged photo gets 1500 and only one row is written. When there is no room left between two numbers, renumber the album, which is quick for a few dozen photos.
+**Leave gaps, 1000, 2000, 3000, and dragging a photo in between writes only one row.**
 
-For a long list that many people drag at once, use string keys: between two strings you can always fit another, but the strings get longer. The column has to be compared byte by byte, `COLLATE "C"` on PostgreSQL or `ascii_bin` on MySQL, or the database will sort one way and the application another.
+| Method | Inserting in the middle | Use it for |
+| --- | --- | --- |
+| 1, 2, 3 | Updates many of the photos after it | Not recommended |
+| 1000, 2000, 3000 | Gets 1500; renumber when room runs out | A few dozen photos |
+| String keys | Always possible, but strings get longer | Long lists many people drag at once |
+
+String keys must be compared byte by byte (`COLLATE "C"` on PostgreSQL, `ascii_bin` on MySQL), or the database and the application may sort differently.
 
 ## Book several nights with one conditional UPDATE
 
-A guest wants a room from December 24 for three nights. One row per room per day is the easiest model: each day's price is right there, and finding a free room is counting rows. The usual mistake is in the booking:
+**A three-night booking must update exactly three rows. Fewer than that means a rollback.**
+
+Each room has one row per day, holding that day's price. A guest books from December 24:
 
 ```sql
 -- Homestay: book 3 nights; must be exactly 3 rows, otherwise ROLLBACK
@@ -108,11 +120,13 @@ WHERE homestay_id = 42 AND stay_date >= '2026-12-24' AND stay_date < '2026-12-27
   AND status = 'OPEN';
 ```
 
-If somebody has just taken the 25th, this updates 2 rows and reports no error. The guest gets the 24th and the 26th. The code has to compare the row count with the number of nights and roll back when it falls short. The test for this screen is two guests booking at the same time with one night in the middle in common.
+If somebody has just taken the 25th, this updates 2 rows with no error, and the guest gets the 24th and the 26th. Test it with two guests booking at the same time, sharing one night in the middle.
 
 ## Store recurring meetings in local time with a time zone
 
-The team meets colleagues in Berlin every Monday at 9:00. The code takes the first meeting, converts it to UTC, and adds 7 days for each one after that. Tests in Vietnam are always green, because Vietnam has no daylight saving time. From March 29, 2027, the meeting in Berlin jumps to 10:00.
+**Store local time plus the zone name for repeating meetings, because adding 7 days in UTC drifts when that place changes its clocks.**
+
+The team meets Berlin every Monday at 9:00. Tests in Vietnam are always green because there is no daylight saving time, but from March 29, 2027 the meeting in Berlin jumps to 10:00.
 
 ```sql
 -- Wrong: add 7 days to a UTC instant
@@ -126,15 +140,17 @@ FROM generate_series(timestamp '2027-03-15 09:00', timestamp '2027-04-05 09:00',
 -- 08:00Z, 08:00Z, 07:00Z, 07:00Z   ← always 09:00 in Berlin
 ```
 
-People agree on the time their clocks show, so store exactly that: the local time, the zone name `Europe/Berlin` and the repeat rule (RRULE). Don't store `+01:00`, because that number changes twice a year. To answer "what's on this week" quickly, a job generates the meetings for the next few months, with another table for the ones that were moved or cancelled. The test has to cross a clock change in a place that has one.
+- Store the repeat rule (RRULE) too. Don't store `+01:00`, because that number changes twice a year.
+- For fast reads, a job generates the next few months of meetings, with a table for moved or cancelled ones.
+- The test has to cross a clock change in a place that has one.
 
 ## Count dashboard views with a per-minute rollup table
 
-The dashboard is opened hundreds of times a minute. Counting 24 hours of views with `count(*)` takes 180 to 270 ms, and everyone who opens the dashboard counts from the beginning again. Summed per minute into its own table, it takes 1.2 ms, and in return the number is about a minute behind. The job runs every minute, recomputes the last 5 minutes and overwrites them, so running it twice does no harm and late views are still counted.
+**With views summed per minute in advance, each read takes 1.2 ms, and in return the number is about a minute behind.**
 
-Someone may recommend HyperLogLog. It estimates how many different people came, while a total of views is a plain sum, so ask which number the dashboard needs.
+Counting 24 hours with `count(*)` takes 180 to 270 ms, and the dashboard is opened hundreds of times a minute. The job recomputes the last 5 minutes and overwrites them, so running twice does no harm and late views still count.
 
-Looking back, JSON was only used for the room name, where the data is read together and has few rules. Money, status and tags need database constraints, so they get columns or tables of their own. [Part 2](https://steelreed.com/en/posts/json-ddl-online-kieu-du-lieu-va-view/) covers adding a column once a table is big.
+HyperLogLog estimates how many different people came, while total views is a plain sum. Ask which number the dashboard needs. [Part 2](https://steelreed.com/en/posts/json-ddl-online-kieu-du-lieu-va-view/) covers adding a column once a table is big.
 
 ## Exercises
 

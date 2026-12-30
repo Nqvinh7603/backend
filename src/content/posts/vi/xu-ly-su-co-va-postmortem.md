@@ -90,17 +90,18 @@ Postmortem **blameless** hỏi hệ thống đã để lọt lỗi bằng cách 
 - Action item "nhắc team double-check" không ngăn được lỗi lặp lại.
 ::::
 
-14:02 deploy xong. 14:06 checkout bắt đầu lỗi, 15% số request. Năm kỹ sư vào kênh chat gần như cùng lúc. Hai người restart pod. Một người tăng connection pool lên 100. Một người viết vội bản vá rồi đẩy lên. Người thứ năm đọc log. Không ai lùi bản deploy lúc 14:02, và không ai báo cho khách.
-
-33 phút sau mới hết lỗi, trong khi lùi lại chỉ mất chừng 5 phút. Tới lúc tìm nguyên nhân thì không còn dữ liệu để xem, vì mấy lần restart đã xoá hết trạng thái trong các pod.
-
-Cả năm người đều giỏi và đều làm việc thật. Họ thiếu một thoả thuận từ trước về việc ai làm gì.
+14:02 deploy xong. 14:06 checkout bắt đầu lỗi, 15% số request. Năm kỹ sư cùng vào sửa: hai người restart pod, một người tăng connection pool lên 100, một người đẩy bản vá, một người đọc log. Không ai lùi bản deploy hay báo khách, nên 33 phút sau mới hết lỗi, trong khi lùi lại chỉ mất chừng 5 phút.
 
 ## Phân vai incident commander, comms và khai mức SEV
 
-Người đầu tiên vào kênh nên nhận vai điều phối, gọi là incident commander, và nói ra cho mọi người biết. Người này không mở log. Họ hỏi xem ai đang làm gì, quyết có lùi bản deploy không, gọi thêm người, và giữ cho mỗi lúc chỉ có một thay đổi. Ba người cùng đổi ba thứ mà hết lỗi thì cũng chẳng biết nhờ cái nào.
+**Một người điều phối, một người báo tin, những người còn lại sửa. Mỗi lúc chỉ có một thay đổi.**
 
-Một người khác lo báo tin. Khách và sếp cần biết đang bị gì, đang làm gì, và lúc nào có tin tiếp. Có giờ hẹn rồi thì không ai phải vào kênh hỏi "xong chưa":
+| Vai | Việc |
+| --- | --- |
+| Incident commander (IC), thường là người đầu tiên vào kênh | Không mở log. Hỏi ai đang làm gì, quyết có lùi bản deploy không, gọi thêm người |
+| Comms | Báo khách và sếp đang bị gì, đang làm gì, lúc nào có tin tiếp |
+
+Ba người cùng đổi ba thứ mà hết lỗi thì không biết nhờ cái nào. Tin báo có giờ hẹn để không ai phải vào kênh hỏi "xong chưa":
 
 ```text
 [SEV2] Thanh toán thẻ lỗi một phần - ĐANG XỬ LÝ
@@ -109,7 +110,7 @@ Một người khác lo báo tin. Khách và sếp cần biết đang bị gì, 
 IC: @an  Comms: @binh  Kênh: #inc-payment  Tin tiếp: 14:45
 ```
 
-SEV là mức nghiêm trọng, tính theo người dùng bị ảnh hưởng thế nào. Chưa chắc thì cứ khai cao. Hạ từ SEV2 xuống SEV3 chỉ tốn vài tin nhắn, còn khai SEV3 cho một sự cố lớn là mất nửa tiếng đầu vì thiếu người.
+SEV là mức nghiêm trọng, tính theo ảnh hưởng tới người dùng. Chưa chắc thì khai cao. Hạ từ SEV2 xuống SEV3 chỉ tốn vài tin nhắn, còn khai thấp một sự cố lớn là mất nửa tiếng đầu vì thiếu người.
 
 ```mermaid
 flowchart LR
@@ -122,15 +123,19 @@ flowchart LR
 
 ## Rollback trước, tìm root cause sau
 
-Câu đầu tiên cần hỏi là vừa có gì thay đổi. Lỗi bắt đầu 4 phút sau một bản deploy thì lùi bản đó (rollback), chưa cần biết nó sai ở đâu. Bản hôm qua đã chạy cả ngày, còn bản vá viết trong 10 phút thì chưa ai thử. Tính năng nằm sau feature flag thì tắt flag còn nhanh hơn.
+**Hỏi ngay vừa có gì thay đổi. Lỗi bắt đầu sau một bản deploy thì lùi bản đó, chưa cần biết nó sai ở đâu.**
 
-Có lúc không lùi được, như khi migration đã xoá cột mà bản cũ cần. Lúc đó mới sửa lỗi rồi deploy bản mới (fix forward), và bản vá phải thật nhỏ. Tăng thêm pod chỉ giúp khi tải tăng thật. Nghẽn ở database thì thêm pod chỉ làm database nhận thêm connection và chậm hơn.
-
-Không có gì vừa thay đổi thì đi từ rộng tới hẹp. Metric cho biết lỗi ở service nào, từ lúc nào. Log cho biết lỗi gì. Trace cho biết chậm ở bước nào.
+| Tình huống | Làm gì |
+| --- | --- |
+| Vừa deploy | Rollback. Bản hôm qua đã chạy cả ngày, bản vá viết trong 10 phút thì chưa ai thử |
+| Tính năng có feature flag | Tắt flag, còn nhanh hơn |
+| Không lùi được, như migration đã xoá cột bản cũ cần | Fix forward: sửa thật nhỏ rồi deploy bản mới |
+| Tải tăng thật | Tăng pod. Nghẽn ở database thì thêm pod chỉ làm nó chậm hơn |
+| Không có gì vừa thay đổi | Xem metric (service nào, từ lúc nào), log (lỗi gì), rồi trace (chậm ở bước nào) |
 
 ## Lấy thread dump, heap dump và log trước khi restart pod
 
-Restart thường làm hết lỗi, nhưng cũng xoá luôn dữ liệu cho biết vì sao lỗi. Nếu còn vài phút, rút một pod đang hỏng ra khỏi load balancer rồi lấy từ nó những thứ này. Các pod khác thì cứ restart.
+**Restart xoá luôn dữ liệu cho biết vì sao lỗi. Còn vài phút thì giữ lại một pod hỏng để lấy dữ liệu, restart các pod khác.**
 
 ```bash
 kubectl describe pod <pod>                    # Last State: OOMKilled, Exit Code 137
@@ -141,13 +146,14 @@ openssl s_client -connect host:443 -servername host </dev/null \
   | openssl x509 -noout -checkend 2592000     # exit 1 nếu hết hạn trong 30 ngày
 ```
 
-Hai lệnh `jcmd` cần JDK trong image. Image chỉ có JRE thì `kill -3 1` cũng in thread dump ra log của container. Lấy heap dump thì JVM đứng lại một lúc, nên phải rút pod khỏi traffic trước. Gặp exit code 137 thì container đã chết rồi, chẳng còn heap mà lấy: hãy lấy ở một pod khác có bộ nhớ đang tăng.
-
-Lệnh cuối kiểm tra hạn của chứng chỉ TLS. Dùng nó khi nhiều kết nối cùng lỗi một lúc mà không ai deploy gì, vì nguyên nhân thường là chứng chỉ hết hạn.
+- Rút pod đó khỏi load balancer trước, vì lấy heap dump thì JVM đứng lại một lúc.
+- `jcmd` cần JDK trong image. Chỉ có JRE thì `kill -3 1` cũng in thread dump ra log của container.
+- Exit code 137 là container đã chết, không còn heap. Hãy lấy ở một pod khác có bộ nhớ đang tăng.
+- Lệnh cuối kiểm tra hạn chứng chỉ TLS. Dùng khi nhiều kết nối cùng lỗi một lúc mà không ai deploy gì.
 
 ## Viết postmortem blameless và action item
 
-Trong một hai ngày sau, khi còn nhớ, viết postmortem. Khung thì ngắn thôi:
+**Trong một hai ngày sau, viết xem hệ thống đã để lọt lỗi bằng cách nào, không đổ lỗi cho ai.**
 
 ::::deep[Khung postmortem]
 ```markdown
@@ -161,11 +167,14 @@ Trong một hai ngày sau, khi còn nhớ, viết postmortem. Khung thì ngắn 
 ```
 ::::
 
-Khó nhất là viết mà không đổ lỗi cho ai. "Kỹ sư A chạy nhầm lệnh" đọc xong không sửa được gì, và lần sau A sẽ giấu. "Lệnh xoá trên production không hỏi lại" thì sửa được. Hỏi xem hệ thống đã để lọt lỗi đó bằng cách nào.
+| Phần | Không giúp gì | Nên viết |
+| --- | --- | --- |
+| Nguyên nhân | "Kỹ sư A chạy nhầm lệnh", lần sau A sẽ giấu | "Lệnh xoá trên production không hỏi lại" |
+| Action item | "Lần sau cẩn thận hơn" | CI chặn một kiểu query |
 
-Phần chỗ may mắn cũng đáng viết. "May là xảy ra trong giờ hành chính" nghĩa là xảy ra ban đêm thì sẽ tệ hơn, và bạn vừa tìm thấy một việc cần làm.
+Chọn ba tới năm việc, mỗi việc có người nhận và có hạn. Ghi cả chỗ may mắn: "may là xảy ra trong giờ hành chính" nghĩa là ban đêm sẽ tệ hơn, và đó là một việc cần làm.
 
-Cuối cùng chọn ba tới năm việc, mỗi việc có người nhận và có hạn. Việc tốt là việc thay đổi hệ thống, như cho CI chặn một kiểu query. "Lần sau cẩn thận hơn" thì vài tuần là quên. Nhờ AI ráp dòng thời gian từ kênh chat thì được, nhưng phải so lại với log và lịch sử deploy, vì nó hay lẫn múi giờ.
+Nhờ AI ráp dòng thời gian từ kênh chat thì phải so lại với log và lịch sử deploy, vì nó hay lẫn múi giờ.
 
 ## Bài tập
 

@@ -14,19 +14,23 @@ tags: [gitops, argo-cd, kubernetes, ci-cd]
 Với GitOps, cái gì chạy trên cluster đều được ghi trong một repo Git, và Argo CD ngồi trong cluster liên tục kéo repo đó về để sửa cho khớp. CI chỉ build image rồi đổi tag trong repo, không cần chìa khoá vào cluster. Muốn quay lại bản cũ thì revert commit, riêng database thì Git không quay lại giúp bạn được.
 :::
 
-Đêm thứ sáu, pod chết vì thiếu bộ nhớ. Người trực gõ `kubectl edit`, tăng memory, mọi thứ chạy lại, đi ngủ. Sáng thứ hai có người deploy một thay đổi nhỏ. Pipeline áp file YAML cũ trong Git lên, memory về số cũ, pod lại `OOMKilled`.
-
-Từng người đều làm đúng việc của mình. Vấn đề là muốn biết cluster đang chạy cấu hình nào thì phải xem Git, xem log của CI, rồi hỏi thêm người trực đêm đó.
+Đêm thứ sáu, pod chết vì thiếu bộ nhớ. Người trực gõ `kubectl edit`, tăng memory, mọi thứ chạy lại. Sáng thứ hai có người deploy một thay đổi nhỏ. Pipeline áp file YAML cũ trong Git lên, memory về số cũ, pod lại `OOMKilled`.
 
 ## Argo CD kéo repo Git về và sửa cluster cho khớp
 
-Cách phổ biến là CI build xong thì tự chạy `kubectl apply`. CI phải giữ kubeconfig để vào cluster, và nó chỉ áp file một lần. Sau đó ai sửa gì trên cluster thì CI không biết.
+**Với GitOps, repo Git ghi cluster phải chạy gì. Argo CD nằm trong cluster, cứ vài phút kéo repo về so và sửa chỗ lệch.**
 
-GitOps làm theo chiều ngược lại. Một repo Git ghi cluster phải có những object nào, cấu hình ra sao. Argo CD chạy bên trong cluster, cứ vài phút kéo repo về so một lần. Lệch chỗ nào thì sửa cluster cho khớp chỗ đó. Bật `selfHeal` thì cả những sửa tay bằng `kubectl` cũng bị đưa về như trong Git, chỉ sau vài giây.
+| | CI chạy `kubectl apply` | GitOps với Argo CD |
+| --- | --- | --- |
+| Kubeconfig | CI phải giữ | CI không cần |
+| Áp cấu hình | Một lần | So lại liên tục |
+| Sửa tay bằng `kubectl` | CI không biết | Bật `selfHeal` thì bị đưa về như Git sau vài giây |
 
-Áp vào đêm thứ sáu kia, lệnh `kubectl edit` sẽ không giữ được lâu. Người trực phải sửa số memory trong repo. Lúc nửa đêm thì hơi bực, nhưng sáng thứ hai thay đổi đó vẫn còn, và ai cũng thấy ai đã sửa gì.
+Với đêm thứ sáu kia, người trực phải sửa số memory trong repo. Đổi lại, sáng thứ hai thay đổi đó vẫn còn và ai cũng thấy ai đã sửa gì.
 
 ## Các bước deploy từ push code tới Argo CD
+
+**CI chỉ build image và đổi một dòng tag trong repo cấu hình. Việc thay pod là của Argo CD.**
 
 ```mermaid
 flowchart TD
@@ -36,7 +40,9 @@ flowchart TD
   AR -->|"so Git với cluster, sửa lệch"| K["Cluster"]
 ```
 
-Bạn push code. CI chạy test, build image và gắn tag bằng git SHA. Sau đó nó sửa đúng một dòng tag trong repo cấu hình, một repo riêng chứa Helm values hoặc Kustomize. Với staging thì tự merge, với production thì mở pull request cho người duyệt. Merge xong, Argo CD thấy commit mới và thay pod.
+1. Bạn push code. CI chạy test, build image và gắn tag bằng git SHA.
+2. CI sửa dòng tag trong repo cấu hình, một repo riêng chứa Helm values hoặc Kustomize. Staging thì tự merge, production thì mở pull request cho người duyệt.
+3. Argo CD thấy commit mới và thay pod.
 
 Argo CD biết phải theo dõi repo nào nhờ một object tên `Application`:
 
@@ -59,23 +65,30 @@ spec:
       selfHeal: true                   # sửa tay sẽ bị đưa về Git
 ```
 
-Tới đây CI không còn cần kubeconfig nữa, hãy xoá nó đi. Mình thấy đây là lợi ích lớn nhất, vì CI chạy nhiều action do người lạ viết. Nếu CI bị lộ, kẻ tấn công cũng không lấy được kubeconfig từ đó.
+Giờ hãy xoá kubeconfig khỏi CI. Mình thấy đây là lợi ích lớn nhất, vì CI chạy nhiều action do người lạ viết. CI bị lộ thì kẻ tấn công cũng không lấy được kubeconfig.
 
 ## Rollback bằng git revert khi bật đồng bộ tự động
 
-Bản mới lỗi, bạn gõ `argocd app rollback` theo một bài hướng dẫn, và Argo CD không cho. Khi đang bật đồng bộ tự động, lệnh này bị chặn vì vô ích: đưa cluster về bản cũ xong thì lượt so sau lại kéo nó lên đúng như Git. Muốn rollback, bạn revert commit đổi tag trong repo cấu hình. Commit revert cũng có người duyệt như mọi thay đổi khác.
+**Muốn rollback, revert commit đổi tag trong repo cấu hình. Git đưa được image về bản cũ, còn database thì không.**
 
-Git đưa được image về bản cũ, còn database thì không. Nếu bản mới đã xoá một cột, image cũ chạy lên sẽ lỗi ngay. Vì vậy mỗi migration phải để image liền trước vẫn chạy được, việc xoá cột để dành cho lần deploy sau. Chạy migration bằng một Job có hook `PreSync`, để nó xong trước khi pod mới lên.
+Khi bật đồng bộ tự động, `argocd app rollback` bị chặn vì vô ích: lượt so sau lại kéo cluster về đúng như Git.
+
+- Mỗi migration phải để image liền trước vẫn chạy được. Xoá cột thì để dành cho lần deploy sau, nếu không image cũ chạy lên sẽ lỗi ngay.
+- Chạy migration bằng một Job có hook `PreSync`, để nó xong trước khi pod mới lên.
 
 ## Rủi ro của prune: true và cách giữ secret ngoài Git
 
-`prune: true` nghĩa là thứ gì không còn trong Git thì cũng bị xoá khỏi cluster. Dọn repo mà lỡ tay bỏ một file, vài phút sau service đó biến mất. Khoá nhánh `main`, cho CI in ra phần YAML thay đổi ngay trong pull request, và đánh dấu những thứ không bao giờ được tự xoá, như ổ đĩa của database, bằng annotation `argocd.argoproj.io/sync-options: Prune=false`.
+**`prune: true` xoá khỏi cluster mọi thứ không còn trong Git. Lỡ tay bỏ một file thì vài phút sau service đó biến mất.**
 
-Mật khẩu thì không được ghi vào repo như các cấu hình khác. Dùng External Secrets để Git chỉ giữ tên của secret, giá trị thật lấy từ Vault hay AWS Secrets Manager.
+- Khoá nhánh `main`, cho CI in ra phần YAML thay đổi ngay trong pull request.
+- Thứ không bao giờ được tự xoá, như ổ đĩa của database, thì gắn annotation `argocd.argoproj.io/sync-options: Prune=false`.
+- Không ghi mật khẩu vào repo. Dùng External Secrets để Git chỉ giữ tên của secret, giá trị thật lấy từ Vault hay AWS Secrets Manager.
 
 ## Khi nào chưa cần dùng Argo CD
 
-Một hai service trên một môi trường thì `kubectl apply` trong CI vẫn đủ, thêm Argo CD là thêm một thứ phải nâng cấp và trông chừng. Argo CD chỉ deploy lên Kubernetes, nên không chạy Kubernetes thì không dùng tới. Nó bắt đầu có ích khi có nhiều service, vài môi trường, và không ai trả lời ngay được production đang chạy bản nào. Phần pipeline phía trước nó có ở [bài CI/CD](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
+**Một hai service trên một môi trường thì `kubectl apply` trong CI vẫn đủ. Thêm Argo CD là thêm một thứ phải nâng cấp và trông chừng.**
+
+Argo CD chỉ deploy lên Kubernetes. Nó bắt đầu có ích khi có nhiều service, vài môi trường, và không ai trả lời ngay được production đang chạy bản nào. Phần pipeline phía trước nó có ở [bài CI/CD](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
 
 ## Bài tập
 

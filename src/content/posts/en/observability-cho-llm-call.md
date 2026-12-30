@@ -50,17 +50,19 @@ OpenTelemetry records `gen_ai.input.messages` and `gen_ai.output.messages` only 
 - Measuring duration but not tokens.
 ::::
 
-Last month's LLM bill was $1,200. This month's is $9,800. You open the log and every line looks the same: `POST /support/reply 200 4.2s`. It took the team three days to find the cause, version `v7` of the prompt. It sent the entire conversation history on every turn, so a 30-turn session could send 40,000 tokens for one question.
-
-For an ordinary API that log line would be enough. With an LLM, two requests that look identical from the outside can differ in price by a factor of ten or more.
+Last month's LLM bill was $1,200. This month's is $9,800. You open the log and every line looks the same: `POST /support/reply 200 4.2s`. It took the team three days to find the cause, version `v7` of the prompt: it sent the entire conversation history on every turn, so a 30-turn session could send 40,000 tokens for one question.
 
 ## Fields to record for each LLM call
 
-What that log line lacks most is input and output tokens. Next comes `finish_reason`, which tells you whether the model stopped by itself or was cut off at the limit. The provider already returns both in every response, so you only have to read and record them.
+**LLM calls that look identical from the outside can differ in price by ten times or more, so record the tokens, feature and prompt version of every call.**
 
-Two more things the provider can't know, so you attach them yourself: which feature is calling, and which version of the prompt. With `prompt_version` in place, the `v7` problem shows up within minutes, because the chart splits into two lines.
+| Field | Where it comes from | What it tells you |
+| --- | --- | --- |
+| Input and output tokens | Returned by the provider | How much this call used |
+| `finish_reason` | Returned by the provider | Whether the model stopped by itself or was cut off at the limit |
+| Feature, `prompt_version` | You attach them | Who is calling and with which prompt. The `v7` problem would show up within minutes |
 
-Behind the scenes, one customer question often becomes several calls: search the documents, ask the model, run a tool, ask again. A trace ties them together so you can see which round used the most tokens:
+One customer question often becomes several calls. A trace ties them together so you can see which round used the most tokens:
 
 ```mermaid
 flowchart LR
@@ -70,9 +72,11 @@ flowchart LR
   C --> M["metrics: tokens, duration<br/>by feature + prompt"]
 ```
 
-OpenTelemetry has a shared set of names for this, all starting with `gen_ai.`. It isn't stable yet and has changed several times, so before drawing a dashboard, open `/actuator/prometheus` and see which names your library version really emits.
+OpenTelemetry has a shared set of names starting with `gen_ai.`, but it isn't stable yet and has changed several times. Before drawing a dashboard, open `/actuator/prometheus` and see which names your library really emits.
 
 ## Choosing labels for token metrics in Micrometer
+
+**Metric labels should have few values, because every combination of labels is a series that Prometheus keeps in memory.**
 
 Spring AI already measures time and tokens. You add a small advisor for the two business labels:
 
@@ -99,21 +103,33 @@ class LlmUsageAdvisor implements CallAdvisor {
 // Call with: .advisors(a -> a.param("feature", "support-reply").param("prompt_version", "v7"))
 ```
 
-Notice that each label here has few values: a dozen features, a few prompt versions, a few models. Every combination of labels is a series that Prometheus keeps in memory. With 50,000 users, adding `user_id` as a label can multiply the number of series by up to 50,000. User and conversation ids belong on the trace, where each request is a separate record anyway.
+With 50,000 users, adding `user_id` as a label can multiply the number of series by up to 50,000.
 
-So for "which feature costs the most", look at the metrics. For "why did this request use 40,000 tokens", open the trace.
+| | Metrics | Trace |
+| --- | --- | --- |
+| Attach | Feature, prompt version, model | User id, conversation id |
+| Answers | "Which feature costs the most?" | "Why did this request use 40,000 tokens?" |
 
 ## Calculating LLM cost from tokens and setting alerts
 
-Multiplying by the price and storing dollars is convenient, but when the provider changes its prices, the code keeps running and the amounts it records are wrong. Record only tokens, keep the price table in the dashboard, and multiply when you look.
+**Record only tokens, keep the price table in the dashboard and multiply when you look. If you store dollars, the amounts are wrong once the provider changes its prices.**
 
-Once you have the numbers, set a daily alert: any feature above 150% of its 7-day average. In the `v7` case it would have gone off on the first day. Two more are worth having: the rate of truncated answers (`finish_reason = length`), and the number of model calls per request, which jumps when an agent keeps calling a tool in a loop.
+Three alerts are worth setting:
+
+- A feature above 150% of its 7-day average. In the `v7` case it would have gone off on the first day.
+- The rate of truncated answers (`finish_reason = length`).
+- The number of model calls per request, which jumps when an agent keeps calling a tool in a loop.
 
 ## Keeping prompt content out of production logs
 
-During an investigation everyone wants to read the real prompt. But it contains names, phone numbers, sometimes medical details, and many people can read the logs. Spring AI has content logging off (`log-prompt` and `log-completion` are `false`), so leave it that way in production.
+**Prompts contain names, phone numbers, sometimes medical details, and many people can read the logs. In production keep `log-prompt` and `log-completion` at `false`.**
 
-When you need samples to judge quality, take about 1 to 5% of calls, mask personal details, and keep them in a separate table that deletes rows after 14 to 30 days, with the `response.id` to link back to the trace. It is less convenient than turning on a setting, but you will have an answer when a customer asks where their data is.
+That is also the Spring AI default. When you need samples to judge quality:
+
+1. Take about 1 to 5% of calls and mask personal details.
+2. Keep them in a separate table that deletes rows after 14 to 30 days, with the `response.id` to link back to the trace.
+
+It is less convenient than turning on a setting, but you will have an answer when a customer asks where their data is.
 
 ## Exercises
 

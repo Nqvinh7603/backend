@@ -84,13 +84,13 @@ Code written straight from the definition is often slow, so use these versions.
 - Recursive calls inside `HashMap.computeIfAbsent` throw `ConcurrentModificationException`.
 ::::
 
-In 2006 Joshua Bloch, who wrote the binary search in the JDK, explained that it had a bug. The bug had existed for about nine years before it broke someone's program. The faulty line looked like this: `int mid = (low + high) / 2`.
-
-With small arrays nothing happens. From about a billion elements (2³⁰), `low + high` can exceed `Integer.MAX_VALUE`, the sum overflows to a negative number, `mid` is negative too, and Java throws an `ArrayIndexOutOfBoundsException`. [His article](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) is worth reading for another reason: it is a ten-line function that everyone believes they can write, and very good people still got it wrong. Few of us will ever meet an array of a billion elements. The other bugs in the same function are common.
+In 2006 Joshua Bloch, who wrote the binary search in the JDK, [explained that it had had a bug](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) for about nine years. The faulty line was `int mid = (low + high) / 2`: from about a billion elements (2³⁰), the sum can exceed `Integer.MAX_VALUE`, overflow to a negative number, and make Java throw an `ArrayIndexOutOfBoundsException`. Arrays that big are rare, but this function's other bugs are common.
 
 ## Write lowerBound from the invariant of the range [lo, hi)
 
-What you need most often is the first position whose value is `key` or more. Before typing `while`, I write one sentence on paper: everything before `lo` is smaller than `key`, and everything from `hi` on is greater than or equal to `key`. That sentence is called an invariant. When you know nothing about the array yet, `lo = 0` and `hi = a.length`, and the sentence is already true because both sides are empty.
+**Write down what is always true about the range `[lo, hi)` before typing `while`; then each branch only has to keep it true.**
+
+To find the first position whose value is `key` or more, the invariant (what is always true) is: everything before `lo` is smaller than `key`, everything from `hi` on is greater than or equal to it.
 
 ```java
 // Smallest i with a[i] >= key; returns a.length if none
@@ -108,7 +108,11 @@ static int lowerBound(int[] a, int key) {
 int i = Arrays.binarySearch(prices, key);  // not found: -(insertion point) - 1; duplicates: any one of them
 ```
 
-The invariant tells you why each branch is written this way. If `a[mid]` is smaller than `key`, it belongs to the front part, so `lo` jumps past it. Otherwise it may be the answer itself, so `hi` stops right there. When `lo` meets `hi`, no unknown elements are left.
+| Line | Why the invariant holds |
+| --- | --- |
+| `lo = 0`, `hi = a.length` | Both sides are empty |
+| `lo = mid + 1` | `a[mid]` is smaller than `key` and belongs to the front |
+| `hi = mid` | `a[mid]` may be the answer |
 
 ```mermaid
 flowchart TD
@@ -120,27 +124,36 @@ flowchart TD
   Q -- "no" --> H["hi = mid"] --> C
 ```
 
-`>>> 1` halves the sum while treating it as unsigned, so the 2006 bug can't happen. `lo + (hi - lo) / 2` works as well.
+`>>> 1` halves the sum while treating it as unsigned, which avoids the 2006 bug. `lo + (hi - lo) / 2` works as well.
 
 ## Boundary errors, infinite loops and duplicates in binary search
 
-The mistake I see most in reviews is mixing two ways of writing the range. If you start with `hi = a.length`, the condition is `lo < hi`. If you start with `hi = a.length - 1`, it has to be `lo <= hi`. Mix them and you miss the last element or read past the array.
+**Binary search usually breaks in three places: mixed range styles, a range that stops shrinking, and duplicate values.**
 
-The second one is a range that stops shrinking. With two elements left, `mid` rounds down onto `lo`, and then the code sets `lo = mid`: the loop runs forever, and what you see in production is one thread using a whole CPU core. Exercise 1 has exactly this bug.
+| Mistake | Result | Correct way |
+| --- | --- | --- |
+| Mixing two range styles | Misses the last element or reads past the array | `hi = a.length` goes with `lo < hi`, `hi = a.length - 1` with `lo <= hi` |
+| Setting `lo = mid` when `mid` rounds down onto `lo` | Loops forever, using a whole CPU core | The range must shrink on every pass |
+| Duplicate values | `Arrays.binarySearch` doesn't promise which position | If you need the first, write it yourself as above |
 
-The third is duplicate values. `Arrays.binarySearch` returns a matching position and doesn't promise which one. If you need the first, write it yourself as above and say so in the method name.
-
-The quickest check is to run your function and a plain front-to-back `for` loop on 10,000 random arrays, including empty ones and ones where every number is the same, and compare the results.
+To check it, compare against a plain `for` loop on 10,000 random arrays, including empty ones and ones with all numbers equal.
 
 ## Binary search over a range of values instead of an array
 
-Binary search works for any problem where the answer changes from "not enough" to "enough" exactly once. Say you need the smallest load a truck must carry per trip to deliver everything in 5 days. A small load is too slow, at some point it becomes enough, and anything bigger is still enough. Take the range of possible loads, try the middle, throw away half. From 1 to 1 billion takes about 30 tries.
+**Binary search works for any problem where the answer changes from "not enough" to "enough" exactly once.**
+
+Say you need the smallest truck load that delivers everything in 5 days: once a load is enough, anything bigger still is. From 1 to 1 billion takes about 30 tries.
 
 ## Recursion that is too deep causes StackOverflowError
 
-Binary search written recursively is fine, because it is only about 30 levels deep. Every unfinished call takes some space on the thread's stack, and Java doesn't optimize a recursive call at the end of a method (a tail call). With the default stack, a few tens of thousands of levels give a `StackOverflowError`.
+**Keep the recursion when the algorithm decides its depth; switch to a loop when the data does.**
 
-So when you meet a recursive function, check whether the algorithm or the data decides its depth. If each step halves the input, the algorithm decides, and you can keep the recursion. If it walks along a list, or follows a comment tree that users build, the data decides, and you may meet data that is 100,000 levels deep. In that case, turn it into a loop with an `ArrayDeque`; [the recursion exercises](https://steelreed.com/en/posts/bai-tap-de-quy-va-sap-xep/) show how. Don't catch `StackOverflowError` and carry on, because you can't tell where the function stopped halfway.
+| Function | Depth | Use |
+| --- | --- | --- |
+| Halves the input each step, like binary search | About 30 levels | Recursion |
+| Walks along a list, or a comment tree users build | Possibly 100,000 levels | A loop with an `ArrayDeque`, see [the recursion exercises](https://steelreed.com/en/posts/bai-tap-de-quy-va-sap-xep/) |
+
+Every unfinished call takes stack space, and Java doesn't optimize a recursive call at the end of a method (a tail call). With the default stack, a few tens of thousands of levels fail. Don't catch the error and carry on: you can't tell where the function stopped.
 
 ## Exercises
 

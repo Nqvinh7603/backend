@@ -99,15 +99,13 @@ Hexagonal và clean tốn công viết interface và mapper, nên chỉ đáng d
 - Nới quy tắc ArchUnit cho cả codebase thay vì loại trừ composition root.
 ::::
 
-Dự án Spring Boot chạy được ba năm. Package `service` có 80 class gọi chéo nhau, entity JPA đi thẳng ra JSON. Công ty đổi cổng thanh toán từ VNPay sang Momo, PR chạm 23 file. Có bạn muốn viết unit test cho luật giảm giá, và để chạy được test đó phải dựng cả database.
-
-Nhìn từng class thì không thấy lỗi gì rõ ràng. Vấn đề là dự án chưa bao giờ quy định package nào được import package nào. Muốn biết dự án của mình có đang như vậy không, chọn luật nghiệp vụ quan trọng nhất rồi viết unit test cho nó. Nếu phải bật Spring hay database mới chạy được test thì dự án đang gặp đúng vấn đề này.
+Dự án Spring Boot chạy được ba năm. Package `service` có 80 class gọi chéo nhau, entity JPA đi thẳng ra JSON. Công ty đổi cổng thanh toán từ VNPay sang Momo, PR chạm 23 file. Muốn viết unit test cho luật giảm giá thì phải dựng cả database. Dự án này chưa bao giờ quy định package nào được import package nào.
 
 ## Dependency Inversion đảo hướng import
 
-Trong kiểu layered quen thuộc, controller gọi service, service gọi repository. Các dòng `import` cũng đi đúng theo hướng đó, nên service biết tới JPA.
+**Đặt interface cạnh phần nghiệp vụ, class dùng JPA ở ngoài implement nó. Khi đó phần database import phần nghiệp vụ, nghiệp vụ không biết tới JPA.**
 
-Hai hướng này tách ra được. Để interface `OrderRepository` nằm cạnh phần nghiệp vụ, còn class dùng JPA ở ngoài implement nó. Lúc chạy, service vẫn gọi xuống database. Trong source thì ngược lại, phần database phải import phần nghiệp vụ.
+Trong kiểu layered quen thuộc, `import` đi cùng hướng với lời gọi nên service biết tới JPA. Đảo hướng rồi thì lúc chạy service vẫn gọi xuống database như cũ.
 
 ```java
 public interface PaymentGateway {                   // port ra, nằm trong core
@@ -132,11 +130,16 @@ public class PlaceOrderService implements PlaceOrderUseCase {
 var service = new PlaceOrderService(new InMemoryOrders(), (id, amt) -> new PaymentLink("http://fake"));
 ```
 
-Dòng cuối là lợi ích lớn nhất: tạo service bằng `new`, đưa bản giả vào, test xong trong vài mili giây. Sang Momo thì viết thêm một class `MomoPaymentGateway`, không phải mở lại `PlaceOrderService`.
+Sang Momo thì viết thêm một class `MomoPaymentGateway`, không phải mở lại `PlaceOrderService`.
 
-Cách đảo hướng import này tên là Dependency Inversion, hay bị lẫn với Dependency Injection vì tên gần giống nhau. Injection là chuyện ai tạo object rồi đưa vào. Inject thẳng `JpaOrderRepository` vào service thì có injection, nhưng service vẫn import JPA như cũ.
+| Tên | Nói về |
+| --- | --- |
+| Dependency Inversion | Hướng `import` |
+| Dependency Injection | Ai tạo object rồi đưa vào. Inject thẳng `JpaOrderRepository` thì service vẫn import JPA |
 
 ## Quy tắc phụ thuộc của hexagonal, onion và clean
+
+**Ba kiểu này vẽ hình và đặt tên khác nhau, còn luật thì như nhau: import chỉ được hướng vào trong.**
 
 ```mermaid
 flowchart LR
@@ -147,21 +150,26 @@ flowchart LR
   VNPAY["VNPay adapter"] -.->|"implements"| OUT
 ```
 
-Hexagonal gọi interface ở trong là port, class nối port với công nghệ bên ngoài là adapter. REST, Kafka hay một cái test đều đi vào qua cùng một port. Ở phía gọi ra, VNPay và database là adapter cho các port ra. Onion và clean vẽ thành những vòng tròn, đặt tên cho từng vòng, còn luật thì như nhau: import chỉ được hướng vào trong.
+- Port là interface ở trong. REST, Kafka hay một cái test đều đi vào qua cùng một port.
+- Adapter là class nối port với công nghệ bên ngoài, như VNPay và database ở phía gọi ra.
 
-Lỗi vi phạm ranh giới hay gặp nhất là trả thẳng entity JPA ra ngoài. Để nó ra tới JSON thì thêm một cột là API đổi theo, và lúc chuyển sang JSON mà chạm vào quan hệ lazy thì dễ gặp `LazyInitializationException`. Theo kiểu nào cũng nên giữ mức tối thiểu này: controller nhận và trả DTO, entity không ra khỏi tầng service.
+Theo kiểu nào cũng nên giữ mức tối thiểu: controller nhận và trả DTO, entity không ra khỏi tầng service. Trả thẳng entity JPA thì thêm một cột là API đổi theo, và quan hệ lazy dễ gây `LazyInitializationException` lúc chuyển sang JSON.
 
 ## Khi nào dùng layered, khi nào dùng hexagonal
 
-Port với mapper đều là code phải viết và phải bảo trì. Team một tới ba người, gần như chỉ CRUD, dùng một hai năm thì layered với DTO là đủ. Dựng hexagonal ở đó, phần lớn interface chỉ gọi chuyển tiếp cho nhau.
+**Port và mapper đều là code phải viết và bảo trì, nên chỉ thêm khi module có đủ nhiều luật nghiệp vụ.**
 
-Khi một module bắt đầu có luật, mình kéo interface repository vào phía nghiệp vụ và chia package theo tính năng. Bước này tốn ít công, làm từng module được, sau này muốn đi tiếp cũng không phải viết lại. Hexagonal đầy đủ thì chỉ nên dùng cho phần nhiều luật như đặt chỗ, tính giá, thanh toán, được gọi từ nhiều nơi và sẽ chạy nhiều năm. Chia phần nghiệp vụ đó ra sao thì xem [phần 2](https://steelreed.com/posts/ddd-va-cau-truc-package/).
+| Tình huống | Nên dùng |
+| --- | --- |
+| Team một tới ba người, gần như chỉ CRUD, dùng một hai năm | Layered với DTO |
+| Module bắt đầu có luật | Kéo interface repository vào phía nghiệp vụ, chia package theo tính năng. Làm từng module được |
+| Nhiều luật như đặt chỗ, tính giá, thanh toán, gọi từ nhiều nơi, chạy nhiều năm | Hexagonal đầy đủ, xem [phần 2](https://steelreed.com/posts/ddd-va-cau-truc-package/) |
 
-Dù chọn gì, hãy truyền `Clock` vào thay vì gọi `Instant.now()` bên trong luật. Việc này mất vài phút, và luật thành hàm thuần, test không cần mock.
+Dù chọn gì, hãy truyền `Clock` vào thay vì gọi `Instant.now()` bên trong luật. Khi đó luật là hàm thuần, test không cần mock.
 
 ## Kiểm tra quy tắc phụ thuộc bằng ArchUnit
 
-Một dòng `import` sai trong PR 40 file rất dễ bị người review bỏ sót. ArchUnit đọc bytecode và chạy như unit test:
+**Một dòng `import` sai trong PR 40 file rất dễ bị bỏ sót. ArchUnit đọc bytecode, chạy như unit test và chặn cả code AI lẫn người viết.**
 
 ```java
 noClasses().that().resideInAPackage("..domain..")
@@ -170,7 +178,7 @@ noClasses().that().resideInAPackage("..domain..")
     .check(classes);
 ```
 
-Có luật này trong CI thì AI hay người viết cũng bị chặn như nhau. Khi test đỏ, đừng nới luật cho cả codebase. Class cấu hình phải biết mọi implementation để nối chúng lại, nên chỉ loại trừ riêng class đó.
+Khi test đỏ, đừng nới luật cho cả codebase. Chỉ loại trừ riêng class cấu hình, vì class đó phải biết mọi implementation để nối chúng lại.
 
 ## Bài tập
 

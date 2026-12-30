@@ -84,13 +84,11 @@ Bean Validation checks the format in the DTO, the service checks business rules,
 - Writing try-catch in 50 endpoints, each with its own error format.
 ::::
 
-The sign-up screen of a phone app has a small detail: when the email is already in use, it shows a "Log in" button. The backend only returns `{"error": "Email alredy exists"}`, so the app has to compare that sentence letter by letter. One day somebody on the backend corrects the spelling, and the button is gone.
-
-Open the backend code and there are 50 endpoints (addresses the app calls), each with its own `try/catch`. Some return JSON, some a plain string. One returns `e.getMessage()` as it is, complete with the SQL statement and the table name.
+On an app's sign-up screen, an email that is already registered shows a "Log in" button. The backend only returns `{"error": "Email da ton tai"}`, so the app has to compare that text letter by letter. One day someone on the backend adds the missing accents, and the button disappears. In the code, all 50 endpoints have their own `try/catch`, and some return `e.getMessage()` with SQL and table names in it.
 
 ## Creating a custom exception with an ErrorCode
 
-The app needs something that doesn't change. So every business error, meaning one that comes from your own rules, like "email in use" or "not enough balance", gets a code. An exception carries it:
+**Give each business error a fixed code for the app to compare, and the wording can be edited or translated freely.**
 
 ```java
 public enum ErrorCode {
@@ -106,13 +104,15 @@ public class BusinessException extends RuntimeException {
 }
 ```
 
-The app compares `USER_EMAIL_TAKEN`, and you can reword or translate the sentence as you like. Each code comes with an HTTP status, the number that says how the request went: `CONFLICT` is 409, the data clashes with something that already exists. `NOT_FOUND` is 404. When the service finds a duplicate email, it only has to write `throw new BusinessException(ErrorCode.USER_EMAIL_TAKEN)`.
+A business error comes from a rule of your own, such as an email already in use. The service only writes `throw new BusinessException(ErrorCode.USER_EMAIL_TAKEN)`. Each code carries an HTTP status: `CONFLICT` is 409, `NOT_FOUND` is 404.
 
-I extend `RuntimeException`, the group of exceptions that Java doesn't force you to declare ([part 1](https://steelreed.com/en/posts/exception-trong-java/) covers the two groups). It saves the methods in between from writing `throws`. The more important reason is `@Transactional`: by default Spring only rolls back, meaning it undoes what was just written to the database, for a `RuntimeException` or an `Error`. Extend `Exception` and the error is reported while the half-finished data is still saved. The message goes through `super(...)`; forget that and `getMessage()` returns `null`.
+- Extend `RuntimeException`, because by default `@Transactional` only rolls back for a `RuntimeException` or an `Error`. Extend `Exception` and the error is reported while half-finished data is still saved.
+- It also saves the methods in between from writing `throws` ([part 1](https://steelreed.com/en/posts/exception-trong-java/) covers the two groups of exceptions).
+- Pass the message through `super(...)`, or `getMessage()` returns `null`.
 
 ## Centralized handling with @RestControllerAdvice and ProblemDetail
 
-Now delete every `try/catch` in the controllers. When an exception leaves a controller, Spring looks for the class marked `@RestControllerAdvice` and calls the method that accepts that kind of exception:
+**Remove `try/catch` from controllers and let one `@RestControllerAdvice` class turn exceptions into error responses of one format.**
 
 ```java
 @RestControllerAdvice
@@ -128,7 +128,8 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 // 409 {"title":"Conflict","detail":"The email is already registered","code":"USER_EMAIL_TAKEN",...}
 ```
 
-`ProblemDetail` is Spring's ready-made class for the standard error format, RFC 9457. I use it as it is and don't invent my own. The `traceId` identifies a single request: when a customer reads it to you, you can find the right part of the log. That line needs OpenTelemetry in your app; leave it out until you have it.
+- `ProblemDetail` is Spring's built-in class for the RFC 9457 error format.
+- `traceId` identifies each request so you can find the right log lines. It needs OpenTelemetry in the app, so leave that line out if you don't have it yet.
 
 ```mermaid
 flowchart LR
@@ -140,13 +141,19 @@ flowchart LR
   F["Filters / Spring Security"] -.->|"bypass the advice"| EP["EntryPoint, AccessDeniedHandler"]
 ```
 
-In the diagram, `DispatcherServlet` is the servlet that receives every Spring MVC request and passes it to a controller. The bottom branch is the one people forget. A request without a token is stopped by Spring Security in a filter, a layer in front of the controllers, so it never reaches the class we just wrote. If you want 401 (not logged in) and 403 (not allowed) from there to look the same, add an `AuthenticationEntryPoint` and an `AccessDeniedHandler`.
+| Error | Handled in | Response and log level |
+| --- | --- | --- |
+| Business | `@RestControllerAdvice` | Status from the code, INFO or WARN |
+| Unplanned, like a lost database connection or `NullPointerException` | `@RestControllerAdvice` | 500 with a general sentence and `traceId`. The original message and stack trace go to the log at ERROR |
+| 401, 403 from Spring Security | `AuthenticationEntryPoint`, `AccessDeniedHandler` | Write them yourself to match the format |
 
-That leaves the errors nobody planned for, like a lost database connection or a `NullPointerException`. For those, return 500 with a general sentence and the `traceId`, and write the original message and the stack trace to the log at level ERROR. Business errors only need INFO or WARN, since a customer typing an email that is taken is normal and nobody on call needs to hear about it. This catch-all method is easy to get wrong, and Exercise 2 is one that did.
+The last row is often forgotten: Spring Security blocks requests in a filter, which sits before the controller, so the error never reaches the class above. A catch-all method is also easy to get wrong, and exercise 2 shows one.
 
 ## Validating requests with @Valid and Bean Validation
 
-A request with a blank email or a three-character password should be rejected before it reaches the service. Add `spring-boot-starter-validation` to the project and write the conditions on the class that receives the data:
+**Write the conditions on the class that receives the data and put `@Valid` in the controller. Without `@Valid` they do nothing.**
+
+Add `spring-boot-starter-validation` to the project, then write:
 
 ```java
 record RegisterRequest(
@@ -159,11 +166,11 @@ UserResponse register(@Valid @RequestBody RegisterRequest request) {
 }
 ```
 
-`@Valid` tells Spring to check those conditions; without it they have no effect. The most common mistake involves `null`: `@Size(min = 10)` on its own still lets `null` through, because most conditions only look at a value when there is one. To make a field required, add `@NotBlank` or `@NotNull`.
+- `@Size(min = 10)` on its own still lets `null` through. To make a value required, add `@NotBlank` or `@NotNull`.
+- Bad data gives a 400, because the class above extends `ResponseEntityExceptionHandler`.
+- To return the list of bad fields, override `handleMethodArgumentNotValid`. If you add an `@ExceptionHandler` for `MethodArgumentNotValidException` instead, the app won't start: Spring reports Ambiguous because two methods accept the same type.
 
-When the data is wrong the customer gets a 400, because the class in the previous section extends `ResponseEntityExceptionHandler`. To also return the list of fields that failed, override `handleMethodArgumentNotValid`. If you write another `@ExceptionHandler` for `MethodArgumentNotValidException` instead, the app won't start: Spring reports it as Ambiguous because two methods accept the same exception.
-
-"Is anyone using this email yet" is a question only the database can answer. Checking `existsByEmail` and then saving leaves a gap: two requests that arrive together both see that nobody has it, and both save. Only a UNIQUE constraint on the email column is certain to stop that. Spring then throws a `DataIntegrityViolationException`, you turn it into `USER_EMAIL_TAKEN`, and the button in the app still shows up.
+A duplicate email needs the database. Checking `existsByEmail` before saving leaves a gap: two requests at once both see nobody. Only a UNIQUE constraint stops it for certain, and then you turn `DataIntegrityViolationException` into `USER_EMAIL_TAKEN`.
 
 DTOs and the response format for the whole API have [a post of their own](https://steelreed.com/en/posts/dto-response-va-validation-rest-spring/).
 

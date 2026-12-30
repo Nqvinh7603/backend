@@ -115,27 +115,38 @@ Let `payment-service` read the wallet's `account` table directly to get the owne
 - The wallet is down and the IPN fails too: who retries the PENDING top-up?
 ::::
 
-A team splits its monolith by table, because the tables were already there: `user-service`, `order-service`, `order-item-service`. A few months later orders need a discount field. Four services have to change, and they have to be deployed in the right order. Creating one order goes through 6 synchronous calls, and one slow hop makes the whole order slow.
-
-The team now has every difficulty of a distributed system, but not the independent deploys it split the monolith for. This result is called a distributed monolith.
+A team splits its monolith by table: `user-service`, `order-service`, `order-item-service`. A few months later, adding a discount field to orders means changing four services and deploying them in the right order. Creating one order goes through 6 synchronous calls, and one slow hop slows the whole order. The team has every difficulty of a distributed system but no independent deploys, a result called a distributed monolith.
 
 ## When to split a monolith into microservices
 
-The biggest benefit of microservices is that each team deploys its own part when it wants to. With one team that benefit almost disappears, because there's no other team to wait for. The costs are there from the start: tracing a bug crosses several services, function calls become network calls, and data on two sides is sometimes out of step. Chain three services that each reach 99.9% and the whole chain drops to about 99.7%.
+**Start with a modular monolith. Split only when teams keep waiting for each other, or one part must scale or deploy at a very different pace.**
 
-So I start with a monolith divided into modules, with ArchUnit in CI stopping one module from calling another's internal classes. When three or four teams have to wait for each other every day, or one part needs to scale or deploy at a very different pace from the rest, split. By then you also need CI/CD, tracing and someone on call.
+| | Microservices |
+| --- | --- |
+| Benefit | Each team deploys its part when it wants. With one team this almost disappears |
+| Cost | Bugs cross several services, function calls become network calls, data is sometimes out of step |
+| Cost | Three services at 99.9% in a synchronous chain give about 99.7% |
+
+- In the monolith, use ArchUnit in CI to stop one module from calling another's internal classes.
+- Split when three or four teams wait for each other every day, and you already have CI/CD, tracing and someone on call.
 
 ## Finding service boundaries with bounded contexts and event storming
 
-Take the word "product". To the catalog team it means a description with photos, to the warehouse a quantity in stock, and to pricing an amount of money. An area where a word keeps exactly one meaning is called a bounded context, and one service per context is a good place to start. To find the bounded contexts, have business people and engineers stick events ("Order placed", "Paid") on a wall in time order and see which ones form a group. That session is called event storming.
+**Start with one service per bounded context, which is an area where a word keeps exactly one meaning.**
 
-Once you have draft boundaries, check them. Open `git log` and see whether parts that change together are in the same service. Then look for operations that must be complete within one transaction: an order and its lines certainly are, so they stay together. When in doubt, keep the service large, because splitting it later is cheaper than merging two you've already separated.
+For example, "product" is a description with photos to the catalog, a quantity to the warehouse, and an amount of money to pricing. To find the boundaries:
 
-When you split a service, split its data as well. If `report-service` reads `order-service`'s tables directly, the report fails as soon as the other side renames a column. Have it call an API, or listen to events and keep a copy, accepting a delay of a few seconds.
+1. Event storming: business people and engineers stick events ("Order placed", "Paid") on a wall in time order and see which ones form a group.
+2. Open `git log` and see whether parts that change together are in the same service.
+3. Keep together what must be complete in one transaction, such as an order and its lines.
+
+When in doubt, keep the service large, because splitting later is cheaper than merging.
+
+Split the data along with the service. If `report-service` reads `order-service`'s tables directly, a renamed column breaks the report. Call an API, or listen to events and keep a copy, accepting a delay of a few seconds.
 
 ## Splitting a monolith gradually with the strangler fig and a gateway
 
-The first part to split off should be one that few other modules depend on, like sending mail. If it breaks the impact is small, and the whole team gets to practise the pipeline, tracing and being on call. A core part like User is needed by many modules and carries more risk, so move it step by step. Put a gateway in front of both versions:
+**Put a gateway in front of the old and new versions and move traffic in steps, so each step can be undone with a configuration flag.**
 
 ```yaml
 # Spring Cloud Gateway: strangler fig for the User module
@@ -149,17 +160,15 @@ spring.cloud.gateway.server.webflux.routes:
     predicates: [Path=/api/v1/users/**]
 ```
 
-Replacing a system bit by bit like this is called the strangler fig. For User it goes through these steps:
+This gradual replacement is called the strangler fig. First split off a part few modules depend on, like sending mail, so the team can practise the pipeline, tracing and being on call. A core part like User moves step by step:
 
 1. The User service receives a copy of the `users` table through CDC. The monolith is still where writes go.
 2. The gateway sends an extra copy of each read request to v2, drops the answer, and only logs the differences (shadow reads).
-3. When both versions give the same answers, move reads to v2: 1%, 10%, then 100%.
-4. Move writes. The User service publishes `UserUpdated`, and the monolith listens so its own data doesn't go stale.
-5. When the gateway log shows nobody calling v1, remove the old module.
+3. When both give the same answers, move reads to v2: 1%, 10%, then 100%.
+4. Move writes. The User service publishes `UserUpdated`, and the monolith listens to update its own data.
+5. When nobody calls v1 any more, remove the old module.
 
-Each step can be undone with a configuration flag, which is the main reason to go step by step even though it takes longer. If the services run on Kubernetes, it already takes care of finding addresses and balancing load, so there's no need for Eureka. Timeouts and circuit breakers on each call are still up to you.
-
-When one operation has to write data in two services, you face a distributed transaction. [Part 2](https://steelreed.com/en/posts/distributed-transaction-saga-2pc-outbox/) explains how to handle it.
+Kubernetes already finds addresses and balances load, so there's no need for Eureka. Timeouts and circuit breakers are up to you. An operation that writes in two services is a distributed transaction, see [part 2](https://steelreed.com/en/posts/distributed-transaction-saga-2pc-outbox/).
 
 ## Exercises
 

@@ -140,43 +140,47 @@ A nightly reconciliation job reads 12,000 orders from a JSON file:
 List<Order> orders = objectMapper.readValue(json, List.class);
 ```
 
-The line compiles, with one unchecked warning. The test uses an empty list, so it passes. In production, `orders.get(0).total()` throws a `ClassCastException` saying that a `LinkedHashMap` can't be cast to `Order`. It fails three calls away from where the JSON was read, in a file nobody has touched lately.
+The line compiles, with one unchecked warning. The test uses an empty list, so it passes. In production, `orders.get(0).total()` throws a `ClassCastException`: a `LinkedHashMap` can't be cast to `Order`. It fails three calls away from where the JSON was read.
 
 ## Type erasure removes generic types after compilation
 
-`List.class` only tells Jackson "give me a list". It has no idea the list holds orders, so it builds each element as a `LinkedHashMap`. When that list is assigned to a `List<Order>`, the compiler can't check it, so it warns and lets it through.
-
-At runtime nobody checks either. Java verifies types while compiling and then drops the part inside `<>` from the objects, which is called type erasure. In return, wherever an element is taken out, the compiler inserts a cast for you.
+**Java checks types while compiling, then drops the part inside `<>` from the objects (type erasure), so at runtime nobody knows what a list holds.**
 
 ```java
 // at runtime both lists share one class
 new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass();   // true
 ```
 
-That is why the error happens at `get()`, where the cast is, while adding the wrong type raises no error. When you see a `ClassCastException` on a line that looks fine, trace back to where that list was filled.
+`List.class` doesn't tell Jackson that the elements are orders, so it builds each one as a `LinkedHashMap`. The compiler inserts a cast where you take an element out, so the error shows up at `get()`. When a `ClassCastException` looks odd, trace back to where the list was filled.
 
-Once this is clear, most of what generics forbid is easy to guess. You can't write `new T()` because at runtime nobody knows which class `T` is. The same goes for `obj instanceof List<String>` on a plain `Object`. And `f(List<String>)` and `f(List<Integer>)` have the same signature after erasure, so they can't live in one class.
+Things you can't write because of type erasure:
+
+- `new T()`: at runtime nobody knows which class `T` is.
+- `obj instanceof List<String>` on a plain `Object`: same reason.
+- `f(List<String>)` and `f(List<Integer>)` in one class: after erasure they have the same signature.
 
 ## Passing a generic type to Jackson with TypeReference
 
-If you need the type at runtime, pass it in as a value. For JSON that value is a `TypeReference`:
+**If you need the type at runtime, pass it in as a value. For JSON that value is a `TypeReference`.**
 
 ```java
 // mind the {}
 List<Order> orders = objectMapper.readValue(json, new TypeReference<List<Order>>() {});
 ```
 
-The `{}` creates an unnamed subclass. The type written in that subclass's declaration is kept in its `.class` file, and Jackson reads it from there. The general name for this trick is a type token.
+The `{}` creates an unnamed subclass. The type written in that subclass's declaration is kept in its `.class` file, and Jackson reads it from there. This is called a type token.
 
-For a single class, `Class<T>` is enough, as in `readValue(json, Order.class)`. If your generic method has to create new objects, take a `Supplier<T>` and let the caller pass `Order::new`, so there is no reflection involved.
+| You need | Pass |
+| --- | --- |
+| A type with `<>`, such as `List<Order>` | `TypeReference` |
+| A single class | `Class<T>`, as in `readValue(json, Order.class)` |
+| To create objects in a generic method | `Supplier<T>`; the caller passes `Order::new`, no reflection |
 
 ## Choosing extends or super for collection parameters (PECS)
 
-The second common surprise comes when you write a method yourself. You declare a `List<Number>` parameter, someone passes a `List<Integer>`, and the compiler refuses, even though `Integer` is a subclass of `Number`.
+**Use `? extends T` for a parameter you only read from and `? super T` for one you only write to. The rule is called PECS: producer extends, consumer super.**
 
-It is right to refuse. If it allowed this, your method could call `add(3.14)` and leave a decimal in someone's list of integers. Arrays do allow it: an `Integer[]` can be used as a `Number[]`, storing `3.14` compiles, and you only get an `ArrayStoreException` when it runs.
-
-To accept more and stay safe, say what you are going to do with the parameter:
+A `List<Number>` parameter refuses a `List<Integer>`, because otherwise the method could call `add(3.14)` on a list of integers. Arrays allow it: using an `Integer[]` as a `Number[]` compiles, and you only get an `ArrayStoreException` when it runs.
 
 ```java
 List<Integer> ints = List.of(1, 2, 3);
@@ -190,15 +194,21 @@ List<Number> numbers = new ArrayList<>();
 copyInto(numbers, ints);                // [1, 2, 3]
 ```
 
-`? extends T` means "some type from `T` down". Whatever comes out can be used as a `T`, but you can't add anything, because you don't know which type it really is. `? super T` is the reverse: adding a `T` always works, and what comes out is only known to be an `Object`. Books call this rule PECS, producer extends, consumer super. If a parameter is both read and written, leave it as plain `T`.
+| Declaration | Taking out | Adding |
+| --- | --- | --- |
+| `? extends T` | Usable as a `T` | Not allowed, because the exact type is unknown |
+| `? super T` | Only known to be an `Object` | Adding a `T` always works |
+| `T` | Allowed | Allowed |
 
-There are two things I avoid. Don't return `List<? extends Number>`, because every caller then has to carry that `?` around. And if `T` appears only once in the signature, it doesn't link any parameters together, so a plain `?` is shorter.
+Don't return `List<? extends Number>`, because every caller then has to carry that `?` around. If `T` appears only once in the signature, a plain `?` is shorter.
 
 ## Handling the compiler's unchecked warnings
 
-For the bug at the start of this post, the compiler did warn us, in one `unchecked` line buried in the build log. Most bugs of this kind come with that warning, usually caused by `List.class`, a `(T)` cast, or a raw type, meaning a `List` written without its `<>`.
+**For most bugs of this kind the compiler already gave an `unchecked` warning in the build log, so treat every warning as something to deal with.**
 
-I turn on `-Xlint:unchecked` and treat every warning as something to deal with. Where the code really is safe, put `@SuppressWarnings("unchecked")` on that one variable, with a line saying why. An old project with hundreds of warnings can't be cleaned up in a day; in that case, just keep the number from growing.
+- Turn on `-Xlint:unchecked`. The usual causes are `List.class`, a `(T)` cast, or a raw type, meaning a `List` written without its `<>`.
+- Where the code really is safe, put `@SuppressWarnings("unchecked")` on that one variable and say why.
+- In an old project with hundreds of warnings, first keep the number from growing.
 
 ## Exercises
 

@@ -15,13 +15,11 @@ tags: [terraform, iac, aws, ci-cd]
 Terraform remembers what it created in a state file, and most team accidents come from that file. Keep it in one shared place with a lock, separate it per environment, and declare renames with `moved`. Then let only CI apply, from a plan that a person has read.
 :::
 
-The plan says it will `destroy` the production database. All the author did was rename a resource to make it easier to read, and luckily somebody took the time to read the plan to the end.
-
-It is the second time this team of 4 has come close to a serious incident. Everyone runs Terraform from a laptop, and the state file is committed to the repo. The time before, two people applied at almost the same moment, the second overwrote the first one's state, and a security group disappeared from it. It still exists on AWS, but Terraform no longer knows about it.
-
-Both times the cause was the state. Terraform doesn't ask AWS what it has created. It looks in this file, which records which name in the code belongs to which resource on AWS. If the file is wrong or the names don't match, the plan it works out is wrong too.
+A team of 4 runs Terraform from laptops, with the state file committed to the repo. Two people apply at almost the same moment, the second overwrites the first one's state, and Terraform no longer knows about a security group that still exists on AWS. The next time, renaming one resource makes the plan say it will `destroy` the production database. The state file records which name in the code belongs to which resource on AWS, so a wrong file gives a wrong plan.
 
 ## Storing Terraform state in S3 with a lock
+
+**Keep the state in S3 with a lock, so everybody reads the same copy and only one person writes at a time.**
 
 ```hcl
 # envs/prod/main.tf
@@ -37,11 +35,15 @@ terraform {
 }
 ```
 
-With state in S3, everybody reads the same copy. `use_lockfile` lets one person write at a time. The second person's command fails right away, unless you add `-lock-timeout=5m` to make it wait. Older articles tell you to create a DynamoDB table for the lock; since Terraform 1.11 you don't need it. Turn on versioning for the bucket so you can restore an older state. The state also contains things like the database password in readable form, so very few people should have access to that bucket.
+- With `use_lockfile`, the second person's command fails right away. Add `-lock-timeout=5m` to make it wait. Since Terraform 1.11 you don't need a DynamoDB table for the lock.
+- Turn on versioning for the bucket so you can restore an older state.
+- The state contains the database password in readable form, so very few people should have access to the bucket.
 
-Now and then you get `Error acquiring the state lock` when nobody is running anything. Usually a CI job was cut off halfway and left its lock behind. Ask the team to be sure, then release it with `terraform force-unlock <LOCK_ID>`. Don't add `-lock=false` to get past the error, because then two people can overwrite each other's state again.
+If you get `Error acquiring the state lock` when nobody is running anything, a CI job was usually cut off halfway. Ask the team, then release it with `terraform force-unlock <LOCK_ID>`. Don't add `-lock=false`, because two people can then overwrite each other's state again.
 
 ## Separating dev and prod with shared modules
+
+**Give each environment its own directory, state and AWS account, so someone who only has rights in dev can't touch prod.**
 
 ```mermaid
 flowchart TD
@@ -52,7 +54,7 @@ flowchart TD
   P --> CI["CI: plan on PR, apply after approval"]
 ```
 
-Each environment gets its own directory, its own state and its own AWS account. With separate accounts, someone who only has rights in dev can't touch prod, whatever they mistype. Terraform also has workspaces, several states behind one directory, and there choosing the wrong workspace means applying straight to prod. I would only use them for temporary environments, created for a pull request and then deleted. What the environments share goes into a module:
+Use workspaces (several states behind one directory) only for temporary pull request environments, because choosing the wrong one means applying straight to prod. What the environments share goes into a module:
 
 ```hcl
 module "api" {
@@ -62,13 +64,13 @@ module "api" {
 }
 ```
 
-The `?ref=v2.1.0` part pins the version. Without it, someone edits the module and the next apply changes prod, even though not one line in the prod directory is different. With it, dev moves to the new version first, runs for a few days, and then a PR changes the number for prod.
-
-In return, each new environment is one more nearly identical directory to keep in step. If the state of one environment grows too large, split it by how dangerous it is, with the network in one, the database in another and the app in a third, so that a change to the app has no chance of touching the database.
+- `?ref=v2.1.0` pins the version. Without it, someone edits the module and the next apply changes prod. With it, dev moves to the new version first, runs for a few days, and then a PR changes the number for prod.
+- In return, each environment is one more nearly identical directory to keep in step.
+- If a state grows too large, split the network, database and app, so a change to the app can't touch the database.
 
 ## Renaming resources with moved blocks
 
-When you rename a resource or move it into a module, Terraform sees an old name disappear and a new one appear. It takes that as delete one, create the other. You have to tell it the two are the same thing:
+**Declare `moved` when you rename a resource or move it into a module, otherwise Terraform deletes the old one and creates a new one.**
 
 ```hcl
 moved {
@@ -77,13 +79,19 @@ moved {
 }
 ```
 
-Run the plan again and `destroy` turns into "has moved". For a resource somebody once created by hand, use an `import` block to take it in, along with `terraform plan -generate-config-out=generated.tf` to get a first draft of the code. Both live in the code, so they can be reviewed, unlike a command that edits state from someone's laptop.
+For a resource once created by hand, use an `import` block with `terraform plan -generate-config-out=generated.tf` to get a first draft of the code. Both live in the code, so they can be reviewed, unlike a command that edits state from a laptop.
 
 ## Letting only CI run terraform apply
 
-When a PR is opened, CI runs the plan with a role that can only read, plus write and delete the `.tflock` lock file, and posts the result on the PR. After someone approves and it is merged, CI applies with a different role. Both roles get temporary credentials through OIDC, so there is no access key in the CI variables. The prod role should also be limited to the exact repo and environment allowed to use it.
+**Only CI may apply, and only after a person has read the plan and approved it.**
 
-Whoever reviews the plan looks first for the word `destroy` and the sign `-/+` (delete and create again). If either stands next to a database or a bucket, stop and ask. When the plan wants to change something the PR never mentions, somebody has probably edited it by hand in the console. Decide whether to bring that change into the code or let Terraform put it back, and only then apply.
+1. When a PR is opened, CI runs the plan with a read-only role, plus write and delete on the `.tflock` lock file, and posts the result on the PR.
+2. The reviewer looks first for `destroy` and `-/+` (delete and create again). If either stands next to a database or a bucket, stop and ask.
+3. After the merge, CI applies with a different role. The prod role is limited to the exact repo and environment.
+
+Both roles get temporary credentials through OIDC, so there is no access key in the CI variables.
+
+When the plan wants to change something the PR never mentions, somebody has probably edited it by hand in the console. Bring that change into the code or let Terraform put it back, and only then apply.
 
 ## Exercises
 

@@ -83,11 +83,13 @@ Hai cách viết khác nhau ở `this`, kiểu tạo được và field riêng.
 - Quên `static` ở nested class không cần outer.
 ::::
 
-Service tạo báo cáo chạy được vài phút thì chết với `OutOfMemoryError: Java heap space`. Nó được cấp 512 MB bộ nhớ (`-Xmx512m`), mỗi job cần 50 MB, và các job chạy lần lượt. Job nào cũng xong, ra kết quả đúng. Vậy mà tới job thứ 10 là hết bộ nhớ, như thể chín job trước chưa hề kết thúc.
+Service tạo báo cáo được cấp 512 MB bộ nhớ (`-Xmx512m`), mỗi job cần 50 MB và các job chạy lần lượt. Job nào cũng xong, ra kết quả đúng. Vậy mà tới job thứ 10 nó chết với `OutOfMemoryError: Java heap space`, như thể chín job trước chưa hề kết thúc.
 
 ## Inner class giữ tham chiếu ẩn this$0 tới object ngoài
 
-Trong lúc chạy, job muốn đếm số lần giá thay đổi. Nó đăng ký một listener, tức một object được gọi mỗi khi có sự kiện:
+**Inner class dùng dữ liệu của object ngoài thì giữ object đó trong bộ nhớ, dù bạn không viết field nào trỏ tới nó.**
+
+Job đăng ký một listener, object được gọi mỗi khi có sự kiện, để đếm số lần giá thay đổi:
 
 ```java
 class ReportJob {
@@ -102,9 +104,7 @@ class ReportJob {
 }
 ```
 
-`EventBus` giữ các listener trong một danh sách `static`, và danh sách này sống tới khi tắt chương trình. Mười listener, mỗi cái một dòng code, trông không tốn bao nhiêu bộ nhớ.
-
-Java dọn bộ nhớ bằng garbage collector (GC): object nào không còn ai trỏ tới thì bị dọn. Muốn biết ai còn giữ `ReportJob`, chụp bộ nhớ ra file (heap dump) rồi lần theo các tham chiếu. Kết quả là `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
+Garbage collector (GC) chỉ dọn object không còn ai trỏ tới. Chụp bộ nhớ ra file (heap dump) thì thấy `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`:
 
 ```mermaid
 flowchart LR
@@ -113,11 +113,15 @@ flowchart LR
   J --> B["buffer 50 MB"]
 ```
 
-Bạn không hề viết field nào tên `this$0`. `OnPriceChanged` là inner class: nó nằm trong một class khác và không có chữ `static`. Nó gọi được `handled++`, mà `handled` thuộc về một `ReportJob` cụ thể, nên nó phải nhớ đó là job nào. Compiler lo việc ấy bằng cách thêm một field ẩn trỏ ra object bên ngoài. Vậy là danh sách giữ listener, listener giữ job, và job giữ 50 MB. (Từ JDK 18, inner class không đụng gì tới bên ngoài thì compiler bỏ field này, nhưng chỉ cần đọc một field là compiler lại thêm vào.)
+1. `EventBus` giữ listener trong một danh sách `static`, sống tới khi tắt chương trình.
+2. `handled++` thuộc về một `ReportJob` cụ thể, nên compiler thêm field ẩn `this$0` để listener nhớ job đó.
+3. Job giữ `buffer` 50 MB.
+
+Từ JDK 18, inner class không đụng gì tới bên ngoài thì compiler bỏ field này. Chỉ cần đọc một field là nó được thêm lại.
 
 ## Sửa rò rỉ bộ nhớ bằng static nested class và close()
 
-Listener chỉ cần bộ đếm, nên mình đưa cho nó đúng bộ đếm đó:
+**Thêm `static` để listener không giữ job, và huỷ đăng ký khi job xong để danh sách không đầy dần.**
 
 ```java
 class ReportJob implements AutoCloseable {
@@ -136,17 +140,23 @@ class ReportJob implements AutoCloseable {
 }
 ```
 
-Có chữ `static`, `OnPriceChanged` thành static nested class. Nó vẫn nằm trong `ReportJob` cho dễ tìm nhưng không còn field ẩn nào. Muốn đếm thì phải nhận bộ đếm qua constructor. Bộ đếm giờ là một object `AtomicInteger` riêng, job và listener cùng trỏ tới nó, và chỉ mỗi nó bị giữ lại.
+| Thay đổi | Tác dụng |
+| --- | --- |
+| `static final class OnPriceChanged` | Không còn field ẩn, bộ đếm phải nhận qua constructor |
+| `AtomicInteger` | Job và listener cùng trỏ tới, chỉ mỗi nó bị giữ lại |
+| `close()` | Gọi hàm huỷ đăng ký. Bỏ qua thì listener vẫn chất đống, chỉ là nhỏ hơn |
+| `AutoCloseable` | Viết `try (var job = new ReportJob()) { … }` thì Java tự gọi `close` |
 
-Phần còn lại phải sửa là `close()`. `subscribe` trả về một hàm huỷ đăng ký, xong việc thì gọi. Bỏ qua bước này thì listener vẫn chất đống trong danh sách, chỉ là mỗi cái nhỏ hơn. `AutoCloseable` cho phép viết `try (var job = new ReportJob()) { … }`, Java sẽ tự gọi `close`. Chạy lại với 100 job, vẫn 512 MB, thì job nào cũng xong và không hết bộ nhớ.
-
-Khi duyệt code, mình tìm các chữ `subscribe`, `addListener`, `scheduleAtFixedRate` rồi xem có chỗ huỷ tương ứng không. Đa số rò rỉ bộ nhớ kiểu này tìm được bằng cách đó.
+Chạy lại 100 job với 512 MB thì job nào cũng xong. Khi duyệt code, tìm `subscribe`, `addListener`, `scheduleAtFixedRate` rồi xem có chỗ huỷ tương ứng không.
 
 ## Lambda giữ this và chỉ nhận biến effectively final
 
-Lambda là cách viết một hàm ngắn ngay tại chỗ, như `event -> counter.incrementAndGet()`. Nó chỉ giữ những gì nó dùng. Nhưng dùng tên một field cũng là dùng `this`, vì `handled` thật ra là `this.handled`. Lúc đó lambda giữ cả object, không khác inner class.
+**Lambda chỉ giữ những gì nó dùng, nhưng dùng tên một field cũng là giữ cả object bên ngoài.**
 
-Biến khai báo trong method thì Java làm kiểu khác:
+| Lambda dùng | Nó giữ |
+| --- | --- |
+| Field, như `handled` (tức `this.handled`) | Cả object, giống inner class |
+| Biến khai báo trong method | Bản chép giá trị của biến |
 
 ```java
 int count = 0;
@@ -154,13 +164,19 @@ Runnable r = () -> count++;
 // error: local variables referenced from a lambda expression must be final or effectively final
 ```
 
-Lambda có thể chạy sau khi method đã kết thúc và biến `count` không còn. Vì vậy Java chép giá trị của biến vào lambda. Cho sửa thì bản chép và bản gốc lệch nhau, nên Java yêu cầu biến đó chỉ được gán đúng một lần, gọi là effectively final. Cần đếm thì dùng `AtomicInteger`: biến vẫn trỏ tới một object, chỉ con số bên trong object đó thay đổi.
+Lambda có thể chạy sau khi method đã kết thúc nên Java chép giá trị vào. Để bản chép không lệch bản gốc, biến chỉ được gán một lần, gọi là effectively final. Cần đếm thì dùng `AtomicInteger`.
 
 ## Chọn static nested class, record, lambda hay inner class
 
-Trước hết hãy hỏi class lồng có cần object bên ngoài không. Phần lớn là không, viết `static class`. Builder luôn thuộc loại này, vì lúc gọi builder thì object cần tạo chưa tồn tại. Nếu chỉ giữ vài giá trị không đổi thì `record` gọn hơn, và record đặt trong class khác vốn đã là static.
+**Mặc định viết `static class`. Chỉ bỏ `static` khi object bên trong sống đúng bằng object bên ngoài.**
 
-Chỉ cần một hàm thì dùng lambda. Bạn sẽ còn gặp anonymous class, kiểu `new Runnable() { … }`, trong code cũ. Nó giữ object bên ngoài như inner class, giờ chỉ đáng dùng khi phải viết nhiều method cùng lúc. Còn inner class không `static` thì dùng khi object của nó chỉ tồn tại cùng lúc với object bên ngoài, như iterator đang duyệt chính danh sách đó.
+| Cần | Dùng |
+| --- | --- |
+| Class lồng không cần object ngoài, như builder | `static class` |
+| Giữ vài giá trị không đổi | `record`, đặt trong class khác vốn đã là static |
+| Một hàm | Lambda |
+| Viết nhiều method tại chỗ | Anonymous class `new Runnable() { … }`, giữ object ngoài như inner class |
+| Iterator duyệt chính danh sách đó | Inner class |
 
 ## Bài tập
 

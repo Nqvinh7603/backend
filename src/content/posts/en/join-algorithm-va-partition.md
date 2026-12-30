@@ -86,13 +86,13 @@ flowchart TD
 - Forgetting that `work_mem` applies to each Sort or Hash node.
 ::::
 
-Join 2.1 million bookings with 3.1 million tickets in PostgreSQL. Left to choose, the database uses a hash join and finishes in 0.7 seconds. Force it into a nested loop and it takes 3.7 seconds. Then filter down to about 6% of the bookings before joining, and the two come out about even, both around 0.4 seconds.
-
-The SQL doesn't say how to join; the database decides from the number of rows it expects. When it guesses right, you never need to care. When it guesses wrong, a page that worked yesterday hangs, and that's when you have to be able to read the plan.
+Join 2.1 million bookings with 3.1 million tickets on PostgreSQL. Left alone, the database picks a hash join and finishes in 0.7 seconds. Forced into a nested loop, it takes 3.7. Filter down to about 6% of the bookings first and both take around 0.4 seconds. The database chooses by how many rows it expects, and when that guess is wrong, a working page suddenly hangs.
 
 ## Nested loop joins suit few rows and an indexed inner table
 
-A nested loop takes each row of the outer table and looks for matches in the inner one. This is the plan for the filtered query:
+**A nested loop takes each outer row and looks it up in the inner table, so it suits few rows and an indexed inner join column.**
+
+This is the plan of the filtered query:
 
 ```text
 Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
@@ -100,13 +100,17 @@ Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
   ->  Index Only Scan using tickets_book_ref_idx on tickets t  (actual time=0.002..0.002 rows=1 loops=132789)
 ```
 
-One lookup takes 0.002 ms, which sounds like nothing. But `loops=132789`, and multiplied out that is about 270 ms. The `actual time` on an inner node is for one loop, so always multiply it by `loops`.
+`actual time` on the inner node is for one loop, so multiply it by `loops`: 0.002 ms times 132,789 is about 270 ms.
 
-That makes nested loops a great fit for a screen that needs a few dozen rows, especially with `LIMIT`. They need an index on the inner table's join column; without one, every outer row means scanning the whole inner table. A common production problem is a planner that expects 10 outer rows and gets 100,000. If the estimated and actual `rows` are far apart, start by running `ANALYZE` on the table to refresh its statistics.
+| Situation | Result |
+| --- | --- |
+| A screen that needs a few dozen rows, especially with `LIMIT` | A very good fit |
+| No index on the inner table | One full scan of the inner table per outer row |
+| The planner expects 10 rows and gets 100,000 | Slow. When the two `rows` numbers are far apart, run `ANALYZE` first to refresh the statistics |
 
 ## Hash joins need enough work_mem to avoid spilling to disk
 
-A hash join reads the smaller side first and builds a hash table in memory. Then it reads the larger side once and looks up every row in that table.
+**A hash join builds a hash table from the smaller side, then scans the larger side once. It needs no index, only enough memory.**
 
 ```mermaid
 flowchart LR
@@ -126,15 +130,18 @@ Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
   ->  Hash  (rows=132789)  Buckets: 262144  Batches: 1  Memory Usage: 7106kB
 ```
 
-It needs no index, only enough memory. `Batches: 1` means the hash table fits in memory. Lower `work_mem` to 1 MB and the same query shows `Batches: 4` with `temp written`: it had to split the work and write pieces to disk.
+| `work_mem` | In the plan | Meaning |
+| --- | --- | --- |
+| Enough | `Batches: 1` | The hash table fits in memory |
+| Lowered to 1 MB | `Batches: 4` with `temp written` | It is split up and spilled to disk |
 
-Seeing that, many people raise `work_mem` for the whole server. But the setting applies to each Sort or Hash node of each query. With 200 connections, three nodes per query and 256 MB per node, no server has enough memory. Use `SET LOCAL work_mem` inside the transaction of the one report job.
+Don't raise `work_mem` for the whole server, because it applies to each Sort or Hash node: 200 connections, three nodes per query and 256 MB per node is more than any server can take. Use `SET LOCAL work_mem` in the reporting job's own transaction.
 
-PostgreSQL has a third way, the merge join. When both sides are already sorted by the join column, usually thanks to indexes, it reads them from start to end and matches rows as it goes. MySQL doesn't have it. It has had hash joins since 8.0.18.
+PostgreSQL also has the merge join, for two sides already sorted by the join column. MySQL doesn't have it, but has had hash joins since 8.0.18.
 
 ## A WHERE condition makes a LEFT JOIN lose rows
 
-Besides being fast, a JOIN has to return the right rows. The JOIN bug that slips through review most easily is about where a condition goes:
+**Put conditions on the right-hand table of a LEFT JOIN in `ON`. In `WHERE`, they drop customers who have no orders.**
 
 ```sql
 -- Every customer, with their PAID order if any: condition in ON
@@ -149,11 +156,13 @@ WHERE o.status = 'PAID';
 -- An | 10            (the plan shows Hash Join, no longer Hash Left Join)
 ```
 
-`WHERE` runs after the join. A customer without orders has a NULL `o.status`, fails the comparison and is removed from the result. Conditions on the right-hand table belong in `ON`.
+`WHERE` runs after the join. A customer without orders has a NULL `o.status`, which can't pass the comparison.
 
 ## When partitioning a table by month pays off
 
-As the table grows, someone will suggest partitioning. That means splitting one table into several smaller ones on the same server, by the value of a column:
+**Partition only when your main queries all filter on the partition column, or when you delete old data regularly.**
+
+Partitioning splits one table into several child tables on the same server, by the value of a column:
 
 ```sql
 CREATE TABLE bookings_p (
@@ -164,11 +173,14 @@ CREATE TABLE bookings_p_201703 PARTITION OF bookings_p
   FOR VALUES FROM ('2017-03-01') TO ('2017-04-01');
 ```
 
-Counting one month of bookings goes from 188 ms to 11.6 ms, because the database skips the other months. Dropping an old month is even clearer: `DELETE` takes 316 ms and leaves dead rows for `VACUUM` to clean up, `DETACH PARTITION` takes 2 ms.
+| Task | Before | After splitting by month |
+| --- | --- | --- |
+| Counting one month's bookings | 188 ms | 11.6 ms, because other months are skipped |
+| Removing an old month | `DELETE` 316 ms, leaves dead rows for `VACUUM` | `DETACH PARTITION` 2 ms |
+| Looking up by `book_ref` | Searches one table | Searches all 15 child tables |
+| Primary key | `book_ref` | Must include `book_date`, so `book_ref` is no longer guaranteed unique |
 
-In exchange, looking up a booking by `book_ref` now has to search all 15 smaller tables, since the query doesn't say which month. The primary key must also include `book_date`, so the database no longer guarantees that `book_ref` is unique across the whole table.
-
-I partition only when the main queries all filter on that column, or when old data has to be removed regularly. If one server can no longer keep up with the writes, partitioning won't help. Then you have to spread the data over several servers (sharding), and it's worth trying indexes, clearing old data and caching first, because sharding is hard to undo.
+When one server can't keep up with writes, partitioning doesn't help and you have to split across servers (sharding). Try indexes, cleaning old data and caching first, because sharding is hard to undo.
 
 ## Exercises
 

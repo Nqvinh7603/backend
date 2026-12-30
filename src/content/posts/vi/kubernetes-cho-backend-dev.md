@@ -87,11 +87,11 @@ Chạy lần lượt `get`, `describe` để xem Events, `logs --previous`, rồ
 - Service không có endpoint vì `selector` lệch `labels` của pod.
 ::::
 
-Service của bạn cần 40 giây để khởi động. Liveness probe bắt đầu kiểm tra từ giây thứ 10, mười giây một lần, thất bại ba lần thì coi như container đã chết. Vì vậy cứ tới giây 30 container bị khởi động lại, lần sau cũng như lần trước, và app không bao giờ khởi động xong.
-
-Các lệnh quen dùng không cho biết lý do. `kubectl get pods` báo `CrashLoopBackOff`. Gõ `kubectl logs` thì gần như trống, vì đó là log của container vừa mới bật lại.
+Service của bạn cần 40 giây để khởi động. Liveness probe kiểm tra từ giây thứ 10, mười giây một lần, thất bại ba lần thì coi như container đã chết. Cứ tới giây 30 container bị khởi động lại, và app không bao giờ khởi động xong. `kubectl get pods` chỉ báo `CrashLoopBackOff`, còn `kubectl logs` gần như trống.
 
 ## Tìm lý do pod lỗi bằng kubectl describe và logs
+
+**Xem mục Events trong `kubectl describe` và log của lần vừa chết với `--previous`. Hai lệnh này đủ cho phần lớn trường hợp.**
 
 ```bash
 kubectl describe pod <pod> -n shop        # Events ở cuối: lý do thật
@@ -101,13 +101,16 @@ kubectl port-forward svc/order-service 8080:80 -n shop
 kubectl rollout undo deploy/order-service -n shop
 ```
 
-Hai lệnh đầu đủ cho phần lớn trường hợp. `describe` có mục Events ở cuối, trong đó sẽ có `Liveness probe failed`. `--previous` cho xem log của lần chạy vừa chết. Nhìn thêm mã thoát: 1 là app tự lỗi, 137 là bị giết, vì quá bộ nhớ hoặc không tắt kịp.
-
-Pod đứng ở `Pending` thì Events cho biết vì sao chưa xếp được nó vào node nào. `ImagePullBackOff` thường là sai tag, hoặc cluster không có quyền kéo image.
+| Dấu hiệu | Thường là |
+| --- | --- |
+| Mã thoát 1 | App tự lỗi |
+| Mã thoát 137 | Bị giết, vì quá bộ nhớ hoặc không tắt kịp |
+| `Pending` | Chưa xếp được vào node nào, Events ghi lý do |
+| `ImagePullBackOff` | Sai tag, hoặc cluster không có quyền kéo image |
 
 ## API server, controller, scheduler và kubelet làm gì
 
-Container bị khởi động lại dù không ai gõ lệnh nào. Với Kubernetes, bạn gửi lên một bản khai, ví dụ muốn có 3 pod chạy image này, rồi Kubernetes tự làm cho đúng. Pod là một hoặc vài container chạy cùng nhau, có chung một IP. API server nhận bản khai và lưu vào etcd. Từ đó các controller cứ so cái đang có với cái đã khai, thiếu thì tạo thêm.
+**Bạn gửi lên bản khai, ví dụ muốn có 3 pod chạy image này, rồi Kubernetes tự làm cho đúng và giữ cho đúng.**
 
 ```mermaid
 flowchart LR
@@ -118,13 +121,18 @@ flowchart LR
   C["Client"] --> I["Ingress / Gateway"] --> SV["Service"] --> P["Pod ready"]
 ```
 
-Scheduler chọn máy (node) cho từng pod, kubelet trên máy đó chạy container và gọi các probe. Chính kubelet đã khởi động lại container của bạn, đúng theo những gì bản khai viết.
+Pod là một hoặc vài container chạy cùng nhau, có chung một IP.
 
-Cũng nhờ vậy, một node chết lúc nửa đêm thì pod được tạo lại ở node khác mà không cần ai can thiệp. Pod mới có IP mới, nên đừng ghi IP của pod vào đâu cả.
+1. API server nhận bản khai và lưu vào etcd.
+2. Controller so cái đang có với cái đã khai, thiếu thì tạo thêm.
+3. Scheduler chọn máy (node) cho từng pod.
+4. Kubelet trên máy đó chạy container, gọi các probe và khởi động lại container.
+
+Node chết thì pod được tạo lại ở node khác với IP mới, nên đừng ghi IP của pod vào đâu cả.
 
 ## Cấu hình probe, requests và limits trong Deployment
 
-Bản khai dưới đây sửa lỗi ở đầu bài bằng `startupProbe`:
+**App khởi động chậm thì thêm `startupProbe`: liveness chỉ chạy sau khi app đã lên.**
 
 ```yaml
 apiVersion: apps/v1
@@ -149,21 +157,39 @@ spec:
           readinessProbe: { httpGet: { path: /actuator/health/readiness, port: 8080 } }
 ```
 
-`startupProbe` kiểm tra tối đa 30 lần, cách nhau 2 giây, tức là cho app 60 giây. Trong lúc đó liveness chưa chạy. Liveness chỉ nên kiểm tra app còn chạy không. Nếu liveness kiểm tra cả database thì khi database chậm, tất cả pod sẽ bị khởi động lại cùng lúc. Readiness quyết định có gửi request vào pod hay chưa, và khi thất bại thì container không bị khởi động lại.
+| Probe | Trả lời câu hỏi | Khi thất bại |
+| --- | --- | --- |
+| `startupProbe` | App lên chưa? Tối đa 30 lần, cách 2 giây, tức là 60 giây | |
+| `livenessProbe` | App còn chạy không? | Khởi động lại container |
+| `readinessProbe` | Gửi request vào pod được chưa? | Ngừng gửi request, không khởi động lại |
 
-`requests` là phần tài nguyên giữ chỗ, scheduler dựa vào đó để chọn node. `limits` là mức tối đa. Vượt mức bộ nhớ thì container bị giết với `OOMKilled`. Vượt mức CPU thì container chỉ bị chạy chậm lại (throttling), và bạn thấy p99 tăng mà không rõ vì sao. Vì vậy bản trên đặt `limits` cho bộ nhớ và không đặt cho CPU.
+Đừng để liveness kiểm tra database, vì database chậm thì tất cả pod bị khởi động lại cùng lúc.
+
+`requests` là phần tài nguyên giữ chỗ, scheduler dựa vào đó để chọn node. `limits` là mức tối đa:
+
+- Vượt mức bộ nhớ thì container bị giết với `OOMKilled`.
+- Vượt mức CPU thì chỉ bị chạy chậm lại (throttling), p99 tăng mà khó biết vì sao. Vì vậy bản trên không đặt `limits` cho CPU.
 
 ## Service và Ingress đưa request tới pod
 
-Service cho một nhóm pod một cái tên cố định, như `order-service`, và chia request tới những pod khớp `selector` và đang ready. Gọi Service không được thì xem `endpointslices` như trong mấy lệnh ở trên. Danh sách trống thường vì `selector` lệch với `labels`, hoặc chưa pod nào ready.
+**Service cho một nhóm pod cái tên cố định và chia request tới những pod khớp `selector` và đang ready.**
 
-Service kiểu `ClusterIP` chỉ gọi được từ trong cluster. Muốn mở ra Internet thì đặt một Ingress hoặc Gateway phía trước, chia request theo tên miền và đường dẫn. [Phần 2](https://steelreed.com/posts/kubernetes-cho-backend-dev-phan-2/) làm tiếp chỗ này, cùng với ConfigMap và Secret.
+Gọi Service không được thì xem `endpointslices`. Danh sách trống thường vì `selector` lệch với `labels`, hoặc chưa pod nào ready.
+
+`ClusterIP` chỉ gọi được từ trong cluster. Muốn mở ra Internet thì đặt Ingress hoặc Gateway phía trước, xem [phần 2](https://steelreed.com/posts/kubernetes-cho-backend-dev-phan-2/), có cả ConfigMap và Secret.
 
 ## Chọn Deployment, StatefulSet, DaemonSet, Job và dùng HPA
 
-Deployment coi mọi pod như nhau, thay cái nào cũng được, hợp với API và worker. Kafka hay database thì mỗi pod cần tên và ổ đĩa của riêng nó, dùng StatefulSet. Agent gom log cần đúng một cái trên mỗi node, đó là DaemonSet. Việc chạy một lần rồi kết thúc, như migration, thì dùng Job.
+**Chọn loại theo pod có thay thế nhau được không. Với Deployment, để HPA tự chỉnh số pod theo tải.**
 
-Với Deployment, bạn không cần tự chỉnh `replicas` bằng tay. HPA tính lại số này theo tải, bằng `ceil(số pod × mức hiện tại / mục tiêu)`. CPU được tính theo phần trăm của `requests`, nên pod không khai `requests` thì HPA không tính được. Bài 1 cho bạn thử vài con số.
+| Loại | Dùng khi | Ví dụ |
+| --- | --- | --- |
+| Deployment | Pod nào cũng như nhau | API, worker |
+| StatefulSet | Mỗi pod cần tên và ổ đĩa riêng | Kafka, database |
+| DaemonSet | Mỗi node đúng một pod | Agent gom log |
+| Job | Chạy một lần rồi kết thúc | Migration |
+
+HPA tính `ceil(số pod × mức hiện tại / mục tiêu)`. CPU tính theo phần trăm của `requests`, nên pod không khai `requests` thì HPA không tính được.
 
 ## Bài tập
 

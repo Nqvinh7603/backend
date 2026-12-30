@@ -117,29 +117,41 @@ Bạn gửi `Hello.class` cho một người bạn xem thử. Máy họ cũng c�
 java.lang.UnsupportedClassVersionError: Hello has been compiled by a more recent version of the Java Runtime (class file version 69.0), this version of the Java Runtime only recognizes class file versions up to 65.0
 ```
 
-69 là mã của Java 25, bản bạn đang dùng. 65 là Java 21, bản trên máy họ. Muốn hiểu vì sao chênh nhau như vậy lại không chạy được thì phải xem trong `Hello.class` có gì.
+69 là mã của Java 25, bản bạn đang dùng. 65 là Java 21, bản trên máy họ.
 
 ## Bytecode, JVM và số phiên bản trong file .class
 
-CPU chỉ hiểu bộ lệnh của riêng nó, gọi là mã máy. Code C hay Go được dịch thẳng ra mã máy, nên phải dịch riêng một bản cho Windows, một bản cho Mac, một bản cho server Linux. Việc dịch này gọi là biên dịch (compile).
+**JVM chạy được bytecode cùng bản hoặc cũ hơn, và từ chối bytecode của bản Java mới hơn nó.**
 
-Java thì chia việc này làm hai bước. `javac` dịch code của bạn ra bytecode, một bộ lệnh trung gian không thuộc về CPU nào. Khi bạn gõ `java`, máy khởi động một chương trình tên là JVM (Java Virtual Machine, máy ảo Java), và JVM đọc bytecode rồi làm theo. Mỗi hệ điều hành có JVM riêng, còn file `.class` thì dùng chung. Bạn dùng Mac, người kia dùng Windows cũng không sao.
+1. `javac` dịch code ra bytecode, bộ lệnh trung gian không thuộc về CPU nào, và ghi số bản Java vào đầu file `.class`.
+2. Lệnh `java` khởi động JVM (Java Virtual Machine, máy ảo Java). JVM kiểm tra số bản, đọc bytecode rồi làm theo.
 
-JVM có kiểm tra số phiên bản. Đầu mỗi file `.class` có ghi nó được dịch cho bản Java nào. JVM chạy được bytecode cùng bản hoặc cũ hơn, còn gặp bản mới hơn thì từ chối ngay, vì trong đó có thể có thứ nó chưa biết. Người bạn kia cài Java 25 là chạy được.
+| | C, Go | Java |
+| --- | --- | --- |
+| Dịch ra | Mã máy, bộ lệnh của riêng CPU | Bytecode |
+| Windows, Mac, Linux | Mỗi nơi dịch một bản riêng | Dùng chung file `.class`, mỗi nơi có JVM riêng |
+
+Người bạn kia cài Java 25 là chạy được, dù hai máy khác hệ điều hành.
 
 ## Phân biệt JVM, JRE, JDK và chọn Java 25 LTS
 
-Trang tải Java có ba chữ viết tắt dễ lẫn. JVM thì bạn vừa gặp. JVM kèm thư viện chuẩn, tức những đoạn code có sẵn như `IO.println`, gọi là JRE, đủ để chạy chương trình. Thêm `javac` và các công cụ cho người viết code nữa thì thành JDK. Bạn viết code nên cài JDK. Nhiều nơi cùng đóng gói JDK, mình chọn Eclipse Temurin vì miễn phí và có sẵn image cho Docker.
+**Viết code thì cài JDK, và chọn Java 25 cho dự án mới vì đây là bản LTS mới nhất.**
 
-Về số bản, cứ sáu tháng có một bản Java mới, nhưng đa số chỉ được vá lỗi tới khi bản sau ra. Bản được vá nhiều năm gọi là LTS (long-term support, hỗ trợ dài hạn), gồm 8, 11, 17, 21 và 25. LTS tiếp theo dự kiến là 29, tháng 9/2027. Java 27 mới hơn 25 nhưng không phải LTS, nên dùng nó thì sáu tháng phải nâng cấp một lần.
+| Tên | Gồm |
+| --- | --- |
+| JVM | Chương trình chạy bytecode |
+| JRE | JVM và thư viện chuẩn, tức code có sẵn như `IO.println`. Đủ để chạy chương trình |
+| JDK | JRE, `javac` và các công cụ cho người viết code |
 
-Vì vậy dự án mới mình chọn 25. Spring Boot 4, bộ khung làm web quen thuộc của Java, cần tối thiểu Java 17 và chạy được trên 25. Chỉ lùi về 21 khi có một thư viện bắt buộc phải dùng mà chưa chạy được trên 25.
+- LTS (long-term support) là bản được vá lỗi nhiều năm: 8, 11, 17, 21, 25. LTS tiếp theo dự kiến là 29, tháng 9/2027.
+- Các bản khác chỉ được vá tới khi bản sau ra, nên dùng Java 27 thì sáu tháng phải nâng cấp một lần.
+- Spring Boot 4 cần tối thiểu Java 17. Chỉ lùi về 21 khi một thư viện bắt buộc chưa chạy được trên 25.
+
+Nên chọn bản đóng gói Eclipse Temurin vì miễn phí và có sẵn image cho Docker.
 
 ## Java trên server và giai đoạn warm-up của JIT
 
-Java có mặt nhiều nhất ở phía sau các trang web và app: ngân hàng, ví điện tử, sàn thương mại. Kafka và Elasticsearch, hai phần mềm mà người làm backend sớm muộn cũng gặp, cũng chạy trên JVM. App Android cũng từng viết chủ yếu bằng Java, giờ phần mới thường viết bằng Kotlin.
-
-Trên server, một chương trình Java thường chạy chậm trong lúc vừa khởi động xong.
+**Chương trình Java chạy chậm lúc vừa khởi động rồi nhanh dần, nên đừng lấy số đo trong giai đoạn đó.**
 
 ```mermaid
 flowchart LR
@@ -148,13 +160,15 @@ flowchart LR
   C -->|"code nóng"| D["JIT ra mã máy"]
 ```
 
-Ban đầu JVM đọc từng lệnh bytecode rồi làm theo, gọi là thông dịch. Nó vừa chạy vừa đếm, đoạn nào được gọi nhiều thì bộ phận tên là JIT (just-in-time) dịch luôn đoạn đó ra mã máy, và từ đó đoạn ấy chạy nhanh hẳn. Giai đoạn đầu này gọi là warm-up. Số đo lấy trong lúc này chưa phản ánh tốc độ thật của chương trình.
+Ban đầu JVM đọc từng lệnh bytecode rồi làm theo, gọi là thông dịch. Đoạn nào được gọi nhiều thì JIT (just-in-time) dịch ra mã máy, và đoạn đó chạy nhanh hẳn. Giai đoạn đầu này gọi là warm-up.
+
+Java có mặt nhiều nhất ở phía sau web và app của ngân hàng, ví điện tử, sàn thương mại. Kafka và Elasticsearch cũng chạy trên JVM. App Android giờ thường viết bằng Kotlin.
 
 ## Ghi cố định bản Java trong pom.xml và Dockerfile
 
-Lỗi 69.0 và 65.0 ở đầu bài cũng hay gặp khi đi làm. Ví dụ laptop dùng JDK 25, test chạy qua hết. App được đóng thành Docker image, một gói gồm app và mọi thứ nó cần để chạy, nhưng trong gói vẫn là Java 21. Lên tới server, app tắt ngay lúc khởi động.
+**Ghi cùng một số bản Java ở mọi nơi build và chạy, nếu không thì app tắt ngay khi khởi động trên server.**
 
-Cách tránh là ghi số bản vào những file nằm cùng code, và ghi giống nhau:
+Ví dụ laptop dùng JDK 25, test qua hết, nhưng Docker image (gói gồm app và mọi thứ nó cần để chạy) vẫn là Java 21. Lên server là gặp lại lỗi 69.0 và 65.0.
 
 ```bash
 java -version                        # openjdk version "25.0.4.1" 2026-08-18 LTS
@@ -165,9 +179,9 @@ javap -v Hello.class | grep major    # major version: 69
 # Dockerfile: FROM eclipse-temurin:25-jre
 ```
 
-Đừng viết `latest` trong Dockerfile, vì hôm nay nó là bản này, vài tháng sau đã là bản khác. Nhờ AI nâng bản Java thì bảo nó liệt kê mọi file có ghi số bản trước khi sửa.
+Đừng viết `latest` trong Dockerfile, vì vài tháng sau nó đã là bản khác. Nhờ AI nâng bản Java thì bảo nó liệt kê mọi file có ghi số bản trước khi sửa.
 
-Cài xong JDK, bạn có thể sang [phần 2](https://steelreed.com/posts/hello-world-va-ba-loai-loi-java/) để tự viết chương trình đầu tiên và phân biệt ba loại lỗi hay gặp.
+[Phần 2](https://steelreed.com/posts/hello-world-va-ba-loai-loi-java/) viết chương trình đầu tiên và phân biệt ba loại lỗi hay gặp.
 
 ## Bài tập
 

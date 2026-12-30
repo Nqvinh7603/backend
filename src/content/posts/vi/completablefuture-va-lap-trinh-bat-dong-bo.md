@@ -82,17 +82,21 @@ MDC và `SecurityContext` không tự sang thread khác, phải gắn **`TaskDec
 - Một bước `...Async` quên truyền executor làm log mất trace id.
 ::::
 
-Trang dashboard cần ba thứ: hồ sơ khách mất 300 ms, đơn hàng 500 ms, điểm thưởng 200 ms. Gọi lần lượt thì khách chờ 1.013 ms. Ba lời gọi không cần kết quả của nhau, nên có người đổi sang `CompletableFuture.supplyAsync` cho chạy cùng lúc. Còn 506 ms, gần bằng nhánh chậm nhất.
-
-Hai tuần sau, vào giờ đông khách, trang này không phản hồi. Những chỗ khác trong app, chẳng liên quan gì tới dashboard, cũng chậm theo.
+Trang dashboard cần hồ sơ khách (300 ms), đơn hàng (500 ms) và điểm thưởng (200 ms). Gọi lần lượt mất 1.013 ms, đổi sang `CompletableFuture.supplyAsync` cho chạy cùng lúc thì còn 506 ms. Hai tuần sau, vào giờ đông khách, trang này không phản hồi, và những chỗ không liên quan trong app cũng chậm theo.
 
 ## supplyAsync mặc định chạy trên ForkJoinPool.commonPool()
 
-Gọi `supplyAsync(() -> ...)` mà không truyền executor thì Java dùng `ForkJoinPool.commonPool()`. Pool này có số thread bằng số nhân trừ một, và cả JVM dùng chung. Nó được làm cho việc tính toán ngắn. Dùng nó để chờ mạng thì vài chục request là hết thread, các việc khác phải xếp hàng.
+**Luôn truyền executor vào `supplyAsync`, vì pool mặc định dùng chung cho cả JVM và chỉ hợp với việc tính toán ngắn.**
 
-Thử 50 lời gọi, mỗi cái chờ 100 ms: trên common pool có 9 thread mất 620 ms, trên pool 16 thread riêng mất 411 ms, mỗi lời gọi một virtual thread thì 103 ms. Vì vậy luôn truyền executor làm tham số thứ hai. Tìm trong code chữ `Async(`, chỗ nào chưa truyền executor thì sửa.
+Common pool chỉ có số nhân trừ một thread. Dùng nó để chờ mạng thì việc khác phải xếp hàng. Thử 50 lời gọi, mỗi cái chờ 100 ms:
 
-Viết lại dashboard, và quyết định luôn dữ liệu nào được phép thiếu. Không có hồ sơ thì chẳng còn gì để hiện. Không có điểm thưởng thì vẫn hiện được trang, chỉ ghi chú là thiếu.
+| Chạy trên | Thời gian |
+| --- | --- |
+| Common pool, 9 thread | 620 ms |
+| Pool riêng 16 thread | 411 ms |
+| Mỗi lời gọi một virtual thread | 103 ms |
+
+Dashboard viết lại. Hồ sơ là bắt buộc, còn thiếu điểm thưởng thì vẫn hiện trang và ghi chú:
 
 ```java
 // io: executor riêng (pool có giới hạn hoặc virtual thread)
@@ -108,33 +112,40 @@ return CompletableFuture.allOf(p, o, pt)
         .join();
 ```
 
-`exceptionally` đặt ngay sau nhánh được phép thiếu. Đặt nó ở cuối cả chuỗi rồi trả `null` thì mọi lỗi, kể cả bug của chính bạn, đều biến mất.
-
-Khi lỗi đi ra tới ngoài, nó nằm trong một lớp bọc `CompletionException`. Muốn biết là timeout hay 404 thì gọi `getCause()` trước rồi mới xét kiểu.
-
-Bước sau cần kết quả bước trước thì nối bằng `thenApply`, và nếu bước sau cũng trả về một `CompletableFuture` thì dùng `thenCompose` để khỏi bị lồng hai lớp.
+- Tìm trong code chữ `Async(`, chỗ nào chưa truyền executor thì sửa.
+- Đặt `exceptionally` ngay sau nhánh được phép thiếu. Đặt ở cuối chuỗi thì che mất mọi lỗi, kể cả bug của bạn.
+- Lỗi bị bọc trong `CompletionException`, gọi `getCause()` rồi mới xét kiểu.
+- Nối bước bằng `thenApply`. Bước sau cũng trả về `CompletableFuture` thì dùng `thenCompose` để khỏi lồng hai lớp.
 
 ## orTimeout và cancel không dừng thread đang chạy
 
-Dòng `orTimeout(1, TimeUnit.SECONDS)` đọc như thể sau một giây mọi thứ dừng lại. Nó chỉ báo cho người đang chờ rằng đừng chờ nữa. Lời gọi HTTP bên dưới vẫn chạy và vẫn giữ thread, tới khi server kia trả lời. Service đơn hàng treo 30 giây thì thread của bạn cũng bị giữ 30 giây, dù log ghi timeout từ lâu.
+**`orTimeout` chỉ làm người chờ thôi chờ. Timeout thật phải đặt ở HTTP client hoặc JDBC driver.**
 
-`cancel(true)` cũng thế. Với `Future` thường nó gửi interrupt cho thread đang chạy, với `CompletableFuture` thì không, chỉ đánh dấu là đã huỷ.
+| Lệnh | Việc bên dưới |
+| --- | --- |
+| `orTimeout(1, TimeUnit.SECONDS)` | Vẫn chạy và giữ thread tới khi server kia trả lời |
+| `cancel(true)` trên `Future` thường | Thread nhận interrupt |
+| `cancel(true)` trên `CompletableFuture` | Vẫn chạy, chỉ bị đánh dấu đã huỷ |
 
-Timeout thật phải nằm ở HTTP client hoặc JDBC driver. Đặt ở đó ngắn nhất, timeout của cả API dài hơn một chút, và cả hai phải ngắn hơn thời gian người gọi mình chịu chờ.
+Service kia treo 30 giây thì thread bị giữ 30 giây. Timeout ở client phải ngắn nhất, của cả API dài hơn một chút, và cả hai ngắn hơn thời gian người gọi mình chịu chờ.
 
 ## MDC và SecurityContext không tự sang thread khác
 
-Khi việc chuyển sang thread khác, dữ liệu lưu trong `ThreadLocal` của thread cũ không đi theo. Trace id trong MDC và người dùng đang đăng nhập trong `SecurityContext` đều thuộc loại đó. Log của ba nhánh sẽ trống trace id, đúng lúc bạn cần lần theo một request. Với executor của Spring thì gắn một `TaskDecorator` để chép chúng sang.
+**Dữ liệu trong `ThreadLocal` không đi theo khi việc sang thread khác, nên log mất trace id và không còn người dùng đang đăng nhập.**
 
-Dùng `@Async` của Spring cũng có hai chỗ hay quên. Gọi method `@Async` từ trong cùng class thì nó chạy tuần tự như hàm thường, vì lời gọi không đi qua proxy. Và method trả `void` mà lỗi thì người gọi không hề biết, nên hãy trả về `CompletableFuture<T>`.
+- Trace id nằm trong MDC, người dùng nằm trong `SecurityContext`. Với executor của Spring, gắn một `TaskDecorator` để chép chúng sang.
+- Gọi method `@Async` từ trong cùng class thì nó chạy tuần tự, vì lời gọi không đi qua proxy.
+- Method `@Async` trả `void` mà lỗi thì người gọi không biết. Hãy trả về `CompletableFuture<T>`.
 
 ## Dùng virtual thread thay cho CompletableFuture từ Java 21
 
-Chuỗi `thenCompose`, `exceptionally` ra đời để khỏi giữ một thread chỉ để chờ, vì thread đắt. Virtual thread thì rẻ, nên lý do đó yếu đi nhiều. Gửi ba việc vào `Executors.newVirtualThreadPerTaskExecutor()`, rồi gọi `get()` từng cái: đo được 508 ms, ngang với 506 của `CompletableFuture`. Code đọc từ trên xuống, và stack trace chỉ đúng chỗ.
+**Virtual thread rẻ nên cứ viết code tuần tự và để thread chờ, tốc độ ngang `CompletableFuture` mà dễ đọc hơn.**
 
-Virtual thread không tự giới hạn gì cả. Một nghìn request cùng vào thì có hàng nghìn lời gọi gửi sang service kia, nên cần thêm một `Semaphore`. Mình giữ `CompletableFuture` cho chỗ thư viện vốn đã trả về nó, như `HttpClient.sendAsync`.
+Gửi ba việc vào `Executors.newVirtualThreadPerTaskExecutor()` rồi `get()` từng cái mất 508 ms, so với 506. Stack trace cũng chỉ đúng chỗ.
 
-Còn một thứ đáng chờ là structured concurrency: một nhánh lỗi thì các nhánh khác bị dừng thật. Nó vẫn là preview ở JDK 27, bản chính thức nằm trong JDK 28, dự kiến tháng 3/2027.
+- Virtual thread không giới hạn số lời gọi sang service kia, nên cần thêm `Semaphore`.
+- Giữ `CompletableFuture` khi thư viện đã trả về nó, như `HttpClient.sendAsync`.
+- Structured concurrency cho phép một nhánh lỗi thì dừng thật các nhánh khác. Nó vẫn là preview ở JDK 27, bản chính thức nằm trong JDK 28, dự kiến tháng 3/2027.
 
 ## Bài tập
 

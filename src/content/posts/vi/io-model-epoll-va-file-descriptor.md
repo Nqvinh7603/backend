@@ -79,7 +79,7 @@ new BufferedInputStream(new FileInputStream(f));
 - Tăng ulimit để chữa rò rỉ file descriptor.
 ::::
 
-Một service đọc file 20 MB rồi đếm số byte. File đã nằm sẵn trong RAM vì vừa được ghi xong, vậy mà mất 7 giây. Đồng nghiệp sửa hai dòng, còn khoảng 10 ms.
+Một service đọc file 20 MB rồi đếm số byte. File đã nằm sẵn trong RAM, vậy mà mất 7 giây. Đồng nghiệp sửa hai dòng, còn khoảng 10 ms.
 
 ```java
 // Chậm: mỗi read() là một lần vào kernel. 20 MB ~ 7 s
@@ -99,15 +99,13 @@ try (var in = new BufferedInputStream(new FileInputStream(path), 64 * 1024)) {
 try (var in = Files.newInputStream(path)) { in.transferTo(out); }
 ```
 
-`FileInputStream` không giữ gì cho bạn. Mỗi lần `read()` là một lần chuyển sang kernel, xin một byte, rồi quay về. Một lần như vậy chưa tới một micro giây, nhưng 20 MB là gần 21 triệu lần. Đọc từng khối 64 KB thì chỉ còn vài trăm lần. Ghi cũng y như thế với `write(int)`.
+Với `FileInputStream`, mỗi lần `read()` là một lần vào kernel xin một byte. Mỗi lần chưa tới một micro giây, nhưng 20 MB là gần 21 triệu lần. Đọc khối 64 KB thì chỉ còn vài trăm lần. Ghi bằng `write(int)` cũng vậy.
 
 ## Blocking I/O, non-blocking I/O và epoll
 
-Ví dụ trên chậm vì gọi kernel quá nhiều. Với mạng và database thì ngược lại, gọi rất ít mà chờ rất lâu. Một vòng đi về trong cùng datacenter mất 0,1 tới 0,5 ms, một câu query có thể vài chục ms. Trong khoảng đó CPU chẳng có gì để làm cho request này.
+**Với mạng và database, chương trình gọi ít mà chờ lâu. `epoll` nhận cả danh sách kết nối và chỉ báo cái đã có dữ liệu.**
 
-Cách cũ là để thread đứng chờ (blocking). Dễ viết, dễ đọc, nhưng mỗi kết nối giữ một thread, mà thread thật thì có hạn. Cách thứ hai là hỏi liên tục "có dữ liệu chưa" (non-blocking), tốn CPU vô ích.
-
-Cách thứ ba là giao cả danh sách cho kernel: đây là 10.000 kết nối, cái nào có dữ liệu thì báo. Trên Linux nó tên là `epoll`. Bạn đăng ký mỗi kết nối một lần, và mỗi lần hỏi chỉ nhận về những cái đã sẵn sàng.
+Một vòng đi về trong cùng datacenter mất 0,1 tới 0,5 ms, một câu query có thể vài chục ms. Lúc đó CPU không có gì để làm cho request này.
 
 ```mermaid
 flowchart LR
@@ -117,23 +115,43 @@ flowchart LR
     R -->|"epoll_wait"| L["Event loop xử lý fd sẵn sàng"]
 ```
 
-Đời trước của nó, `select` và `poll`, phải xem lại cả danh sách mỗi lần hỏi, nên 10.000 kết nối mà chỉ 5 cái có việc thì vẫn phải duyệt 10.000. Trên Linux, Redis, Nginx, Netty đều dùng `epoll`, và Tomcat bây giờ cũng vậy.
+| Cách chờ | Làm gì | Đánh đổi |
+| --- | --- | --- |
+| Blocking | Thread đứng chờ | Dễ viết, nhưng mỗi kết nối giữ một thread, mà thread thật thì có hạn |
+| Non-blocking | Hỏi liên tục "có dữ liệu chưa" | Tốn CPU vô ích |
+| `select`, `poll` | Giao danh sách cho kernel, mỗi lần hỏi xem lại cả danh sách | 10.000 kết nối mà chỉ 5 cái có việc vẫn phải duyệt 10.000 |
+| `epoll` (Linux) | Đăng ký mỗi kết nối một lần, mỗi lần hỏi chỉ nhận cái đã sẵn sàng | |
+
+Trên Linux, Redis, Nginx, Netty và Tomcat hiện nay đều dùng `epoll`.
 
 ## Thread chạy code trong Tomcat, Netty và virtual thread
 
-Các framework cùng dùng `epoll` nhưng khác nhau ở bước sau: khi đã có dữ liệu, thread nào chạy code của bạn.
+**Các framework đều dùng `epoll`, khác nhau ở chỗ thread nào chạy code của bạn khi đã có dữ liệu.**
 
-Tomcat giao việc đó cho một pool 200 thread. Nó giữ được 8.192 kết nối, nhưng cùng lúc chỉ xử lý 200 request, request thứ 201 đứng đợi. Với một service CRUD bình thường, chừng đó là đủ. Nó thiếu khi hàng nghìn request cùng chờ một API chậm.
+| Kiểu | Thread chạy code | Hợp với | Giới hạn |
+| --- | --- | --- | --- |
+| Tomcat | Pool 200 thread | Service CRUD bình thường | Giữ 8.192 kết nối nhưng cùng lúc chỉ xử lý 200 request. Thiếu khi hàng nghìn request cùng chờ API chậm |
+| Netty, WebFlux | Vài thread trông kết nối (event loop) | Gateway, streaming | Code không được chặn thread: một câu JDBC 500 ms làm mọi kết nối chung thread phải chờ |
+| Virtual thread | Viết như blocking, không giữ thread thật trong lúc chờ | Service chủ yếu gọi database và HTTP | Connection pool, HikariCP mặc định 10 kết nối |
 
-Netty, và WebFlux chạy trên nó, cho code của bạn chạy ngay trên vài thread đang trông kết nối, gọi là event loop. Rất ít thread mà giữ được rất nhiều kết nối, hợp với gateway hay streaming. Điều kiện là code không được chặn thread đó. Một câu JDBC 500 ms chạy ở đó thì mọi kết nối chung thread đều phải chờ.
+Với service chủ yếu gọi database và HTTP, mình chọn virtual thread trước, bật bằng `spring.threads.virtual.enabled=true`.
 
-Virtual thread cho bạn viết như cách cũ mà không giữ thread thật trong lúc chờ. Bật bằng `spring.threads.virtual.enabled=true`. Với service chủ yếu gọi database và gọi HTTP, mình chọn cách này trước. Giới hạn 200 request không còn, và giới hạn tiếp theo là connection pool, HikariCP mặc định 10 kết nối. Giới hạn này có ích vì nó giữ cho database không bị quá tải, miễn là đã đặt thời gian chờ tối đa khi xin kết nối. Đừng tăng pool lên hàng trăm chỉ vì giờ có nhiều thread.
+Connection pool nhỏ giữ cho database không quá tải, miễn là đã đặt thời gian chờ tối đa khi xin kết nối. Đừng tăng pool lên hàng trăm chỉ vì giờ có nhiều thread.
 
 ## Page cache và fsync khi ghi file
 
-Khi ghi file, nhiều người không biết rằng chương trình chưa hề chờ đĩa. `write()` trả về thành công khi dữ liệu mới vào RAM của kernel, gọi là page cache. Khoảng 30 giây sau nó mới xuống đĩa. Nếu chỉ app bị tắt thì dữ liệu vẫn còn, nhưng nếu mất điện trong lúc đó thì dữ liệu mất.
+**`write()` báo thành công khi dữ liệu mới vào RAM của kernel (page cache). Khoảng 30 giây sau nó mới xuống đĩa.**
 
-Cần chắc thì gọi `FileChannel.force(true)` và chờ đĩa trả lời. Chờ như vậy tốn, nên database gom nhiều transaction vào chung một lần. Kafka thì chọn cách khác, dựa vào bản sao trên máy khác, như trong [bài Kafka](https://steelreed.com/posts/kafka-vi-sao-nhanh-va-ben/). Với file tạm hay log thường thì không cần làm gì cả.
+| Chuyện xảy ra trong lúc đó | Dữ liệu |
+| --- | --- |
+| Chỉ app bị tắt | Vẫn còn |
+| Mất điện | Mất |
+
+Cần chắc thì gọi `FileChannel.force(true)` và chờ đĩa trả lời. Chờ như vậy tốn, nên:
+
+- Database gom nhiều transaction vào chung một lần.
+- Kafka dựa vào bản sao trên máy khác, như trong [bài Kafka](https://steelreed.com/posts/kafka-vi-sao-nhanh-va-ben/).
+- File tạm hay log thường thì không cần làm gì.
 
 ## Bài tập
 

@@ -82,15 +82,18 @@ PATCH phải phân biệt field không gửi với field gửi null, DTO thườ
 - Dùng kết quả `findAllById` mà không so số lượng id.
 ::::
 
-API user chạy được một tháng thì có bốn phiếu lỗi. Đội mobile thấy trong JSON có `password`, dù đã băm. Trang danh sách thỉnh thoảng trả 500 với `LazyInitializationException`. Một khách đổi tên bằng `PATCH {"name":"An"}` rồi mất luôn địa chỉ. Admin gán quyền `[1, 2, 999]`, hệ thống báo thành công, mà quyền 999 chưa từng tồn tại.
-
-Controller chỉ có vài dòng, nhận `User` và trả `User`. Cả bốn lỗi đều từ đó, hoặc từ những chỗ người viết tưởng Spring sẽ tự báo lỗi.
+API user chạy được một tháng thì có bốn phiếu lỗi: JSON có `password`, dù đã băm. Trang danh sách thỉnh thoảng trả 500 với `LazyInitializationException`. Khách đổi tên bằng `PATCH {"name":"An"}` thì mất địa chỉ. Admin gán quyền `[1, 2, 999]` được báo thành công, dù quyền 999 chưa từng tồn tại.
 
 ## Tách request DTO và response DTO khỏi entity
 
-Entity `User` ánh xạ với bảng trong database. Trả thẳng nó ra thì cột nào thêm vào sau này cũng tự động có trong JSON. Jackson còn gọi lần lượt mọi getter: chạm vào quan hệ lazy khi transaction đã đóng thì lỗi, gặp `User` trỏ tới `Role` rồi `Role` trỏ ngược về `User` thì lặp mãi. Với Jackson 3 của Boot 4 bạn sẽ thấy `Document nesting depth (501) exceeds the maximum allowed`.
+**Đừng để entity đi vào hay đi ra qua API. Mỗi chiều dùng một record riêng, chỉ chứa field được phép.**
 
-Dùng entity để nhận request còn nguy hiểm hơn. Client gửi thêm `"roles":[{"id":1}]` là Jackson gán luôn vào entity, và người dùng tự cấp được quyền admin cho mình. Lỗ hổng này có tên là mass assignment.
+| Dùng entity để | Hậu quả |
+| --- | --- |
+| Trả response | Cột thêm sau này tự động có trong JSON |
+| Trả quan hệ lazy | Jackson gọi getter khi transaction đã đóng thì lỗi |
+| Trả quan hệ hai chiều | Lặp mãi. Jackson 3 của Boot 4 báo `Document nesting depth (501) exceeds the maximum allowed` |
+| Nhận request | Client gửi thêm `"roles":[{"id":1}]` là tự cấp được quyền admin (mass assignment) |
 
 ```mermaid
 flowchart LR
@@ -102,7 +105,7 @@ flowchart LR
   SV -.->|"ném exception"| AD["ControllerAdvice → ProblemDetail"]
 ```
 
-Cách sửa là hai record, mỗi chiều một cái:
+Request và response mỗi bên một record:
 
 ```java
 public record CreateUserRequest(
@@ -126,27 +129,41 @@ public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest
 }
 ```
 
-Gọi `UserResponse.from(user)` bên trong service, khi transaction còn mở. Vài chục DTO thì viết tay như trên vẫn dễ đọc. Nhiều hơn thì dùng MapStruct, đặt `unmappedTargetPolicy = ERROR` để quên một field là không compile được.
+- Gọi `UserResponse.from(user)` trong service, khi transaction còn mở.
+- Vài chục DTO thì viết tay. Nhiều hơn thì dùng MapStruct với `unmappedTargetPolicy = ERROR`, quên một field là không compile được.
 
-Dòng mật khẩu có một lỗi dễ bỏ sót. `@Size` đếm ký tự còn BCrypt đếm byte, mà một chữ tiếng Việt có dấu tốn hai, ba byte. Mật khẩu 30 chữ "ậ" qua được validation rồi làm Spring Security ném `password cannot be more than 72 bytes`, khách nhận 500. Muốn chặn đúng thì viết một constraint riêng đếm byte.
+`@Size` đếm ký tự còn BCrypt đếm byte. Mật khẩu 30 chữ "ậ" qua được validation rồi bị ném `password cannot be more than 72 bytes`, khách nhận 500. Muốn chặn đúng thì viết constraint đếm byte.
 
 ## Trả 201 kèm Location khi tạo, 204 khi xoá
 
-Trả thẳng object thì Spring luôn gửi 200. Tạo mới nên là 201 kèm header `Location` trỏ tới bản ghi vừa tạo, xoá thì 204 và không có body. Hai trường hợp này cần `ResponseEntity`. App nằm sau Nginx mà `Location` lại chứa tên máy nội bộ thì đặt `server.request.header.forwarded.strategy=framework` (trước Boot 4.2 tên là `server.forward-headers-strategy`).
+**Trả thẳng object thì Spring luôn gửi 200, nên tạo mới và xoá cần `ResponseEntity`.**
 
-Với lỗi, đừng tự tạo response trong từng method. Ném exception, để một `@RestControllerAdvice` đổi thành ProblemDetail và liệt kê hết các field sai trong một lần. [Bài về xử lý lỗi](https://steelreed.com/posts/xu-ly-loi-spring-boot/) hướng dẫn phần này từ đầu tới cuối. Response thành công thì để trần hay bọc trong `{data, meta}` đều được, miễn cả hệ thống theo một kiểu.
+| Trường hợp | Trả về |
+| --- | --- |
+| Tạo mới | 201, header `Location` trỏ tới bản ghi vừa tạo |
+| Xoá | 204, không có body |
+| Lỗi | Ném exception, một `@RestControllerAdvice` đổi thành ProblemDetail liệt kê hết field sai ([hướng dẫn](https://steelreed.com/posts/xu-ly-loi-spring-boot/)) |
+
+Sau Nginx mà `Location` chứa tên máy nội bộ thì đặt `server.request.header.forwarded.strategy=framework` (trước Boot 4.2 là `server.forward-headers-strategy`). Response thành công để trần hay bọc `{data, meta}` thì cả hệ thống theo một kiểu.
 
 ## Chống trùng email bằng ràng buộc UNIQUE
 
-Gọi `existsByEmail` rồi mới `save` trông hợp lý, nhưng chưa đủ. Khi hai request đăng ký cùng một email tới cùng lúc, cả hai đều thấy email chưa tồn tại, cùng lưu, và bạn có hai tài khoản. Chỉ ràng buộc `UNIQUE` trong database chặn được. Bắt `DataIntegrityViolationException` và trả 409. Vẫn nên giữ bước `existsByEmail` để có thông báo dễ đọc.
+**Chỉ ràng buộc `UNIQUE` trong database chặn được hai request đăng ký cùng một email cùng lúc.**
 
-Trước khi lưu thì bỏ khoảng trắng hai đầu và đổi về chữ thường, nếu không `An@x.com` và `an@x.com` sẽ thành hai tài khoản.
+1. Bỏ khoảng trắng hai đầu, đổi về chữ thường, nếu không `An@x.com` và `an@x.com` thành hai tài khoản.
+2. Gọi `existsByEmail` để có thông báo dễ đọc. Hai request cùng lúc đều qua được bước này.
+3. Lưu, bắt `DataIntegrityViolationException` và trả 409.
 
 ## PATCH ghi đè null và findAllById bỏ qua id không tồn tại
 
-Khi client gửi `{"name":"An"}`, Jackson dựng DTO với `address` bằng `null`. Mapper chép đủ mọi field sang entity, trong đó có cả `null`. Với DTO thường, "không gửi" và "gửi null để xoá" trông y như nhau. PUT nghĩa là thay toàn bộ nên không vướng chuyện này. PATCH thì phải có cách phân biệt, và bài tập 2 trình bày hai cách.
+**DTO thường không biết field nào không được gửi, còn `findAllById` không báo id nào không tìm thấy.**
 
-Còn quyền 999 lọt qua vì `findAllById` bỏ qua id không tìm thấy mà không báo lỗi. Đưa ba id, nhận về hai quyền, không có exception. Nhận id bằng `Set<Long>`, so số lượng trước và sau, thiếu thì trả 404 kèm những id bị thiếu.
+| Gọi | Chuyện xảy ra | Cách sửa |
+| --- | --- | --- |
+| `PATCH {"name":"An"}` | `address` trong DTO là `null`, mapper chép luôn sang entity | Phân biệt "không gửi" với "gửi null để xoá", hai cách ở bài tập 2 |
+| `findAllById` với ba id | Nhận về hai quyền, không có exception | Nhận `Set<Long>`, so số lượng, thiếu thì trả 404 kèm id bị thiếu |
+
+PUT nghĩa là thay toàn bộ nên không vướng chuyện `null` này.
 
 ## Bài tập
 

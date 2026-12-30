@@ -76,15 +76,13 @@ The kernel keeps file contents in RAM, called the **page cache**, so a low `free
 - Alerting on `container_memory_usage_bytes` and mistaking page cache for a leak.
 ::::
 
-A Spring Boot pod has a 1 GiB limit and runs with `-Xmx1g`. Every busy evening it restarts once. The dashboard shows a heap of only 600 MB, there is no `OutOfMemoryError` in the log, and no heap dump. Kubernetes leaves a single word: `OOMKilled`, exit code 137.
-
-137 is 128 plus 9, which means the kernel sent the process signal number 9, SIGKILL. The JVM got no warning and had no time to write anything. When the heap is full, the JVM is the one that notices, so it throws an `OutOfMemoryError` and can write a heap dump. Here the heap wasn't full, but the process as a whole had gone over its allowance.
+A Spring Boot pod has a 1 GiB limit, runs with `-Xmx1g`, and restarts once every busy evening. The heap is only 600 MB, the log has no `OutOfMemoryError`, and there is no heap dump. Kubernetes says `OOMKilled`, exit code 137: 128 plus 9, meaning the kernel sent signal number 9, SIGKILL. The heap wasn't full, but the whole process had gone over its limit.
 
 ## JVM RSS includes the heap and memory outside it
 
-The heap only holds your objects. The JVM also needs room for class descriptions (metaspace), the machine code the JIT produces, a stack for every thread, buffers for Netty or the Kafka client, and the garbage collector's own data. The kernel adds up all the real RAM in use, and that total is called RSS.
+**The kernel counts RSS, the real RAM of the whole process, so a pod can exceed its limit before the heap is full.**
 
-You don't have to guess at each part, because the JVM can report them. Turn on Native Memory Tracking and run `jcmd`:
+Turn on Native Memory Tracking and run `jcmd` to see each part:
 
 ```text
 $ java -XX:NativeMemoryTracking=summary -XX:MaxRAMPercentage=75 -jar app.jar
@@ -95,28 +93,34 @@ Thread      committed=125MB              # 250 threads
 Other       committed=100MB              # direct buffers
 ```
 
-These four lines are already close to 900 MB, with a heap of just 512. With `-Xmx1g` the heap is allowed to grow as large as the pod's entire limit, so sooner or later the process goes over it. The 600 MB line on the dashboard is falsely comforting too: it is the part that holds objects, while memory pages the heap touched earlier have usually not been given back to the kernel.
+Metaspace holds class descriptions, and direct buffers serve Netty or the Kafka client. These four lines are close to 900 MB with a heap of just 512, so `-Xmx1g` in a 1 GiB pod goes over sooner or later.
+
+The 600 MB on the dashboard is only the part holding objects. Memory pages the heap touched earlier have usually not been given back to the kernel.
 
 ## Set MaxRAMPercentage for a JVM in a container
 
-If you don't configure the heap size, the JVM takes 25% of the container limit as its heap:
+**For an ordinary web service, set the heap to 75% of the pod's limit, then run a load test and measure again.**
+
+Without any setting, the JVM takes only 25% of the container limit as its heap:
 
 ```text
 $ java -XX:+PrintFlagsFinal -version | grep MaxHeapSize     # inside a -m 512m container
    size_t MaxHeapSize = 134217728        # 128 MB = 25% of the limit
 ```
 
-That is safe and wasteful. A 2 GB pod gets a 512 MB heap. For an ordinary web service I set `-XX:MaxRAMPercentage=75`, then run a load test and measure again. It follows the pod's limit, so there is only one place to change. For an app with several hundred threads or a lot of direct buffers, 75 is too much, so go lower.
+| Case | Heap setting |
+| --- | --- |
+| Ordinary web service | `-XX:MaxRAMPercentage=75`, which follows the pod's limit |
+| Several hundred threads or many direct buffers | Lower than 75 |
+| Small pod, such as 512 MB | Add up the parts as in Exercise 1. Leaving 25% gives only 128 MB, and Spring Boot's metaspace alone needs 100–200 MB |
 
-The smaller the pod, the less this percentage can be trusted, because Spring Boot's metaspace needs 100–200 MB whether the heap is big or small. In a 512 MB pod, leaving 25% gives 128 MB, which usually isn't enough. In that case add up the parts as in Exercise 1.
-
-Two more flags help. `-XX:MaxDirectMemorySize` puts a ceiling on buffers outside the heap. `-XX:+ExitOnOutOfMemoryError` makes the JVM quit when the heap really is full, so the pod gets restarted.
+Also add `-XX:MaxDirectMemorySize` to cap direct buffers, and `-XX:+ExitOnOutOfMemoryError` to make the JVM quit when the heap really is full, so the pod gets restarted.
 
 ## Virtual memory and the order the kernel reclaims RAM
 
-Every process sees a range of addresses of its own, called virtual memory. The kernel keeps a table linking each 4 KB page of it to real RAM, and only assigns the RAM when a page is touched for the first time. That is why the VSZ or `reserved` column can reach tens of GB without any harm. The number to worry about is RSS.
+**The kernel assigns real RAM only when a page is first touched, so watch RSS and don't worry about a large VSZ.**
 
-When RAM runs out, the kernel goes in this order:
+Virtual memory is each process's own range of addresses, split into 4 KB pages. The VSZ or `reserved` column can reach tens of GB without harm. When RAM runs out, the kernel goes in this order:
 
 ```mermaid
 flowchart LR
@@ -127,22 +131,29 @@ flowchart LR
   S --> K["OOM killer: exit 137"]
 ```
 
-It drops the page cache first, the RAM that holds file contents, because those can be read from disk again. Then it pushes some of the processes' pages out to swap on disk. Only when nothing else is left does it pick a process to kill.
+1. Drop the page cache, the RAM that holds file contents, because those can be read from disk again.
+2. Push some of the processes' pages out to swap on disk.
+3. If that still isn't enough, pick a process to kill.
 
-For a JVM, swap is worse than being killed. The garbage collector has to walk through the whole heap, it waits for the disk on every page that sits in swap, and a 50 ms pause turns into several seconds. Turn swap off on machines that run JVMs.
+Turn swap off on machines that run JVMs. The garbage collector walks the whole heap and waits for the disk on every page in swap, so a 50 ms pause becomes several seconds.
 
 ## Low free memory from page cache: read the available column
 
-During the investigation, someone runs `free -m` on the node and suggests buying more RAM:
+**A low `free` column is normal, because Linux uses idle RAM to keep files it has read. The usable RAM is under `available`.**
+
+Someone runs `free -m` on the node and suggests buying more RAM:
 
 ```text
 $ free -m
 Mem:  total 15890  used 6120  free 212  buff/cache 9558  available 9310
 ```
 
-The `free` column says only 212, but most of the 9,558 MB under `buff/cache` is page cache. When Linux has idle RAM it uses it to keep files it has read, and gives it up when someone needs it. The column to look at is `available`, with more than 9 GB left. PostgreSQL and Kafka owe much of their speed to this cache, so on a Kafka machine don't give the JVM too large a heap.
+| Where | Don't rely on | Look at |
+| --- | --- | --- |
+| Server | `free`: 212 MB | `available`: more than 9 GB |
+| Container | `container_memory_usage_bytes`: includes page cache, so an app that reads many files looks like a leak | `container_memory_working_set_bytes`: the kubelet uses it to decide when to evict a pod |
 
-Containers are easy to misread in the same way. Page cache is counted in `container_memory_usage_bytes`, so an app that reads many files looks as if it were leaking. Alert on `container_memory_working_set_bytes`, the number the kubelet uses when it decides to evict a pod.
+PostgreSQL and Kafka owe much of their speed to the page cache, so on a Kafka machine don't give the JVM too large a heap.
 
 ## Exercises
 

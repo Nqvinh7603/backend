@@ -89,27 +89,28 @@ return new Booking(user.id(), seat.number());
 - Ném `RuntimeException` chung, nên client nhận 500 thay vì 409.
 ::::
 
-Ngưỡng miễn phí vận chuyển là 500.000 đồng, và con số đó được gõ thẳng vào ba nơi: controller, service tính giá, template email. Bạn nhờ AI hạ xuống 300.000. Nó sửa hai file đang mở rồi báo xong. Hai tuần sau khách phàn nàn: email vẫn ghi 500.000.
-
-Một bạn mới vào team cũng dễ sót đúng chỗ đó. Người hay AI đều tìm nơi cần sửa bằng cách gõ chữ vào ô tìm kiếm rồi đọc theo tên. Chỗ thứ ba không có tên, chỉ là một con số nằm giữa câu HTML, nên tìm theo tên không ra.
+Ngưỡng miễn phí vận chuyển 500.000 đồng được gõ thẳng vào controller, service tính giá và template email. Bạn nhờ AI hạ xuống 300.000, nó sửa hai file đang mở rồi báo xong. Hai tuần sau khách phàn nàn email vẫn ghi 500.000. Chỗ thứ ba chỉ là một con số, nên tìm theo tên không ra.
 
 ## Đặt tên hằng số thay cho magic number
 
-Khai báo ngưỡng này thành một hằng số có tên:
+**Đặt tên cho con số nghiệp vụ thì lần sau chỉ sửa một dòng, và tìm theo tên là ra mọi nơi dùng.**
 
 ```java
 static final long FREE_SHIPPING_THRESHOLD = 500_000;     // một chỗ, không lặp ở template
 ```
 
-Template email nhận giá trị này qua tham số. Lần sau chỉ đổi một dòng, và tìm theo tên là ra mọi nơi đang dùng.
+Template nhận giá trị qua tham số. John Ousterhout gọi việc đổi một quy tắc phải sửa nhiều file là change amplification. Tệ hơn là unknown unknowns: không biết mình đang sót gì, tới lúc khách phàn nàn.
 
-John Ousterhout có hai thuật ngữ cho vấn đề này. Đổi một quy tắc mà phải sửa nhiều file là change amplification, tốn công nhưng bạn còn biết phải sửa ở đâu. Không biết mình đang bỏ sót điều gì thì gọi là unknown unknowns, và nó tệ hơn nhiều, vì tới lúc khách phàn nàn bạn mới biết.
+| Loại trùng lặp | Khi nào gộp |
+| --- | --- |
+| Con số, quy tắc nghiệp vụ | Ngay lần thứ hai |
+| Code chỉ trông giống nhau | Lần thứ ba |
 
-Con số và quy tắc nghiệp vụ thì gom ngay khi thấy nó xuất hiện lần thứ hai. Hai đoạn code trông giống nhau lại là chuyện khác. Phí giao và phí hoàn hàng hôm nay cùng một công thức, nhưng một bên do marketing đổi, bên kia do kho đổi. Gộp sớm thì ít lâu sau hàm chung phải thêm mấy tham số boolean để phục vụ cả hai bên. Với loại trùng lặp này, mình đợi tới lần thứ ba mới gộp.
+Phí giao và phí hoàn hàng hôm nay cùng công thức, nhưng do marketing và kho đổi riêng. Gộp sớm thì hàm chung phải thêm tham số boolean để phục vụ cả hai.
 
 ## Đặt tên hàm boolean theo câu hỏi nó trả lời
 
-`checkStock("A1", 3)` trả về `true`. Còn hàng, hay hết hàng? Hay nó vừa giữ luôn 3 cái cho mình? Phải mở hàm ra đọc mới biết. Đặt tên theo câu hỏi thì đọc tên là đủ:
+**Tên hàm boolean là câu hỏi nó trả lời, và thân hàm chỉ trả lời, không đổi dữ liệu.**
 
 ```java
 boolean hasStock(String sku, int qty) {                  // tên theo câu hỏi; query không đổi gì
@@ -117,13 +118,15 @@ boolean hasStock(String sku, int qty) {                  // tên theo câu hỏi
 }
 ```
 
-Tên đã là câu hỏi thì thân hàm chỉ nên trả lời. Nếu nó vừa trả lời vừa lặng lẽ trừ kho, ai đó gọi thêm một lần để ghi log là số tồn kho bị sai. Việc trừ kho để ở `reserve`. Ngoại lệ là những thao tác buộc phải gộp cho an toàn khi nhiều thread cùng chạy, như `putIfAbsent`.
+`checkStock("A1", 3)` trả về `true` là còn hàng, hết hàng, hay đã giữ luôn 3 cái? Phải mở hàm ra mới biết.
 
-Repo đang dùng `find` thì đừng thêm `fetch` cho cùng một việc, kể cả khi bạn thấy `fetch` hay hơn. AI viết theo mẫu nó gặp trong repo, có hai mẫu thì code mới lúc dùng `find`, lúc dùng `fetch`. Chưa nghĩ ra tên thì nhờ nó gợi ý vài cái, rồi chọn cái hợp với từ team đang dùng.
+- Trừ kho để ở `reserve`. Hàm hỏi mà cũng trừ kho thì gọi thêm một lần để ghi log là số tồn bị sai.
+- Ngoại lệ là thao tác phải gộp cho an toàn giữa nhiều thread, như `putIfAbsent`.
+- Repo dùng `find` thì đừng thêm `fetch` cho cùng một việc. AI viết theo mẫu trong repo, có hai mẫu thì nó dùng lẫn.
 
 ## Dùng guard clause thay cho if lồng nhau
 
-Hàm đặt chỗ dưới đây kiểm tra các trường hợp lỗi trước, rồi mới tạo booking:
+**Kiểm tra trường hợp lỗi ngay đầu hàm thì người đọc không phải nhớ điều kiện nào khi tới việc chính.**
 
 ```java
 public Booking createBooking(User user, Seat seat) {     // guard clause: chặn biên trước
@@ -133,15 +136,20 @@ public Booking createBooking(User user, Seat seat) {     // guard clause: chặn
 }
 ```
 
-Viết `if` lồng trong `if` thì người đọc phải nhớ mọi điều kiện bên ngoài cho tới `else` cuối cùng. Ở đây họ đọc xong một trường hợp lỗi là không cần nhớ nó nữa, tới dòng cuối chỉ còn việc chính. Cách kiểm tra sớm này gọi là guard clause.
+Cách này gọi là guard clause. Với `if` lồng nhau, người đọc phải nhớ mọi điều kiện bên ngoài tới tận `else` cuối.
 
-Exception cũng nên mang tên nghiệp vụ. `SeatAlreadyBookedException` thì tầng ngoài đổi được thành 409 cho client, còn một `RuntimeException` chung chung chỉ ra được 500.
+Đặt tên exception theo nghiệp vụ: `SeatAlreadyBookedException` đổi được thành 409 cho client, `RuntimeException` chung chỉ ra được 500.
 
 ## Chỉ tách hàm và thêm interface khi thật sự cần
 
-Một hàm 60 dòng chạy thẳng từ trên xuống, không lồng, đọc một lượt là hiểu thì không cần tách. Tách thành tám hàm con khiến người đọc phải chuyển qua lại giữa các hàm. Dấu hiệu nên tách là có comment kiểu `// bước 2` chia hàm thành khúc, hoặc lồng tới tầng thứ ba.
+**Tách hàm hay thêm interface đều bắt người đọc mở thêm chỗ, nên chỉ làm khi có dấu hiệu rõ.**
 
-Interface cũng vậy, đợi có implementation thứ hai thật rồi hãy thêm. Và mỗi lần refactor, hãy chạy test so kết quả của bản cũ với bản mới. Bài tập đầu tiên cho thấy lý do. Cách làm với một hàm lớn chưa có test nằm ở [phần 2](https://steelreed.com/posts/clean-code-loi-boundary-va-refactor/).
+| Việc | Chưa cần | Nên làm |
+| --- | --- | --- |
+| Tách hàm | 60 dòng chạy thẳng, đọc một lượt là hiểu | Có comment kiểu `// bước 2`, hoặc lồng tới tầng ba |
+| Thêm interface | Mới có một implementation | Có cái thứ hai thật |
+
+Mỗi lần refactor, chạy test so kết quả bản cũ với bản mới, lý do có ở bài tập đầu tiên. Hàm lớn chưa có test thì xem [phần 2](https://steelreed.com/posts/clean-code-loi-boundary-va-refactor/).
 
 ## Bài tập
 

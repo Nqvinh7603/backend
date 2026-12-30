@@ -76,15 +76,15 @@ for (int i = 0; i < weight.length; i++)
 - Dùng Dijkstra khi có cạnh âm có thể ra kết quả sai.
 ::::
 
-Đề bài: có các mệnh giá 1, 3 và 4, đổi 6 đồng sao cho ít đồng xu nhất. Cách ai cũng nghĩ ra đầu tiên là cứ lấy đồng to nhất còn lấy được: 4, rồi 1, rồi 1, thành ba đồng. Đáp án là hai đồng 3.
-
-Cách đó gọi là tham lam (greedy). Nó hay qua được test mẫu, vì đề thường cho mẫu là `{1, 5, 10}`, bộ mà tham lam luôn đúng. Trước khi viết theo kiểu này, hãy bỏ ra hai phút tìm một bộ số làm nó sai.
+Đề bài: có các mệnh giá 1, 3 và 4, đổi 6 đồng sao cho ít đồng xu nhất. Cứ lấy đồng to nhất (tham lam, greedy) thì ra 4, 1, 1, tức ba đồng, còn đáp án là hai đồng 3. Tham lam hay qua được test mẫu vì với `{1, 5, 10}` nó luôn đúng. Hãy bỏ ra hai phút tìm một bộ số làm nó sai trước khi viết.
 
 ## Quy hoạch động cho bài đổi tiền: định nghĩa dp[a]
 
-Bỏ tham lam thì phải thử mọi cách. Muốn đổi 6 đồng, đồng cuối cùng là 1, 3 hoặc 4, nên còn lại 5, 3 hoặc 2. Mỗi số đó là một bài y hệt nhưng nhỏ hơn, và các bài nhỏ lặp lại rất nhiều. Giải mỗi bài nhỏ một lần rồi ghi kết quả vào bảng, đó là quy hoạch động (dynamic programming, hay viết tắt là DP).
+**Quy hoạch động (DP) giải mỗi bài nhỏ một lần rồi ghi vào bảng. Định nghĩa được `dp[a]` thì suy ra công thức.**
 
-Lúc phỏng vấn, trước khi viết code hãy nói một câu: `dp[a]` là số đồng ít nhất để đổi ra `a`. Từ câu đó suy ra được công thức. Thử từng đồng `c` làm đồng cuối, lấy `dp[a - c] + 1` nhỏ nhất.
+1. Định nghĩa: `dp[a]` là số đồng ít nhất để đổi ra `a`.
+2. Đổi 6 đồng thì đồng cuối là 1, 3 hoặc 4, còn lại 5, 3 hoặc 2: vẫn bài đó nhưng nhỏ hơn.
+3. Công thức: thử từng đồng cuối `c`, lấy `dp[a - c] + 1` nhỏ nhất.
 
 ```java
 static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
@@ -98,9 +98,9 @@ static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
 }
 ```
 
-Để ý giá trị "vô cực". Dùng `Integer.MAX_VALUE` thì cộng 1 là tràn thành số âm, và số âm luôn thắng trong `Math.min`. Ở đây `amount + 1` đã đủ lớn, vì không cách đổi nào cần nhiều đồng hơn `amount`.
+`Integer.MAX_VALUE` cộng 1 là tràn thành số âm và luôn thắng trong `Math.min`. Dùng `amount + 1` là đủ, vì không cách đổi nào cần nhiều đồng hơn `amount`.
 
-Các bài DP khác cũng làm theo cách này, chỉ khác câu định nghĩa:
+Các bài DP khác chỉ khác câu định nghĩa:
 
 | Bài | `dp` nghĩa là | Công thức |
 | --- | --- | --- |
@@ -109,19 +109,27 @@ Các bài DP khác cũng làm theo cách này, chỉ khác câu định nghĩa:
 | Edit distance | `dp[i][j]`: số phép sửa `a[0..i)` thành `b[0..j)` | khớp thì ô chéo, không thì `1 + min` ba ô |
 | Knapsack 0/1 | `dp[c]`: giá trị lớn nhất với sức chứa `c` | `max(dp[c], dp[c - w] + v)`, `c` giảm dần |
 
-Chưa nghĩ ra thứ tự điền bảng thì viết đệ quy có nhớ kết quả (memo) trước, dễ đúng hơn.
+Chưa nghĩ ra thứ tự điền bảng thì viết đệ quy có nhớ kết quả (memo) trước.
 
 ## BFS tìm đường ngắn nhất trên lưới
 
-Sang bài thứ hai: tìm đường ngắn nhất từ góc này tới góc kia của một lưới có tường. Lưới là một đồ thị, mỗi ô nối với bốn ô bên cạnh, khỏi cần dựng danh sách kề. Bước nào cũng tốn như nhau nên dùng BFS: thăm hết các ô cách 1 bước, rồi 2 bước, cứ thế xa dần. Lần đầu tới đích chính là đường ngắn nhất.
+**Bước nào cũng tốn như nhau thì dùng BFS: lần đầu tới đích chính là đường ngắn nhất.**
 
-Lỗi hay gặp là đánh dấu "đã thăm" lúc lấy ô ra khỏi hàng đợi. Từ lúc ô đó được cho vào tới lúc nó được lấy ra, một ô bên cạnh khác kịp cho nó vào thêm lần nữa. Đánh dấu ngay lúc cho vào thì mỗi ô chỉ vào một lần.
+Lưới là một đồ thị, mỗi ô nối với bốn ô bên cạnh. BFS thăm hết các ô cách 1 bước, rồi 2 bước, cứ thế xa dần.
 
-DFS cũng đi hết được lưới, hợp với kiểu bài đếm vùng liền nhau, nhưng không cho đường ngắn nhất. Viết đệ quy trên lưới lớn còn dễ `StackOverflowError`, vì độ sâu có thể bằng số ô.
+| | BFS | DFS |
+| --- | --- | --- |
+| Đường ngắn nhất | Có | Không |
+| Hợp với | Tìm đường trên lưới | Đếm vùng liền nhau |
+| Dễ sai ở | Đánh dấu "đã thăm" lúc lấy ô ra | `StackOverflowError` khi đệ quy trên lưới lớn, vì độ sâu có thể bằng số ô |
+
+Hãy đánh dấu ngay lúc cho ô vào hàng đợi, nếu không, ô bên cạnh kịp cho nó vào thêm lần nữa.
 
 ## Dijkstra khi các cạnh có trọng số khác nhau
 
-Nếu đường bộ có đoạn 2 km, có đoạn 50 km thì đường ít bước nhất chưa chắc là đường ngắn nhất. Dijkstra thay hàng đợi thường bằng `PriorityQueue`, luôn lấy ra đỉnh đang gần điểm xuất phát nhất:
+**Cạnh có trọng số khác nhau thì dùng Dijkstra: `PriorityQueue` luôn lấy ra đỉnh đang gần điểm xuất phát nhất.**
+
+Có đoạn 2 km, có đoạn 50 km thì đường ít bước nhất chưa chắc ngắn nhất.
 
 ```java
 // PriorityQueue không "giảm khoá", nên đẩy bản ghi mới và bỏ bản cũ khi lấy ra
@@ -135,11 +143,18 @@ while (!pq.isEmpty()) {
 }
 ```
 
-Dòng `continue` hay bị hỏi. Tìm được đường ngắn hơn tới một đỉnh thì code đẩy thêm một bản ghi mới, bản cũ vẫn nằm trong heap, nên lúc lấy ra phải bỏ qua nó. Độ phức tạp là O(E log V). Dijkstra cần mọi giá không âm. Có cạnh âm thì chuyển sang Bellman-Ford.
+- Dòng `continue` hay bị hỏi: có đường ngắn hơn thì code đẩy bản ghi mới, bản cũ vẫn nằm trong heap nên lúc lấy ra phải bỏ qua.
+- Độ phức tạp là O(E log V).
+- Dijkstra cần mọi giá không âm. Có cạnh âm thì dùng Bellman-Ford.
 
 ## Topological sort, union-find và cách nhận dạng bài
 
-Còn hai dạng nữa hay gặp. Đề có kiểu "môn A phải học trước môn B" là topological sort: lấy ra những môn không còn phải chờ môn nào, gạch chúng đi, lặp lại. Tới lúc không lấy được nữa mà vẫn còn môn thì các môn đó đang chờ nhau thành vòng. Đề cho cạnh thêm dần rồi hỏi "hai người này đã cùng nhóm chưa" là union-find, mỗi lần hỏi gần như O(1).
+**Đề có thứ tự phụ thuộc thì dùng topological sort. Đề hỏi đã cùng nhóm chưa thì dùng union-find.**
+
+| Dạng | Dấu hiệu | Cách làm |
+| --- | --- | --- |
+| Topological sort | "Môn A phải học trước môn B" | Lấy ra những môn không còn phải chờ, gạch đi, lặp lại. Còn môn mà không lấy được nữa là có vòng |
+| Union-find | Cạnh thêm dần, hỏi "đã cùng nhóm chưa" | Mỗi lần hỏi gần như O(1) |
 
 ```mermaid
 flowchart TD
@@ -151,7 +166,7 @@ flowchart TD
   Q -->|"số cách, min, max, bài con lặp"| P["Quy hoạch động"]
 ```
 
-Khi phỏng vấn, nói thành lời theo thứ tự này: thấy dấu hiệu gì trong đề, nên chọn cách nào, tốn bao nhiêu. Cây và heap, phần nền của Dijkstra, nằm ở [bài trước](https://steelreed.com/posts/cay-va-heap-cho-phong-van/).
+Khi phỏng vấn, nói theo thứ tự: dấu hiệu trong đề, cách chọn, chi phí. Cây và heap, phần nền của Dijkstra, nằm ở [bài trước](https://steelreed.com/posts/cay-va-heap-cho-phong-van/).
 
 ## Bài tập
 

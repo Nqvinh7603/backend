@@ -87,33 +87,36 @@ Entities that point at each other make Jackson recurse forever, and returning an
 - Assuming the composite FK guarantees the lesson belongs to the course.
 ::::
 
-You have written the entities for an online learning site, started the application, and called `GET /api/v1/users/1`. Back comes a 500, with this in the log:
+You have written the entities for an online learning site, called `GET /api/v1/users/1`, and got a 500:
 
 ```text
 Document nesting depth (501) exceeds the maximum allowed (500, ...)
 (through reference chain: User["fullName"]->FullName["user"]->User["fullName"]->FullName["user"]->...
 ```
 
-`User` has a `fullName`, and `FullName` points back at its `user`. Jackson keeps following fields, from the person to the name and back to the same person. Spring Boot 4 uses Jackson 3, which stops at 500 levels; Jackson 2 went on to 1,000.
+`User` has a `fullName`, and `FullName` points back at its `user`, so Jackson goes round in circles. Spring Boot 4 uses Jackson 3, which stops at 500 levels; Jackson 2 went on to 1,000.
 
 ## Use a DTO instead of the entity to keep passwords out of JSON
 
-Search the web and the first answer is to put `@JsonIgnore` on `FullName.user`. Call it again and you get JSON. Scroll down and there is a `password` in it, hashed, but still a student's password.
-
-`@JsonIgnore` skips one field. The entity still goes out whole, including any column somebody adds next year. And from now on, renaming a database column changes your API. `@JsonManagedReference` with `@JsonBackReference` is the same thing written differently.
-
-Use a DTO to declare exactly which fields the API returns:
+**Return a DTO with only the fields you declare, so the JSON doesn't loop and doesn't leak database columns.**
 
 ```java
 public record UserResponse(Long id, String username, String fullName) {}   // no password
 // service: return new UserResponse(u.getId(), u.getUsername(), u.getFullName().display());
 ```
 
-Copy inside the service, while the transaction is open, because `fullName` may not have been loaded yet. That also lets you turn off `spring.jpa.open-in-view`, and since the entity never reaches Jackson, `@JsonIgnore` isn't needed any more. Add a test that calls the API through MockMvc and checks that the JSON has no `password`; the `@JsonIgnore` fix goes red on it.
+| Fix | Result |
+| --- | --- |
+| `@JsonIgnore` on `FullName.user` | No loop, but the JSON still has the hashed `password` and any column added later |
+| `@JsonManagedReference` with `@JsonBackReference` | The same, written differently |
+| DTO | Only declared fields, and renaming a column doesn't change the API |
+
+- Copy to the DTO inside the service, while the transaction is open, because `fullName` may not be loaded yet. That also lets you turn off `spring.jpa.open-in-view`.
+- Write a test that calls the API through MockMvc and checks that the JSON has no `password`.
 
 ## Put @ManyToOne on the entity that holds the foreign key
 
-With the API done, back to the schema:
+**The entity whose table has the foreign key column owns the relationship. The other side declares `mappedBy` and is read-only.**
 
 ```mermaid
 erDiagram
@@ -125,13 +128,16 @@ erDiagram
   USER_COURSE ||--o{ USER_COURSE_LESSON : tracks
 ```
 
-For each line, ask which table has the foreign key column. That table's entity owns the relationship, and the other side declares `mappedBy` and is read-only. `full_name` has the `user_id` column, so `FullName` owns it, with `unique = true` so each person has one name. For chapters in a course and lessons in a chapter, put `@ManyToOne(fetch = FetchType.LAZY)` on the child. `@ManyToOne` loads eagerly by default, so `LAZY` has to be written out.
-
-Before running it, change a few names. `order` is an SQL keyword everywhere and `user` is one in PostgreSQL and H2, so use `sort_order` and `users`. Store enums as text with `EnumType.STRING`. If they are stored by position, inserting one value in the middle of the enum changes the meaning of the old data.
+| Where | What to declare | Why |
+| --- | --- | --- |
+| `FullName` (has the `user_id` column) | `unique = true` | Each person has one name |
+| Chapters, lessons | `@ManyToOne(fetch = FetchType.LAZY)` on the child | The default is EAGER, which loads the parent too |
+| Names `order`, `user` | Rename to `sort_order`, `users` | `order` is an SQL keyword, `user` is one in PostgreSQL and H2 |
+| Enums | `EnumType.STRING` | Stored by position, a value inserted in the middle changes the meaning of old data |
 
 ## Use @EmbeddedId for an enrollment table with ratings
 
-Students and courses are many-to-many, so an AI will often suggest `@ManyToMany Set<Course> courses` to keep it short. But the `user_course` table also has `rating` and `status`, while `@ManyToMany` knows only the two key columns, with nowhere to read or write a rating. When a join table has columns of its own, make it an entity:
+**When a join table has columns of its own, such as `rating`, make it an entity. `@ManyToMany` knows only the two key columns.**
 
 ```java
 @Embeddable
@@ -152,9 +158,16 @@ public class UserCourse extends BaseEntity {
 }
 ```
 
-`@EmbeddedId` is a primary key made of two columns. `@MapsId` says those two columns are also the two foreign keys, so the table doesn't end up with two redundant ones. A record as the key comes with `equals` and `hashCode`; Hibernate has allowed it since 6.2.
+- `@EmbeddedId` is a primary key made of two columns.
+- `@MapsId` says those columns are also the two foreign keys, so the table has no redundant ones.
+- A record as the key comes with `equals` and `hashCode`. Hibernate has allowed it since 6.2.
 
-This has one small drawback. The id exists before the row is saved, so Spring Data's `save()` takes it for an existing row and runs an extra `SELECT` to look for it. When other tables need to point at the table, I use an auto-generated id to keep things short, plus `UNIQUE (user_id, course_id)` so nobody enrolls in the same course twice. And `@ManyToMany` is still right for a table with just two keys, such as users and addresses.
+The drawback: the id exists before the row is saved, so Spring Data's `save()` takes it for an existing row and runs an extra `SELECT`.
+
+| Join table | Use |
+| --- | --- |
+| Just two keys, such as users and addresses | `@ManyToMany` |
+| Other tables point at it | An auto-generated id, plus `UNIQUE (user_id, course_id)` to prevent double enrollment |
 
 ## Exercises
 

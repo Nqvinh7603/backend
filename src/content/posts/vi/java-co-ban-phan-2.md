@@ -94,9 +94,7 @@ void applyVat(long[] prices) {
 }
 ```
 
-In xong hoá đơn, chương trình lưu `prices` vào database. Sáng hôm sau, 3.000 đơn đang ghi giá 110.000 thay vì 100.000.
-
-Cùng tuần đó, nút xoá giỏ hàng gọi hàm dưới đây, chạy xong giỏ vẫn còn nguyên 3 món:
+In xong, chương trình lưu `prices` vào database. Sáng hôm sau, 3.000 đơn ghi giá 110.000 thay vì 100.000. Cùng tuần đó, nút xoá giỏ hàng gọi hàm dưới đây mà giỏ vẫn còn nguyên 3 món:
 
 ```java
 void clear(List<String> cart) {
@@ -104,15 +102,19 @@ void clear(List<String> cart) {
 }
 ```
 
-Hàm `applyVat` sửa luôn bảng giá gốc, dù nơi gọi chỉ cần giá để in. Hàm `clear` thì không xoá được món nào trong giỏ của nơi gọi.
-
 ## Cú pháp hàm và vòng lặp for, while
 
-Trước hết cần đọc được hàm `applyVat`. Hàm (method) là một đoạn code có tên, gọi tên là nó chạy. Trong ngoặc tròn là tham số, thứ mà người gọi phải đưa vào. `long[] prices` là một mảng số nguyên, tức một dãy số đánh thứ tự từ 0. Chữ `void` cho biết hàm này không trả lại gì. Hàm có trả thì ghi kiểu ở đó, và dùng `return` để đưa kết quả ra.
+**Biết trước số lượt thì dùng `for`, chưa biết thì dùng `while` và tự lo tăng biến đếm.**
 
-Bên trong là vòng lặp `for`. Ba mảnh trong ngoặc của nó đọc là: bắt đầu với `i` bằng 0, còn lặp khi `i` nhỏ hơn số phần tử, sau mỗi lượt thì tăng `i` lên 1. Viết `<=` thay cho `<` là đi quá phần tử cuối, chương trình dừng với `ArrayIndexOutOfBoundsException`. Chỉ cần đọc từng phần tử thì viết `for (long p : prices)` cho gọn.
+| Phần của `applyVat` | Nghĩa |
+| --- | --- |
+| `long[] prices` | Tham số người gọi phải đưa vào, ở đây là một mảng số nguyên đánh thứ tự từ 0 |
+| `void` | Hàm không trả lại gì. Hàm có trả thì ghi kiểu ở đó và dùng `return` |
+| `int i = 0; i < prices.length; i++` | Bắt đầu từ 0, lặp khi `i` còn nhỏ hơn số phần tử, mỗi lượt tăng 1 |
 
-Chưa biết phải lặp bao nhiêu lần thì dùng `while`, còn đúng điều kiện là còn chạy. Đoạn này định in các số lẻ dưới 10:
+Viết `<=` thay cho `<` là gặp `ArrayIndexOutOfBoundsException`. Chỉ đọc từng phần tử thì viết `for (long p : prices)` cho gọn.
+
+Đoạn `while` này định in các số lẻ dưới 10:
 
 ```java
 int i = 0;
@@ -123,15 +125,11 @@ while (i < 10) {
 }
 ```
 
-Nó không in gì và chạy mãi. `continue` bỏ hết phần còn lại của lượt, kể cả `i++`, nên lượt sau `i` vẫn bằng 0 và lại bị bỏ qua. Trong `while`, trước mỗi `continue` hãy nhìn xem biến đếm đã tăng chưa. Muốn thoát hẳn vòng lặp thì dùng `break`.
+Nó không in gì và chạy mãi. `continue` bỏ hết phần còn lại của lượt, kể cả `i++`, nên `i` cứ bằng 0. Muốn thoát hẳn vòng lặp thì dùng `break`.
 
 ## Java truyền tham số theo giá trị (pass-by-value)
 
-Quay lại hai lỗi đầu bài. Lúc bạn gọi hàm, Java chép giá trị bạn đưa vào tham số. Đưa một con số thì hàm có bản chép của con số đó, nó đổi thế nào thì số của bạn vẫn vậy. Với mảng, danh sách và các object khác, biến chỉ giữ địa chỉ của dữ liệu trong bộ nhớ, nên thứ được chép là địa chỉ.
-
-Có thể so sánh với việc bạn photo tờ giấy ghi địa chỉ nhà rồi đưa cho thợ sơn. Thợ theo địa chỉ đó tới sơn tường thì nhà của bạn đổi màu. Còn nếu thợ ghi một địa chỉ khác lên bản photo thì tờ giấy gốc của bạn vẫn như cũ.
-
-`applyVat` giống trường hợp đầu: nó theo địa chỉ và sửa chính mảng của nơi gọi. `clear` giống trường hợp sau: nó gán địa chỉ mới vào tham số `cart`, còn biến của nơi gọi vẫn giữ địa chỉ giỏ hàng cũ. Đoạn code sau thử cả hai kiểu:
+**Java chép giá trị vào tham số. Với mảng và object, giá trị đó là địa chỉ, nên hàm sửa được dữ liệu bên trong.**
 
 ```java
 void swap(int a, int b)   { int t = a; a = b; b = t; }                      // đổi hai bản chép
@@ -147,13 +145,22 @@ void main() {
 }
 ```
 
-Cách truyền này tên là pass-by-value (truyền theo giá trị). Phỏng vấn hỏi thì trả lời: Java luôn truyền theo giá trị, với object thì giá trị đó là địa chỉ.
+| Hàm làm gì | Nơi gọi có thấy không |
+| --- | --- |
+| Đổi tham số kiểu số | Không, vì đó là bản chép |
+| Sửa phần tử của mảng, như `applyVat` | Có, vì đi theo địa chỉ tới đúng mảng đó |
+| Gán địa chỉ mới cho tham số, như `clear` | Không, biến của nơi gọi vẫn giữ địa chỉ cũ |
 
-Giờ sửa được rồi. `clear` chỉ cần gọi `cart.clear()`, xoá các món trong chính cái giỏ đó. `applyVat` thì mình cho tạo một mảng mới, ghi giá có VAT vào đó rồi trả về, bảng giá gốc để yên. Chỉ khi dữ liệu quá lớn, không muốn chép, mình mới sửa tại chỗ, và đặt tên hàm cho biết điều đó, như `applyVatInPlace`.
+Giống như bạn photo tờ giấy ghi địa chỉ nhà rồi đưa thợ sơn. Thợ tới sơn thì nhà bạn đổi màu, còn ghi địa chỉ khác lên bản photo thì tờ gốc vẫn vậy.
+
+Cách sửa hai lỗi đầu bài:
+
+- `clear` gọi `cart.clear()` để xoá món trong chính giỏ đó.
+- `applyVat` ghi giá có VAT vào một mảng mới rồi trả về. Dữ liệu quá lớn, không muốn chép thì mới sửa tại chỗ và đặt tên rõ, như `applyVatInPlace`.
 
 ## Call stack, stack frame và heap
 
-Mỗi lần một hàm được gọi, Java dành riêng cho lần gọi đó một khoang nhớ để cất tham số và các biến khai báo bên trong. Khoang này gọi là stack frame. Hàm này gọi hàm kia thì khoang mới xếp lên trên khoang cũ, chạy xong thì được dỡ đi, và cả chồng gọi là call stack. Vì vậy biến khai báo trong hàm không còn nữa khi hàm chạy xong. Mảng và object nằm ở vùng khác, gọi là heap, hàm nào có địa chỉ cũng tới được.
+**Mỗi lời gọi hàm chiếm một stack frame, nên hàm tự gọi lại mình quá nhiều lần sẽ làm chương trình dừng.**
 
 ```mermaid
 flowchart LR
@@ -163,11 +170,14 @@ flowchart LR
   F -. "arr = new ..." .-> N[("Object mới")]
 ```
 
-Trong hình, "caller" là hàm gọi, còn "tham chiếu" (reference) là tên kỹ thuật của địa chỉ mà bài nói tới từ đầu.
+| Vùng nhớ | Chứa gì | Khi hàm chạy xong |
+| --- | --- | --- |
+| Stack frame | Tham số và biến khai báo trong hàm | Bị dỡ đi |
+| Heap | Mảng và object | Hàm nào có địa chỉ (tham chiếu, reference) vẫn tới được |
 
-Chồng khoang nhớ này có giới hạn, thường là 1 hoặc 2 MB tuỳ máy. Một hàm có thể gọi lại chính nó, gọi là đệ quy (recursion), và mỗi lần gọi lại thêm một khoang. Thử một hàm không làm gì ngoài gọi lại mình trên JDK 25, máy Mac: sau khoảng 36.000 lần thì chương trình dừng với `StackOverflowError`. Với việc như duyệt thư mục lồng nhau chục tầng, đệ quy ngắn và dễ đọc. Khi số tầng phụ thuộc vào dữ liệu người khác đưa vào, hãy viết bằng vòng lặp.
+Các frame xếp chồng lên nhau gọi là call stack, thường giới hạn 1 hoặc 2 MB tuỳ máy. Một hàm chỉ gọi lại chính nó (đệ quy, recursion), thử trên JDK 25 máy Mac, dừng với `StackOverflowError` sau khoảng 36.000 lần.
 
-Mảng và danh sách còn vài lỗi thường gặp khi so sánh và sao chép, được nói ở [phần 6](https://steelreed.com/posts/mang-va-chuoi-java/).
+Thư mục lồng nhau chục tầng thì đệ quy ngắn và dễ đọc. Số tầng phụ thuộc dữ liệu người khác đưa vào thì viết vòng lặp. [Phần 6](https://steelreed.com/posts/mang-va-chuoi-java/) nói về so sánh và sao chép mảng.
 
 ## Bài tập
 

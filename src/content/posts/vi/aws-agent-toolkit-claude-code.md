@@ -15,13 +15,11 @@ tags: [aws, aws-cli, mcp, iam, ai-agent, claude-code, interview]
 Tạo một role chỉ xem cho agent trước khi cài Agent Toolkit, rồi trỏ AWS MCP Server vào role đó. Hỏi agent xem nó đang là ai trước khi giao việc. Claude Code còn chạy được lệnh `aws` trong Bash bằng credential trên máy bạn, nên đừng để quyền quản trị nằm sẵn ở profile mặc định.
 :::
 
-Bạn nhờ Claude Code xem ở Singapore đang có những máy nào chạy. Câu hỏi vô hại. Nhưng máy bạn đang đăng nhập AWS bằng quyền quản trị, nên agent cũng cầm quyền quản trị: nó xem được danh sách máy, và nó xoá được cả danh sách đó. Chỉ cần một lần nó hiểu sai ý bạn.
-
-Agent Toolkit for AWS cài vài lệnh là xong. Phần đáng để tâm hơn là đưa cho agent quyền gì, và quyền đó chặn được tới đâu.
+Bạn nhờ Claude Code xem ở Singapore đang có những máy nào chạy. Máy bạn đang đăng nhập AWS bằng quyền quản trị, nên agent cũng cầm quyền quản trị. Nó xem được danh sách máy, và chỉ cần một lần hiểu sai ý bạn là nó xoá được cả danh sách đó.
 
 ## Claude Code gọi AWS qua AWS MCP Server
 
-Bộ này gồm các skill do AWS viết để agent nạp khi cần, vài lệnh trong AWS CLI để cài và quản lý skill, và AWS MCP Server, một server AWS vận hành cho agent gọi tới. AWS không tính thêm phí, bạn chỉ trả tiền tài nguyên mà agent tạo hoặc dùng.
+**IAM quyết định agent làm được gì. AWS MCP Server chỉ chuyển lời gọi bằng credential của bạn, không cho thêm quyền nào.**
 
 ```mermaid
 flowchart LR
@@ -32,11 +30,15 @@ flowchart LR
   I -->|"không"| X["AccessDenied"]
 ```
 
-Theo hình, nơi quyết định vẫn là IAM. MCP Server chuyển lời gọi đi bằng credential của bạn, không cho agent thêm quyền nào. Khi cần gọi API, agent dùng tool `aws___run_script`: nó viết một đoạn Python và chạy trong sandbox bằng quyền IAM của bạn. Vì vậy các bước dưới đây tập trung giới hạn quyền mà tool này dùng.
+- Agent Toolkit gồm các skill do AWS viết, lệnh AWS CLI để quản lý skill, và AWS MCP Server do AWS vận hành.
+- Agent gọi API bằng tool `aws___run_script`: viết Python rồi chạy trong sandbox bằng quyền IAM của bạn.
+- Bạn chỉ trả tiền tài nguyên agent tạo hoặc dùng.
 
 ## Tạo IAM role chỉ xem cho agent
 
-Trình cài đặt lấy credential mặc định trên máy, mà đó thường là quyền rộng nhất bạn có. Vì vậy hãy làm role trước. Tạo role tên `AgentReadOnly`, cho user của bạn [assume được nó](https://steelreed.com/interview/devops/aws-sts-assume-role-cross-account-oidc/), rồi gắn policy có sẵn:
+**Làm role trước khi cài, vì trình cài đặt lấy credential mặc định trên máy, thường là quyền rộng nhất bạn có.**
+
+Tạo role tên `AgentReadOnly`, cho user của bạn [assume được nó](https://steelreed.com/interview/devops/aws-sts-assume-role-cross-account-oidc/), rồi gắn policy có sẵn:
 
 ```bash
 aws iam attach-role-policy \
@@ -44,7 +46,10 @@ aws iam attach-role-policy \
   --policy-arn arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
 ```
 
-`ViewOnlyAccess` cho liệt kê tài nguyên và xem cấu hình, không cho đọc dữ liệu bên trong. `ReadOnlyAccess` nghe cũng an toàn nhưng đọc được cả nội dung file trong S3, chỉ dùng khi agent thật sự cần.
+| Policy | Agent làm được gì |
+| --- | --- |
+| `ViewOnlyAccess` | Liệt kê tài nguyên, xem cấu hình, không đọc được dữ liệu bên trong |
+| `ReadOnlyAccess` | Đọc được cả nội dung file trong S3, chỉ dùng khi agent thật sự cần |
 
 Khai role đó thành một profile trong `~/.aws/config`:
 
@@ -61,9 +66,11 @@ Rồi hỏi AWS xem mình đang là ai:
 aws sts get-caller-identity --profile agent-readonly
 ```
 
-`Arn` in ra phải có chữ `AgentReadOnly`. Thấy tên khác thì sửa profile cho xong đã, khoan cài.
+`Arn` in ra phải có chữ `AgentReadOnly`. Thấy tên khác thì sửa profile xong rồi mới cài.
 
 ## Cài Agent Toolkit và trỏ MCP server vào role chỉ xem
+
+**Cài xong, MCP server vẫn dùng credential mặc định. Bạn phải tự thêm `--profile` để nó dùng role chỉ xem.**
 
 Bạn cần AWS CLI 2.35.0 trở lên:
 
@@ -71,15 +78,15 @@ Bạn cần AWS CLI 2.35.0 trở lên:
 aws --version
 ```
 
-Đủ version thì chạy trình cài đặt. Nó tìm các agent có trên máy, cài skill mặc định và cấu hình MCP server:
+Trình cài đặt tìm các agent có trên máy, cài skill mặc định và cấu hình MCP server:
 
 ```bash
 aws configure agent-toolkit
 ```
 
-Lần đầu đừng thêm `--yes`, vì cờ này chọn hết agent tìm thấy và bật luôn tự cập nhật skill. Skill được cài cho cả máy, mọi project đều thấy.
+Lần đầu đừng thêm `--yes`: cờ này chọn hết agent tìm thấy và bật tự cập nhật skill. Skill cài cho cả máy, mọi project đều thấy.
 
-Lúc này MCP server vẫn dùng credential mặc định. Xem nó tên gì:
+Xem tên MCP server:
 
 ```bash
 claude mcp list
@@ -100,19 +107,21 @@ claude mcp add-json aws-mcp '{
 }'
 ```
 
-Trong lệnh có hai chỗ ghi region. Region trong URL là nơi đặt MCP server. `AWS_REGION` mới là nơi agent tìm tài nguyên, bỏ trống thì nó tìm ở `us-east-1` rồi báo bạn chẳng có máy nào.
-
-Xong thì khởi động lại Claude Code.
+Region trong URL là nơi đặt MCP server. `AWS_REGION` là nơi agent tìm tài nguyên, bỏ trống thì nó tìm ở `us-east-1`. Xong thì khởi động lại Claude Code.
 
 ## Kiểm tra role của agent bằng sts get-caller-identity
 
-Gõ `/mcp`, server AWS phải ở trạng thái đã kết nối. Sau đó nhờ một câu: "Dùng AWS MCP Server gọi sts get-caller-identity và cho tôi xem Arn." Trong câu trả lời phải có `AgentReadOnly`. Nếu hiện tên user của bạn thì `--profile` chưa có tác dụng, quay lại bước trên.
+**Hỏi agent xem nó đang là ai trước khi giao việc, câu trả lời phải có `AgentReadOnly`.**
+
+1. Gõ `/mcp`, server AWS phải ở trạng thái đã kết nối.
+2. Nhờ một câu: "Dùng AWS MCP Server gọi sts get-caller-identity và cho tôi xem Arn."
+3. Nếu hiện tên user của bạn thì `--profile` chưa có tác dụng, quay lại bước trên.
 
 ## Chặn agent chạy lệnh aws trong Bash
 
-Claude Code chạy được lệnh shell. Nó gõ `aws s3 rm` trong Bash thì lời gọi đi thẳng từ máy bạn, bằng profile mặc định, không qua MCP Server. Role chỉ xem vừa gắn cho MCP không giới hạn được lời gọi này.
+**Lệnh `aws` trong Bash đi thẳng từ máy bạn bằng profile mặc định, nên role gắn cho MCP không giới hạn được nó.**
 
-Trước hết, mở Claude Code bằng `AWS_PROFILE=agent-readonly claude` để lệnh `aws` trong Bash cũng dùng role chỉ xem. Rồi thêm vào `.claude/settings.json`, đổi `aws-mcp` nếu server của bạn tên khác:
+Mở Claude Code bằng `AWS_PROFILE=agent-readonly claude` để lệnh `aws` trong Bash cũng dùng role chỉ xem. Rồi thêm vào `.claude/settings.json`, đổi `aws-mcp` nếu server của bạn tên khác:
 
 ```json
 {
@@ -126,15 +135,24 @@ Trước hết, mở Claude Code bằng `AWS_PROFILE=agent-readonly claude` đ�
 }
 ```
 
-`ask` bắt agent dừng lại cho bạn đọc script trước khi chạy. `deny` chặn lệnh `aws` trong Bash. Cả hai vẫn còn kẽ hở: một script Python gọi boto3 không khớp luật nào ở đây, và nó tự chọn được profile khác. Muốn chắc thì máy bạn không nên có sẵn quyền quản trị lúc agent làm việc. Cho profile `default` một user hẹp, chỉ đủ assume role. Quyền rộng để ở profile riêng, cần mới đăng nhập, xong thì thoát.
+`ask` cho bạn đọc script trước khi chạy, `deny` chặn lệnh `aws` trong Bash. Vẫn còn kẽ hở: script Python gọi boto3 không khớp luật nào, và script đó tự chọn được profile khác.
+
+Muốn chắc thì cho profile `default` một user hẹp, chỉ đủ assume role. Quyền rộng để ở profile riêng, cần mới đăng nhập, xong thì thoát.
 
 ## Tự chạy lệnh ghi và xem lại lời gọi bằng CloudTrail
 
-Cần tạo hay sửa gì thì để agent viết lệnh hoặc code Terraform, bạn đọc, rồi tự chạy bằng profile của mình.
+**Agent viết lệnh hoặc code Terraform, bạn đọc rồi tự chạy bằng profile của mình.**
 
-Muốn biết agent đã làm gì thì xem CloudTrail. Lời gọi qua MCP có `aws-mcp.amazonaws.com` ở trường `invokedBy`, nhưng AWS xếp chúng vào data event, nên phải bật ghi data event trên trail mới thấy. Lệnh chạy trong Bash thì không có dấu này. Lúc đó role riêng lại có ích: thấy `AgentReadOnly` là biết của agent.
+Muốn biết agent đã làm gì thì xem CloudTrail:
+
+| Lời gọi | Dấu hiệu trong CloudTrail |
+| --- | --- |
+| Qua MCP | `invokedBy` là `aws-mcp.amazonaws.com`. AWS xếp vào data event, phải bật ghi data event trên trail mới thấy |
+| Lệnh trong Bash | Không có dấu trên, nhưng thấy role `AgentReadOnly` là biết của agent |
 
 ## Lỗi hay gặp khi cài Agent Toolkit
+
+**Phần lớn lỗi lúc cài nằm ở region, credential hoặc profile.**
 
 | Bạn thấy | Vì sao | Sửa |
 |---|---|---|
@@ -146,11 +164,13 @@ Muốn biết agent đã làm gì thì xem CloudTrail. Lời gọi qua MCP có `
 
 ## Trả lời phỏng vấn về quyền AWS của AI agent
 
-Đã tự làm trên account cá nhân thì kể đúng như vậy:
+**Kể đúng mức mình đã làm, và nói rõ quyền của agent phải chặn ở IAM.**
 
 > "Em có thử nối Claude Code với AWS qua Agent Toolkit, trên account cá nhân. Em tạo riêng cho nó một role chỉ xem, kiểm tra bằng `sts get-caller-identity`, và bắt nó hỏi trước khi chạy script. Phần ghi thì em đọc rồi tự chạy. Em chưa dùng cách này trên production."
 
-Mới đọc thì nói là mới đọc. Câu hỏi tiếp theo thường là "sao không dùng key admin cho nhanh?". Agent dùng được mọi quyền của key đó, và nó làm sai cũng nhanh như làm đúng. Dặn nó cẩn thận thì không chặn được gì, quyền phải chặn ở IAM. Nên ôn trước [user, role và policy khác nhau thế nào](https://steelreed.com/interview/devops/aws-iam-user-role-policy/) và [cách đăng nhập AWS CLI an toàn](https://steelreed.com/interview/devops/aws-cli-daily-commands/).
+Câu hỏi tiếp theo thường là "sao không dùng key admin cho nhanh?". Vì agent dùng được mọi quyền của key đó, và dặn nó cẩn thận thì không chặn được gì.
+
+Nên ôn trước [user, role và policy khác nhau thế nào](https://steelreed.com/interview/devops/aws-iam-user-role-policy/) và [cách đăng nhập AWS CLI an toàn](https://steelreed.com/interview/devops/aws-cli-daily-commands/).
 
 ## Tham khảo
 

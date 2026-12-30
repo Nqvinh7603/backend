@@ -97,11 +97,13 @@ Give the PM a few options to choose from instead of lowering the number.
 
 ## 1. A VNPay integration estimated at 3 days that took four weeks
 
-An agent scaffolds the VNPay integration in a morning: URL creation, HMAC signing, an IPN controller. The developer tells the PM "3 days, done". **Four weeks later** it still isn't in production: IPNs arriving after holds expired, a reconciliation job, a production account waiting for VNPay's approval.
+**A scaffold that runs after one morning says nothing about when the feature can reach production.**
+
+An agent scaffolds the VNPay integration: URL creation, HMAC signing, an IPN controller. The developer tells the PM "3 days, done". Four weeks later it still isn't in production, because of IPNs arriving after holds expired, a reconciliation job, and a production account waiting for VNPay's approval.
 
 ## 2. Causes of missed software estimates
 
-Estimates usually miss because work isn't split small enough, because work other than coding is forgotten, and because the people estimating are too optimistic. AI makes writing code faster, which makes the rest even easier to forget.
+**Estimates miss because work isn't split small enough, work other than coding is forgotten, and the people estimating are too optimistic.**
 
 | Cause | Cure | With AI |
 | --- | --- | --- |
@@ -110,7 +112,7 @@ Estimates usually miss because work isn't split small enough, because work other
 | Oversized tasks ("payments integration: 5 days") | split until each task ≤ 2–3 days | AI lists subtasks, a human reviews |
 | Treating 5 person-days as 5 calendar days | divide by a focus factor (usually 50–70%) | unchanged |
 
-Perceived speed is unreliable: in METR's 2025 study, 16 experienced developers were 19% slower with AI while believing they were 20% faster. METR considers that result dated, but the lesson holds: **measure with your team's numbers**.
+Measure with your team's numbers. In METR's 2025 study, 16 experienced developers were 19% slower with AI while believing they were 20% faster. METR considers that result dated.
 
 ### 2.1 When to use PERT, spikes, story points and buffers
 
@@ -119,9 +121,11 @@ Perceived speed is unreliable: in METR's 2025 study, 16 experienced developers w
 | Three-point PERT | small, understood tasks | many unknowns: spike first |
 | Timeboxed spike | unknown spec, sandbox, library | you've done this three times |
 | Story points | inside a team, planning by velocity | talking to stakeholders; comparing teams |
-| One shared buffer at the end | known risks | padding each task (by Parkinson's law, the task expands to fill the padding) |
+| One shared buffer at the end | known risks | padding each task, because it expands to fill the padding (Parkinson's law) |
 
 ## 3. Calculating PERT and reporting a range to the PM
+
+**Give the PM a range with assumptions and risks, calculated from each slice's E and converted to calendar days.**
 
 ```text
 Per slice: O (smooth), M (most likely), P (a plausible risk happens)
@@ -137,7 +141,7 @@ Assumption: the VNPay production account is approved within 2 weeks.
 Risk: late IPNs, clearer after Wednesday's spike. Next update Friday."
 ```
 
-If the work doesn't fit the deadline, give the PM options to choose from: cut scope, add people or move the date. Never quietly lower the number or cut quality.
+If the work doesn't fit the deadline, let the PM choose: cut scope, add people or move the date. Never quietly lower the number or cut quality.
 
 ::::deep[Vertical slices and walking skeletons]
 Each slice is a behavior that runs through every layer ("create a payment URL": API + signing + storing the attempt), not "write all the entities". Slicing by layer means you only learn at the end whether the layers fit.
@@ -149,9 +153,9 @@ Track **slices running on staging**, not "% of code": "90% done" often means hal
 
 ## 4. Using AI to split work and checking its estimate
 
-**Give the AI:** splitting a feature into vertical slices, listing work that is easy to forget (migrations, alerts, runbooks, reconciliation), computing PERT and σ, proposing questions for a spike.
+**Let the AI list and calculate, and check yourself that the work other than coding is there and the numbers are your team's.**
 
-**Check in the AI's estimate:**
+Give the AI: splitting a feature into vertical slices, listing work that is easy to forget (migrations, alerts, runbooks, reconciliation), computing PERT and σ, proposing questions for a spike. Then check:
 
 - [ ] Every slice includes tests, review, migrations, config, deploy and monitoring.
 - [ ] No slice over 3 days; unknowns are timeboxed spikes.

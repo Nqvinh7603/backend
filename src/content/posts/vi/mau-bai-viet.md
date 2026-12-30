@@ -13,11 +13,11 @@ draft: true
 Hai tới bốn câu, đọc riêng vẫn hiểu bài nói gì và khuyên gì. Không gạch đầu dòng.
 :::
 
-Mở bằng một chuyện cụ thể xảy ra với một người, có số. Đọc xong đoạn này người đọc phải muốn biết vì sao.
+Mở bằng một chuyện cụ thể xảy ra với một người, có số. Đọc xong người đọc phải muốn biết vì sao.
 
 ## Tên mục có tên kỹ thuật, ví dụ: So sánh chuỗi bằng equals
 
-Bắt đầu từ cách đầu tiên người đọc nghĩ ra, rồi chỉ cho họ thấy cách đó sai ở đâu.
+**Câu ý chính của mục, tối đa 30 chữ, nói điều người đọc rút ra được.**
 
 ```java
 record Order(long id, String status) {
@@ -26,7 +26,7 @@ record Order(long id, String status) {
 new Order(1, "PAID").isPaid();   // true
 ```
 
-Sau đó mới giải thích khái niệm, vì lúc này người đọc đã cần nó. Nếu có hai cách làm thì so sánh bằng lời, nói rõ mình chọn cách nào và khi nào thì chọn cách kia.
+Sau code mới giải thích khái niệm. Có hai cách làm thì so sánh bằng bảng, nói rõ chọn cách nào và khi nào thì chọn cách kia.
 
 ## Bài tập
 

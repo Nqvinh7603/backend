@@ -78,13 +78,11 @@ Hãy hỏi năm điểm sau khi thiết kế có queue hoặc nhiều service.
 - Tối ưu query khi phần lớn thời gian nằm ở frontend.
 ::::
 
-Sếp ghé bàn: "Báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được không?" Câu này dễ nhận lời, vì nghe như một việc rõ ràng. Hai tuần nữa bạn sẽ có thêm một cụm máy phải vận hành, và có khi báo cáo vẫn chậm.
-
-Người làm chuyện này rồi quay lại với một câu trả lời khác. Họ đo, thấy báo cáo tháng mất 45 giây. Họ hỏi kế toán, biết số liệu trễ một giờ cũng không sao. Thế là một bảng tổng hợp, cập nhật mỗi giờ, đưa báo cáo xuống dưới 5 giây mà không thêm hệ thống nào.
+Sếp ghé bàn: "Báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được không?" Nhận lời ngay thì hai tuần nữa bạn có thêm một cụm máy phải vận hành. Có người đo trước, thấy báo cáo mất 45 giây, rồi hỏi kế toán, biết số liệu trễ một giờ cũng được. Một bảng tổng hợp cập nhật mỗi giờ là đủ đưa báo cáo xuống dưới 5 giây.
 
 ## Viết problem statement trước khi chọn công nghệ
 
-Người đó có câu trả lời khác nhờ viết ra problem statement (phát biểu vấn đề), mất khoảng mười phút:
+**Viết ra ai đang gặp vấn đề và họ cần con số nào, rồi mới bàn công nghệ. Việc này mất khoảng mười phút.**
 
 ```text
 Stakeholder: kế toán (xem hằng ngày), giám đốc tài chính (xem cuối tháng).
@@ -96,13 +94,15 @@ Giả định:    chậm do query (chưa đo), không do bước xuất Excel.
 Câu hỏi thật: "dùng Elasticsearch" là phương án; mục tiêu là "báo cáo tháng dưới 5 s".
 ```
 
-Hai dòng cuối quan trọng nhất. "Chậm do query" mới là đoán, nên việc tiếp theo là đo. Còn Elasticsearch chỉ là một trong vài phương án.
+Hai dòng cuối quan trọng nhất: "chậm do query" mới là đoán nên phải đo, còn Elasticsearch chỉ là một phương án.
 
-Khi có người mở đầu bằng tên một công nghệ, bạn không cần cãi. Hỏi "mình đang muốn con số nào thay đổi, và cho ai" là cuộc trao đổi quay về vấn đề thật. Cũng nên bắt AI làm vậy: yêu cầu nó viết phần này và liệt kê các điều chưa kiểm trước khi được đề xuất gì. Riêng lúc hệ thống đang có sự cố thì rollback trước rồi mới hỏi.
+- Có người mở đầu bằng tên công nghệ: hỏi "mình đang muốn con số nào thay đổi, và cho ai".
+- Nhờ AI: bắt nó viết phần này và liệt kê điều chưa kiểm trước khi đề xuất.
+- Hệ thống đang có sự cố: rollback trước rồi mới hỏi.
 
 ## Ba cách giải quyết: đổi hệ thống, cảm nhận hoặc kỳ vọng
 
-Lấy ví dụ một toà nhà có hai thang máy, sáng nào cũng chen chúc và nhân viên bực mình. Lắp thêm thang thì mất cả năm và rất nhiều tiền. Có nơi cho giãn giờ vào làm từ 8:00 tới 9:30, gần như không tốn gì. Có nơi đặt gương và TV ở sảnh. Thang vẫn chậm y như cũ, mà lời than giảm hẳn, vì người ta có cái để nhìn.
+**Thử giãn tải trước, rồi cải thiện cảm nhận. Thêm máy để sau cùng, khi đã đo và thấy hai cách kia không đủ.**
 
 ```mermaid
 flowchart LR
@@ -112,21 +112,36 @@ flowchart LR
   S3["Điều chỉnh kỳ vọng"] -.-> E
 ```
 
-Phần mềm cũng có ba hướng đó. Thêm máy là hướng đầu. Dời batch sang giờ khác, đưa việc vào queue hay giới hạn tần suất là giãn tải, giống như giãn giờ vào làm. Hiện khung trang trước khi có dữ liệu, hay trả `202` kèm trạng thái công việc, là cải thiện cảm nhận, giống như đặt gương ở sảnh.
+| Hướng | Toà nhà có hai thang máy quá tải | Phần mềm |
+| --- | --- | --- |
+| Thêm năng lực | Lắp thêm thang, mất cả năm và rất nhiều tiền | Thêm máy |
+| Giãn tải | Giãn giờ vào làm từ 8:00 tới 9:30, gần như không tốn gì | Dời batch, đưa vào queue, giới hạn tần suất |
+| Đổi cảm nhận | Đặt gương và TV ở sảnh, lời than giảm hẳn | Hiện khung trang trước, trả `202` kèm trạng thái |
 
-Mình thường thử giãn tải trước, rồi chỉnh phần cảm nhận, thêm máy sau cùng khi đã đo và thấy hai hướng kia không đủ. Nhớ rằng cảm nhận cũng đo được. API trả lời trong 800 ms mà màn hình trắng 3 giây thì người dùng nói "chậm" là đúng, và tối ưu query thêm nữa cũng không ai thấy.
+Cảm nhận cũng đo được: API trả lời trong 800 ms mà màn hình trắng 3 giây thì người dùng nói "chậm" là đúng.
 
 ## Dùng 5 Whys để tìm nguyên nhân gốc của sự cố
 
-Sau một sự cố, 5 Whys là hỏi "vì sao" liên tiếp để đi từ triệu chứng về gốc. Con số 5 không quan trọng, chỗ dừng mới quan trọng. Dừng ở "bạn A quên kiểm tra" thì lần sau bạn B sẽ quên. Hỏi thêm một câu nữa, "vì sao quên mà vẫn lên được production", là ra những thứ sửa được: thiếu một test, thiếu ràng buộc unique, không có cảnh báo.
+**Hỏi "vì sao" tới khi gặp thứ sửa được trong hệ thống, đừng dừng ở lỗi của một người.**
 
-Cách này đi theo một đường thẳng. Khi lỗi cần hai ba điều kiện cùng xảy ra, vẽ sơ đồ nhân quả (causal diagram) ra giấy sẽ thấy đủ các nhánh, và thường chỉ cần cắt một nhánh rẻ nhất.
+| Dừng ở | Kết quả |
+| --- | --- |
+| "Bạn A quên kiểm tra" | Lần sau bạn B sẽ quên |
+| "Vì sao quên mà vẫn lên được production" | Thiếu test, thiếu ràng buộc unique, không có cảnh báo: đều sửa được |
+
+5 Whys đi theo một đường thẳng. Lỗi cần hai ba điều kiện cùng lúc thì vẽ sơ đồ nhân quả (causal diagram) rồi cắt nhánh rẻ nhất.
 
 ## Checklist review thiết kế có queue và nhiều service
 
-Hệ thống nhiều service thường gặp lại vài kiểu lỗi giống nhau, nên trước khi duyệt mình hỏi về thứ tự, chạy lặp, chủ dữ liệu, chiều gọi và độ lệch. Message huỷ đơn tới trước message tạo đơn thì sao? Worker chạy lại lần hai thì sao? Có hai service cùng ghi một bảng không? A gọi B rồi B gọi ngược lại A? Vừa ghi xong đọc ở replica thì thấy gì?
+**Hệ thống nhiều service hay gặp lại vài kiểu lỗi giống nhau, nên hỏi trước năm điểm này khi review.**
 
-Hỏi mấy câu này tốn vài phút trong buổi review. Danh sách rút gọn ở phần tóm lược đầu bài, chép vào template PR của team là dùng được.
+| Điểm | Câu hỏi |
+| --- | --- |
+| Thứ tự | Message huỷ đơn tới trước message tạo đơn thì sao? |
+| Chạy lặp | Worker chạy lại lần hai thì sao? |
+| Chủ dữ liệu | Có hai service cùng ghi một bảng không? |
+| Chiều gọi | A gọi B rồi B gọi ngược lại A? |
+| Độ lệch | Vừa ghi xong đọc ở replica thì thấy gì? |
 
 ## Bài tập
 

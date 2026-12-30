@@ -86,11 +86,11 @@ The pull request you are reviewing has this line:
 new FlightSearch("HAN", "DAD", departure, returnDate, 2, 1);
 ```
 
-Two adults and one child, or one adult and two children? You have to open the class to find out. If the author swapped the last two numbers, the code still compiles, a test that uses 1 and 1 still passes, and only the customer notices, with the wrong fare. The compiler can check the type of each argument, and here both are `int`.
+Two adults and one child, or one adult and two children? Swap the last two numbers and the code still compiles because both are `int`, a test that uses 1 and 1 still passes, and only the customer notices, with the wrong fare.
 
 ## Using a builder to name each parameter
 
-A builder shows the reader which number is which:
+**From about four parameters up, when several can be left out, use a builder so the reader sees what each value is.**
 
 ```java
 FlightSearch s = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 20))
@@ -99,13 +99,15 @@ FlightSearch s = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 20))
         .build();   // from == to or return before departure -> IllegalArgumentException
 ```
 
-Required values go into `builder(...)`, so you can't leave them out. Optional ones are set by name. And since every path ends in `build()`, that is the place to check rules that involve several fields, such as the return date coming after departure. Setters give you no such place, and other code can use the object before its data is complete.
+- Required values go into `builder(...)`, so you can't leave them out. Optional ones are set by name.
+- `build()` is the place to check rules that involve several fields, such as the return date coming after departure. Setters give you no such place, and the object can be used before its data is complete.
+- Lombok's `@Builder` only generates the naming part; the rules are still yours to write.
 
-The price is another class to maintain. I only use a builder from about four parameters up, when several can be left out. A record with three clear fields is fine with `new`. If you use Lombok's `@Builder`, remember that it only generates the naming part; the rules are still yours to write.
+The price is another class to maintain. A record with three clear fields is fine with `new`.
 
 ## Using a static factory to name how an object is created
 
-A constructor always has the name of the class and always makes a new object. A `static` method can have its own name and choose what to return:
+**A static factory is a `static` method that creates objects: it has its own name and can return an existing object or a subclass.**
 
 ```java
 public static Money of(BigDecimal amount, String currency) {
@@ -114,15 +116,23 @@ public static Money of(BigDecimal amount, String currency) {
 }
 ```
 
-An amount of 0 VND is very common, so this method returns an existing object. That is safe because a `Money` can't change after it is created. You have used this style many times: `List.of`, `Duration.ofSeconds`, `Integer.valueOf`. It is called a static factory, and it can return a subclass as well: `List.of` gives you an internal JDK class whose name you never need to know. Its weak point is that it sits among the other static methods and is harder to find than a constructor, so stick to the familiar names: `of`, `from`, `valueOf`.
+Returning an existing object is safe because a `Money` can't change after it is created. `List.of`, `Duration.ofSeconds` and `Integer.valueOf` all work this way. It is harder to find than a constructor, so stick to the familiar names: `of`, `from`, `valueOf`.
 
-Don't start reusing objects everywhere because of this. Creating an object in Java is very cheap and only matters in a hot loop: 200 million additions take 302 ms with `Long sum` and 54 ms with `long sum`. What you should build once and keep are the expensive ones, such as `Pattern` or `ObjectMapper`.
+Creating an object in Java is very cheap, so don't reuse objects everywhere. It only matters in two places:
+
+- A hot loop: 200 million additions take 302 ms with `Long sum` and 54 ms with `long sum`.
+- Expensive objects such as `Pattern` or `ObjectMapper`: build them once and keep them.
 
 ## Writing a singleton with a Spring bean or the holder idiom
 
-When the whole app needs only one object and you have Spring, declaring a bean is enough. By default each container keeps one, it can be injected, and a test can replace it with a mock. If you see a hand-written `getInstance()` in a Spring project, ask why it isn't a bean. Many requests use that bean at the same time, so don't keep one request's data in a field. It also lives until the app stops, and a `Map` used as a cache in there, if nothing is ever removed, grows until you run out of memory.
+**In a Spring project, a singleton only needs to be a bean. Without Spring, use the holder idiom and let the JVM handle multiple threads.**
 
-Without Spring, for example in a library, use this pattern, called the holder idiom:
+A bean can be injected, and a test can replace it with a mock. Two things to avoid:
+
+- Keeping one request's data in a field, because many requests share the bean at the same time.
+- Using a `Map` as a cache without ever removing anything, because the bean lives until the app stops.
+
+The holder idiom, for example in a library:
 
 ```java
 public final class Lazy {
@@ -132,17 +142,18 @@ public final class Lazy {
 }
 ```
 
-The JVM only initializes `Holder` when someone calls `get()`, and it takes care of several threads calling at once, so you don't write any locks.
+The JVM only initializes `Holder` when someone calls `get()`, so you don't write any locks.
 
-A `private` constructor only blocks the word `new`. Reflection, serialization, `clone()`, or a class loaded by two ClassLoaders can still produce a second one. Most applications never run into this. When you do have to prevent it, write an enum with a single constant: try to create another by reflection and the JVM throws `Cannot reflectively create enum objects`. Against two ClassLoaders, even an enum doesn't help.
+A `private` constructor only blocks `new`. Reflection, serialization, `clone()` or two ClassLoaders can still produce a second object, though few applications run into this. To prevent it, write an enum with one constant: reflection then gets `Cannot reflectively create enum objects`. Against two ClassLoaders, even an enum doesn't help.
 
 ## A singleton on several pods creates duplicate order numbers
 
-`OrderNumberGenerator` is a correctly written singleton. At startup it reads `max(order_no)` from the database, and each new order increments an `AtomicLong`. With one pod that works. The day the service goes from 1 pod to 3, there are 37 pairs of orders with the same number. Not one line of code changed, and the tests still pass.
+**A singleton is one per JVM, so anything that must be unique across the whole system belongs in the database.**
 
-Each pod is its own JVM, so there are three singletons. All three read the same `max` and count on from there. A Spring bean would do exactly the same, because it is one per container.
+`OrderNumberGenerator` reads `max(order_no)` at startup and then increments an `AtomicLong`. The day the service goes from 1 pod to 3, three singletons count on from the same number, and there are 37 pairs of duplicate order numbers. A Spring bean would do the same.
 
-Anything that must be unique across the cluster belongs in the database. Switch to a sequence, call `nextval('order_no_seq')` whenever you need a number, and put a unique constraint on the order number column so that if it ever goes wrong again, the INSERT fails on the spot. Next time someone says a thing has to be a singleton, ask one more question: one per pod, or one in the whole system?
+1. Get the number from a sequence: `nextval('order_no_seq')`.
+2. Put a unique constraint on the order number column, so if it goes wrong again, the `INSERT` fails on the spot.
 
 ## Exercises
 

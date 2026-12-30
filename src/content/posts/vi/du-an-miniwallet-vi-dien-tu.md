@@ -81,15 +81,24 @@ flowchart TD
 - Dùng WebFlux cho service gọi JPA blocking.
 ::::
 
-Trong máy bạn có hai mươi demo, mỗi cái khoảng 200 dòng: một cái thử Redis, một cái thử Kafka, một cái làm login. Cái nào cũng chạy. Rồi đi phỏng vấn, người ta hỏi: "Hai lệnh chuyển 500.000 đ từ cùng một ví, bấm cùng lúc, thì chuyện gì xảy ra?" Bạn biết từ khoá để trả lời, nhưng không có đoạn code nào của mình để dẫn chứng.
-
-Các demo rời không dạy được điều này vì tuần sau bạn không phải quay lại sửa chúng. Với một dự án lớn dần, thiết kế vội ở tuần này sẽ buộc bạn sửa ở tuần sau, và khi sửa bạn hiểu vì sao nó sai.
+Trong máy bạn có hai mươi demo, mỗi cái khoảng 200 dòng, cái nào cũng chạy. Đi phỏng vấn, người ta hỏi: "Hai lệnh chuyển 500.000 đ từ cùng một ví, bấm cùng lúc, thì chuyện gì xảy ra?" Bạn biết từ khoá để trả lời, nhưng không có đoạn code nào của mình để dẫn chứng.
 
 ## Chuyển tiền cần transaction, lock, idempotency và outbox
 
-Chuyển tiền là trừ ví này và cộng ví kia, thoạt nhìn chỉ cần hai câu SQL. Nhưng số dư sai một đồng cũng thấy ngay, nên bạn buộc phải làm cho đúng. Hai lệnh cùng lúc thì cần khoá. Mạng chập chờn làm khách bấm lại thì cần idempotency, để gửi hai lần vẫn chỉ trừ một lần. Báo cho service khác biết thì cần outbox, đọc số dư nhiều thì cần cache. Gần hết những gì vòng kỹ thuật hay hỏi nằm trong một chức năng mà một người tự làm được.
+**Chức năng chuyển tiền nhỏ, một người tự làm được, mà cần gần hết những gì vòng kỹ thuật hay hỏi.**
+
+| Tình huống | Cần gì |
+| --- | --- |
+| Hai lệnh cùng lúc | Khoá |
+| Mạng chập chờn, khách bấm lại | Idempotency, gửi hai lần vẫn chỉ trừ một lần |
+| Báo cho service khác | Outbox |
+| Đọc số dư nhiều | Cache |
+
+Dự án lớn dần còn có lợi hơn demo rời: thiết kế vội ở tuần này buộc bạn sửa ở tuần sau, và khi sửa bạn hiểu vì sao nó sai.
 
 ## Lộ trình sáu phase từ Java thuần tới microservices
+
+**Không cần làm hết: xong phase 2 là đã đủ nội dung để trình bày trong một buổi phỏng vấn mid.**
 
 ```mermaid
 flowchart LR
@@ -98,27 +107,30 @@ flowchart LR
   P5 -.->|"tuỳ chọn"| P6["6. Mua trước trả sau"]
 ```
 
-- Phase 0: `Money`, `Account`, `LedgerEntry`, `TransferService`, tất cả trong bộ nhớ, chưa có Spring.
-- Phase 1: `wallet-service` với PostgreSQL, có REST cho tài khoản, số dư, chuyển tiền, và test bằng Testcontainers.
-- Phase 2: client gửi lại request mà không bị trừ tiền hai lần. Phase này thêm `Idempotency-Key`, bảng outbox, cache Redis, giới hạn số lệnh mỗi phút.
-- Phase 3: tách `payment-service` và `notification-service`, nối bằng Kafka, nạp tiền thành saga.
-- Phase 4: `gateway` kiểm JWT, `auth-service`, và SSE để báo tiền về.
-- Phase 5: Docker Compose, CI, log, metric, tracing, kiểm thử tải bằng k6.
-- Phase 6 (tuỳ chọn): mua trước trả sau.
-
-Bạn không cần làm hết. Xong phase 2 là đã có đủ nội dung để trình bày trong một buổi phỏng vấn mid.
+| Phase | Xây gì |
+| --- | --- |
+| 0 | `Money`, `Account`, `LedgerEntry`, `TransferService` trong bộ nhớ, chưa có Spring |
+| 1 | `wallet-service` với PostgreSQL, REST cho tài khoản, số dư, chuyển tiền, test bằng Testcontainers |
+| 2 | `Idempotency-Key`, bảng outbox, cache Redis, giới hạn số lệnh mỗi phút |
+| 3 | Tách `payment-service` và `notification-service`, nối bằng Kafka, nạp tiền thành saga |
+| 4 | `gateway` kiểm JWT, `auth-service`, SSE để báo tiền về |
+| 5 | Docker Compose, CI, log, metric, tracing, kiểm thử tải bằng k6 |
+| 6 (tuỳ chọn) | Mua trước trả sau |
 
 ## Chỉ tách microservices từ phase 3, khi một service đã chạy đúng
 
-Ngày đầu ai cũng muốn dựng luôn năm service cho giống công ty lớn. Làm vậy thì mất mấy tuần với cấu hình Kafka và gateway mà chưa có lệnh chuyển tiền nào chạy đúng, và lỗi nào cũng phải đoán xem do code hay do mạng.
+**Dựng năm service từ ngày đầu thì mất mấy tuần cấu hình Kafka và gateway mà chưa lệnh chuyển tiền nào chạy đúng.**
 
-Ở phase 1 và 2, trừ và cộng nằm trong một transaction, database lo hết. Sang phase 3, nạp tiền đi qua hai service, transaction chung đó mất. Message có thể tới hai lần, tới muộn, hoặc tới sau khi bạn đã huỷ. Lúc đó bạn hiểu saga và outbox giải quyết vấn đề gì, và so sánh được thiết kế trước và sau khi tách.
+- Phase 1 và 2: trừ và cộng nằm trong một transaction, database lo hết.
+- Phase 3: nạp tiền đi qua hai service, mất transaction chung. Message có thể tới hai lần, tới muộn, hoặc tới sau khi đã huỷ, và lúc đó mới cần saga và outbox.
 
-Cũng sẽ có người hỏi sao không dùng WebFlux. Trong MiniWallet nó chỉ có mặt ở `gateway`, nơi chỉ chuyển tiếp, và ở SSE, nơi giữ nhiều kết nối lâu. Các service có `@Transactional` dùng Spring MVC với virtual thread. Gọi JPA trong handler WebFlux là chặn event loop, chỉ vài truy vấn chậm cũng đủ làm cả service ngừng phản hồi.
+WebFlux chỉ dùng ở `gateway`, nơi chỉ chuyển tiếp, và ở SSE, nơi giữ nhiều kết nối lâu. Service có `@Transactional` dùng Spring MVC với virtual thread, vì gọi JPA trong handler WebFlux là chặn event loop.
 
 ## Chia tiền trả góp thành nhiều kỳ mà không lệch đồng nào
 
-Đây là một phần nhỏ của phase 6, để bạn hình dung khối lượng của mỗi bài. Khách mua món hàng 1.000.000 đ và trả làm ba kỳ. Số này không chia hết cho ba, nên phải chọn một kỳ nhận phần dư. Ở đây là kỳ cuối.
+**Số tiền không chia hết thì chọn một kỳ nhận phần dư, và viết test rằng tổng các kỳ luôn bằng giá đơn.**
+
+Ví dụ nhỏ của phase 6: món hàng 1.000.000 đ trả làm ba kỳ, kỳ cuối nhận phần dư.
 
 ```java
 static long[] split(long total, int n) {
@@ -133,7 +145,7 @@ split(1_000_000, 3);   // [333333, 333333, 333334]
 // test bất biến: tổng các kỳ == giá đơn, với mọi giá và mọi n
 ```
 
-Tiền Việt không có đơn vị lẻ nên lưu bằng số nguyên đồng. Cái đáng viết nhất là dòng test ở cuối: tổng các kỳ luôn bằng giá đơn, với mọi giá và mọi số kỳ. Có test này thì ai sửa cách chia mà làm lệch tổng tiền cũng bị phát hiện ngay.
+Tiền Việt không có đơn vị lẻ nên lưu bằng số nguyên đồng. Có dòng test ở cuối thì ai sửa cách chia mà làm lệch tổng tiền cũng bị phát hiện ngay.
 
 ::::deep[Job thu kỳ chạy lại mà không trừ hai lần]
 Mua trước trả sau là nền tảng trả cho cửa hàng trước, rồi thu lại của khách theo kỳ. Hạn mức được giữ bằng một câu update có điều kiện: `UPDATE credit_line SET used = used + :x WHERE credit_limit - used >= :x`.
@@ -149,9 +161,18 @@ Khoá job bằng Quartz cluster hay ShedLock chỉ làm việc chạy trùng ít
 
 ## Tự viết logic chuyển tiền, giao code khung cho AI agent
 
-Agent viết được cả dự án này trong một buổi chiều, nhưng khi đó bạn có code chạy được mà không giải thích được. Vì vậy hãy chia việc như sau. `pom.xml`, Docker Compose, giao diện React, dữ liệu test thì giao cho nó. Logic chuyển tiền, chỗ mở và đóng transaction, câu SQL, và test chứng minh hai lệnh tranh nhau thì tự gõ.
+**Agent viết được cả dự án trong một buổi chiều, nhưng khi đó bạn có code chạy được mà không giải thích được.**
 
-Xong mỗi bài, bỏ thử cái khoá hoặc cái index ra và xem nó hỏng thế nào. Rồi đóng file, nói to hai phút như đang trả lời. Chỗ nào trả lời chưa trôi chảy thì nhờ agent hỏi tiếp bằng prompt này:
+| Ai làm | Phần nào |
+| --- | --- |
+| Bạn tự gõ | Logic chuyển tiền, chỗ mở và đóng transaction, SQL, test chứng minh hai lệnh tranh nhau |
+| Agent | `pom.xml`, Docker Compose, giao diện React, dữ liệu test |
+
+Xong mỗi bài:
+
+1. Bỏ thử khoá hoặc index ra, xem code hỏng thế nào.
+2. Đóng file, nói to hai phút như đang trả lời.
+3. Chỗ nào chưa trôi chảy thì nhờ agent hỏi tiếp bằng prompt này:
 
 ```text
 Bạn là người phỏng vấn senior Java backend. Dưới đây là code TÔI tự viết
@@ -161,7 +182,7 @@ cho MiniWallet và ba câu hỏi của bài thực hành.
 - Cuối buổi: chấm từng câu 1–5 và nêu 2 điểm cần ôn lại.
 ```
 
-Các bài thực hành xếp theo phase ở [trang bài tập](https://steelreed.com/project/). Bài đầu là viết `Money` và thấy nó hỏng trong `HashSet`, tối nay làm được luôn.
+Các bài thực hành xếp theo phase ở [trang bài tập](https://steelreed.com/project/). Bài đầu là viết `Money` và thấy nó hỏng trong `HashSet`.
 
 ## Bài tập
 

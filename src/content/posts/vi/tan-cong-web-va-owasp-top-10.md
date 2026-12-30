@@ -84,15 +84,13 @@ DDoS chỉ giảm nhẹ được. Tầng mạng giao cho nhà cung cấp, tầng
 - Lọc "ký tự nguy hiểm" lúc nhập thay vì encode lúc xuất.
 ::::
 
-Ô tên đăng nhập, gõ `' OR 1=1 --`. Ô mật khẩu gõ gì cũng được. Bấm nút, vào thẳng. Câu SQL phía sau khớp cả 4 user trong bảng, và app coi vậy là đăng nhập đúng. Ở trang sản phẩm của cùng app đó, một bình luận chứa `<script>` chạy trên máy mọi người mở trang, kể cả admin.
-
-Bộ test vẫn xanh, vì test chỉ nhập dữ liệu bình thường. Bài này thử lần lượt từng kiểu tấn công lên app và sửa từng lỗi.
+Ô tên đăng nhập gõ `' OR 1=1 --`, ô mật khẩu gõ gì cũng được, bấm nút là vào thẳng. Câu SQL phía sau khớp cả 4 user trong bảng. Ở trang sản phẩm của cùng app đó, một bình luận chứa `<script>` chạy trên máy mọi người mở trang, kể cả admin. Bộ test vẫn xanh, vì chỉ nhập dữ liệu bình thường.
 
 ## SQL injection: ô đăng nhập và ORDER BY ghép chuỗi
 
-Code ghép tên đăng nhập vào chuỗi SQL. Dấu nháy trong ô nhập đóng chuỗi sớm, phần còn lại thành lệnh. Lỗi này là SQL injection. Cách sửa quen thuộc là để dấu `?` rồi truyền giá trị vào riêng, database không bao giờ đọc nó như lệnh nữa.
+**Truyền giá trị qua dấu `?` để database không đọc nó như lệnh. Tên cột không dùng `?` được thì tra trong danh sách cho phép.**
 
-Chỗ hay bị bỏ sót là phần không dùng `?` được. Tên cột và `ORDER BY` không bind được, nên màn hình có nút sắp xếp thường vẫn còn ghép chuỗi:
+Khi ghép chuỗi, dấu nháy trong ô nhập đóng chuỗi sớm và phần còn lại thành lệnh. Chỗ hay bị bỏ sót là `ORDER BY` ở màn hình có nút sắp xếp:
 
 ```java
 // SQL: giá trị bind bằng ?, định danh qua whitelist
@@ -110,37 +108,54 @@ http.csrf(Customizer.withDefaults())
         .anyRequest().authenticated());
 ```
 
-Người dùng gửi `created`, code tự tra ra `created_at`. Gửi thứ gì ngoài danh sách thì nhận 400. Nửa dưới của đoạn này là cấu hình Spring Security, dùng ở mục CSRF bên dưới.
+Người dùng gửi `created`, code tra ra `created_at`. Gửi thứ gì ngoài danh sách thì nhận 400. Nửa dưới là cấu hình Spring Security, dùng ở mục CSRF bên dưới.
 
 ## XSS: bình luận chứa script chạy trên máy người xem
 
-Dữ liệu in ra trang mà trình duyệt hiểu thành mã thì gọi là XSS. Sửa ở lúc in ra: Thymeleaf `th:text` đổi `<` thành `&lt;` giúp bạn, `th:utext` thì để nguyên. Lọc ký tự lạ lúc nhập không thay được việc này, vì một chuỗi vô hại trong HTML có thể thành mã khi nằm trong đoạn JavaScript. Nếu cho người dùng soạn HTML thì đưa qua một sanitizer chỉ giữ lại các thẻ cho phép.
+**Đổi ký tự đặc biệt lúc in ra trang, để trình duyệt không hiểu dữ liệu thành mã.**
 
-Lớp thứ hai là header CSP kèm nonce, script nào không mang mã server vừa phát thì trình duyệt không chạy. Còn cờ `HttpOnly` chỉ giấu cookie. Script lạ vẫn gọi API bằng phiên của nạn nhân được, khỏi cần đọc cookie.
+| Lớp phòng thủ | Tác dụng |
+| --- | --- |
+| Thymeleaf `th:text` | Đổi `<` thành `&lt;`, còn `th:utext` để nguyên |
+| Sanitizer | Cho người dùng soạn HTML thì chỉ giữ lại các thẻ cho phép |
+| Header CSP kèm nonce | Script không mang mã server vừa phát thì không chạy |
+| Cờ `HttpOnly` | Chỉ giấu cookie. Script lạ vẫn gọi được API bằng phiên của nạn nhân |
+
+Lọc ký tự lúc nhập không thay được việc này. Một chuỗi vô hại trong HTML có thể thành mã khi nằm trong đoạn JavaScript.
 
 ## CSRF: trang khác gửi request bằng cookie của người dùng
 
-Nạn nhân đang đăng nhập app của bạn, rồi mở một trang khác ở tab bên. Trang đó có form tự gửi `POST` sang app bạn. Trình duyệt tự gắn cookie vào, và server thấy một request hoàn toàn hợp lệ. Đây là CSRF.
+**Trình duyệt tự gắn cookie cả khi trang khác gửi request, nên form phải kèm một token mà trang lạ không đọc được.**
 
-Spring Security bật sẵn CSRF token để chặn: form phải kèm một mã mà trang lạ không đọc được. Rắc rối bắt đầu khi form AJAX bị 403, và lời khuyên đầu tiên trên mạng là `csrf.disable()`. Mã 403 đó cho thấy lớp chặn CSRF đang hoạt động đúng. Hãy gửi token kèm trong header. Chỉ tắt khi API thuần bearer token, không dùng cookie. `SameSite=Lax` đỡ thêm được một phần.
+Spring Security bật sẵn CSRF token. Form AJAX bị 403 nghĩa là lớp chặn đang hoạt động đúng, hãy gửi token kèm trong header.
 
-Đoạn cấu hình ở trên còn một điểm cần nhớ: luật được xét từ trên xuống. Đặt `/api/**` cho phép tất cả trước dòng `/api/admin/**` thì dòng admin không bao giờ được xét tới.
+- Chỉ dùng `csrf.disable()` khi API thuần bearer token, không dùng cookie.
+- `SameSite=Lax` đỡ thêm được một phần.
+- Luật trong cấu hình ở trên được xét từ trên xuống. Đặt `/api/**` cho phép tất cả trước `/api/admin/**` thì dòng admin không bao giờ được xét.
 
 ## Replay attack: gửi lại request đã ký
 
-Đối tác gọi `POST /partner/orders` qua HTTPS. TLS chặn được người đứng giữa, với điều kiện bên gọi có kiểm chứng chỉ. Gặp lỗi PKIX thì thêm CA vào truststore, đừng tắt việc kiểm. Muốn biết chắc ai đang gọi thì dùng mTLS, hoặc bắt họ ký request bằng HMAC.
+**Ký cả thời gian và một mã dùng một lần (nonce), vì request đã ký bị gửi lại y nguyên thì chữ ký vẫn đúng.**
 
-Ký rồi vẫn còn một lỗ hổng. Ai lấy được một request đã ký, từ log chẳng hạn, thì gửi lại y nguyên và chữ ký vẫn đúng. Vì vậy phải ký cả thời gian và một mã dùng một lần (nonce). Bên nhận từ chối request lệch quá 5 phút, và chỉ cần nhớ các nonce trong khoảng đó. Thứ tự các bước kiểm cũng quan trọng, bài tập 2 hỏi về thứ tự này.
+| Muốn chặn | Cách làm |
+| --- | --- |
+| Người đứng giữa | TLS, và bên gọi phải kiểm chứng chỉ. Gặp lỗi PKIX thì thêm CA vào truststore, đừng tắt việc kiểm |
+| Kẻ giả làm đối tác | mTLS, hoặc ký request bằng HMAC |
+| Gửi lại request cũ, lấy từ log chẳng hạn | Từ chối request lệch quá 5 phút, và nhớ các nonce trong khoảng đó |
+
+Thứ tự các bước kiểm cũng quan trọng, bài tập 2 hỏi về thứ tự này.
 
 ## DDoS: đặt rate limit trước bước băm mật khẩu
 
-Khi bị DDoS bằng lượng lớn gói tin ở tầng mạng, app của bạn không tự chịu được, phải nhờ Cloudflare hay AWS Shield. Phần của bạn là những endpoint tốn nhiều CPU. Mỗi lần băm mật khẩu mất khoảng 100 ms CPU, nên mười lượt đăng nhập mỗi giây đã dùng hết một nhân CPU. Giới hạn số lần thử phải đứng trước bước băm, quá thì trả 429.
+**Giới hạn số lần thử trước bước băm mật khẩu, quá thì trả 429, vì mỗi lần băm mất khoảng 100 ms CPU.**
+
+Mười lượt đăng nhập mỗi giây đã dùng hết một nhân CPU. Còn lượng lớn gói tin ở tầng mạng thì app không tự chịu được, phải nhờ Cloudflare hay AWS Shield.
 
 ## OWASP Top 10: danh sách ưu tiên, khác với ASVS
 
-OWASP Top 10 là danh sách mười nhóm lỗi hay gặp, bản đang dùng là 2025. Đứng đầu là Broken Access Control: đã đăng nhập, nhưng đọc được đơn của người khác. Nhóm này không có thư viện nào sửa hộ, xem [bài phân quyền](https://steelreed.com/posts/phan-quyen-rbac-sso-va-oauth2/).
+**Dùng OWASP Top 10 để biết nên lo gì trước. Cần kiểm từng mục thì dùng ASVS, cũng của OWASP.**
 
-Mình dùng danh sách này để biết nên lo gì trước. Khi cần một bảng để kiểm từng mục thì dùng ASVS, cũng của OWASP. App có gọi LLM thì thêm một kiểu tấn công nữa, ở [bài prompt injection](https://steelreed.com/posts/prompt-injection-va-bao-mat-ung-dung-llm/).
+Bản đang dùng là 2025. Đứng đầu là Broken Access Control: đã đăng nhập, nhưng đọc được đơn của người khác. Không có thư viện nào sửa hộ nhóm này, xem [bài phân quyền](https://steelreed.com/posts/phan-quyen-rbac-sso-va-oauth2/). App có gọi LLM thì xem thêm [bài prompt injection](https://steelreed.com/posts/prompt-injection-va-bao-mat-ung-dung-llm/).
 
 ## Bài tập
 

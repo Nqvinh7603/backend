@@ -81,9 +81,7 @@ flowchart TD
 - Using `getDeclaredField` in business code instead of an interface.
 ::::
 
-The team has to record who cancelled an order and who issued a refund. Someone writes an `@Audit` annotation and an aspect that reads it, then puts it on a few dozen methods. At the end of the quarter the auditors ask for the log. There isn't a single line.
-
-The app reported no error and the build gave no warning. What was missing is one line in the declaration:
+The team has to record who cancelled an order and who issued a refund, so someone writes an `@Audit` annotation and an aspect that reads it, and puts it on a few dozen methods. At the end of the quarter the auditors ask for the log, and there isn't a single line. The app reported no error and the build gave no warning. What was missing is one line in the declaration:
 
 ```java
 @Retention(RetentionPolicy.RUNTIME)       // without this line reflection returns null, no error
@@ -94,11 +92,11 @@ Method m = BookingService.class.getMethod("cancel", String.class);
 Audit a = m.getAnnotation(Audit.class);   // @Audit(level="WARN") or null
 ```
 
-Without `@Retention`, Java defaults to `CLASS`: the annotation is in the `.class` file, but ask for it at runtime and you get `null`. The aspect saw nothing, so it did nothing.
+Without `@Retention`, Java defaults to `CLASS`: the annotation is in the `.class` file, but ask for it at runtime and you get `null`.
 
 ## Annotations are read at compile time or at runtime
 
-An annotation is only information attached to code, and the code runs just as it did before. For it to have any effect, a program has to read it, and there are two moments when that can happen.
+**An annotation is only information attached to code. Decide who will read it first, then choose `SOURCE` or `RUNTIME`.**
 
 ```mermaid
 flowchart LR
@@ -110,13 +108,18 @@ flowchart LR
   REFL --> FW["Spring, JPA, Jackson, JUnit"]
 ```
 
-The loop from `javac` to the processor and back is compile time: plugins read the annotations and generate more files. Everything after the `.class` file is runtime: Spring, Jackson and JUnit read annotations from the classes that are already in memory. When you write your own annotation, decide first who is going to read it, and choose `SOURCE` or `RUNTIME` from that. Then write a test that calls the real bean and checks for the log line, because no mistake here reports an error.
+| When | Who reads it | What happens |
+| --- | --- | --- |
+| Compile time | `javac` plugins | They generate more files |
+| Runtime | Spring, Jackson, JUnit | They read it from classes already in memory |
+
+When you write your own annotation, add a test that calls the real bean and checks for the log line, because no mistake here reports an error.
 
 ## Reflection reads and calls classes at runtime
 
-Reading at runtime is called reflection. Every loaded class has a `Class` object, and from it you can get fields, methods and constructors and call them, even though you didn't know the class when you wrote the code. That is how Jackson fills in your DTOs.
+**Reflection gets fields, methods and constructors from a `Class` object and can call them, even if you didn't know the class when writing the code.**
 
-It can reach `private` members too:
+That is how Jackson fills in your DTOs. It can reach `private` members too:
 
 ```java
 Field status = Booking.class.getDeclaredField("status");
@@ -126,25 +129,34 @@ status.set(booking, "CANCELLED");
 //   -> InaccessibleObjectException since JDK 17
 ```
 
-Since JDK 17 the inside of the JDK is closed. If `InaccessibleObjectException` appears after a Java upgrade, an old library is probably trying to access it. Upgrade the library. The `--add-opens` flag keeps you running in the meantime, but don't let it become permanent configuration.
+- Since JDK 17 the inside of the JDK is closed. An `InaccessibleObjectException` after a Java upgrade usually comes from an old library, so upgrade it. Use `--add-opens` only in the meantime.
+- In a rough measurement on JDK 21, `Method.invoke` took about 3.5 ns and a direct call about 0.02 ns. The expensive part is searching with `getMethod` and annotation scans, so frameworks search once at startup and remember.
 
-Reflection is slower than a direct call. In a rough measurement on JDK 21, one `Method.invoke` took about 3.5 ns and a direct call about 0.02 ns. Nobody notices a few nanoseconds; the expensive part is the searching, with `getMethod` and annotation scans. Frameworks search once at startup and remember the result. In business code I almost never use reflection. An interface, or a map from names to lambdas, is easier to read and the compiler can still check it.
+In business code, an interface or a map from names to lambdas is easier to read than reflection, and the compiler can still check it.
 
 ## Aspects that don't run: self-invocation and @Inherited
 
-Suppose `@Audit` now has `RUNTIME`. There are still two reasons the aspect may not run.
+**Even with `RUNTIME`, the `@Audit` aspect doesn't run if the call skips the proxy or the annotation sits only on an interface.**
 
-The first is self-invocation. A Spring aspect works through a proxy, an object that stands in front of the real bean and intercepts the calls coming in. A call to `this.cancel()` from inside the same class doesn't pass through the proxy, so there is no audit. It is exactly the same problem as [@Transactional not running](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/).
+| Reason | Why |
+| --- | --- |
+| Calling `this.cancel()` inside the same class | An aspect works through a proxy, an object in front of the real bean. Internal calls don't pass through it, the same problem as [@Transactional not running](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/) |
+| Trusting `@Inherited` | It only follows the superclass, not interfaces |
 
-The second is `@Inherited`. The name suggests that if you put the annotation on an interface, every implementation gets it, but it only follows the superclass. Spring has its own search, which also looks at interfaces and at annotations placed on other annotations, and that is why `@RestController` acts as `@Controller` plus `@ResponseBody`. Plain Java reflection doesn't look that far.
+Spring has its own search, which also finds annotations on interfaces and on other annotations, and that is why `@RestController` acts as `@Controller` plus `@ResponseBody`. Plain Java reflection doesn't look that far.
 
 ## MapStruct and Lombok don't run automatically since JDK 23
 
-On the compile side, a `javac` plugin is called an annotation processor. MapStruct reads the `OrderMapper` interface and writes a file called `OrderMapperImpl.java`. Get a field name wrong and the build goes red at once, long before anything runs. Lombok is different: it edits the class being compiled through `javac` internals, which is why a new JDK so often means waiting for a new Lombok.
+**Since JDK 23, an annotation processor on the classpath no longer runs by itself. List it in the `annotationProcessorPaths` of `maven-compiler-plugin`.**
 
-Before JDK 23, a library with a processor ran by itself as soon as it was on the classpath. Since JDK 23 it doesn't, and has to be listed in the `annotationProcessorPaths` of `maven-compiler-plugin`. Older projects usually lack that section, so the build breaks right after the upgrade.
+An annotation processor is a `javac` plugin. Older projects usually lack that section, so the build breaks right after the upgrade.
 
-If I'm building a tool for the team, I lean towards generating code at compile time: errors show up early, the app starts fast, and you can read what was generated. I keep reflection for when I can't know in advance which classes I will meet.
+| Library | What it does at compile time |
+| --- | --- |
+| MapStruct | Reads the `OrderMapper` interface and writes `OrderMapperImpl.java`. A wrong field name turns the build red at once |
+| Lombok | Edits the class through `javac` internals, so a new JDK often means waiting for a new Lombok |
+
+For a team tool, prefer generating code at compile time: errors show up early, the app starts fast, and you can read what was generated. Keep reflection for when you can't know in advance which classes you will meet.
 
 ## Exercises
 

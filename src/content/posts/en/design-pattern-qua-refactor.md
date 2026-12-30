@@ -91,13 +91,13 @@ public ShippingCalculator(List<FeeStrategy> all) {
 - Adding an interface with one implementation, or a Strategy for two fixed branches.
 ::::
 
-A data sync component has an `online` flag, and `if (online)` appears in `sync()`, `retry()`, `conflict()` and `progress()`. Last time a mode was added, whoever did it remembered three places and forgot `retry()`. Data went out over 4G and the customer paid for the traffic. Now there's a request for a "Wi-Fi only" mode.
-
-One `if` is nothing to worry about. Here four methods check the same condition, so every new mode means editing all four, and it is easy to miss one.
+A data sync component has an `online` flag, and `if (online)` appears in `sync()`, `retry()`, `conflict()` and `progress()`. Last time a mode was added, whoever did it remembered three places and forgot `retry()`. Data went out over 4G and the customer paid for the traffic. Now there's a request for a "Wi-Fi only" mode, which means editing all four places again.
 
 ## Replace repeated if/else with the Strategy pattern
 
-Give each way of syncing its own class behind one interface. `DataSyncManager` holds a single object and calls it. The example below is cut down to `sync()`; the other three methods work the same way.
+**Give each way of syncing its own class behind one interface. The Wi-Fi mode is then a new class, and `CloudSync`, which already works, stays as it is.**
+
+The example is cut down to `sync()`; the other three methods work the same way:
 
 ```java
 interface SyncStrategy { void sync(String data); }
@@ -122,17 +122,22 @@ manager.sync("logs");                                      // dry-run: logs
 DiscountPolicy best = (subtotal, nights) -> longStay.discount(subtotal, nights).max(promo.discount(subtotal, nights));
 ```
 
-That's Strategy. The Wi-Fi mode is now a new class, and `CloudSync`, which already works, doesn't have to change. Since the interface has a single method you can also pass a lambda, as in the `dry-run` line. The last line combines two discount policies into one that takes the higher amount, without another class. Long rules that deserve a name and tests of their own should still be classes.
-
-The `strategy` field is `volatile` because the network state usually changes on another thread. Without it, the syncing thread may go on using the old strategy.
-
-Before deleting the old `if`s, run both versions on the same inputs and compare. Splitting the branches and writing that comparison test is work you can give to an AI.
+- An interface with a single method accepts a lambda, as in the `dry-run` line. Long rules that need a name and their own tests should still be classes.
+- The last line combines two discount policies and takes the higher amount, without another class.
+- The field is `volatile` because the network state usually changes on another thread. Without it, the syncing thread may go on using the old strategy.
+- Before deleting the old `if`s, run both versions on the same inputs and compare. An AI can do this for you.
 
 ## Choose a strategy by network, config or request
 
-Strategy doesn't remove `if (online)`. The code still has to decide which strategy to use, but that decision now sits in one place. For this component it's the code that listens to the network: when the network changes it calls `use(...)`, built with [Observer](https://steelreed.com/en/posts/observer-pattern-va-spring-event/). If the choice is fixed for the whole server, make it at startup with `@ConditionalOnProperty`.
+**The code still has to decide which strategy to use, but that decision now sits in one place.**
 
-On a backend the most common case is a different choice per request, such as a shipping fee that depends on the carrier. Spring collects every `FeeStrategy` bean for you, and you sort them into an `EnumMap` by carrier:
+| The choice depends on | Where to choose |
+| --- | --- |
+| Network state | The code that listens to the network calls `use(...)`, built with [Observer](https://steelreed.com/en/posts/observer-pattern-va-spring-event/) |
+| Configuration, fixed for the whole server | At startup, with `@ConditionalOnProperty` |
+| Each request, such as a shipping fee per carrier | An `EnumMap` by carrier, filled from every `FeeStrategy` bean |
+
+The last row is the most common case on a backend:
 
 ```java
 ShippingCalculator(List<FeeStrategy> all) {
@@ -146,9 +151,11 @@ ShippingCalculator(List<FeeStrategy> all) {
 
 Declare a carrier twice or forget one and the app won't start, which is better than an order failing while the app is serving customers.
 
-By default a Spring bean is a single object for the whole app, shared by every request. So a strategy shouldn't keep user data in its fields; whatever it needs comes in as a parameter. The first exercise shows what happens when you forget.
+By default a Spring bean is a single object shared by every request. A strategy shouldn't keep user data in its fields; pass it in as a parameter (see exercise 1).
 
 ## When to use if/else or an enum instead of Strategy
+
+**Use Strategy only when the set of choices is still open or a branch needs its own dependencies. Otherwise an `if` or an enum is tidier.**
 
 ```mermaid
 flowchart TD
@@ -159,9 +166,9 @@ flowchart TD
   ST --> SP["Spring: List → Map, checked at startup"]
 ```
 
-If there are two or three short branches in one place that don't change from one year to the next, leave the `if`. If the set of choices is closed, like order states, an enum with an abstract method is tidier: everything is in one file, and the compiler makes every constant implement it. The limit of an enum is that you can't inject dependencies into it, so once one of them needs its own HTTP client or API key, move to Strategy.
+For a closed set like order states, an enum with an abstract method keeps everything in one file, and the compiler makes every constant implement it. You can't inject dependencies into an enum, so once a branch needs its own HTTP client or API key, move to Strategy.
 
-I usually wait until someone adds the same kind of branch a second or third time. Split too early and it is easy to extract the wrong part. An interface with exactly one implementation, added "so we can extend it later", only gives the reader one more file to open.
+I wait until someone adds the same kind of branch a second or third time, because splitting early makes it easy to extract the wrong part. An interface with exactly one implementation only gives the reader one more file to open.
 
 ## Exercises
 

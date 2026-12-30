@@ -78,21 +78,25 @@ A query without the leading column `a` usually can't use an `(a, b)` index, exce
 - Forgetting that MySQL's online ALTER can hang on a metadata lock.
 ::::
 
-Take two identical orders tables in PostgreSQL, 1 million rows each, differing only in the type of the primary key. With `bigint`, the primary key index is 21 MB. With UUIDv4 it is 38 MB. Insert another 200,000 rows and the first table writes 27 MB to the WAL (the log the database must write before it can report a commit), the second one 60 MB.
-
-A UUID is 16 bytes and a `bigint` is 8, so somewhat larger makes sense. But UUIDv7 is also 16 bytes, and it takes only 30 MB, with 30 MB of WAL. The rest of the difference comes from the order in which keys are inserted.
+Take two identical orders tables in PostgreSQL, 1 million rows each, differing only in the primary key type. The `bigint` index is 21 MB, the UUIDv4 one 38 MB. Insert 200,000 rows and the first writes 27 MB to the WAL (the log written before a commit is reported), the second 60 MB. UUIDv7 is as long as UUIDv4 yet takes only 30 MB for each. The gap between the two UUIDs comes from insert order.
 
 ## Page splits with a UUIDv4 primary key
 
-The index you create every day is a B+tree. Each node is a page, 8 KB in PostgreSQL and 16 KB in MySQL. The upper nodes hold only keys that show the way, and each one branches into hundreds or thousands of children, so 20 million rows usually fit in 3 levels. The data sits in the bottom level, the leaves, in sorted order and linked together. To read a range you go down to the first leaf and walk sideways.
+**Increasing keys are appended at the end of the tree. Random keys land in the middle and split pages in two.**
 
-An increasing key always lands on the rightmost leaf. When that leaf fills up, a new one is opened, and the old leaves stay about 90% full. A UUIDv4 lands on any leaf. If the leaf is already full, the database splits it in two, each half empty. This is a page split. It happens all over the tree, so leaves end up only about 71% full, and each insert touches a different page, which means more WAL.
+The usual index is a B+tree. Each node is a page, 8 KB in PostgreSQL and 16 KB in MySQL. The data sits in the bottom level, the leaves, sorted and linked. 20 million rows usually fit in 3 levels.
 
-UUIDv7 puts the time first. An id generated later is almost always larger than an earlier one, so it is appended at the end just like a `bigint`.
+| Key | Where it lands | Leaves full |
+| --- | --- | --- |
+| Increasing `bigint` | The rightmost leaf; when full, a new one opens | About 90% |
+| UUIDv4 | Any leaf; when full, it splits in two | About 71% |
+| UUIDv7 | Almost always the end, because the time comes first | Like `bigint` |
+
+This is called a page split. Each insert touches a different page, which means more WAL.
 
 ## bigint and UUIDv7 primary keys for the orders table
 
-If a single database generates the ids, I use an auto-incrementing `bigint`. It is small and easy to read in logs. Its weakness is that it reveals your order volume: a customer who sees order 10452 today and 10890 tomorrow can work out how much you sell. So I add a UUIDv7 column to show in URLs.
+**If one database generates the ids, use an auto-incrementing `bigint` plus a UUIDv7 column for URLs that hides your order volume.**
 
 ```sql
 CREATE TABLE orders (
@@ -109,11 +113,16 @@ SELECT avg_leaf_density, leaf_fragmentation FROM pgstatindex('orders_pkey');
 -- bigint: ~90 / 0     UUIDv4: ~71 / 50
 ```
 
-That column costs one more index. When ids have to be generated in several places, or on a client before it has a network, use UUIDv7 as the primary key directly and keep things simple. Anyone holding a UUIDv7 can read the creation time from it, so where that has to stay private, don't expose it.
+| Situation | Primary key |
+| --- | --- |
+| One database generates ids | `bigint`, small and easy to read in logs. The UUIDv7 column costs one more index |
+| Ids generated in several places, or on a client without a network | UUIDv7 |
+
+A customer who sees order 10452 today and 10890 tomorrow can work out how much you sell. A UUIDv7 in turn reveals its creation time, so don't expose it where that must stay private.
 
 ## Clustered indexes in MySQL and the heap in PostgreSQL
 
-In MySQL (InnoDB), the table is the primary key's tree, and its leaves hold entire rows. This is called a clustered index. The other indexes don't store the row's address; they store the primary key value, so a search by email walks two trees.
+**MySQL copies the primary key into every other index. PostgreSQL may have to write to every index when you update one column.**
 
 ```mermaid
 flowchart LR
@@ -122,17 +131,33 @@ flowchart LR
   Q -.-> H["PostgreSQL: the index points to a TID<br/>and jumps straight into the heap"]
 ```
 
-As a result, however large the primary key is, every other index grows with it.
+| | MySQL (InnoDB) | PostgreSQL |
+| --- | --- | --- |
+| Rows live in | The leaves of the primary key tree (clustered index) | A separate area called the heap |
+| Other indexes hold | The primary key value | A position in the heap |
+| Search by email | Two trees | One tree |
+| The price | A large primary key makes every index larger | An update creates a new version, and every index gets a new entry |
 
-PostgreSQL keeps rows in a separate area called the heap, written wherever there is room. Every index points straight at a position in the heap, so only one tree is walked. In return, each update creates a new version at a new position, and every index needs a new entry pointing to it, including indexes on columns you didn't change. PostgreSQL avoids this with a HOT update: if no indexed column changed and the page still has room, the indexes are left alone. `fillfactor = 90` in the code above reserves 10% of free space for this. If a heavily updated table has a dozen indexes, look at `pg_stat_user_indexes` and drop the ones with `idx_scan = 0`.
+PostgreSQL leaves the indexes alone with a HOT update, when no indexed column changed and the page has room. `fillfactor = 90` reserves 10% for this. On heavily updated tables, check `pg_stat_user_indexes` and drop indexes with `idx_scan = 0`.
 
 ## Index bloat and REINDEX CONCURRENTLY
 
-A B+tree keeps itself balanced. The problem that builds up over time is empty space in the pages. Delete 90% of the rows and run `VACUUM`, and the primary key index is still 21 MB with its leaves 9% full. This is called bloat. `REINDEX INDEX CONCURRENTLY` brings it down to 2.2 MB.
+**Delete many rows and the index stays as large as before. Don't rebuild on a schedule; measure first.**
 
-Don't schedule a weekly rebuild. Measure with `pgstatindex` and act only when leaf density stays low, because new rows will fill most of the gaps.
+| After deleting 90% of the rows | Primary key index |
+| --- | --- |
+| Run `VACUUM` | Still 21 MB, leaves 9% full |
+| Run `REINDEX INDEX CONCURRENTLY` | 2.2 MB |
 
-To create an index on a live table, use `CONCURRENTLY`, outside a transaction, so writes aren't blocked. If the command fails halfway it leaves an `INVALID` index behind: no query uses it, yet every write may still have to update it. Check `pg_index.indisvalid` afterwards, and if it failed, `DROP INDEX CONCURRENTLY` and start again. MySQL has `LOCK=NONE`, but that command can still freeze the table, as Exercise 2 shows.
+This empty space is called bloat, and new rows will fill most of it. Measure with `pgstatindex` and rebuild only when leaf density stays low.
+
+To create an index on a live table:
+
+1. Use `CONCURRENTLY`, outside a transaction, so writes aren't blocked.
+2. Check `pg_index.indisvalid`. Failing halfway leaves an `INVALID` index that no query uses but that may still slow down writes.
+3. If it failed, `DROP INDEX CONCURRENTLY` and start again.
+
+MySQL has `LOCK=NONE`, but it can still freeze the table, as Exercise 2 shows.
 
 ## Exercises
 

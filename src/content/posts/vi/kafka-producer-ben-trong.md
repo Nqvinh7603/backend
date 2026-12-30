@@ -94,9 +94,11 @@ sequenceDiagram
 - Đặt kiểu nén ở topic khác producer làm broker tốn CPU để nén lại.
 ::::
 
-Kafka được báo trước là bảo trì 2 phút. Service đặt hàng gọi `kafkaTemplate.send()` trong controller, và vì `send()` bất đồng bộ nên không ai lo. Đúng hai phút đó, toàn bộ API trả timeout, kể cả những endpoint không đụng tới Kafka. Thread dump cho thấy cả 200 thread Tomcat đang đứng trong `send()`.
+Kafka bảo trì 2 phút. Service đặt hàng gọi `kafkaTemplate.send()` trong controller, và vì `send()` bất đồng bộ nên không ai lo. Đúng hai phút đó, toàn bộ API trả timeout, kể cả endpoint không đụng tới Kafka. Thread dump cho thấy cả 200 thread Tomcat đang đứng trong `send()`.
 
 ## send() chặn thread khi thiếu metadata hoặc đầy bộ đệm
+
+**Chỉ phần gửi trên sender thread là bất đồng bộ. Các bước trước đó chạy trên thread của bạn và có thể phải chờ.**
 
 ```mermaid
 flowchart TB
@@ -108,11 +110,16 @@ flowchart TB
   F -- "ack" --> E
 ```
 
-Ba bước đầu trong hình chạy ngay trên thread của bạn: đổi key và value thành byte, chọn partition, bỏ record vào bộ đệm tên là `RecordAccumulator`. Từ đó một thread riêng, sender thread, gom record thành từng batch rồi gửi. Chỉ phần gửi trên sender thread này là bất đồng bộ.
+Hai chỗ có thể chờ, dùng chung giới hạn `max.block.ms`, mặc định 60 giây:
 
-Ba bước đầu có hai chỗ có thể phải chờ. Producer cần biết topic có mấy partition và leader là ai (metadata), chưa có thì nó hỏi broker và đợi. Bộ đệm cũng chỉ có 32 MB, broker chậm làm nó đầy thì phải đợi có chỗ trống. Cả hai lần đợi dùng chung giới hạn `max.block.ms`, mặc định 60 giây. Khi cả 200 thread cùng chờ như vậy, Tomcat không còn thread nào để xử lý request khác.
+- Chưa có metadata (topic có mấy partition, leader là ai) thì hỏi broker và đợi.
+- Bộ đệm `RecordAccumulator` chỉ có 32 MB, broker chậm làm nó đầy thì đợi có chỗ trống.
+
+Cả 200 thread cùng chờ thì Tomcat không còn thread nào cho request khác.
 
 ## Giảm max.block.ms để send() không giữ thread 60 giây
+
+**Đặt `max.block.ms` khoảng 1,5 giây. Khi hết giờ, event chưa được gửi, nên code phải kiểm tra lỗi.**
 
 ```java
 Properties p = new Properties();
@@ -132,29 +139,46 @@ producer.send(record, (meta, ex) -> {
 // TimeoutException: Topic orders not present in metadata after 1500 ms.
 ```
 
-Với producer thuần của Kafka, hết 1,5 giây `send()` vẫn trả về bình thường và lỗi nằm trong `Future`, nên code không kiểm tra `Future` hay callback sẽ không biết là gửi lỗi. `KafkaTemplate` kiểm tra giúp và ném exception ngay. Cả hai trường hợp event đều chưa được gửi. Nếu không được phép mất nó thì đừng gửi trong request, ghi vào [bảng outbox](https://steelreed.com/posts/kafka-dual-write-exactly-once-va-thu-tu/) cùng transaction với đơn hàng.
+| Cách gửi | Hết 1,5 giây |
+| --- | --- |
+| Producer thuần của Kafka | `send()` vẫn trả về bình thường, lỗi nằm trong `Future` và callback |
+| `KafkaTemplate` | Kiểm tra giúp và ném exception ngay |
 
-Để ý dòng `REQUEST_TIMEOUT_MS`. `delivery.timeout.ms` phải lớn hơn hoặc bằng `linger.ms` cộng `request.timeout.ms`, mà `request.timeout.ms` mặc định đã là 30 giây. Bỏ dòng đó đi thì producer không khởi động được, báo `delivery.timeout.ms should be equal to or larger than linger.ms + request.timeout.ms`.
+Không được phép mất event thì đừng gửi trong request, hãy ghi vào [bảng outbox](https://steelreed.com/posts/kafka-dual-write-exactly-once-va-thu-tu/) cùng transaction với đơn hàng.
 
-Callback chạy trên sender thread, và mọi batch của producer đi qua thread này. Ghi database trong callback nghĩa là database chậm thì việc gửi cũng chậm. Trong callback chỉ nên đếm metric và ghi log.
+- `delivery.timeout.ms` phải lớn hơn hoặc bằng `linger.ms` cộng `request.timeout.ms`. Bỏ dòng `REQUEST_TIMEOUT_MS` thì mặc định 30 giây làm producer không khởi động được, báo `delivery.timeout.ms should be equal to or larger than linger.ms + request.timeout.ms`.
+- Callback chạy trên sender thread, nơi mọi batch đi qua. Chỉ đếm metric và ghi log ở đó, đừng ghi database.
 
 ## Tăng linger.ms để gửi ít request hơn và nén tốt hơn
 
-`linger.ms` là thời gian tối đa sender thread chờ cho batch đầy thêm. Đo trên Kafka 4.3 với 5.000 message mỗi giây, mỗi cái 179 byte: để 0 thì producer gửi 14.333 request, để 5 thì còn 554, ít hơn khoảng 26 lần, đổi lại ack tới chậm hơn khoảng 3 ms. Lên 20 thì còn 147 request và chậm hơn khoảng 11 ms. Từ Kafka 4.0 mặc định đã là 5, phần lớn trường hợp cứ để vậy.
+**Chờ thêm vài mili giây cho batch đầy thì gửi ít request hơn và nén tốt hơn. Từ Kafka 4.0 mặc định là 5.**
 
-Nén tính trên cả batch nên batch càng đầy nén càng tốt. Với JSON, `zstd` đưa về khoảng một phần mười, `lz4` khoảng một phần năm. Mình dùng `lz4` cho luồng bình thường và `zstd` cho topic lớn như log.
+Đo trên Kafka 4.3 với 5.000 message mỗi giây, mỗi cái 179 byte:
 
-Record không có key thì producer gửi vào một partition cho tới khi đủ khoảng một batch rồi mới đổi, và tự tránh broker đang chậm. Gặp bài hướng dẫn cũ bảo đặt `partitioner.class` thành `DefaultPartitioner` thì bỏ qua, lớp đó không còn trong Kafka 4.
+| `linger.ms` | Số request | Ack chậm thêm |
+| --- | --- | --- |
+| 0 | 14.333 | |
+| 5 | 554, ít hơn khoảng 26 lần | Khoảng 3 ms |
+| 20 | 147 | Khoảng 11 ms |
+
+- Nén tính trên cả batch. Với JSON, `zstd` đưa về khoảng một phần mười, `lz4` khoảng một phần năm. Mình dùng `lz4` cho luồng bình thường, `zstd` cho topic lớn như log.
+- Record không có key được gửi vào một partition tới khi đủ khoảng một batch rồi mới đổi, và producer tự tránh broker đang chậm.
+- Bỏ qua hướng dẫn cũ đặt `partitioner.class` thành `DefaultPartitioner`, lớp đó không còn trong Kafka 4.
 
 ## Giới hạn retry bằng delivery.timeout.ms
 
-Nhiều cấu hình có `retries=30` với ý "thử nhiều cho chắc". Mặc định của Kafka còn nhiều hơn thế, gần như vô hạn, và việc retry chỉ dừng khi hết `delivery.timeout.ms`, tính từ lúc gọi `send()`. Đặt 30 thì producer có thể retry hết 30 lần trước khi partition có leader mới. Nếu log hiện `TimeoutException: Expiring N record(s)` thì record đã nằm quá thời hạn này, tăng `retries` không thay đổi gì.
+**Đừng đặt `retries=30`. Mặc định gần như vô hạn, và retry dừng khi hết `delivery.timeout.ms`, tính từ lúc gọi `send()`.**
+
+Đặt 30 thì producer có thể retry hết 30 lần trước khi partition có leader mới. Nếu log hiện `TimeoutException: Expiring N record(s)` thì record đã quá thời hạn, tăng `retries` không thay đổi gì.
 
 ## Transaction treo làm consumer read_committed ngừng đọc
 
-Kafka cho gửi nhiều record vào nhiều partition trong một transaction. Consumer đặt `read_committed` chỉ đọc tới trước record đầu tiên của transaction đang mở. Vị trí đó gọi là LSO (last stable offset). Record của producer khác nằm phía sau, dù đã commit, cũng phải đợi. Nhìn từ ngoài thì lag tăng đều mà không có lỗi nào.
+**Consumer `read_committed` chỉ đọc tới trước transaction đang mở, nên một transaction treo làm lag tăng đều mà không có lỗi.**
 
-Vì vậy giữ transaction dưới một giây, đừng gọi API hay database chậm ở giữa. `transactional.id` thì đặt cố định cho từng pod. Pod mới lên với cùng id sẽ được cấp epoch mới, broker từ chối pod cũ nếu nó còn sống lại, và transaction dở được dọn. Nếu đặt id ngẫu nhiên thì pod mới không chặn được pod cũ và cũng không dọn được transaction dở.
+Vị trí dừng đó gọi là LSO (last stable offset). Record của producer khác nằm phía sau, dù đã commit, cũng phải đợi.
+
+- Giữ transaction dưới một giây, đừng gọi API hay database chậm ở giữa.
+- Đặt `transactional.id` cố định cho từng pod. Pod mới cùng id làm broker từ chối pod cũ (nhờ epoch mới) và dọn transaction dở. Id ngẫu nhiên thì không được như vậy.
 
 ## Bài tập
 

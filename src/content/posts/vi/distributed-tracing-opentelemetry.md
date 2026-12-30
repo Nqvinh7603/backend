@@ -76,19 +76,15 @@ Với 2.000 request/giây, ghi hết mất khoảng 3,5 TB/ngày nên cần **sa
 - Mỗi service tự đặt tỷ lệ sampling làm trace thiếu span.
 ::::
 
-Khách nhắn là đặt phòng mất 3 giây. Request đó đi qua gateway, booking-service, payment-service, một topic Kafka rồi tới notification-service. Năm service ghi năm luồng log. Mở từng cái ra thì cái nào cũng có hàng nghìn dòng trong phút đó, và không có gì cho biết dòng nào là của người khách này.
+Khách nhắn là đặt phòng mất 3 giây. Request đó đi qua gateway, booking-service, payment-service, một topic Kafka rồi tới notification-service. Năm service ghi năm luồng log, mỗi luồng hàng nghìn dòng trong phút đó, và không có gì cho biết dòng nào là của người khách này.
 
 ## Trace id, span và header traceparent
 
-Service đầu tiên nhận request sẽ sinh ra một mã, gọi là trace id. Từ đó mỗi đoạn việc, như một lần gọi HTTP hay một lần gửi message, được ghi thành một span: bắt đầu lúc nào, kéo dài bao lâu, do span nào gọi ra. Gom mọi span có chung trace id rồi xếp theo cha con thì được bức tranh của đúng request đó, và thấy ngay đoạn nào chiếm phần lớn 3 giây.
-
-Mã này đi từ service này sang service kia trong header `traceparent`:
+**Mọi đoạn việc của một request mang chung một trace id, nên gom lại là thấy đoạn nào chiếm phần lớn 3 giây.**
 
 ```text
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 ```
-
-Bốn phần là phiên bản, trace id, id của span đang gọi, và cờ cho biết trace này có được giữ lại không. Đây là chuẩn của W3C nên service viết bằng Go hay Node.js cũng đọc được. Sai định dạng thì bên nhận bỏ qua header mà không báo lỗi rồi mở trace mới, nên đừng tự ghép chuỗi này bằng tay.
 
 ```mermaid
 flowchart LR
@@ -98,7 +94,17 @@ flowchart LR
   C --> S["Kho + giao diện"]
 ```
 
+| Khái niệm | Là gì |
+| --- | --- |
+| Trace id | Mã do service đầu tiên sinh ra |
+| Span | Một đoạn việc: bắt đầu lúc nào, kéo dài bao lâu, do span nào gọi |
+| `traceparent` | Header gồm phiên bản, trace id, id của span đang gọi, và cờ trace có được giữ không |
+
+`traceparent` là chuẩn W3C nên service viết bằng Go hay Node.js cũng đọc được. Đừng tự ghép chuỗi này: sai định dạng thì bên nhận bỏ qua, không báo lỗi, rồi mở trace mới.
+
 ## Cấu hình OpenTelemetry trong Spring Boot 4
+
+**Thêm starter và đoạn cấu hình này là HTTP vào ra đều có span, còn log có thêm `[traceId-spanId]`.**
 
 ```yaml
 # build: org.springframework.boot:spring-boot-starter-opentelemetry
@@ -119,27 +125,38 @@ management:
           endpoint: http://otel-collector:4318/v1/traces
 ```
 
-Có dependency và đoạn cấu hình này thì HTTP đi vào và đi ra đều có span, còn log tự có thêm `[traceId-spanId]`. Điều kiện là HTTP client phải tạo từ `RestClient.Builder` do Spring đưa cho. Client bạn tự `new` thì không được gắn header `traceparent`.
+- HTTP client phải tạo từ `RestClient.Builder` của Spring. Client tự `new` không được gắn `traceparent`.
 
-Cách khác là chạy app kèm Java agent của OpenTelemetry (`-javaagent`). Nó hỗ trợ nhiều thư viện hơn mà không phải sửa code, đổi lại không dùng được với native image. App Spring Boot 4 thì mình bắt đầu bằng starter, khi nào thiếu span ở một thư viện quan trọng mới tính tới agent. Chỉ chọn một, vì chạy cả hai là mỗi việc bị ghi hai lần.
+Java agent (`-javaagent`) hỗ trợ nhiều thư viện hơn mà không sửa code, nhưng không dùng được với native image. Mình bắt đầu bằng starter, thiếu span mới tính tới agent. Đừng chạy cả hai, mỗi việc sẽ bị ghi hai lần.
 
-Đặt tên span theo mẫu đường dẫn, `GET /bookings/{id}`, còn id thật để trong attribute. Tên mà chứa id thì mỗi đơn thành một tên riêng, không gộp lại để so sánh được nữa.
+Tên span dùng mẫu đường dẫn, `GET /bookings/{id}`, id thật để trong attribute. Tên chứa id thì không gộp lại để so sánh được.
 
 ## Trace bị đứt ở @Async, Kafka và bảng outbox
 
-Bên trong một process, mã trace nằm ở `ThreadLocal`, nghĩa là nó gắn với thread đang chạy. Khi việc chuyển sang thread khác, mã không tự đi theo. Dòng `propagate-context: true` lo cho `@Async` chạy trên executor của Spring Boot. Executor bạn tự tạo thì phải tự bọc.
+**Trace đứt ở nơi việc chuyển sang thread hoặc process khác, vì mã trace nằm ở `ThreadLocal`, gắn với thread đang chạy.**
 
-Qua Kafka thì mã đi trong header của message. Spring Kafka làm được việc này nhưng mặc định đang tắt, phải bật cả hai đầu: `spring.kafka.template.observation-enabled` bên gửi và `spring.kafka.listener.observation-enabled` bên nhận.
+| Chỗ đứt | Cách nối |
+| --- | --- |
+| `@Async` trên executor của Spring Boot | `propagate-context: true` |
+| Executor tự tạo | Tự bọc |
+| Kafka | Mặc định tắt. Bật `spring.kafka.template.observation-enabled` bên gửi và `spring.kafka.listener.observation-enabled` bên nhận |
+| Bảng outbox | Lưu `traceparent` cùng message, lúc gửi đặt lại vào header |
 
-Khó thấy nhất là bảng outbox. Request ghi message vào bảng rồi trả lời khách, một job khác lát sau mới đọc bảng và gửi đi. Lúc đó request gốc đã xong từ lâu, job chẳng biết gì về trace của nó. Muốn nối lại thì lưu luôn `traceparent` vào bảng cùng với message, lúc gửi thì đặt lại vào header.
+Outbox khó thấy nhất: job đọc bảng và gửi đi khi request gốc đã xong từ lâu, nên nó không biết gì về trace đó.
 
 ## Head sampling và tail sampling
 
-Ở 2.000 request mỗi giây, ghi lại mọi trace tốn khoảng 3,5 TB mỗi ngày. Vì vậy Spring Boot mặc định chỉ giữ 10%. Service đầu tiên quyết định, các service sau làm theo, cách này gọi là head sampling. Nó rẻ, và trace nào đã giữ thì giữ trọn. Nhược điểm là lúc quyết định chưa biết request sẽ chậm hay lỗi, nên request 3 giây ở đầu bài có 90% khả năng không được giữ trace.
+**Head sampling rẻ nhưng có thể bỏ mất đúng trace bạn cần. Tail sampling giữ được trace lỗi, đổi lại khó vận hành hơn.**
 
-Tail sampling thì đợi trace chạy xong mới quyết. Collector giữ mọi trace lỗi, mọi trace quá 2 giây, và chừng 5% phần còn lại. Muốn vậy app phải gửi hết về, tức là đặt `probability: 1.0`, và mọi span của một trace phải về cùng một Collector. Chạy nhiều Collector thì cần thêm một lớp phía trước chia theo trace id, tức là thêm một thành phần phải vận hành.
+Ở 2.000 request mỗi giây, ghi mọi trace tốn khoảng 3,5 TB mỗi ngày, nên Spring Boot mặc định chỉ giữ 10%. Request 3 giây ở đầu bài có 90% khả năng không được giữ.
 
-Hệ thống chỉ vài trăm request mỗi giây thì mình giữ 100% và để hạn lưu ngắn. Lớn hơn mà lỗi nào cũng cần tra thì mới dựng tail sampling. Cách nào cũng nên trả `traceId` trong response lỗi, để khi khách báo bạn có mã mà dán vào ô tìm kiếm.
+| | Head sampling | Tail sampling |
+| --- | --- | --- |
+| Quyết định | Service đầu tiên, lúc bắt đầu | Collector, khi trace đã xong |
+| Giữ gì | Một tỷ lệ cố định, đã giữ thì giữ trọn | Mọi trace lỗi, mọi trace quá 2 giây, chừng 5% còn lại |
+| Cần gì | Không thêm gì | `probability: 1.0`, và mọi span của một trace về cùng Collector. Nhiều Collector thì thêm một lớp chia theo trace id |
+
+Vài trăm request mỗi giây thì mình giữ 100% với hạn lưu ngắn. Lớn hơn mà lỗi nào cũng cần tra thì mới dựng tail sampling. Cách nào cũng nên trả `traceId` trong response lỗi để tra khi khách báo.
 
 ## Bài tập
 

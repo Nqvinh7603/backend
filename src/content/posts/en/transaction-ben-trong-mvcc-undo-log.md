@@ -77,13 +77,11 @@ PostgreSQL has no undo log. An `UPDATE` writes a new version into the table, and
 - Forgetting to commit after `BEGIN` on a dev machine, or leaking a connection.
 ::::
 
-A reporting job opens a transaction, reads one row from the table `hot`, then calls an external API and waits 40 minutes. Meanwhile the other services carry on as usual and update that very row 20,000 times. When the job comes back and reads the row again, still by primary key, the statement takes 26.8 ms. The first time it took 0.43 ms.
-
-Nobody changed the query, and the table didn't grow. What grew is the number of old versions MySQL has to keep because of that job. Services reading the latest version are still fast, around 0.2 ms, but the old versions share memory with the real data and can't be cleaned up yet. Leave it long enough and the whole database slows down with it.
+A reporting job opens a transaction, reads one row from the table `hot`, then calls an external API and waits 40 minutes. Meanwhile other services update that very row 20,000 times. When the job reads the row again, still by primary key, it takes 26.8 ms, while the first read took 0.43 ms.
 
 ## Find the oldest open transaction in MySQL and PostgreSQL
 
-When a database gets slower and slower with no new queries, I look for the oldest open transaction first:
+**When a database gets slower with no new queries, look for the oldest open transaction first, because it keeps old versions from being cleaned up.**
 
 ```java
 // MySQL: HLL and the oldest transaction
@@ -103,11 +101,19 @@ String oldestPg = """
 // VACUUM VERBOSE at that moment: "5000 are dead but not yet removable"
 ```
 
-The first number is the history list length (HLL), how many old versions are waiting to be cleaned up. It was 46 before the experiment, 20,001 while the job (transaction A in the comments) was waiting, and back to 0 a few seconds after it committed. For this job the fix is to call the API first and open the transaction afterwards. [Part 2](https://steelreed.com/en/posts/transaction-gay-hai-va-cach-tim/) covers other kinds of long-open transaction.
+The first number is the history list length (HLL), how many old versions are waiting to be cleaned up:
+
+| When | HLL |
+| --- | --- |
+| Before the experiment | 46 |
+| While the job (transaction A) waits | 20,001 |
+| A few seconds after the job commits | 0 |
+
+Old versions share memory with the real data, and over time the whole database slows down. The fix is to call the API first and open the transaction afterwards. Other kinds of long-open transaction are in [part 2](https://steelreed.com/en/posts/transaction-gay-hai-va-cach-tim/).
 
 ## Keep old row versions in the undo log (MVCC)
 
-When you `UPDATE`, InnoDB changes the row in place, so the table always holds the latest version. How to get back to the previous one is written to the undo log, much like Ctrl+Z, and each version points to the one before it.
+**An old transaction reads a row by stepping back through each version in the undo log, so the more a row is updated, the slower the read.**
 
 ```mermaid
 flowchart LR
@@ -117,27 +123,47 @@ flowchart LR
   V["Old read view"] -.-> U1
 ```
 
-At its first read, the job received a read view, a marker that says "only see what was committed up to now". When it reads again it meets the latest version, sees that it was created after the marker, and follows the pointer to the previous one. It has to do that 20,000 times to reach the version it is allowed to see, and that's where the 26 ms went. Keeping several versions so that readers and writers don't wait for each other is called MVCC.
+1. At its first read, the job gets a read view, a marker that says "only see what was committed up to now".
+2. An `UPDATE` changes the row in place, and how to get back to the previous version goes into the undo log.
+3. When the job reads again and meets a version newer than its marker, it steps back to the previous one, 20,000 times.
 
-The undo log is also what a rollback uses. So if you kill a transaction that has been changing data for an hour, don't expect it to end at once. MySQL has to undo every change, and that may take about another hour.
+Keeping several versions so that readers and writers don't wait for each other is called MVCC.
 
-PostgreSQL does it differently. An `UPDATE` writes a new version into the table itself, and the old one stays there until `VACUUM` cleans it up. That makes rollback nearly instant. In exchange, tables and indexes swell under heavy updates, and while a transaction holds an old snapshot, `VACUUM` can run as often as it likes without removing anything, as in the "not yet removable" line above.
+| | InnoDB (MySQL) | PostgreSQL |
+| --- | --- | --- |
+| Old versions live in | The undo log | The table itself, until `VACUUM` |
+| Rollback | Undoes every change. Killing a transaction that wrote for an hour may take about another hour | Nearly instant |
+| The price | Reading an old version means stepping back one at a time | Tables and indexes swell, and `VACUUM` can't clean up while anyone holds an old snapshot |
 
 ## Avoid lost updates at MySQL's REPEATABLE READ
 
-A wallet holds 100. Two requests add money at the same time, one 50 and the other 10. Both run at REPEATABLE READ, both read 100 and compute in code, and the one adding 10 writes last. On MySQL the result is 110: 50 is gone and no error appears. This is called a lost update. On PostgreSQL the one that writes second gets `could not serialize access due to concurrent update` and has to run again.
+**Don't take a number you are about to write back from a plain `SELECT`, because on MySQL one update can be overwritten without an error.**
 
-MySQL doesn't detect this because two kinds of statement look at the data differently. A plain `SELECT` goes through the read view. `UPDATE` and `SELECT ... FOR UPDATE` ignore the read view and always work on the latest version. Writing 110 over the latest version is perfectly legal; InnoDB has no idea the number was computed from an old one.
+A wallet holds 100. Two requests both read 100 and compute in code; one adds 50, the other adds 10 and writes last:
 
-So don't take a number you are about to write back from a plain `SELECT`. `SET balance = balance + 10` is the simplest answer. If you must compute in code, read with `FOR UPDATE`. SERIALIZABLE also prevents it, but then you have to write a loop that retries the whole transaction, because MySQL will report a deadlock and PostgreSQL an error `40001`.
+| Database | Result |
+| --- | --- |
+| MySQL | 110, 50 is gone, no error (a lost update) |
+| PostgreSQL | The second writer gets `could not serialize access due to concurrent update` and has to run again |
 
-One detail is easy to misremember: the read view is created by the first read, and `BEGIN` creates nothing. At READ COMMITTED every statement gets a new read view. The other levels are covered in [isolation levels and locking](https://steelreed.com/en/posts/transaction-isolation-locking/).
+A plain `SELECT` goes through the read view, while `UPDATE` and `SELECT ... FOR UPDATE` always work on the latest version. InnoDB has no idea that 110 was computed from an old one. Ways to avoid it:
+
+- Write `SET balance = balance + 10`, the simplest.
+- If you must compute in code, read with `FOR UPDATE`.
+- Use SERIALIZABLE with a loop that retries the transaction on a deadlock (MySQL) or error `40001` (PostgreSQL).
+
+The read view is created by the first read; `BEGIN` creates nothing. At READ COMMITTED every statement gets a new one. See also [isolation levels and locking](https://steelreed.com/en/posts/transaction-isolation-locking/).
 
 ## Recover committed data with the redo log (WAL)
 
-There is one more log, often confused with undo. At commit time the database hasn't yet written the changed row to its proper place in the data file, because scattered writes like that are slow. It appends a description of the change to the redo log, waits for the disk to confirm, and answers "done". PostgreSQL calls this log the WAL.
+**After a power cut, the redo log keeps what was committed, and the undo log removes what wasn't.**
 
-After a power cut, the database replays the redo log to recover what was committed, then uses the undo log to remove what wasn't. PostgreSQL skips the second step: rows from the unfinished transaction stay where they are and are treated as if they didn't exist. If an interviewer asks how the two logs differ, this power-cut example is enough.
+At commit time the database appends a description of the change to the redo log, waits for the disk to confirm, and answers "done". Writing the row to its proper place in the data file comes later, because scattered writes are slow. PostgreSQL calls this log the WAL.
+
+When it starts again after a power cut:
+
+1. It replays the redo log to recover what was committed.
+2. It uses the undo log to remove what wasn't. PostgreSQL skips this step: unfinished rows stay where they are and are treated as if they didn't exist.
 
 ## Exercises
 

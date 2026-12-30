@@ -99,11 +99,17 @@ Comment on the code, explain why and offer an alternative. Labels tell the autho
 
 ## AI produces PRs faster than people can review them
 
-A five-person team turns on coding agents: weekly PRs go from 20 to 55, averaging 900 lines, with 2 days to first review. A 1,500-line PR gets approved after two minutes; a 40-line PR gets 30 comments about naming.
+**When agents write code, PRs grow faster than reviewers can read, so some get approved without a careful look.**
+
+A five-person team turns on coding agents:
+
+- Weekly PRs go from 20 to 55, averaging 900 lines, with 2 days to first review.
+- A 1,500-line PR gets approved after two minutes.
+- A 40-line PR gets 30 comments about naming.
 
 ## Three common code review problems and their fixes
 
-A reviewer can read only so much code carefully in a day, while the amount waiting for review keeps growing. Review stops working when people check what machines could check, or have to read too much at once. Finding every bug is the job of tests and CI.
+**Let machines check what machines can check and keep PRs small, because a reviewer can read only so much code carefully in a day.**
 
 | Problem | Sign | Fix |
 | --- | --- | --- |
@@ -113,17 +119,19 @@ A reviewer can read only so much code carefully in a day, while the amount waiti
 
 ### Splitting review work between CI, AI and people
 
+Finding every bug is the job of tests and CI.
+
 | Approach | Use when | Don't use when |
 | --- | --- | --- |
 | Peer review before merge | the default; anything touching money, security, schema | docs, small config with fast rollback |
 | AI first pass | diff summaries, common bugs, missing tests | replacing human approval in high-risk areas |
 | Blocking CI checks | fast, reliable checks: build, tests, format, secrets | slow, flaky checks, or ones needing judgment |
 
-Give every comment one label: `TODO` (bug or risk, blocks merge), `NIT` (small detail), `OPTIONAL` (suggestion), `FYI` (for information), `QUESTION` or `PRAISE`. Every `TODO` states the consequence and a fix.
+Give every comment one label. Only `TODO` (bug or risk) blocks a merge, and it must state the consequence and a fix. The others are `NIT` (small detail), `OPTIONAL` (suggestion), `FYI` (for information), `QUESTION` and `PRAISE`.
 
 ## Checking Java architecture rules with ArchUnit
 
-Turn the conventions reviewers keep repeating into ArchUnit tests, so CI checks them instead of a person:
+**Turn the conventions reviewers keep repeating into ArchUnit tests, so CI checks them instead of a person.**
 
 ```java
 @AnalyzeClasses(packages = "com.example.booking")
@@ -154,11 +162,11 @@ Other languages: dependency-cruiser for TypeScript, import-linter for Python.
 
 ## Using AI in code review
 
-**Hand to AI:** summarizing the diff by risk area, drafting the PR description, proposing how to split a big PR, suggesting missing tests.
+**AI summarizes and suggests, but a person must confirm a bot's comment before it can block a merge.**
 
-**Check yourself when an AI joins the review:**
+Hand to AI: summarizing the diff by risk area, drafting the PR description, proposing how to split a big PR, suggesting missing tests. Then check yourself:
 
-- [ ] Bot comments carry labels too; no bot comment blocks a merge without a human confirming it.
+- [ ] Bot comments carry labels too, and none blocks a merge without a human confirming it.
 - [ ] An AI-drafted PR description matches the diff: every file it mentions is in the diff and vice versa.
 - [ ] "No behavior change" comes with evidence: characterization tests written first, not just "tests still green".
 - [ ] PRs over ~400 meaningful changed lines were asked to split, even when an agent wrote them.

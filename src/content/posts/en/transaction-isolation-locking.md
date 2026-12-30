@@ -179,36 +179,47 @@ It should be 160. B's 50 is gone, with no exception and nothing in the log. MySQ
 
 ## Compare the default isolation levels of PostgreSQL and MySQL
 
-A transaction guarantees that the statements inside it are all written, or none are. That held for both A and B, but a transaction doesn't make B wait for A to finish reading and writing. How much the two sides see of each other's work is decided by the isolation level, and every database picks its own default.
+**A transaction doesn't make B wait for A to read and write. The isolation level decides what each side sees, and databases differ.**
 
-PostgreSQL defaults to READ COMMITTED, where each `SELECT` sees whatever has been committed by the time it runs. MySQL defaults to REPEATABLE READ: from its first read on, the transaction looks at a snapshot, and reading again gives the same old number. That sounds safer, yet when A writes 110 it still lands on top of B's 150. Under the same name, REPEATABLE READ, PostgreSQL raises an error so that A can run again. So when you switch databases, don't guess the behaviour from the name of the level.
+- **PostgreSQL defaults to READ COMMITTED:** each `SELECT` sees whatever has been committed by the time it runs.
+- **MySQL defaults to REPEATABLE READ:** reads come from a snapshot taken at the first read, but A writing 110 still overwrites B's 150.
+- **PostgreSQL at REPEATABLE READ:** it raises an error so A can run again. The name is the same but the behaviour differs, so don't guess from the name when you switch databases.
 
-Moving the whole system to SERIALIZABLE does stop it, at the price of more waiting on MySQL and more retries on PostgreSQL. Usually it is enough to fix the one place that is wrong.
+SERIALIZABLE does stop it, at the price of more waiting on MySQL and more retries on PostgreSQL. Usually it is enough to fix the one place that is wrong.
 
 ## Fix lost updates with an atomic UPDATE or a row lock
 
-The addition happens in Java, between the read and the write. Move it into one atomic statement, `UPDATE wallet SET balance = balance + 10 WHERE id = 1`, and the later statement waits for the earlier one, then adds to the new number. Stock works the same way: add `AND stock >= 1` to the `WHERE` and look at how many rows changed. I always try this first.
+**Try an atomic `UPDATE` first: let the database do the arithmetic, and the later statement waits for the earlier one, then adds to the new number.**
 
-When you have to read the row, check a few conditions and only then decide, read it with `SELECT ... FOR UPDATE` so it stays yours until commit. Where two people rarely edit the same thing, use a `version` column. Both are measured side by side in [the 100-seat booking post](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
+| Situation | Fix |
+| --- | --- |
+| Adding to a balance | `UPDATE wallet SET balance = balance + 10 WHERE id = 1` |
+| Taking from stock | Add `AND stock >= 1` to the `WHERE`, look at how many rows changed |
+| You must read, check a few conditions, then decide | `SELECT ... FOR UPDATE`, which holds the row until commit |
+| Two people rarely edit the same thing | A `version` column |
+| The row doesn't exist yet, two requests create the same email | A unique constraint, the later one gets a duplicate error |
 
-There is one case where locking can't help: the row doesn't exist yet. Two requests look up the same email, neither finds it, both create an account. Adding `FOR UPDATE` on MySQL makes it worse, because both get a lock on the empty space (a gap lock), then both `INSERT` and deadlock. This needs a unique constraint on the email, so the later one gets a duplicate error.
+For a missing row, adding `FOR UPDATE` on MySQL makes it worse: both get a lock on the empty space (a gap lock), then both `INSERT` and deadlock. `FOR UPDATE` and `version` are measured side by side in [the 100-seat booking post](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
 ## Stop write skew with SELECT FOR UPDATE
 
-Shift 7 has two doctors on call, and the rule is that at least one must stay. Both ask for the night off at the same moment. Each transaction counts 2, decides it's fine, and updates its own row. Nobody overwrote anybody, so a `version` check passes too, and shift 7 has no one left. This is called write skew.
+**Write skew is two transactions reading the same data and updating different rows. Make both lock the same row before counting.**
 
-The fix is to make both sides lock the same row before counting:
+Shift 7 has two doctors on call, and at least one must stay. Both ask for the night off at once, each transaction counts 2 and updates its own row. Nobody overwrote anybody, so a `version` check passes too, and shift 7 has no one left.
 
 ```sql
 SELECT id FROM shift WHERE id = 7 FOR UPDATE;  -- lock one row that stands for the whole shift
 -- then count and UPDATE doctor_shift
 ```
 
-Put this statement first in the transaction. On MySQL, if a plain `SELECT` ran before it, the count that follows still looks at the old snapshot. PostgreSQL running at SERIALIZABLE detects write skew by itself and gives one side an error.
+- Put this statement first in the transaction. On MySQL, if a plain `SELECT` ran before it, the count that follows still looks at the old snapshot.
+- PostgreSQL at SERIALIZABLE detects write skew by itself and gives one side an error.
 
 ## Retry the whole transaction after a deadlock
 
-Once you use locks, two transactions will sometimes wait for each other, which is called a deadlock. A pays B just as B pays A, each holds one account and asks for the other. InnoDB rolls back one side's whole transaction and reports error 1213. Always locking the smaller id first removes nearly all of these. The rest you retry, and you retry the whole transaction:
+**Always lock the smaller id first to remove nearly all deadlocks, and retry the whole transaction from outside when one still happens.**
+
+A deadlock is two transactions waiting for each other: A pays B just as B pays A, each holds one account and asks for the other. InnoDB rolls back one side's whole transaction and reports error 1213.
 
 ```java
 // NO @Transactional on this method
@@ -226,9 +237,10 @@ public void transfer(long from, long to, BigDecimal amount) {
 // doTransfer locks the smaller id first: 200 requests both ways, total=2000.00
 ```
 
-The loop is outside because the old transaction is already gone and there is nothing left in it to continue. And since the code may run again, don't send email or call an API inside `doTransfer`.
-
-Two habits reduce deadlocks and lock waits. The column in an `UPDATE`'s `WHERE` should have an index, because InnoDB locks every record it scans, and without an index that is close to the whole table. And keep transactions short: a long one holds its locks for longer and stops the database from cleaning up old row versions, so tables grow and queries slowly get worse.
+- The loop is outside because the old transaction is already gone.
+- Don't send email or call an API inside `doTransfer`, because it may run again.
+- Index the column in an `UPDATE`'s `WHERE`. InnoDB locks every record it scans, and without an index that is close to the whole table.
+- Keep transactions short. A long one holds its locks for longer and stops the database from cleaning up old row versions, so tables grow and queries slow down.
 
 ## Exercises
 

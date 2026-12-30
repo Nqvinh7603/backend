@@ -15,23 +15,27 @@ tags: [java-25, java-21, jvm, aot-cache, virtual-threads, java-migration]
 Going from Java 21 to 25 needs almost no code changes; what you gain is in the JVM. Switch the JDK and let it run well first, then turn on the AOT cache and compact object headers one at a time, with measurements. What usually breaks is old JVM flags and libraries that call `sun.misc.Unsafe`. The AOT cache is easy to turn on without any effect, because the JVM runs as usual when it can't use the cache.
 :::
 
-A Spring Boot service runs on Java 21 in Kubernetes. A new pod needs 9 seconds before it can take requests, so autoscaling is always late when the load jumps. The 2 GB heap is mostly small objects. The team once turned on virtual threads and had to turn them off, because an old driver waits for I/O inside `synchronized`.
-
-Java 25 is the next LTS after 21, and it has something for all three. This upgrade is lighter than going to 17 together with Spring Boot 3, since there is no `javax` to `jakarta` move. The newest release today is Java 27, but it isn't an LTS, so for a long-running service I stop at 25.
+A Spring Boot service runs on Java 21 in Kubernetes. A new pod needs 9 seconds before it can take requests, so autoscaling is always late when the load jumps. The 2 GB heap is mostly small objects, and virtual threads had to be turned off because an old driver waits for I/O inside `synchronized`. Java 25, the next LTS after 21, has something for all three.
 
 ## Switch to JDK 25 first, without new JVM flags
 
-The first PR changes only the toolchain and the base image. Leave new flags out, so if something looks odd you know it is the JDK.
+**The first PR changes only the toolchain and the base image, without new flags, so if something looks odd you know it is the JDK.**
 
-What breaks most often is a startup command that still carries old JVM flags. `-XX:+ZGenerational` is harmless: the JVM prints `Ignoring option ZGenerational; support was removed in 24.0` and carries on, because ZGC is always generational now. With `-Djava.security.manager` the JVM won't start: `Enabling a Security Manager is not supported`. And if the log shows warnings about `sun.misc.Unsafe`, some library is calling an API that will be removed, so upgrade that library.
+Problems usually come from old JVM flags in the startup command:
 
-When the tests are green, put it on one pod, leave it there for a few days, and compare startup time, heap after GC and p99 with the old pods.
+| You find | What happens |
+| --- | --- |
+| `-XX:+ZGenerational` | The JVM prints `Ignoring option ZGenerational; support was removed in 24.0` and carries on |
+| `-Djava.security.manager` | The JVM won't start: `Enabling a Security Manager is not supported` |
+| Warnings about `sun.misc.Unsafe` | A library calls an API that will be removed, so upgrade it |
 
-At this step the team can already turn virtual threads back on. Since JDK 24, a virtual thread that waits inside `synchronized` no longer occupies the operating system thread underneath (this was called pinning), so the old driver no longer causes a bottleneck. A virtual thread that waits inside native code (JNI) is still pinned.
+When the tests are green, put it on one pod for a few days, then compare startup time, heap after GC and p99 with the old pods.
+
+At this step you can already turn virtual threads back on. Since JDK 24, waiting inside `synchronized` no longer occupies the operating system thread (pinning). Waiting in native code (JNI) still does. Java 27 is newer but isn't an LTS, so stop at 25 for a long-running service.
 
 ## Cut startup time with the AOT cache
 
-A large part of the 9-second startup is the JVM loading and linking thousands of classes, and it repeats this work on every start. The AOT cache writes the result to a file. You run the application once while building the image, called the training run, and from then on the JVM reads the file instead of repeating the work. JEP 483 reports that the Spring PetClinic sample starts about 40% faster. How much your own app gains is something you have to measure.
+**The AOT cache writes the result of class loading to a file while the image is built, so the JVM doesn't repeat it on every start.**
 
 ```dockerfile
 FROM eclipse-temurin:25-jre-noble
@@ -45,21 +49,28 @@ RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
 ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
 ```
 
-`onRefresh` means exit as soon as the Spring context is up. That run builds a real context, so an app that connects to the database at startup, with Flyway for example, needs its own configuration for this step.
+The run during the build is called the training run. JEP 483 reports that Spring PetClinic starts about 40% faster; measure your own app.
 
-The cache only works with the exact JDK build and classpath it was trained on. If either differs, the JVM prints a few `[aot]` lines and starts as slowly as before, without stopping. So give CI one trial run with `-XX:AOTMode=on`. In that mode, a JVM that can't load the cache exits with `Unable to use AOT cache.` and you know right away.
+- `onRefresh` means exit once the Spring context is up. An app that connects to the database at startup, with Flyway for example, needs its own configuration here.
+- The cache only works with the exact JDK build and classpath it was trained on. Otherwise the JVM prints a few `[aot]` lines and starts as slowly as before.
+- In CI, do a trial run with `-XX:AOTMode=on`. If the cache can't be loaded, the JVM exits with `Unable to use AOT cache.`
 
 ## Shrink the heap with compact object headers
 
-Every object in the JVM has a header where the JVM keeps information about it. On Java 25 it is 12 bytes. A `record Point(int x, int y)` has only 8 bytes of data but takes 24, because the JVM also rounds up to a multiple of 8. With `-XX:+UseCompactObjectHeaders` the header shrinks to 8 bytes. I measured 5 million `Point`s on JDK 25, and each one came down to 16 bytes.
+**If your heap has many small objects, try `-XX:+UseCompactObjectHeaders`, which cuts each object's header from 12 bytes to 8.**
 
-If your heap is mostly byte arrays of a few KB, this flag does next to nothing. With lots of small objects, like the service above, it is worth trying, and remember to write down heap after GC and p99 before you turn it on. Java 25 leaves the flag off; from Java 27 it is on by default.
+| `record Point(int x, int y)`, 8 bytes of data | Takes |
+| --- | --- |
+| Default on Java 25 | 24 bytes, rounded up to a multiple of 8 |
+| Flag on, measured with 5 million `Point`s | 16 bytes |
 
-This flag must have the same value when the AOT cache is created and when it is used. A cache created with the flag off can't be used with it on, so if you add the flag to `ENTRYPOINT`, add it to the training command too.
+- If the heap is mostly byte arrays of a few KB, it does next to nothing.
+- Write down heap after GC and p99 before you turn it on. Java 25 leaves the flag off; from Java 27 it is on by default.
+- The flag must match between creating and using the AOT cache. If you add it to `ENTRYPOINT`, add it to the training command too.
 
 ## Batch items and limit parallel calls with Stream Gatherers
 
-With the JVM part done, you can pick up the new APIs as you go. The one I find most useful day to day is Gatherers, which lets you put a step of your own in the middle of a stream. Grouping into batches of 500, or parallel calls with a limit, used to be hand-written.
+**Stream Gatherers let you put your own step in the middle of a stream, so batching and limited parallel calls no longer need hand-written code.**
 
 ```java
 // 100 product ids, at most 10 calls at a time, results keep their order
@@ -76,7 +87,7 @@ Stream.of(1, 2, 3, 4).gather(Gatherers.windowSliding(2)).toList();      // [[1, 
 Stream.of(1, 2, 3).gather(Gatherers.scan(() -> 0, Integer::sum)).toList(); // [1, 3, 6]
 ```
 
-`ScopedValue` is final in 25 too and has [its own post](https://steelreed.com/en/posts/structured-concurrency-va-scoped-value/). If `--enable-preview` shows up in a JDK upgrade PR, ask the author why, since preview APIs can change in the next release. The syntax changes from 17 to 25 are in [this post](https://steelreed.com/en/posts/java-17-21-record-sealed-pattern-matching/).
+Pick up new APIs gradually once the JVM part is done. `ScopedValue` is final in 25 too and has [its own post](https://steelreed.com/en/posts/structured-concurrency-va-scoped-value/); syntax changes from 17 to 25 are in [this post](https://steelreed.com/en/posts/java-17-21-record-sealed-pattern-matching/). If a JDK upgrade PR has `--enable-preview`, ask the author why, since preview APIs can change in the next release.
 
 ## Exercises
 

@@ -82,17 +82,21 @@ MDC and `SecurityContext` don't move to other threads unless a **`TaskDecorator`
 - One `...Async` step without an executor loses the trace id in the log.
 ::::
 
-A dashboard page needs three things: the customer's profile takes 300 ms, the orders 500 ms, the reward points 200 ms. Called one after another, the customer waits 1,013 ms. None of the calls needs another's result, so someone switches to `CompletableFuture.supplyAsync` to run them together. Now it is 506 ms, about as long as the slowest branch.
-
-Two weeks later, at a busy hour, the page stops responding. Other parts of the app that have nothing to do with the dashboard slow down with it.
+A dashboard needs the customer's profile (300 ms), orders (500 ms) and reward points (200 ms). One after another they take 1,013 ms; run together with `CompletableFuture.supplyAsync`, 506 ms. Two weeks later, at a busy hour, the page stops responding, and unrelated parts of the app slow down with it.
 
 ## supplyAsync runs on ForkJoinPool.commonPool() by default
 
-If you call `supplyAsync(() -> ...)` without an executor, Java uses `ForkJoinPool.commonPool()`. That pool has as many threads as there are cores, minus one, and the whole JVM shares it. It was made for short computations. Use it to wait on the network, and a few dozen requests take every thread while all other work queues.
+**Always pass an executor to `supplyAsync`, because the default pool is shared by the whole JVM and only suits short computations.**
 
-Try 50 calls that each wait 100 ms: on a common pool with 9 threads they take 620 ms, on a separate pool of 16 threads 411 ms, and with one virtual thread per call 103 ms. So always pass an executor as the second argument. Search your code for `Async(`; any place without one needs fixing.
+The common pool has only as many threads as cores, minus one. Use it to wait on the network and other work queues. With 50 calls that each wait 100 ms:
 
-Here is the dashboard again, this time also deciding what may be missing. Without a profile there is nothing to show. Without reward points the page still works, with a note that something is absent.
+| Runs on | Time |
+| --- | --- |
+| Common pool, 9 threads | 620 ms |
+| Separate pool of 16 threads | 411 ms |
+| One virtual thread per call | 103 ms |
+
+Here is the dashboard again. The profile is required; without reward points the page still shows, with a note:
 
 ```java
 // io: your own executor (a bounded pool or virtual threads)
@@ -108,33 +112,40 @@ return CompletableFuture.allOf(p, o, pt)
         .join();
 ```
 
-`exceptionally` sits right after the branch that may be missing. Put it at the end of the whole chain and return `null`, and every error disappears, including your own bugs.
-
-When an error does make it out, it is wrapped in a `CompletionException`. To find out whether it was a timeout or a 404, call `getCause()` before you check the type.
-
-If a step needs the previous step's result, connect them with `thenApply`, and if that next step returns a `CompletableFuture` itself, use `thenCompose` so you don't end up with one nested in another.
+- Search your code for `Async(` and fix every place without an executor.
+- Put `exceptionally` right after the branch that may be missing. At the end of the chain, returning `null`, it hides every error, including your own bugs.
+- Errors that make it out are wrapped in a `CompletionException`; call `getCause()` before checking the type.
+- If a step needs the previous result, use `thenApply`. If that step returns a `CompletableFuture` itself, use `thenCompose` to avoid nesting.
 
 ## orTimeout and cancel don't stop the running thread
 
-The line `orTimeout(1, TimeUnit.SECONDS)` reads as if everything stops after one second. All it does is tell whoever is waiting to stop waiting. The HTTP call underneath keeps running and holds its thread until the other server answers. If the order service hangs for 30 seconds, your thread is held for 30 seconds, long after the log said timeout.
+**`orTimeout` only makes the waiter stop waiting. The real timeout belongs in the HTTP client or the JDBC driver.**
 
-`cancel(true)` is the same. On an ordinary `Future` it interrupts the running thread. On a `CompletableFuture` it doesn't; it only marks the future as cancelled.
+| Call | The work underneath |
+| --- | --- |
+| `orTimeout(1, TimeUnit.SECONDS)` | Keeps running and holds its thread until the other server answers |
+| `cancel(true)` on an ordinary `Future` | The thread is interrupted |
+| `cancel(true)` on a `CompletableFuture` | Keeps running, only marked as cancelled |
 
-The real timeout belongs in the HTTP client or the JDBC driver. Make that one the shortest, the timeout of the whole API a little longer, and keep both below what your own caller is willing to wait.
+If the order service hangs for 30 seconds, your thread is held for 30 seconds. Make the client timeout the shortest, the whole API's a little longer, and keep both below what your own caller will wait.
 
 ## MDC and SecurityContext don't move to other threads
 
-When work moves to another thread, the data in the old thread's `ThreadLocal`s doesn't go with it. The trace id in the MDC and the logged-in user in the `SecurityContext` are both of that kind. The logs of the three branches will have no trace id, just when you need to follow one request. With a Spring executor, attach a `TaskDecorator` that copies them across.
+**`ThreadLocal` data stays behind when work moves to another thread, so logs lose the trace id and the logged-in user is gone.**
 
-Spring's `@Async` has two spots that are easy to forget as well. Call an `@Async` method from inside the same class and it runs sequentially like any other method, because the call doesn't go through the proxy. And if a method returning `void` fails, the caller never hears about it, so return a `CompletableFuture<T>`.
+- The trace id is in the MDC, the user in the `SecurityContext`. With a Spring executor, attach a `TaskDecorator` that copies them across.
+- An `@Async` method called from inside the same class runs sequentially, because the call doesn't go through the proxy.
+- If an `@Async` method returning `void` fails, the caller never hears about it. Return a `CompletableFuture<T>`.
 
 ## Using virtual threads instead of CompletableFuture since Java 21
 
-Chains of `thenCompose` and `exceptionally` were invented so that you don't hold a thread just to wait, because threads were expensive. Virtual threads are cheap, so that reason is much weaker now. Submit three tasks to `Executors.newVirtualThreadPerTaskExecutor()` and call `get()` on each: it measured 508 ms, level with the 506 of `CompletableFuture`. The code reads from top to bottom, and the stack trace points at the right place.
+**Virtual threads are cheap, so write sequential code and let threads wait: as fast as `CompletableFuture` and easier to read.**
 
-Virtual threads don't limit anything by themselves. A thousand requests coming in means thousands of calls hitting the other service, so add a `Semaphore`. I keep `CompletableFuture` for libraries that already return one, such as `HttpClient.sendAsync`.
+Submitting three tasks to `Executors.newVirtualThreadPerTaskExecutor()` and calling `get()` on each took 508 ms, against 506. The stack trace also points at the right place.
 
-One thing worth waiting for is structured concurrency: when one branch fails, the others really are stopped. It is still a preview in JDK 27, and the final version is in JDK 28, expected in March 2027.
+- Virtual threads don't limit calls to the other service, so add a `Semaphore`.
+- Keep `CompletableFuture` when a library already returns one, such as `HttpClient.sendAsync`.
+- Structured concurrency really stops the other branches when one fails. It is still a preview in JDK 27; the final version is in JDK 28, expected in March 2027.
 
 ## Exercises
 

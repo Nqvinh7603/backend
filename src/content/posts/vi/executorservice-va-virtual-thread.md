@@ -109,13 +109,11 @@ Bật `lockSender`: bọc `verify` trong `synchronized (sender)`, chạy trên J
 - Ngân hàng chỉ chịu 50 kết nối: giới hạn virtual thread bằng gì?
 ::::
 
-Service gửi email qua `Executors.newFixedThreadPool(10)`. Bình thường mỗi email mất 50 ms, mười thread gửi được 200 cái mỗi giây, dư sức. Tới đợt khuyến mãi, máy chủ SMTP chậm đi, mỗi email mất 2 giây. Cũng mười thread đó giờ gửi được 5 cái mỗi giây, còn email mới thì vẫn đổ vào như cũ.
-
-Phần chưa gửi được nằm trong hàng đợi. Nó lên tới 200.000, heap tăng đều, rồi pod chết vì `OutOfMemoryError`. Trong log không có dòng nào báo quá tải trước đó, và cả 200.000 email mất theo pod.
+Service gửi email qua `Executors.newFixedThreadPool(10)`. Bình thường mỗi email mất 50 ms, mười thread gửi được 200 cái mỗi giây. Tới đợt khuyến mãi, máy chủ SMTP chậm còn 2 giây mỗi email, nên chỉ gửi được 5 cái mỗi giây. Hàng đợi lên tới 200.000, pod chết vì `OutOfMemoryError`, và cả 200.000 email mất theo.
 
 ## Giới hạn hàng đợi và chọn rejection policy cho thread pool
 
-`newFixedThreadPool` dùng một hàng đợi không có giới hạn. Muốn có giới hạn thì tự tạo `ThreadPoolExecutor`. Nhiều người nghĩ pool sẽ tạo đủ max thread rồi mới xếp hàng. Thực tế nó xếp việc vào hàng đợi trước và chỉ tạo thêm thread khi hàng đợi đã đầy.
+**`newFixedThreadPool` có hàng đợi không giới hạn. Hãy tự tạo `ThreadPoolExecutor` để quá tải thì báo lỗi ngay, đừng để hết bộ nhớ.**
 
 ```mermaid
 flowchart LR
@@ -125,7 +123,15 @@ flowchart LR
   M -->|"không"| R["reject"]
 ```
 
-Lấy một pool có core 10, max 50, hàng đợi 500 chỗ, rồi đổ việc chậm vào. Tới việc thứ 510 vẫn chỉ có 10 thread chạy, vì 500 việc kia còn chỗ để chờ. Việc thứ 511 mới làm pool mở thêm thread thứ 11. Việc thứ 551 thì bị từ chối. Vậy nên với hàng đợi không giới hạn, đặt max bao nhiêu cũng như không.
+Pool xếp việc vào hàng đợi trước, đầy rồi mới tạo thêm thread. Với core 10, max 50, hàng đợi 500 chỗ:
+
+| Việc thứ | Chuyện xảy ra |
+| --- | --- |
+| 510 | Vẫn chỉ 10 thread chạy, 500 việc chờ |
+| 511 | Mở thread thứ 11 |
+| 551 | Bị từ chối |
+
+Vì vậy hàng đợi không giới hạn thì đặt max bao nhiêu cũng như không.
 
 ```java
 var cpuPool = new ThreadPoolExecutor(8, 8, 0, TimeUnit.SECONDS,
@@ -133,19 +139,31 @@ var cpuPool = new ThreadPoolExecutor(8, 8, 0, TimeUnit.SECONDS,
         new ThreadPoolExecutor.AbortPolicy());         // đầy: RejectedExecutionException
 ```
 
-Tham số cuối là rejection policy, tức cách xử lý khi pool và hàng đợi đều đầy. `AbortPolicy` ném lỗi để bạn trả 503 cho người gọi, mình thường bắt đầu từ đây vì quá tải là thấy lỗi ngay. `CallerRunsPolicy` bắt thread đang nộp việc tự làm việc đó, nhờ vậy bên gửi chậm lại theo. Đừng dùng nó khi bên gửi là event loop của Netty hay thread đọc Kafka.
+Rejection policy là cách xử lý khi cả pool và hàng đợi đều đầy:
 
-Riêng với email, việc bị từ chối cũng là email bị mất. Việc nào không được phép mất thì ghi xuống bảng hoặc message broker trước, rồi pool trong bộ nhớ lấy ra xử lý.
+- `AbortPolicy` ném lỗi để bạn trả 503. Nên bắt đầu từ đây.
+- `CallerRunsPolicy` bắt thread nộp việc tự làm, nên bên gửi chậm lại. Đừng dùng khi bên gửi là event loop của Netty hay thread đọc Kafka.
+
+Việc không được phép mất, như email, thì ghi xuống bảng hoặc message broker trước, rồi pool lấy ra xử lý.
 
 ## Tính số thread cho việc dùng CPU và việc chờ I/O
 
-Việc thuần tính toán thì số thread bằng số core, thêm nữa thì các thread chỉ tranh nhau CPU. Việc có chờ thì tính thêm phần chờ: số core nhân với (1 + thời gian chờ chia thời gian tính). Máy 8 core, mỗi việc chờ database 40 ms và tính 10 ms thì khoảng 40 thread.
+**Việc tính toán thì số thread bằng số core. Việc có chờ thì nhiều hơn, nhưng không vượt tài nguyên ít nhất mà các thread dùng chung.**
 
-Con số đó mới là chỗ bắt đầu. Pool kết nối database chỉ có 20 connection thì mở 200 thread cũng có 180 cái đứng xếp hàng. Hãy tìm tài nguyên có giới hạn nhỏ nhất mà các thread cùng dùng, đặt số thread theo nó, rồi đo khi có tải thật. Và mỗi loại việc nên có pool riêng, để email chậm không chiếm hết thread của việc thanh toán.
+| Loại việc | Số thread |
+| --- | --- |
+| Thuần tính toán | Số core. Thêm nữa chỉ tranh nhau CPU |
+| Có chờ | Số core × (1 + thời gian chờ / thời gian tính) |
+
+Máy 8 core, mỗi việc chờ 40 ms và tính 10 ms thì khoảng 40 thread. Đó mới là chỗ bắt đầu: pool database có 20 connection mà mở 200 thread thì 180 cái đứng xếp hàng. Hãy đo khi có tải thật.
+
+Mỗi loại việc nên có pool riêng, để email chậm không chiếm hết thread của việc thanh toán.
 
 ## Dùng virtual thread cho việc chờ I/O, giới hạn bằng Semaphore
 
-Khi gọi HTTP hay database, thread gần như chỉ chờ. Từ Java 21 có virtual thread cho kiểu việc này. Lúc nó chờ I/O, JVM gỡ nó khỏi thread thật (carrier thread) để thread thật chạy việc khác, nên mở cả chục nghìn cái cũng được. Mỗi việc một virtual thread, xong thì bỏ, không cần pool.
+**Virtual thread rẻ khi chờ nên mỗi việc dùng một cái, không cần pool. Số việc chạy cùng lúc thì giới hạn bằng `Semaphore`.**
+
+Từ Java 21, khi virtual thread chờ I/O, JVM gỡ nó khỏi thread thật (carrier thread) để thread thật chạy việc khác.
 
 ```java
 var dbPermits = new Semaphore(30);                     // = số connection HikariCP
@@ -157,24 +175,28 @@ try (var io = Executors.newVirtualThreadPerTaskExecutor()) {   // close() chờ 
 }
 ```
 
-Bỏ pool đi thì cũng mất luôn giới hạn số việc chạy cùng lúc. `Semaphore` ở trên thay cho giới hạn đó: 30 việc được gọi database cùng lúc, số còn lại chờ, mà chờ bằng virtual thread thì rẻ. Từng request không nhanh hơn, server chỉ phục vụ được nhiều request cùng lúc hơn. Việc nặng CPU vẫn để ở pool cố định.
-
-Đang ở JDK 21 tới 23 thì xem kỹ trước khi bật. Ở các bản đó, chờ I/O trong khối `synchronized` làm virtual thread giữ chặt luôn thread thật, gọi là pinning. JDK 24 đã sửa chuyện này, chỉ còn vài trường hợp như chờ trong code native.
+- Từng request không nhanh hơn, server chỉ phục vụ được nhiều request cùng lúc hơn.
+- Việc nặng CPU vẫn để ở pool cố định.
+- Ở JDK 21 tới 23, chờ I/O trong khối `synchronized` làm virtual thread giữ chặt thread thật (pinning). JDK 24 đã sửa, chỉ còn vài trường hợp như chờ trong code native.
 
 ## Xử lý exception, ThreadLocal và shutdown trong thread pool
 
-Có ba lỗi hay gặp với pool mà log không báo gì. Lỗi đầu tiên là mất exception. `submit()` cất exception vào `Future`, không ai gọi `get()` thì không ai biết task đã lỗi. Hoặc là đọc `Future`, hoặc là bọc `try/catch` rồi ghi log ngay trong task.
+**Thread pool có thể làm mất exception, lộ dữ liệu giữa các request và mất việc dở dang mà log không báo gì.**
 
-Lỗi thứ hai là lộ dữ liệu giữa các request. Thread trong pool được dùng lại, nên nếu quên xoá `ThreadLocal` thì request sau đọc được dữ liệu của request trước:
+| Lỗi | Vì sao | Cách tránh |
+| --- | --- | --- |
+| Mất exception | `submit()` cất exception vào `Future`, không ai gọi `get()` | Đọc `Future`, hoặc `try/catch` và ghi log trong task |
+| Lộ dữ liệu request trước | Thread được dùng lại, `ThreadLocal` chưa xoá | `remove()` trong `finally` |
+| Mất việc lúc deploy | Pool không chờ việc đang chạy | `shutdown()`, `awaitTermination` chừng 30 giây, rồi `shutdownNow()` |
 
 ```java
 try { CURRENT_USER.set(user); handle(request); }
 finally { CURRENT_USER.remove(); }                     // set ở đâu, remove ở đó
 ```
 
-Lỗi thứ ba là mất việc đang làm dở lúc deploy. Gọi `shutdown()` để ngừng nhận việc mới, `awaitTermination` chờ tối đa chừng 30 giây, hết giờ thì `shutdownNow()`. Pool do Spring Boot tạo sẵn thì bật `spring.task.execution.shutdown.await-termination` và đặt `await-termination-period`, mặc định nó không chờ.
+Pool do Spring Boot tạo sẵn mặc định không chờ. Bật `spring.task.execution.shutdown.await-termination` và đặt `await-termination-period`.
 
-Gọi nhiều việc rồi ghép kết quả lại thì đọc tiếp [phần 4 về CompletableFuture](https://steelreed.com/posts/completablefuture-va-lap-trinh-bat-dong-bo/).
+Gọi nhiều việc rồi ghép kết quả thì đọc tiếp [phần 4 về CompletableFuture](https://steelreed.com/posts/completablefuture-va-lap-trinh-bat-dong-bo/).
 
 ## Bài tập
 

@@ -118,11 +118,11 @@ Set the TTL to 60 seconds, call `POST /auth/logout` (`204`), then reuse the toke
 - A third service must verify tokens: keep sharing the HS256 secret or change how you sign?
 ::::
 
-A team builds a ticket booking SPA. After login the server returns a JWT that is valid for 30 days, and the web app puts it in `localStorage`. Then an npm package turns out to carry someone else's code, and the tokens of 12,000 users are sent away. The team asks everyone to log out and log in again. The thief still gets in, because the tokens have 29 days left and the server stores nothing that would let it cancel a single token.
+A ticket booking SPA receives a JWT valid for 30 days after login and puts it in `localStorage`. Then an npm package turns out to carry someone else's code, and the tokens of 12,000 users are sent away. The team asks everyone to log out and in again, but the thief still gets in. The tokens have 29 days left, and the server stores nothing that would let it cancel a single one.
 
 ## Sessions and JWT differ in how you revoke them
 
-After login, the browser has to hold something that lets the server recognise you next time, and whoever holds it is treated as you. There are two kinds, and they differ in whether the server remembers anything about you.
+**A session deleted on the server stops working at once. An issued JWT works until it expires, because the server stores nothing.**
 
 ```mermaid
 flowchart LR
@@ -132,29 +132,45 @@ flowchart LR
   J --> V["Server checks the signature: revocation by TTL"]
 ```
 
-With a session, the server keeps the record of your login and the browser only keeps a random id in a cookie. Each request sends that id, and the server looks up the record to know who you are. When you log out, the server deletes the record and the id stops working from that moment.
+| | Session | JWT |
+| --- | --- | --- |
+| The browser holds | A random id in a cookie | A token with the information and a signature |
+| Server work per request | Looks up the record by id | Checks signature and expiry, no database lookup |
+| Log out | Deletes the record, works at once | Only deletes the copy on the user's machine |
 
-A JWT carries the information inside the token, together with the server's signature. The server only has to check the signature and the expiry date to accept it, with no database lookup. That is also why a token that has been issued can't be revoked before it expires. That team's log out button only deleted the copy on the user's machine.
-
-The signature only reveals whether the token was changed. The content of a JWT is Base64url and anyone holding it can read it, so keep phone numbers and emails out of it.
+The signature only reveals whether the token was changed. A JWT's content is Base64url and anyone holding it can read it, so keep phone numbers and emails out.
 
 ## Session cookies with Redis for a single web app
 
-For a single web app I would pick sessions. Many people avoid them because they heard sessions don't work with several servers. Put them in Redis with Spring Session and every server can read them, at less than 1 ms extra per request.
+**For a single web app, choose sessions. Stored in Redis they work across servers, at less than 1 ms extra per request.**
 
-The part that goes wrong is the cookie. `HttpOnly` keeps the id away from JavaScript, `Secure` sends it over HTTPS only, and `SameSite=Lax` stops the browser from attaching it when another site sends a POST to yours. If the name starts with `__Host-`, a subdomain can't overwrite it. In Spring Boot these live under `server.servlet.session.cookie.*`.
+| Cookie attribute | Effect |
+| --- | --- |
+| `HttpOnly` | JavaScript can't read the id |
+| `Secure` | Sent over HTTPS only |
+| `SameSite=Lax` | Not attached when another site POSTs to yours |
+| Name starting with `__Host-` | A subdomain can't overwrite it |
 
-The session id has to change at login. Otherwise an attacker plants an id in the victim's browser, waits for them to log in and shares the session, which is called session fixation. Spring Security's `formLogin` changes it for you. If you write your own login endpoint, that job is yours, and you also have to call `securityContextRepository.saveContext(...)`, because Spring stopped saving it automatically in version 6.
+In Spring Boot, set these under `server.servlet.session.cookie.*`; Spring Session stores the sessions in Redis.
+
+The session id must change at login, or an attacker plants an id in the victim's browser and shares the session (session fixation). `formLogin` does it. In your own endpoint, change it and call `securityContextRepository.saveContext(...)`, because Spring stopped saving automatically in version 6.
 
 ## JWT and refresh tokens for many services and mobile
 
-Ten services from several teams can hardly share one session store, and a mobile app calls the API directly. This is where a JWT saves work, provided it is short-lived: 5 to 15 minutes. When it expires, the client presents a refresh token to get a new one, and refresh tokens are stored in the database, so you can cancel them. The details are in [the post on refresh token rotation](https://steelreed.com/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring/).
+**With many services or a mobile app, use a JWT that lives 5 to 15 minutes, plus a refresh token in the database that you can cancel.**
 
-Sometimes you need to block someone right now and can't wait 15 minutes. Then the server has to store state again: put the token's `jti` on a blocklist in Redis, or raise the user's token version so that every device is logged out at once. Each request now needs a lookup, which is almost a session again. So with a single web app, choosing JWT means more to configure and almost no benefit.
+When the JWT expires, the client presents the refresh token to get a new one, see [the post on refresh token rotation](https://steelreed.com/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring/).
+
+| To block right now, without waiting | How |
+| --- | --- |
+| One token | Put its `jti` on a blocklist in Redis |
+| All of a user's devices | Raise the user's token version |
+
+Both add a lookup to every request, which is almost a session again. So with a single web app, JWT means more to configure and almost no benefit.
 
 ## Checking the JWT algorithm and aud in Spring Security
 
-Checking JWTs in Spring Security 7 takes no more than this:
+**A valid signature isn't enough: the server must fix the algorithm itself and check that the token was issued for it.**
 
 ```java
 @Bean
@@ -173,15 +189,22 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 // token aud=notification-api -> 401; alg none -> 401; expired 2 minutes ago -> 401
 ```
 
-The `jws-algorithms` line is there because a token states its own algorithm in its header. If the server believes it, an attacker can write `alg: none`, or change RS256 to HS256 and sign with your own public key. The server has to decide the algorithm in advance.
-
-The `audiences` line is forgotten more often. A valid signature only tells you that the auth server issued this token. Who it was issued for is in the `aud` claim. If `booking-api` also accepts tokens meant for `notification-api`, one service that leaks a token is enough for an attacker to use it on the others.
+| Config line | Without it |
+| --- | --- |
+| `jws-algorithms` | The token states its own algorithm, so an attacker writes `alg: none`, or changes RS256 to HS256 and signs with your public key |
+| `audiences` | A token issued for `notification-api` works on `booking-api`, so one leaking service affects the others |
 
 ## Where an SPA stores its token: localStorage or a BFF
 
-Anything your JavaScript can read, malicious code on the page can read too, so neither `localStorage` nor `sessionStorage` is a good place. I would put a small backend between the browser and the API (a backend for frontend, or BFF). It holds the token, and the browser only has an `HttpOnly` cookie. Malicious code can still call the API while the page is open, but it can't take the token and keep using it for the next 29 days.
+**Anything your JavaScript can read, malicious code on the page can read too, so let a small backend hold the token instead.**
 
-Two older kinds still have their place. Basic auth sends the password with every request, so keep it for internal use over TLS. API keys suit machines calling machines, and the server stores only a hash of the key. For end users, passkeys are worth using instead of passwords, because the key is tied to the exact domain and a fake site can't trick anyone, as long as you have decided how people get back in after losing a device.
+That backend is called a BFF (backend for frontend). The browser only has an `HttpOnly` cookie. Malicious code can still call the API while the page is open, but can't take the token and use it for the next 29 days.
+
+| Other kinds | When to use |
+| --- | --- |
+| Basic auth | Internal only, over TLS, because the password goes with every request |
+| API key | Machines calling machines; the server stores only a hash |
+| Passkey | Instead of passwords for end users. The key is tied to the domain, so a fake site can't trick anyone, but plan how people get back in after losing a device |
 
 ## Exercises
 

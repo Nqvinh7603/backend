@@ -91,13 +91,13 @@ public ShippingCalculator(List<FeeStrategy> all) {
 - Tạo interface chỉ có một implementation, hoặc Strategy cho hai nhánh không đổi.
 ::::
 
-Bộ đồng bộ dữ liệu có một cờ `online`, và câu `if (online)` xuất hiện trong cả `sync()`, `retry()`, `conflict()` lẫn `progress()`. Lần trước thêm chế độ mới, người sửa nhớ ba chỗ và quên `retry()`. Dữ liệu được đẩy đi bằng 4G, khách trả tiền dung lượng. Giờ có yêu cầu thêm chế độ "chỉ qua Wi-Fi".
-
-Có một câu `if` thì chẳng sao. Ở đây bốn method cùng kiểm tra một điều kiện, nên mỗi lần thêm chế độ phải sửa đủ bốn chỗ và rất dễ sót.
+Bộ đồng bộ dữ liệu có một cờ `online`, và câu `if (online)` xuất hiện trong cả `sync()`, `retry()`, `conflict()` lẫn `progress()`. Lần trước thêm chế độ mới, người sửa nhớ ba chỗ và quên `retry()`. Dữ liệu được đẩy đi bằng 4G, khách trả tiền dung lượng. Giờ có yêu cầu thêm chế độ "chỉ qua Wi-Fi", tức là lại phải sửa đủ bốn chỗ.
 
 ## Tách if/else lặp lại thành Strategy pattern
 
-Cho mỗi cách đồng bộ một class, chung một interface. `DataSyncManager` giữ đúng một object và gọi nó. Ví dụ dưới đây rút gọn còn `sync()`, ba method kia làm y như vậy.
+**Cho mỗi cách đồng bộ một class, chung một interface. Thêm chế độ Wi-Fi là thêm một class mới, `CloudSync` đang chạy ổn không phải sửa.**
+
+Ví dụ rút gọn còn `sync()`, ba method kia làm y như vậy:
 
 ```java
 interface SyncStrategy { void sync(String data); }
@@ -122,17 +122,22 @@ manager.sync("logs");                                      // dry-run: logs
 DiscountPolicy best = (subtotal, nights) -> longStay.discount(subtotal, nights).max(promo.discount(subtotal, nights));
 ```
 
-Đó là Strategy. Chế độ Wi-Fi giờ là một class mới, `CloudSync` đang chạy ổn thì không phải sửa. Vì interface chỉ có một method, bạn đưa thẳng lambda vào cũng được, như dòng `dry-run`. Dòng cuối ghép hai chính sách giảm giá thành một, lấy mức cao hơn, mà không cần thêm class nào. Luật dài, cần tên và test riêng, thì vẫn nên viết thành class.
-
-Field `strategy` có `volatile` vì trạng thái mạng thường đổi ở một thread khác. Thiếu nó, thread đang đồng bộ có thể cứ dùng strategy cũ.
-
-Trước khi xoá đoạn `if` cũ, cho cả hai bản chạy trên cùng một bộ input rồi so kết quả. Việc tách nhánh và viết test so sánh này giao cho AI được.
+- Interface có một method thì truyền lambda được, như dòng `dry-run`. Luật dài, cần tên và test riêng thì vẫn viết thành class.
+- Dòng cuối ghép hai chính sách giảm giá, lấy mức cao hơn, không cần thêm class.
+- `volatile` là vì trạng thái mạng thường đổi ở thread khác. Thiếu nó, thread đang đồng bộ có thể cứ dùng strategy cũ.
+- Trước khi xoá `if` cũ, cho cả hai bản chạy cùng một bộ input rồi so kết quả. Việc này giao cho AI được.
 
 ## Chọn strategy theo mạng, cấu hình hoặc request
 
-Strategy không xoá được câu `if (online)`. Code vẫn phải quyết định dùng strategy nào, nhưng giờ quyết định đó chỉ nằm ở một nơi. Với bộ đồng bộ này, đó là nơi nghe trạng thái mạng: mạng đổi thì nó gọi `use(...)`, làm bằng [Observer](https://steelreed.com/posts/observer-pattern-va-spring-event/). Nếu lựa chọn cố định cho cả server thì chọn lúc khởi động bằng `@ConditionalOnProperty`.
+**Code vẫn phải quyết định dùng strategy nào, nhưng quyết định đó giờ chỉ nằm ở một nơi.**
 
-Trên backend, trường hợp hay gặp nhất là mỗi request một kiểu, ví dụ phí ship tuỳ hãng. Spring gom giúp mọi bean `FeeStrategy`, mình xếp chúng vào một `EnumMap` theo hãng:
+| Lựa chọn thay đổi theo | Chọn ở đâu |
+| --- | --- |
+| Trạng thái mạng | Nơi nghe mạng gọi `use(...)`, làm bằng [Observer](https://steelreed.com/posts/observer-pattern-va-spring-event/) |
+| Cấu hình, cố định cho cả server | Lúc khởi động, bằng `@ConditionalOnProperty` |
+| Từng request, ví dụ phí ship tuỳ hãng | `EnumMap` theo hãng, gom từ mọi bean `FeeStrategy` |
+
+Dòng cuối là trường hợp hay gặp nhất trên backend:
 
 ```java
 ShippingCalculator(List<FeeStrategy> all) {
@@ -144,11 +149,13 @@ ShippingCalculator(List<FeeStrategy> all) {
 }
 ```
 
-Khai trùng hay thiếu một hãng thì app không khởi động được, vẫn tốt hơn là để đơn hàng lỗi khi app đang phục vụ khách.
+Khai trùng hay thiếu một hãng thì app không khởi động được, vẫn tốt hơn là để đơn hàng lỗi khi đang phục vụ khách.
 
-Bean trong Spring mặc định chỉ có một object cho cả app, mọi request dùng chung. Vì vậy strategy đừng giữ dữ liệu của người dùng trong field, cần gì thì nhận qua tham số. Bài tập đầu tiên cho thấy quên điều này thì ra sao.
+Bean trong Spring mặc định là một object dùng chung cho mọi request. Strategy đừng giữ dữ liệu của người dùng trong field, cần gì thì nhận qua tham số (xem bài tập 1).
 
 ## Khi nào dùng if/else hoặc enum thay Strategy
+
+**Chỉ tách Strategy khi tập lựa chọn còn mở hoặc có nhánh cần dependency riêng. Còn lại thì `if` hoặc enum gọn hơn.**
 
 ```mermaid
 flowchart TD
@@ -159,9 +166,9 @@ flowchart TD
   ST --> SP["Spring: List → Map, kiểm lúc khởi động"]
 ```
 
-Hai ba nhánh ngắn, nằm một chỗ, cả năm không đổi thì để nguyên `if`. Nếu tập lựa chọn đã đóng, như trạng thái đơn hàng, thì enum có abstract method gọn hơn: tất cả ở một file, và compiler bắt mỗi hằng phải cài đủ. Hạn chế của enum là không inject được dependency vào nó, nên khi một nhánh cần HTTP client hay API key riêng thì sang Strategy.
+Với tập đóng như trạng thái đơn hàng, enum có abstract method để tất cả ở một file và compiler bắt mỗi hằng cài đủ. Enum không inject được dependency, nên nhánh nào cần HTTP client hay API key riêng thì sang Strategy.
 
-Mình thường đợi tới lần thứ hai, thứ ba có người thêm cùng một kiểu nhánh rồi mới tách. Tách sớm thì dễ chọn sai phần cần tách. Một interface có đúng một implementation, thêm vào "để sau này mở rộng", chỉ bắt người đọc mở thêm một file.
+Mình đợi tới lần thứ hai, thứ ba có người thêm cùng kiểu nhánh rồi mới tách, vì tách sớm dễ chọn sai phần cần tách. Interface có đúng một implementation chỉ bắt người đọc mở thêm một file.
 
 ## Bài tập
 

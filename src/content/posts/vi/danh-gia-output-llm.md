@@ -55,23 +55,22 @@ Kiểm bằng code trước vì rẻ, phần còn lại nhờ model chấm.
 - Đưa chính câu trả lời làm tài liệu đối chiếu.
 ::::
 
-Ai đó trong team sửa prompt của bot hỗ trợ cho "thân thiện hơn". Đọc thử năm câu thấy ổn, 312 unit test đều xanh, merge. Một tuần sau mới có người để ý: 18% câu trả lời về hoàn tiền nói khách có 30 ngày, trong khi chính sách là 14.
-
-Các test kia không sai. Chúng giả lập model, nên chỉ kiểm được phần code quanh nó: gọi đúng chưa, lỗi thì xử lý ra sao. Còn câu chữ model viết ra thì chưa ai kiểm.
+Team sửa prompt của bot hỗ trợ cho "thân thiện hơn". Đọc thử năm câu thấy ổn, 312 unit test đều xanh, merge. Một tuần sau, 18% câu trả lời về hoàn tiền nói khách có 30 ngày, trong khi chính sách là 14. Các test đó giả lập model, nên chưa ai kiểm câu chữ model viết ra.
 
 ## Xây golden set từ câu hỏi thật của khách
 
-Cùng một prompt, chạy hai lần ra hai câu khác nhau, nên `assertEquals` không dùng được. Thay vào đó, hãy đo tỉ lệ trả lời đúng: lấy khoảng 200 câu khách từng hỏi, mỗi câu kèm đáp án hoặc tiêu chí, rồi đếm xem bot đúng bao nhiêu câu. Bộ câu hỏi này gọi là tập vàng (golden set).
+**Đo tỉ lệ trả lời đúng trên khoảng 200 câu hỏi thật, vì cùng một prompt chạy hai lần ra hai câu khác nhau.**
 
-Câu hỏi lấy từ log thật và từ những lần bot trả lời sai. Chia theo nhóm, ví dụ hoàn tiền, giao hàng, câu gõ không dấu, vì con số chung hay che mất một nhóm đang tệ đi. Đáp án phải có người đọc và duyệt. Lấy luôn câu trả lời hiện tại làm đáp án thì nhanh, nhưng câu nào bot đang trả lời sai thì cái sai đó cũng thành đáp án. Cũng nên cất riêng vài chục câu, không xem tới khi sửa prompt, để biết prompt mới có đúng cả với những câu bạn chưa nhìn thấy không.
+`assertEquals` không dùng được với câu trả lời như vậy. Bộ câu hỏi, mỗi câu kèm đáp án hoặc tiêu chí, gọi là tập vàng (golden set).
+
+- Lấy câu từ log thật và từ những lần bot trả lời sai.
+- Chia nhóm, ví dụ hoàn tiền, giao hàng, câu gõ không dấu, vì con số chung hay che mất một nhóm đang tệ đi.
+- Đáp án phải có người duyệt. Lấy luôn câu trả lời hiện tại thì chỗ bot đang sai cũng thành đáp án.
+- Cất riêng vài chục câu, không xem khi sửa prompt, để thử prompt mới với câu bạn chưa nhìn thấy.
 
 ## Chấm câu trả lời bằng code và LLM-as-judge
 
-Nên kiểm bằng code trước, vì nhiều lỗi chỉ cần code thường là phát hiện được. Câu trả lời về hoàn tiền phải có "14 ngày", JSON phải đúng schema, phải có link tới nguồn. Phần này gần như không tốn chi phí, và cùng một câu trả lời thì luôn cho cùng kết quả.
-
-So độ giống bằng embedding thì nên tránh khi quyết định đúng sai. "Bạn có 30 ngày để hoàn tiền" và "Bạn có 14 ngày để hoàn tiền" có embedding rất gần nhau, trong khi số ngày, phần quan trọng nhất, lại khác nhau.
-
-Những gì còn lại, như có bám chính sách không, thì nhờ một model khác chấm, gọi là LLM-as-judge:
+**Kiểm bằng code trước, phần code không kiểm được mới nhờ một model khác chấm (LLM-as-judge).**
 
 ```java
 @Tag("llm-eval")   // chạy khi PR đổi prompt/model, và hằng đêm
@@ -97,13 +96,21 @@ class RefundAnswerEvalTest {
 }
 ```
 
-Model chấm cũng có thiên lệch (bias). Nó hay chấm cao những câu dài, câu có văn phong giống nó, và dễ cho đạt khi tiêu chí mơ hồ. Vì vậy hãy hỏi từng tiêu chí có đạt hay không thay vì cho điểm từ 1 tới 10, và dùng model khác họ với model đang được đánh giá. Trước khi tin, để người chấm tay 50 tới 100 câu rồi xem hai bên khớp bao nhiêu. Dưới 80% thì phải sửa tiêu chí trước khi dùng.
+| Cách chấm | Dùng cho | Lưu ý |
+| --- | --- | --- |
+| Code thường | Có "14 ngày", JSON đúng schema, có link tới nguồn | Gần như miễn phí, kết quả luôn như nhau |
+| Embedding | Tránh dùng để quyết định đúng sai | "30 ngày" và "14 ngày" có embedding rất gần nhau |
+| LLM-as-judge | Có bám chính sách không | Có thiên lệch (bias): chuộng câu dài, câu giống văn của nó, dễ cho đạt khi tiêu chí mơ hồ |
+
+Để giảm thiên lệch:
+
+1. Hỏi từng tiêu chí có đạt không, thay vì cho điểm từ 1 tới 10.
+2. Dùng model khác họ với model đang được đánh giá.
+3. Cho người chấm tay 50 tới 100 câu để so. Khớp dưới 80% thì sửa tiêu chí trước khi dùng.
 
 ## So tỉ lệ đạt với baseline trước khi merge
 
-Giả sử bản mới đạt 95%, còn bản đang chạy (baseline) đạt 96%. Với 200 câu, riêng sai số ngẫu nhiên đã làm kết quả xê dịch khoảng 1,5 điểm phần trăm mỗi chiều, nên chênh một điểm chưa đủ để kết luận bản mới kém hơn. Nhóm chỉ có 25 câu thì sai thêm một câu đã mất 4 điểm. Gặp kết quả sát ngưỡng thì chạy lại hai ba lần, hoặc thêm câu hỏi cho nhóm đó, rồi mở danh sách câu trượt ra đọc.
-
-Ngưỡng để chặn PR là kết quả của bản đang chạy trên production. Đừng đòi 100%, vì bản hiện tại cũng không đạt:
+**Ngưỡng chặn PR là kết quả của bản đang chạy production. Đừng đòi 100%, vì bản đó cũng không đạt.**
 
 ```mermaid
 flowchart LR
@@ -115,9 +122,18 @@ flowchart LR
   C -->|không| X["Chặn PR"]
 ```
 
-Chạy hết 200 câu tốn tiền và mất vài phút, nên để nó sau một tag riêng, chỉ chạy khi PR đụng tới prompt, model hay phần tìm tài liệu, cộng một lần mỗi đêm. Lần chạy đêm có lý do của nó: có những thay đổi không đi qua PR nào.
+Chênh lệch nhỏ chưa đủ để kết luận:
 
-Tên model là một trong số đó. Vài provider có tên dạng `-latest`, hôm nay trỏ bản này, tháng sau trỏ bản khác. Hãy ghi rõ phiên bản trong cấu hình. Với Claude thì mỗi mã như `claude-sonnet-5-6` đã là một bản cố định. Lên bản mới là một PR, và phải chạy qua golden set như mọi PR đổi prompt.
+| Số câu | Mức xê dịch |
+| --- | --- |
+| 200 câu | Sai số ngẫu nhiên khoảng 1,5 điểm phần trăm mỗi chiều, nên 95% chưa hẳn kém 96% |
+| Nhóm 25 câu | Sai thêm một câu đã mất 4 điểm |
+
+Kết quả sát ngưỡng thì chạy lại hai ba lần hoặc thêm câu cho nhóm đó, rồi đọc danh sách câu trượt.
+
+Chạy hết 200 câu tốn tiền và mất vài phút, nên để test sau một tag riêng. Chỉ chạy khi PR đụng tới prompt, model, phần tìm tài liệu, và một lần mỗi đêm.
+
+Lần chạy đêm bắt những thay đổi không qua PR, như tên model dạng `-latest` có thể trỏ sang bản khác. Hãy ghi rõ phiên bản. Với Claude, mã như `claude-sonnet-5-6` đã là bản cố định. Lên bản mới là một PR phải qua golden set.
 
 ## Bài tập
 

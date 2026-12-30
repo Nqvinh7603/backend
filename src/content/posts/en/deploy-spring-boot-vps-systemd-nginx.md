@@ -15,13 +15,13 @@ tags: [deployment, linux, systemd, nginx, blue-green, docker-compose]
 One VPS is enough for smooth deploys. Let systemd restart the app when it dies or the machine reboots, let Nginx hold HTTPS, then run the new version next to the old one and move customers over only once it is healthy. Keep the old version running for a few more minutes, and going back takes seconds.
 :::
 
-Your service runs on a 4 GB VPS with `nohup java -jar app.jar &`. Every deploy means killing the old version, starting the new one, and 40 seconds of 502 pages for customers. Last night the provider rebooted the machine. The app didn't come back, and nobody called until 8 in the morning.
-
-You don't need Kubernetes for this. Do the three things below in order, and each one helps as soon as it is done.
+Your service runs on a 4 GB VPS with `nohup java -jar app.jar &`. Every deploy gives customers 40 seconds of 502 pages. Last night the provider rebooted the machine, the app didn't come back, and nobody called until 8 in the morning.
 
 ## Run Spring Boot under systemd so it restarts by itself
 
-The first job is to have the app come back after a reboot like last night's. Ubuntu comes with systemd, the program that starts and watches the services on the machine. You describe the app in a file called a unit file:
+**Let systemd run the app, and it starts again by itself after a crash or a reboot.**
+
+systemd comes with Ubuntu and is the program that starts and watches services. You describe the app in a unit file:
 
 ```ini
 # /etc/systemd/system/order-api.service
@@ -42,17 +42,28 @@ SuccessExitStatus=143
 WantedBy=multi-user.target
 ```
 
-Run `systemctl enable --now order-api`. From now on a crashed app is started again after 5 seconds, a reboot brings it back, and `journalctl -u order-api -f` shows the log. The database password goes in `app.env` with mode 600. After editing the unit file, remember `systemctl daemon-reload`, or systemd keeps using the old one.
+| Task | Command |
+| --- | --- |
+| Start the app, now and after a reboot | `systemctl enable --now order-api` |
+| Read the log | `journalctl -u order-api -f` |
+| After editing the unit file | `systemctl daemon-reload`, or systemd keeps using the old one |
+
+The database password goes in `app.env` with mode 600.
 
 ## Set up Nginx as a reverse proxy with HTTPS from certbot
 
-The app is exposing port 8080 to the Internet without HTTPS. Put Nginx in front to receive requests on ports 80 and 443 and pass them to the app, and have the app listen on `127.0.0.1` only. Point your domain at the machine and run `sudo certbot --nginx -d api.example.com`; certbot gets the certificate, edits the Nginx config and redirects HTTP to HTTPS for you. Leave port 80 open, because every renewal needs it. Run `certbot renew --dry-run` today to check that renewal works before the certificate expires.
+**Nginx receives requests on ports 80 and 443 and passes them to the app, which listens on `127.0.0.1` only.**
 
-The firewall opens only 22, 80 and 443. If the app runs in Docker there is one more thing to watch: `ports: "8081:8080"` opens the port to the Internet even when ufw blocks it. Write `127.0.0.1:8081:8080`.
+1. Point your domain at the machine.
+2. Run `sudo certbot --nginx -d api.example.com`. certbot gets the certificate, edits the Nginx config and redirects HTTP to HTTPS.
+3. Run `certbot renew --dry-run` to check that renewal works.
+4. Open only 22, 80 and 443 in the firewall. Keep port 80, because every renewal needs it.
+
+In Docker, `ports: "8081:8080"` opens the port to the Internet even when ufw blocks it. Write `127.0.0.1:8081:8080`.
 
 ## Blue-green deploys with Docker Compose and Nginx reload
 
-That leaves the 40 seconds of 502 errors on every deploy. They happen between the moment the old version stops and the moment the new one is ready. The fix is to start the new version first, move requests over, and only then stop the old one, which is called a blue-green deploy.
+**Start the new version first, move requests over, then stop the old one, and customers see no 502. This is a blue-green deploy.**
 
 ```mermaid
 flowchart TD
@@ -63,7 +74,11 @@ flowchart TD
   G --> D
 ```
 
-From this step the app runs under Docker Compose, and `restart: unless-stopped` takes over from the unit file above. Compose has two services, `blue` (`127.0.0.1:8081`) and `green` (`127.0.0.1:8082`), both using `image: registry.example.com/order-api:${TAG}`. The Nginx config contains `upstream app { include /etc/nginx/upstream-app.conf; }`, and the script only has to change that small file:
+From this step the app runs under Docker Compose:
+
+- `restart: unless-stopped` replaces the unit file above.
+- Two services, `blue` (`127.0.0.1:8081`) and `green` (`127.0.0.1:8082`), both use `image: registry.example.com/order-api:${TAG}`.
+- Nginx has `upstream app { include /etc/nginx/upstream-app.conf; }`, and the script only changes that small file.
 
 ```bash
 #!/usr/bin/env bash
@@ -85,21 +100,28 @@ echo "$NEXT" > live
 # rollback: write $LIVE's port back into the upstream, reload Nginx, write $LIVE to the live file
 ```
 
-`reload` doesn't interrupt running requests: the old Nginx workers finish the requests they hold before they exit, and new workers accept requests with the new config. If the new version isn't healthy after 60 seconds the script stops, and customers stay on the old one without noticing.
-
-Don't fold it into one line as `nginx -t && systemctl reload nginx`. With `set -e`, bash carries on when the left side of `&&` fails, the `live` file is written wrongly, and the next deploy replaces the very version that is serving customers.
-
-`/actuator/health/readiness` is there by default since Spring Boot 4. On Boot 3 outside Kubernetes, turn on `management.endpoint.health.probes.enabled=true`.
+- `reload` doesn't interrupt running requests: old Nginx workers finish them before they exit.
+- Don't write `nginx -t && systemctl reload nginx` on one line. With `set -e`, bash carries on when the left side of `&&` fails and writes `live` wrongly, so the next deploy replaces the version serving customers.
+- `/actuator/health/readiness` is there by default since Spring Boot 4. On Boot 3 outside Kubernetes, turn on `management.endpoint.health.probes.enabled=true`.
 
 ## Rollback, migrations and RAM while both versions run
 
-While the old version is running you can roll back quickly, so leave it up for another 5 to 10 minutes. To roll back, write the old port into the upstream file, reload Nginx, then write the old version's name (`blue` or `green`) into the `live` file. If you forget that last step, the next deploy replaces the version that is serving customers.
+**A rollback only works while the old version is still running and the database still fits the old code.**
 
-A rollback only works if the database is still compatible with the old code. Both versions share one PostgreSQL, so a migration that renames or drops a column in the same deploy breaks the old version at once, even before anyone rolls back. Add the new column first, and drop the old one in a later deploy.
+Leave the old version up for another 5 to 10 minutes. To roll back:
 
-Small machines easily run out of RAM during a deploy. For those few minutes there are two JVMs plus PostgreSQL, so on 4 GB you have to size `-Xmx` for both. Scheduled jobs also run in both versions and need [a shared lock](https://steelreed.com/en/posts/cron-job/). WebSocket and SSE connections stay with the old worker until they close, so set `worker_shutdown_timeout` and have clients reconnect.
+1. Write the old port into the upstream file.
+2. Reload Nginx.
+3. Write the old version's name (`blue` or `green`) into the `live` file. If you forget, the next deploy replaces the version serving customers.
 
-This setup suits one machine and a few services. If the machine fails, both versions go down with it. When that risk is no longer acceptable, add a second machine and a load balancer.
+| Shared by both versions | What to do |
+| --- | --- |
+| PostgreSQL | Add the new column first and drop the old one in a later deploy. Renaming or dropping in the same deploy breaks the old version at once |
+| RAM | On 4 GB, size `-Xmx` for both JVMs plus PostgreSQL |
+| Scheduled jobs | Use [a shared lock](https://steelreed.com/en/posts/cron-job/), because jobs run in both versions |
+| WebSocket and SSE connections | They stay with the old worker until they close. Set `worker_shutdown_timeout` and have clients reconnect |
+
+This suits one machine and a few services. If the machine fails, both versions go down; when that risk is no longer acceptable, add a second machine and a load balancer.
 
 ## Exercises
 

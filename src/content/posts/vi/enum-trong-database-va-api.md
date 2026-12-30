@@ -82,15 +82,16 @@ Java serialization và Jackson mặc định chỉ ghi tên hằng, không ghi f
 - Chia partition theo `hashCode()` của enum thì hai máy ra hai kết quả.
 ::::
 
-Enum trạng thái đơn đang có `PENDING, SHIPPED`. Team cần thêm `PAID`, và để cho đúng trình tự nghiệp vụ thì chèn vào giữa. Test xanh, deploy không có lỗi. Hôm sau kế toán hỏi vì sao 18.000 đơn đã giao từ tháng trước giờ lại hiện "đã trả tiền".
-
-Log không có exception nào. Cột trạng thái được khai báo bằng `@Enumerated` trống, mà mặc định của JPA là `ORDINAL`: lưu vị trí của hằng trong enum. `SHIPPED` trước đây đứng thứ hai nên được lưu là `1`. Giờ vị trí `1` là `PAID`.
+Enum trạng thái đơn đang có `PENDING, SHIPPED`, team chèn thêm `PAID` vào giữa. Test xanh, deploy không có lỗi. Hôm sau kế toán hỏi vì sao 18.000 đơn đã giao từ tháng trước giờ lại hiện "đã trả tiền". `@Enumerated` để trống thì JPA dùng `ORDINAL`, tức lưu vị trí của hằng: `SHIPPED` được lưu là `1`, mà giờ vị trí `1` là `PAID`.
 
 ## Lưu enum bằng `EnumType.STRING` hoặc `AttributeConverter`
 
-Đổi thành `@Enumerated(EnumType.STRING)` thì cột chứa chữ `SHIPPED`. Đổi thứ tự hằng không ảnh hưởng dữ liệu, mở bảng bằng SQL cũng đọc hiểu ngay. Mình chọn cách này cho hầu hết trường hợp. Nhược điểm là tên hằng bị gắn với dữ liệu: đổi `SHIPPED` thành `DELIVERED` trong code thì phải có migration sửa các dòng cũ.
+**Lưu enum bằng chữ hoặc bằng mã riêng, đừng lưu vị trí. Đổi thứ tự hằng khi đó không làm sai dữ liệu cũ.**
 
-Khi tên có khả năng đổi, hoặc cột đang chứa mã của một hệ thống cũ như `C`, `B`, thì cho mỗi hằng một mã riêng và để converter dịch qua lại:
+| Cách lưu | Khi nào dùng | Nhược điểm |
+| --- | --- | --- |
+| `@Enumerated(EnumType.STRING)` | Hầu hết trường hợp, đọc bảng bằng SQL là hiểu | Đổi tên hằng thì phải có migration sửa dòng cũ |
+| Mã riêng và converter | Tên có thể đổi, hoặc cột đang chứa mã hệ thống cũ như `C`, `B` | Phải viết converter |
 
 ```java
 public enum PaymentMethod {
@@ -115,29 +116,44 @@ class PaymentMethodConverter implements AttributeConverter<PaymentMethod, String
 // fromCode("W") -> E_WALLET; fromCode("X") -> IllegalArgumentException
 ```
 
-Gặp mã lạ thì ném lỗi, đừng trả `null`. Lỗi ở đầu bài khó phát hiện cũng vì dữ liệu bị đọc sai mà không có exception. Viết thêm một test chạy qua hết `values()` và kiểm `fromCode(m.code()) == m`, để hằng thêm sau này cũng được kiểm tra.
+Gặp mã lạ thì ném lỗi, đừng trả `null`, để dữ liệu sai không lọt qua mà không ai biết. Viết test chạy qua hết `values()` và kiểm `fromCode(m.code()) == m`, để hằng thêm sau cũng được kiểm.
 
-Bảng đã lỡ lưu `ORDINAL` thì thêm một cột chữ, chép dữ liệu sang theo đúng thứ tự enum lúc dữ liệu được ghi, rồi mới đổi code. Với 18.000 đơn kia, việc đầu tiên là đưa `PAID` xuống cuối enum để dữ liệu cũ đọc lại cho đúng. Nhớ xem riêng những đơn được ghi sau lần deploy, vì số `1` và `2` của chúng theo thứ tự mới.
+Bảng đã lỡ lưu `ORDINAL` thì sửa theo thứ tự:
+
+1. Đưa `PAID` xuống cuối enum để dữ liệu cũ đọc lại cho đúng.
+2. Xem riêng những đơn ghi sau lần deploy, vì số `1` và `2` của chúng theo thứ tự mới.
+3. Thêm cột chữ, chép dữ liệu theo đúng thứ tự enum lúc dữ liệu được ghi, rồi mới đổi code.
 
 ## Sửa CHECK constraint trước khi deploy hằng enum mới
 
-Lưu bằng chữ rồi thì thêm `E_WALLET` có vẻ chỉ là một dòng Java. Nhưng cột loại này thường có CHECK constraint liệt kê các giá trị hợp lệ, do team viết hoặc do Hibernate sinh ra khi tạo bảng. Deploy code trước, migration sau thì khoảng giữa hai lần đó mọi đơn trả bằng ví đều INSERT lỗi. Cho migration nới constraint chạy trước, rồi mới tới bản code biết ghi giá trị mới.
+**Chạy migration nới CHECK constraint trước, rồi mới deploy code ghi giá trị mới.**
 
-Mình vẫn giữ constraint dù nó thêm một bước. Có nó thì một câu UPDATE gõ tay sai chính tả sẽ bị database từ chối.
+Cột lưu enum thường có CHECK constraint liệt kê giá trị hợp lệ, do team viết hoặc Hibernate sinh ra khi tạo bảng. Deploy code trước thì mọi đơn `E_WALLET` đều INSERT lỗi cho tới khi migration chạy.
+
+Vẫn nên giữ constraint dù thêm một bước, vì nó từ chối câu UPDATE gõ tay sai chính tả.
 
 ## Dùng `UNKNOWN` để client cũ đọc được hằng enum mới
 
-Database thì team tự sửa được, còn app trên điện thoại của khách thì phải chờ họ cập nhật. Server vừa trả `"paymentMethod": "E_WALLET"`, app bản cũ parse JSON bằng Jackson sẽ ném `InvalidFormatException`, và hỏng luôn cả response chứ không riêng trường đó. Client viết bằng Kotlin hay TypeScript mà `when` hoặc `switch` không có nhánh dự phòng cũng gặp chuyện tương tự.
+**Phía đọc response cần sẵn một hằng `UNKNOWN`, vì app cũ gặp giá trị lạ sẽ hỏng cả response.**
 
-Vì vậy phía đọc response nên có sẵn một hằng `UNKNOWN` gắn `@JsonEnumDefaultValue` và bật `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`. Chỉ gắn annotation mà quên bật thì vẫn lỗi như cũ. Với Jackson 2, cờ này nằm trong `DeserializationFeature`, sang Jackson 3 (Spring Boot 4 dùng bản này) nó chuyển qua `EnumFeature`. Màn hình gặp `UNKNOWN` thì hiện "Phương thức khác" là đủ.
+Server vừa trả `"paymentMethod": "E_WALLET"` thì app cũ dùng Jackson ném `InvalidFormatException`. Client Kotlin hay TypeScript có `when` hoặc `switch` thiếu nhánh dự phòng cũng gặp chuyện tương tự.
 
-Chiều ngược lại thì phải chặt. Client gửi lên một phương thức server không biết thì trả 400 kèm các giá trị hợp lệ. Nếu nhận thành `UNKNOWN` mà không báo lỗi, bạn đang lưu một đơn không rõ trả bằng gì.
+1. Gắn `@JsonEnumDefaultValue` cho `UNKNOWN`.
+2. Bật `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`, quên thì vẫn lỗi. Cờ này nằm trong `DeserializationFeature` ở Jackson 2, và `EnumFeature` ở Jackson 3 (Spring Boot 4 dùng bản này).
+3. Màn hình gặp `UNKNOWN` thì hiện "Phương thức khác".
+
+Phía nhận request thì phải chặt: giá trị lạ trả 400 kèm các giá trị hợp lệ. Nhận thành `UNKNOWN` là bạn lưu một đơn không rõ trả bằng gì.
 
 ## `EnumSet`, `EnumMap` và `hashCode()` của enum trong JVM
 
-Khi enum chỉ dùng bên trong một JVM, thứ tự hằng lại có ích. `EnumSet` giữ mỗi hằng bằng một bit, `EnumMap` là một mảng đánh số theo thứ tự, nên cả hai nhanh và gọn hơn `HashSet`, `HashMap`. Key là enum thì cứ dùng chúng. Muốn có một singleton thuần Java, enum với đúng một hằng cũng là cách gọn nhất, còn trong Spring thì đã có bean.
+**Trong một JVM, key là enum thì dùng `EnumSet`, `EnumMap`. Ra ngoài JVM thì không dùng `hashCode()` của enum.**
 
-Riêng `hashCode()` của enum thì không được dùng bên ngoài JVM. Nó đổi theo mỗi lần chạy JVM, nên nếu dùng để chia partition hay shard thì hai máy tính ra hai kết quả. Hãy tính theo `name()` hoặc mã riêng.
+| Công cụ | Cần biết |
+| --- | --- |
+| `EnumSet` | Mỗi hằng một bit, nhanh và gọn hơn `HashSet` |
+| `EnumMap` | Mảng đánh số theo thứ tự hằng, nhanh và gọn hơn `HashMap` |
+| Enum một hằng | Cách gọn nhất để có singleton thuần Java. Trong Spring đã có bean |
+| `hashCode()` | Đổi theo mỗi lần chạy JVM, nên hai máy chia partition hay shard ra hai kết quả. Tính theo `name()` hoặc mã riêng |
 
 ## Bài tập
 

@@ -86,15 +86,11 @@ The handler checks the signature and amount, then updates only orders waiting fo
 - Returning an error to a resent IPN, so the gateway keeps resending.
 ::::
 
-A Kafka consumer saves a "transfer successful" notification to the database and crashes before committing its offset. The partition goes to another pod, which reads again from the old offset, and 8,000 customers get the notification a second time. Some think they were charged twice, others call support.
-
-The same month, the payment gateway sends the result of one order three times and the handler awards loyalty points for all three.
-
-Kafka and the gateway are both working as designed. Kafka guarantees delivery at least once, and the gateway keeps sending until it gets a confirmation code. The receiver has to know which messages it has already handled.
+A Kafka consumer saves a "transfer successful" notification and crashes before committing its offset. Another pod reads again from the old offset, and 8,000 customers get the notification a second time. The same month, the payment gateway sends one order's result three times and the handler awards points for all three. Both senders work as designed, so the receiver has to know which messages it has already handled.
 
 ## Store the message_id in the same transaction as the business data
 
-To know whether a message has been handled, you have to store its id. The easy mistakes are where and when you store it. If you do the work first and store the id in another transaction, duplicates are still possible, because after a crash in between the work is done again. The id and the business change must commit together or roll back together.
+**The message id and the business change must commit or roll back together, or a crash in between makes the work run again.**
 
 ```java
 @KafkaListener(topics = "wallet-transactions", groupId = "notification")
@@ -109,19 +105,32 @@ public void onFundTransfer(FundTransferEvent event) {
 // Crash before the offset commit: the message comes back, the INSERT hits the primary key, skip.
 ```
 
-The primary key of `processed_message` is `(consumer_group, message_id)`, so two groups reading the same topic don't get in each other's way. When a message arrives a second time, the `INSERT` adds no row, the method returns, and the offset is still committed. Keep these rows longer than the topic's retention plus however far back you might want to replay, then delete them in batches.
+- The primary key is `(consumer_group, message_id)`, so two groups reading the same topic don't affect each other.
+- Keep these rows longer than the topic's retention plus however far back you might replay, then delete them in batches.
 
-This only covers what lives in the database. An email or an API call that has gone out can't be rolled back. An "order delivered" email arriving twice hurts nobody, so accept it. A refund is different: write it as a row in a to-do table and let a worker call the API with an idempotency key that belongs to that row.
+An email or API call that has gone out can't be rolled back. An "order delivered" email arriving twice is acceptable. Write a refund as a row in a to-do table, and let a worker call the API with an idempotency key fixed to that row.
 
 ## Keep the message_id the same when the producer resends
 
-Checking by `message_id` isn't enough when the sender creates new ids. The sender hits a timeout, calls its own send method again, and that method generates a new id. To the consumer these are two different messages. So generate the id once and store it with the data, for example in the outbox row. If you already have a business key such as a transaction number, use that.
+**Generate the id once and store it with the data, because a resend with a new id looks like a different message to the consumer.**
 
-Kafka has a feature called the idempotent producer, and the name makes it easy to think this is solved. When the broker has written a batch but the ack gets lost, the producer sends it again, and the broker looks at the batch's sequence number and knows it already has it. It has been on by default since Kafka 3.0. But it only recognises retries made by the client itself. If your code calls `send()` twice, or the producer restarts, the broker sees new records.
+Store the id in the outbox row, or use a business key such as a transaction number. Kafka's idempotent producer, on by default since 3.0, only stops part of this:
+
+| Situation | Does the broker see the duplicate? |
+| --- | --- |
+| The ack is lost and the client resends the batch | Yes, by the batch's sequence number |
+| Your code calls `send()` twice | No |
+| The producer restarts | No |
 
 ## Handle repeated IPNs with a conditional UPDATE
 
-A gateway like VNPay reports the result in two ways. The return URL brings the customer back to your site. It goes through the browser, so the customer can edit it, and if they close the tab it never arrives. The IPN is the gateway calling your backend directly, with a signature. Trust the IPN. Use the return URL only to open a page that asks your backend how the order is doing.
+**Update orders from the IPN, and change the status only while the order is waiting for payment.**
+
+| | Return URL | IPN |
+| --- | --- | --- |
+| Path | Through the customer's browser | The gateway calls your backend directly, signed |
+| Risk | The customer can edit it, or close the tab before it arrives | May be sent many times |
+| Use it to | Open a page that asks the backend for the order's status | Update the order |
 
 ```java
 @GetMapping("/payment/ipn")
@@ -138,13 +147,15 @@ public IpnReply ipn(@RequestParam Map<String, String> params) {
 }
 ```
 
-The order of the checks matters. Until the signature is right, every other parameter could be forged. The amount has to match the order in your database, or someone pays 10,000 dong for an order worth a million. Only then does the status come in.
+1. Check the signature first, because until it is right every parameter could be forged.
+2. Compare the amount with the order, or someone pays 10,000 dong for an order worth a million.
+3. Change the status with `UPDATE ... WHERE status = 'PENDING_PAYMENT'`. If two IPNs arrive together, only one statement changes the row.
+4. Award points only when `changed == 1`, in the same transaction. For email, write a row to the to-do table and let a worker send it later.
+5. Give a resend the "already confirmed" code. Answer with an error and the gateway keeps sending.
 
-Two IPNs can arrive at the same moment and both get past `isFinal()`. Then `UPDATE ... WHERE status = 'PENDING_PAYMENT'` makes sure only one IPN changes the status: one statement changes a row, the other changes none. Work that may only happen once, such as awarding points, belongs under `changed == 1`, in the same transaction. An email can't be rolled back, so in that transaction only write a row to the to-do table and let a worker send it later.
+Sometimes the IPN never comes. You need a job that finds orders `PENDING_PAYMENT` for more than a few minutes, calls the gateway's query API and goes through the same update. Past the payment deadline they become `EXPIRED`.
 
-A resend has to get the "already confirmed" code from the gateway's documentation. Answer with an error and it assumes you never received it and keeps sending.
-
-Sometimes the IPN never comes at all, for example because your server was being deployed when the gateway called. You need a job that finds orders that have been `PENDING_PAYMENT` for more than a few minutes, calls the gateway's query API and goes through the same update as above. Past the payment deadline they become `EXPIRED`. Money that arrives after the order has expired needs its own handling, see [the post about late IPNs](https://steelreed.com/en/posts/thanh-toan-ipn-muon-va-doi-soat/).
+Money that arrives after the order has expired needs its own handling, see [the post about late IPNs](https://steelreed.com/en/posts/thanh-toan-ipn-muon-va-doi-soat/).
 
 ## Exercises
 

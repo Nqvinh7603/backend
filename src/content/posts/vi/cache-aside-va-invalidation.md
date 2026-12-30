@@ -152,9 +152,7 @@ API hồ sơ khách hàng mất 80 ms. Bạn đặt Redis phía trước, còn 5
 
 ## Vì sao cache-aside trả dữ liệu cũ sau khi cập nhật
 
-App đang đọc theo kiểu cache-aside: hỏi Redis trước, có thì trả luôn. Không có (cache miss) thì đọc database, cất kết quả vào Redis kèm hạn sống (TTL) mười phút, rồi trả về. Khi khách sửa tuổi, code chỉ ghi vào database. Redis vẫn giữ số 33 cho tới khi key hết hạn, nên F5 vẫn thấy 33.
-
-Vậy lúc ghi cũng phải xử lý key trong cache. Dòng cuối trong hình là bước còn thiếu:
+**Code chỉ ghi database mà không xử lý key trong Redis, nên cache giữ số 33 cho tới khi key hết hạn.**
 
 ```mermaid
 sequenceDiagram
@@ -167,19 +165,24 @@ sequenceDiagram
   Note over A,D: Ghi: commit DB, rồi DEL key
 ```
 
-Bước này chỉ có một dòng code, nhưng dễ sai ở hai điểm là làm gì với key và làm vào lúc nào.
+Đây là cache-aside: Redis không có (cache miss) thì đọc database rồi cất lại kèm hạn sống (TTL) mười phút. Dòng cuối trong hình là bước còn thiếu.
 
 ## Cập nhật dữ liệu thì xoá key, đừng SET giá trị mới
 
-Nhiều người sẽ nghĩ tới việc `SET` luôn số 34 vào Redis. Khi chỉ có một người sửa thì cách này đúng. Khi hai request cùng sửa thì có thể sai: request đầu ghi 34, request sau ghi 35, database giữ 35. Nhưng lệnh `SET` của request đầu tới Redis sau cùng, và cache giữ 34 cho tới hết TTL.
+**`DEL` không mang theo giá trị, nên hai lệnh xoá tới theo thứ tự nào thì lượt đọc sau cũng lấy số đúng từ database.**
 
-`DEL` không mang theo giá trị nào. Hai lệnh xoá tới theo thứ tự nào thì key cũng trống, và lượt đọc sau sẽ lấy số đúng từ database.
+| Hai request cùng sửa, 34 rồi 35 | Database | Cache |
+| --- | --- | --- |
+| `SET`, lệnh của request đầu tới Redis sau cùng | 35 | 34 cho tới hết TTL |
+| `DEL`, thứ tự nào cũng vậy | 35 | Trống |
+
+`SET` chỉ đúng khi có một người sửa.
 
 ## Xoá key sau khi commit với @TransactionalEventListener
 
-Nếu xoá key trước rồi mới ghi database, một lượt đọc chen vào giữa sẽ thấy key trống, đọc ra 33 và cất lại 33. Với key có nhiều người đọc, gần như lần sửa nào cũng gặp lỗi này.
+**Xoá key trước khi commit thì một lượt đọc chen vào giữa sẽ đọc ra 33 và cất lại 33. Phải đợi commit xong mới xoá.**
 
-Đặt lệnh xoá sau lệnh `UPDATE` mà cả hai nằm trong một method `@Transactional` thì vẫn là lỗi đó. Lúc xoá, transaction chưa commit, nên người khác vẫn đọc ra 33. Phải đợi commit:
+Đặt lệnh xoá sau `UPDATE` trong cùng một method `@Transactional` vẫn là xoá trước commit. Với key có nhiều người đọc, gần như lần sửa nào cũng gặp lỗi này.
 
 ```java
 public Customer find(long id) {
@@ -203,25 +206,37 @@ void evict(CustomerChanged e) {
 }
 ```
 
-`redis` ở đây là một lớp bọc mỏng do bạn viết, bắt lỗi khi đọc và ghi cache rồi coi như cache miss. Nhớ đặt timeout ngắn: client Lettuce mặc định chờ tới 60 giây, nên Redis treo là API treo theo dù database vẫn khoẻ.
-
-Để ý thêm: publish event khi không có transaction nào đang chạy thì listener bị bỏ qua mà không báo gì, nên quên `@Transactional` ở `updateAge` là lỗi F5 quay lại. Phần thử lại chỉ nên hai ba lần, vì người dùng đang chờ response.
+- `redis` là lớp bọc mỏng do bạn viết, bắt lỗi khi đọc và ghi cache rồi coi như cache miss.
+- Đặt timeout ngắn cho nó. Client Lettuce mặc định chờ tới 60 giây, nên Redis treo là API treo theo.
+- Quên `@Transactional` ở `updateAge` thì listener bị bỏ qua mà không báo gì, và lỗi F5 quay lại.
+- Chỉ thử lại hai ba lần, vì người dùng đang chờ response.
 
 ## Race condition còn lại, replica trễ và lệnh DEL lỗi
 
-Xoá đúng thứ tự rồi vẫn còn một race condition hiếm gặp. Một lượt đọc bị miss, đọc ra 33 ngay trước khi bạn commit, rồi chậm lại và cất 33 vào Redis sau lệnh `DEL`. Khi đó cache sai tối đa khoảng mười phút, tới lúc hết TTL. Nếu dữ liệu không được phép sai lâu như vậy thì xoá thêm lần nữa sau vài trăm mili giây, hoặc lưu kèm version để bản cũ không đè được bản mới.
+**Xoá sau commit vẫn còn ba khe để bản cũ lọt vào cache, nên key nào cũng cần TTL để giới hạn thời gian sai.**
 
-Đọc từ replica thì lỗi này dễ xảy ra hơn nhiều. Nếu replica trễ một giây, lượt đọc ngay sau khi xoá key vẫn lấy về bản cũ rồi cất vào cache. Khi miss, hãy đọc từ primary.
+| Khe còn lại | Chuyện xảy ra | Cách xử lý |
+| --- | --- | --- |
+| Race condition hiếm gặp | Lượt đọc bị miss, đọc ra 33 ngay trước commit rồi cất vào Redis sau lệnh `DEL` | Sai tối đa khoảng mười phút. Không chấp nhận được thì xoá thêm lần nữa sau vài trăm mili giây, hoặc lưu kèm version |
+| Replica trễ | Đọc ngay sau khi xoá key vẫn ra bản cũ | Khi miss, đọc từ primary |
+| `DEL` không tới Redis | Mạng rớt, Redis failover, hoặc pod bị kill ngay sau commit | App một service: thử lại cộng với TTL |
 
-Trường hợp cuối là lệnh `DEL` không tới được Redis vì mạng rớt, Redis đang failover hoặc pod bị kill ngay sau commit. App một service thì thử lại cộng với TTL là đủ để bắt đầu. Đã có sẵn bảng outbox thì ghi key cần xoá vào đó, cùng transaction với `UPDATE`, để pod chết thì key đó vẫn được xoá sau. Khi nhiều service cùng ghi một bảng, dùng CDC, chẳng hạn Debezium đọc log của database rồi xoá key, khỏi phải đi sửa từng chỗ ghi.
+Đã có bảng outbox thì ghi key cần xoá vào đó, cùng transaction với `UPDATE`, để pod chết thì key vẫn được xoá sau. Nhiều service cùng ghi một bảng thì dùng CDC, chẳng hạn Debezium đọc log của database rồi xoá key.
 
 ## Dữ liệu nào nên dùng cache-aside
 
-Cache-aside hợp với dữ liệu đọc nhiều, sửa ít và được phép cũ vài phút, như sản phẩm, hồ sơ, bài viết. Để biết nó có ích không, nhìn hit rate, tức tỉ lệ lượt đọc trúng cache. Với 10.000 lượt đọc mỗi giây, hit rate 95% để lọt 500 query xuống database, 99% chỉ để lọt 100.
+**Cache-aside hợp với dữ liệu đọc nhiều, sửa ít và được phép cũ vài phút.**
 
-Danh mục nhỏ gần như không đổi, như tỉnh thành, thì để hẳn trong RAM của app bằng Caffeine. Lượt xem thì cộng dồn trong Redis rồi định kỳ ghi xuống database, chấp nhận mất một ít nếu Redis chết. Còn số dư lúc duyệt rút tiền thì đọc thẳng database.
+| Dữ liệu | Cách làm |
+| --- | --- |
+| Sản phẩm, hồ sơ, bài viết | Cache-aside |
+| Danh mục nhỏ gần như không đổi, như tỉnh thành | Để trong RAM của app bằng Caffeine |
+| Lượt xem | Cộng dồn trong Redis, định kỳ ghi database, chấp nhận mất một ít nếu Redis chết |
+| Số dư lúc duyệt rút tiền | Đọc thẳng database |
 
-Khi cache đã chạy đúng, việc tiếp theo là chuyện nó hỏng hoặc hết hạn hàng loạt, có ở bài [Sự cố cache](https://steelreed.com/posts/su-co-cache-avalanche-breakdown-penetration/).
+Để biết cache có ích không, nhìn hit rate, tức tỉ lệ lượt đọc trúng cache. Với 10.000 lượt đọc mỗi giây, hit rate 95% để lọt 500 query xuống database, 99% chỉ để lọt 100.
+
+Khi cache hỏng hoặc hết hạn hàng loạt thì xem bài [Sự cố cache](https://steelreed.com/posts/su-co-cache-avalanche-breakdown-penetration/).
 
 ## Bài tập
 

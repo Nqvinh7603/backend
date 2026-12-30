@@ -80,19 +80,23 @@ When many requests update one row, neither a new database nor sharding helps, be
 - Inserting row by row into ClickHouse causes *too many parts* errors.
 ::::
 
-The meeting had nearly decided: move the orders table from PostgreSQL to Cassandra, because it is big and writes are slow. Someone asked to measure first. 50 million orders a day is about 580 per second, and five times that at rush hour makes 2,900. That isn't small, but when the system was actually slow it was doing only a few hundred.
-
-A closer look showed those minutes were a flash sale, and every request was waiting to update the row `product_id = 42`. On Cassandra there would still be one product 42 for everyone to fight over, and the team would lose the transaction that takes stock and creates the order together.
+A team plans to move its orders table from PostgreSQL to Cassandra because writes are slow. 50 million orders a day is about 580 per second, 2,900 at five times that in rush hour, but the slow minutes had only a few hundred. Those minutes were a flash sale, with every request waiting to update the row `product_id = 42`. Cassandra would keep that fight and lose the transaction that takes stock and creates the order.
 
 ## Read and write limits of one PostgreSQL/MySQL machine
 
-For quick math on a mid-range machine, take these numbers: about 20,000 reads per second by key, about 1,000 write transactions, and only around 200 when everyone fights over one row. These are cautious figures for transactions with a few statements. A strong machine with short transactions can handle much more, so run a load test with your own transaction.
+**Ask whether requests update the same row before asking how many there are, because fighting over a row cuts writes fivefold.**
 
-What matters is the gap between the last two. It's the same machine, and whether requests collide makes a fivefold difference. So ask first whether requests touch the same row, and only then how many there are.
+| Load on a mid-range machine | Per second, roughly |
+| --- | --- |
+| Reads by key | 20,000 |
+| Writes | 1,000 transactions |
+| Writes, everyone fighting over one row | 200 transactions |
+
+These are cautious figures for transactions with a few statements, so run a load test with your own transaction.
 
 ## Reducing contention when many requests update one row
 
-If a moderate number of requests compete for row 42, one conditional `UPDATE` is enough. Don't read the stock, calculate in Java and write it back. With a lock you hold it longer, and without one it's easy to oversell.
+**With moderate contention, one conditional `UPDATE` is enough. If it still jams, split that row into several sub-rows.**
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = 42 AND stock > 0;  -- 0 rows: sold out
@@ -102,11 +106,16 @@ UPDATE product_stock SET stock = stock - 1
 WHERE product_id = 42 AND bucket = ? AND stock > 0;
 ```
 
-With ten sub-rows, up to ten requests can update at once. The drawback shows near the end of the stock: one bucket is empty while another still has some, so you try a few more before saying it's sold out. With even bigger crowds, put Redis in front to turn people away early. Sharding does nothing here, because row 42 still lives entirely on one machine.
+| Approach | Trade-off |
+| --- | --- |
+| Read the stock, calculate in Java, write it back | Avoid it: with a lock you hold it longer, without one it's easy to oversell |
+| Split into 10 buckets | Up to ten requests update at once. Near the end of the stock you try a few more buckets before saying it's sold out |
+| Redis in front | For even bigger crowds, to turn people away early |
+| Sharding | No help, row 42 still lives entirely on one machine |
 
 ## NewSQL, Cassandra or sharding when one machine isn't enough
 
-There are cheaper steps before splitting data across machines: fix queries and indexes, move old data out, add a cache, add replicas for reads, partition the large tables. If that still isn't enough, choose with the diagram below.
+**Split data across machines only when fixing queries and indexes, archiving, caching, replicas and partitioning still aren't enough.**
 
 ```mermaid
 flowchart TD
@@ -119,22 +128,28 @@ flowchart TD
   F -->|"metrics over time"| K["TimescaleDB"]
 ```
 
-If you need to change several records in one transaction, stay with a SQL database. You can shard PostgreSQL or MySQL with Citus or Vitess, or use a NewSQL database such as TiDB or CockroachDB. The latter split data by themselves and still keep transactions across machines, but every commit waits for a majority of machines to agree, which costs one or two more network round trips.
+| Choice | Fits when | Trade-off |
+| --- | --- | --- |
+| Sharding with Citus or Vitess | You need multi-record transactions | Still PostgreSQL or MySQL |
+| NewSQL: TiDB, CockroachDB | Same, and you want data split for you | A commit waits for a majority of machines, one or two more network round trips |
+| Cassandra, ScyllaDB | Very heavy writes, always read by one key, like messages by conversation | You must know the queries first, and a new kind of search usually means a new table |
 
-If you don't need such transactions, write a lot, and always read by one key, like messages by conversation, then Cassandra or ScyllaDB fits. You have to know the queries before designing the tables, and a new way of searching usually means a new table. If all you need is a few flexible attributes on a product, PostgreSQL's `jsonb` column is usually enough, with no MongoDB to add yet.
+If you only need a few flexible attributes on a product, PostgreSQL's `jsonb` column is usually enough, with no MongoDB to add yet.
 
 ## ClickHouse for reports, TimescaleDB for sensor data
 
-A two-year revenue report scans hundreds of millions of rows but uses only two or three columns. PostgreSQL stores data by row, so it has to pull up whole rows. ClickHouse stores each column separately, reads only the ones it needs and compresses them very well. It isn't made for changing single rows, and inserting one row at a time creates thousands of small parts and then a *too many parts* error. Copy data over in batches and keep the original in PostgreSQL.
+**ClickHouse fits reports that scan many rows. TimescaleDB fits data that is only added and then deleted when old.**
 
-Sensor data and metrics are only added, rarely changed, and deleted when old. TimescaleDB is a PostgreSQL extension that cuts the table by day, so deleting old data means dropping a whole piece, almost instantly:
+TimescaleDB is a PostgreSQL extension that cuts the table by day, so deleting old data means dropping a whole piece, almost instantly:
 
 ```sql
 SELECT create_hypertable('device_metric', by_range('ts', INTERVAL '1 day'));
 SELECT drop_chunks('device_metric', older_than => INTERVAL '90 days');
 ```
 
-Every system you add needs backups, monitoring, and someone who can fix it when it fails. With a team of a few people I would keep everything in PostgreSQL until measurements say it no longer works.
+ClickHouse stores each column separately, so a report reads only the columns it needs, while PostgreSQL reads whole rows. In return it is bad at changing single rows, and data must be copied over in batches, because row-by-row inserts cause a *too many parts* error.
+
+Every system you add needs backups, monitoring and someone who can fix it. A small team should keep everything in PostgreSQL until measurements show it isn't enough.
 
 ## Exercises
 

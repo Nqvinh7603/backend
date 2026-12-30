@@ -87,7 +87,7 @@ Nhiều transaction cùng giữ được khoá shared (S), còn khoá exclusive 
 - Đoán lock mà không đọc `data_locks` trên đúng phiên bản đang dùng.
 ::::
 
-Tài khoản A có 50. Hai lệnh chuyển tiền tới gần như cùng lúc, một lệnh 30, một lệnh 40. Code đọc số dư, thấy đủ thì trừ. Cả hai lệnh đều thành công, và A còn -20.
+Tài khoản A có 50. Hai lệnh chuyển 30 và 40 tới gần như cùng lúc. Code đọc số dư, thấy đủ thì trừ, nên cả hai đều thành công và A còn -20.
 
 ```mermaid
 sequenceDiagram
@@ -100,11 +100,11 @@ sequenceDiagram
   R2->>DB: UPDATE amount - 40 (-20)
 ```
 
-Code đó nằm trong `@Transactional`, database chạy ở REPEATABLE READ, mức mặc định của MySQL. Người viết tin là vậy đã an toàn. Nhưng `SELECT` thường không khoá gì cả, nó chỉ đọc một bản chụp. Lúc request thứ hai trừ tiền, con số 50 mà nó đọc được đã cũ.
+Code đó nằm trong `@Transactional`, ở mức REPEATABLE READ mặc định của MySQL. Nhưng `SELECT` thường không khoá gì, nó chỉ đọc một bản chụp, nên số 50 mà request thứ hai đọc đã cũ lúc trừ tiền.
 
 ## UPDATE có điều kiện và FOR UPDATE chống số dư âm
 
-Cách rẻ nhất là bỏ hẳn bước đọc:
+**Gộp việc kiểm tra số dư vào chính câu `UPDATE`. Cần xem thêm dữ liệu khác mới quyết được thì đọc bằng `FOR UPDATE`.**
 
 ```sql
 -- Gộp kiểm tra vào câu ghi: một câu, nguyên tử, một record lock
@@ -118,15 +118,17 @@ UPDATE account SET amount = amount - 30 WHERE id = 'A';
 COMMIT;
 ```
 
-Hai request cùng chạy câu đầu thì một bên phải chờ. Tới lượt mình, nó so `amount >= 30` với số mới nhất, không đủ thì không sửa dòng nào. Việc của bạn là kiểm số dòng bị ảnh hưởng. Quên bước đó thì khách được báo chuyển thành công trong khi tiền còn nguyên.
+| Cách | Khi nào dùng | Cần nhớ |
+| --- | --- | --- |
+| `UPDATE` có điều kiện | Chỉ cần so số dư | Kiểm số dòng bị ảnh hưởng, quên thì báo thành công trong khi tiền còn nguyên |
+| `FOR UPDATE` | Phải xem hạn mức ngày, trạng thái tài khoản | Khoá giữ tới lúc commit, đừng gọi HTTP ở giữa |
+| Cột `version`, kiểm lúc ghi | Ít người đụng cùng một dòng | So sánh kỹ ở [phần 4](https://steelreed.com/posts/optimistic-va-pessimistic-locking/) |
 
-Khi phải xem thêm dữ liệu khác mới quyết được, như hạn mức trong ngày hay trạng thái tài khoản, dùng cách thứ hai. `FOR UPDATE` lấy khoá ghi ngay từ lúc đọc, request sau đứng chờ ở đó. Khoá giữ tới lúc commit, nên đừng gọi HTTP ở giữa.
-
-Cách nữa là thêm cột `version` rồi kiểm lúc ghi. Nó hợp khi ít người đụng cùng một dòng, [phần 4](https://steelreed.com/posts/optimistic-va-pessimistic-locking/) so sánh kỹ.
+Hai `UPDATE` cùng chạy thì một bên phải chờ. Tới lượt mình, nó so `amount >= 30` với số mới nhất, không đủ thì không sửa dòng nào.
 
 ## Bảng data_locks cho biết câu lệnh khoá gì
 
-Nhiều người đoán câu lệnh khoá gì, trong khi MySQL cho bạn xem trực tiếp. Mở transaction, chạy câu lệnh, chưa commit, rồi sang một session khác:
+**Muốn biết câu lệnh khoá gì thì chạy nó trong transaction chưa commit, rồi xem `data_locks` từ session khác.**
 
 ```sql
 -- Xem đúng câu đang khoá gì (chạy ở session khác khi transaction còn mở)
@@ -135,9 +137,7 @@ FROM performance_schema.data_locks WHERE object_name = 'account';
 -- PRIMARY | RECORD | X,REC_NOT_GAP | GRANTED | 'A'
 ```
 
-`X` là khoá ghi, `REC_NOT_GAP` nghĩa là khoá đúng dòng đó và không gì thêm. Đây là trường hợp khoá ít nhất: tìm bằng khoá chính, một dòng, ai làm việc với tài khoản khác không bị ảnh hưởng.
-
-Đổi điều kiện đi thì kết quả đổi khá nhiều. Bảng dưới đo trên MySQL 8.4, với một bảng bốn dòng có khoá 1, 2, 5, 9. Cột `owner_id` có index, cột `note` thì không.
+`X` là khoá ghi, `REC_NOT_GAP` là chỉ khoá đúng dòng đó. Bảng dưới đo trên MySQL 8.4, bảng bốn dòng có khoá 1, 2, 5, 9, cột `owner_id` có index, cột `note` thì không.
 
 | Câu lệnh | REPEATABLE READ | READ COMMITTED |
 | --- | --- | --- |
@@ -147,21 +147,28 @@ FROM performance_schema.data_locks WHERE object_name = 'account';
 | `WHERE note = 'c'` (không index) | `X` trên **cả 4 dòng** + supremum | chỉ dòng khớp |
 | `WHERE id = 4 FOR UPDATE` (không tồn tại) | `X,GAP` trên 5 | không khoá |
 
-Nhiều sơ đồ trên mạng vẽ dòng thứ hai khoá luôn cả số 9. Các bản MySQL cũ làm vậy, 8.4 thì không. Gặp lúc nghi ngờ, chạy thử trên đúng bản bạn đang dùng.
+Các bản MySQL cũ khoá luôn cả số 9 ở dòng thứ hai, 8.4 thì không. Khi nghi ngờ, chạy thử trên đúng bản bạn đang dùng.
 
 ## Gap lock và next-key lock ở mức REPEATABLE READ
 
-Ở dòng cuối của bảng trên, câu lệnh tìm số 4, không thấy, nhưng vẫn khoá. Nó khoá khoảng trống trước số 5, gọi là gap lock. Trong lúc đó không ai chèn được số 3 hay số 4.
+**Ở REPEATABLE READ, InnoDB khoá cả khoảng trống giữa các dòng, và câu không có index thì khoá mọi dòng nó quét qua.**
 
-MySQL làm vậy để bảo đảm REPEATABLE READ cho các câu đọc có khoá: chạy lại câu đó trong cùng transaction thì không có dòng mới nào chen vào. Next-key là khoá một dòng cùng khoảng trống ngay trước nó. PostgreSQL không có loại khoá này.
+- Gap lock khoá khoảng trống. Câu tìm số 4 không thấy gì vẫn khoá khoảng trước số 5, nên không ai chèn được 3 hay 4.
+- Next-key lock khoá một dòng cùng khoảng trống ngay trước nó.
 
-Hệ quả thực tế nằm ở dòng `note`. Không có index, câu lệnh phải quét hết bảng, và quét qua dòng nào thì khoá dòng đó. Một job sửa ba dòng có thể chặn cả hệ thống. Vì vậy cột trong `WHERE` của mọi câu `UPDATE` và `DELETE` chạy thường xuyên phải có index. Chuyển job sang READ COMMITTED cũng giảm nhiều khoá, vì những dòng không khớp được nhả ra ngay.
+Nhờ vậy, chạy lại câu đọc có khoá trong cùng transaction không thấy dòng mới chen vào. PostgreSQL không có loại khoá này.
+
+Một job sửa ba dòng có thể chặn cả hệ thống vì thiếu index. Cột trong `WHERE` của mọi `UPDATE`, `DELETE` chạy thường xuyên phải có index. READ COMMITTED cũng giảm nhiều khoá, vì dòng không khớp được nhả ngay.
 
 ## Lock contention trên một dòng nóng (hot row)
 
-Khoá đúng rồi vẫn có thể chậm. Bộ đếm ghế của một chuyến bay đông người đặt là một dòng, và mỗi lúc chỉ một transaction giữ được nó. Mỗi lần giữ 5 ms thì cao nhất là 200 transaction mỗi giây, thêm server cũng vẫn vậy.
+**Mỗi lúc chỉ một transaction giữ được một dòng, nên dòng nhiều người cùng ghi sẽ chậm dù thêm bao nhiêu server.**
 
-Việc đầu tiên là rút ngắn thời gian giữ: để câu `UPDATE` vào dòng nóng ở cuối transaction, sát lúc commit. Vẫn chưa đủ thì tách ra nhiều dòng, ví dụ chia số ghế thành mười phần. Muốn biết ai đang chờ ai, xem `sys.innodb_lock_waits`.
+Ví dụ bộ đếm ghế của chuyến bay đông khách: mỗi lần giữ 5 ms thì cao nhất là 200 transaction mỗi giây.
+
+1. Xem ai đang chờ ai bằng `sys.innodb_lock_waits`.
+2. Đặt câu `UPDATE` dòng nóng ở cuối transaction, sát lúc commit.
+3. Chưa đủ thì tách ra nhiều dòng, ví dụ chia số ghế thành mười phần.
 
 ## Bài tập
 

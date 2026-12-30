@@ -81,24 +81,30 @@ These methods replace the three steps `get`, check `null`, `put`. If the functio
 - `Collections.copy` into an empty list fails because the target needs enough size.
 ::::
 
-A sync job has two lists of customer ids: 100,000 who receive the newsletter and 100,000 who have cancelled. It needs to take the cancelled ids out of the first list. Java has a method for that, and there are two ways to call it:
+A sync job has 100,000 customer ids that receive the newsletter and 100,000 that have cancelled, and must take the cancelled ones out of the first list. The two versions below give exactly the same result. They were measured on JDK 25 in the worst case, where the lists have no ids in common:
 
 ```java
 active.removeAll(cancelled);                  // both are ArrayLists: 14 seconds
 active.removeAll(new HashSet<>(cancelled));   // 5 milliseconds
 ```
 
-This was measured on JDK 25 in the worst case, where the two lists have no ids in common. Both lines give exactly the same result.
-
 ## ArrayList checks every element, HashSet uses hashCode
 
-For each customer in `active`, `removeAll` asks whether that person is in `cancelled`. An `ArrayList` keeps its elements in one long line, so to answer it compares from the front to the back. 100,000 questions with 100,000 comparisons each make 10 billion comparisons.
+**An `ArrayList` compares from front to back on every search. A `HashSet` works out the bucket and compares only one or two elements.**
 
-A `HashSet` spreads its elements over many small groups, called buckets. Every object in Java has a `hashCode` method that returns a number, and that number decides the bucket. To find something, it works out the number, opens the right bucket, and compares one or two elements. In exchange, it doesn't remember the order and has no such thing as element number 5.
+For each customer, `removeAll` asks whether that person is in `cancelled`. On an `ArrayList`, 100,000 questions make 10 billion comparisons.
 
-`List` and `Set` are the general names (interfaces): a list with an order, and a collection without duplicates. `ArrayList` and `HashSet` are particular ways to build them. Declare variables with the general name, `List<String> names = new ArrayList<>()`, and changing your mind later means editing one place.
+| | `ArrayList` | `HashSet` |
+| --- | --- | --- |
+| How it searches | Compares the whole line in turn | `hashCode` gives a number, the number picks the bucket, compare inside it |
+| Remembers order | Yes | No |
+| Access by position | Yes | No |
+
+Declare with the interface, `List<String> names = new ArrayList<>()`, and changing your mind later means editing one place.
 
 ## HashSet keeps duplicates without equals and hashCode
+
+**A class stored in a `HashSet` needs both `equals` and `hashCode`, based on the same fields.**
 
 ```java
 class Email {
@@ -112,13 +118,17 @@ emails.add(new Email("a@x.com"));
 emails.size();   // 2
 ```
 
-The two emails are identical and the `HashSet` keeps both. The `Email` class doesn't define when two emails are equal, so Java treats each `new` as a different object. A `HashSet` uses `hashCode` to choose the bucket, then `equals` to compare with what is already in it. You have to write both, based on the same fields. With only `equals`, the two emails are equal but land in different buckets, and `size()` is still 2.
+| How the class is written | `size()` | Why |
+| --- | --- | --- |
+| Neither method | 2 | Each `new` is a different object |
+| Only `equals` | 2 | Equal, but in different buckets |
+| `record Email(String value) {}` | 1 | Java generates both methods |
 
-Turn the class into `record Email(String value) {}` and Java generates both methods, so `size()` gives 1. A record also can't be changed after it is created. Elements of a `HashSet` should be like that, because if you modify an object that is sitting in a `HashSet`, it stays in its old bucket while the next search opens a new one.
+Elements of a `HashSet` should be unchangeable, like records. If you modify an object inside one, it stays in its old bucket while the next search opens a new one.
 
 ## Counting and grouping by key with HashMap
 
-A `Map` stores pairs of a key and a value, like a phone book: you give a name and get a number. A `HashMap` finds keys the same way a `HashSet` finds elements, so keys need `equals` and `hashCode` too. The two things you will do with it most are counting and grouping:
+**Use `merge` to count and `computeIfAbsent` to group. Each takes a single line.**
 
 ```java
 Map<String, Integer> counts = new HashMap<>();
@@ -128,9 +138,13 @@ Map<String, List<Order>> byCustomer = new HashMap<>();
 byCustomer.computeIfAbsent(order.customerId(), k -> new ArrayList<>()).add(order);
 ```
 
-Read the last line as: get this customer's list of orders, create an empty one if there is none, then add the order to it.
+The last line gets the customer's list of orders, creates an empty one if there is none, then adds the order.
+
+A `HashMap` finds keys the way a `HashSet` finds elements, so keys need `equals` and `hashCode` too.
 
 ## Common mistakes with add and remove on a List
+
+**To remove by condition, use `removeIf`. Don't call `remove` inside a for-each loop.**
 
 ```java
 List<String> names = new ArrayList<>(List.of("An", "Binh", "Chi"));
@@ -144,11 +158,17 @@ List<String> fixed = List.of("a", "b");
 fixed.add("c");                               // UnsupportedOperationException
 ```
 
-`removeIf` replaces a for-each loop with a `remove` inside. Removing in a for-each usually ends in a `ConcurrentModificationException`, because the loop detects that the list was modified while it was iterating. It is harder to notice when the removed element is the second to last: there is no error at all, the loop just stops early and never looks at the last one.
+| Code | What happens |
+| --- | --- |
+| `remove` in a for-each | Usually a `ConcurrentModificationException`. Remove the second to last element and there is no error, but the loop skips the last one |
+| `remove(1)` on a list of integers | 1 is a position, not a value |
+| `add` on `List.of` or `stream().toList()` | An error, because the list can't be changed |
 
-On a list of integers, `remove(1)` takes the 1 as a position. And `List.of` and `stream().toList()` return lists that can't be changed. If another method hands you a list and you need to add to it, copy it first with `new ArrayList<>(list)`.
+If another method hands you a list and you need to change it, copy it first: `new ArrayList<>(list)`.
 
 ## When to use LinkedHashSet, TreeMap, ConcurrentHashMap
+
+**Choose by the operation you call most, then check whether you need order or have several threads changing it.**
 
 ```mermaid
 flowchart LR
@@ -159,7 +179,12 @@ flowchart LR
   Q -->|"nearest, by range"| T["TreeMap, TreeSet"]
 ```
 
-To remove duplicates and still keep the order in which things were added, use a `LinkedHashSet`. `TreeSet` and `TreeMap` always keep their elements in ascending order, which suits a leaderboard or a question like "what is the nearest value", and they are the subject of [part 3](https://steelreed.com/en/posts/treemap-comparator-va-iterator/). If you only need to sort once, when printing, calling `sort` on an `ArrayList` is enough. When several threads (lines of execution) modify the same map, use a `ConcurrentHashMap`.
+| Need | Use |
+| --- | --- |
+| No duplicates, insertion order kept | `LinkedHashSet` |
+| Always ascending, find the nearest value | `TreeSet`, `TreeMap`, see [part 3](https://steelreed.com/en/posts/treemap-comparator-va-iterator/) |
+| Sort only once, when printing | `sort` on an `ArrayList` |
+| Several threads modify one map | `ConcurrentHashMap` |
 
 ## Exercises
 

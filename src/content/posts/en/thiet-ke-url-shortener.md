@@ -113,23 +113,23 @@ Switch to random 4-character codes (62⁴ ≈ 14.8 million), generate N, insert 
 - The form takes `amount` from the query string: what does the server re-check on submit?
 ::::
 
-The first version of a link shortener is usually tiny: store the URL in a database, take the auto-increment `id`, convert it to Base62 and use that as the code. Base62 writes a number with 62 characters (digits, lowercase and uppercase letters), so a big number still makes a short string.
-
-At 10 million links a day, `id` reaches 70 million after a week, and its code is `4JIcg`. The next link gets `4JIch`, then `4JIci`. Anyone who sees two codes in a row can write a loop that walks through every link you store, including the ones pointing to customers' contracts and internal documents.
+The first version of a link shortener takes an auto-increment `id` and turns it into Base62 (a number written with 62 characters: digits, lowercase, uppercase). At 10 million links a day, `id` reaches 70 million after a week. Its code is `4JIcg`, and the next is `4JIch`. Anyone who sees two codes in a row can loop through every link, including customers' internal contracts.
 
 ## Generating unique numbers with token ranges
 
-The easiest way to generate a code is to pick 8 random characters. It works, except that every write needs the condition "this code doesn't exist yet" and a retry when it does.
+**Each instance takes a range of a million numbers from PostgreSQL and hands them out from RAM: no duplicates and little database dependence.**
 
-Hashing the URL and keeping 7 characters has a different problem. Two customers shortening the same page get the same code, so you can't count their clicks separately, and after cutting the hash, different URLs can still collide. Snowflake ids don't collide, a point many people get wrong. They are out because 64 bits take 11 characters in Base62, and they grow with time, so they are easy to guess as well.
-
-I would hand out numbers in ranges, often called token ranges. One row in PostgreSQL holds the next number, and an instance that needs some runs:
+| How to generate codes | Problem |
+| --- | --- |
+| 8 random characters | Works, but every write must check for a clash and retry |
+| Hash the URL, keep 7 characters | Two customers shortening one page share a code, so clicks can't be counted separately. Different URLs can still clash |
+| Snowflake | No duplicates, but 64 bits make 11 Base62 characters, and it grows with time so it is easy to guess |
 
 ```sql
 UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start;
 ```
 
-`RETURNING` gives the value after the addition, so the range you just received is the million numbers right before it. From then on the instance hands out numbers from RAM and only asks again when they run out. The whole system writes about 116 links per second, so one range lasts more than two hours, and links can still be created while PostgreSQL is down for a while. If an instance dies halfway, the rest of its range is wasted. Four years only need 14.6 billion numbers, so that waste is nothing to worry about.
+My choice is called a token range. `RETURNING` gives the value after the addition, so your range is the million numbers just before it.
 
 ```mermaid
 flowchart LR
@@ -140,9 +140,14 @@ flowchart LR
   U["GET /code"] --> R[("Redis")] --> DB
 ```
 
+- The system writes about 116 links per second, so a range lasts over two hours, and links can still be created while PostgreSQL is down for a while.
+- If an instance dies, the rest of its range is wasted. Four years need only 14.6 billion numbers, so that is no concern.
+
 ## Shuffling numbers with a Feistel network so codes are hard to guess
 
-The numbers still come out as 1, 2, 3, so they need shuffling before the Base62 step. The shuffle must have one property: two different numbers always give two different results, otherwise the codes collide again. A Feistel network does this. It cuts the number into two halves and mixes one into the other for a few rounds with a secret key, and every round can be undone.
+**A Feistel network shuffles numbers with a secret key and creates no duplicates: two different numbers always give two different results.**
+
+The numbers handed out are still 1, 2, 3, so shuffle them before converting to Base62. Feistel cuts a number in half and mixes one half into the other for a few reversible rounds.
 
 ```java
 final class CodeGenerator {
@@ -165,17 +170,34 @@ final class CodeGenerator {
 // a test run with 4 keys: n = 1, 2, 3 give 6WsH7zf, fAzIf1B, 4pVQ4Ee; no duplicates in the first million
 ```
 
-This stops people from counting upwards, but anyone who gets the keys can still compute the codes. Sensitive documents need a permission check on the target page. Don't rely on the code being hard to guess.
+This stops people from guessing the next code by adding one, but anyone who gets the key can still compute codes. Sensitive documents need a permission check on the destination page.
 
 ## 302 or 301 redirects, and caching links in Redis
 
-With a 301 the browser remembers the target and goes straight there next time. That's light on your servers, but you can no longer count clicks, and changing the target won't reach people who have already opened it. This product sells statistics, so I choose 302 with `Cache-Control: private, max-age=0`, and every click passes through the server. Use 301 only when you don't need to count and load is your biggest worry.
+**To count clicks, return 302. With 301 the browser remembers the destination and never comes back to your server.**
 
-There are 100 reads per write, about 12,000 per second and 35,000 at peak. Most stop at Redis, because one day of links takes only about 2.2 GB. The rest go to ScyllaDB, where the table has a single kind of query: find by code. Clicks are pushed to Kafka without waiting for an acknowledgement, since statistics may be late but must not slow down someone opening a link. Bots like to try codes that don't exist, and each try falls through to the database, so cache the "not found" answer for a few dozen seconds as well.
+| Code | You gain | You lose |
+| --- | --- | --- |
+| 301 | Less server load | Clicks can't be counted, and a changed destination doesn't reach people who opened the link before |
+| 302 with `Cache-Control: private, max-age=0` | Every click passes the server, my choice because this product sells statistics | More load |
+
+Reads are 100 times writes, about 12,000 per second with a peak of 35,000:
+
+- Most stop at Redis, where a day of links takes only about 2.2 GB. Misses go to ScyllaDB, whose table has a single kind of query: find by code.
+- Clicks go to Kafka without waiting for confirmation, because late statistics must not slow down someone opening a link.
+- Bots often try codes that don't exist, so cache the "not found" answer too, for a few dozen seconds.
 
 ## One code per URL with INSERT IF NOT EXISTS
 
-Interviewers often change the question to one code per URL. The first idea most people have is to look up whether the URL already has a code and write one if it doesn't. Two requests look at the same time, both see nothing, and now you have two codes. Let the database decide: a table `url_by_hash` keyed by the hash of the URL, written with `INSERT ... IF NOT EXISTS`. The loser reads back the winner's code. Letting customers choose their own code works the same way.
+**For one code per URL, let the database decide with `INSERT ... IF NOT EXISTS` instead of looking up first and writing after.**
+
+With a lookup first, two requests both see nothing there, and you get two codes.
+
+1. Create a table `url_by_hash` keyed by the hash of the URL.
+2. Write with `INSERT ... IF NOT EXISTS`.
+3. The loser reads the winner's code.
+
+Letting customers choose their own code works the same way.
 
 ## Exercises
 

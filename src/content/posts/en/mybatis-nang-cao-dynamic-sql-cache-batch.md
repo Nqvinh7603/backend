@@ -16,11 +16,11 @@ tags: [mybatis, dynamic-sql, n-plus-1, batch-insert, pagination, cache]
 For a list with child data, run two queries: one for the page of parents, one for the children with `IN`. For deep pages, continue from the id of the last row instead of using `OFFSET`. For many rows, insert with `ExecutorType.BATCH` inside one transaction. If the app runs several instances, leave the second-level cache off.
 :::
 
-A user list API answers in 40 ms in tests, when the database holds 10 users. In production, the SQL log shows 21 queries for each page of 20 users, and anyone who clicks through to page 5,000 waits 3 seconds. The data is still correct, so no test is red.
+A user list API answers in 40 ms in tests, when the database holds 10 users. In production each page of 20 users runs 21 queries, and anyone who clicks through to page 5,000 waits 3 seconds. The data is still correct, so no test is red.
 
 ## Fix N+1 from collection select with WHERE IN
 
-Each user is shown with their roles. In the mapper file, the roles are declared with `<collection select="...">`, which means that for every user it gets, MyBatis runs one more query to find that person's roles. One query for the page, twenty for the roles. This is the N+1 problem. JPA users hear about it all the time, but in MyBatis it is in the XML file, so fewer people notice.
+**Get the page of users with one query, then the roles of exactly those users with one `WHERE IN` query.**
 
 ```mermaid
 flowchart TB
@@ -30,7 +30,7 @@ flowchart TB
   Q -->|"page users, then roles WHERE IN"| T["2 queries, exactly 20 users"]
 ```
 
-I take the last branch: get the 20 users first, then the roles of exactly those 20.
+`<collection select="...">` in the mapper file makes MyBatis run one more query per user to find their roles. This is the N+1 problem. Take the last branch:
 
 ```xml
 <select id="findRolesOf" resultType="UserRole">
@@ -39,17 +39,28 @@ I take the last branch: get the 20 users first, then the roles of exactly those 
 </select>
 ```
 
-`<foreach>` joins the ids into `(?, ?, ?)`. For an empty list it writes nothing at all, the statement ends at the word `IN` and the database reports a syntax error. So check for an empty list in Java and return early without running this query. On a search screen, use an `<if>` for each box the user filled in and wrap them in `<where>`, which drops the extra `AND` at the front. For the detail page of a single user, one JOIN is fine. Just declare `<id>` in the `resultMap` so MyBatis knows which rows are the same person.
+- For an empty list `<foreach>` writes nothing and the statement has a syntax error. Check in Java and return early.
+- Search screen: use an `<if>` for each box that is filled in, wrapped in `<where>`, which drops the extra `AND` at the front.
+- Detail page of one user: a single JOIN is enough. Declare `<id>` in the `resultMap` so MyBatis knows which rows are the same person.
 
 ## Replace a large OFFSET with keyset pagination
 
-Page 5,000 is written as `LIMIT 20 OFFSET 99980`. That makes the database read and throw away 99,980 rows before it reaches the 20 you want, and it gets slower the deeper you go. Instead of counting from the start again, have the client send the id of the last row on the previous page, and write `WHERE id > #{lastId} ORDER BY id LIMIT 20`. With an index on `id`, every page is as fast as the first. This is called keyset pagination.
+**Continue from the id of the last row on the previous page, and every page is as fast as the first, given an index on `id`.**
 
-In exchange, users can click "next" but can't jump straight to page 5,000. For an admin screen that stays within the first few pages, `OFFSET` is fine. Either way, `ORDER BY` a column with no duplicates, or the same user can show up on two pages.
+| | `OFFSET` | Keyset |
+| --- | --- | --- |
+| SQL | `LIMIT 20 OFFSET 99980` | `WHERE id > #{lastId} ORDER BY id LIMIT 20` |
+| Page 5,000 | Reads and throws away 99,980 rows | Goes straight to the 20 rows |
+| Jump to any page | Yes | No, only "next" |
+| Suits | Admin screens that stay within the first few pages | Lists that go deep |
+
+Either way, `ORDER BY` a column with no duplicates, or the same user can show up on two pages.
 
 ## Insert 10,000 rows in batches with ExecutorType.BATCH
 
-To import 10,000 users, calling `insert` 10,000 times means 10,000 round trips. Joining everything into one `INSERT` with `<foreach>` runs into a database limit: PostgreSQL accepts at most 65,535 parameters per statement, and 50,000 users with two columns is already 100,000. MyBatis has a batch mode for this:
+**Use `ExecutorType.BATCH` to send batches of 1,000, inside `@Transactional` so an error in any batch undoes everything.**
+
+Calling `insert` 10,000 times means 10,000 round trips. One big `INSERT` runs into a limit: PostgreSQL accepts at most 65,535 parameters per statement, and 50,000 users with two columns is already 100,000.
 
 ```java
 @Service
@@ -72,13 +83,20 @@ public class UserImporter {
 // MySQL: add rewriteBatchedStatements=true to the JDBC URL to turn a batch into multi-VALUES INSERTs
 ```
 
-Don't drop the `@Transactional`. A session you open yourself borrows Spring's connection. Outside a transaction that connection commits whatever has been sent, so `session.commit()` can't put the batches into one transaction. I tried importing 3,000 users with one bad row in the third batch: without `@Transactional` the first two batches stayed in the table, with it the table was clean. Keep the `try` block too, because Spring won't close this session for you.
+This session borrows Spring's connection, which outside a transaction commits whatever has been sent. I tried importing 3,000 users with one bad row in the third batch: without `@Transactional` the first two batches stayed in the table, with it the table was clean.
+
+Keep the `try` block too, because Spring won't close this session for you.
 
 ## Use the MyBatis first-level and second-level caches correctly
 
-Inside one transaction, call `findById(7)` twice and the log shows one query. The second time, MyBatis answers from the session's first-level cache. That usually helps, but if another service has just changed the row, you still read the old value. Both calls also return the same object, so if you `setStatus` on the first result without saving, the next read shows the new status and you think the database changed. For a query that must go back to the database, set `flushCache="true"`.
+**The first-level cache lives in one transaction and usually helps. The second-level cache is separate per instance, so leave it off when you run several.**
 
-The second-level cache, turned on with a `<cache/>` tag, keeps results across requests but lives in the memory of each instance. It only suits lookup tables that rarely change, in an app running on one machine. From two instances up, I leave it off and use Redis with `@Cacheable`.
+| Cache | Where it goes wrong | What to do |
+| --- | --- | --- |
+| First-level, always there | Another service has just changed the row, and you still read the old value | Set `flushCache="true"` on a query that must go back to the database |
+| Second-level, turned on with `<cache/>` | Each instance keeps its own copy | Only for lookup tables that rarely change, on one machine. From two instances up, use Redis with `@Cacheable` |
+
+Two `findById(7)` calls in one transaction return the same object. If you `setStatus` without saving, the next read shows the new status although the database hasn't changed.
 
 ## Exercises
 

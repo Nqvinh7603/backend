@@ -15,13 +15,11 @@ tags: [system-design, flash-sale, ticketing, oversell, waiting-room, redis]
 Most requests in a ticket launch are certain to leave empty-handed, so stop them at the waiting room and at Redis. The database makes the final decision with one conditional UPDATE. A hold lasts 10 minutes, and when the money arrives you check again that the hold is still there.
 :::
 
-The next morning's count showed 5,143 tickets sold for a concert with 5,000 seats. The evening before, 200,000 people had clicked "Buy" in the first three seconds, about 65,000 requests per second. The code read the `sold` column, saw there was room, added to it and wrote it back. Hundreds of requests read the same number before anyone had written, and 143 people held a ticket with no seat.
-
-One correct SQL statement is enough to stop the overselling. But with 65,000 requests per second hitting a single row, the database still freezes. With 5,000 tickets for 200,000 people, more than 97% of requests are certain to get nothing, so the first job is to stop them before they reach the database.
+A concert has 5,000 seats and the system sold 5,143 tickets. 200,000 people pressed "Buy" in the first three seconds, about 65,000 requests per second. Hundreds of them read the same `sold` number before anyone could write. One correct SQL statement stops the overselling, but with that many requests changing one row, the database still hangs.
 
 ## A waiting room that admits 500 people per second
 
-Everyone who clicks gets a number and sees a waiting page. The system calls people in batches, 500 per second. If each buys one ticket, everything is gone in about 10 seconds, and the rest are told it's sold out without their requests ever reaching the ticket service.
+**Over 97% of the requests can't possibly get a ticket, so stop them in a waiting room before they reach the database.**
 
 ```mermaid
 flowchart TD
@@ -32,11 +30,15 @@ flowchart TD
   P -->|"expired"| X["Release seat, add back to Redis"]
 ```
 
-500 is a number you tune yourself. Every hold updates the same row in the `show` table, and only one transaction at a time can lock it. Measure how many it can take per second and stay below that.
+1. Everyone who presses buy gets a number and a waiting page.
+2. The system lets in 500 people per second.
+3. At one ticket each, they are gone in about 10 seconds. The other requests never reach the ticket service.
+
+500 is a number you tune. Every hold locks the same row in the `show` table, so measure how many per second it can take and set the number lower.
 
 ## Holding tickets with Redis Lua and a conditional UPDATE
 
-Requests from people who are called in go to Redis first. A small Lua script checks whether tickets are left and subtracts them in the same step. Redis finishes the script before taking another command, so no other request can change the count in between. If there's nothing left, the answer is immediate.
+**Redis gives a fast "no" when tickets run out. The condition in the database's `UPDATE` is what guarantees no overselling.**
 
 ```java
 static final String HOLD = """
@@ -58,17 +60,30 @@ public HoldResult hold(long showId, long userId, int qty) {
 }
 ```
 
-The `UPDATE` is still needed after Redis has subtracted, because Redis can lose its last few writes when a replica takes over. The count in Redis is then higher than the real number of tickets. The condition `sold + ? <= capacity` sits inside the write itself, so even when Redis is wrong, the database won't sell more than 5,000.
+Redis finishes the Lua script before taking another command, so no request can change the count in the middle. But the number in Redis can drift:
 
-Redis can also drift the other way, which is less serious. If the transaction rolls back, the database returns to where it was but Redis doesn't, so a few tickets are free but nobody can buy them. Have a job compare the two numbers and give back what's missing.
+| Redis drifts because | Effect | What handles it |
+| --- | --- | --- |
+| The last few writes are lost when the standby takes over | Its count is higher than the real one | `sold + ? <= capacity` is part of the write itself, so sales never pass 5,000 |
+| A transaction rolls back and Redis doesn't | A few free tickets nobody can buy | A job compares the two numbers and returns the missing ones |
 
-If customers pick specific seats, you have to lock the seats in a fixed order. That part is in the [flight booking post](https://steelreed.com/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
+If customers pick specific seats, lock the seats in a fixed order, see the [flight booking post](https://steelreed.com/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
 
 ## When the payment succeeds after the hold has expired
 
-Without a time limit, tickets held by people who closed the tab would never go back on sale. After 10 minutes a job changes `HELD` to `EXPIRED`, takes the amount off `sold` and adds it back to Redis.
+**Money can arrive after the ticket has gone back on sale, so issue it only if you can change the status from `HELD` to `PAID`.**
 
-Sooner or later someone presses pay in minute 9 and the bank reports the result in minute 11, when the ticket is already back in stock. So when the payment gateway calls you, don't just issue the ticket. Run `UPDATE hold SET status = 'PAID' WHERE id = ? AND status = 'HELD'` and look at the row count. If it's 1, issue the ticket. If it's 0, check the current status: `PAID` means this is the second copy of the same message, so ignore it; `EXPIRED` means try to hold another ticket, and refund if there are none. Making the real limit a minute or two longer than the countdown the customer sees avoids many of these cases.
+A hold needs an expiry, or tickets of people who closed the tab are never sold again. After 10 minutes a job changes `HELD` to `EXPIRED`, subtracts from `sold` and adds back to Redis.
+
+A customer pays at minute 9 and the bank reports it at minute 11. When the message arrives, run `UPDATE hold SET status = 'PAID' WHERE id = ? AND status = 'HELD'` and look at the row count:
+
+| Result | What to do |
+| --- | --- |
+| 1 row | Issue the ticket |
+| 0 rows, status is `PAID` | The message came twice, ignore it |
+| 0 rows, status is `EXPIRED` | Try to hold another ticket, refund if none is left |
+
+Making the real expiry a minute or two longer than the visible countdown makes this rarer.
 
 ## Exercises
 

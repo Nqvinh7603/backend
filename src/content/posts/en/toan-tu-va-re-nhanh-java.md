@@ -81,38 +81,47 @@ String name = switch (day) {
 - Checking a score with `score < 0 || score > 10`, which misses `NaN`.
 ::::
 
-The login page has a box that says "remember me for 30 days". A customer ticks it, logs in, clicks through to another page and is asked to log in again. It happens to everyone. The expiry is calculated in milliseconds, thousandths of a second:
+A login page has a "remember me for 30 days" box. A customer ticks it, logs in, opens another page and is asked to log in again. The expiry is computed in milliseconds:
 
 ```java
 long ttl = 30 * 24 * 60 * 60 * 1000;    // -1702967296
 ```
 
-When it was written, someone tried it with 1 day and got 86,400,000, which is right. With 30 days the result is negative, so the login had expired before it began. The `*` is an operator, a symbol that tells the machine to do a calculation. Java's operators follow a few rules that differ from arithmetic on paper.
+When it was written, it was only tried with 1 day, which gave 86,400,000, correct. With 30 days it turns negative, meaning the expiry passed before the customer logged in.
 
 ## An int multiplication overflows even when assigned to a long
 
-`ttl` is a `long`, which can hold very large numbers, so the line looks harmless. But Java works out the right-hand side first. All five numbers there are `int`, a whole-number type that only reaches about 2.1 billion, so the multiplication is done at `int` size as well. The result should be 2.592 billion. It doesn't fit, so it wraps around to a negative number, and the result is already wrong before it is assigned to `ttl`.
+**Java computes the right side first, using the types found there. With only `int`s, it overflows before being assigned to a `long`.**
 
-Make the first number a `long` and the whole multiplication is done at `long` size: `30L * 24 * 60 * 60 * 1000` gives `2592000000`. In real code I write `Duration.ofDays(30).toMillis()` and skip the arithmetic. Why the number wraps around is covered in [part 3](https://steelreed.com/en/posts/bien-va-kieu-du-lieu-java/).
+An `int` holds only up to about 2.1 billion. The result should be 2.592 billion, which doesn't fit, so it wraps around to a negative number.
 
-Division follows the types on both sides too. `7 / 2` is 3, with the fraction dropped. To get 3.5, one side must have a fraction, as in `7 / 2.0`.
+| Write | Result |
+| --- | --- |
+| `30L * 24 * 60 * 60 * 1000` | `2592000000`, because a `long` first number makes the whole multiplication `long` |
+| `Duration.ofDays(30).toMillis()` | No arithmetic by hand, this is what I use in real code |
+| `7 / 2` | 3, the fraction is dropped |
+| `7 / 2.0` | 3.5, because one side has a fraction |
+
+Why the number wraps around is covered in [part 3](https://steelreed.com/en/posts/bien-va-kieu-du-lieu-java/).
 
 ## The % operator returns a negative when the dividend is negative
 
-More and more people are logged in, so the team splits the login data across 10 drawers (shards), numbered 0 to 9, so that each one holds less. To find a customer's drawer, take a number that belongs to the customer, divide it by 10 and keep the remainder, using the `%` operator. `57 % 10` is 7, so that one goes in drawer 7.
+**A remainder in Java takes the sign of the number being divided. If you need it to be 0 or more, use `Math.floorMod`.**
 
-The number comes from the username through `hashCode()`, a method that turns text into a whole number. It can be negative:
+The team splits login data into 10 shards, numbered 0 to 9, and picks one by remainder: `57 % 10` is 7, so shard 7. The number being divided comes from the username through `hashCode()`, which can be negative:
 
 ```java
 -7 % 10;                // -7
 Math.floorMod(-7, 10);  // 3
 ```
 
-In Java the remainder takes the sign of the number being divided. There is no drawer -7, so the program stops with `Index -7 out of bounds for length 10`. Python would give 3. When you need a remainder that is never negative, use `Math.floorMod`.
+There is no shard -7, so the program stops with `Index -7 out of bounds for length 10`. Python would give 3.
 
 ## The == operator gives wrong answers for Long values above 127
 
-A customer opens the list of devices they are logged in on. The code has to check that the person looking is the owner:
+**On objects, `==` compares addresses. To compare values use `equals`, or `Objects.equals` when one side may be `null`.**
+
+The code checks whether the person viewing the device list is its owner:
 
 ```java
 Long ownerId = 128L, userId = 128L;
@@ -120,15 +129,20 @@ ownerId == userId;                  // false
 Objects.equals(ownerId, userId);    // true
 ```
 
-Lowercase `long` holds the number itself, so `==` compares two numbers. Capital `Long` is an object. The variable only holds the object's address, and `==` compares two addresses. Here there are two objects in two places, both containing 128.
+| Type | The variable holds | `==` compares |
+| --- | --- | --- |
+| `long` | The number itself | Two numbers |
+| `Long`, `String` and other objects | The object's address | Two addresses |
 
-This bug is hard to spot because with 127, `==` gives `true`. Java keeps ready-made objects for the numbers -128 to 127 and shares them, so testing with ids 5 and 12 works, and it goes wrong at id 128. For objects, `String` included, I always use `equals`, or `Objects.equals` when one of them may be `null`, meaning it doesn't point anywhere yet.
+Java keeps ready-made objects for -128 to 127 and shares them, so tests with id 5 or 12 pass and id 128 is the first to fail.
 
-To combine comparisons, use `&&` (and) and `||` (or). Java reads from left to right and stops as soon as the answer is certain, which is called short-circuiting. That makes `user != null && user.isActive()` safe: if `user` is `null`, the second half never runs.
+When you combine conditions with `&&` (and) or `||` (or), Java stops as soon as the result is certain, called short-circuiting. That makes `user != null && user.isActive()` safe.
 
 ## A switch expression must cover every enum value
 
-The requirement changes: remember for 30 days on the web, 90 on a phone, and only one day on a shared machine at the counter. For a choice from a fixed list like this, I write a `switch`:
+**A `switch` expression without `default` makes the compiler tell you when the enum gains a value you haven't handled.**
+
+The web remembers for 30 days, phones for 90, and shared machines for just one:
 
 ```java
 enum Device { WEB, PHONE, SHARED }      // enum: a type with exactly these values
@@ -140,11 +154,15 @@ int days = switch (device) {
 };
 ```
 
-A few months later someone adds `TV` to `Device` and forgets this piece of code. Java refuses to compile it and says `the switch expression does not cover all possible input values`. You get that reminder because there is no `default` branch, the branch for everything else. With `default -> 30`, the TV would quietly get 30 days.
+If someone adds `TV` to `Device` and forgets this code, Java reports `the switch expression does not cover all possible input values`. With `default -> 30`, the TV would silently get 30 days.
 
-Older code often has `case WEB:` with a colon. That form needs a `break` at the end of every branch, and without it the program runs on into the next one.
+| Situation | Use |
+| --- | --- |
+| A fixed list of values | `switch` with `->` |
+| Ranges and combined conditions, such as `days > 30 && !trusted` | `if` |
+| The same branches copied in several places, or a dozen lines per branch | A class for each kind, see [polymorphism](https://steelreed.com/en/posts/ke-thua-dong-goi-va-da-hinh/) |
 
-`if` suits ranges and combined conditions, such as `if (days > 30 && !trusted)`. When you find yourself copying the same set of branches into several places, or each branch grows to a dozen lines, it is time to give each kind its own class; see [polymorphism](https://steelreed.com/en/posts/ke-thua-dong-goi-va-da-hinh/).
+Older code writes `case WEB:` with a colon, which needs a `break` at the end of each branch. Forget it and the program runs on into the next branch.
 
 ## Exercises
 

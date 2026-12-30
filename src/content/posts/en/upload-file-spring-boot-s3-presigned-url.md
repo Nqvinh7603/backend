@@ -14,13 +14,11 @@ tags: [aws, s3, presigned-url, upload, spring-boot, multipart-upload]
 The backend checks the user, the file type and the size, then signs a URL that lives for a few minutes. The browser PUTs the file straight to S3 with that URL and reports back. The backend asks S3 whether the file is really there before it writes anything to the database.
 :::
 
-A customer sends your app a 200 MB video. The controller takes it as a `MultipartFile`, so one Tomcat thread has to wait until all 200 MB have arrived. On a slow home connection that takes tens of seconds. Then the server pushes the same 200 MB on to S3. Tomcat has 200 threads by default, and when many people upload at once, even requests that have nothing to do with files have to queue.
-
-For a profile picture of a few hundred KB that you resize right away, `MultipartFile` is still the simplest choice, so keep using it. When files get bigger, or many people send them at the same time, let the browser send the file straight to S3.
+A customer sends your app a 200 MB video. The controller takes it as a `MultipartFile`, so one Tomcat thread waits for all 200 MB, sometimes tens of seconds, then sends the same amount on to S3. Tomcat has 200 threads by default, and when many people upload, even requests that have nothing to do with files have to queue. For a profile picture of a few hundred KB that you resize right away, `MultipartFile` is still the right choice.
 
 ## Presigned URLs let the browser upload straight to S3
 
-A presigned URL is an S3 link that already carries the backend's signature. It only works for PUTting one object, to one fixed key, for a few minutes. The bucket stays private and the browser never holds AWS credentials.
+**For big files or many uploads at once, let the browser send straight to S3, so the server only handles two small JSON requests.**
 
 ```mermaid
 sequenceDiagram
@@ -34,9 +32,11 @@ sequenceDiagram
   A->>S: HeadObject
 ```
 
-The server now handles two small JSON requests. The 200 MB video no longer passes through it.
+A presigned URL is an S3 link that already carries the backend's signature. It only works for PUTting one object, to one fixed key, for a few minutes. The bucket stays private and the browser never holds AWS credentials.
 
 ## Creating a presigned URL with S3Presigner
+
+**The backend picks the key and signs the type and size, so a client can't overwrite someone else's file or send one that is too big.**
 
 With the AWS SDK for Java v2, declare `S3Presigner` once as a bean. Credentials come from the server's IAM role.
 
@@ -54,15 +54,14 @@ UploadUrl create(@AuthenticationPrincipal UserPrincipal user, @Valid @RequestBod
 }
 ```
 
-The backend picks the key. If you use the client's file name, two people who both send `avatar.png` overwrite each other. To show the original name later, store it in a database column.
-
-`Content-Type` and `Content-Length` are part of what gets signed, so declaring 1 MB and sending 1 GB gets `403 SignatureDoesNotMatch` from S3. That is why the `MAX_SIZE` check at the top works. S3 only compares headers, though, and never looks inside the file: an HTML page declared as `image/png` still gets in. If other people will view the file, read its content and check it after the upload.
-
-Anyone holding the URL can use it, and you can't revoke a single URL, so keep the expiry at 5 minutes and keep URLs out of your logs. A long expiry doesn't help much anyway: a URL signed with a role stops working when the role's session ends.
+- If the client's file name is the key, two people who both send `avatar.png` overwrite each other.
+- Declare 1 MB and send 1 GB, and S3 refuses with `403 SignatureDoesNotMatch`.
+- S3 only compares headers. An HTML page declared as `image/png` still gets in, so read and check the content of files other people will view.
+- Anyone holding the URL can use it, and you can't revoke a single one, so keep the expiry at 5 minutes and keep it out of your logs. A URL signed with a role also stops working when the role's session ends.
 
 ## Checking the uploaded file with HeadObject
 
-After the upload, the client calls `confirm` to tell the backend. The backend shouldn't trust that right away, because the client may call it before the file is there, or send somebody else's key.
+**Don't trust the client saying "uploaded": check that the key belongs to that user and ask S3 whether the file is really there.**
 
 ```java
 @PostMapping("/files/confirm")
@@ -74,24 +73,31 @@ FileDto confirm(@AuthenticationPrincipal UserPrincipal user, @RequestBody Confir
 }
 ```
 
-The part that often takes time here is the role's permissions. `HeadObject` needs `s3:GetObject`. When the file doesn't exist, S3 returns 404 only if the role also has `s3:ListBucket`. Without it you get a 403, and it is easy to waste time rereading the policy when the file simply isn't there yet. Catch both codes and tell the client "file not found yet" instead of letting it become a 500. Grant `s3:PutObject` and `s3:GetObject` only on `uploads/*`, and keep Block Public Access on for the bucket.
+| The role has | S3 returns for a missing file |
+| --- | --- |
+| `s3:GetObject` and `s3:ListBucket` | 404 |
+| Only `s3:GetObject` | 403, easily mistaken for a wrong policy |
 
-If the customer closes the tab right after the upload, `confirm` never arrives and the bucket keeps a file your database doesn't know about. That is acceptable when you are starting out. Once you need virus scanning, or see orphaned files piling up, have S3 send an `ObjectCreated` event to SQS and let a worker check the file and save the metadata.
+Catch both codes and return "file not found yet" instead of a 500. Grant `s3:PutObject` and `s3:GetObject` only on `uploads/*`, and keep Block Public Access on.
+
+If the customer closes the tab, `confirm` never arrives and the bucket keeps a file your database doesn't know about. Once you need virus scanning or orphaned files pile up, have S3 send an `ObjectCreated` event to SQS and let a worker check the file and save the metadata.
 
 ## Multipart upload for files over 100 MB
 
-If a single PUT loses its connection at MB 190, it starts again from zero. From about 100 MB, use multipart upload: the file is split into parts, and only the part that failed is sent again. Each part is at least 5 MiB, except the last one, with at most 10,000 parts.
+**From about 100 MB, split the file into parts, so a lost connection only means sending the failed part again.**
+
+Each part is at least 5 MiB, except the last one, with at most 10,000 parts.
 
 1. The backend calls `createMultipartUpload` to get an `uploadId`.
 2. For each part, the backend signs an `UploadPartPresignRequest` (bucket, key, `uploadId`, `partNumber`) with `presignUploadPart`.
 3. The client PUTs the parts, in parallel if it likes, and keeps the `ETag` from each response's headers.
 4. The backend calls `completeMultipartUpload` with the list of `partNumber` and `ETag`.
 
-An abandoned upload doesn't go away by itself. The parts already sent stay in the bucket and are still billed, yet the object listing doesn't show them. Add an `AbortIncompleteMultipartUpload` lifecycle rule at 7 days while you are building the feature.
+An abandoned upload is still billed, yet the object listing doesn't show it. Add an `AbortIncompleteMultipartUpload` lifecycle rule at 7 days from the start.
 
 ## Finding the cause of CORS and 403 errors on S3 uploads
 
-Try `curl` first: if it can upload and the browser can't, the problem is almost certainly CORS.
+**Try `curl` first: if it can upload and the browser can't, the problem is almost certainly CORS.**
 
 | What you see | Where to look |
 | --- | --- |

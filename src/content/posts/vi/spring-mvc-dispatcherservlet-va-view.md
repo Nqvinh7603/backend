@@ -83,11 +83,11 @@ Với Spring Boot nên chọn Thymeleaf vì nó chạy được trong jar. JSP c
 - Nhầm Model của MVC với entity trong database.
 ::::
 
-PR chỉ thêm một dòng: `@EnableWebMvc` trên `WebConfig`, ghi chú "để cấu hình CORS cho gọn". Test xanh, review qua. Deploy xong, `GET /css/app.css` đang từ 200 thành 404, trang quản trị chỉ còn chữ đen trên nền trắng. Các dòng `spring.mvc.*` trong file cấu hình cũng thôi có tác dụng.
-
-Không test nào gọi thử một file tĩnh nên không ai thấy trước. Để hiểu vì sao một annotation làm được chuyện đó, hãy đi theo một request từ lúc nó vào app.
+PR chỉ thêm một dòng `@EnableWebMvc` trên `WebConfig`, ghi chú "để cấu hình CORS cho gọn". Test xanh, review qua. Deploy xong, `GET /css/app.css` đang từ 200 thành 404, trang quản trị chỉ còn chữ đen trên nền trắng. Không test nào gọi thử một file tĩnh nên không ai thấy trước.
 
 ## Các chặng xử lý request trong Spring MVC và mã lỗi
+
+**Mỗi chặng xử lý request hỏng theo một kiểu riêng, nên mã lỗi cho biết phải mở file nào ra xem.**
 
 ```mermaid
 flowchart LR
@@ -98,11 +98,12 @@ flowchart LR
   C --> J["JSON hoặc tên view"]
 ```
 
-Đầu tiên là các filter, trong đó có Spring Security. Chúng chạy trước khi Spring MVC biết tới request. Qua được filter thì request tới `DispatcherServlet`, một servlet duy nhất đứng nhận mọi đường dẫn. Nó tra bảng URL để tìm method nào sẽ xử lý (`HandlerMapping`), dựng tham số cho method đó từ path, query và body, gọi controller, rồi đổi kết quả thành JSON hoặc HTML.
+1. Các filter, trong đó có Spring Security, chạy trước khi Spring MVC biết tới request.
+2. `DispatcherServlet`, servlet duy nhất nhận mọi đường dẫn, tra bảng URL để tìm method xử lý (`HandlerMapping`).
+3. Tham số được dựng từ path, query và body, rồi controller chạy.
+4. Kết quả được đổi thành JSON hoặc HTML.
 
-Bảng URL được dựng một lần lúc khởi động. Hai method khai trùng đường dẫn thì app không lên, bạn biết ngay chứ không phải chờ tới lúc có người gọi.
-
-Mỗi chặng hỏng theo một kiểu riêng, nên mã lỗi cho biết phải mở file nào ra xem:
+Bảng URL dựng một lần lúc khởi động, nên hai method khai trùng đường dẫn thì app không lên.
 
 | Mã | Chặng | Thường là |
 | --- | --- | --- |
@@ -113,19 +114,23 @@ Mỗi chặng hỏng theo một kiểu riêng, nên mã lỗi cho biết phải 
 | 406, 415 | đọc và ghi body | client đòi hoặc gửi kiểu dữ liệu không hỗ trợ |
 | 500 | controller trở vào | exception không ai bắt |
 
-Gặp 403 mà ngồi đặt breakpoint trong controller thì chờ mãi không thấy dừng, vì request chưa bao giờ tới đó.
+Gặp 403 thì breakpoint trong controller không dừng, vì request chưa tới đó.
 
-Thứ tự này cũng cho biết nên đặt việc chung ở đâu. Ghi log và trace id cho mọi request thì viết filter. Đo thời gian theo từng endpoint thì dùng `HandlerInterceptor`, vì lúc nó chạy Spring đã biết method nào được chọn.
+Ghi log và trace id cho mọi request thì viết filter. Đo thời gian theo từng endpoint thì dùng `HandlerInterceptor`, vì lúc interceptor chạy Spring đã biết method nào được chọn.
 
 ## @EnableWebMvc tắt auto-configuration của Spring Boot
 
-Spring Boot tự cấu hình sẵn cả chuỗi trên: phục vụ file trong `static/`, đọc `spring.mvc.*`, đăng ký bộ chuyển JSON. Phần cấu hình sẵn đó có một điều kiện: nếu app đã tự khai cấu hình MVC đầy đủ thì Boot không áp dụng phần của mình nữa. Thêm `@EnableWebMvc` nghĩa là app tự khai đầy đủ. Annotation này dành cho Spring không có Boot.
+**Trong app Spring Boot, dùng `WebMvcConfigurer` để thêm cấu hình, đừng dùng `@EnableWebMvc` vì annotation này tắt phần Boot làm sẵn.**
 
-Cần thêm CORS, interceptor hay một thư mục tĩnh thì cho `WebConfig` `implements WebMvcConfigurer` rồi override đúng method cần dùng. Phần còn lại Boot vẫn lo. Sau khi sửa, thêm vào CI một bước chạy file jar thật và gọi thử `/css/app.css`.
+- Boot làm sẵn: phục vụ file trong `static/`, đọc `spring.mvc.*`, đăng ký bộ chuyển JSON.
+- `@EnableWebMvc` nghĩa là app tự khai cấu hình MVC đầy đủ, nên Boot bỏ phần của mình. Annotation này dành cho Spring không có Boot.
+- Cần CORS, interceptor hay thư mục tĩnh thì cho `WebConfig` `implements WebMvcConfigurer` rồi override đúng method cần dùng.
+
+Sau khi sửa, thêm vào CI một bước chạy file jar thật và gọi thử `/css/app.css`.
 
 ## @RestController trả JSON, @Controller trả HTML
 
-`@RestController` ghi object thành JSON. `@Controller` trả về một chuỗi, và chuỗi đó là tên view: Spring ghép thêm thư mục và đuôi file để tìm template rồi render ra HTML.
+**`@RestController` ghi object thành JSON, còn chuỗi mà `@Controller` trả về là tên view để Spring tìm template và render HTML.**
 
 ```java
 @RestController                                   // = @Controller + @ResponseBody
@@ -148,9 +153,15 @@ class AdminUserController {
 // GET /admin/users/7/delete -> 405; POST thiếu CSRF -> 403
 ```
 
-Method `delete` có hai thói quen nên giữ. Xoá đi bằng POST, vì link GET có thể bị trình duyệt tải trước, và CSRF token chỉ được kiểm trên request có ghi. Xoá xong thì redirect, để người dùng bấm F5 chỉ tải lại danh sách chứ không gửi lại form. Mẫu này tên là Post/Redirect/Get. Form nhập sai thì ngược lại: trả thẳng view kèm dữ liệu đã nhập, đừng redirect.
+- Xoá bằng POST, vì link GET có thể bị trình duyệt tải trước, và CSRF token chỉ được kiểm trên request có ghi.
+- Xoá xong thì redirect, để F5 chỉ tải lại danh sách. Mẫu này tên là Post/Redirect/Get.
+- Form nhập sai thì trả thẳng view kèm dữ liệu đã nhập, đừng redirect.
 
-Có app mobile, có đối tác gọi vào, hoặc giao diện nhiều kéo thả thì làm API JSON. Trang nội bộ vài bảng vài form, đội toàn backend, thì mình chọn Thymeleaf. JSP chỉ chạy khi đóng gói war, và nó render bằng một lần chuyển tiếp nội bộ nên dễ vướng Spring Security như ở bài tập 1. Dự án mới không có lý do gì để chọn nó.
+| Chọn | Khi nào |
+| --- | --- |
+| API JSON | Có app mobile, đối tác gọi vào, hoặc giao diện nhiều kéo thả |
+| Thymeleaf | Trang nội bộ vài bảng vài form, đội toàn backend |
+| JSP | Dự án mới không nên chọn: chỉ chạy khi đóng gói war, và chuyển tiếp nội bộ nên dễ vướng Spring Security (bài tập 1) |
 
 ## Bài tập
 

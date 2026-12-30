@@ -114,11 +114,13 @@ Bỏ retry (`proxy_next_upstream off`, `max_fails=0`), giết instance 2 như b�
 - Retry `POST` ở nginx an toàn nhờ cái gì? Khi nào vẫn chuyển tiền hai lần?
 ::::
 
-Bấm "Đặt hàng" là request đi qua gateway (sống 99,95% thời gian), order (99,9%), inventory (99,9%), payment (99,5%) rồi PostgreSQL (99,95%). Nhìn từng cái thì cái nào cũng ổn. Nhưng chúng gọi nối nhau, một cái chết là cả luồng chết, nên phải nhân lại: còn khoảng 99,2%. Một năm khách không đặt được hàng chừng 70 giờ, dù không đội nào thấy service của mình có vấn đề.
+Bấm "Đặt hàng" là request đi qua gateway (sống 99,95% thời gian), order (99,9%), inventory (99,9%), payment (99,5%) rồi PostgreSQL (99,95%). Chúng gọi nối nhau, một cái chết là cả luồng chết, nên phải nhân lại: còn khoảng 99,2%. Một năm khách không đặt được hàng chừng 70 giờ.
 
 ## Bớt lời gọi đồng bộ để tăng availability
 
-Nhìn vào phép nhân thì payment kéo kết quả xuống nhiều nhất. Nhưng khách không cần chờ trừ tiền xong mới có đơn. Tạo đơn ở trạng thái "chờ thanh toán" và đưa phần trừ tiền vào hàng đợi, khi đó payment chết thì hệ thống vẫn nhận đơn được.
+**Availability của các service gọi nối nhau thì nhân lại, nên hãy bớt lời gọi đồng bộ trước khi thêm máy.**
+
+Payment kéo kết quả xuống nhiều nhất. Tạo đơn "chờ thanh toán" và đưa phần trừ tiền vào hàng đợi thì payment chết vẫn nhận đơn được.
 
 ```text
 Luồng đặt hàng, nối tiếp:  0,9995 × 0,999 × 0,999 × 0,995 × 0,9995 ≈ 99,2%
@@ -128,13 +130,12 @@ Inventory 2 bản ở 2 AZ:    0,9995 × 0,999 × 0,999999 × 0,9995     ≈ 99,
 Order 99,95%, DB 99,99% (failover tự động):                        ≈ 99,9%
 ```
 
-Sau bước đó mới tới thêm máy. Hai bản inventory ở hai nơi khác nhau, mỗi bản 99,9%, thì chỉ chết khi cả hai cùng chết, tính ra 99,9999%. Phép tính này đúng khi hai bản hỏng độc lập. Nếu bản deploy mới có lỗi thì cả hai bản cùng chết một lúc.
-
-Còn một hướng nữa hay bị quên là khôi phục nhanh hơn. Một database hỏng 30 ngày một lần và mất 1 giờ để dựng lại thì sống 99,86%. Số lần hỏng giữ nguyên nhưng tự chuyển sang máy dự phòng trong 5 phút thì được 99,99%. Làm cho nó bớt hỏng thường đắt hơn nhiều.
+- **Thêm bản dự phòng:** hai bản 99,9% cùng chết thì mới chết, tính ra 99,9999%. Chỉ đúng khi hai bản hỏng độc lập, bản deploy có lỗi làm cả hai cùng chết.
+- **Khôi phục nhanh hơn:** database hỏng 30 ngày một lần, dựng lại mất 1 giờ thì sống 99,86%. Tự chuyển sang máy dự phòng trong 5 phút thì được 99,99%. Làm cho database bớt hỏng thường đắt hơn nhiều.
 
 ## Chọn consistency hay availability theo CAP và PACELC
 
-Có bản dự phòng nghĩa là dữ liệu nằm ở hai nơi, và sớm muộn mạng giữa hai nơi đó sẽ đứt một lúc (network partition). CAP nói về đúng lúc này. Một máy nhận được yêu cầu đọc mà không hỏi được máy kia thì chỉ có hai lựa chọn: báo lỗi để chắc chắn không trả dữ liệu cũ (chọn C), hoặc trả cái đang có dù có thể đã cũ (chọn A).
+**Khi mạng giữa hai bản sao đứt (network partition), phải chọn báo lỗi (C) hoặc trả dữ liệu có thể đã cũ (A), riêng cho từng loại dữ liệu.**
 
 ```mermaid
 flowchart TD
@@ -146,21 +147,38 @@ flowchart TD
   E -->|"C"| G["Chờ bản sao xác nhận"]
 ```
 
-Bạn không quyết định được mạng có đứt hay không, nên trả lời "hệ của em chọn CA" khi phỏng vấn là sai. PACELC bổ sung nửa còn lại: lúc mạng bình thường vẫn phải chọn giữa trả lời nhanh và chờ các bản sao khớp nhau. PostgreSQL có standby đồng bộ thì chờ, standby chết là lệnh ghi treo. Dùng replica bất đồng bộ thì nhanh, bù lại đọc replica có thể thấy dữ liệu cũ. Cassandra để bạn chỉnh theo từng truy vấn.
+PACELC nói thêm về lúc mạng bình thường: vẫn phải chọn giữa trả lời nhanh và chờ các bản sao khớp nhau.
 
-Hãy chọn riêng cho từng loại dữ liệu. Với số dư ví thì báo lỗi còn hơn trả số sai, còn số lượt thích lệch vài đơn vị thì không ai để ý. Chữ C ở đây cũng khác chữ C trong ACID. C trong ACID là giữ đúng các ràng buộc trong một database.
+| Database | Lúc mạng bình thường |
+| --- | --- |
+| PostgreSQL, standby đồng bộ | Chờ, standby chết là lệnh ghi treo |
+| Replica bất đồng bộ | Nhanh, đọc replica có thể thấy dữ liệu cũ |
+| Cassandra | Chỉnh theo từng truy vấn |
+
+- Số dư ví thì báo lỗi còn hơn trả số sai. Số lượt thích lệch vài đơn vị thì không ai để ý.
+- Trả lời "hệ của em chọn CA" là sai, vì bạn không quyết định được mạng có đứt hay không.
+- C trong ACID là chuyện khác: giữ đúng các ràng buộc trong một database.
 
 ## Scale out tầng ứng dụng stateless trước database
 
-Khách đông lên thì tầng ứng dụng là chỗ dễ thêm nhất, miễn là nó không giữ gì riêng trong RAM. Session để trong Redis thì máy nào phục vụ cũng được. Database để sau cùng: mua máy to hơn, thêm cache, thêm replica để đọc, hết cách mới [chia shard](https://steelreed.com/posts/sharding-chon-shard-key-va-resharding/).
+**Thêm máy cho tầng ứng dụng trước, miễn là ứng dụng không giữ gì riêng trong RAM. Database để sau cùng.**
 
-Có những tối đông tới mức thêm máy không kịp. Hãy chuẩn bị sẵn feature flag để tắt phần gợi ý sản phẩm và đánh giá, dành tài nguyên cho luồng đặt hàng.
+1. Để session trong Redis, máy nào phục vụ cũng được.
+2. Tới database thì mua máy to hơn, thêm cache, thêm replica để đọc.
+3. Hết cách mới [chia shard](https://steelreed.com/posts/sharding-chon-shard-key-va-resharding/).
+
+Có tối đông tới mức thêm máy không kịp. Chuẩn bị sẵn feature flag để tắt gợi ý sản phẩm và đánh giá, dành tài nguyên cho luồng đặt hàng.
 
 ## Đo p99 và phân biệt tải CPU với tải I/O trước khi tối ưu
 
-Thời gian trả lời trung bình 80 ms là tốt, nhưng vẫn có thể có 1% khách phải chờ 3 giây. Vì vậy người ta nhìn p99, mức mà 99% request nhanh hơn nó. Một trang gọi 100 service song song, mỗi service chậm 1% số lần, thì 63% lượt mở trang sẽ dính ít nhất một lần chậm.
+**Đo p99 để tìm chỗ chậm, rồi xem chỗ đó đang tính hay đang chờ, vì hai loại có cách sửa khác nhau.**
 
-Tìm được chỗ chậm rồi thì xem nó đang tính hay đang chờ. CPU gần 100% là đang tính, thêm thread chỉ làm chúng tranh nhau, phải sửa thuật toán hoặc thêm core. CPU thấp mà request vẫn lâu là đang chờ database hay mạng, lúc này gộp truy vấn, thêm index, và nhiều thread hơn mới có ích. Số thread ước lượng như sau:
+p99 là mức mà 99% request nhanh hơn. Trung bình 80 ms vẫn có thể có 1% khách chờ 3 giây. Một trang gọi 100 service song song, mỗi service chậm 1% số lần, thì 63% lượt mở trang dính ít nhất một lần chậm.
+
+- **CPU gần 100%, đang tính:** sửa thuật toán hoặc thêm core. Thêm thread chỉ làm chúng tranh nhau.
+- **CPU thấp mà request lâu, đang chờ database hay mạng:** gộp truy vấn, thêm index, thêm thread.
+
+Số thread ước lượng như sau:
 
 ```text
 thread ≈ số core × (1 + thời gian chờ ÷ thời gian chạy)

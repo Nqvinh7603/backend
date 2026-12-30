@@ -91,39 +91,47 @@ To stop a pod, Kubernetes sends SIGTERM to **PID 1**, waits 30 seconds, then sen
 - Leaving `exec` out of the start script, so Java never gets SIGTERM.
 ::::
 
-The dashboard says the pod uses only 40% of the CPU it was given. Even so, p99 now and then jumps by 50 to 100 ms, at no particular time. Neither the log nor the code shows a cause, because the delay comes from the operating system.
-
-That same week, about 0.5% of requests fail with 502 on every deploy. The two sound unrelated, but to fix either one you need to know what the operating system is doing.
+The dashboard says the pod uses only 40% of its CPU, yet p99 now and then jumps by 50 to 100 ms. That same week, about 0.5% of requests fail with 502 on every deploy. Neither the log nor the code shows a cause, because both problems come from how the operating system runs the process.
 
 ## A CPU limit throttles a pod that averages 40% CPU
 
-`limits.cpu: 1` sounds like "one core", but the kernel counts it as running time. In every 100 ms, all the threads in the container together may use 100 ms of CPU. If the node has 8 cores and 8 of your threads happen to compute at once, the quota is gone after 12.5 ms. For the remaining 87.5 ms the whole container stands still, including the thread that is answering a customer. This is called throttling.
+**A CPU limit is counted per 100 ms, so a few threads running at once use up the quota and the whole container stands still.**
 
-The dashboard averages over a minute, so it doesn't show. The kernel's own counter does:
+`limits.cpu: 1` means that in every 100 ms, all the threads together may use 100 ms of CPU. Eight threads computing on an 8-core node use it up in 12.5 ms, then stand still for 87.5 ms (throttling). The dashboard averages over a minute and hides it:
 
 ```bash
 kubectl exec <pod> -- cat /sys/fs/cgroup/cpu.stat   # nr_throttled climbing steadily means throttling
 ```
 
-For an API that needs steady response times, I usually set only the CPU request and leave out the limit. The request still reserves your share when the node is busy, and you can use more when it is idle. The price is that a misbehaving pod can take CPU from its neighbours, so on a node shared by several teams you still want a limit, just a generous one.
-
-If you remove the limit, remember one thing. The JVM looks at the quota to guess how many cores it has, and from that picks the number of threads for the GC and the `ForkJoinPool`. Without a quota it sees the whole node, and on a 64-core machine it creates a lot of threads. Set `-XX:ActiveProcessorCount` to state the number you want.
+- For an API that needs steady responses, usually set only the CPU request and leave out the limit. You keep your share when the node is busy and can use more when it is idle.
+- In return, a misbehaving pod can take CPU from its neighbours. A node shared by several teams still needs a limit, just a generous one.
+- Without a limit, set `-XX:ActiveProcessorCount`. The JVM guesses its cores from the quota; with none, it sees all 64 cores of the node and creates a lot of threads for the GC and `ForkJoinPool`.
 
 ## The Linux kernel schedules Java platform threads
 
-The kernel, the core of the operating system, decides which thread gets to run. It lets each thread run for a few milliseconds and then switches to another. Every Java platform thread is a real thread that the kernel has to schedule, and `top -H -p <pid>` lists them one by one.
+**Every platform thread is a real kernel thread, so for computation, having more threads than cores only adds switching time.**
 
-A switch costs a few microseconds, plus the time to load data back into the CPU's caches. So for pure computation, having more threads than cores only adds the cost of switching back and forth.
+| Work | Cost or approach |
+| --- | --- |
+| Switching threads | A few microseconds, plus reloading the CPU's caches |
+| Waiting for a database or HTTP | Uses no CPU. Virtual threads fit here: thousands share a few real threads |
+| System call (asking the kernel to read the disk or use the network) | About 100 nanoseconds to a few microseconds each |
 
-Waiting for a database or an HTTP call is different, because a waiting thread uses no CPU. Virtual threads were made for this: thousands of them share a few real threads, and whichever is waiting gives up its place.
+Reading a 20 MB file byte by byte without a buffer takes several seconds, because every byte costs one system call. See [part 3](https://steelreed.com/en/posts/io-model-epoll-va-file-descriptor/).
 
-One error that often gets the wrong fix is `OutOfMemoryError: unable to create native thread`. People see OutOfMemory, raise `-Xmx`, and it fails even sooner. Thread stacks live outside the heap, so a bigger heap leaves less room for threads. Count them with `ls /proc/<pid>/task | wc -l`, compare with `ulimit -u` and the container's `pids.max`, then look for the place that creates threads without a limit.
+On `OutOfMemoryError: unable to create native thread`, don't raise `-Xmx`. Thread stacks live outside the heap, so a bigger heap leaves less room for them.
 
-The kernel also controls access to the hardware. Your code isn't allowed to read the disk or use the network card directly. It has to ask the kernel, and each request is a system call that costs from about 100 nanoseconds to a few microseconds. A single call is negligible. Read a file byte by byte without a buffer and every byte costs one system call, so a 20 MB file takes several seconds. This is explained in [part 3](https://steelreed.com/en/posts/io-model-epoll-va-file-descriptor/).
+1. Count threads with `ls /proc/<pid>/task | wc -l`, or list them with `top -H -p <pid>`.
+2. Compare with `ulimit -u` and the container's `pids.max`.
+3. Find the place that creates threads without a limit.
 
 ## Java must be PID 1 to receive SIGTERM during a deploy
 
-To replace a pod, Kubernetes sends SIGTERM to process number 1 (PID 1) in the container, waits 30 seconds, and kills it with SIGKILL if it is still there. When Spring Boot gets SIGTERM, it finishes the requests in progress and then stops; this has been the default since 3.4. That leaves one condition: process number 1 has to be Java.
+**Java must be process number 1 in the container to receive SIGTERM and finish the requests in progress before it stops.**
+
+1. Kubernetes sends SIGTERM to PID 1 and waits 30 seconds.
+2. When Spring Boot gets it, it finishes the requests and stops, by default since 3.4.
+3. If it is still running after that, it is killed with SIGKILL.
 
 ```dockerfile
 FROM eclipse-temurin:25-jre-noble
@@ -132,7 +140,7 @@ COPY app.jar /app/app.jar
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
 ```
 
-With `exec`, Java replaces the shell process and keeps PID 1. Without it, Java is usually only a child process of the shell. To check quickly, run `cat /proc/1/cmdline` in the pod and look at the exit code. 143 means Java stopped by itself after SIGTERM, 137 means it was killed by SIGKILL.
+With `exec`, Java replaces the shell process and keeps PID 1. Without it, Java is usually only a child of the shell. Check with `cat /proc/1/cmdline` in the pod and the exit code: 143 means Java stopped by itself after SIGTERM, 137 means SIGKILL.
 
 ## Exercises
 

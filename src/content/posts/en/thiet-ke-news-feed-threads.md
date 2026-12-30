@@ -80,19 +80,25 @@ Each like is one row keyed by `(post_id, user_id)`, so nothing counts twice. Eve
 - Forgetting to trim inboxes or set a TTL, so memory fills up.
 ::::
 
-An account with 100 million followers has just posted a photo. Copy the post into every follower's feed and one tap becomes 100 million writes. Copy nothing, and everyone who opens the app has to collect posts from all the people they follow. The whole news feed question is about whether to do that work when a post is written or when the feed is read.
+An account with 100 million followers has just posted a photo. Copy the post into every follower's feed and one tap becomes 100 million writes. Copy nothing, and every app open has to collect posts from all the people that user follows. The news feed question is whether to do that work when a post is written or when the feed is read.
 
 ## From a SQL JOIN to push (fan-out on write)
 
-The simplest version joins follows with posts, sorts by time and takes 20 rows. A small app should use exactly that. Once the posts table has a few billion rows and a person follows 500 accounts, the query can't get under 100 ms, and at rush hour there are 30,000 feed opens per second.
+**Push copies each post id into every follower's inbox in advance, so reads are very fast. In return, writes grow with the number of followers.**
 
-The alternative is to prepare the feed in advance. Everyone gets an inbox in Redis that holds only post ids. When someone posts, the system drops the id into each follower's inbox, and opening the app reads a single inbox. This is called push, or fan-out on write. Collecting posts at read time is called pull.
+| | Pull: collect at read time | Push: copy when posting (fan-out on write) |
+| --- | --- | --- |
+| How | `JOIN` follows with posts, sort by time, take 20 rows | One Redis inbox per person, holding only post ids |
+| Fits | A small app | 30,000 feed opens per second |
+| Breaks when | A few billion posts, 500 accounts followed: can't get under 100 ms | An account has tens of millions of followers |
 
-The drawback of push is the number of writes. With 50 million posts a day and 200 followers on average, that is 580 new posts per second but 116,000 inbox writes. It's a big number but a steady one, and Redis spread over several nodes can carry it. Push is only overloaded by accounts with tens of millions of followers.
+With 50 million posts a day and 200 followers on average, that is 580 new posts but 116,000 inbox writes per second. The load is steady, and Redis spread over several nodes can carry it.
 
 ## Hybrid model: push for regular users, pull for celebrities
 
-When an author has more than 100,000 followers, the system stops copying their post ids into inboxes and keeps their posts in a separate cache. An ordinary person follows only a few dozen accounts that size, so reading a few dozen short lists and merging them when the feed opens is affordable.
+**Posts by authors with more than 100,000 followers aren't copied into inboxes. They stay in a separate cache and are merged in at read time.**
+
+An ordinary person follows only a few dozen accounts that size, so reading a few dozen extra short lists is still fast enough.
 
 ```mermaid
 flowchart LR
@@ -105,9 +111,13 @@ flowchart LR
   R --> H["Merge, hydrate"]
 ```
 
-Keep the 100,000 in configuration. Measure how long one post takes to reach every inbox, then tune it so that stays under 5 seconds.
+Keep the 100,000 in configuration and tune it so that a post reaches every inbox in under 5 seconds. The read path has three steps:
 
-After the merge you have 20 post ids. Only now do you fetch the text, the author's name and the like count from cache with one `MGET`, a step often called hydrating. Because inboxes hold only ids, editing or deleting a post touches one place. The whole read path takes about 2 ms for the inbox, 5 ms for the celebrities and 10 ms for the content.
+1. Read the inbox, about 2 ms.
+2. Read and merge the celebrities' posts, about 5 ms.
+3. Hydrate: fetch the text, author name and like count of the 20 posts from cache with one `MGET`, about 10 ms.
+
+Because inboxes hold only ids, editing or deleting a post touches one place.
 
 ```java
 List<Long> feed(long userId, long cursor, int limit) {
@@ -129,17 +139,21 @@ void onPostCreated(Post p) {
 }
 ```
 
-Two spots here look right at a glance and go wrong when you run them. Many people write `cursor - 1` to get the next page. Sorted set scores are `double`s, exact only up to 53 bits, and a Snowflake is longer than that. Subtracting 1 rounds back to the same number, and the last post of one page shows up again at the top of the next. The other one is forgetting to trim the inbox: a few months later Redis is full and nobody knows why.
+Three common mistakes in this code:
 
-For paging, use the post id as the marker as above and avoid `offset`. If a new post lands on top while someone is scrolling, everything shifts by one row and they see a post twice.
+- Writing `cursor - 1` to get the next page. Scores are `double`s, exact only up to 53 bits, and a Snowflake is longer. Subtracting 1 rounds back to the same number, so the last post of one page shows up again on the next.
+- Forgetting to trim the inbox. A few months later Redis is full.
+- Paging with `offset`. If a new post lands on top, everything shifts by one row and the reader sees a post twice.
 
 ## Push only to active users
 
-Many accounts go a whole week without opening the app. If only 20% of followers are active, filtering before copying takes 116,000 writes down to 23,000. Stop copying after 7 quiet days. When the person returns, build their feed once by pulling, which makes that first open a little slower.
+**Stop copying to anyone who hasn't opened the app for 7 days. If only 20% of followers are active, 116,000 writes per second drop to 23,000.**
 
-The filter saves RAM too. 200 ids × 8 bytes × 50 million people is 80 GB, but that counts only the post ids. Past 128 elements Redis switches a sorted set to another structure that costs several times more, so fill one inbox and measure it with `MEMORY USAGE` before you quote a number of machines.
+- When they return, build their feed once by pulling, which makes that first open a little slower.
+- The filter saves RAM too. 200 ids × 8 bytes × 50 million people is 80 GB, counting only the post ids.
+- Past 128 elements Redis switches a sorted set to a structure that costs several times more. Fill one inbox and measure it with `MEMORY USAGE` before you quote a number of machines.
 
-If the interview question is an internal network with a few thousand people, just say you'd choose pull. There is less to operate, and the interviewer sees that you know when inboxes aren't needed yet.
+If the interview question is an internal network with a few thousand people, just choose pull, because there is less to operate.
 
 ## Exercises
 

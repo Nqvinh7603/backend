@@ -109,15 +109,15 @@ Add mode `SENDER_FIRST`: lock the sender, `Thread.yield()`, then lock the receiv
 - Is id ordering still enough when two service instances run?
 ::::
 
-A flash sale opens at noon with 100 items in stock. 10,000 requests arrive almost at once and 16 threads share the work. In the evening the system shows 114 items sold and a stock of -14. The log is clean and all the tests are green.
-
-The code that takes an item reads naturally: if there is stock, subtract one; if not, return `false`. Running alone, it is always right.
+A flash sale has 100 items, and 10,000 requests arrive almost together, shared by 16 threads. That evening the system has sold 114 items and the stock says -14. The log is clean and every test is green. The stock code is always right when it runs alone: subtract one if there is stock, otherwise return `false`.
 
 ## Race condition when many threads reduce the stock
 
-One item is left. Thread A looks and sees it. Before A has subtracted, thread B looks and sees it too. Both subtract, and the stock is -1. A bug where the result depends on who runs first is called a race condition.
+**A race condition is a bug whose result depends on which thread runs first. Even `count++` has it, because it is three steps.**
 
-Even a single `count++` is affected. The machine reads the value, adds one, and writes it back, which is three steps. If two threads both read 10, both write 11, and one increment is lost.
+There is 1 item left. Thread A sees it, and before A subtracts, thread B sees it too. Both subtract, and the stock becomes -1.
+
+`count++` is the same: read, add one, write back. Two threads that both read 10 both write 11, and one count is lost.
 
 ```java
 // 4 threads, 1,000,000 times each
@@ -125,11 +125,11 @@ unsafeCount++;                // 1252965 (a different number every run)
 atomic.incrementAndGet();     // 4000000
 ```
 
-Nearly three million increments disappeared without a single error. A single-threaded test will never show it, so code with shared variables needs a test that runs many threads at once.
+Almost three million additions vanish without any error. Code with a shared variable needs a test with many threads at once.
 
 ## Fix a race condition with synchronized and AtomicInteger
 
-To fix this, the check and the subtraction have to become one step. The easiest way to understand is a lock. Whoever enters `synchronized` first does both steps, and the others wait outside:
+**Make the check and the subtraction one step: the first thread into `synchronized` does both, and the others wait.**
 
 ```java
 synchronized boolean buy() {
@@ -139,39 +139,46 @@ synchronized boolean buy() {
 }
 ```
 
-Every place that touches `left`, even just to read it, has to use this same lock. Miss one and the race condition is still there. And don't make HTTP calls or database queries while holding it, because every thread that needs the lock waits as well.
+- Every place that touches `left`, even just to read it, must use this same lock.
+- Don't call HTTP or query a database while holding the lock, because every thread that needs it has to wait too.
+- For a single number, `AtomicInteger` is simpler. Each of its operations is one complete step, but `get()` followed by `decrementAndGet()` is still two, see Exercise 1.
 
-If there is only one number, an `AtomicInteger` is shorter, since each of its operations is one complete step. Mind the word "each": `get()` followed by `decrementAndGet()` is still two steps, as Exercise 1 below will show.
-
-Before choosing between the two, I check whether the shared variable can go away. If every request keeps its own data, there is no race condition.
+First see whether you can remove the shared variable. If each request keeps its own data, there is no race condition.
 
 ## Fix a race condition across instances with one UPDATE
 
-`synchronized` only locks within one process. Two pods have two separate locks, the lock in one pod can't stop a thread in the other, and the stock goes negative again. The number of items lives in the database anyway, so let the database hold the condition:
+**`synchronized` only locks within one process. With several pods, let the database check and subtract in one statement.**
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;  -- 0 rows: sold out
 ```
 
-The check and the subtraction are in one statement, and the database locks that row for you. If the statement changed 0 rows, the item is sold out. Backends almost always run several instances these days, so for stock, balances or coupon uses I go straight to this. When you need more than one `UPDATE` can express, continue with [optimistic or pessimistic locking](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
+The database locks that row for you. If the statement changed 0 rows, the item is sold out.
+
+Backends almost always run several instances, so for stock, balances or coupon uses I go straight to this. When one `UPDATE` isn't enough, read [optimistic or pessimistic locking](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
 ## Use volatile so other threads see the new value
 
-The second bug is that one thread doesn't see a value another thread has just written. For example, one thread sets `running = false`, and a worker looping on `while (running)` carries on, sometimes forever.
+**Without `volatile`, a looping thread may never see the value another thread just wrote.**
 
 ```java
 static volatile boolean running = true;   // without volatile the worker may spin forever
 ```
 
-When the JIT compiles the loop, it sees that nothing inside changes `running`, so it is allowed to read it once and remember the answer. Java only promises that one thread sees what another wrote when there is a relationship between them called happens-before. Writing and then reading a `volatile` variable creates it. So does releasing a lock that someone else then takes, which is why data already guarded by `synchronized` doesn't need `volatile` as well.
+The JIT sees that nothing inside `while (running)` changes `running`, so it may read it once and remember it. Java only promises that one thread sees another's write when the two have a happens-before relationship.
 
-`volatile` doesn't join steps together. `count++` on a `volatile` variable still loses increments. I only use it for on/off flags that a single thread writes.
+| Approach | Creates happens-before | Joins several steps |
+| --- | --- | --- |
+| Writing then reading a `volatile` variable | Yes | No, `count++` still loses counts |
+| Releasing then taking the same lock (`synchronized`) | Yes, no extra `volatile` needed | Yes |
+
+I only use `volatile` for an on/off flag written by one thread.
 
 ## Avoid deadlock by locking in the same order
 
-A money transfer has to hold the locks of both sides. An sends to Binh: lock An, then lock Binh. At the same moment Binh sends to An: lock Binh, then lock An. Each holds one lock and waits for the other, and neither lets go. That is a deadlock: requests hang while the CPU is close to 0.
+**A deadlock is two sides each holding one lock and waiting for the other. Locking in the same order everywhere removes it.**
 
-The cure is to lock in the same order everywhere, for example the smaller id first:
+An pays Binh: lock An, then Binh. At the same time Binh pays An: lock Binh, then An. Requests hang while the CPU is near 0. The cure is to lock the smaller id first:
 
 ```java
 Account first = from.id < to.id ? from : to;
@@ -179,9 +186,9 @@ Account second = first == from ? to : from;
 synchronized (first) { synchronized (second) { /* transfer */ } }
 ```
 
-If you can't put the locks in order, use a `ReentrantLock` with a timed `tryLock`: when the wait is too long, release everything and try again later. Databases deadlock too, when two transactions change rows in opposite orders, but they detect it themselves and cancel one side.
-
-If you suspect a deadlock, run `jstack <pid>`. The JVM looks for it on your behalf and prints `Found one Java-level deadlock`, with the name of each thread and the line of code.
+- If you can't order the locks, use `ReentrantLock` with a timed `tryLock`: after waiting too long, release everything and try again later.
+- Databases also deadlock, but they detect it and cancel one side.
+- When you suspect a deadlock, run `jstack <pid>`. The JVM prints `Found one Java-level deadlock` with the thread names and lines of code.
 
 ## Exercises
 

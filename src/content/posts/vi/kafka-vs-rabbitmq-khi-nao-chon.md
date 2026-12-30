@@ -30,17 +30,11 @@ Hỏi trước hết là có ai cần đọc lại message cũ không. Có thì 
 - Nói RabbitMQ không bền dù đã có quorum queue và publisher confirm.
 ::::
 
-Quý này team có ba việc. Báo `OrderPaid` cho 5 service khác. Gửi 200.000 email mỗi ngày, cái nào lỗi thì thử lại cái đó. Nhắc khách thanh toán nếu 30 phút sau khi đặt vẫn chưa trả tiền. Một người muốn Kafka cho cả ba, một người muốn RabbitMQ, cuộc họp đã sang tiếng thứ hai.
-
-Họp kiểu này hay sa vào chuyện cái nào nhanh hơn. Chia ra thì 200.000 email một ngày là hơn 2 message mỗi giây, dồn hết vào một giờ cũng chỉ khoảng 56. RabbitMQ chịu được hàng chục nghìn message mỗi giây, Kafka hàng trăm nghìn. Cái nào cũng thừa sức. Đi qua từng việc thì dễ chọn hơn.
+Quý này team có ba việc: báo `OrderPaid` cho 5 service, gửi 200.000 email mỗi ngày, và nhắc khách chưa trả tiền sau 30 phút. Cuộc họp chọn Kafka hay RabbitMQ đã sang tiếng thứ hai. Tốc độ không giúp chọn: 200.000 email dồn vào một giờ cũng chỉ khoảng 56 message mỗi giây, còn RabbitMQ chịu được hàng chục nghìn, Kafka hàng trăm nghìn.
 
 ## Dùng Kafka khi nhiều service cần đọc lại event
 
-Năm service cùng cần biết đơn đã trả tiền. Vài tháng nữa có thêm service tích điểm, và nó muốn tính cả những đơn của tuần trước.
-
-Kafka ghi message nối tiếp vào một log. Message nằm lại đó tới hết thời hạn lưu (retention, mặc định 7 ngày), có service đọc rồi cũng không mất. Mỗi service là một consumer group và tự nhớ mình đọc tới vị trí nào, con số đó gọi là offset. Service tích điểm vào sau thì đọc từ message cũ nhất còn lưu.
-
-Với RabbitMQ, mỗi service có một hàng đợi riêng, gọi là queue, và message được chép vào từng queue. Service làm xong, báo lại (ack) là message bị xoá. Thêm service mới cũng không phải sửa bên gửi, nhưng queue mới chỉ có message từ lúc nó được nối vào.
+**Chọn Kafka khi service thêm vào sau vẫn cần đọc những event đã xảy ra trước đó.**
 
 ```java
 // Kafka: mỗi group đọc đủ; group mới đặt earliest thì đọc lại từ đầu retention
@@ -55,29 +49,48 @@ void loyalty(OrderPaid e) { points.add(e.customerId(), e.total()); }
 void loyaltyRabbit(OrderPaid e) { points.add(e.customerId(), e.total()); }
 ```
 
-Chạy hằng ngày thì hai đoạn này như nhau. Khác ở ngày đầu: đoạn trên tính được điểm cho 7 ngày đã qua, đoạn dưới chỉ tính được những đơn đến sau khi queue được nối vào. Vì vậy việc này mình chọn Kafka. Cũng nhờ đọc lại được mà việc chép thay đổi từ database sang công cụ tìm kiếm hay kho phân tích (CDC, thường làm bằng Debezium) hay chạy trên Kafka. Nhớ là Kafka chỉ giữ thứ tự bên trong một partition, nên hãy [dùng mã đơn làm key](https://steelreed.com/interview/messaging-kafka/kafka-message-key-partitioning/) để các event của cùng một đơn nằm chung chỗ. Team đang chạy RabbitMQ mà chỉ một chỗ cần đọc lại thì xem thử RabbitMQ Streams trước.
+| | Kafka | RabbitMQ |
+| --- | --- | --- |
+| Message nằm ở | Một log chung | Queue riêng của từng service |
+| Bị xoá khi | Hết thời hạn lưu (retention, mặc định 7 ngày) | Service làm xong và báo lại (ack) |
+| Service mới nhận được | Từ message cũ nhất còn lưu | Từ lúc queue được nối vào |
+
+Mỗi service là một consumer group, tự nhớ mình đọc tới đâu bằng một con số gọi là offset. Vì vậy service tích điểm vào sau vẫn tính được các đơn tuần trước.
+
+- Kafka chỉ giữ thứ tự trong một partition, nên hãy [dùng mã đơn làm key](https://steelreed.com/interview/messaging-kafka/kafka-message-key-partitioning/).
+- Chép thay đổi từ database sang nơi khác (CDC) hay chạy trên Kafka cũng nhờ đọc lại được.
+- Đang chạy RabbitMQ mà chỉ một chỗ cần đọc lại thì xem RabbitMQ Streams trước.
 
 ## Dùng RabbitMQ khi cần retry từng message
 
-Email gửi xong thì không ai cần đọc lại. Cái cần ở đây là hai mươi worker cùng lấy việc, và một địa chỉ hỏng không bắt mấy nghìn email phía sau đứng chờ.
+**Chọn RabbitMQ khi mỗi message là một việc làm xong thì bỏ, và một việc lỗi không được bắt các việc sau chờ.**
 
-RabbitMQ hợp với việc này vì từng message được ack riêng. Giả sử email số 41 lỗi thì chỉ mình nó quay lại hàng đợi, lỗi quá số lần cho phép thì sang một chỗ riêng cho người xem, gọi là dead letter exchange (DLX). Từ bản 4.3, quorum queue còn tự giãn khoảng cách giữa các lần thử. Khách VIP cần đi trước thì có priority, chia hướng theo mẫu như `tenant.region.type` thì có [topic exchange](https://steelreed.com/posts/rabbitmq-exchange-queue-routing/).
+| Cần | RabbitMQ | Kafka |
+| --- | --- | --- |
+| Thử lại một email lỗi | Ack riêng từng message | Group chỉ lưu offset nên phải thêm topic thử lại. Share group (production từ 4.2) ack được từng message |
+| Giãn khoảng cách các lần thử | Quorum queue từ bản 4.3 | Không hẹn được |
+| Lỗi quá số lần | Sang dead letter exchange (DLX) cho người xem | Consumer tự chuyển sang một topic riêng, `@RetryableTopic` của Spring Kafka làm sẵn việc này |
+| Ưu tiên, chia hướng theo mẫu | Priority, [topic exchange](https://steelreed.com/posts/rabbitmq-exchange-queue-routing/) | Không có |
 
-Làm bằng Kafka thì phải tự lo nhiều hơn. Consumer group chỉ lưu offset đã đọc tới, không đánh dấu riêng được message 41, nên người ta dựng thêm vài topic chỉ để thử lại. Share group, dùng được trên production từ Kafka 4.2, đã cho ack từng message, nhưng vẫn không hẹn được là 5 phút nữa mới thử lại.
-
-Nghe ai nói RabbitMQ dễ mất message thì xem họ đã dùng quorum queue và publisher confirm chưa. Có hai thứ đó là đủ bền cho việc này.
+Nghe nói RabbitMQ dễ mất message thì xem họ đã dùng quorum queue và publisher confirm chưa. Có hai thứ đó là đủ bền cho việc này.
 
 ## Hẹn giờ gửi message bằng RabbitMQ hoặc job quét bảng
 
-Kafka không có hẹn giờ giao. RabbitMQ thì tuỳ bản. Từ 4.4 (tháng 10/2026), gửi vào quorum queue kèm header `x-opt-delivery-time` là tới giờ đó consumer mới nhận được. Bản cũ hơn thì cho message nằm trong một queue không ai đọc, đặt TTL 30 phút, hết hạn nó đi qua DLX sang queue thật. Nhiều bài cũ chỉ cài plugin delayed message exchange; plugin đó đã ngừng bảo trì từ tháng 9/2026, đừng đưa vào hệ thống mới.
+**Kafka không có hẹn giờ giao. Riêng việc nhắc thanh toán, một job quét bảng đơn mỗi phút thường đơn giản hơn cả hai broker.**
 
-Trước khi làm, nghĩ tới người khách trả tiền ở phút 29. Message đã hẹn thì vẫn tới, nên consumer phải mở đơn ra xem đã trả chưa rồi mới nhắc. Vì vậy với riêng việc này, một job mỗi phút quét bảng đơn tìm đơn quá 30 phút chưa trả thường đơn giản hơn cả hai broker.
+| RabbitMQ | Cách hẹn giờ |
+| --- | --- |
+| Từ 4.4 (tháng 10/2026) | Gửi vào quorum queue kèm header `x-opt-delivery-time` |
+| Bản cũ hơn | Cho nằm trong queue không ai đọc, TTL 30 phút, hết hạn đi qua DLX sang queue thật |
+| Plugin delayed message exchange | Ngừng bảo trì từ tháng 9/2026, đừng dùng cho hệ thống mới |
+
+Khách trả tiền ở phút 29 thì message đã hẹn vẫn tới, nên consumer phải xem đơn đã trả chưa rồi mới nhắc.
 
 ## Dùng bảng PostgreSQL với SKIP LOCKED khi tải nhỏ
 
-Ở hệ thống nhỏ hơn, chừng 2.000 việc nền mỗi ngày và đã có PostgreSQL, mình sẽ để tất cả trong một bảng rồi cho worker lấy việc bằng [`FOR UPDATE SKIP LOCKED`](https://steelreed.com/interview/transactions/select-for-update-skip-locked/). Việc được ghi cùng transaction với đơn hàng, nên không có cảnh đơn lưu rồi mà message chưa gửi.
+**Chừng 2.000 việc nền mỗi ngày và đã có PostgreSQL thì một bảng là đủ, chưa cần broker.**
 
-Về lại team ở đầu bài: Kafka cho `OrderPaid`, RabbitMQ cho email, nhắc thanh toán để job quét bảng. Chạy cả hai broker là bình thường nếu có người vận hành được. Không có thì giữ một cái, chấp nhận tự dựng phần nó thiếu, hoặc thuê bản managed.
+Worker lấy việc bằng [`FOR UPDATE SKIP LOCKED`](https://steelreed.com/interview/transactions/select-for-update-skip-locked/). Việc được ghi cùng transaction với đơn hàng, nên không có cảnh đơn lưu rồi mà message chưa gửi.
 
 ```mermaid
 flowchart TD
@@ -87,7 +100,7 @@ flowchart TD
   B -->|"không, vài nghìn việc/ngày"| D["Bảng DB + SKIP LOCKED"]
 ```
 
-Bị hỏi "sao không dùng cái kia" lúc phỏng vấn thì bạn cứ đi theo sơ đồ này, số message mỗi giây để nói sau cùng.
+Team ở đầu bài dùng Kafka cho `OrderPaid`, RabbitMQ cho email, job quét bảng cho nhắc thanh toán. Không có người vận hành cả hai broker thì giữ một cái và tự dựng phần thiếu, hoặc thuê bản managed.
 
 ## Bài tập
 

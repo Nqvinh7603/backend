@@ -75,17 +75,25 @@ Normalization keeps writes correct, but reads need joins. Normalize first, and *
 - Storing `phone1`, `phone2`, `phone3` instead of a child table.
 ::::
 
-Lan has placed 120 orders and then gets a new phone number. The `orders` table copies the customer's number into every order, so there are 120 places to change. The update job only touches orders from the last 30 days, which is 37 rows. A month later Lan returns something from an older order, and the courier calls a number that no longer exists. There is no error in the log, because to the database the old number and the new one are equally valid.
-
-You can fix the job, and next time something else will miss a copy. It is safer to keep the phone number in a single row. Splitting tables so that each fact lives in exactly one place is called normalization.
+Lan has placed 120 orders and then gets a new phone number. The `orders` table copies the number into every order, and the update job only touches the last 30 days, which is 37 rows. A month later Lan returns an older order, and the courier calls a number that no longer exists. Splitting tables so that each fact lives in exactly one place is called normalization.
 
 ## Finding functional dependencies to split a table
 
-Take a table that people often write, `order_line(order_id, product_id, customer_phone, product_name, qty)`. Each row is one product in one order, so the key, the set of columns that points to exactly one row, is the pair `(order_id, product_id)`.
+**For each column, ask what you need to know to work it out. The answer is the key of the table it belongs in.**
 
-For each column, ask what you need to know to work it out. To know `qty` you need both the order and the product. The product name only needs `product_id`. The phone number only needs `order_id`, because the order tells you the customer. "Know A and you get exactly one B" is called a functional dependency and is written `A → B`.
+Take the merged table `order_line(order_id, product_id, customer_phone, product_name, qty)`. Its key, the set of columns that points to exactly one row, is `(order_id, product_id)`.
 
-The last two columns depend on only half of the key, so they are copied into every row that has that half. The merged table also causes trouble on insert and delete. A new product nobody has bought has no order to put its name in. Delete the only order with a mouse in it and you lose the mouse's name. Textbooks call these update, insert and delete anomalies.
+| Column | What you need to know |
+| --- | --- |
+| `qty` | Both the order and the product |
+| `product_name` | Only `product_id` |
+| `customer_phone` | Only `order_id`, because the order tells you the customer |
+
+"Know A and you get exactly one B" is called a functional dependency, written `A → B`. The last two columns need only half of the key, so they are copied into many rows and cause three kinds of anomaly:
+
+- Update: change the phone number and some rows are missed.
+- Insert: a product nobody has bought has nowhere to put its name.
+- Delete: remove the only order with a mouse in it and you lose the mouse's name.
 
 The left side of each arrow becomes the key of its own table:
 
@@ -108,8 +116,6 @@ CREATE TABLE order_item (             -- (order_id, product_id) → qty, unit_pr
 );
 ```
 
-When Lan gets a new number, you change one row in `customer`, and old and new orders all read it from there.
-
 ```mermaid
 flowchart LR
   A["Lan's phone<br/>copied into 120 order rows"] --> B["number changes<br/>the job fixes 37 rows"]
@@ -117,15 +123,19 @@ flowchart LR
   D["normalized<br/>1 customer row"] --> E["change 1 row<br/>can't drift"]
 ```
 
-An AI is quick at listing these arrows. Whether "each customer has only one phone number" is true for your shop is something you have to ask the people who run it.
+Whether "each customer has only one phone number" is true for your shop is something to ask the people who run it; an AI can't know.
 
 ## The normal forms 1NF, 2NF, 3NF and BCNF
 
-Interviewers will ask about 1NF, 2NF and 3NF. Each normal form rules out one kind of mistake, from the easiest to spot to the hardest.
+**Each normal form rules out one kind of wrong dependency. Stop at 3NF or BCNF; the fourth and fifth are rarely needed.**
 
-1NF wants one value per cell. If you put three phone numbers in one cell, or add columns `phone1` and `phone2`, move them to a child table. 2NF doesn't allow a column that depends on only part of a combined key, like `product_name` above. 3NF doesn't allow a transitive dependency, which is a column you can work out through another non-key column. The order gives you the customer and the customer gives you the phone, so the phone belongs in the customer table. The line people use to remember it is "the key, the whole key, and nothing but the key".
+| Form | Rules out | Example |
+| --- | --- | --- |
+| 1NF | Several values in one cell, or columns `phone1`, `phone2` | Three phone numbers, moved to a child table |
+| 2NF | Depending on part of a combined key | `product_name` |
+| 3NF | A transitive dependency, worked out through a non-key column | Order gives customer, customer gives phone |
 
-BCNF is slightly stricter than 3NF, and the fourth and fifth forms are rarely needed. For a system with many writes, such as a shop, I stop at 3NF or BCNF.
+The line people use to remember it is "the key, the whole key, and nothing but the key". BCNF is slightly stricter than 3NF. This level suits systems with many writes, such as a shop.
 
 ::::deep[BCNF, 4NF and 5NF in three examples]
 BCNF wants the left side of every arrow to be a key. Say a school has a rule that a student takes each subject with one teacher, and each teacher teaches only one subject. The table `(student, subject, teacher)` is in 3NF, but the left side of `teacher → subject` isn't a key, so the subject name is repeated for every student. Splitting the table removes the repetition, but the database can no longer enforce "one teacher per student per subject", and you have to check that in code.
@@ -137,15 +147,25 @@ BCNF wants the left side of every arrow to be a key. Say a school has a rule tha
 
 ## Storing the purchase price in order_item (unit_price)
 
-The `product` table already has a price, and `order_item` has a `unit_price` too. Many beginners see the repetition and remove it. Then you raise a price today and last month's revenue goes up as well.
+**Keep `unit_price`, because without it, raising a price today also raises last month's revenue.**
 
-The current price and the price on the day of purchase are two different facts that happen to be equal when the order is placed. When you are not sure, ask whether this copy should change when the original changes. The phone number should. The price already paid and the address already delivered to should not, so keep columns like those.
+When you are not sure, ask: should this copy change when the original changes?
+
+| Data | Changes with the original? | What to do |
+| --- | --- | --- |
+| Customer's phone number | Yes | Keep it in one place |
+| Price paid, address delivered to | No | Keep its own copy in the order |
 
 ## Denormalizing with a comment_count column
 
-Splitting tables makes writes easier to get right, but reads have to join more tables. Sometimes that is too slow, for example when the home page counts the comments on every post, and people add a `post.comment_count` column. Repeating data on purpose like this is called denormalizing.
+**Repeat data only when you have measured slow reads, an index isn't enough, and you can detect when the copy is wrong.**
 
-Measure first: which query is slow, and how slow. Then try [adding an index](https://steelreed.com/en/posts/database-phan-3/). If it is still slow, add the counter. The `comment` table remains the source of truth and the counter is only a copy. Increase it with `comment_count = comment_count + 1` in the same transaction that inserts the comment. Also write a query that compares the counter with the real number of comments, run it every night, and raise an alert if any row differs.
+Repeating data on purpose for faster reads is called denormalizing, like a `post.comment_count` column that saves the home page from counting comments.
+
+1. Measure which query is slow and how slow, then try [adding an index](https://steelreed.com/en/posts/database-phan-3/).
+2. If it is still slow, add the counter. The `comment` table remains the source of truth.
+3. Run `comment_count = comment_count + 1` in the same transaction that inserts the comment.
+4. Every night, compare the counter with the real number of comments and alert on any difference.
 
 To practise splitting tables from scratch, try the [library exercise](https://steelreed.com/en/posts/database-bai-tap-thu-vien/).
 

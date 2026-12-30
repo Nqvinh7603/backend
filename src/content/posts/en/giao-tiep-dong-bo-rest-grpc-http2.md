@@ -83,29 +83,40 @@ REST fits public APIs and browsers. **gRPC** (HTTP/2 and Protobuf) fits busy int
 - Choosing a protocol only for speed and ignoring the operating cost.
 ::::
 
-The pricing service has just moved to gRPC to handle 30,000 requests a second. On the first busy day the team scales from 3 to 10 pods and waits for p99 to drop. It stays at 450 ms. The dashboard shows the 3 old pods at 85% CPU and the 7 new ones at 3%.
-
-Autoscaling isn't broken, and neither is the code.
+The pricing service has just moved to gRPC to handle 30,000 requests a second. On the first busy day the team scales from 3 to 10 pods, and p99 stays at 450 ms. The dashboard shows the 3 old pods at 85% CPU and the 7 new ones at 3%. Neither autoscaling nor the code is broken.
 
 ## ClusterIP doesn't spread gRPC load evenly
 
-A Kubernetes Service of type `ClusterIP` balances by connection. For each new TCP connection it picks a pod, and from then on everything on that connection goes to the same pod. With HTTP/1.1, clients open many connections and replace them often, so the load spreads by itself.
+**`ClusterIP` balances by connection, and gRPC keeps one connection all day, so new pods receive no requests.**
 
-gRPC runs on HTTP/2, which lets many requests share one connection. The client opens one connection to one pod and uses it all day. Pods created later get no connections.
+| Protocol | How clients use connections | Load |
+| --- | --- | --- |
+| HTTP/1.1 | Open many, replace them often | Spreads by itself |
+| gRPC over HTTP/2 | Many requests share one connection | Piles up on the old pods |
 
-In the first 15 minutes, restart the clients gradually so that they reconnect, and the load spreads out. The lasting fix is to balance per request, and there are two ways. If you already have a service mesh such as Linkerd, or a proxy that understands HTTP/2 such as Envoy, let it do the job. If not, let the client balance: a headless Service returns the address of every pod, and the client turns on `round_robin`. In that case also set `MAX_CONNECTION_AGE` on the server, because clients usually only ask for the address list again when a connection closes. Without it, new pods may still receive no requests.
+- In the first 15 minutes: restart the clients gradually so that they reconnect.
+- With a service mesh such as Linkerd, or a proxy that understands HTTP/2 such as Envoy: let it balance per request.
+- Without one: use a headless Service, which returns every pod's address, and turn on `round_robin` in the client.
+
+With a headless Service, also set `MAX_CONNECTION_AGE` on the server. Clients usually only ask for the address list again when a connection closes, so without it new pods may still receive no requests.
 
 ## Protobuf identifies fields by their number in the .proto file
 
-The second big change when you leave JSON is that a message no longer carries field names. JSON sends the name `"email"` along. Protobuf sends only the number 4 and the value, and the receiver looks up number 4 in its own `.proto` file. That makes it smaller and faster, but it also means that editing a `.proto` breaks things more easily than most people expect.
+**Protobuf sends a field's number, not its name, so changing or reusing a number makes the old side misread it, usually without an error.**
 
-During a rolling deploy the old and new versions live side by side for a while, and an app on a customer's phone may go a year without an update. Adding a field with a new number is safe, since the old side skips numbers it doesn't know. Change a number, change a type, or reuse the number of a deleted field, and the old side reads it wrong, usually with no error at all. When you delete a field, write `reserved` for both the number and the name so that nobody uses them again.
+JSON sends the name `"email"` along. Protobuf sends the number 4 and the value, and the receiver looks up 4 in its own `.proto` file, which makes it smaller and faster.
 
-This rule is easy to forget. Running `buf breaking` in CI, comparing the `.proto` files with the main branch, stops nearly all of it.
+| Change to the `.proto` | What the old side sees |
+| --- | --- |
+| Add a field with a new number | Safe, it skips unknown numbers |
+| Change a number or type, reuse a deleted number | Reads it wrong |
+| Delete a field | Write `reserved` for the number and the name so nobody reuses them |
+
+Old versions keep running during a rolling deploy, and a phone app may go a year without an update. Running `buf breaking` in CI against the main branch stops nearly all of these mistakes.
 
 ## A gRPC deadline travels through the whole service chain
 
-The part of gRPC I like is the deadline. You say "this has to be done within 300 ms", and that limit follows the call to the next service, and the one after that. When the service at the end of the chain knows nobody is waiting any more, it drops the work and doesn't finish a result nobody will collect.
+**Set a deadline once and it follows the call through every service. When it expires, the services downstream drop the work.**
 
 ```java
 try {
@@ -123,11 +134,11 @@ try {
 // server hangs 1 s -> DEADLINE_EXCEEDED after ~300 ms
 ```
 
-gRPC has no default deadline. If you forget it, you wait forever, so treat a call without one as a bug in review. The same goes for REST, which needs both a connect timeout and a read timeout.
+gRPC has no default deadline, so if you forget it you wait forever. Treat a call without one as a bug in review. REST also needs both a connect timeout and a read timeout.
 
 ## When to use REST and when to use gRPC
 
-A call goes through the same chain of steps whichever you use:
+**Start with REST. Before you switch to gRPC for speed, measure which step the time goes to.**
 
 ```mermaid
 flowchart LR
@@ -135,11 +146,14 @@ flowchart LR
   E --> N(("Network"))
 ```
 
-REST and gRPC differ in the serialization step (JSON or Protobuf) and the protocol step (HTTP/1.1 or HTTP/2). The other steps are the same. So before you switch, measure where the time goes. If p99 is 200 ms and 180 ms of it is a query, a different encoding buys you nothing.
+The two differ only in serialization (JSON or Protobuf) and protocol (HTTP/1.1 or HTTP/2). If p99 is 200 ms and 180 ms of it is a query, moving to gRPC buys you nothing.
 
-I start with REST for public APIs, partners, mobile, and most internal services. Anyone can call it with `curl`, errors are readable, and every proxy understands it. If you want many requests to share a connection, set `server.http2.enabled=true` on the server and use a client that supports HTTP/2; the handler code stays as it is.
+| | REST | gRPC |
+| --- | --- | --- |
+| Suits | Public APIs, partners, mobile, most internal services | Internal calls tens of thousands of times a second with small messages, continuous two-way data, many languages generating code from one contract |
+| Gains and costs | Works with `curl`, readable errors, every proxy understands it | Browsers can't call it directly, debugging needs `grpcurl`, you handle load balancing |
 
-gRPC pays off when internal services call each other tens of thousands of times a second with small messages, when data has to flow continuously in both directions, or when several teams with several languages need one contract to generate code from. In return, browsers can't call it directly, debugging needs `grpcurl`, and you have to take care of load balancing, as above. Mixing the two is normal: REST on the outside, gRPC for a few high-traffic internal calls.
+For REST requests to share a connection, set `server.http2.enabled=true` and use a client that supports HTTP/2, with no handler changes. Mixing is normal: REST on the outside, gRPC for a few high-traffic internal calls.
 
 ## Exercises
 

@@ -82,13 +82,11 @@ Redis có sẵn cấu trúc cho nhiều bài toán thường gặp.
 - Tăng `unread` cho 10 triệu user mỗi lần gửi tin chung.
 ::::
 
-Một bài đăng bỗng nổi, 10.000 người bấm thích mỗi giây. Mỗi lần bấm, code chạy `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?`. Tất cả cùng muốn sửa một dòng, mà database chỉ cho từng người sửa một, nên một dòng như vậy chịu được vài trăm lượt mỗi giây. Số còn lại đứng chờ và giữ luôn connection. Vài giây sau, cả những trang không liên quan tới nút thích cũng không tải được.
+Một bài đăng bỗng nổi, 10.000 người bấm thích mỗi giây, mỗi lần bấm chạy `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?`. Database chỉ cho từng người sửa một dòng, nên dòng đó chịu được vài trăm lượt mỗi giây. Số còn lại đứng chờ, giữ luôn connection, và các trang khác cũng không tải được.
 
 ## Lưu lượt thích trong database, đếm tổng bằng Redis
 
-Nút thích thật ra lưu hai thứ. Danh sách ai đã thích phải đúng, vì người ta còn bấm bỏ thích, còn xem lại. Mỗi người một dòng riêng nên các lệnh ghi không phải chờ nhau. Con số tổng thì được phép chậm vài giây, và chính lệnh cập nhật con số này gây nghẽn.
-
-Vậy nên lưu hai thứ ở hai nơi. Danh sách vào database, con số đếm ở Redis, cứ 5 giây một job gom lại rồi ghi xuống:
+**Ai đã thích thì lưu vào database vì phải đúng. Tổng số thì đếm trong Redis và ghi xuống mỗi 5 giây.**
 
 ```java
 public void like(long postId, long userId) {
@@ -110,8 +108,6 @@ void flush() {                                     // gom lô: một UPDATE cho 
 }
 ```
 
-Ràng buộc duy nhất trên `(post_id, user_id)` lo chuyện bấm đúp và gửi lại do mạng chập chờn: lần thứ hai chèn được 0 dòng nên không cộng nữa. Một bài có nhận 50.000 lượt trong 5 giây thì bảng `post_count` cũng chỉ bị sửa một lần.
-
 ```mermaid
 flowchart LR
   U["User like"] --> API["Like service"]
@@ -120,23 +116,43 @@ flowchart LR
   R -->|"job mỗi 5 s, gom lô"| DB2[("post_count")]
 ```
 
-Cách này vẫn có thể đếm thiếu. App chết giữa lúc chèn xong và lúc cộng thì thiếu một lượt, Redis mất dữ liệu thì thiếu nhiều hơn. Vì danh sách thật nằm ở `post_like`, bạn đếm lại từ đó mỗi đêm và sửa số lệch. Số dư ví hay tồn kho thì đừng làm kiểu này, chúng phải đúng ngay lúc ghi.
+| Dữ liệu | Yêu cầu | Lưu ở đâu |
+| --- | --- | --- |
+| Ai đã thích | Phải đúng | `post_like`, mỗi người một dòng nên không chờ nhau |
+| Tổng số | Được chậm vài giây | Redis, rồi gom vào `post_count` |
+
+- Bấm đúp hoặc gửi lại: ràng buộc duy nhất làm lần hai chèn 0 dòng, nên không cộng.
+- 50.000 lượt trong 5 giây: `post_count` vẫn chỉ bị sửa một lần.
+
+App chết giữa lúc chèn và lúc cộng, hoặc Redis mất dữ liệu, thì số đếm bị thiếu. Mỗi đêm hãy đếm lại từ `post_like`. Đừng dùng cách này cho số dư ví hay tồn kho, chúng phải đúng ngay lúc ghi.
 
 ## Redis Cluster và hot key ở mức một triệu lượt mỗi giây
 
-Người phỏng vấn thường hỏi tiếp về mức một triệu lượt thích mỗi giây. Lấy số ước lượng, một Redis làm được khoảng 50.000 lệnh `SET` hoặc 80.000 lệnh `GET` mỗi giây. Một triệu lượt chia ra thì cần 15 tới 20 master trong Redis Cluster. Bài này tốn ít RAM, còn luồng chạy lệnh của Redis sẽ chạm giới hạn trước.
+**Redis Cluster chia tải theo key, nên thêm máy không giúp được một key quá nóng.**
 
-Con số đó giả sử tải chia đều. Bài viral thì không như vậy, vì một key chỉ nằm trên một node nên thêm máy cũng không chia được tải của key đó. Key như vậy gọi là hot key. Với lượt đọc, bạn giữ con số ngay trong bộ nhớ của service bằng Caffeine với hạn một hai giây, và Redis chỉ còn nhận vài lượt mỗi giây từ mỗi instance. Với lượt ghi, chia bộ đếm của riêng bài đó thành nhiều key rồi cộng lại lúc đọc.
+Một Redis làm được khoảng 50.000 lệnh `SET` hoặc 80.000 lệnh `GET` mỗi giây. Một triệu lượt cần 15 tới 20 master nếu tải chia đều. Luồng chạy lệnh chạm giới hạn trước RAM.
 
-Đếm số người xem khác nhau thì có HyperLogLog, mỗi bộ đếm 12 KB dù có hàng triệu người. Nó sai khoảng 0,81% và không trả lời được một người cụ thể đã xem hay chưa.
+Bài viral dồn tải vào một key, mà một key chỉ nằm trên một node. Key như vậy gọi là hot key:
+
+| Hot key | Cách giảm tải |
+| --- | --- |
+| Đọc | Giữ con số trong bộ nhớ service bằng Caffeine, hạn một hai giây |
+| Ghi | Chia bộ đếm thành nhiều key, cộng lại lúc đọc |
+
+Đếm số người xem khác nhau thì dùng HyperLogLog, 12 KB mỗi bộ đếm. Nó sai khoảng 0,81% và không biết một người cụ thể đã xem hay chưa.
 
 ## Giảm lượt đọc tới Redis bằng CDN và Cache-Control
 
-Lượt đọc rẻ nhất là lượt không tới server. Ảnh, CSS, JavaScript đặt tên file kèm mã băm nội dung thì trình duyệt và CDN giữ được cả năm, sửa file là tên đổi theo. Response công khai có thể cho CDN giữ vài giây.
+**Lượt đọc rẻ nhất là lượt không tới server, nhưng CDN chỉ được giữ dữ liệu công khai.**
 
-Bản cache càng gần người dùng thì càng khó xoá. Bạn xoá được một key trong Redis, chứ không xoá được bản nằm trên máy khách. Vì vậy dữ liệu hay đổi thì đặt TTL thật ngắn ở trình duyệt và CDN, còn TTL trong Redis có thể dài hơn.
+| Dữ liệu | Cách cache |
+| --- | --- |
+| Ảnh, CSS, JavaScript | Tên file có mã băm nội dung, giữ cả năm |
+| Response công khai | CDN giữ vài giây |
+| Dữ liệu hay đổi | TTL ngắn ở trình duyệt và CDN, dài hơn ở Redis |
+| Giỏ hàng, số dư, dữ liệu riêng | `Cache-Control: private` hoặc `no-store` |
 
-Giỏ hàng, số dư và mọi thứ của riêng một người phải có `Cache-Control: private` hoặc `no-store`. Quên dòng này, CDN có thể đưa giỏ hàng của người này cho người khác xem.
+Bản cache càng gần người dùng càng khó xoá: bạn xoá được key trong Redis, không xoá được bản trên máy khách. Quên dòng cuối của bảng thì CDN có thể đưa giỏ hàng của người này cho người khác.
 
 ## Bài tập
 

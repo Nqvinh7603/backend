@@ -85,11 +85,11 @@ A transaction holds its connection until commit, even while no SQL is running. T
 - Editing an applied migration, which makes Flyway fail with a checksum mismatch.
 ::::
 
-A course service has 30 SQL queries. Each one comes with about 15 lines of Java that copy columns into an object by hand. The day the table gets a new `status` column, there are 9 places to change, and you change 8. The last screen shows courses with no status, and nothing reports an error.
-
-Java talks to a database through JDBC: you send SQL, you get a `ResultSet` back, and you read it row by row and column by column. An ORM (object relational mapping) does that copying. You declare once which class matches which table, and the ORM copies in both directions.
+A course service has 30 SQL queries, each with about 15 lines of Java that copy columns into an object by hand. The day the table gets a new `status` column, there are 9 places to change, and you change 8. The last screen shows courses with no status, and nothing reports an error. An ORM (object relational mapping) does that copying for you.
 
 ## Write an entity and repository with Spring Data JPA
+
+**Declare once which class matches which table, and Spring Data generates the queries while Hibernate sends an `UPDATE` when an object changes.**
 
 ```java
 @Entity
@@ -113,15 +113,23 @@ public CourseResponse publish(long id) {
 }
 ```
 
-`Course` is an entity, and each object matches one row in the table. `CourseRepository` is only an interface, and you never write its body. Spring Data reads the name `findByStatus` and generates the SQL.
+- `Course` is an entity, and each object matches one row in the table.
+- `CourseRepository` is only an interface. Spring Data reads the name `findByStatus` and generates the SQL.
+- `publish` never calls save, yet the table changes: at the end of the transaction, Hibernate compares with the original values and sends an `UPDATE` if they differ (dirty checking).
+- What comes back is a DTO, an object with only the fields you want to send out.
 
-The `publish` method lives in a service. No line in it saves anything, yet the table changes. When Hibernate loads the course it remembers the original values, compares them at the end of the transaction, and sends an `UPDATE` if something is different. This is called dirty checking. What comes back is a DTO, an object with only the fields you want to send out, so callers don't see every column of your table.
+| Name | Role |
+| --- | --- |
+| Spring Data JPA | Writes the repositories |
+| JPA | The specification: which annotations exist and what they must do |
+| Hibernate | The library that follows it |
+| JDBC | The bottom layer, sends SQL and gets a `ResultSet` |
 
-Interviewers like to ask how JPA differs from Hibernate. JPA is the specification: which annotations exist and what they must do. Hibernate is the library that follows it. Spring Data JPA sits on top and writes the repositories, and at the bottom it is still JDBC. If an old article uses `javax.persistence`, change it to `jakarta.persistence`, the name since Spring Boot 3.
+If an old article uses `javax.persistence`, change it to `jakarta.persistence`, the name since Spring Boot 3.
 
 ## HTTP calls inside @Transactional exhaust the connection pool
 
-Opening a connection to the database is slow, so the app keeps a group of them ready for reuse, called a connection pool. Spring Boot uses HikariCP, with 10 connections by default. `@Transactional` borrows one and keeps it until commit, even while no SQL is running.
+**`@Transactional` keeps a connection until commit, so anything that waits for the network belongs outside the transaction.**
 
 ```mermaid
 flowchart LR
@@ -130,17 +138,23 @@ flowchart LR
   T["@Transactional"] -.->|"holds 1 connection<br/>until commit"| P["Pool of 10 connections"]
 ```
 
-Then someone puts a call to the payment gateway, which takes 2 seconds, in the middle of a `@Transactional` method. Ten connections, each busy for 2 seconds, means the whole service can handle only 5 requests per second. On Monday morning more customers than that arrive, the queue grows, and whoever waits longer than 30 seconds gets `Connection is not available, request timed out after 30000ms`. Meanwhile the database CPU has almost nothing to do.
+Opening a database connection is slow, so the app keeps a group ready for reuse (a connection pool), 10 by default with HikariCP in Spring Boot.
 
-A bigger pool only makes the error show up later. Move anything that waits for the network out of the transaction. When I read code written by an AI, this is the first thing I check: does a `@Transactional` method call HTTP or send an email?
+Put a 2-second payment call inside the transaction and the whole service handles only 5 requests per second. With more customers than that, whoever waits over 30 seconds gets `Connection is not available, request timed out after 30000ms`, while the database CPU is almost idle.
+
+A bigger pool only makes the error show up later. When you read code written by an AI, check first whether a `@Transactional` method calls HTTP or sends an email.
 
 ## Flyway for table changes, EnumType.STRING and SEQUENCE
 
-Hibernate has a mode called `ddl-auto=update` that adds missing columns each time the app starts. It is handy on your own machine. With several environments, the tables slowly become different, because this mode never drops or renames a column and keeps no record of what it changed. Write the change as a SQL file for Flyway to run, and set Hibernate to `validate`: if a table doesn't match its entity, the app won't start.
+**Let Flyway change the tables and Hibernate only check them with `validate`, because `ddl-auto=update` slowly makes each environment's tables different.**
 
-Two choices in the entity code above deserve a closer look. First, `EnumType.STRING` stores the name of the status. Without it, the default is its position, 0, 1, 2, and when someone later inserts a new status in the middle, the old data changes meaning.
+`update` never drops or renames a column and keeps no record of what it changed. With `validate`, the app won't start if a table doesn't match its entity.
 
-The second is `SEQUENCE`. With this way of generating ids, Hibernate reserves a block of ids in advance, so it can group many inserts into one trip. With `IDENTITY` each row has to be inserted before its id is known, so turning on batching does nothing. On PostgreSQL, use `SEQUENCE`. MySQL has no sequences, so use `IDENTITY` there, and when you need to import a million rows, write that part with plain JDBC.
+| Choice in the entity | Why |
+| --- | --- |
+| `EnumType.STRING` | The default stores the position, so inserting a status in the middle later changes what old data means |
+| `SEQUENCE` (PostgreSQL) | Hibernate reserves a block of ids in advance, so it can group many inserts |
+| `IDENTITY` (MySQL, which has no sequences) | The id is only known after each insert, so batching does nothing. Import a million rows with plain JDBC |
 
 ::::deep[A few more entity and repository traps]
 Don't put Lombok's `@Data` on an entity. The `toString` and `hashCode` it generates walk through related objects, which triggers extra queries, or loops until `StackOverflowError` when two entities point at each other.
@@ -158,9 +172,9 @@ Since Hibernate 6 the dialect is detected automatically. If an old config sets `
 
 ## Use SQL instead of an ORM for reports and bulk changes
 
-An ORM fits when you load a few objects, change them and save. For a report that adds up numbers from five tables, or a change to one column across a hundred thousand rows, SQL is shorter and faster. Using both in one project is normal.
+**An ORM fits when you load a few objects, change them and save. For reports and bulk changes, SQL is shorter and faster.**
 
-A course also has a teacher, chapters and lessons. Connecting them is the job of [part 2](https://steelreed.com/en/posts/jpa-quan-he-va-persistence-context/).
+Examples: adding up numbers from five tables, or changing one column across a hundred thousand rows. Using both in one project is normal. [Part 2](https://steelreed.com/en/posts/jpa-quan-he-va-persistence-context/) connects a course with its teacher, chapters and lessons.
 
 ## Exercises
 

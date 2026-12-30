@@ -107,13 +107,11 @@ Create 4 `BalanceQueryService` objects (standing in for 4 instances) sharing Red
 - Account 999 is opened just after `NOT_FOUND` was cached: what then?
 ::::
 
-To make the shop fast in the morning, the team has a job load 1 million products into Redis at 00:00, each key with a lifetime of 3600 seconds. The trial run looks good. At exactly 01:00 all million keys disappear, and 10,000 requests a second fall straight onto a database that normally sees about 100 queries a second. Connections run out, requests time out, clients resend, and the database goes down.
-
-There is no bug in the code. The cache had been absorbing 99% of the reads for so long that nobody noticed the database had never carried the full load.
+A job loads 1 million products into Redis at 00:00, each key expiring after 3600 seconds. At exactly 01:00 all of them vanish, 10,000 requests per second fall onto a database that handles about 100 queries per second, and it goes down. The cache had been taking 99% of reads, so nobody noticed the database had never carried the full load.
 
 ## Cache avalanche: many keys expire at the same time
 
-The incident above is called a cache avalanche. Fix it where the lifetime is set, by adding or subtracting a random amount so expiries spread out:
+**An avalanche is many keys expiring at once. Add or subtract a random amount from the expiry so they spread out.**
 
 ```java
 static long ttlWithJitter(long baseSeconds, double jitterRatio) {
@@ -123,15 +121,14 @@ static long ttlWithJitter(long baseSeconds, double jitterRatio) {
 // ttlWithJitter(600, 0.1) -> [644, 623, 553, 645, 651]: expiries spread over 540–660 s
 ```
 
-There is a worse form, where Redis itself goes down. Replicas and failover make the outage shorter, but for those few dozen seconds the database still needs protection. Limit how many cache-miss queries may run at once, say 50, and fail the rest early. Some customers seeing an error is better than all of them seeing one.
+A worse form is Redis itself going down. Replicas and failover shorten the outage, but for those tens of seconds the database still needs protection:
 
-Be careful when Redis comes back, too. It may be empty, and opening all the traffic at once takes the database down a second time. Load the common keys first, then open up gradually.
+1. Limit how many cache-miss queries run at once, say 50, and fail the rest early so that not everyone gets an error.
+2. Redis may come back with no keys. Preload the common ones and let traffic in gradually, or the database goes down again.
 
 ## Cache breakdown (stampede): one hot key expires
 
-The home page data sits in a single key, and every visitor reads it. If it expires at peak time, thousands of requests find the cache empty and all run the same heavy query. This is called a breakdown, or a stampede.
-
-You only need one request to do the loading while the others wait for its result. Caffeine has this built in:
+**A breakdown is one hot key expiring, so thousands of requests run the same heavy query. Let one fetch it while the rest wait.**
 
 ```java
 Cache<Long, Product> local = Caffeine.newBuilder()
@@ -142,23 +139,35 @@ Product p = local.get(id, productRepo::load);     // single-flight: 100 threads 
 // cache.get(key, loader), 100 threads: DB calls = 1
 ```
 
-It works within one JVM. With 50 pods you still get 50 loads, which most databases can take. If a key is very expensive to load, add a lock in Redis, `SET lock:key token NX PX 3000`, so only one pod in the cluster does it. For the few keys you know will be hot, such as the home page or flash sale items, don't set a lifetime at all. Have a job overwrite them every few seconds.
+| Case | What to do |
+| --- | --- |
+| Normal | Caffeine merges requests within one JVM. 50 pods means 50 loads, which a database can usually take |
+| A very heavy load | A lock in Redis, `SET lock:key token NX PX 3000`, so one pod in the whole cluster loads it |
+| Keys you know will be hot, like the home page or flash sale items | No expiry, and a job that overwrites them every few seconds |
 
-Many people add `@Cacheable(sync = true)` and think that is enough. With Caffeine it does what we just described. With a `RedisCacheManager` in its default setup there is no lock at all, and the requests still go and load together.
+`@Cacheable(sync = true)` does exactly this with Caffeine. With a default `RedisCacheManager` there is no lock at all, and requests still load together.
 
 ## Cache penetration: requests for ids that don't exist
 
-Call `/products/999999999` and it isn't in the cache or in the database, and since there is nothing to store, the next call goes to the database again. One bot trying random ids is enough to make the cache useless. This is called cache penetration.
+**Penetration is requests for ids that don't exist: neither the cache nor the database has them, so each one reaches the database.**
 
-Reject malformed ids right at the API. For a well-formed id that doesn't exist, store the answer "not found" for 30 to 60 seconds. If the bot uses a new id every time, that isn't enough, and it also fills Redis with useless keys. Then use a Bloom filter, a very small structure that knows for certain which ids have never existed: 1 million ids with a 1% error rate take just 1.14 MB. It can't remove items, so rebuild it now and then.
+| Kind of id | How to stop it |
+| --- | --- |
+| Wrong format | Reject it at the API |
+| Right format but missing | Cache the "not found" answer for 30 to 60 seconds |
+| A bot using a new id each time | A Bloom filter, because caching "not found" only fills Redis with useless keys |
+
+A Bloom filter is a very small structure that knows for certain which ids never existed: 1 million ids with a 1% error rate take only 1.14 MB. It can't remove items, so rebuild it now and then.
 
 ## Hot keys, big keys and maxmemory-policy in Redis
 
-Redis Cluster spreads keys over many machines, but a single key still lives on one of them. When the whole country looks at one product, that machine is overloaded, and buying more doesn't help. Such a key is called a hot key. The 2-second Caffeine copy above handles this case as well, at the cost of showing an old price for up to 2 more seconds.
+**Redis Cluster can't split a single key, so a key that is too hot or too big overloads one machine.**
 
-A key whose value is several MB is called a big key, and it makes every other command wait each time someone reads it. Split it up, and delete it with `UNLINK` instead of `DEL`.
-
-Finally, check `maxmemory-policy`. The default refuses writes when memory is full. If Redis is only a cache, set `allkeys-lru` or `allkeys-lfu`.
+| Problem | What to do |
+| --- | --- |
+| Hot key: very many readers on one key, and more machines don't help | The 2-second Caffeine copy above, though customers may see an old price for 2 more seconds |
+| Big key: a value of several MB that makes other commands wait on each read | Split it, and delete with `UNLINK` instead of `DEL` |
+| Redis is full: the default `maxmemory-policy` refuses writes | If it is only a cache, set `allkeys-lru` or `allkeys-lfu` |
 
 ## Exercises
 
