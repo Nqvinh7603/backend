@@ -84,13 +84,11 @@ Bean Validation kiểm định dạng ở DTO, service kiểm luật nghiệp v�
 - Viết try-catch trong 50 endpoint, mỗi chỗ một format lỗi.
 ::::
 
-Màn hình đăng ký trên app điện thoại có một chi tiết nhỏ: email đã có người dùng thì hiện nút "Đăng nhập". Backend chỉ trả về `{"error": "Email da ton tai"}`, nên app đành so đúng từng chữ của câu đó. Một hôm có người bên backend thêm dấu cho tử tế, và cái nút biến mất.
-
-Mở code backend ra thì có 50 endpoint (địa chỉ mà app gọi tới), cái nào cũng tự `try/catch`. Chỗ trả JSON, chỗ trả một chuỗi trơn. Có chỗ trả thẳng `e.getMessage()`, trong đó có cả câu SQL và tên bảng.
+Màn hình đăng ký trên app: email đã có người dùng thì hiện nút "Đăng nhập". Backend chỉ trả `{"error": "Email da ton tai"}`, nên app phải so đúng từng chữ. Một hôm có người bên backend thêm dấu cho câu đó, và cái nút biến mất. Mở code ra thì 50 endpoint cái nào cũng tự `try/catch`, có chỗ trả thẳng `e.getMessage()` kèm cả câu SQL và tên bảng.
 
 ## Tạo custom exception mang mã lỗi (ErrorCode)
 
-App cần một thứ không đổi để dựa vào. Vậy mỗi lỗi nghiệp vụ, tức lỗi do luật của chính bạn đặt ra như "email đã dùng" hay "không đủ số dư", được đặt một mã. Exception mang mã đó đi:
+**Mỗi lỗi nghiệp vụ có một mã cố định cho app so sánh, còn câu chữ thì sửa hay dịch thoải mái.**
 
 ```java
 public enum ErrorCode {
@@ -106,13 +104,15 @@ public class BusinessException extends RuntimeException {
 }
 ```
 
-App so `USER_EMAIL_TAKEN`, còn câu chữ thì sửa hay dịch thoải mái. Mỗi mã đi kèm một HTTP status, con số cho biết kết quả của request: `CONFLICT` là 409, dữ liệu gửi lên đụng với thứ đang có. `NOT_FOUND` là 404, không tìm thấy. Khi thấy email trùng, service chỉ việc viết `throw new BusinessException(ErrorCode.USER_EMAIL_TAKEN)`.
+Lỗi nghiệp vụ là lỗi do luật của bạn đặt ra, như email đã dùng. Service chỉ việc viết `throw new BusinessException(ErrorCode.USER_EMAIL_TAKEN)`. Mỗi mã đi kèm một HTTP status: `CONFLICT` là 409, `NOT_FOUND` là 404.
 
-Mình cho nó kế thừa `RuntimeException`, nhóm exception mà Java không bắt khai báo ([phần 1](https://steelreed.com/posts/exception-trong-java/) nói về hai nhóm này). Các hàm ở giữa đỡ phải ghi `throws`. Lý do quan trọng hơn nằm ở `@Transactional`: mặc định Spring chỉ rollback, tức huỷ những gì vừa ghi vào database, khi gặp `RuntimeException` hoặc `Error`. Kế thừa `Exception` thì báo lỗi xong, dữ liệu ghi dở vẫn được lưu. Câu lỗi thì đưa qua `super(...)`, quên là `getMessage()` trả về `null`.
+- Kế thừa `RuntimeException`, vì mặc định `@Transactional` chỉ rollback khi gặp `RuntimeException` hoặc `Error`. Kế thừa `Exception` thì báo lỗi xong, dữ liệu ghi dở vẫn được lưu.
+- Nhờ vậy các hàm ở giữa cũng đỡ phải ghi `throws` ([phần 1](https://steelreed.com/posts/exception-trong-java/) nói về hai nhóm exception).
+- Đưa câu lỗi qua `super(...)`, quên là `getMessage()` trả về `null`.
 
 ## Xử lý lỗi tập trung với @RestControllerAdvice và ProblemDetail
 
-Giờ xoá hết `try/catch` trong controller. Khi exception ra khỏi controller, Spring tìm class có gắn `@RestControllerAdvice` và gọi hàm nhận đúng loại exception đó:
+**Xoá `try/catch` trong controller và để một class `@RestControllerAdvice` đổi exception thành response lỗi cùng một dạng.**
 
 ```java
 @RestControllerAdvice
@@ -128,7 +128,8 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 // 409 {"title":"Conflict","detail":"The email is already registered","code":"USER_EMAIL_TAKEN",...}
 ```
 
-`ProblemDetail` là class có sẵn của Spring cho dạng response lỗi chuẩn RFC 9457. Mình dùng luôn, khỏi nghĩ ra dạng riêng. `traceId` là mã của từng request, khách đọc mã đó cho bạn thì bạn tìm ra đúng đoạn log. Dòng này cần app đã gắn OpenTelemetry, chưa có thì tạm bỏ.
+- `ProblemDetail` là class có sẵn của Spring cho dạng lỗi chuẩn RFC 9457.
+- `traceId` là mã của từng request, dùng để tìm đúng đoạn log. Dòng này cần app đã gắn OpenTelemetry, chưa có thì tạm bỏ.
 
 ```mermaid
 flowchart LR
@@ -140,13 +141,19 @@ flowchart LR
   F["Filter / Spring Security"] -.->|"không qua advice"| EP["EntryPoint, AccessDeniedHandler"]
 ```
 
-Trong hình, `DispatcherServlet` là servlet nhận mọi request của Spring MVC rồi chuyển tới controller. Nhánh dưới cùng là chỗ hay bị quên. Request thiếu token bị Spring Security chặn từ filter, lớp đứng trước controller, nên không bao giờ tới được class vừa viết. Muốn lỗi 401 (chưa đăng nhập) và 403 (không có quyền) ở đó có cùng dạng thì viết thêm `AuthenticationEntryPoint` và `AccessDeniedHandler`.
+| Lỗi | Xử lý ở đâu | Trả gì, ghi log mức nào |
+| --- | --- | --- |
+| Nghiệp vụ | `@RestControllerAdvice` | Status theo mã, INFO hoặc WARN |
+| Không định trước, như mất kết nối database, `NullPointerException` | `@RestControllerAdvice` | 500, câu chung chung và `traceId`. Câu gốc cùng stack trace ghi log ERROR |
+| 401, 403 từ Spring Security | `AuthenticationEntryPoint`, `AccessDeniedHandler` | Tự viết để có cùng dạng |
 
-Còn lại là những lỗi không ai định trước, như database mất kết nối hay `NullPointerException`. Với chúng, trả 500 kèm một câu chung chung và `traceId`, còn câu lỗi gốc cùng stack trace thì ghi vào log ở mức ERROR. Lỗi nghiệp vụ chỉ cần mức INFO hoặc WARN, vì khách nhập trùng email là chuyện bình thường, không cần gọi người trực. Hàm bắt mọi thứ này dễ viết sai, bài tập 2 là một bản như vậy.
+Dòng cuối hay bị quên: Spring Security chặn request từ filter, lớp đứng trước controller, nên lỗi không tới được class vừa viết. Hàm bắt mọi lỗi cũng dễ viết sai, bài tập 2 là một bản như vậy.
 
 ## Validate request bằng @Valid và Bean Validation
 
-Request có email trống hay mật khẩu ba ký tự nên bị từ chối trước khi tới service. Thêm `spring-boot-starter-validation` vào dự án rồi ghi điều kiện ngay trên class nhận dữ liệu:
+**Ghi điều kiện ngay trên class nhận dữ liệu và đặt `@Valid` ở controller. Thiếu `@Valid` thì các điều kiện không có tác dụng.**
+
+Thêm `spring-boot-starter-validation` vào dự án rồi viết:
 
 ```java
 record RegisterRequest(
@@ -159,11 +166,11 @@ UserResponse register(@Valid @RequestBody RegisterRequest request) {
 }
 ```
 
-`@Valid` bảo Spring kiểm các điều kiện đó, thiếu nó thì chúng không có tác dụng. Lỗi hay gặp nhất là với `null`: `@Size(min = 10)` đứng một mình vẫn cho `null` đi qua, vì phần lớn điều kiện chỉ xét khi có giá trị. Muốn bắt buộc phải có thì thêm `@NotBlank` hoặc `@NotNull`.
+- `@Size(min = 10)` đứng một mình vẫn cho `null` đi qua. Muốn bắt buộc phải có thì thêm `@NotBlank` hoặc `@NotNull`.
+- Dữ liệu sai thì khách nhận 400, do class ở mục trên kế thừa `ResponseEntityExceptionHandler`.
+- Muốn trả danh sách trường sai thì override `handleMethodArgumentNotValid`. Viết thêm `@ExceptionHandler` cho `MethodArgumentNotValidException` thì app không khởi động được, Spring báo Ambiguous vì hai hàm cùng nhận một loại.
 
-Dữ liệu sai thì khách nhận 400, do class ở mục trên kế thừa `ResponseEntityExceptionHandler`. Muốn trả thêm danh sách trường nào sai thì viết lại (override) hàm `handleMethodArgumentNotValid`. Viết thêm một `@ExceptionHandler` cho `MethodArgumentNotValidException` thì app không khởi động được, Spring báo Ambiguous vì có hai hàm cùng nhận một loại.
-
-Riêng câu hỏi "email này có ai dùng chưa" thì phải hỏi database. Kiểm `existsByEmail` rồi mới lưu vẫn còn khe hở: hai request tới cùng lúc đều thấy chưa có ai, và cả hai cùng lưu. Chỉ ràng buộc UNIQUE trên cột email mới chặn được chắc chắn. Khi đó Spring ném `DataIntegrityViolationException`, bạn đổi nó thành `USER_EMAIL_TAKEN`, và cái nút trên app vẫn hiện đúng.
+Email trùng thì phải hỏi database. Kiểm `existsByEmail` rồi mới lưu vẫn có khe hở: hai request cùng lúc đều thấy chưa có ai. Chỉ ràng buộc UNIQUE chặn được chắc chắn, khi đó đổi `DataIntegrityViolationException` thành `USER_EMAIL_TAKEN`.
 
 Phần DTO và cách đặt dạng response cho cả API thì có [bài riêng](https://steelreed.com/posts/dto-response-va-validation-rest-spring/).
 

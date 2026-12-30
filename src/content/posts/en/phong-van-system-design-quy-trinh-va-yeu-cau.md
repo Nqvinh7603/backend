@@ -110,21 +110,23 @@ Write a test for "top-up must be fast": there is nothing to assert, the same 90 
 - Which NFR can't be tested in JUnit? How do you check it?
 ::::
 
-The prompt is "design Airbnb". The candidate picks up the pen and starts drawing: Kafka in the middle, Redis on the left, a database sharded by `user_id`. At minute 30 the interviewer asks a simple question: "is this system read-heavy or write-heavy?" The candidate looks at the board and has no answer, because they never asked.
-
-The diagram might even work. But interviewers look at it to judge other things: whether you clarified the question before solving it, whether you have a reason for each box, whether you can take a hint and change direction. Skip the questions and there is nowhere left to show any of that.
+The prompt is "design Airbnb". The candidate starts drawing right away: Kafka in the middle, Redis on the left, a database sharded by `user_id`. At minute 30 the interviewer asks: "is this system read-heavy or write-heavy?" The candidate has no answer, because they never asked.
 
 ## Clarify functional requirements in the first ten minutes
 
-Use the first ten minutes only for questions. The real Airbnb has dozens of features, and 45 minutes is enough to do three of them properly. I filter with two questions: which feature solves the customer's actual problem, and which one brings in money. Here that means searching for a place by location, and booking it. Say out loud that chat and reviews are out of scope, that you'll come back if there's time, and ask whether that works for them. If they disagree now, you lose a minute. If you find out at minute 30, there is no time to start over.
+**Use the first ten minutes only for questions, and settle on at most three features before drawing a single box.**
 
-Write each feature as a sentence with who, does what, to what: "a guest books a room from night A to night B". A sentence like that already contains the tables (guest, room, night) and most of the endpoint, so you won't have to start from nothing later.
+1. Filter the features: which one solves the customer's actual problem, and which one brings in money. Here: searching by location, and booking.
+2. Say out loud what is out of scope (chat, reviews) and ask whether the interviewer agrees.
+3. Write each feature as a sentence: "a guest books a room from night A to night B". It already contains the tables and most of the endpoint.
+4. Write your guesses on the board, such as "I'm assuming a hundred reads per write", so they can correct you.
+5. Ask which query runs most often, and what happens when two people book the same room.
 
-When you guess something, say that it's a guess and write it in a corner of the board: "I'm assuming a hundred reads per write." If it's wrong they will correct you right away. Two questions are often forgotten and matter a lot: which query runs most often, and what happens when two people book the same room.
+If they disagree now, you lose a minute; at minute 30 there is no time to start over. They also judge whether you clarify the question and can change direction on a hint.
 
 ## Put numbers on non-functional requirements
 
-Nobody can design for "the system must be fast and stable". For Airbnb, a few questions get you to something like this:
+**Nobody can design for "fast and stable". Keep asking until every requirement has a number.**
 
 ```text
 50 million users, 5 million DAU, 10 searches per user per day
@@ -135,11 +137,19 @@ Availability: search 99.95%, booking 99.9% (better to error than to book wrong)
 Keep booking history 7 years (accounting); images in object storage
 ```
 
-Read it again and you'll see two very different sets of requirements inside one system. Search is frequent and may be a few seconds old, so caches and read replicas are both fine. Booking is only two or three per second but none of them may be wrong, so an ordinary database with a transaction fits well, and returning an error beats selling one night twice. With these numbers on the board, there is no reason yet to use the Kafka from that first diagram.
+| | Search | Booking |
+| --- | --- | --- |
+| Load | Heavy | Two or three per second |
+| Requirement | May be a few seconds old | Never sell a night twice; an error is better |
+| Fits | Caches, read replicas | An ordinary database with a transaction |
 
-Many people mix up availability and reliability at this point. Availability asks whether the system answers, reliability asks whether the answer is right. An API that always returns 200 but sometimes charges twice has high availability and poor reliability. A wallet has to put correctness first. A social network puts being reachable first.
+With these numbers there is no reason yet to use Kafka.
+
+Don't mix up availability (does it answer) and reliability (is the answer right). An API that always returns 200 but sometimes charges twice has poor reliability. A wallet puts reliability first, a social network availability.
 
 ## Split the time: estimation, high-level design, deep dive
+
+**Give the longest part, 15 to 20 minutes, to digging into one or two hard spots.**
 
 ```mermaid
 flowchart LR
@@ -149,15 +159,27 @@ flowchart LR
   D -.->|"new findings"| C
 ```
 
-The estimate should take 3 to 5 minutes, and the right order of magnitude is enough ([here is how to do it quickly](https://steelreed.com/en/posts/uoc-luong-back-of-the-envelope/)). Then come 10 to 15 minutes for the API, the tables and the block diagram, walking one full path from the guest pressing search to a finished booking.
+| Step | Time | What to do |
+| --- | --- | --- |
+| Estimation | 3 to 5 minutes | The right order of magnitude is enough ([how to do it quickly](https://steelreed.com/en/posts/uoc-luong-back-of-the-envelope/)) |
+| High-level design | 10 to 15 minutes | API, tables, block diagram, from search to a finished booking |
+| Deep dive | 15 to 20 minutes | Ask which spot they want, or take the one most likely to break: two people booking the same night |
+| Wrap-up | Last two minutes | What is overloaded first at ten times the load |
 
-The longest part, 15 to 20 minutes, goes into one or two hard spots. Ask which one they want. If they leave it to you, take the spot most likely to break, which here is two people booking the same night. If digging shows that the diagram was wrong, fix it in front of them; that's what the arrow going back is for. Keep two minutes at the end to say which component is overloaded first when the load grows ten times.
+If digging shows that the diagram was wrong, fix it in front of them.
 
 ## Justify a technology choice by how it works inside
 
-"Netflix uses Cassandra too" is a weak answer, because you don't have Netflix's load. Answer with how the technology works inside. Say you need rooms priced from 34 to 88 dollars: a B-Tree index keeps values in order, so the database jumps to 34 and reads straight through to 88. That is reason enough to choose a B-Tree. The reason for Cassandra would be heavy writes, reads by key, and data that may be slightly behind.
+**Answer "why this one" with how the technology works inside, not with the name of a company that uses it.**
 
-If you can't explain a technology that way yet, keep it off the board, because that tends to be exactly what the interviewer asks about. When you practise at home, you can have an AI give you a prompt and ask "why" after every choice, while you time yourself for the full 45 minutes.
+| Choice | A reason you can give |
+| --- | --- |
+| B-Tree for rooms priced from 34 to 88 dollars | The index keeps values in order, so the database jumps to 34 and reads straight through to 88 |
+| Cassandra | Heavy writes, reads by key, data that may be slightly behind |
+
+"Netflix uses Cassandra too" is weak, because you don't have Netflix's load. Keep a technology you can't explain off the board; that tends to be exactly what they ask about.
+
+At home, have an AI give you a prompt and ask "why" after every choice, and time the full 45 minutes.
 
 ## Exercises
 

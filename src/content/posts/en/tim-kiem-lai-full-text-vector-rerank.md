@@ -45,23 +45,23 @@ A **cross-encoder** reads the question together with each document, so it is mor
 - Reranking 500 candidates synchronously in the request.
 ::::
 
-A customer writes: "The machine shows error E1042." The support bot searches by vector and replies with the instructions for error E1024, clearly written and completely wrong. In the same week, somebody typed "waterproof jacket" into the shop's search box, which works by keyword, and found nothing, although the warehouse was full of "rain-proof coats".
-
-The two kinds of search fail in different places, and each one does well where the other goes wrong.
+A customer writes: "The machine shows error E1042." The support bot searches by vector and replies with instructions for error E1024, clearly written and completely wrong. In the same week, the shop's keyword search finds nothing for "waterproof jacket", although the warehouse is full of "rain-proof coats".
 
 ## Vector search confuses codes, full-text search misses synonyms
 
-Vector search compresses a whole passage into a list of numbers that stands for its meaning. "How to fix error E1042" and "How to fix error E1024" mean almost the same thing, so they end up side by side. Error codes, product codes and function names all suffer from this.
+**Vectors understand meaning but confuse codes. Keywords get codes right but miss synonyms. So search every question both ways.**
 
-Keyword search (full-text) compares words. E1042 is E1042 and nothing else. But it has no idea that "waterproof" and "rain-proof" are the same. Vietnamese typed without accents works well, provided accents were removed when the text was indexed.
+| | Vector | Keyword (full-text) |
+| --- | --- | --- |
+| How it works | Compresses a passage into numbers that stand for its meaning | Compares words |
+| E1042 and E1024 | Side by side, easy to confuse | Never confused |
+| "Waterproof" and "rain-proof" | Close in meaning | Doesn't know they are the same |
 
-So each question is searched both ways, which is called hybrid search. What remains is merging the two result lists into one.
+This is called hybrid search. Vietnamese typed without accents works well in the keyword branch, provided accents were removed when the text was indexed.
 
 ## Merging results with Reciprocal Rank Fusion
 
-The first idea many people have is to add half of one score to half of the other. It doesn't work well because the scores aren't on the same scale: a keyword score has no upper limit, while cosine distance runs from 0 to 2. If you add them directly, the side with larger scores outweighs the other, by a different amount for every question.
-
-Reciprocal Rank Fusion throws the scores away and keeps only the ranks. A result gets 1/(60 + rank) from each list it appears in, and those are added up. First in both lists earns 2/61, first in one list earns 1/61. The 60 is the usual value and rarely needs tuning.
+**Merge the two lists by rank and don't add the scores, because the two kinds of score aren't on the same scale.**
 
 ```mermaid
 flowchart LR
@@ -73,7 +73,12 @@ flowchart LR
   R --> A["Top 5 to the LLM"]
 ```
 
-If the data is in PostgreSQL, both branches fit in a single SQL query:
+A keyword score has no upper limit, while cosine distance runs from 0 to 2. Add them directly and the side with larger scores outweighs the other. Reciprocal Rank Fusion keeps only the ranks, and each list gives 1/(60 + rank):
+
+- First in both lists: 2/61. First in one list: 1/61.
+- The 60 is the usual value and rarely needs tuning.
+
+With data in PostgreSQL, both branches fit in one SQL query:
 
 ```java
 List<Long> hybridSearch(String tenant, String q, float[] v) {
@@ -97,21 +102,33 @@ List<Long> hybridSearch(String tenant, String q, float[] v) {
 }
 ```
 
-Two things are easy to miss. The `tenant_id` condition must be in both branches; forget one and you leak another customer's data. And the vector branch asks for 50 rows while an HNSW index looks at only about 40 candidates by default (`hnsw.ef_search`). pgvector 1.0 keeps scanning until it has enough; on older versions, set `ef_search` to 100.
-
-If you also need typo correction or result counts for each filter, Elasticsearch fits better, and it has `rrf` built in.
+- `tenant_id` must be in both branches; forget one and you leak another customer's data.
+- The vector branch asks for 50 rows, but an HNSW index looks at only about 40 candidates by default (`hnsw.ef_search`). pgvector 1.0 keeps scanning; on older versions set `ef_search` to 100.
+- For typo correction or result counts per filter, Elasticsearch fits better, and it has `rrf` built in.
 
 ## Reranking the top 30 to 50 results with a cross-encoder
 
-The right result is usually somewhere in the first 30 rows, just not among the 5 you hand to the model. Reranking means reading those 30 to 50 rows again with a more careful model, called a cross-encoder. It reads the question together with each document, so it is more accurate than comparing two lists of numbers, but it has to run once per document.
+**Reranking reorders the first few dozen results more accurately, at the cost of a few hundred extra milliseconds per search.**
 
-I add this step only when the top 5 decide the answer and users can live with a few hundred extra milliseconds. Suggestions shown while typing have to be faster than that, so they can't use it. When you do add it, set a timeout of about 300 ms and fall back to the previous order, so that a broken reranker doesn't break the whole search box.
+The reranking model (a cross-encoder) reads the question together with each document, so it is more accurate than comparing two lists of numbers, but it runs once per document.
+
+| Situation | Rerank? |
+| --- | --- |
+| The top 5 decide the answer, and users can wait a little | Yes, on the first 30 to 50 rows |
+| Suggestions while typing | No, they have to be faster than that |
+
+Set a timeout of about 300 ms, and fall back to the previous order on a timeout or error.
 
 ## Measuring recall@k and MRR with 50 real questions
 
-Every decision above needs numbers behind it, or the team will try a few queries and argue from gut feeling. Take about 50 real questions, note the right document for each, and measure two things. Recall@k is the share of questions whose right document is among the first k results. MRR says how high it sits: rank 1 scores 1, rank 2 scores a half, and you take the average.
+**You need about 50 real questions with their right documents to know which change makes results better.**
 
-Merging the two branches usually raises recall. Reranking can't bring in new documents. It only moves the right one higher among the candidates, so MRR and recall@5 may go up. If recall@50 is low, meaning the right document isn't among the candidates at all, a reranker won't help.
+| Measure | What it says | Which step improves it |
+| --- | --- | --- |
+| Recall@k | The share of questions whose right document is in the first k results | Merging the two branches |
+| MRR | How high the right document sits: rank 1 scores 1, rank 2 a half, then the average | Reranking |
+
+Reranking only moves the right document higher, so recall@5 may go up too. If recall@50 is low, a reranker won't help, because the right document isn't among the candidates.
 
 ## Exercises
 

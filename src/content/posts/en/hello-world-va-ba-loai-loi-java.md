@@ -80,9 +80,7 @@ Dividing an integer by zero throws an error, but dividing a `double` doesn't. A 
 - Comparing two `double`s with `==` and getting the wrong answer.
 ::::
 
-The progress page of an online course shows 0% for every learner for a whole week, including people who finished 37 of 40 lessons. There is no error message anywhere. The cause is one division, and you will type that same division in a moment. First we need a program that runs.
-
-Create a file named `Hello.java` with three lines:
+The progress page of an online course shows 0% for every learner for a whole week, including people who finished 37 of 40 lessons, with no error message anywhere. The cause is one division, which you will type yourself in a moment. First, create `Hello.java`:
 
 ```java
 void main() {
@@ -90,9 +88,11 @@ void main() {
 }
 ```
 
-`main` is where the program starts, and the machine works through the lines between the two curly braces one by one. `IO.println` prints a line of text on the screen. Open a terminal in the folder with the file, type `java Hello.java`, and you will see `Hello`. This short form needs Java 25; if you haven't installed it, see [part 1](https://steelreed.com/en/posts/java-co-ban/).
+Type `java Hello.java` in the folder with the file and you will see `Hello`. `main` is where the program starts, and `IO.println` prints a line of text. This short form needs Java 25; if you haven't installed it, see [part 1](https://steelreed.com/en/posts/java-co-ban/).
 
 ## Compile error: a missing semicolon
+
+**Compile errors are the easiest to fix: Java shows the file, the line and the exact spot before running anything.**
 
 Delete the `;` on line 2 and run it again:
 
@@ -104,13 +104,15 @@ Hello.java:2: error: ';' expected
 error: compilation failed
 ```
 
-Read it from left to right: file `Hello.java`, line 2, a `;` was expected. The `^` points at the exact spot. Not a single line of the program has run. Java first has to translate your file into a form the machine understands, a step called compiling, and it stopped there.
+File `Hello.java`, line 2, a `;` is missing where the `^` points. Java has to translate your file into a form the machine understands, called compiling, and it stopped at that step.
 
-Compile errors are the easiest to fix, because Java shows you where they are and the fix usually takes seconds. Sometimes you get a dozen at once. Fix the top one and compile again, since the later ones are often caused by it.
+If you get a dozen errors, fix the top one and compile again, since the later ones are often caused by it.
 
 ## Runtime error: division by zero and reading the stack trace
 
-The next program works out an average score. Save it as `Diem.java`:
+**A runtime error only happens when the data that triggers it arrives, and the stack trace tells you which line it was.**
+
+`Diem.java` works out an average score. `int[]` is a row of whole numbers, and `average` is a method that takes the scores and gives back their average:
 
 ```java
 void main() {
@@ -125,7 +127,7 @@ int average(int[] scores) {
 }
 ```
 
-`int` is a whole number, and `int[]` is a row of whole numbers. `average` is a method: hand it the scores and it gives back their average. This compiles, but running it fails:
+This compiles, but the row is empty, so `scores.length` is 0, and a whole number can't be divided by 0:
 
 ```text
 Exception in thread "main" java.lang.ArithmeticException: / by zero
@@ -133,13 +135,19 @@ Exception in thread "main" java.lang.ArithmeticException: / by zero
 	at Diem.main(Diem.java:3)
 ```
 
-The row of scores is empty, so `scores.length` is 0, and a whole number can't be divided by 0. Java stops the program and hands you an exception, which is a report of what went wrong. An error that happens while the program runs is called a runtime error. It only happens when the data that triggers it arrives, so it can take months before anyone sees it.
+Java stops and hands you an exception, a report of what went wrong. Read it from the top:
 
-Read the report from top to bottom. The first line says what happened. The first `at` line is where it happened, line 9 in `average`. The next `at` line is the place that called `average`. The whole block is called a stack trace. In a bigger program the top `at` lines may begin with `java.base/`; that is Java's own code, so skip down to the first line with the name of your file. Open that line and look at it before you paste the whole block into an AI.
+1. The first line says what happened.
+2. The first `at` line is where: line 9 in `average`.
+3. The next `at` line is the place that called `average`.
+
+`at` lines that begin with `java.base/` are Java's own code. Skip to the first line with your file's name and look at it before you paste the whole block into an AI.
 
 ## Logic error: dividing two integers
 
-Now for the division from the beginning, in `Progress.java`:
+**A whole number divided by a whole number loses its fraction, and Java says nothing because it did exactly what you wrote.**
+
+This is the division from the beginning, in `Progress.java`:
 
 ```java
 double percent(int done, int total) {
@@ -151,17 +159,20 @@ void main() {
 }
 ```
 
-`double` is a number type with a fractional part, so at a glance this looks fine. But Java works out `done / total` first, and both of those are whole numbers. A whole number divided by a whole number gives a whole number and the fraction is dropped, so 0.925 becomes 0. Multiply that by 100 and it is still 0.
+Java works out `done / total` first, so 0.925 becomes 0, and times 100 it is still 0. Change it to `done * 100.0 / total` and you get `92.5`.
 
-The fix is to bring in a number with a fraction from the start: `done * 100.0 / total` gives `92.5`.
+To catch a logic error, work out the answer to one example beforehand and compare. Pick someone only partly done, because for 40 of 40 this wrong code still gives 100.
 
-This kind is called a logic error. Java did exactly what you wrote, and it has no way to know you wanted something else. Only you can catch it, by working out the answer to one example beforehand and comparing. Pick an example of someone who is only partly done, because for someone who finished 40 of 40, this wrong code still gives 100.
+Another logic error is overflow, because an `int` only goes up to 2,147,483,647 ([part 3](https://steelreed.com/en/posts/bien-va-kieu-du-lieu-java/) explains it in detail):
 
-Here is another logic error you will meet soon: an `int` only holds numbers up to 2,147,483,647, so `1_000_000 * 1_000_001` prints `-726379968`. Write `Math.multiplyExact(1_000_000, 1_000_001)` and the program stops with `ArithmeticException: integer overflow`. When the program stops, you know there is something to fix; a wrong number that carries on is very hard to notice. [Part 3](https://steelreed.com/en/posts/bien-va-kieu-du-lieu-java/) explains the limits of `int` in detail.
+| You write | Result |
+| --- | --- |
+| `1_000_000 * 1_000_001` | `-726379968`, and the program carries on with a wrong number |
+| `Math.multiplyExact(1_000_000, 1_000_001)` | Stops with `ArithmeticException: integer overflow`, so you know to fix it |
 
 ## public static void main in code before Java 25
 
-Code from before Java 25, and most code at work, has a much longer opening:
+**Before Java 25 you write the surrounding class and `public static void main` yourself. It does the same job as `Hello.java`.**
 
 ```java
 public class Greeting {
@@ -171,9 +182,10 @@ public class Greeting {
 }
 ```
 
-It does the same job as `Hello.java`. A `class` is the frame that holds code; in the short form Java builds that frame for you. A class marked `public` must be in a file with the same name, capital letters included. Get it wrong and `javac` says `class Greeting is public, should be declared in a file named Greeting.java`.
+Real projects separate compiling from running:
 
-Real projects also separate compiling from running: `javac Greeting.java` creates `Greeting.class`, then `java Greeting` runs it. The second command takes the name of the class, so typing `java Greeting.class` gets you `Could not find or load main class Greeting.class`.
+1. `javac Greeting.java` creates `Greeting.class`.
+2. `java Greeting` runs that class on the JVM.
 
 ```mermaid
 flowchart LR
@@ -184,7 +196,10 @@ flowchart LR
   JVM -.->|"silent, most expensive"| E3["Logic error"]
 ```
 
-The JVM in the diagram is the program that reads the `.class` file and runs it.
+| Mistake | Message |
+| --- | --- |
+| A `public` class in a file with another name, capital letters included | `class Greeting is public, should be declared in a file named Greeting.java` |
+| `java Greeting.class` instead of the class name | `Could not find or load main class Greeting.class` |
 
 ## Exercises
 

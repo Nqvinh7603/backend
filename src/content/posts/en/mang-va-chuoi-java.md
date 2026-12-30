@@ -81,7 +81,7 @@ These three `String` methods can return unexpected results.
 - Using a 3D array for one point's coordinates, when `double[3]` or a `record` is enough.
 ::::
 
-Orders from customers with the status `ACTIVE` are approved automatically. Every test passes. In production, 3,200 orders sit at `PENDING`, even though printing the status shows `ACTIVE` for all of those customers. These three lines reproduce the bug:
+Orders from customers with the status `ACTIVE` are approved automatically. Every test passes, but in production 3,200 orders sit at `PENDING`, even though printing the status shows `ACTIVE` for all of those customers. These three lines reproduce the bug:
 
 ```java
 String status = new String("ACTIVE");   // like a string read from a request
@@ -91,17 +91,18 @@ status == "ACTIVE";                     // false
 
 ## Compare strings with equals instead of ==
 
-`String` is the type for text. The variable `status` doesn't contain the six letters; it contains the address where those six letters are in memory. `==` compares the two addresses. A string read from a request or a database is built fresh in its own place, so `==` says they differ. `equals` compares the two strings character by character.
+**`==` compares the addresses of two strings, `equals` compares their characters. Always compare strings with `equals`.**
 
-The tests didn't notice because there both strings were typed directly in the code. Java keeps such strings in a shared area of memory (the string pool), so two places that say `"ACTIVE"` get the same address, and `==` happens to be right.
+| String | `==` gives |
+| --- | --- |
+| Read from a request or a database | `false`, because it is built fresh in its own place |
+| Typed directly in the code, as in the tests | `true`, because Java shares it in the string pool |
 
-Always compare strings with `equals`. Putting the fixed string on the left, as in the last line above, also protects you when the value is missing: if `status` is `null`, meaning it doesn't point anywhere yet, the result is simply `false`. The other way round, the program stops with a `NullPointerException`.
+Put the fixed string on the left, as in `"ACTIVE".equals(status)`. When `status` is `null` the result is simply `false`; the other way round you get a `NullPointerException`.
 
 ## Joining strings in a loop with StringBuilder
 
-A string can't be changed once it exists; the word for that is immutable. `name.toUpperCase()` returns a new string in capitals while `name` stays as it was, so assign the result if you want to use it.
-
-Because strings can't change, joining them is costly. For `csv += line`, Java builds a new string, copies everything so far into it, and only then adds the new line. By line 50,000 it is copying the 49,999 lines before it. A `StringBuilder` keeps a piece of memory that can change and just goes on writing at the end:
+**A string can't change once it exists (it is immutable), so every `+=` makes Java copy everything so far.**
 
 ```java
 StringBuilder sb = new StringBuilder();
@@ -109,11 +110,16 @@ for (String line : lines) sb.append(line).append('\n');
 String csv = sb.toString();
 ```
 
-I ran both with 50,000 lines of a little over 30 characters each on JDK 25: `+=` took about 2 seconds and `StringBuilder` about 4 milliseconds. For three or four pieces on a single line, keep using `+`, which is easier to read.
+| Joining 50,000 lines of a little over 30 characters, JDK 25 | Time |
+| --- | --- |
+| `+=` | About 2 seconds |
+| `StringBuilder`, which keeps writing at the end of memory that can change | About 4 milliseconds |
+
+For three or four pieces on a single line, keep using `+`, which is easier to read. Immutability is also why `name.toUpperCase()` returns a new string that you have to assign.
 
 ## An array is a row of cells numbered from 0
 
-To hold many values of the same type, use an array:
+**An array reaches any cell directly however long it is, but its number of cells is fixed when you create it.**
 
 ```java
 int[] scores = {7, 9, 5};
@@ -124,13 +130,16 @@ IO.println(scores);           // [I@4470f8a6
 Arrays.toString(scores);      // [7, 9, 5]
 ```
 
-The cells sit side by side in memory, so Java takes the address of the first one, adds to it, and lands on any cell directly, however long the array is. In exchange, the number of cells is fixed when you create it. For a cart or a list of results that grows and shrinks, use an `ArrayList`, which moves to a larger array by itself when it is full. In everyday code I nearly always use `ArrayList` and keep arrays for large rows of numbers or things of a known size, like a game board.
+| You hold | Use |
+| --- | --- |
+| A cart or a result list that grows and shrinks | `ArrayList`, which moves to a larger array when full |
+| Large rows of numbers, things of a known size like a game board | An array |
 
-An array variable also holds just an address. Print it directly and you see something like `[I@4470f8a6`, and comparing the contents of two arrays takes `Arrays.equals`.
+An array variable also holds just an address. Print it with `Arrays.toString` and compare contents with `Arrays.equals`.
 
 ## clone() on a 2D array makes only a shallow copy
 
-Writing `b = a` copies the address, so both names point at one array. For a separate copy you have to copy the data, for example with `a.clone()`:
+**`clone()` on a two-dimensional array only copies the addresses of its rows, so changing the copy changes the original.**
 
 ```mermaid
 flowchart LR
@@ -139,7 +148,7 @@ flowchart LR
   C["Variable c = copy"] --> O2["Another object,<br/>same content"]
 ```
 
-The "heap" is the area of memory where arrays and objects live. For a single row of numbers, `clone()` is enough. A game board is different, because it is a two-dimensional array. In Java that is an array in which each cell holds the address of a row:
+The heap is the area of memory for arrays and objects. Writing `b = a` only copies the address, while `a.clone()` makes a separate copy, enough for a single row of numbers. In a two-dimensional array, each cell holds the address of a row:
 
 ```java
 int[][] grid = {{1, 2}, {3, 4}};
@@ -151,11 +160,11 @@ int[][] deep = new int[grid.length][];
 for (int r = 0; r < grid.length; r++) deep[r] = grid[r].clone();
 ```
 
-`clone()` only copies the outer array, that is, the addresses of the rows. The two boards therefore share every row. This is called a shallow copy. The last two lines copy one row at a time, and only then are the two boards really separate.
+The last two lines copy one row at a time, and only then are the two really separate.
 
 ## split takes a regex, toUpperCase depends on the locale
 
-The `String` methods `split` and `toUpperCase` are used all the time, and both can give results you don't expect:
+**Both can surprise you: `split` reads a dot as any character, and `toUpperCase` follows the machine's language.**
 
 ```java
 "a.b".split(".");                   // empty array
@@ -165,9 +174,9 @@ The `String` methods `split` and `toUpperCase` are used all the time, and both c
 "title".toUpperCase(Locale.ROOT);   // TITLE
 ```
 
-`split` cuts a string by a pattern (a regex), and in a pattern a dot means any character, so you have to write `\\.`. It also drops empty cells at the end, so a CSV line whose last two columns are blank comes out two cells short if you forget the `-1`. Real CSV files also have commas inside values; for those, use a library.
-
-`toUpperCase()` with no argument follows the language set on the machine, and some languages capitalise the letter i differently from English. For codes, column names and headers, add `Locale.ROOT` so that every machine gives the same result.
+- `split` cuts by a pattern (a regex), so a dot has to be written `\\.`.
+- `split` drops empty cells at the end; add `-1` to keep them. For CSV files with commas inside values, use a library.
+- Some languages capitalise the letter i differently from English. For codes, column names and headers, add `Locale.ROOT` so every machine gives the same result.
 
 ## Exercises
 

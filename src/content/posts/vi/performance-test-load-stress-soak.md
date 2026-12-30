@@ -76,15 +76,21 @@ RED (Rate, Errors, Duration) đo service, USE (Utilization, Saturation, Errors) 
 - Dùng dữ liệu nhỏ, id cố định nên chỉ đo được cache.
 ::::
 
-Team chạy load test với 100 user ảo, p99 ra 3 ms, ký duyệt cho lên production. Ba tuần sau có người than trang đứng cả giây. Nhìn log GC thì đúng là thỉnh thoảng JVM dừng 1 giây. Lúc test nó cũng dừng như vậy, mà báo cáo không có dấu vết gì.
+Team chạy load test với 100 user ảo, p99 ra 3 ms, ký duyệt cho lên production. Ba tuần sau có người than trang đứng cả giây. Log GC cho thấy thỉnh thoảng JVM dừng 1 giây. Lúc test nó cũng dừng như vậy, mà báo cáo không có dấu vết gì.
 
 ## Coordinated omission làm p99 thấp hơn thực tế
 
-Có thể dựng lại lỗi đo này bằng một chương trình Java nhỏ trên JDK 21: server trả lời trong khoảng 1 ms, cứ 5 giây thì đứng 1 giây, tải 200 request mỗi giây trong 20 giây. Người dùng tới đúng lúc server đứng thì phải chờ, và khoảng đó chiếm một phần năm thời gian.
+**Công cụ gửi xong rồi chờ trả lời sẽ ngừng gửi lúc server đứng, nên bỏ sót đúng những request chậm nhất.**
 
-Công cụ gửi một request, chờ trả lời, rồi mới gửi tiếp cho ra p99 là 2,63 ms. Mỗi lần server đứng, nó chỉ có đúng một request bị kẹt, còn 199 request đáng lẽ phải gửi trong giây đó thì nó không gửi. Tính lại độ trễ từ lúc mỗi request lẽ ra phải đi, p99 thành 974,7 ms. Gửi đúng lịch, không chờ ai, thì ra 956,9 ms.
+Dựng lại bằng một chương trình Java trên JDK 21: server trả lời khoảng 1 ms, cứ 5 giây đứng 1 giây, tải 200 request mỗi giây trong 20 giây.
 
-Lỗi đo này có tên là coordinated omission. Nó nguy hiểm vì p99 sai lại thấp, nên không ai nghi ngờ.
+| Cách đo | p99 |
+| --- | --- |
+| Gửi, chờ trả lời, rồi gửi tiếp | 2,63 ms |
+| Tính lại từ lúc mỗi request lẽ ra phải đi | 974,7 ms |
+| Gửi đúng lịch, không chờ ai | 956,9 ms |
+
+Lỗi đo này gọi là coordinated omission. Mỗi lần server đứng chỉ một request bị kẹt, 199 request còn lại không được gửi. p99 sai lại thấp nên không ai nghi ngờ.
 
 ```mermaid
 flowchart LR
@@ -94,9 +100,17 @@ flowchart LR
   M -.->|"closed model"| CO["Coordinated omission: p99 đẹp giả"]
 ```
 
-Kiểu gửi xong rồi chờ gọi là closed model. Ngoài chuyện đo sai, nó còn tự giảm tải khi server chậm. 100 user, mỗi người nghỉ 1 giây giữa hai lần bấm, server trả lời trong 0,1 giây thì được khoảng 91 request mỗi giây. Server chậm thành 2 giây thì chỉ còn 33. Người dùng thật trên Internet không giảm số request khi server chậm, họ vẫn tiếp tục vào. Cách gửi theo lịch cố định gọi là open model, và API công khai thì nên test kiểu này. Closed model vẫn đúng khi số bên gọi là cố định, như mười worker đọc hàng đợi.
+| | Closed model | Open model |
+| --- | --- | --- |
+| Cách gửi | Gửi xong thì chờ | Theo lịch cố định |
+| Khi server chậm | Tự giảm tải | Vẫn gửi, như người dùng thật |
+| Dùng cho | Số bên gọi cố định, như mười worker đọc hàng đợi | API công khai |
+
+Ví dụ closed model có 100 user, nghỉ 1 giây giữa hai lần bấm: server trả lời 0,1 giây thì được 91 request mỗi giây, chậm thành 2 giây thì còn 33.
 
 ## Viết script k6 với constant-arrival-rate và thresholds
+
+**Gửi theo tốc độ cố định và đặt ngưỡng ngay trong script, để pipeline tự báo đỏ khi không đạt.**
 
 ```javascript
 import http from 'k6/http';
@@ -121,23 +135,40 @@ export default function () {
 }
 ```
 
-`constant-arrival-rate` là open model của k6. Con số 450 lấy từ giờ cao điểm thật là 300 request mỗi giây, nhân 1,5 để dự phòng. Các ngưỡng trong `thresholds` lấy từ cam kết với người dùng, không đạt thì k6 thoát với mã lỗi và pipeline đỏ, không cần người đọc biểu đồ để duyệt.
+| Dòng | Vì sao |
+| --- | --- |
+| `constant-arrival-rate` | Open model của k6 |
+| `rate: 450` | Giờ cao điểm 300 request mỗi giây, nhân 1,5 để dự phòng |
+| `thresholds` | Lấy từ cam kết với người dùng |
+| `dropped_iterations` | Tính trượt khi máy chạy k6 không đủ sức và lặng lẽ bỏ bớt request |
+| Số trang ngẫu nhiên | Gọi mãi một trang thì chỉ đo được cache |
 
-Dòng dễ bỏ qua là `dropped_iterations`. Khi máy chạy k6 không đủ sức, nó lặng lẽ bỏ bớt request và bạn tưởng server chịu được 450. Có dòng này thì lần chạy đó bị tính là trượt.
-
-Số trang lấy ngẫu nhiên cũng có lý do. Gọi mãi một trang thì dữ liệu nằm sẵn trong cache, đo ra tốc độ của cache. Database test cũng phải có cỡ gần production, và vài phút đầu, khi JVM chưa biên dịch xong các đoạn code hay chạy (warm-up), thì bỏ khỏi kết quả.
+Database test phải có cỡ gần production. Bỏ vài phút đầu khỏi kết quả, vì JVM còn đang biên dịch code (warm-up).
 
 ## Khi nào chạy load, stress, spike và soak test
 
-Bốn loại test này dùng chung script ở trên, chỉ đổi mức tải và thời gian. Giữ 450 request mỗi giây trong 30 phút để xem tải dự kiến có đạt không, đó là load test, nên chạy trước mỗi bản phát hành lớn. Tăng dần tới khi hệ thống không chịu được nữa là stress test, để xem nó hỏng thế nào: trả 503 nhanh rồi tự hồi thì tốt, treo luôn cả sau khi tải đã giảm thì phải sửa. Spike test đổ tải vào trong vài giây, hợp khi sắp có flash sale. Soak test giữ tải vừa phải nhiều giờ liền để lộ ra thứ rò rỉ từ từ, như connection mượn mà không trả.
+**Bốn loại dùng chung script, chỉ đổi mức tải và thời gian. Chỉ đủ thời gian cho hai loại thì chọn load và soak.**
 
-Nếu chỉ có thời gian cho hai loại thì mình chọn load và soak, vì chúng bắt được nhiều lỗi thường gặp nhất.
+| Loại | Cách chạy | Để biết |
+| --- | --- | --- |
+| Load | 450 request mỗi giây trong 30 phút, trước bản phát hành lớn | Tải dự kiến có đạt không |
+| Stress | Tăng dần tới khi không chịu được | Trả 503 rồi tự hồi là tốt. Tải giảm mà vẫn treo thì phải sửa |
+| Spike | Đổ tải vào trong vài giây | Có chịu được flash sale không |
+| Soak | Tải vừa phải nhiều giờ liền | Có rò rỉ không, như connection không trả |
 
 ## Tìm bottleneck khi throughput dừng mà CPU mới 40%
 
-Giả sử bạn tăng tải từng bậc, tới 800 request mỗi giây thì throughput không tăng nữa, trong khi CPU mới 40%. Nghĩa là request đang xếp hàng ở đâu đó. Chỗ xem đầu tiên là connection pool: thread dump thấy nhiều thread chờ `getConnection` thì pool đã cạn. Nhiều thread `BLOCKED` thì là khoá trong code. CPU trung bình thấp mà p99 cao thì xem container có bị CPU limit kìm lại không (throttling), qua chỉ số `nr_throttled`. Sửa xong một chỗ, chỗ nghẽn sẽ chuyển sang nơi khác, nên phải đo lại từ đầu.
+**Tải tăng mà throughput đứng ở 800 request mỗi giây, CPU mới 40%, nghĩa là request đang xếp hàng ở đâu đó.**
 
-Lúc gộp số từ 10 pod, đừng lấy trung bình của 10 cái p99. Chín pod còn lại kéo trung bình xuống, nên một pod rất chậm sẽ khó nhận ra. Phải cộng histogram của các pod lại rồi mới tính p99, `histogram_quantile` của Prometheus làm được việc này.
+| Dấu hiệu | Chỗ nghẽn |
+| --- | --- |
+| Nhiều thread chờ `getConnection` (xem đầu tiên) | Connection pool đã cạn |
+| Nhiều thread `BLOCKED` | Khoá trong code |
+| CPU trung bình thấp mà p99 cao, `nr_throttled` tăng | Container bị CPU limit kìm lại (throttling) |
+
+Sửa xong một chỗ thì phải đo lại từ đầu, vì chỗ nghẽn chuyển sang nơi khác.
+
+Đừng lấy trung bình p99 của 10 pod, vì sẽ che mất một pod rất chậm. Cộng histogram rồi mới tính p99, bằng `histogram_quantile` của Prometheus.
 
 ## Bài tập
 

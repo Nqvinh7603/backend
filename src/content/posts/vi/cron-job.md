@@ -82,21 +82,26 @@ sequenceDiagram
 - Bật virtual thread mà không biết job `fixedRate` có thể chạy chồng.
 ::::
 
-Bạn viết một job gửi email tổng kết ngày, đặt `@Scheduled(cron = "0 0 7 * * *")`, chạy thử trên máy mình thì 7 giờ sáng email tới đều. Lên production với 3 pod, khách gọi hỏi vì sao nhận ba email giống nhau, vào lúc 2 giờ chiều.
-
-Có hai lỗi ở đây: job chạy sai múi giờ và chạy một lần trên mỗi pod. Cả hai đều không hiện ra trên máy dev.
+Bạn viết job gửi email tổng kết ngày với `@Scheduled(cron = "0 0 7 * * *")`, trên máy mình 7 giờ sáng email tới đều. Lên production với 3 pod, khách nhận ba email giống nhau vào 2 giờ chiều. Job chạy sai múi giờ và chạy một lần trên mỗi pod, cả hai lỗi đều không hiện ra trên máy dev.
 
 ## Đặt múi giờ và viết biểu thức cron trong Spring
 
-Container chạy giờ UTC. Bảy giờ UTC là 14 giờ ở Việt Nam, máy bạn thì vốn đã để giờ Việt Nam nên không thấy gì lạ. Thêm `zone = "Asia/Ho_Chi_Minh"` vào annotation là xong. Cứ ghi `zone` cho mọi job, kể cả khi server đang đúng giờ, vì một ngày nào đó sẽ có người đổi image.
+**Ghi `zone` cho mọi job và viết tên thứ bằng chữ, vì múi giờ và số thứ thay đổi tuỳ nơi chạy.**
 
-Biểu thức cron cũng cần kiểm lại. Spring có sáu ô: giây, phút, giờ, ngày, tháng, thứ. Cron của Unix, cũng là thứ crontab.guru hiểu, chỉ có năm ô và không có giây. Chép một biểu thức Unix vào Spring thì app không khởi động được, báo `Cron expression must consist of 6 fields (found 5 in "0 1 * * *")`. Lỗi này dễ phát hiện. Khó phát hiện hơn là khi chép từ Quartz sang: cả hai đều nhận sáu ô, nhưng số 5 ở ô cuối là thứ Sáu trong Spring và thứ Năm trong Quartz. Viết hẳn `FRI` thì khỏi phải nhớ.
+Container chạy giờ UTC, 7 giờ UTC là 14 giờ ở Việt Nam. Thêm `zone = "Asia/Ho_Chi_Minh"` là xong. Server đang đúng giờ cũng nên ghi, vì sẽ có lúc ai đó đổi image.
 
-Nếu bạn phục vụ khách ở nơi có giờ mùa hè, tránh đặt job trong khoảng 1 tới 3 giờ sáng. Một job 2:30 theo giờ New York sẽ không chạy vào ngày vặn đồng hồ tới, và theo giờ Berlin thì chạy hai lần vào ngày vặn lùi.
+| Chép biểu thức từ | Khác Spring ở đâu | Hậu quả |
+| --- | --- | --- |
+| Unix, crontab.guru | Năm ô, không có giây. Spring có sáu ô | App không khởi động, báo `Cron expression must consist of 6 fields (found 5 in "0 1 * * *")` |
+| Quartz | Số 5 ở ô cuối là thứ Năm, ở Spring là thứ Sáu | Chạy sai ngày, không báo lỗi. Viết `FRI` thì tránh được |
+
+Nơi có giờ mùa hè thì tránh đặt job từ 1 tới 3 giờ sáng. Job 2:30 giờ New York không chạy vào ngày vặn đồng hồ tới, giờ Berlin thì chạy hai lần vào ngày vặn lùi.
 
 ## Dùng ShedLock khi @Scheduled chạy trên nhiều pod
 
-`@Scheduled` nằm trong app, nên mỗi pod tự chạy job theo lịch và 3 pod gửi ba email. Cách hay dùng nhất là cho các pod cùng cập nhật một dòng trong database, pod nào cập nhật được thì chạy job, pod nào không được thì bỏ qua. ShedLock làm đúng việc này:
+**Mỗi pod tự chạy `@Scheduled`, nên cần một khoá chung trong database, và job vẫn phải chịu được việc chạy hai lần.**
+
+ShedLock cho các pod cùng cập nhật một dòng. Pod nào cập nhật được thì chạy job, pod khác bỏ qua.
 
 ```mermaid
 sequenceDiagram
@@ -127,23 +132,37 @@ class ReportJobs {
 // spring.task.scheduling.pool.size: 4      (mặc định 1 thread cho mọi job)
 ```
 
-Con số cần nghĩ là `lockAtMostFor`. Đó là lúc khoá tự nhả nếu pod đang giữ nó bị chết. Với một job chạy mỗi giờ, đặt 30 phút mà hôm đó nó chạy mất 70 phút thì tới giờ kế tiếp, pod khác thấy khoá đã trống và chạy song song. Lấy thời gian của lần chạy lâu nhất từng thấy rồi cộng thêm một khoảng dự phòng.
+`lockAtMostFor` là lúc khoá tự nhả nếu pod giữ nó bị chết. Job mỗi giờ đặt 30 phút mà hôm đó chạy 70 phút thì pod khác sẽ chạy song song. Hãy lấy lần chạy lâu nhất cộng thêm khoảng dự phòng.
 
-Khoá giảm được số lần chạy trùng nhưng không loại bỏ hoàn toàn. Khoá có thể hết hạn, và sẽ có hôm ai đó chạy tay lại job vì tưởng nó hỏng. Nên mỗi email gửi xong hãy ghi một bản ghi "đã gửi cho user này, ngày này", có ràng buộc UNIQUE, và lần sau gặp thì bỏ qua. Job dọn dữ liệu thì xoá theo điều kiện, như `updated_at < cutoff`, chạy bao nhiêu lần cũng ra một kết quả.
+Khoá có thể hết hạn, và có người sẽ chạy tay lại job. Vì vậy:
+
+- Job gửi email: ghi bản ghi "đã gửi cho user này, ngày này" có ràng buộc UNIQUE, lần sau gặp thì bỏ qua.
+- Job dọn dữ liệu: xoá theo điều kiện như `updated_at < cutoff`.
 
 ## Tăng pool.size để job chậm không chặn job khác
 
-Cùng tuần đó hệ thống gặp thêm một lỗi. Job đánh dấu OTP hết hạn vốn chạy mỗi phút, bỗng ngừng 40 phút. Lý do là job dọn dữ liệu cũ đang chạy, mất đúng 40 phút. Mặc định mọi `@Scheduled` trong app dùng chung một thread, nên một job chậm làm mọi job khác phải chờ.
+**Mặc định mọi `@Scheduled` dùng chung một thread, nên một job chậm làm mọi job khác phải chờ.**
 
-Tăng `spring.task.scheduling.pool.size` lên 4 như trong đoạn code trên là đủ cho đa số app. Lựa chọn khác là bật virtual thread, mỗi lần chạy có thread riêng, nhưng khi đó job `cron` và `fixedRate` có thể chồng lên chính nó khi lần trước chưa xong. Muốn chắc chắn lần sau chờ lần trước thì dùng `fixedDelay`, nó chỉ bắt đầu đếm khi lần trước đã kết thúc.
+Job đánh dấu OTP hết hạn chạy mỗi phút từng ngừng 40 phút, vì job dọn dữ liệu cũ chạy mất đúng 40 phút.
 
-Job tốn nhiều RAM hoặc chạy hàng giờ thì nên tách khỏi app web. Kubernetes có CronJob cho việc này, với tài nguyên riêng và `concurrencyPolicy: Forbid` để không chạy chồng.
+| Cách | Khi nào dùng |
+| --- | --- |
+| `spring.task.scheduling.pool.size: 4` | Đủ cho đa số app |
+| Virtual thread | Mỗi lần chạy một thread, nhưng `cron` và `fixedRate` có thể chồng lên chính nó |
+| `fixedDelay` | Lần sau phải chờ lần trước kết thúc |
+| Kubernetes CronJob, `concurrencyPolicy: Forbid` | Job tốn RAM hoặc chạy hàng giờ, cần tài nguyên riêng và không chạy chồng |
 
 ## Phát hiện và chạy bù job @Scheduled bị lỡ
 
-Job ném exception thì Spring ghi một dòng log rồi chờ lần sau. App đang deploy đúng 7 giờ thì lần chạy đó mất luôn, không có chạy bù. Cả hai trường hợp đều không ai biết cho tới lúc khách hỏi.
+**Spring không chạy bù lần bị lỡ, nên hãy theo dõi lần thành công gần nhất thay vì chỉ theo dõi lỗi.**
 
-Vì vậy hãy lưu lại lần chạy thành công gần nhất và đặt cảnh báo khi nó cũ quá, cách này phát hiện được cả job lỗi lẫn job không chạy. Với việc không được phép sót, cho job chạy mỗi giờ và kiểm tra trong database xem hôm qua đã có báo cáo chưa, chưa có thì tạo. Lần chạy nào bị lỡ thì lần sau sẽ làm bù.
+| Chuyện xảy ra | Spring làm gì |
+| --- | --- |
+| Job ném exception | Ghi một dòng log rồi chờ lần sau |
+| App đang deploy đúng 7 giờ | Mất luôn lần chạy đó |
+
+- Lưu lần chạy thành công gần nhất, báo động khi nó quá cũ. Cách này bắt được cả job lỗi lẫn job không chạy.
+- Việc không được sót thì chạy mỗi giờ: kiểm tra database, hôm qua chưa có báo cáo thì tạo.
 
 ## Bài tập
 

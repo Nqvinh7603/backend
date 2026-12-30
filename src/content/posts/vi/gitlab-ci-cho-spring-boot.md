@@ -15,11 +15,11 @@ tags: [gitlab-ci, ci-cd, spring-boot, docker, deployment]
 Pipeline tốt cho production chạy đúng cái image đã qua test, không build lại ở đâu nữa. Trên GitLab, việc đó gồm một job test, một job build gắn mã commit, và các job deploy chỉ nhận image đã có sẵn. Nút deploy production chỉ hiện trên nhánh chính, và chỉ những người được phép mới bấm được.
 :::
 
-Team có 5 người, deploy bằng cách SSH vào server rồi gõ `git pull && ./mvnw package`. Một lần như thế, Maven trên server kéo về một bản dependency mới hơn bản mọi người vẫn chạy ở máy mình. App lỗi 20 phút. Lúc tìm cách quay lại bản cũ, cả team không biết production đang chạy commit nào.
+Team 5 người deploy bằng cách SSH vào server rồi gõ `git pull && ./mvnw package`. Một lần, Maven trên server kéo về bản dependency mới hơn bản ở máy mọi người, và app lỗi 20 phút. Lúc muốn quay lại bản cũ, không ai biết production đang chạy commit nào.
 
 ## Build Docker image một lần rồi deploy qua các môi trường
 
-Lần build trên server và lần build đã test là hai lần khác nhau, dù cùng một commit. Chỉ cần một dependency khai theo khoảng phiên bản hay SNAPSHOT vừa ra bản mới là kết quả đã khác. Cách chắc chắn là build đúng một lần, đóng thành image, gắn mã commit, rồi đưa chính image đó đi qua từng môi trường.
+**Build đúng một lần, đóng thành image gắn mã commit, rồi đưa chính image đó qua từng môi trường.**
 
 ```mermaid
 flowchart TD
@@ -28,6 +28,8 @@ flowchart TD
   B --> S["deploy_staging: tự động"]
   S --> P["deploy_prod: người bấm"]
 ```
+
+Build lại trên server có thể cho kết quả khác dù cùng một commit, khi dependency khai theo khoảng phiên bản hay SNAPSHOT vừa ra bản mới.
 
 File `.gitlab-ci.yml` ở gốc repo mô tả các bước đó:
 
@@ -65,29 +67,43 @@ deploy_prod:
   script: ./deploy.sh "$IMAGE"
 ```
 
-Các stage chạy lần lượt. Mọi nhánh đều chạy `test`, còn từ `build` trở đi chỉ chạy trên nhánh chính. Mật khẩu registry đi vào `docker login` qua stdin, vì viết thẳng `-p` thì nó nằm trong danh sách process.
-
-Để ý hai job deploy: không có `docker build`, không có `mvnw`. Chúng chỉ nhận `$IMAGE` và gọi script trên máy đích. Khi duyệt pipeline của người khác, hay do AI viết, đây là chỗ mình nhìn trước tiên.
+- Mọi nhánh đều chạy `test`, còn từ `build` trở đi chỉ chạy trên nhánh chính.
+- Mật khẩu registry đi vào `docker login` qua stdin, vì viết `-p` thì nó hiện trong danh sách process.
+- Hai job deploy không có `docker build` hay `mvnw`, chỉ nhận `$IMAGE`. Duyệt pipeline thì xem chỗ này trước tiên.
 
 ## Duyệt deploy và rollback production trên GitLab
 
-`when: manual` biến `deploy_prod` thành một cái nút. Ai có quyền chạy pipeline trên nhánh chính cũng bấm được, nên vào phần cài đặt của project, khai `production` là protected environment và chọn ra những người được bấm. Tính năng này cần gói Premium. Ở gói miễn phí thì giới hạn ai được merge vào nhánh chính.
+**Deploy production là một nút bấm tay, chỉ người được phép mới bấm được, và rollback chạy lại image cũ mà không build gì.**
 
-Khoá SSH hay token để ở CI/CD variables và đánh dấu protected, để chỉ nhánh được bảo vệ mới đọc được. Đánh dấu thêm masked để nó không hiện ra trong log.
+| Việc | Cấu hình |
+| --- | --- |
+| Có nút bấm | `when: manual`. Ai có quyền chạy pipeline trên nhánh chính cũng bấm được |
+| Giới hạn người bấm | Khai `production` là protected environment, cần gói Premium. Gói miễn phí thì giới hạn ai được merge vào nhánh chính |
+| Giữ khoá SSH, token | CI/CD variables đánh dấu protected (chỉ nhánh được bảo vệ đọc được) và masked (không hiện trong log) |
+| Rollback | Vào trang Environments, chọn lần deploy trước, bấm rollback |
 
-Dòng `environment` còn cho bạn một trang lịch sử: môi trường nào đang chạy commit nào, ai deploy, lúc mấy giờ. Muốn quay về bản trước thì vào trang Environments, chọn lần deploy trước và bấm rollback. GitLab chạy lại đúng job cũ với image cũ, không build gì. Team ở đầu bài chỉ cần mở trang này là biết production đang chạy commit nào.
+Nhờ dòng `environment`, trang Environments cho biết môi trường nào đang chạy commit nào, ai deploy và lúc mấy giờ.
 
 ## Chọn GitLab Runner cho job build và job deploy
 
-Runner là chương trình nhận job về chạy. Test và build hợp với executor `docker`, mỗi job một container sạch. Deploy lên một máy riêng thì đặt trên chính máy đó một runner kiểu `shell`, gắn tag như `prod-shell`.
+**Runner build image và runner trên máy production chỉ nên nhận job từ nhánh được bảo vệ.**
 
-Cẩn thận với runner build image. `docker:dind` cần chế độ privileged, tức là job trong đó gần như có quyền trên cả máy. Hãy để những runner như vậy, và runner nằm trên máy production, chỉ nhận job từ nhánh được bảo vệ. Repo trên gitlab.com mà không cần vào mạng nội bộ thì dùng luôn runner có sẵn của họ để khỏi phải tự bảo trì.
+| Job | Runner (chương trình nhận job về chạy) |
+| --- | --- |
+| Test, build | Executor `docker`, mỗi job một container sạch |
+| Deploy lên máy riêng | Runner kiểu `shell` trên chính máy đó, gắn tag như `prod-shell` |
+| Repo trên gitlab.com, không cần mạng nội bộ | Runner có sẵn của GitLab, khỏi tự bảo trì |
+
+`docker:dind` cần chế độ privileged, tức là job trong đó gần như có quyền trên cả máy.
 
 ## Sửa lỗi pipeline "blocked" và rollback "manifest unknown"
 
-Lỗi thứ nhất là pipeline dừng ở trạng thái "blocked". Khi `when: manual` nằm trong `rules`, GitLab coi job đó là bắt buộc và đợi có người bấm. Với job deploy production thì đó là điều bạn muốn. Job bấm tay nào không bắt buộc thì thêm `allow_failure: true` để pipeline đi tiếp.
+**Hai lỗi hay gặp đến từ job bấm tay bị coi là bắt buộc, và từ image cũ đã bị dọn khỏi registry.**
 
-Lỗi thứ hai là bấm rollback thì báo "manifest unknown". Nguyên nhân thường là chính sách dọn registry đã xoá mất image của lần deploy cũ. Cấu hình cho nó giữ lại ít nhất vài bản production gần nhất, và thử rollback một lần trước khi có sự cố thật.
+| Lỗi | Vì sao | Sửa |
+| --- | --- | --- |
+| Pipeline "blocked" | `when: manual` trong `rules` là job bắt buộc, GitLab đợi người bấm | Đúng ý với deploy production. Job không bắt buộc thì thêm `allow_failure: true` |
+| Rollback báo "manifest unknown" | Thường do chính sách dọn registry đã xoá image cũ | Giữ lại ít nhất vài bản production gần nhất, thử rollback trước khi có sự cố |
 
 ## Bài tập
 

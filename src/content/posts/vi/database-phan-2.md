@@ -75,17 +75,25 @@ Bảng đã chuẩn hoá thì ghi dễ đúng, đổi lại khi đọc phải jo
 - Lưu `phone1`, `phone2`, `phone3` thay vì bảng con.
 ::::
 
-Lan mua ở shop 120 đơn rồi đổi số điện thoại. Bảng `orders` chép số của khách vào từng đơn, nên có 120 chỗ phải sửa. Job cập nhật chỉ sửa đơn trong 30 ngày gần nhất, được 37 dòng. Tháng sau Lan đổi trả một đơn cũ, shipper gọi vào số đã bỏ. Trong log không có lỗi nào, vì với database thì số cũ và số mới đều hợp lệ.
-
-Sửa cái job thì lần này xong, lần sau lại có chỗ khác quên. Cách chắc hơn là chỉ giữ số điện thoại ở một dòng duy nhất. Tách bảng để mỗi sự thật nằm đúng một chỗ gọi là chuẩn hoá (normalization).
+Lan mua ở shop 120 đơn rồi đổi số điện thoại. Bảng `orders` chép số của khách vào từng đơn, còn job cập nhật chỉ sửa đơn trong 30 ngày gần nhất, được 37 dòng. Tháng sau Lan đổi trả một đơn cũ, shipper gọi vào số đã bỏ. Tách bảng để mỗi sự thật nằm đúng một chỗ gọi là chuẩn hoá (normalization).
 
 ## Tìm phụ thuộc hàm để biết cách tách bảng
 
-Lấy một bảng gộp hay gặp, `order_line(order_id, product_id, customer_phone, product_name, qty)`. Mỗi dòng là một sản phẩm trong một đơn, nên khoá, tức nhóm cột chỉ ra đúng một dòng, là cặp `(order_id, product_id)`.
+**Với từng cột, hỏi cần biết gì để suy ra nó. Câu trả lời chính là khoá của bảng nên chứa cột đó.**
 
-Với từng cột, hãy hỏi cần biết gì để suy ra nó. Số lượng `qty` thì phải biết cả đơn lẫn sản phẩm. Tên sản phẩm chỉ cần `product_id`. Số điện thoại chỉ cần `order_id`, vì biết đơn là biết khách. Quan hệ "biết A thì ra đúng một B" có tên là phụ thuộc hàm (functional dependency), viết là `A → B`.
+Lấy bảng gộp `order_line(order_id, product_id, customer_phone, product_name, qty)`. Khoá, nhóm cột chỉ ra đúng một dòng, là `(order_id, product_id)`.
 
-Hai cột sau suy ra được từ một nửa của khoá, nên chúng bị chép lại ở mọi dòng có nửa đó. Bảng gộp còn gây lỗi cả lúc thêm và xoá. Sản phẩm mới nhập về chưa ai mua thì không có đơn nào để ghi tên nó vào. Xoá đơn duy nhất có con chuột thì mất luôn tên con chuột. Lỗi dữ liệu khi sửa, thêm và xoá như vậy gọi là anomaly.
+| Cột | Cần biết |
+| --- | --- |
+| `qty` | Cả đơn lẫn sản phẩm |
+| `product_name` | Chỉ `product_id` |
+| `customer_phone` | Chỉ `order_id`, vì biết đơn là biết khách |
+
+"Biết A thì ra đúng một B" gọi là phụ thuộc hàm (functional dependency), viết là `A → B`. Hai cột sau chỉ cần một nửa khoá nên bị chép lại ở nhiều dòng, gây ra ba loại lỗi gọi là anomaly:
+
+- Sửa: đổi số điện thoại thì sót dòng.
+- Thêm: sản phẩm chưa ai mua thì không có chỗ ghi tên.
+- Xoá: xoá đơn duy nhất có con chuột thì mất luôn tên con chuột.
 
 Vế trái của mỗi mũi tên thành khoá của một bảng:
 
@@ -108,8 +116,6 @@ CREATE TABLE order_item (             -- (order_id, product_id) → qty, unit_pr
 );
 ```
 
-Lan đổi số thì sửa một dòng trong `customer`, đơn cũ đơn mới đều đọc từ đó.
-
 ```mermaid
 flowchart LR
   A["SĐT của Lan<br/>chép ở 120 dòng đơn"] --> B["đổi số<br/>job sửa 37 dòng"]
@@ -117,15 +123,19 @@ flowchart LR
   D["chuẩn hoá<br/>1 dòng customer"] --> E["đổi 1 dòng<br/>không thể lệch"]
 ```
 
-AI liệt kê các mũi tên này khá nhanh. Còn "mỗi khách chỉ có một số điện thoại" có đúng với shop của bạn không thì phải hỏi người bán hàng.
+"Mỗi khách chỉ có một số điện thoại" có đúng với shop của bạn không thì phải hỏi người bán hàng, AI không biết được.
 
 ## Các dạng chuẩn 1NF, 2NF, 3NF và BCNF
 
-Khi phỏng vấn bạn sẽ được hỏi về 1NF, 2NF, 3NF. Mỗi dạng chuẩn cấm một kiểu lỗi, xếp từ dễ thấy tới khó thấy.
+**Mỗi dạng chuẩn cấm một kiểu phụ thuộc sai. Tách tới 3NF hoặc BCNF là đủ, dạng 4 và 5 hiếm khi cần.**
 
-1NF đòi mỗi ô chỉ chứa một giá trị. Nhét ba số điện thoại vào một ô, hoặc thêm cột `phone1`, `phone2`, thì nên chuyển sang bảng con. 2NF cấm cột chỉ phụ thuộc vào một phần của khoá ghép, như `product_name` ở trên. 3NF cấm phụ thuộc bắc cầu (transitive dependency), tức là cột suy ra được qua một cột khác không phải khoá. Từ đơn ra khách, từ khách ra số điện thoại, vậy số điện thoại phải nằm ở bảng khách. Câu tiếng Anh hay dùng để nhớ là "the key, the whole key, and nothing but the key".
+| Dạng | Cấm | Ví dụ |
+| --- | --- | --- |
+| 1NF | Nhiều giá trị trong một ô, hoặc cột `phone1`, `phone2` | Ba số điện thoại, chuyển sang bảng con |
+| 2NF | Phụ thuộc một phần khoá ghép | `product_name` |
+| 3NF | Phụ thuộc bắc cầu (transitive dependency), suy ra qua một cột không phải khoá | Đơn ra khách, khách ra số điện thoại |
 
-BCNF chặt hơn 3NF một chút, các dạng 4 và 5 thì hiếm khi cần tới. Với hệ thống ghi nhiều như bán hàng, mình dừng ở 3NF hoặc BCNF.
+Câu tiếng Anh hay dùng để nhớ là "the key, the whole key, and nothing but the key". BCNF chặt hơn 3NF một chút. Mức này hợp với hệ thống ghi nhiều như bán hàng.
 
 ::::deep[BCNF, 4NF và 5NF trong ba ví dụ]
 BCNF đòi vế trái của mọi mũi tên phải là khoá. Trường có quy tắc mỗi sinh viên học một môn với một giáo viên, và mỗi giáo viên chỉ dạy một môn. Bảng `(student, subject, teacher)` đạt 3NF, nhưng `teacher → subject` có vế trái không phải khoá, nên tên môn bị chép lại theo từng sinh viên. Tách ra thì hết lặp, đổi lại database không còn tự giữ được quy tắc "mỗi sinh viên một giáo viên mỗi môn", bạn phải kiểm trong code.
@@ -137,15 +147,25 @@ BCNF đòi vế trái của mọi mũi tên phải là khoá. Trường có quy 
 
 ## Lưu giá lúc mua trong order_item (unit_price)
 
-Bảng `product` đã có giá, mà `order_item` lại có thêm `unit_price`. Nhiều người mới học thấy lặp nên bỏ cột này. Nếu bỏ, hôm nay tăng giá thì doanh thu tháng trước cũng tăng theo.
+**Giữ `unit_price`, vì bỏ nó thì tăng giá hôm nay làm doanh thu tháng trước tăng theo.**
 
-Giá đang bán và giá hôm khách mua là hai điều khác nhau, chỉ tình cờ bằng nhau lúc đặt hàng. Khi phân vân, hãy hỏi khi bản gốc đổi thì bản này có phải đổi theo không. Số điện thoại thì có. Giá đã mua, địa chỉ đã giao thì không, và những cột như vậy cứ giữ lại.
+Khi phân vân, hãy hỏi: bản gốc đổi thì bản này có phải đổi theo không?
+
+| Dữ liệu | Đổi theo bản gốc? | Làm gì |
+| --- | --- | --- |
+| Số điện thoại của khách | Có | Chỉ giữ một chỗ |
+| Giá đã mua, địa chỉ đã giao | Không | Giữ bản riêng trong đơn |
 
 ## Denormalize với cột đếm comment_count
 
-Tách bảng làm ghi dễ đúng, còn đọc thì phải nối nhiều bảng. Có lúc đọc quá chậm, ví dụ trang chủ phải đếm bình luận của từng bài viết, người ta thêm hẳn cột `post.comment_count`. Cố ý lưu lặp như vậy gọi là denormalize.
+**Chỉ lưu lặp khi đã đo thấy đọc chậm, index không đủ, và có cách phát hiện bản chép bị lệch.**
 
-Hãy đo trước, câu nào chậm và chậm bao nhiêu, rồi thử [thêm index](https://steelreed.com/posts/database-phan-3/) đã. Vẫn chậm thì hẵng thêm cột đếm. Bảng `comment` vẫn là nguồn đúng, cột đếm chỉ là bản chép. Tăng cột đếm bằng `comment_count = comment_count + 1` trong cùng transaction với lệnh thêm bình luận. Viết thêm một câu so cột đếm với số bình luận thật, chạy mỗi đêm, có dòng nào lệch thì báo.
+Cố ý lưu lặp để đọc nhanh hơn gọi là denormalize, như cột `post.comment_count` để trang chủ khỏi đếm bình luận từng bài.
+
+1. Đo xem câu nào chậm, chậm bao nhiêu, rồi thử [thêm index](https://steelreed.com/posts/database-phan-3/).
+2. Vẫn chậm thì thêm cột đếm. Bảng `comment` vẫn là nguồn đúng.
+3. Chạy `comment_count = comment_count + 1` trong cùng transaction với lệnh thêm bình luận.
+4. Mỗi đêm so cột đếm với số bình luận thật, lệch thì báo.
 
 Muốn tập tách bảng từ đầu thì làm [bài tập thư viện](https://steelreed.com/posts/database-bai-tap-thu-vien/).
 

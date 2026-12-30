@@ -15,11 +15,11 @@ tags: [docker-compose, docker, deployment, linux]
 File compose của máy dev chạy được trên server, cho tới khi có thứ hỏng mà không ai ngồi đó. Thêm giới hạn RAM và log, tự khởi động lại, đợi database sẵn sàng, ghim image theo commit và chỉ mở cổng cho Nginx. Compose vẫn có vài giây gián đoạn mỗi lần deploy, và không tự khởi động lại một container bị treo.
 :::
 
-VPS có 4 GB RAM, chạy app, Postgres và Redis bằng file compose mang nguyên từ máy dev lên. Một đêm app rò bộ nhớ, ăn tới 3,8 GB. Máy hết RAM, kernel phải giết bớt một process, và nó chọn Postgres. Sáng hôm sau kiểm tra thì thấy đĩa cũng đã đầy, vì log JSON của Docker đã lên 18 GB.
-
-Ở máy dev, có gì hỏng thì bạn đang ngồi ngay đó để bật lại. Trên server lúc nửa đêm thì không có ai, nên những việc bạn vẫn làm bằng tay phải được khai sẵn trong file compose.
+VPS có 4 GB RAM, chạy app, Postgres và Redis bằng file compose mang nguyên từ máy dev lên. Một đêm app rò bộ nhớ, ăn tới 3,8 GB. Máy hết RAM, kernel phải giết bớt một process, và nó chọn Postgres. Sáng hôm sau đĩa cũng đã đầy, vì log JSON của Docker lên tới 18 GB.
 
 ## File compose.yaml cho production: giới hạn RAM, log, healthcheck
+
+**Trên server không có ai ngồi bật lại, nên giới hạn RAM, giới hạn log và cách khởi động lại phải khai sẵn trong file compose.**
 
 ```yaml
 services:
@@ -43,17 +43,19 @@ volumes:
 # ghi APP_TAG=3f9c2ab vào .env, rồi: docker compose pull app && docker compose up -d   -> chỉ tạo lại app
 ```
 
-Dòng `mem_limit` ngăn được sự cố đêm đó. Khi app rò bộ nhớ tới 1 GB thì chính container app bị giết, Postgres không bị ảnh hưởng. Tổng các giới hạn phải nhỏ hơn RAM của máy, chừa một phần cho hệ điều hành. Dòng `logging` giữ cho container app nhiều nhất ba file log 10 MB, và các service khác cũng nên khai như vậy. Không khai thì mặc định Docker ghi log mãi mà không xoá.
-
-`restart: unless-stopped` bật lại container khi process thoát, và khi máy khởi động lại. Trường hợp máy khởi động lại chỉ đúng khi Docker cũng tự chạy cùng máy, kiểm bằng `systemctl is-enabled docker`.
-
-`depends_on` không kèm điều kiện chỉ đợi container database được bật, trong khi Postgres cần thêm vài giây mới nhận kết nối. Có `condition: service_healthy` thì app đợi tới lúc `pg_isready` trả lời.
-
-Image của app gắn mã commit. Với `latest`, bạn không biết đang chạy bản nào, và lúc cần rollback thì cũng không biết quay về bản nào.
+| Dòng | Tác dụng | Điều kiện |
+| --- | --- | --- |
+| `mem_limit` | App rò tới 1 GB thì chỉ container app bị giết | Tổng các giới hạn nhỏ hơn RAM của máy, chừa phần cho hệ điều hành |
+| `logging` | Giữ nhiều nhất ba file 10 MB | Khai cho cả service khác, không thì Docker ghi mãi |
+| `restart: unless-stopped` | Bật lại khi process thoát hoặc máy khởi động lại | Docker phải tự chạy cùng máy: `systemctl is-enabled docker` |
+| `condition: service_healthy` | App đợi tới khi `pg_isready` trả lời | Thiếu nó, `depends_on` chỉ đợi container được bật |
+| Tag là mã commit | Biết đang chạy bản nào, rollback về bản nào | Không dùng `latest` |
 
 ## Docker mở cổng 8080 ra internet dù ufw đang chặn
 
-Ở máy dev ai cũng viết `8080:8080`. Trên server, dòng đó mở cổng ở mọi địa chỉ, và Docker tự thêm luật iptables riêng nên traffic không đi qua luật của ufw. `ufw status` báo đang chặn mà từ ngoài vẫn vào được thẳng app, không qua Nginx, không HTTPS. Thêm `127.0.0.1:` phía trước thì chỉ các process trên chính server gọi được.
+**Viết `8080:8080` là mở cổng ra internet, vì Docker tự thêm luật iptables và traffic không đi qua luật của ufw.**
+
+`ufw status` vẫn báo đang chặn, mà từ ngoài vào được thẳng app, không HTTPS.
 
 ```mermaid
 flowchart TD
@@ -63,19 +65,25 @@ flowchart TD
   A --> L["log: max-size 10m"]
 ```
 
-Database thì bỏ hẳn `ports`. App gọi `db:5432` qua mạng riêng của Compose, không cần cổng nào ra ngoài.
+- App: viết `127.0.0.1:8080:8080`, chỉ process trên chính server gọi được.
+- Database: bỏ hẳn `ports`. App gọi `db:5432` qua mạng riêng của Compose.
+- Mật khẩu: để trong `.env` cạnh file compose, `chmod 600`, có tên trong `.gitignore`.
 
-Mật khẩu để trong file `.env` cạnh file compose, `chmod 600`, có tên trong `.gitignore`. Trước khi chạy, gõ `docker compose config` để xem file sau khi đã thay biến. Thiếu biến nào là thấy ngay. Lệnh này in cả mật khẩu, nên đừng dán kết quả vào kênh chat.
+Trước khi chạy, gõ `docker compose config` để thấy biến nào thiếu. Lệnh này in cả mật khẩu, đừng dán kết quả vào kênh chat.
 
 ## Compose không restart app treo, không chỉnh heap, không blue-green
 
-Container bị đánh dấu `unhealthy` vẫn cứ chạy. `restart` chỉ phản ứng khi process thoát, còn app bị treo mà process chưa thoát thì không được bật lại. Thêm `-XX:+ExitOnOutOfMemoryError` để JVM tự thoát khi hết heap, và đặt một uptime check gọi từ bên ngoài để biết sớm khi app không trả lời.
+**Compose hợp với một máy và vài service, nhưng ba việc nó không làm thì bạn phải tự lo.**
 
-Compose cũng không biết JVM cần bao nhiêu RAM. Con số 1 GB tính cho cả process, gồm heap, metaspace và stack của từng thread. Đặt `-Xmx1g` thì sớm muộn cũng vượt, container chết với exit 137 mà trong log không có lỗi nào. Không đặt gì thì JVM chỉ lấy một phần tư giới hạn làm heap, phần còn lại thường bị bỏ phí. Mình sẽ bắt đầu với `-XX:MaxRAMPercentage=75` rồi nhìn số đo mà chỉnh.
+| Compose không làm | Hậu quả | Cách bù |
+| --- | --- | --- |
+| Bật lại app bị treo | Container `unhealthy` vẫn chạy, vì `restart` chỉ phản ứng khi process thoát | `-XX:+ExitOnOutOfMemoryError` và uptime check gọi từ ngoài |
+| Chỉnh heap cho JVM | `-Xmx1g` sớm muộn cũng vượt 1 GB, container chết với exit 137, log không có lỗi | Bắt đầu với `-XX:MaxRAMPercentage=75` rồi đo và chỉnh |
+| Deploy không gián đoạn | `up -d` dừng container cũ rồi mới bật cái mới | Tự làm blue-green như bài [deploy Spring Boot lên VPS](https://steelreed.com/posts/deploy-spring-boot-vps-systemd-nginx/) |
 
-Việc thứ ba là deploy không gián đoạn. `up -d` dừng container cũ rồi mới bật container mới, nên luôn có một khoảng thời gian app không trả lời. Muốn hết hẳn gián đoạn thì tự làm blue-green như trong bài [deploy Spring Boot lên VPS](https://steelreed.com/posts/deploy-spring-boot-vps-systemd-nginx/).
+Con số 1 GB tính cho cả process: heap, metaspace và stack của từng thread. Không đặt gì thì JVM chỉ lấy một phần tư làm heap.
 
-Với một máy, vài service và một team nhỏ, mình vẫn chọn Compose. Khi cần nhiều máy, cần tự thay máy chết hay co giãn theo tải thì chuyển sang ECS hoặc Kubernetes, đừng viết thêm script để bù cho Compose.
+Khi cần nhiều máy, tự thay máy chết hay co giãn theo tải thì chuyển sang ECS hoặc Kubernetes.
 
 ## Bài tập
 

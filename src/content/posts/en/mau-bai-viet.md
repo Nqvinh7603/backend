@@ -13,11 +13,11 @@ draft: true
 Two to four sentences that make sense on their own: what the post is about and what it recommends. No bullets.
 :::
 
-Open with one concrete thing that happened to someone, with a number in it. By the end of this paragraph the reader should want to know why.
+Open with one concrete thing that happened to someone, with a number in it. By the end the reader should want to know why.
 
 ## A heading with the technical name, e.g. Compare strings with equals
 
-Start from the first approach the reader would think of, then show them where it goes wrong.
+**The section's main point, at most 30 words, saying what the reader takes away.**
 
 ```java
 record Order(long id, String status) {
@@ -26,7 +26,7 @@ record Order(long id, String status) {
 new Order(1, "PAID").isPaid();   // true
 ```
 
-Only then explain the concept, because now the reader needs it. If there are two approaches, compare them in words, and say which one you pick and when you would pick the other.
+Explain the concept only after the code. If there are two approaches, compare them in a table, and say which one you pick and when you would pick the other.
 
 ## Exercises
 

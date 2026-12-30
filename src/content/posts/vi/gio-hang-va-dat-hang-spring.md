@@ -86,21 +86,23 @@ flowchart TD
 - Dùng `@EntityGraph` nạp collection cùng `Pageable` khiến Hibernate phân trang trong bộ nhớ.
 ::::
 
-Đêm flash sale còn một chiếc laptop. Hai người bấm "Đặt hàng" gần như cùng lúc và cả hai đều thấy trang cảm ơn. Cùng đêm, một khách mạng yếu bấm nút hai lần, sáng ra có hai đơn. Vài hôm sau admin sửa giá sản phẩm, kế toán gọi hỏi sao hoá đơn tháng trước cũng đổi số.
-
-Ba chuyện này đều có cách chặn, và chuyện cuối dễ nhất nên làm trước.
+Đêm flash sale còn một chiếc laptop. Hai người bấm "Đặt hàng" gần như cùng lúc và cả hai đều thấy trang cảm ơn. Một khách mạng yếu bấm nút hai lần, sáng ra có hai đơn. Vài hôm sau admin sửa giá sản phẩm, hoá đơn tháng trước cũng đổi số.
 
 ## Thiết kế bảng giỏ hàng và đơn hàng
 
-Giỏ hàng khách còn sửa, nên mỗi dòng chỉ cần trỏ tới sản phẩm và giữ số lượng. Giá lấy từ bảng sản phẩm mỗi lần mở giỏ. Đơn hàng thì đã chốt: mỗi dòng chép lại tên và giá tại lúc đặt. Admin sửa giá hay xoá sản phẩm, hoá đơn cũ vẫn nguyên.
+**Giỏ hàng trỏ tới sản phẩm để lấy giá mới nhất. Đơn hàng chép lại tên và giá lúc đặt để hoá đơn cũ không đổi.**
 
-Vài ràng buộc nên đặt ngay trong database. Mỗi user một giỏ. Mỗi sản phẩm một dòng trong giỏ, nên bấm thêm lần nữa thì cộng số lượng vào dòng cũ. Bảng đơn đặt tên `orders`, vì `order` là từ khoá của SQL. Tiền để `BigDecimal` với cột `DECIMAL`; dùng `double` thì `0.1 + 0.2` ra `0.30000000000000004`, cộng vài nghìn đơn là lệch sổ.
+| Quy tắc đặt trong database | Vì sao |
+| --- | --- |
+| Mỗi user một giỏ, mỗi sản phẩm một dòng trong giỏ | Bấm thêm lần nữa thì cộng số lượng vào dòng cũ |
+| Bảng đơn tên `orders` | `order` là từ khoá của SQL |
+| Tiền để `BigDecimal` với cột `DECIMAL` | Với `double`, `0.1 + 0.2` ra `0.30000000000000004` |
 
-Lấy id người dùng từ phiên đăng nhập, đừng lấy từ form gửi lên. Xoá một dòng cũng vậy: nạp giỏ của người đang đăng nhập rồi xoá trong đó, để không ai xoá được hàng trong giỏ người khác bằng cách đổi số trên URL.
+Lấy id người dùng từ phiên đăng nhập, đừng lấy từ form. Khi xoá một dòng, nạp giỏ của người đang đăng nhập rồi xoá trong đó. Nhờ vậy không ai xoá được hàng của người khác bằng cách đổi số trên URL.
 
 ## Đặt hàng trong một @Transactional
 
-Khi khách bấm đặt, server xem lần bấm này đã có đơn chưa, trừ kho, ghi đơn, rồi xoá giỏ. Nếu trừ kho xong mà ghi đơn bị lỗi thì kho thiếu hàng dù không có đơn nào, nên tất cả nằm trong một `@Transactional`.
+**Trừ kho, ghi đơn và xoá giỏ nằm trong một `@Transactional`, để lỗi ở bước nào thì cả ba cùng được huỷ.**
 
 ```mermaid
 flowchart LR
@@ -130,13 +132,13 @@ public ShopOrder placeOrder(Long userId, CheckoutForm form) {
 // 2 người mua món cuối: một người nhận đơn, người kia OutOfStockException, kho = 0
 ```
 
-Giỏ có ba món mà món thứ ba hết hàng thì exception làm transaction rollback: hai món đầu được trả về kho, giỏ còn nguyên, khách chỉ việc bỏ món kia ra. `OutOfStockException` phải là `RuntimeException`, vì mặc định Spring không rollback với checked exception.
+Giỏ có ba món mà món thứ ba hết hàng thì hai món đầu được trả về kho, giỏ còn nguyên. `OutOfStockException` phải là `RuntimeException`, vì mặc định Spring không rollback với checked exception.
 
 ## Trừ kho bằng UPDATE có điều kiện để không bán quá
 
-Cách viết tự nhiên nhất là đọc tồn kho, so sánh, rồi ghi số mới. Hai request cùng đọc được số 1, cùng thấy đủ, cùng ghi 0. `@Transactional` không ngăn được chuyện này.
+**Kiểm và trừ kho trong một câu `UPDATE`. Trả về 0 dòng nghĩa là hết hàng.**
 
-`decreaseStock` gộp cả kiểm lẫn trừ vào một câu lệnh, và trả về số dòng đã sửa:
+Nếu đọc tồn kho, so sánh rồi mới ghi, hai request cùng đọc được số 1 và cùng ghi 0. `@Transactional` không ngăn được chuyện này.
 
 ```java
 @Modifying(flushAutomatically = true)
@@ -144,19 +146,27 @@ Cách viết tự nhiên nhất là đọc tồn kho, so sánh, rồi ghi số m
 int decreaseStock(Long id, int qty);
 ```
 
-Người tới sau phải chờ người trước commit, rồi database kiểm lại điều kiện với số mới. Kho còn 0 thì không dòng nào được sửa, bạn nhận về 0 và báo hết hàng.
+Người tới sau phải chờ người trước commit, rồi database kiểm lại điều kiện với số mới.
 
-Mình dùng cách này trước tiên vì nó ngắn và không phải thử lại. Khi quy tắc không viết được trong một câu `WHERE`, ví dụ còn phải xem hạn mức của khách, thì khoá dòng bằng `SELECT ... FOR UPDATE`, hoặc dùng cột `@Version` nếu ít khi có hai request cùng sửa một sản phẩm. Với sản phẩm nhiều người mua cùng lúc, `@Version` khiến phần lớn request phải làm lại. Cách nào cũng vậy, giỏ nhiều món thì trừ kho theo thứ tự id sản phẩm tăng dần. Hai đơn khoá cùng những món đó theo thứ tự ngược nhau là gặp [deadlock](https://steelreed.com/interview/transactions/database-deadlock-prevention/).
+| Cách | Dùng khi |
+| --- | --- |
+| `UPDATE` có điều kiện | Mặc định, vì ngắn và không phải thử lại |
+| `SELECT ... FOR UPDATE` | Quy tắc không viết được trong `WHERE`, như phải xem hạn mức của khách |
+| Cột `@Version` | Như trên, và ít khi có hai request cùng sửa một sản phẩm. Hàng nhiều người mua thì phần lớn request phải làm lại |
+
+Cách nào cũng vậy, trừ kho theo thứ tự id sản phẩm tăng dần. Hai đơn khoá cùng những món đó theo thứ tự ngược nhau là gặp [deadlock](https://steelreed.com/interview/transactions/database-deadlock-prevention/).
 
 ## Chống đặt hàng trùng bằng requestId và ràng buộc unique
 
-Khách mạng chậm hay bấm nút hai lần. Để xử lý, khi mở trang đặt hàng, server sinh một `requestId` rồi giấu trong form. Bấm mấy lần thì mã vẫn thế, nên lần sau tìm thấy đơn cũ và trả lại đơn đó.
+**Mỗi lần mở trang đặt hàng có một `requestId`. Bấm nhiều lần vẫn là mã đó, nên server trả lại đơn cũ.**
 
-Hai lần bấm sát nhau thì cả hai có thể cùng thấy "chưa có đơn". Ràng buộc unique `(user_id, request_id)` chặn request tới sau. Lúc này đừng vội báo lỗi cho khách. Bắt exception ở ngoài transaction, tìm lại đơn theo `requestId`, có thì trả về đơn đó. Làm vậy với cả `OutOfStockException`: nếu món vừa mua là món cuối, lần bấm thứ hai sẽ thấy hết hàng trong khi khách đã mua được rồi.
+1. Server sinh `requestId` và giấu trong form.
+2. Hai lần bấm sát nhau có thể cùng thấy "chưa có đơn". Ràng buộc unique `(user_id, request_id)` chặn request tới sau.
+3. Bắt exception ở ngoài transaction, tìm lại đơn theo `requestId`, có thì trả về đơn đó.
+4. Làm vậy với cả `OutOfStockException`, vì lần bấm đầu có thể đã mua mất món cuối.
+5. Đặt xong thì redirect sang trang cảm ơn, để F5 không gửi lại form.
 
-Đặt xong thì redirect sang trang cảm ơn, để F5 không gửi lại form.
-
-Sau đó đơn sẽ đi qua các trạng thái từ `PENDING` tới `DELIVERED`. Gom việc đổi trạng thái vào một method biết bước nào được phép, và khi huỷ đơn thì cộng kho lại trong cùng transaction. Trang lịch sử mua hàng phân trang trên bảng `orders` trước rồi mới nạp các dòng, [phần 3](https://steelreed.com/posts/phan-trang-va-loc-dong-jpa-specification/) nói vì sao.
+Gom việc đổi trạng thái đơn, từ `PENDING` tới `DELIVERED`, vào một method biết bước nào được phép. Huỷ đơn thì cộng kho lại trong cùng transaction. Trang lịch sử mua hàng thì phân trang trên `orders` trước rồi mới nạp các dòng, [phần 3](https://steelreed.com/posts/phan-trang-va-loc-dong-jpa-specification/) nói vì sao.
 
 ## Bài tập
 

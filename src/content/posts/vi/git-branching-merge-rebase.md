@@ -77,11 +77,11 @@ Web deploy thường xuyên thì dùng GitHub Flow, gộp code nhiều lần m�
 - Tưởng reflog lấy lại được thay đổi chưa từng commit.
 ::::
 
-Hai người cùng sửa hàm `totalPrice`, mỗi người trên một nhánh, và cả hai nhánh để ba tuần mới gộp. Git báo xung đột (conflict) ở 12 file. Sửa xong hết, build xanh, đưa lên chạy thì giá không còn trừ khuyến mãi nữa. Hôm sau lại có người muốn quay về bản cũ, gõ `git reset --hard` rồi `git push --force` lên nhánh release. Hai commit của đồng nghiệp biến mất khỏi server.
-
-Nhánh (branch) là một đường làm việc riêng, để bạn sửa mà chưa đụng tới code chung ở `main`. Bài này đi theo một nhánh từ lúc tạo tới lúc gộp, và chỉ cách tránh cả hai sự cố trên.
+Hai người cùng sửa hàm `totalPrice`, mỗi người trên một nhánh, và cả hai nhánh để ba tuần mới gộp. Git báo xung đột (conflict) ở 12 file. Sửa xong, build xanh, đưa lên chạy thì giá không còn trừ khuyến mãi. Hôm sau có người gõ `git reset --hard` rồi `git push --force` lên nhánh release, và hai commit của đồng nghiệp biến mất khỏi server.
 
 ## Tạo nhánh, rebase và mở pull request
+
+**Rebase nhánh của bạn lên `origin/main` mỗi sáng, để nhánh chỉ chậm hơn `main` vài commit và conflict nếu có cũng nhỏ.**
 
 ```bash
 git fetch                                  # tải commit mới về, chưa đụng tới code của bạn
@@ -97,19 +97,23 @@ git revert 9f8e7d                          # hoàn tác trên main: thêm commit
 git reflog                                 # lỡ tay: tìm hash, tạo branch tại đó
 ```
 
-`git rebase origin/main` gỡ các commit của bạn ra rồi đặt lại phía sau commit mới nhất của `main`. Nếu làm mỗi sáng, nhánh của bạn chỉ chậm hơn `main` vài commit, và conflict nếu có cũng nhỏ. Viết `origin/main` cho đủ, vì `main` trên máy bạn vẫn dừng ở lần kéo về trước. Lúc mình thử, trên server đã có commit mới mà `git rebase main` vẫn trả lời "is up to date".
-
-Xong việc thì mở pull request (PR), tức là xin gộp nhánh vào `main` để người khác đọc trước. GitLab gọi là merge request.
+- `git rebase origin/main` gỡ các commit của bạn ra rồi đặt lại phía sau commit mới nhất của `main`.
+- Viết đủ `origin/main`, vì `main` trên máy bạn vẫn dừng ở lần kéo về trước.
+- Xong việc thì mở pull request (PR, GitLab gọi là merge request) để người khác đọc trước.
 
 ## Giải quyết merge conflict và chạy lại test
 
-Conflict xảy ra khi hai bên cùng sửa một chỗ. Git chèn cả hai bản vào file, ngăn bằng dấu `=======`, và chờ bạn quyết. Nó không hiểu code, nên bạn xoá bừa một bên thì nó vẫn coi như đã giải quyết. Khuyến mãi ở đầu bài bị mất vì vậy: một bên thêm giảm giá, bên kia sửa chỗ khác trên cùng dòng, và người gộp chỉ giữ một bên.
+**Git không hiểu code, nên xoá bừa một bên nó vẫn coi là đã giải quyết. Hãy xem bản gốc rồi chạy lại toàn bộ test.**
 
-Đặt `git config --global merge.conflictStyle zdiff3` thì trong file hiện thêm bản gốc trước khi hai bên sửa. Nhìn bản gốc mới thấy mỗi bên định thêm cái gì. Sửa xong chạy toàn bộ test, đừng chỉ chạy test của file vừa gộp. Nhờ AI gộp giúp cũng được, nhưng yêu cầu nó nêu mỗi bên đã đổi gì so với bản gốc trước khi cho sửa, rồi bạn đối chiếu lại.
+Khuyến mãi ở đầu bài mất vì hai bên cùng sửa một dòng mà người gộp chỉ giữ một bên.
+
+1. Đặt `git config --global merge.conflictStyle zdiff3` để file hiện thêm bản gốc trước khi hai bên sửa.
+2. So với bản gốc để biết mỗi bên định thêm gì. Nhờ AI gộp thì bắt nó nêu điều này trước khi sửa.
+3. Chạy toàn bộ test, đừng chỉ chạy test của file vừa gộp.
 
 ## Rebase nhánh riêng, merge vào nhánh chung
 
-Merge giữ nguyên commit của hai bên và thêm một commit nối chúng lại. `main` chưa có gì mới thì Git chỉ dời con trỏ tới trước, gọi là fast-forward. Rebase thì chép commit của bạn thành commit mới, có hash (mã của commit) mới, đổi lại lịch sử là một đường thẳng dễ đọc.
+**Commit chưa ai dựa vào thì rebase được. Commit đã có người khác dùng thì chỉ merge hoặc revert.**
 
 ```mermaid
 flowchart TD
@@ -118,23 +122,37 @@ flowchart TD
   P --> F["Đẩy lại bằng<br/>--force-with-lease"]
 ```
 
-Trên nhánh chỉ có mình làm, mình rebase. Đưa vào `main` thì bấm "Squash and merge" trên PR nếu trong đó toàn commit nhỏ lặt vặt, khi đó cả PR thành một commit. PR nào có từng commit rõ ràng, chạy được riêng, thì giữ nguyên, sau này `git bisect` dò ra đúng commit gây lỗi.
+| | Merge | Rebase |
+| --- | --- | --- |
+| Commit | Giữ nguyên, thêm một commit nối | Chép thành commit mới, hash (mã commit) mới |
+| Lịch sử | Có nhánh rẽ | Một đường thẳng dễ đọc |
 
-Sau khi rebase, `git push` sẽ bị từ chối vì server còn giữ các commit cũ. Lúc này mới cần ghi đè, và dùng `--force-with-lease` thay cho `--force`. Nếu có người vừa đẩy thêm lên nhánh đó, nó dừng lại và báo `stale info`. IDE hay tự chạy `git fetch` ngầm khiến nó tưởng bạn đã xem commit mới, thêm `--force-if-includes` thì vẫn chặn được.
+`main` chưa có gì mới thì merge chỉ dời con trỏ tới trước (fast-forward). PR toàn commit lặt vặt thì bấm "Squash and merge". Commit nào cũng rõ ràng, chạy được riêng thì giữ nguyên, để `git bisect` dò ra commit gây lỗi.
+
+Sau khi rebase, đẩy lại bằng `--force-with-lease` thay cho `--force`: có người vừa đẩy thêm thì nó dừng và báo `stale info`. IDE hay chạy `git fetch` ngầm làm nó tưởng bạn đã xem, nên thêm `--force-if-includes`.
 
 ## Lấy lại commit đã mất bằng git reflog
 
-`git reset --hard` kéo nhánh về một commit cũ và ghi đè luôn file trên máy. Trên nhánh riêng thì được, miễn là đã commit hết những gì cần giữ. Trên nhánh release, việc đúng là `git revert`. Nó thêm một commit làm ngược lại commit sai, không ai bị mất gì.
+**Lỡ reset thì `git reflog` vẫn tìm lại được commit. Trên nhánh release, hãy dùng `git revert` ngay từ đầu.**
 
-Nếu đã lỡ reset thì mở `git reflog`. Git ghi lại mọi chỗ nhánh của bạn từng đứng, kể cả commit không còn nằm trên nhánh nào. Tìm hash trước lúc reset rồi `git branch rescue <hash>` là lấy lại được các commit đó. Nhật ký này chỉ nằm trên máy bạn, giữ những commit như vậy 30 ngày, và không cứu được thứ chưa từng commit.
+| Lệnh | Làm gì | Dùng ở đâu |
+| --- | --- | --- |
+| `git reset --hard` | Kéo nhánh về commit cũ, ghi đè file trên máy | Nhánh riêng, khi đã commit hết thứ cần giữ |
+| `git revert` | Thêm một commit làm ngược commit sai | Nhánh chung, không ai mất gì |
 
-Để không xảy ra nữa, bật branch protection cho `main` và nhánh release: cấm force push, bắt buộc qua PR và CI (máy tự build và chạy test) xanh. Đừng cho AI agent quyền push thẳng lên các nhánh đó.
+Tìm hash trước lúc reset trong `git reflog`, rồi chạy `git branch rescue <hash>`. Nhật ký này chỉ nằm trên máy bạn, giữ những commit như vậy 30 ngày, và không cứu được thứ chưa từng commit.
+
+Bật branch protection cho `main` và nhánh release: cấm force push, bắt buộc qua PR và CI xanh, kể cả với AI agent.
 
 ## Chọn GitHub Flow, trunk-based hay Git Flow
 
-Web deploy thường xuyên thì mình chọn cách đơn giản nhất: nhánh chỉ để một hai ngày, mở PR, CI xanh thì gộp vào `main`. Cách này tên là GitHub Flow. Trunk-based thì gộp nhiều lần mỗi ngày, tính năng làm dở được giấu sau một công tắc trong code (feature flag). Cách đó cần bộ test đáng tin.
+**Web deploy thường xuyên thì chọn GitHub Flow. Chỉ dùng Git Flow khi phải duy trì vài phiên bản cùng lúc.**
 
-Git Flow có thêm nhánh `develop` và `release/*`, nên nhiều bước hơn hẳn. Nó hợp khi bạn phải duy trì vài phiên bản cùng lúc, như app điện thoại hay phần mềm cài ở máy khách.
+| Cách | Làm thế nào | Hợp khi |
+| --- | --- | --- |
+| GitHub Flow | Nhánh một hai ngày, mở PR, CI xanh thì gộp | Web deploy thường xuyên |
+| Trunk-based | Gộp nhiều lần mỗi ngày, giấu tính năng dở sau feature flag (công tắc trong code) | Có bộ test đáng tin |
+| Git Flow | Thêm nhánh `develop` và `release/*`, nhiều bước hơn hẳn | App điện thoại, phần mềm cài ở máy khách |
 
 ## Bài tập
 

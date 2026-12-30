@@ -76,15 +76,13 @@ Kernel giữ nội dung file trong RAM, gọi là **page cache**, nên cột `fr
 - Cảnh báo theo `container_memory_usage_bytes` rồi nhầm page cache là memory leak.
 ::::
 
-Pod Spring Boot có giới hạn 1 GiB, chạy với `-Xmx1g`. Tối nào đông khách nó cũng khởi động lại một lần. Dashboard vẽ heap chỉ 600 MB, trong log không có `OutOfMemoryError`, cũng không có heap dump. Kubernetes chỉ ghi đúng một chữ: `OOMKilled`, exit code 137.
-
-137 là 128 cộng 9, tức process bị kernel gửi tín hiệu số 9, SIGKILL. JVM không được báo trước và không kịp ghi gì. Khi heap đầy, chính JVM là bên phát hiện, nó ném `OutOfMemoryError` và ghi được heap dump. Ở đây heap chưa đầy, nhưng cả process đã vượt mức cho phép.
+Pod Spring Boot có giới hạn 1 GiB, chạy với `-Xmx1g`, và tối nào đông khách cũng khởi động lại một lần. Heap chỉ 600 MB, log không có `OutOfMemoryError`, không có heap dump. Kubernetes ghi `OOMKilled`, exit code 137: 128 cộng 9, tức kernel gửi tín hiệu số 9, SIGKILL. Heap chưa đầy, nhưng cả process đã vượt mức cho phép.
 
 ## RSS của JVM gồm heap và các phần ngoài heap
 
-Heap chỉ là phần chứa object của bạn. JVM còn cần chỗ cho mô tả class (metaspace), mã máy do JIT sinh ra, stack của từng thread, buffer của Netty hay client Kafka, và dữ liệu quản lý của garbage collector. Kernel cộng tất cả phần RAM thật đang dùng lại, con số đó gọi là RSS.
+**Kernel tính RSS, tổng RAM thật của cả process, nên heap chưa đầy mà pod vẫn có thể vượt giới hạn.**
 
-Bạn không cần đoán từng phần, vì JVM báo được số của mỗi phần. Bật Native Memory Tracking rồi chạy `jcmd`:
+Bật Native Memory Tracking rồi chạy `jcmd` để xem số của từng phần:
 
 ```text
 $ java -XX:NativeMemoryTracking=summary -XX:MaxRAMPercentage=75 -jar app.jar
@@ -95,28 +93,34 @@ Thread      committed=125MB              # 250 thread
 Other       committed=100MB              # direct buffer
 ```
 
-Bốn dòng này đã gần 900 MB, dù heap mới có 512. Với `-Xmx1g`, heap có quyền lớn tới bằng cả giới hạn của pod, nên sớm muộn cả process cũng vượt giới hạn đó. Đường 600 MB trên dashboard cũng dễ làm mình yên tâm nhầm: đó là phần đang chứa object, còn những trang nhớ heap đã từng chạm tới thì thường chưa trả lại cho kernel.
+Metaspace chứa mô tả class, direct buffer là buffer của Netty hay client Kafka. Bốn dòng này đã gần 900 MB dù heap mới có 512, nên `-Xmx1g` trong pod 1 GiB sớm muộn cũng vượt.
+
+Số 600 MB trên dashboard chỉ là phần đang chứa object. Những trang nhớ heap đã từng chạm tới thường chưa trả lại cho kernel.
 
 ## Đặt MaxRAMPercentage cho JVM trong container
 
-Nếu bạn không cấu hình kích thước heap, JVM lấy 25% giới hạn của container làm heap:
+**Web service thường thì đặt heap bằng 75% giới hạn của pod, rồi chạy tải và đo lại.**
+
+Không cấu hình thì JVM chỉ lấy 25% giới hạn của container làm heap:
 
 ```text
 $ java -XX:+PrintFlagsFinal -version | grep MaxHeapSize     # trong container -m 512m
    size_t MaxHeapSize = 134217728        # 128 MB = 25% limit
 ```
 
-Mức này an toàn nhưng lãng phí, vì pod 2 GB mà heap chỉ có 512 MB. Với web service thường, mình đặt `-XX:MaxRAMPercentage=75` rồi chạy tải và đo lại. Nó đi theo giới hạn của pod nên đổi một chỗ là đủ. App có vài trăm thread hoặc dùng nhiều direct buffer thì 75 là quá cao, cần hạ xuống.
+| Trường hợp | Đặt heap |
+| --- | --- |
+| Web service thường | `-XX:MaxRAMPercentage=75`, tự đi theo giới hạn của pod |
+| Vài trăm thread hoặc nhiều direct buffer | Thấp hơn 75 |
+| Pod nhỏ, ví dụ 512 MB | Cộng từng phần như ở Bài 1. Chừa 25% chỉ được 128 MB, mà riêng metaspace của Spring Boot cần 100–200 MB |
 
-Pod càng nhỏ thì tỉ lệ này càng khó đúng, vì metaspace của Spring Boot vẫn cần 100–200 MB dù heap lớn hay bé. Pod 512 MB chừa 25% ra được 128 MB, thường không đủ. Khi đó cộng từng phần như ở Bài 1.
-
-Nên thêm hai cờ nữa. `-XX:MaxDirectMemorySize` giới hạn direct buffer nằm ngoài heap. `-XX:+ExitOnOutOfMemoryError` làm JVM thoát hẳn khi heap đầy thật, để pod khởi động lại.
+Nên thêm `-XX:MaxDirectMemorySize` để giới hạn direct buffer, và `-XX:+ExitOnOutOfMemoryError` để JVM thoát hẳn khi heap đầy thật, cho pod khởi động lại.
 
 ## Bộ nhớ ảo và thứ tự kernel thu hồi RAM
 
-Mỗi process thấy một dãy địa chỉ của riêng nó, gọi là bộ nhớ ảo. Kernel giữ một bảng nối từng trang 4 KB trong đó với RAM thật, và chỉ cấp RAM khi trang được chạm tới lần đầu. Vì vậy cột VSZ hay `reserved` có thể lên hàng chục GB mà không gây hại. Con số cần theo dõi là RSS.
+**Kernel chỉ cấp RAM thật khi một trang nhớ được chạm tới lần đầu, nên hãy theo dõi RSS, đừng lo VSZ lớn.**
 
-Tới lúc RAM cạn, kernel đi theo thứ tự này:
+Bộ nhớ ảo là dãy địa chỉ riêng của mỗi process, chia thành trang 4 KB. Cột VSZ hay `reserved` lên hàng chục GB cũng không gây hại. Khi RAM cạn, kernel đi theo thứ tự này:
 
 ```mermaid
 flowchart LR
@@ -127,22 +131,29 @@ flowchart LR
   S --> K["OOM killer: exit 137"]
 ```
 
-Nó bỏ page cache trước, tức phần RAM đang giữ nội dung file, vì cần thì đọc lại từ đĩa được. Sau đó nó đẩy bớt trang nhớ của các process ra swap trên đĩa. Khi hai cách đó vẫn không đủ, nó mới chọn một process để tắt.
+1. Bỏ page cache, phần RAM giữ nội dung file, vì cần thì đọc lại từ đĩa được.
+2. Đẩy bớt trang nhớ của các process ra swap trên đĩa.
+3. Vẫn không đủ thì chọn một process để tắt.
 
-Với JVM thì swap còn tệ hơn bị tắt. Garbage collector phải đi qua cả heap, gặp trang nào nằm ở swap là chờ đĩa, và một lần dừng 50 ms thành vài giây. Máy chạy JVM nên tắt swap.
+Máy chạy JVM nên tắt swap. Garbage collector phải đi qua cả heap, gặp trang nào nằm ở swap là chờ đĩa, và một lần dừng 50 ms thành vài giây.
 
 ## Cột free thấp do page cache, cần xem cột available
 
-Trong lúc tìm lỗi, có người chạy `free -m` trên node rồi đề nghị mua thêm RAM:
+**Cột `free` thấp là bình thường, vì Linux dùng RAM rảnh để giữ file đã đọc. RAM còn dùng được nằm ở cột `available`.**
+
+Có người chạy `free -m` trên node rồi đề nghị mua thêm RAM:
 
 ```text
 $ free -m
 Mem:  total 15890  used 6120  free 212  buff/cache 9558  available 9310
 ```
 
-Cột `free` chỉ có 212, nhưng 9.558 MB ở `buff/cache` phần lớn là page cache. Linux thấy RAM rảnh thì dùng để giữ file đã đọc, và thu lại khi có process cần. Cột phải xem là `available`, còn hơn 9 GB. PostgreSQL và Kafka chạy nhanh phần lớn nhờ cái cache này, nên trên máy của Kafka đừng cho JVM heap quá lớn.
+| Chỗ xem | Đừng dựa vào | Hãy xem |
+| --- | --- | --- |
+| Server | `free`: 212 MB | `available`: hơn 9 GB |
+| Container | `container_memory_usage_bytes`: tính cả page cache, app đọc nhiều file trông như đang leak | `container_memory_working_set_bytes`: kubelet dùng số này khi quyết định đuổi pod |
 
-Trong container cũng dễ hiểu nhầm như vậy. Page cache được tính vào `container_memory_usage_bytes`, nên một app đọc nhiều file trông như đang leak. Đặt cảnh báo theo `container_memory_working_set_bytes`, con số mà kubelet dùng khi quyết định đuổi pod.
+PostgreSQL và Kafka chạy nhanh phần lớn nhờ page cache, nên trên máy của Kafka đừng cho JVM heap quá lớn.
 
 ## Bài tập
 

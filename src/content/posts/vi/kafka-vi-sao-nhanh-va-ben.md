@@ -129,25 +129,30 @@ Chỉ kill (bước 3) thì cả hai `acks` đều 0 mất: follower cùng máy 
 - Lần chạy khác ra 23.618 records/s cho dòng đầu: đo sao cho tin được?
 ::::
 
-Thử trên một cụm ba broker. Producer gửi 300.000 message với `acks=1`, 20.000 cái mỗi giây. Tạm dừng hai follower 3 giây rồi kill leader. Đọc lại topic từ đầu thì thiếu 60.640 message. Cái nào cũng đã được ack, producer không báo một lỗi nào.
-
-Đổi sang `acks=all`, làm lại y như vậy, không thiếu cái nào. Muốn hiểu vì sao thì phải biết lúc broker nói "đã nhận", record đang nằm ở đâu.
+Trên một cụm ba broker, producer gửi 300.000 message với `acks=1`. Tạm dừng hai follower 3 giây rồi kill leader, đọc lại topic thì thiếu 60.640 message, dù cái nào cũng đã được ack. Đổi sang `acks=all`, làm lại y như vậy, không thiếu cái nào.
 
 ## Broker trả ack khi record còn trong page cache
 
-Mỗi partition là một file log chỉ ghi thêm vào cuối. Broker ghi record vào page cache, vùng RAM mà hệ điều hành dùng để đệm file, rồi trả lời luôn. Nó không gọi `fsync` để ép dữ liệu xuống đĩa; hệ điều hành sẽ tự làm việc đó sau.
+**Broker trả lời "đã nhận" khi record mới nằm trong RAM, nên một máy mất điện là mất phần chưa kịp xuống đĩa.**
 
-Vậy một broker mất điện thì phần chưa xuống đĩa mất theo. Kafka chấp nhận điều này và bù lại bằng bản sao trên máy khác.
+Mỗi partition là một file log chỉ ghi thêm vào cuối. Broker ghi record vào page cache, vùng RAM hệ điều hành dùng để đệm file, rồi trả lời luôn. Nó không gọi `fsync` để ép dữ liệu xuống đĩa. Kafka bù lại bằng bản sao trên máy khác.
 
 ## Kafka nhanh nhờ ghi tuần tự, zero-copy và batching
 
-Ghi thêm vào cuối file là kiểu ghi đĩa rẻ nhất. Lúc đọc cũng rẻ, vì dữ liệu trên đĩa đã đúng định dạng gửi qua mạng, nên broker nhờ hệ điều hành chuyển thẳng từ page cache ra card mạng bằng `sendfile`, khỏi chép qua bộ nhớ của mình. Cách này gọi là zero-copy, và nó mất tác dụng khi bật TLS vì broker phải tự mã hoá. Consumer đọc xong thì broker không xoá hay đánh dấu gì, chỉ nhớ một con số offset cho mỗi group ở từng partition. Thêm một group đọc nữa gần như không tốn thêm.
+**Kafka chở được nhiều vì ghi nối tiếp, chuyển thẳng dữ liệu ra mạng và gom record thành lô. Từng message riêng lẻ thì không phải nhanh nhất.**
 
-Phần còn lại nằm ở producer. Trong bài lab phía trên, gửi ngay từng batch 16 KB được 54.895 record mỗi giây. Cho nó chờ tối đa 10 ms để gom batch 64 KB rồi nén `zstd` thì được 585.043. Cái giá là mỗi record có thể nằm chờ thêm vài mili giây, nên khi ai đó nói Kafka nhanh, hãy hiểu là nó chở được nhiều. Từng message riêng lẻ thì có hệ thống khác tới sớm hơn.
+| Kỹ thuật | Vì sao nhanh |
+| --- | --- |
+| Ghi vào cuối file | Kiểu ghi đĩa rẻ nhất |
+| Zero-copy (`sendfile`) | Chuyển thẳng từ page cache ra card mạng. Mất tác dụng khi bật TLS |
+| Offset cho mỗi group | Đọc xong không xoá hay đánh dấu gì, thêm group gần như không tốn |
+| Batching và nén | Bài lab: 54.895 lên 585.043 record mỗi giây. Mỗi record có thể chờ thêm vài mili giây |
+
+Hai con số của bài lab là gửi ngay từng batch 16 KB, so với chờ tối đa 10 ms để gom batch 64 KB rồi nén `zstd`.
 
 ## Kafka bền nhờ replication, ISR và acks=all
 
-Mỗi partition có một leader nhận ghi và các follower chép theo. Những bản sao đang theo kịp gọi là ISR (in-sync replicas). Tụt lại quá 30 giây thì bị đưa ra khỏi danh sách.
+**Để không mất message khi một máy chết, dùng ba bản sao, `acks=all` và `min.insync.replicas=2`.**
 
 ```mermaid
 flowchart TB
@@ -157,15 +162,21 @@ flowchart TB
   L -->|"sendfile"| C["Consumer đọc theo offset"]
 ```
 
-Với `acks=1`, leader ghi xong phần của mình là trả lời. Ở thử nghiệm đầu bài, hai follower mới dừng 3 giây nên vẫn được tính là theo kịp. Leader chết, một trong hai lên thay, và những record nó chưa kịp chép bị mất.
+ISR (in-sync replicas) là các bản sao đang theo kịp leader. Tụt lại quá 30 giây thì bị đưa ra khỏi danh sách.
 
-Với `acks=all`, leader đợi mọi bản sao trong ISR có record rồi mới trả lời. Vẫn còn một trường hợp mất dữ liệu: ISR có thể co lại chỉ còn mình leader, lúc đó "mọi bản sao" là một máy. `min.insync.replicas=2` ngăn trường hợp này, vì khi ISR còn dưới hai máy thì broker từ chối ghi. Ba bản sao với mức tối thiểu là hai cho phép mất một máy mà vẫn ghi được. Mất hai máy thì partition ngừng nhận ghi. Với dữ liệu về tiền, ngừng ghi vẫn tốt hơn ghi rồi mất.
+| Cấu hình | Leader trả lời khi | Mất dữ liệu khi |
+| --- | --- | --- |
+| `acks=1` | Ghi xong phần của mình | Leader chết trước khi follower kịp chép |
+| `acks=all` | Mọi bản sao trong ISR có record | ISR co lại chỉ còn leader |
+| Thêm `min.insync.replicas=2` | Như trên, và từ chối ghi khi ISR dưới hai máy | Trường hợp ISR co lại đã được chặn |
 
-Consumer cũng chỉ được đọc tới chỗ mọi bản sao trong ISR đã có, gọi là high watermark. Nhờ vậy nó không xử lý một record rồi record đó biến mất.
+Với ba bản sao, mất một máy vẫn ghi được, mất hai máy thì partition ngừng nhận ghi. Với dữ liệu về tiền, ngừng ghi vẫn tốt hơn ghi rồi mất.
 
-Cấu hình `unclean.leader.election.enable` làm mất những bảo đảm ở trên. Bật lên thì bản sao đã tụt lại cũng được làm leader, topic hoạt động lại sớm hơn và mất phần nó thiếu. Mặc định tắt. Mình chỉ bật cho loại dữ liệu như lượt click.
+Consumer chỉ đọc tới chỗ mọi bản sao trong ISR đã có (high watermark). Đừng bật `unclean.leader.election.enable`, trừ dữ liệu như lượt click: bản sao tụt lại cũng được làm leader và phần nó thiếu bị mất.
 
 ## Cấu hình producer acks=all và idempotence cho thanh toán
+
+**`acks` nằm ở từng producer và lỗi chỉ hiện ở callback, nên mỗi service ghi vào topic đều phải cấu hình đúng.**
 
 ```java
 var props = new Properties();
@@ -186,9 +197,11 @@ try (var producer = new KafkaProducer<String, String>(props, new StringSerialize
 // 3 record cùng key acc-42: cùng partition, offset tăng dần
 ```
 
-`send` chạy bất đồng bộ, nên lỗi chỉ hiện ở callback. Để callback trống thì mất message mà không ai biết. Chỗ hay sót nữa là `acks` nằm ở từng producer. Topic có đặt `min.insync.replicas=2` thì một service khác ghi vào đó bằng `acks=1` vẫn được nhận ngay và không được bảo vệ gì.
+- Để callback trống thì mất message mà không ai biết.
+- Topic có `min.insync.replicas=2` mà service khác ghi bằng `acks=1` thì vẫn được nhận và không được bảo vệ.
+- Kafka chỉ giữ thứ tự trong một partition. Cùng key, ở đây là mã tài khoản, thì vào cùng partition.
 
-Key ở đây là mã tài khoản. Kafka chỉ giữ thứ tự trong một partition, và cùng key thì vào cùng partition. Partition được tính bằng hash của key chia lấy dư cho số partition, nên tăng từ 3 lên 6 là `acc-42` có thể sang chỗ khác. Event mới của nó có thể được xử lý trước event cũ còn nằm ở partition cũ. Topic có key thì cấp dư partition từ đầu, vì đã tăng thì không giảm lại được.
+Partition tính bằng hash của key chia lấy dư cho số partition. Tăng từ 3 lên 6 thì `acc-42` có thể sang chỗ khác, event mới được xử lý trước event cũ. Topic có key thì cấp dư partition từ đầu, vì không giảm lại được.
 
 ## Bài tập
 

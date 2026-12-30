@@ -53,13 +53,11 @@ SET hnsw.iterative_scan = strict_order; -- pgvector 0.8; từ 1.0 đã bật s�
 - Trộn vector của hai model embedding trong một cột.
 ::::
 
-Công ty có 12 chi nhánh, 40.000 tài liệu nội bộ và một con bot trả lời câu hỏi từ số tài liệu đó. Một nhân viên Đà Nẵng hỏi "chính sách thưởng Tết", bot trả lời rất đầy đủ, kèm bảng lương thưởng của chi nhánh Hà Nội. Mở prompt ra thì đã có sẵn câu "chỉ trả lời theo quyền của người dùng".
-
-Câu dặn đó không có tác dụng, vì lúc model đọc tới nó thì bảng lương đã nằm ngay bên dưới.
+Công ty có 12 chi nhánh, 40.000 tài liệu nội bộ và một con bot trả lời từ số tài liệu đó. Một nhân viên Đà Nẵng hỏi "chính sách thưởng Tết", bot trả lời kèm bảng lương thưởng của chi nhánh Hà Nội. Prompt đã dặn "chỉ trả lời theo quyền của người dùng", nhưng lúc model đọc câu đó thì bảng lương đã nằm ngay bên dưới.
 
 ## RAG và cách lọc quyền trong câu SQL tìm tài liệu
 
-Bot kiểu này chạy theo cách gọi là RAG (retrieval-augmented generation). Từ trước, tài liệu được cắt thành từng đoạn vài trăm token, mỗi đoạn đi qua một model embedding để thành một dãy số, hai đoạn gần nghĩa thì hai dãy số gần nhau. Khi có câu hỏi, đổi câu hỏi thành dãy số tương tự, tìm vài đoạn gần nhất, dán vào prompt rồi mới gọi model.
+**Lọc quyền bằng `WHERE` trong câu SQL tìm tài liệu, để đoạn người dùng không được xem không bao giờ vào prompt.**
 
 ```mermaid
 flowchart LR
@@ -69,7 +67,13 @@ flowchart LR
   P --> L["LLM trả lời, trích nguồn"]
 ```
 
-Vậy chỗ rò rỉ là bước tìm. Nhìn kỹ thì nó chỉ là một câu `SELECT` có `ORDER BY` khoảng cách, và câu đó thiếu `WHERE`. Phân quyền ở đây làm y như với bảng đơn hàng:
+RAG (retrieval-augmented generation) chạy như sau:
+
+1. Từ trước, cắt tài liệu thành đoạn vài trăm token. Model embedding đổi mỗi đoạn thành một dãy số, gần nghĩa thì số gần nhau.
+2. Đổi câu hỏi thành dãy số và tìm vài đoạn gần nhất.
+3. Dán các đoạn đó vào prompt rồi gọi model.
+
+Chỗ rò rỉ là bước 2: câu `SELECT` xếp theo khoảng cách mà thiếu `WHERE`.
 
 ```java
 record Chunk(long id, String text, String source) {}
@@ -91,25 +95,35 @@ List<Chunk> search(Principal user, float[] q) {
 }
 ```
 
-`tenantId` và nhóm lấy từ người đã đăng nhập. Lấy từ tham số request thì ai cũng tự đổi được. Khi quyền của một tài liệu thay đổi, cập nhật `acl_groups` của mọi đoạn thuộc nó trong cùng transaction. Làm được vậy là nhờ vector nằm chung database với dữ liệu gốc, và với mình đó là lý do lớn nhất để dùng pgvector.
+- `tenantId` và nhóm lấy từ người đã đăng nhập. Lấy từ tham số request thì ai cũng tự đổi được.
+- Quyền của tài liệu đổi thì cập nhật `acl_groups` của mọi đoạn trong cùng transaction. Làm được vậy vì vector nằm chung database với dữ liệu gốc.
 
 ## Index HNSW lọc WHERE sau khi quét nên trả thiếu kết quả
 
-Bảng lớn thì cần index, thường là HNSW với `vector_cosine_ops`. Ops này đi với toán tử `<=>`, viết nhầm thành `<->` là PostgreSQL quét cả bảng.
+**HNSW lấy khoảng 40 đoạn gần nhất của toàn bảng rồi mới xét `WHERE`, nên chi nhánh nhỏ có thể không còn kết quả nào.**
 
-HNSW tìm gần đúng, và nó lọc sau. Nó lấy ra khoảng 40 đoạn gần nhất của toàn bảng (`hnsw.ef_search`), rồi mới xét `WHERE`. Chi nhánh chiếm 10% số đoạn thì trung bình còn 4, chi nhánh chiếm 1% thường chẳng còn đoạn nào. Bot trả lời "không có thông tin" trong khi tài liệu vẫn nằm đó.
+Chi nhánh chiếm 10% số đoạn thì trung bình còn 4 đoạn, chiếm 1% thường không còn đoạn nào. Số 40 là `hnsw.ef_search`. Cách sửa tuỳ phiên bản và độ lớn của chi nhánh:
 
-pgvector 1.0, ra tháng 12/2026, đã sửa mặc định: thiếu kết quả thì index tự quét tiếp. Bản 0.8 cũng có tính năng này nhưng đang tắt, phải tự chạy `SET hnsw.iterative_scan = strict_order`. Kiểm bằng `SELECT extversion FROM pg_extension WHERE extname = 'vector'` xem mình đang ở bản nào, vì dịch vụ database thuê ngoài thường lên bản chậm.
+- pgvector 1.0 (tháng 12/2026): thiếu kết quả thì index tự quét tiếp.
+- pgvector 0.8: phải tự chạy `SET hnsw.iterative_scan = strict_order`. Xem phiên bản bằng `SELECT extversion FROM pg_extension WHERE extname = 'vector'`.
+- Chi nhánh nhỏ: dùng B-tree trên `tenant_id`, lọc ra vài nghìn đoạn rồi so từng đoạn. Cách này đúng tuyệt đối, còn quét tiếp dừng ở khoảng 20.000 dòng.
+- Chi nhánh thật lớn: cho một partial index riêng.
 
-Quét tiếp cũng có điểm dừng, khoảng 20.000 dòng. Nên với chi nhánh nhỏ, cách chắc hơn là B-tree trên `tenant_id`: lọc ra vài nghìn đoạn trước rồi so khoảng cách từng đoạn, kết quả đúng tuyệt đối mà vẫn nhanh. Chi nhánh thật lớn thì cho một partial index riêng.
+Tạo index với `vector_cosine_ops` thì phải dùng toán tử `<=>`. Viết nhầm thành `<->` là PostgreSQL quét cả bảng.
 
 ## Giới hạn của pgvector và khi nào cần database vector riêng
 
-Dưới khoảng 50.000 đoạn sau khi lọc thì chưa cần index vector. Từ đó tới vài triệu đoạn, pgvector với HNSW chạy tốt miễn là index nằm vừa trong RAM. Lên hàng trăm triệu, hoặc khi việc tìm kiếm làm chậm các giao dịch chính, hãy xem database vector riêng, và nhớ rằng lúc đó quyền phải đồng bộ sang một nơi thứ hai.
+**pgvector đủ tới vài triệu đoạn nếu index nằm vừa trong RAM. Tách ra database vector riêng khi lớn hơn nhiều, hoặc khi tìm kiếm làm chậm giao dịch chính.**
 
-Có một loại câu hỏi mà vector làm kém: mã chính xác như "lỗi E1042". Gặp nhiều câu như vậy thì ghép thêm [tìm theo từ khoá](https://steelreed.com/posts/tim-kiem-lai-full-text-vector-rerank/).
+| Số đoạn | Nên dùng |
+| --- | --- |
+| Dưới khoảng 50.000 sau khi lọc | Chưa cần index vector |
+| Tới vài triệu | pgvector với HNSW |
+| Hàng trăm triệu, hoặc tìm kiếm làm chậm giao dịch chính | Xem database vector riêng, khi đó phải đồng bộ quyền sang nơi thứ hai |
 
-Cuối cùng là tên model embedding, cột `embedding_model` trong câu SQL. Vector của hai model khác nhau không so được với nhau. Đổi model nghĩa là tính lại toàn bộ: thêm cột mới, chạy nền cho xong, rồi mới chuyển truy vấn sang. Không lưu tên thì tới lúc kết quả tìm ra vô nghĩa, bạn không biết dòng nào thuộc model nào.
+Vector làm kém với mã chính xác như "lỗi E1042", nên ghép thêm [tìm theo từ khoá](https://steelreed.com/posts/tim-kiem-lai-full-text-vector-rerank/).
+
+Luôn lưu tên model ở cột `embedding_model`, vì vector của hai model không so được với nhau. Đổi model thì thêm cột mới, chạy nền tính lại toàn bộ, rồi mới chuyển truy vấn sang.
 
 ## Bài tập
 

@@ -78,13 +78,11 @@ Test tự ký IPN bằng khoá thử rồi gọi thẳng endpoint. Mỗi **failu
 - Job hết hạn nhả ghế khi khách còn thanh toán đang chờ.
 ::::
 
-Hệ thống giữ ghế 15 phút. Khách mở trang thanh toán ở phút 13, loay hoay tìm mã OTP, tới phút 16 thì bị trừ 3.000.000 đồng. Ghế đã được job hết hạn nhả ra ở phút 15 và người khác vừa đặt. Cổng gọi IPN báo thành công, handler thấy booking đang là `EXPIRED` nên bỏ qua.
-
-Không có lỗi nào trong log. Khách mất tiền, không có vé, và cả đội chỉ biết khi khách gọi lên.
+Hệ thống giữ ghế 15 phút. Khách mở trang thanh toán ở phút 13, tới phút 16 mới bị trừ 3.000.000 đồng, trong khi ghế đã được nhả ở phút 15 và người khác vừa đặt. Cổng gọi IPN báo thành công, handler thấy booking đang là `EXPIRED` nên bỏ qua. Log không có lỗi, khách mất tiền, không có vé, và cả đội chỉ biết khi khách gọi lên.
 
 ## Ghi nhận tiền khi IPN tới sau lúc booking hết hạn
 
-Booking hết hạn là quy định trong hệ thống của mình, còn tiền đã rời tài khoản của khách. Vì vậy việc đầu tiên luôn là ghi `SUCCEEDED` cho payment đó:
+**Tiền đã rời tài khoản của khách thì luôn ghi `SUCCEEDED` trước, dù booking đã hết hạn. Sau đó mới tính giữ lại ghế hay hoàn tiền.**
 
 ```java
 @Transactional
@@ -97,17 +95,30 @@ public void apply(GatewayResult r) {
 }
 ```
 
-`markPaid` thử giữ lại một ghế cùng hạng nếu booking đã hết hạn. Còn ghế thì khách có vé như bình thường, hết ghế thì payment chuyển sang `REFUND_PENDING` và một worker gọi hoàn tiền. Điều kiện trạng thái trong `markResult` giúp IPN gửi hai lần vẫn chỉ được xử lý một lần.
+| Tình huống | Kết quả |
+| --- | --- |
+| Booking hết hạn, còn ghế cùng hạng | `markPaid` giữ lại một ghế, khách có vé |
+| Booking hết hạn, hết ghế | Payment sang `REFUND_PENDING`, một worker gọi hoàn tiền |
+| IPN gửi hai lần | Điều kiện trạng thái trong `markResult` chỉ cho xử lý một lần |
 
 ## Đặt hạn URL thanh toán ngắn hơn hạn giữ ghế
 
-Khách được hoàn tiền thì vẫn không có vé, nên hãy chỉnh các mốc giờ để trường hợp này hiếm xảy ra. Tính từ lúc giữ ghế, cho URL thanh toán hết hạn ở phút 15 và giữ ghế tới phút 20. Khách mở trang thanh toán ở phút 13 thì URL chỉ còn hạn 2 phút. Như vậy khách không bắt đầu trả tiền được sau khi ghế đã nhả, và cổng có 5 phút để xử lý chậm. Job hết hạn cũng phải kiểm bảng `payment`. Booking nào còn một lần thanh toán đang chờ thì hỏi cổng trước, cổng xác nhận chưa trả tiền mới nhả ghế.
+**Cho URL thanh toán hết hạn trước khi nhả ghế, để khách không bắt đầu trả tiền được cho một ghế đã mất.**
 
-Đếm số IPN thành công tới sau khi booking đã hết hạn và đặt cảnh báo cho nó. Con số này khác 0 thì cần xem lại các mốc giờ.
+| Mốc, tính từ lúc giữ ghế | Chuyện xảy ra |
+| --- | --- |
+| Phút 13 | Khách mở trang thanh toán, URL chỉ còn hạn 2 phút |
+| Phút 15 | URL hết hạn, cổng có 5 phút để xử lý chậm |
+| Phút 20 | Nhả ghế |
+
+- Job hết hạn phải kiểm bảng `payment`. Còn lần thanh toán đang chờ thì hỏi cổng, cổng xác nhận chưa trả tiền mới nhả ghế.
+- Đếm số IPN thành công tới sau khi booking hết hạn và đặt cảnh báo. Con số này khác 0 thì xem lại các mốc giờ.
 
 ## Hỏi kết quả bằng API querydr khi không nhận được IPN
 
-Endpoint của bạn ngừng chạy đúng lúc cổng gọi, hay đổi tên miền mà quên báo cho cổng, thì IPN mất hẳn. Vì vậy cần thêm một job đi hỏi. VNPay có API tên là `querydr`, bạn hỏi kết quả của từng `txn_ref` đã quá hạn mà chưa có câu trả lời:
+**IPN có thể mất hẳn, nên cần thêm một job hỏi cổng về những payment quá hạn mà chưa có câu trả lời.**
+
+Ví dụ endpoint ngừng chạy đúng lúc cổng gọi, hoặc đổi tên miền mà quên báo. VNPay có API `querydr` để hỏi theo từng `txn_ref`:
 
 ```java
 @Scheduled(fixedDelay = 60_000)
@@ -120,7 +131,7 @@ void reconcilePending() {
 }
 ```
 
-Kết quả đi vào đúng hàm `apply` ở trên, nên IPN và job có tới cùng lúc cũng chỉ một bên đổi được trạng thái.
+Kết quả đi vào đúng hàm `apply`, nên IPN và job tới cùng lúc cũng chỉ một bên đổi được trạng thái.
 
 ```mermaid
 flowchart TD
@@ -133,19 +144,26 @@ flowchart TD
   H["Đối soát hằng ngày"] -.-> D
 ```
 
-Có người muốn bỏ IPN và chỉ hỏi cổng cho đơn giản. Cổng giới hạn số lần hỏi, và khách phải chờ tới lượt job chạy mới thấy vé. Mình giữ IPN làm đường chính.
+Vẫn giữ IPN làm đường chính, vì cổng giới hạn số lần hỏi và khách phải chờ tới lượt job chạy mới thấy vé.
 
 ## Đối soát hằng ngày với sao kê của cổng thanh toán
 
-Mỗi ngày cổng gửi một bản sao kê. Đem nó `FULL JOIN` với các payment thành công của mình trong cùng ngày, để thấy chỗ thiếu ở cả hai bên.
+**Mỗi ngày, `FULL JOIN` sao kê của cổng với các payment thành công của mình để thấy chỗ thiếu ở cả hai bên.**
 
-Cổng đã thu mà mình còn `PENDING` thì chạy `apply` với dữ liệu trong sao kê, rồi tìm xem vì sao cả IPN lẫn job đều sót. Cổng có giao dịch mình không hề tạo thì báo động, có thể cấu hình nhầm merchant hoặc lộ khoá. Lệch số tiền thì khoá đơn lại để kiểm. Nặng nhất là mình ghi thành công mà cổng không có, vì có thể vé đã xuất cho người chưa trả tiền.
+| Lệch | Nên làm |
+| --- | --- |
+| Cổng đã thu, mình còn `PENDING` | Chạy `apply` với dữ liệu sao kê, rồi tìm vì sao IPN lẫn job đều sót |
+| Cổng có giao dịch mình không tạo | Báo động, có thể cấu hình nhầm merchant hoặc lộ khoá |
+| Lệch số tiền | Khoá đơn lại để kiểm |
+| Mình ghi thành công, cổng không có | Nặng nhất, vé có thể đã xuất cho người chưa trả tiền |
 
-Sao kê chia ngày theo giờ Việt Nam. Lọc bằng khoảng giờ có ghi rõ múi, `paid_at >= '2026-11-18 00:00+07' AND paid_at < '2026-11-19 00:00+07'`. Nếu có sổ cái ghi kép thì đối chiếu thêm một lượt nữa, xem [bài booking và ledger](https://steelreed.com/posts/dat-ve-may-bay-booking-ledger-lich-su/).
+Sao kê chia ngày theo giờ Việt Nam, nên lọc bằng khoảng giờ ghi rõ múi: `paid_at >= '2026-11-18 00:00+07' AND paid_at < '2026-11-19 00:00+07'`. Có sổ cái ghi kép thì đối chiếu thêm một lượt, xem [bài booking và ledger](https://steelreed.com/posts/dat-ve-may-bay-booking-ledger-lich-su/).
 
 ## Viết test cho từng failure mode của thanh toán
 
-Sandbox của cổng có lúc không truy cập được, nên đừng để CI phụ thuộc vào nó. Test tự ký IPN bằng một khoá thử rồi gọi thẳng endpoint. Bảng này là danh sách để viết test, và để tra khi có sự cố:
+**Test tự ký IPN bằng một khoá thử rồi gọi thẳng endpoint. Đừng để CI phụ thuộc vào sandbox của cổng, vì có lúc không truy cập được.**
+
+Bảng này là danh sách để viết test, và để tra khi có sự cố:
 
 | Chuyện xảy ra | Hệ thống phải làm |
 | --- | --- |

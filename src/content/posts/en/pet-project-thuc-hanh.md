@@ -84,19 +84,24 @@ The booking table needs a status from the start and a **price snapshot** taken a
 - Showing the room's current price on a booking already made.
 ::::
 
-You pick a hotel booking site as your pet project. The brief is one sentence: "users search hotels by location, number of guests and dates, view the details, then book a room". It sounds clear enough, so that evening you open the IDE and create a room type table with an `available_rooms` column that goes down by one on each booking.
-
-A week later, bookings for December have used up January's rooms as well. Then two people both manage to book the last room. Fixing the first problem means changing the table, and changing the table means changing most of the code you have written.
+The pet project brief is one sentence: "users search hotels by location, number of guests and dates, view the details, then book a room". That evening you create a room type table with an `available_rooms` column that goes down by one on each booking. A week later, December bookings have used up January's rooms, and two people both booked the last room. Fixing that means changing the table, and most of the code with it.
 
 ## Clarifying booking requirements and first-version scope
 
-Both bugs come from things the brief doesn't mention. Read it again and underline every vague word. Is "location" a city name or a radius around a point? Are weekends priced differently? How long do you hold a room for someone who hasn't paid? And the one most often skipped: what if two people press book on the last room at the same time?
+**Find what the brief doesn't say, settle the answers yourself, and write down what you decide not to do.**
 
-At work you ask whoever wrote the requirement. In a pet project there is nobody to ask, so you answer yourself and write it down, including the things you decide not to do. The first version might have no real payments, no cancellations and no other currencies. That "not doing" list keeps the first version small enough to finish. In an interview it also shows that you know what you left out and why.
+| Word in the brief | Question to ask |
+| --- | --- |
+| "Location" | A city name, or a radius around a point? |
+| Price | Are weekends different? |
+| "Book" | How long do you hold a room for someone who hasn't paid? |
+| "Book" | What if two people press book on the last room at once? This one is skipped most often |
+
+At work you ask whoever wrote the requirement. In a pet project you decide yourself: the first version might have no real payments, no cancellations, no other currencies. That keeps it small enough to finish.
 
 ## Writing acceptance criteria in BDD Given/When/Then
 
-"No double bookings" is a wish. To know whether it is done, turn it into a concrete scenario with a starting state, an action and a result:
+**Write a requirement as a scenario with a starting state, an action and a result, or you can't tell whether it is done.**
 
 ```gherkin
 Scenario: Two people race for the last room
@@ -110,19 +115,25 @@ Scenario: Resending the same request
   Then I get the original booking back, with no second booking
 ```
 
-This Given, When, Then style is called BDD. Each scenario turns directly into a test, and writing them brings out cases you hadn't thought of. The second scenario usually only appears when somebody asks: what if the network drops and the app sends it again?
+This style is called BDD. Each scenario turns directly into a test, and writing them brings out cases you hadn't thought of.
 
-Don't write scenarios for everything. The normal path, a few failures, and the places where two people compete are enough for a first version.
+The first version only needs scenarios for the normal path, a few failures, and the places where two people compete.
 
 ## Non-functional requirements with a threshold, load and method
 
-Then there are the requirements that aren't features, such as "search must be fast". Nobody can check whether the system meets that. It needs three more things: a threshold, a load, and a way to measure. For example: "95% of searches answer in under 300 ms at 50 requests per second, measured with k6 against 10,000 hotels".
+**Nobody can check "must be fast". A non-functional requirement needs a threshold, a load and a way to measure.**
 
-The first number may be a guess. Guessing and then measuring is still better, because when it comes out at 900 ms you know you need an index, while the word "fast" gives you nothing to compare against.
+| Part | Example for search |
+| --- | --- |
+| Threshold | 95% of searches answer in under 300 ms |
+| Load | 50 requests per second |
+| Measurement | k6 against 10,000 hotels |
+
+The first number may be a guess. When it comes out at 900 ms you know you need an index, while the word "fast" gives you nothing to compare against.
 
 ## Designing room_inventory to store free rooms per night
 
-With the requirements settled, design the tables. The question this one has to answer is "does this room type have space from the 2nd to the 5th?", and each night in that range has a different number of free rooms. So store one row per room type per night, and keep that night's price there too:
+**Each night has a different number of free rooms, so store one row per room type per night and let the database block overbooking.**
 
 ```sql
 CREATE TABLE room_inventory (
@@ -138,13 +149,21 @@ CREATE TABLE room_inventory (
 --          CONSTRAINT uk_booking_idem UNIQUE (user_id, idempotency_key)
 ```
 
-The `CHECK` line is the last line of defence. If the code has a race condition, or somebody runs an UPDATE by hand, the database still won't let the booked rooms exceed the total. MySQL before 8.0.16 accepts this syntax but ignores it without any warning, so check by trying to insert a bad row. `UNIQUE (user_id, idempotency_key)` does the same for the resend scenario.
+| Rule | Where it lives |
+| --- | --- |
+| Never exceed the number of rooms | `CHECK`, which stops both race conditions and a manual UPDATE |
+| Resending creates no second booking | `UNIQUE (user_id, idempotency_key)` |
+| Rules that change often, such as discount codes | Code, quick to edit, with clear error messages |
 
-Rules that must never break belong in the database like this. Rules that change often, such as discount codes, belong in the code, where you can edit them quickly and return a decent error message.
+MySQL before 8.0.16 accepts the `CHECK` syntax but ignores it without a warning. Try inserting a bad row to make sure.
 
-Look over the booking table once more. It has to store the price at booking time and not look up the current one, because if the hotel raises its price next week, old bookings mustn't change. Money is `DECIMAL`, since `DOUBLE` drifts after a few additions. And it needs a status from the start: on hold, confirmed, expired, cancelled.
+The booking table needs three more things:
 
-[Part 2](https://steelreed.com/en/posts/pet-project-api-va-trien-khai/) writes the statement that takes rooms from this table so that two people can't both win.
+- The price at booking time, so old bookings don't change when the hotel raises its price.
+- `DECIMAL` for money, since `DOUBLE` drifts after a few additions.
+- A status from the start: on hold, confirmed, expired, cancelled.
+
+[Part 2](https://steelreed.com/en/posts/pet-project-api-va-trien-khai/) writes the statement that takes rooms so that two people can't both win.
 
 ## Exercises
 

@@ -112,13 +112,11 @@ Run mode `bad`: the key is not `Comparable`, so the bucket's tree cannot tell le
 - A key wrong in both `hashCode` and `equals`: how does the index fail differently from today?
 ::::
 
-Put 100,000 accounts into a `HashMap` with a normal key and it takes 38 milliseconds. Keep everything the same, change only the key's `hashCode()` to `return 42`, and it takes 282 seconds, almost 5 minutes. The program is still correct, `equals` is still correct, and nothing warns you.
-
-To see why, you have to look at the array inside.
+Put 100,000 accounts into a `HashMap` with a normal key and it takes 38 milliseconds. Keep everything the same, change only the key's `hashCode()` to `return 42`, and it takes 282 seconds, almost 5 minutes. The program is still correct, and nothing warns you.
 
 ## HashMap picks a bucket with the key's hashCode
 
-A `HashMap` holds an array of buckets, and the number of buckets is always a power of 2. On `put` or `get` it calls the key's `hashCode()`, mixes the high bits into the low ones, and uses the last few bits as the bucket number. That gives it the right bucket at once, without searching. A bucket may hold a few different keys, and only then does it use `equals` to recognise the right one.
+**`hashCode()` says which bucket a key is in, and `equals` finds the right key inside it. If every key has the same hash, they all pile into one bucket.**
 
 ```mermaid
 flowchart LR
@@ -129,27 +127,38 @@ flowchart LR
   T -. "bucket >= 8 and table >= 64" .-> RB["Red-black tree"]
 ```
 
-Whenever the map is more than 75% full it doubles the array, so normally a bucket holds one or two entries and a lookup costs next to nothing. With `return 42`, all 100,000 keys land in one bucket.
+The number of buckets is always a power of 2. Above 75% full the array doubles, so normally a bucket holds one or two entries. When a bucket with 8 entries gets another one and the array has at least 64 buckets, that bucket turns into a red-black tree.
 
-Java has a way to limit the damage. When a bucket already has 8 entries, another one arrives, and the array has at least 64 buckets, that bucket turns from a list into a red-black tree. But a tree has to know whether to go left or right, and when every hash is equal it depends on `compareTo`. With the same 100,000 accounts, a bad key that is `Comparable` takes only 173 milliseconds. For the bad key without `Comparable` the tree can't help, which is why it took almost 5 minutes at the start of this post.
+| 100,000 keys | Time |
+| --- | --- |
+| Normal hash | 38 milliseconds |
+| `return 42`, with `Comparable` | 173 milliseconds; the tree uses `compareTo` to go left or right |
+| `return 42`, without `Comparable` | 282 seconds; the tree can't help |
 
-Few people write `return 42`. The common mistake in real projects is a key that can change: `hashCode` is computed from a field, the field changes after `put`, and `get` looks in a different bucket. Exercise 2 shows what that leads to.
+The common mistake in real projects is a key that can change: a field used by `hashCode` changes after `put`, and `get` looks in a different bucket (see exercise 2).
 
 ## ArrayList grows 1.5x when its array is full
 
-An `ArrayList` is an array plus a counter. The first `add` asks for 10 slots, and when they are full it asks for a new array about 1.5 times bigger and copies everything over. That copy is O(n), but the bigger the array, the longer until the next copy, so spread out over all the calls each `add` is still O(1). This is what amortized means.
+**When it is full, an `ArrayList` copies into an array about 1.5 times bigger. Because it grows in proportion, each `add` is O(1) on average, called amortized.**
 
-`add` stays O(1) because the array grows in proportion to its size. If it only added 10 slots each time, the total copying would be O(n²). When you know the number of elements in advance, `new ArrayList<>(10_000)` avoids copying altogether.
+The first `add` asks for 10 slots. One copy is O(n), but the bigger the array, the longer until the next copy. If it only added 10 slots each time, the total copying would be O(n²).
+
+When you know the number of elements in advance, `new ArrayList<>(10_000)` avoids copying altogether.
 
 ## LinkedList is usually slower than ArrayList and ArrayDeque
 
-Books like to say that inserting in the middle of a `LinkedList` is O(1). That is true only if you are already at the position. Usually you have to walk from the start to the right position, each step jumping to a node somewhere else in memory while the CPU waits. An `ArrayList` has to shift the elements behind it, but that is one copy of a contiguous block, which CPUs do very quickly. Each `LinkedList` node also takes about 24 bytes, against 4 bytes for a slot in an `ArrayList`.
+**Inserting in the middle of a `LinkedList` is O(1) only if you are already at the position. Usually you have to walk there from the start, and the walk is slow.**
 
-I have rarely seen a place where `LinkedList` was the right choice. Even for adding and removing at both ends, `ArrayDeque` is better: it is an array that wraps around and creates no nodes. Use it for both stacks and queues, in place of the old `Stack` class where most methods are `synchronized`.
+| | `ArrayList` | `LinkedList` |
+| --- | --- | --- |
+| Inserting in the middle | Copies one contiguous block, very quick for a CPU | Jumps between scattered nodes while the CPU waits |
+| Memory per element | 4 bytes a slot | About 24 bytes a node |
+
+For adding and removing at both ends, use `ArrayDeque`, an array that wraps around and creates no nodes. It works as both stack and queue, in place of the old `Stack` class where most methods are `synchronized`.
 
 ## A bounded BlockingQueue prevents OutOfMemoryError
 
-When one thread puts work in and another takes it out, plan for the case where the taker is slower. An unbounded queue keeps growing until `OutOfMemoryError`, usually right at peak time. So set a maximum size for the queue:
+**When the thread taking work out is slower than the one putting it in, an unbounded queue grows until `OutOfMemoryError`. Set a maximum size.**
 
 ```java
 Deque<Integer> stack = new ArrayDeque<>();
@@ -160,7 +169,9 @@ BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
 jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false when full: report overload instead of OOM
 ```
 
-When `offer` returns `false` you still have a choice: return 503, drop something, or wait. Making the producer slow down to match the consumer like this is called backpressure. Keep in mind that `Executors.newFixedThreadPool` uses an unbounded queue; for a limit you have to build the `ThreadPoolExecutor` yourself.
+When `offer` returns `false` you still have a choice: return 503, drop something, or wait. Making the producer slow down to match the consumer is called backpressure.
+
+`Executors.newFixedThreadPool` uses an unbounded queue; for a limit you have to build the `ThreadPoolExecutor` yourself.
 
 ## Exercises
 

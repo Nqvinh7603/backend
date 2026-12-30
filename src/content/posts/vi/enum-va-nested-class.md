@@ -85,11 +85,13 @@ flowchart TD
 - Không xử lý exception của `valueOf` nên người dùng gửi sai lại nhận lỗi 500.
 ::::
 
-Cửa hàng bắt đầu cho hoàn tiền một phần, nên team thêm trạng thái `PARTIALLY_REFUNDED` cho đơn hàng. Code biên dịch được, test xanh, không ai phàn nàn. Cuối tháng, báo cáo doanh thu dư 2,3% so với tiền thật trong tài khoản. Log không có dòng lỗi nào.
+Cửa hàng cho hoàn tiền một phần, nên team thêm trạng thái `PARTIALLY_REFUNDED` cho đơn hàng. Code biên dịch được, test xanh. Cuối tháng, báo cáo doanh thu dư 2,3% so với tiền thật, mà log không có dòng lỗi nào.
 
 ## Bỏ `default` trong `switch` để compiler báo thiếu hằng enum
 
-Lần ngược từ báo cáo thì tới hàm này:
+**Kể hết các hằng và bỏ `default`, thêm trạng thái mới thì compiler báo ngay chỗ còn thiếu.**
+
+Trạng thái mới rơi vào `default` và được tính như đơn đã giao:
 
 ```java
 static boolean countsAsRevenue(OrderStatus s) {
@@ -100,7 +102,7 @@ static boolean countsAsRevenue(OrderStatus s) {
 }
 ```
 
-`switch` xem `s` là giá trị nào rồi trả kết quả tương ứng, `default` nhận mọi thứ còn lại. Trạng thái mới rơi vào đó và được tính như đơn đã giao. Trong dự án có bốn `switch` như vậy. Viết lại, kể hết từng giá trị:
+Viết lại, kể hết từng giá trị:
 
 ```java
 static boolean countsAsRevenue(OrderStatus s) {
@@ -111,13 +113,17 @@ static boolean countsAsRevenue(OrderStatus s) {
 }
 ```
 
-Lần này thêm `PARTIALLY_REFUNDED` thì compiler (chương trình dịch code Java) dừng lại: `the switch expression does not cover all possible input values`. Cả bốn chỗ hiện ra trước khi code lên server.
+Giờ thêm `PARTIALLY_REFUNDED` thì compiler báo `the switch expression does not cover all possible input values`. Cả bốn `switch` kiểu này trong dự án hiện ra trước khi code lên server.
 
-Nó biết bạn còn thiếu là nhờ `OrderStatus` là enum, một kiểu mà mọi giá trị đã được liệt kê sẵn. Nếu trạng thái là `String` thì không có danh sách nào để so. `setStatus("SHIPED")` thiếu một chữ P vẫn biên dịch được, và bạn chỉ phát hiện khi có đơn mang trạng thái sai.
-
-Lưu ý là Java chỉ kiểm đủ khi `switch` trả về một giá trị như ở trên. `switch` kiểu câu lệnh cũ trên enum mà thiếu nhánh thì vẫn biên dịch được.
+| Cách viết | Compiler có báo thiếu không |
+| --- | --- |
+| `switch` trả về một giá trị, trên enum, không `default` | Có |
+| `switch` kiểu câu lệnh cũ trên enum | Không |
+| Trạng thái là `String` | Không, `setStatus("SHIPED")` vẫn biên dịch được |
 
 ## Enum là class, mỗi hằng là một object có field và constructor
+
+**Mỗi hằng enum là một object được Java tạo đúng một lần, nên có field, constructor và so sánh bằng `==`.**
 
 ```java
 public enum OrderStatus {
@@ -129,15 +135,19 @@ public enum OrderStatus {
 }
 ```
 
-Bên dưới, enum là một class. Bốn cái tên kia gọi là hằng, mỗi hằng là một object được Java tạo đúng một lần. Vì thế nó có field và constructor như class thường, chữ trong ngoặc chính là thứ đưa vào constructor. Không ai `new` thêm được cái thứ năm. Cả chương trình chỉ có một `SHIPPED` nên so bằng `==` là đủ, và field của hằng nên để `final`, vì sửa một chỗ là đổi ở mọi nơi.
+- Chữ trong ngoặc sau tên hằng được đưa vào constructor.
+- Không ai `new` thêm được hằng thứ năm.
+- Field nên để `final`, vì cả chương trình dùng chung một `SHIPPED`.
 
-Enum còn có `ordinal()`, số thứ tự của hằng tính từ 0. Đừng lưu số này. Chèn một hằng vào giữa là những hằng phía sau đổi số hết. Lưu enum xuống database thế nào cho an toàn thì có ở [phần 2](https://steelreed.com/posts/enum-trong-database-va-api/).
+Đừng lưu `ordinal()`, số thứ tự tính từ 0: chèn một hằng vào giữa là các hằng phía sau đổi số hết. Cách lưu an toàn có ở [phần 2](https://steelreed.com/posts/enum-trong-database-va-api/).
 
 ## Chuyển chuỗi thành enum mà không gây lỗi 500 như `valueOf`
 
-Cùng tuần đó, `GET /orders?status=shipped` trả 500. Code gọi `OrderStatus.valueOf("shipped")`, mà `valueOf` đòi khớp từng ký tự, nên gặp chữ thường nó ném `IllegalArgumentException`. Mã 500 nghĩa là server hỏng. Ở đây người gọi gửi sai, họ cần nhận 400 kèm lý do.
+**Dữ liệu từ ngoài vào vẫn là chữ. Hãy đổi sang enum ở một chỗ, và trả 400 khi không khớp.**
 
-Enum chỉ chặn được giá trị sai viết trong code. Dữ liệu từ trình duyệt, file CSV hay database đi vào vẫn là chữ, nên cần một chỗ đổi chữ thành enum. Mình đặt nó ngay trong `OrderStatus`, dưới các hằng:
+`GET /orders?status=shipped` trả 500, vì `OrderStatus.valueOf("shipped")` đòi khớp từng ký tự, không khớp thì ném `IllegalArgumentException`. Mã 500 nghĩa là server hỏng, còn ở đây người gọi gửi sai.
+
+Mình đặt hàm đổi ngay trong `OrderStatus`, dưới các hằng:
 
 ```java
 private static final Map<String, OrderStatus> BY_NAME = new HashMap<>();
@@ -150,13 +160,21 @@ public static Optional<OrderStatus> parse(String raw) {
 // parse("shipped") -> Optional[SHIPPED]; parse("SHIPED") -> Optional.empty
 ```
 
-`BY_NAME` là bảng tra từ tên sang hằng, khối `static` điền nó một lần lúc class được nạp. `Optional` là kiểu cho biết kết quả có thể rỗng, nên người gọi phải xử lý cả trường hợp không tìm ra. Ở controller, `Optional` rỗng thì trả 400. `Locale.ROOT` để viết hoa không phụ thuộc ngôn ngữ của máy: máy đặt tiếng Thổ Nhĩ Kỳ viết hoa chữ `i` thành `İ`, và `shipped` sẽ không khớp.
+- `BY_NAME`: bảng tra từ tên sang hằng, điền một lần lúc class được nạp.
+- `Optional`: buộc người gọi xử lý trường hợp không tìm ra. Controller thấy rỗng thì trả 400.
+- `Locale.ROOT`: viết hoa không phụ thuộc ngôn ngữ của máy. Máy tiếng Thổ Nhĩ Kỳ viết hoa `i` thành `İ`, và `shipped` sẽ không khớp.
 
 ## Khi nào dùng bảng database hoặc sealed interface thay enum
 
-Danh mục sản phẩm do admin tự thêm thì để trong bảng database, vì thêm hằng là phải sửa code rồi deploy lại. Enum hợp với những giá trị mà code phải xử lý khác nhau.
+**Enum hợp với những giá trị mà code xử lý khác nhau. Danh sách do admin thêm, hoặc có dữ liệu riêng, thì dùng cách khác.**
 
-Enum cũng không phù hợp khi mỗi trường hợp có dữ liệu riêng. Trả bằng thẻ cần 4 số cuối, trả bằng ví cần tên ví, mà hằng thì dùng chung cho mọi khách nên không chứa được. Khi đó dùng sealed interface, tức interface ghi rõ những class nào được phép implement:
+| Trường hợp | Dùng | Vì sao |
+| --- | --- | --- |
+| Trạng thái đơn hàng | Enum | Code xử lý từng giá trị khác nhau |
+| Danh mục sản phẩm do admin tự thêm | Bảng database | Thêm hằng là phải sửa code rồi deploy lại |
+| Trả bằng thẻ cần 4 số cuối, bằng ví cần tên ví | Sealed interface | Hằng dùng chung cho mọi khách nên không chứa được |
+
+Sealed interface là interface ghi rõ những class nào được phép implement:
 
 ```java
 sealed interface Payment permits Card, Wallet {}
@@ -171,7 +189,7 @@ String describe(Payment p) {
 }
 ```
 
-Danh sách ở đây cũng đóng nên `switch` không cần `default`. Đổi lại, lúc lưu database hay chuyển sang JSON bạn phải tự ghi kèm nó là loại nào.
+Danh sách này cũng đóng nên `switch` không cần `default`. Đổi lại, lúc lưu database hay chuyển sang JSON bạn phải tự ghi kèm loại.
 
 ## Bài tập
 

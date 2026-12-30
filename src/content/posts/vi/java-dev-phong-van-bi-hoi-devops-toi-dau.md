@@ -15,48 +15,71 @@ tags: [interview, devops, docker, ci-cd, kubernetes, logging, monitoring]
 Phần DevOps trong buổi phỏng vấn backend Java thường xoay quanh chính dự án của bạn: nó chạy ở đâu, ra bản thế nào, hỏng thì xem gì. Junior kể được đường đi đó là ổn. Mid bị hỏi thêm những chỗ dễ gãy: tắt app có rớt request không, quay lại bản cũ ra sao, cảnh báo theo số nào.
 :::
 
-Tin tuyển ghi: "Java, Spring Boot, PostgreSQL. Biết Docker, CI/CD, Kubernetes là lợi thế." Bạn viết Spring Boot ổn, còn Docker thì mới dùng để bật database trên máy mình. Nộp hay thôi?
-
-Nộp được. Với vị trí backend, người hỏi biết bạn không phải DevOps. Nhưng app bạn viết ra phải chạy ở đâu đó, và họ muốn biết bạn có hình dung được chỗ đó không. Câu đầu tiên thường rất nhẹ: "Dự án gần nhất của em deploy thế nào?"
+Tin tuyển ghi: "Java, Spring Boot, PostgreSQL. Biết Docker, CI/CD, Kubernetes là lợi thế." Bạn viết Spring Boot ổn, còn Docker thì mới dùng để bật database trên máy mình. Vẫn nộp được, vì người hỏi biết bạn không phải DevOps, họ chỉ muốn biết bạn có hình dung được app của mình chạy ở đâu. Câu đầu tiên thường là: "Dự án gần nhất của em deploy thế nào?"
 
 ## Câu trả lời mẫu về cách deploy dự án
 
-Đây là câu trả lời của một người mới đi làm:
+**Kể cách deploy của dự án thật trong vài câu, và chỉ kể thứ mình giải thích được, vì câu hỏi sau sẽ dựa vào đó.**
 
 > "Bọn em build image bằng Dockerfile hai tầng, tầng đầu có Maven, tầng sau chỉ có JRE. Đẩy code lên thì GitHub Actions chạy test, qua hết mới build image và đẩy lên registry. Server kéo image mới về rồi chạy lại bằng Docker Compose. Có lỗi thì em xem log của container trước, rồi tới Grafana."
 
-Bốn câu này đi qua gần hết những gì tin tuyển ghi, và câu nào cũng là chuyện của dự án thật. Các câu hỏi sau sẽ dựa vào những gì bạn vừa kể, nên chỉ kể thứ mình giải thích được. Dự án của bạn chép file jar lên server bằng tay thì cứ nói vậy, thêm một câu về việc bạn muốn đổi gì. Người hỏi dễ nhận ra câu trả lời học thuộc.
+Dự án của bạn chép file jar lên server bằng tay thì cứ nói vậy, thêm một câu về việc bạn muốn đổi gì. Người hỏi dễ nhận ra câu trả lời học thuộc.
 
 ## Câu hỏi phỏng vấn về Docker và Dockerfile
 
-Docker bị hỏi nhiều nhất, và mở đầu hay là chuyện [container khác máy ảo ra sao](https://steelreed.com/interview/devops/container-vs-virtual-machine/). Trả lời gọn: image là gói chỉ đọc, container là một lần chạy của gói đó, và nó dùng chung nhân hệ điều hành với máy chủ nên nhẹ hơn máy ảo, đổi lại cách ly kém hơn.
+**Docker bị hỏi nhiều nhất. Junior giải thích được từng dòng Dockerfile, người đi làm vài năm giải thích được lúc container tắt.**
 
-Người mới thường được đưa cho [một Dockerfile Spring Boot](https://steelreed.com/interview/devops/dockerfile-spring-boot-best-practices/) và nhờ đọc từng dòng. Nếu bạn vừa kể Dockerfile hai tầng (multi-stage), họ dễ hỏi hai tầng để làm gì: tầng đầu cần Maven và JDK để build, tầng sau chỉ cần JRE để chạy, nên image nhỏ hơn. Giải thích được thêm layer nào hay đổi, layer nào nên đặt trước để build lại cho nhanh, là đã hơn mức thuộc lệnh.
+| Câu hỏi | Ý cần nói |
+| --- | --- |
+| [Container khác máy ảo ra sao](https://steelreed.com/interview/devops/container-vs-virtual-machine/) | Image là gói chỉ đọc, container là một lần chạy của nó. Dùng chung nhân hệ điều hành với máy chủ nên nhẹ hơn, cách ly kém hơn |
+| [Đọc một Dockerfile Spring Boot](https://steelreed.com/interview/devops/dockerfile-spring-boot-best-practices/) | Tầng đầu cần Maven và JDK để build, tầng sau chỉ cần JRE nên image nhỏ hơn. Nói thêm layer nào đặt trước để build lại nhanh |
+| [`docker stop` xong mười giây app mới tắt, request bị rớt](https://steelreed.com/interview/devops/docker-cmd-vs-entrypoint-pid1/) | `CMD`, `ENTRYPOINT` viết dạng shell thì tín hiệu tắt đi tới shell, không tới Java |
 
-Đi làm vài năm rồi thì hay gặp câu này: `docker stop` xong, mười giây sau app mới tắt và mấy request đang chạy bị rớt, vì sao? Đáp án nằm ở [cách viết CMD và ENTRYPOINT](https://steelreed.com/interview/devops/docker-cmd-vs-entrypoint-pid1/): viết dạng shell thì tín hiệu tắt đi tới shell, không tới Java. Cùng nhóm đó có chuyện [chạy bằng user thường và healthcheck](https://steelreed.com/interview/devops/docker-non-root-healthcheck/), và nếu bạn nói dùng Compose trên server thì đọc trước [danh sách cần soát](https://steelreed.com/interview/devops/docker-compose-production-checklist/).
+Nên đọc thêm [chạy bằng user thường và healthcheck](https://steelreed.com/interview/devops/docker-non-root-healthcheck/). Nếu bạn nói dùng Compose trên server thì đọc trước [danh sách cần soát](https://steelreed.com/interview/devops/docker-compose-production-checklist/).
 
 ## Câu hỏi phỏng vấn về CI/CD và rollback
 
-Kể xong pipeline, bạn thường bị hỏi tiếp: "Bản mới lỗi thì sao?" Junior thường chỉ cần kể [các bước từ lúc đẩy code](https://steelreed.com/interview/devops/ci-cd-pipeline-stages-spring-boot/) và phân biệt được hai chữ hay lẫn: continuous delivery là lúc nào cũng có bản sẵn sàng, người bấm nút; continuous deployment là qua hết test thì tự ra luôn.
+**Kể xong pipeline, bạn thường bị hỏi "bản mới lỗi thì sao", nên hãy chuẩn bị cách quay lại bản cũ.**
 
-Với mid, họ muốn nghe bạn quay lại bản cũ bằng cách nào và mất bao lâu. Trả lời "em chạy lại image của bản trước" là đúng hướng. Rồi sẽ có câu nối: bản mới đã đổi cấu trúc bảng thì bản cũ còn chạy được không? Vì vậy migration nên viết sao cho bản cũ vẫn chạy được với cấu trúc bảng mới. Cách làm trên một server nhỏ có ở [blue/green và rollback với Docker Compose](https://steelreed.com/interview/devops/vps-docker-compose-blue-green-rollback/). Nếu dự án dùng GitHub Actions, xem thêm [một pipeline đầy đủ](https://steelreed.com/interview/devops/github-actions-spring-boot-pipeline/) và lý do [ghim action theo commit](https://steelreed.com/interview/devops/github-actions-pin-commit-sha/).
+- Junior: kể [các bước từ lúc đẩy code](https://steelreed.com/interview/devops/ci-cd-pipeline-stages-spring-boot/). Continuous delivery là luôn có bản sẵn sàng, người bấm nút. Continuous deployment là qua hết test thì tự ra.
+- Mid: chạy lại image của bản trước, và nói được mất bao lâu. Migration phải viết sao cho bản cũ vẫn chạy với cấu trúc bảng mới. Xem [blue/green và rollback với Docker Compose](https://steelreed.com/interview/devops/vps-docker-compose-blue-green-rollback/).
+- Dùng GitHub Actions: xem [một pipeline đầy đủ](https://steelreed.com/interview/devops/github-actions-spring-boot-pipeline/) và lý do [ghim action theo commit](https://steelreed.com/interview/devops/github-actions-pin-commit-sha/).
 
 ## Câu hỏi phỏng vấn về log và monitoring
 
-Một câu hay gặp là: "Hai giờ sáng app chậm, em mở gì ra xem?" Câu này hỏi cả log lẫn monitoring, và người hỏi muốn nghe thứ tự bạn làm. Mở biểu đồ trước để biết chậm từ mấy giờ, chậm ở endpoint nào, lỗi có tăng không. Biết khoảng thời gian rồi mới sang log, tìm theo request id để xem chuyện gì xảy ra với một request cụ thể.
+**Với câu "hai giờ sáng app chậm, em mở gì ra xem", người hỏi muốn nghe thứ tự: biểu đồ trước, log sau.**
 
-Junior nói được vậy, thêm chuyện Spring Boot đưa số liệu ra qua Actuator và Prometheus tới lấy theo chu kỳ, là đủ. Bạn cũng nên biết vì sao phải [gom log về một chỗ](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/): có ba máy chạy cùng app thì không ai SSH vào từng máy để tìm một dòng.
+1. Mở biểu đồ: chậm từ mấy giờ, ở endpoint nào, lỗi có tăng không.
+2. Có khoảng thời gian rồi thì sang log, tìm theo request id.
 
-Mid thì bị hỏi báo động theo cái gì. CPU 90% mà khách vẫn dùng bình thường thì không cần đánh thức ai, nên các team thường [báo theo tỉ lệ lỗi và độ trễ](https://steelreed.com/interview/devops/prometheus-grafana-slo-alerting/). Hai câu khác cũng hay ra: [gắn user id làm nhãn của metric thì sao](https://steelreed.com/interview/devops/prometheus-pull-model-cardinality/), và [log làm đầy ổ đĩa thì xử lý thế nào](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/).
+Junior nên biết thêm Spring Boot đưa số liệu ra qua Actuator, Prometheus tới lấy theo chu kỳ, và vì sao phải [gom log về một chỗ](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/): có ba máy thì không ai SSH vào từng máy tìm một dòng.
+
+Mid hay bị hỏi thêm:
+
+- Báo động theo cái gì: [tỉ lệ lỗi và độ trễ](https://steelreed.com/interview/devops/prometheus-grafana-slo-alerting/). CPU 90% mà khách vẫn dùng bình thường thì không cần đánh thức ai.
+- [Gắn user id làm nhãn của metric thì sao](https://steelreed.com/interview/devops/prometheus-pull-model-cardinality/).
+- [Log làm đầy ổ đĩa thì xử lý thế nào](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/).
 
 ## Câu hỏi phỏng vấn về Kubernetes
 
-Phần này thường chỉ bị hỏi khi tin tuyển có ghi Kubernetes, và phần lớn câu hỏi ở mức người dùng. Bạn cần nói được [Pod, Deployment, Service](https://steelreed.com/interview/devops/kubernetes-pod-deployment-service/) liên quan với nhau ra sao, và khi pod không lên thì gõ lệnh gì. Tập đọc `kubectl describe pod` với `kubectl logs --previous` trên vài [ca Pending, CrashLoopBackOff, ImagePullBackOff](https://steelreed.com/interview/devops/kubernetes-pod-pending-crashloop-imagepull-debug/) là có chuyện để kể.
+**Kubernetes thường chỉ bị hỏi khi tin tuyển có ghi, và phần lớn câu hỏi ở mức người dùng.**
 
-Mid gặp thêm hai câu mà dân Java hay vấp. Một là [liveness và readiness](https://steelreed.com/interview/devops/kubernetes-readiness-liveness-probes/): đặt liveness kiểm cả database thì database chậm một chút là toàn bộ pod bị khởi động lại. Hai là [bộ nhớ cho JVM](https://steelreed.com/interview/devops/kubernetes-requests-limits-jvm-hpa/), vì heap chưa đầy mà pod vẫn bị giết do phần ngoài heap cũng tính vào giới hạn.
+| Mức | Cần nói được |
+| --- | --- |
+| Junior | [Pod, Deployment, Service](https://steelreed.com/interview/devops/kubernetes-pod-deployment-service/) liên quan ra sao |
+| Junior | Pod không lên thì gõ `kubectl describe pod`, `kubectl logs --previous`. Tập trên [ca Pending, CrashLoopBackOff, ImagePullBackOff](https://steelreed.com/interview/devops/kubernetes-pod-pending-crashloop-imagepull-debug/) |
+| Mid | [Liveness và readiness](https://steelreed.com/interview/devops/kubernetes-readiness-liveness-probes/): liveness kiểm cả database thì database chậm một chút là mọi pod bị khởi động lại |
+| Mid | [Bộ nhớ cho JVM](https://steelreed.com/interview/devops/kubernetes-requests-limits-jvm-hpa/): heap chưa đầy pod vẫn bị giết, vì phần ngoài heap cũng tính vào giới hạn |
 
-Chưa từng đụng Kubernetes thì nói thẳng, rồi kể thứ gần nhất bạn đã làm với Docker. Bịa ở chỗ này rất dễ lộ, vì câu tiếp theo luôn là "em kể cụ thể hơn đi".
+Chưa từng đụng Kubernetes thì nói thẳng, rồi kể thứ gần nhất đã làm với Docker. Bịa rất dễ lộ, vì câu tiếp theo luôn là "em kể cụ thể hơn đi".
 
 ## Thứ tự ôn DevOps khi còn một tuần
 
-Ôn Docker trước, vì tin tuyển nào cũng hay ghi và câu hỏi khá cố định. Rồi viết ra giấy pipeline của chính dự án mình, tự hỏi "bước này hỏng thì sao" ở từng bước. Sau đó ôn log và monitoring. Kubernetes để cuối, chỉ khi tin tuyển nhắc tới. Các câu hỏi đã xếp từ dễ tới khó ở [phần phỏng vấn DevOps](https://steelreed.com/interview/devops/).
+**Ôn Docker trước vì tin tuyển nào cũng hay ghi và câu hỏi khá cố định. Kubernetes để cuối.**
+
+1. Docker.
+2. Viết ra giấy pipeline của dự án mình, ở từng bước tự hỏi "bước này hỏng thì sao".
+3. Log và monitoring.
+4. Kubernetes, chỉ khi tin tuyển nhắc tới.
+
+Các câu hỏi đã xếp từ dễ tới khó ở [phần phỏng vấn DevOps](https://steelreed.com/interview/devops/).

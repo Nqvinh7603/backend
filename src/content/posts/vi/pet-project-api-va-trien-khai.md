@@ -85,13 +85,11 @@ Viết nhiều unit test và ít test E2E. Test đáng viết nhất là **test 
 - Gọi `this.create(...)` trong cùng class nên không có transaction.
 ::::
 
-Bản đầu của hàm đặt phòng viết rất tự nhiên: đọc số phòng trống, còn đủ thì trừ đi và lưu đơn. Test một luồng xanh. Bạn viết thêm một test cho 20 luồng cùng đặt căn phòng cuối, và có 3 đơn thành công.
-
-`@Transactional` không chặn được lỗi này, vì hàm vốn đã có annotation đó. Transaction giữ cho mọi thứ cùng lưu hoặc cùng bỏ, nó không ngăn hai người cùng đọc thấy "còn 1".
+Bản đầu của hàm đặt phòng đọc số phòng trống, còn đủ thì trừ đi và lưu đơn. Test một luồng xanh, nhưng cho 20 luồng cùng đặt căn phòng cuối thì có 3 đơn thành công. Hàm đã có `@Transactional`, nhưng transaction không ngăn hai người cùng đọc thấy "còn 1".
 
 ## Chống overbooking bằng UPDATE có điều kiện
 
-Lỗi xảy ra vì giữa lúc đọc và lúc ghi, luồng khác kịp đọc cùng số phòng cũ. Nếu database vừa kiểm tra vừa trừ trong một câu thì không còn khoảng hở đó:
+**Để database vừa kiểm tra vừa trừ phòng trong một câu `UPDATE`, thì không luồng nào kịp đọc số phòng cũ ở giữa.**
 
 ```java
 public interface RoomInventoryRepository extends JpaRepository<RoomInventory, RoomInventoryId> {
@@ -104,15 +102,22 @@ public interface RoomInventoryRepository extends JpaRepository<RoomInventory, Ro
 }
 ```
 
-Bảng `room_inventory` từ [phần 1](https://steelreed.com/posts/pet-project-thuc-hanh/) có một dòng cho mỗi đêm. Khách ở ba đêm thì câu này phải đổi được ba dòng. Người tới sau chờ khoá dòng của người tới trước, và khi được chạy thì MySQL kiểm điều kiện trên số liệu mới nhất, thấy hết phòng, nên không đổi dòng nào.
+Bảng `room_inventory` từ [phần 1](https://steelreed.com/posts/pet-project-thuc-hanh/) có một dòng cho mỗi đêm, nên khách ở ba đêm thì câu này phải đổi được ba dòng.
 
-Đổi được ít hơn số đêm nghĩa là có đêm đã kín. Lúc đó ném một `RuntimeException`, những đêm vừa trừ cũng được trả lại. Để ý `stay_date < :checkout`: khách trả phòng ngày 5 thì không chiếm đêm mùng 5. Viết nhầm thành `<=` là lệch một đêm ở mọi đơn.
+- Người tới sau chờ khoá dòng của người tới trước. Tới lượt, MySQL kiểm điều kiện trên số liệu mới nhất, thấy hết phòng nên không đổi dòng nào.
+- Đổi được ít hơn số đêm là có đêm đã kín. Ném một `RuntimeException` để những đêm vừa trừ được trả lại.
+- `stay_date < :checkout` vì khách trả phòng ngày 5 không chiếm đêm mùng 5. Viết `<=` là lệch một đêm ở mọi đơn.
 
-Khoá trước bằng `SELECT … FOR UPDATE` cũng đúng, và cần tới khi phải kiểm tra nhiều bước bằng Java. Mình để nó làm lựa chọn thứ hai, vì khoá bị giữ lâu hơn. Khoá lạc quan với cột `version` thì hợp chỗ ít tranh chấp. Phòng ngày lễ có nhiều người đặt cùng lúc thì phần lớn sẽ phải thử lại.
+| Cách khác | Khi nào dùng | Đánh đổi |
+| --- | --- | --- |
+| `SELECT … FOR UPDATE` | Phải kiểm tra nhiều bước bằng Java | Khoá bị giữ lâu hơn |
+| Khoá lạc quan, cột `version` | Chỗ ít tranh chấp | Phòng ngày lễ thì phần lớn phải thử lại |
 
 ## Dùng Idempotency-Key để chống đặt phòng trùng
 
-Khách bấm đặt trên điện thoại, mạng chập chờn, app không nhận được câu trả lời nên gửi lại. Server thấy hai yêu cầu hợp lệ và tạo hai đơn. Muốn nhận ra yêu cầu gửi lại, app phải gửi kèm một mã sinh ra lúc khách bấm, để trong header `Idempotency-Key`, và gửi lại thì giữ nguyên mã cũ. Database giữ khoá duy nhất trên cặp người dùng và mã đó.
+**App gửi kèm một mã sinh lúc khách bấm và giữ nguyên mã khi gửi lại, database chặn trùng bằng khoá duy nhất trên cặp người dùng và mã.**
+
+Mạng chập chờn làm app gửi lại, server không có mã này thì thấy hai yêu cầu hợp lệ và tạo hai đơn. Mã nằm trong header `Idempotency-Key`.
 
 ```java
 @Transactional
@@ -127,25 +132,41 @@ public BookingResponse create(long userId, String idemKey, CreateBookingRequest 
 }
 ```
 
-Lần thứ hai vi phạm `UNIQUE`, cả transaction bị bỏ, số phòng vừa trừ cũng được trả lại. Bắt lỗi đó ở bên ngoài `create`, đọc đơn đã có rồi trả về cho app. Bắt ở bên trong thì không được, vì transaction ấy đã hỏng. Chỗ gọi phải nằm ở một bean khác, nếu không `@Transactional` sẽ [không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/). Đoạn này còn một lỗi nữa, bạn sẽ tìm nó ở Bài 1.
+1. Lần thứ hai vi phạm `UNIQUE`, cả transaction bị bỏ, số phòng vừa trừ được trả lại.
+2. Bắt lỗi đó ở bên ngoài `create`, vì transaction bên trong đã hỏng. Đọc đơn đã có rồi trả về cho app.
+3. Chỗ gọi nằm ở một bean khác, nếu không `@Transactional` sẽ [không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/).
 
-Đơn mới ở trạng thái chờ và giữ phòng 15 phút. Một job dọn những đơn quá hạn, cũng bằng câu lệnh có điều kiện `WHERE status = 'PENDING'`, để khách vừa trả tiền xong thì job không huỷ mất.
+Đoạn này còn một lỗi nữa, bạn sẽ tìm ở Bài 1.
+
+Đơn mới giữ phòng 15 phút. Job dọn đơn quá hạn cũng dùng điều kiện `WHERE status = 'PENDING'`, để không huỷ mất đơn khách vừa trả tiền.
 
 ## Thiết kế API đặt phòng, mã lỗi 409 và múi giờ
 
-Tìm phòng là `GET /api/v1/hotels` với điều kiện nằm trên URL, nên khách chép link gửi cho người khác được. Đặt phòng là `POST /api/v1/bookings`, thành công trả 201 kèm địa chỉ của đơn mới, hết phòng trả 409. Nên phân biệt 409 với 400: 400 nghĩa là request sai định dạng hoặc thiếu dữ liệu, còn 409 nghĩa là request đúng nhưng phòng đã hết. Nhờ vậy app hiện được hai thông báo khác nhau.
+**Trả 409 khi request đúng nhưng hết phòng, 400 khi request sai, để app hiện được hai thông báo khác nhau.**
 
-Ngày "hôm nay" cũng dễ bị tính sai. Server chạy giờ UTC, khách sạn ở Hà Nội, lúc 6 giờ sáng thì server vẫn nghĩ là hôm qua. Truyền `Clock` vào và tính theo múi giờ của khách sạn.
+- Tìm phòng: `GET /api/v1/hotels`, điều kiện nằm trên URL nên khách chép link gửi người khác được.
+- Đặt phòng: `POST /api/v1/bookings`, thành công trả 201 kèm địa chỉ của đơn mới.
+- "Hôm nay" tính theo múi giờ của khách sạn, bằng `Clock` truyền vào. Server chạy UTC thì lúc 6 giờ sáng ở Hà Nội vẫn nghĩ là hôm qua.
 
 ## Test đồng thời 20 luồng với Testcontainers và MySQL
 
-Test đáng viết nhất của dự án này: còn đúng 1 phòng, 20 luồng cùng chờ ở một `CountDownLatch` rồi cùng chạy. Mong đợi 1 đơn thành công, 19 lần `RoomUnavailableException`, và `booked_rooms` bằng `total_rooms`. Chạy test này trên bản cũ trước để thấy nó đỏ, nếu không bạn chưa biết nó có bắt được lỗi không.
+**Chạy test nhiều luồng trên đúng MySQL, và chạy trên bản code cũ trước để chắc rằng test bắt được lỗi.**
 
-Dùng Testcontainers để chạy đúng MySQL. H2 khoá dòng theo cách khác, nên test xanh trên H2 chưa chứng minh được code đúng trên MySQL. Kể được test này lúc phỏng vấn, kèm con số 3 đơn trước khi sửa, thuyết phục hơn nhiều so với câu "em có xử lý đồng thời".
+1. Để còn đúng 1 phòng, 20 luồng cùng chờ ở một `CountDownLatch` rồi cùng chạy.
+2. Mong đợi 1 đơn thành công, 19 lần `RoomUnavailableException`, `booked_rooms` bằng `total_rooms`.
+
+Testcontainers chạy MySQL thật. H2 khoá dòng theo cách khác, nên test xanh trên H2 chưa chứng minh được code đúng trên MySQL. Lúc phỏng vấn hãy kể test này kèm con số 3 đơn trước khi sửa.
 
 ## Chia package theo tính năng và thứ tự triển khai
 
-Code chia theo tính năng: `hotel`, `inventory`, `booking`, mỗi thư mục có controller, service, repository của nó. Sửa chuyện đặt phòng thì chỉ mở một thư mục. Nên làm theo từng mốc, mỗi mốc đều chạy được: bộ khung có CI, tìm phòng, đặt phòng kèm test nhiều luồng, rồi mới đo tải xem có đạt 300 ms ở 50 request mỗi giây không.
+**Chia code theo tính năng `hotel`, `inventory`, `booking`, để sửa chuyện đặt phòng thì chỉ mở một thư mục.**
+
+Mỗi thư mục có controller, service, repository riêng. Làm theo từng mốc, mốc nào cũng chạy được:
+
+1. Bộ khung có CI.
+2. Tìm phòng.
+3. Đặt phòng kèm test nhiều luồng.
+4. Đo tải xem có đạt 300 ms ở 50 request mỗi giây không.
 
 ## Bài tập
 

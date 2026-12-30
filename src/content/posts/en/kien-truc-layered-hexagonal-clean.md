@@ -99,15 +99,13 @@ Hexagonal and clean need extra interfaces and mappers, so they only suit long-li
 - Loosening ArchUnit rules codebase-wide instead of excluding the composition root.
 ::::
 
-A Spring Boot project has been running for three years. The `service` package has 80 classes calling each other, and JPA entities go straight out as JSON. The company moves from VNPay to Momo for payments and the PR touches 23 files. Someone wants a unit test for the discount rule, and to run it they need a whole database.
-
-No single class looks obviously wrong. The problem is that the project never had a rule about which package may import which. To find out whether your own project is in the same state, pick its most important business rule and write a unit test for it. If the test can't run without Spring or a database, you have the same problem.
+A Spring Boot project has been running for three years. The `service` package has 80 classes calling each other, and JPA entities go straight out as JSON. The company moves from VNPay to Momo for payments and the PR touches 23 files. A unit test for the discount rule needs a whole database. The project never had a rule about which package may import which.
 
 ## Dependency Inversion reverses the imports
 
-In the familiar layered style, the controller calls the service and the service calls the repository. The `import` lines follow the same direction, so the service knows about JPA.
+**Keep the interface next to the business code and let a JPA class outside implement it. The database code then imports the business code, which knows nothing about JPA.**
 
-The two directions can be separated. Keep the `OrderRepository` interface next to the business code and let a class outside, the one using JPA, implement it. At runtime the service still calls down to the database. In the source it's the reverse: the database code has to import the business code.
+In the familiar layered style, `import` lines follow the calls, so the service knows about JPA. After the reversal, the service still calls down to the database at runtime as before.
 
 ```java
 public interface PaymentGateway {                   // outbound port, in the core
@@ -132,11 +130,16 @@ public class PlaceOrderService implements PlaceOrderUseCase {
 var service = new PlaceOrderService(new InMemoryOrders(), (id, amt) -> new PaymentLink("http://fake"));
 ```
 
-The last line is the biggest gain: create the service with `new`, hand it fakes, and the test finishes in milliseconds. Moving to Momo means writing one more class, `MomoPaymentGateway`, without reopening `PlaceOrderService`.
+Moving to Momo means writing one more class, `MomoPaymentGateway`, without reopening `PlaceOrderService`.
 
-Turning the imports around like this is called Dependency Inversion, and it gets mixed up with Dependency Injection because the names are so close. Injection is about who creates an object and hands it over. Inject `JpaOrderRepository` straight into the service and you have injection, but the service still imports JPA as before.
+| Name | It is about |
+| --- | --- |
+| Dependency Inversion | The direction of the `import` lines |
+| Dependency Injection | Who creates an object and hands it over. Inject `JpaOrderRepository` directly and the service still imports JPA |
 
 ## The dependency rule in hexagonal, onion and clean
+
+**The three styles draw different pictures and use different names, but the rule is the same: imports may only point inward.**
 
 ```mermaid
 flowchart LR
@@ -147,21 +150,26 @@ flowchart LR
   VNPAY["VNPay adapter"] -.->|"implements"| OUT
 ```
 
-Hexagonal calls the interface on the inside a port, and the class that connects a port to outside technology an adapter. REST, Kafka and a test all come in through the same port. On the outgoing side, VNPay and the database are adapters for the outbound ports. Onion and clean draw circles and give each ring a name, but the rule is the same: imports may only point inward.
+- A port is an interface on the inside. REST, Kafka and a test all come in through the same port.
+- An adapter is a class that connects a port to outside technology, such as VNPay and the database on the outgoing side.
 
-The most common boundary violation is returning a JPA entity directly. Let it reach the JSON and adding a column changes your API, and serializing a lazy relationship can easily end in `LazyInitializationException`. Whatever style you follow, keep this minimum: controllers accept and return DTOs, and entities don't leave the service layer.
+Whatever style you follow, keep this minimum: controllers accept and return DTOs, and entities don't leave the service layer. If you return a JPA entity, adding a column changes your API, and serializing a lazy relationship can easily end in `LazyInitializationException`.
 
 ## When to use layered and when to use hexagonal
 
-Ports and mappers are code you have to write and maintain. For one to three people on something that is mostly CRUD and will live a year or two, layered with DTOs is enough. Build hexagonal there and most of the interfaces just forward calls to each other.
+**Ports and mappers are code you have to write and maintain, so add them only when a module has enough business rules.**
 
-When a module starts to have rules, I pull its repository interface over to the business side and package by feature. That step is cheap, can be done one module at a time, and leaves nothing to rewrite if you want to go further. Full hexagonal is for the parts with many rules, such as booking, pricing and payments, that are called from several places and will run for years. How to divide up that business code is in [part 2](https://steelreed.com/en/posts/ddd-va-cau-truc-package/).
+| Situation | Use |
+| --- | --- |
+| One to three people, mostly CRUD, will live a year or two | Layered with DTOs |
+| A module starts to have rules | Pull its repository interface to the business side and package by feature, one module at a time |
+| Many rules, such as booking, pricing and payments, called from several places, running for years | Full hexagonal, see [part 2](https://steelreed.com/en/posts/ddd-va-cau-truc-package/) |
 
-Whichever you choose, pass in a `Clock` instead of calling `Instant.now()` inside a rule. It takes a few minutes, and the rule becomes a pure function that needs no mocks to test.
+Whichever you choose, pass in a `Clock` instead of calling `Instant.now()` inside a rule. The rule is then a pure function that needs no mocks to test.
 
 ## Enforcing the dependency rule with ArchUnit
 
-One wrong `import` in a 40-file PR easily gets past a reviewer. ArchUnit reads the bytecode and runs like a unit test:
+**One wrong `import` in a 40-file PR easily gets past a reviewer. ArchUnit reads the bytecode, runs like a unit test, and stops people and AI alike.**
 
 ```java
 noClasses().that().resideInAPackage("..domain..")
@@ -170,7 +178,7 @@ noClasses().that().resideInAPackage("..domain..")
     .check(classes);
 ```
 
-With this in CI, a person and an AI get stopped in the same way. When it goes red, don't loosen it for the whole codebase; the configuration class has to know every implementation to wire them together, so exclude only that class.
+When it goes red, don't loosen it for the whole codebase. Exclude only the configuration class, which has to know every implementation to wire them together.
 
 ## Exercises
 

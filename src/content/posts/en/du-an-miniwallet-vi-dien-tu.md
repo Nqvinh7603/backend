@@ -81,15 +81,24 @@ flowchart TD
 - Using WebFlux in services that call blocking JPA.
 ::::
 
-There are twenty demos on your machine, about 200 lines each: one tries Redis, one tries Kafka, one does login. They all run. Then in an interview somebody asks: "Two transfers of 500,000 VND from the same wallet, pressed at the same moment. What happens?" You know the keywords for an answer, but you have no code of your own to back it up.
-
-Separate demos can't teach this, because you never have to come back next week and change them. In a project that grows, a hasty design this week forces you to fix it next week, and fixing it shows you why it was wrong.
+There are twenty demos on your machine, about 200 lines each, and they all run. Then in an interview somebody asks: "Two transfers of 500,000 VND from the same wallet, pressed at the same moment. What happens?" You know the keywords for an answer, but you have no code of your own to back it up.
 
 ## Money transfers need transactions, locks, idempotency and outbox
 
-A transfer takes money from one wallet and adds it to another, which at first looks like two SQL statements. But a balance that is off by one dong shows up at once, so you have to get it right. Two transfers at the same time need a lock. A flaky network makes the customer press again, so you need idempotency, where sending twice still charges once. Telling other services needs an outbox, and frequent balance reads need a cache. Most of what a technical round asks about sits inside one feature that a single person can build.
+**A transfer is small enough for one person to build, yet it needs most of what a technical round asks about.**
+
+| Situation | What it needs |
+| --- | --- |
+| Two transfers at the same time | A lock |
+| Flaky network, the customer presses again | Idempotency, so sending twice still charges once |
+| Telling other services | An outbox |
+| Frequent balance reads | A cache |
+
+A growing project also beats separate demos: a hasty design this week forces you to fix it next week, and fixing it shows you why it was wrong.
 
 ## Six phases from plain Java to microservices
+
+**You don't have to do every phase: after phase 2 you have enough to talk about in a mid-level interview.**
 
 ```mermaid
 flowchart LR
@@ -98,27 +107,30 @@ flowchart LR
   P5 -.->|"optional"| P6["6. Buy now, pay later"]
 ```
 
-- Phase 0: `Money`, `Account`, `LedgerEntry`, `TransferService`, all in memory, no Spring yet.
-- Phase 1: `wallet-service` on PostgreSQL, with REST for accounts, balances and transfers, tested with Testcontainers.
-- Phase 2: clients can resend a request without being charged twice. It adds `Idempotency-Key`, an outbox table, a Redis cache, a limit on transfers per minute.
-- Phase 3: split out `payment-service` and `notification-service`, connect them with Kafka, turn top-ups into a saga.
-- Phase 4: a `gateway` that checks JWTs, an `auth-service`, and SSE to announce incoming money.
-- Phase 5: Docker Compose, CI, logs, metrics, tracing, load tests with k6.
-- Phase 6 (optional): buy now, pay later.
-
-You don't have to do every phase. After phase 2 you already have enough to talk about in a mid-level interview.
+| Phase | What you build |
+| --- | --- |
+| 0 | `Money`, `Account`, `LedgerEntry`, `TransferService` in memory, no Spring yet |
+| 1 | `wallet-service` on PostgreSQL, REST for accounts, balances and transfers, tests with Testcontainers |
+| 2 | `Idempotency-Key`, an outbox table, a Redis cache, a limit on transfers per minute |
+| 3 | Split out `payment-service` and `notification-service`, connect them with Kafka, turn top-ups into a saga |
+| 4 | A `gateway` that checks JWTs, an `auth-service`, SSE to announce incoming money |
+| 5 | Docker Compose, CI, logs, metrics, tracing, load tests with k6 |
+| 6 (optional) | Buy now, pay later |
 
 ## Split into microservices only in phase 3, once one service works
 
-On day one everybody wants five services, like a big company. You then spend weeks on Kafka and gateway configuration before a single transfer works, and with every bug you have to guess whether it was the code or the network.
+**Building five services on day one means weeks of Kafka and gateway configuration before a single transfer works.**
 
-In phases 1 and 2 the debit and the credit share one transaction, and the database takes care of everything. In phase 3 a top-up crosses two services and that shared transaction is gone. Messages can arrive twice, late, or after you have already cancelled. That is when you see which problems saga and outbox solve, and you can compare the design before and after the split.
+- Phases 1 and 2: the debit and the credit share one transaction, and the database handles everything.
+- Phase 3: a top-up crosses two services and that shared transaction is gone. Messages can arrive twice, late, or after you have cancelled, and that is when you need saga and outbox.
 
-Someone will also ask why you don't use WebFlux. In MiniWallet it appears only in the `gateway`, which just forwards, and in SSE, which holds many connections for a long time. Services with `@Transactional` use Spring MVC with virtual threads. Calling JPA inside a WebFlux handler blocks the event loop, and a few slow queries are enough to stop the whole service from responding.
+WebFlux appears only in the `gateway`, which just forwards, and in SSE, which holds many long connections. Services with `@Transactional` use Spring MVC with virtual threads, because calling JPA in a WebFlux handler blocks the event loop.
 
 ## Split a payment into instalments without losing a dong
 
-Here is a small piece of phase 6, to show how big each lab is. A customer buys something for 1,000,000 VND and pays in three instalments. The amount doesn't divide evenly by three, so one instalment has to take the remainder. Here it is the last one.
+**When the amount doesn't divide evenly, let one instalment take the remainder, and test that the instalments always add up to the price.**
+
+A small example from phase 6: 1,000,000 VND paid in three instalments, with the last one taking the remainder.
 
 ```java
 static long[] split(long total, int n) {
@@ -133,7 +145,7 @@ split(1_000_000, 3);   // [333333, 333333, 333334]
 // invariant test: sum of parts == order price, for every price and every n
 ```
 
-Vietnamese dong has no smaller unit, so store it as a whole number. The part most worth writing is the test on the last line: the instalments always add up to the order price, for every price and every number of instalments. With that test in place, any change to the split that breaks the total is caught at once.
+Vietnamese dong has no smaller unit, so store it as a whole number. With the test on the last line, any change to the split that breaks the total is caught at once.
 
 ::::deep[Rerunning the collection job without charging twice]
 With buy now, pay later, the platform pays the shop first and then collects from the customer in instalments. The credit limit is held by a conditional update: `UPDATE credit_line SET used = used + :x WHERE credit_limit - used >= :x`.
@@ -149,9 +161,18 @@ Locking the job with a Quartz cluster or ShedLock only makes duplicate runs rare
 
 ## Write the transfer logic yourself, leave boilerplate to the AI agent
 
-An agent can write this whole project in an afternoon, but then you have code that runs and that you can't explain. So divide the work like this. `pom.xml`, Docker Compose, the React UI and test data go to the agent. The transfer logic, where a transaction opens and closes, the SQL, and the test that proves two transfers race are yours to type.
+**An agent can write this whole project in an afternoon, but then you have code that runs and that you can't explain.**
 
-After each lab, take out the lock or the index and watch how it breaks. Then close the file and talk aloud for two minutes as if you were answering. Wherever you stumble, have the agent keep asking with this prompt:
+| Who | Which part |
+| --- | --- |
+| You type | Transfer logic, where a transaction opens and closes, SQL, the test that proves two transfers race |
+| Agent | `pom.xml`, Docker Compose, the React UI, test data |
+
+After each lab:
+
+1. Take out the lock or the index and watch how the code breaks.
+2. Close the file and talk aloud for two minutes as if you were answering.
+3. Wherever you stumble, have the agent keep asking with this prompt:
 
 ```text
 You are a senior Java backend interviewer. Below is code I wrote MYSELF
@@ -161,7 +182,7 @@ for MiniWallet and the three questions from the lab.
 - At the end: score each question 1–5 and name 2 things I should revise.
 ```
 
-The labs are listed by phase on the [exercises page](https://steelreed.com/en/project/). The first one has you write `Money` and watch it break in a `HashSet`, and you can do it tonight.
+The labs are listed by phase on the [exercises page](https://steelreed.com/en/project/). The first one has you write `Money` and watch it break in a `HashSet`.
 
 ## Exercises
 

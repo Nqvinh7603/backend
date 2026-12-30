@@ -84,13 +84,13 @@ Call Redis less often, avoid long commands, and control every key's size and TTL
 
 A ride app has a rule: if no driver accepts within 10 minutes, the ride is cancelled. You put ride ids into a sorted set, scored by expiry time. Every second, four workers fetch the ones that are due with `ZRANGE ... BYSCORE`, cancel them, then remove them with `ZREM`.
 
-Let 2,000 rides expire within the same second and 784 of them are cancelled more than once. Customers get two notifications, and some are refunded twice.
+Let 2,000 rides expire within the same second and 784 of them are cancelled more than once, with some customers refunded twice.
 
 ## Sorted set and Lua script to avoid cancelling a ride twice
 
-A sorted set suits this job: it is always ordered by score, so finding what is due is quick. The bug is in the time between the read and the removal. The first worker has read the list but hasn't removed anything yet, and the other three read exactly the same list.
+**Read and remove in one Lua script and only one worker gets each ride, because Redis lets no other command into the middle of a script.**
 
-Redis runs a Lua script from start to finish without letting any other command in. Put the read and the removal in one script and only one worker gets each ride:
+A sorted set is always ordered by score, so finding what is due is quick. With two separate commands, the other three workers read the same list before the first one has removed anything.
 
 ```java
 static final String CLAIM = """
@@ -112,31 +112,40 @@ void cancel(String rideId) {                              // the DB is still the
 // naive: duplicates=784 / 2000   atomic: duplicates=0
 ```
 
-Look at the `UPDATE` in `cancel` too. A driver may tap accept just as the worker is cancelling, so the condition `status = 'WAITING'` in the database is what decides. If no row changes, the worker moves on and sends the customer nothing.
+- **A driver taps accept just as the worker cancels:** the condition `status = 'WAITING'` in the database decides. If no row changes, the worker moves on.
+- **A worker dies before the `UPDATE`, or Redis fails over and loses its last few writes:** the ride stays `WAITING` forever. Run a job every 5 minutes that finds rides waiting over 11 minutes.
 
-One case is left. If a worker takes a ride off the set and dies before the `UPDATE`, or Redis fails over and loses its last few writes, that ride stays `WAITING` forever. A job that scans the database every 5 minutes for rides that have waited over 11 minutes covers both cases.
-
-And if you need that scan anyway, ask whether you need the sorted set. For a few thousand jobs a minute, scanning the rides table with `FOR UPDATE SKIP LOCKED` is enough, and the ride's status lives in one place. I would add Redis only once those scans start to weigh on the database.
+For a few thousand jobs a minute, scanning the rides table with `FOR UPDATE SKIP LOCKED` is enough, and the status lives in one place. Add Redis only once those scans start to weigh on the database.
 
 ## Race conditions in INCR counters and JSON carts
 
-Doing one job with two separate commands causes bugs in other places too.
+**A job done with two separate commands can break in between, so combine them into one command or one script.**
 
-Limiting API calls with `INCR` and then `EXPIRE` is one. If the app dies between them, the counter never expires and that user is blocked for good. Put both in `MULTI/EXEC` or in Lua.
+| Job | How it breaks | Fix |
+| --- | --- | --- |
+| Rate limit: `INCR` then `EXPIRE` | The app dies in between, the counter never expires, the user is blocked for good | `MULTI/EXEC` or Lua |
+| Cart as a JSON string, open in two tabs | The later write wipes out the other tab's item | Hash, one field per item: `HINCRBY cart:{u1} p100 2` |
 
-A cart stored as a JSON string has it too. A customer opens two tabs, each reads the cart, adds an item and writes it back, and the later write wipes out the other tab's item. With a hash, each item is a field, and adding two of item A is just `HINCRBY cart:{u1} p100 2`, with nobody reading the whole cart. I still use a JSON string for things that are always read and written whole, like a cached query result.
+A JSON string still suits things that are always read and written whole, like a cached query result.
 
 ## List and stream when Redis is your queue
 
-A list is the shortest way to a queue: `LPUSH` at one end, `BRPOP` at the other. But `BRPOP` deletes the item as it hands it over, so if the consumer dies halfway, the job goes with it.
+**Use a stream when you can't lose jobs, and a list only where losing a few doesn't matter.**
 
-Streams solve this. The consumer calls `XACK` only when the job is done. If a job has been left hanging too long, another consumer takes it over with `XAUTOCLAIM`, and several groups can read the same stream. I use a list only where losing a few jobs doesn't matter. For large volumes, or work that must sit on disk for long, see [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+| | List | Stream |
+| --- | --- | --- |
+| Taking a job | `LPUSH` at one end, `BRPOP` at the other | Call `XACK` only when the job is done |
+| Consumer dies halfway | The job is lost, because `BRPOP` deletes it as it hands it over | Another consumer takes over with `XAUTOCLAIM` |
+
+Several groups can read the same stream. For large volumes, or work that must sit on disk for long, see [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
 ## Set for likes, sorted set for leaderboards
 
-A set holds no duplicates, so when `SADD` returns 0 you know this person has already liked the post. It can also find mutual friends with `SINTER`, though intersecting two sets of a million members makes every other command wait.
+**A set removes duplicates by itself, so it suits likes. A sorted set keeps its members ordered by score, so it suits leaderboards.**
 
-A leaderboard uses a sorted set: points are the score, and the top 10 is one command. Players with equal points are ordered by name. If whoever got there first should rank higher, you have to combine the time with the score, as in exercise 1.
+- When `SADD` returns 0, this person has already liked the post.
+- `SINTER` finds mutual friends, but intersecting two sets of a million members makes every other command wait.
+- The top 10 from a sorted set is one command. Equal points are ordered by name. To rank whoever got there first higher, combine the time with the score, as in exercise 1.
 
 When you aren't sure, follow this chart:
 

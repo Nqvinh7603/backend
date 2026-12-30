@@ -85,17 +85,22 @@ If the table has one **partition** per month, run `DETACH PARTITION` on the old 
 - Archiving personal data the user asked to erase completely.
 ::::
 
-The `orders` table has 40 million rows. The system uses soft deletes, meaning it sets `status` to `INACTIVE` and never really deletes, so the table keeps growing. One evening the team turns on a cleanup job made of a single statement: delete every `INACTIVE` row older than 6 months.
-
-It runs for 50 minutes. Meanwhile the replica falls 35 minutes behind, and customers opening their order history see old data. At minute 50 the disk that holds the WAL fills up and PostgreSQL stops. After the restart, not one row has been deleted.
+The `orders` table has 40 million rows and keeps growing, because the system uses soft deletes: it sets `status` to `INACTIVE` and never really deletes. One evening the team turns on a cleanup job with a single statement that deletes every `INACTIVE` row older than 6 months. The replica falls 35 minutes behind and customers see an old order history. At minute 50 the WAL disk fills up, PostgreSQL stops, and after the restart not one row has been deleted.
 
 ## Why deleting millions of rows makes the replica lag
 
-To the database, that whole statement is one transaction. It keeps a lock on every deleted row until the end, and any other transaction that wants to change those rows has to wait. Each deletion is also written to the log (WAL in PostgreSQL, the binlog in MySQL) for the replica to follow, and with 50 minutes of log piling up the replica can't keep pace. If it fails in the last minute, everything deleted before that is rolled back.
+**The whole `DELETE` is one transaction, so locks, log and dead rows all pile up until it finishes.**
 
-PostgreSQL also leaves a dead row behind for each one deleted, waiting for `VACUUM` to clean up. MySQL keeps the old versions in its undo log. Both keep up easily when only a few rows are deleted at a time.
+| What piles up | Result |
+| --- | --- |
+| A lock on every deleted row | Other transactions that want to change those rows wait |
+| The log: WAL in PostgreSQL, the binlog in MySQL | The replica can't keep pace |
+| Dead rows (PostgreSQL), old versions in the undo log (MySQL) | `VACUUM` and MySQL's cleanup face a large amount at once |
+| Everything deleted so far | A failure in the last minute rolls it all back |
 
 ## Deleting in batches of 1,000 and copying to an archive table
+
+**Delete about a thousand rows at a time, each batch in its own transaction, with a short pause before the next.**
 
 ```mermaid
 flowchart TD
@@ -106,9 +111,7 @@ flowchart TD
   T --> P["Short pause"] --> Q
 ```
 
-Take a thousand matching ids, copy the rows to an archive table, delete them, commit, pause briefly, and take the next batch. If someone asks tomorrow about an order you just deleted, there is still a place to look. The copy and the delete must share a transaction, otherwise some night the job dies in the middle and you can't tell which rows were copied.
-
-PostgreSQL can do both in one statement:
+The copy and the delete must share a transaction, or a job that dies in the middle leaves you unable to tell which rows were copied. PostgreSQL can do both in one statement:
 
 ```java
 String sql = """
@@ -130,23 +133,38 @@ do {
 log.info("purged {} rows from products", total);
 ```
 
-`SKIP LOCKED` passes over rows that someone else is holding; they can go tomorrow night. `deadline` makes the job stop before the busy hours. It doesn't matter where it stops, because the next run searches by the same condition. Inside the loop, keep an eye on replica lag (`pg_stat_replication.replay_lag`) and rest longer than 100 ms when it climbs.
+- `SKIP LOCKED` passes over rows someone else is holding, and they can go tomorrow night.
+- `deadline` stops the job before the busy hours. It can stop anywhere, because the next run searches by the same condition.
+- Watch replica lag (`pg_stat_replication.replay_lag`) and rest longer than 100 ms when it climbs.
 
-Check two things before the real run. The filter needs an index, for example a partial index on `updated_at` with `WHERE status = 'INACTIVE'`. Without it every batch scans the whole table again, and splitting the work is worse than not splitting it. The other is foreign keys: delete from child tables first, and look for `ON DELETE CASCADE`, because a thousand parent rows can pull along tens of thousands of children.
+Before the real run:
 
-For the batch size, start with 1,000, measure how long one batch takes, and keep it under a few seconds.
+1. The filter needs an index, for example a partial index on `updated_at` with `WHERE status = 'INACTIVE'`. Without it every batch scans the whole table, which is worse than not splitting.
+2. Delete from child tables first and look for `ON DELETE CASCADE`, because a thousand parent rows can pull along tens of thousands of children.
+3. Start with batches of 1,000, measure them, and keep each under a few seconds.
 
 ## Clearing a monthly partitioned table with DETACH PARTITION
 
-Logs, events and access history only ever get added to, and they expire by the day they were created. When such a table is partitioned by month, you clear a month by detaching that partition and then running `DROP TABLE` on it. Measured on PostgreSQL with a month of about 65,000 rows, `DELETE` took 316 ms and left dead rows behind, while `DETACH PARTITION` took 2 ms.
+**When data expires by creation date, partition it by month. To clear a month, detach its partition and run `DROP TABLE` on it.**
 
-This doesn't suit the table from the beginning. An order from three years ago may have become `INACTIVE` only yesterday, so the rows to delete are scattered over every month. Business data like that is still deleted in batches.
+Measured on PostgreSQL with a month of about 65,000 rows:
 
-The archive table needs a retention period of its own, or the old data has only moved from one table to another and still fills the disk. And personal data that a user asked you to erase must not be copied there.
+| Way | Time | Dead rows |
+| --- | --- | --- |
+| `DELETE` | 316 ms | Yes |
+| `DETACH PARTITION` | 2 ms | No |
+
+This suits logs, events and access history. The `orders` table still needs batches, because an order from three years ago may have become `INACTIVE` only yesterday, so the rows to delete are scattered over every month.
+
+The archive table needs a retention period too, or the old data still fills the disk. Never copy personal data there that a user asked you to erase.
 
 ## Alerting when a cron job stops running (dead man's switch)
 
-A job that fails leaves a log line. A job that doesn't run leaves nothing, and people notice months later when the disk is nearly full. So alert on the last success: when it finishes, the job writes `job_last_success_timestamp`, and if there is no new value after 25 hours you get a message. This kind of alert is called a dead man's switch. Record the number of deleted rows as well, so that a job deleting 0 rows every night tells you the filter is wrong.
+**A job that doesn't run leaves no error in the log, so alert when there has been no new success for too long.**
+
+1. When it finishes, the job writes `job_last_success_timestamp`.
+2. If there is no new value after 25 hours, you get a message. This kind of alert is called a dead man's switch.
+3. Record the number of deleted rows too. 0 rows every night means the filter is wrong.
 
 Scheduling, and the lock that stops two machines from running the same job, are in [part 1](https://steelreed.com/en/posts/cron-job/).
 

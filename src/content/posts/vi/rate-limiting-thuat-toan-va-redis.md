@@ -116,29 +116,37 @@ Bỏ Lua, làm cùng thuật toán bằng lệnh rời từ Java: `ZCARD` rồi 
 - Crash giữa `INCR` và `EXPIRE` thì key ra sao?
 ::::
 
-API của bạn cho mỗi khách 10 request một phút. Cách làm đầu tiên ai cũng nghĩ tới là một bộ đếm trong Redis, sang phút mới thì đếm lại từ 0. Một khách gửi 10 request lúc 00:59, thêm 10 request lúc 01:00. Cả 20 đều được qua, chỉ trong hai giây.
-
-Bộ đếm chạy đúng như đã viết. Nó đếm theo phút trên đồng hồ, còn request của khách có thể dồn vào hai bên mốc chuyển phút. Cách này tên là fixed window. Nó hợp với những chỗ lọt gấp đôi một lúc cũng không sao, và từ Redis 8.8 chỉ cần một lệnh `INCREX` để vừa đếm, vừa chặn trên, vừa đặt hạn.
+API của bạn cho mỗi khách 10 request một phút, đếm bằng một bộ đếm trong Redis, sang phút mới thì đếm lại từ 0. Một khách gửi 10 request lúc 00:59, thêm 10 request lúc 01:00. Cả 20 đều được qua, chỉ trong hai giây.
 
 ## Sliding log và sliding window counter đếm 60 giây gần nhất
 
-Muốn chặt hơn thì ghi giờ của từng request, mỗi lần có request mới lại đếm xem 60 giây vừa rồi có bao nhiêu. Đây là sliding log. Nó chính xác, nhưng khách được 600 request mỗi phút thì phải nhớ 600 mốc giờ, nhân với số khách.
+**Đếm theo phút trên đồng hồ thì khách gửi dồn được ở mốc chuyển phút. Muốn chặt hơn thì đếm 60 giây gần nhất.**
 
-Sliding window counter chỉ giữ hai bộ đếm, phút này và phút trước, rồi ước lượng. Đang ở giây 18, phút này có 3 request, phút trước có 8. Cửa sổ 60 giây vẫn còn phủ 70% của phút trước, nên tính là 3 + 8 × 0,7 = 8,6, chưa tới 10 thì cho qua. Con số có lệch chút ít, đổi lại rất nhẹ.
+| Cách | Làm thế nào | Được và mất |
+| --- | --- | --- |
+| Fixed window | Một bộ đếm mỗi phút. Từ Redis 8.8 chỉ cần lệnh `INCREX` | Đơn giản, có lúc lọt gấp đôi |
+| Sliding log | Ghi giờ từng request | Chính xác, nhưng 600 request mỗi phút là 600 mốc giờ cho mỗi khách |
+| Sliding window counter | Hai bộ đếm, phút này và phút trước, rồi ước lượng | Rất nhẹ, lệch chút ít |
 
-Cả hai vẫn chỉ giới hạn tổng số. Mười request có thể tới trong 100 mili giây đầu, và nếu máy phía sau không chịu được đợt dồn đó thì bạn chưa bảo vệ được gì.
+Ví dụ ước lượng: đang ở giây 18, phút này có 3 request, phút trước có 8. Cửa sổ còn phủ 70% phút trước, nên tính là 3 + 8 × 0,7 = 8,6, chưa tới 10 thì cho qua.
+
+Cả ba chỉ giới hạn tổng số. Mười request vẫn có thể tới trong 100 mili giây đầu.
 
 ## Token bucket cho phép burst, leaky bucket cho request ra đều
 
-Token bucket giới hạn riêng số request gửi dồn và tốc độ trung bình. Mỗi khách có một cái xô, token được thả vào đều đặn, ví dụ một cái mỗi giây, đầy thì thôi. Mỗi request lấy một token, xô rỗng thì bị từ chối. Sức chứa của xô là số request khách được gửi dồn một lúc, tốc độ thả là mức trung bình lâu dài. Hai điều đó chỉnh riêng được.
+**Token bucket cho chỉnh riêng số request gửi dồn và tốc độ trung bình, nên hợp để giới hạn khách gọi vào API.**
 
-Bạn không cần luồng chạy nền nào để thả token. Chỉ cần lưu số token còn lại và lần tính gần nhất, request tới thì cộng bù theo thời gian đã trôi.
+| | Token bucket | Leaky bucket |
+| --- | --- | --- |
+| Cách chạy | Token thả vào xô đều đặn, đầy thì thôi. Mỗi request lấy một cái, hết thì bị từ chối | Request xếp hàng, ra đều đều |
+| Gửi dồn | Được, tối đa bằng sức chứa của xô | Phải chờ |
+| Dùng khi | Chặn khách gọi vào | Gọi API đối tác có hạn mức cứng |
 
-Leaky bucket thì xếp request vào hàng và cho ra đều đều, request nào cũng có thể phải chờ. Mình dùng nó khi gọi sang API của đối tác có hạn mức cứng. Còn chặn khách gọi vào thì mình chọn token bucket.
+Không cần luồng nền để thả token. Lưu số token còn lại và lần tính gần nhất, request tới thì cộng bù theo thời gian đã trôi.
 
 ## Lua script trên Redis tránh race condition giữa các gateway
 
-Có nhiều gateway thì cái xô phải nằm ở chỗ chung là Redis. Nếu code Java đọc số token về, trừ đi rồi ghi lại, hai gateway có thể cùng đọc thấy còn 1 và cùng cho qua. Đưa cả ba bước vào một script Lua, Redis chạy trọn script rồi mới tới lệnh khác:
+**Đọc, trừ và ghi token phải nằm trong một script Lua, nếu không hai gateway cùng thấy còn 1 token và cùng cho qua.**
 
 ```lua
 -- KEYS[1] = rl:{apiKey}   ARGV: rate (token/s), capacity, requested
@@ -157,17 +165,25 @@ return { allowed and 1 or 0, tostring(tokens) }
 -- Java: redis.execute(script, List.of("rl:" + apiKey), "1", "60", "1")
 ```
 
-Giờ lấy từ lệnh `TIME` của Redis. Dùng giờ của từng gateway thì máy nào chạy nhanh vài giây sẽ thả token sớm vài giây. Lệnh `PEXPIRE` ở cuối dọn những xô không ai dùng nữa. Ví dụ gọi từ Java ở dòng cuối cho 1 token mỗi giây, xô chứa 60.
+Ví dụ gọi từ Java ở dòng cuối cho 1 token mỗi giây, xô chứa 60.
 
-Khi từ chối thì trả `429` kèm `Retry-After` để khách biết lúc nào thử lại. Dùng thư viện thì Bucket4j chạy được với Redis. Guava và Resilience4j chỉ đếm trong một JVM, có 30 gateway thì khách được gấp 30 lần.
+- Giờ lấy từ `TIME` của Redis. Dùng giờ của từng gateway thì máy chạy nhanh sẽ thả token sớm.
+- `PEXPIRE` dọn những xô không ai dùng nữa.
+- Khi từ chối thì trả `429` kèm `Retry-After`.
+
+Bucket4j chạy được với Redis. Guava và Resilience4j chỉ đếm trong một JVM, có 30 gateway thì khách được gấp 30 lần.
 
 ## Fail-open và fail-closed khi Redis chậm hoặc chết
 
-Mỗi request giờ phải gọi Redis một lần, nên Redis chậm là cả API chậm theo. Đặt timeout 5 tới 10 ms cho lần gọi đó, và quyết định trước xem hết giờ thì làm gì.
+**Redis chậm thì cả API chậm theo, nên đặt timeout 5 tới 10 ms và quyết định trước hết giờ thì cho qua hay chặn.**
 
-Giới hạn để chia đều cho mọi người thì cứ cho qua (fail-open), vì chặn hết khách chỉ do bộ đếm hỏng thì tệ hơn. Giới hạn để bảo vệ thao tác tốn tiền hoặc rủi ro cao, như gửi SMS OTP hay chuyển tiền, thì chặn lại (fail-closed). Cách trung gian là dùng tạm một xô trong bộ nhớ của từng gateway, sức chứa bằng hạn mức chia cho số máy.
+| Cách | Dùng cho |
+| --- | --- |
+| Cho qua (fail-open) | Giới hạn để chia đều, vì chặn hết khách do bộ đếm hỏng thì tệ hơn |
+| Chặn (fail-closed) | Thao tác tốn tiền hoặc rủi ro cao: gửi SMS OTP, chuyển tiền |
+| Xô tạm trong bộ nhớ từng gateway | Mức trung gian, sức chứa bằng hạn mức chia cho số máy |
 
-Tải thật cao thì mỗi gateway lấy một lần 20 token về dùng dần, bớt được phần lớn lượt gọi Redis. Tổng sẽ lệch chút ít, nên lô phải nhỏ so với cái xô.
+Tải thật cao thì mỗi gateway lấy một lần 20 token về dùng dần để bớt lượt gọi Redis. Tổng sẽ lệch chút ít, nên lô phải nhỏ so với cái xô.
 
 ## Bài tập
 

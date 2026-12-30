@@ -85,9 +85,7 @@ A `BeanFactoryPostProcessor` (BFPP) edits bean definitions before creation, and 
 - The pointcut `execution(* *(..))` matches framework beans and slows startup.
 ::::
 
-`OrderService` has two methods with `@Timed`, `placeOrder()` and `audit()`. The last line of `placeOrder()` calls `this.audit()`. After a full day the dashboard has plenty of timings for `placeOrder`, while `audit` sits at 0 calls. There is no error in the log.
-
-`@Timed` is the team's own annotation, and this is the code behind it:
+`OrderService` has two methods with `@Timed`, `placeOrder()` and `audit()`, and the last line of `placeOrder()` calls `this.audit()`. After a full day the dashboard has plenty of timings for `placeOrder`, while `audit` sits at 0 calls with no error in the log. This is the code behind `@Timed`:
 
 ```java
 @Aspect @Component @Order(2)
@@ -106,11 +104,13 @@ public class TimingAspect {
 // this.audit() inside -> no line at all
 ```
 
-The whole class is called an aspect: work that would be repeated in many places, collected in one. The expression in `@Around` picks the methods it applies to (the pointcut), and the body is what to do there (the advice). This one is written correctly. To see why `audit` isn't measured, look at where it is called from.
+The whole class is an aspect: work repeated in many places, collected in one. The expression in `@Around` picks the methods (the pointcut), and the body is what to do there (the advice). This aspect is correct, and the problem is where `audit` is called from.
 
 ## Proxies skip `this` calls, private and final methods
 
-Spring leaves your class alone. At startup it creates another object that stands in front, the proxy, and hands that proxy to every bean that asks for `OrderService`. When the controller calls `placeOrder()`, it calls the proxy. The proxy runs the advice and only then calls the real object.
+**Advice runs only when a call goes through the proxy. `this.audit()` goes straight to the real object, so the advice is skipped.**
+
+The proxy is an object Spring creates at startup. It stands in front of the real one and is handed to every bean that asks for `OrderService`:
 
 ```mermaid
 flowchart LR
@@ -120,33 +120,47 @@ flowchart LR
   BPP["BPP after-init"] -. "creates" .-> P
 ```
 
-From here on the code is running inside the real object, and `this` is that object. `this.audit()` is a direct call to the real object that doesn't go through the proxy, so the advice doesn't run. This is called self-invocation. `@Transactional`, `@Async` and `@Cacheable` use the same proxy mechanism, so they have the same problem.
+| Case | What happens |
+| --- | --- |
+| A `this` call (self-invocation) | The advice doesn't run, and neither do `@Transactional`, `@Async`, `@Cacheable` |
+| `private`, `static`, `final` methods | The default proxy is a subclass (CGLIB) and can't override them. A `final` one also runs on the proxy, whose fields are `null`, often causing a `NullPointerException` |
 
-My usual fix is to move `audit` to another bean. Injecting the bean into itself with `@Lazy` works too, but the next reader will wonder why a class needs itself. AspectJ goes straight into the bytecode and catches internal calls as well, at the price of an extra step in the build or at startup. An ordinary business app rarely needs it.
-
-Another case looks exactly the same. Spring Boot creates proxies by generating a subclass (CGLIB), and a subclass can't override `private`, `static` or `final` methods. The aspect skips all three. A `final` method also runs directly on the proxy object, where all your fields are `null`, so you often see a `NullPointerException` before you notice that the aspect didn't run.
+| Fix for self-invocation | Trade-off |
+| --- | --- |
+| Move `audit` to another bean | The usual choice |
+| Inject the bean into itself with `@Lazy` | Works, but puzzles the next reader |
+| AspectJ in the bytecode | Catches internal calls too, adds a step to the build or startup, rarely needed in a business app |
 
 ## Ordering several aspects with `@Order`
 
-Now add an aspect that checks permissions. It should stand on the very outside, so that a rejected request never opens a transaction and isn't counted in the timings. Give it `@Order(1)` and the timing one `@Order(2)`. The smaller number goes in first and comes out last, like an outer shell.
+**The smaller `@Order` number goes in first and comes out last. State it for every aspect whose order matters.**
 
-`@Transactional` has the lowest precedence by default, which puts it right next to the method. A hand-written aspect without `@Order` lands on that same level, and when two are equal Spring makes no promise about which wraps which. For a logging aspect, either order is fine. For retry, the wrong order causes errors: inside the transaction, the second attempt runs on a transaction already marked for rollback.
+| Aspect | Position | Why |
+| --- | --- | --- |
+| Permission check | `@Order(1)`, outermost | A rejected request opens no transaction and isn't timed |
+| Timing | `@Order(2)` | |
+| `@Transactional` | Lowest by default, next to the method | An aspect without `@Order` lands here too, and Spring doesn't promise which wraps which |
 
-Since Spring 7 you don't have to write a retry aspect yourself. Turn on `@EnableResilientMethods` and put `@Retryable` on the `@Transactional` method. In a test run with a method that throws on its first call, the first transaction rolled back, a new one began, and only then came the second attempt.
+Retry in the wrong place causes errors: inside the transaction, the second attempt runs on a transaction already marked for rollback.
+
+Since Spring 7, turn on `@EnableResilientMethods` and put `@Retryable` on the `@Transactional` method. In a test run, the first transaction rolled back, a new one began, and only then came the second attempt.
 
 ## A BeanPostProcessor can create a bean too early to be proxied
 
-The proxy is made by a `BeanPostProcessor` (BPP). A BPP is where Spring lets you look at each bean that was just built and return a different object if you want to. BPPs are beans too, so Spring has to create them before all the ordinary ones.
+**A business bean in a `BeanPostProcessor`'s constructor is created too early, so it may never get a proxy.**
 
-Say you write a BPP that takes `AuditService` in its constructor. To create the BPP, Spring has to create `AuditService` right then, when the proxy creator may not be ready yet. From then until the app stops, `AuditService` has no proxy: its `@Transactional` opens no transaction and its `@Async` runs synchronously. The only sign is one WARN line at startup:
+A `BeanPostProcessor` (BPP) sees each bean just built and may return a different object, which is how proxies are made. Spring creates BPPs before ordinary beans. If one takes `AuditService` in its constructor, that bean is created when the proxy creator may not be ready.
+
+From then on its `@Transactional` opens no transaction and its `@Async` runs synchronously. The only sign is one WARN line at startup:
 
 ```text
 Bean 'auditService' ... is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying)
 ```
 
-Declare BPPs with a `static` `@Bean` method and keep business beans out of their constructors. If you really need one, take an `ObjectProvider<AuditService>` and fetch it while processing beans. If you only need some setup for a single bean, `@PostConstruct` is enough and there is no BPP to write.
-
-Because these failures rarely show up clearly in the log, give each aspect a test: call the method from another bean, count how many times the advice ran, and check that `AopUtils.isAopProxy(bean)` is `true`. Keep pointcuts narrow as well. `execution(* *(..))` matches the framework's own beans, and startup gets noticeably slower.
+- Declare BPPs with a `static` `@Bean` method and keep business beans out of the constructor. If you need one, take an `ObjectProvider<AuditService>` and fetch it while processing beans.
+- For setup on a single bean, `@PostConstruct` is enough.
+- Test each aspect: call it from another bean, count how often the advice ran, check that `AopUtils.isAopProxy(bean)` is `true`.
+- Keep pointcuts narrow. `execution(* *(..))` matches the framework's own beans and slows startup.
 
 ## Exercises
 

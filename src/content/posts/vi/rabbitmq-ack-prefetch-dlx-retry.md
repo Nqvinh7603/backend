@@ -33,23 +33,31 @@ Message lỗi mà cứ trả thẳng về queue thì nó quay lại ngay và ăn
 - Retry bằng `Thread.sleep` trong listener, nên consumer đứng chờ và cả queue chậm.
 ::::
 
-Ai đó gửi vào hệ thống một event `OrderPaid` với mã tiền tệ `VND2`. Không có loại tiền nào như vậy, nên listener ném exception. RabbitMQ thấy chưa xong thì giao lại, listener lại ném. Bốn nghìn lần một giây, CPU 100%, và 50.000 message bình thường đứng chờ phía sau.
-
-Listener ném exception như vậy là đúng. Hệ thống còn thiếu cấu hình cho biết message lỗi phải được chuyển đi đâu.
+Ai đó gửi event `OrderPaid` với mã tiền tệ `VND2`, một loại tiền không tồn tại, nên listener ném exception. RabbitMQ thấy chưa xong thì giao lại, listener lại ném. Bốn nghìn lần một giây, CPU 100%, và 50.000 message bình thường đứng chờ phía sau.
 
 ## Ack, nack và requeue trong RabbitMQ
 
-RabbitMQ giữ message cho tới khi consumer báo đã xong, gọi là ack. Consumer chết giữa chừng, chưa kịp ack, thì message được giao cho consumer khác kèm cờ `redelivered=true`. Nhờ vậy mà không mất việc, và cũng vì vậy mà một việc có thể chạy hai lần, nên bước trừ tiền phải chịu được [xử lý trùng](https://steelreed.com/posts/idempotency-trong-he-thong-phan-tan/).
+**Spring AMQP mặc định trả message lỗi về lại queue, nên một lỗi vĩnh viễn sẽ lặp mãi trên queue classic.**
 
-Khi không xử lý được, consumer từ chối message và chọn một trong hai đường. `requeue=true` trả nó về queue, và nó được giao lại gần như tức thì. `requeue=false` thì bỏ nó đi, hoặc chuyển sang dead-letter exchange (DLX) nếu queue có khai báo.
+| Consumer làm gì | Message đi đâu |
+| --- | --- |
+| Ack | Xong, xoá khỏi queue |
+| Chết trước khi ack | Giao cho consumer khác, kèm `redelivered=true` |
+| Từ chối, `requeue=true` | Về lại queue, được giao lại gần như tức thì |
+| Từ chối, `requeue=false` | Sang dead-letter exchange (DLX) nếu có khai báo, không thì bị bỏ |
 
-Spring AMQP mặc định đi đường thứ nhất mỗi khi listener ném exception. Với queue classic, vòng lặp đó không có điểm dừng, một message như vậy gọi là poison message. Quorum queue thì có giới hạn: từ RabbitMQ 4.0, message bị trả lại quá 20 lần sẽ không được giao nữa. Lúc đó, nếu queue có DLX thì message được chuyển sang DLX. Nếu không có, message bị xoá, và bạn mất luôn đơn `VND2` mà không còn dữ liệu để kiểm tra.
+Một việc có thể chạy hai lần, nên bước trừ tiền phải chịu được [xử lý trùng](https://steelreed.com/posts/idempotency-trong-he-thong-phan-tan/).
+
+Message lần nào xử lý cũng lỗi gọi là poison message. Quorum queue từ RabbitMQ 4.0 dừng giao sau 20 lần bị trả lại. Không có DLX thì message bị xoá, mất luôn dữ liệu để kiểm tra.
 
 ## Retry có backoff bằng dead-letter exchange và TTL
 
-Trước khi retry, cần phân biệt hai loại lỗi. Mã tiền tệ `VND2` thử lại bao nhiêu lần cũng vẫn sai. Lỗi vĩnh viễn như vậy đi thẳng sang một queue riêng, thường đặt tên là parking lot, kèm cảnh báo để có người mở ra xem. Còn database timeout hay đối tác trả 503 thì vài giây nữa có thể hết, đáng thử lại, miễn là có khoảng nghỉ và có giới hạn.
+**Lỗi tạm thời thì chuyển sang queue chờ rồi thử lại có giới hạn, lỗi vĩnh viễn thì cất ngay cho người xem.**
 
-Đừng nghỉ bằng `Thread.sleep` trong listener, vì vài message lỗi là cả consumer đứng im. Hãy chuyển message sang một queue khác để chờ.
+| Loại lỗi | Ví dụ | Xử lý |
+| --- | --- | --- |
+| Vĩnh viễn | Mã tiền tệ `VND2` | Sang queue parking lot, kèm cảnh báo |
+| Tạm thời | Database timeout, đối tác trả 503 | Chờ rồi thử lại, có giới hạn |
 
 ```mermaid
 flowchart LR
@@ -61,7 +69,7 @@ flowchart LR
   C -->|"quá 3 lần"| PL["Queue parking-lot"]
 ```
 
-`retry-10s` là một queue không có consumer nào. Message vào đó, nằm đủ 10 giây (TTL) thì hết hạn, và DLX của chính queue này đưa nó về lại `orders`.
+`retry-10s` không có consumer. Message nằm đủ 10 giây (TTL) thì hết hạn, và DLX của queue này đưa nó về `orders`. Đừng dùng `Thread.sleep` trong listener, vài message lỗi là cả consumer đứng im.
 
 ```java
 @Bean Queue orders() {
@@ -74,11 +82,10 @@ flowchart LR
 }
 ```
 
-Chuỗi rỗng là default exchange, nó đưa message tới đúng queue có tên trùng routing key. Nhiều hướng dẫn cho queue chờ trỏ về exchange chính. Làm vậy thì mọi service khác cùng bind vào exchange đó cũng nhận lại message, dù lần đầu chúng đã xử lý ổn.
+- Chuỗi rỗng là default exchange, đưa message tới queue có tên trùng routing key. Trỏ về exchange chính thì mọi service khác bind vào đó cũng nhận lại message.
+- Đặt TTL theo queue. RabbitMQ chỉ cho hết hạn ở đầu hàng, nên TTL theo message thì cái 60 giây chặn cái 1 giây đứng sau.
 
-Đặt TTL theo queue, đừng đặt theo từng message, vì RabbitMQ chỉ cho hết hạn khi message đứng ở đầu hàng. Một message 60 giây sẽ chặn cái 1 giây đứng sau nó.
-
-Phần còn lại là listener chọn đường. Số lần đã chờ nằm trong header `x-death`:
+Listener chọn đường theo số lần đã chờ, nằm trong header `x-death`:
 
 ```java
 @RabbitListener(queues = "orders", concurrency = "4")
@@ -99,15 +106,26 @@ void onOrder(OrderPaid event, @Header(name = "x-death", required = false)
 // spring.rabbitmq.listener.simple.default-requeue-rejected: false   // mặc định là true
 ```
 
-Có một loại lỗi không vào tới `try`: JSON hỏng thì nổ ngay lúc Spring đổi message thành `OrderPaid`. Spring coi đó là lỗi vĩnh viễn và đẩy sang DLX. Với cách dựng này, 10 giây sau nó quay lại, lại hỏng, và lần này Spring bỏ hẳn, chỉ để lại một dòng log. Nếu cần giữ những message như vậy thì nhận `Message` thô rồi tự đổi trong `try`.
+JSON hỏng thì lỗi trước khi vào `try`. Spring đẩy nó sang DLX, 10 giây sau nó quay lại, hỏng tiếp và bị bỏ hẳn, chỉ còn một dòng log. Cần giữ thì nhận `Message` thô rồi tự đổi trong `try`.
 
-Từ RabbitMQ 4.3, quorum queue biết tự chờ. Đặt `x-delayed-retry-type=failed` và `x-delayed-retry-min=10000` thì message bị trả lại nghỉ 10 giây, lần sau 20 giây, cứ thế tăng. Lỗi tạm thời cứ requeue như thường, `x-delivery-limit` để 3, DLX trỏ sang parking lot, và mấy queue chờ bỏ đi được. Dựng mới thì mình chọn cách này, với Spring AMQP từ 4.0.6, 4.1.2 hoặc 4.2. Bản cũ hơn trả message bằng `nack`, thứ mà broker 4.3 không còn đếm vào giới hạn.
+Dựng mới trên RabbitMQ 4.3 thì mình để quorum queue tự chờ, bỏ các queue chờ:
+
+- `x-delayed-retry-type=failed`, `x-delayed-retry-min=10000`: nghỉ 10 giây, lần sau 20 giây, cứ thế tăng.
+- Lỗi tạm thời requeue như thường, `x-delivery-limit` để 3, DLX trỏ sang parking lot.
+- Cần Spring AMQP từ 4.0.6, 4.1.2 hoặc 4.2. Bản cũ trả bằng `nack`, broker 4.3 không đếm vào giới hạn.
 
 ## Chọn prefetch theo thời gian xử lý message
 
-Broker không đợi ack xong một message rồi mới giao message tiếp. Nó giao trước nhiều message, tối đa bằng prefetch, và Spring AMQP mặc định là 250. Việc nào cũng mất vài mili giây thì con số đó tốt. Việc xuất hoá đơn mất 5 giây thì worker A đang giữ hơn 20 phút việc chưa làm, trong khi worker B mới khởi động lại không nhận được message nào.
+**Prefetch là số message giao trước cho một consumer, việc càng chậm thì càng phải để thấp.**
 
-Việc chậm hoặc lúc nhanh lúc chậm thì để từ 1 tới 10. Việc nhanh và đều thì 100 tới 300. Đừng quên thời hạn ack: quorum queue mặc định chờ 30 phút, quá đó thì lấy message lại giao cho người khác. Việc chạy hàng giờ nên ghi vào bảng, ack ngay, rồi theo dõi trạng thái ở bảng.
+| Việc | Prefetch |
+| --- | --- |
+| Nhanh và đều, vài mili giây | 100 tới 300 (Spring AMQP mặc định 250) |
+| Chậm hoặc lúc nhanh lúc chậm | 1 tới 10 |
+
+Với 250 và việc xuất hoá đơn 5 giây, worker A giữ hơn 20 phút việc chưa làm, còn worker B mới khởi động lại không nhận được gì.
+
+Quorum queue mặc định chờ ack 30 phút rồi giao cho người khác. Việc chạy hàng giờ thì ghi vào bảng, ack ngay, theo dõi trạng thái ở bảng.
 
 ## Bài tập
 

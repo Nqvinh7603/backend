@@ -81,11 +81,13 @@ Cookie ở domain cha chỉ dùng được trong một domain và tin mọi subd
 - Đặt token trong cookie domain cha nên một subdomain bị chiếm là lộ phiên.
 ::::
 
-API đặt vé có kiểm quyền: `hasAuthority('bookings:read')` rồi mới `findById(id)`. Một khách đang xem vé của mình ở `/bookings/1042`, tò mò đổi thành `/bookings/1043`, và thấy vé của người khác. Tối đó có script chạy hết dãy số. Sáng ra, 38.000 booking đã lộ.
+API đặt vé có kiểm quyền: `hasAuthority('bookings:read')` rồi mới `findById(id)`. Một khách đang xem vé của mình ở `/bookings/1042`, đổi thành `/bookings/1043` và thấy vé của người khác. Tối đó có script chạy hết dãy số, sáng ra 38.000 booking đã lộ.
 
 ## Lỗi IDOR khi API kiểm permission mà quên kiểm chủ sở hữu
 
-`bookings:read` nói người này được đọc vé. Nó không nói gì về chủ của vé 1043. Lỗi này tên là IDOR (insecure direct object reference), thuộc nhóm Broken Access Control, nhóm đứng đầu OWASP Top 10. Nó khó thấy vì nhìn vào code thì rõ ràng có dòng kiểm quyền.
+**Permission chỉ nói người này được đọc vé, không nói vé nào. API phải kiểm thêm chủ sở hữu, tốt nhất là ngay trong câu truy vấn.**
+
+Lỗi này tên là IDOR (insecure direct object reference), thuộc nhóm Broken Access Control đứng đầu OWASP Top 10. Nó khó thấy vì trong code vẫn có dòng kiểm quyền. API trên bỏ sót ô thứ ba:
 
 ```mermaid
 flowchart LR
@@ -93,8 +95,6 @@ flowchart LR
   P --> O["Trên đối tượng nào: owner, tenant"]
   O --> D["Dữ liệu"]
 ```
-
-Ô thứ ba là chỗ API kia bỏ sót. Mình đặt nó ngay trong câu truy vấn, ở method phía dưới:
 
 ```java
 @Bean
@@ -117,31 +117,52 @@ BookingDto get(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
 }
 ```
 
-Vé của người khác thì trả 404, giống hệt vé không tồn tại. Trả 403 là gián tiếp xác nhận vé 1043 có thật. Hệ thống cho nhiều công ty thuê chung thì lọc thêm `tenant_id`, và nên để Hibernate làm hộ bằng `@TenantId`, vì quên ở một câu truy vấn là lộ dữ liệu của cả một công ty.
-
-Đổi id sang UUID làm khó người dò, nhưng id vẫn lọt ra qua link chia sẻ và log. Vì vậy UUID chỉ là lớp bảo vệ phụ, vẫn phải kiểm chủ sở hữu.
+- Vé của người khác thì trả 404, giống vé không tồn tại. Trả 403 là xác nhận vé 1043 có thật.
+- Nhiều công ty dùng chung hệ thống thì lọc thêm `tenant_id`. Nên để Hibernate làm bằng `@TenantId`, vì quên ở một câu là lộ dữ liệu cả công ty.
+- Đổi id sang UUID chỉ là lớp bảo vệ phụ, vì id vẫn lọt ra qua link chia sẻ và log.
 
 ## RBAC kiểm permission trong code, lưu role trong database
 
-Dự án nào cũng hay bắt đầu bằng `hasRole('OPERATOR')` viết thẳng trong code. Rồi có thêm nhân viên hỗ trợ, gần giống OPERATOR nhưng được huỷ vé. Thế là thêm một role, sửa annotation, deploy. Vài năm sau có `OPERATOR_HN`, `OPERATOR_READONLY` và không ai dám xoá cái nào.
+**Code hỏi permission như `flights:create`, còn role là một nhóm permission trong database. Thêm vai trò mới khi đó chỉ cần `INSERT`.**
 
-Cho code hỏi permission, kiểu `flights:create`, còn role chỉ là một nhóm permission nằm trong database. Cho SUPPORT huỷ vé giờ là một câu `INSERT`. App nội bộ có hai ba vai trò và ít khi đổi thì kiểm role thẳng vẫn ổn. Khi luật bắt đầu dựa vào thuộc tính, như "chi nhánh Hà Nội chỉ sửa chuyến bay từ Hà Nội", mới cần nghĩ tới một bộ luật riêng như OPA hay Cedar.
+Viết thẳng `hasRole('OPERATOR')` thì mỗi vai trò mới phải sửa annotation rồi deploy, vài năm sau có `OPERATOR_HN`, `OPERATOR_READONLY` không ai dám xoá.
 
-Nhớ thêm chuyện tiền tố. `hasRole('ADMIN')` tìm chuỗi `ROLE_ADMIN`, `hasAuthority('ADMIN')` tìm đúng `ADMIN`, còn claim `scope` trong token thì Spring đổi thành `SCOPE_...` như code ở trên.
+| Trường hợp | Cách kiểm |
+| --- | --- |
+| App nội bộ, hai ba vai trò ít đổi | Kiểm role thẳng vẫn ổn |
+| Vai trò hay thêm, hay đổi | Permission trong code, role trong database |
+| Luật theo thuộc tính, như "chi nhánh Hà Nội chỉ sửa chuyến bay từ Hà Nội" | Bộ luật riêng như OPA, Cedar |
+
+Nhớ tiền tố: `hasRole('ADMIN')` tìm chuỗi `ROLE_ADMIN`, `hasAuthority('ADMIN')` tìm đúng `ADMIN`, còn claim `scope` trong token được Spring đổi thành `SCOPE_...`.
 
 ## Permission trong JWT giữ quyền cũ tới khi token hết hạn
 
-Để permission trong JWT thì API khỏi hỏi database. Đổi lại, token đã phát thì giữ quyền cũ tới lúc hết hạn. Mình để access token sống 5 tới 15 phút, và với việc nhạy cảm như hoàn tiền thì tra lại quyền ngay lúc đó. Bài 2 là chuyện xảy ra khi token sống 24 giờ.
+**Để permission trong JWT thì khỏi hỏi database, nhưng token đã phát vẫn giữ quyền cũ tới lúc hết hạn.**
+
+- Cho access token sống 5 tới 15 phút.
+- Việc nhạy cảm như hoàn tiền thì tra lại quyền ngay lúc đó.
+
+Bài 2 là chuyện xảy ra khi token sống 24 giờ.
 
 ## SSO cho nhiều app bằng identity provider và OpenID Connect
 
-Công ty làm thêm trang quản trị và muốn đăng nhập một lần dùng cho cả hai (single sign-on, SSO). Cách nhanh nhất là đặt cookie `Domain=domain.com` để mọi subdomain cùng đọc. Cách này chạy được, nhưng mọi subdomain đều nhận được cookie, kể cả trang quảng cáo thuê ngoài làm hay một tên miền còn trỏ tới dịch vụ đã huỷ. Chỉ cần một subdomain bị chiếm là phiên đăng nhập của mọi người có thể bị lộ. Thêm một app ở domain khác thì phải làm lại từ đầu.
+**Muốn đăng nhập một lần cho nhiều app (SSO) thì để một identity provider lo đăng nhập, mỗi app giữ cookie của mình.**
 
-Mình chọn để riêng một nơi lo đăng nhập, gọi là identity provider (IdP), như Keycloak hay Entra ID. Nó giữ mật khẩu, MFA và phiên chung, mỗi app có cookie của mình. Đổi lại bạn có thêm một hệ thống phải vận hành, nên khi chỉ có một app thì chưa cần.
+| Cách | Được gì | Mất gì |
+| --- | --- | --- |
+| Cookie `Domain=domain.com` | Nhanh nhất | Mọi subdomain đều nhận cookie, một cái bị chiếm là phiên của mọi người có thể lộ. App ở domain khác phải làm lại |
+| Identity provider (IdP) như Keycloak, Entra ID | Giữ mật khẩu, MFA và phiên chung một chỗ | Thêm một hệ thống phải vận hành, chỉ có một app thì chưa cần |
 
-App nói chuyện với IdP bằng OpenID Connect, dựng trên OAuth2. Hai cái tên hay bị lẫn vì mỗi cái đưa ra một loại token. OAuth2 cấp access token, cho API biết app được làm gì thay bạn. OpenID Connect thêm ID token, cho app biết bạn là ai. Làm đăng nhập thì kiểm ID token (`iss`, `aud`, `exp`, `nonce`). Nếu lấy access token làm bằng chứng đăng nhập, một token cấp cho app khác cũng đăng nhập được vào app của bạn.
+App nói chuyện với IdP bằng OpenID Connect, dựng trên OAuth2:
 
-Luồng nên dùng cho app có người đăng nhập là authorization code kèm PKCE. Lúc bắt đầu, app gửi trước bản băm của một chuỗi ngẫu nhiên, lúc đổi code lấy token thì đưa chuỗi gốc ra. Ai chặn được code giữa đường cũng không có chuỗi đó. Bài hướng dẫn nào còn dùng implicit hay password grant thì đã cũ, Spring Security 7 đã gỡ hẳn password grant.
+| | Đưa ra | Cho biết |
+| --- | --- | --- |
+| OAuth2 | Access token | API biết app được làm gì thay bạn |
+| OpenID Connect | Thêm ID token | App biết bạn là ai |
+
+Làm đăng nhập thì kiểm ID token (`iss`, `aud`, `exp`, `nonce`). Lấy access token làm bằng chứng thì token cấp cho app khác cũng đăng nhập được vào app của bạn.
+
+Luồng nên dùng là authorization code kèm PKCE: app gửi trước bản băm của một chuỗi ngẫu nhiên, lúc đổi code lấy token mới đưa chuỗi gốc. Ai chặn được code cũng không có chuỗi đó. Tránh implicit và password grant, Spring Security 7 đã gỡ hẳn password grant.
 
 ## Bài tập
 

@@ -136,13 +136,11 @@ else if (tier == Tier.PREMIUM) fee = amount.multiply(new BigDecimal("0.005"));
 else                           fee = BigDecimal.ZERO;   // VIP
 ```
 
-Đoạn tính phí chuyển tiền này nằm ở 9 file. Công ty thêm hạng `CORPORATE`, bạn nhờ AI sửa, nó sửa 8 file rồi báo xong. File thứ 9 là phần xuất hoá đơn. Ở đó `CORPORATE` không khớp nhánh nào nên rơi xuống `else`, phí bằng 0. Một tuần sau mới có người để ý, lúc đó đã có 1.200 giao dịch không thu phí.
-
-Java không báo gì vì với nó đoạn code vẫn đúng. Chừng nào cách tính phí còn nằm ở chỗ gọi, mỗi hạng mới lại là một lần đi tìm cho đủ 9 chỗ.
+Đoạn tính phí chuyển tiền này nằm ở 9 file. Công ty thêm hạng `CORPORATE`, AI sửa 8 file rồi báo xong. Ở file thứ 9, `CORPORATE` rơi xuống `else` nên phí bằng 0. Một tuần sau mới có người để ý, lúc đó đã có 1.200 giao dịch không thu phí.
 
 ## Dùng đa hình với interface để thay chuỗi if
 
-Thử để chỗ gọi chỉ hỏi "phí cho số tiền này là bao nhiêu", còn trả lời ra sao là việc của từng loại phí:
+**Để mỗi loại phí tự biết cách tính của mình, thì thêm loại mới chỉ là thêm một class, chỗ gọi giữ nguyên.**
 
 ```java
 interface FeePolicy { BigDecimal feeFor(BigDecimal amount); }
@@ -159,9 +157,12 @@ record PercentFee(BigDecimal rate) implements FeePolicy {
 BigDecimal fee = policy.feeFor(amount);   // thay cho cả chuỗi if
 ```
 
-Interface quy định một class phải có những method nào: class nào ghi `implements FeePolicy` thì phải có method `feeFor`. Ở đây có hai class như vậy, một cái thu phí cố định, một cái thu theo phần trăm. `record` là cách viết ngắn cho class chỉ giữ vài giá trị không đổi.
+Interface quy định class phải có những method nào. `record` là cách viết ngắn cho class chỉ giữ vài giá trị không đổi. Cùng một lời gọi mà mỗi loại chạy bản của mình thì gọi là đa hình (polymorphism):
 
-Dòng cuối luôn giống nhau, nhưng chạy ra cách tính nào thì tuỳ object đang nằm trong `policy`. Chuyển 200.000 với `PercentFee` 0,5% ra 1.000, với `FlatFee` ra 1.100. Cùng một lời gọi mà mỗi loại chạy bản của mình thì gọi là đa hình (polymorphism). `CORPORATE` cần cách tính riêng thì viết thêm một class, không phải mở lại 9 file kia.
+| Object trong `policy` | `policy.feeFor(200.000)` |
+| --- | --- |
+| `FlatFee` | 1.100 |
+| `PercentFee` 0,5% | 1.000 |
 
 ```mermaid
 flowchart LR
@@ -171,19 +172,23 @@ flowchart LR
   I -.-> X["Loại mới:<br/>thêm class, không sửa người gọi"]
 ```
 
-Vẫn cần một chỗ nối hạng khách với loại phí. Để ở enum `Tier`, mỗi hạng mang sẵn một `FeePolicy`, thì thêm hạng mà quên phí là không biên dịch được.
+Nối hạng khách với loại phí ở enum `Tier`, mỗi hạng mang sẵn một `FeePolicy`. Thêm hạng mà quên phí là không biên dịch được.
 
 ## Override chọn method lúc chạy, overload chọn lúc biên dịch
 
-Trong `FeePolicy policy = new PercentFee(rate)` có hai kiểu. Bên trái là kiểu khai báo, bên phải là kiểu thật của object. Compiler chỉ nhìn kiểu khai báo, nên `policy.rate()` bị báo lỗi dù `PercentFee` có method đó. Tới lúc chạy, Java nhìn kiểu thật để chọn bản `feeFor`.
+**Kiểu khai báo quyết định gọi được method nào và chọn overload. Kiểu thật của object quyết định bản override nào chạy.**
 
-Class con viết lại method đã có ở class cha hay interface gọi là override. Ghi `@Override` lên trên thì gõ sai tên là compiler báo ngay.
+| | Override | Overload |
+| --- | --- | --- |
+| Là gì | Class con viết lại method của class cha hay interface | Nhiều method trùng tên, khác tham số |
+| Ví dụ | `FeePolicy policy = new PercentFee(rate)`, `feeFor` chạy bản của `PercentFee` | `Object x = "chào"`, `print(x)` chạy bản `print(Object o)`, không chạy `print(String s)` |
 
-Overload có tên gần giống nhưng là việc khác: nhiều method trùng tên, khác tham số. Giả sử có `print(Object o)` và `print(String s)`. Biến khai báo `Object x = "chào"`, gọi `print(x)` thì bản `Object` chạy, dù bên trong là chuỗi. Overload được chốt từ lúc biên dịch, theo kiểu khai báo.
+- `policy.rate()` bị báo lỗi dù `PercentFee` có method đó, vì compiler chỉ nhìn kiểu khai báo `FeePolicy`.
+- Ghi `@Override` thì gõ sai tên method là compiler báo ngay.
 
 ## Dùng đóng gói để Account tự kiểm số dư
 
-Có phí rồi thì trừ tiền. Kiểu hay gặp là `Account` có `getBalance` và `setBalance`, chỗ gọi lấy số dư ra so, trừ, rồi gán lại. Field đúng là `private`, nhưng luật "không được rút quá số dư" lại nằm bên ngoài, ở từng chỗ gọi. Chỉ cần một chỗ quên kiểm là sai, giống đoạn tính phí nằm ở 9 file.
+**Đóng gói (encapsulation) là để object giữ dữ liệu cùng với luật của dữ liệu đó, nên không chỗ gọi nào quên kiểm được.**
 
 ```java
 class Account {
@@ -195,15 +200,20 @@ class Account {
 }
 ```
 
-Giờ muốn rút tiền thì phải gọi `withdraw`, và method này luôn kiểm số dư trước. Để object giữ dữ liệu cùng với luật của nó như vậy gọi là đóng gói (encapsulation). Khi duyệt code mà gặp một class toàn getter với setter, mình đi tìm xem luật của nó đang nằm ở đâu. Thường là nằm rải ở nhiều nơi, và có nơi thiếu.
+Nếu `Account` chỉ có `getBalance` và `setBalance` thì field vẫn `private`, nhưng luật "không được rút quá số dư" nằm ở từng chỗ gọi. Gặp class toàn getter với setter, hãy tìm xem luật của nó đang nằm ở đâu.
 
 ## Dùng composition thay cho extends khi cần tái sử dụng code
 
-Viết `class B extends A` thì B có sẵn những gì A có. Đó là kế thừa (inheritance), nghe rất tiện nên dễ bị lạm dụng.
+**Kế thừa làm class con phụ thuộc vào code bên trong class cha, nên hãy chọn composition trước.**
 
-Ví dụ bạn muốn một `HashSet` biết đếm số lần thêm. Bạn cho class của mình `extends HashSet`, override `add` để cộng 1 và `addAll` để cộng số phần tử. Gọi `addAll` với 3 phần tử, bộ đếm ra 6. Bên trong `HashSet`, `addAll` lại gọi `add` cho từng cái, nên mỗi phần tử bị đếm hai lần. Class con đúng hay sai phụ thuộc vào code bên trong class cha, thứ bạn không viết và có thể đổi ở bản Java sau.
+| Cách | Bộ đếm khi `addAll` 3 phần tử vào một `HashSet` biết đếm |
+| --- | --- |
+| `extends HashSet`, override `add` và `addAll` để cộng | Ra 6, vì `addAll` của `HashSet` lại gọi `add` cho từng phần tử |
+| Giữ một `HashSet` trong field rồi gọi tới nó (composition) | Không gặp lỗi này |
 
-Giữ một `HashSet` trong field rồi gọi tới nó thì không gặp lỗi này. Cách đó gọi là composition, và là cách mình chọn trước. `extends` để dành cho khi class con đứng vào bất cứ chỗ nào của class cha mà code ở đó vẫn đúng. Yêu cầu này có tên là nguyên tắc Liskov, bài tập 1 cho thấy nó bị phá ra sao.
+Code bên trong class cha là thứ bạn không viết, và có thể đổi ở bản Java sau.
+
+Chỉ dùng `extends` khi class con đứng vào bất cứ chỗ nào của class cha mà code ở đó vẫn đúng. Yêu cầu này tên là nguyên tắc Liskov, bài tập 1 cho thấy nó bị phá ra sao.
 
 ## Bài tập
 

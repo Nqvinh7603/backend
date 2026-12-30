@@ -106,15 +106,13 @@ due dates = [2026-02-28, 2026-03-31, 2026-04-30]
 - Khách ở Nhật mua: ngày đến hạn theo lịch nào, cần lưu thêm gì?
 ::::
 
-Homestay ở Đà Nẵng, server chạy giờ UTC. Lúc 6:30 sáng 24/12, một khách mở app và đặt được phòng cho đêm 23/12, một đêm đã trôi qua. Đoạn kiểm tra đọc qua thì thấy đúng: nếu ngày nhận phòng trước `LocalDate.now()` thì từ chối.
-
-Lúc đó ở UTC mới 23:30 ngày 23. Với server, hôm nay vẫn là 23/12, nên ngày nhận phòng không hề ở quá khứ. Lỗi này chỉ hiện trong khoảng từ nửa đêm tới 7 giờ sáng giờ Việt Nam, nên không ai gặp khi ngồi test ban ngày.
+Homestay ở Đà Nẵng, server chạy giờ UTC. Lúc 6:30 sáng 24/12, một khách đặt được phòng cho đêm 23/12, một đêm đã trôi qua, dù code có từ chối ngày nhận phòng trước `LocalDate.now()`. Lúc đó ở UTC mới 23:30 ngày 23. Lỗi chỉ hiện từ nửa đêm tới 7 giờ sáng giờ Việt Nam, nên test ban ngày không ai gặp.
 
 ## `LocalDate.now()` lấy ngày theo múi giờ của server
 
-`LocalDate.now()` không có tham số thì lấy múi giờ của máy đang chạy. Trên laptop của bạn là giờ Việt Nam, trên server là UTC, nên hai nơi ra hai kết quả.
+**Để server chạy UTC, còn chỗ nào cần ngày trên lịch thì truyền rõ múi giờ của nơi có khách.**
 
-Cứ để server, database và container chạy UTC, như vậy log và dữ liệu khớp nhau. Còn chỗ nào cần ngày trên lịch thì truyền rõ múi giờ, ở đây là múi giờ của homestay:
+`LocalDate.now()` không tham số dùng múi giờ của máy đang chạy, nên laptop và server ra hai kết quả.
 
 ```java
 // zone nằm trong dữ liệu của homestay; clock được inject vào
@@ -122,25 +120,32 @@ LocalDate today = LocalDate.now(clock.withZone(homestay.zone()));
 long nights = ChronoUnit.DAYS.between(checkIn, checkOut);   // hai LocalDate
 ```
 
-`Clock` ở đây là để test. Trong test bạn truyền vào một `Clock` cố định ở 23:30 UTC, nên chạy test giờ nào cũng tái hiện được lỗi vừa rồi.
-
-Tên múi giờ nên viết bằng `ZoneId.of("Asia/Ho_Chi_Minh")`. Gõ nhầm thành `Asia/Hanoi`, một tên không có thật, thì `ZoneId` ném lỗi ngay. Class cũ `TimeZone` thì không báo lỗi mà trả về GMT, nên giờ bị lệch 7 tiếng.
+- Server, database và container cùng chạy UTC thì log và dữ liệu khớp nhau.
+- `Clock` là để test: truyền một `Clock` cố định ở 23:30 UTC thì giờ nào cũng tái hiện được lỗi trên.
+- Dùng `ZoneId.of("Asia/Ho_Chi_Minh")`. Gõ nhầm thành `Asia/Hanoi`, `ZoneId` ném lỗi ngay, còn class cũ `TimeZone` trả về GMT và giờ lệch 7 tiếng.
 
 ## Epoch tính bằng giây khác epoch tính bằng mili giây
 
-Cùng tuần đó, có người thấy token đăng nhập không bao giờ hết hạn. Trong code là `exp = System.currentTimeMillis() + 3600_000`, nghĩa là một giờ nữa.
+**Epoch của Java và JavaScript đếm mili giây, của JWT và Unix đếm giây. Nhầm đơn vị thì token gần như không hết hạn.**
 
-Máy tính giữ một khoảnh khắc bằng một con số: đã bao lâu kể từ 0 giờ ngày 1/1/1970 theo UTC, gọi là epoch. Con số này ở múi giờ nào cũng như nhau, nhưng đơn vị thì mỗi hệ thống dùng một kiểu. Java và JavaScript đếm mili giây, còn JWT và Unix đếm giây. Đưa mili giây vào chỗ cần giây thì ra một năm rất xa, nên token ở trên sống hơn 50.000 năm:
+Epoch là thời gian đã trôi qua kể từ 0 giờ ngày 1/1/1970 theo UTC, giống nhau ở mọi múi giờ. Có người viết hạn token là `exp = System.currentTimeMillis() + 3600_000`, và token sống hơn 50.000 năm:
 
 ```java
 Instant.ofEpochSecond(1695718262342L);   // +55705-03-04T18:39:02Z
 ```
 
-Nhìn số chữ số là đoán được: thời nay epoch giây có 10 chữ số, mili giây có 13. Mình ghi luôn đơn vị vào tên field, kiểu `expiresAtEpochSeconds`. Còn trong JSON thì gửi chuỗi dạng `2023-09-25T09:20:52Z` (chuẩn RFC 3339), cả người đọc lẫn chương trình đều không phải đoán đơn vị.
+| Đơn vị | Số chữ số thời nay |
+| --- | --- |
+| Giây | 10 |
+| Mili giây | 13 |
+
+Ghi đơn vị vào tên field, kiểu `expiresAtEpochSeconds`. Trong JSON thì gửi chuỗi `2023-09-25T09:20:52Z` (chuẩn RFC 3339) để không ai phải đoán.
 
 ## `plusDays(1)` khác cộng 24 giờ vào ngày đổi giờ
 
-Việt Nam không đổi giờ theo mùa nên lỗi này dễ bị bỏ qua, tới khi app có khách ở châu Âu. Ở Paris, một năm có một ngày dài 23 giờ và một ngày dài 25 giờ. Nhắc khách trả phòng lúc 9 giờ sáng hôm sau, vào đúng đêm đổi giờ:
+**`plusDays(1)` giữ nguyên giờ địa phương. Cộng 24 giờ thì lệch một tiếng vào ngày đổi giờ theo mùa.**
+
+Việt Nam không đổi giờ, nhưng ở Paris mỗi năm có một ngày 23 giờ và một ngày 25 giờ. Nhắc khách trả phòng lúc 9 giờ sáng hôm sau, đúng đêm đổi giờ:
 
 ```java
 ZoneId paris = ZoneId.of("Europe/Paris");
@@ -149,13 +154,16 @@ before.plusDays(1);                 // 2024-03-31T09:00+02:00[Europe/Paris]
 before.plus(Duration.ofHours(24));  // 2024-03-31T10:00+02:00[Europe/Paris]
 ```
 
-Lịch hẹn, nhắc việc, "hết hạn cuối ngày mai" thì dùng `plusDays`, vì người dùng tính theo giờ địa phương. Token sống 24 giờ, timeout, giới hạn số lần gọi thì dùng `Duration`.
+| Việc | Dùng |
+| --- | --- |
+| Lịch hẹn, nhắc việc, "hết hạn cuối ngày mai" | `plusDays` |
+| Token sống 24 giờ, timeout, giới hạn số lần gọi | `Duration` |
 
-Đây cũng là lý do đừng lưu `+01:00`. Con số đó chỉ đúng cho Paris vào mùa đông, sang hè là `+02:00`. Tên `Europe/Paris` thì kèm theo cả bộ luật đổi giờ. Luật do chính phủ từng nước quyết và thỉnh thoảng có thay đổi, JDK cập nhật chúng trong các bản vá, nên hãy nâng bản vá JDK đều đặn.
+Đừng lưu `+01:00`, vì sang hè Paris là `+02:00`. Hãy lưu tên `Europe/Paris`, nó kèm cả luật đổi giờ. Luật này thỉnh thoảng thay đổi và JDK cập nhật trong các bản vá, nên hãy nâng bản vá đều đặn.
 
 ## Chọn `Instant`, `LocalDate` hay giờ địa phương kèm `ZoneId`
 
-Gặp một field ngày giờ mới, mình tự hỏi: khách bay sang nước khác thì ngày giờ hiển thị cho họ có phải đổi theo múi giờ mới không?
+**Hãy tự hỏi: khách bay sang nước khác thì ngày giờ hiển thị có phải đổi theo múi giờ mới không?**
 
 ```mermaid
 flowchart TD
@@ -165,11 +173,15 @@ flowchart TD
   LZ -.-> DST["DST: ngày 23 hoặc 25 giờ"]
 ```
 
-Lúc khách trả tiền là một thời điểm, mỗi nơi hiển thị theo giờ của mình, nên dùng `Instant`. Ngày sinh và ngày nhận phòng là ngày trên lịch, ở đâu cũng đọc như nhau, nên dùng `LocalDate` và đừng gắn giờ vào. Cuộc hẹn 9 giờ sáng tháng sau ở Paris thì lưu giờ địa phương kèm `ZoneId`. Nếu đổi sang UTC ngay từ bây giờ mà sau đó luật đổi giờ thay đổi, cuộc hẹn sẽ bị lệch giờ.
+| Giá trị | Kiểu | Vì sao |
+| --- | --- | --- |
+| Lúc khách trả tiền | `Instant` | Mỗi nơi hiển thị theo giờ của mình |
+| Ngày sinh, ngày nhận phòng | `LocalDate` | Ở đâu cũng đọc như nhau, đừng gắn giờ vào |
+| Cuộc hẹn 9 giờ sáng tháng sau ở Paris | Giờ địa phương kèm `ZoneId` | Đổi sang UTC từ bây giờ thì sẽ lệch nếu luật đổi giờ thay đổi |
 
-Khi in ngày ra chuỗi, viết `yyyy`. `YYYY` là năm tính theo tuần, đúng gần như cả năm nhưng tới cuối tháng 12 thì in ngày 30/12/2024 thành `2025-12-30`.
+Khi in ngày ra chuỗi, viết `yyyy`. `YYYY` là năm tính theo tuần, tới cuối tháng 12 thì in ngày 30/12/2024 thành `2025-12-30`.
 
-[Bài sau](https://steelreed.com/posts/luu-ngay-gio-trong-database-va-json/) nói tiếp cách lưu các kiểu này trong PostgreSQL, MySQL và JSON.
+[Bài sau](https://steelreed.com/posts/luu-ngay-gio-trong-database-va-json/) nói cách lưu các kiểu này trong PostgreSQL, MySQL và JSON.
 
 ## Bài tập
 

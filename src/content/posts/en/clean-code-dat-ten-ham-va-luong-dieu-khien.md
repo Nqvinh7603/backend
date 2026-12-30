@@ -89,27 +89,28 @@ return new Booking(user.id(), seat.number());
 - Throwing a plain `RuntimeException`, so clients get 500 instead of 409.
 ::::
 
-Free shipping starts at 500,000 VND, and that number is typed straight into three places: the controller, the pricing service and an email template. You ask an AI to lower it to 300,000. It edits the two files it has open and says it's done. Two weeks later customers complain: the email still says 500,000.
-
-Someone new on the team could easily miss the same spot. People and AI alike find what to edit by typing into a search box and reading names. The third place had no name, only a number in the middle of some HTML, so searching by name didn't find it.
+The free shipping threshold, 500,000 VND, is typed straight into the controller, the pricing service and an email template. You ask an AI to lower it to 300,000; it edits the two files it has open and says it's done. Two weeks later customers complain that the email still says 500,000. The third place was only a number, so searching by name didn't find it.
 
 ## Replace magic numbers with named constants
 
-Declare the threshold as a named constant:
+**Name a business number and the next change is one line, with every use findable by name.**
 
 ```java
 static final long FREE_SHIPPING_THRESHOLD = 500_000;     // one place, not repeated in templates
 ```
 
-The email template receives this value as a parameter. Next time you change one line, and searching for the name shows everywhere it is used.
+The template receives the value as a parameter. John Ousterhout calls editing many files for one rule change amplification. Worse is unknown unknowns: you don't know what you're missing until a customer complains.
 
-John Ousterhout has two good terms for this. When one rule changes and you have to edit many files, that's change amplification, which is tedious, but at least you know where to edit. Not knowing what you're missing is called unknown unknowns, and it's much worse, because the first you hear of it is from a customer.
+| Kind of duplicate | When to merge |
+| --- | --- |
+| Business numbers and rules | The second time |
+| Code that only looks alike | The third time |
 
-Merge business numbers and rules as soon as you see them a second time. Two pieces of code that happen to look alike are another matter. The delivery fee and the return fee may share a formula today, but marketing changes one and the warehouse changes the other. Merge them early and before long the shared function needs a few boolean parameters to serve both. For that kind I wait for the third copy.
+The delivery fee and the return fee share a formula today, but marketing and the warehouse change them separately. Merge early and the shared function needs boolean parameters to serve both.
 
 ## Name boolean methods after the question they answer
 
-`checkStock("A1", 3)` returns `true`. Is it in stock, or sold out? Or did it just reserve three for me? You have to open the method to know. Name it after the question and the name is enough:
+**Name a boolean method after the question it answers, and let it only answer, without changing data.**
 
 ```java
 boolean hasStock(String sku, int qty) {                  // named as a question; a query changes nothing
@@ -117,13 +118,15 @@ boolean hasStock(String sku, int qty) {                  // named as a question;
 }
 ```
 
-If the name is a question, the body should only answer it. If it answers and also quietly takes stock, someone will call it one more time for a log line and the stock count will be wrong. Taking stock belongs in `reserve`. The exception is operations that have to be combined to be safe across threads, such as `putIfAbsent`.
+When `checkStock("A1", 3)` returns `true`, is it in stock, sold out, or did it just reserve three? You have to open the method to know.
 
-If the repo says `find`, don't add `fetch` for the same thing, even if you like `fetch` better. An AI follows the patterns it finds in the repo, and with two patterns around, new code uses `find` in one place and `fetch` in another. When you're stuck for a name, ask it for a few and take the one that fits the words your team already uses.
+- Taking stock belongs in `reserve`. If the question also takes stock, one extra call for a log line makes the count wrong.
+- The exception is operations that must be combined to be safe across threads, such as `putIfAbsent`.
+- If the repo says `find`, don't add `fetch` for the same thing. An AI follows the repo's patterns, and with two it mixes them.
 
 ## Use guard clauses instead of nested ifs
 
-This booking method checks for the bad cases first, then creates the booking:
+**Check the bad cases first, and the reader has no conditions left to remember at the main work.**
 
 ```java
 public Booking createBooking(User user, Seat seat) {     // guard clauses: edge cases first
@@ -133,15 +136,20 @@ public Booking createBooking(User user, Seat seat) {     // guard clauses: edge 
 }
 ```
 
-With an `if` inside an `if`, the reader has to remember every outer condition down to the last `else`. Here they can look at one bad case and forget it, and by the last line only the real work is left. Checking early like this is called a guard clause.
+This is called a guard clause. With nested `if`s, the reader has to remember every outer condition down to the last `else`.
 
-Exceptions deserve business names too. The outer layer can turn `SeatAlreadyBookedException` into a 409 for the client, while a plain `RuntimeException` can only become a 500.
+Give exceptions business names: `SeatAlreadyBookedException` can become a 409 for the client, a plain `RuntimeException` only a 500.
 
 ## Split functions and add interfaces only when needed
 
-If a 60-line function runs straight from top to bottom without nesting and makes sense in one read, don't split it. Eight small functions make the reader jump back and forth. Split when comments like `// step 2` divide it into chunks, or when the nesting reaches a third level.
+**Every extra function or interface is one more place to open, so add one only when there is a clear sign.**
 
-The same goes for interfaces: wait until there is a real second implementation. And every time you refactor, run a test that compares the old results with the new ones. The first exercise shows why. How to do that with a big function that has no tests is in [part 2](https://steelreed.com/en/posts/clean-code-loi-boundary-va-refactor/).
+| Change | Not yet | Do it when |
+| --- | --- | --- |
+| Split a function | 60 straight lines, clear in one read | Comments like `// step 2`, or a third level of nesting |
+| Add an interface | Only one implementation | There is a real second one |
+
+Every time you refactor, run a test that compares old results with new ones; the first exercise shows why. For a big function with no tests, see [part 2](https://steelreed.com/en/posts/clean-code-loi-boundary-va-refactor/).
 
 ## Exercises
 

@@ -112,13 +112,11 @@ Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh n
 - Key sai cả `hashCode` lẫn `equals` thì index hỏng khác hôm nay thế nào?
 ::::
 
-Đưa 100.000 tài khoản vào `HashMap` với key bình thường, đo được 38 mili giây. Giữ nguyên mọi thứ, chỉ sửa `hashCode()` của key thành `return 42`, thì mất 282 giây, gần 5 phút. Chương trình vẫn đúng, `equals` vẫn đúng, không có cảnh báo nào.
-
-Muốn hiểu vì sao thì phải nhìn vào cái mảng nằm bên trong.
+Đưa 100.000 tài khoản vào `HashMap` với key bình thường, đo được 38 mili giây. Giữ nguyên mọi thứ, chỉ sửa `hashCode()` của key thành `return 42`, thì mất 282 giây, gần 5 phút. Chương trình vẫn đúng, không có cảnh báo nào.
 
 ## HashMap chọn bucket bằng hashCode của key
 
-`HashMap` giữ một mảng các ngăn (bucket), số ngăn luôn là luỹ thừa của 2. Khi bạn `put` hay `get`, nó gọi `hashCode()` của key, trộn các bit cao xuống thấp, rồi lấy vài bit cuối làm số ngăn. Nhờ vậy nó tính ra ngay ngăn cần mở mà không phải dò. Trong ngăn có thể có vài key khác nhau, lúc đó nó mới dùng `equals` để nhận ra đúng cái cần.
+**`hashCode()` cho biết key nằm ở ngăn (bucket) nào, `equals` tìm đúng key trong ngăn đó. Mọi key chung một hash thì dồn hết vào một ngăn.**
 
 ```mermaid
 flowchart LR
@@ -129,27 +127,38 @@ flowchart LR
   T -. "bucket >= 8 và table >= 64" .-> RB["Cây đỏ-đen"]
 ```
 
-Cứ quá 75% số ngăn thì nó gấp đôi mảng, nên bình thường mỗi ngăn chỉ có một hai phần tử, và tra một lần gần như không tốn gì. Với `return 42`, cả 100.000 key đều rơi vào một ngăn.
+Số ngăn luôn là luỹ thừa của 2. Quá 75% số ngăn thì mảng gấp đôi, nên bình thường mỗi ngăn chỉ có một hai phần tử. Ngăn đã có 8 phần tử mà còn thêm, và mảng có từ 64 ngăn, thì ngăn đó đổi sang cây đỏ-đen.
 
-Java có cách giảm bớt thiệt hại. Ngăn đã có 8 phần tử mà còn thêm, và mảng có từ 64 ngăn, thì ngăn đó đổi từ danh sách sang cây đỏ-đen. Nhưng cây cần biết đi trái hay đi phải, và khi mọi hash bằng nhau thì nó phải dựa vào `compareTo`. Cũng đo với 100.000 tài khoản, key xấu có `Comparable` chỉ mất 173 mili giây. Key xấu mà không có `Comparable` thì cây không giúp được, nên mới mất gần 5 phút như ở đầu bài.
+| 100.000 key | Thời gian |
+| --- | --- |
+| Hash bình thường | 38 mili giây |
+| `return 42`, có `Comparable` | 173 mili giây, cây dùng `compareTo` để biết đi trái hay phải |
+| `return 42`, không có `Comparable` | 282 giây, cây không giúp được |
 
-Ít ai viết `return 42`. Lỗi hay gặp trong dự án thật là key có thể thay đổi: `hashCode` tính trên một field, `put` xong field đó đổi, và `get` đi tới một ngăn khác. Bài tập 2 cho thấy hậu quả của lỗi này.
+Lỗi hay gặp trong dự án thật là key có thể thay đổi: `put` xong field dùng để tính `hashCode` bị đổi, và `get` đi tới một ngăn khác (xem bài tập 2).
 
 ## ArrayList tăng 1,5 lần khi mảng đầy
 
-`ArrayList` là một mảng cộng với một số đếm. Lần `add` đầu tiên nó xin 10 ô, đầy thì xin mảng mới lớn hơn khoảng 1,5 lần rồi chép hết sang. Lần chép đó tốn O(n), nhưng mảng càng lớn thì càng lâu mới phải chép lại, nên chia đều ra mỗi `add` vẫn là O(1). Người ta gọi như vậy là amortized.
+**Mỗi lần đầy, `ArrayList` chép sang mảng lớn hơn khoảng 1,5 lần. Nhờ tăng theo tỉ lệ, chia đều ra mỗi `add` vẫn là O(1), gọi là amortized.**
 
-`add` giữ được O(1) là nhờ mảng tăng theo tỉ lệ. Nếu mỗi lần chỉ thêm 10 ô thì tổng công chép thành O(n²). Khi biết trước số phần tử, viết `new ArrayList<>(10_000)` thì không phải chép lần nào.
+Lần `add` đầu tiên xin 10 ô. Một lần chép tốn O(n), nhưng mảng càng lớn thì càng lâu mới phải chép lại. Nếu mỗi lần chỉ thêm 10 ô thì tổng công chép thành O(n²).
+
+Biết trước số phần tử thì viết `new ArrayList<>(10_000)` để không phải chép lần nào.
 
 ## LinkedList thường chậm hơn ArrayList và ArrayDeque
 
-Sách hay viết `LinkedList` chèn vào giữa là O(1). Điều đó chỉ đúng khi bạn đã đứng sẵn ở vị trí cần chèn. Thường thì bạn phải đi từ đầu tới vị trí cần chèn, mỗi bước là nhảy sang một node nằm đâu đó trong bộ nhớ, và CPU phải chờ. `ArrayList` phải dịch các phần tử phía sau, nhưng đó là một lần chép khối nhớ liền nhau, việc mà CPU làm rất nhanh. Mỗi node của `LinkedList` còn tốn khoảng 24 byte, so với 4 byte cho một ô của `ArrayList`.
+**`LinkedList` chèn vào giữa chỉ là O(1) khi đã đứng sẵn ở vị trí cần chèn. Thường thì phải đi từ đầu tới đó, và đoạn đi này chậm.**
 
-Mình chưa gặp mấy chỗ `LinkedList` là lựa chọn đúng. Ngay cả khi thêm bớt ở hai đầu, `ArrayDeque` cũng hơn: nó là một mảng chạy vòng, không tạo node nào. Dùng nó cho cả ngăn xếp lẫn hàng đợi, thay cho class `Stack` cũ mà hầu hết method đều `synchronized`.
+| | `ArrayList` | `LinkedList` |
+| --- | --- | --- |
+| Chèn vào giữa | Chép một khối nhớ liền nhau, CPU làm rất nhanh | Nhảy qua từng node nằm rải rác, CPU phải chờ |
+| Bộ nhớ mỗi phần tử | 4 byte một ô | Khoảng 24 byte một node |
+
+Thêm bớt ở hai đầu thì dùng `ArrayDeque`, một mảng chạy vòng không tạo node nào. Nó làm được cả ngăn xếp lẫn hàng đợi, thay cho class `Stack` cũ mà hầu hết method đều `synchronized`.
 
 ## BlockingQueue có giới hạn để tránh OutOfMemoryError
 
-Khi một thread bỏ việc vào và thread khác lấy ra, bạn cần tính trước trường hợp bên lấy chậm hơn bên bỏ. Hàng đợi không giới hạn thì cứ dài ra tới khi `OutOfMemoryError`, thường vào đúng giờ cao điểm. Vì vậy hãy đặt số phần tử tối đa cho hàng đợi:
+**Bên lấy chậm hơn bên bỏ thì hàng đợi không giới hạn cứ dài ra tới khi `OutOfMemoryError`. Hãy đặt số phần tử tối đa.**
 
 ```java
 Deque<Integer> stack = new ArrayDeque<>();
@@ -160,7 +169,9 @@ BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
 jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false khi đầy: báo quá tải thay vì OOM
 ```
 
-`offer` trả về `false` là lúc bạn còn quyết được: trả 503, bỏ bớt, hay chờ. Cách làm cho bên gửi phải chậm lại theo bên nhận như vậy gọi là backpressure. Nhớ là `Executors.newFixedThreadPool` dùng hàng đợi không giới hạn, muốn có giới hạn phải tự tạo `ThreadPoolExecutor`.
+`offer` trả về `false` thì bạn còn quyết được: trả 503, bỏ bớt, hay chờ. Bắt bên gửi chậm lại theo bên nhận gọi là backpressure.
+
+`Executors.newFixedThreadPool` dùng hàng đợi không giới hạn, muốn có giới hạn phải tự tạo `ThreadPoolExecutor`.
 
 ## Bài tập
 

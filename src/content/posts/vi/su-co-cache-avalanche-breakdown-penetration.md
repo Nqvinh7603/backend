@@ -107,13 +107,11 @@ Tạo 4 `BalanceQueryService` (giả lập 4 instance) chung Redis và DB, chia 
 - Tài khoản 999 vừa được mở sau khi `NOT_FOUND` vào cache thì sao?
 ::::
 
-Để sáng ra trang bán hàng chạy nhanh, team cho một job nạp sẵn 1 triệu sản phẩm vào Redis lúc 00:00, key nào cũng đặt hạn 3600 giây. Chạy thử thấy ổn. Đúng 01:00, cả triệu key biến mất, 10.000 request mỗi giây rơi thẳng xuống một database vốn chỉ nhận chừng 100 câu truy vấn mỗi giây. Connection cạn, request timeout, client gửi lại, và database sập.
-
-Code không có bug nào. Lâu nay cache đỡ 99% lượt đọc, nên không ai để ý rằng database chưa bao giờ phải chịu toàn bộ tải.
+Một job nạp 1 triệu sản phẩm vào Redis lúc 00:00, key nào cũng đặt hạn 3600 giây. Đúng 01:00, cả triệu key biến mất, 10.000 request mỗi giây rơi xuống một database chỉ nhận chừng 100 câu truy vấn mỗi giây, và database sập. Lâu nay cache đỡ 99% lượt đọc, nên không ai để ý database chưa từng chịu toàn bộ tải.
 
 ## Cache avalanche: nhiều key hết hạn cùng lúc
 
-Sự cố trên gọi là cache avalanche. Cách sửa nằm ở chỗ đặt hạn: cộng trừ một khoảng ngẫu nhiên để các key hết hạn rải ra:
+**Avalanche là nhiều key hết hạn cùng lúc. Cộng trừ một khoảng ngẫu nhiên vào hạn để chúng rải ra.**
 
 ```java
 static long ttlWithJitter(long baseSeconds, double jitterRatio) {
@@ -123,15 +121,14 @@ static long ttlWithJitter(long baseSeconds, double jitterRatio) {
 // ttlWithJitter(600, 0.1) -> [644, 623, 553, 645, 651]: hết hạn rải trong 540–660 giây
 ```
 
-Avalanche còn một dạng nặng hơn là cả Redis chết. Có replica và failover thì thời gian chết ngắn lại, nhưng trong vài chục giây đó database vẫn cần được bảo vệ. Giới hạn số truy vấn do cache miss được chạy cùng lúc, chẳng hạn 50, phần dư trả lỗi sớm. Một số khách thấy lỗi vẫn tốt hơn là tất cả cùng thấy lỗi.
+Dạng nặng hơn là cả Redis chết. Replica và failover làm thời gian chết ngắn lại, nhưng trong vài chục giây đó vẫn phải bảo vệ database:
 
-Lúc Redis sống lại cũng phải cẩn thận. Redis có thể không còn key nào, mở hết traffic ngay thì database sập lần hai. Nạp trước những key hay dùng rồi mở dần.
+1. Giới hạn số truy vấn do cache miss chạy cùng lúc, chẳng hạn 50, phần dư trả lỗi sớm để không phải tất cả cùng lỗi.
+2. Redis sống lại có thể không còn key nào. Nạp trước key hay dùng rồi mở traffic dần, nếu không, database sập lần hai.
 
 ## Cache breakdown (stampede): một key nóng hết hạn
 
-Dữ liệu trang chủ nằm trong một key, và ai vào web cũng đọc key đó. Key hết hạn đúng giờ cao điểm thì hàng nghìn request cùng thấy cache trống và cùng chạy một câu truy vấn nặng. Trường hợp này gọi là breakdown, hay stampede.
-
-Bạn chỉ cần một request đi lấy, những request khác đứng chờ kết quả đó. Caffeine có sẵn việc này:
+**Breakdown là một key nóng hết hạn, hàng nghìn request cùng chạy một câu truy vấn nặng. Chỉ cho một request đi lấy, số còn lại chờ.**
 
 ```java
 Cache<Long, Product> local = Caffeine.newBuilder()
@@ -142,23 +139,35 @@ Product p = local.get(id, productRepo::load);     // single-flight: 100 thread c
 // cache.get(key, loader), 100 threads: DB calls = 1
 ```
 
-Nó gộp trong phạm vi một JVM. Có 50 pod thì vẫn là 50 lần nạp, thường thì database chịu được. Key nào nạp quá nặng thì thêm khoá trên Redis, `SET lock:key token NX PX 3000`, để cả cụm chỉ một pod đi nạp. Còn vài key bạn biết trước là nóng, như trang chủ hay hàng flash sale, thì đừng đặt hạn. Cho một job ghi đè lên chúng vài giây một lần.
+| Trường hợp | Cách làm |
+| --- | --- |
+| Bình thường | Caffeine gộp trong một JVM. 50 pod là 50 lần nạp, database thường chịu được |
+| Key nạp quá nặng | Khoá trên Redis, `SET lock:key token NX PX 3000`, cả cụm chỉ một pod đi nạp |
+| Key biết trước là nóng, như trang chủ, hàng flash sale | Không đặt hạn, cho một job ghi đè vài giây một lần |
 
-Nhiều người thêm `@Cacheable(sync = true)` và nghĩ là đủ. Với Caffeine thì nó làm đúng việc trên. Với `RedisCacheManager` cấu hình mặc định thì không có khoá nào cả, các request vẫn cùng nhau đi nạp.
+`@Cacheable(sync = true)` làm đúng việc này với Caffeine. Với `RedisCacheManager` cấu hình mặc định thì không có khoá nào, các request vẫn cùng nhau đi nạp.
 
 ## Cache penetration: request tới id không tồn tại
 
-Gọi `/products/999999999` thì cache không có, database cũng không có, và vì không có gì để lưu nên lần sau lại xuống database. Một con bot quét id ngẫu nhiên là đủ làm cache mất tác dụng. Sự cố này gọi là cache penetration.
+**Penetration là request tới id không tồn tại: cache không có, database cũng không có, nên lần nào cũng xuống database.**
 
-Loại những id sai định dạng ngay ở API. Với id đúng dạng mà không có, lưu luôn câu trả lời "không có" trong 30 tới 60 giây. Bot dùng id mới mỗi lần thì cách này không đủ, và Redis còn đầy những key vô ích. Lúc đó dùng Bloom filter, một cấu trúc rất nhỏ biết chắc id nào chưa từng có: 1 triệu id với tỉ lệ nhầm 1% chỉ tốn 1,14 MB. Nó không xoá được phần tử, nên lâu lâu phải dựng lại.
+| Loại id | Cách chặn |
+| --- | --- |
+| Sai định dạng | Loại ngay ở API |
+| Đúng dạng mà không có | Cache câu trả lời "không có" trong 30 tới 60 giây |
+| Bot dùng id mới mỗi lần | Bloom filter, vì cache "không có" chỉ làm Redis đầy key vô ích |
+
+Bloom filter là cấu trúc rất nhỏ biết chắc id nào chưa từng có: 1 triệu id với tỉ lệ nhầm 1% chỉ tốn 1,14 MB. Nó không xoá được phần tử, nên lâu lâu phải dựng lại.
 
 ## Hot key, big key và maxmemory-policy trong Redis
 
-Redis Cluster chia key ra nhiều máy, nhưng một key vẫn nằm trọn trên một máy. Cả nước cùng xem một sản phẩm thì máy đó quá tải, và mua thêm máy không giúp gì. Key như vậy gọi là hot key. Bản Caffeine 2 giây ở trên xử lý được cả trường hợp này, đổi lại khách có thể thấy giá cũ thêm 2 giây.
+**Redis Cluster không chia nhỏ được một key, nên key quá nóng hoặc quá to làm quá tải đúng một máy.**
 
-Key có value vài MB gọi là big key, nó làm mọi lệnh khác phải chờ mỗi khi có người đọc nó. Chia nhỏ ra, và khi xoá thì dùng `UNLINK` thay cho `DEL`.
-
-Cuối cùng, xem lại `maxmemory-policy`. Mặc định là từ chối ghi khi đầy. Redis chỉ làm cache thì đặt `allkeys-lru` hoặc `allkeys-lfu`.
+| Vấn đề | Cách xử lý |
+| --- | --- |
+| Hot key: rất nhiều người đọc một key, thêm máy không giúp gì | Bản Caffeine 2 giây ở trên, đổi lại khách có thể thấy giá cũ thêm 2 giây |
+| Big key: value vài MB, mỗi lần đọc làm lệnh khác phải chờ | Chia nhỏ, xoá bằng `UNLINK` thay cho `DEL` |
+| Redis đầy: `maxmemory-policy` mặc định từ chối ghi | Chỉ làm cache thì đặt `allkeys-lru` hoặc `allkeys-lfu` |
 
 ## Bài tập
 

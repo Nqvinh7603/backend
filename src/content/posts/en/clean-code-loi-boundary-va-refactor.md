@@ -82,13 +82,11 @@ flowchart TD
 - Logging and rethrowing at every layer, so one error is logged five times.
 ::::
 
-The checkout function is 95 lines long and nobody likes touching it. An AI splits it into smaller functions, it reads much better, the PR says "refactor only", and the old unit tests are all green. Before merging, someone runs the old and the new version on 20,000 generated orders and compares every result. 338 of them are off by one dong. The new version rounds the discount as soon as it is computed, and the old one rounded only at the end.
-
-The old unit tests weren't wrong. They check what their author thought of, and nobody had thought of rounding.
+An AI splits a 95-line checkout function into smaller ones, the PR says "refactor only", and the old unit tests are all green. Before merging, someone runs both versions on 20,000 generated orders, and 338 are off by one dong. The new version rounds the discount as soon as it is computed, the old one rounded only at the end. The old tests check what their author thought of, and nobody had thought of rounding.
 
 ## Record legacy behavior with a golden master
 
-Faced with a function like that, the reflex is to read until you understand all of it, then write tests. The other way round is faster: run it on a great many inputs, keep the output as the reference, and require the new version to match line by line. That saved output is called a golden master.
+**Before refactoring, run the old code on many inputs and keep the output, called a golden master. The new version must match it line by line.**
 
 ```java
 @Test
@@ -106,9 +104,13 @@ void refactorKeepsBehaviour() {
 }
 ```
 
-The `7` is a fixed seed, so if an order fails today, the same order fails tomorrow. The 20,000 cases must include bad input. The reference output has to come from the old code. An AI writes this kind of test quickly, but if it works out the expected results itself, you're only testing its reasoning. The last comment is the part people skip: rows saved and events sent are behavior too, so compare them as well.
+- The seed `7` is fixed, so an order that fails today fails again tomorrow.
+- The 20,000 cases must include bad input.
+- The reference output has to come from the old code. If an AI works out the expected results, you're only testing its reasoning.
+- Rows saved and events sent are behavior too, so compare them as well.
+- Pin the current time and random ids first, as `ids` does above, or every comparison fails.
 
-Once the golden master is in place you can start changing the code, one small step at a time.
+Once the golden master is in place, change the code one small step at a time:
 
 ```mermaid
 flowchart LR
@@ -118,21 +120,36 @@ flowchart LR
   S -->|no| R["Revert<br/>that step"]
 ```
 
-If the output differs, revert the last step, and you don't have to look for the bug across many changes. If the function outputs the current time or random ids, pin those first, as `ids` does in the code above, or every comparison will fail.
+If the output differs, revert the last step, so you never search for the bug across many changes.
 
 ## Test edge values and fix bugs in a separate commit
 
-A golden master only catches bugs on the inputs it has. You switch from `double` to `BigDecimal` and all 20,000 cases stay green, because no order has a price of `NaN`. In production you learn that `Double.parseDouble("NaN")` simply returns `NaN` and `new BigDecimal("NaN")` throws. Whenever I change a data type or the library that parses numbers, I add a few cases of my own for edge values. For a rename or a function extracted by the IDE, I don't bother.
+**A golden master only catches bugs on the inputs it has, so add edge-value tests when you change a data type.**
 
-Then you'll meet a `catch (Exception e)` that quietly skips a broken line item and carries on. It looks like a bug, and it probably is. But fix it in this PR and the PR is no longer a refactor. Leave it, write it down, and fix it in the next commit: throw a business exception that extends `RuntimeException`, with its `cause`, so Spring rolls back the whole order. If that commit causes trouble, you can revert just that one and keep the refactor.
+For example, switching from `double` to `BigDecimal` keeps all 20,000 cases green, because no order has a price of `NaN`:
+
+| Call | Result |
+| --- | --- |
+| `Double.parseDouble("NaN")` | Returns `NaN` |
+| `new BigDecimal("NaN")` | Throws |
+
+Changing the library that parses numbers needs extra tests too. A rename or a function extracted by the IDE doesn't.
+
+If you meet a `catch (Exception e)` that quietly skips a broken line item, don't fix it in the refactoring PR:
+
+1. Leave it and write it down.
+2. In the next commit, throw a business exception that extends `RuntimeException`, with its `cause`, so Spring rolls back the whole order.
+3. If that commit causes trouble, revert just that one and keep the refactor.
 
 ## Wrap a third-party SDK in one adapter
 
-A third-party SDK can change its behavior too, and you don't get to review that change. Upgrade an SMS SDK by one version and an error code may mean something else.
+**Keep the SDK's types, error codes and exceptions inside one adapter, because an upgrade can change what they mean.**
 
-So the SDK's types, error codes and exceptions should live in one adapter only. The rest of the code calls your own interface, such as `SmsSender`. To be sure of it, add an ArchUnit rule, or just a `grep` in CI, that stops anyone importing the vendor's package elsewhere. Standard libraries like `java.time` don't need wrapping.
+- The rest of the code calls your own interface, such as `SmsSender`.
+- Add an ArchUnit rule, or a `grep` in CI, that stops imports of the vendor's package elsewhere.
+- Standard libraries like `java.time` don't need wrapping.
 
-Next to the adapter, keep a few tests that call the SDK directly and record what you rely on: which codes are temporary, which ones make retrying pointless. These are called learning tests. They don't check your code at all, but rerun them on every upgrade and you find out what the vendor changed. Exercise 2 is an incident that happened without them.
+Next to the adapter, keep a few learning tests: they call the SDK directly and record which codes are temporary and which make retrying pointless. Rerun them on every upgrade to see what the vendor changed. Exercise 2 is an incident without them.
 
 ## Exercises
 

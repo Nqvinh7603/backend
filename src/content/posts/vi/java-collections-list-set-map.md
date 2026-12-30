@@ -81,24 +81,30 @@ Các method này thay cho ba bước `get`, kiểm `null`, `put`. Hàm truyền 
 - `Collections.copy` vào list rỗng báo lỗi vì list đích phải đủ size.
 ::::
 
-Job đồng bộ có hai danh sách mã khách, 100.000 người đang nhận tin và 100.000 mã đã huỷ. Nó cần bỏ những mã đã huỷ ra khỏi danh sách đầu. Java có sẵn lệnh cho việc này, viết được theo hai kiểu:
+Job đồng bộ có 100.000 mã khách đang nhận tin và 100.000 mã đã huỷ, cần bỏ các mã đã huỷ khỏi danh sách đầu. Hai cách viết dưới đây cho kết quả giống hệt nhau. Đo trên JDK 25, trong trường hợp xấu nhất là hai danh sách không có mã nào chung:
 
 ```java
 active.removeAll(cancelled);                  // cả hai là ArrayList: 14 giây
 active.removeAll(new HashSet<>(cancelled));   // 5 mili giây
 ```
 
-Số đo trên JDK 25, trong trường hợp xấu nhất là hai danh sách không có mã nào chung. Kết quả của hai dòng giống hệt nhau.
-
 ## ArrayList dò từng phần tử, HashSet tìm theo hashCode
 
-Với mỗi khách trong `active`, `removeAll` hỏi: người này có trong `cancelled` không. `ArrayList` xếp phần tử thành một hàng dài, muốn trả lời thì so từ đầu hàng tới cuối hàng. 100.000 lần hỏi, mỗi lần so 100.000 cái, là 10 tỉ lần so.
+**`ArrayList` so từ đầu tới cuối mỗi lần tìm, còn `HashSet` mở đúng ngăn nên chỉ so một hai cái.**
 
-`HashSet` thì chia phần tử vào nhiều ngăn, gọi là bucket. Object nào trong Java cũng có method `hashCode` trả về một con số, và con số đó quyết định ngăn. Lúc tìm, nó tính số, mở đúng ngăn, so một hai cái là xong. Đổi lại, nó không nhớ thứ tự và không có khái niệm phần tử thứ 5.
+Với mỗi khách, `removeAll` hỏi người này có trong `cancelled` không. 100.000 lần hỏi trên `ArrayList` là 10 tỉ lần so.
 
-`List` và `Set` là tên chung (interface): danh sách có thứ tự, và tập không trùng. `ArrayList` và `HashSet` là cách làm cụ thể. Khai báo biến bằng tên chung, `List<String> names = new ArrayList<>()`, thì sau này đổi cách làm chỉ sửa một chỗ.
+| | `ArrayList` | `HashSet` |
+| --- | --- | --- |
+| Cách tìm | So lần lượt cả hàng | `hashCode` ra số, số chọn ngăn (bucket), so trong ngăn |
+| Nhớ thứ tự | Có | Không |
+| Lấy theo vị trí | Được | Không |
+
+Khai báo bằng interface, `List<String> names = new ArrayList<>()`, thì sau này đổi cách làm chỉ sửa một chỗ.
 
 ## HashSet giữ phần tử trùng khi thiếu equals và hashCode
+
+**Class nằm trong `HashSet` phải có cả `equals` lẫn `hashCode`, dựa trên cùng các field.**
 
 ```java
 class Email {
@@ -112,13 +118,17 @@ emails.add(new Email("a@x.com"));
 emails.size();   // 2
 ```
 
-Hai email giống hệt nhau mà `HashSet` giữ cả hai. Class `Email` chưa định nghĩa thế nào là bằng nhau, nên Java coi mỗi lần `new` là một object khác. `HashSet` dùng `hashCode` để chọn ngăn, rồi dùng `equals` để so với những cái đang nằm trong ngăn. Bạn phải viết cả hai, dựa trên cùng các field. Chỉ viết `equals` thì hai email bằng nhau nhưng rơi vào hai ngăn, và `size()` vẫn là 2.
+| Class viết thế nào | `size()` | Vì sao |
+| --- | --- | --- |
+| Không có cả hai | 2 | Mỗi lần `new` là một object khác |
+| Chỉ có `equals` | 2 | Bằng nhau nhưng rơi vào hai ngăn |
+| `record Email(String value) {}` | 1 | Java tự sinh cả hai method |
 
-Đổi class trên thành `record Email(String value) {}` thì Java tự sinh cả hai method, `size()` ra 1. Record cũng không sửa được sau khi tạo. Phần tử của `HashSet` nên như vậy, vì sửa một object đang nằm trong `HashSet` thì nó ở lại ngăn cũ, còn lần tìm sau lại mở ngăn mới.
+Phần tử nên là loại không sửa được, như record. Sửa object đang nằm trong `HashSet` thì nó ở lại ngăn cũ, còn lần tìm sau mở ngăn mới.
 
 ## Đếm và gom nhóm theo khoá với HashMap
 
-`Map` giữ từng cặp khoá và giá trị, như danh bạ: đưa tên, nhận số điện thoại. `HashMap` tìm khoá theo đúng cách `HashSet` tìm phần tử, nên khoá cũng cần `equals` và `hashCode`. Hai việc hay làm nhất với nó là đếm và gom nhóm:
+**`merge` để đếm, `computeIfAbsent` để gom nhóm, mỗi việc gọn trong một dòng.**
 
 ```java
 Map<String, Integer> counts = new HashMap<>();
@@ -128,9 +138,13 @@ Map<String, List<Order>> byCustomer = new HashMap<>();
 byCustomer.computeIfAbsent(order.customerId(), k -> new ArrayList<>()).add(order);
 ```
 
-Dòng cuối đọc là: lấy danh sách đơn của khách này, chưa có thì tạo một danh sách rỗng, rồi thêm đơn vào.
+Dòng cuối lấy danh sách đơn của khách, chưa có thì tạo danh sách rỗng, rồi thêm đơn vào.
+
+`HashMap` tìm khoá theo cách `HashSet` tìm phần tử, nên khoá cũng cần `equals` và `hashCode`.
 
 ## Lỗi thường gặp khi gọi add và remove trên List
+
+**Muốn xoá theo điều kiện thì dùng `removeIf`, đừng gọi `remove` bên trong vòng for-each.**
 
 ```java
 List<String> names = new ArrayList<>(List.of("An", "Binh", "Chi"));
@@ -144,11 +158,17 @@ List<String> fixed = List.of("a", "b");
 fixed.add("c");                               // UnsupportedOperationException
 ```
 
-`removeIf` thay cho vòng for-each có `remove` bên trong. Xoá trong for-each thường gặp `ConcurrentModificationException`, vì vòng lặp phát hiện danh sách bị sửa trong lúc nó đang duyệt. Khó phát hiện hơn là khi phần tử bị xoá đứng kế cuối: không có lỗi nào, vòng lặp chỉ dừng sớm và bỏ sót phần tử cuối.
+| Viết | Chuyện xảy ra |
+| --- | --- |
+| `remove` trong for-each | Thường gặp `ConcurrentModificationException`. Xoá phần tử kế cuối thì không có lỗi, nhưng vòng lặp bỏ sót phần tử cuối |
+| `remove(1)` trên danh sách số nguyên | 1 là vị trí, không phải giá trị |
+| `add` vào `List.of` hoặc `stream().toList()` | Lỗi, vì danh sách không sửa được |
 
-Với danh sách số nguyên, `remove(1)` hiểu 1 là vị trí. Còn `List.of` và `stream().toList()` trả về danh sách không sửa được. Nhận một danh sách từ hàm khác mà cần thêm bớt thì chép ra trước, `new ArrayList<>(list)`.
+Nhận danh sách từ hàm khác mà cần thêm bớt thì chép ra trước: `new ArrayList<>(list)`.
 
 ## Khi nào dùng LinkedHashSet, TreeMap, ConcurrentHashMap
+
+**Chọn theo thao tác bạn gọi nhiều nhất, rồi xem có cần giữ thứ tự hay có nhiều thread cùng sửa không.**
 
 ```mermaid
 flowchart LR
@@ -159,7 +179,12 @@ flowchart LR
   Q -->|"gần nhất, theo khoảng"| T["TreeMap, TreeSet"]
 ```
 
-Bỏ trùng mà vẫn giữ thứ tự thêm vào thì dùng `LinkedHashSet`. `TreeSet` và `TreeMap` luôn giữ phần tử theo thứ tự tăng dần, hợp với bảng xếp hạng hay câu hỏi "giá trị gần nhất", có ở [phần 3](https://steelreed.com/posts/treemap-comparator-va-iterator/). Nếu chỉ cần sắp xếp một lần lúc in ra thì gọi `sort` trên `ArrayList` là đủ. Nhiều thread (luồng chạy) cùng sửa một map thì dùng `ConcurrentHashMap`.
+| Cần | Dùng |
+| --- | --- |
+| Bỏ trùng, giữ thứ tự thêm vào | `LinkedHashSet` |
+| Luôn tăng dần, tìm giá trị gần nhất | `TreeSet`, `TreeMap`, xem [phần 3](https://steelreed.com/posts/treemap-comparator-va-iterator/) |
+| Chỉ sắp xếp một lần lúc in | `sort` trên `ArrayList` |
+| Nhiều thread cùng sửa một map | `ConcurrentHashMap` |
 
 ## Bài tập
 

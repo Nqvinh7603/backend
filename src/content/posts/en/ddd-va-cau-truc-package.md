@@ -90,19 +90,27 @@ An application service only loads data, calls the domain, saves and publishes ev
 - Seats are held but saving the booking fails, leaving holds without a booking.
 ::::
 
-A flight-booking codebase has four packages: `controller`, `service`, `repository`, `entity`. In `entity` there is a `Booking` class with 60 fields. Sales uses the passengers and fares, flight operations uses the seat holds, accounting uses the receivables. Open any booking and about half its fields are null.
-
-Adding a discount code means editing all four packages. Then a PR from accounting, which had nothing to do with seats, breaks the seat-hold flow.
+A flight-booking codebase has four packages: `controller`, `service`, `repository`, `entity`. Its `Booking` class has 60 fields shared by sales, operations and accounting, and about half are null in any given booking. Adding a discount code means editing all four packages. Then a PR from accounting breaks the seat-hold flow.
 
 ## Bounded contexts give each department its own booking model
 
-All three departments say "booking" but mean three different things. To sales, "this booking has three passengers". To operations, "this booking holds 12A until 10 o'clock". To accounting, "this booking hasn't been paid". One class has to carry the data for all three meanings, so it grew to 60 fields.
+**Each department means something different by "booking", so each needs its own model, linked by `bookingId`.**
 
-DDD (Domain-Driven Design) calls an area where each word has one meaning a bounded context. Each area has its own model: `Booking`, `SeatHold`, `Receivable`, linked by `bookingId`. When one area needs data from another, it calls that area's public interface or listens to an event such as `BookingConfirmed`. The receiving side has a thin layer that translates the data into its own types, called an anti-corruption layer, so when the other side changes its model only that layer has to follow.
+| Department | "This booking..." | Model |
+| --- | --- | --- |
+| Sales | has three passengers | `Booking` |
+| Operations | holds 12A until 10 o'clock | `SeatHold` |
+| Accounting | hasn't been paid | `Receivable` |
 
-If you don't know where to draw the boundaries, bring the departments together and stick the business events on a wall in time order. That session is called event storming. Where two people use the same word with different meanings, you have usually found the boundary between two contexts.
+DDD (Domain-Driven Design) calls an area where each word has one meaning a bounded context.
+
+- To get data from another area, call its public interface or listen to an event such as `BookingConfirmed`.
+- The receiving side has a thin layer that translates data into its own types (an anti-corruption layer), so only this layer changes when the other side changes its model.
+- To find the boundaries, bring the departments together and put business events on a wall in time order (event storming). A word with two meanings usually marks one.
 
 ## Split packages by business area, with layers inside
+
+**Split packages by business area and a change stays inside one folder, so accounting never has to touch the seat-hold code.**
 
 ```text
 flightbooking/
@@ -114,13 +122,16 @@ flightbooking/
   accounting/       accounting: Receivable
 ```
 
-A discount code now stays inside `booking/`, and an accounting PR no longer has to touch the seat-hold code. A class used only within its own package doesn't need `public`. Java, however, treats `booking.domain` and `booking.application` as two different packages, so classes shared between them still have to be `public`, and in theory `accounting` can import them. The compiler won't stop that, so write the rules in ArchUnit and run them in CI: `domain` imports no Spring or JPA, and no context imports the internal classes of another.
+A class used only within its own package doesn't need `public`. But `booking.domain` and `booking.application` are different packages, so classes they share must be `public`, and `accounting` can import them. Block that with ArchUnit rules in CI:
 
-For a CRUD app with a few screens, splitting by layer is still fine, and you don't need this structure yet.
+- `domain` imports no Spring or JPA.
+- No context imports the internal classes of another.
+
+For a CRUD app with a few screens, splitting by layer is still fine.
 
 ## The Booking aggregate enforces the seat-hold rule
 
-The business says "hold the seats for 10 minutes, then let them expire". The code should read almost like that:
+**Put the business rules inside `Booking` itself, so the 10-minute hold is checked no matter where the call comes from.**
 
 ```java
 public class Booking {                                    // aggregate root
@@ -143,13 +154,15 @@ public class Booking {                                    // aggregate root
 }
 ```
 
-There is no `setStatus()`. To confirm you call `confirm`, and that method always checks whether the hold is still valid, no matter where it is called from. `BookingService` outside only loads the booking, calls the method and saves it. If you see an `if` that checks a business rule there, move it into `Booking`. A rule that needs several objects at once, such as working out the fare, goes in a class of its own, `FarePolicy`.
+There is no `setStatus()`. `BookingService` only loads the booking, calls the method and saves it, without checking business rules.
 
-`Booking` has an ID and a lifecycle, which DDD calls an entity. `SeatNo` and `Money` are only values, and two equal ones are interchangeable. Those are value objects, and a `record` suits them well.
+| DDD name | Meaning | Example |
+| --- | --- | --- |
+| Entity | Has an ID and a lifecycle | `Booking` |
+| Value object | Only a value, suits a `record` | `SeatNo`, `Money` |
+| Aggregate | Changed only through one root object, one aggregate per transaction | `Booking` and its `Ticket`s |
 
-A `Booking` with the `Ticket`s inside it forms an aggregate: every change goes through `Booking`, and one transaction changes one aggregate. Notice that the `flight` field only keeps the flight's ID. Keeping the whole `Flight` object is convenient while you write the code, but when many people book at once they compete for one lock, as in Exercise 1.
-
-Which layer may import which is covered in more detail in [part 1](https://steelreed.com/en/posts/kien-truc-layered-hexagonal-clean/).
+A rule that needs several objects, such as working out the fare, goes in its own class, `FarePolicy`. The `flight` field only keeps an ID, because with the whole `Flight` object, people booking at once would compete for one lock (Exercise 1). Which layer may import which is covered in [part 1](https://steelreed.com/en/posts/kien-truc-layered-hexagonal-clean/).
 
 ## Exercises
 

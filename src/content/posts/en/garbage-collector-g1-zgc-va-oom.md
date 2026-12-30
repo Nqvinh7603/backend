@@ -88,21 +88,22 @@ flowchart TD
 - Confusing a container's `OOMKilled` with the JVM's `OutOfMemoryError`.
 ::::
 
-An ordering API has a p99 of 120 ms, but about every 40 minutes it jumps to 900 ms. After 6 hours the pod dies with `OutOfMemoryError: Java heap space`. The team raises `-Xmx` from 2g to 4g and goes home. The pod still dies, this time after 14 hours.
-
-If more memory only makes the pod die later, data is piling up in the heap. On the graph, the heap level right after each collection goes from 600 MB to 1.7 GB over those 6 hours, while the request rate stays flat.
+An ordering API has a p99 of 120 ms, but about every 40 minutes it jumps to 900 ms. After 6 hours the pod dies with `OutOfMemoryError: Java heap space`. The team raises `-Xmx` from 2g to 4g and the pod still dies, this time after 14 hours. The heap level right after each collection had gone from 600 MB to 1.7 GB over those 6 hours, while the request rate stayed flat.
 
 ## GC roots and memory leaks in Java
 
-The JVM cleans up by looking for what is still in use. It starts from a few places that are certainly alive, called GC roots: local variables of running threads, `static` fields, the threads themselves. From there it follows every reference. Anything it can't reach is dropped, even two objects that point at each other.
+**A memory leak in Java is data that is no longer used but still has a reference, so the garbage collector can't remove it.**
 
-It has no idea whether you still need an object. If a `static Map` serves as a cache and entries are added but never removed, every entry can still be reached. That is what a memory leak is in Java: data that is no longer used but still has a reference to it.
+The JVM starts from the GC roots (local variables of running threads, `static` fields, the threads themselves) and follows every reference. Anything it can't reach is removed. In a `static Map` cache that only ever grows, every entry can still be reached.
 
-The jumps to 900 ms have the same cause. While cleaning, the collector has to stop the app for a while (stop-the-world) to trace and copy the live objects. The length of the stop follows the amount of live data, so the more piles up, the longer each stop gets.
+- The young generation holds new objects and is cleaned often and quickly.
+- The old generation holds objects that survive several collections, and cleaning it costs much more. Leaked data piles up here.
 
-Most objects die very early, so new ones go into the young generation, which is cleaned often and quickly. Those that survive several collections move to the old generation, where cleaning costs much more. Leaked data piles up in the old generation.
+While cleaning, the collector stops the app (stop-the-world) to trace and copy live objects. The more data piles up, the longer each stop, which is why p99 jumps to 900 ms.
 
 ## Reading the GC log to spot a memory leak
+
+**Follow the heap level right after each collection: if it climbs every hour under the same load, go looking for a leak.**
 
 Turn the log on with `-Xlog:gc*` and each collection writes a line like this:
 
@@ -110,9 +111,11 @@ Turn the log on with `-Xlog:gc*` and each collection writes a line like this:
 [0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
 ```
 
-There were 219 MB before, 147 MB after, the current heap size is 512 MB, and the app stopped for 30.6 ms. The number to follow is the middle one. A heap that fills up and drops back to the same level is normal. If the level after collection creeps up every hour under the same load, go looking for a leak. `Pause Full` lines every few minutes mean the heap is nearly used up.
+The heap had 219 MB before and 147 MB after, its current size is 512 MB, and the app stopped for 30.6 ms. A heap that fills up and drops back to the same level is normal. `Pause Full` lines every few minutes mean the heap is nearly used up.
 
 ## Finding a memory leak with a heap dump and Eclipse MAT
+
+**A heap dump shows which object takes the most memory and which GC root is holding it.**
 
 1. Run `jcmd <pid> GC.class_histogram | head -20` twice, a few minutes apart. A class whose object count keeps rising needs a closer look.
 2. Take one instance out of the load balancer and run `jcmd <pid> GC.heap_dump /dumps/app.hprof`. The app freezes for anything from a few seconds to a few tens of seconds.
@@ -123,11 +126,17 @@ For a cache, switch to Caffeine with a `maximumSize` and an expiry. A heap dump 
 
 ## Choosing G1 or ZGC and setting JVM flags
 
-If the leak is gone and p99 still suffers from the pauses, changing the collector is worth considering. The default is G1, which aims for pauses of about 200 ms and suits most web services. ZGC does almost all of its work alongside the app: measured on JDK 25 with 120 MB of live data and a 512 MB heap, the longest pause was 33 ms for G1 and 0.006 ms for ZGC. In return it uses more CPU, so keep 10–20% spare. With few cores or a busy CPU, stay on G1.
+**Move to ZGC only when the leak is fixed, pauses still hurt p99, and there is CPU to spare.**
 
-Many people don't know this: before JDK 27, a JVM that saw fewer than 2 CPUs or less than about 1.8 GB of memory picked Serial by itself, a collector that runs on one thread. Your small pod may be running Serial without anyone knowing. Write `-XX:+UseG1GC` and you know for certain that it uses G1.
+| | G1 (default) | ZGC |
+| --- | --- | --- |
+| Longest pause, JDK 25, 120 MB live data, 512 MB heap | 33 ms | 0.006 ms |
+| How it works | Aims for pauses of about 200 ms | Does almost all its work alongside the app |
+| Fits | Most web services, few cores or a busy CPU | When you can keep 10–20% more CPU spare |
 
-These are the flags I use for an ordinary service:
+Before JDK 27, a JVM that saw fewer than 2 CPUs or less than about 1.8 GB of memory picked Serial by itself, a collector that runs on one thread. Write `-XX:+UseG1GC` to be sure a small pod uses G1.
+
+Flags for an ordinary service:
 
 ```bash
 java -XX:MaxRAMPercentage=75 \
@@ -138,11 +147,17 @@ java -XX:MaxRAMPercentage=75 \
      -jar app.jar
 ```
 
-The heap takes 75% of the pod's limit and the rest is left for everything outside it. When memory runs out, the JVM writes a heap dump and exits, because a JVM that has hit an OOM shouldn't be trusted any more.
+The heap takes 75% of the pod's limit and the rest is for memory outside it. When memory runs out, the JVM writes a heap dump and exits, because a JVM that has hit an OOM shouldn't be trusted any more.
 
 ## Telling OutOfMemoryError types and OOMKilled apart
 
-The words after the colon in an `OutOfMemoryError` tell you which memory area ran out, and it may have nothing to do with the heap. `Metaspace` means too many classes, often after [redeploying many times on the same server](https://steelreed.com/en/posts/jvm-vung-nho-va-classloader/). `direct buffer memory` means buffers outside the heap, from Netty or NIO. If the pod says `OOMKilled`, the kernel stopped the process because total memory went over the limit. There is no heap dump to look at, and that has [a post of its own](https://steelreed.com/en/posts/bo-nho-ao-page-cache-va-jvm/).
+**The words after the colon in an `OutOfMemoryError` tell you which memory area ran out, and it isn't always the heap.**
+
+| Message | Cause |
+| --- | --- |
+| `Metaspace` | Too many classes, often after [redeploying many times on the same server](https://steelreed.com/en/posts/jvm-vung-nho-va-classloader/) |
+| `direct buffer memory` | Buffers outside the heap, from Netty or NIO |
+| The pod says `OOMKilled` | The kernel stopped the process because total memory went over the limit. No heap dump, see [its own post](https://steelreed.com/en/posts/bo-nho-ao-page-cache-va-jvm/) |
 
 ## Exercises
 

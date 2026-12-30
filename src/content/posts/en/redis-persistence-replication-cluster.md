@@ -86,13 +86,11 @@ Each key belongs to one of 16,384 **hash slots** by `CRC16(key) mod 16384`. Mult
 - Calling `MGET` on keys in different slots without a hash tag.
 ::::
 
-Redis holds sessions and carts, about 3 GB, with one master, two replicas and three sentinels. At 14:02 the master's machine loses power. Forty seconds later a replica takes over, just as designed. But 1,200 carts that customers had just updated are gone, even though the application received all 1,200 OKs and logged no errors.
+Redis holds sessions and carts, with one master, two replicas and three sentinels. At 14:02 the master's machine loses power, and forty seconds later a replica takes over, just as designed. But 1,200 carts that customers had just updated are gone, even though the application received all 1,200 OKs and logged no errors.
 
 ## Asynchronous replication loses writes already answered OK
 
-The master changes the data in RAM, answers the client, and only then sends the command to its replicas. A replica is usually a few milliseconds behind, and much more when the network is congested. When the master dies, any command that hasn't reached a replica is lost, and the replica takes over with whatever it had received.
-
-For a write that matters, wait a little longer for a replica to confirm:
+**The master answers OK before sending the command to its replicas, so if it dies then, a write the client saw as OK is lost.**
 
 ```java
 // application.yml (Spring Boot, Lettuce):
@@ -117,29 +115,51 @@ void markPaid(RedisCommands<String, String> redis, String orderId) {
 String profile = "user_profile:{34}", session = "user_session:{34}";
 ```
 
-`WAIT` tells you whether the write arrived; it can't undo the write if it didn't. Add `min-replicas-to-write 1` so the master stops accepting writes when no replica is keeping up. Both make the risky window narrower. For money or orders, write to the database first.
+| Setting | What it does | Limit |
+| --- | --- | --- |
+| `WAIT` | Tells you whether the write reached a replica | Can't undo one that didn't |
+| `min-replicas-to-write 1` | The master stops accepting writes when no replica keeps up | Only narrows the risky window |
+| `readFrom` a replica | Serves catalogues, leaderboards | A page the customer just edited must read from the master |
 
-The `readFrom` setting above allows reads from replicas. That is fine for catalogues and leaderboards. A page the customer looks at right after editing should read from the master, or they will see the old version.
+For money or orders, write to the database first.
 
 ## RDB and AOF: what data is left after Redis restarts
 
-There are two ways to write to disk. RDB takes a full snapshot on a schedule. It loads fast, but everything between the last snapshot and the crash is gone. AOF appends each command to a file, and with `appendfsync everysec` you lose about one second at most when the whole machine dies. By default the base of the AOF is an RDB copy with newer commands following it, so loading is fast too.
+**RDB loses everything since the last snapshot. AOF with `everysec` loses about one second at most when the whole machine dies.**
 
-If an instance is only a cache and can be refilled from the database, I turn both off. Sessions, queues and quota counters get AOF with `everysec`. Some people choose `always` to be safe, and every write becomes much slower while the loss during a failover stays exactly the same.
+| Data in Redis | Setting |
+| --- | --- |
+| Only a cache, refillable from the database | Turn both off |
+| Sessions, queues, quota counters | AOF `everysec` |
 
-The expensive part of a snapshot is `fork()`. Redis creates a child process to write the file, and creating it blocks the main thread for roughly 10 to 20 ms per GB. A 50 GB instance can stop for hundreds of milliseconds. While the child is writing, every memory page that changes has to be copied, so leave 30 to 50% of RAM free and monitor `latest_fork_usec`.
+RDB takes full snapshots on a schedule. AOF appends each command to a base that is an RDB copy by default, so it loads fast too. With `always`, writes are much slower and a failover still loses some.
+
+The expensive part of a snapshot is `fork()`, which creates the child process that writes the file:
+
+- It blocks the main thread for roughly 10 to 20 ms per GB, so a 50 GB instance can stop for hundreds of milliseconds.
+- Memory pages that change meanwhile are copied, so leave 30 to 50% of RAM free and monitor `latest_fork_usec`.
 
 ## Sentinel needs at least three processes to fail over
 
-Sentinels are separate processes that watch the master. When enough of them to meet the configured quorum agree the master is dead, they elect one sentinel to promote a replica. That election needs more than half of all sentinels, including any that died with their machine. With two sentinels, losing one means you never get there, so run three, on three different machines.
+**Electing the sentinel that runs a failover needs more than half of them all, dead ones included, so run three on three machines.**
 
-One setup looks harmless and wipes everything: a master with persistence off that systemd restarts automatically. It dies and is back within a second with empty memory, before the sentinels notice. The replicas connect, synchronise, and delete their own good copies.
+1. Enough sentinels to meet the configured quorum agree the master is dead.
+2. The sentinels elect one of themselves. With two and one lost, there are never enough votes.
+3. The elected one promotes a replica to master.
+
+Don't let systemd restart a master that has persistence off. It is back with empty memory before the sentinels notice, and the replicas synchronise and delete their good copies.
 
 ## Redis Cluster splits data across machines by hash slot
 
-While the data fits on one machine, Sentinel is enough and easier to run. Beyond that, use Cluster. It divides keys into 16,384 hash slots, gives each master a share, and promotes replicas by itself without Sentinel.
+**While the data fits on one machine, use Sentinel. Cluster holds more but limits commands that use several keys.**
 
-In return, a command that uses several keys only works when they are in the same slot. The part in braces decides the slot, so `user_profile:{34}` and `user_session:{34}` always sit together. If a key isn't on the node you asked, Redis answers `MOVED` or `ASK`, and Lettuce handles that for you. Valkey works the same way here, with the same protocol and the same number of slots.
+| | Sentinel | Cluster |
+| --- | --- | --- |
+| Data | Fits on one machine | Divided into 16,384 hash slots, each master holds a share |
+| Failover | Done by Sentinel | Promotes replicas by itself |
+| Multi-key commands | Work normally | Only when the keys share a slot |
+
+The part in braces decides the slot, so `user_profile:{34}` and `user_session:{34}` always sit together. Ask the wrong node and Redis answers `MOVED` or `ASK`, which Lettuce handles.
 
 ## Exercises
 

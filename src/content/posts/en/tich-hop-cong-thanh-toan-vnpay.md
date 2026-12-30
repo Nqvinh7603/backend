@@ -82,11 +82,11 @@ The gateway resends the IPN when you return an error or reply slowly. `UPDATE ..
 - Forgetting to multiply by 100, so a 6.8M VND ticket collects 68,200.
 ::::
 
-A ticket site connects to VNPay and the trial goes smoothly. After paying, the browser comes back to the site with `vnp_ResponseCode=00`; the code sees `00`, marks the booking `PAID` and sends the ticket. In the first week someone types that address into the browser with the `00` in it and gets a ticket without paying anything. The same week, a customer really pays and closes the tab. The browser never comes back, and the paid order keeps waiting.
-
-Both problems have the same cause. The backend changed the order based on data that came through the browser, which a customer can edit and which may never arrive.
+A ticket site connects to VNPay. When the browser comes back with `vnp_ResponseCode=00`, the code marks the booking `PAID` and sends the ticket. In the first week someone types that address in by hand and gets a ticket without paying anything. The same week, a customer really pays and closes the tab, and the paid order keeps waiting.
 
 ## Receiving payment results through the IPN and return URL
+
+**Only the IPN may write to the database. Data that comes through the browser can be edited by the customer and may never arrive.**
 
 ```mermaid
 sequenceDiagram
@@ -99,13 +99,18 @@ sequenceDiagram
     G->>U: 9.2 back to return URL: display only
 ```
 
-The gateway reports the result by two routes. The one through the browser is the return URL, which caused both problems above. The other route is the IPN, where the gateway's server calls yours directly with a signature. Only the IPN writes to the database. The return page asks your backend for the order's status and shows it.
+| Route | Who calls | Used to |
+| --- | --- | --- |
+| IPN | The gateway's server calls yours directly, with a signature | Change the order's status |
+| Return URL | The customer's browser | Ask your backend for the order's status and show it |
 
-The two run in parallel and either may arrive first. If the return page loads before the order is settled, show "confirming" and ask again a few seconds later. Don't say it failed.
+Either may arrive first. If the return page loads before the order is settled, show "confirming" and ask again a few seconds later. Don't say it failed.
 
 ## Storing each payment attempt in a payment table
 
-A customer's card is declined the first time, so they click again. The gateway won't accept a reference it has already seen, so if you use the booking code as the payment reference, the second attempt fails right away. Keep a separate `payment` table with one `txn_ref` per attempt, such as `PAY-<booking>-<n>`:
+**Each payment attempt needs its own `txn_ref`, such as `PAY-<booking>-<n>`, because the gateway won't accept a reference it has already seen.**
+
+If you use the booking code as the payment reference, a customer whose card was declined fails right away on the second attempt.
 
 ```sql
 CREATE TABLE payment (
@@ -120,11 +125,12 @@ CREATE TABLE payment (
 CREATE UNIQUE INDEX one_pending_payment ON payment (booking_id) WHERE status = 'PENDING';
 ```
 
-The index at the end makes sure each booking has only one payment waiting, even if the customer has two tabs open. Make the URL expire before the seat hold does, say 15 and 20 minutes, so nobody pays for a seat that was just released.
+- The index at the end makes sure each booking has only one payment waiting, even if the customer has two tabs open.
+- Make the URL expire before the seat hold does, say 15 and 20 minutes, so nobody pays for a seat that was just released.
 
 ## Signing the payment URL with HMAC-SHA512
 
-The backend works out the amount from the database; the frontend only sends the booking code. You then join the parameters into one string and sign it with the secret key the gateway gave you. If anyone changes the amount in the URL, the signature no longer matches.
+**The backend takes the amount from the database and signs the parameters with the gateway's secret key. If anyone changes the amount in the URL, the signature no longer matches.**
 
 ```java
 final class Signer {
@@ -145,21 +151,29 @@ final class Signer {
 // vnp_Amount: 6,820,000 VND -> 682000000; convert units in exactly one place
 ```
 
-The gateway repeats this calculation on its side, so both of you must produce the same string, character for character. `vnp_Amount` is the amount times 100. Forget to multiply and a 6.8 million VND ticket collects 68,200, so convert the unit in one place only and store the plain amount in the database. The secret key belongs in a secret manager, not in the repo.
+- The gateway repeats this calculation, so both sides must produce the same string, character for character.
+- `vnp_Amount` is the amount times 100. Forget to multiply and a 6.8 million VND ticket collects 68,200. Convert the unit in one place only and store the plain amount in the database.
+- The secret key belongs in a secret manager, not in the repo.
 
-The parameter names here follow the VNPay 2.1.0 documentation; check them against the version your gateway gives you. Momo, ZaloPay and OnePay follow the same flow with different names and a different way of joining the string.
+The parameter names follow the VNPay 2.1.0 documentation; check them against the version your gateway gives you. Momo, ZaloPay and OnePay follow the same flow with different names and a different way of joining the string.
 
 ## Handling the IPN and returning an RspCode
 
-First, store exactly what the gateway sent in a separate table before checking anything. If there is a dispute later, it is the only evidence you have.
+**The `RspCode` tells the gateway whether you got the message. When the customer's payment failed, still record `FAILED` and return `00`.**
 
-Then check in order: the signature, whether the order exists, whether the amount matches, whether the order is already settled. The signature comes first because until it passes, nothing in the request can be trusted. The payment succeeded when both `vnp_ResponseCode` and `vnp_TransactionStatus` are `00`.
+1. Store exactly what the gateway sent in a separate table, as evidence in case of a dispute.
+2. Check the signature first, because until it passes nothing in the request can be trusted. Then check that the order exists, the amount matches and the order isn't settled yet.
+3. The payment succeeded when both `vnp_ResponseCode` and `vnp_TransactionStatus` are `00`.
+4. Change the status with `UPDATE payment ... WHERE txn_ref = ? AND status IN ('PENDING','EXPIRED')`. `EXPIRED` is there because the message may come late while the money has really been taken.
+5. For tickets, email and invoices, write a row to an outbox table in the same transaction and let a worker do it later. If the handler is slow, the gateway thinks you never answered and calls again.
 
-The gateway reads the `RspCode` you return to decide whether to call again. According to VNPay's documentation, `00` and `02` mean done; for other codes or a timeout it calls again, up to 10 times, 5 minutes apart. So when the customer's payment failed, you still record `FAILED` and return `00`, because you did get the message. Return `99` only when your own database fails, so they call again later.
+| Return | When | What the gateway does |
+| --- | --- | --- |
+| `00` | The result is recorded, including `FAILED` | Stops |
+| `02` | The `UPDATE` changed 0 rows, so it was already handled | Stops |
+| `99` | Your own database failed | Calls again |
 
-Where there are repeat calls there are duplicates. Change the status with `UPDATE payment ... WHERE txn_ref = ? AND status IN ('PENDING','EXPIRED')`; 0 rows changed means it was already handled, so return `02`. `EXPIRED` is in that list because the message may come late while the money has really been taken.
-
-Don't issue tickets, send email or create invoices inside this handler. Write a row to an outbox table in the same transaction and let a worker do it later. With a slow mail server inside the handler, the gateway thinks you never answered and calls again.
+According to VNPay's documentation, for codes other than `00` and `02` or a timeout it calls again, up to 10 times, 5 minutes apart.
 
 ## Exercises
 

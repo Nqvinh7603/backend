@@ -86,13 +86,13 @@ flowchart TD
 - Quên rằng `work_mem` tính cho từng node Sort, Hash trong câu.
 ::::
 
-Ghép 2,1 triệu booking với 3,1 triệu vé trên PostgreSQL. Để database tự chọn, nó dùng hash join và xong trong 0,7 giây. Bắt nó dùng nested loop thì mất 3,7 giây. Rồi thử lọc còn chừng 6% số booking trước khi ghép: hai cách gần như bằng nhau, đều quanh 0,4 giây.
-
-Câu SQL không nói phải ghép kiểu gì, database tự quyết theo số dòng nó đoán sẽ gặp. Đoán trúng thì bạn không cần quan tâm. Đoán sai thì một trang đang chạy bỗng treo, và lúc đó bạn phải đọc được plan.
+Ghép 2,1 triệu booking với 3,1 triệu vé trên PostgreSQL. Database tự chọn hash join và xong trong 0,7 giây. Bắt nó dùng nested loop thì mất 3,7 giây. Lọc còn chừng 6% số booking trước khi ghép thì hai cách đều quanh 0,4 giây. Database chọn theo số dòng nó đoán sẽ gặp, đoán sai thì một trang đang chạy bỗng treo.
 
 ## Nested loop join hợp khi ít dòng và bảng trong có index
 
-Nested loop lấy từng dòng của bảng ngoài rồi sang bảng trong tìm dòng khớp. Đây là plan của câu đã lọc:
+**Nested loop lấy từng dòng bảng ngoài rồi tìm trong bảng trong, nên hợp khi ít dòng và cột nối của bảng trong có index.**
+
+Đây là plan của câu đã lọc:
 
 ```text
 Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
@@ -100,13 +100,17 @@ Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
   ->  Index Only Scan using tickets_book_ref_idx on tickets t  (actual time=0.002..0.002 rows=1 loops=132789)
 ```
 
-Một lần tìm chỉ 0,002 ms, nghe như không đáng kể. Nhưng `loops=132789`, nhân lên là khoảng 270 ms. Con số `actual time` ở node trong là của một lần lặp, nên luôn nhớ nhân với `loops`.
+`actual time` ở node trong là của một lần lặp, nên phải nhân với `loops`: 0,002 ms nhân 132.789 lần là khoảng 270 ms.
 
-Vì vậy nested loop rất hợp với màn hình chỉ cần vài chục dòng, nhất là có `LIMIT`. Nó cần index trên cột nối của bảng trong; thiếu thì mỗi dòng bên ngoài là một lần quét hết bảng trong. Lỗi hay gặp trên production là planner đoán bên ngoài có 10 dòng, thật ra có 100.000. Thấy hai số `rows` ước lượng và thực tế lệch nhau xa thì việc đầu tiên là chạy `ANALYZE` cho bảng để cập nhật thống kê.
+| Tình huống | Kết quả |
+| --- | --- |
+| Màn hình chỉ cần vài chục dòng, nhất là có `LIMIT` | Rất hợp |
+| Bảng trong thiếu index | Mỗi dòng bên ngoài là một lần quét hết bảng trong |
+| Planner đoán 10 dòng, thật ra có 100.000 | Chậm. Hai số `rows` lệch xa thì chạy `ANALYZE` trước để cập nhật thống kê |
 
 ## Hash join cần đủ work_mem để không ghi tạm xuống đĩa
 
-Hash join đọc bên nhỏ trước, dựng thành một bảng băm trong bộ nhớ. Sau đó đọc bên lớn một lượt, dòng nào cũng tra vào bảng đó.
+**Hash join dựng bảng băm từ bên nhỏ rồi quét bên lớn một lượt. Nó không cần index, chỉ cần đủ bộ nhớ.**
 
 ```mermaid
 flowchart LR
@@ -126,15 +130,18 @@ Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
   ->  Hash  (rows=132789)  Buckets: 262144  Batches: 1  Memory Usage: 7106kB
 ```
 
-Nó không cần index, chỉ cần đủ bộ nhớ. `Batches: 1` nghĩa là bảng băm nằm gọn trong bộ nhớ. Hạ `work_mem` xuống 1 MB, cùng câu này ra `Batches: 4` kèm `temp written`: nó phải chia nhỏ rồi ghi tạm xuống đĩa.
+| `work_mem` | Trong plan | Nghĩa là |
+| --- | --- | --- |
+| Đủ | `Batches: 1` | Bảng băm nằm gọn trong bộ nhớ |
+| Hạ xuống 1 MB | `Batches: 4` kèm `temp written` | Phải chia nhỏ rồi ghi tạm xuống đĩa |
 
-Thấy vậy, nhiều người tăng `work_mem` cho cả server. Con số đó tính cho từng node Sort hay Hash của từng câu. 200 connection, mỗi câu ba node, 256 MB một node thì không server nào chịu nổi. Hãy `SET LOCAL work_mem` trong transaction của riêng job báo cáo.
+Đừng tăng `work_mem` cho cả server, vì con số đó tính cho từng node Sort hay Hash: 200 connection, mỗi câu ba node, 256 MB một node thì không server nào chịu nổi. Hãy `SET LOCAL work_mem` trong transaction của riêng job báo cáo.
 
-PostgreSQL còn cách thứ ba là merge join. Khi hai bên đã xếp sẵn theo cột nối, thường nhờ index, nó đọc cả hai từ đầu tới cuối và ghép dần. MySQL không có cách này. Hash join thì MySQL có từ 8.0.18.
+PostgreSQL còn có merge join, dùng khi hai bên đã xếp sẵn theo cột nối. MySQL không có cách này, còn hash join thì có từ 8.0.18.
 
 ## Điều kiện ở WHERE làm LEFT JOIN mất dòng
 
-Ngoài tốc độ, câu JOIN còn phải trả về đúng dòng. Lỗi JOIN dễ lọt qua review nhất nằm ở chỗ đặt điều kiện:
+**Điều kiện về bảng bên phải của LEFT JOIN phải để ở `ON`. Để ở `WHERE` thì khách không có đơn bị loại.**
 
 ```sql
 -- Mọi khách, kèm đơn PAID nếu có: điều kiện ở ON
@@ -149,11 +156,13 @@ WHERE o.status = 'PAID';
 -- An | 10            (plan ra Hash Join, không còn Hash Left Join)
 ```
 
-`WHERE` chạy sau khi ghép. Khách không có đơn mang `o.status` là NULL, không qua được phép so sánh nên bị loại khỏi kết quả. Điều kiện về bảng bên phải thì để ở `ON`.
+`WHERE` chạy sau khi ghép. Khách không có đơn mang `o.status` là NULL, nên không qua được phép so sánh.
 
 ## Partition bảng theo tháng có lợi khi nào
 
-Bảng lớn lên, sẽ có người đề nghị partition. Đó là chia một bảng thành nhiều bảng con trong cùng một server, theo giá trị của một cột:
+**Chỉ partition khi các câu chính đều lọc theo cột chia, hoặc khi phải xoá dữ liệu cũ đều đặn.**
+
+Partition là chia một bảng thành nhiều bảng con trong cùng một server, theo giá trị của một cột:
 
 ```sql
 CREATE TABLE bookings_p (
@@ -164,11 +173,14 @@ CREATE TABLE bookings_p_201703 PARTITION OF bookings_p
   FOR VALUES FROM ('2017-03-01') TO ('2017-04-01');
 ```
 
-Đếm booking của một tháng từ 188 ms xuống 11,6 ms, vì database bỏ qua các tháng khác. Bỏ một tháng cũ thì càng rõ: `DELETE` mất 316 ms và để lại dòng chết chờ `VACUUM` dọn, `DETACH PARTITION` mất 2 ms.
+| Việc | Trước | Sau khi chia theo tháng |
+| --- | --- | --- |
+| Đếm booking của một tháng | 188 ms | 11,6 ms, vì bỏ qua các tháng khác |
+| Bỏ một tháng cũ | `DELETE` 316 ms, để lại dòng chết chờ `VACUUM` | `DETACH PARTITION` 2 ms |
+| Tra theo `book_ref` | Tìm trong một bảng | Tìm trong cả 15 bảng con |
+| Khoá chính | `book_ref` | Phải kèm `book_date`, nên `book_ref` không còn được bảo đảm duy nhất |
 
-Đổi lại, tra một booking theo `book_ref` giờ phải tìm trong cả 15 bảng con, vì câu đó không nói tháng nào. Khoá chính cũng buộc phải kèm `book_date`, nên database không còn bảo đảm `book_ref` là duy nhất trên toàn bảng.
-
-Mình chỉ partition khi các câu chính đều lọc theo cột chia, hoặc khi phải xoá dữ liệu cũ đều đặn. Còn khi một server không ghi kịp nữa thì partition không giúp gì. Lúc đó phải chia ra nhiều server (sharding), và nên thử hết index, dọn dữ liệu cũ, cache trước đã, vì chia rồi khó quay lại.
+Một server không ghi kịp nữa thì partition không giúp gì, phải chia ra nhiều server (sharding). Hãy thử hết index, dọn dữ liệu cũ, cache trước, vì chia rồi khó quay lại.
 
 ## Bài tập
 

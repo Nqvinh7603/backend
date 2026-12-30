@@ -81,21 +81,27 @@ where p.factory in (?, ?)
 - `LIKE '%keyword%'` can't use a B-tree index.
 ::::
 
-The `/products` page loads the whole table just to show 12 products. The first person to fix it adds `@RequestParam int page`, and from that day old links without `?page=` return 400. The second builds filters for name, brand and price range with Spring Data query methods. Any of them can be empty, so it takes eight methods to cover the eight combinations. Then someone types `?sort=passwordHash` into the address bar and gets a 500.
-
-Spring has built-in support for all three.
+The `/products` page loads the whole table just to show 12 products. The first fix adds `@RequestParam int page`, and old links without `?page=` return 400. The second builds filters with query methods and needs eight of them for eight combinations. Then someone types `?sort=passwordHash` and gets a 500.
 
 ## Use Pageable to read page, size and sort from the URL
 
-Declare a `Pageable` parameter in the controller and you're done. If `page` is missing it takes the first page, if `size` is missing it takes 20. The repository accepts that same `Pageable` and produces the `LIMIT` and `OFFSET`.
+**Declare a `Pageable` parameter and Spring reads the URL for you. You only have to cap `size` and filter the sort columns.**
 
-Two numbers deserve a change. `Pageable` counts pages from 0. If you want visitors to see `?page=1` as the first page, turn on `spring.data.web.pageable.one-indexed-parameters=true`, and remember that `Page.getNumber()` still counts from 0, so the view adds 1 itself. The other is `max-page-size`: the default is 2000, far too generous for a list page. Set it to 50 and `?size=100000` returns 50 rows.
+A missing `page` means the first page, a missing `size` means 20. The repository accepts the `Pageable` and produces `LIMIT` and `OFFSET`.
 
-`sort` is text typed by outsiders, so it has to be filtered. Keep a set of allowed column names and ignore anything else. Append `id` at the end, because when ten products have the same price and nothing separates them, the order can differ between two calls and a customer sees the same item on pages 1 and 2.
+| To adjust | How |
+| --- | --- |
+| Pages count from 0 | Turn on `spring.data.web.pageable.one-indexed-parameters=true`. `Page.getNumber()` still counts from 0, so the view adds 1 |
+| `max-page-size` defaults to 2000 | Set it to 50, and `?size=100000` returns 50 rows |
+| `sort` is typed by outsiders | Accept only column names on an allowed list |
+
+Append `id` to the end of `sort`. Otherwise products with the same price can change order between two calls, and a customer sees the same item on pages 1 and 2.
 
 ## Combine dynamic filters with JPA Specification
 
-A `Specification<T>` is a piece of the `WHERE` clause written in Java. Three criteria make three functions, combined at run time. The repository only has to extend `JpaSpecificationExecutor<Product>` as well to get `findAll(spec, pageable)`.
+**Each `Specification<T>` is a piece of the `WHERE` clause. Write one function per filter and combine them at run time.**
+
+The repository also extends `JpaSpecificationExecutor<Product>` to get `findAll(spec, pageable)`.
 
 ```java
 public static Specification<Product> factoryIn(Collection<String> factories) {
@@ -119,25 +125,31 @@ static Pageable safeSort(Pageable p) {
 // SQL: where p.factory in (?,?) and (p.price between ? and ? or p.price >= ?)
 ```
 
-Many older articles, and AI assistants too, return `null` when a filter is empty. With Spring Data JPA 4, the one that comes with Spring Boot 4, `allOf` then throws `IllegalArgumentException: Other specification must not be null`. Return `Specification.unrestricted()`, which means this piece adds no condition.
-
-`Product_` is a class generated at compile time by `hibernate-processor`. With it, renaming a field is a compile error right away, whereas `root.get("price")` only fails when somebody uses the filter.
-
-A price range in the URL should be a word such as `10-15-trieu` (10 to 15 million), looked up in the `PriceRange` enum and ignored if it isn't there. If you split the string yourself and call `parseInt`, you have to handle every bad value people send.
+- For an empty filter, return `Specification.unrestricted()`. With `null`, since Spring Data JPA 4 (which comes with Spring Boot 4) `allOf` throws `IllegalArgumentException: Other specification must not be null`.
+- `Product_` is generated at compile time by `hibernate-processor`, so renaming a field is a compile error. `root.get("price")` only fails when somebody uses the filter.
+- A price range in the URL is a word such as `10-15-trieu` (10 to 15 million), looked up in the `PriceRange` enum and ignored if it isn't there.
 
 ## OR several price ranges inside one Specification
 
-A customer ticks Apple, then 10 to 15 million, then over 20 million. The two ranges must be ORed first and only then ANDed with the brand. That's why `priceInAnyRange` above collects them in one Specification, and in the SQL you can see the parentheses around them. Chaining `.and().or()` loses those parentheses and returns the wrong products, as Exercise 1 shows.
+**Price ranges must be ORed together first and then ANDed with the brand, so collect them in one Specification.**
 
-If a condition joins a child table, a product with three matching tags shows up three times, so add `query.distinct(true)`. Don't fetch join a child table in a query that is paged. Hibernate loads everything and cuts the page in memory, leaving only the warning `HHH90003004` in the log.
+`priceInAnyRange` above puts parentheses around the ranges. Chaining `.and().or()` loses them and returns the wrong products, as Exercise 1 shows.
 
-One more thing about the page links: the link to page 2 must carry every filter that is ticked, and when the customer changes a filter they go back to page 1.
+- If a condition joins a child table, add `query.distinct(true)`, or a product with three matching tags shows up three times.
+- Don't fetch join a child table in a paged query. Hibernate loads everything and cuts the page in memory, leaving only the warning `HHH90003004` in the log.
+- The link to page 2 must carry every ticked filter. Changing a filter goes back to page 1.
 
 ## Page, Slice and keyset pagination compared
 
-`Page` runs one more query, a `count(*)`, to know how many pages there are. On a few tens of thousands of rows you won't notice. On a few million rows with a complicated filter, counting can take longer than fetching the data. If the screen only has a "load more" button, switch to `Slice`: it fetches one extra row to see whether there is more, and never counts.
+**Use `Page` when you need page numbers, `Slice` when there is only a "load more" button, and keyset when you go deep.**
 
-Both still use `OFFSET`, which means the database reads and throws away every row before the page. Customers rarely click to page 500, but an export job walks through all of them. There, use keyset: `WHERE id < :lastId ORDER BY id DESC LIMIT 12`. Any depth is as fast as the first page, and in return you can't jump straight to page 37. The [post on REST API design](https://steelreed.com/en/posts/thiet-ke-rest-api-nang-cao/) covers this in more detail.
+| Approach | Cost | Suits |
+| --- | --- | --- |
+| `Page` | One extra `count(*)`, which can be very slow on a few million rows with a complicated filter | Tables with a few tens of thousands of rows |
+| `Slice` | Fetches one extra row to see whether there is more, never counts | A "load more" button |
+| Keyset: `WHERE id < :lastId ORDER BY id DESC LIMIT 12` | As fast as the first page at any depth, but you can't jump straight to page 37 | An export job |
+
+`Page` and `Slice` still use `OFFSET`, which means the database reads and throws away every row before the page. The [post on REST API design](https://steelreed.com/en/posts/thiet-ke-rest-api-nang-cao/) covers this in more detail.
 
 ## Exercises
 

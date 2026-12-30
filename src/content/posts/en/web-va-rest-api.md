@@ -92,15 +92,11 @@ Under the **same-origin policy**, the browser stops JavaScript from reading resp
 - Allowing any incoming `Origin` to make a CORS error go away.
 ::::
 
-A customer taps "Place order" on their phone, an order of 1,250,000 VND. The server saves it, then the 4G signal drops and the answer never reaches the phone. The app waits, sees nothing, and sends the order again by itself. The next morning the shop calls to confirm two orders, and the customer is surprised, because they tapped once.
-
-The app had a reason to send it again. Look at the steps that request goes through and you will see what the app knew at that moment and what it didn't.
+A customer taps "Place order" on their phone. The server saves the order, then the 4G signal drops and the answer never reaches the phone. The app sends it again by itself, and the next morning the shop has two orders of 1,250,000 VND.
 
 ## An HTTP request goes through DNS, TCP and TLS
 
-The app wants to send `POST https://api.example.com/v1/orders`. First it asks DNS, a kind of phone book, which IP address belongs to `api.example.com`. With the address it opens a TCP connection: the two sides do a handshake, and from then on any lost packet is sent again. Next comes TLS, the part behind the "s" in https. The server shows a certificate to prove who it is, and from here on the data is encrypted.
-
-Only now does the HTTP request leave. It has a method (`POST`), a path, some headers, and a body with the order. The server does its work and returns a status code together with data, usually JSON.
+**From the app, "the server never got it" and "the server did it but the answer was lost" look exactly the same.**
 
 ```mermaid
 flowchart LR
@@ -110,29 +106,50 @@ flowchart LR
   R -->|"Timeout"| Q["Did the server<br/>do it or not?"]
 ```
 
-Any of these steps can break. If it breaks before the server receives the request, there is no order. If it breaks on the way back, the order exists. From the app both look exactly the same: time ran out and nothing came.
+| Step | What it does |
+| --- | --- |
+| DNS | Turns `api.example.com` into an IP address |
+| TCP | Opens the connection and resends any lost packet |
+| TLS | The server shows a certificate, and data is encrypted from here on |
+| HTTP | Sends the method, path, headers and body. Receives a status code and JSON |
 
 ## Retrying requests safely with an Idempotency-Key
 
-Since it can't know whether the server did the work, the app may only send again when sending twice has the same effect as sending once. That property is called idempotent.
+**Only send again when sending twice gives the same result as sending once. This property is called idempotent.**
 
-`GET` only reads, so send it as often as you like, provided you never write a `GET` API that deletes or changes something. `PUT` overwrites the whole record, and doing it twice gives the same result. So does `DELETE`: the second one may return 404, but the thing is still deleted. `PATCH` depends: setting a new name is fine, "add 1" is not.
+| Method | Safe to send again? | Why |
+| --- | --- | --- |
+| `GET` | Yes | It only reads |
+| `PUT` | Yes | It overwrites the whole record |
+| `DELETE` | Yes | The second one returns 404, the data is still deleted |
+| `PATCH` | Depends | Setting a new name is fine, "add 1" is not |
+| `POST` | No | Two calls are two orders |
 
-`POST` creates something new, so two of them are two orders. The cure is for the app to generate a code for each tap of the button and send it in an `Idempotency-Key` header, using the same code when it sends again. The server stores the code in a column with a `UNIQUE` constraint, meaning the database refuses duplicates. When it sees an old code, it returns the earlier result.
+To make `POST` safe to send again:
+
+1. The app generates a code for each tap of the button and sends it in the `Idempotency-Key` header. A resend uses the same code.
+2. The server stores the code in a column with a `UNIQUE` constraint, so the database refuses duplicates.
+3. When it sees an old code, it returns the earlier result.
 
 ## 4xx and 5xx status codes and when to retry
 
-When an answer does come, look at the first digit of its status code. 2xx means done. 4xx means something is wrong with the request, and sending it again unchanged will fail again: 401 is not logged in, 403 is logged in but not allowed, 409 is a clash with existing data. 429 is the exception, it means you are calling too often, so wait as long as the `Retry-After` header says and call again.
+**4xx means the request is wrong and will fail again unchanged, except 429. 5xx is a server-side error, so you can try again.**
 
-5xx means the fault is on the server's side. For 502, 503 and 504 you can try again, waiting longer each time (backoff) so the server can recover, and the rule from the previous section still applies.
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| 401 | Not logged in | Log in again |
+| 403 | Not allowed | Stop |
+| 409 | Clashes with existing data | Read the data again, then fix the request |
+| 429 | Calling too often | Wait as long as `Retry-After` says |
+| 502, 503, 504 | Temporary server error | Try again, waiting longer each time (backoff) |
 
-When you write an API yourself, don't return 200 with `{"success": false}`. Monitoring tools and retry libraries only look at the status code, and on 200 they assume all is well.
+When you write an API yourself, don't return 200 with `{"success": false}`. Monitoring tools only look at the status code, and on 200 they report that all is well.
 
 ## Setting connect and read timeouts on an HTTP client
 
-That same week the payment service hangs, and each call to it stands still for 40 seconds. The shop's server has 200 threads, and each thread looks after one customer. The call to the payment service has no time limit, so one by one all 200 threads end up waiting, and even the product pages, which have nothing to do with payments, stop responding.
+**Without a timeout, one service that hangs can hang your whole site.**
 
-Every outgoing call needs two numbers: how long to wait for the connection to open, and how long to wait for the answer.
+The payment service hangs for 40 seconds on every call. The server has 200 threads, and one by one all 200 end up waiting. Even the product pages, which have nothing to do with payments, stop responding.
 
 ```java
 // Build once (a bean) and share it: the client keeps a connection pool
@@ -150,7 +167,9 @@ HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.o
 System.out.println(response.version() + " " + response.statusCode());   // HTTP_2 200
 ```
 
-Create the client once and share it, because it keeps open connections ready for reuse. A new client per request goes through DNS, TCP and TLS all over again every time. `HTTP_2` lets many requests share one connection. HTTP/3 slows down less on networks that lose packets, and you usually switch it on at your CDN rather than in code.
+- `connectTimeout`: the longest to wait for the connection to open.
+- `timeout`: the longest to wait for the answer.
+- Create the client once and share it, because it keeps open connections ready for reuse.
 
 ::::deep[Timeouts for Spring's RestClient]
 In Spring, use `RestClient`. `RestTemplate` has been deprecated since Spring Framework 7.1. If you choose `SimpleClientHttpRequestFactory`, set both timeouts, because its default is 0, which means wait forever.
@@ -168,9 +187,14 @@ RestClient paymentClient(RestClient.Builder builder) {
 
 ## CORS errors when the browser calls an API on another origin
 
-Build a site at `https://app.example.com` that calls an API at `https://api.example.com`, and you will soon see a red error with the word CORS in it. To the browser these are two different origins, and it doesn't let JavaScript from one origin read answers from the other. That is what stops a strange page from reading your data on a site where you are logged in.
+**The browser stops JavaScript from reading an answer from another origin unless the server allows it. CORS is how the server allows it.**
 
-CORS is how the server tells the browser which origins may read its answers. List each origin explicitly, and don't allow all of them just to make the error go away. Postman and curl don't check any of this, so the API still has to verify logins itself.
+| Called from `https://app.example.com` | CORS error? |
+| --- | --- |
+| The browser calls `https://api.example.com` | Yes, if the server hasn't allowed it |
+| Postman or curl calls it | No, because they don't check |
+
+List each allowed origin explicitly. The API still has to verify logins itself, because CORS doesn't do that.
 
 ::::deep[Configuring CORS in Spring]
 For a request with JSON, with an `Authorization` header, or using `PUT`, `PATCH` or `DELETE`, the browser first sends an `OPTIONS` request to ask for permission, called a preflight. Only if it is allowed does the real request go out.

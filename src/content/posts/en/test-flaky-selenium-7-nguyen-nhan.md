@@ -14,7 +14,7 @@ tags: [automation-test, selenium, flaky-test, wait, ci]
 A test that is sometimes green and sometimes red always has a cause, and running it again only hides it. Most of the time the test clicks before the page is ready, or two tests share data. Run one test a few dozen times, look at the screenshot from a red run, and fix that spot. Tests you can't fix yet leave the merge gate and get an owner.
 :::
 
-The suite has 300 tests and runs every night. Every morning 4 to 8 of them are red, and a re-run turns them green. Little by little nobody opens the errors any more; red means pressing "re-run". Then one day a test is red because of a real bug. The person on duty runs it again twice, lets it through when it turns green, and the bug goes to production.
+The suite has 300 tests and runs every night. Every morning 4 to 8 of them are red, and a re-run turns them green, so nobody reads the errors any more. Then one day a test is red because of a real bug. The person on duty runs it again twice, lets it through when it turns green, and the bug goes to production.
 
 ```mermaid
 flowchart LR
@@ -26,17 +26,23 @@ flowchart LR
 
 ## Repeat a flaky test and take a screenshot when it fails
 
-Reading the test and guessing tends to take a morning and fix the wrong thing. Pick one test that fails often, run it 20 to 50 times in a row, and save a screenshot, the HTML and the console log whenever it is red. The screenshot usually tells you at once: the spinner is still turning, a cookie banner covers the button, or the page is showing its mobile version.
+**Don't read the test and guess. Run one that fails often 20 to 50 times and look at the screenshot from a red run; it usually shows the cause.**
 
-If it never turns red when repeated, that tells you something too. The test may only fail when it runs together with others, or only on the CI machine.
+- On every red run, save a screenshot, the HTML and the console log.
+- The screenshot often shows a spinner still turning, a cookie banner over the button, or the mobile version of the page.
+- If it never turns red, it may only fail when it runs together with others, or only on the CI machine.
 
 ## Flaky because of Thread.sleep, wrong waits and stale elements
 
-The first cause is `Thread.sleep`. Two seconds are too few on a slow machine and wasted on a fast one. Wait for a condition instead, with an explicit wait.
+**Use an explicit wait for the condition your next step needs. The first three causes all come from waiting wrongly.**
 
-The second is waiting for the wrong condition. `presenceOfElementLocated` only says the element is in the page, and a spinner may still be covering it. If you want to click, wait for `elementToBeClickable`, and for the spinner to disappear. Turn implicit waits off as well, because [mixing the two kinds](https://steelreed.com/en/interview/automation-testing/selenium-implicit-explicit-fluent-wait/) makes the waiting time hard to predict.
+| Cause | Why it is red | Fix |
+| --- | --- | --- |
+| 1. `Thread.sleep` | Two seconds are too few on a slow machine and wasted on a fast one | Explicit wait |
+| 2. The wrong condition | `presenceOfElementLocated` only says the element is there; a spinner may still cover it | Wait for the spinner to disappear and for `elementToBeClickable` |
+| 3. Holding an element too long | The table is redrawn and the old element is gone: `StaleElementReferenceException` | Keep the locator (`By`), wait for the old row to leave, find it again |
 
-The third is holding on to an element for too long. You find the first row of a table, click a filter, the table is drawn again, and the element you are holding is no longer on the page. Selenium throws `StaleElementReferenceException`. Keep the locator (`By`), wait for the old row to leave the page, and find it again:
+Turn implicit waits off as well, because [mixing the two kinds](https://steelreed.com/en/interview/automation-testing/selenium-implicit-explicit-fluent-wait/) makes the waiting time hard to predict. Code for the third cause:
 
 ```java
 WebElement old = driver.findElement(FIRST_ROW);
@@ -45,27 +51,41 @@ wait.until(ExpectedConditions.stalenessOf(old));
 String text = wait.until(ExpectedConditions.visibilityOfElementLocated(FIRST_ROW)).getText();
 ```
 
-This is right when the table is drawn completely anew. Some pages only change the text inside the old row, and then `stalenessOf` waits until it times out and fails, so wait for the content of the row instead. There are more examples in [this question on stale elements](https://steelreed.com/en/interview/automation-testing/selenium-stale-element-flaky-tests/).
+This is right when the table is drawn completely anew. If the page only changes the text inside the old row, `stalenessOf` times out and fails, so wait for the content of the row instead. There are more examples in [this question on stale elements](https://steelreed.com/en/interview/automation-testing/selenium-stale-element-flaky-tests/).
 
 ## Flaky because the locator depends on the page layout
 
-The fourth is a locator that depends on the layout, such as an XPath from the root of the page, a class generated by the build tool, or "the third button". Add one banner and it points at a different button, and sometimes the test stays green because the wrong click causes no error. Ask the developers to add `data-testid` in the places tests use. [Choosing stable locators](https://steelreed.com/en/interview/automation-testing/selenium-locator-strategy-stable-selectors/) covers the case where you can't change the HTML.
+**The fourth cause is a locator that depends on the layout. Ask the developers to add `data-testid` in the places tests use.**
+
+Examples are an XPath from the root of the page, a class generated by the build tool, or "the third button". Add one banner and the locator points at a different button, and sometimes the test stays green because the wrong click causes no error. [Choosing stable locators](https://steelreed.com/en/interview/automation-testing/selenium-locator-strategy-stable-selectors/) covers the case where you can't change the HTML.
 
 ## Flaky because tests share data or depend on run order
 
-The fifth is shared data. When every test logs in with the same account and they run in parallel, one adds an item to the cart while another is counting the cart. Let each test create its own account and data through the API, with a unique suffix in the names.
+**Each test should create its own account and data through the API, with a unique suffix in the names.**
 
-The sixth is depending on order. Test B uses the order created by test A, so B alone is red. Shuffle the order and the tests that depend on others turn red. [Test data and environment config](https://steelreed.com/en/interview/automation-testing/automation-test-data-environment-config/) shows a way to organise both.
+- Fifth, shared data: tests run in parallel on one account, and one adds an item while another counts the cart.
+- Sixth, run order: test B uses the order created by test A, so B alone is red. Shuffle the run order to find such tests.
+
+[Test data and environment config](https://steelreed.com/en/interview/automation-testing/automation-test-data-environment-config/) shows a way to organise both.
 
 ## Flaky because the CI machine differs from yours
 
-The seventh is a CI machine that differs from yours. In headless mode the window is small, the page switches to its mobile version, and the button you need is inside a hidden menu. Set `--window-size=1920,1080`. CI machines also have less CPU, and with many browsers open at once every one of them is slow, so limit the number of sessions to the number of CPUs. The full setup is in [running headless on GitHub Actions](https://steelreed.com/en/interview/automation-testing/selenium-headless-ci-github-actions/).
+**The seventh cause is a CI machine with a smaller window and less CPU than yours.**
+
+- In headless mode the page switches to its mobile version and the button is inside a hidden menu. Set `--window-size=1920,1080`.
+- Many browsers open at once are all slow. Limit the number of sessions to the number of CPUs.
+
+The full setup is in [running headless on GitHub Actions](https://steelreed.com/en/interview/automation-testing/selenium-headless-ci-github-actions/).
 
 ## Move flaky tests out of the merge gate until they are fixed
 
-Record each test's result every night so you know which ones fail often. A test that fails more than the limit your team agreed on leaves the merge gate, keeps running every night, and gets an owner and a deadline. Without a deadline the tests you moved out are forgotten, and nobody checks the features they used to cover.
+**A test you move out needs an owner and a deadline. Without a deadline it is forgotten, and nobody checks the feature it used to cover.**
 
-If you raise a timeout without finding the cause, the test will be red again before long. As for `Thread.sleep`, block it with a lint rule so newcomers don't bring it back.
+1. Record each test's result every night so you know which ones fail often.
+2. A test that fails more than the limit your team agreed on leaves the merge gate but keeps running every night.
+3. Block `Thread.sleep` with a lint rule so newcomers don't bring it back.
+
+If you raise a timeout without finding the cause, the test will be red again before long.
 
 ## Exercises
 

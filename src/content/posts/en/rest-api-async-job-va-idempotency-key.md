@@ -89,15 +89,13 @@ An **envelope** of `meta` and `data` gives every response one structure. The 6-d
 - Sending code `400001` with HTTP `401`, which doesn't match.
 ::::
 
-Two things happened this week. On Tuesday an admin pressed "Export to Excel" for a 500 MB file. The server needs 4 minutes; the gateway gives up after 60 seconds and returns `504`. The server keeps going, unaware. The admin thinks it failed and presses again, so now two exports are running and the pod runs out of memory.
+On Tuesday an admin exports a 500 MB file to Excel. The server needs 4 minutes; the gateway gives up after 60 seconds and returns `504`. The admin presses again, two exports run at once and the pod runs out of memory.
 
-On Friday a customer paid. The money was taken, then the connection dropped. The app called again by itself, the server answered "Duplicated!", and the app showed "Payment failed". The customer called support.
-
-Both have the same cause: the response didn't make it back, and the caller doesn't know how far the server got.
+On Friday a customer pays, the money is taken, then the connection drops. The app calls again, the server answers "Duplicated!", and the app shows "Payment failed".
 
 ## Return 202 Accepted and let the client poll the job status
 
-When work takes longer than the timeout, the API should accept the request, immediately return an address for checking progress, and leave the export to a worker. This is called an async job.
+**When work takes longer than the timeout, accept it first: return `202` with an address for checking progress, and let a worker do the export.**
 
 ```mermaid
 sequenceDiagram
@@ -114,27 +112,33 @@ sequenceDiagram
   API-->>C: 303 to a presigned URL
 ```
 
-`POST /v1/exports` writes a job to a table and immediately returns `202 Accepted` with a `Location` header pointing to `/v1/jobs/001`. A 202 means received, not finished. The client calls that address every few seconds, and the server adds `Retry-After` to say when to ask again. When it's done, `/result` redirects to a signed download link that expires after 15 minutes. The file goes straight from object storage to the customer without passing through the app. If it has already been cleaned up, return `410`.
+1. `POST /v1/exports` writes a job to a table and returns `202 Accepted` (received, not finished) with `Location: /v1/jobs/001`.
+2. The client asks that address every few seconds, following `Retry-After`.
+3. When it's done, `/result` redirects to a signed download link that expires after 15 minutes. The file comes straight from object storage, not through the app.
 
-Creating the job has to be a `POST`. With a `GET`, a browser prefetching, a bot following links or a proxy retrying can each start another 500 MB export.
-
-If the same job is already running, return the address of that job. Allow each user only a few jobs at a time, with a `429` beyond that.
+| Situation | What to do |
+| --- | --- |
+| Creating the job with `GET` | Don't: a prefetching browser, a bot or a proxy can each start another one |
+| The same job is already running | Return the address of that job |
+| One user has too many jobs | Return `429` |
+| The file has been cleaned up | Return `410` |
 
 ## Have the worker stream the file, hold a lease and send webhooks
 
-Tuesday's pod died because `findAll()` loaded all the data into memory and then built the whole Excel file in memory as well. A worker should read a few thousand rows, write them out, and read on. Make the file ten times larger and memory use stays the same.
+**The worker reads a few thousand rows and writes them out right away, so a file ten times larger uses the same memory.**
 
-On PostgreSQL the driver only reads in portions when `autoCommit` is off and `fetchSize` is above 0. Forget either one and the driver loads the whole result without any warning. Write with `SXSSFWorkbook` or CSV, and upload to object storage as you go.
+Tuesday's pod died because `findAll()` loaded all the data and the whole Excel file was built in memory.
 
-Workers sometimes die halfway. When one takes a job it writes `locked_until` and keeps extending it while it works; this time-limited hold on the job is called a lease. If the time passes with no extension, another worker picks the job up with `SKIP LOCKED` and does it again.
-
-To find out when it's finished, asking every so often is enough for most clients. A partner with their own server can receive a webhook: sign it with `HMAC-SHA256` over the timestamp plus the raw body, and let the receiver reject old timestamps and skip any `event_id` it has already handled. Keep the status API as well, because a webhook may never arrive.
+- Reading: turn `autoCommit` off and set `fetchSize` above 0. Forget either and the PostgreSQL driver loads everything without warning.
+- Writing: use `SXSSFWorkbook` or CSV, and upload to object storage as you go.
+- A worker dies: the job has a `locked_until`, extended during the work (a lease). Once it passes, another worker takes the job with `SKIP LOCKED` and redoes it.
+- Webhooks for partners: sign with `HMAC-SHA256` over the timestamp plus the raw body. The receiver rejects old timestamps and skips any `event_id` it has handled. Keep the status API, because a webhook may never arrive.
 
 ## Use an Idempotency-Key so retries don't charge twice
 
-Friday's server did stop the second charge, but its response was wrong. The client calls again to learn how the first request ended, and a "duplicate" error doesn't tell it that.
+**A repeated call must get the result of the first one. A "duplicate" error doesn't tell the client whether the money was taken.**
 
-The client generates a key each time the customer presses pay, sends it in the `Idempotency-Key` header, and keeps the same key when it calls again. The server stores the key together with the response:
+The client generates a key each time the customer presses pay, sends it in the `Idempotency-Key` header and keeps it when calling again. The server stores the key with the response:
 
 ```java
 @Transactional
@@ -153,17 +157,25 @@ public ResponseEntity<PaymentResponse> pay(String clientId, String key, PaymentR
 }
 ```
 
-When two requests with the same key arrive together, the second `INSERT` has to wait for the first to commit, and then it can read the stored result. Don't replace `ON CONFLICT` with catching a `DataIntegrityViolationException`: on PostgreSQL the transaction is broken after that error and you can't read anything more in it.
+With two requests on one key, the second `INSERT` waits for the first to commit, then reads the stored result. Don't catch a `DataIntegrityViolationException` instead: that error breaks the PostgreSQL transaction.
 
-This code is right when the money lives in your own database. If you call an outside payment gateway, save the key and commit first, then call, then write the result. A second request can then find the key still in progress and get a `409`, while [the case where the gateway never answers](https://steelreed.com/en/interview/microservices/idempotency-key-external-call-timeout/) has to be handled separately.
-
-Not every error should be stored. A malformed body (`400`) shouldn't, so the customer can fix it and resend. "Insufficient balance" is a real result, so store it. If the database connection drops halfway, the key is rolled back with everything else, and the next call runs like the first.
+| Case | What happens to the key |
+| --- | --- |
+| Calling an outside payment gateway | Save the key and commit first, write the result after the call. A second request may get `409`. Handle [a gateway that never answers](https://steelreed.com/en/interview/microservices/idempotency-key-external-call-timeout/) separately |
+| Malformed body (`400`) | Not stored, so the customer can fix it and resend |
+| "Insufficient balance" | Stored, because it is a real result |
+| The database connection drops halfway | Rolled back, so the next call runs like the first |
 
 ## Document error codes and generate OpenAPI from code
 
-Friday's app read `409` as a failure because the documentation didn't say what it meant. The documentation of each endpoint should have its required headers, a cURL command that works, and a table of error codes with a column for what the client should do: on `409` wait and call again with the same key, on `422` stop and fix the code.
+**Documentation must say what the client should do for each error code. Friday's app read `409` as a failure because that was missing.**
 
-Generate OpenAPI from the code so the documentation always matches the API, and run the sample cURL commands in CI.
+| Code | What the client should do |
+| --- | --- |
+| `409` | Wait and call again with the same key |
+| `422` | Stop and fix the code |
+
+Add the required headers and a cURL command for each endpoint. Generate OpenAPI from the code so the documentation always matches, and run those cURL commands in CI.
 
 ## Exercises
 

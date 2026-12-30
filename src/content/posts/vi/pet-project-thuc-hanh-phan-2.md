@@ -81,23 +81,24 @@ HTTPS là HTTP chạy trên **TLS**, nên dữ liệu được mã hoá, không 
 - Ghi "p95 < 200 ms" mà không kể được cách đo.
 ::::
 
-"POST có idempotent không?" Bạn đáp ngay: không, gọi hai lần là tạo hai bản ghi. Đúng, và mất năm giây.
-
-Người phỏng vấn hỏi tiếp: "Gateway bên mình vừa bật retry sau 2 giây timeout. Giờ 1,8% đơn đặt phòng bị trùng. Em làm gì?" Nhiều người dừng ở đây, dù câu trả lời đầu tiên đã chứa gần đủ mọi thứ cần dùng.
+"POST có idempotent không?" Bạn đáp ngay: không, gọi hai lần là tạo hai bản ghi. Người phỏng vấn hỏi tiếp: "Gateway bên mình vừa bật retry sau 2 giây timeout. Giờ 1,8% đơn đặt phòng bị trùng. Em làm gì?" Nhiều người dừng ở đây.
 
 ## Trả lời câu định nghĩa kèm ví dụ lỗi và cách xử lý
 
-Định nghĩa thì ai ôn cũng nói được, nên nó không giúp người ta phân biệt bạn với người khác. Người phỏng vấn muốn biết bạn đã từng gặp lỗi liên quan, hoặc ít ra đã nghĩ tới. Thử trả lời lại câu trên:
+**Định nghĩa thì ai ôn cũng nói được. Hãy nói thêm một lỗi liên quan, cách xác nhận lỗi đó, việc làm ngay và việc làm sau.**
 
 > "POST không idempotent, nên nguy hiểm khi có ai đó tự động gửi lại. Request đầu có thể đã chạy xong, chỉ là câu trả lời về muộn. Em sẽ tìm các cặp đơn giống nhau cách nhau khoảng 2 giây để xác nhận. Trước mắt em tắt retry cho POST, sau đó thêm idempotency key."
 
-Vẫn chừng nửa phút, mà có lỗi cụ thể, có cách xác nhận, có việc làm ngay và việc làm sau. Bài 2 ở dưới đi hết ca này với số liệu.
+Câu trả lời này chừng nửa phút. Bài 2 ở dưới đi hết ca này với số liệu.
 
-Ôn theo cách đó thì mỗi khái niệm chỉ cần nhớ thêm một ví dụ làm nó sai. `equals` không đi cùng `hashCode` thì `HashSet` chứa hai phần tử bằng nhau. Biến `final` vẫn cho sửa object bên trong. Nhớ được ví dụ thì cũng dễ nhớ lại định nghĩa.
+Khi ôn, mỗi khái niệm nhớ thêm một ví dụ làm nó sai:
+
+- `equals` không đi cùng `hashCode` thì `HashSet` chứa hai phần tử bằng nhau.
+- Biến `final` vẫn cho sửa object bên trong.
 
 ## Java truyền tham trị và cách chọn method overload
 
-Câu "Java truyền tham trị hay tham chiếu" làm rối nhiều người vì họ học thuộc câu chữ. Nhìn code thì rõ hơn:
+**Java luôn truyền tham trị, và với object thì giá trị được chép là tham chiếu. Overload được chọn lúc biên dịch, theo kiểu khai báo.**
 
 ```java
 static void print(Object o) { System.out.println("Object"); }
@@ -112,23 +113,32 @@ rename(names); replace(names);
 System.out.println(names);                      // [A, B]
 ```
 
-Xem phần dưới trước. Method nhận được một bản sao của tham chiếu, và bản sao này vẫn trỏ tới cùng một `List`. Vì thế `rename` thêm phần tử vào list thì nơi gọi nhìn thấy. Còn `replace` chỉ gán một list mới cho bản sao của nó, nên biến `names` ở nơi gọi vẫn trỏ tới list cũ. Vậy Java luôn truyền tham trị, và với object thì giá trị được chép là tham chiếu.
-
-Phần trên hỏi về overload. Object mà `o` trỏ tới là một `String`, nhưng trình biên dịch chỉ thấy nó được khai báo là `Object`, nên chọn bản `Object`. Override thì ngược lại, chọn lúc chạy theo kiểu thật. Câu nối tiếp thường là "vậy method static có override được không", và câu trả lời là không, vì nó cũng được chọn lúc biên dịch.
+| Câu hỏi | Trả lời |
+| --- | --- |
+| Vì sao nơi gọi thấy `rename`? | Bản sao của tham chiếu vẫn trỏ tới cùng một `List` |
+| Vì sao không thấy `replace`? | Nó chỉ gán list mới cho bản sao, `names` ở nơi gọi vẫn trỏ tới list cũ |
+| Override chọn khi nào? | Lúc chạy, theo kiểu thật |
+| Method static có override được không? | Không, vì cũng được chọn lúc biên dịch |
 
 ## Trả lời câu so sánh ArrayList, interface, constructor injection
 
-"ArrayList hay LinkedList", "interface hay abstract class", "constructor injection hay field injection". Gặp câu so sánh như vậy, đừng chỉ liệt kê ưu điểm và nhược điểm. Nói bạn chọn gì rồi nói khi nào bạn đổi.
+**Gặp câu so sánh, đừng chỉ liệt kê ưu nhược điểm. Nói bạn chọn gì, rồi nói khi nào bạn đổi.**
 
-Với danh sách, mình dùng `ArrayList`, và chỉ đổi sang `ArrayDeque` khi thêm bớt ở hai đầu. Với hợp đồng giữa các class thì dùng interface, đổi sang abstract class khi các lớp con có chung trạng thái và chung các bước. Với Spring thì truyền dependency qua constructor, vì field được `final` và lúc test chỉ cần `new`. Một dependency thật sự tuỳ chọn mới dùng setter.
+| Câu hỏi | Chọn | Đổi khi |
+| --- | --- | --- |
+| ArrayList hay LinkedList | `ArrayList` | Thêm bớt ở hai đầu: `ArrayDeque` |
+| Interface hay abstract class | Interface | Các lớp con có chung trạng thái và các bước: abstract class |
+| Constructor hay field injection | Constructor, vì field được `final` và test chỉ cần `new` | Dependency thật sự tuỳ chọn: setter |
 
-Vế "khi nào thì đổi" cho thấy bạn đã dùng thật. Không nghĩ ra được vế đó thì đấy là chỗ cần ôn thêm.
+Vế "khi nào thì đổi" cho thấy bạn đã dùng thật. Không nghĩ ra được thì đó là chỗ cần ôn thêm.
 
 ## Kể về dự án và số liệu trong CV khi phỏng vấn
 
-Nói tên và vai trò của bạn thật nhanh, rồi đi thẳng vào một vấn đề: chuyện gì xảy ra, bạn thử những gì, cuối cùng chọn cách nào, và kết quả. Với dự án đặt phòng trong loạt bài này, chuyện đáng kể là [20 luồng tranh một phòng](https://steelreed.com/posts/pet-project-api-va-trien-khai/).
+**Nói nhanh tên dự án và vai trò, rồi kể một vấn đề: chuyện gì xảy ra, bạn thử gì, chọn cách nào, kết quả ra sao.**
 
-Viết con số nào lên CV thì chuẩn bị sẵn câu "đo bằng gì". "p95 dưới 200 ms" mà không nói được công cụ, mức tải và số dòng dữ liệu thì tệ hơn là không ghi. Nhờ AI soạn câu trả lời thì được, nhưng con số thì phải là của bạn. Mình thấy AI có ích hơn khi đóng vai người phỏng vấn hỏi sâu: dán CV vào, bảo nó cứ hỏi tiếp "rồi sao nữa" cho tới khi bạn không trả lời được.
+- Với dự án đặt phòng trong loạt bài này, chuyện đáng kể là [20 luồng tranh một phòng](https://steelreed.com/posts/pet-project-api-va-trien-khai/).
+- Con số nào trên CV cũng phải trả lời được "đo bằng gì". "p95 dưới 200 ms" mà không nói được công cụ, mức tải và số dòng dữ liệu thì tệ hơn là không ghi.
+- AI soạn câu trả lời thì được, còn con số phải là của bạn. AI có ích hơn khi đóng vai người phỏng vấn: dán CV vào, bảo AI hỏi tiếp "rồi sao nữa" cho tới khi bạn không trả lời được.
 
 ## Bài tập
 

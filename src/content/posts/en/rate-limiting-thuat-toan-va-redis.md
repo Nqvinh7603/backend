@@ -116,29 +116,37 @@ Drop the Lua and do the same algorithm as separate commands from Java: `ZCARD`, 
 - A crash between `INCR` and `EXPIRE`: what happens to the key?
 ::::
 
-Your API gives each customer 10 requests a minute. The first idea everyone has is a counter in Redis that starts again from 0 each minute. One customer sends 10 requests at 00:59 and another 10 at 01:00. All 20 get through, in two seconds.
-
-The counter works as written. It counts by the minutes on the clock, while a customer's requests can bunch up on both sides of the minute change. This is called a fixed window. It suits places where letting double through for a moment does no harm, and since Redis 8.8 a single `INCREX` command counts, enforces the cap and sets the expiry.
+Your API gives each customer 10 requests a minute, using a counter in Redis that starts again from 0 each minute. One customer sends 10 requests at 00:59 and another 10 at 01:00. All 20 get through, in two seconds.
 
 ## Sliding log and sliding window counter over the last 60 seconds
 
-To be stricter, record the time of every request, and for each new one count how many fell in the last 60 seconds. That is a sliding log. It is exact, but a customer allowed 600 requests a minute means remembering 600 timestamps, times the number of customers.
+**Counting by clock minutes lets a customer bunch requests around the minute change. To be stricter, count the last 60 seconds.**
 
-A sliding window counter keeps only two counters, this minute and the previous one, and estimates. At second 18, this minute has 3 requests and the previous one had 8. The 60-second window still covers 70% of the previous minute, so the count is 3 + 8 × 0.7 = 8.6, under 10, and the request passes. The number is slightly off, and in exchange it costs very little.
+| Method | How it works | Gain and cost |
+| --- | --- | --- |
+| Fixed window | One counter per minute. Since Redis 8.8 a single `INCREX` does it | Simple, sometimes lets double through |
+| Sliding log | Record the time of every request | Exact, but 600 requests a minute means 600 timestamps per customer |
+| Sliding window counter | Two counters, this minute and the previous one, then an estimate | Very cheap, slightly off |
 
-Both still limit only the total. Ten requests can arrive in the first 100 milliseconds, and if the machine behind can't take that burst, you haven't protected anything yet.
+An example of the estimate: at second 18, this minute has 3 requests and the previous one had 8. The window still covers 70% of the previous minute, so the count is 3 + 8 × 0.7 = 8.6, under 10, and the request passes.
+
+All three only limit the total. Ten requests can still arrive in the first 100 milliseconds.
 
 ## Token bucket allows bursts, leaky bucket evens out requests
 
-A token bucket limits the burst size and the average rate separately. Each customer has a bucket and tokens drop in at a steady pace, say one a second, until it is full. Each request takes a token, and when the bucket is empty the request is refused. The size of the bucket is how many requests can come at once, and the refill rate is the long-term average. You can tune the two separately.
+**A token bucket lets you tune the burst size and the average rate separately, so it suits limiting customers who call your API.**
 
-You don't need a background thread to drop tokens in. Store how many are left and when you last worked it out, and when a request arrives, add what is owed for the time that has passed.
+| | Token bucket | Leaky bucket |
+| --- | --- | --- |
+| How it works | Tokens drop in steadily until the bucket is full. Each request takes one, none left means refused | Requests queue and leave at an even pace |
+| Bursts | Allowed, up to the bucket's size | Have to wait |
+| Use it for | Limiting customers calling in | Calling a partner's API with a hard quota |
 
-A leaky bucket puts requests in a queue and lets them out at an even pace, so any request may have to wait. I use it when calling a partner's API with a hard quota. For limiting customers calling in, I pick the token bucket.
+You don't need a background thread to drop tokens in. Store how many are left and when you last worked it out, and add what is owed when a request arrives.
 
 ## A Lua script on Redis prevents race conditions between gateways
 
-With several gateways, the bucket has to live somewhere shared, which is Redis. If Java code reads the number of tokens, subtracts and writes it back, two gateways can both read 1 and both let a request through. Put all three steps in one Lua script, and Redis finishes the script before it runs anything else:
+**Reading, subtracting and writing tokens must be one Lua script, or two gateways both see 1 token left and both let a request through.**
 
 ```lua
 -- KEYS[1] = rl:{apiKey}   ARGV: rate (tokens/s), capacity, requested
@@ -157,17 +165,25 @@ return { allowed and 1 or 0, tostring(tokens) }
 -- Java: redis.execute(script, List.of("rl:" + apiKey), "1", "60", "1")
 ```
 
-The time comes from Redis's `TIME` command. If you used each gateway's clock, a machine running a few seconds fast would hand out tokens a few seconds early. The `PEXPIRE` near the end clears out buckets nobody uses any more. The Java call on the last line gives 1 token a second with a bucket of 60.
+The Java call on the last line gives 1 token a second with a bucket of 60.
 
-When you refuse a request, return `429` with `Retry-After` so the customer knows when to try again. If you want a library, Bucket4j works with Redis. Guava and Resilience4j only count within one JVM, so with 30 gateways customers get 30 times the limit.
+- The time comes from Redis's `TIME`. With each gateway's own clock, a fast machine would hand out tokens early.
+- `PEXPIRE` clears out buckets nobody uses any more.
+- When you refuse a request, return `429` with `Retry-After`.
+
+Bucket4j works with Redis. Guava and Resilience4j only count within one JVM, so with 30 gateways customers get 30 times the limit.
 
 ## Fail-open and fail-closed when Redis is slow or down
 
-Every request now calls Redis once, so a slow Redis slows down the whole API. Give that call a timeout of 5 to 10 ms, and decide beforehand what happens when it runs out.
+**A slow Redis slows down the whole API, so set a timeout of 5 to 10 ms and decide beforehand whether to allow or block when it runs out.**
 
-If the limit is there to share things fairly, let requests through (fail-open), since blocking every customer because a counter broke is worse. If it protects something costly or risky, like sending OTP texts or moving funds, block (fail-closed). In between, you can fall back to a bucket in each gateway's memory, sized as the limit divided by the number of machines.
+| Choice | Use it for |
+| --- | --- |
+| Allow (fail-open) | Limits that share things fairly, since blocking everyone over a broken counter is worse |
+| Block (fail-closed) | Costly or risky actions: sending OTP texts, moving funds |
+| Temporary bucket in each gateway's memory | Something in between, sized as the limit divided by the number of machines |
 
-Under very high load, let each gateway take 20 tokens at a time and spend them locally, which removes most of the calls to Redis. The total will be slightly off, so keep the batch small compared with the bucket.
+Under very high load, let each gateway take 20 tokens at a time and spend them locally to cut calls to Redis. The total will be slightly off, so keep the batch small compared with the bucket.
 
 ## Exercises
 

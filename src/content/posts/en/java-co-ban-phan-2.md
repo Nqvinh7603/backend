@@ -94,9 +94,7 @@ void applyVat(long[] prices) {
 }
 ```
 
-After printing, the program saves `prices` to the database. The next morning, 3,000 orders have a price of 110,000 instead of 100,000.
-
-That same week, the button that empties the cart calls the method below, and afterwards all 3 items are still there:
+After printing, the program saves `prices` to the database. The next morning, 3,000 orders have a price of 110,000 instead of 100,000. That same week, the button that empties the cart calls the method below, and all 3 items are still there:
 
 ```java
 void clear(List<String> cart) {
@@ -104,15 +102,19 @@ void clear(List<String> cart) {
 }
 ```
 
-`applyVat` changes the original prices, although the caller only needed prices to print. `clear` doesn't remove a single item from the caller's cart.
-
 ## Method syntax, for loops and while loops
 
-First we need to be able to read `applyVat`. A method is a piece of code with a name; use the name and it runs. The parentheses hold its parameters, the things the caller has to hand over. `long[] prices` is an array of whole numbers, a row of numbers counted from 0. The word `void` says the method gives nothing back. A method that does give something back puts the type there, and uses `return` to hand over the result.
+**Use `for` when you know the number of rounds. Otherwise use `while`, and take care of the counter yourself.**
 
-Inside is a `for` loop. Its three pieces read: start with `i` at 0, keep going while `i` is less than the number of elements, and add 1 to `i` after each round. Write `<=` where `<` belongs and you step past the last element, and the program stops with `ArrayIndexOutOfBoundsException`. If you only need to read each element, `for (long p : prices)` is shorter.
+| Part of `applyVat` | Meaning |
+| --- | --- |
+| `long[] prices` | The parameter the caller hands over, here an array of whole numbers counted from 0 |
+| `void` | The method gives nothing back. If it does, the type goes here and it uses `return` |
+| `int i = 0; i < prices.length; i++` | Start at 0, keep going while `i` is less than the number of elements, add 1 each round |
 
-When you don't know how many rounds you need, use `while`, which keeps going as long as its condition is true. This one is meant to print the odd numbers below 10:
+Write `<=` instead of `<` and you get an `ArrayIndexOutOfBoundsException`. If you only read each element, `for (long p : prices)` is shorter.
+
+This `while` is meant to print the odd numbers below 10:
 
 ```java
 int i = 0;
@@ -123,15 +125,11 @@ while (i < 10) {
 }
 ```
 
-It prints nothing and runs forever. `continue` skips the rest of the round, including `i++`, so on the next round `i` is still 0 and gets skipped again. In a `while`, before every `continue`, check that the counter has moved. To leave the loop altogether, use `break`.
+It prints nothing and runs forever. `continue` skips the rest of the round, including `i++`, so `i` stays 0. To leave the loop altogether, use `break`.
 
 ## Java passes parameters by value (pass-by-value)
 
-Back to the two bugs. When you call a method, Java copies the value you pass into the parameter. Pass a number and the method has its own copy of the number; whatever it does, yours stays the same. For arrays, lists and other objects, the variable only holds the address of the data in memory, so what gets copied is the address.
-
-You can compare this to photocopying a slip of paper with your home address and giving the copy to a painter. If the painter goes to that address and paints the walls, your house changes colour. If the painter writes a different address on the copy, your original slip stays the same.
-
-`applyVat` is like the first case: it follows the address and changes the caller's own array. `clear` is like the second: it puts a new address into the parameter `cart`, while the caller's variable still holds the address of the old cart. This short program tries both:
+**Java copies the value into the parameter. For arrays and objects that value is an address, so the method can change the data inside.**
 
 ```java
 void swap(int a, int b)   { int t = a; a = b; b = t; }                      // swaps two copies
@@ -147,13 +145,22 @@ void main() {
 }
 ```
 
-This is called pass-by-value. If an interviewer asks, the answer is that Java always passes by value, and for an object that value is an address.
+| What the method does | Does the caller see it? |
+| --- | --- |
+| Changes a number parameter | No, it is a copy |
+| Changes an array element, like `applyVat` | Yes, it follows the address to that very array |
+| Assigns a new address to the parameter, like `clear` | No, the caller's variable still holds the old address |
 
-Now both can be fixed. `clear` only needs to call `cart.clear()`, which removes the items from that very cart. For `applyVat`, I would create a new array, write the prices with VAT into it and return it, leaving the original prices alone. Only when the data is too large to copy would I change it in place, with a name that says so, such as `applyVatInPlace`.
+It is like giving a painter a photocopy of your home address. If they go there and paint, your house changes colour; if they write another address on the copy, your original stays the same.
+
+To fix the two bugs:
+
+- `clear` calls `cart.clear()`, which removes the items from that very cart.
+- `applyVat` writes the prices with VAT into a new array and returns it. Only when the data is too large to copy, change it in place, with a clear name such as `applyVatInPlace`.
 
 ## The call stack, stack frames and the heap
 
-Each time a method is called, Java sets aside a space in memory for that one call, to hold the parameters and the variables declared inside. This space is called a stack frame. When one method calls another, the new frame goes on top of the old one and is removed when the call ends. The whole pile is the call stack. That is why a variable declared in a method is gone when the method ends. Arrays and objects live in another area, the heap, where any method that has the address can reach them.
+**Every method call takes a stack frame, so a method that calls itself too many times stops the program.**
 
 ```mermaid
 flowchart LR
@@ -163,11 +170,14 @@ flowchart LR
   F -. "arr = new ..." .-> N[("New object")]
 ```
 
-In the diagram, the "caller" is the method doing the calling, and "reference" is the technical name for the address this post has been talking about.
+| Memory area | Holds | When the method ends |
+| --- | --- | --- |
+| Stack frame | Parameters and variables declared in the method | Removed |
+| Heap | Arrays and objects | Any method with the address (reference) can still reach them |
 
-The pile has a limit, usually 1 or 2 MB depending on the machine. A method can call itself, which is called recursion, and each call adds another frame. I tried a method that does nothing except call itself on JDK 25 on a Mac: after about 36,000 calls the program stopped with `StackOverflowError`. For folders nested a dozen deep, recursion is short and easy to read. When the depth depends on data that other people supply, write a loop.
+The pile of frames is the call stack, usually limited to 1 or 2 MB depending on the machine. A method that only calls itself (recursion), tried on JDK 25 on a Mac, stopped with `StackOverflowError` after about 36,000 calls.
 
-Comparing and copying arrays and lists leads to a few common mistakes, which are covered in [part 6](https://steelreed.com/en/posts/mang-va-chuoi-java/).
+For folders nested a dozen deep, recursion is short and easy to read. When the depth depends on data other people supply, write a loop. [Part 6](https://steelreed.com/en/posts/mang-va-chuoi-java/) covers comparing and copying arrays.
 
 ## Exercises
 

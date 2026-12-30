@@ -96,13 +96,11 @@ flowchart TD
 - Committing production secrets to Git in `application-prod.properties`.
 ::::
 
-On the dev machine the JSON shows the right times. On staging, with the same code, they are in the wrong zone. The team did declare its own `JsonMapper` (the class Boot 4 uses in place of `ObjectMapper`) with the correct time zone, in an `@Configuration` class, and even added `@ConditionalOnMissingBean` to be careful. There is no error in the log. Their bean just isn't there.
-
-A shared library has another class that also declares a `JsonMapper`, also with `@ConditionalOnMissingBean`. This time it was read first. When Spring got to the team's bean, a `JsonMapper` already existed, so it skipped theirs. The same annotation always works for Boot, while for this team the result depends on which class is read first. The difference is timing: Boot only checks the condition after it has read all of the app's beans.
+On the dev machine the JSON shows the right times; on staging, with the same code, the zone is wrong. The team declared its own `JsonMapper` (the class Boot 4 uses in place of `ObjectMapper`) in an `@Configuration` class with `@ConditionalOnMissingBean`. A shared library did exactly the same and was read first, so Spring skipped the team's bean without an error.
 
 ## Auto-configuration runs after the beans you declare
 
-When the app starts, component scan finds your beans first. Once that is done, Boot reads the `AutoConfiguration.imports` file in every jar. The file lists `@AutoConfiguration` classes, each with conditions for switching it on.
+**Boot checks `@ConditionalOnMissingBean` only after reading all your beans. In an ordinary `@Configuration` class, the result depends on which class is scanned first.**
 
 ```mermaid
 flowchart LR
@@ -114,9 +112,12 @@ flowchart LR
   E -- "you already have one" --> G["Back off"]
 ```
 
-The most common condition is `@ConditionalOnClass`, which is met when a library is on the classpath. That is how adding a JDBC driver suddenly gives you a connection pool. And `@ConditionalOnMissingBean` asks "is there a bean of this type yet?" Boot asks it after all your beans are registered, so the answer is always reliable. When two ordinary `@Configuration` classes ask each other, the answer depends on which one was scanned first.
+Once your beans are scanned, Boot reads the `AutoConfiguration.imports` file in every jar. It lists `@AutoConfiguration` classes, each with conditions for switching it on:
 
-So use `@ConditionalOnMissingBean` only in `@AutoConfiguration` classes registered through the `.imports` file. Inside an app, if you want a bean, declare it outright. If your company's shared library should let apps override it, write it as an auto-configuration:
+- `@ConditionalOnClass`: on when a library is on the classpath. That is how adding a JDBC driver gives you a connection pool.
+- `@ConditionalOnMissingBean`: creates the bean if there is none of this type yet.
+
+Inside an app, if you want a bean, declare it outright. If a shared library should let apps override it, write it as an auto-configuration:
 
 ::::deep[Writing your own auto-configuration]
 ```java
@@ -132,17 +133,26 @@ public class AuditAutoConfiguration {
 Put the full class name in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Test it with `ApplicationContextRunner`, which builds a small context in a few milliseconds each time and doesn't need `@SpringBootTest`. Three cases are worth having: an app that declares nothing gets the default bean, an app with its own bean makes the default disappear, and `hr.audit.enabled=false` leaves no bean at all.
 ::::
 
-The next time you wonder where a bean came from, run the app with `--debug`. Boot prints a condition evaluation report that says, for each auto-config, whether it was switched on or skipped and which condition decided it. On a running app, look at `/actuator/conditions`.
+To find out where a bean came from, run the app with `--debug` or look at `/actuator/conditions`. The report says which auto-configs were switched on or skipped, and which condition decided it.
 
 ## Change Spring Boot defaults with a property
 
-To change one of Boot's defaults, look for a property first, because Boot has one for most things people change: `server.port`, `spring.jackson.time-zone`. If there is no property, declare a bean of the same type to replace Boot's. Using `exclude` on a whole auto-config is for removing a feature, so don't reach for it to change one value.
+**To change a default, look for a property first. Only if there is none, declare a bean of the same type to replace Boot's.**
 
-When you move from Boot 3 to 4, an old `exclude` needs a new import, because auto-configs are now split by technology: `DataSourceAutoConfiguration` lives in `org.springframework.boot.jdbc.autoconfigure`. Harder to spot is that Boot 4 uses `JsonMapper`: declare a bean of type `ObjectMapper` as you used to and Boot no longer backs off. It still creates its own `JsonMapper`, the app ends up with two beans, and your settings never reach the JSON you send out.
+| You want to | Do this |
+| --- | --- |
+| Change one value | A property, such as `server.port`, `spring.jackson.time-zone` |
+| Replace Boot's bean | Declare a bean of the same type |
+| Remove a feature | `exclude` the auto-config |
+
+Two things to watch when moving from Boot 3 to 4:
+
+- Imports in `exclude` change: `DataSourceAutoConfiguration` now lives in `org.springframework.boot.jdbc.autoconfigure`.
+- A bean of type `ObjectMapper` no longer replaces Boot's. Boot still creates its own `JsonMapper`, so your settings never reach the JSON you send out.
 
 ## Precedence of Spring Boot configuration sources
 
-Sometimes you set one value and the app uses another. That happens because properties come from many places, and the one with higher precedence wins. The four you will meet most, from highest to lowest:
+**When a property is set in several places, the one with higher precedence wins. Environment variables beat config files.**
 
 | Precedence | Source |
 | --- | --- |
@@ -151,11 +161,13 @@ Sometimes you set one value and the app uses another. That happens because prope
 | 3 | profile file: `application-prod.properties` |
 | 4 | `application.properties` / `.yml` (same location: `.properties` wins) |
 
-Row 2 causes the most confusing cases. Environment variable names are matched to property names quite loosely (relaxed binding), so `APP_JWT_ACCESSTTL` is the same as `app.jwt.access-ttl`. While that variable is still on the server, you can edit the file as often as you like and the app will still use the variable. Open `/actuator/env/app.jwt.access-ttl` and it shows which source the current value comes from. Values are masked with asterisks by default, but the source name still shows. Boot doesn't expose this endpoint over the web until you turn it on, and when you do, put it behind a login.
+Environment variable names are matched quite loosely (relaxed binding): `APP_JWT_ACCESSTTL` is the same as `app.jwt.access-ttl`. While that variable is on the server, editing the file has no effect.
+
+Open `/actuator/env/app.jwt.access-ttl` to see which source the value comes from. Values are masked by default, but the source name shows. Boot doesn't expose this endpoint over the web until you turn it on, and when you do, put it behind a login.
 
 ## Check required secrets with @ConfigurationProperties
 
-Once three or more properties share a prefix, group them into a record and check them in its constructor. If something is wrong, the app stops at startup while you are still watching the deploy, instead of failing on a customer's first request.
+**Group properties that share a prefix into a record and check them in its constructor, so a bad config stops the app at startup.**
 
 ```java
 @ConfigurationProperties(prefix = "app.jwt")
@@ -172,17 +184,26 @@ public record JwtProperties(String secret, Duration accessTtl, Duration refreshT
 // JWT_SECRET missing -> the app won't start: "app.jwt.secret is required"
 ```
 
-Look at the colon in `${JWT_SECRET:}`. Many people write `${JWT_SECRET}` and trust the app to complain when the variable is missing. Try it on Boot 4.2.1 and the app starts normally, with `secret` holding the literal text `${JWT_SECRET}`. That text isn't blank, so it passes the check, and your tokens are signed with a string that anyone who reads the repo knows. With the colon, the value is empty and the constructor stops it.
+| Written as | When `JWT_SECRET` is missing |
+| --- | --- |
+| `${JWT_SECRET:}` | The value is empty and the constructor stops it |
+| `${JWT_SECRET}` | Tried on Boot 4.2.1: the app starts, and `secret` is the literal text `${JWT_SECRET}`, which anyone who reads the repo knows |
 
-Don't keep real secrets in `application-prod.properties`. That file is in Git and inside the jar as well.
+It is worth grouping from three properties up. Don't keep real secrets in `application-prod.properties`, because that file is in Git and inside the jar as well.
 
 ## Put startup code in @PostConstruct or ApplicationRunner
 
-`@PostConstruct` runs as soon as that one bean has been created, when others may not exist yet. An `ApplicationRunner` runs once the whole context is ready, which suits loading sample data or checking something the app can't live without. If it throws, the app doesn't start, so don't call an unreliable external API from there. Background work should wait for `ApplicationReadyEvent`, when the app can already take requests.
+**Work that needs the whole context goes in an `ApplicationRunner`. Background work waits for `ApplicationReadyEvent`.**
 
-On shutdown, Boot waits for requests in progress before it closes, for up to 30 seconds by default.
+| Where | Runs when | Note |
+| --- | --- | --- |
+| `@PostConstruct` | That one bean has been created | Other beans may not exist yet |
+| `ApplicationRunner` | The whole context is ready | Suits loading sample data. If it throws, the app doesn't start, so don't call an unreliable external API |
+| `ApplicationReadyEvent` | The app can take requests | Suits background work |
 
-Creating and injecting beans is covered in [IoC and Dependency Injection](https://steelreed.com/en/posts/ioc-va-dependency-injection/), and the reasons for keeping config outside the code are in [Twelve-factor app](https://steelreed.com/en/posts/twelve-factor-app/).
+On shutdown, Boot waits for requests in progress, for up to 30 seconds by default.
+
+Further reading: [IoC and Dependency Injection](https://steelreed.com/en/posts/ioc-va-dependency-injection/), and [Twelve-factor app](https://steelreed.com/en/posts/twelve-factor-app/) on keeping config outside the code.
 
 ## Exercises
 

@@ -50,17 +50,19 @@ OpenTelemetry chỉ ghi `gen_ai.input.messages` và `gen_ai.output.messages` khi
 - Chỉ đo thời gian, không đo token.
 ::::
 
-Hoá đơn LLM tháng trước là 1.200 USD, tháng này 9.800. Mở log ra tìm, dòng nào cũng giống nhau: `POST /support/reply 200 4.2s`. Team mất ba ngày mới tìm ra nguyên nhân là prompt bản `v7`. Bản này gửi kèm cả lịch sử hội thoại ở mỗi lượt, nên một phiên 30 lượt có lúc gửi 40.000 token cho một câu hỏi.
-
-Với một API thường thì dòng log kia là đủ. LLM khác ở chỗ giá của từng request chênh nhau hàng chục lần mà nhìn từ ngoài vẫn y hệt.
+Hoá đơn LLM tháng trước là 1.200 USD, tháng này 9.800. Mở log ra tìm, dòng nào cũng giống nhau: `POST /support/reply 200 4.2s`. Team mất ba ngày mới tìm ra nguyên nhân là prompt bản `v7`: bản này gửi kèm cả lịch sử hội thoại ở mỗi lượt, nên một phiên 30 lượt có lúc gửi 40.000 token cho một câu hỏi.
 
 ## Các trường cần ghi cho mỗi LLM call
 
-Dòng log ở trên thiếu nhất là số token vào và token ra. Kế đó là `finish_reason`, cho biết model tự dừng hay bị cắt vì chạm giới hạn. Provider trả sẵn cả hai trong mỗi phản hồi, bạn chỉ cần lấy ra và ghi lại.
+**Giá của từng LLM call chênh nhau hàng chục lần mà nhìn từ ngoài vẫn y hệt, nên phải ghi số token, tính năng và bản prompt của mỗi lần gọi.**
 
-Hai thứ nữa provider không biết nên bạn phải tự gắn: tính năng nào đang gọi, và prompt bản mấy. Có `prompt_version` thì lỗi của bản `v7` hiện ra trong vài phút, vì biểu đồ tách hẳn thành hai đường.
+| Trường | Lấy ở đâu | Cho biết |
+| --- | --- | --- |
+| Token vào, token ra | Provider trả sẵn | Lần gọi này tốn bao nhiêu |
+| `finish_reason` | Provider trả sẵn | Model tự dừng hay bị cắt vì chạm giới hạn |
+| Tính năng, `prompt_version` | Bạn tự gắn | Ai gọi, prompt bản mấy. Lỗi của `v7` sẽ hiện ra trong vài phút |
 
-Ở phía sau, một câu hỏi của khách thường thành nhiều lời gọi: tìm tài liệu, hỏi model, chạy tool, hỏi lại. Trace nối chúng lại để thấy lượt nào dùng nhiều token:
+Một câu hỏi của khách thường thành nhiều lời gọi. Trace nối chúng lại để thấy lượt nào dùng nhiều token:
 
 ```mermaid
 flowchart LR
@@ -70,9 +72,11 @@ flowchart LR
   C --> M["metric: token, thời gian<br/>theo feature + prompt"]
 ```
 
-OpenTelemetry có bộ tên chung cho việc này, bắt đầu bằng `gen_ai.`. Bộ tên chưa ổn định và đã đổi vài lần, nên trước khi vẽ dashboard hãy mở `/actuator/prometheus` xem tên thật mà bản thư viện của bạn đang phát ra.
+OpenTelemetry có bộ tên chung bắt đầu bằng `gen_ai.`, nhưng chưa ổn định và đã đổi vài lần. Trước khi vẽ dashboard hãy mở `/actuator/prometheus` xem tên thật mà thư viện của bạn phát ra.
 
 ## Chọn nhãn cho metric token trong Micrometer
+
+**Nhãn của metric chỉ nên có ít giá trị, vì mỗi tổ hợp nhãn là một chuỗi số liệu Prometheus phải giữ trong bộ nhớ.**
 
 Spring AI đã tự đo thời gian và token. Bạn thêm một advisor nhỏ cho hai nhãn nghiệp vụ:
 
@@ -99,21 +103,33 @@ class LlmUsageAdvisor implements CallAdvisor {
 // Gọi: .advisors(a -> a.param("feature", "support-reply").param("prompt_version", "v7"))
 ```
 
-Để ý các nhãn ở đây đều có ít giá trị: chục tính năng, vài bản prompt, vài model. Mỗi tổ hợp nhãn là một chuỗi số liệu Prometheus phải giữ trong bộ nhớ. Có 50.000 người dùng mà đưa `user_id` vào nhãn thì số chuỗi có thể tăng tới 50.000 lần. Mã người dùng và mã hội thoại thuộc về trace, nơi mỗi request vốn đã là một bản ghi riêng.
+Có 50.000 người dùng mà đưa `user_id` vào nhãn thì số chuỗi có thể tăng tới 50.000 lần.
 
-Vậy câu hỏi "tính năng nào tốn nhất" thì nhìn metric, câu "vì sao request này 40.000 token" thì mở trace.
+| | Metric | Trace |
+| --- | --- | --- |
+| Gắn gì | Tính năng, bản prompt, model | Mã người dùng, mã hội thoại |
+| Trả lời câu | "Tính năng nào tốn nhất?" | "Vì sao request này 40.000 token?" |
 
 ## Tính chi phí LLM từ số token và đặt cảnh báo
 
-Nhân sẵn với giá rồi ghi luôn số USD thì tiện, nhưng khi provider đổi giá, code vẫn chạy bình thường mà số tiền ghi ra bị sai. Vì vậy chỉ nên ghi số token, để bảng giá ở dashboard và nhân lúc xem.
+**Chỉ ghi số token, để bảng giá ở dashboard và nhân lúc xem. Ghi sẵn số USD thì khi provider đổi giá, số tiền ghi ra bị sai.**
 
-Có số rồi thì đặt cảnh báo theo ngày: tính năng nào dùng quá 150% mức trung bình 7 ngày thì báo. Với bản `v7`, cảnh báo này sẽ được gửi ngay ngày đầu. Hai cảnh báo nữa cũng đáng đặt là tỉ lệ bị cắt (`finish_reason = length`) và số lượt gọi model trong một request, vì số này tăng vọt khi agent gọi tool lặp đi lặp lại.
+Nên đặt ba cảnh báo:
+
+- Tính năng dùng quá 150% mức trung bình 7 ngày. Với bản `v7`, cảnh báo này được gửi ngay ngày đầu.
+- Tỉ lệ câu trả lời bị cắt (`finish_reason = length`).
+- Số lượt gọi model trong một request, tăng vọt khi agent gọi tool lặp đi lặp lại.
 
 ## Không ghi nội dung prompt vào log production
 
-Lúc điều tra, ai cũng muốn đọc prompt thật. Nhưng trong đó có tên, số điện thoại, có khi cả bệnh án, và log thì nhiều người xem được. Spring AI tắt sẵn việc ghi nội dung (`log-prompt` và `log-completion` là `false`), bạn nên giữ nguyên như vậy trên production.
+**Prompt có tên, số điện thoại, có khi cả bệnh án, còn log thì nhiều người xem được. Trên production hãy giữ `log-prompt` và `log-completion` là `false`.**
 
-Khi cần mẫu để chấm chất lượng, lấy khoảng 1 tới 5% cuộc gọi, che thông tin cá nhân, cất ở một bảng riêng có hạn xoá 14 tới 30 ngày, kèm `response.id` để nối về trace. Cách này bất tiện hơn bật một cấu hình, nhưng bạn trả lời được khi khách hỏi dữ liệu của họ đang nằm đâu.
+Đó cũng là mặc định của Spring AI. Khi cần mẫu để chấm chất lượng:
+
+1. Lấy khoảng 1 tới 5% cuộc gọi và che thông tin cá nhân.
+2. Cất ở một bảng riêng có hạn xoá 14 tới 30 ngày, kèm `response.id` để nối về trace.
+
+Cách này bất tiện hơn bật một cấu hình, nhưng bạn trả lời được khi khách hỏi dữ liệu của họ nằm đâu.
 
 ## Bài tập
 

@@ -99,13 +99,11 @@ try {
 - Enabling KIP-848 but keeping `session.timeout.ms` on the client, so it won't start.
 ::::
 
-A service has 20 pods with one consumer each, reading a topic of 60 partitions. Every deploy sends lag shooting up, and it takes about ten minutes to come down. The log shows around 40 rebalances per deploy: one when each pod stops and one when it starts.
-
-The same month, another consumer spends a whole afternoon processing the same 5 records from offset 0. The process is running, its heartbeat is steady, and the dashboard shows no errors.
+A service has 20 pods with one consumer each, reading a topic of 60 partitions. Every deploy causes around 40 rebalances, lag shoots up, and it takes about ten minutes to come down. The same month, another consumer spends a whole afternoon processing the same 5 records, while its heartbeat is steady and the dashboard shows no errors.
 
 ## Eager rebalancing stops the whole consumer group
 
-Within a group, each partition is given to one consumer. When a consumer joins or leaves, the partitions have to be shared out again, which is called a rebalance. One broker, the coordinator, runs it. Working out which consumer gets which partition is done by one consumer in the group, called the group leader.
+**With the Java client's default strategy, whenever a consumer joins or leaves, the whole group stops reading to share out partitions again.**
 
 ```mermaid
 sequenceDiagram
@@ -119,27 +117,50 @@ sequenceDiagram
   GC-->>C1: C1's share
 ```
 
-The Java client's default is range, and range is eager: every consumer hands back everything it holds, waits for the new plan and picks up its share again. I measured it on Kafka 4.3 with two topics of 3 partitions each, adding a second and then a third consumer. The first consumer had partitions taken away 10 times. `CooperativeStickyAssignor` did the same job with 4, because it only takes back what has to move.
+Sharing out again is called a rebalance. The coordinator is the broker that runs it, and the group leader is the consumer that works out who gets what.
 
-If your brokers and clients are all on 4.x, set `group.protocol=consumer`. With this protocol (KIP-848) the broker works out the plan and tells each consumer separately, so the whole group never has to stop and wait. If you can't upgrade yet, name `CooperativeStickyAssignor` explicitly. The default list already has it behind range, so one rolling deploy that removes range is enough. Keep range when you join two topics and need the same partition number on the same consumer.
+| Strategy | How it works | Times the first consumer lost partitions |
+| --- | --- | --- |
+| Range (default, eager) | Hand everything back, wait for the plan, pick up again | 10 |
+| `CooperativeStickyAssignor` | Take back only what has to move | 4 |
+
+Measured on Kafka 4.3 with two topics of 3 partitions each, adding a second and then a third consumer.
+
+- Brokers and clients all on 4.x: set `group.protocol=consumer` (KIP-848). The broker works out the plan and tells each consumer separately, so the group never waits.
+- Can't upgrade yet: name `CooperativeStickyAssignor` explicitly. The default list has it behind range, so one rolling deploy is enough to remove range.
+- Joining two topics, needing the same partition number on the same consumer: keep range.
 
 ## Static membership avoids a rebalance when a pod restarts
 
-A cooperative rebalance is lighter, but partitions are still shared out again. In a deploy, each pod is down for only about 40 seconds, so it is best to keep its partitions for it while it restarts.
+**With a fixed `group.instance.id`, a restarted pod gets its old partitions back and a deploy causes no rebalance.**
 
-Setting `group.instance.id` on the consumer does this, and it is called static membership. A pod with a fixed id doesn't announce that it is leaving, and the coordinator keeps its partitions until `session.timeout.ms` runs out. Set that a little above the restart time, around 60 seconds, and a deploy causes no rebalance at all. The price is that when a pod really dies, nobody reads its partitions for those 60 seconds. The id must stay the same across restarts, so on Kubernetes use a StatefulSet.
+This is static membership. A stopping pod doesn't announce that it is leaving, and the coordinator keeps its partitions until `session.timeout.ms` runs out.
+
+- Set `session.timeout.ms` a little above the restart time: for pods down about 40 seconds, use around 60.
+- The id must stay the same across restarts, so on Kubernetes use a StatefulSet.
+
+The price is that when a pod really dies, nobody reads its partitions for those 60 seconds.
 
 ## Exceeding max.poll.interval.ms removes a consumer from the group
 
-Kafka checks a consumer in two ways. The first is the heartbeat sent by a background thread: after 45 seconds without one, the consumer is considered dead. The second is `poll()`: the time between two calls must not exceed `max.poll.interval.ms`, 5 minutes by default.
+**A steady heartbeat doesn't mean the consumer is fine. If a batch takes longer than `max.poll.interval.ms`, it is removed from the group.**
 
-The consumer in the second incident took 5 records and needed 6 seconds for them, while its limit was only 4. It was removed from the group, its commit was refused with a `CommitFailedException`, and the next `poll()` rejoined and received the same 5 records from the old offset. The heartbeat stayed steady because the background thread has nothing to do with processing. Raising `session.timeout.ms` doesn't help here either.
+| Check | Default limit | What it detects |
+| --- | --- | --- |
+| Heartbeat, sent by a background thread | 45 seconds | The process is dead |
+| Time between two `poll()` calls | 5 minutes | Processing takes too long |
 
-To avoid this, work out in advance how long a batch takes. Multiply `max.poll.records` by the p99 processing time of one record, and keep the result under half of `max.poll.interval.ms`. The metric `time-between-poll-max` getting close to the limit is your early warning.
+This is how the second incident went:
+
+1. The consumer took 5 records and needed 6 seconds against a limit of 4, so it was removed.
+2. Its commit was refused with a `CommitFailedException`.
+3. The next `poll()` rejoined and received the same 5 records from the old offset.
+
+Raising `session.timeout.ms` doesn't help here. Keep `max.poll.records` times the p99 of one record under half of `max.poll.interval.ms`, and watch `time-between-poll-max`.
 
 ## A record that can't be deserialised blocks the partition
 
-A consumer can also get stuck on a record that can't be deserialised, such as broken JSON. `poll()` throws, and next time it throws the same error at the same offset. Your code has to `seek` past the record itself.
+**`poll()` keeps throwing the same error at the same offset, so your code has to `seek` past the broken record.**
 
 ```java
 props.put(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, System.getenv("POD_NAME"));   // static member
@@ -159,9 +180,14 @@ while (running) {
 }
 ```
 
-When you skip a record, later events with the same key are processed before it. For notifications that is fine. For accounting data, stop the partition and alert whoever is on call. Spring Kafka has `ErrorHandlingDeserializer` and `DefaultErrorHandler` for this, covered in [the Spring Kafka post](https://steelreed.com/en/posts/spring-kafka-spring-amqp-thuc-chien/).
+| Kind of data | When a record is broken |
+| --- | --- |
+| Notifications | Skipping is fine, though later events with the same key are processed first |
+| Accounting | Stop the partition and alert whoever is on call |
 
-If you go with `group.protocol=consumer`, remove `SESSION_TIMEOUT_MS` and `PARTITION_ASSIGNMENT_STRATEGY` from the code above. Leave them in and the consumer won't start: `session.timeout.ms cannot be set when group.protocol=CONSUMER`. That limit is now set on the broker.
+Spring Kafka has `ErrorHandlingDeserializer` and `DefaultErrorHandler` for this, see [the Spring Kafka post](https://steelreed.com/en/posts/spring-kafka-spring-amqp-thuc-chien/).
+
+With `group.protocol=consumer`, remove `SESSION_TIMEOUT_MS` and `PARTITION_ASSIGNMENT_STRATEGY`; that limit is now set on the broker. Leave them in and the consumer won't start: `session.timeout.ms cannot be set when group.protocol=CONSUMER`.
 
 ## Exercises
 

@@ -84,7 +84,7 @@ Hãy bắt đầu từ `private` và chỉ mở khi cần, vì đóng lại th�
 - Quên constructor không tham số mà JPA, Jackson cần.
 ::::
 
-Cuối tháng, kế toán hỏi vì sao có 41 hoá đơn ghi số lượng âm. Bạn mở code ra, class đơn hàng chỉ có thế này:
+Cuối tháng, kế toán hỏi vì sao có 41 hoá đơn ghi số lượng âm. Class đơn hàng chỉ có thế này:
 
 ```java
 public class Order {
@@ -93,19 +93,27 @@ public class Order {
 }
 ```
 
-Tìm trong dự án thì có 23 chỗ gán vào `quantity`. Một trong số đó là job nhập đơn từ file, nó gặp dòng ghi -3 và gán luôn -3. Thêm một câu `if` vào job là xong việc hôm nay. Nhưng còn 22 chỗ nữa, và tuần sau sẽ có người viết chỗ thứ 24.
+Có 23 chỗ trong dự án gán vào `quantity`, một trong số đó là job nhập đơn từ file, gặp dòng ghi -3 thì gán luôn -3. Thêm `if` vào job là xong việc hôm nay, nhưng tuần sau sẽ có người viết chỗ thứ 24.
 
 ## Class, object và phép so sánh ==
 
-Trước hết là tên gọi của từng phần trong đoạn code trên. `Order` là class, nó cho biết một đơn hàng gồm những gì. `id` và `quantity` là field, chỗ chứa dữ liệu. Viết `new Order()` là tạo ra một đơn cụ thể, gọi là object (hay instance). Tạo 500 đơn thì có 500 object, mỗi cái giữ `quantity` của riêng nó.
+**Biến chỉ giữ tham chiếu tới object, nên `==` hỏi hai biến có trỏ cùng một object không, còn so nội dung thì dùng `equals`.**
 
-Biến thì không chứa cả object. Nó chỉ giữ một tham chiếu (reference), hiểu nôm na là địa chỉ để tìm tới object. Vì vậy `==` giữa hai đơn chỉ hỏi hai biến có trỏ vào cùng một object không. Hai đơn tạo riêng, nội dung y hệt, `==` vẫn ra `false`. So nội dung là việc của `equals`, [phần 2](https://steelreed.com/posts/bat-bien-equals-hashcode-va-final/) nói kỹ chỗ này.
+| Tên gọi | Trong ví dụ |
+| --- | --- |
+| Class | `Order`, cho biết một đơn hàng gồm những gì |
+| Field | `id`, `quantity`, chỗ chứa dữ liệu |
+| Object (instance) | Một đơn cụ thể tạo bằng `new Order()`, giữ `quantity` của riêng nó |
+| Tham chiếu (reference) | Địa chỉ để tìm tới object |
+| Method | Việc object biết làm, `Order` ở trên chưa có |
 
-Class còn có method, là những việc object biết làm. `Order` ở trên chưa có method nào. Nó giữ số lượng nhưng ai muốn ghi gì vào đó cũng được.
+Hai đơn tạo riêng, nội dung y hệt, `==` vẫn ra `false`. [Phần 2](https://steelreed.com/posts/bat-bien-equals-hashcode-va-final/) nói kỹ về `equals`.
 
 ## Dùng private và constructor để chặn quantity âm
 
-Luật ở đây là số lượng luôn lớn hơn 0. Một điều lúc nào cũng phải đúng như vậy gọi là invariant. Chỗ hợp nhất để giữ nó là bên trong `Order`:
+**Khoá field bằng `private` rồi kiểm tra trong constructor và method, thì không ai tạo được đơn có số lượng âm.**
+
+Luật "số lượng luôn lớn hơn 0" gọi là invariant, điều lúc nào cũng phải đúng.
 
 ```java
 public final class Order {
@@ -130,11 +138,10 @@ public final class Order {
 // new Order("o1", -3);  // IllegalArgumentException: quantity must be > 0
 ```
 
-`private` nghĩa là chỉ code nằm trong `Order` truy cập được field. Đổi `public` thành `private` xong, compiler (chương trình dịch code Java) báo `quantity has private access in Order` ở từng chỗ đang gán thẳng. Bạn có sẵn danh sách 23 chỗ phải sửa.
-
-Phần trùng tên với class và không có kiểu trả về là constructor. Nó chạy một lần, lúc `new`. Kiểm tra ở đó thì đơn có số lượng -3 không được tạo ra, vì `throw` dừng constructor và báo lỗi ngay. `this.id` là field của object đang được tạo, còn `id` là giá trị người gọi đưa vào. Constructor thứ hai gọi sang constructor đầu bằng `this(id, 1)`, nên luật chỉ phải viết một lần.
-
-Ai muốn thêm hàng thì gọi `addItems`, method này cũng kiểm. Mình cố ý không viết `setQuantity`, vì một setter gán thẳng giá trị nhận được mà không kiểm tra thì chẳng khác gì để field `public`.
+- `private`: chỉ code trong `Order` truy cập được field. Compiler báo `quantity has private access in Order` ở từng chỗ gán thẳng, thành danh sách 23 chỗ phải sửa.
+- Constructor: chạy một lần lúc `new`. `throw` dừng nó nên đơn số lượng -3 không được tạo ra.
+- `this(id, 1)`: gọi sang constructor đầu, luật chỉ viết một lần.
+- Không có `setQuantity`: setter gán thẳng mà không kiểm tra thì chẳng khác gì field `public`.
 
 ```mermaid
 flowchart LR
@@ -144,19 +151,30 @@ flowchart LR
   M --> O
 ```
 
-Lúc đầu `new Order()` chạy được vì class chưa có constructor nào thì Java tự thêm một cái rỗng. Khi bạn viết constructor của mình thì Java không thêm cái rỗng đó nữa. JPA, chuẩn của Java để đọc ghi database, lại cần nó để tạo object. Nếu lưu `Order` bằng JPA, hãy thêm lại một constructor rỗng để `protected`, đồng thời bỏ `final` ở class và ở field `id`.
+Bạn viết constructor rồi thì Java không tự thêm constructor rỗng nữa, mà JPA cần nó để tạo object. Lưu `Order` bằng JPA thì thêm lại constructor rỗng `protected`, bỏ `final` ở class và field `id`.
 
 ## Bốn mức truy cập: private, package, protected, public
 
-Java có bốn mức truy cập, `private` là chặt nhất. Kế đó là mức mặc định khi bạn không ghi từ khoá nào (package-private), chỉ các class cùng package thấy nhau. Package là nhóm class liên quan để chung một thư mục, ví dụ `com.shop.order`. Rồi tới `protected`, dành cho class con kế thừa, và nhiều người quên rằng mọi class cùng package cũng thấy được nó. Rộng nhất là `public`, ai cũng gọi được.
+**Bắt đầu từ `private`, có người cần thật mới mở, vì đóng lại thứ đã `public` là làm hỏng code đang gọi nó.**
 
-Mình bắt đầu từ `private`, có người cần thật mới mở. Mở thêm lúc nào cũng được, còn đóng lại một thứ đã `public` là làm hỏng code của người đang gọi nó. Riêng class chỉ chứa dữ liệu, không có luật nào cần kiểm tra, thì viết bằng `record` cho gọn.
+| Mức | Ai thấy được |
+| --- | --- |
+| `private` | Chỉ trong class |
+| Không ghi gì (package-private) | Các class cùng package, tức nhóm class chung thư mục như `com.shop.order` |
+| `protected` | Class con và cả mọi class cùng package |
+| `public` | Mọi nơi |
+
+Class chỉ chứa dữ liệu, không có luật nào cần kiểm tra, thì viết bằng `record`.
 
 ## Field static dùng chung cho mọi object của class
 
-`CREATED` đếm số đơn đã tạo. Field thường thì mỗi object một bản, field `static` chỉ có một bản cho cả class, nên 500 đơn cùng cộng vào một bộ đếm. Nó dùng `AtomicInteger` vì nhiều thread (luồng chạy) có thể tạo đơn cùng lúc, và `++` trên một `int` thường sẽ đếm sót.
+**Field `static` chỉ có một bản cho cả class, nên đừng cất dữ liệu của riêng ai trong đó.**
 
-Hằng số `static final` có giá trị bất biến thì an toàn. Chỗ cần cẩn thận là dữ liệu `static` thay đổi được. Để giỏ hàng của khách trong một field `static` thì mọi request vào server cùng sửa một chỗ, và dữ liệu nằm đó tới khi tắt ứng dụng. Bài tập 1 là đúng ca này.
+| Field `static` | Có an toàn không |
+| --- | --- |
+| Hằng số `static final`, giá trị bất biến | An toàn |
+| Bộ đếm `CREATED` | Dùng `AtomicInteger`, vì nhiều thread cùng tạo đơn thì `++` trên `int` sẽ đếm sót |
+| Giỏ hàng của khách | Không. Mọi request sửa chung một chỗ, dữ liệu nằm đó tới khi tắt ứng dụng (bài tập 1) |
 
 ## Bài tập
 

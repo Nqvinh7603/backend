@@ -117,31 +117,37 @@ Make `city` the shard key (HCM 45%, HN 30%): `shard0=9250 shard1=750`. Shard 0 c
 - How do you query "every transfer today" after sharding?
 ::::
 
-The `order` table is split over 4 databases by `hash(user_id) % 4`. The "my orders" page works well, because `user_id` tells you which database to ask. The "shop's orders" page only has a `shop_id`, so it asks all four, merges the results, and is as slow as the slowest one.
-
-A few weeks later two accounts sign up with the same email and both succeed. The `UNIQUE` constraint is still there, but each database only checks its own part. Then the disks fill up, a fifth database is needed, and changing `% 4` to `% 5` means about 80% of the rows have to move.
-
-All three problems come from how the data was split at the start, so think it through before you split.
+The `order` table is split over 4 databases by `hash(user_id) % 4`. The "shop's orders" page only has a `shop_id`, so it asks all four and is as slow as the slowest one. Two accounts can sign up with the same email, because `UNIQUE` only checks within each database. When a fifth database is needed, changing `% 4` to `% 5` means about 80% of the rows have to move.
 
 ## When to shard instead of using replicas and partitions
 
-If reads are heavy, add caches and replicas. If the table is big but nobody touches the old data, move it out or [partition](https://steelreed.com/en/interview/data-modeling/partition-vs-sharding/) within one machine. Sharding is worth it only when writes or data size have outgrown one machine, and replicas can't help there because each of them has to write everything again.
+**Shard only when writes or data size have outgrown one machine. Replicas can't help there, because each of them has to write everything again.**
 
-Some numbers to start from: at around 50 million rows consider partitions, and at 200 million rows or 3,000 writes per second start talking about shards. These are rules of thumb. Measurements on your own machine decide.
+| Situation | What to do | When to start thinking about it |
+| --- | --- | --- |
+| Heavy reads | Caches and replicas | |
+| Big table, old data rarely touched | Move it out or [partition](https://steelreed.com/en/interview/data-modeling/partition-vs-sharding/) within one machine | Around 50 million rows |
+| Heavy writes or no space left | Shard | 200 million rows or 3,000 writes per second |
+
+These are rules of thumb. Measurements on your own machine decide.
 
 ## Choosing a shard key from the most frequent queries
 
-The shard key is the column that decides which database each row lives in. Write down the few queries that run most and find the column they all have. For an online shop that's `user_id`, for chat it's `channel_id`. A good key also has many different values and never changes. Split by country code and the whole world gives you about 200 values, with one large country enough to fill a machine.
+**The shard key decides which database each row lives in. Pick a column that all the most frequent queries have, with many values that never change.**
 
-Hashing the key is my default. Splitting by date range makes it easy to read one month, but new orders always land on the last machine, so it takes all the writes while the others are nearly idle.
+An online shop usually picks `user_id`, a chat app `channel_id`. Hashing the key is the sensible default.
 
-Hashing only spreads the number of keys, though. An account with 100 million followers still lands on one machine and has to be split into sub-keys such as `celeb:42#0` to `celeb:42#15`.
+| Split by | Problem |
+| --- | --- |
+| Country code | Only about 200 values, and one large country can fill a machine |
+| Date range | Reading one month is easy, but the last machine takes all the writes |
+| Hashed key | An account with 100 million followers still lands on one machine and has to be split into `celeb:42#0` to `celeb:42#15` |
 
-For some tables every key has a serious drawback. A money transfer belongs to two accounts. Whichever account you split by, the other one may live on another machine, and then a single transaction can no longer cover both. I would keep that table on one database for as long as possible.
+A money transfer belongs to two accounts, which may live on two machines where one transaction can't cover both. Keep that table on one database for as long as possible.
 
 ## Using 1,024 logical shards to add machines without rehashing
 
-To add machines without moving everything, don't take the remainder by the number of machines. Take it by a fixed number, large enough for many years, and keep a small table saying which slot lives on which machine. Each of these slots is called a logical shard.
+**Take the remainder by a fixed number, large enough for many years, and keep a small table saying which slot lives on which machine. Each slot is a logical shard.**
 
 ```mermaid
 flowchart LR
@@ -153,15 +159,25 @@ flowchart LR
   M -->|"768–1023"| D3[("DB 3")]
 ```
 
-`% 1024` never changes. When DB 2 is full, move half of its slots to a new machine and the rest stay where they are. The system can stay up while you do it: copy the data in the background and follow changes with CDC, compare row counts and checksums, block writes to those slots for a few seconds while the last changes are copied, update the map, then allow writes again. Keep the old copy for a few days before deleting it.
+`% 1024` never changes. When DB 2 is full, move half of its slots to a new machine while the system stays up:
 
-If you run Vitess or Citus, use the tools they come with. Having the application write to both places sounds easier, but miss a single write path and the two sides drift apart.
+1. Copy the data in the background and follow changes with CDC (reading changes from the database log).
+2. Compare row counts and checksums.
+3. Block writes to those slots for a few seconds while the last changes are copied.
+4. Update the map, then allow writes again. Keep the old copy for a few days before deleting it.
+
+If you run Vitess or Citus, use the tools they come with. Don't have the application write to both places: miss one write path and the two sides drift apart.
 
 ## Handling queries without the shard key
 
-For the shop page, add a table `order_by_shop` split by `shop_id` and updated through an outbox or CDC. It runs slightly behind the main table, which an order management page can live with. For unique emails, keep a table `email → user_id` split by the email itself, and make sign-up write there first. Asking every machine and merging should be left to admin pages that few people open.
+**A query without the shard key needs another table split by the column it does have, or an id that already contains the slot number.**
 
-Looking up an order by `order_id` has no `user_id` either. You can put the slot number inside the order id:
+| You need | What to do |
+| --- | --- |
+| A shop's orders | A table `order_by_shop` split by `shop_id`, updated through an outbox or CDC. It runs slightly behind the main table |
+| Unique emails | A table `email → user_id` split by email; sign-up writes there first |
+| Admin pages few people open | Ask every machine and merge |
+| Lookup by `order_id` | Put the slot number inside the order id, as in the code below |
 
 ```java
 // 41 bits of milliseconds | 10 bits logical shard | 12 bits sequence
@@ -181,7 +197,7 @@ synchronized long nextId(long logicalShard) {   // 0..1023
 long shardOf(long orderId) { return (orderId >> 12) & 0x3FF; }
 ```
 
-The order id now tells you which machine to ask. There is a trap: the id doesn't say which instance issued it. Two instances issuing for the same slot in the same millisecond produce identical ids. Either let the database that owns the slot issue ids from its own sequence, or give up a few sequence bits to hold an instance number.
+Two instances issuing ids for the same slot in the same millisecond produce identical ids. Let the database that owns the slot issue them from a sequence, or give up a few sequence bits to hold an instance number.
 
 ## Exercises
 

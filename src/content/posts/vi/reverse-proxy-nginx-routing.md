@@ -79,7 +79,7 @@ Nhiều giá trị mặc định của Nginx hợp với web tĩnh hơn là vớ
 - Bật retry `non_idempotent` nên đơn hàng có thể bị tạo hai lần.
 ::::
 
-Bạn có ba service, frontend, API và blog, và muốn khách chỉ thấy một địa chỉ. Đặt Nginx phía trước, cho nó đọc path rồi chuyển vào đúng chỗ. Thứ đứng ở vị trí này gọi là reverse proxy.
+Bạn có frontend, API và blog, và muốn khách chỉ thấy một địa chỉ. Đặt Nginx phía trước để đọc path rồi chuyển vào đúng chỗ, gọi là reverse proxy.
 
 ```mermaid
 flowchart LR
@@ -89,27 +89,36 @@ flowchart LR
   P -- "/blog/... (cắt prefix)" --> BL["Blog :9000"]
 ```
 
-Bạn viết cho phần API một dòng, `location /api { proxy_pass http://be:8080/; }`, rồi gọi `/api/orders`. Backend trả 404. Mở log ra thì nó nhận được `//orders`. Thử tiếp `/apiv2`, một đường không có trong hệ thống, thì nó cũng lọt vào backend, dưới tên `/v2`.
+Bạn viết cho phần API một dòng, `location /api { proxy_pass http://be:8080/; }`, rồi gọi `/api/orders`. Backend trả 404 vì nhận được `//orders`. Gọi `/apiv2`, một đường không có trong hệ thống, thì cũng lọt vào backend dưới tên `/v2`.
 
 ## Dấu / cuối của location và proxy_pass
 
-Nginx xử lý path theo một luật duy nhất. Nếu địa chỉ trong `proxy_pass` chỉ có tên máy, như `http://backend`, path đi qua nguyên vẹn. Nếu sau tên máy có thêm gì đó, dù chỉ một dấu `/`, thì phần path khớp với `location` bị thay bằng phần đó.
+**Sau tên máy trong `proxy_pass` có thêm gì, dù chỉ một dấu `/`, thì phần path khớp `location` bị thay bằng phần đó.**
 
-Áp vào dòng trên: `/api` bị thay bằng `/`, phần còn lại là `/orders`, ghép lại thành `//orders`. Với `/apiv2` thì phần còn lại là `v2`, ghép thành `/v2`. Nó lọt vào được vì `location /api` chỉ so các ký tự đầu, và `/apiv2` đúng là bắt đầu bằng `/api`.
+Trong dòng trên, `/api` bị thay bằng `/`, ghép với `/orders` thành `//orders`. `/apiv2` lọt vào vì `location /api` chỉ so các ký tự đầu. Vậy nên viết `location` có dấu `/` cuối, rồi chọn:
 
-Vậy nên viết `location /api/` có dấu gạch cuối, rồi chọn một trong hai. Muốn backend vẫn thấy `/api/orders` thì để `proxy_pass http://backend;`. Muốn cắt tiền tố thì để `proxy_pass http://blog:9000/;`, và `/blog/posts/1` tới nơi thành `/posts/1`. Với API mình giữ nguyên tiền tố. Cắt đi thì service không biết mình đang nằm dưới `/blog`, nên link hay redirect nó tự sinh sẽ thiếu tiền tố và dẫn khách tới sai địa chỉ.
+| Muốn | `proxy_pass` | Backend nhận |
+| --- | --- | --- |
+| Giữ tiền tố | `http://backend;` | `/api/orders` |
+| Cắt tiền tố | `http://blog:9000/;` | `/blog/posts/1` thành `/posts/1` |
+
+Với API nên giữ tiền tố. Cắt đi thì service không biết mình nằm dưới `/blog`, nên link hay redirect tự sinh sẽ dẫn khách tới sai địa chỉ.
 
 ## Thứ tự chọn location: prefix, regex, ^~ và =
 
-Khi có nhiều `location`, Nginx tìm prefix dài nhất khớp với path, bạn viết trước hay sau không quan trọng. Nhưng nó chưa dùng ngay. Nó xem tiếp các location dạng regex theo thứ tự trong file, và regex nào khớp trước thì thắng.
+**Regex khớp thì thắng cả prefix dài nhất, nên viết `location ^~ /api/` để không regex nào lấy mất request của API.**
 
-Vì vậy một dòng `location ~* \.png$` thêm vào để cache ảnh có thể nhận luôn request `/api/reports/42.png`. Viết `location ^~ /api/` thì tránh được: đã khớp prefix này là Nginx bỏ qua regex. Còn `location = /healthz` chỉ nhận đúng path ấy và dừng luôn.
+1. `location = /healthz` chỉ nhận đúng path ấy và dừng luôn.
+2. Nginx tìm prefix dài nhất khớp với path, viết trước hay sau không quan trọng. Prefix có `^~` thì dùng ngay, bỏ qua regex.
+3. Không có `^~` thì xem tiếp các regex theo thứ tự trong file, regex nào khớp trước thì thắng.
+
+Ví dụ `location ~* \.png$` thêm vào để cache ảnh có thể nhận luôn `/api/reports/42.png`.
 
 ## Kế thừa proxy_set_header và bộ header X-Forwarded
 
-Khi đi qua proxy, backend chỉ thấy kết nối từ Nginx. Nó không biết IP khách, tên miền, http hay https, nên Nginx phải gửi kèm các thông tin đó bằng header: `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`. Người ta hay đặt chúng một lần ở cấp `server`. Sau đó bạn thêm đúng một dòng `proxy_set_header` vào `location /api/`, và API bắt đầu sinh link sai tên miền.
+**Một dòng `proxy_set_header` trong `location` làm mất cả bộ header đặt ở `server`, nên phải `include` lại bộ đó.**
 
-Lý do là `proxy_set_header` chỉ được kế thừa khi cấp bên trong không có dòng nào. Có một dòng là cả bộ ở ngoài bị bỏ. Cách tránh là để bộ header trong một file rồi `include` lại ở những chỗ đó:
+Backend chỉ thấy kết nối từ Nginx. IP khách, tên miền, http hay https phải gửi kèm bằng `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`. Mất bộ này thì API sinh link sai tên miền.
 
 ```nginx
 upstream backend { server be:8080; keepalive 32; }
@@ -129,13 +138,16 @@ server {
 }
 ```
 
-Bên phía Spring Boot còn phải bật đọc các header này, không thì app vẫn nghĩ mình chạy http. Boot 4.2 dùng `server.request.header.forwarded.strategy=web-server`, bản cũ hơn là `server.forward-headers-strategy=native`.
+Spring Boot cũng phải bật đọc các header này, không thì app vẫn nghĩ mình chạy http. Boot 4.2 dùng `server.request.header.forwarded.strategy=web-server`, bản cũ hơn là `server.forward-headers-strategy=native`.
 
 ## Lấy IP client từ X-Forwarded-For
 
-Giả sử API giới hạn 100 request mỗi phút cho một IP, và lấy IP từ phần tử đầu của `X-Forwarded-For`. Một người gửi kèm `X-Forwarded-For: 6.6.6.6`, lần sau đổi số khác, và không bao giờ chạm giới hạn.
+**Đọc `X-Forwarded-For` từ phải sang và bỏ qua proxy của mình, vì phần tử đầu do khách tự viết.**
 
-Nginx không xoá giá trị khách gửi, nó nối thêm IP nó nhìn thấy vào cuối. Backend nhận `6.6.6.6, 172.22.0.1`: số đầu do khách viết, số sau do proxy của bạn viết. Đọc từ phải sang, bỏ qua các proxy của mình, IP đầu tiên còn lại là của khách. Trong Nginx, `set_real_ip_from` cùng `real_ip_recursive on` làm đúng việc đó. Trong Spring Boot thì khai dải IP proxy ở `server.tomcat.remoteip.internal-proxies`.
+Nginx giữ giá trị khách gửi và nối thêm IP nhìn thấy vào cuối, nên backend nhận `6.6.6.6, 172.22.0.1`. API giới hạn 100 request mỗi phút theo phần tử đầu thì khách chỉ cần đổi số đó là không bao giờ chạm giới hạn.
+
+- **Nginx:** `set_real_ip_from` cùng `real_ip_recursive on`.
+- **Spring Boot:** khai dải IP proxy ở `server.tomcat.remoteip.internal-proxies`.
 
 ::::deep[Vài mặc định nên đổi khi phía sau là API]
 | Cấu hình | Mặc định | Gây chuyện gì | Nên đặt |
@@ -150,7 +162,9 @@ Nginx không xoá giá trị khách gửi, nó nối thêm IP nó nhìn thấy v
 
 ## Khi nào cần API gateway thay cho Nginx
 
-Một file Nginx là đủ khi bạn chỉ chia path, giữ TLS và giới hạn theo IP. Khi nhiều team cùng đưa service vào, khách bên ngoài cần kiểm token và có hạn mức theo API key, thì những thứ như Kong hay Spring Cloud Gateway mới đáng công vận hành thêm một hệ thống.
+**Một file Nginx là đủ khi bạn chỉ chia path, giữ TLS và giới hạn theo IP.**
+
+Khi nhiều team cùng đưa service vào, khách bên ngoài cần kiểm token và có hạn mức theo API key, thì Kong hay Spring Cloud Gateway mới đáng công vận hành thêm một hệ thống.
 
 ## Bài tập
 

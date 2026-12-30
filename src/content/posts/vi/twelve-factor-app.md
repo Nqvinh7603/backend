@@ -78,13 +78,11 @@ Với **graceful shutdown**, app nhận SIGTERM thì ngừng nhận request mớ
 - Viết `ENTRYPOINT` dạng shell, JVM có thể không nhận SIGTERM và bị SIGKILL.
 ::::
 
-Hai team chạy chung một cụm Kubernetes. Team A tăng từ 2 lên 20 pod trong một phút, bản mới có lỗi thì quay về trong 30 giây. Team B thì build riêng một file jar cho mỗi môi trường. Lần nào deploy client cũng thấy vài chục lỗi 502, tăng số pod lên thì người dùng bị đăng xuất.
-
-Nền tảng giống hệt nhau, nên khác biệt nằm ở cách viết app. Năm 2011 kỹ sư của Heroku gom những điều app cần có để sống được trên một nền tảng như vậy thành mười hai mục, đăng ở 12factor.net. Bài này không theo thứ tự gốc mà đi theo từng lỗi team B gặp.
+Hai team chạy chung một cụm Kubernetes. Team A tăng từ 2 lên 20 pod trong một phút, bản mới lỗi thì quay về trong 30 giây. Team B lần nào deploy client cũng thấy vài chục lỗi 502, tăng số pod thì người dùng bị đăng xuất. Khác biệt nằm ở cách viết app, thứ mà năm 2011 kỹ sư của Heroku gom thành mười hai mục ở 12factor.net.
 
 ## Build một image cho mọi môi trường, config để ngoài
 
-Team B build ba lần cho ba môi trường, vì URL và mật khẩu database nằm trong `application-prod.yml`, đóng luôn vào jar. Như vậy thứ chạy ở production chưa từng được test, và ai đọc được repo là có mật khẩu.
+**Build một lần rồi đưa config vào lúc chạy, thì thứ chạy ở production đúng là thứ đã được test.**
 
 ```mermaid
 flowchart LR
@@ -95,7 +93,7 @@ flowchart LR
   D --> L["Log ra stdout"]
 ```
 
-Mỗi service một codebase, thư viện khai đủ trong `pom.xml`, build một lần ra image gắn mã commit. Ghép image với config của từng môi trường thì được một bản release, và quay lại chỉ là chạy release trước. Config là những gì khác nhau giữa các môi trường. Muốn biết đã tách hết chưa thì tự hỏi: giờ mở mã nguồn repo này cho cả thế giới xem thì có lộ gì không.
+Team B build ba lần cho ba môi trường, với mật khẩu database trong `application-prod.yml`. Bản production chưa từng được test, và ai đọc được repo là có mật khẩu.
 
 ```yaml
 # application.yml (Spring Boot 4): local có mặc định, production ghi đè bằng env
@@ -119,31 +117,51 @@ lifecycle:
     sleep: { seconds: 5 }                   # chờ ingress gỡ pod trước khi đóng listener
 ```
 
-URL database có giá trị mặc định cho máy dev. Mật khẩu thì cố tình không có, thiếu là app không khởi động, còn hơn chạy lên rồi mới lỗi. Biến môi trường tiện cho config thường, nhưng dễ lộ qua log hay trang debug, nên secret mình mount thành file hoặc lấy từ secret manager.
+- Mỗi service một codebase, thư viện khai đủ trong `pom.xml`, image gắn mã commit.
+- Image ghép với config của một môi trường là một release. Quay lại chỉ là chạy release trước.
+- Config là những gì khác nhau giữa các môi trường. Mở repo cho cả thế giới xem mà không lộ gì là đã tách đủ.
+- Mật khẩu cố tình không có mặc định, thiếu là app không khởi động.
+- Biến môi trường dễ lộ qua log hay trang debug, nên secret thì mount thành file hoặc lấy từ secret manager.
 
-Cũng trong nhóm này là giữ máy dev giống production. Hay lệch nhất là test bằng H2 trong khi production chạy PostgreSQL. Dùng Testcontainers để test trên đúng PostgreSQL.
+Máy dev cũng nên giống production: test trên PostgreSQL bằng Testcontainers, đừng dùng H2.
 
 ## Lưu session ở Redis để thêm pod không mất đăng nhập
 
-Khách của team B bị đăng xuất vì `HttpSession` nằm trong RAM của một pod. Request sau rơi vào pod khác thì pod đó không biết khách là ai. Bật sticky session thì tạm hết lỗi, cho tới lần deploy kế tiếp, khi pod giữ session bị thay.
+**Process không giữ dữ liệu nào cần sống lâu hơn một request, thì pod nào trả lời cũng như nhau.**
 
-Cách sửa là không để process giữ dữ liệu nào cần sống lâu hơn một request. Session đưa ra Redis bằng Spring Session, file khách tải lên thì đưa lên S3. Database, Redis, S3 đều là dịch vụ gắn vào qua config, đổi sang cái khác chỉ là đổi URL. Lúc đó pod nào trả lời cũng như nhau, và muốn chịu thêm tải thì thêm process.
+| Đang nằm trong pod | Chuyển sang |
+| --- | --- |
+| `HttpSession` trong RAM | Redis, bằng Spring Session |
+| File khách tải lên | S3 |
+| `@Scheduled`, năm pod là chạy năm lần | Kubernetes CronJob, hoặc ShedLock để mỗi lần chỉ một pod chạy |
 
-Có một thứ hay bị quên khi thêm pod: `@Scheduled`. Năm pod thì job gửi báo cáo chạy năm lần, khách nhận năm email. Tách nó ra CronJob của Kubernetes, hoặc dùng ShedLock để mỗi lần chỉ một pod được chạy. Cách nào thì job cũng nên chạy lại được mà không gây hại.
+Sticky session chỉ tạm hết lỗi tới lần deploy kế tiếp, khi pod giữ session bị thay. Job nền thì cách nào cũng nên chạy lại được mà không gây hại.
+
+Database, Redis, S3 đều gắn vào qua config, đổi sang cái khác chỉ là đổi URL.
 
 ## Graceful shutdown để deploy không gây lỗi 502
 
-Pod có thể bị tắt bất cứ lúc nào, nên app phải khởi động nhanh và tắt mà không cắt request đang chạy. Kubernetes báo tắt bằng SIGTERM. Dockerfile viết `ENTRYPOINT java -jar app.jar` thì process chính thường là shell. Nó nhận tín hiệu mà không chuyển cho JVM, hết thời gian chờ thì cả container bị dừng hẳn bằng SIGKILL. Dạng mảng như ở đoạn cấu hình trên đưa tín hiệu thẳng tới Java. Spring Boot nhận được thì ngừng nhận request mới và làm nốt request đang dở. Đó là mặc định từ 3.4, ghi `graceful` ra cho rõ.
+**Deploy không lỗi 502 khi JVM nhận được SIGTERM, app làm nốt request, và load balancer kịp ngừng gửi tới pod.**
 
-Vẫn còn một khoảng thời gian gây lỗi. Lúc Kubernetes tắt pod, load balancer phải vài giây sau mới biết để ngừng gửi request. `preStop` ngủ 5 giây là để chờ khoảng đó. Rồi cộng lại: 5 giây ngủ, 20 giây làm nốt, nên `terminationGracePeriodSeconds` để 40 là còn dư.
+1. Viết `ENTRYPOINT` dạng mảng để SIGTERM tới thẳng Java. Dạng `ENTRYPOINT java -jar app.jar` thì shell nhận mà không chuyển, hết giờ cả container bị SIGKILL.
+2. Spring Boot ngừng nhận request mới và làm nốt request đang dở. Đây là mặc định từ 3.4.
+3. `preStop` ngủ 5 giây, vì load balancer phải vài giây sau mới biết pod đang tắt.
+4. Cộng 5 giây ngủ và 20 giây làm nốt, đặt `terminationGracePeriodSeconds` là 40 cho dư.
 
 ## Log ra stdout, port binding và migration database
 
-Log thì in ra stdout để nền tảng thu gom. Ghi vào file trong container thì pod mất là log mất theo. Spring Boot tự mở cổng HTTP, không cần cài Tomcat riêng, nên mục port binding coi như có sẵn.
+**Pod có thể mất bất cứ lúc nào, nên đừng để log hay một migration dài phụ thuộc vào nó.**
 
-Migration database nên chạy như một việc riêng, dùng cùng image, trước khi thay pod. Để Flyway chạy lúc app khởi động vẫn ổn với service nhỏ và migration nhanh. Migration lâu thì pod đứng đợi, bị coi là chết rồi bị khởi động lại giữa chừng. Lúc đó hãy chuyển sang một Kubernetes Job.
+| Việc | Cách làm |
+| --- | --- |
+| Log | In ra stdout để nền tảng thu gom. Ghi file trong container thì mất theo pod |
+| Port binding | Spring Boot có sẵn, tự mở cổng HTTP |
+| Migration nhanh, service nhỏ | Để Flyway chạy lúc khởi động vẫn ổn |
+| Migration lâu | Kubernetes Job dùng cùng image, chạy trước khi thay pod |
 
-Đừng ép mọi thứ theo mười hai mục này. Database và message broker sinh ra để giữ trạng thái, chúng cần StatefulSet và volume, hoặc thuê bản managed cho đỡ lo.
+Migration lâu mà chạy lúc khởi động thì pod bị coi là chết và khởi động lại giữa chừng.
+
+Database và message broker sinh ra để giữ trạng thái, đừng ép theo mười hai mục này. Chúng cần StatefulSet và volume, hoặc bản managed.
 
 ## Bài tập
 

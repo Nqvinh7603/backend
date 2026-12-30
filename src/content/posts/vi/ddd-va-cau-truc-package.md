@@ -90,19 +90,27 @@ Application service chỉ nạp dữ liệu, gọi domain, lưu và phát sự k
 - Giữ ghế xong nhưng lưu booking lỗi, nên ghế bị giữ mà không có booking.
 ::::
 
-Codebase đặt vé máy bay chia thành bốn package: `controller`, `service`, `repository`, `entity`. Trong `entity` có class `Booking` với 60 field. Bên bán vé dùng phần hành khách và giá, bên khai thác chuyến bay dùng phần giữ ghế, kế toán dùng khoản phải thu. Mở một booking bất kỳ ra thì chừng nửa số field là null.
-
-Thêm mã giảm giá phải sửa ở cả bốn package. Rồi một PR của kế toán, chẳng liên quan gì tới ghế, làm hỏng luồng giữ ghế.
+Codebase đặt vé máy bay chia thành bốn package: `controller`, `service`, `repository`, `entity`. Class `Booking` có 60 field dùng chung cho bên bán vé, bên khai thác và kế toán, mở một booking bất kỳ ra thì chừng nửa số field là null. Thêm mã giảm giá phải sửa cả bốn package. Rồi một PR của kế toán làm hỏng luồng giữ ghế.
 
 ## Bounded context cho mỗi bộ phận một model booking riêng
 
-Ba bộ phận cùng nói "booking" nhưng hiểu theo ba nghĩa. Với người bán vé, "booking này có ba khách". Với người khai thác, "booking này giữ ghế 12A tới 10 giờ". Với kế toán, "booking này chưa thu tiền". Một class phải chứa dữ liệu cho cả ba nghĩa, nên nó tăng dần tới 60 field.
+**Mỗi bộ phận hiểu "booking" theo một nghĩa, nên mỗi bộ phận cần model riêng, nối với nhau bằng `bookingId`.**
 
-DDD (Domain-Driven Design) gọi vùng mà mỗi từ chỉ có một nghĩa là bounded context. Mỗi vùng có model của nó: `Booking`, `SeatHold`, `Receivable`, nối với nhau bằng `bookingId`. Vùng này cần dữ liệu của vùng kia thì gọi interface công khai của vùng đó, hoặc nghe sự kiện như `BookingConfirmed`. Phía nhận có một lớp mỏng đổi dữ liệu sang kiểu của mình, gọi là anti-corruption layer, để bên kia đổi model thì chỉ lớp đó phải sửa.
+| Bộ phận | "Booking này..." | Model |
+| --- | --- | --- |
+| Bán vé | có ba khách | `Booking` |
+| Khai thác | giữ ghế 12A tới 10 giờ | `SeatHold` |
+| Kế toán | chưa thu tiền | `Receivable` |
 
-Chưa biết đặt ranh giới ở đâu thì mời các bộ phận họp chung, dán từng sự kiện nghiệp vụ lên tường theo thứ tự thời gian. Buổi họp đó gọi là event storming. Chỗ nào hai người dùng chung một từ nhưng hiểu khác nghĩa thì thường đó là ranh giới giữa hai context.
+DDD (Domain-Driven Design) gọi vùng mà mỗi từ chỉ có một nghĩa là bounded context.
+
+- Cần dữ liệu của vùng khác thì gọi interface công khai của vùng đó, hoặc nghe sự kiện như `BookingConfirmed`.
+- Phía nhận có một lớp mỏng đổi dữ liệu sang kiểu của mình (anti-corruption layer), để bên kia đổi model thì chỉ lớp này phải sửa.
+- Để tìm ranh giới, họp các bộ phận và dán sự kiện nghiệp vụ lên tường theo thời gian (event storming). Một từ có hai nghĩa thường là ranh giới.
 
 ## Chia package theo nghiệp vụ, các tầng nằm bên trong
+
+**Chia package theo nghiệp vụ thì một thay đổi nằm gọn trong một thư mục, kế toán không phải sửa tới code giữ ghế.**
 
 ```text
 flightbooking/
@@ -114,13 +122,16 @@ flightbooking/
   accounting/       kế toán: Receivable
 ```
 
-Mã giảm giá giờ nằm gọn trong `booking/`, và PR của kế toán không phải sửa tới code giữ ghế. Class nào chỉ dùng trong package của nó thì bỏ chữ `public`. Có điều Java coi `booking.domain` và `booking.application` là hai package khác nhau, nên class dùng qua lại giữa chúng vẫn phải `public`, và về lý thuyết `accounting` import được. Trình biên dịch không chặn việc này, nên hãy viết luật bằng ArchUnit và chạy trong CI: `domain` không import Spring hay JPA, context này không import phần bên trong của context kia.
+Class chỉ dùng trong package của nó thì bỏ `public`. Nhưng `booking.domain` và `booking.application` là hai package khác nhau, nên class dùng chung phải `public` và `accounting` import được. Hãy chặn bằng luật ArchUnit chạy trong CI:
 
-App chỉ có vài màn hình CRUD thì chia theo tầng vẫn ổn, chưa cần tới cấu trúc này.
+- `domain` không import Spring hay JPA.
+- Context này không import phần bên trong của context kia.
+
+App chỉ có vài màn hình CRUD thì chia theo tầng vẫn ổn.
 
 ## Aggregate Booking tự kiểm tra luật giữ ghế
 
-Nghiệp vụ nói "giữ ghế 10 phút rồi hết hạn". Code nên đọc lên gần giống vậy:
+**Đặt luật nghiệp vụ trong chính `Booking`, để gọi từ đâu thì luật giữ ghế 10 phút cũng được kiểm tra.**
 
 ```java
 public class Booking {                                    // aggregate root
@@ -143,13 +154,15 @@ public class Booking {                                    // aggregate root
 }
 ```
 
-Không có `setStatus()`. Muốn xác nhận thì gọi `confirm`, và method này luôn tự kiểm tra còn hạn giữ ghế hay không, dù được gọi từ đâu. `BookingService` ở ngoài chỉ nạp booking, gọi method và lưu lại. Nếu ở đó có câu `if` kiểm tra luật nghiệp vụ thì chuyển nó vào `Booking`. Luật cần nhiều object cùng lúc, như cách tính giá vé, thì để trong một class riêng là `FarePolicy`.
+Không có `setStatus()`. `BookingService` chỉ nạp booking, gọi method rồi lưu, không kiểm tra luật nghiệp vụ.
 
-`Booking` có ID và có vòng đời, DDD gọi là entity. `SeatNo` hay `Money` chỉ có giá trị, hai cái bằng nhau là thay được cho nhau, gọi là value object và viết bằng `record` rất hợp.
+| Tên trong DDD | Nghĩa | Ví dụ |
+| --- | --- | --- |
+| Entity | Có ID và vòng đời | `Booking` |
+| Value object | Chỉ có giá trị, hợp với `record` | `SeatNo`, `Money` |
+| Aggregate | Chỉ sửa qua một object gốc, mỗi transaction sửa một aggregate | `Booking` và các `Ticket` |
 
-`Booking` cùng các `Ticket` bên trong làm thành một aggregate: muốn sửa gì cũng đi qua `Booking`, và một transaction chỉ sửa một aggregate. Để ý field `flight` chỉ giữ ID của chuyến bay. Giữ cả object `Flight` thì tiện lúc viết code, nhưng khi nhiều người đặt cùng lúc thì họ tranh nhau một khoá, như ở Bài 1.
-
-Chuyện tầng nào được import tầng nào, [phần 1](https://steelreed.com/posts/kien-truc-layered-hexagonal-clean/) nói kỹ hơn.
+Luật cần nhiều object, như cách tính giá vé, thì đặt trong class riêng `FarePolicy`. Field `flight` chỉ giữ ID, vì giữ cả object `Flight` thì nhiều người đặt cùng lúc sẽ tranh nhau một khoá (Bài 1). Tầng nào được import tầng nào thì xem [phần 1](https://steelreed.com/posts/kien-truc-layered-hexagonal-clean/).
 
 ## Bài tập
 

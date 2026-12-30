@@ -78,21 +78,25 @@ Query thiếu cột `a` thường không dùng được index `(a, b)`, trừ kh
 - Quên rằng ALTER online của MySQL có thể treo vì metadata lock.
 ::::
 
-Hai bảng đơn hàng giống hệt nhau trên PostgreSQL, mỗi bảng 1 triệu dòng, chỉ khác kiểu khoá chính. Bảng dùng `bigint` có index khoá chính 21 MB. Bảng dùng UUIDv4 là 38 MB. Thêm 200.000 dòng nữa, bảng đầu ghi 27 MB vào WAL (log mà database phải ghi trước khi báo commit xong), bảng sau 60 MB.
-
-UUID dài 16 byte, `bigint` 8 byte, nên to hơn một chút thì dễ hiểu. Nhưng UUIDv7 cũng 16 byte mà chỉ mất 30 MB, WAL cũng 30 MB. Phần chênh còn lại đến từ thứ tự chèn khoá.
+Hai bảng đơn hàng giống hệt nhau trên PostgreSQL, mỗi bảng 1 triệu dòng, chỉ khác kiểu khoá chính. Index khoá chính `bigint` là 21 MB, UUIDv4 là 38 MB. Thêm 200.000 dòng, bảng đầu ghi 27 MB vào WAL (log phải ghi trước khi báo commit xong), bảng sau 60 MB. UUIDv7 dài bằng UUIDv4 mà chỉ mất 30 MB cho mỗi thứ. Chênh lệch giữa hai loại UUID đến từ thứ tự chèn khoá.
 
 ## Page split khi dùng UUIDv4 làm khoá chính
 
-Index mà bạn tạo hằng ngày là một B+tree. Mỗi nút là một page, 8 KB ở PostgreSQL, 16 KB ở MySQL. Các nút phía trên chỉ chứa khoá để chỉ đường, mỗi nút rẽ được ra hàng trăm tới hàng nghìn nhánh, nên 20 triệu dòng thường chỉ cao 3 tầng. Dữ liệu nằm ở tầng dưới cùng, gọi là lá, xếp theo thứ tự và nối nhau. Tìm một khoảng thì xuống tới lá đầu rồi đi ngang.
+**Khoá tăng dần được ghi nối vào cuối cây, còn khoá ngẫu nhiên chen vào giữa và làm page bị tách đôi.**
 
-Khoá tăng dần luôn rơi vào lá ngoài cùng bên phải. Lá đó đầy thì mở lá mới, các lá cũ đầy khoảng 90%. UUIDv4 thì rơi vào lá bất kỳ. Gặp lá đã đầy, database tách nó làm hai, mỗi nửa còn trống một nửa. Việc này gọi là page split. Nó xảy ra khắp cây, nên lá chỉ còn đầy khoảng 71%, và mỗi lần thêm dòng lại đụng vào một page khác, kéo theo nhiều WAL hơn.
+Index thường dùng là B+tree. Mỗi nút là một page, 8 KB ở PostgreSQL, 16 KB ở MySQL. Dữ liệu nằm ở tầng dưới cùng, gọi là lá, xếp thứ tự và nối nhau. 20 triệu dòng thường chỉ cao 3 tầng.
 
-UUIDv7 để phần thời gian lên đầu. Id sinh sau gần như luôn lớn hơn id sinh trước, nên nó được ghi nối vào cuối giống `bigint`.
+| Khoá | Rơi vào đâu | Lá đầy |
+| --- | --- | --- |
+| `bigint` tăng dần | Lá ngoài cùng bên phải, đầy thì mở lá mới | Khoảng 90% |
+| UUIDv4 | Lá bất kỳ, đầy thì tách làm hai | Khoảng 71% |
+| UUIDv7 | Gần như luôn ở cuối, vì phần thời gian đứng đầu | Giống `bigint` |
+
+Việc tách đôi gọi là page split. Mỗi lần thêm dòng lại đụng một page khác nên tốn nhiều WAL hơn.
 
 ## Khoá chính bigint và UUIDv7 cho bảng đơn hàng
 
-Nếu chỉ một database sinh id, mình dùng `bigint` tự tăng. Nó nhỏ, dễ đọc trong log. Điểm yếu là làm lộ số lượng đơn: khách thấy đơn 10452 hôm nay và 10890 ngày mai thì đoán được bạn bán bao nhiêu. Vì vậy mình thêm một cột UUIDv7 để đưa ra URL.
+**Một database sinh id thì dùng `bigint` tự tăng, kèm cột UUIDv7 để đưa ra URL mà không lộ số lượng đơn.**
 
 ```sql
 CREATE TABLE orders (
@@ -109,11 +113,16 @@ SELECT avg_leaf_density, leaf_fragmentation FROM pgstatindex('orders_pkey');
 -- bigint: ~90 / 0     UUIDv4: ~71 / 50
 ```
 
-Cột đó tốn thêm một index. Khi id phải sinh ở nhiều nơi, hoặc sinh ở client trước khi có mạng, thì dùng thẳng UUIDv7 làm khoá chính cho gọn. Ai cầm id UUIDv7 cũng đọc ra được thời điểm tạo, chỗ nào phải giấu điều đó thì đừng đưa nó ra ngoài.
+| Tình huống | Khoá chính |
+| --- | --- |
+| Một database sinh id | `bigint`, nhỏ và dễ đọc trong log. Cột UUIDv7 tốn thêm một index |
+| Id sinh ở nhiều nơi, hoặc ở client khi chưa có mạng | UUIDv7 |
+
+Khách thấy đơn 10452 hôm nay và 10890 ngày mai thì đoán được bạn bán bao nhiêu. UUIDv7 lại để lộ thời điểm tạo, chỗ nào phải giấu điều đó thì đừng đưa nó ra ngoài.
 
 ## Clustered index trong MySQL và heap trong PostgreSQL
 
-Trong MySQL (InnoDB), bảng chính là cây của khoá chính, lá chứa nguyên cả dòng. Người ta gọi đó là clustered index. Các index khác không chứa địa chỉ dòng mà chứa giá trị khoá chính, nên tìm theo email phải đi qua hai cây.
+**MySQL chép khoá chính vào mọi index khác. PostgreSQL có thể phải ghi vào mọi index khi bạn update một cột.**
 
 ```mermaid
 flowchart LR
@@ -122,17 +131,33 @@ flowchart LR
   Q -.-> H["PostgreSQL: index trỏ TID<br/>nhảy thẳng vào heap"]
 ```
 
-Hệ quả là khoá chính to bao nhiêu thì mọi index khác to theo bấy nhiêu.
+| | MySQL (InnoDB) | PostgreSQL |
+| --- | --- | --- |
+| Dòng nằm ở | Lá của cây khoá chính (clustered index) | Vùng riêng, gọi là heap |
+| Index khác chứa | Giá trị khoá chính | Vị trí trong heap |
+| Tìm theo email | Qua hai cây | Qua một cây |
+| Cái giá | Khoá chính to thì mọi index to theo | Update tạo bản mới, mọi index thêm một mục |
 
-PostgreSQL để dòng trong một vùng riêng gọi là heap, chỗ nào trống thì ghi vào đó. Index nào cũng trỏ thẳng tới vị trí trong heap nên chỉ phải đi qua một cây. Đổi lại, mỗi lần update tạo một bản mới ở vị trí mới, và mọi index phải thêm một mục trỏ tới đó, kể cả index trên cột bạn không sửa. PostgreSQL tránh được việc này bằng HOT update: khi không cột nào có index bị đổi và page đó còn chỗ, các index được giữ nguyên. `fillfactor = 90` trong đoạn code trên để dành sẵn 10% chỗ trống cho việc này. Bảng bị update nhiều mà có tới chục index thì xem `pg_stat_user_indexes`, bỏ những cái có `idx_scan = 0`.
+PostgreSQL giữ nguyên các index bằng HOT update, khi không cột nào có index bị đổi và page còn chỗ. `fillfactor = 90` để dành 10% cho việc này. Bảng update nhiều thì xem `pg_stat_user_indexes`, bỏ index có `idx_scan = 0`.
 
 ## Index bloat và REINDEX CONCURRENTLY
 
-Cây B+tree tự giữ cân bằng, bạn không phải lo chuyện đó. Vấn đề phát sinh theo thời gian là chỗ trống trong các page. Xoá 90% số dòng rồi chạy `VACUUM`, index khoá chính vẫn 21 MB, lá chỉ còn đầy 9%. Tình trạng này gọi là bloat. `REINDEX INDEX CONCURRENTLY` đưa nó về 2,2 MB.
+**Xoá nhiều dòng thì index vẫn to như cũ. Đừng rebuild theo lịch, hãy đo rồi mới làm.**
 
-Đừng đặt lịch rebuild hằng tuần. Đo bằng `pgstatindex`, thấy mật độ lá thấp kéo dài thì mới làm, vì phần lớn chỗ trống sẽ được dòng mới lấp vào.
+| Sau khi xoá 90% số dòng | Index khoá chính |
+| --- | --- |
+| Chạy `VACUUM` | Vẫn 21 MB, lá đầy 9% |
+| Chạy `REINDEX INDEX CONCURRENTLY` | 2,2 MB |
 
-Tạo index trên bảng đang chạy thì dùng `CONCURRENTLY`, ngoài transaction, để các lệnh ghi không bị chặn. Lệnh này hỏng giữa chừng sẽ để lại một index `INVALID`: không câu query nào dùng nó, nhưng lần ghi nào cũng có thể phải cập nhật nó. Chạy xong nhớ kiểm `pg_index.indisvalid`, hỏng thì `DROP INDEX CONCURRENTLY` rồi làm lại. MySQL có `LOCK=NONE`, nhưng lệnh này vẫn có thể làm treo bảng như trong Bài 2.
+Chỗ trống này gọi là bloat, dòng mới sẽ lấp phần lớn. Đo bằng `pgstatindex`, mật độ lá thấp kéo dài thì mới rebuild.
+
+Tạo index trên bảng đang chạy:
+
+1. Dùng `CONCURRENTLY`, ngoài transaction, để không chặn lệnh ghi.
+2. Kiểm `pg_index.indisvalid`. Lệnh hỏng giữa chừng để lại index `INVALID`, không query nào dùng mà vẫn có thể làm chậm việc ghi.
+3. Hỏng thì `DROP INDEX CONCURRENTLY` rồi làm lại.
+
+MySQL có `LOCK=NONE`, nhưng vẫn có thể làm treo bảng như trong Bài 2.
 
 ## Bài tập
 

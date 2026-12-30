@@ -83,29 +83,40 @@ REST hợp với API công khai và trình duyệt. **gRPC** (HTTP/2 và Protobu
 - Chọn giao thức chỉ vì nhanh hơn mà bỏ qua chi phí vận hành.
 ::::
 
-Service định giá vừa chuyển sang gRPC để chịu 30.000 request mỗi giây. Ngày đầu tải lên cao, team tăng từ 3 lên 10 pod rồi chờ p99 giảm. Nó đứng yên ở 450 ms. Mở dashboard ra: 3 pod cũ chạy 85% CPU, 7 pod mới 3%.
-
-Autoscaling không hỏng, và code cũng không hỏng.
+Service định giá vừa chuyển sang gRPC để chịu 30.000 request mỗi giây. Ngày đầu tải lên cao, team tăng từ 3 lên 10 pod mà p99 vẫn đứng yên ở 450 ms. Trên dashboard, 3 pod cũ chạy 85% CPU, 7 pod mới chỉ 3%. Autoscaling và code đều không hỏng.
 
 ## ClusterIP không chia đều tải cho gRPC
 
-Service kiểu `ClusterIP` của Kubernetes chia tải theo kết nối. Mỗi khi có kết nối TCP mới, nó chọn một pod, và từ đó mọi thứ trên kết nối ấy đi về pod đã chọn. Với HTTP/1.1, client mở nhiều kết nối và thay chúng thường xuyên, nên tải tự rải ra.
+**`ClusterIP` chia tải theo kết nối, còn gRPC giữ một kết nối cả ngày, nên pod mới không nhận được request.**
 
-gRPC chạy trên HTTP/2, vốn cho nhiều request đi xen nhau trên một kết nối. Client mở một kết nối tới một pod rồi dùng nó cả ngày. Pod tạo ra sau không nhận được kết nối nào.
+| Giao thức | Client dùng kết nối thế nào | Tải |
+| --- | --- | --- |
+| HTTP/1.1 | Mở nhiều kết nối, thay thường xuyên | Tự rải ra |
+| gRPC trên HTTP/2 | Nhiều request đi xen nhau trên một kết nối | Dồn vào pod cũ |
 
-Trong 15 phút đầu, khởi động lại dần các client để chúng nối lại là tải rải ra. Cách lâu dài là chia theo từng request, và có hai đường. Đã có service mesh như Linkerd, hay một proxy hiểu HTTP/2 như Envoy, thì để nó làm. Chưa có thì cho client tự chia: Service kiểu headless trả về địa chỉ của mọi pod, client bật `round_robin`. Với cách này nhớ đặt thêm `MAX_CONNECTION_AGE` ở server, vì client thường chỉ hỏi lại danh sách địa chỉ khi có kết nối bị đóng. Thiếu nó thì pod mới vẫn có thể không nhận được request.
+- Trong 15 phút đầu: khởi động lại dần các client để chúng nối lại.
+- Đã có service mesh như Linkerd, hay proxy hiểu HTTP/2 như Envoy: để nó chia theo từng request.
+- Chưa có: dùng Service kiểu headless, trả về địa chỉ của mọi pod, và bật `round_robin` ở client.
+
+Với cách headless, đặt thêm `MAX_CONNECTION_AGE` ở server. Client thường chỉ hỏi lại danh sách địa chỉ khi có kết nối bị đóng, thiếu nó thì pod mới vẫn có thể không nhận được request.
 
 ## Protobuf nhận diện field bằng số trong file .proto
 
-Thay đổi lớn thứ hai khi bỏ JSON là message không còn chứa tên field. JSON gửi kèm tên `"email"`. Protobuf chỉ gửi số 4 cùng giá trị, bên nhận tra file `.proto` của mình xem số 4 là gì. Nhờ vậy nó nhỏ và nhanh hơn, nhưng cũng vì vậy mà sửa file `.proto` dễ gây lỗi hơn nhiều người nghĩ.
+**Protobuf chỉ gửi số của field, không gửi tên, nên đổi hay dùng lại một số là bên cũ đọc sai mà thường không báo lỗi.**
 
-Trong lúc deploy cuốn chiếu, bản cũ và bản mới luôn sống chung một thời gian, chưa kể app trên điện thoại khách có khi cả năm không cập nhật. Thêm field với số mới thì an toàn, bên cũ gặp số lạ sẽ bỏ qua. Đổi số, đổi kiểu, hay lấy lại số của một field đã xoá thì bên cũ đọc sai, và thường không có lỗi nào hiện ra. Khi xoá field, ghi `reserved` cho cả số và tên để không ai dùng lại.
+JSON gửi kèm tên `"email"`. Protobuf gửi số 4 cùng giá trị, bên nhận tra số 4 trong file `.proto` của mình, nhờ vậy nhỏ và nhanh hơn.
 
-Luật này rất dễ quên. Cho `buf breaking` chạy trong CI, so file `.proto` với nhánh chính, là chặn được gần hết.
+| Sửa file `.proto` | Bên cũ gặp gì |
+| --- | --- |
+| Thêm field với số mới | An toàn, bỏ qua số lạ |
+| Đổi số, đổi kiểu, lấy lại số đã xoá | Đọc sai |
+| Xoá field | Ghi `reserved` cho cả số và tên để không ai dùng lại |
+
+Bản cũ luôn còn chạy trong lúc deploy cuốn chiếu, và app trên điện thoại có khi cả năm không cập nhật. Cho `buf breaking` chạy trong CI, so với nhánh chính, là chặn được gần hết lỗi này.
 
 ## Deadline của gRPC truyền qua cả chuỗi service
 
-Phần mình thích ở gRPC là deadline. Bạn nói "việc này phải xong trong 300 ms", và hạn đó đi theo lời gọi sang service kế tiếp, rồi kế tiếp nữa. Service ở cuối chuỗi biết không còn ai chờ thì bỏ việc, khỏi tính cho xong một kết quả không ai lấy.
+**Đặt deadline một lần, hạn đó đi theo lời gọi qua mọi service. Hết hạn thì service phía sau bỏ việc.**
 
 ```java
 try {
@@ -123,11 +134,11 @@ try {
 // server treo 1 s -> DEADLINE_EXCEEDED sau ~300 ms
 ```
 
-gRPC không có hạn mặc định. Quên đặt là chờ vô hạn, nên hãy coi lời gọi thiếu deadline như một lỗi khi duyệt code. Phía REST cũng vậy, cần đủ connect timeout và read timeout.
+gRPC không có hạn mặc định, quên đặt là chờ vô hạn. Hãy coi lời gọi thiếu deadline là lỗi khi duyệt code. REST cũng cần đủ connect timeout và read timeout.
 
 ## Khi nào dùng REST, khi nào dùng gRPC
 
-Một lời gọi đi qua cùng một chuỗi bước, dù dùng cái nào:
+**Bắt đầu bằng REST. Trước khi đổi sang gRPC cho nhanh hơn, hãy đo xem thời gian đang mất ở bước nào.**
 
 ```mermaid
 flowchart LR
@@ -135,11 +146,14 @@ flowchart LR
   E --> N(("Mạng"))
 ```
 
-REST với gRPC khác nhau ở bước đóng gói (JSON hay Protobuf) và bước giao thức (HTTP/1.1 hay HTTP/2). Các bước còn lại giống nhau. Vậy nên trước khi đổi, hãy đo xem thời gian đang mất ở đâu. Nếu p99 là 200 ms và 180 ms nằm ở câu query thì đổi cách đóng gói chẳng được gì.
+Hai loại chỉ khác nhau ở bước đóng gói (JSON hay Protobuf) và bước giao thức (HTTP/1.1 hay HTTP/2). Nếu p99 là 200 ms mà 180 ms nằm ở câu query thì đổi sang gRPC chẳng được gì.
 
-Mình bắt đầu bằng REST cho API công khai, cho đối tác, cho mobile và cho phần lớn service nội bộ. Ai cũng gọi được bằng `curl`, lỗi đọc là hiểu, proxy nào cũng hiểu nó. Muốn nhiều request chung kết nối thì bật `server.http2.enabled=true` ở server và dùng client hỗ trợ HTTP/2, code xử lý không phải đổi.
+| | REST | gRPC |
+| --- | --- | --- |
+| Hợp với | API công khai, đối tác, mobile, phần lớn service nội bộ | Lời gọi nội bộ hàng chục nghìn lần mỗi giây với message nhỏ, dữ liệu liên tục hai chiều, nhiều ngôn ngữ cần sinh code từ một file chung |
+| Được gì, mất gì | Gọi bằng `curl`, lỗi dễ đọc, proxy nào cũng hiểu | Trình duyệt không gọi thẳng được, gỡ lỗi cần `grpcurl`, phải tự lo chia tải |
 
-gRPC đáng dùng khi service nội bộ gọi nhau hàng chục nghìn lần mỗi giây với message nhỏ, khi cần đẩy dữ liệu liên tục hai chiều, hoặc khi nhiều đội viết nhiều ngôn ngữ và cần một file mô tả API chung để sinh code. Đổi lại, trình duyệt không gọi thẳng được, gỡ lỗi phải có `grpcurl`, và bạn phải tự lo chia tải như ở trên. Trộn cả hai là chuyện bình thường: REST ở ngoài, gRPC ở vài lời gọi nội bộ có tải cao.
+REST muốn nhiều request chung kết nối thì bật `server.http2.enabled=true` và dùng client hỗ trợ HTTP/2, code xử lý không đổi. Trộn cả hai là bình thường: REST ở ngoài, gRPC cho vài lời gọi nội bộ tải cao.
 
 ## Bài tập
 

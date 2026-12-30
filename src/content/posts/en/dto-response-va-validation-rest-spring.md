@@ -82,15 +82,18 @@ PATCH must tell an unsent field from one sent as null, and an ordinary DTO can't
 - Using `findAllById` results without comparing the id count.
 ::::
 
-A month after the user API goes live there are four tickets. The mobile team sees `password` in the JSON, hashed but still there. The list page sometimes returns 500 with a `LazyInitializationException`. A customer changed their name with `PATCH {"name":"An"}` and lost their address. An admin granted the permissions `[1, 2, 999]` and got a success message, although permission 999 has never existed.
-
-The controller is only a few lines long; it takes a `User` and returns a `User`. All four bugs come from there, or from places where the author assumed Spring would report an error.
+A month after the user API goes live there are four tickets. The JSON contains `password`, though hashed. The list page sometimes returns 500 with a `LazyInitializationException`. A customer changed their name with `PATCH {"name":"An"}` and lost their address. An admin granted permissions `[1, 2, 999]` and got a success message, although 999 has never existed.
 
 ## Separate request and response DTOs from the entity
 
-The `User` entity maps to a database table. Return it directly and any column added later appears in the JSON as well. Jackson also calls every getter in turn: it fails when it touches a lazy relation after the transaction has closed, and it goes round forever when `User` points to `Role` and `Role` points back to `User`. With Jackson 3 in Boot 4 you'll see `Document nesting depth (501) exceeds the maximum allowed`.
+**Don't let an entity in or out through the API. Use a separate record for each direction, holding only the allowed fields.**
 
-Accepting an entity as the request is more dangerous. A client adds `"roles":[{"id":1}]`, Jackson sets it on the entity, and users can grant themselves admin rights. This vulnerability is called mass assignment.
+| Using the entity for | Result |
+| --- | --- |
+| A response | Any column added later appears in the JSON |
+| A lazy relation in a response | Fails when Jackson calls the getter after the transaction has closed |
+| A two-way relation in a response | Loops forever. Jackson 3 in Boot 4 says `Document nesting depth (501) exceeds the maximum allowed` |
+| A request | A client adds `"roles":[{"id":1}]` and becomes admin (mass assignment) |
 
 ```mermaid
 flowchart LR
@@ -102,7 +105,7 @@ flowchart LR
   SV -.->|"throws"| AD["ControllerAdvice → ProblemDetail"]
 ```
 
-The fix is two records, one for each direction:
+One record for the request, one for the response:
 
 ```java
 public record CreateUserRequest(
@@ -126,27 +129,41 @@ public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest
 }
 ```
 
-Call `UserResponse.from(user)` inside the service, while the transaction is open. With a few dozen DTOs, writing them by hand like this stays readable. Beyond that use MapStruct with `unmappedTargetPolicy = ERROR`, so a forgotten field doesn't compile.
+- Call `UserResponse.from(user)` inside the service, while the transaction is open.
+- Write a few dozen DTOs by hand. Beyond that use MapStruct with `unmappedTargetPolicy = ERROR`, so a forgotten field doesn't compile.
 
-The password line has a bug that is easy to miss. `@Size` counts characters while BCrypt counts bytes, and an accented Vietnamese letter takes two or three of them. A password of 30 times "ậ" passes validation, then Spring Security throws `password cannot be more than 72 bytes` and the customer gets a 500. To stop it properly, write a constraint of your own that counts bytes.
+`@Size` counts characters while BCrypt counts bytes. A password of 30 times "ậ" passes validation, then fails with `password cannot be more than 72 bytes` and a 500. To stop it properly, write a constraint that counts bytes.
 
 ## Return 201 with Location on create, 204 on delete
 
-Return an object directly and Spring always sends 200. Creating something should give 201 with a `Location` header pointing at the new record; deleting gives 204 with no body. These two cases need `ResponseEntity`. If the app sits behind Nginx and `Location` contains an internal host name, set `server.request.header.forwarded.strategy=framework` (before Boot 4.2 it was `server.forward-headers-strategy`).
+**Return an object directly and Spring always sends 200, so creating and deleting need `ResponseEntity`.**
 
-For errors, don't build a response in every method. Throw an exception and let one `@RestControllerAdvice` turn it into a ProblemDetail that lists all the invalid fields at once. The [post on error handling](https://steelreed.com/en/posts/xu-ly-loi-spring-boot/) builds that part from start to finish. Successful responses can be bare or wrapped in `{data, meta}`, as long as the whole system does it one way.
+| Case | Return |
+| --- | --- |
+| Create | 201, with a `Location` header pointing at the new record |
+| Delete | 204, no body |
+| Error | Throw an exception; one `@RestControllerAdvice` turns it into a ProblemDetail listing all invalid fields ([how to build it](https://steelreed.com/en/posts/xu-ly-loi-spring-boot/)) |
+
+If `Location` contains an internal host name behind Nginx, set `server.request.header.forwarded.strategy=framework` (before Boot 4.2, `server.forward-headers-strategy`). Successful responses can be bare or wrapped in `{data, meta}`, as long as the whole system does it one way.
 
 ## Prevent duplicate emails with a UNIQUE constraint
 
-Checking `existsByEmail` before `save` looks sensible, but it isn't enough. When two requests register the same email at the same time, both see that it doesn't exist, both save, and you have two accounts. Only a `UNIQUE` constraint in the database stops that. Catch the `DataIntegrityViolationException` and return 409. Keep the `existsByEmail` check too, so the client gets a readable message.
+**Only a `UNIQUE` constraint in the database stops two requests from registering the same email at the same time.**
 
-Before saving, trim the spaces and convert to lower case, otherwise `An@x.com` and `an@x.com` become two accounts.
+1. Trim the spaces and convert to lower case, otherwise `An@x.com` and `an@x.com` become two accounts.
+2. Call `existsByEmail` for a readable message. Two simultaneous requests both pass this step.
+3. Save, catch the `DataIntegrityViolationException` and return 409.
 
 ## PATCH overwrites with null, findAllById skips unknown ids
 
-When the client sends `{"name":"An"}`, Jackson builds a DTO with `address` set to `null`. The mapper copies every field to the entity, the `null` included. In an ordinary DTO, "not sent" and "sent null to clear it" look exactly alike. PUT means replacing everything, so it doesn't have this problem. PATCH needs a way to tell them apart, and Exercise 2 goes through two ways to do it.
+**An ordinary DTO can't tell which fields weren't sent, and `findAllById` doesn't report ids it can't find.**
 
-Permission 999 got through because `findAllById` skips ids it can't find without reporting an error. Give it three ids, get two permissions back, with no exception. Accept ids as a `Set<Long>`, compare the counts before and after, and if some are missing return 404 with the ones you couldn't find.
+| Call | What happens | Fix |
+| --- | --- | --- |
+| `PATCH {"name":"An"}` | `address` is `null` in the DTO and the mapper copies it to the entity | Tell "not sent" from "sent null to clear it"; Exercise 2 shows two ways |
+| `findAllById` with three ids | Returns two permissions, no exception | Accept a `Set<Long>`, compare counts, return 404 with the missing ids |
+
+PUT means replacing everything, so it doesn't have this `null` problem.
 
 ## Exercises
 

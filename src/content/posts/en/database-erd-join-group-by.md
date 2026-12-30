@@ -84,23 +84,25 @@ flowchart TD
 - MySQL 8 rejects `SELECT * ... GROUP BY age` with error 1055.
 ::::
 
-The dashboard says a customer named Lan spent 45 million this month. Accounting adds up the orders and gets 15 million. The SQL behind it runs in 20 ms with no error, and the tests pass. Lan has 5 orders and 3 saved delivery addresses, while every customer in the test data has just one address.
-
-45 is exactly 15 times 3, and 3 is the number of addresses. To see how an address can multiply money, look at how these three tables are connected.
+The dashboard says a customer named Lan spent 45 million this month, but accounting adds up the orders and gets 15 million. The SQL gives no error and the tests pass. Lan has 5 orders and 3 delivery addresses, while every customer in the test data has just one address. 45 is exactly 15 times 3.
 
 ## One-to-many relationships, foreign keys and ERDs
 
-One customer has many orders, and each order belongs to one customer. That is a one-to-many relationship (1-n). To store it, each row in `orders` has a `customer_id` column with the customer's id. A column that points to another table like this is a foreign key, and the database refuses an order that points to a customer who doesn't exist. `address` works the same way. The foreign key always sits on the "many" side.
+**A foreign key is a column that points to another table, and it always sits on the "many" side. The database refuses an order whose customer doesn't exist.**
 
-There are two more kinds. One user with one profile is one-to-one: the foreign key gets a `UNIQUE` so nobody ends up with two profiles. Students and courses are many-to-many, so you need a table in between, where each row is one pair of a student and a course.
+| Relationship | Example | How to store it |
+| --- | --- | --- |
+| One-to-many (1-n) | Customer and orders, customer and addresses | A `customer_id` column in `orders` and `address` |
+| One-to-one | User and profile | Foreign key plus `UNIQUE` |
+| Many-to-many | Students and courses | A table in between, one pair per row |
 
-Draw the tables as boxes and connect them with lines before you type `CREATE TABLE`, and you have an ERD (entity relationship diagram). A line that ends in a crow's foot means "many".
+An ERD (entity relationship diagram) draws the tables as boxes joined by lines, and is best drawn before you type `CREATE TABLE`. A line that ends in a crow's foot means "many".
 
-Foreign keys also decide what happens on delete. By default the database won't delete a customer who still has orders. With `ON DELETE CASCADE`, deleting the customer deletes all of their orders as well. I only use it for rows that mean nothing on their own, such as the items in a shopping cart.
+By default the database won't delete a customer who still has orders. With `ON DELETE CASCADE`, deleting the customer deletes all of their orders. I only use it for rows that mean nothing on their own, such as the items in a shopping cart.
 
 ## Joining two child tables multiplies rows (fan-out)
 
-`JOIN` matches rows from two tables using the condition after `ON`. When you are new to it, it is easy to think it looks up extra information for each order. What it does is build a new table in which every row is a matching pair. Join Lan to the orders and you get 5 rows. Join the addresses as well, and each of those 5 rows matches all 3 addresses.
+**`JOIN` builds a new table in which every row is a matching pair. Each of the 5 orders matches all 3 addresses, so each order is added three times.**
 
 ```mermaid
 flowchart LR
@@ -111,11 +113,13 @@ flowchart LR
   J --> S["SUM(total) tripled"]
 ```
 
-`GROUP BY c.id` then folds those 15 rows into one row for Lan, and `SUM` has added each order three times. The database did what it was told, so no error appears. This bug is called fan-out.
+This bug is called fan-out. The database did what the SQL said, so no error appears.
 
-Before I write a `SUM` or a `COUNT`, I ask what each row stands for at that point. Before the addresses are joined, a row is one order. Afterwards it is one order together with one address, and adding up money over rows like that is wrong.
+Before you write a `SUM` or a `COUNT`, ask what each row stands for at that point. Before the addresses are joined, a row is one order. Afterwards it is one order with one address, and adding up money over that is wrong.
 
 ## GROUP BY in a subquery before the JOIN
+
+**Reduce each child table to one row per customer in a subquery, then `JOIN`, and the rows can't multiply any more.**
 
 ```sql
 -- Wrong: 5 orders × 3 addresses = 15 rows, SUM tripled
@@ -135,19 +139,26 @@ LEFT JOIN (SELECT customer_id, COUNT(*) AS addresses
            FROM address GROUP BY customer_id) a ON a.customer_id = c.id;
 ```
 
-With Lan's data, the first query returns 45,000,000 and 15 addresses, and the second returns 15,000,000 and 3. The part in parentheses is a subquery. It produces a temporary table with a single row per customer, so joining it can't multiply anything.
+With Lan's data, the first query returns 45,000,000 and 15 addresses, and the second returns 15,000,000 and 3.
 
-You will see people fix this with `SUM(DISTINCT o.total)`. Don't, because Lan has two orders of 3 million each, and one of them would be dropped.
+Don't fix this with `SUM(DISTINCT o.total)`: if Lan has two orders of 3 million each, one of them is dropped.
 
 ## LEFT JOIN keeps customers with no orders
 
-A plain `JOIN`, in full `INNER JOIN`, only keeps rows that have a match, so customers without orders disappear from the report. `LEFT JOIN` keeps every row of the table on the left, and when there is no match the cells from the right are NULL, meaning empty. `COALESCE(o.spent, 0)` turns that empty cell into 0.
+**A plain `JOIN` (`INNER JOIN`) only keeps rows that have a match. `LEFT JOIN` keeps every row on the left and fills the right with NULL when there is no match.**
 
-One common mistake cancels the effect of `LEFT JOIN`. If you put `WHERE o.status = 'PAID'` at the end of the query, a customer with no orders has NULL in `o.status`, doesn't match, and is removed. Put the condition after `ON`, or inside the subquery as above. Counting has a similar trap: `COUNT(*)` counts the empty row too, so a customer with no orders shows 1. Count a column from the right-hand table, `COUNT(o.id)`, and you get 0.
+`COALESCE(o.spent, 0)` turns that NULL into 0. Two common mistakes with customers who have no orders:
+
+| You write | Result | Fix |
+| --- | --- | --- |
+| `WHERE o.status = 'PAID'` at the end | `o.status` is NULL, so the customer is removed | Put the condition after `ON`, or inside the subquery |
+| `COUNT(*)` | Counts the empty row too, giving 1 | `COUNT(o.id)`, giving 0 |
 
 ## HAVING filters groups by total, WHERE filters rows
 
-Say you only want customers who spent more than 10 million. `WHERE SUM(total) > 10000000` gives you an error, because `WHERE` filters single rows before `GROUP BY` puts them into groups, and at that point there is no total to compare. To filter by a group's total, use `HAVING SUM(total) > 10000000`. `SELECT` comes first in the text but is processed after `HAVING`, which is also why `WHERE` doesn't know the name `spent` that you gave there.
+**`WHERE` runs before `GROUP BY`, when there is no total to compare yet. To filter by a group's total, use `HAVING`.**
+
+To get customers who spent more than 10 million, `WHERE SUM(total) > 10000000` gives an error and `HAVING SUM(total) > 10000000` works. `SELECT` runs after `HAVING`, so `WHERE` doesn't know the name `spent` you gave there either.
 
 The next part is about [normalization](https://steelreed.com/en/posts/database-phan-2/), or how to decide which data goes into which table.
 

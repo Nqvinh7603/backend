@@ -111,19 +111,26 @@ keyset:    Index Scan using ledger_entry_account_created ... Buffers: shared hit
 - Keyset mất gì so với OFFSET?
 ::::
 
-Lúc ra mắt, màn hình "đơn hàng của tôi" mở trong 3 ms. Một năm sau nó mất 1,8 giây. Code không đổi dòng nào, chỉ có dữ liệu nhiều lên. Cùng tuần, bên vận hành than trang 2.000 của danh sách đơn mất 4 giây, và một khách xoá tài khoản rồi đăng ký lại bằng email cũ thì bị báo trùng.
-
-Nhiều người sẽ thêm index ngay. Trước khi làm vậy, hãy bật log SQL và mở màn hình đó một lần để xem nó chạy những câu nào.
+Lúc ra mắt, màn hình "đơn hàng của tôi" mở trong 3 ms. Một năm sau nó mất 1,8 giây dù code không đổi dòng nào. Cùng tuần, trang 2.000 của danh sách đơn mất 4 giây, và một khách xoá tài khoản rồi đăng ký lại bằng email cũ thì bị báo trùng. Trước khi thêm index, hãy bật log SQL và mở màn hình đó một lần để xem nó chạy những câu nào.
 
 ## Lỗi N+1 trong Hibernate và cách sửa
 
-Log có 51 câu SQL cho một màn hình. Một câu lấy 50 đơn, rồi mỗi đơn thêm một câu lấy các món hàng. Hibernate chỉ tải `order.getItems()` khi code truy cập tới nó, và vòng lặp dựng JSON truy cập đủ 50 lần. Lỗi này tên là N+1. Thêm index không giải quyết được, vì từng câu đã nhanh sẵn rồi.
+**N+1 là một câu lấy danh sách rồi mỗi dòng thêm một câu nữa. Index không giúp được, vì từng câu đã nhanh sẵn.**
 
-Cần cả danh sách món thì `JOIN FETCH`, hoặc đặt `hibernate.default_batch_fetch_size` để 50 câu gom thành một câu `IN (...)`. Màn hình chỉ hiện tên và tổng tiền thì lấy đúng mấy cột đó vào một DTO. Đừng đổi sang `EAGER`, nó chỉ chuyển lỗi sang mọi chỗ khác có dùng entity này. Viết một test đếm số câu SQL của endpoint, để lần sau có ai thêm vòng lặp là biết ngay. Cách làm có ở [bài persistence context](https://steelreed.com/posts/jpa-persistence-context-va-n-plus-1/).
+Log có 51 câu SQL: một câu lấy 50 đơn, rồi mỗi đơn một câu lấy các món hàng. Hibernate chỉ tải `order.getItems()` khi code truy cập tới, và vòng lặp dựng JSON truy cập đủ 50 lần.
+
+| Màn hình cần | Cách sửa |
+| --- | --- |
+| Cả danh sách món | `JOIN FETCH`, hoặc `hibernate.default_batch_fetch_size` để gom 50 câu thành một câu `IN (...)` |
+| Chỉ tên và tổng tiền | Lấy đúng mấy cột đó vào một DTO |
+
+Đừng đổi sang `EAGER`, nó chuyển lỗi sang mọi chỗ khác dùng entity này. Viết test đếm số câu SQL của endpoint để phát hiện khi lỗi quay lại, như ở [bài persistence context](https://steelreed.com/posts/jpa-persistence-context-va-n-plus-1/).
 
 ## Thứ tự cột trong composite index
 
-Còn lại câu lấy 50 đơn: lọc theo khách, theo trạng thái, mới nhất lên đầu. Index là một bản sao đã sắp sẵn của vài cột, cất dưới dạng cây thấp, 3 tới 4 tầng là đủ cho hàng triệu dòng:
+**Trong composite index, cột so bằng đứng trước, cột sắp xếp hay lấy theo khoảng đứng sau cùng.**
+
+Index là bản sao đã sắp sẵn của vài cột, cất dưới dạng cây thấp, 3 tới 4 tầng là đủ cho hàng triệu dòng:
 
 ```mermaid
 flowchart TB
@@ -134,13 +141,20 @@ flowchart TB
   L1 -. "next" .-> L2
 ```
 
-Index `(customer_id, status, created_at)` sắp như danh bạ: theo khách trước, trong mỗi khách theo trạng thái, rồi theo ngày. Câu của ta lọc bằng đúng hai cột đầu, nên các đơn cần lấy nằm liền nhau và đã đúng thứ tự ngày, khỏi phải sắp. Bỏ cột đầu, chỉ hỏi `status`, thì như tìm trong danh bạ xếp theo họ mà chỉ biết tên, index gần như không giúp được. Bỏ cột giữa thì chỉ phần `customer_id` có ích. Vì vậy cột so bằng đứng trước, cột sắp xếp hay lấy theo khoảng đứng sau cùng.
+Index `(customer_id, status, created_at)` sắp theo khách, rồi trạng thái, rồi ngày:
 
-Trong InnoDB, bảng cũng là một cây như vậy, sắp theo khoá chính, và index nào cũng chép kèm khoá chính. UUID v4 vừa dài vừa ngẫu nhiên nên làm mọi index phình ra. Số tăng dần thì gọn hơn.
+| Câu lọc theo | Index giúp được gì |
+| --- | --- |
+| `customer_id` và `status`, mới nhất trước | Các dòng nằm liền nhau, đúng thứ tự ngày, khỏi phải sắp |
+| Chỉ `status` | Gần như không giúp được |
+| `customer_id` và ngày, bỏ `status` | Chỉ phần `customer_id` có ích |
 
-Mỗi index là thêm việc cho từng lần ghi, nên đừng tạo sẵn cho mọi cột. Có `(a, b)` rồi thì `(a)` là thừa.
+- Mỗi index thêm việc cho từng lần ghi, nên đừng tạo sẵn cho mọi cột. Có `(a, b)` rồi thì `(a)` là thừa.
+- Trong InnoDB, bảng cũng là cây sắp theo khoá chính, và index nào cũng chép kèm khoá chính. UUID v4 dài và ngẫu nhiên làm mọi index phình ra, số tăng dần gọn hơn.
 
 ## Bọc cột trong hàm làm index không dùng được
+
+**Index sắp theo giá trị của cột, nên bọc cột trong hàm là database phải đọc cả bảng. Hãy so cột với một khoảng.**
 
 ```sql
 -- Sargable: so cột "trơn" với khoảng nửa mở
@@ -149,13 +163,17 @@ WHERE created_at >= '2026-01-10' AND created_at < '2026-01-11';  -- type: range,
 -- DATE(created_at) = '2026-01-10'                                 -- type: ALL, rows: 50170
 ```
 
-Hai cách hỏi cùng một ngày. Cách dưới bọc cột trong hàm, mà index sắp theo `created_at` chứ không theo kết quả của `DATE`, nên phải đọc hết 50.170 dòng. Trên MySQL, so cột chữ với một con số cũng vậy, vì nó ngầm đổi kiểu từng dòng. PostgreSQL thì báo lỗi khác kiểu.
+So với khoảng, câu trên chỉ đọc khoảng 1.440 dòng, còn cách bọc hàm đọc cả bảng, khoảng 50.170 dòng. Trên MySQL, so cột chữ với một con số cũng mất index vì bị ngầm đổi kiểu, PostgreSQL thì báo lỗi. Đọc `EXPLAIN` của MySQL theo thứ tự:
 
-Hai chú thích bên phải lấy từ `EXPLAIN`. Ở MySQL, xem `type` trước (`ALL` là đọc cả bảng), rồi `key_len` để biết dùng được mấy cột của index, rồi `Extra` xem có `Using filesort` không. `EXPLAIN` chỉ ước lượng, `EXPLAIN ANALYZE` mới chạy thật. Hai con số lệch xa nhau thì chạy `ANALYZE TABLE` để cập nhật thống kê. Và đo trên bảng cỡ production, vì với 10 dòng thì cách nào cũng nhanh.
+1. `type`: `ALL` là đọc cả bảng.
+2. `key_len`: dùng được mấy cột của index.
+3. `Extra`: có `Using filesort` không.
+
+`EXPLAIN` chỉ ước lượng, `EXPLAIN ANALYZE` mới chạy thật. Hai con số lệch xa thì chạy `ANALYZE TABLE` để cập nhật thống kê. Hãy đo trên bảng cỡ production, vì với 10 dòng cách nào cũng nhanh.
 
 ## OFFSET lớn làm phân trang chậm, thay bằng keyset
 
-Trang 2.000 của danh sách đơn dùng `OFFSET 40000`. Database không nhảy thẳng tới dòng 40.000 được, nó đọc đủ 40.000 dòng, bỏ đi, rồi lấy 20 dòng tiếp theo. Thay vào đó, nhớ dòng cuối của trang trước:
+**`OFFSET 40000` bắt database đọc đủ 40.000 dòng rồi bỏ đi. Keyset nhớ dòng cuối của trang trước và đọc tiếp từ đó.**
 
 ```sql
 -- Keyset: nhanh đều ở mọi trang, cần index (created_at, id)
@@ -165,11 +183,17 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-`id` có mặt vì hai đơn có thể cùng một thời điểm. Trên PostgreSQL câu này đi thẳng tới chỗ cần đọc. Trên MySQL hãy xem `EXPLAIN`, vì optimizer không phải lúc nào cũng dùng hết index với cách so theo cặp; tài liệu MySQL khuyên viết tách ra thành `created_at < ? OR (created_at = ? AND id < ?)`. Cách này mất khả năng nhảy tới một trang bất kỳ, nên trang quản trị ít dữ liệu vẫn dùng `OFFSET` được.
+- Có `id` vì hai đơn có thể cùng một thời điểm.
+- PostgreSQL đi thẳng tới chỗ cần đọc.
+- Trên MySQL hãy xem `EXPLAIN`, vì optimizer không phải lúc nào cũng dùng hết index khi so theo cặp. Tài liệu MySQL khuyên viết `created_at < ? OR (created_at = ? AND id < ?)`.
+
+Đổi lại, keyset không nhảy tới một trang bất kỳ được. Trang quản trị ít dữ liệu vẫn dùng `OFFSET` được.
 
 ## Soft delete và ràng buộc UNIQUE trên email
 
-Khi khách xoá tài khoản, hệ thống chỉ ghi thời điểm xoá vào cột `deleted_at`, gọi là xoá mềm (soft delete). Dòng cũ còn nguyên, và `UNIQUE(email)` vẫn tính nó. Để ràng buộc chỉ nhìn những tài khoản đang sống:
+**Xoá mềm giữ nguyên dòng cũ, nên ràng buộc `UNIQUE` phải chỉ tính những tài khoản chưa xoá.**
+
+Xoá mềm (soft delete) chỉ ghi thời điểm xoá vào cột `deleted_at`, nên `UNIQUE(email)` vẫn tính dòng đó.
 
 ```sql
 -- Soft delete vẫn cấm hai tài khoản đang hoạt động trùng email (MySQL)
@@ -179,7 +203,7 @@ ALTER TABLE account
 -- PostgreSQL: CREATE UNIQUE INDEX ON account (email) WHERE deleted_at IS NULL;
 ```
 
-Xoá mềm còn bắt mọi câu truy vấn nhớ thêm `deleted_at IS NULL`; với Hibernate thì `@SQLRestriction` tự thêm điều kiện này. Mình chỉ dùng nó khi thật sự có người cần khôi phục. Dữ liệu mà luật bắt xoá thì phải xoá thật.
+Mọi câu truy vấn cũng phải nhớ thêm `deleted_at IS NULL`. Với Hibernate, `@SQLRestriction` tự thêm điều kiện này. Chỉ dùng xoá mềm khi thật sự có người cần khôi phục, còn dữ liệu mà luật bắt xoá thì phải xoá thật.
 
 ## Bài tập
 

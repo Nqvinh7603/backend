@@ -116,11 +116,11 @@ class CheckoutService {
 }
 ```
 
-Bạn viết test cho `checkout`. Test phải bật cả ứng dụng, mất 40 giây, rồi gửi một giao dịch 10.000 đồng sang môi trường thử của Momo. Hôm nào bên đó bảo trì thì test đỏ, dù code của bạn không đổi chữ nào. Tuần sau cần thêm VNPay, lại phải mở chính class này ra sửa.
-
-Nguyên nhân là chữ `new` ở dòng thứ ba. Class đã tự chọn cổng thanh toán, và bên ngoài không có chỗ nào để đưa cái khác vào.
+Test cho `checkout` phải bật cả ứng dụng, mất 40 giây, rồi gửi một giao dịch 10.000 đồng sang môi trường thử của Momo. Bên đó bảo trì thì test đỏ, dù code không đổi. Thêm VNPay lại phải sửa chính class này. Nguyên nhân là chữ `new` ở dòng thứ ba: class đã tự chọn cổng thanh toán.
 
 ## Nhận dependency qua constructor
+
+**Đưa thứ class cần vào qua constructor thì test truyền được bản giả, không cần Spring và không ra mạng.**
 
 ```java
 interface PaymentGateway { PaymentResult pay(Order order); }
@@ -137,13 +137,18 @@ var checkout = new CheckoutService(order -> PaymentResult.ok());
 assertTrue(checkout.checkout(order).isSuccess());   // dưới 1 ms
 ```
 
-`PaymentGateway` là interface, chỉ cam kết rằng có method `pay`. `CheckoutService` biết chừng đó là đủ. Thứ mà một class cần để làm việc gọi là dependency, và đưa nó từ ngoài vào như thế này gọi là dependency injection (DI). Trong test, bản giả là một lambda luôn trả lời "thành công", không cần Spring, không ra mạng.
+Thứ một class cần để làm việc gọi là dependency. Đưa nó từ ngoài vào gọi là dependency injection (DI). `CheckoutService` chỉ cần biết interface có method `pay`.
 
-Bạn sẽ còn gặp kiểu ghi `@Autowired` ngay trên field. Nó chạy được, nhưng field không để `final` được và test lại mất chỗ đưa bản giả vào. Cứ dùng constructor. Class có một constructor thì khỏi ghi `@Autowired`. Nếu constructor dài tới bảy, tám tham số thì class đang làm quá nhiều việc, nên tách ra.
+| | Constructor | `@Autowired` trên field |
+| --- | --- | --- |
+| Field `final` | Được | Không |
+| Test truyền bản giả | Được | Không có chỗ đưa vào |
+
+Hãy dùng constructor. Class có một constructor thì khỏi ghi `@Autowired`. Constructor dài tới bảy, tám tham số thì class đang làm quá nhiều việc, nên tách ra.
 
 ## Spring container tạo và nối các bean
 
-Khi ứng dụng chạy thật, Spring là bên gọi `new`. Lúc khởi động, Spring tìm các class có `@Service`, `@Repository`, `@Controller` hay `@Component`, xem constructor của chúng cần gì, rồi tạo và nối lại. Object do Spring tạo và giữ gọi là bean. Chỗ giữ chúng là `ApplicationContext`, hay được gọi là container. Trước đây class của bạn quyết định tạo gì, giờ framework làm việc đó, nên người ta gọi ý tưởng này là đảo ngược quyền điều khiển (inversion of control, IoC). DI là cách hiện thực nó.
+**Khi chạy thật, Spring gọi `new` thay bạn: đọc constructor cần gì, tạo object rồi nối lại ngay lúc khởi động.**
 
 ```mermaid
 flowchart LR
@@ -153,7 +158,11 @@ flowchart LR
   C --> T["Unit test: new CheckoutService(fake)"]
 ```
 
-Class của thư viện thì bạn không gắn `@Service` lên được. Khi đó viết một method `@Bean` và tự tạo trong đó:
+- Bean là object do Spring tạo và giữ. Chỗ giữ là `ApplicationContext`, hay gọi là container.
+- Spring tìm các class có `@Service`, `@Repository`, `@Controller` hay `@Component`.
+- Việc tạo object chuyển từ class sang framework nên gọi là đảo ngược quyền điều khiển (inversion of control, IoC). DI là cách hiện thực nó.
+
+Class của thư viện không gắn `@Service` được, nên viết một method `@Bean`:
 
 ```java
 @Configuration
@@ -165,21 +174,34 @@ class PaymentConfig {
 }
 ```
 
-Mọi thứ được nối ngay lúc khởi động, nên thiếu một bean là ứng dụng không lên, bạn biết trước khi có khách bấm thanh toán. Gặp "No qualifying bean" thì xem class đó nằm ở đâu: Spring chỉ quét package của class main và các package con. Thêm VNPay nghĩa là có hai `PaymentGateway`, Spring không tự chọn được và báo lỗi `required a single bean, but 2 were found`. Đặt `@Primary` lên bean mặc định, hoặc dùng `@Qualifier` để chọn bean theo tên.
+Thiếu một bean là ứng dụng không lên, bạn biết trước khi có khách bấm thanh toán.
+
+| Lỗi lúc khởi động | Cách xử lý |
+| --- | --- |
+| "No qualifying bean" | Xem class nằm ở đâu, Spring chỉ quét package của class main và các package con |
+| `required a single bean, but 2 were found` | Đặt `@Primary` lên bean mặc định, hoặc chọn theo tên bằng `@Qualifier` |
 
 ## Singleton bean dùng chung cho mọi request
 
-Mặc định mỗi bean chỉ có một object, gọi là singleton, và mọi request dùng chung nó. Server xử lý nhiều request cùng lúc, nên một field kiểu `private Order currentOrder` trong service sẽ bị khách này ghi đè lên khách kia. Khi bạn chạy một mình trên máy, mỗi lúc thường chỉ có một request nên lỗi này không lộ ra. Dữ liệu của từng request để ở tham số và biến trong method, field chỉ giữ cấu hình và những bean khác.
+**Mặc định mỗi bean chỉ có một object cho mọi request, nên đừng để dữ liệu của từng request trong field.**
 
-Muốn Spring tạo object mới mỗi lần lấy bean thì dùng `@Scope("prototype")`. Nhưng nếu bean đó được inject qua constructor của một singleton thì constructor chỉ chạy một lần, nên object cũng chỉ được tạo một lần. Bài tập 2 là một sự cố do lỗi này.
+Field kiểu `private Order currentOrder` sẽ bị khách này ghi đè lên khách kia. Chạy một mình trên máy thường chỉ có một request mỗi lúc nên lỗi không lộ ra.
+
+- Dữ liệu của request để ở tham số và biến trong method.
+- Field chỉ giữ cấu hình và những bean khác.
+- `@Scope("prototype")` tạo object mới mỗi lần lấy bean. Nếu inject nó qua constructor của một singleton thì object cũng chỉ được tạo một lần. Bài tập 2 là sự cố do lỗi này.
 
 ## Spring proxy và lời gọi trong cùng class
 
-Với những bean có `@Transactional`, `@Async` hay `@Cacheable`, Spring tạo thêm một object bọc bên ngoài, gọi là proxy, rồi đưa proxy cho ai cần bean. Lời gọi từ ngoài đi qua proxy trước, nhờ đó transaction được mở. Khi một method gọi method khác trong cùng class, lời gọi không đi qua proxy, nên annotation trên method được gọi bị bỏ qua và Spring không báo lỗi gì. [Bài về @Transactional không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/) phân tích từ đầu đến cuối một trường hợp như vậy.
+**Gọi method khác trong cùng class thì không đi qua proxy, nên annotation trên method đó bị bỏ qua mà không báo lỗi.**
+
+Với bean có `@Transactional`, `@Async` hay `@Cacheable`, Spring tạo một object bọc bên ngoài, gọi là proxy. Lời gọi từ ngoài đi qua proxy trước, nhờ đó transaction được mở. [Bài về @Transactional không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/) phân tích một trường hợp như vậy.
 
 ## Circular dependency giữa hai bean
 
-A cần B trong constructor, B lại cần A. Spring không tạo bean nào trước được, và ứng dụng dừng lúc khởi động với `BeanCurrentlyInCreationException`. Nhiều câu trả lời trên mạng khuyên thêm `@Lazy`. Ứng dụng sẽ khởi động được, nhưng hai class vẫn phụ thuộc lẫn nhau. Thường là có một phần việc mà cả hai cùng cần. Tách phần đó thành bean thứ ba thì A và B không còn cần nhau nữa.
+**Hai bean cần nhau trong constructor thì ứng dụng không khởi động được. Hãy tách phần việc chung thành bean thứ ba.**
+
+Spring không tạo bean nào trước được và dừng với `BeanCurrentlyInCreationException`. Thêm `@Lazy` thì ứng dụng khởi động được, nhưng hai class vẫn phụ thuộc lẫn nhau.
 
 ## Bài tập
 

@@ -96,17 +96,21 @@ instead of multiplying by hand.
 
 ## Case study: a payment PR that waits 5 minutes for a fraud check
 
-A payment PR lets a request wait up to 300,000 ms for a fraud check. The reviewer blocks the merge, the author disagrees, and an AI review bot suggests "raise the timeout to reduce errors". After three comment rounds and 9 days, the PR is still open.
+**After three comment rounds and 9 days, the PR is still open, because both sides argue from opinion only.**
+
+The PR lets a payment request wait up to 300,000 ms for a fraud check. The reviewer blocks the merge, the author disagrees, and an AI review bot suggests "raise the timeout to reduce errors".
 
 ## Three kinds of code review disagreement and how to resolve them
 
-Both sides are arguing from opinion when they need facts or a shared priority. Get the facts first, then settle on a decision the whole team follows, including those who disagreed (disagree and commit), and record it in an ADR.
+**Get the facts first, then settle on a decision the whole team follows and record it in an ADR.**
 
 | Kind of disagreement | Sign | Fix |
 | --- | --- | --- |
 | Personal taste | naming, loop style | `NIT`, or turn it into a formatter/linter rule |
 | Measurable assumption | "slow", "won't handle the load" | measure, load test, small PoC |
 | Different priorities | on time or safe, fast or cheap | establish context, escalate, write an ADR |
+
+Those who disagreed follow the decision too (disagree and commit).
 
 ### When to reply in the MR, talk, measure or escalate
 
@@ -120,7 +124,9 @@ Both sides are arguing from opinion when they need facts or a shared priority. G
 
 ## A business timeout in Java with completeOnTimeout
 
-Work it out with Little's law before arguing: Tomcat has 200 worker threads, so if each request waits 5 seconds they run out at 40 requests/s. The team decides on a separate 2-second business timeout that returns `PENDING_REVIEW` when it expires.
+**Set a separate 2-second business timeout that returns `PENDING_REVIEW` when it expires.**
+
+Work it out with Little's law before arguing: Tomcat has 200 worker threads, so if each request waits 5 seconds they run out at 40 requests/s.
 
 ```java
 @ConfigurationProperties("payment.fraud-check")
@@ -150,9 +156,9 @@ Other languages: Go uses `context.WithTimeout`; Node.js uses `AbortSignal.timeou
 
 ## Using AI in a code review disagreement
 
-You can ask AI to summarize each side's argument, build a pros-and-cons table, write load test scripts and draft the ADR. People on the team still decide priorities, failure behavior and whether an old ADR stands, and they give the approval.
+**AI summarizes arguments, lists pros and cons, writes load test scripts and drafts the ADR. People on the team decide and approve.**
 
-When an AI joins the debate, check these points:
+People decide the priorities, the failure behavior and whether an old ADR stands. When an AI joins the debate, check:
 
 - [ ] Bot suggestions are treated as `OPTIONAL` comments unless a human reviewer upgrades them to `TODO`.
 - [ ] Numbers the AI gives (threads, latency, load) were measured or recomputed.

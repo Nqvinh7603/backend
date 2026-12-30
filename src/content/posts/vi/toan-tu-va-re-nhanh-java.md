@@ -81,38 +81,47 @@ String name = switch (day) {
 - Kiểm điểm bằng `score < 0 || score > 10` nên bỏ sót `NaN`.
 ::::
 
-Trang đăng nhập có ô "ghi nhớ tôi 30 ngày". Khách tick vào, đăng nhập xong, bấm sang trang khác là bị bắt đăng nhập lại, ai cũng vậy. Hạn được tính bằng mili giây, tức một phần nghìn giây:
+Trang đăng nhập có ô "ghi nhớ tôi 30 ngày". Khách tick vào, đăng nhập xong, bấm sang trang khác là bị bắt đăng nhập lại. Hạn được tính bằng mili giây:
 
 ```java
 long ttl = 30 * 24 * 60 * 60 * 1000;    // -1702967296
 ```
 
-Lúc viết, người ta chỉ thử với 1 ngày và được 86.400.000, đúng. Với 30 ngày thì ra số âm, tức là hạn đã qua từ trước khi khách đăng nhập. Dấu `*` là một toán tử (operator), ký hiệu bảo máy làm một phép tính. Toán tử của Java có vài luật khác với phép tính trên giấy.
+Lúc viết, người ta chỉ thử với 1 ngày và được 86.400.000, đúng. Với 30 ngày thì ra số âm, tức là hạn đã qua từ trước khi khách đăng nhập.
 
 ## Phép nhân int bị tràn số dù gán vào biến long
 
-`ttl` là `long`, chứa được số rất lớn, nên dòng trên trông không có gì sai. Nhưng Java tính vế phải trước. Cả năm số ở đó đều là `int`, kiểu số nguyên chỉ chứa tới khoảng 2,1 tỷ, nên phép nhân cũng làm trong cỡ `int`. Kết quả đáng lẽ là 2,592 tỷ, không vừa nên quay vòng sang số âm. Kết quả đã sai trước khi được gán vào `ttl`.
+**Java tính vế phải trước, theo kiểu của các số trong đó. Toàn `int` thì tràn số trước khi gán vào `long`.**
 
-Cho số đầu tiên là `long` thì cả phép nhân làm trong cỡ `long`: `30L * 24 * 60 * 60 * 1000` ra `2592000000`. Trong code thật mình viết `Duration.ofDays(30).toMillis()`, khỏi nhân tay. Vì sao số lại quay vòng thì [phần 3](https://steelreed.com/posts/bien-va-kieu-du-lieu-java/) đã nói.
+`int` chỉ chứa tới khoảng 2,1 tỷ. Kết quả đáng lẽ là 2,592 tỷ, không vừa nên quay vòng sang số âm.
 
-Phép chia cũng theo kiểu của hai bên. `7 / 2` là 3, phần lẻ bị bỏ. Muốn 3,5 thì một bên phải là số có phần lẻ, như `7 / 2.0`.
+| Viết | Kết quả |
+| --- | --- |
+| `30L * 24 * 60 * 60 * 1000` | `2592000000`, vì số đầu là `long` thì cả phép nhân làm trong cỡ `long` |
+| `Duration.ofDays(30).toMillis()` | Khỏi nhân tay, mình dùng cách này trong code thật |
+| `7 / 2` | 3, phần lẻ bị bỏ |
+| `7 / 2.0` | 3,5, vì một bên có phần lẻ |
+
+Vì sao số lại quay vòng thì [phần 3](https://steelreed.com/posts/bien-va-kieu-du-lieu-java/) đã nói.
 
 ## Toán tử % trả về số âm khi số bị chia âm
 
-Số người đang đăng nhập nhiều dần, team chia dữ liệu đăng nhập ra 10 ngăn (shard), đánh số từ 0 tới 9, để mỗi ngăn chứa ít hơn. Muốn biết một khách thuộc ngăn nào thì lấy một con số của khách chia cho 10 và giữ phần dư, bằng toán tử `%`. `57 % 10` là 7, vậy vào ngăn 7.
+**Phần dư trong Java mang dấu của số đem chia. Cần phần dư luôn từ 0 trở lên thì dùng `Math.floorMod`.**
 
-Con số đó tính từ tên đăng nhập bằng `hashCode()`, một hàm biến chuỗi chữ thành số nguyên. Nó có thể ra số âm:
+Team chia dữ liệu đăng nhập ra 10 ngăn (shard), đánh số từ 0 tới 9, và chọn ngăn bằng phần dư: `57 % 10` là 7 thì vào ngăn 7. Con số đem chia tính từ tên đăng nhập bằng `hashCode()`, hàm này có thể ra số âm:
 
 ```java
 -7 % 10;                // -7
 Math.floorMod(-7, 10);  // 3
 ```
 
-Phần dư trong Java mang dấu của số đem chia. Không có ngăn nào số -7, nên chương trình dừng với `Index -7 out of bounds for length 10`. Python thì cho ra 3. Cần phần dư luôn từ 0 trở lên thì dùng `Math.floorMod`.
+Không có ngăn nào số -7, nên chương trình dừng với `Index -7 out of bounds for length 10`. Python thì cho ra 3.
 
 ## Toán tử == so sánh sai hai biến Long lớn hơn 127
 
-Khách mở danh sách thiết bị đang đăng nhập của mình. Code phải kiểm người xem có đúng là chủ không:
+**Với object, `==` so hai địa chỉ. Muốn so giá trị thì dùng `equals`, hoặc `Objects.equals` khi một bên có thể là `null`.**
+
+Code kiểm người xem danh sách thiết bị có đúng là chủ không:
 
 ```java
 Long ownerId = 128L, userId = 128L;
@@ -120,15 +129,20 @@ ownerId == userId;                  // false
 Objects.equals(ownerId, userId);    // true
 ```
 
-`long` viết thường chứa thẳng con số, nên `==` so hai con số. `Long` viết hoa là một object, biến chỉ giữ địa chỉ của object đó, và `==` so hai địa chỉ. Ở đây có hai object nằm hai nơi, cùng chứa 128.
+| Kiểu | Biến chứa | `==` so |
+| --- | --- | --- |
+| `long` | Thẳng con số | Hai con số |
+| `Long`, `String` và các object khác | Địa chỉ của object | Hai địa chỉ |
 
-Lỗi này khó phát hiện vì với số 127 thì `==` lại ra `true`. Java giữ sẵn object cho các số từ -128 tới 127 rồi dùng chung, nên test với id 5, id 12 đều đúng, tới id 128 mới sai. Với object, kể cả `String`, mình luôn dùng `equals`, hoặc `Objects.equals` khi một trong hai có thể là `null`, tức là chưa trỏ tới đâu.
+Java giữ sẵn object cho các số từ -128 tới 127 rồi dùng chung, nên test với id 5, id 12 đều đúng, tới id 128 mới sai.
 
-Ghép nhiều phép so thì dùng `&&` (và), `||` (hoặc). Java đọc từ trái sang và dừng ngay khi biết chắc kết quả, gọi là ngắn mạch (short-circuit). Vì vậy `user != null && user.isActive()` an toàn: `user` là `null` thì nửa sau không chạy.
+Ghép điều kiện bằng `&&` (và), `||` (hoặc) thì Java dừng ngay khi biết chắc kết quả, gọi là ngắn mạch (short-circuit). Vì vậy `user != null && user.isActive()` an toàn.
 
 ## Biểu thức switch bắt xử lý đủ các giá trị của enum
 
-Yêu cầu đổi: trên web nhớ 30 ngày, trên điện thoại 90 ngày, còn máy dùng chung ở quầy chỉ một ngày. Khi chọn theo một danh sách giá trị cố định như vậy, mình viết `switch`:
+**Biểu thức `switch` không có `default` thì compiler báo khi enum có thêm giá trị mà bạn chưa xử lý.**
+
+Trên web nhớ 30 ngày, trên điện thoại 90 ngày, máy dùng chung chỉ một ngày:
 
 ```java
 enum Device { WEB, PHONE, SHARED }      // enum: kiểu chỉ có đúng các giá trị này
@@ -140,11 +154,15 @@ int days = switch (device) {
 };
 ```
 
-Vài tháng sau có người thêm `TV` vào `Device` mà quên đoạn này. Java không biên dịch và báo `the switch expression does not cover all possible input values`, nghĩa là còn giá trị chưa được xử lý. Được nhắc như vậy vì đoạn trên không có nhánh `default`, nhánh dành cho mọi trường hợp còn lại. Có `default -> 30` thì TV lặng lẽ được 30 ngày.
+Có người thêm `TV` vào `Device` mà quên đoạn này thì Java báo `the switch expression does not cover all possible input values`. Nếu có `default -> 30`, TV lặng lẽ được 30 ngày.
 
-Code cũ hay viết `case WEB:` với dấu hai chấm. Dạng đó cần `break` ở cuối mỗi nhánh, nếu quên thì chương trình chạy tiếp xuống nhánh dưới.
+| Tình huống | Dùng |
+| --- | --- |
+| Danh sách giá trị cố định | `switch` với `->` |
+| Khoảng và điều kiện ghép, như `days > 30 && !trusted` | `if` |
+| Cùng bộ nhánh chép ở nhiều nơi, hoặc mỗi nhánh dài cả chục dòng | Tách mỗi loại ra một class, xem bài [đa hình](https://steelreed.com/posts/ke-thua-dong-goi-va-da-hinh/) |
 
-`if` hợp với khoảng và điều kiện ghép, như `if (days > 30 && !trusted)`. Còn khi cùng một bộ nhánh phải chép ở nhiều nơi, hoặc mỗi nhánh dài cả chục dòng, thì tới lúc tách mỗi loại ra một class, xem bài [đa hình](https://steelreed.com/posts/ke-thua-dong-goi-va-da-hinh/).
+Code cũ viết `case WEB:` với dấu hai chấm thì cần `break` ở cuối mỗi nhánh, quên là chương trình chạy tiếp xuống nhánh dưới.
 
 ## Bài tập
 

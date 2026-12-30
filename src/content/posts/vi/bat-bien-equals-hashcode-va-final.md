@@ -110,7 +110,7 @@ Bỏ `final` ở `amount`, thêm `setAmount`, rồi sửa một `Money` đang l�
 - Vì sao `Account` không nên làm key của `HashMap`?
 ::::
 
-Hệ thống của bạn giữ phiên đăng nhập trong một `Map<UserKey, Session>`. `UserKey` gồm `userId` và `email`, cả hai đều có setter. Một người đổi email, và request kế tiếp bị coi như chưa đăng nhập. Dựng lại trên máy chỉ cần mấy dòng:
+Hệ thống của bạn giữ phiên đăng nhập trong một `Map<UserKey, Session>`. `UserKey` gồm `userId` và `email`, cả hai đều có setter. Một người đổi email, và request kế tiếp bị coi như chưa đăng nhập:
 
 ```java
 var sessions = new HashMap<UserKey, Session>();
@@ -123,13 +123,11 @@ sessions.get(new UserKey(42, "an@old.dev"));    // null, email cũ cũng không 
 sessions.size();                                // 1
 ```
 
-Gọi `remove(key)` cũng không xoá được. Hệ thống không thấy session nên tạo cái mới, cái cũ nằm lại. Sau một tuần, map giữ 380.000 session không ai chạm tới được nữa và heap đầy. Suốt tuần đó log không có một exception nào.
+`remove(key)` cũng không xoá được, nên session cũ nằm lại. Sau một tuần, map giữ 380.000 session không ai chạm tới được và heap đầy, mà log không có một exception nào.
 
 ## HashMap tìm key bằng hashCode trước, equals sau
 
-`HashMap` không đi so từng key. Nó gọi `hashCode()`, dùng con số đó chọn ra một ngăn (bucket), rồi chỉ so `equals` với những key nằm trong ngăn ấy. Nhờ vậy map có một triệu phần tử vẫn tìm nhanh.
-
-Lúc `put`, key mang email cũ và vào ngăn 3, chẳng hạn. Đổi email thì hash đổi theo, lần `get` sau lại nhìn vào ngăn 7.
+**`HashMap` dùng `hashCode` để chọn ngăn rồi mới so `equals` trong ngăn đó, nên sửa key đã `put` là không tìm lại được.**
 
 ```mermaid
 flowchart LR
@@ -139,13 +137,16 @@ flowchart LR
   B2 --> N["null, dù size() = 1"]
 ```
 
-Tìm bằng email cũ thì tới đúng ngăn 3, nhưng key nằm trong đó giờ đã mang email mới nên `equals` trả `false`. Vì vậy tìm bằng email nào cũng không ra session.
+- Tìm bằng email mới: hash mới dẫn tới ngăn 7, trong khi key nằm ở ngăn 3.
+- Tìm bằng email cũ: tới đúng ngăn 3, nhưng key ở đó đã mang email mới nên `equals` trả `false`.
 
-Cách tìm này giải thích một quy tắc hay được hỏi khi phỏng vấn: hai object `equals` nhau phải cùng `hashCode`. Viết `equals` mà quên `hashCode` thì hai bản giống hệt nhau thường rơi vào hai ngăn, `HashSet` giữ cả hai và `contains` trả `false`. Chiều ngược lại không bắt buộc. Hai object khác nhau trùng hash là chuyện thường, map chỉ phải so thêm một lần.
+Vì vậy hai object `equals` nhau phải cùng `hashCode`. Quên `hashCode` thì hai bản giống hệt thường rơi vào hai ngăn, `HashSet` giữ cả hai. Chiều ngược lại không bắt buộc: trùng hash thì map chỉ so thêm một lần.
 
 ## Viết value object bất biến bằng record
 
-Muốn `HashMap` luôn tìm lại được key thì key phải là object không sửa được. Tiền, email, khoảng ngày hợp với cách này vì chúng chỉ là giá trị, cần số tiền khác thì tạo object khác. Loại object này gọi là value object. Từ Java 16 mình viết chúng bằng `record`, `equals` và `hashCode` được sinh sẵn theo mọi field.
+**Key của `HashMap` nên là value object không sửa được, viết bằng `record`, và không chứa thông tin người dùng đổi được.**
+
+Value object là object chỉ mang giá trị, như tiền hay khoảng ngày: cần giá trị khác thì tạo object khác. `record` (từ Java 16) sinh sẵn `equals` và `hashCode` theo mọi field.
 
 ```java
 public record Money(BigDecimal amount, String currency) {
@@ -166,23 +167,32 @@ final List<String> xs = new ArrayList<>();
 xs.add("a");                                             // được: final chỉ cấm gán lại
 ```
 
-Có hai việc `record` không tự làm. `BigDecimal` coi `100.0` và `100.00` là khác nhau, vì nó so cả số chữ số sau dấu phẩy (scale). `Money` đưa mọi số về hai chữ số ngay trong constructor, và nếu ai truyền `1.005` thì ném lỗi, vì tự làm tròn tiền của khách mà không báo thì nguy hiểm hơn.
+`record` không tự làm hai việc:
 
-Việc thứ hai là sao chép `List`. Record chỉ giữ tham chiếu tới danh sách được đưa vào, người gọi thêm một phần tử là record đổi theo. `List.copyOf` chép ra một bản không sửa được. Dòng cuối của đoạn code cũng là chuyện này: `final` cấm trỏ `xs` sang danh sách khác, còn bản thân danh sách thì vẫn `add` được.
+- Đưa `BigDecimal` về cùng scale (số chữ số sau dấu phẩy). Thiếu bước này, `100.0` khác `100.00`. Gặp `1.005` thì `Money` ném lỗi, vì lặng lẽ làm tròn tiền của khách nguy hiểm hơn.
+- Sao chép `List`. Không có `List.copyOf`, người gọi thêm phần tử là record đổi theo.
 
-Quay lại cache session, đổi `UserKey` thành `record` vẫn chưa đủ. Người dùng đổi email thì key mới khác key cũ, session cũ vẫn nằm lại trong map. Mình sẽ bỏ `email` ra và chỉ dùng `userId`. Thông tin nào người dùng đổi được thì không nên nằm trong key.
+`final` cũng chỉ cấm trỏ `xs` sang danh sách khác. Với cache session, đổi `UserKey` thành `record` vẫn chưa đủ: email mới tạo ra key mới, session cũ vẫn nằm lại. Hãy chỉ dùng `userId`.
 
 ## equals và hashCode của entity JPA so theo mã không đổi
 
-`Order` hôm nay `NEW`, mai `PAID`, vẫn là đơn đó. Nếu so theo mọi field thì khi trạng thái đổi, `Set` không tìm lại được đơn, giống như session lúc nãy. Lombok `@Data` sinh đúng kiểu so đó, nên đừng gắn nó lên entity JPA.
+**Entity so theo mã không đổi, vì đơn hàng chuyển từ `NEW` sang `PAID` vẫn là đơn đó.**
 
-Đơn có mã sinh ra trước khi lưu, như mã đơn hay UUID tạo trong constructor, thì so theo mã ấy là gọn nhất. Chỉ có id do database cấp thì phải tính cả lúc id còn `null`, [bài về entity JPA](https://steelreed.com/interview/jpa-hibernate/jpa-entity-equals-hashcode/) và Bài 2 bên dưới nói tiếp. Service hay connection thì cứ để `equals` mặc định, không ai cần so chúng theo nội dung.
+| Loại object | So theo |
+| --- | --- |
+| Entity có mã sinh trước khi lưu (mã đơn, UUID) | Mã ấy |
+| Entity chỉ có id do database cấp | Id, và phải tính cả lúc id còn `null` |
+| Service, connection | Để `equals` mặc định |
+
+Đừng gắn Lombok `@Data` lên entity JPA. Nó so theo mọi field, trạng thái đổi là `Set` không tìm lại được đơn. Trường hợp id `null` có ở [bài về entity JPA](https://steelreed.com/interview/jpa-hibernate/jpa-entity-equals-hashcode/) và Bài 2 bên dưới.
 
 ## Hằng static final bị chép vào class lúc biên dịch
 
-Hằng `static final` còn gây một lỗi khó đoán khi nâng phiên bản thư viện. Thư viện chung của công ty có `public static final int MAX_RETRY = 3`. Bạn sửa thành 5, phát hành bản mới, service thay jar mà không build lại, và nó vẫn thử đúng 3 lần.
+**Compiler chép thẳng hằng `static final` vào class dùng nó, nên thay jar thư viện mà không build lại thì giá trị vẫn cũ.**
 
-Lý do là lúc biên dịch service, compiler đã chép thẳng số 3 vào class của service. Mở class đó bằng `javap -c -constants` sẽ thấy hằng số nằm ngay tại chỗ, không có lệnh nào đọc sang thư viện. Chuyện này chỉ xảy ra với kiểu nguyên thuỷ và `String` gán bằng hằng. Con số nào có thể đổi giữa hai bản thư viện thì đặt sau một method như `static int maxRetry()`, hoặc đưa ra config.
+Thư viện chung đổi `public static final int MAX_RETRY` từ 3 thành 5. Service thay jar, không build lại, và vẫn thử đúng 3 lần. Mở class bằng `javap -c -constants` sẽ thấy số 3 nằm ngay tại chỗ.
+
+Chuyện này chỉ xảy ra với kiểu nguyên thuỷ và `String` gán bằng hằng. Số nào có thể đổi giữa hai bản thì đặt sau một method như `static int maxRetry()`, hoặc đưa ra config.
 
 ## Bài tập
 

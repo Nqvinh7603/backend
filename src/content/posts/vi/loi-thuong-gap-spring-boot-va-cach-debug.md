@@ -79,19 +79,21 @@ public Rotated rotate(String raw) {
 - Trả entity ra API, gây lặp JSON vô tận và lộ password.
 ::::
 
-Test refresh token trả 500. Log có 80 dòng stack trace, dòng trên cùng là `DispatcherServlet`. Bạn đoán ba nguyên nhân, sửa cả ba, test xanh, đẩy code. Tuần sau lỗi quay lại, và bạn không nhớ nổi trong ba chỗ kia chỗ nào đã có tác dụng.
-
-Người gỡ lỗi nhanh dành phần lớn thời gian để đọc log và code, rồi mới sửa.
+Test refresh token trả 500, log có 80 dòng stack trace với `DispatcherServlet` ở trên cùng. Bạn đoán ba nguyên nhân, sửa cả ba, test xanh, đẩy code. Tuần sau lỗi quay lại, và bạn không biết trong ba chỗ kia chỗ nào đã có tác dụng.
 
 ## Đọc stack trace từ Caused by cuối cùng
 
-Framework bọc exception nhiều lớp, và mỗi lớp in ra một đoạn. Lớp trên cùng là lớp ngoài cùng, ít thông tin nhất. Kéo xuống `Caused by` cuối cùng, đó là lỗi gốc. Từ đấy tìm dòng đầu tiên có package của bạn, thường đó là dòng phải mở ra xem. Rồi đọc cho hết thông điệp, kể cả phần trong ngoặc vuông, vì tên bảng, tên constraint và id nằm ở đó.
+**Lỗi gốc nằm ở `Caused by` cuối cùng, vì mỗi lớp framework bọc thêm một exception bên ngoài.**
 
-Nếu nhờ AI đọc giúp, đưa nó đoạn từ `Caused by` cuối, đoạn code liên quan, và một câu nói bạn mong điều gì. Dán cả 80 dòng thì bạn nhận về một danh sách phỏng đoán.
+1. Kéo xuống `Caused by` cuối cùng.
+2. Từ đấy tìm dòng đầu tiên có package của bạn, thường đó là dòng phải mở ra xem.
+3. Đọc hết thông điệp, kể cả phần trong ngoặc vuông. Tên bảng, constraint và id nằm ở đó.
+
+Nhờ AI thì đưa đúng đoạn đó, code liên quan và một câu nói bạn mong điều gì. Dán cả 80 dòng thì chỉ nhận về phỏng đoán.
 
 ## Sửa lỗi Spring Boot không khởi động được
 
-Khối `APPLICATION FAILED TO START` có hai phần, `Description` nói chuyện gì xảy ra và `Action` gợi ý cách sửa. Nhiều người lướt qua nó để đi tìm stack trace. Bảng này gom các lỗi khởi động và build hay gặp nhất:
+**Đọc khối `APPLICATION FAILED TO START` trước stack trace: `Description` nói lỗi gì, `Action` gợi ý cách sửa.**
 
 | Thấy gì | Thường vì | Làm gì |
 | --- | --- | --- |
@@ -100,11 +102,15 @@ Khối `APPLICATION FAILED TO START` có hai phần, `Description` nói chuyện
 | `form a cycle` | A cần B, B cần A | tách phần chung ra bean thứ ba |
 | `NoSuchMethodError`, `ClassNotFoundException` | build cũ còn sót, hoặc hai bản của một thư viện | `./mvnw clean`, rồi xem `dependency:tree` |
 
-Dòng cuối hay gặp lúc lên Boot 4, khi pom còn lẫn starter của Boot 3. Bỏ hết số version ghi tay cho những thư viện Boot đã quản. Với lỗi vòng tròn, đừng bật `allow-circular-references`, app sẽ khởi động được nhưng hai class vẫn phụ thuộc lẫn nhau. Dừng app thì `kill` thường trước để nó kịp đóng connection, `kill -9` để dành cho lúc không còn cách khác.
+- Dòng cuối hay gặp lúc lên Boot 4, khi pom còn lẫn starter của Boot 3. Bỏ version ghi tay cho những thư viện Boot đã quản.
+- Đừng bật `allow-circular-references`: app khởi động được nhưng hai class vẫn phụ thuộc nhau.
+- `kill` thường để app kịp đóng connection, `kill -9` là cách cuối.
 
 ## Sửa LazyInitializationException bằng cách trả DTO
 
-Quay lại test refresh token ở đầu bài. `Caused by` cuối cùng là `LazyInitializationException`, dòng đầu tiên thuộc package của mình là `user.getRoles()` trong controller. Quan hệ lazy chỉ được tải khi code đọc tới nó, mà lúc controller đọc thì `rotate()` đã xong, transaction đóng rồi.
+**Lấy đủ dữ liệu khi transaction còn mở rồi trả ra một record, đừng để controller đọc quan hệ lazy.**
+
+Lỗi ở đầu bài là `LazyInitializationException` tại `user.getRoles()` trong controller. Quan hệ lazy chỉ được tải khi code đọc tới, mà lúc đó `rotate()` đã xong và transaction đã đóng.
 
 ```java
 // LazyInitializationException: controller gọi user.getRoles() sau khi rotate() đã đóng transaction.
@@ -119,15 +125,18 @@ public Rotated rotate(String rawToken) {
 }
 ```
 
-Lấy đủ dữ liệu khi còn trong transaction, rồi trả ra một record. Làm vậy cũng khỏi gặp lỗi JSON lặp vô tận khi `User` trỏ tới `Role` rồi `Role` trỏ ngược lại.
-
-Lên mạng tìm bạn sẽ thấy lời khuyên bật `spring.jpa.open-in-view`. Thật ra Spring Boot bật sẵn nó, nên nếu lỗi này hiện ra trong controller thì project của bạn đã có người tắt đi, và họ làm đúng. Khi bật, mỗi request giữ một connection database tới tận lúc ghi xong response, còn các câu query N+1 vẫn chạy mà không báo lỗi nên khó phát hiện.
+- Trả record cũng tránh được JSON lặp vô tận khi `User` và `Role` trỏ vào nhau.
+- Spring Boot bật sẵn `spring.jpa.open-in-view`, nên tắt. Khi bật, mỗi request giữ một connection tới lúc ghi xong response, và query N+1 chạy mà không báo lỗi.
 
 ## Phân biệt 401, 403 và lỗi 403 bị trả thành 500
 
-401 là server chưa biết bạn là ai: thiếu token, sai chữ ký, hết hạn. Header `WWW-Authenticate` thường ghi lý do. 403 là biết rồi nhưng không cho. Đặt `logging.level.org.springframework.security=TRACE` để thấy filter nào từ chối và người dùng đang có quyền gì.
+**401 là server chưa biết bạn là ai, 403 là biết nhưng không cho, còn 500 có thể là một 403 bị handler bắt mất.**
 
-Khó đoán hơn là một user thường gọi API của admin mà nhận 500. `@PreAuthorize` kiểm quyền ngay lúc gọi method của controller, nên exception của nó cũng rơi vào `@ExceptionHandler(Exception.class)` mà bạn viết để bắt mọi thứ. Handler đó trả 500, và Spring Security không còn cơ hội trả 403. Thêm một handler riêng để ném lại:
+| Mã | Nguyên nhân | Xem ở đâu |
+| --- | --- | --- |
+| 401 | Thiếu token, sai chữ ký, hết hạn | Header `WWW-Authenticate` |
+| 403 | Không có quyền | `logging.level.org.springframework.security=TRACE` cho thấy filter nào từ chối |
+| 500 khi user thường gọi API admin | `@ExceptionHandler(Exception.class)` bắt exception của `@PreAuthorize` trước Spring Security | Thêm handler ném lại dưới đây |
 
 ```java
 @ExceptionHandler(AccessDeniedException.class)
@@ -136,9 +145,14 @@ void accessDenied(AccessDeniedException ex) { throw ex; }   // ném lại để 
 
 ## Viết test tái hiện lỗi trước khi sửa
 
-Trước khi sửa, viết một test hoặc một lệnh `curl` lần nào chạy cũng ra lỗi. Đổi một chỗ rồi chạy lại. Khi test đã xanh, thử bỏ bản sửa ra. Test đỏ lại thì bạn chắc mình đã tìm đúng nguyên nhân, còn vẫn xanh thì chỗ vừa sửa không liên quan. Giữ test đó trong repo.
+**Bỏ bản sửa ra mà test đỏ lại thì bạn mới chắc đã tìm đúng nguyên nhân.**
 
-Cần nhìn vào lúc chạy thì exception breakpoint rất đáng dùng, vì nó dừng ngay chỗ exception được ném ra, kể cả khi framework bắt lại sau đó. Còn lỗi đang xảy ra trên production thì rollback trước, tìm nguyên nhân sau.
+1. Viết một test hoặc lệnh `curl` lần nào chạy cũng ra lỗi.
+2. Đổi một chỗ rồi chạy lại.
+3. Test xanh thì bỏ bản sửa ra. Vẫn xanh nghĩa là chỗ vừa sửa không liên quan.
+4. Giữ test trong repo.
+
+Exception breakpoint dừng ngay chỗ exception được ném, kể cả khi framework bắt lại. Lỗi đang có trên production thì rollback trước.
 
 ## Bài tập
 

@@ -84,13 +84,13 @@ Gọi Redis ít lần, tránh lệnh dài, và kiểm soát kích thước, TTL 
 
 App gọi xe có luật: 10 phút không tài xế nào nhận thì cuốc tự huỷ. Bạn cho mã cuốc vào một sorted set, điểm số là thời điểm hết hạn. Mỗi giây, bốn worker dùng `ZRANGE ... BYSCORE` lấy những cuốc đã tới giờ, huỷ, rồi `ZREM` ra khỏi set.
 
-Thử cho 2.000 cuốc hết hạn trong cùng một giây thì 784 cuốc bị huỷ hơn một lần. Khách nhận hai thông báo, có người được hoàn tiền hai lần.
+Thử 2.000 cuốc hết hạn trong cùng một giây thì 784 cuốc bị huỷ hơn một lần, có khách được hoàn tiền hai lần.
 
 ## Sorted set và Lua script để không huỷ trùng cuốc xe
 
-Sorted set hợp với việc này, vì nó luôn xếp theo điểm nên lấy ra những cuốc tới hạn rất nhanh. Lỗi nằm ở khoảng thời gian giữa lệnh đọc và lệnh xoá. Worker thứ nhất đọc xong danh sách nhưng chưa kịp xoá thì ba worker kia đã đọc đúng danh sách đó.
+**Đọc và xoá trong cùng một script Lua thì mỗi cuốc chỉ một worker nhận được, vì Redis không cho lệnh khác chen vào giữa script.**
 
-Redis chạy một script Lua từ đầu tới cuối mà không cho lệnh khác chen vào. Đưa cả đọc lẫn xoá vào một script là mỗi cuốc chỉ có một worker nhận được:
+Sorted set luôn xếp theo điểm nên lấy cuốc tới hạn rất nhanh. Với hai lệnh rời, worker thứ nhất chưa kịp xoá thì ba worker kia đã đọc đúng danh sách đó.
 
 ```java
 static final String CLAIM = """
@@ -112,31 +112,40 @@ void cancel(String rideId) {                              // DB vẫn là nguồ
 // naive: duplicates=784 / 2000   atomic: duplicates=0
 ```
 
-Để ý thêm câu `UPDATE` trong `cancel`. Tài xế có thể bấm nhận đúng lúc worker đang huỷ, nên điều kiện `status = 'WAITING'` ở database mới là chỗ quyết định. Không dòng nào đổi thì worker bỏ qua, không gửi gì cho khách.
+- **Tài xế bấm nhận đúng lúc worker huỷ:** điều kiện `status = 'WAITING'` ở database quyết định. Không dòng nào đổi thì worker bỏ qua.
+- **Worker chết trước khi `UPDATE`, hoặc Redis chuyển máy dự phòng và mất vài lệnh ghi cuối:** cuốc nằm ở `WAITING` mãi. Cho một job quét database mỗi 5 phút, tìm cuốc đã chờ quá 11 phút.
 
-Còn một trường hợp nữa. Worker lấy cuốc ra khỏi set rồi chết trước khi kịp `UPDATE`, hoặc Redis chuyển sang máy dự phòng và mất vài lệnh ghi cuối, thì cuốc đó nằm ở `WAITING` mãi. Cho một job quét database mỗi 5 phút, tìm cuốc đã chờ quá 11 phút, là xử lý được cả hai tình huống.
-
-Nếu đã phải có job quét đó thì hãy cân nhắc xem có cần sorted set nữa không. Với vài nghìn việc mỗi phút, quét thẳng bảng cuốc xe bằng `FOR UPDATE SKIP LOCKED` là đủ, và trạng thái cuốc xe chỉ nằm ở một nơi. Mình chỉ thêm Redis khi database bắt đầu nặng vì những lần quét đó.
+Với vài nghìn việc mỗi phút, quét thẳng bảng cuốc xe bằng `FOR UPDATE SKIP LOCKED` là đủ, và trạng thái chỉ nằm ở một nơi. Chỉ thêm Redis khi database bắt đầu nặng vì những lần quét đó.
 
 ## Race condition ở bộ đếm INCR và giỏ hàng lưu JSON
 
-Làm một việc bằng hai lệnh rời nhau còn gây lỗi ở nhiều chỗ khác.
+**Một việc làm bằng hai lệnh rời nhau thì có thể hỏng ở giữa, nên hãy gộp thành một lệnh hoặc một script.**
 
-Giới hạn số lần gọi API bằng `INCR` rồi `EXPIRE` là một ví dụ. App chết giữa hai lệnh thì bộ đếm không có hạn, và người dùng đó bị chặn mãi. Đặt cả hai vào `MULTI/EXEC` hoặc Lua.
+| Việc | Hỏng ra sao | Sửa |
+| --- | --- | --- |
+| Giới hạn gọi API: `INCR` rồi `EXPIRE` | App chết ở giữa, bộ đếm không có hạn, người dùng bị chặn mãi | `MULTI/EXEC` hoặc Lua |
+| Giỏ hàng là chuỗi JSON, khách mở hai tab | Tab ghi sau xoá mất món của tab trước | Hash, mỗi món một field: `HINCRBY cart:{u1} p100 2` |
 
-Giỏ hàng lưu thành một chuỗi JSON cũng vậy. Khách mở hai tab, mỗi tab đọc giỏ về, thêm một món rồi ghi lại, tab ghi sau xoá mất món của tab trước. Dùng hash thì mỗi món là một field, thêm hai món A chỉ là `HINCRBY cart:{u1} p100 2`, không ai phải đọc cả giỏ. Mình vẫn dùng chuỗi JSON cho thứ luôn đọc và ghi trọn gói, như kết quả một truy vấn đem cache.
+Chuỗi JSON vẫn hợp với thứ luôn đọc và ghi trọn gói, như kết quả một truy vấn đem cache.
 
 ## List và stream khi dùng Redis làm hàng đợi
 
-List là hàng đợi gọn nhất: `LPUSH` ở một đầu, `BRPOP` ở đầu kia. Nhưng `BRPOP` xoá phần tử ngay khi đưa ra, consumer chết giữa chừng là việc đó mất theo.
+**Dùng stream khi không được mất việc, chỉ dùng list khi mất vài việc cũng không sao.**
 
-Stream giải quyết được chuyện này. Consumer làm xong mới gọi `XACK`. Việc nào bị bỏ dở quá lâu thì consumer khác nhận lại bằng `XAUTOCLAIM`, và nhiều nhóm có thể cùng đọc một stream. Mình chỉ dùng list khi mất vài việc cũng không sao. Còn nếu lượng việc lớn hoặc phải giữ lâu trên disk thì xem [Kafka hay RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+| | List | Stream |
+| --- | --- | --- |
+| Lấy việc | `LPUSH` một đầu, `BRPOP` đầu kia | Làm xong mới gọi `XACK` |
+| Consumer chết giữa chừng | Mất việc, vì `BRPOP` xoá ngay khi đưa ra | Consumer khác nhận lại bằng `XAUTOCLAIM` |
+
+Nhiều nhóm có thể cùng đọc một stream. Lượng việc lớn hoặc phải giữ lâu trên disk thì xem [Kafka hay RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
 ## Set cho lượt thích, sorted set cho bảng xếp hạng
 
-Set không chứa phần tử trùng, nên `SADD` trả về 0 là biết người này đã thích bài rồi. Nó cũng tìm được bạn chung bằng `SINTER`, có điều đem hai tập cả triệu phần tử ra giao nhau thì mọi lệnh khác phải chờ.
+**Set tự loại phần tử trùng nên hợp với lượt thích, sorted set tự xếp theo điểm nên hợp với bảng xếp hạng.**
 
-Bảng xếp hạng thì dùng sorted set: điểm là score, lấy top 10 là một lệnh. Hai người bằng điểm sẽ được xếp theo tên. Muốn người đạt trước đứng trên thì phải ghép thời gian vào score, như bài tập 1.
+- `SADD` trả về 0 là người này đã thích bài rồi.
+- `SINTER` tìm được bạn chung, nhưng giao hai tập cả triệu phần tử thì mọi lệnh khác phải chờ.
+- Lấy top 10 từ sorted set là một lệnh. Bằng điểm thì xếp theo tên, muốn người đạt trước đứng trên thì ghép thời gian vào score, như bài tập 1.
 
 Khi phân vân, đi theo sơ đồ này:
 

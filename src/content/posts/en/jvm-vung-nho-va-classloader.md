@@ -91,11 +91,11 @@ A **ClassLoader leak** happens when something still references a class or object
 - Setting the container memory limit from `-Xmx` and forgetting metaspace and stacks.
 ::::
 
-The team runs an app on Tomcat and redeploys it without restarting the server. Each time, memory grows by about 80 MB and stays there. On the sixth redeploy the whole server stops with `OutOfMemoryError: Metaspace`. Somebody raises `-Xmx`, and the server stops with the same error the next time.
-
-`-Xmx` only sizes the heap, and the area that filled up is metaspace. To know what to fix, you first need to know what each memory area holds.
+The team runs an app on Tomcat and redeploys it without restarting the server. Each time, memory grows by about 80 MB and stays there. On the sixth redeploy the whole server stops with `OutOfMemoryError: Metaspace`. Somebody raises `-Xmx`, and the server stops with the same error the next time, because `-Xmx` only sizes the heap.
 
 ## What the stack, heap and metaspace hold
+
+**Local variables live on the stack, objects on the heap, and class descriptions in metaspace. Each area gives a different error when it fills up.**
 
 ```java
 public class Booking {
@@ -110,31 +110,41 @@ public class Booking {
 }
 ```
 
-Every thread has its own stack. Calling `open` adds a frame holding its local variables, and the frame goes away when the method returns. Endless recursion fills the stack and throws a `StackOverflowError`. On Linux x64 each stack gets 1 MB by default.
+| Area | What it holds | When it fills up |
+| --- | --- | --- |
+| Stack, one per thread, 1 MB by default on Linux x64 | One frame per method call, gone when the method returns | Endless recursion, throwing `StackOverflowError` |
+| Heap, shared | All objects, and `static` field values (since JDK 8) | For example, a `static Map` that keeps growing |
+| Metaspace | A class's methods, fields and bytecode | Classes are loaded and never cleaned up |
 
-All objects live on the heap, which every thread shares. `static` fields do too: since JDK 8 their values sit inside the `Booking.class` object, and that object is on the heap. So a `static Map` that keeps growing fills the heap.
-
-Metaspace holds class descriptions: which methods and fields a class has, and its bytecode. The number of classes in an ordinary app barely changes after startup, so metaspace stays level too. If it keeps rising, classes are being loaded and never cleaned up. Repeated redeploys can cause this.
+The number of classes in an ordinary app barely changes after startup. Metaspace that keeps rising is not normal, and repeated redeploys can cause it.
 
 ## When classes are initialised, and NoClassDefFoundError
 
-The JVM doesn't load every class at startup. A class is initialised only when code uses it for the first time, with `new` or a call to a `static` method. That is when the `static` assignments and the `static { }` block run, exactly once. If two threads use the class at that moment, the JVM lets one initialise it and makes the other wait.
+**The `static { }` block and `static` assignments run exactly once, when a class is first used. If they throw, the class is broken for good and never retried.**
 
-Don't put anything likely to fail in there, such as reading a file or opening a connection. If initialisation throws, the class is marked as broken for good and the JVM won't try again. The first call shows an `ExceptionInInitializerError` with its cause. From the second call on, all you get is `NoClassDefFoundError: Could not initialize class`, which reads like a missing jar, so many people waste time looking for one. Find the first failure in the log.
+So don't read files or open connections in there. If two threads use the class at that moment, one initialises it and the other waits.
 
-When the class really is missing, there are two errors with similar names. `ClassNotFoundException` means the code went looking for a class by name and didn't find it. `NoClassDefFoundError` without the word "initialize" means the class was there at compile time and isn't there at runtime, often because of a jar with `provided` scope.
+| Error | Meaning |
+| --- | --- |
+| `ExceptionInInitializerError` | The first initialisation threw; the cause is attached |
+| `NoClassDefFoundError: Could not initialize class` | Every call after that. Don't look for a missing jar; find the first failure in the log |
+| `NoClassDefFoundError` without "initialize" | There at compile time, missing at runtime, often a jar with `provided` scope |
+| `ClassNotFoundException` | The code looked for a class by name and didn't find it |
 
 ## ClassCastException when two ClassLoaders load the same class
 
-The same week, a plugin reports `class com.shop.Order cannot be cast to class com.shop.Order`. The two class names in the message are identical.
+**The JVM identifies a class by its name and the ClassLoader that loaded it. The same file loaded twice is two types that can't be cast to each other.**
 
-The component that loads classes is called a ClassLoader. A JVM has several, arranged in a tree. When a class is needed, a loader asks its parent first and only searches for itself if the parent has nothing. That is why there is one `java.lang.String` in the whole JVM and your app can't replace it. Tomcat and plugin systems add a separate loader per app so that two apps can use different versions of a library, and this loader looks inside the app first.
+That explains `class com.shop.Order cannot be cast to class com.shop.Order`: `Order.class` sits both in the app and in the server's shared folder. Run with `-Xlog:class+load` to see which jar each class came from, then remove one of the copies.
 
-To the JVM, a class's identity is its name together with the loader that loaded it. If the same `Order.class` sits both in the app and in the server's shared folder, it can be loaded twice and become two different types that can't be cast to each other. Run with `-Xlog:class+load` to see which jar each class came from, then remove one of the copies.
+| Loader | Where it looks first |
+| --- | --- |
+| Ordinary | It asks its parent first, so the JVM has only one `java.lang.String` |
+| Per app, in Tomcat and plugin systems | Inside the app first, so two apps can use different versions of a library |
 
 ## ClassLoader leaks when redeploying on Tomcat
 
-Back to Tomcat. Redeploying means dropping the old loader and creating a new one. The old loader and all of its classes are cleaned up only when nothing points to any class or object inside. One leftover reference is enough to keep everything, as in this example:
+**Redeploying drops the old loader and creates a new one. One leftover reference to an app object is enough to keep the old loader and all its classes.**
 
 ```java
 static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceFormatter::new);   // an app class
@@ -142,11 +152,13 @@ static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceForm
 // Fix: FMT.remove() in each request's finally
 ```
 
-`PriceFormatter` is just one small object. But every object knows its class, the class knows its loader, and the loader holds every class in the app. So none of the 80 MB is cleaned up.
+To find the reference that holds the old loader:
 
-To find the reference that holds the old loader, run `jcmd <pid> VM.classloader_stats` after a few redeploys. If several webapp loaders exist at once, the app has a ClassLoader leak. Then take a heap dump, open it in Eclipse MAT, pick an old loader and look at Path to GC Roots. Besides `ThreadLocal`, the usual finds are threads the app started and never stopped, and JDBC drivers still registered in `DriverManager`.
+1. Run `jcmd <pid> VM.classloader_stats` after a few redeploys. Several webapp loaders at once means a leak.
+2. Take a heap dump, open it in Eclipse MAT, pick an old loader and look at Path to GC Roots.
+3. Besides `ThreadLocal`, check for threads the app started and never stopped, and JDBC drivers still registered in `DriverManager`.
 
-Given the choice, I drop this style of redeploy altogether and start a new container each time. When the old process stops, the operating system takes back all of its memory.
+Given the choice, I drop this style of redeploy and start a new container each time. When the old process stops, the operating system takes back all of its memory.
 
 The post on [garbage collectors](https://steelreed.com/en/posts/garbage-collector-g1-zgc-va-oom/) says more about GC roots and reading heap dumps.
 

@@ -55,23 +55,22 @@ A **golden set** is real questions with human-approved answers.
 - Giving the judge the answer as its reference.
 ::::
 
-Someone on the team edited the support bot's prompt to make it "friendlier". Five sample answers read well, all 312 unit tests were green, and it was merged. A week later somebody noticed that 18% of the answers about refunds said the customer had 30 days. The policy says 14.
-
-Those tests weren't wrong. They mock the model, so they only check the code around it: is it called correctly, what happens on an error. Nobody was checking the words the model wrote.
+A team edits the support bot's prompt to make it "friendlier". Five sample answers look fine, 312 unit tests are green, and it gets merged. A week later, 18% of refund answers say customers have 30 days, while the policy says 14. Those tests mock the model, so nobody had checked the words it writes.
 
 ## Build a golden set from real customer questions
 
-The same prompt gives two different answers on two runs, so `assertEquals` is no use. What you can do is measure how often the bot is right: take about 200 questions customers have really asked, attach an answer or a set of criteria to each, and count how many it gets right. This is called a golden set.
+**Measure the share of correct answers on about 200 real questions, because the same prompt gives different text on each run.**
 
-Take the questions from real logs and from the times the bot was wrong. Split them into groups such as refunds, delivery, or Vietnamese typed without accents, because an overall score can hide one group getting worse. A person has to read and approve the answers. Saving today's output as the expected answer is quick, but it also approves everything the bot is getting wrong today. And put a few dozen questions aside that you never look at while editing the prompt, so you can tell whether the new prompt also works on questions you haven't seen.
+`assertEquals` doesn't work on answers like that. The set of questions, each with an answer or criteria, is called a golden set.
+
+- Take questions from real logs and from past wrong answers.
+- Split into groups, such as refunds, delivery, questions typed without accents, because the overall number often hides one group getting worse.
+- A person must approve the expected answers. If you reuse the bot's current answers, its mistakes become the expected ones.
+- Keep a few dozen questions unseen while you edit the prompt, to test it on questions you haven't looked at.
 
 ## Grade answers with code and LLM-as-judge
 
-Check with code first, because ordinary code catches many of the mistakes. A refund answer has to contain "14 days", JSON has to match the schema, there has to be a link to the source. These checks cost almost nothing and always give the same result for the same answer.
-
-Avoid embedding similarity for deciding right or wrong. "You have 30 days to get a refund" and "You have 14 days to get a refund" have very similar embeddings, yet the number of days, the part that matters most, is different.
-
-For what is left, such as whether the answer sticks to the policy, ask another model to grade it. This is LLM-as-judge:
+**Check with code first, and ask another model to grade only what code can't check (LLM-as-judge).**
 
 ```java
 @Tag("llm-eval")   // runs on PRs that change prompts/models, and nightly
@@ -97,13 +96,21 @@ class RefundAnswerEvalTest {
 }
 ```
 
-The grading model has biases. It tends to favour long answers and writing that sounds like its own, and it passes answers too easily when the criteria are vague. So ask yes or no for each criterion instead of a mark from 1 to 10, and use a different model family from the one being evaluated. Before you trust it, have people grade 50 to 100 answers by hand and see how often the two agree. Below 80%, fix the criteria before you start using it.
+| Grading method | Use it for | Note |
+| --- | --- | --- |
+| Plain code | Contains "14 days", JSON matches the schema, links to a source | Almost free, always the same result |
+| Embeddings | Avoid them for deciding right or wrong | "30 days" and "14 days" have very close embeddings |
+| LLM-as-judge | Does the answer follow the policy | Has biases: favours long answers and its own style, passes easily when criteria are vague |
+
+To reduce the bias:
+
+1. Ask whether each criterion is met, instead of a score from 1 to 10.
+2. Use a model from a different family than the one being evaluated.
+3. Have people grade 50 to 100 answers by hand and compare. If they agree less than 80% of the time, fix the criteria first.
 
 ## Compare the pass rate with the baseline before merging
 
-Suppose the new version scores 95% and the running one, the baseline, scores 96%. With 200 questions, random variation alone moves the result by about 1.5 percentage points either way, so a one-point gap isn't enough to say the new version is worse. In a group of 25 questions, a single extra miss costs 4 points. When a result is close to the threshold, run it two or three more times or add questions to that group, then open the list of failures and read them.
-
-The threshold for blocking a PR is the score of the version in production. Don't ask for 100%, since today's version doesn't reach it either:
+**The bar for blocking a PR is the score of the version in production. Don't demand 100%, because that version doesn't reach it either.**
 
 ```mermaid
 flowchart LR
@@ -115,9 +122,18 @@ flowchart LR
   C -->|no| X["Block the PR"]
 ```
 
-Running all 200 questions costs money and takes a few minutes, so keep it behind its own tag and run it only when a PR touches the prompt, the model or the document search, plus once a night. The nightly run is there for a reason: some changes never go through a PR.
+A small gap isn't enough to decide:
 
-The model name is one of them. Some providers offer names ending in `-latest`, which point to one version today and another next month. Put an exact version in your configuration. With Claude, an id such as `claude-sonnet-5-6` is already a fixed version. Moving to a newer one is a PR, and it has to run against the golden set like any prompt change.
+| Questions | How much the score moves |
+| --- | --- |
+| 200 | Random error is about 1.5 percentage points either way, so 95% isn't clearly worse than 96% |
+| A group of 25 | One more wrong answer costs 4 points |
+
+When the result is close to the bar, rerun it two or three times or add questions to that group, then read the failures.
+
+Running all 200 costs money and takes a few minutes, so put the test behind its own tag. Run it only when a PR touches the prompt, the model or the document search, and once a night.
+
+The nightly run catches changes that skip PRs, like a `-latest` model name pointing to another version. Write the exact version. With Claude, an id such as `claude-sonnet-5-6` is already fixed. Moving to a new one is a PR that must pass the golden set.
 
 ## Exercises
 

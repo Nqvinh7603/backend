@@ -110,15 +110,11 @@ Call `.block()` on the `WebClient` `Mono` inside the WebFlux handler: 100% of re
 - Why can Reactor catch `block()` but not a blocking JDBC call?
 ::::
 
-The order list page is slow. One senior wants Redis in front of it, the other wants a read replica. Three meetings go by, both make sense, and nobody has written a line of code.
-
-The first is thinking about latency. The second worries about a customer who has just ordered and can't see the order. They put different criteria first and neither says so, so three more meetings won't settle it. In the end somebody opens the query plan. An index is missing, and the deep pages are using `OFFSET`. Add the index, switch to keyset pagination, done.
+The order list page is slow. One senior wants Redis, thinking about latency. Another wants a read replica, worried that customers won't see the order they just placed. Three meetings go by with no code written. Finally someone opens the query plan: an index is missing, and deep pages use `OFFSET`. Adding the index and switching to keyset pagination solves it.
 
 ## Agree on three priority criteria before comparing options
 
-The priorities depend on the context. A startup looking for customers usually needs speed and low cost. A bank needs reliability and security. Ask the person responsible for the three things that matter most, put them in order, and write them on the board.
-
-Once there is an order, you talk differently too. "I choose Kafka" doesn't tell anyone the reason. "We need to replay old data and handle heavy load more than we need simplicity, so I choose Kafka" tells the others which criterion to question.
+**Ask the person responsible for the three things that matter most, rank them, and only then compare options.**
 
 ```mermaid
 flowchart TD
@@ -129,23 +125,46 @@ flowchart TD
   D -->|"Redesign"| F["Remove the coupling"]
 ```
 
+| Context | Usually comes first |
+| --- | --- |
+| A startup looking for customers | Fast and cheap |
+| A bank | Reliability and security |
+
+With a ranking you can state your reason: "We need to re-read old data and handle heavy load more than we need simplicity, so I choose Kafka." Others then know which criterion to argue with.
+
 ## Scoring options with the TRIZ ideality formula
 
-The TRIZ method has a compact formula called ideality: total benefits divided by the sum of the resources spent and the harm done. Anyone can list the benefits. The formula makes you write down the denominator too: money, people on call, data that may be stale, one more system that can break.
+**Ideality is total benefit divided by total resources plus harm. The formula makes you write down the cost as well.**
 
-Try it on the order page, scoring from 1 to 5. Index and keyset: benefit 4, cost 1, harm 1, which gives 2. Redis: benefit 3, cost 2, harm 3 because of stale data and the difficulty of clearing the cache at the right moment, which gives 0.6. A read replica also gets 0.6, for the machines and the replication lag. Elasticsearch has a benefit of 5, but a cost of 5 and a harm of 4 bring it just below 0.6.
+Scoring the order page from 1 to 5:
 
-Don't trust these numbers too much. They are useful because they make two people explain why one of them gives Redis a harm of 3 and the other a 1. Options that cost almost nothing often win at this step. So does boring technology, because everyone already knows how it usually fails.
+| Option | Benefit | Cost | Harm | Ideality |
+| --- | --- | --- | --- | --- |
+| Index and keyset | 4 | 1 | 1 | 2 |
+| Redis | 3 | 2 | 3, for stale data and invalidation that is hard to time | 0.6 |
+| Read replica | Spreads the reads | Extra machines | Replication lag | 0.6 |
+| Elasticsearch | 5 | 5 | 4 | Under 0.6 |
+
+Don't trust these numbers too much. They help because two people have to explain why one scores the harm of Redis as 3 and the other as 1.
+
+Options that cost almost nothing often win at this step. So does old, boring technology, because everyone already knows how it tends to fail.
 
 ## Choosing a cache TTL or invalidating the cache with CDC
 
-Say you do need a cache. A long time to live (TTL) takes load off the database but the data gets stale; a short TTL does the opposite. The quickest answer is a reasonable middle (the sweet spot), say 60 seconds, and then you move on. Where a mistake is easy to undo, that is what I choose.
+**Where a mistake is easy to fix, pick a moderate TTL. If stale data keeps causing problems, invalidate the cache on events.**
 
-The other way is to redesign. Let the cache listen to database changes through CDC (change data capture) and drop an entry almost as soon as it changes, and there is no TTL left to argue about. In return you have a CDC pipeline to run. Do it when stale data keeps causing problems and the team can operate it.
+| Approach | You gain | You lose |
+| --- | --- | --- |
+| Long TTL | Less database load | Data gets stale easily |
+| Short TTL | Fresher data | More database load |
+| A sweet spot, for example 60 seconds | Quick to do | Stale data still appears at times |
+| CDC (change data capture): a database change removes the cache entry almost at once | No more TTL debates | One more pipeline to run, and a team able to run it |
 
 ## Removing coupling with functional core, imperative shell
 
-Many trade-offs exist only because two jobs that should be independent live in the same place. That is coupling. Discount rules mixed into code that calls the database are an example: to test thoroughly you have to start a database, and to test quickly you skip cases. Separate them and you get both:
+**Many trade-offs exist only because two independent jobs sit in one place (coupling). Separate them and you can have both.**
+
+When discount rules are mixed into database code, thorough tests need a database, and fast tests mean dropping cases.
 
 ```java
 // Functional core: pure, no I/O, no system clock: tested with JUnit in milliseconds
@@ -167,17 +186,18 @@ public Booking book(BookingRequest req) {
 }
 ```
 
-The price calculation is now tested in a few milliseconds, and the rest is thin enough for a few integration tests. This style is called functional core, imperative shell. In the same spirit, CQRS separates the read model from the write model, and a sidecar separates networking from the application.
+- Functional core: the price calculation, tested in a few milliseconds.
+- Imperative shell: the rest, thin enough for a few integration tests.
 
-Every separation brings a new price, such as another network hop or a read model that runs behind the writes. If a coupling isn't causing a problem yet, leave it alone.
+In the same way, CQRS separates the read model from the write model, and a sidecar separates networking from the app. Each split has a new cost, like another network hop or reads that lag behind writes. Leave coupling alone until it causes a problem.
 
 ## Presenting a trade-off in interviews and in an ADR
 
-"This option has no downsides" is the quickest way to lose people's trust. A complete answer sounds like this:
+**State three things and write them in the ADR: what you chose and for which priority, what you give up, and when to revisit.**
 
-> "I'd go with a 60-second cache because we put speed and low maintenance first. In exchange, customers may see an old status for up to a minute. If we get complaints about that, we'll move to clearing the cache on events."
+> "I choose a 60-second cache because we put speed and low operational work first. In return, customers may see an old status for up to a minute. If people complain about that, we switch to event-based invalidation."
 
-Put those three points in the ADR: what you chose and for which priority, what you agreed to give up, and when to look again.
+"This option has no downsides" is the fastest way to lose your listener's trust.
 
 ## Exercises
 

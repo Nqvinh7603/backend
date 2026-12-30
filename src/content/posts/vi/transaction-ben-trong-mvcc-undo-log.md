@@ -77,13 +77,11 @@ PostgreSQL không có undo log. `UPDATE` ghi bản mới ngay trong bảng, bả
 - Gõ `BEGIN` trên máy dev rồi quên commit, hoặc để rò connection.
 ::::
 
-Một job báo cáo mở transaction, đọc một dòng trong bảng `hot`, rồi gọi API bên ngoài và chờ 40 phút. Trong lúc đó các service khác vẫn chạy bình thường, sửa đúng dòng ấy 20.000 lần. Khi job quay lại đọc dòng đó lần nữa, vẫn theo khoá chính, câu lệnh mất 26,8 ms. Lần đầu nó chỉ mất 0,43 ms.
-
-Không ai đổi query, bảng cũng không to ra. Phần tăng lên là số bản cũ mà MySQL phải giữ lại vì job kia. Service nào đọc bản mới nhất thì vẫn nhanh, khoảng 0,2 ms, nhưng các bản cũ chiếm chung bộ nhớ với dữ liệu thật và chưa dọn được. Để lâu thì cả database chậm theo.
+Một job báo cáo mở transaction, đọc một dòng trong bảng `hot`, rồi gọi API bên ngoài và chờ 40 phút. Trong lúc đó các service khác sửa đúng dòng ấy 20.000 lần. Job quay lại đọc dòng đó, vẫn theo khoá chính, thì mất 26,8 ms, trong khi lần đầu chỉ 0,43 ms.
 
 ## Tìm transaction mở lâu nhất trong MySQL và PostgreSQL
 
-Database chậm dần mà không có query nào mới thì mình tìm transaction mở lâu nhất trước tiên:
+**Database chậm dần mà không có query mới thì tìm transaction mở lâu nhất trước tiên, vì nó giữ các bản cũ không cho dọn.**
 
 ```java
 // MySQL: HLL và transaction già nhất
@@ -103,11 +101,19 @@ String oldestPg = """
 // VACUUM VERBOSE lúc đó: "5000 are dead but not yet removable"
 ```
 
-Con số đầu tiên gọi là history list length (HLL), số bản cũ đang chờ dọn. Trước khi thử là 46, lúc job (transaction A trong chú thích) còn chờ là 20.001, job commit vài giây sau thì về 0. Với job này, cách sửa là gọi API trước rồi mới mở transaction. [Phần 2](https://steelreed.com/posts/transaction-gay-hai-va-cach-tim/) nói về các kiểu transaction mở lâu khác.
+Con số đầu tiên là history list length (HLL), số bản cũ đang chờ dọn:
+
+| Lúc | HLL |
+| --- | --- |
+| Trước khi thử | 46 |
+| Job (transaction A) còn chờ | 20.001 |
+| Vài giây sau khi job commit | 0 |
+
+Bản cũ chiếm chung bộ nhớ với dữ liệu thật, để lâu thì cả database chậm theo. Cách sửa là gọi API trước rồi mới mở transaction. Các kiểu mở lâu khác có ở [phần 2](https://steelreed.com/posts/transaction-gay-hai-va-cach-tim/).
 
 ## Lưu bản cũ của dòng trong undo log (MVCC)
 
-Khi bạn `UPDATE`, InnoDB sửa thẳng vào dòng trong bảng, nên bảng luôn chứa bản mới nhất. Cách quay về bản trước đó được ghi vào undo log, giống Ctrl+Z, và mỗi bản có con trỏ tới bản trước nó.
+**Transaction cũ đọc một dòng bằng cách lùi qua từng bản trong undo log, nên dòng bị sửa càng nhiều thì đọc càng chậm.**
 
 ```mermaid
 flowchart LR
@@ -117,27 +123,47 @@ flowchart LR
   V["Read view cũ"] -.-> U1
 ```
 
-Lần đọc đầu tiên, job nhận một read view, tức là dấu mốc "chỉ thấy những gì đã commit tới lúc này". Quay lại đọc, nó gặp bản mới nhất, thấy bản này sinh sau dấu mốc, nên theo con trỏ lùi về bản trước. Phải lùi 20.000 lần mới tới bản được phép thấy, và 26 ms kia mất ở đó. Kiểu giữ nhiều phiên bản để người đọc và người ghi khỏi chờ nhau gọi là MVCC.
+1. Lần đọc đầu, job nhận một read view, dấu mốc "chỉ thấy những gì đã commit tới lúc này".
+2. `UPDATE` sửa thẳng vào dòng trong bảng, cách quay về bản trước ghi vào undo log.
+3. Job đọc lại, gặp bản sinh sau dấu mốc thì lùi về bản trước, 20.000 lần.
 
-Undo log cũng là thứ được dùng khi rollback. Vì vậy kill một transaction đã sửa dữ liệu suốt một giờ thì nó không dừng ngay được. MySQL phải hoàn tác từng thay đổi, có khi mất thêm cỡ một giờ.
+Giữ nhiều phiên bản để người đọc và người ghi khỏi chờ nhau gọi là MVCC.
 
-PostgreSQL chọn cách khác. `UPDATE` ghi một bản mới vào ngay trong bảng, bản cũ nằm lại đó chờ `VACUUM` dọn. Rollback nhờ vậy gần như tức thì. Đổi lại, bảng và index phình ra khi update nhiều, và một transaction giữ snapshot cũ thì `VACUUM` chạy bao nhiêu lần cũng không dọn được, như dòng "not yet removable" ở trên.
+| | InnoDB (MySQL) | PostgreSQL |
+| --- | --- | --- |
+| Bản cũ nằm ở | Undo log | Ngay trong bảng, chờ `VACUUM` |
+| Rollback | Hoàn tác từng thay đổi. Kill transaction đã sửa một giờ có khi mất thêm cỡ một giờ | Gần như tức thì |
+| Cái giá | Đọc bản cũ phải lùi từng bước | Bảng và index phình ra, `VACUUM` không dọn được khi còn ai giữ snapshot cũ |
 
 ## Tránh lost update ở REPEATABLE READ của MySQL
 
-Ví có 100. Hai request cùng cộng tiền, một bên 50, một bên 10. Cả hai chạy ở REPEATABLE READ, cùng đọc thấy 100, tự tính trong code rồi ghi, bên cộng 10 ghi sau. Trên MySQL kết quả là 110, mất 50, không có lỗi nào hiện ra. Hiện tượng này gọi là lost update (mất cập nhật). Trên PostgreSQL bên ghi sau nhận `could not serialize access due to concurrent update` và phải chạy lại.
+**Số nào sắp ghi lại thì đừng lấy từ `SELECT` thường, vì ở MySQL một bên cộng tiền có thể bị ghi đè mà không báo lỗi.**
 
-MySQL không phát hiện được vì hai loại câu lệnh nhìn dữ liệu khác nhau. `SELECT` thường nhìn theo read view. `UPDATE` và `SELECT ... FOR UPDATE` thì bỏ qua read view, luôn làm việc với bản mới nhất. Ghi 110 lên bản mới nhất là hợp lệ, InnoDB không biết con số đó được tính từ bản cũ.
+Ví có 100, hai request cùng đọc 100 rồi tự tính trong code, một bên cộng 50, một bên cộng 10 và ghi sau:
 
-Vì vậy số nào sắp ghi lại thì đừng lấy từ `SELECT` thường. Viết `SET balance = balance + 10` là gọn nhất. Phải tính trong code thì đọc bằng `FOR UPDATE`. Nâng lên SERIALIZABLE cũng chặn được, nhưng khi đó bạn phải viết vòng chạy lại cả transaction, vì MySQL sẽ báo deadlock còn PostgreSQL báo lỗi `40001`.
+| Database | Kết quả |
+| --- | --- |
+| MySQL | 110, mất 50, không có lỗi (lost update) |
+| PostgreSQL | Bên ghi sau nhận `could not serialize access due to concurrent update` và phải chạy lại |
 
-Có một chi tiết hay bị nhớ nhầm: read view sinh ra ở câu đọc đầu tiên, `BEGIN` chưa tạo gì cả. Ở READ COMMITTED thì mỗi câu lệnh có một read view mới. Các mức còn lại có ở bài [isolation level và locking](https://steelreed.com/posts/transaction-isolation-locking/).
+`SELECT` thường nhìn theo read view, còn `UPDATE` và `SELECT ... FOR UPDATE` luôn làm việc với bản mới nhất. InnoDB không biết số 110 được tính từ bản cũ. Các cách tránh:
+
+- Viết `SET balance = balance + 10`, gọn nhất.
+- Phải tính trong code thì đọc bằng `FOR UPDATE`.
+- Dùng SERIALIZABLE và viết vòng chạy lại transaction khi gặp deadlock (MySQL) hoặc lỗi `40001` (PostgreSQL).
+
+Read view sinh ra ở câu đọc đầu tiên, `BEGIN` chưa tạo gì. Ở READ COMMITTED thì mỗi câu lệnh có một read view mới. Xem thêm [isolation level và locking](https://steelreed.com/posts/transaction-isolation-locking/).
 
 ## Khôi phục dữ liệu đã commit bằng redo log (WAL)
 
-Còn một loại log nữa hay bị lẫn với undo. Lúc commit, database chưa ghi dòng vừa sửa về đúng chỗ của nó trong file dữ liệu, vì ghi rải rác như vậy chậm. Nó ghi nối một đoạn mô tả thay đổi vào cuối redo log, đợi đĩa xác nhận rồi trả lời "xong". PostgreSQL gọi log này là WAL.
+**Redo log giữ lại những gì đã commit khi mất điện, còn undo log bỏ đi những gì chưa commit.**
 
-Mất điện thì lúc bật lại, database chạy lại redo log để lấy lại những gì đã commit, rồi dùng undo log bỏ đi những gì chưa. PostgreSQL thì khỏi bước sau, bản ghi của transaction dở dang nằm đó và bị coi như không có. Phỏng vấn hỏi hai log khác nhau thế nào thì kể tình huống mất điện này là đủ.
+Lúc commit, database ghi nối mô tả thay đổi vào cuối redo log, đợi đĩa xác nhận rồi trả lời "xong". Ghi dòng về đúng chỗ trong file dữ liệu để sau, vì ghi rải rác thì chậm. PostgreSQL gọi log này là WAL.
+
+Khi bật lại sau mất điện:
+
+1. Chạy lại redo log để lấy lại những gì đã commit.
+2. Dùng undo log bỏ những gì chưa commit. PostgreSQL không cần bước này, bản ghi dở dang nằm đó và bị coi như không có.
 
 ## Bài tập
 

@@ -75,17 +75,17 @@ kafkaTemplate.send("orders", order.id(), event);
 - Gửi event không có key mà vẫn cần đúng thứ tự theo đơn.
 ::::
 
-Service thanh toán trừ 500.000 đồng trong database, xong gửi event `BillPaid` lên Kafka để service hoá đơn gạch nợ. Một pod bị kill đúng giữa hai bước. Khách mất tiền, hoá đơn vẫn báo chưa trả.
+Service thanh toán trừ 500.000 đồng trong database, xong gửi event `BillPaid` lên Kafka để service hoá đơn gạch nợ. Một pod bị kill đúng giữa hai bước: khách mất tiền, hoá đơn vẫn báo chưa trả. Đội đổi lại, gửi event trước rồi trừ tiền sau, và tuần sau hoá đơn được gạch nợ trong khi tiền còn nguyên. Một thao tác ghi vào hai nơi như vậy gọi là dual write, và ba cách sửa hay gặp đều chưa đủ:
 
-Cả đội họp lại và đổi thứ tự cho an toàn: gửi event trước, trừ tiền sau. Tuần sau pod khác chết cũng ở giữa hai bước, và lần này hoá đơn được gạch nợ trong khi tiền còn nguyên. Khi một thao tác phải ghi vào hai nơi (dual write), đặt lần ghi nào trước thì pod vẫn có thể chết ở giữa và làm hai bên lệch nhau.
-
-Ý tiếp theo thường là cho cả hai vào một method `@Transactional`. Cách này vẫn không đủ. Annotation đó mở transaction của database, còn `send()` gửi record đi mà không đợi transaction commit. Nếu `COMMIT` lỗi thì database rollback, trong khi event đã nằm trong Kafka.
-
-Gửi sau khi commit, bằng `@TransactionalEventListener(phase = AFTER_COMMIT)`, thì không còn event nào được gửi khi database rollback. Nhưng nếu commit xong mà pod chết trước khi kịp gửi thì event vẫn mất. Kafka có transaction của riêng nó, nhưng chỉ bao những gì ghi vào Kafka.
+| Cách | Còn hở ở đâu |
+| --- | --- |
+| Đặt cả hai trong `@Transactional` | `send()` không đợi commit. `COMMIT` lỗi thì database rollback, event đã nằm trong Kafka |
+| `@TransactionalEventListener(phase = AFTER_COMMIT)` | Commit xong mà pod chết trước khi gửi thì mất event |
+| Transaction của Kafka | Chỉ bao những gì ghi vào Kafka |
 
 ## Ghi event vào bảng outbox trong cùng transaction
 
-Database bảo đảm được các lần ghi trong một transaction cùng thành công, nên hãy ghi event vào database luôn.
+**Ghi event vào một bảng trong database, cùng transaction với việc trừ tiền, rồi chuyển nó sang Kafka sau. Bảng này gọi là transactional outbox.**
 
 ```sql
 CREATE TABLE outbox (
@@ -102,7 +102,7 @@ INSERT INTO outbox (id, topic, key, value) VALUES (gen_random_uuid(), 'bill-even
 COMMIT;   -- cả hai, hoặc không gì cả
 ```
 
-Bảng này gọi là transactional outbox. Việc còn lại là chuyển nó sang Kafka.
+Chuyển sang Kafka bằng Debezium:
 
 ```mermaid
 flowchart TB
@@ -111,17 +111,18 @@ flowchart TB
   CDC -->|"3. phát event"| T[("topic bill-events")]
 ```
 
-Debezium đọc WAL (write-ahead log), nơi PostgreSQL ghi mọi thay đổi trước khi áp dụng vào bảng. Khi thấy dòng mới trong `outbox`, Debezium gửi event đó sang Kafka. Event tới chậm hơn vài chục tới vài trăm mili giây. Vì nó đọc WAL chứ không đọc bảng, bạn có thể `INSERT` rồi `DELETE` dòng outbox ngay trong cùng transaction, event vẫn đi và bảng không phình ra.
-
-Chưa có Debezium thì viết một job đọc bảng mỗi giây, gửi rồi đánh dấu. Dựng nhanh hơn, bù lại database phải trả lời thêm truy vấn, và chạy nhiều job song song thì thứ tự event có thể đảo. Mình bắt đầu bằng cách này khi hệ thống còn nhỏ.
+| Cách chuyển | Được gì | Mất gì |
+| --- | --- | --- |
+| Debezium đọc WAL, nhật ký PostgreSQL ghi trước khi sửa bảng | Có thể `INSERT` rồi `DELETE` dòng outbox trong cùng transaction, bảng không phình | Event chậm vài chục tới vài trăm mili giây |
+| Job đọc bảng mỗi giây, gửi rồi đánh dấu | Dựng nhanh, hợp hệ thống còn nhỏ | Database thêm truy vấn, nhiều job song song có thể đảo thứ tự |
 
 Cả hai cách đều có lúc gửi một event hai lần, ví dụ khi tiến trình gửi chết trước lúc kịp ghi nhận. Vì vậy consumer phải tự chống trùng.
 
 ## Exactly-once của Kafka không bao gồm việc ghi database
 
-"Kafka có exactly-once rồi, cần gì chống trùng" là câu rất hay gặp. Nó đúng với một luồng đọc từ topic này, tính toán, ghi sang topic khác. Kafka transaction gộp phần ghi ra và phần commit offset làm một, bên đọc đặt `read_committed` thì không thấy bản trùng.
+**Exactly-once của Kafka chỉ đúng khi đọc từ topic này và ghi sang topic khác. Consumer ghi database thì phải tự chống trùng.**
 
-Service hoá đơn thì ghi vào database. Nó gạch nợ xong rồi chết trước khi commit offset, lúc bật lại sẽ nhận đúng event đó lần nữa. Transaction của Kafka không bao gồm lần ghi vào database. Cách sửa là lưu id của event đã xử lý, trong cùng transaction với việc gạch nợ:
+Kafka transaction gộp phần ghi ra và phần commit offset, bên đọc đặt `read_committed` thì không thấy bản trùng. Còn service hoá đơn gạch nợ trong database rồi chết trước khi commit offset sẽ nhận lại event đó. Cách sửa là lưu id event cùng transaction với việc gạch nợ:
 
 ```java
 // Consumer idempotent: cùng transaction với side effect
@@ -129,13 +130,17 @@ int fresh = jdbc.update("INSERT INTO processed_event (event_id) VALUES (?) ON CO
 if (fresh == 1) bills.markPaid(e.billId());   // retry hay connector phát lại: bỏ qua
 ```
 
-Commit offset sau khi transaction này xong. Commit trước thì đổi "có thể trùng" thành "có thể mất", tệ hơn nhiều. Email và lời gọi API ngoài không nằm trong transaction được, nên phải chọn một trong hai cách: chấp nhận thỉnh thoảng gửi hai lần, hoặc gửi kèm idempotency key nếu bên kia hỗ trợ.
+- Commit offset sau khi transaction này xong. Commit trước thì "có thể trùng" thành "có thể mất", tệ hơn nhiều.
+- Email và lời gọi API ngoài không nằm trong transaction được. Hãy chấp nhận thỉnh thoảng gửi hai lần, hoặc gửi kèm idempotency key nếu bên kia hỗ trợ.
 
 ## Giữ thứ tự message bằng key theo tài khoản
 
-Kafka chỉ giữ thứ tự trong một partition. Thường như vậy là đủ, vì event của tài khoản A đứng trước hay sau của tài khoản B không quan trọng. Dùng mã tài khoản làm key thì mọi event của nó vào chung một partition. Đó là lý do bảng outbox có cột `key`.
+**Kafka chỉ giữ thứ tự trong một partition, nên dùng mã tài khoản làm key để mọi event của tài khoản vào chung một chỗ.**
 
-Producer bật idempotence, mặc định từ Kafka 3.0, thì gửi lại không làm đảo thứ tự. Consumer xử lý tuần tự trong từng partition; nếu đẩy record sang thread pool thì các event của một tài khoản lại có thể chạy sai thứ tự.
+Thường như vậy là đủ, vì thứ tự giữa tài khoản A và B không quan trọng. Đó là lý do bảng outbox có cột `key`.
+
+- Producer bật idempotence, mặc định từ Kafka 3.0, thì gửi lại không đảo thứ tự.
+- Consumer xử lý tuần tự trong từng partition. Đẩy record sang thread pool thì event của một tài khoản lại có thể chạy sai thứ tự.
 
 ## Bài tập
 

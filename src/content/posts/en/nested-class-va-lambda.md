@@ -83,11 +83,13 @@ They differ in what `this` means, which types they can create and whether they h
 - Forgetting `static` on a nested class that doesn't need the outer.
 ::::
 
-The reporting service runs for a few minutes and then dies with `OutOfMemoryError: Java heap space`. It has 512 MB of memory (`-Xmx512m`), each job needs 50 MB, and the jobs run one after another. Every job finishes with the right result. Yet at the 10th job there is no memory left, as if the nine before it had never ended.
+The reporting service has 512 MB of memory (`-Xmx512m`), each job needs 50 MB, and the jobs run one after another. Every job finishes with the right result. Yet at the 10th job it dies with `OutOfMemoryError: Java heap space`, as if the nine before it had never ended.
 
 ## Inner classes keep a hidden this$0 reference to the outer object
 
-While it runs, the job wants to count how many times a price changes. It registers a listener, an object that gets called on every event:
+**An inner class that uses the outer object's data keeps that object in memory, even though you wrote no field pointing to it.**
+
+The job registers a listener, an object called on every event, to count price changes:
 
 ```java
 class ReportJob {
@@ -102,9 +104,7 @@ class ReportJob {
 }
 ```
 
-`EventBus` keeps its listeners in a `static` list, and that list lives until the program stops. Ten listeners with one line of code each don't look like they need much memory.
-
-Java clears memory with a garbage collector (GC): an object that nothing points to any more is removed. To find out who is still holding a `ReportJob`, save the memory to a file (a heap dump) and follow the references. The answer is `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
+The garbage collector (GC) only removes objects nothing points to. A heap dump, the memory saved to a file, shows `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`:
 
 ```mermaid
 flowchart LR
@@ -113,11 +113,15 @@ flowchart LR
   J --> B["50 MB buffer"]
 ```
 
-You never wrote a field called `this$0`. `OnPriceChanged` is an inner class: it sits inside another class and has no `static` keyword. It can say `handled++`, and `handled` belongs to one particular `ReportJob`, so it has to remember which job that is. The compiler takes care of this by adding a hidden field that points to the outer object. So the list holds the listener, the listener holds the job, and the job holds 50 MB. (Since JDK 18 the compiler leaves the field out when the inner class uses nothing from outside, but reading a single field is enough for the compiler to add it again.)
+1. `EventBus` keeps listeners in a `static` list that lives until the program stops.
+2. `handled++` belongs to one particular `ReportJob`, so the compiler adds a hidden field `this$0` to remember it.
+3. The job holds the 50 MB `buffer`.
+
+Since JDK 18 the compiler leaves the field out when the inner class uses nothing from outside. Reading a single field brings it back.
 
 ## Fix the memory leak with a static nested class and close()
 
-The listener only needs the counter, so I give it exactly that:
+**Add `static` so the listener doesn't hold the job, and unsubscribe when the job ends so the list doesn't keep growing.**
 
 ```java
 class ReportJob implements AutoCloseable {
@@ -136,17 +140,23 @@ class ReportJob implements AutoCloseable {
 }
 ```
 
-With the word `static`, `OnPriceChanged` becomes a static nested class. It still sits inside `ReportJob`, where it is easy to find, but it has no hidden field. To count anything it must receive a counter through its constructor. The counter is now a separate `AtomicInteger` object that both the job and the listener point to, and it is the only thing kept alive.
+| Change | Effect |
+| --- | --- |
+| `static final class OnPriceChanged` | No hidden field; the counter comes in through the constructor |
+| `AtomicInteger` | Shared by the job and the listener, the only thing kept alive |
+| `close()` | Cancels the subscription. Without it listeners still pile up, just smaller ones |
+| `AutoCloseable` | With `try (var job = new ReportJob()) { … }`, Java calls `close` for you |
 
-The other part to fix is `close()`. `subscribe` returns a function that cancels the subscription, and you call it when the job is done. Skip that and the listeners still pile up in the list, just smaller ones. `AutoCloseable` lets you write `try (var job = new ReportJob()) { … }`, and Java calls `close` for you. With 100 jobs and the same 512 MB, every job now finishes without running out of memory.
-
-When I review code, I search for `subscribe`, `addListener` and `scheduleAtFixedRate`, and check that each has a matching cancel. Most memory leaks of this kind can be found that way.
+With 100 jobs and the same 512 MB, every job now finishes. In code review, search for `subscribe`, `addListener` and `scheduleAtFixedRate`, and check that each has a matching cancel.
 
 ## Lambdas keep this and only accept effectively final variables
 
-A lambda is a short function written right where you need it, such as `event -> counter.incrementAndGet()`. It only keeps what it uses. But using the name of a field also uses `this`, because `handled` really means `this.handled`. The lambda then holds the whole object, just like an inner class.
+**A lambda only keeps what it uses, but using the name of a field means keeping the whole outer object.**
 
-For variables declared inside a method, Java does something different:
+| The lambda uses | It keeps |
+| --- | --- |
+| A field such as `handled` (really `this.handled`) | The whole object, like an inner class |
+| A variable declared in the method | A copy of its value |
 
 ```java
 int count = 0;
@@ -154,13 +164,19 @@ Runnable r = () -> count++;
 // error: local variables referenced from a lambda expression must be final or effectively final
 ```
 
-A lambda may run after the method has ended, when `count` no longer exists. So Java copies the variable's value into the lambda. If you could change it, the copy and the original would drift apart, and that is why Java wants the variable to be assigned exactly once, which is called effectively final. If you need to count, use an `AtomicInteger`: the variable keeps pointing to the same object, and only the number inside that object changes.
+A lambda may run after the method has ended, so Java copies the value in. To keep copy and original the same, the variable may be assigned only once, called effectively final. To count, use an `AtomicInteger`.
 
 ## Choose a static nested class, record, lambda or inner class
 
-Start by asking whether the nested class needs the outer object at all. Usually it doesn't, so write `static class`. A builder is always one of these, because the object it builds doesn't exist yet when you call it. If it only holds a few values that never change, a `record` is shorter, and a record placed inside another class is static already.
+**Write `static class` by default. Drop `static` only when the inner object lives exactly as long as the outer one.**
 
-If all you need is one function, use a lambda. In older code you will also meet anonymous classes, like `new Runnable() { … }`. They hold on to the outer object the way an inner class does, and today they are only worth it when you have to write several methods at once. Keep the inner class without `static` for objects that exist only as long as the outer object, such as an iterator walking through that very list.
+| You need | Use |
+| --- | --- |
+| A nested class that doesn't need the outer object, like a builder | `static class` |
+| A few values that never change | `record`, already static inside another class |
+| One function | Lambda |
+| Several methods written on the spot | Anonymous class `new Runnable() { … }`, which holds the outer object like an inner class |
+| An iterator walking through that very list | Inner class |
 
 ## Exercises
 

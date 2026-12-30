@@ -45,23 +45,23 @@ Tìm theo từ khoá bắt đúng mã và tên riêng nhưng không hiểu từ 
 - Rerank 500 ứng viên ngay trong request.
 ::::
 
-Khách nhắn: "Máy báo lỗi E1042". Bot hỗ trợ tìm bằng vector và gửi lại hướng dẫn xử lý lỗi E1024, viết rất rành mạch, sai hoàn toàn. Cùng tuần đó, ở ô tìm kiếm của shop, vốn tìm theo từ khoá, có người gõ "áo chống nước" và không thấy món nào, dù kho còn đầy "áo mưa không thấm".
-
-Hai cách tìm này sai ở hai chỗ khác nhau, và chỗ cách này sai thì cách kia lại làm tốt.
+Khách nhắn: "Máy báo lỗi E1042". Bot hỗ trợ tìm bằng vector và gửi lại hướng dẫn xử lý lỗi E1024, rành mạch mà sai hoàn toàn. Cùng tuần đó, ô tìm kiếm theo từ khoá của shop không ra món nào cho "áo chống nước", dù kho còn đầy "áo mưa không thấm".
 
 ## Vector search nhầm mã lỗi, full-text search sót từ đồng nghĩa
 
-Tìm theo vector nén cả một đoạn văn thành một dãy số thể hiện nghĩa. Hai đoạn "cách xử lý lỗi E1042" và "cách xử lý lỗi E1024" gần như cùng nghĩa nên nằm sát nhau. Mã lỗi, mã hàng, tên hàm đều dễ bị như vậy.
+**Vector hiểu nghĩa nhưng nhầm mã, từ khoá đúng mã nhưng sót từ đồng nghĩa, nên hãy tìm bằng cả hai.**
 
-Tìm theo từ khoá (full-text) thì so từng chữ. E1042 là E1042, không nhầm được. Nhưng nó không biết "chống nước" và "không thấm" là một. Tiếng Việt gõ không dấu thì nó làm tốt nếu lúc lập chỉ mục đã bỏ dấu sẵn.
+| | Vector | Từ khoá (full-text) |
+| --- | --- | --- |
+| Cách làm | Nén đoạn văn thành dãy số thể hiện nghĩa | So từng chữ |
+| E1042 và E1024 | Nằm sát nhau, dễ nhầm | Không nhầm |
+| "Chống nước" và "không thấm" | Hiểu là gần nghĩa | Không biết là một |
 
-Vì vậy mỗi câu hỏi được tìm bằng cả hai cách, gọi là tìm kiếm lai (hybrid search). Việc còn lại là ghép hai danh sách kết quả làm một.
+Cách này gọi là tìm kiếm lai (hybrid search). Tiếng Việt gõ không dấu thì nhánh từ khoá làm tốt nếu lúc lập chỉ mục đã bỏ dấu.
 
 ## Ghép kết quả bằng Reciprocal Rank Fusion
 
-Cách nhiều người nghĩ tới đầu tiên là lấy nửa điểm bên này cộng nửa điểm bên kia. Cách này không ổn vì hai loại điểm không cùng thang đo: điểm từ khoá có thể lên tới bao nhiêu cũng được, còn khoảng cách cosine chỉ từ 0 tới 2. Cộng thẳng thì bên có điểm lớn lấn át bên còn lại, và mức lệch thay đổi theo từng câu hỏi.
-
-Reciprocal Rank Fusion bỏ điểm đi, chỉ giữ thứ hạng. Mỗi kết quả được 1/(60 + hạng) ở mỗi bên nó có mặt, rồi cộng lại. Đứng đầu cả hai bên được 2/61, đứng đầu một bên được 1/61. Số 60 là giá trị quen dùng, hiếm khi phải chỉnh.
+**Ghép hai danh sách theo thứ hạng, đừng cộng điểm, vì hai loại điểm không cùng thang đo.**
 
 ```mermaid
 flowchart LR
@@ -73,7 +73,12 @@ flowchart LR
   R --> A["Top 5 cho LLM"]
 ```
 
-Dữ liệu ở PostgreSQL thì cả hai nhánh nằm gọn trong một câu SQL:
+Điểm từ khoá không có giới hạn trên, khoảng cách cosine chỉ từ 0 tới 2. Cộng thẳng thì bên có điểm lớn lấn át bên kia. Reciprocal Rank Fusion chỉ giữ thứ hạng, mỗi bên cho 1/(60 + hạng):
+
+- Đứng đầu cả hai bên: 2/61. Đứng đầu một bên: 1/61.
+- Số 60 là giá trị quen dùng, hiếm khi phải chỉnh.
+
+Dữ liệu ở PostgreSQL thì cả hai nhánh nằm trong một câu SQL:
 
 ```java
 List<Long> hybridSearch(String tenant, String q, float[] v) {
@@ -97,21 +102,33 @@ List<Long> hybridSearch(String tenant, String q, float[] v) {
 }
 ```
 
-Có hai chỗ dễ sót. Điều kiện `tenant_id` phải có ở cả hai nhánh, quên một bên là lộ dữ liệu khách khác. Và nhánh vector lấy 50 dòng trong khi index HNSW mặc định chỉ xét khoảng 40 ứng viên (`hnsw.ef_search`). pgvector 1.0 tự quét tiếp cho đủ, còn bản cũ thì đặt `ef_search` lên 100.
-
-Nếu bạn còn cần sửa lỗi gõ hay đếm số kết quả theo từng bộ lọc thì Elasticsearch hợp hơn, và nó cũng có sẵn `rrf`.
+- `tenant_id` phải có ở cả hai nhánh, quên một bên là lộ dữ liệu khách khác.
+- Nhánh vector lấy 50 dòng, nhưng index HNSW mặc định chỉ xét khoảng 40 ứng viên (`hnsw.ef_search`). pgvector 1.0 tự quét tiếp, bản cũ thì đặt `ef_search` lên 100.
+- Cần sửa lỗi gõ hay đếm kết quả theo bộ lọc thì Elasticsearch hợp hơn, và cũng có sẵn `rrf`.
 
 ## Rerank 30 tới 50 kết quả đầu bằng cross-encoder
 
-Kết quả đúng thường đã nằm đâu đó trong 30 dòng đầu, chỉ là chưa lên tới 5 dòng đưa cho model. Rerank là đọc lại 30 tới 50 dòng ấy bằng một model kỹ hơn, gọi là cross-encoder. Nó đọc câu hỏi cùng lúc với từng tài liệu nên chính xác hơn so hai dãy số, đổi lại phải chạy một lần cho mỗi tài liệu.
+**Rerank xếp lại vài chục kết quả đầu cho chính xác hơn, đổi lại mỗi lần tìm chậm thêm vài trăm mili giây.**
 
-Mình chỉ thêm bước này khi 5 dòng đầu quyết định câu trả lời và người dùng chịu được thêm vài trăm mili giây. Ô gợi ý lúc đang gõ cần trả lời nhanh hơn thế nên không dùng rerank được. Khi thêm, đặt timeout khoảng 300 ms, quá hạn thì dùng luôn thứ tự cũ, đừng để rerank hỏng mà cả ô tìm kiếm hỏng theo.
+Model rerank (cross-encoder) đọc câu hỏi cùng lúc với từng tài liệu nên chính xác hơn so hai dãy số, nhưng phải chạy một lần cho mỗi tài liệu.
+
+| Tình huống | Rerank? |
+| --- | --- |
+| 5 dòng đầu quyết định câu trả lời, người dùng chờ thêm được | Có, trên 30 tới 50 dòng đầu |
+| Gợi ý lúc đang gõ | Không, cần nhanh hơn thế |
+
+Đặt timeout khoảng 300 ms, quá hạn hoặc lỗi thì dùng thứ tự cũ.
 
 ## Đo recall@k và MRR bằng 50 câu hỏi thật
 
-Mọi quyết định ở trên đều cần số để dựa vào, nếu không cả team chỉ thử vài câu rồi tranh luận theo cảm tính. Lấy chừng 50 câu hỏi thật, ghi tài liệu đúng cho từng câu, rồi đo hai con số. Recall@k là bao nhiêu phần trăm câu có tài liệu đúng trong k kết quả đầu. MRR cho biết nó đứng cao hay thấp: hạng 1 được 1 điểm, hạng 2 được nửa điểm, rồi lấy trung bình.
+**Có chừng 50 câu hỏi thật kèm tài liệu đúng thì mới biết thay đổi nào làm kết quả tốt lên.**
 
-Ghép hai nhánh thường kéo recall lên. Rerank không thêm được tài liệu mới, nó chỉ đưa tài liệu đúng lên cao hơn trong nhóm ứng viên, nên MRR và recall@5 có thể tăng. Nếu recall@50 đang thấp, tức tài liệu đúng chưa có trong nhóm ứng viên, thì thêm rerank không giúp được.
+| Số đo | Cho biết | Bước nào cải thiện |
+| --- | --- | --- |
+| Recall@k | Bao nhiêu phần trăm câu có tài liệu đúng trong k kết quả đầu | Ghép hai nhánh |
+| MRR | Tài liệu đúng đứng cao hay thấp: hạng 1 được 1 điểm, hạng 2 nửa điểm, rồi lấy trung bình | Rerank |
+
+Rerank chỉ đưa tài liệu đúng lên cao hơn, nên recall@5 cũng có thể tăng. Recall@50 đang thấp thì nó không giúp được, vì tài liệu đúng chưa có trong nhóm ứng viên.
 
 ## Bài tập
 

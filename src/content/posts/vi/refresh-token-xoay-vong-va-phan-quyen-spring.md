@@ -91,9 +91,7 @@ Lớp URL kiểm tra role có được gọi endpoint không. **`@PreAuthorize`*
 - Mạng yếu làm client gửi lại token cũ, và người dùng thật bị đăng xuất.
 ::::
 
-Chín giờ sáng, app của An đem refresh token R1 đổi lấy access token mới, như nó vẫn làm mỗi 15 phút. Chín rưỡi, một người khác cũng đem R1 ra đổi. Họ kịp chép nó ngay trước chín giờ, qua một lỗi XSS.
-
-Nếu R1 là một JWT hạn 30 ngày mà server không ghi lại ở đâu thì chẳng có gì đáng ngờ. Chữ ký đúng, còn hạn, server phát token mới, và sẽ phát tiếp cả tháng. An có bấm đăng xuất thì cũng chỉ xoá bản trên máy mình. Còn nếu server nhớ mình đã phát những gì, và mỗi token chỉ đổi được một lần, thì chuyện diễn ra thế này:
+Chín giờ sáng, app của An đem refresh token R1 đổi lấy access token mới. Chín rưỡi, một người khác cũng đem R1 ra đổi, vì đã chép được nó qua một lỗi XSS. Nếu R1 là JWT hạn 30 ngày mà server không ghi lại, người đó dùng được cả tháng, dù An có đăng xuất. Nếu server nhớ mỗi token và chỉ cho đổi một lần:
 
 ```mermaid
 sequenceDiagram
@@ -108,15 +106,22 @@ sequenceDiagram
   API-->>U: 401, phải đăng nhập lại
 ```
 
-R1 đã đổi rồi mà còn xuất hiện, tức là có hai người cùng cầm nó. Server không biết ai là An, nên huỷ cả chuỗi. An phải đăng nhập lại một lần, còn kẻ trộm không dùng được token nào nữa.
+R1 đã đổi mà còn xuất hiện tức là có hai người cùng cầm nó. Server không biết ai là An nên huỷ cả chuỗi, An phải đăng nhập lại một lần.
 
 ## Lưu hash của refresh token trong database
 
-Refresh token chỉ có server đọc, nên một chuỗi ngẫu nhiên 256 bit là đủ. Dùng JWT ở đây dễ khiến người viết sau nghĩ "kiểm chữ ký là xong" rồi bỏ mất bước tra database.
+**Refresh token chỉ cần là chuỗi ngẫu nhiên 256 bit, và database chỉ lưu SHA-256 của nó.**
 
-Bảng chỉ lưu SHA-256 của chuỗi đó, để lộ database cũng không lộ token. Mật khẩu cần BCrypt vì người ta đặt dễ đoán, còn 256 bit ngẫu nhiên thì không ai đoán nổi, nên dùng hàm nhanh để còn tra bằng index. Mỗi lần đăng nhập sinh một `family_id`, và mọi token đổi ra sau đó mang cùng mã này. Nhờ vậy, đăng xuất trên điện thoại không làm máy tính bị đăng xuất theo.
+| Lựa chọn | Lý do |
+| --- | --- |
+| Chuỗi ngẫu nhiên thay vì JWT | JWT dễ khiến người viết sau chỉ kiểm chữ ký rồi bỏ bước tra database |
+| Lưu hash | Lộ database cũng không lộ token |
+| SHA-256 thay vì BCrypt | 256 bit ngẫu nhiên không ai đoán nổi, nên dùng hàm nhanh để còn tra bằng index |
+| `family_id` cho mỗi lần đăng nhập, mọi token đổi ra sau mang cùng mã | Đăng xuất trên điện thoại không làm máy tính bị đăng xuất theo |
 
 ## Xoay refresh token trong một transaction
+
+**Đổi token phải khoá dòng, và việc thu hồi cả family phải được commit dù request trả 401.**
 
 ```java
 @Transactional(noRollbackFor = InvalidRefreshTokenException.class)   // thu hồi family vẫn commit khi trả 401
@@ -137,31 +142,37 @@ public Rotated rotate(String rawToken) {
 }
 ```
 
-Hai thứ hay bị thiếu nhất nằm trong hai chú thích đầu, `noRollbackFor` và khoá dòng. Thiếu chúng, code vẫn chạy và thử tay vẫn thấy ổn. Bài 1 ở cuối là đúng trường hợp đó, bạn thử tự tìm xem code sai ở đâu.
+- `noRollbackFor` và khoá dòng hay bị thiếu nhất. Thiếu chúng, code vẫn chạy và thử tay vẫn thấy ổn, xem Bài 1.
+- Role được đọc trong transaction rồi bỏ vào record. Trả thẳng entity `User` thì chỗ ký token gặp `LazyInitializationException`, và đừng chữa bằng open-in-view hay `EAGER`.
+- Đặt một job mỗi đêm `DELETE` các token hết hạn.
 
-Role được đọc ngay trong transaction rồi bỏ vào một record. Trả thẳng entity `User` ra ngoài thì chỗ ký token sẽ gặp `LazyInitializationException`, và đừng chữa bằng open-in-view hay `EAGER`.
-
-Khoá dòng có mặt trái. Hai tab cùng đổi R1, tab thứ hai chờ xong thì thấy R1 đã bị thu hồi, và An bị đăng xuất oan. Vì vậy frontend chỉ nên cho một request refresh chạy mỗi lúc. Mạng yếu cũng gây ra chuyện tương tự, xem bài 2.
-
-Token hết hạn thì cứ nằm lại trong bảng, nên đặt một job mỗi đêm `DELETE` chúng đi.
+Khoá dòng có mặt trái: hai tab cùng đổi R1, tab thứ hai chờ xong thì thấy R1 đã bị thu hồi, và An bị đăng xuất oan. Frontend chỉ nên cho một request refresh chạy mỗi lúc. Mạng yếu cũng gây chuyện tương tự, xem bài 2.
 
 ## Gửi refresh token qua cookie HttpOnly và xử lý đăng xuất
 
-Refresh token về trình duyệt trong một cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript không đọc được nó, và nhờ `Path`, trình duyệt chỉ gửi nó cho các endpoint dưới `/api/v1/auth`, như refresh và logout. Frontend ở hẳn một tên miền khác thì `Strict` làm cookie không đi, phải đổi sang `None` và thêm CSRF token.
+**Gửi refresh token trong cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` để JavaScript không đọc được.**
 
-Lúc đăng xuất, thu hồi cả family và trả cookie với `Max-Age=0`. Access token đã phát vẫn sống nốt 15 phút của nó. Phần lớn hệ thống chấp nhận được, cần cắt ngay thì thêm danh sách chặn theo `jti`.
+| Tình huống | Cách làm |
+| --- | --- |
+| Request thường | Nhờ `Path`, cookie chỉ đi tới các endpoint dưới `/api/v1/auth`, như refresh và logout |
+| Frontend ở hẳn một tên miền khác | `Strict` làm cookie không đi, đổi sang `None` và thêm CSRF token |
+| Đăng xuất | Thu hồi cả family, trả cookie với `Max-Age=0` |
+
+Access token đã phát vẫn sống nốt 15 phút của nó. Phần lớn hệ thống chấp nhận được, cần cắt ngay thì thêm danh sách chặn theo `jti`.
 
 ## @PreAuthorize trả 403 dù role đã có permission
 
-Có token rồi, bước tiếp theo là kiểm tra người này được làm gì. Spring Security chỉ biết một thứ là chuỗi quyền, `GrantedAuthority`. Role cũng là chuỗi đó, có thêm `ROLE_` ở đầu, nên `hasRole('ADMIN')` đi tìm `ROLE_ADMIN`.
+**Quyền theo URL và `@PreAuthorize` là hai lớp kiểm tra riêng. Request phải qua cả hai.**
 
-Trong lab của bài này, quyền nằm trong database theo cặp method và đường dẫn, ví dụ role HR được `DELETE /api/v1/users/{id}`. Một `AuthorizationManager` tự viết tra bảng đó ở mỗi request, nên thêm bớt quyền không phải deploy. Vậy mà HR gọi xoá user vẫn nhận 403, vì method bên trong có `@PreAuthorize("hasRole('ADMIN')")`.
+Trong lab, role HR được `DELETE /api/v1/users/{id}` theo bảng trong database, mà vẫn nhận 403 vì method bên trong có `@PreAuthorize("hasRole('ADMIN')")`. `hasRole('ADMIN')` đi tìm chuỗi quyền `ROLE_ADMIN`.
 
-Hai lớp này kiểm tra hai việc khác nhau. Lớp ngoài xem role này có được gọi endpoint này không. Lớp trong giữ những luật mà URL không diễn đạt được, như admin không được tự xoá chính mình. Luật nào hay đổi thì mình để ở bảng, luật nào là nghiệp vụ thì để ở `@PreAuthorize` hoặc service, và ghi chú lại để người sau không phải tìm ở hai nơi.
+| Lớp | Kiểm tra | Để luật nào ở đây |
+| --- | --- | --- |
+| `AuthorizationManager` tra bảng | Role có được gọi endpoint này không | Luật hay đổi, sửa không phải deploy |
+| `@PreAuthorize` hoặc service | Điều URL không diễn đạt được, như admin không được tự xoá mình | Luật nghiệp vụ |
 
-Tải cao thì cache quyền theo role, xoá cache khi có người sửa. Đừng nhét cả danh sách quyền vào JWT, vì quyền đã gỡ vẫn còn hiệu lực tới lúc token hết hạn.
-
-Nếu app có `@ExceptionHandler(Exception.class)`, viết thêm một handler riêng cho `AccessDeniedException`. Không có nó, 403 của `@PreAuthorize` biến thành 500.
+- Tải cao thì cache quyền theo role, xoá cache khi có người sửa. Đừng nhét cả danh sách quyền vào JWT, vì quyền đã gỡ vẫn còn hiệu lực tới lúc token hết hạn.
+- App có `@ExceptionHandler(Exception.class)` thì viết thêm handler cho `AccessDeniedException`, nếu không, 403 của `@PreAuthorize` biến thành 500.
 
 ## Bài tập
 

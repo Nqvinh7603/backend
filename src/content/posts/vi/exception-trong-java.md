@@ -113,7 +113,7 @@ Bọc thân `transfer` trong `try` rồi thêm `finally { return transferId; }`.
 - Ghi ledger ném `IOException` sau khi đã trừ tiền: bọc ở đâu, giữ `cause` thế nào, số dư thì sao?
 ::::
 
-Hàm thanh toán của bạn chạy êm mấy tháng, tới một tối cổng thanh toán bị chậm và cứ quá 3 giây là timeout:
+Hàm thanh toán chạy êm mấy tháng, tới một tối cổng thanh toán bị chậm và cứ quá 3 giây là timeout:
 
 ```java
 Receipt pay(Gateway gateway, Order order) {
@@ -126,11 +126,11 @@ Receipt pay(Gateway gateway, Order order) {
 }
 ```
 
-Có `try`, có ghi log, nhìn qua là cẩn thận. Nhưng controller nhận `null`, trả về 200 với body rỗng. Sau một giờ cao điểm, 1.200 đơn đứng ở "đang xử lý". Khách không biết nên bấm lại hay chờ. Trong log có đủ lỗi, còn các hàm gọi `pay()` thì vẫn coi như đã thanh toán xong.
+Log có đủ lỗi, nhưng controller nhận `null` và trả về 200 với body rỗng. Sau một giờ cao điểm, 1.200 đơn đứng ở "đang xử lý", khách không biết nên bấm lại hay chờ.
 
 ## Chọn exception theo cách người gọi xử lý lỗi
 
-`pay()` không biết ai đang gọi mình nên không tự quyết được cách xử lý. Việc của nó là ném đúng loại exception, để người gọi chọn một trong ba cách xử lý.
+**Ném đúng loại exception để người gọi biết phải làm gì: sửa đầu vào, thử lại hay dừng.**
 
 ```mermaid
 flowchart LR
@@ -139,7 +139,11 @@ flowchart LR
   F --> B["Bug, môi trường:<br/>dừng, log, báo 500"]
 ```
 
-Số tiền âm hay mã giảm giá hết hạn thì khách phải sửa rồi gửi lại, API trả 400 hoặc 409 kèm lý do. Timeout thì lát nữa có thể được, nên thử lại vài lần, vẫn không xong thì trả 503. Còn `null` lọt vào chỗ không được phép, hay máy hết bộ nhớ, thì người gọi không xử lý được: dừng request, ghi đủ stack trace, trả 500.
+| Trường hợp | Ví dụ | API trả |
+| --- | --- | --- |
+| Đầu vào sai | Số tiền âm, mã giảm giá hết hạn | 400 hoặc 409 kèm lý do |
+| Tạm thời | Timeout | Thử lại vài lần, không được thì 503 |
+| Bug, môi trường | `null` ở chỗ không được phép, hết bộ nhớ | 500, ghi đủ stack trace |
 
 Viết lại `pay()` để tách riêng ba trường hợp đó:
 
@@ -158,31 +162,45 @@ Receipt pay(Gateway gateway, Order order) {
 // timeout -> PaymentUnavailableException, cause=java.net.SocketTimeoutException: Read timed out
 ```
 
-`throw` dừng method ngay tại dòng đó. JVM đi ngược lên từng hàm đang gọi dở, gọi là call stack, tìm `catch` đầu tiên hợp kiểu. Không có ai bắt thì thread dừng và in ra stack trace.
-
-Để ý chữ `e` ở cuối mỗi `throw` trong `catch`. Đó là nguyên nhân gốc (cause). Quên nó thì log chỉ còn "gateway timeout", mất luôn dòng cho biết hỏng ở đâu. Thứ tự hai `catch` cũng vậy: `SocketTimeoutException` là con của `IOException` nên phải đứng trước, đảo lại là không biên dịch được, compiler báo `exception SocketTimeoutException has already been caught`.
+- `throw` dừng method. JVM đi ngược lên các hàm đang gọi dở (call stack), tìm `catch` đầu tiên hợp kiểu. Không ai bắt thì thread dừng và in stack trace.
+- Luôn truyền `e`, nguyên nhân gốc (cause), vào exception mới. Quên thì log mất dòng cho biết hỏng ở đâu.
+- `SocketTimeoutException` là con của `IOException` nên phải đứng trước. Đảo lại, compiler báo `exception SocketTimeoutException has already been caught`.
 
 ## Phân biệt checked exception và unchecked exception
 
-Mọi thứ ném được đều là `Throwable`, chia thành `Error` và `Exception`. `Error` báo sự cố nghiêm trọng của chính JVM, như hết bộ nhớ, bạn không nên bắt. `Exception` thì chia tiếp. `RuntimeException` cùng các con của nó, và cả `Error`, là unchecked: compiler không nhắc gì. Phần còn lại, như `IOException`, là checked: bạn phải `catch` hoặc ghi `throws` ở đầu hàm.
+**Compiler buộc bạn xử lý hoặc khai báo checked exception. Exception nghiệp vụ tự viết thì nên là unchecked.**
 
-Khi tự viết exception cho nghiệp vụ, mình chọn unchecked. Checked bắt mọi hàm ở giữa phải ghi `throws` dù chúng chẳng làm được gì với lỗi, và vướng ngay khi gọi trong lambda hay stream. Nó chỉ đáng dùng khi người gọi ở sát bên và thật sự có cách xử lý.
+| Nhóm của `Throwable` | Loại | Cách xử lý |
+| --- | --- | --- |
+| `Error`, như hết bộ nhớ | Unchecked | Sự cố của JVM, không nên bắt |
+| `RuntimeException` và các con | Unchecked | Compiler không nhắc |
+| `Exception` còn lại, như `IOException` | Checked | Phải `catch` hoặc ghi `throws` |
 
-Cũng đừng ném exception cho chuyện bình thường. Tìm email mà không có là một kết quả hợp lệ, trả `Optional` cho gọn. Exception tốn nhất ở lúc tạo ra, vì JVM phải chụp lại cả call stack.
+Checked bắt mọi hàm ở giữa ghi `throws` dù không làm được gì với lỗi, và vướng khi gọi trong lambda hay stream. Nó đáng dùng khi người gọi ở sát bên và thật sự có cách xử lý.
+
+Tìm email mà không có là kết quả hợp lệ, hãy trả `Optional`. Tạo exception tốn vì JVM phải chụp lại cả call stack.
 
 ## Đặt try-catch ở tầng xử lý được exception
 
-Trước khi viết `catch`, thử nói thành lời xem bắt xong bạn làm gì. Đổi sang exception dễ hiểu hơn, như `pay()` vừa làm, là một việc. Thử lại cũng vậy. Nếu câu trả lời chỉ là "ghi log" thì đừng bắt, để exception lên tầng trên, vì mỗi tầng bắt, ghi rồi ném lại thì một lỗi hiện ra năm lần trong log.
+**Chỉ `catch` khi bạn làm được gì đó với lỗi. Nếu chỉ định ghi log thì để exception lên tầng trên.**
 
-`catch (Exception e)` chỉ hợp lý ở tầng ngoài cùng: `@RestControllerAdvice` của Spring, vòng lặp đọc message, một job chạy nền. Bắt ở đó thì một message hỏng không làm dừng cả consumer. [Phần 2](https://steelreed.com/posts/xu-ly-loi-spring-boot/) làm tiếp chỗ này với Spring Boot.
+| Bắt để | Có nên không |
+| --- | --- |
+| Đổi sang exception dễ hiểu hơn, thử lại | Nên |
+| Ghi log rồi ném lại | Không, một lỗi sẽ hiện năm lần trong log |
+| `catch (Exception e)` ở tầng ngoài cùng: `@RestControllerAdvice`, vòng lặp đọc message, job nền | Nên, để một message hỏng không làm dừng cả consumer |
 
-Có một exception hay bị bắt rồi bỏ qua là `InterruptedException`. Nó báo rằng có nơi khác yêu cầu thread này dừng lại. Không ném lại được thì gọi `Thread.currentThread().interrupt()`, nếu không thread sẽ không biết mình được yêu cầu dừng.
+`InterruptedException` báo rằng có nơi khác yêu cầu thread này dừng. Không ném lại được thì gọi `Thread.currentThread().interrupt()`, nếu không yêu cầu đó bị mất.
+
+[Phần 2](https://steelreed.com/posts/xu-ly-loi-spring-boot/) làm tiếp phần này với Spring Boot.
 
 ## Đóng file bằng try-with-resources thay cho finally
 
-`finally` chạy dù `try` kết thúc bình thường, ném lỗi hay `return` giữa chừng, nên trước đây người ta dùng nó để đóng file. Lỗi hay gặp là viết `return` trong đó: exception đang được ném bị bỏ luôn, hàm trả về như không có lỗi.
+**Mở file, `Connection` hay stream bằng try-with-resources để chúng tự đóng khi ra khỏi khối.**
 
-Giờ thì mở file, `Connection` hay stream bằng try-with-resources, `try (var in = Files.newInputStream(path)) { … }`. Ra khỏi khối là tự đóng, cái mở sau đóng trước. Lỡ lúc đóng cũng lỗi thì exception ban đầu vẫn đi ra, lỗi lúc đóng được gắn kèm và hiện trong stack trace với chữ `Suppressed`.
+Cách viết là `try (var in = Files.newInputStream(path)) { … }`. Cái mở sau đóng trước. Nếu lúc đóng cũng lỗi, exception ban đầu vẫn đi ra, lỗi lúc đóng hiện kèm với chữ `Suppressed`.
+
+`finally` chạy dù `try` kết thúc bình thường, ném lỗi hay `return`. Đừng viết `return` trong đó, vì exception đang được ném sẽ bị bỏ và hàm trả về như không có lỗi.
 
 ## Bài tập
 

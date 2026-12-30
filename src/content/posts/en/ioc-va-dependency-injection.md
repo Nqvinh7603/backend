@@ -116,11 +116,11 @@ class CheckoutService {
 }
 ```
 
-You write a test for `checkout`. It has to start the whole application, which takes 40 seconds, and then it sends a payment of 10,000 dong to Momo's test environment. On days when that environment is down for maintenance the test fails, although nothing in your code has changed. Next week you need to add VNPay, and that means opening this same class again.
-
-The cause is the `new` on the third line. The class has chosen the payment gateway itself, and there is nowhere to hand it a different one from outside.
+A test for `checkout` has to start the whole application, which takes 40 seconds, and then sends a payment of 10,000 dong to Momo's test environment. When that is down for maintenance the test fails, although your code hasn't changed. Adding VNPay means editing this same class again. The cause is the `new` on the third line: the class has chosen the payment gateway itself.
 
 ## Receive dependencies through the constructor
+
+**Hand a class what it needs through the constructor, and a test can pass in a fake with no Spring and no network.**
 
 ```java
 interface PaymentGateway { PaymentResult pay(Order order); }
@@ -137,13 +137,18 @@ var checkout = new CheckoutService(order -> PaymentResult.ok());
 assertTrue(checkout.checkout(order).isSuccess());   // under 1 ms
 ```
 
-`PaymentGateway` is an interface, and all it promises is that there is a `pay` method. That is as much as `CheckoutService` needs to know. Something a class needs to do its work is called a dependency, and handing it in from outside like this is dependency injection (DI). In the test, the fake is a lambda that always answers "success", with no Spring and no network.
+Something a class needs to do its work is called a dependency. Handing it in from outside is dependency injection (DI). `CheckoutService` only needs to know that the interface has a `pay` method.
 
-You will also meet `@Autowired` written directly on a field. It works, but the field can't be `final`, and the test loses its way to pass in a fake. Use the constructor. A class with a single constructor doesn't even need `@Autowired`. If the constructor grows to seven or eight parameters, the class is doing too much and should be split.
+| | Constructor | `@Autowired` on a field |
+| --- | --- | --- |
+| `final` field | Yes | No |
+| Test can pass a fake | Yes | No way to pass one in |
+
+Use the constructor. A class with a single constructor doesn't even need `@Autowired`. If it grows to seven or eight parameters, the class is doing too much and should be split.
 
 ## The Spring container creates and connects beans
 
-In the real application, Spring is the one that calls `new`. At startup, Spring finds the classes marked `@Service`, `@Repository`, `@Controller` or `@Component`, looks at what their constructors need, then creates them and connects them. An object that Spring creates and keeps is called a bean. The place that keeps them is the `ApplicationContext`, often called the container. Your class used to decide what to create and now the framework does, which is why the idea is called inversion of control (IoC). DI is the way it is put into practice.
+**In the real application Spring calls `new` for you: at startup it reads what constructors need, creates the objects and connects them.**
 
 ```mermaid
 flowchart LR
@@ -153,7 +158,11 @@ flowchart LR
   C --> T["Unit test: new CheckoutService(fake)"]
 ```
 
-You can't put `@Service` on a class that belongs to a library. For those, write a `@Bean` method and create the object yourself:
+- A bean is an object that Spring creates and keeps. The place that keeps them is the `ApplicationContext`, often called the container.
+- Spring looks for classes marked `@Service`, `@Repository`, `@Controller` or `@Component`.
+- Creating objects moves from your class to the framework, hence the name inversion of control (IoC). DI is the way it is put into practice.
+
+You can't put `@Service` on a library's class, so write a `@Bean` method:
 
 ```java
 @Configuration
@@ -165,21 +174,34 @@ class PaymentConfig {
 }
 ```
 
-Everything is connected at startup, so if a bean is missing the application doesn't start, and you find out before a customer presses "pay". If you see "No qualifying bean", check where that class lives: Spring only scans the package of the main class and the packages below it. Adding VNPay means there are two `PaymentGateway`s, and Spring can't choose between them. It reports `required a single bean, but 2 were found`. Put `@Primary` on the default one, or use `@Qualifier` to name the one you want.
+If a bean is missing the application doesn't start, so you find out before a customer presses "pay".
+
+| Error at startup | What to do |
+| --- | --- |
+| "No qualifying bean" | Check where the class lives; Spring only scans the main class's package and the packages below it |
+| `required a single bean, but 2 were found` | Put `@Primary` on the default one, or pick one by name with `@Qualifier` |
 
 ## Singleton beans are shared by all requests
 
-By default there is only one object per bean, called a singleton, and all requests share it. A server handles many requests at once, so with a field like `private Order currentOrder` in a service, one customer overwrites another. When you run the application alone on your machine there is usually only one request at a time, so the bug doesn't show. Keep a request's data in parameters and local variables, and let fields hold only configuration and other beans.
+**By default each bean is one object shared by all requests, so never keep a request's data in a field.**
 
-To have Spring create a new object each time the bean is requested, use `@Scope("prototype")`. But if that bean is injected through the constructor of a singleton, the constructor runs only once, so the object is created only once. Exercise 2 is an incident caused by this.
+With a field like `private Order currentOrder`, one customer overwrites another. On your own machine there is usually only one request at a time, so the bug doesn't show.
+
+- Keep a request's data in parameters and local variables.
+- Let fields hold only configuration and other beans.
+- `@Scope("prototype")` creates a new object each time the bean is requested. Injected through a singleton's constructor, it is still created only once. Exercise 2 is an incident caused by this.
 
 ## Spring proxies and calls within the same class
 
-For beans with `@Transactional`, `@Async` or `@Cacheable`, Spring creates another object that wraps the bean, called a proxy, and gives the proxy to whoever needs the bean. A call from outside goes through the proxy first, and that is how the transaction gets opened. When one method calls another in the same class, the call doesn't go through the proxy, so the annotation on the called method is ignored and Spring reports no error. The post on [@Transactional not working](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/) goes through one such case from start to finish.
+**A call to another method in the same class skips the proxy, so that method's annotation is ignored without an error.**
+
+For beans with `@Transactional`, `@Async` or `@Cacheable`, Spring creates an object that wraps the bean, called a proxy. Calls from outside go through it first, which is how the transaction gets opened. The post on [@Transactional not working](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/) goes through one such case.
 
 ## Circular dependency between two beans
 
-A needs B in its constructor, and B needs A. Spring can't create either one first, and the application stops at startup with `BeanCurrentlyInCreationException`. Many answers on the web suggest adding `@Lazy`. The application will start, but the two classes still depend on each other. Usually there is some piece of work that both of them need. Move it into a third bean, and A and B no longer need each other.
+**When two beans need each other in their constructors, the application can't start. Move the shared work into a third bean.**
+
+Spring can't create either one first and stops with `BeanCurrentlyInCreationException`. Adding `@Lazy` lets the application start, but the two classes still depend on each other.
 
 ## Exercises
 

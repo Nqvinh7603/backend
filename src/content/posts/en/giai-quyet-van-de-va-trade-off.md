@@ -78,13 +78,11 @@ Ask about these five points when a design has queues or several services.
 - Tuning queries when most of the time goes to the frontend.
 ::::
 
-Your boss stops by: "The revenue report is so slow, can you look into using Elasticsearch?" It is easy to say yes, because it sounds like a clear task. Two weeks later you have another cluster to look after, and the report may still be slow.
-
-Someone who has been through this comes back with a different answer. They measure, and the monthly report takes 45 seconds. They ask the accountants, and data that is an hour old is fine. So a summary table, refreshed every hour, brings the report under 5 seconds without adding any system.
+Your boss stops by: "The revenue report is so slow, can you look into using Elasticsearch?" Say yes, and two weeks later you have another cluster to look after. Someone else measures first, finds the report takes 45 seconds, then asks the accountants, who are fine with data an hour old. A summary table refreshed every hour is enough to bring it under 5 seconds.
 
 ## Write a problem statement before choosing technology
 
-They got there by writing a problem statement, which takes about ten minutes:
+**Write down who has the problem and which number they need before discussing technology. It takes about ten minutes.**
 
 ```text
 Stakeholders: accountants (daily), the CFO (month end).
@@ -96,13 +94,15 @@ Assumptions:  the query is slow (not yet measured), not the Excel export.
 Real question: "use Elasticsearch" is an option; the goal is "monthly report under 5 s".
 ```
 
-The last two lines matter most. "The query is slow" is still a guess, so the next job is to measure. And Elasticsearch is only one option among several.
+The last two lines matter most: "the query is slow" is still a guess, so measure it, and Elasticsearch is only one option.
 
-When somebody opens with the name of a technology, you don't have to argue. Ask "which number do we want to change, and for whom", and the conversation returns to the real problem. Make AI do the same: have it write this part and list what hasn't been checked before it may propose anything. The exception is during an incident, when you roll back first and ask later.
+- Somebody opens with the name of a technology: ask "which number do we want to change, and for whom".
+- Working with AI: have it write this part and list what hasn't been checked before it proposes anything.
+- During an incident: roll back first and ask later.
 
 ## Three ways to solve it: system, perception or expectation
 
-Take a building with two elevators that are packed every morning, to the annoyance of the staff. Adding another takes a year and a lot of money. Some places spread the start of work between 8:00 and 9:30, which costs almost nothing. Others put mirrors and a TV in the lobby. The elevators are exactly as slow as before, yet complaints drop, because people have something to look at.
+**Spread the load first, then improve how it feels. Add machines last, once measurements show the other two aren't enough.**
 
 ```mermaid
 flowchart LR
@@ -112,21 +112,36 @@ flowchart LR
   S3["Adjust expectations"] -.-> E
 ```
 
-Software has the same three directions. Adding machines is the first. Moving a batch to another hour, putting work in a queue, or limiting request rates spreads the load, like staggering the start of work. Showing the page outline before the data arrives, or returning `202` with a job status, improves perception, like the mirrors in the lobby.
+| Direction | A building with two packed elevators | Software |
+| --- | --- | --- |
+| Add capacity | Another elevator, a year and a lot of money | Add machines |
+| Spread the load | Start work between 8:00 and 9:30, almost free | Move a batch, use a queue, limit request rates |
+| Change perception | Mirrors and a TV in the lobby, complaints drop | Show the page outline first, return `202` with a job status |
 
-I usually try spreading the load first, then work on how it feels, and add machines last, once measurements show the other two aren't enough. Remember that perception can be measured too. If the API answers in 800 ms but the screen stays blank for 3 seconds, users who say "slow" are right, and nobody will notice another round of query tuning.
+Perception can be measured too: if the API answers in 800 ms but the screen stays blank for 3 seconds, users who say "slow" are right.
 
 ## Using 5 Whys to find the root cause of an incident
 
-After an incident, 5 Whys means asking "why" again and again to get from the symptom to the root. The number 5 doesn't matter; where you stop does. Stop at "A forgot to check" and next time B will forget. Ask once more, "why could that reach production", and you find things you can fix: a missing test, a missing unique constraint, no alert.
+**Keep asking "why" until you reach something you can fix in the system, and don't stop at one person's mistake.**
 
-This method follows a single line of causes. When a failure needs two or three conditions at once, draw a causal diagram on paper. You will see all the branches, and it is often enough to cut the cheapest one.
+| Where you stop | Result |
+| --- | --- |
+| "A forgot to check" | Next time B will forget |
+| "Why could that reach production" | A missing test, a missing unique constraint, no alert: all fixable |
+
+5 Whys follows a single line of causes. When a failure needs two or three conditions at once, draw a causal diagram and cut the cheapest branch.
 
 ## Review checklist for designs with queues and several services
 
-Systems with several services tend to fail in the same few ways, so before approving one I ask about order, repeats, data ownership, call direction and lag. What if the cancel message arrives before the create message? What if a worker runs a second time? Do two services write to the same table? Does A call B, which calls A again? What do you see if you read from a replica right after writing?
+**Systems with several services fail in the same few ways, so ask about these five points in every review.**
 
-These questions take a few minutes in a review. A short version is in the notes at the top of this post, ready to paste into your team's PR template.
+| Point | Question |
+| --- | --- |
+| Order | What if the cancel message arrives before the create message? |
+| Repeats | What if a worker runs a second time? |
+| Data ownership | Do two services write to the same table? |
+| Call direction | Does A call B, which calls A again? |
+| Lag | What do you see reading from a replica right after writing? |
 
 ## Exercises
 

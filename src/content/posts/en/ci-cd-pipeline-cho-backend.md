@@ -83,15 +83,13 @@ Flyway runs before the new pods start, so old and new pods share the new schema.
 - Using `pull_request_target` to build fork code in a job that has secrets.
 ::::
 
-The team tags `v1.4.0`, the pipeline runs, and 30% of production requests return 500. Yesterday staging was green from start to finish, on the same commit. Everyone rolls back to the old version, which takes 20 minutes, and it still fails.
-
-This incident has two separate causes. Fix both and you have most of a pipeline you can trust.
+The team tags `v1.4.0`, the pipeline runs, and 30% of production requests return 500. Yesterday staging was green from start to finish, on the same commit. Everyone rolls back to the old version, which takes 20 minutes, and it still fails. This incident has two separate causes.
 
 ## Build the image once and deploy the same digest everywhere
 
-The first cause is that the production job rebuilt the image from scratch. Same commit, but a SNAPSHOT dependency had been republished the evening before, and Maven pulled the new one. The image running in production had never been tested.
+**An image rebuilt for production has never been tested, even from the same commit. Build it once and deploy the same digest.**
 
-The fix is to build the image once, when the code lands on `main`, and to tag it by commit: `sha-<commit>`. Staging runs that image. To release, a promote job finds that same digest, adds the label `1.4.0`, and deploys by digest. The two environments differ only in configuration.
+In this incident, a SNAPSHOT dependency had been republished the evening before, and the production job rebuilt the image, so Maven pulled the new one.
 
 ```mermaid
 flowchart LR
@@ -101,17 +99,26 @@ flowchart LR
   IMG --> ENV["Staging then production, same digest"]
 ```
 
-For the same reason, don't deploy the `latest` tag. Today it points at one version, tomorrow at another, and when you need to roll back you no longer know which image was the previous one.
+1. When code lands on `main`, build the image and tag it `sha-<commit>`. Staging runs that image.
+2. To release, a promote job finds that same digest, adds the label `1.4.0`, and deploys by digest. The two environments differ only in configuration.
+
+Don't deploy the `latest` tag. It points at a different version from day to day, so when you roll back you don't know which image was the previous one.
 
 ## Rolling back code does not undo a migration
 
-The second cause is in the database. `v1.4.0` came with a migration that renamed a column. The old code came back, looked for the old column name, and it was gone. Rolling back the code doesn't restore the old schema.
+**`v1.4.0` renamed a column, so the old code came back and couldn't find it. Every migration must work with the version that is already running.**
 
-Flyway runs before the new pods start, while the old ones are still serving. So ask one thing of every migration: can the version running right now work with this new schema? Adding a column is fine. Renaming or dropping one has to be spread over several releases, with the new thing added first and the old one removed last. This is called expand and contract, and exercise 2 below walks through it. If a bad migration gets out, write a new one that fixes it. Don't edit a file that has already run, or Flyway will report a checksum mismatch.
+Flyway runs before the new pods start, while the old ones are still serving.
+
+| Change | What to do |
+| --- | --- |
+| Add a column | One release is fine |
+| Rename or drop a column | Spread it over several releases: add the new one first, remove the old one last (expand and contract, see exercise 2) |
+| A migration that already ran is wrong | Write a new one that fixes it. Editing a file that has run gives a Flyway checksum mismatch |
 
 ## PR pipelines run only tests and static analysis
 
-On a PR I only want to know whether the code is right, and to know soon. The fast steps that fail often go first: compile, unit tests, then Testcontainers and static analysis. The image, the vulnerability scan and the deploy wait for `main`.
+**A PR only needs to tell you soon whether the code is right, so fast steps that fail often go first. Image, scan and deploy wait for `main`.**
 
 ```yaml
 on:
@@ -134,9 +141,9 @@ jobs:
   # deploy-*: staging or production environment, cloud login via OIDC
 ```
 
-Put `build-test` in the required status checks for `main`; a red job you can still merge past doesn't stop any bug. Block on things that are clearly right or wrong, such as tests, new issues in new code, or a severe CVE that already has a fix. Don't block on naming preferences, because people will look for ways around the rules that matter as well.
-
-If a PR waits 25 minutes, people put more into each PR so they wait less often, and nobody reads a big PR carefully. Try to stay around 10 minutes.
+- Put `build-test` in the required status checks for `main`, so a red job can't be merged.
+- Block on things that are clearly right or wrong: tests, new issues in new code, a severe CVE that already has a fix. If you block on naming preferences, people will look for ways around the rules that matter as well.
+- Stay around 10 minutes. If a PR waits 25 minutes, people make bigger PRs, and nobody reads a big PR carefully.
 
 ::::deep[Bringing a PR down from 25 minutes]
 First find out which step is slowest. Most of the time usually goes to the following places.
@@ -148,15 +155,25 @@ Don't take integration tests off the PR to gain speed. SQL bugs then show up onl
 
 ## Pin GitHub Actions to a commit SHA to protect secrets
 
-Every `uses:` line is someone else's code running in your job, able to read whatever the job can read. And whoever controls the action can move a tag such as `@v4` to another commit. In March 2025 most tags of `tj-actions/changed-files` were pointed at a commit that printed secrets to the log, and every repo that referred to it by tag was exposed.
+**Every `uses:` line is someone else's code that can read whatever the job can read. A tag such as `@v4` can be moved to another commit; a SHA can't.**
 
-Pin outside actions to the full 40-character commit SHA, and keep the version in a comment so a bot can still update it. Start the workflow with `permissions: contents: read` and let a job ask for more when it needs it. Log in to the cloud with OIDC: GitHub issues a token that lives a few minutes and is swapped for temporary rights, so there is no long-lived access key to leak. Stay away from `pull_request_target` combined with checking out the PR's code, because a stranger's code then runs in a job that can read your secrets.
+In March 2025 most tags of `tj-actions/changed-files` were pointed at a commit that printed secrets to the log. Every repo that referred to it by tag was exposed.
+
+- Pin outside actions to the full 40-character commit SHA, and keep the version in a comment so a bot can still update it.
+- Start the workflow with `permissions: contents: read` and let a job ask for more when it needs it.
+- Log in to the cloud with OIDC: GitHub issues a token that lives a few minutes and is swapped for temporary rights, so there is no long-lived access key to leak.
+- Avoid `pull_request_target` combined with checking out the PR's code, because a stranger's code then runs in a job that can read your secrets.
 
 ## Dependabot and AI review don't replace a human approver
 
-Dependabot or Renovate opens PRs that bump versions, and AI reads each PR first to point out obvious bugs, missing tests and leaked secrets. Both are worth turning on. Small patch releases that pass every check can merge themselves. A major version, Spring Boot, the JDK or a base image needs someone to read the changelog, and a comment from the AI doesn't count as an approval.
+**Version bots and AI review are both worth turning on, but a comment from the AI doesn't count as an approval.**
 
-The approval button before production is similar. Keep it if the team really needs to choose the release time, as banks and payment teams do. If everyone clicks it without looking, start measuring how often deploys fail and how long recovery takes, then consider removing the approval and deploying automatically.
+| PR | Who decides |
+| --- | --- |
+| Small patch release that passes every check | Can merge itself |
+| Major version, Spring Boot, JDK, base image | A person reads the changelog and approves |
+
+Keep the approval button before production if the team needs to choose the release time, as banks and payment teams do. If everyone clicks it without looking, measure how often deploys fail and how long recovery takes, then consider deploying automatically.
 
 ## Exercises
 

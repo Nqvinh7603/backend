@@ -84,11 +84,11 @@ Schema này đủ để luyện JOIN, nhưng cần sửa bốn chỗ trước kh
 - Lọc bảng phải của LEFT JOIN ở `WHERE` làm mất dòng.
 ::::
 
-Bạn nhờ AI viết dashboard cho một trang học online, câu nào cũng chạy, không báo lỗi. Người phụ trách khoá "SQL cơ bản" mở ra xem. Khoá có 4 chương và 37 bài, mà cột số chương ghi 37. Kéo xuống bảng tiến độ thì thấy 40 học viên đã học xong 112%.
-
-Hai con số này sai vì hai lý do khác nhau. Con số đầu dễ tìm hơn.
+AI viết dashboard cho một trang học online, câu SQL nào cũng chạy. Khoá "SQL cơ bản" có 4 chương và 37 bài, mà cột số chương ghi 37. Bảng tiến độ còn ghi 40 học viên đã học xong 112%. Hai con số này sai vì hai lý do khác nhau.
 
 ## Join nhân dòng (fan-out) làm COUNT đếm sai số chương
+
+**Join xuống bảng con làm dòng của bảng cha lặp lại, nên hãy tính xong ở từng cấp rồi mới ghép các cấp.**
 
 ```mermaid
 flowchart LR
@@ -99,15 +99,21 @@ flowchart LR
   L --> UCL
 ```
 
-Muốn có cả số chương lẫn số bài thì câu SQL phải đi từ `course` xuống `chapter`, rồi xuống `lesson`. Chương nào có 10 bài thì sau khi join, dòng của chương đó xuất hiện 10 lần. Cả khoá thành 37 dòng, và `COUNT(ch.id)` đếm đúng 37 dòng ấy. Hiện tượng này tên là fan-out.
+Chương có 10 bài thì sau khi join xuất hiện 10 lần. Cả khoá thành 37 dòng, và `COUNT(ch.id)` đếm đúng 37. Hiện tượng này tên là fan-out.
 
-Nếu chỉ đếm thì `COUNT(DISTINCT ch.id)` là xong. Tính tổng thì `DISTINCT` không giúp được, vì hai chương cùng dài 90 phút sẽ bị cộng có một lần. Vì vậy trước khi viết, hãy xác định mỗi dòng kết quả ứng với cái gì, rồi tính xong ở từng cấp mới ghép các cấp lại.
+| Phép tính | Sai thế nào khi bị fan-out | Cách sửa |
+| --- | --- | --- |
+| Đếm chương | Ra số bài | `COUNT(DISTINCT ch.id)` |
+| Tổng thời lượng | `DISTINCT` cộng hai chương cùng dài 90 phút có một lần | Tính tổng trước khi join |
+| Trung bình `rating` ở `user_course` | Người học 30 bài được tính 30 lần | Đừng join xuống tiến độ từng bài |
 
-Điểm đánh giá cũng bị lỗi này. `rating` nằm ở `user_course`, vì nó là của một học viên cho một khoá. Lỡ join thêm xuống tiến độ từng bài rồi mới lấy trung bình, người học 30 bài được tính điểm 30 lần. Cột này còn có thể NULL, nên khi xếp hạng khoá, hãy thêm `HAVING COUNT(uc.rating) >= 10`, nếu không, khoá chỉ có một lượt 5 sao sẽ đứng đầu.
+`rating` có thể NULL. Khi xếp hạng khoá, thêm `HAVING COUNT(uc.rating) >= 10`, nếu không, khoá chỉ có một lượt 5 sao sẽ đứng đầu.
 
 ## Phần trăm hoàn thành cần hai CTE đếm riêng
 
-Trong tỉ lệ hoàn thành, mẫu là số bài của khoá, tử là số bài học viên đã xong. Mỗi bên gom riêng trong một CTE rồi ghép vào danh sách đăng ký. Câu dưới chạy được ở cả MySQL 8.4 và PostgreSQL:
+**Đếm số bài của khoá (mẫu) và số bài đã xong (tử) trong hai CTE riêng, cùng một bộ lọc, rồi mới ghép.**
+
+Câu dưới chạy được ở MySQL 8.4 và PostgreSQL:
 
 ```sql
 WITH course_size AS (            -- mẫu: số bài ACTIVE mỗi khoá
@@ -131,15 +137,20 @@ LEFT JOIN course_size cs ON cs.course_id = uc.course_id
 LEFT JOIN done d ON d.user_id = uc.user_id AND d.course_id = uc.course_id;
 ```
 
-Cả hai bên cùng lọc `ACTIVE`. Nếu ẩn vài bài mà chỉ mẫu có bộ lọc này thì ai học xong từ trước sẽ vượt 100%. `NULLIF` xử lý khoá chưa có bài nào, `100.0` để PostgreSQL không chia số nguyên, còn hai `LEFT JOIN` giữ lại người đã đăng ký mà chưa học, với số 0.
+- Hai bên cùng lọc `ACTIVE`: nếu chỉ mẫu lọc, ẩn vài bài là ai học xong từ trước vượt 100%.
+- `NULLIF`: xử lý khoá chưa có bài nào.
+- `100.0`: để PostgreSQL không chia số nguyên.
+- Hai `LEFT JOIN`: giữ người đã đăng ký mà chưa học, với số 0.
 
 ## course_id bị lệch làm tỉ lệ hoàn thành vượt 100%
 
-Dashboard ra 112% vì câu SQL của nó gần giống câu ở mục trên, chỉ thiếu dòng `AND ch.course_id = ucl.course_id`. Người viết thấy nó thừa, vì bảng tiến độ đã có sẵn `course_id` rồi.
+**Bài thuộc khoá nào là do `lesson → chapter → course` quyết định. `course_id` trong bảng tiến độ chỉ là bản chép, có lúc sai.**
 
-Nhưng một bài thuộc khoá nào là do đường `lesson → chapter → course` quyết định. `course_id` trong bảng tiến độ chỉ là bản chép lại, và bản chép thì có lúc sai. Script nhập dữ liệu cũ đã ghi tiến độ của bài khoá khác dưới mã khoá SQL. Mẫu chỉ đếm bài của khoá SQL, tử đếm luôn cả bài của khoá khác. Dựng lại rất nhanh: khoá 10 bài, học viên xong cả 10, thêm 2 dòng tiến độ của khoá khác. Thiếu dòng kiểm thì ra 120.00, có nó thì ra 100.00.
+Dashboard thiếu dòng `AND ch.course_id = ucl.course_id`. Script nhập dữ liệu cũ đã ghi tiến độ của bài khoá khác dưới mã khoá SQL, nên tử đếm luôn cả những bài đó.
 
-Dừng script nhập trước, thêm điều kiện vào báo cáo, rồi đếm xem đã lệch bao nhiêu dòng để dọn:
+Dựng lại: khoá 10 bài, học viên xong cả 10, thêm 2 dòng tiến độ của khoá khác. Thiếu dòng kiểm thì ra 120.00, có thì ra 100.00.
+
+Dừng script nhập, thêm điều kiện vào báo cáo, rồi đếm số dòng lệch để dọn:
 
 ```sql
 SELECT COUNT(*) AS drifted
@@ -151,9 +162,16 @@ WHERE ch.course_id <> ucl.course_id;
 
 ## MySQL 8.4 bỏ qua REFERENCES viết ngay sau tên cột
 
-Migration ghi `lesson_id BIGINT NOT NULL REFERENCES lesson(id)`, vậy mà `SHOW CREATE TABLE user_course_lesson` không có dòng `FOREIGN KEY` nào. MySQL 8.4 đọc được cách viết này rồi bỏ qua. MySQL 9.7 thì tạo khoá ngoại thật. Viết `FOREIGN KEY (...)` thành một dòng riêng ở cuối bảng thì bản nào cũng chạy đúng.
+**Viết `FOREIGN KEY (...)` thành dòng riêng ở cuối bảng, vì MySQL 8.4 đọc được `REFERENCES` sau tên cột rồi bỏ qua.**
 
-Riêng lỗi 112% ở trên, khoá ngoại tới `lesson` vẫn chưa chặn được, vì bài của khoá khác cũng là bài có thật. Muốn database tự chặn thì thêm `course_id` vào `lesson`, đặt `UNIQUE (id, course_id)`, rồi cho cặp `(lesson_id, course_id)` trỏ tới đó. Lúc này `lesson` cũng mang một cột chép, và nó lại cần được buộc vào `chapter`. Nếu dữ liệu chỉ vào qua một service, mình để câu đếm lệch ở trên chạy mỗi đêm là đủ.
+| Migration ghi `lesson_id BIGINT NOT NULL REFERENCES lesson(id)` | Kết quả |
+| --- | --- |
+| MySQL 8.4 | `SHOW CREATE TABLE` không có dòng `FOREIGN KEY` nào |
+| MySQL 9.7 | Tạo khoá ngoại thật |
+
+Khoá ngoại tới `lesson` chưa chặn được lỗi 112%, vì bài của khoá khác cũng có thật. Muốn database tự chặn thì thêm `course_id` vào `lesson`, đặt `UNIQUE (id, course_id)`, rồi cho cặp `(lesson_id, course_id)` trỏ tới đó.
+
+Đổi lại, `lesson` cũng mang một cột chép, cần được buộc vào `chapter`. Nếu dữ liệu chỉ vào qua một service, mình chạy câu đếm lệch ở trên mỗi đêm là đủ.
 
 ## Bài tập
 

@@ -112,27 +112,36 @@ Mistype the receiver lookup as `accounts.find(fromId)`. The `anyString()` test s
 - Should you mock `Account` or create a real one? What do you lose with a mock?
 ::::
 
-AI writes 40 tests for `DiscountService` in under a minute. Coverage is 92%, CI is green, and the PR is approved quickly. Some time later, another PR changes `>=` to `>` at the 500,000 đ threshold. All 40 tests stay green. Customers who spend exactly 500,000 đ lose their discount for two weeks, until someone calls to ask.
-
-Open the suite and you find it tries an order of 100,000 and one of 1,000,000. Those two give the same result whichever comparison is used. The place most likely to go wrong, right around 500,000, isn't touched by any test.
+AI writes 40 tests for `DiscountService` in under a minute, coverage is 92%, and CI is green. Some time later a PR changes `>=` to `>` at the 500,000 đ threshold, and all 40 tests stay green. Customers who spend exactly 500,000 đ lose their discount for two weeks. The suite only tried orders of 100,000 and 1,000,000, which give the same result whichever comparison is used.
 
 ## Check test quality by breaking the code
 
-When I review tests, I pick a line in the main code, imagine deleting it or flipping its sign, and look for the test that would fail. If I can't find one, that line isn't checked, whatever the coverage says, because coverage only records that the line ran.
+**Pick a line and imagine deleting it or flipping its sign. If no test would fail, that line isn't checked, whatever the coverage says.**
 
-After a few rounds you recognise the tests that are always green. One kind tells the mock to return a user, calls the service, then checks that it got that same user. It only checks the value it supplied itself. Another uses `any()` or `anyString()` everywhere, so code that passes the wrong id still matches. Another only checks that something "was called" and never looks at the result.
+Coverage only records that the line ran. Tests that are always green:
 
-PIT automates exactly this kind of check. It makes small changes in the code, such as `>=` to `>`, reruns the tests, and lists the changes no test noticed. This is called mutation testing. It takes a long time, so I keep it for packages that deal with money and run it at night. The list it produces is also a very good thing to hand to an AI to write the missing tests.
+| Kind of test | Why it is useless |
+| --- | --- |
+| The mock returns a user, then the test checks it got that user | It only checks the value it supplied |
+| `any()` and `anyString()` everywhere | Code that passes the wrong id still matches |
+| Only checks that something "was called" | It never looks at the result |
+
+PIT automates this, which is called mutation testing: it makes small changes, reruns the tests, and lists the changes no test noticed. It is slow, so keep it for packages that deal with money, at night. The list is good to hand to an AI to write the missing tests.
 
 ## Which code needs unit tests and which needs integration tests
 
-A unit test runs in a few milliseconds because there is no Spring to start and no database. It suits the places where code has to decide: how big a discount, how to normalise this email, whether to check for duplicates before hashing the password.
+**Unit tests suit places where code has to decide. Code that only calls the database and returns needs integration tests.**
 
-A method that only calls a repository and returns the result has no decision to check. What can go wrong there is the query, a column name or the JSON it returns, and a mock can't tell you anything about those. Leave them to [slice tests and Testcontainers](https://steelreed.com/en/posts/test-spring-boot-slice-va-testcontainers/). For a service that is mostly CRUD, having more integration tests than unit tests is normal.
+| | Unit test | Integration test |
+| --- | --- | --- |
+| Checks | How big a discount, how to normalise an email, whether to check duplicates before hashing | The query, column names, the JSON returned |
+| Why | Runs in a few milliseconds, no Spring or database | A mock can't tell you anything about these |
+
+For a service that is mostly CRUD, more integration tests than unit tests is normal. See [slice tests and Testcontainers](https://steelreed.com/en/posts/test-spring-boot-slice-va-testcontainers/).
 
 ## Writing a JUnit and Mockito test with Arrange, Act, Assert
 
-The example below signs up an account with an email that already exists. It has three parts, prepare, call and check, usually called Arrange, Act, Assert.
+**Split a test into three parts: prepare, call, check. Let the mock accept only one exact value, so wrong arguments turn the test red.**
 
 ```java
 @ExtendWith(MockitoExtension.class)                   // strict stubs: an unused stub fails the test
@@ -155,19 +164,29 @@ class UserServiceTest {
 // fails without trim/toLowerCase (the stub doesn't match), fails if check and hash swap places
 ```
 
-I tried breaking the service in two ways. Without the trimming and lowercasing, the mock no longer recognises the email, there is no exception, and the test fails. With the password hashed first, Mockito reports `NeverWantedButInvoked`. The test catches both because of two small details: the email going in is deliberately messy, and the mock accepts only one exact string.
+I tried breaking the service in two ways, and the test caught both:
 
-The name is worth some effort too. When CI is red, it is the first line you read, so let it say what was expected.
+| Broken by | Why the test fails |
+| --- | --- |
+| Removing the trimming and lowercasing | The mock doesn't recognise the email, so there is no exception |
+| Hashing the password before the duplicate check | `NeverWantedButInvoked` |
 
-Spring Boot 4 uses JUnit 6 and Mockito 5, and the code above runs there just as it does on JUnit 5. In tests that load Spring, `@MockBean` has been removed; use `@MockitoBean`.
+- Let the test's name say what was expected, because it is the first line you read when CI is red.
+- Spring Boot 4 uses JUnit 6 and Mockito 5, and the code above runs just as on JUnit 5. In tests that load Spring, `@MockBean` has been removed, so use `@MockitoBean`.
 
 ## When to mock and when to use real objects
 
-I only mock things that make a test slow or reach outside, and whose interface the team wrote: a repository, a notification sender. For `Money`, DTOs and entities, just `new` the real thing. Mock `Money`, and you are only checking a number you set up yourself, while the addition inside never runs. Put someone else's SDK behind an interface of your own and mock that.
+**Only mock things that make a test slow or reach outside, and whose interface the team wrote. Use real objects for the rest.**
 
-If something only feeds data to the code, tell it what to return (a stub) and check the final result. Save `verify` for when the call itself is the result, such as a mail being sent or nothing being saved. Verify everything, and each change to how the code is written inside turns a pile of tests red with nothing actually wrong.
+| What you need | What to do |
+| --- | --- |
+| A repository, a notification sender | Mock |
+| `Money`, DTOs, entities | Just `new` them. With a mocked `Money`, the addition inside never runs |
+| Someone else's SDK | Put it behind your own interface and mock that |
 
-Mockito also fails a test when a `when` line is never used. It is a little annoying, but it tells you the test and the code have drifted apart. Delete the extra line; don't add `lenient()` to turn the error off.
+If something only feeds data to the code, tell it what to return (a stub) and check the final result. Save `verify` for when the call itself is the result, such as a mail being sent. Verify everything, and each internal change turns a pile of tests red.
+
+Mockito fails a test when a `when` line is never used, because the test and the code have drifted apart. Delete the extra line, don't add `lenient()`.
 
 ## Exercises
 

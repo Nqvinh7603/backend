@@ -79,7 +79,7 @@ new BufferedInputStream(new FileInputStream(f));
 - Raising ulimit to "fix" a file descriptor leak.
 ::::
 
-A service reads a 20 MB file and counts the bytes. The file is already in RAM because it was just written, and it still takes 7 seconds. A colleague changes two lines and it drops to about 10 ms.
+A service reads a 20 MB file and counts the bytes. The file is already in RAM, yet this takes 7 seconds. A colleague changes two lines and it drops to about 10 ms.
 
 ```java
 // Slow: each read() enters the kernel. 20 MB ~ 7 s
@@ -99,15 +99,13 @@ try (var in = new BufferedInputStream(new FileInputStream(path), 64 * 1024)) {
 try (var in = Files.newInputStream(path)) { in.transferTo(out); }
 ```
 
-`FileInputStream` keeps nothing for you. Every `read()` switches to the kernel, asks for one byte, and comes back. One trip takes less than a microsecond, but 20 MB is almost 21 million trips. Reading in 64 KB blocks leaves a few hundred. Writing with `write(int)` behaves the same way.
+With `FileInputStream`, every `read()` is a trip into the kernel for one byte. Each takes under a microsecond, but 20 MB means almost 21 million of them. Reading 64 KB blocks takes only a few hundred. `write(int)` behaves the same way.
 
 ## Blocking I/O, non-blocking I/O and epoll
 
-That example is slow because it calls the kernel far too often. Networks and databases are the opposite: very few calls and very long waits. A round trip inside one datacenter takes 0.1 to 0.5 ms, and a query can take tens of milliseconds. During that time the CPU has nothing to do for this request.
+**With networks and databases, a program makes few calls and waits long. `epoll` takes the whole list of connections and reports only the ready ones.**
 
-The old way is to let the thread stand and wait (blocking). It is easy to write and easy to read, but every connection holds a thread, and real threads are limited. The second way is to keep asking "any data yet?" (non-blocking), which burns CPU for nothing.
-
-The third way hands the whole list to the kernel: here are 10,000 connections, call me when one of them has data. On Linux this is `epoll`. You register each connection once, and each time you ask you only get back the ones that are ready.
+A round trip inside one datacenter takes 0.1 to 0.5 ms, and a query can take tens of ms. The CPU has nothing to do for this request meanwhile.
 
 ```mermaid
 flowchart LR
@@ -117,23 +115,43 @@ flowchart LR
     R -->|"epoll_wait"| L["Event loop handles ready fds"]
 ```
 
-Its predecessors, `select` and `poll`, go through the whole list on every call, so with 10,000 connections and only 5 active, they still scan 10,000. On Linux, Redis, Nginx and Netty all use `epoll`, and so does Tomcat these days.
+| Way of waiting | What it does | Trade-off |
+| --- | --- | --- |
+| Blocking | The thread stands and waits | Easy to write, but each connection holds a thread, and real threads are limited |
+| Non-blocking | Keeps asking "any data yet?" | Wastes CPU |
+| `select`, `poll` | Hand the kernel a list, which is checked in full on every call | With 10,000 connections and only 5 ready, it still goes through 10,000 |
+| `epoll` (Linux) | Register each connection once, and each call returns only the ready ones | |
+
+On Linux, Redis, Nginx, Netty and today's Tomcat all use `epoll`.
 
 ## Which thread runs code in Tomcat, Netty and virtual threads
 
-These frameworks all use `epoll` but differ in the next step: which thread runs your code once the data is there.
+**These frameworks all use `epoll`. They differ in which thread runs your code once data has arrived.**
 
-Tomcat gives that work to a pool of 200 threads. It can hold 8,192 connections but handles only 200 requests at a time, and request 201 waits. For an ordinary CRUD service that is enough. It falls short when thousands of requests are waiting on a slow API at once.
+| Type | Thread that runs your code | Good for | Limit |
+| --- | --- | --- | --- |
+| Tomcat | A pool of 200 threads | Ordinary CRUD services | Holds 8,192 connections but handles 200 requests at a time. Falls short when thousands wait on a slow API |
+| Netty, WebFlux | The few threads watching connections (event loops) | Gateways, streaming | Code must not block the thread: one 500 ms JDBC query makes every connection on it wait |
+| Virtual threads | Written like blocking code, without holding a real thread while waiting | Services that mostly call databases and HTTP | The connection pool, 10 connections by default in HikariCP |
 
-Netty, and WebFlux on top of it, runs your code right on the few threads that watch the connections, called event loops. Very few threads hold a great many connections, which suits gateways and streaming. The condition is that your code never blocks that thread. A 500 ms JDBC query there makes every connection on the same thread wait.
+For a service that mostly calls databases and HTTP, I choose virtual threads first, turned on with `spring.threads.virtual.enabled=true`.
 
-Virtual threads let you write the old way without holding a real thread while you wait. Turn them on with `spring.threads.virtual.enabled=true`. For a service that mostly calls a database and other HTTP APIs, this is my first choice. The limit of 200 requests is gone, and the next limit is the connection pool, where HikariCP defaults to 10 connections. That limit is useful because it keeps the database from being overloaded, as long as there is a maximum wait for getting a connection. Don't raise the pool to hundreds just because you now have many threads.
+A small connection pool keeps the database from being overloaded, as long as you set a maximum wait for getting a connection. Don't raise it to hundreds just because you now have many threads.
 
 ## The page cache and fsync when writing files
 
-When writing a file, many people don't realise that the program hasn't waited for the disk at all. `write()` reports success once the data is in the kernel's RAM, called the page cache. It reaches the disk about 30 seconds later. If the app dies, that is fine; if the power goes out in between, the data is lost.
+**`write()` reports success when the data has only reached the kernel's RAM (the page cache). It reaches the disk about 30 seconds later.**
 
-When you need to be sure, call `FileChannel.force(true)` and wait for the disk to answer. That wait is expensive, so databases put many transactions into one flush. Kafka chose another way and relies on copies on other machines, as described in [the Kafka post](https://steelreed.com/en/posts/kafka-vi-sao-nhanh-va-ben/). For temporary files and ordinary logs you don't need to do anything.
+| What happens in the meantime | The data |
+| --- | --- |
+| Only the app dies | Still there |
+| The power goes out | Lost |
+
+When you need to be sure, call `FileChannel.force(true)` and wait for the disk to answer. That wait is expensive, so:
+
+- Databases put many transactions into one flush.
+- Kafka relies on copies on other machines, as described in [the Kafka post](https://steelreed.com/en/posts/kafka-vi-sao-nhanh-va-ben/).
+- Temporary files and ordinary logs need nothing.
 
 ## Exercises
 

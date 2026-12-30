@@ -75,21 +75,24 @@ PostgreSQL giữ dữ liệu gốc, Elasticsearch là bản sao. Đồng bộ b�
 - Chỉ lưu bản bỏ dấu thì "bàn", "bán", "bạn" thành một từ.
 ::::
 
-Trang đặt homestay cần một ô tìm kiếm: gõ "nha go da lat" không dấu cũng ra "Nhà gỗ Đà Lạt", lọc được theo giá, số khách và bán kính 5 km. PostgreSQL làm được khá nhiều phần này với `tsvector`, `pg_trgm` và PostGIS, và mình vẫn khuyên bắt đầu ở đó. Team này đã đi tới chỗ cần xếp kết quả theo độ liên quan và đếm số homestay theo từng bộ lọc, nên chuyển sang Elasticsearch.
-
-Mapping đầu tiên viết trong một buổi chiều và chạy ngay. Vài hôm sau người dùng báo ba lỗi: gõ không dấu thì không ra, sắp theo giá thì lộn xộn, còn lọc "giường đôi cho 4 khách" lại hiện ra homestay không hề có phòng như vậy. Ba lỗi này đến từ ba chỗ khác nhau: analyzer, kiểu của field giá và cách lưu mảng phòng.
+Trang đặt homestay chuyển sang Elasticsearch vì cần xếp kết quả theo độ liên quan và đếm số homestay theo từng bộ lọc. Chưa cần tới mức đó thì bắt đầu với PostgreSQL (`tsvector`, `pg_trgm`, PostGIS). Vài hôm sau người dùng báo ba lỗi: gõ "nha go da lat" không ra "Nhà gỗ Đà Lạt", sắp theo giá lộn xộn, và lọc "giường đôi cho 4 khách" ra homestay không có phòng như vậy.
 
 ## Analyzer và inverted index với tiếng Việt có dấu
 
-Với một field kiểu `text`, Elasticsearch không tìm trên nguyên câu. Câu đi qua analyzer, được cắt thành từng từ rồi đưa vào inverted index (chỉ mục ngược), nơi mỗi từ đi kèm danh sách document chứa nó. Câu người dùng gõ cũng đi qua đúng analyzer đó rồi được tra trong inverted index.
+**Elasticsearch tìm trên từng từ do analyzer cắt ra, nên analyzer giữ dấu thì gõ không dấu sẽ không khớp.**
 
-Analyzer mặc định, `standard`, giữ nguyên dấu. "Nhà gỗ Đà Lạt" thành `nhà, gỗ, đà, lạt`, và "da lat" không khớp từ nào. Thêm bộ lọc `asciifolding` thì inverted index có `nha, go, da, lat`, chữ `đ` cũng thành `d`.
+Từ cắt ra được đưa vào inverted index (chỉ mục ngược), nơi mỗi từ đi kèm danh sách document chứa nó. Chữ người dùng gõ cũng qua đúng analyzer đó.
 
-Bỏ hết dấu thì "bàn", "bán" và "bạn" lại thành một. Vì vậy nên lưu hai bản của cùng cái tên, một có dấu và một không, rồi cho bản có dấu điểm cao hơn. Người gõ đủ dấu được kết quả sát hơn, người gõ không dấu vẫn tìm ra.
+| Analyzer | "Nhà gỗ Đà Lạt" thành | "da lat" có khớp không |
+| --- | --- | --- |
+| `standard` (mặc định) | `nhà, gỗ, đà, lạt` | Không |
+| Thêm `asciifolding` | `nha, go, da, lat` | Có |
+
+Chỉ giữ bản bỏ dấu thì "bàn", "bán" và "bạn" thành một từ. Nên lưu cả hai bản và cho bản có dấu điểm cao hơn.
 
 ## Doc values để sort, BKD tree để lọc theo khoảng
 
-Inverted index tìm nhanh nhưng không sort được. Để sort và đếm, Elasticsearch lưu thêm một bản theo cột gọi là doc values. Để lọc theo khoảng số, ngày và toạ độ, nó dùng cấu trúc BKD tree:
+**Mỗi cấu trúc lưu trữ phục vụ một kiểu truy vấn, nên phải chọn kiểu field theo việc bạn sẽ làm với nó.**
 
 ```mermaid
 flowchart LR
@@ -99,17 +102,27 @@ flowchart LR
   D --> S["_source: trả JSON gốc"]
 ```
 
-Field `text` không có doc values. Muốn sort theo tên thì thêm một field con kiểu `keyword`, thường đặt là `name.raw`, nơi chuỗi được giữ nguyên. Đừng bật `fielddata: true` để sort trên field `text`, vì cách đó tốn nhiều bộ nhớ và sort theo từng từ đã bị cắt rời.
+| Nhu cầu | Nên dùng | Tránh |
+| --- | --- | --- |
+| Sort theo tên | Field con `keyword`, thường đặt là `name.raw` | `fielddata: true` trên `text`: tốn bộ nhớ và sort theo từng từ rời |
+| Lọc và sort theo giá | `long` cho một con số | `float_range`, kiểu lưu khoảng có hai đầu như giá theo mùa |
 
-Lỗi sắp giá cũng nằm ở kiểu field. Team dùng `float_range` cho giá trung bình, nghe hợp lý vì "giá nằm trong khoảng", nhưng kiểu này để lưu một khoảng có hai đầu, như giá theo mùa. Một con số thì dùng `long`.
+Field `text` không có doc values, bản lưu theo cột dùng để sort và đếm. Lỗi sắp giá là do team dùng `float_range` cho giá trung bình.
 
 ## Dùng `nested` để lọc đúng từng phần tử trong mảng object
 
-Ví dụ một homestay có hai phòng: một giường đôi cho 2 khách, một giường tầng cho 4 khách. Mảng phòng mặc định là kiểu `object`, và Elasticsearch trải phẳng nó thành hai danh sách rời: các loại giường và các số khách. Lọc "giường đôi" và "4 khách" thì mỗi danh sách đều có giá trị cần tìm, nên homestay này khớp dù không có phòng nào như vậy.
+**Mảng `object` bị trải phẳng nên điều kiện khớp nhầm giữa các phần tử. `nested` xét điều kiện trên từng phần tử.**
 
-Đổi sang `nested` thì mỗi phòng thành một document con ẩn, điều kiện được xét trên từng phòng. Đổi lại, sửa một phòng là ghi lại cả homestay, nên đừng dùng `nested` cho thứ thay đổi liên tục như review.
+Homestay có một phòng giường đôi cho 2 khách và một phòng giường tầng cho 4 khách, lọc "giường đôi" và "4 khách":
 
-Khi viết truy vấn, chỉ đặt chữ cần xếp hạng trong `must`. Điều kiện có hoặc không thì đặt trong `filter`, vừa khỏi tính điểm vừa có thể được cache. Đoạn này chạy trên Elasticsearch 8.15:
+| Kiểu | Lưu thế nào | Kết quả |
+| --- | --- | --- |
+| `object` (mặc định) | Hai danh sách rời: loại giường, số khách | Khớp nhầm |
+| `nested` | Mỗi phòng một document con ẩn | Không khớp, đúng |
+
+Đổi lại, sửa một phòng là ghi lại cả homestay. Đừng dùng `nested` cho thứ thay đổi liên tục như review.
+
+Chữ cần xếp hạng đặt ở `must`. Điều kiện có hoặc không đặt ở `filter`, khỏi tính điểm và có thể được cache (Elasticsearch 8.15):
 
 ```json
 GET homestays/_search
@@ -129,11 +142,14 @@ GET homestays/_search
 
 ## Đồng bộ PostgreSQL sang Elasticsearch và độ trễ refresh
 
-Dữ liệu trong Elasticsearch luôn chậm hơn database một chút. Document vừa ghi phải chờ lần refresh kế tiếp, mặc định khoảng một giây, mới tìm thấy. Ép `?refresh=true` sau mỗi lần ghi sẽ làm việc ghi chậm hẳn.
+**Elasticsearch luôn chậm hơn database một chút, nên dùng nó để tìm, còn phòng trống thì hỏi PostgreSQL.**
 
-Việc đồng bộ từ PostgreSQL sang cũng có độ trễ và có thể bị gián đoạn. Ghi vào database rồi gọi luôn Elasticsearch trong cùng hàm thì sớm muộn hai bên lệch nhau. Dùng outbox hoặc CDC, lấy khoá chính làm `_id`, và gửi kèm version với `version_type=external` để sự kiện cũ tới muộn không đè lên bản mới. [Câu về đồng bộ](https://steelreed.com/interview/data-modeling/sync-database-to-elasticsearch/) đi kỹ phần này.
+- Document mới chờ lần refresh kế tiếp, khoảng một giây, mới tìm thấy. Ép `?refresh=true` mỗi lần ghi làm ghi chậm hẳn.
+- Đừng ghi database rồi gọi Elasticsearch trong cùng hàm, sớm muộn hai bên lệch nhau. Dùng outbox hoặc CDC, xem [câu về đồng bộ](https://steelreed.com/interview/data-modeling/sync-database-to-elasticsearch/).
+- Lấy khoá chính làm `_id`, gửi version với `version_type=external` để sự kiện cũ tới muộn không đè bản mới.
+- Kiểu field không sửa tại chỗ được. Cho app đọc ghi qua alias từ đầu, khi đổi mapping thì tạo index mới, chép dữ liệu rồi chuyển alias.
 
-Kiểu field đã tạo thì không sửa tại chỗ được, nên ngay từ đầu cho app đọc ghi qua một alias. Khi cần đổi mapping, tạo index mới, chép dữ liệu sang rồi chuyển alias. Còn phòng trống hay không thì hỏi PostgreSQL. Elasticsearch lọc ra vài trăm homestay, database kiểm lịch và khoá phòng lúc đặt.
+Elasticsearch lọc ra vài trăm homestay, database kiểm lịch và khoá phòng lúc đặt.
 
 ## Bài tập
 

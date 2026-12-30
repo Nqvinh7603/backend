@@ -16,13 +16,13 @@ tags: [mybatis, spring-boot, sql-mapper, sql-injection, resultmap]
 With MyBatis you write the SQL yourself, and it binds the parameters and turns the result into objects. Every value goes through `#{}`; `${}` copies the raw string into the statement, so keep it for column names you have checked against a list. When a column name doesn't match a field name the field stays `null` without a word, so turn on `map-underscore-to-camel-case` from day one.
 :::
 
-You join a bank project. The customer table has 80 columns, the monthly report joins 6 tables, and every query has to be reviewed by the DBA before production. With JPA the SQL is generated at runtime, so there is nothing to hand over for review. With plain JDBC you read each of those 80 columns out of a `ResultSet` yourself.
-
-MyBatis sits between the two. You write the SQL, and it binds the parameters, runs the statement and turns each row into an object. It doesn't watch your objects and save them the way JPA does: to change a row, you write the `UPDATE` for it.
+A banking project has a customer table with 80 columns, a monthly report joining 6 tables, and a DBA who approves every SQL statement. JPA generates SQL at run time, so there is nothing ready to approve. With plain JDBC you read each column yourself. MyBatis sits in between: you write the SQL, and it binds parameters, runs it and turns rows into objects.
 
 ## Writing a mapper interface with @Mapper and @Select
 
-Add `mybatis-spring-boot-starter` (the 4.x line for Spring Boot 4), then write an interface:
+**You only write an interface with the SQL. MyBatis creates a proxy at startup and runs the SQL that belongs to the method you call.**
+
+Add `mybatis-spring-boot-starter` (the 4.x line for Spring Boot 4), then write:
 
 ```java
 @Mapper
@@ -43,8 +43,6 @@ public interface UserMapper {
 User u = userMapper.findById(7);           // User(id=7, userName=an, status=ACTIVE)
 ```
 
-No class implements `UserMapper`. At startup MyBatis creates a proxy, and when you call a method it looks up the SQL that belongs to it and runs that.
-
 ```mermaid
 flowchart TB
   C["Service calls userMapper.findById(7)"] --> P["Proxy created by MyBatis"]
@@ -54,29 +52,54 @@ flowchart TB
   R --> O["Return a User object"]
 ```
 
+MyBatis doesn't save objects for you like JPA. To change a row, write an `UPDATE` for it.
+
 ## Turning on map-underscore-to-camel-case to avoid null fields
 
-The first run very often looks like this: `id` is right, `status` is right, `userName` is `null`. MyBatis matches columns to fields by name. The column is `user_name`, the field is `userName`, it treats them as two different names and skips the column without a warning.
+**MyBatis matches columns to fields by name. When the names differ, the field is `null` with no warning.**
 
-Turning on `map-underscore-to-camel-case`, as in the code above, fixes nearly all the columns. For abbreviated names like `cust_nm`, use an alias in the `SELECT`, or write a `resultMap` if several queries need it. With an 80-column table, have a test that reads one row back and checks that every field is non-`null`, because it is easy to miss one when checking by eye.
+| Case | What to do |
+| --- | --- |
+| `user_name` and `userName` | Turn on `map-underscore-to-camel-case` |
+| Abbreviated names like `cust_nm` | Add an alias in the `SELECT`, or a `resultMap` if several queries use it |
+| A table with 80 columns | Write a test that reads a row back and checks every field is not `null` |
 
-Be careful when `User` is a record. By default MyBatis then calls the constructor and fills it in the order of the columns in the `SELECT`, ignoring names. `findByStatus` above only selects two columns, so it would throw, and if you swap two columns of the same type the data goes into the wrong fields without any error. I use plain classes for MyBatis results.
+If `User` is a record, MyBatis by default matches by column order and ignores names. `findByStatus` selects two columns, so it throws, and swapping two columns of the same type silently puts data in the wrong fields. I use a normal class.
 
 ## Telling #{} from ${} to prevent SQL injection
 
-In `findByStatus`, `#{status}` becomes a `?` and the value is sent separately, so whatever the user types, the database only ever compares it as a string. `${sort}` is copied into the statement as is. If someone sends `id; DROP TABLE users`, the SQL string now holds two statements. The PostgreSQL driver runs both. MySQL blocks that by default, but an attacker can still put a subquery into the `ORDER BY` to probe your data.
+**Use `#{}` for every value. `${}` is copied into the SQL as is, so keep it for column and table names checked against an allowlist.**
 
-So every value uses `#{}`. Keep `${}` for column and table names, where a `?` isn't allowed, and check them against a list of allowed names written in Java. When you review code, search the mappers for every `${` and trace where the value comes from.
+| Syntax | Becomes | A user sends `id; DROP TABLE users` |
+| --- | --- | --- |
+| `#{status}` | A `?`, with the value sent separately | Just a string to compare |
+| `${sort}` | Text inside the SQL | PostgreSQL runs both statements. MySQL blocks that by default, but a subquery can still go into `ORDER BY` to probe your data |
+
+A `?` can't stand for a column or table name, so check those against a list in Java. When reviewing code, search the mappers for `${` and trace each value.
 
 ## Moving long SQL into an XML mapper file
 
-A 6-table join inside an annotation is hard to read and hard to send to a DBA. Move it to `UserMapper.xml` and the calling code stays the same. The file's `namespace` must be the full name of the interface, and the tag's `id` must equal the method name. Get one letter wrong, or put the file somewhere `mybatis.mapper-locations` doesn't look, and you only find out on the first call: `Invalid bound statement (not found)`. Optional conditions, bulk inserts and paging are in [part 2](https://steelreed.com/en/posts/mybatis-nang-cao-dynamic-sql-cache-batch/).
+**Move long SQL into `UserMapper.xml`, where it is easier to read and to send to a DBA. The calling code stays the same.**
+
+Three things must match, or you get `Invalid bound statement (not found)` only when the method is called:
+
+- `namespace` is the full name of the interface.
+- The tag's `id` equals the method name.
+- The file is where `mybatis.mapper-locations` points.
+
+Optional conditions, bulk inserts and paging are in [part 2](https://steelreed.com/en/posts/mybatis-nang-cao-dynamic-sql-cache-batch/).
 
 ## Choosing between MyBatis and JPA for a project
 
-With a few dozen tables your own team designed and mostly create, update and delete, JPA needs far less code. MyBatis is worth it when the schema already exists with strange column names, when reports have many joins, or when SQL must be reviewed first, as in the project above.
+**Choose JPA when most of the work is create, update and delete. Choose MyBatis when the SQL is complex or needs approval.**
 
-You can use both in one app, JPA for the everyday writes and MyBatis for the reports. Just remember that MyBatis can't see changes JPA is still holding in memory, so within one transaction call `flush()` before you call the mapper.
+| Project | Choose |
+| --- | --- |
+| A few dozen tables your team designed, mostly create, update, delete | JPA, with much less code |
+| An existing schema with odd column names, reports with many joins, SQL that needs approval | MyBatis |
+| Both kinds of work | JPA for create, update, delete and MyBatis for reports |
+
+With both in one transaction, call `flush()` before the mapper, because MyBatis can't see changes JPA still holds in memory.
 
 ## Exercises
 

@@ -90,15 +90,17 @@ This is the timeline of an incident caused by adding a column in production:
 14:10  the report finishes, the API comes back
 ```
 
-That `ALTER` had been rehearsed and took 3 ms. There is nothing wrong with the statement itself. It spent those ten minutes waiting for a lock on `orders`.
+That `ALTER` had been rehearsed and took 3 ms. It spent those ten minutes waiting for a lock on `orders`.
 
 ## ALTER TABLE waiting for a lock blocks every later query
 
-Adding a nullable column only edits the table's description (its metadata) and doesn't touch the data, so it's quick however big the table is. But to edit the description it needs one moment when nobody is using the table. The report was in the middle of reading, so the `ALTER` waited.
+**Give every migration a `lock_timeout` of a few seconds, because while an `ALTER` waits for its lock, every later query waits too.**
 
-Locks are handed out in order of arrival. The customers' `SELECT`s came after the `ALTER`, so they queued behind it, although they and the report would never have got in each other's way. A few seconds later the connection pool was empty. In `pg_stat_activity` you would see a long line of `wait_event = relation` on `orders`.
+1. The report is in the middle of reading `orders`.
+2. The `ALTER` only edits the table's description (its metadata), but needs one moment when nobody is using the table, so it waits.
+3. Locks are handed out in order of arrival, so later `SELECT`s queue behind the `ALTER`. A few seconds later the connection pool is empty.
 
-While it's happening, cancel the `ALTER` with `pg_cancel_backend` and the queue moves again at once. To keep it from happening next time, limit how long it may wait for the lock:
+While it's happening, cancel the `ALTER` with `pg_cancel_backend` and the queue moves again at once. To prevent it next time, limit the wait for the lock:
 
 ```sql
 SET lock_timeout = '3s';                     -- PostgreSQL
@@ -117,13 +119,15 @@ ALTER TABLE orders ADD CONSTRAINT note_nn NOT NULL note NOT VALID;
 ALTER TABLE orders VALIDATE CONSTRAINT note_nn;
 ```
 
-If it can't get the lock within 3 seconds, the migration fails and you run it again later. One failed deploy is still better than an API that stops responding. Run long reports on a replica. If `CREATE INDEX CONCURRENTLY` fails halfway, it leaves an index marked `INVALID` behind, which you have to drop and create again.
+- If it can't get the lock within 3 seconds, the migration fails and you run it again later. That is still better than an API that stops responding.
+- Run long reports on a replica.
+- If `CREATE INDEX CONCURRENTLY` fails halfway, it leaves an `INVALID` index, which you have to drop and create again.
 
-Don't rename a column or change its type in one statement, because the old version of the code is still running while you deploy. Add the new column, write to both, copy the old data in batches, move the reads over, and only then drop the old one. This is called expand/contract.
+Rename a column or change its type in steps, because the old code still runs while you deploy: add the new column, write to both, copy old data in batches, move the reads over, then drop the old one. This is called expand/contract.
 
 ## Use real columns for filtering and JSON for display
 
-When adding a column still meant copying the whole table, people created `c1` to `c6` in advance, and a few years later nobody remembered what `c4` was. Adding a column takes a few milliseconds now, so there is no need to create them in advance.
+**Make a real column out of anything you filter, join or constrain. Keep what is only displayed and rarely filled in as JSON.**
 
 ```mermaid
 flowchart TD
@@ -134,19 +138,34 @@ flowchart TD
   ADD -.->|"metadata lock"| ML["short lock_timeout + retry"]
 ```
 
-A referral code, which you will search by and which must be unique, is a real column. The color of one product and the capacity of another, different for each kind and only there to be shown, can live in JSON. If you occasionally filter on a JSON field, put an index on the expression as above. When that field appears in most of your `WHERE` clauses, promote it to a column.
+A referral code is a real column, while color or capacity can live in JSON. If you occasionally filter on a JSON field, index the expression as above. When it appears in most of your `WHERE` clauses, promote it to a column.
+
+Don't create spare columns `c1` to `c6`, because adding a column takes only a few milliseconds now.
 
 ## Use DECIMAL for money, timestamptz for time, BIGINT for ids
 
-A few types are painful to fix if you choose wrong at the start. Money goes into `DECIMAL` or an integer in the smallest unit, never `FLOAT`, which can't hold 0.1 exactly. For time, PostgreSQL has `timestamptz`. On MySQL, `TIMESTAMP` converts itself to the connection's time zone and only reaches the year 2038, while `DATETIME` keeps exactly what you wrote. If a table may grow large, make its id a `BIGINT` right away, because changing a column's type means rewriting the whole table.
+**Choose the right type for money, time and ids at the start, because changing a column's type means rewriting the whole table.**
+
+| Data | Type |
+| --- | --- |
+| Money | `DECIMAL`, or an integer in the smallest unit. `FLOAT` can't hold 0.1 exactly |
+| Time, PostgreSQL | `timestamptz` |
+| Time, MySQL | `TIMESTAMP` follows the connection's time zone and only reaches 2038. `DATETIME` keeps exactly what you wrote |
+| Id of a table that may grow large | `BIGINT` |
 
 ## Joining a view with GROUP BY makes a query slow
 
-A view is a query with a name, handy for hiding joins or keeping an old name alive after a table changes. It stores no data, except for a materialized view, which reads fast but shows the numbers from its last refresh.
+**A view is just a query with a name, so joining one with `GROUP BY` can make the database compute nearly all of it.**
 
-Take a view that counts each author's posts, over 2 million posts. A query that joins three authors to it looks light but takes 65 ms, because the database counts for nearly every author before picking the three. Written directly, counting each one separately with `LATERAL`, it takes 0.05 ms. When you find a view inside a slow query, open its definition and look for a `GROUP BY`.
+Take a view that counts each author's posts, over 2 million posts, when you need three authors:
 
-In PostgreSQL a view also runs with the rights of whoever created it. If a table has row-level security and you read it through a view, that security is skipped, unless the view was created with `security_invoker = true`.
+| How it is written | Time |
+| --- | --- |
+| Join the view, the database counts nearly every author | 65 ms |
+| Count each author separately with `LATERAL` | 0.05 ms |
+
+- A materialized view does store data. It reads fast but shows the numbers from its last refresh.
+- A PostgreSQL view runs with its creator's rights, so it skips the table's row-level security unless created with `security_invoker = true`.
 
 ## Exercises
 

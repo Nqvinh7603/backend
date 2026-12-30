@@ -76,15 +76,16 @@ Readiness quyết định pod có nhận traffic không, liveness quyết địn
 - Không xoá feature flag sau khi tính năng đã bật hẳn.
 ::::
 
-Team deploy rolling một service 6 pod. Lần nào cũng vậy, client thấy 40 tới 60 lỗi 502 rồi mọi thứ trở lại bình thường. Chưa kịp sửa chuyện đó thì tới một bản đổi tên cột `phone` thành `phone_number`. Migration vừa chạy xong, ba pod cũ chưa kịp thay lỗi ngay lập tức, vì cột chúng đang đọc không còn nữa.
-
-Hai chuyện trông chẳng liên quan, nhưng cùng xảy ra trong một khoảng: lúc pod cũ và pod mới cùng sống. Rolling update thay pod từng ít một, nên khoảng đó lần deploy nào cũng có.
+Team deploy rolling một service 6 pod, lần nào client cũng thấy 40 tới 60 lỗi 502. Rồi một bản đổi tên cột `phone` thành `phone_number`: migration vừa xong, ba pod cũ chưa kịp thay lỗi ngay. Cả hai xảy ra trong lúc pod cũ và pod mới cùng sống.
 
 ## Tránh lỗi 502 khi rolling update bằng readiness và preStop
 
-Một phần lỗi 502 đến từ pod mới, vì nó nhận request khi Spring còn đang khởi động. Readiness probe lo chỗ này: pod chưa báo sẵn sàng thì Service chưa gửi gì tới.
+**Pod mới phải báo sẵn sàng rồi mới nhận request, pod cũ phải chờ Ingress ngừng gửi rồi mới tắt.**
 
-Phần còn lại đến từ pod cũ. Khi tắt một pod, Kubernetes vừa gửi SIGTERM vừa gỡ pod khỏi danh sách nhận traffic, hai việc chạy song song. App ngừng nhận kết nối ngay, còn Ingress vài giây sau mới biết. Request rơi vào vài giây đó thành 502.
+Lỗi 502 đến từ hai phía:
+
+- Pod mới nhận request khi Spring còn đang khởi động.
+- Pod cũ nhận SIGTERM là ngừng nhận kết nối, còn Ingress vài giây sau mới biết.
 
 ```properties
 # application.properties
@@ -111,17 +112,27 @@ spec:
             preStop: { exec: { command: ["sleep", "10"] } }   # chờ endpoints cập nhật
 ```
 
-`preStop` bắt pod chờ 10 giây rồi app mới nhận SIGTERM, đủ để Ingress ngừng gửi tới. Sau đó app có tối đa 30 giây làm nốt việc đang dở. `terminationGracePeriodSeconds` tính cho cả hai đoạn nên phải lớn hơn 40. Quá hạn thì Kubernetes gửi SIGKILL và request đang chạy bị ngắt. `server.shutdown=graceful` đã là mặc định từ Spring Boot 3.4, ghi ra cho ai còn ở bản cũ. Còn `maxUnavailable: 0` giữ đủ số pod trong suốt lúc thay, đổi lại rollout chậm hơn và cluster phải còn chỗ cho một pod dư.
+| Cấu hình | Vì sao |
+| --- | --- |
+| `preStop` | Chờ 10 giây rồi app mới nhận SIGTERM, đủ để Ingress ngừng gửi |
+| `terminationGracePeriodSeconds` | Phải lớn hơn 40 (10 giây chờ, 30 giây làm nốt việc). Quá hạn là SIGKILL ngắt request |
+| `server.shutdown=graceful` | Mặc định từ Spring Boot 3.4 |
+| `maxUnavailable: 0` | Giữ đủ số pod, đổi lại rollout chậm hơn và cluster phải chứa được một pod dư |
 
 ## Liveness probe không nên kiểm tra database
 
-Readiness trượt thì pod tạm thời không nhận traffic. Liveness trượt thì container bị khởi động lại. Nhiều nơi trỏ cả hai vào cùng một endpoint có kiểm tra database. Tới hôm database chậm, liveness trượt ở mọi pod, cả cụm khởi động lại cùng lúc rồi cùng mở kết nối mới vào database đang quá tải. Liveness chỉ nên nhìn trạng thái bên trong app.
+**Liveness có kiểm tra database thì lúc database chậm, mọi pod khởi động lại cùng lúc và làm nó quá tải thêm.**
 
-Dòng `readinessState,db` ở trên có cả lợi và hại. Nếu chỉ một pod mất kết nối tới database, pod đó ngừng nhận traffic, đúng như mình muốn. Nhưng nếu database ngừng hẳn thì mọi pod cùng ngừng nhận traffic. App nào vẫn phục vụ được một phần khi không có database thì nên bỏ `db` đi.
+| Probe | Trượt thì sao | Nên kiểm tra |
+| --- | --- | --- |
+| Readiness | Pod tạm thời không nhận traffic | Có thể gồm `db`, để pod mất kết nối ngừng nhận traffic |
+| Liveness | Container bị khởi động lại | Chỉ trạng thái bên trong app |
+
+Database ngừng hẳn thì `readinessState,db` làm mọi pod ngừng nhận traffic. App vẫn phục vụ được một phần khi thiếu database thì bỏ `db` đi.
 
 ## Đổi tên cột không downtime bằng expand/contract
 
-Quay lại cột `phone`. Migration phải chạy được với bản code ngay trước nó, nên việc đổi tên được chia ra nhiều release. Cách này gọi là expand/contract:
+**Migration phải chạy được với bản code ngay trước nó, nên việc đổi tên cột chia ra nhiều release.**
 
 1. Thêm cột `phone_number`, code ghi vào cả hai cột.
 2. Chép dữ liệu cũ sang theo từng lô.
@@ -129,11 +140,13 @@ Quay lại cột `phone`. Migration phải chạy được với bản code ngay
 4. Ngừng ghi cột cũ.
 5. Theo dõi thêm một thời gian rồi mới xoá `phone`.
 
-Nếu chỉ vì cái tên mới đẹp hơn thì mình sẽ không đổi. Nhưng đã phải đổi thì đi thế này, bước nào hỏng cũng lùi lại được một bước. `kubectl rollout undo` chỉ đưa code về, còn cột đã `DROP` thì dữ liệu mất theo. API và message giữa các service cũng vậy: thêm field lúc nào cũng được, xoá field thì phải đợi mọi bên ngừng dùng.
+Bước nào hỏng cũng lùi lại được. `kubectl rollout undo` chỉ đưa code về, cột đã `DROP` thì mất dữ liệu. Đừng đổi chỉ vì tên đẹp hơn.
+
+API và message giữa các service cũng vậy: thêm field lúc nào cũng được, xoá thì đợi mọi bên ngừng dùng.
 
 ## Dùng canary, blue-green, feature flag cho thay đổi rủi ro
 
-Phần lớn bản deploy chỉ cần rolling update. Còn thay đổi rủi ro như sửa cách tính tiền thì nên cho một nhóm nhỏ người dùng chạy trước. Canary đưa chừng 5% traffic sang bản mới, so với bản cũ trong cùng khoảng thời gian:
+**Phần lớn bản deploy chỉ cần rolling update. Thay đổi rủi ro như cách tính tiền thì cho một nhóm nhỏ chạy trước.**
 
 ```mermaid
 flowchart LR
@@ -142,9 +155,17 @@ flowchart LR
   C -->|"xấu"| R["Trọng số về 0"]
 ```
 
-Số để dừng phải viết ra từ trước, ví dụ tỉ lệ 5xx cao hơn bản cũ 0,5 điểm phần trăm, hoặc p99 quá 1,2 lần. Burn rate là tỉ lệ lỗi chia cho phần lỗi mà SLO cho phép: SLO 99,9% cho lỗi 0,1%, canary lỗi 0,5% thì burn rate là 5. Cũng nên tính xem có đủ request để kết luận không. Service 20 request mỗi giây, canary 1% trong mười phút chỉ được 120 request, một lỗi đã là 0,8%.
+| Cách | Chọn khi | Đánh đổi |
+| --- | --- | --- |
+| Canary | Muốn thử trên chừng 5% traffic | Cần đủ request để kết luận |
+| Blue-green | Cần đổi router về trong vài giây | Gấp đôi máy lúc chuyển, vẫn chung một database |
+| Feature flag | Đưa code lên trước, bật dần theo nhóm | Phải hẹn ngày xoá flag |
 
-Cần quay về trong vài giây thì blue-green hợp hơn: dựng cả cụm mới bên cạnh, đổi router sang, hỏng thì đổi lại. Bạn trả gấp đôi máy trong lúc chuyển, và database vẫn chỉ có một. Feature flag thì đưa code lên trước mà giấu tính năng đi, bật dần cho từng nhóm người dùng. Nhớ hẹn ngày xoá flag, để lâu chẳng ai dám đụng vào nữa.
+Với canary, viết trước số để dừng:
+
+- Tỉ lệ 5xx cao hơn bản cũ 0,5 điểm phần trăm, hoặc p99 quá 1,2 lần.
+- Burn rate là tỉ lệ lỗi chia cho phần lỗi SLO cho phép. SLO 99,9% cho lỗi 0,1%, canary lỗi 0,5% thì burn rate là 5.
+- Service 20 request mỗi giây, canary 1% trong mười phút chỉ được 120 request, một lỗi đã là 0,8%.
 
 ## Bài tập
 

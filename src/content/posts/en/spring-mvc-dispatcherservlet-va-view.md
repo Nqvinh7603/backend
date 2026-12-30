@@ -83,11 +83,11 @@ With Spring Boot, pick Thymeleaf, because it works in a jar and is preconfigured
 - Mixing up the MVC Model with database entities.
 ::::
 
-The PR adds a single line: `@EnableWebMvc` on `WebConfig`, with the note "to tidy up the CORS config". Tests are green and the review goes through. After the deploy, `GET /css/app.css` turns from 200 into 404 and the admin page is plain black text on white. The `spring.mvc.*` lines in the config file have stopped working too.
-
-No test ever requested a static file, so nobody saw it coming. To understand how one annotation can do that, follow a request from the moment it enters the app.
+The PR adds a single line, `@EnableWebMvc` on `WebConfig`, with the note "to tidy up the CORS config". Tests are green and the review goes through. After the deploy, `GET /css/app.css` turns from 200 into 404 and the admin page is plain black text on white. No test ever requested a static file, so nobody saw it coming.
 
 ## Request stages in Spring MVC and their error codes
+
+**Each stage of a request fails in its own way, so the status code tells you which file to open.**
 
 ```mermaid
 flowchart LR
@@ -98,11 +98,12 @@ flowchart LR
   C --> J["JSON or view name"]
 ```
 
-First come the filters, Spring Security among them. They run before Spring MVC knows about the request. Past the filters, the request reaches the `DispatcherServlet`, a single servlet that receives every path. It looks up which method should handle the URL (`HandlerMapping`), builds that method's arguments from the path, query and body, calls the controller, and turns the result into JSON or HTML.
+1. The filters, Spring Security among them, run before Spring MVC knows about the request.
+2. The `DispatcherServlet`, a single servlet that receives every path, looks up which method handles the URL (`HandlerMapping`).
+3. Arguments are built from the path, query and body, then the controller runs.
+4. The result is turned into JSON or HTML.
 
-The URL table is built once, at startup. If two methods declare the same path, the app doesn't start, so you find out right away instead of when someone calls it.
-
-Each stage fails in its own way, so the status code tells you which file to open:
+The URL table is built once at startup, so if two methods declare the same path, the app doesn't start.
 
 | Code | Stage | Usually |
 | --- | --- | --- |
@@ -113,19 +114,23 @@ Each stage fails in its own way, so the status code tells you which file to open
 | 406, 415 | reading and writing the body | the client asked for or sent an unsupported type |
 | 500 | controller and below | an exception nobody caught |
 
-If you get a 403 and set a breakpoint in the controller, you can wait all day, because the request never got that far.
+With a 403, a breakpoint in the controller never stops, because the request didn't get that far.
 
-The same order tells you where shared work belongs. Logging and trace ids for every request go in a filter. Timing per endpoint goes in a `HandlerInterceptor`, because by the time it runs Spring has already picked the method.
+Logging and trace ids for every request go in a filter. Timing per endpoint goes in a `HandlerInterceptor`, because by the time the interceptor runs Spring has already picked the method.
 
 ## @EnableWebMvc turns off Spring Boot auto-configuration
 
-Spring Boot sets up this whole chain for you: it serves the files in `static/`, reads `spring.mvc.*` and registers the JSON converters. That setup has a condition: if the app declares a complete MVC configuration of its own, Boot no longer applies its own. Adding `@EnableWebMvc` means the app declares everything itself. The annotation is meant for Spring without Boot.
+**In a Spring Boot app, add configuration with `WebMvcConfigurer`. Don't use `@EnableWebMvc`, because it turns off what Boot sets up for you.**
 
-When you need CORS, an interceptor or another static folder, let `WebConfig` implement `WebMvcConfigurer` and override only the method you need. Boot keeps doing the rest. After the fix, add a CI step that runs the real jar and requests `/css/app.css`.
+- Boot sets up: serving the files in `static/`, reading `spring.mvc.*`, registering the JSON converters.
+- `@EnableWebMvc` means the app declares a complete MVC configuration itself, so Boot drops its own. The annotation is meant for Spring without Boot.
+- For CORS, an interceptor or another static folder, let `WebConfig` implement `WebMvcConfigurer` and override only the method you need.
+
+After the fix, add a CI step that runs the real jar and requests `/css/app.css`.
 
 ## @RestController returns JSON, @Controller returns HTML
 
-`@RestController` writes objects as JSON. `@Controller` returns a string, and that string is a view name: Spring adds the folder and the file extension, finds the template and renders HTML.
+**`@RestController` writes objects as JSON, while the string a `@Controller` returns is a view name that Spring uses to find a template and render HTML.**
 
 ```java
 @RestController                                   // = @Controller + @ResponseBody
@@ -148,9 +153,15 @@ class AdminUserController {
 // GET /admin/users/7/delete -> 405; POST without CSRF -> 403
 ```
 
-The `delete` method has two habits worth keeping. Deletes go through POST, because a browser may prefetch a GET link and the CSRF token is only checked on requests that write. After deleting it redirects, so pressing F5 reloads the list and doesn't submit the form again. This pattern is called Post/Redirect/Get. When a form has errors, do the opposite: return the view with what the user typed, without a redirect.
+- Delete through POST, because a browser may prefetch a GET link and the CSRF token is only checked on requests that write.
+- Redirect after deleting, so F5 only reloads the list. This pattern is called Post/Redirect/Get.
+- When a form has errors, return the view with what the user typed, without a redirect.
 
-If there is a mobile app, a partner calling in, or an interface with a lot of drag and drop, build a JSON API. For an internal page with a few tables and forms and a team of backend developers, I pick Thymeleaf. JSP only works when packaged as a war, and it renders through an internal forward that easily collides with Spring Security, as in Exercise 1. A new project has no reason to choose it.
+| Choose | When |
+| --- | --- |
+| JSON API | There is a mobile app, a partner calling in, or a lot of drag and drop |
+| Thymeleaf | An internal page with a few tables and forms, a team of backend developers |
+| JSP | Not for a new project: it needs a war, and its internal forward easily collides with Spring Security (Exercise 1) |
 
 ## Exercises
 

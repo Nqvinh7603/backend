@@ -82,15 +82,13 @@ flowchart TD
 - Dùng `Thread.sleep` để chờ thread khác thay vì `join()` hay `CountDownLatch`.
 ::::
 
-Service có một worker lấy việc từ hàng đợi ra làm: gửi email, xuất hoá đơn. Mỗi lần deploy, Kubernetes báo pod cũ dừng và cho 30 giây. Worker không dừng. Hết 30 giây, process bị buộc dừng, 40 việc đang dở bị làm lại ở pod mới, và vài khách nhận cùng một email hai lần.
-
-Người viết có gọi `shutdownNow()`, đúng như tài liệu. Muốn hiểu vì sao nó không có tác dụng thì cần biết thread chạy và dừng thế nào.
+Mỗi lần deploy, Kubernetes báo pod cũ dừng và cho 30 giây. Worker gửi email trong pod không dừng, dù code có gọi `shutdownNow()`. Hết 30 giây, process bị buộc dừng, 40 việc đang dở bị làm lại ở pod mới, và vài khách nhận cùng một email hai lần.
 
 ## Tạo thread mới bằng start()
 
-Chương trình đang chạy là một process, có vùng nhớ riêng. Trong đó có nhiều thread, mỗi thread là một dòng công việc chạy độc lập. Các thread dùng chung object trên heap, còn biến cục bộ thì mỗi thread giữ trên stack của mình. Mỗi request tới Tomcat được một thread nhận và làm từ đầu tới cuối.
+**Chỉ `start()` mới tạo thread mới. Gọi nhầm `run()` thì việc chạy ngay trên thread hiện tại mà không báo lỗi.**
 
-Việc cần làm viết thành `Runnable`, hoặc `Callable` nếu cần trả kết quả. Giao việc cho thread bằng `start()`:
+Các thread trong một process dùng chung object trên heap, còn biến cục bộ thì mỗi thread giữ trên stack của mình. Việc cần làm viết thành `Runnable`, hoặc `Callable` nếu cần trả kết quả.
 
 ```java
 Runnable task = () -> System.out.println("on " + Thread.currentThread().getName());
@@ -99,17 +97,16 @@ t.run();    // "on main": không có thread mới
 t.start();  // "on worker-1"; start() lần hai ném IllegalThreadStateException
 ```
 
-Gọi nhầm `run()` thì code vẫn ra kết quả đúng, chỉ là chạy ngay trên thread hiện tại, người gọi phải chờ nó xong. Lỗi này khó thấy vì chương trình không báo gì. In tên thread ra là biết.
+Trong code thật bạn hiếm khi tự viết `new Thread`, vì mỗi thread cần tới 1 MB stack:
 
-Trong code thật bạn hiếm khi tự viết `new Thread`. Mỗi request tạo một thread thì lúc đông khách sẽ có hàng nghìn cái, mỗi cái cần tới 1 MB stack. Hãy đưa việc cho `ExecutorService`, nó giữ sẵn một số thread và dùng lại. Việc chủ yếu là ngồi chờ mạng thì dùng virtual thread, có từ Java 21. [Phần 3](https://steelreed.com/posts/executorservice-va-virtual-thread/) nói kỹ hai thứ này.
+- Dùng `ExecutorService`, nó giữ sẵn một số thread và dùng lại.
+- Việc chủ yếu là chờ mạng thì dùng virtual thread, có từ Java 21.
+
+[Phần 3](https://steelreed.com/posts/executorservice-va-virtual-thread/) nói kỹ hai thứ này.
 
 ## Dừng thread bằng interrupt()
 
-Java từng có `Thread.stop()` và đã bỏ, vì cắt ngang một thread đang sửa dữ liệu chung sẽ để lại dữ liệu dở dang. Cách còn lại là yêu cầu thread tự dừng. `interrupt()` bật một cái cờ trên thread kia để báo yêu cầu đó. Thread kia phải tự kiểm tra cờ và tự thoát.
-
-Nếu thread đang chờ, ví dụ trong `sleep` hay `queue.take()`, nó được đánh thức bằng `InterruptedException`. Lỗi hay gặp nằm ở đây: khi exception được ném ra thì cờ đã bị xoá. Nếu code bắt exception, ghi một dòng log rồi lặp tiếp thì yêu cầu dừng bị mất. `shutdownNow()` chỉ gọi `interrupt()`, nên worker như vậy sẽ chạy mãi.
-
-Vòng lặp viết đúng trông thế này:
+**`interrupt()` chỉ bật cờ yêu cầu dừng. Thread kia phải tự kiểm tra cờ và tự thoát.**
 
 ```java
 public void run() {
@@ -125,23 +122,38 @@ public void run() {
 }
 ```
 
-Hàm của bạn không phải vòng lặp ngoài cùng thì đơn giản hơn: khai `throws InterruptedException` và để người gọi xử lý.
+1. Thread đang chờ, như trong `sleep` hay `queue.take()`, được đánh thức bằng `InterruptedException`.
+2. Lúc đó cờ đã bị xoá. Chỉ ghi log rồi lặp tiếp thì yêu cầu dừng bị mất, và đây là lý do worker ở trên chạy mãi.
+3. Hãy bật lại cờ rồi thoát. Hàm không phải vòng lặp ngoài cùng thì khai `throws InterruptedException` cho người gọi xử lý.
 
-Có một trường hợp cờ này không giúp được. Thread thường đang chờ đọc từ socket thì không phản ứng với `interrupt()`. Vì vậy mọi lời gọi HTTP và database đều cần timeout, không thì worker có thể kẹt ở đó quá 30 giây.
+Thread thường đang đọc socket không phản ứng với `interrupt()`, nên mọi lời gọi HTTP và database đều cần timeout. Java đã bỏ `Thread.stop()`, vì cắt ngang một thread đang sửa dữ liệu chung sẽ để lại dữ liệu dở dang.
 
 ## Đọc trạng thái thread trong thread dump
 
-Khi service bị treo, bạn chụp thread dump bằng `jstack <pid>` và thấy mỗi thread kèm một trạng thái. Có sáu trạng thái, thường gặp nhất là bốn cái này.
+**`RUNNABLE` chưa chắc là đang chạy. Thread chờ dữ liệu từ socket cũng hiện như vậy.**
 
-`RUNNABLE` dễ hiểu nhầm nhất. Nó gồm thread đang tính toán, thread đang đợi tới lượt CPU, và cả thread đang chờ dữ liệu từ socket, vì JVM không phân biệt được. Hãy nhìn dòng trên cùng của stack: thấy `NioSocketImpl.read` là đang chờ mạng.
+Service bị treo thì chụp thread dump bằng `jstack <pid>`. Bốn trạng thái thường gặp trong sáu:
 
-`BLOCKED` là chờ vào một khối `synchronized` có người đang giữ. `WAITING` là chờ không hạn, như `join()`, `queue.take()` hay chờ một `ReentrantLock`. `TIMED_WAITING` cũng vậy nhưng có hạn, như `sleep`. Một pool rảnh việc sẽ có nhiều thread `WAITING`, đó là chuyện bình thường.
+| Trạng thái | Nghĩa |
+| --- | --- |
+| `RUNNABLE` | Đang tính, đợi CPU, hoặc chờ socket. Dòng trên cùng là `NioSocketImpl.read` thì đang chờ mạng |
+| `BLOCKED` | Chờ vào khối `synchronized` có người đang giữ |
+| `WAITING` | Chờ không hạn: `join()`, `queue.take()`, `ReentrantLock`. Pool rảnh việc có nhiều thread này là bình thường |
+| `TIMED_WAITING` | Chờ có hạn, như `sleep` |
 
-Một dump chỉ cho biết trạng thái ở một thời điểm. Hãy chụp hai, ba cái cách nhau vài giây. Thread nào dừng ở cùng một dòng code trong mọi dump mới đáng nghi.
+Hãy chụp hai, ba cái cách nhau vài giây. Thread nào dừng ở cùng một dòng code trong mọi dump mới đáng nghi.
 
 ## Chờ thread khác bằng join() và CountDownLatch
 
-Trong test hay thấy `Thread.sleep(500)` để đợi thread kia làm xong. Trên máy bạn 500 ms là đủ, còn trên máy CI chậm hơn thì test lúc xanh lúc đỏ. Hãy viết rõ mình đang chờ điều gì: `t.join()` chờ thread kết thúc, `CountDownLatch` chờ một mốc, `future.get(2, TimeUnit.SECONDS)` chờ kết quả. Luôn dùng bản có thời hạn, để khi code hỏng thì test báo lỗi thay vì treo.
+**Viết rõ mình đang chờ điều gì, kèm thời hạn, thay cho `Thread.sleep(500)`.**
+
+| Chờ | Dùng |
+| --- | --- |
+| Thread kết thúc | `t.join()` |
+| Một mốc | `CountDownLatch` |
+| Kết quả | `future.get(2, TimeUnit.SECONDS)` |
+
+500 ms đủ trên máy bạn, nhưng trên máy CI chậm hơn thì test lúc xanh lúc đỏ. Có thời hạn thì khi code hỏng, test báo lỗi thay vì treo.
 
 ## Bài tập
 

@@ -15,11 +15,11 @@ tags: [gitlab-ci, ci-cd, spring-boot, docker, deployment]
 A good pipeline puts the very image that passed the tests into production and never builds it again. In GitLab that means a test job, a build job that tags the image with the commit, and deploy jobs that only accept an existing image. The production button appears only on the main branch, and only the people you allow can press it.
 :::
 
-The team has 5 people and deploys by SSHing into the server and typing `git pull && ./mvnw package`. One time, Maven on the server fetched a newer version of a dependency than the one everybody had been running on their own machines. The app was broken for 20 minutes. When they tried to go back to the old version, nobody on the team knew which commit production was running.
+A team of 5 deploys by SSHing into the server and typing `git pull && ./mvnw package`. One time, Maven on the server fetched a newer dependency than the one on everybody's machine, and the app was broken for 20 minutes. When they wanted the old version back, nobody knew which commit production was running.
 
 ## Building the Docker image once and deploying it everywhere
 
-The build on the server and the build that was tested are two different builds, even from the same commit. One dependency declared as a version range or a SNAPSHOT, with a new release in between, is enough to make them differ. The safe way is to build exactly once, pack it into an image, tag it with the commit, and move that same image through each environment.
+**Build exactly once, pack it into an image tagged with the commit, and move that same image through each environment.**
 
 ```mermaid
 flowchart TD
@@ -28,6 +28,8 @@ flowchart TD
   B --> S["deploy_staging: automatic"]
   S --> P["deploy_prod: a person clicks"]
 ```
+
+Building again on the server can give a different result from the same commit, when a dependency is a version range or a SNAPSHOT with a new release.
 
 The file `.gitlab-ci.yml` at the root of the repo describes those steps:
 
@@ -65,29 +67,43 @@ deploy_prod:
   script: ./deploy.sh "$IMAGE"
 ```
 
-Stages run one after another. Every branch runs `test`, and from `build` onwards only the main branch does. The registry password goes into `docker login` through stdin, because with `-p` it would show up in the process list.
-
-Look at the two deploy jobs: no `docker build`, no `mvnw`. They take `$IMAGE` and call a script on the target machine. When I review a pipeline written by someone else, or by an AI, this is where I look first.
+- Every branch runs `test`, and from `build` onwards only the main branch does.
+- The registry password goes into `docker login` through stdin, because with `-p` it would show up in the process list.
+- The two deploy jobs have no `docker build` or `mvnw`, they only take `$IMAGE`. When reviewing a pipeline, look here first.
 
 ## Approving and rolling back production deploys in GitLab
 
-`when: manual` turns `deploy_prod` into a button. Anyone who can run pipelines on the main branch can press it, so go to the project settings, make `production` a protected environment and choose who is allowed. That feature needs the Premium plan. On the free plan, limit who can merge into the main branch instead.
+**A production deploy is a button that only allowed people can press, and a rollback reruns the old image without building anything.**
 
-SSH keys and tokens go into CI/CD variables marked protected, so that only protected branches can read them. Mark them masked as well, so they don't appear in logs.
+| Task | Setting |
+| --- | --- |
+| Have a button | `when: manual`. Anyone who can run pipelines on the main branch can press it |
+| Limit who presses it | Make `production` a protected environment, which needs the Premium plan. On the free plan, limit who can merge into the main branch |
+| Keep SSH keys and tokens | CI/CD variables marked protected (only protected branches read them) and masked (hidden from logs) |
+| Roll back | Open the Environments page, pick the previous deployment, press rollback |
 
-The `environment` line also gives you a history page: which environment runs which commit, who deployed it and when. To go back, open the Environments page, pick the previous deployment and press rollback. GitLab reruns that old job with the old image and builds nothing. The team from the start of this post could open this page and see which commit production is running.
+Thanks to the `environment` line, the Environments page shows which environment runs which commit, who deployed it and when.
 
 ## Choosing a GitLab Runner for build and deploy jobs
 
-A runner is the program that picks up jobs and runs them. Tests and builds suit the `docker` executor, with a clean container for each job. To deploy to a machine of your own, put a `shell` runner on that machine and give it a tag such as `prod-shell`.
+**Runners that build images, and runners on the production machine, should only take jobs from protected branches.**
 
-Be careful with the runner that builds images. `docker:dind` needs privileged mode, which gives a job close to full control of the host. Runners like that, and any runner sitting on the production machine, should only take jobs from protected branches. If your repo is on gitlab.com and doesn't need your private network, use the hosted runners so you don't have to maintain your own.
+| Job | Runner (the program that picks up jobs) |
+| --- | --- |
+| Test, build | `docker` executor, a clean container for each job |
+| Deploy to your own machine | A `shell` runner on that machine, with a tag such as `prod-shell` |
+| Repo on gitlab.com, no private network needed | GitLab's hosted runners, nothing to maintain |
+
+`docker:dind` needs privileged mode, which gives a job close to full control of the host.
 
 ## Fixing a "blocked" pipeline and a "manifest unknown" rollback
 
-The first problem is a pipeline that stops at "blocked". When `when: manual` is inside `rules`, GitLab treats the job as required and waits for someone to press it. For the production deploy job that is what you want. For a manual job that isn't required, add `allow_failure: true` and the pipeline moves on.
+**The two common problems are a manual job treated as required, and an old image that was cleaned out of the registry.**
 
-The second problem is pressing rollback and getting "manifest unknown". Usually the registry's cleanup policy has deleted the image of the old deployment. Set it to keep at least the last few production versions, and try a rollback once before you have a real incident.
+| Problem | Why | Fix |
+| --- | --- | --- |
+| Pipeline "blocked" | `when: manual` inside `rules` makes the job required, so GitLab waits for someone | Right for a production deploy. If the job isn't required, add `allow_failure: true` |
+| Rollback says "manifest unknown" | Usually the registry's cleanup policy deleted the old image | Keep at least the last few production versions, and try a rollback before a real incident |
 
 ## Exercises
 

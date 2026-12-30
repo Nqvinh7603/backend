@@ -92,11 +92,11 @@ A: UPDATE booked = 176, COMMIT
 B: UPDATE booked = 176, COMMIT
 ```
 
-Cả hai có vé. Hệ thống ghi 176 trong khi thật ra đã bán 177, nên nhìn báo cáo không ai phát hiện được. Người thứ 177 chỉ biết khi ra tới sân bay.
-
-Code có `@Transactional` đầy đủ, nhưng ở mức mặc định, một câu `SELECT` thường không khoá gì cả. Vì vậy A và B không phải chờ nhau.
+Cả hai có vé, hệ thống ghi 176 trong khi đã bán 177. Code có `@Transactional`, nhưng ở mức mặc định một câu `SELECT` thường không khoá gì, nên A và B không chờ nhau.
 
 ## Giữ ghế bằng một câu UPDATE có điều kiện
+
+**Gộp kiểm tra và giữ chỗ vào một câu `UPDATE` có điều kiện, rồi nhìn số dòng bị sửa để biết còn chỗ hay không.**
 
 ```sql
 UPDATE flight_inventory SET booked = booked + :q
@@ -104,19 +104,25 @@ WHERE  flight_id = :flightId AND fare_class = :fareClass AND booked + :q <= sell
 RETURNING booked;                               -- 0 dòng: hết chỗ
 ```
 
-Câu này vừa kiểm tra vừa giữ chỗ. B tới sau phải chờ A commit, rồi PostgreSQL kiểm lại `WHERE` trên số mới: 176 + 1 lớn hơn 176, sửa được 0 dòng. Ứng dụng dựa vào số dòng để trả lời khách. InnoDB cũng đọc bản mới nhất khi `UPDATE`; MySQL không có `RETURNING`, bạn xem số dòng bị ảnh hưởng.
+B phải chờ A commit, rồi PostgreSQL kiểm lại `WHERE` trên số mới: 176 + 1 lớn hơn 176, sửa được 0 dòng. InnoDB cũng đọc bản mới nhất. MySQL không có `RETURNING` nên xem số dòng bị ảnh hưởng.
 
-Đặt thêm `CHECK (booked <= sell_limit)` trên bảng. Khi ai đó chạy script sửa thẳng dữ liệu mà không qua service, chỉ còn ràng buộc này chặn được việc bán quá số vé.
+Đặt thêm `CHECK (booked <= sell_limit)` trên bảng để chặn cả script sửa thẳng dữ liệu mà không qua service.
 
 ## Giảm thời gian giữ khoá trên dòng đếm ghế
 
-Cách trên đúng, nhưng mọi người mua cùng chuyến, cùng hạng phải chờ nhau ở một dòng. Mỗi lượt giữ dòng đó từ lúc `UPDATE` tới lúc commit. Giữ 2 ms thì mỗi giây phục vụ được khoảng 500 lượt. Nếu có một lời gọi HTTP 200 ms nằm trong transaction thì chỉ còn khoảng 5 lượt.
+**Người mua cùng chuyến, cùng hạng phải chờ nhau ở một dòng, nên transaction giữ dòng đó càng ngắn càng tốt.**
 
-Vì vậy hãy hỏi giá và gọi dịch vụ khác trước khi mở transaction, còn email thì gửi sau khi commit. Đừng đổi sang cột `version` cho bộ đếm này: hàng trăm người đọc cùng một version, chỉ một người ghi được, những người còn lại phải thử lại. Khi mở bán lên tới chục nghìn lượt mỗi giây thì đặt Redis phía trước để chặn bớt, và database vẫn là nơi quyết định cuối.
+Giữ 2 ms thì mỗi giây phục vụ được khoảng 500 lượt. Có lời gọi HTTP 200 ms bên trong thì còn khoảng 5.
+
+- Hỏi giá, gọi dịch vụ khác trước khi mở transaction. Gửi email sau khi commit.
+- Đừng dùng cột `version` cho bộ đếm này: hàng trăm người đọc, một người ghi được, còn lại phải thử lại.
+- Mở bán tới chục nghìn lượt mỗi giây thì đặt Redis phía trước chặn bớt, database vẫn quyết định cuối.
 
 ## Tránh deadlock khi khách chọn nhiều ghế
 
-Khi khách tự chọn ghế trên sơ đồ, mỗi ghế là một dòng nên ít tranh chấp hơn. Nhưng một người bấm 10A rồi 10B, người khác bấm 10B rồi 10A, code khoá theo thứ tự bấm, và một bên nhận lỗi 500 với dòng `deadlock detected`. Mỗi người giữ một ghế và chờ ghế kia.
+**Khi khách chọn nhiều ghế, khoá các ghế theo cùng một thứ tự để hai người không giữ ghế chờ lẫn nhau.**
+
+Một người bấm 10A rồi 10B, người khác bấm ngược lại. Khoá theo thứ tự bấm thì một bên nhận `deadlock detected`. Có `ORDER BY` thì ai cũng khoá 10A trước:
 
 ```sql
 -- khoá mọi ghế theo cùng thứ tự, rồi UPDATE có điều kiện
@@ -129,15 +135,16 @@ WHERE  flight_id = :flightId AND seat_code = ANY(:seats) AND status = 'AVAILABLE
 -- số dòng khác số ghế yêu cầu: ROLLBACK, trả 409 "ghế vừa có người chọn"
 ```
 
-Nhờ `ORDER BY`, ai cũng khoá 10A trước, nên người sau chờ ngay từ ghế đầu. Vẫn nên thử lại một lần khi gặp mã lỗi `40P01` (MySQL là 1213), vì có thể chỗ khác trong hệ thống khoá theo thứ tự khác, và đặt `lock_timeout` vài giây để không ai chờ mãi.
+- Vẫn thử lại một lần khi gặp mã lỗi `40P01` (MySQL là 1213), vì chỗ khác có thể khoá theo thứ tự khác.
+- Đặt `lock_timeout` vài giây để không ai chờ mãi.
 
 ## Tự xếp ghế với FOR UPDATE SKIP LOCKED
 
-Vé rẻ thường để hệ thống tự xếp. Lúc này không cần chờ một ghế đang bị khoá, vì còn ghế khác. Chọn ghế bằng `ORDER BY seat_code LIMIT :n FOR UPDATE SKIP LOCKED` thì những dòng đang khoá được bỏ qua, mọi người lấy ghế song song.
+**Khi hệ thống tự xếp ghế, `SKIP LOCKED` bỏ qua ghế đang bị khoá, nên mọi người lấy ghế song song.**
 
-Lấy được ít hơn số cần thì rollback, vì đoàn hai người không muốn một người có ghế. Cách trả lời khách trong trường hợp này nằm ở bài tập 2.
-
-Ghế giữ được 15 phút. Mỗi phút một job trả lại các ghế quá hạn, và câu giữ ghế cũng nên coi ghế `HELD` đã quá `held_until` là trống, để khách không bị từ chối oan trong lúc chờ job. Booking nào đang thanh toán dở thì chưa trả ghế.
+- Chọn bằng `ORDER BY seat_code LIMIT :n FOR UPDATE SKIP LOCKED`. Lấy được ít hơn số cần thì rollback, cách trả lời khách nằm ở bài tập 2.
+- Ghế giữ được 15 phút. Mỗi phút một job trả lại ghế quá hạn, trừ booking đang thanh toán dở.
+- Câu giữ ghế cũng nên coi ghế `HELD` đã quá `held_until` là trống, để khách không bị từ chối oan.
 
 ```mermaid
 flowchart TD

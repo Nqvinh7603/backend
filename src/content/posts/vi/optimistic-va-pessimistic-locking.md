@@ -114,23 +114,25 @@ Cho PUT chạy khi client không gửi `If-Match`: A, B đều `200`, DB còn `2
 - Chuyển tiền gây `412` oan; tách version thế nào?
 ::::
 
-Chuyến bay có 100 ghế, 400 request đặt vé tới cùng lúc. Code đọc số ghế còn lại, thấy lớn hơn 0 thì trừ đi 1 rồi ghi số mới xuống. Chạy xong, bảng booking có 400 vé, còn cột ghế trống vẫn báo còn 87.
-
-Nhiều request đọc cùng một con số rồi ghi đè lên nhau. Mấy cách sửa dưới đây được đo trên cùng một bài, 32 thread, MySQL 8.4.
+Chuyến bay có 100 ghế, 400 request đặt vé tới cùng lúc. Code đọc số ghế, thấy lớn hơn 0 thì trừ 1 rồi ghi lại. Kết quả là 400 vé, mà cột ghế trống vẫn báo còn 87, vì nhiều request đọc cùng một số rồi ghi đè lên nhau. Các cách sửa dưới đây đo với 32 thread, MySQL 8.4.
 
 ## synchronized chỉ khoá trong một JVM
 
-Cách đầu tiên nhiều người nghĩ tới là thêm `synchronized` vào method đặt vé. Test chạy qua. Production có ba instance thì vẫn bán quá số ghế, vì mỗi JVM giữ một khoá riêng, không biết tới khoá của hai JVM kia. Số ghế nằm trong database nên việc khoá cũng phải làm ở database.
+**Production có ba instance thì `synchronized` vẫn bán quá số ghế, vì mỗi JVM giữ một khoá riêng.**
+
+Số ghế nằm trong database nên việc khoá cũng phải làm ở đó.
 
 ## SELECT FOR UPDATE bắt request sau phải chờ
 
-`SELECT ... FOR UPDATE` đọc một dòng và khoá luôn nó tới khi transaction kết thúc. Request thứ hai phải đợi, tới lượt mới thấy số ghế đã trừ. Cách này tên là pessimistic locking, khoá bi quan. Kết quả đúng 100 vé, không ai phải thử lại, hết 266 ms.
+**`SELECT ... FOR UPDATE` khoá dòng tới khi transaction kết thúc, nên request sau đợi rồi mới đọc được số ghế đã trừ.**
 
-Nhược điểm là mỗi request đang chờ giữ một connection. Nếu bạn gọi API của hãng bay trong lúc giữ khoá và API mất 8 giây để trả lời, mọi request phía sau phải chờ thêm 8 giây.
+Cách này gọi là pessimistic locking, khoá bi quan: đúng 100 vé, không ai phải thử lại, 266 ms.
+
+Mỗi request đang chờ giữ một connection. Gọi API hãng bay mất 8 giây trong lúc giữ khoá thì mọi request phía sau chờ thêm 8 giây.
 
 ## UPDATE có điều kiện kiểm tra và trừ ghế trong một câu
 
-Nếu chỉ cần trừ số ghế thì chưa cần khoá trước:
+**Chỉ cần trừ một con số thì dùng một câu `UPDATE` có điều kiện: đúng 100 vé, 203 ms, nhanh nhất trong cả bài.**
 
 ```java
 public interface FlightRepository extends JpaRepository<Flight, Long> {
@@ -151,27 +153,46 @@ class Flight {
 }
 ```
 
-`decrementIfAvailable` trả 1 là đặt được, trả 0 là hết ghế, và không request nào chen được vào giữa lúc kiểm tra và lúc trừ. Đúng 100 vé, 203 ms, nhanh nhất trong cả bài. Với tồn kho, số ghế hay số lượt của mã giảm giá, mình thử cách này trước. Khi phải đọc thêm vài bảng mới biết có cho đặt hay không thì quay lại `findForUpdate`.
-
-Để ý là câu `update` viết tay không tự tăng `version`. Nếu chỗ khác sửa chuyến bay qua entity và dựa vào `@Version`, thêm `f.version = f.version + 1` vào câu này.
+- `decrementIfAvailable` trả 1 là đặt được, 0 là hết ghế. Không request nào chen được vào giữa lúc kiểm tra và lúc trừ.
+- Mình thử cách này trước với tồn kho, số ghế, số lượt của mã giảm giá.
+- Phải đọc thêm vài bảng mới quyết định được thì dùng `findForUpdate`.
+- Câu `update` viết tay không tự tăng `version`. Nếu chỗ khác dựa vào `@Version`, thêm `f.version = f.version + 1`.
 
 ## Optimistic locking từ chối khách khi nhiều người cùng ghi
 
-Field `@Version` ở trên là cách thứ ba, optimistic locking, khoá lạc quan. Lúc đọc không khoá gì. Lúc ghi, nếu ai đó đã sửa trước thì `version` khác rồi, câu ghi đổi 0 dòng và bạn nhận `OptimisticLockException`. Đọc lại, thử lại.
+**Optimistic locking không khoá lúc đọc, chỉ báo lỗi khi ghi nếu `version` đã đổi. Nó hợp khi hiếm người cùng sửa.**
 
-Dùng cách này để bán vé thì vẫn đúng 100 vé, nhưng 176 khách bị báo lỗi trong lúc còn ghế. Mỗi lượt chỉ một người ghi được, những người khác làm lại từ đầu, thử năm lần không ghi được thì nhận lỗi. Tổng cộng 1.028 lần thử lại, 484 ms.
+Tên khác là khoá lạc quan. Có người sửa trước thì câu ghi đổi 0 dòng, bạn nhận `OptimisticLockException` rồi đọc lại, thử lại.
 
-Chỗ hợp với nó là form hồ sơ khách hàng, mở ra năm phút mới bấm lưu, và hiếm khi hai người cùng sửa một khách. Nhớ để vòng thử lại nằm ngoài transaction, và đừng lấy thời gian sửa cuối làm `version`, vì hai lần ghi trong cùng một giây có thể mang cùng giá trị và ghi đè lên nhau.
+| Trường hợp | Kết quả |
+| --- | --- |
+| Bán vé | Đúng 100 vé, 484 ms, nhưng 1.028 lần thử lại và 176 khách bị báo lỗi trong lúc còn ghế, sau năm lần thử |
+| Form hồ sơ khách hàng, mở năm phút mới lưu | Hợp, vì hiếm khi hai người cùng sửa một khách |
+
+- Để vòng thử lại nằm ngoài transaction.
+- Đừng lấy thời gian sửa cuối làm `version`, vì hai lần ghi trong cùng một giây có thể mang cùng giá trị.
 
 ## Redis lock hết hạn giữa chừng làm bán quá số ghế
 
-Có team đặt thêm một cái khoá trong Redis trước khi chạm vào database. Khoá này phải có thời hạn (TTL) để lỡ máy giữ nó chết thì nó tự nhả. Khi đo, TTL được đặt 5 ms, ngắn hơn phần việc bên trong, và ra 311 vé. Người giữ khoá chưa làm xong thì khoá đã hết hạn, người khác lấy được, rồi cả hai cùng ghi. TTL 5 giây cũng gặp lỗi này khi JVM dừng lâu để dọn rác hoặc mạng chậm, chỉ là hiếm hơn.
+**Khoá Redis có thời hạn (TTL). Hết hạn khi việc chưa xong thì người khác lấy được khoá, và cả hai cùng ghi.**
 
-Thêm `version` vào câu ghi thì lại đúng 100 vé, vì câu ghi của request đã mất khoá đổi 0 dòng. Cột `version` lúc này làm việc của một fencing token. Đổi lại mất 2.351 ms và 211 khách bị từ chối dù còn ghế, nên chỉ để giữ một dòng trong database thì đừng dựng Redis lock. Nó đáng dùng khi việc cần độc quyền nằm ngoài database, xem [review distributed lock bằng Redis](https://steelreed.com/posts/redis-distributed-lock-review/).
+Phải có TTL để khoá tự nhả khi máy giữ nó chết.
+
+| Cách | Kết quả đo |
+| --- | --- |
+| TTL 5 ms, ngắn hơn phần việc bên trong | 311 vé |
+| TTL 5 giây | Hiếm hơn, nhưng vẫn lỗi khi JVM dừng lâu để dọn rác hoặc mạng chậm |
+| Thêm `version` vào câu ghi | Đúng 100 vé, 2.351 ms, 211 khách bị từ chối dù còn ghế |
+
+`version` làm việc của một fencing token: câu ghi của request đã mất khoá đổi 0 dòng. Redis lock chỉ đáng dùng khi việc cần độc quyền nằm ngoài database, xem [review distributed lock bằng Redis](https://steelreed.com/posts/redis-distributed-lock-review/).
 
 ## Khoá hai dòng theo thứ tự id để tránh deadlock
 
-An chuyển tiền cho Bình đúng lúc Bình chuyển cho An. Mỗi bên khoá tài khoản người gửi rồi chờ tài khoản kia, InnoDB phải huỷ một bên với lỗi 1213. Khoá theo thứ tự id thì hết: `SELECT ... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. Dùng `version` cũng không tránh được, vì câu `UPDATE` nào cũng giữ khoá dòng tới lúc commit. Vòng thử lại cho lỗi 1213 viết sẵn ở [bài transaction](https://steelreed.com/posts/transaction-isolation-locking/).
+**Khoá nhiều dòng thì luôn khoá theo thứ tự id: `SELECT ... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`.**
+
+An và Bình chuyển tiền cho nhau cùng lúc. Mỗi bên khoá tài khoản người gửi rồi chờ tài khoản kia, InnoDB phải huỷ một bên với lỗi 1213.
+
+Dùng `version` cũng không tránh được, vì câu `UPDATE` nào cũng giữ khoá dòng tới lúc commit. Vòng thử lại cho lỗi này có ở [bài transaction](https://steelreed.com/posts/transaction-isolation-locking/).
 
 ## Bài tập
 

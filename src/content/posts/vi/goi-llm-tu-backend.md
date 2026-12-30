@@ -35,13 +35,11 @@ Coi LLM như một đối tác chậm và hay quá tải: cho nó một số ch�
 - Khi nào chuyển sang job bất đồng bộ? → Khi một lần gọi quá khoảng 30 giây hoặc quá timeout của proxy.
 ::::
 
-Trang đơn hàng có thêm một ô nhỏ: AI tóm tắt đơn trong ba câu. Chạy êm vài tuần. Một buổi chiều provider chậm lên 40 giây và trả 429 cho 30% số lời gọi. Sau 90 giây, cả 200 thread của Tomcat đều đang đứng chờ tóm tắt. API thanh toán nằm chung service, không dính gì tới AI, cũng trả 503.
-
-Thiếu ô tóm tắt thì khách vẫn mua hàng được, còn thanh toán lỗi thì không. Vì vậy việc đầu tiên là tách hai phần này ra, để LLM chậm không làm hỏng thanh toán.
+Trang đơn hàng có thêm một ô nhỏ: AI tóm tắt đơn trong ba câu. Một buổi chiều provider chậm lên 40 giây và trả 429 cho 30% số lời gọi. Sau 90 giây, cả 200 thread của Tomcat đều đứng chờ tóm tắt, và API thanh toán nằm chung service cũng trả 503. Thiếu ô tóm tắt thì khách vẫn mua được, nên việc đầu tiên là không để LLM chậm làm hỏng thanh toán.
 
 ## Giới hạn số lời gọi LLM cùng lúc bằng Semaphore (bulkhead)
 
-Hãy giới hạn số lời gọi LLM chạy cùng lúc. Kỹ thuật này gọi là bulkhead: mỗi dependency chỉ được dùng một phần tài nguyên, nên khi nó chậm thì phần còn lại vẫn chạy. Một `Semaphore` là đủ:
+**Chỉ cho LLM dùng một phần số thread. Hết chỗ thì trả câu mặc định ngay, không xếp hàng. Kỹ thuật này gọi là bulkhead.**
 
 ```java
 @Service
@@ -65,21 +63,27 @@ class OrderSummaryService {
 }
 ```
 
-Để ý `tryAcquire()` không chờ. Hết chỗ thì trả câu mặc định ngay, vì xếp hàng ở đây cũng giữ thread, và Tomcat lại hết thread như sự cố ở trên. Con số 20 tính từ rate limit của provider và số thread bạn chấp nhận dành cho LLM, chỉnh lại sau khi đo.
-
-Bật virtual thread thì Tomcat không cạn thread nữa, nhưng vẫn cần giới hạn này. Không có nó, lúc provider chậm bạn sẽ gửi đi hàng nghìn lời gọi cùng lúc và nhận thêm nhiều lỗi 429.
+- `tryAcquire()` không chờ, vì xếp hàng cũng giữ thread và Tomcat lại hết thread.
+- Số 20 tính từ rate limit của provider và số thread bạn chịu dành cho LLM, chỉnh lại sau khi đo.
+- Bật virtual thread thì Tomcat không cạn thread, nhưng vẫn cần giới hạn này. Thiếu nó, lúc provider chậm bạn gửi hàng nghìn lời gọi cùng lúc và nhận thêm lỗi 429.
 
 ## Chỉ retry lời gọi LLM ở một lớp
 
-LLM API lỗi tạm thời nhiều hơn API thường, nên thư viện nào cũng làm sẵn phần thử lại. Rắc rối là bạn thường không biết nó đang làm. SDK của Anthropic tự gọi lại 2 lần, và Spring AI đặt timeout 60 giây cho mỗi lần. Vậy một lần bấm nút có thể giữ thread hơn 3 phút. Với OpenAI, Spring AI mặc định gọi lại 3 lần, còn Ollama và Mistral thì tới 10.
+**Thư viện LLM thường đã tự thử lại, nên thêm `@Retryable` ở ngoài là số lần nhân lên. Chọn một lớp để thử lại.**
 
-Thêm `@Retryable` của mình ở ngoài nữa là các con số nhân với nhau. Hãy chọn một lớp để thử lại, mình thường để SDK làm vì nó đã biết đọc `retry-after`, rồi hạ số lần xuống bằng `spring.ai.anthropic.max-retries=1`.
+| Thư viện | Mặc định thử lại |
+| --- | --- |
+| SDK của Anthropic | 2 lần, Spring AI đặt timeout 60 giây mỗi lần gọi |
+| Spring AI với OpenAI | 3 lần |
+| Spring AI với Ollama, Mistral | Tới 10 lần |
 
-Chỉ nên thử lại 429, lỗi 5xx và lỗi mạng. 400 là request sai, gửi lại vẫn sai. Cũng nhớ là khi bên mình hết giờ trước, provider có thể vẫn chạy tới cùng và tính tiền, nên thử lại nhiều thì tốn thêm tiền.
+Với Anthropic, một lần bấm nút có thể giữ thread hơn 3 phút. Nên để SDK thử lại vì nó đọc được `retry-after`, và hạ số lần bằng `spring.ai.anthropic.max-retries=1`.
+
+Chỉ thử lại 429, 5xx và lỗi mạng. 400 là request sai, gửi lại vẫn sai. Khi bên mình hết giờ trước, provider có thể vẫn chạy tiếp và tính tiền.
 
 ## Đặt deadline chung cho cả request và chuẩn bị fallback
 
-Thay vì chỉnh từng timeout, bắt đầu từ chỗ người dùng chịu chờ bao lâu. Ở trang này là 15 giây cho tất cả, kể cả thử lại:
+**Bắt đầu từ thời gian người dùng chịu chờ, ở đây là 15 giây tính cả thử lại, rồi mới chia ra từng timeout.**
 
 ```mermaid
 flowchart LR
@@ -89,15 +93,21 @@ flowchart LR
   P -- "stream" --> C["Client qua SSE"]
 ```
 
-Hai lần gọi, mỗi lần tối đa 7 giây (`spring.ai.anthropic.timeout=7s`), cộng một quãng nghỉ ngắn là vừa. Phép tính này còn thiếu một trường hợp: provider trả `retry-after: 30` thì SDK chờ đúng 30 giây. Muốn chắc chắn không quá 15 giây, chạy lời gọi trong `CompletableFuture` với `orTimeout`. Người dùng được trả lời đúng hạn, còn chỗ trong semaphore thì chỉ trả lại khi lời gọi bên dưới xong hẳn.
-
-Nhánh dự phòng có thể là một model khác, hoặc chỉ một câu "chưa có tóm tắt". Chọn cái nào cũng nên ghi log mỗi lần dùng, nếu không thì trang có thể hiện câu mặc định cả tuần mà không ai biết.
+- Hai lần gọi, mỗi lần tối đa 7 giây (`spring.ai.anthropic.timeout=7s`), cộng một quãng nghỉ ngắn là vừa.
+- Provider trả `retry-after: 30` thì SDK chờ đúng 30 giây. Muốn chắc chắn không quá 15 giây, chạy lời gọi trong `CompletableFuture` với `orTimeout`. Chỗ trong semaphore chỉ được trả khi lời gọi bên dưới xong hẳn.
+- Fallback là một model khác, hoặc chỉ câu "chưa có tóm tắt". Ghi log mỗi lần dùng, nếu không trang có thể hiện câu mặc định cả tuần mà không ai biết.
 
 ## Chọn chờ kết quả, stream qua SSE hay chạy job nền
 
-Phân loại hay trích JSON thường xong trong vài giây, cứ gọi rồi chờ. Chat thì nên stream qua SSE để người ta đọc dần. Lúc đó HTTP 200 đã gửi đi từ đầu, nên lỗi giữa chừng phải báo bằng một sự kiện riêng, và cần thêm timeout giữa hai đoạn chữ, ví dụ `Flux.timeout(Duration.ofSeconds(10))`. Việc nào quá 30 giây, như đọc một hợp đồng dài, thì trả `202` rồi làm ở nền.
+**Việc vài giây thì gọi rồi chờ, chat thì stream qua SSE, việc quá 30 giây thì trả `202` và làm ở nền.**
 
-Kiểu nào cũng phải xem lý do model dừng. Chạm giới hạn token thì vẫn là HTTP 200, nhưng câu trả lời bị cắt ngang: Anthropic ghi `stop_reason: "max_tokens"`, OpenAI ghi `finish_reason: "length"`. Nếu lưu đoạn JSON bị cắt đó vào database, có thể vài hôm sau bạn mới phát hiện.
+| Kiểu | Ví dụ | Cần nhớ |
+| --- | --- | --- |
+| Chờ | Phân loại, trích JSON | |
+| Stream | Chat | HTTP 200 đã gửi từ đầu, nên lỗi giữa chừng phải báo bằng sự kiện riêng. Thêm timeout giữa hai đoạn chữ: `Flux.timeout(Duration.ofSeconds(10))` |
+| Job nền | Đọc hợp đồng dài | |
+
+Kiểu nào cũng phải xem lý do model dừng. Chạm giới hạn token vẫn là HTTP 200 nhưng câu trả lời bị cắt: Anthropic ghi `stop_reason: "max_tokens"`, OpenAI ghi `finish_reason: "length"`. Đừng lưu đoạn JSON bị cắt đó vào database.
 
 ## Bài tập
 

@@ -85,9 +85,7 @@ Lời gọi `this.method()` không đi qua proxy và được gọi là **self-i
 - Pointcut `execution(* *(..))` khớp cả bean của framework, làm app khởi động chậm.
 ::::
 
-`OrderService` có hai method gắn `@Timed` là `placeOrder()` và `audit()`. Dòng cuối của `placeOrder()` gọi `this.audit()`. Chạy cả ngày, dashboard có đủ số đo của `placeOrder`, còn `audit` đứng ở 0 lần. Log không có lỗi nào.
-
-`@Timed` là annotation của team, đằng sau nó là đoạn code này:
+`OrderService` có hai method gắn `@Timed` là `placeOrder()` và `audit()`, và dòng cuối của `placeOrder()` gọi `this.audit()`. Chạy cả ngày, dashboard có đủ số đo của `placeOrder`, còn `audit` đứng ở 0 lần mà log không có lỗi nào. Đằng sau `@Timed` là đoạn code này:
 
 ```java
 @Aspect @Component @Order(2)
@@ -106,11 +104,13 @@ public class TimingAspect {
 // this.audit() bên trong -> không có dòng nào
 ```
 
-Cả class gọi là aspect: một việc phải lặp ở nhiều nơi được gom về một chỗ. Biểu thức trong `@Around` chọn những method được áp dụng (pointcut), phần thân là việc cần làm (advice). Đoạn này viết đúng. Muốn biết vì sao `audit` không được đo thì phải xem nó được gọi từ đâu.
+Cả class là một aspect: việc lặp ở nhiều nơi được gom về một chỗ. Biểu thức trong `@Around` chọn method được áp dụng (pointcut), phần thân là việc cần làm (advice). Aspect này viết đúng, lỗi nằm ở chỗ `audit` được gọi từ đâu.
 
 ## Proxy bỏ qua lời gọi `this`, method private và final
 
-Spring để nguyên class của bạn. Lúc khởi động, nó tạo thêm một object đứng trước, gọi là proxy, rồi đưa proxy cho mọi bean cần `OrderService`. Controller gọi `placeOrder()` là gọi vào proxy. Proxy chạy advice, sau đó mới gọi sang object thật.
+**Advice chỉ chạy khi lời gọi đi qua proxy. Gọi `this.audit()` đi thẳng vào object thật nên bỏ qua advice.**
+
+Proxy là object Spring tạo lúc khởi động, đứng trước object thật và được đưa cho mọi bean cần `OrderService`:
 
 ```mermaid
 flowchart LR
@@ -120,33 +120,47 @@ flowchart LR
   BPP["BPP after-init"] -. "tạo" .-> P
 ```
 
-Tới đây code đang chạy bên trong object thật, và `this` là chính nó. `this.audit()` gọi thẳng vào object thật, không đi qua proxy, nên advice không chạy. Trường hợp này gọi là self-invocation. `@Transactional`, `@Async`, `@Cacheable` dùng chung cơ chế proxy nên cũng gặp lỗi này.
+| Trường hợp | Chuyện xảy ra |
+| --- | --- |
+| Gọi `this` (self-invocation) | Advice không chạy, `@Transactional`, `@Async`, `@Cacheable` cũng vậy |
+| Method `private`, `static`, `final` | Proxy mặc định là lớp con (CGLIB), không ghi đè được nên bỏ qua. `final` còn chạy trên proxy có field `null`, hay gây `NullPointerException` |
 
-Cách mình hay chọn là chuyển `audit` sang một bean khác. Inject chính mình bằng `@Lazy` cũng chạy, nhưng người đọc sau sẽ không hiểu vì sao một class lại cần chính nó. AspectJ thì gắn thẳng vào bytecode nên bắt được cả lời gọi nội bộ, đổi lại phải thêm một bước vào quá trình build hoặc khởi động. Ứng dụng nghiệp vụ thường ít khi cần tới.
-
-Có một ca khác trông giống hệt. Spring Boot mặc định tạo proxy bằng cách sinh lớp con (CGLIB), mà lớp con không ghi đè được method `private`, `static` hay `final`. Aspect bỏ qua cả ba. Với `final` thì method còn chạy ngay trên object proxy, nơi các field của bạn đều `null`, nên thường bạn gặp `NullPointerException` trước khi nhận ra aspect không chạy.
+| Cách sửa self-invocation | Đánh đổi |
+| --- | --- |
+| Chuyển `audit` sang bean khác | Nên chọn |
+| Inject chính mình bằng `@Lazy` | Chạy được, nhưng khó hiểu với người đọc sau |
+| AspectJ gắn vào bytecode | Bắt cả lời gọi nội bộ, thêm một bước lúc build hoặc khởi động, ứng dụng nghiệp vụ ít khi cần |
 
 ## Thứ tự chạy của nhiều aspect với `@Order`
 
-Giờ thêm một aspect kiểm quyền. Nó nên đứng ngoài cùng, để request bị từ chối không mở transaction và không bị tính vào số đo. Đặt `@Order(1)` cho nó, `@Order(2)` cho phần đo giờ. Số nhỏ hơn thì vào trước và ra sau, như lớp vỏ ngoài.
+**Số `@Order` nhỏ hơn thì vào trước và ra sau. Aspect nào cần thứ tự đúng thì phải ghi rõ.**
 
-`@Transactional` mặc định có thứ tự thấp nhất, tức nằm sát method. Aspect tự viết mà quên `@Order` cũng rơi vào mức đó, và khi hai bên bằng nhau thì Spring không hứa cái nào bọc cái nào. Với aspect ghi log thì thứ tự nào cũng được. Với retry thì thứ tự sai sẽ gây lỗi: nếu retry nằm trong transaction, lần thử thứ hai chạy trên một transaction đã bị đánh dấu phải rollback.
+| Aspect | Đặt ở đâu | Vì sao |
+| --- | --- | --- |
+| Kiểm quyền | `@Order(1)`, ngoài cùng | Request bị từ chối không mở transaction, không bị tính vào số đo |
+| Đo giờ | `@Order(2)` | |
+| `@Transactional` | Mặc định thấp nhất, sát method | Aspect quên `@Order` cũng ở mức này, và Spring không hứa cái nào bọc cái nào |
 
-Từ Spring 7 bạn không cần tự viết aspect retry nữa. Bật `@EnableResilientMethods` rồi gắn `@Retryable` lên method `@Transactional`. Chạy thử với một method ném lỗi ở lần đầu, transaction thứ nhất rollback xong, transaction mới mở ra rồi mới tới lần thử hai.
+Retry đặt sai chỗ sẽ gây lỗi: nằm trong transaction thì lần thử thứ hai chạy trên transaction đã bị đánh dấu phải rollback.
+
+Từ Spring 7, bật `@EnableResilientMethods` rồi gắn `@Retryable` lên method `@Transactional` là đủ. Khi chạy thử, transaction đầu rollback xong, transaction mới mở ra rồi mới tới lần thử hai.
 
 ## BeanPostProcessor làm bean bị tạo sớm và không có proxy
 
-Proxy do một `BeanPostProcessor` (BPP) tạo ra. BPP là chỗ Spring cho bạn xem từng bean vừa dựng xong và trả về một object khác nếu muốn. Bản thân BPP cũng là bean, nên Spring phải tạo chúng trước mọi bean thường.
+**Bean nghiệp vụ nằm trong constructor của một `BeanPostProcessor` bị tạo quá sớm, nên có thể không bao giờ có proxy.**
 
-Giả sử bạn viết một BPP nhận `AuditService` qua constructor. Để tạo được BPP, Spring phải tạo `AuditService` ngay lúc đó, khi bộ tạo proxy có thể còn chưa sẵn sàng. Từ đó tới khi app tắt, `AuditService` không có proxy: `@Transactional` trên nó không mở transaction, `@Async` chạy đồng bộ. Dấu hiệu duy nhất là một dòng WARN lúc khởi động:
+`BeanPostProcessor` (BPP) xem từng bean vừa dựng xong và có thể trả về object khác, proxy cũng được tạo ở đây. Spring tạo các BPP trước bean thường. BPP nhận `AuditService` qua constructor thì bean này bị tạo lúc bộ tạo proxy có thể chưa sẵn sàng.
+
+Từ đó `@Transactional` trên nó không mở transaction, `@Async` chạy đồng bộ. Dấu hiệu duy nhất là một dòng WARN lúc khởi động:
 
 ```text
 Bean 'auditService' ... is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying)
 ```
 
-Khai báo BPP bằng method `@Bean static` và đừng đưa bean nghiệp vụ vào constructor của nó. Buộc phải dùng thì nhận `ObjectProvider<AuditService>` rồi lấy ra lúc xử lý bean. Nếu chỉ cần khởi tạo cho một bean, `@PostConstruct` là đủ, khỏi viết BPP.
-
-Vì các lỗi này hiếm khi hiện rõ trong log, mỗi aspect nên có một test: gọi method từ bean khác, đếm số lần advice chạy, và kiểm `AopUtils.isAopProxy(bean)` là `true`. Giữ pointcut hẹp nữa. `execution(* *(..))` khớp cả bean của framework, app khởi động chậm đi thấy rõ.
+- Khai báo BPP bằng `@Bean static`, đừng đưa bean nghiệp vụ vào constructor. Buộc phải dùng thì nhận `ObjectProvider<AuditService>` rồi lấy ra lúc xử lý bean.
+- Chỉ khởi tạo cho một bean thì `@PostConstruct` là đủ.
+- Viết test cho mỗi aspect: gọi từ bean khác, đếm số lần advice chạy, kiểm `AopUtils.isAopProxy(bean)` là `true`.
+- Giữ pointcut hẹp. `execution(* *(..))` khớp cả bean của framework, làm app khởi động chậm.
 
 ## Bài tập
 

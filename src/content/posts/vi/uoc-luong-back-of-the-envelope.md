@@ -110,17 +110,19 @@ Xoá index `ledger_entry (account_id, id)` cho gần 40 byte: vẫn 90 byte/dòn
 - Peak ×10 lấy từ đâu? Ngày lương về thì sao?
 ::::
 
-Một team làm dịch vụ rút gọn link tính ra 10.000 lượt đọc mỗi giây, chọn 2 instance và một database. Đêm chiến dịch đầu tiên, tải lên 30.000. Pool connection cạn, p99 lên 8 giây.
-
-Phép nhân của họ không sai chỗ nào. Họ chỉ dừng ở con số trung bình, trong khi hệ thống quá tải vào giờ cao điểm. Mình làm lại từ đầu, với đề bài họ có: 10 triệu link mới mỗi ngày, mỗi link được đọc khoảng 100 lần, giữ 4 năm.
+Một team làm dịch vụ rút gọn link tính ra 10.000 lượt đọc mỗi giây, chọn 2 instance và một database. Đêm chiến dịch, tải lên 30.000, pool connection cạn, p99 lên 8 giây. Họ nhân đúng nhưng dừng ở con số trung bình. Bài này tính lại: 10 triệu link mới mỗi ngày, mỗi link đọc khoảng 100 lần, giữ 4 năm.
 
 ## Tính QPS và dung lượng từ số lượt mỗi ngày
 
-Một ngày có 86.400 giây. Làm tròn thành 100.000 thì nhẩm được trong đầu: 10 triệu link mỗi ngày là 100 lượt ghi mỗi giây, nhân 100 thành 10.000 lượt đọc. Sai số chừng 15%, không đổi được quyết định nào.
+**Chia số lượt mỗi ngày cho 100.000 giây để ra trung bình, rồi nhân hệ số đỉnh, vì hệ thống quá tải vào giờ cao điểm.**
 
-Bước kế tiếp là bước team kia bỏ sót: nhân hệ số đỉnh. Giờ cao điểm thường gấp 2 tới 3 lần trung bình, flash sale có thể gấp 10 tới 100. Lấy 3 thì thành 30.000 lượt đọc và 300 lượt ghi mỗi giây.
-
-Dung lượng thì gom hàng nghìn cho nhanh: một triệu bản ghi 1 KB là 1 GB. Mỗi link khoảng 1,1 KB, vậy một ngày 11 GB, bốn năm 16 TB, giữ ba bản sao thành 48 TB. Đề không cho kích thước bản ghi thì cứ đoán và nói ra là mình đang đoán.
+| Bước | Tính | Kết quả |
+| --- | --- | --- |
+| Ghi trung bình | 10 triệu chia 100.000 (làm tròn từ 86.400, sai số chừng 15%) | 100 mỗi giây |
+| Đọc trung bình | 100 lần ghi | 10.000 mỗi giây |
+| Đỉnh | Nhân 3 (thường gấp 2 tới 3, flash sale 10 tới 100) | 30.000 đọc, 300 ghi |
+| Dung lượng một ngày | Mỗi link khoảng 1,1 KB, một triệu bản ghi 1 KB là 1 GB | 11 GB |
+| Dung lượng bốn năm | Nhân ba bản sao | 16 TB thành 48 TB |
 
 ```java
 long writesPerDay   = 10_000_000L;
@@ -135,23 +137,35 @@ long instances      = (long) Math.ceil(inFlight / 100) + 1;     // 100/instance 
 double codes        = Math.pow(62, 7);                   // 3,5 × 10¹²: 7 ký tự base62 là dư
 ```
 
-Lỗi hay gặp ở đoạn này là nhầm KB với MB, lệch một nghìn lần mà nhìn con số không thấy gì lạ. Viết đơn vị cạnh mọi con số, trong code thì cho đơn vị vào tên biến như trên.
+- Đề không cho kích thước bản ghi thì đoán và nói rõ là đang đoán.
+- Viết đơn vị cạnh mọi con số, trong code thì cho vào tên biến. Nhầm KB với MB là lệch một nghìn lần mà khó nhận ra.
 
 ## Tính số instance và connection bằng Little's Law
 
-Biết 30.000 request mỗi giây rồi, vẫn chưa biết cần mấy máy. Còn phải xem mỗi request được xử lý trong bao lâu. Nếu mỗi cái mất 20 ms thì tại một thời điểm bất kỳ có 30.000 × 0,02 = 600 request đang được xử lý. Phép nhân này tên là Little's Law, viết gọn là `L = λ × W`.
+**Little's Law, `L = λ × W`: số request đang xử lý bằng số request mỗi giây nhân thời gian xử lý mỗi request.**
 
-Một instance giữ được khoảng 100 request cùng lúc thì cần 6 máy, thêm một máy dự phòng là 7. Team kia có 2.
+| Trường hợp | Tính | Cần |
+| --- | --- | --- |
+| 30.000 request mỗi giây, mỗi cái 20 ms | 30.000 × 0,02 = 600 request cùng lúc | 6 máy, mỗi máy giữ khoảng 100, thêm một dự phòng là 7. Team kia có 2 |
+| 2.000 query mỗi giây, mỗi query 5 ms | | 10 connection |
+| Database chậm lại còn 50 ms, số request y nguyên | | 100 connection |
 
-Cũng công thức đó cho thấy pool cạn thế nào. 2.000 query mỗi giây, mỗi query 5 ms, thì chỉ 10 connection là bận. Database chậm lại còn 50 ms, số request vẫn y nguyên, nhưng giờ cần tới 100 connection. Người đến sau phải xếp hàng, thời gian chờ cộng thêm vào thời gian xử lý, và mọi thứ chậm dần đều. Vì vậy khi thấy pool cạn, hãy xem query có đang chậm bất thường không trước khi tăng pool.
+Thiếu connection thì người đến sau phải xếp hàng và mọi thứ chậm dần. Thấy pool cạn, hãy xem query có chậm bất thường không trước khi tăng pool.
 
 ## Dùng kết quả ước lượng để chọn cache, replica và sharding
 
-Chỉ nên tính những con số ảnh hưởng tới thiết kế. Với bài này, 30.000 lượt đọc là lý do đặt Redis phía trước: trúng cache 90% thì database còn 3.000 lượt mỗi giây, một primary với một hai replica lo được. 300 lượt ghi thì một database dư sức, đừng chia shard vì nó. Dung lượng mới là thứ sẽ ép bạn chia dữ liệu, nhưng năm đầu mỗi bản sao mới có 4 TB, nên còn thời gian để chuẩn bị.
+**Chỉ tính những con số ảnh hưởng tới thiết kế, và ước dư ở những thứ khó đổi về sau.**
 
-Thứ khó đổi về sau, như độ dài mã link hay khoá chia dữ liệu, thì nên ước dư. Instance hay node cache thêm lúc nào cũng được nên chỉ cần ước sát.
+| Con số | Quyết định |
+| --- | --- |
+| 30.000 đọc | Đặt Redis phía trước. Trúng cache 90% thì còn 3.000 mỗi giây, một primary với một hai replica lo được |
+| 300 ghi | Một database dư sức, đừng chia shard vì nó |
+| Dung lượng | Sẽ ép bạn chia dữ liệu, nhưng năm đầu mỗi bản sao mới có 4 TB nên còn thời gian |
 
-Khi so các phương án, bạn sẽ cần thêm vài con số về tốc độ. Nhớ bậc độ lớn là đủ:
+- Ước dư: độ dài mã link, khoá chia dữ liệu.
+- Ước sát: instance, node cache, vì thêm lúc nào cũng được.
+
+Các bậc độ lớn nên nhớ:
 
 | Thao tác | Mất khoảng |
 | --- | --- |
@@ -161,7 +175,7 @@ Khi so các phương án, bạn sẽ cần thêm vài con số về tốc độ.
 | Query đơn giản có index trên PostgreSQL | 1 ms |
 | Một vòng đi về Hà Nội – Singapore | 30–50 ms |
 
-Dòng cuối hay bị quên khi thiết kế: gọi database ở Singapore 5 lần nối nhau là mất ít nhất 150 ms trước khi làm được việc gì.
+Gọi database ở Singapore 5 lần nối nhau là mất ít nhất 150 ms trước khi làm được việc gì.
 
 ## Bài tập
 

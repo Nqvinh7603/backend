@@ -98,21 +98,19 @@ CREATE INDEX idx_email_bidx
 - Giới hạn bcrypt bằng `@Size(max = 72)`, vốn đếm ký tự chứ không đếm byte.
 ::::
 
-Ai đó để quên một file backup trên bucket công khai. Trong đó có bảng `users` với 2 triệu dòng, mật khẩu lưu bằng `md5(password)`. Người nhặt được chỉ mất một buổi chiều để tra ngược 60% số đó ra chữ. Cột số CCCD không được mã hoá nên đọc được ngay.
-
-Một bảng dữ liệu có nhiều đường lọt ra ngoài: backup, máy của dev, một lỗi SQL injection. Vì vậy phải lưu sao cho người lấy được bảng đó cũng không đọc được mật khẩu và số CCCD.
+Ai đó để quên một file backup trên bucket công khai. Trong đó có bảng `users` với 2 triệu dòng, mật khẩu lưu bằng `md5(password)`, và người nhặt được chỉ mất một buổi chiều để tra ngược 60% số đó ra chữ. Cột số CCCD không mã hoá nên đọc được ngay. Vì vậy phải lưu sao cho người lấy được bảng cũng không đọc được mật khẩu và số CCCD.
 
 ## Băm mật khẩu bằng bcrypt hoặc Argon2id thay cho MD5
 
-MD5 tính rất nhanh, nên người ta đã băm sẵn hàng tỉ mật khẩu hay gặp thành một bảng tra ngược, gọi là rainbow table. Trộn thêm cho mỗi người một chuỗi ngẫu nhiên (salt) thì bảng đó hết dùng được. Nhưng GPU vẫn thử được hàng tỉ mật khẩu mỗi giây trên từng tài khoản, và đổi MD5 sang SHA-256 cũng không khá hơn.
+**Băm mật khẩu bằng hàm cố tình chậm như bcrypt hoặc Argon2id, để người dò chỉ thử được rất ít mật khẩu mỗi giây.**
 
-Vì vậy phải dùng hàm cố tình chậm. bcrypt và Argon2id cho bạn chỉnh để mỗi lần kiểm mất khoảng 100 tới 500 ms. Người đăng nhập không nhận ra độ trễ đó, còn người dò mật khẩu thì mỗi giây chỉ thử được rất ít. Cả hai tự sinh salt và cất luôn trong chuỗi kết quả, bạn không phải thêm cột nào.
+| Cách lưu | Người có bảng dữ liệu làm được gì |
+| --- | --- |
+| MD5 | Tra ngược bằng rainbow table, bảng băm sẵn hàng tỉ mật khẩu hay gặp |
+| MD5 hay SHA-256 thêm salt, chuỗi ngẫu nhiên riêng mỗi người | Rainbow table hết dùng được, nhưng GPU vẫn thử hàng tỉ lần mỗi giây trên từng tài khoản |
+| bcrypt, Argon2id | Mỗi lần thử mất khoảng 100 tới 500 ms, tuỳ bạn chỉnh. Salt nằm sẵn trong chuỗi kết quả |
 
-Dự án mới thì theo OWASP, chọn Argon2id trước. Đang chạy bcrypt thì chưa cần vội đổi, chỉ nhớ nó dùng tối đa 72 byte đầu, và `BCryptPasswordEncoder` bản mới từ chối luôn mật khẩu dài hơn thế. Chữ tiếng Việt có dấu tốn 2 tới 3 byte, nên `@Size(max = 72)` đếm ký tự là chưa đủ, phải kiểm `password.getBytes(UTF_8).length`.
-
-Hàm chậm cũng làm chính server tốn CPU, nên màn đăng nhập cần giới hạn số lần thử. Và mật khẩu `123456` thì băm kiểu gì cũng bị đoán ra.
-
-Đoạn code dưới có hai nửa. Nửa trên là toàn bộ phần mật khẩu trong Spring Security, nửa dưới là hàm mã hoá số CCCD, dùng ở mục sau.
+Trong code dưới, nửa trên là phần mật khẩu của Spring Security, nửa dưới mã hoá số CCCD cho mục sau:
 
 ```java
 @Bean
@@ -132,13 +130,17 @@ static byte[] encrypt(SecretKey dek, byte[] plain, byte[] aad) throws Exception 
 // SĐT 10 ký tự -> blob 38 byte (12 nonce + 10 + 16 tag); sai AAD -> AEADBadTagException
 ```
 
-`DelegatingPasswordEncoder` ghi tên thuật toán ở đầu chuỗi, `{bcrypt}...`, nên gặp hash kiểu cũ nó vẫn biết kiểm bằng gì. Lúc người dùng đăng nhập đúng, bạn đang có mật khẩu gốc trong tay. Nếu `upgradeEncoding(stored)` trả `true` thì băm lại bằng cách mới rồi lưu, không ai phải đặt lại mật khẩu.
+- Dự án mới chọn Argon2id trước, theo OWASP. Đang chạy bcrypt thì chưa cần vội đổi.
+- bcrypt chỉ dùng 72 byte đầu, `BCryptPasswordEncoder` bản mới từ chối mật khẩu dài hơn. Chữ có dấu tốn 2 tới 3 byte, nên kiểm `password.getBytes(UTF_8).length` thay cho `@Size(max = 72)`.
+- Hàm chậm cũng tốn CPU của server, nên giới hạn số lần đăng nhập. Mật khẩu `123456` thì băm kiểu gì cũng bị đoán ra.
+
+`DelegatingPasswordEncoder` ghi tên thuật toán ở đầu chuỗi, `{bcrypt}...`, nên vẫn kiểm được hash cũ. Khi người dùng đăng nhập đúng mà `upgradeEncoding(stored)` trả `true`, hãy băm lại mật khẩu bằng cách mới rồi lưu.
 
 ## Mã hoá số CCCD bằng AES-GCM trong ứng dụng
 
-Dữ liệu đã băm thì không lấy lại được. Số CCCD còn phải đọc lại, nên phải mã hoá. Việc đầu tiên là chọn mã hoá ở tầng nào.
+**Số CCCD còn phải đọc lại nên phải mã hoá thay vì băm, và mã hoá ngay trong ứng dụng trước khi ghi xuống.**
 
-Mã hoá ổ đĩa của database (TDE) thì nên bật, vì nó rẻ và bảo vệ được dữ liệu khi mất ổ đĩa hay mất snapshot. Nhưng ai chạy được câu `SELECT` vẫn thấy chữ rõ, SQL injection cũng vậy, file xuất bằng lệnh dump cũng vậy. Cho nên với vài cột nhạy cảm nhất, mình mã hoá trong ứng dụng trước khi ghi xuống.
+Mã hoá ổ đĩa của database (TDE) rẻ và nên bật, nhưng chỉ bảo vệ khi mất ổ đĩa hay snapshot. Ai chạy được `SELECT`, SQL injection hay file dump vẫn thấy chữ rõ. Vì vậy vài cột nhạy cảm nhất cần mã hoá trong ứng dụng.
 
 ```mermaid
 flowchart LR
@@ -147,19 +149,30 @@ flowchart LR
   K["KMS giữ KEK"] -->|"bọc DEK"| G
 ```
 
-Hàm `encrypt` ở trên dùng AES-GCM. Phải ghi đủ `AES/GCM/NoPadding`, vì viết mỗi `"AES"` thì Java dùng ECB, hai người cùng một giá trị sẽ ra cùng một bản mã. Nonce 12 byte phải mới ở mỗi lần mã hoá. Lặp lại nó với cùng một khoá là người ta suy ra được nội dung và làm giả được dữ liệu. Phần AAD, ví dụ `customer:42:phone`, buộc bản mã vào đúng dòng của khách 42. Có ai chép nó sang dòng khác thì lúc giải mã sẽ báo lỗi.
+Ba điều phải đúng trong hàm `encrypt`:
+
+- Ghi đủ `AES/GCM/NoPadding`. Chỉ ghi `"AES"` thì Java dùng ECB, hai giá trị giống nhau ra cùng một bản mã.
+- Nonce, chuỗi ngẫu nhiên 12 byte, phải mới ở mỗi lần mã hoá. Lặp lại với cùng khoá là người ta suy ra được nội dung và làm giả được dữ liệu.
+- AAD, ví dụ `customer:42:phone`, buộc bản mã vào dòng của khách 42. Chép sang dòng khác thì giải mã báo lỗi.
 
 ## Quản lý khoá mã hoá bằng KMS và envelope encryption
 
-Khoá nằm trong `application.yml` thì đi theo code vào Git. Nên để một KMS giữ khoá chủ (KEK), khoá này không bao giờ ra khỏi đó. Dữ liệu được mã hoá bằng một khoá khác (DEK), và trong database chỉ có DEK đã được KEK bọc lại. Cách này gọi là envelope encryption.
+**Khoá để trong `application.yml` sẽ theo code vào Git. Hãy để KMS giữ khoá chủ và chỉ lưu khoá dữ liệu đã được bọc.**
 
-Nhờ có hai tầng, đổi khoá chủ chỉ phải bọc lại các DEK, không động tới hàng triệu dòng. Cho mỗi khách một DEK riêng thì khi họ yêu cầu xoá dữ liệu, huỷ DEK là bản sao trong mọi file backup cũng hết đọc được. Muốn vậy, DEK đã bọc phải lưu tách khỏi các backup đó, vì ai còn DEK đã bọc và dùng được KEK thì vẫn giải mã được. Cạnh mỗi bản mã nhớ ghi `key_id`, để sau này biết nó dùng khoá nào.
+Khoá chủ (KEK) không bao giờ ra khỏi KMS. Dữ liệu được mã hoá bằng khoá khác (DEK), và database chỉ giữ DEK đã được KEK bọc. Cách này gọi là envelope encryption.
+
+- Đổi khoá chủ chỉ phải bọc lại các DEK, không động tới hàng triệu dòng.
+- Mỗi khách một DEK thì khi họ yêu cầu xoá dữ liệu, huỷ DEK là bản sao trong backup cũng hết đọc được. DEK đã bọc phải lưu tách khỏi backup đó, vì ai có nó và dùng được KEK thì vẫn giải mã được.
+- Ghi `key_id` cạnh mỗi bản mã để biết nó dùng khoá nào.
 
 ## Tìm theo số điện thoại đã mã hoá bằng blind index
 
-Mã hoá xong, chăm sóc khách hàng hỏi: khách đọc số điện thoại, làm sao tìm ra? Nonce mỗi lần một khác, nên cùng một số mà mã ra những chuỗi khác nhau, `WHERE phone_enc = ?` không bao giờ khớp.
+**Muốn tìm theo giá trị đã mã hoá thì lưu thêm một cột HMAC của giá trị đó và đánh index. Cột này gọi là blind index.**
 
-Thêm một cột `phone_bidx` chứa HMAC của số đã chuẩn hoá, dùng khoá riêng, đánh index rồi tìm theo cột đó. Tên của nó là blind index. Nó chỉ tìm được đúng nguyên giá trị, không `LIKE`, không sắp xếp. Nó cũng để lộ dòng nào trùng giá trị với dòng nào, nên đừng làm cho cột ít giá trị như giới tính hay tỉnh thành.
+Nonce mỗi lần một khác nên cùng một số ra những bản mã khác nhau, và `WHERE phone_enc = ?` không bao giờ khớp. Cột `phone_bidx` chứa HMAC của số đã chuẩn hoá, dùng khoá riêng.
+
+- Chỉ tìm được đúng nguyên giá trị, không `LIKE`, không sắp xếp.
+- Để lộ dòng nào trùng giá trị với dòng nào, nên đừng dùng cho cột ít giá trị như giới tính hay tỉnh thành.
 
 ## Bài tập
 

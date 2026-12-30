@@ -16,13 +16,13 @@ tags: [mybatis, spring-boot, sql-mapper, sql-injection, resultmap]
 Với MyBatis, bạn tự viết SQL, còn nó gắn tham số và đổ kết quả vào object. Mọi giá trị đi qua `#{}`; `${}` chép nguyên chuỗi vào câu lệnh nên chỉ dùng cho tên cột đã so với danh sách cho phép. Tên cột không khớp tên field thì field để `null` mà không báo gì, nên bật `map-underscore-to-camel-case` ngay từ đầu.
 :::
 
-Bạn vào một dự án ngân hàng. Bảng khách hàng có 80 cột, báo cáo tháng JOIN 6 bảng, và câu SQL nào lên production cũng phải qua DBA duyệt. Nếu dùng JPA, SQL được sinh ra lúc chạy nên không có sẵn câu nào để đưa DBA duyệt. Nếu dùng JDBC thuần, bạn phải tự đọc từng cột trong 80 cột ra khỏi `ResultSet`.
-
-MyBatis nằm giữa hai cách đó. Bạn viết SQL, còn MyBatis gắn tham số, chạy câu lệnh và chuyển từng dòng kết quả thành object. Nó không theo dõi object để tự lưu như JPA, muốn sửa dòng nào thì bạn viết câu `UPDATE` cho dòng đó.
+Một dự án ngân hàng có bảng khách hàng 80 cột, báo cáo tháng JOIN 6 bảng, và DBA phải duyệt mọi câu SQL. JPA sinh SQL lúc chạy nên không có sẵn câu nào để duyệt. JDBC thuần thì phải tự đọc từng cột. MyBatis nằm giữa: bạn viết SQL, nó gắn tham số, chạy và chuyển từng dòng thành object.
 
 ## Viết mapper interface với @Mapper và @Select
 
-Thêm `mybatis-spring-boot-starter` (Spring Boot 4 thì lấy dòng 4.x), rồi viết một interface:
+**Bạn chỉ viết interface có câu SQL. MyBatis tạo proxy lúc khởi động và chạy câu SQL ứng với method được gọi.**
+
+Thêm `mybatis-spring-boot-starter` (Spring Boot 4 thì lấy dòng 4.x), rồi viết:
 
 ```java
 @Mapper
@@ -43,8 +43,6 @@ public interface UserMapper {
 User u = userMapper.findById(7);           // User(id=7, userName=an, status=ACTIVE)
 ```
 
-Không có class nào implement `UserMapper` cả. Lúc khởi động, MyBatis tạo ra một proxy; bạn gọi method nào thì nó tìm câu SQL ứng với method đó mà chạy.
-
 ```mermaid
 flowchart TB
   C["Service gọi userMapper.findById(7)"] --> P["Proxy do MyBatis tạo"]
@@ -54,29 +52,54 @@ flowchart TB
   R --> O["Trả về object User"]
 ```
 
+MyBatis không tự lưu object như JPA. Muốn sửa dòng nào thì viết câu `UPDATE` cho dòng đó.
+
 ## Bật map-underscore-to-camel-case để field không bị null
 
-Lần chạy đầu tiên rất hay gặp kết quả này: `id` đúng, `status` đúng, `userName` là `null`. MyBatis ghép cột với field theo tên. Cột là `user_name`, field là `userName`, MyBatis coi đó là hai tên khác nhau nên bỏ qua cột này và không cảnh báo gì.
+**MyBatis ghép cột với field theo tên. Tên không khớp thì field là `null` mà không có cảnh báo.**
 
-Bật `map-underscore-to-camel-case` như trong đoạn code là sửa được hầu hết các cột. Với cột có tên viết tắt như `cust_nm`, bạn đặt alias trong câu `SELECT`, hoặc viết một `resultMap` nếu nhiều câu cùng dùng tới. Với bảng 80 cột, hãy có một test đọc lại một dòng rồi kiểm mọi field đều khác `null`, vì kiểm bằng mắt rất dễ sót.
+| Trường hợp | Cách xử lý |
+| --- | --- |
+| `user_name` và `userName` | Bật `map-underscore-to-camel-case` |
+| Tên viết tắt như `cust_nm` | Đặt alias trong `SELECT`, hoặc `resultMap` nếu nhiều câu cùng dùng |
+| Bảng 80 cột | Viết test đọc lại một dòng rồi kiểm mọi field khác `null` |
 
-Cẩn thận khi `User` là record. Lúc đó mặc định MyBatis gọi constructor và ghép theo thứ tự cột trong `SELECT`, không xét tên. Câu `findByStatus` ở trên chỉ lấy hai cột nên sẽ ném lỗi, còn nếu bạn đổi chỗ hai cột cùng kiểu thì dữ liệu vào nhầm field mà không có lỗi nào. Mình dùng class thường cho kết quả của MyBatis.
+Nếu `User` là record, mặc định MyBatis ghép theo thứ tự cột, không xét tên. `findByStatus` chỉ lấy hai cột nên ném lỗi, còn đổi chỗ hai cột cùng kiểu thì dữ liệu vào nhầm field mà không báo gì. Mình dùng class thường.
 
 ## Phân biệt #{} và ${} để tránh SQL injection
 
-Trong `findByStatus`, `#{status}` thành dấu `?` và giá trị được gửi riêng, nên người dùng gõ gì thì database cũng chỉ coi là một chuỗi để so sánh. Còn `${sort}` được chép nguyên văn vào câu lệnh. Nếu ai đó gửi `id; DROP TABLE users`, chuỗi SQL gửi đi sẽ có hai câu lệnh. Driver của PostgreSQL chạy cả hai câu. MySQL mặc định chặn, nhưng kẻ tấn công vẫn chèn được một subquery vào `ORDER BY` để dò dữ liệu.
+**Giá trị nào cũng dùng `#{}`. `${}` chép nguyên văn vào câu SQL, chỉ dùng cho tên cột, tên bảng đã qua danh sách cho phép.**
 
-Vì vậy giá trị nào cũng dùng `#{}`. `${}` chỉ dành cho tên cột và tên bảng, vì không đặt được dấu `?` ở đó, và giá trị phải được so với một danh sách cho phép viết sẵn trong Java. Khi duyệt code, tìm mọi chữ `${` trong các mapper rồi lần xem giá trị từ đâu tới.
+| Cú pháp | Thành | Người dùng gửi `id; DROP TABLE users` |
+| --- | --- | --- |
+| `#{status}` | Dấu `?`, giá trị gửi riêng | Chỉ là một chuỗi để so sánh |
+| `${sort}` | Chữ trong câu SQL | PostgreSQL chạy cả hai câu. MySQL mặc định chặn, nhưng vẫn chèn được subquery vào `ORDER BY` để dò dữ liệu |
+
+Tên cột, tên bảng không đặt được dấu `?`, nên phải so với danh sách viết sẵn trong Java. Khi duyệt code, tìm mọi `${` trong mapper rồi lần xem giá trị từ đâu tới.
 
 ## Chuyển câu SQL dài sang file mapper XML
 
-Câu JOIN 6 bảng để trong annotation thì khó đọc, gửi cho DBA cũng khó. Chuyển nó vào `UserMapper.xml`, code gọi giữ nguyên. `namespace` của file phải là tên đầy đủ của interface, `id` của thẻ phải trùng tên method. Sai một chữ, hay file nằm ngoài chỗ `mybatis.mapper-locations` trỏ tới, thì tới lúc gọi method mới hiện lỗi `Invalid bound statement (not found)`. Điều kiện tuỳ chọn, insert nhiều dòng và phân trang nằm ở [phần 2](https://steelreed.com/posts/mybatis-nang-cao-dynamic-sql-cache-batch/).
+**Câu dài thì chuyển vào `UserMapper.xml` cho dễ đọc và dễ gửi DBA. Code gọi giữ nguyên.**
+
+Ba chỗ phải khớp, sai thì tới lúc gọi method mới hiện `Invalid bound statement (not found)`:
+
+- `namespace` là tên đầy đủ của interface.
+- `id` của thẻ trùng tên method.
+- File nằm trong chỗ `mybatis.mapper-locations` trỏ tới.
+
+Điều kiện tuỳ chọn, insert nhiều dòng và phân trang nằm ở [phần 2](https://steelreed.com/posts/mybatis-nang-cao-dynamic-sql-cache-batch/).
 
 ## Chọn MyBatis hay JPA cho dự án
 
-Nếu dự án có vài chục bảng do team tự thiết kế và phần lớn là thêm sửa xoá, dùng JPA phải viết ít code hơn nhiều. MyBatis đáng chọn khi schema có sẵn với tên cột lạ, báo cáo nhiều JOIN, hay SQL phải duyệt trước như dự án ở đầu bài.
+**Chọn JPA khi phần lớn là thêm sửa xoá. Chọn MyBatis khi SQL phức tạp hoặc phải được duyệt trước.**
 
-Dùng cả hai trong một app cũng được, JPA cho thêm sửa xoá, MyBatis cho báo cáo. Có điều MyBatis không thấy những thay đổi JPA còn giữ trong bộ nhớ, nên trong cùng một transaction phải `flush()` trước rồi mới gọi mapper.
+| Dự án | Chọn |
+| --- | --- |
+| Vài chục bảng do team tự thiết kế, chủ yếu thêm sửa xoá | JPA, viết ít code hơn nhiều |
+| Schema có sẵn với tên cột lạ, báo cáo nhiều JOIN, SQL phải duyệt | MyBatis |
+| Có cả hai | JPA cho thêm sửa xoá, MyBatis cho báo cáo |
+
+Dùng cả hai trong một transaction thì phải `flush()` trước khi gọi mapper, vì MyBatis không thấy thay đổi JPA còn giữ trong bộ nhớ.
 
 ## Bài tập
 

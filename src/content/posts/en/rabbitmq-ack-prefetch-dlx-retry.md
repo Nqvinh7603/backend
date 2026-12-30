@@ -33,23 +33,31 @@ A failed message put straight back on the queue returns at once and eats the CPU
 - Retrying with `Thread.sleep` in the listener, which stalls the consumer and slows the queue.
 ::::
 
-Somebody sends an `OrderPaid` event with the currency code `VND2`. There is no such currency, so the listener throws. RabbitMQ sees that the work isn't done and delivers the message again, and the listener throws again. That happens four thousand times a second, with the CPU at 100% and 50,000 healthy messages waiting behind it.
-
-The listener is right to throw. What the system lacks is configuration that says where a failed message should go.
+Somebody sends an `OrderPaid` event with the currency code `VND2`, which doesn't exist, so the listener throws. RabbitMQ sees that the work isn't done and delivers it again, and the listener throws again. That happens four thousand times a second, with the CPU at 100% and 50,000 healthy messages waiting behind it.
 
 ## Ack, nack and requeue in RabbitMQ
 
-RabbitMQ keeps a message until the consumer says it is done, which is called an ack. If the consumer dies before that, the message goes to another consumer with `redelivered=true`. That is how work doesn't get lost, and it is also how one job can run twice, so the step that takes money has to cope with [duplicates](https://steelreed.com/en/posts/idempotency-trong-he-thong-phan-tan/).
+**By default Spring AMQP puts a failed message back on the queue, so on a classic queue a permanent error loops forever.**
 
-When a consumer can't process a message it rejects it, and there are two ways to do so. `requeue=true` puts it back on the queue, and it is redelivered almost instantly. `requeue=false` drops it, or passes it to a dead-letter exchange (DLX) if the queue has one.
+| What the consumer does | Where the message goes |
+| --- | --- |
+| Ack | Done, removed from the queue |
+| Dies before the ack | To another consumer, with `redelivered=true` |
+| Rejects, `requeue=true` | Back on the queue, redelivered almost instantly |
+| Rejects, `requeue=false` | To the dead-letter exchange (DLX) if there is one, otherwise dropped |
 
-Spring AMQP takes the first way by default whenever a listener throws. On a classic queue that loop has no end, and a message like this is called a poison message. Quorum queues have a limit: since RabbitMQ 4.0, a message returned more than 20 times is no longer delivered. If the queue has a DLX, the message moves there. If it doesn't, the message is deleted, and you lose the `VND2` order with no data left to investigate.
+One job can run twice, so the step that takes money has to cope with [duplicates](https://steelreed.com/en/posts/idempotency-trong-he-thong-phan-tan/).
+
+A message that fails every time is called a poison message. Since RabbitMQ 4.0, a quorum queue stops delivering after 20 returns. Without a DLX the message is deleted, leaving no data to investigate.
 
 ## Retry with backoff using a dead-letter exchange and TTL
 
-Before retrying, tell two kinds of error apart. The currency code `VND2` stays wrong however many times you try. Permanent errors like this go straight to a separate queue, usually called a parking lot, with an alert so somebody opens it. A database timeout or a 503 from a partner may be gone in a few seconds, so it is worth another try, as long as there is a pause and a limit.
+**Send temporary errors to a wait queue and retry with a limit. Put permanent errors aside at once for a person to look at.**
 
-Don't pause with `Thread.sleep` in the listener, because a few failing messages are enough to stop the whole consumer. Move the message to another queue to wait.
+| Kind of error | Example | What to do |
+| --- | --- | --- |
+| Permanent | Currency code `VND2` | To a parking lot queue, with an alert |
+| Temporary | Database timeout, a 503 from a partner | Wait and retry, with a limit |
 
 ```mermaid
 flowchart LR
@@ -61,7 +69,7 @@ flowchart LR
   C -->|"after 3 attempts"| PL["Queue parking-lot"]
 ```
 
-`retry-10s` is a queue with no consumers. A message sits there until its 10 seconds (the TTL) are up, and then that queue's own DLX returns it to `orders`.
+`retry-10s` has no consumers. After 10 seconds (the TTL) a message expires, and this queue's DLX returns it to `orders`. Don't use `Thread.sleep` in the listener, because a few failing messages stop the whole consumer.
 
 ```java
 @Bean Queue orders() {
@@ -74,11 +82,10 @@ flowchart LR
 }
 ```
 
-The empty string is the default exchange, which delivers to the queue whose name equals the routing key. Many guides point the wait queue back at the main exchange. If you do that, every other service bound to that exchange receives the message again too, even though it handled the first one fine.
+- The empty string is the default exchange, which delivers to the queue named like the routing key. Point at the main exchange instead and every other service bound to it receives the message again.
+- Set the TTL on the queue. RabbitMQ only expires messages at the head, so with a TTL per message a 60-second one blocks the 1-second one behind it.
 
-Set the TTL on the queue rather than on each message, because RabbitMQ only expires a message once it reaches the head. A 60-second message would block the 1-second one behind it.
-
-What remains is a listener that picks the route. The number of waits so far is in the `x-death` header:
+The listener picks the route from the number of waits so far, in the `x-death` header:
 
 ```java
 @RabbitListener(queues = "orders", concurrency = "4")
@@ -99,15 +106,26 @@ void onOrder(OrderPaid event, @Header(name = "x-death", required = false)
 // spring.rabbitmq.listener.simple.default-requeue-rejected: false   // the default is true
 ```
 
-One kind of error never reaches that `try`: broken JSON fails while Spring is turning the message into an `OrderPaid`. Spring treats it as permanent and sends it to the DLX. In this setup it comes back 10 seconds later, fails again, and this time Spring discards it and leaves only a log line. If you need to keep such messages, accept the raw `Message` and convert it inside the `try`.
+Broken JSON fails before it reaches the `try`. Spring sends it to the DLX, it returns 10 seconds later, fails again and is discarded, leaving one log line. To keep such messages, accept the raw `Message` and convert it inside the `try`.
 
-Since RabbitMQ 4.3, quorum queues can do the waiting themselves. With `x-delayed-retry-type=failed` and `x-delayed-retry-min=10000`, a returned message rests for 10 seconds, then 20 the next time, and so on. Let temporary errors requeue as usual, set `x-delivery-limit` to 3, point the DLX at the parking lot, and the wait queues can go. For something new, this is what I would pick, with Spring AMQP 4.0.6, 4.1.2 or 4.2 and later. Older versions return messages with `nack`, which a 4.3 broker no longer counts towards the limit.
+For something new on RabbitMQ 4.3, I let the quorum queue do the waiting and drop the wait queues:
+
+- `x-delayed-retry-type=failed`, `x-delayed-retry-min=10000`: rest 10 seconds, then 20, and so on.
+- Requeue temporary errors as usual, set `x-delivery-limit` to 3, point the DLX at the parking lot.
+- This needs Spring AMQP 4.0.6, 4.1.2 or 4.2 and later. Older versions use `nack`, which a 4.3 broker doesn't count towards the limit.
 
 ## Choose prefetch by message processing time
 
-The broker doesn't wait for one ack before it delivers the next message. It hands out many messages in advance, up to the prefetch, which is 250 by default in Spring AMQP. If each job takes a few milliseconds, that is a good number. If a job renders an invoice in 5 seconds, worker A is holding more than 20 minutes of work while worker B, just restarted, has nothing to do.
+**Prefetch is how many messages a consumer is handed in advance. The slower the job, the lower it should be.**
 
-For slow or uneven jobs use 1 to 10. For fast, even ones, 100 to 300. Keep the ack deadline in mind as well: a quorum queue waits 30 minutes by default, then takes the message back and gives it to someone else. A job that runs for hours should be written to a table and acked right away, with its progress tracked there.
+| Job | Prefetch |
+| --- | --- |
+| Fast and even, a few milliseconds | 100 to 300 (Spring AMQP's default is 250) |
+| Slow or uneven | 1 to 10 |
+
+With 250 and a 5-second invoice job, worker A holds more than 20 minutes of work while worker B, just restarted, gets nothing.
+
+A quorum queue waits 30 minutes for an ack by default, then gives the message to someone else. Write a job that runs for hours to a table, ack right away, and track its progress there.
 
 ## Exercises
 

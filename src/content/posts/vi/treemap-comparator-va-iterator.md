@@ -81,17 +81,13 @@ flowchart TD
 - Dùng `CopyOnWriteArrayList` khi ghi thường xuyên, mỗi lần ghi chép cả mảng.
 ::::
 
-Bảng xếp hạng của một trò chơi lưu người chơi trong `TreeSet`, sắp theo điểm giảm dần. Test với 5 người có điểm khác nhau, đúng. Lên thật, 1.000 người đã nộp điểm mà trang chỉ hiện 880. Log sạch, và 120 người kia đang nhắn hỏi điểm của họ đâu.
-
-Bạn chạy lại sẽ ra đúng con số đó: 1.000 người với điểm lấy từ `new Random(42).nextInt(5000)`, cho vào `TreeSet`, `size()` là 880.
+Bảng xếp hạng của một trò chơi lưu người chơi trong `TreeSet`, sắp theo điểm giảm dần. Test với 5 người có điểm khác nhau, đúng. Lên thật, 1.000 người đã nộp điểm mà trang chỉ hiện 880, log không có lỗi nào. Bạn chạy lại được với điểm lấy từ `new Random(42).nextInt(5000)`.
 
 ## TreeSet coi hai phần tử là trùng khi comparator trả về 0
 
-`TreeSet` là một cây tìm kiếm. Thêm một phần tử thì nó đi từ gốc xuống, tới mỗi nút thì gọi comparator để biết đi sang trái, sang phải hay dừng. Comparator trả về 0 thì cây dừng lại và coi như phần tử này đã có. Trên bảng xếp hạng, so hai người cùng 3.200 điểm sẽ ra 0. Người tới sau không được thêm, `add` trả về `false`, và không ai nhìn giá trị trả về đó.
+**`TreeSet` chỉ hỏi comparator, không gọi `equals`. Vì vậy comparator phải kết thúc bằng một khoá không bao giờ trùng, gọi là tie-breaker.**
 
-`equals` không được gọi lần nào. Bạn có viết `equals` theo id cẩn thận tới đâu thì cây cũng không biết.
-
-Cách sửa là cho comparator thêm một khoá không bao giờ trùng ở cuối, gọi là tie-breaker:
+`TreeSet` là một cây tìm kiếm, tới mỗi nút thì gọi comparator để biết đi trái, đi phải hay dừng. Hai người cùng 3.200 điểm so ra 0, nên người tới sau không được thêm và `add` trả về `false`.
 
 ```java
 // Khoá phân biệt cuối: không ai cùng điểm bị nuốt
@@ -100,13 +96,15 @@ Comparator<Player> ranking = Comparator.comparingInt(Player::score).reversed()
 NavigableSet<Player> board = new TreeSet<>(ranking);   // 1.000 vào, 1.000 ra
 ```
 
-`TreeMap` cũng vậy, chỉ khác là khi trùng khoá nó ghi đè giá trị cũ. Test cho loại code này phải có hai phần tử hoà nhau ở mọi thứ trừ id, rồi kiểm `size()` bằng số đã thêm.
-
-Cây còn một chỗ dễ hỏng nữa. Phần tử đã nằm trong cây mà bạn đổi điểm của nó thì cây không tự xếp lại, và lần sau tìm sẽ đi nhầm hướng. Cho vào cây những record không đổi được là yên tâm nhất.
+- `TreeMap` cũng vậy, chỉ khác là khi trùng khoá thì giá trị cũ bị ghi đè.
+- Test phải có hai phần tử hoà nhau ở mọi thứ trừ id, rồi kiểm `size()` bằng số đã thêm.
+- Đổi điểm của phần tử đã nằm trong cây thì cây không tự xếp lại, lần sau tìm sẽ đi nhầm hướng. Nên cho vào cây những record không đổi được.
 
 ## Tìm mốc gần nhất với TreeMap và floorEntry
 
-`HashMap` nhanh hơn và là lựa chọn mặc định. Cái nó không làm được là trả lời câu "mốc gần nhất". Hạng thành viên là ví dụ quen: từ 0 đồng là STANDARD, từ 5 triệu là SILVER, từ 20 triệu là GOLD. Khách đã mua 7,5 triệu, không có khoá nào đúng bằng 7,5 triệu cả.
+**`HashMap` nhanh hơn và là lựa chọn mặc định. Dùng `TreeMap` khi cần tìm mốc gần nhất hoặc lấy một khoảng khoá.**
+
+Ví dụ khách đã mua 7,5 triệu thì thuộc hạng nào, khi không có khoá nào đúng bằng 7,5 triệu:
 
 ```java
 // Hạng thành viên: key là mốc bắt đầu mỗi hạng
@@ -117,22 +115,27 @@ NavigableMap<BigDecimal, String> tiers = new TreeMap<>(Map.of(
 tiers.floorEntry(new BigDecimal("7500000")).getValue();   // "SILVER"
 ```
 
-`floorEntry` tìm mốc lớn nhất không vượt quá giá trị đưa vào. `TreeMap` còn có `ceilingEntry` cho chiều ngược lại và `subMap` cho một khoảng, ví dụ mọi lịch hẹn từ 8 giờ tới 15 giờ. Thêm hạng mới là thêm một dòng dữ liệu, không phải sửa một chuỗi `if`.
+| Method | Trả về |
+| --- | --- |
+| `floorEntry` | Mốc lớn nhất không vượt quá giá trị đưa vào |
+| `ceilingEntry` | Chiều ngược lại |
+| `subMap` | Một khoảng, ví dụ lịch hẹn từ 8 giờ tới 15 giờ |
 
-Nếu chỉ cần in ra theo thứ tự một lần thì để `HashMap` rồi sắp lúc in. `TreeMap` phải giữ thứ tự sau mỗi lần thêm và xoá, nên mỗi thao tác tốn O(log n).
+Thêm hạng mới là thêm một dòng dữ liệu, không phải sửa chuỗi `if`. Đổi lại, mỗi thao tác tốn O(log n) để giữ thứ tự. Chỉ cần in theo thứ tự một lần thì dùng `HashMap` rồi sắp lúc in.
 
 ## ConcurrentModificationException khi vừa duyệt vừa xoá
 
-Lỗi này gặp ở hầu hết collection thường dùng như `ArrayList`, `HashMap`, `TreeMap`. Bạn duyệt danh sách session bằng `for`, thấy cái hết hạn thì gọi `list.remove(s)`, và nhận `ConcurrentModificationException`. Tên lỗi có chữ "concurrent" nhưng chỉ cần một thread là đủ. Iterator nhớ số lần danh sách bị sửa, mỗi lần `next()` lại so, thấy lệch thì ném.
+**Đừng gọi `list.remove(s)` trong vòng `for`, hãy dùng `removeIf`. Không thấy exception cũng chưa chắc là code đúng.**
 
-Đáng ngại hơn là khi nó không ném. Danh sách có a, b, c, d, bạn xoá c trong vòng `for`: vòng lặp dừng luôn sau c, d không được xét tới, không có lỗi gì. Vì vậy đừng lấy việc không thấy exception làm bằng chứng là code đúng. Giao việc xoá cho collection:
+- Iterator của `ArrayList`, `HashMap`, `TreeMap` nhớ số lần collection bị sửa. Mỗi lần `next()` thấy lệch thì ném, dù chỉ có một thread.
+- Có lúc không ném: danh sách a, b, c, d mà xoá c thì vòng lặp dừng luôn, d không được xét tới.
 
 ```java
 // Xoá khi duyệt
 sessions.removeIf(s -> s.expiresAt().isBefore(now));
 ```
 
-Khi một thread duyệt mà thread khác thêm vào thì `removeIf` không đủ, phải đổi sang loại chịu được nhiều thread. Thường là `ConcurrentHashMap`. `CopyOnWriteArrayList` chỉ hợp với danh sách rất hiếm khi ghi, vì mỗi lần ghi nó chép lại toàn bộ.
+Một thread duyệt mà thread khác thêm vào thì `removeIf` không đủ, thường phải đổi sang `ConcurrentHashMap`. `CopyOnWriteArrayList` chỉ hợp với danh sách rất hiếm khi ghi, vì mỗi lần ghi phải chép lại toàn bộ.
 
 ## Bài tập
 

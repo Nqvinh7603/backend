@@ -15,13 +15,11 @@ tags: [ansible, rundeck, automation, runbook, linux, operations]
 Ansible giữ phần việc phải làm trên máy, viết sao cho chạy lại lần nữa vẫn an toàn. Rundeck giữ phần ai được bấm, bấm lúc nào, với tham số gì, và lưu lại mọi lần chạy. Job nào đụng vào production cũng đi từng nhóm máy nhỏ, đợi app sống lại rồi mới sang nhóm sau.
 :::
 
-Cuối tuần, một người trong team SSH vào vá hệ điều hành cho 10 máy web, reboot máy cuối cùng rồi gập laptop đi ngủ. Sáng thứ Hai cả cụm vẫn trả lời, chỉ chậm hơn mọi ngày. Dò một lúc mới thấy có một máy không phục vụ gì cả: máy đã lên, app trên đó thì không. Chẳng ai biết nó nằm im từ lúc nào.
-
-Vá máy, restart app treo, dọn đĩa đầy, xoay chứng chỉ là những việc cứ lặp lại sau khi hệ thống đã chạy, dân vận hành gọi chung là day-2. Vì làm nhiều thành quen nên ít ai ghi lại các bước hay kiểm tra bước cuối.
+Cuối tuần, một người SSH vào vá hệ điều hành cho 10 máy web rồi đi ngủ. Sáng thứ Hai mới thấy một máy đã lên nhưng app trên đó thì không, chẳng ai biết từ lúc nào. Những việc lặp lại sau khi hệ thống đã chạy như vá máy, restart app, dọn đĩa, xoay chứng chỉ gọi là day-2.
 
 ## Playbook Ansible vá server theo từng đợt
 
-Đây là toàn bộ việc vá máy hôm đó, viết lại bằng Ansible:
+**Vá từng đợt nhỏ, đợi app trả 200 rồi mới cho máy nhận khách lại, một máy hỏng thì dừng.**
 
 ```yaml
 - hosts: "{{ target }}"
@@ -48,17 +46,26 @@ Vá máy, restart app treo, dọn đĩa đầy, xoay chứng chỉ là những v
       delegate_to: localhost
 ```
 
-`serial: "25%"` chia 10 máy thành từng đợt hai máy. `max_fail_percentage: 0` nghĩa là chỉ cần một máy hỏng thì dừng, những máy chưa tới lượt vẫn chạy như cũ. Mỗi máy được rút khỏi load balancer, vá, reboot nếu cần, đợi app trả 200 rồi mới nhận khách lại. Hai địa chỉ `/drain` và `/enable` chỉ là ví dụ, load balancer của bạn có cách riêng. File `/var/run/reboot-required` là của Ubuntu và Debian, dòng RedHat thì hỏi bằng lệnh `needs-restarting -r`.
+| Dòng trong playbook | Tác dụng |
+| --- | --- |
+| `serial: "25%"` | Chia 10 máy thành từng đợt hai máy |
+| `max_fail_percentage: 0` | Một máy hỏng thì dừng, máy chưa tới lượt vẫn chạy như cũ |
+| `/drain`, `/enable` | Chỉ là ví dụ, load balancer của bạn có cách riêng |
+| `/var/run/reboot-required` | Của Ubuntu và Debian. RedHat thì dùng `needs-restarting -r` |
 
-Đoạn hay bị bỏ quên là chỗ đợi `/readiness`. Thiếu nó thì job báo xanh trong khi app đang chết, và vì đã xanh nên không ai vào xem nữa. Playbook restart service cũng cần đúng đoạn đó.
+Playbook restart service cũng cần đoạn đợi `/readiness`. Thiếu nó thì job báo xanh trong khi app đang chết, và không ai vào xem nữa.
 
-Việc thứ ba nên đưa vào sớm là dọn log. Tìm file cũ hơn 14 ngày bằng `ansible.builtin.find`, xoá bằng `ansible.builtin.file` với `state: absent`, đừng viết `rm -rf`. Dùng module thì lần đầu chạy được với `--check --diff`: nó liệt kê những gì sẽ đổi mà chưa sửa gì trên máy. Vì sao log làm đầy đĩa thì xem [bài này](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/).
+Chạy lại mà kết quả vẫn như cũ gọi là [idempotent](https://steelreed.com/interview/devops/ansible-playbook-idempotency-vs-terraform/). Nhờ vậy đứt mạng giữa chừng thì cứ chạy lại từ đầu.
 
-Chạy lại playbook lần thứ hai mà kết quả vẫn như cũ gọi là [idempotent](https://steelreed.com/interview/devops/ansible-playbook-idempotency-vs-terraform/). Nhờ vậy đang chạy dở mà đứt mạng thì cứ chạy lại từ đầu. Khi playbook nhiều lên, đọc thêm cách [chia role và giấu mật khẩu bằng Vault](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/).
+Nên làm sớm:
+
+- Dọn log [để khỏi đầy đĩa](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/): tìm file cũ hơn 14 ngày bằng `ansible.builtin.find`, xoá bằng `ansible.builtin.file` với `state: absent`.
+- Đừng viết `rm -rf`. Dùng module thì chạy thử được với `--check --diff`, liệt kê những gì sẽ đổi mà chưa sửa máy.
+- Nhiều playbook thì [chia role và giấu mật khẩu bằng Vault](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/).
 
 ## Phân quyền chạy playbook bằng Rundeck
 
-Tới đây playbook chạy được từ laptop của bất cứ ai có khoá SSH vào production. Nghĩa là muốn cho dev tự restart app thì phải đưa khoá cho dev. Rundeck giữ khoá và chạy playbook thay cho họ, nên bạn không phải đưa khoá cho ai.
+**Rundeck giữ khoá SSH và chạy playbook thay người bấm, nên dev restart được app mà không cần cầm khoá production.**
 
 ```mermaid
 flowchart LR
@@ -68,17 +75,24 @@ flowchart LR
   R --> H["Lịch sử chạy:<br/>ai, lúc nào, output"]
 ```
 
-Mỗi playbook thành một job. Người bấm chọn `env` và `target` từ danh sách có sẵn, không được gõ tự do, vì gõ nhầm tên máy là lỗi dễ mắc nhất khi làm tay. Khoá SSH và mật khẩu Vault nằm trong Key Storage của Rundeck, người bấm không nhìn thấy.
+| Phần | Cách đặt |
+| --- | --- |
+| `env`, `target` | Chọn từ danh sách, vì gõ nhầm tên máy là lỗi dễ mắc nhất |
+| Khoá SSH, mật khẩu Vault | Trong Key Storage, người bấm không nhìn thấy |
+| Restart app | Dev được chạy ở staging và prod |
+| Vá máy, dọn đĩa ở prod | Chỉ nhóm vận hành |
+| Lịch vá | Staging đêm thứ Ba, prod đêm thứ Năm, có hai ngày để xem bản vá có gây lỗi không |
+| Báo kết quả | Xong hay lỗi đều nhắn kênh chat của team |
 
-Quyền thì chia theo mức nguy hiểm. Dev được restart app ở cả staging và prod. Vá máy và dọn đĩa ở prod để cho nhóm vận hành. Lịch vá mình sẽ đặt staging đêm thứ Ba, prod đêm thứ Năm, để có hai ngày xem bản vá có gây chuyện gì không. Job xong hay lỗi đều nhắn vào kênh chat của team.
-
-Đổi lại, bạn phải vận hành thêm một server, mà server này giữ khoá vào mọi máy khác. Team hai ba người với vài playbook thì chạy từ CI là đủ. [Bài so sánh với cron và AWX](https://steelreed.com/interview/devops/rundeck-runbook-automation-acl-audit/) nói kỹ hơn chỗ này.
+Đổi lại, bạn vận hành thêm một server giữ khoá vào mọi máy khác. Team hai ba người với vài playbook thì chạy từ CI là đủ, xem [so sánh với cron và AWX](https://steelreed.com/interview/devops/rundeck-runbook-automation-acl-audit/).
 
 ## Xem lịch sử chạy job trong Rundeck để audit
 
-Rundeck lưu sẵn ai chạy job nào, lúc mấy giờ, tham số gì. Output của Ansible ghi task nào `changed`, tức là máy đã bị đổi ở đâu. Đẩy cả hai về Loki hoặc Elasticsearch thì vài tháng sau vẫn tìm ra.
+**Lịch sử cho biết ai đã chạy gì, nhưng không cho biết job đã bị sửa, nên hãy để định nghĩa job trong Git.**
 
-Còn một chỗ hở: chính cái job cũng sửa được trên giao diện, và sửa xong thì lịch sử chạy không cho biết nó đã khác hôm trước. Export định nghĩa job ra YAML, để trong Git và sửa qua review như code.
+- Rundeck lưu ai chạy job nào, lúc nào, tham số gì. Output của Ansible ghi task nào `changed`, tức là đã đổi máy.
+- Đẩy cả hai về Loki hoặc Elasticsearch để vài tháng sau vẫn tìm ra.
+- Job sửa được ngay trên giao diện. Export định nghĩa ra YAML và sửa qua review như code.
 
 ## Bài tập
 

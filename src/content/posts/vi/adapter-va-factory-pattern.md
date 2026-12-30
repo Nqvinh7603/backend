@@ -84,13 +84,13 @@ Spring đã tạo sẵn bean nên code chỉ cần chọn. Dưới năm loại t
 long vnd = (int) amount * 26000;
 ```
 
-Đơn 12,99 USD thu 312.000 đồng, thiếu 25.740. Đơn 0,99 USD thu 0 đồng. Đơn 99.999 USD ra số âm. `(int)` được áp trước phép nhân nên phần lẻ mất ngay từ đầu, sau đó hai số `int` nhân nhau thì tràn. Cả ba ca đều biên dịch được, chạy không báo lỗi gì, và người phát hiện ra là kế toán.
+Đơn 12,99 USD thu 312.000 đồng, thiếu 25.740. Đơn 0,99 USD thu 0 đồng, vì `(int)` cắt phần lẻ trước khi nhân. Đơn 99.999 USD ra số âm vì tràn `int`. Không có lỗi nào được báo, kế toán là người phát hiện.
 
 ## Adapter đổi kiểu tiền và mã lỗi của SDK
 
-Class đứng giữa để đổi giao diện của bên kia sang giao diện mình cần gọi là adapter. Đổi tên method thì ai cũng nhớ. Hay sót là những thứ đi kèm: tiền kiểu `double`, mã `"00"` với `"51"`, `SocketTimeoutException`. Để chúng lọt ra ngoài thì ít lâu sau `OrderService` sẽ có câu `if (code.equals("51"))`, và đổi cổng thanh toán là đi sửa khắp repo.
+**Adapter đổi kiểu tiền, mã lỗi và exception của SDK sang kiểu của mình, để đổi cổng thanh toán không phải sửa khắp repo.**
 
-Vì vậy mình viết ra trước thứ mình muốn nhận: `Money` cho tiền, và một `PaymentResult` có ba kết cục. Adapter lo phần còn lại.
+Viết ra trước thứ mình muốn nhận: `Money`, và `PaymentResult` có ba kết cục.
 
 ```java
 record Money(BigDecimal amount, Currency currency) { }
@@ -117,19 +117,26 @@ final class LocalPayAdapter implements PaymentGateway {
 }
 ```
 
-Tỷ giá trong ví dụ là 26.000,5 nên mới có phần lẻ .495. Tiền được làm tròn đúng một lần, ở đây, theo số chữ số lẻ của từng loại tiền (`Currency.getDefaultFractionDigits()` trả 0 cho VND và 2 cho USD). Lưu luôn tỷ giá đã dùng vào giao dịch, sau này hoàn tiền còn có cái để tính. Và nhớ viết `new BigDecimal("19.99")` với dấu nháy. Đưa số `double` vào là đưa luôn cả phần sai của nó.
+- Làm tròn đúng một lần, theo số chữ số lẻ của loại tiền (`Currency.getDefaultFractionDigits()`: VND là 0, USD là 2).
+- Lưu tỷ giá đã dùng vào giao dịch để sau này tính tiền hoàn. Ở đây là 26.000,5 nên mới có .495.
+- Viết `new BigDecimal("19.99")` có dấu nháy. Truyền `double` là mang theo cả sai số của nó.
+
+Để mã của SDK lọt ra ngoài thì `OrderService` sẽ sớm có câu `if (code.equals("51"))`.
 
 ## Timeout khi thanh toán phải trả về Unknown
 
-Nhánh `catch` trả `Unknown` là chỗ mình xem đầu tiên khi duyệt một adapter thanh toán. Hết giờ chờ chỉ có nghĩa là bạn chưa nghe câu trả lời. Cổng có thể đã trừ tiền xong. Báo "thất bại" thì khách bấm thanh toán lần nữa, hệ thống tạo mã mới, và khách mất tiền hai lần.
+**Timeout chỉ có nghĩa là chưa nghe được câu trả lời, cổng có thể đã trừ tiền, nên adapter phải trả `Unknown`.**
 
-Với `Unknown`, đơn nằm ở trạng thái `PAYMENT_PENDING`. Một job hỏi lại cổng bằng đúng `ref` cũ, hoặc chờ cổng gọi về. Cách hỏi lại cho an toàn có ở [câu về timeout khi gọi ra ngoài](https://steelreed.com/interview/microservices/idempotency-key-external-call-timeout/).
+- Báo "thất bại": khách bấm lại, hệ thống tạo mã mới, khách mất tiền hai lần.
+- Trả `Unknown`: đơn nằm ở `PAYMENT_PENDING`. Một job hỏi lại cổng bằng đúng `ref` cũ, hoặc chờ cổng gọi về.
+
+Cách hỏi lại cho an toàn có ở [câu về timeout khi gọi ra ngoài](https://steelreed.com/interview/microservices/idempotency-key-external-call-timeout/).
 
 ## Chọn handler trong Spring bằng switch hoặc registry
 
-Sàn đặt phòng có villa, homestay, resort, mỗi loại một cách xử lý. Phải có chỗ nhận vào loại chỗ ở rồi đưa ra đúng handler, và người ta hay gọi chỗ đó là factory.
+**Chọn handler theo cách mà thiếu một loại là code không biên dịch hoặc app không khởi động.**
 
-Dưới năm loại thì một `switch` trên enum là đủ, miễn là đừng viết `default`. Thêm `RESORT` mà quên nhánh thì compiler báo ngay. Có `default` thì resort lặng lẽ đi theo luồng của loại khác. Khi nhiều team cùng thêm loại, hoặc handler nằm rải ở nhiều module, mình để Spring gom giúp. Mỗi handler là một bean tự khai `type()`, còn registry nhận cả danh sách:
+Sàn đặt phòng có villa, homestay, resort, mỗi loại một handler. Với registry, mỗi handler là một bean tự khai `type()`, Spring đưa vào cả danh sách:
 
 ```java
 BookingHandlerRegistry(List<BookingHandler> handlers) {
@@ -140,9 +147,16 @@ BookingHandlerRegistry(List<BookingHandler> handlers) {
 }
 ```
 
-Thiếu hay trùng thì app không lên được, bạn biết ngay lúc deploy, trước khi có khách nào đặt homestay. Cái giá là không còn một chỗ duy nhất để đọc ra có những loại nào.
+| | `switch` trên enum | Registry |
+| --- | --- | --- |
+| Dùng khi | Dưới năm loại | Nhiều team thêm loại, handler ở nhiều module |
+| Thiếu một loại | Compiler báo, nếu không viết `default` | App không khởi động |
+| Cái giá | Lỡ có `default` thì loại mới chạy nhầm luồng | Không còn một chỗ liệt kê đủ các loại |
 
-Cả hai cách trên chỉ chọn một object có sẵn, tên đúng là simple factory. Factory Method thì có một method trừu tượng để lớp con quyết định tạo gì. Abstract Factory tạo cả một bộ phải đi cùng nhau, ví dụ phần dựng URL và phần kiểm chữ ký của cùng một cổng, vì chúng chung secret. Thấy class tên Abstract Factory mà chỉ trả về một bean thì nên đổi tên, để người đọc sau không hiểu nhầm.
+Cả hai chỉ chọn object có sẵn, tên đúng là simple factory. Hai tên hay bị dùng nhầm:
+
+- Factory Method: một method trừu tượng để lớp con quyết định tạo gì.
+- Abstract Factory: tạo cả bộ phải đi cùng nhau, như phần dựng URL và phần kiểm chữ ký của một cổng, vì chúng chung secret.
 
 ## Bài tập
 

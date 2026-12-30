@@ -83,13 +83,13 @@ sealed interface GatewayStatus {
 - Áp webhook theo thứ tự tới, làm trạng thái đi lùi.
 ::::
 
-Cổng thanh toán gọi vào `/webhooks/payments` mỗi khi khách trả tiền xong, kèm một chữ ký để bạn biết đúng là họ gọi. Code nhận bằng `@RequestBody WebhookEvent`, đổi object đó lại thành JSON rồi tính chữ ký. Phần lớn là khớp, thỉnh thoảng lại sai. Một tuần sau, có người tắt luôn bước kiểm chữ ký để hết lỗi.
-
-Từ hôm đó, bất cứ ai biết địa chỉ này đều có thể gửi một cái JSON nói rằng đơn của họ đã thanh toán.
+Cổng thanh toán gọi vào `/webhooks/payments` mỗi khi khách trả tiền xong, kèm một chữ ký. Code nhận bằng `@RequestBody WebhookEvent`, đổi object đó lại thành JSON rồi tính chữ ký, nên thỉnh thoảng sai. Một tuần sau, có người tắt luôn bước kiểm. Từ đó ai biết địa chỉ này cũng gửi được một JSON nói đơn của họ đã thanh toán.
 
 ## Kiểm chữ ký webhook trên body thô
 
-Đối tác ký lên đúng chuỗi byte họ gửi. Parse thành object rồi ghi lại thì thứ tự field, khoảng trắng, cách viết số có thể khác đi một chút, và chỉ cần lệch một byte là chữ ký khác hẳn. Vì vậy phải nhận body thô, kiểm xong mới parse:
+**Kiểm chữ ký trên đúng chuỗi byte nhận được rồi mới parse, vì chỉ lệch một byte là chữ ký khác hẳn.**
+
+Parse thành object rồi ghi lại thì thứ tự field, khoảng trắng, cách viết số có thể khác đi.
 
 ```java
 @PostMapping("/webhooks/payments")
@@ -108,17 +108,20 @@ ResponseEntity<String> receive(@RequestBody byte[] raw,
 }
 ```
 
-Thời điểm gửi cũng nằm trong phần được ký, và lệch quá 5 phút thì từ chối, để người lấy được một request cũ không gửi lại được mãi. So chữ ký bằng `MessageDigest.isEqual`, vì `equals` thường dừng ở ký tự sai đầu tiên và thời gian trả lời để lộ dần chữ ký đúng.
-
-Tên header và cách ghép chuỗi mỗi đối tác một kiểu, nên lấy ví dụ trong tài liệu của họ làm test cố định. [VNPay](https://steelreed.com/posts/tich-hop-cong-thanh-toan-vnpay/) chẳng hạn, ký trên tham số URL chứ không ký trên body.
+- Thời điểm gửi cũng được ký, lệch quá 5 phút thì từ chối, để người lấy được request cũ không gửi lại được mãi.
+- So bằng `MessageDigest.isEqual`, vì `equals` dừng ở ký tự sai đầu tiên và thời gian trả lời để lộ dần chữ ký đúng.
+- Mỗi đối tác ký một kiểu, nên lấy ví dụ trong tài liệu của họ làm test cố định. [VNPay](https://steelreed.com/posts/tich-hop-cong-thanh-toan-vnpay/) ký trên tham số URL, không ký trên body.
 
 ## Xử lý webhook trùng, sai thứ tự hoặc không tới
 
-Đối tác gửi lại cho tới khi nhận được 2xx, nên trùng là chuyện thường. `refunded` cũng có thể tới trước `succeeded`. Lưu mã sự kiện để nhận ra cái đã xử lý, và chỉ cho trạng thái đi tới, bằng `UPDATE` có kèm điều kiện trạng thái hiện tại. Cập nhật được 0 dòng thì bỏ qua.
+**Webhook có thể trùng, sai thứ tự hoặc không tới, nên trạng thái chỉ được đi tới và phải có job tự đi hỏi.**
 
-Trả lời thì phải nhanh, nhưng chỉ sau khi đã lưu. Nếu trả 2xx trước rồi lưu bị lỗi thì sự kiện đó mất luôn, vì đối tác nghĩ bạn đã nhận. Gửi email hay gọi service khác thì để chạy sau.
-
-Còn webhook không bao giờ tới, vì lúc họ gọi thì server bạn đang khởi động lại chẳng hạn, thì phải tự đi hỏi:
+| Chuyện xảy ra | Cách xử lý |
+| --- | --- |
+| Trùng, vì đối tác gửi lại tới khi nhận 2xx | Lưu mã sự kiện để nhận ra cái đã xử lý |
+| `refunded` tới trước `succeeded` | `UPDATE` kèm điều kiện trạng thái hiện tại, 0 dòng thì bỏ qua |
+| Trả 2xx rồi lưu bị lỗi, mất sự kiện | Lưu xong mới trả 2xx, email và service khác chạy sau |
+| Không tới, ví dụ server đang khởi động lại | Tự đi hỏi trạng thái |
 
 ```mermaid
 flowchart LR
@@ -128,19 +131,29 @@ flowchart LR
     J["Job quét yêu cầu treo"] --> A
 ```
 
-Một job quét các yêu cầu treo quá vài phút và gọi API hỏi trạng thái, cuối ngày đối soát với file của đối tác. Cả ba đường cùng đi qua một hàm cập nhật, nên đường nào tới trước cũng được. [Bài về IPN tới muộn](https://steelreed.com/posts/thanh-toan-ipn-muon-va-doi-soat/) kể kỹ hơn phần đối soát.
+Job quét các yêu cầu treo quá vài phút, cuối ngày [đối soát với file của đối tác](https://steelreed.com/posts/thanh-toan-ipn-muon-va-doi-soat/). Cả ba đường đi qua một hàm cập nhật, nên đường nào tới trước cũng được.
 
-Kiểu tạo trước, nhận kết quả sau này dành cho việc lâu. Tra tỉ giá hay kiểm địa chỉ trả lời trong một hai giây thì gọi rồi chờ luôn cho gọn. Gửi SMS, đẩy đơn sang vận chuyển thì bỏ vào queue, vì khách không cần chờ kết quả. Gọi kiểu nào cũng cần [timeout và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
+- **Việc lâu:** tạo yêu cầu trước, nhận kết quả sau như trên.
+- **Xong trong một hai giây** (tra tỉ giá, kiểm địa chỉ): gọi rồi chờ luôn.
+- **Khách không cần chờ kết quả** (gửi SMS, đẩy đơn sang vận chuyển): bỏ vào queue.
+
+Gọi kiểu nào cũng cần [timeout và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
 
 ## Giữ mã lỗi của đối tác trong anti-corruption layer
 
-Với VNPay, mã 24 nghĩa là khách tự huỷ giao dịch. Đối tác khác có bảng mã khác, và rất dễ để `vnp_ResponseCode` lan khắp code nghiệp vụ. Tới ngày thêm cổng thứ hai, bạn phải thêm `if` ở mọi chỗ đó.
+**Mỗi đối tác một adapter dịch mã của họ sang trạng thái của mình, để thêm cổng thứ hai không phải sửa khắp code nghiệp vụ.**
 
-Đặt một interface bằng ngôn ngữ của mình, `PaymentGateway` với `createCheckout`, `queryStatus`, `parseCallback`, và mỗi đối tác một adapter dịch mã của họ sang trạng thái của mình. Người ta gọi lớp này là anti-corruption layer. Gặp mã chưa từng thấy thì dịch thành `Unknown` và báo động. Nếu đoán nó là thất bại, khách có thể trả tiền lần nữa và bạn phải hoàn tiền.
+Ví dụ mã 24 của VNPay nghĩa là khách tự huỷ, đối tác khác có bảng mã khác. Interface `PaymentGateway` có `createCheckout`, `queryStatus`, `parseCallback`, và `vnp_ResponseCode` chỉ nằm trong adapter. Lớp này gọi là anti-corruption layer.
+
+Gặp mã chưa từng thấy thì dịch thành `Unknown` và báo động. Đoán là thất bại thì khách có thể trả tiền lần nữa và bạn phải hoàn tiền.
 
 ## Chọn nhà cung cấp theo bảo mật và độ tin cậy trước
 
-Khi so vài nhà cung cấp, bảng phí thường được mở ra đầu tiên. Mình thì xét trước những thứ khó sửa nhất nếu chọn sai. Bảo mật đứng đầu, với cổng thanh toán thì xin giấy xác nhận PCI DSS còn hiệu lực (bản hiện hành là 4.0.1). Kế đó là độ tin cậy: có API hỏi trạng thái không, webhook lỗi thì gửi lại mấy lần, file đối soát ra sao. Chậm thì còn bù được bằng queue, tài liệu khó đọc thì tốn thêm công, hai chuyện này xét sau.
+**Xét trước tiêu chí khó sửa nhất nếu chọn sai: bảo mật, rồi độ tin cậy, sau đó mới tới tốc độ, tài liệu.**
+
+1. **Bảo mật:** với cổng thanh toán, xin giấy xác nhận PCI DSS còn hiệu lực (bản hiện hành là 4.0.1).
+2. **Độ tin cậy:** có API hỏi trạng thái không, webhook lỗi thì gửi lại mấy lần, file đối soát ra sao.
+3. **Tốc độ, tài liệu:** chậm thì bù được bằng queue, tài liệu khó đọc thì tốn thêm công.
 
 SMS OTP nên có sẵn hai nhà cung cấp, vì một bên nghẽn là khách không đăng nhập được. Cổng thanh toán thì một bên là đủ để bắt đầu, miễn là đã có interface ở trên.
 

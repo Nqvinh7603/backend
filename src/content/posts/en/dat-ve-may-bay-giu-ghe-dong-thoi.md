@@ -92,11 +92,11 @@ A: UPDATE booked = 176, COMMIT
 B: UPDATE booked = 176, COMMIT
 ```
 
-Both have a ticket. The system says 176 while 177 were really sold, so nobody can spot it in a report. Passenger 177 finds out at the airport.
-
-The code has its `@Transactional`, but at the default level a plain `SELECT` locks nothing. Neither A nor B had to wait for the other.
+Both have a ticket, and the system says 176 while 177 were sold. The code has its `@Transactional`, but at the default level a plain `SELECT` locks nothing, so A and B never wait for each other.
 
 ## Hold a seat with one conditional UPDATE
+
+**Check and hold the seat in one conditional `UPDATE`, then read the row count to know whether there was room.**
 
 ```sql
 UPDATE flight_inventory SET booked = booked + :q
@@ -104,19 +104,25 @@ WHERE  flight_id = :flightId AND fare_class = :fareClass AND booked + :q <= sell
 RETURNING booked;                               -- 0 rows: sold out
 ```
 
-This statement checks and holds in one step. B comes second, waits for A to commit, and PostgreSQL then checks the `WHERE` again on the new number: 176 + 1 is more than 176, so 0 rows change. The application answers the customer from the row count. InnoDB also reads the latest version on `UPDATE`; MySQL has no `RETURNING`, so look at the affected-row count.
+B waits for A to commit, then PostgreSQL checks the `WHERE` again on the new number: 176 + 1 is more than 176, so 0 rows change. InnoDB also reads the latest version. MySQL has no `RETURNING`, so use the affected-row count.
 
-Add a `CHECK (booked <= sell_limit)` to the table too. When somebody runs a script that changes the data without going through the service, this constraint is the only thing left to stop overselling.
+Add a `CHECK (booked <= sell_limit)` to the table to stop scripts that change the data without going through the service.
 
 ## Shorten the lock on the seat counter row
 
-This is correct, but everyone buying the same class on the same flight has to wait at one row. Each booking holds that row from the `UPDATE` until the commit. Hold it for 2 ms and you serve about 500 bookings a second. Put one 200 ms HTTP call inside the transaction and you serve about 5.
+**Everyone buying the same class on the same flight waits at one row, so keep the transaction that holds it as short as possible.**
 
-So get the price and call other services before you open the transaction, and send the email after the commit. Don't switch this counter to a `version` column: hundreds of people read the same version, one of them writes, and the rest go back and retry. When a sale opens at tens of thousands of requests a second, put Redis in front to turn some of them away, with the database still making the final decision.
+Hold it for 2 ms and you serve about 500 bookings a second. With a 200 ms HTTP call inside, about 5.
+
+- Get the price and call other services before opening the transaction. Send the email after the commit.
+- Don't use a `version` column for this counter: hundreds read, one writes, the rest must retry.
+- If a sale opens at tens of thousands of requests a second, put Redis in front to turn some away. The database still decides.
 
 ## Avoid deadlocks when a customer picks several seats
 
-When customers choose seats on a map, each seat is its own row, so there is less contention. But one person clicks 10A then 10B, another clicks 10B then 10A, the code locks in click order, and one of them gets a 500 with `deadlock detected`. Each is holding one seat and waiting for the other.
+**When a customer picks several seats, lock them in one fixed order so two people never hold seats while waiting for each other.**
+
+One person clicks 10A then 10B, another does the reverse. Lock in click order and one of them gets `deadlock detected`. With an `ORDER BY`, everyone locks 10A first:
 
 ```sql
 -- lock them all in the same order, then a conditional UPDATE
@@ -129,15 +135,16 @@ WHERE  flight_id = :flightId AND seat_code = ANY(:seats) AND status = 'AVAILABLE
 -- row count differs from seats requested: ROLLBACK, return 409 "seat just taken"
 ```
 
-With the `ORDER BY`, everyone locks 10A first, so the later one waits right at the first seat. Still retry once on error code `40P01` (1213 on MySQL), because some other part of the system may lock in a different order, and set `lock_timeout` to a few seconds so nobody waits forever.
+- Still retry once on error code `40P01` (1213 on MySQL), because other code may lock in a different order.
+- Set `lock_timeout` to a few seconds so nobody waits forever.
 
 ## Assign seats with FOR UPDATE SKIP LOCKED
 
-Cheap tickets usually let the system pick. There is then no need to wait for a locked seat, because there are others. Pick with `ORDER BY seat_code LIMIT :n FOR UPDATE SKIP LOCKED` and the locked rows are skipped, so people get seats in parallel.
+**When the system assigns seats, `SKIP LOCKED` passes over locked ones, so people get seats in parallel.**
 
-If you get fewer than you need, roll back, because a party of two doesn't want a seat for only one of them. What to tell the customer is Exercise 2.
-
-A hold lasts 15 minutes. A job releases expired seats every minute, and the hold statement should also treat a `HELD` seat past its `held_until` as free, so nobody is turned away while waiting for the job. If a booking is in the middle of paying, don't release its seats yet.
+- Pick with `ORDER BY seat_code LIMIT :n FOR UPDATE SKIP LOCKED`. If you get fewer than you need, roll back; what to tell the customer is Exercise 2.
+- A hold lasts 15 minutes. A job releases expired seats every minute, except for bookings in the middle of paying.
+- The hold statement should also treat a `HELD` seat past its `held_until` as free, so nobody is wrongly turned away.
 
 ```mermaid
 flowchart TD

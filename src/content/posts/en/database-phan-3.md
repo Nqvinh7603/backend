@@ -111,19 +111,26 @@ Swap the column order to `(created_at DESC, account_id)`: account 42 stays fast,
 - What does keyset give up compared with OFFSET?
 ::::
 
-At launch, the "my orders" screen opened in 3 ms. A year later it takes 1.8 seconds. Not a line of code changed, there is just more data. The same week, operations complains that page 2,000 of the order list takes 4 seconds, and a customer who deleted their account can't sign up again with the old email because it's "already taken".
-
-Many people would add an index right away. Before you do, turn on the SQL log and open that screen once to see which statements it runs.
+At launch, the "my orders" screen opened in 3 ms. A year later it takes 1.8 seconds, with no code changed. The same week, page 2,000 of the order list takes 4 seconds, and a customer who deleted their account can't sign up again because the email is "already taken". Before you add an index, turn on the SQL log and open that screen once to see which statements it runs.
 
 ## The N+1 problem in Hibernate and how to fix it
 
-The log shows 51 SQL statements for one screen. One statement fetches 50 orders, then each order adds another to fetch its items. Hibernate only loads `order.getItems()` when code accesses it, and the loop that builds the JSON does so for all 50. This is called N+1. Adding an index doesn't help, because each statement is already fast.
+**N+1 means one statement for the list, then one more for every row. An index doesn't help, because each statement is already fast.**
 
-If you need the items, use `JOIN FETCH`, or set `hibernate.default_batch_fetch_size` so the 50 statements become one `IN (...)`. If the screen shows only a name and a total, load just those columns into a DTO. Don't switch to `EAGER`; it only moves the problem to every other place that uses this entity. Write a test that counts the endpoint's SQL statements, so you find out as soon as somebody adds another loop. The details are in [the post on the persistence context](https://steelreed.com/en/posts/jpa-persistence-context-va-n-plus-1/).
+The log shows 51 SQL statements: one fetches 50 orders, then each order fetches its items. Hibernate only loads `order.getItems()` when code accesses it, and the loop that builds the JSON does so 50 times.
+
+| The screen needs | Fix |
+| --- | --- |
+| The items | `JOIN FETCH`, or `hibernate.default_batch_fetch_size` to turn the 50 statements into one `IN (...)` |
+| Only a name and a total | Load just those columns into a DTO |
+
+Don't switch to `EAGER`, which moves the problem to every other place that uses this entity. Write a test that counts the endpoint's SQL statements to catch it coming back, as in [the post on the persistence context](https://steelreed.com/en/posts/jpa-persistence-context-va-n-plus-1/).
 
 ## Column order in a composite index
 
-What remains is the statement that fetches the 50 orders: filter by customer and status, newest first. An index is a sorted copy of a few columns, kept as a shallow tree; 3 to 4 levels are enough for millions of rows:
+**In a composite index, columns compared for equality go first, and the sort or range column goes last.**
+
+An index is a sorted copy of a few columns, kept as a shallow tree. 3 to 4 levels are enough for millions of rows:
 
 ```mermaid
 flowchart TB
@@ -134,13 +141,20 @@ flowchart TB
   L1 -. "next" .-> L2
 ```
 
-An index on `(customer_id, status, created_at)` is sorted like a phone book: by customer, within each customer by status, then by date. Our query filters on exactly the first two columns, so the orders it wants sit next to each other, already in date order, and nothing has to be sorted. Leave out the first column and ask only for `status`, and it's like searching a phone book sorted by last name when you only know a first name, so the index barely helps. Leave out the middle one and only the `customer_id` part helps. That's why columns compared for equality go first and the sort or range column goes last.
+An index on `(customer_id, status, created_at)` is sorted by customer, then status, then date:
 
-In InnoDB the table itself is a tree like this, sorted by primary key, and every index carries a copy of the primary key. A UUID v4 is both long and random, so it bloats all of them. An increasing number is more compact.
+| The query filters on | How the index helps |
+| --- | --- |
+| `customer_id` and `status`, newest first | The rows sit together in date order, nothing to sort |
+| Only `status` | Barely helps |
+| `customer_id` and date, without `status` | Only the `customer_id` part helps |
 
-Every index also adds work to each write, so don't create one for every column in advance. Once you have `(a, b)`, an index on `(a)` is redundant.
+- Every index adds work to each write, so don't create one for every column in advance. Once you have `(a, b)`, `(a)` is redundant.
+- In InnoDB the table is also a tree, sorted by primary key, and every index carries a copy of that key. A UUID v4 is long and random, so it bloats them all. An increasing number is more compact.
 
 ## Wrapping a column in a function stops index use
+
+**An index is sorted by the column's value, so wrapping the column in a function forces a full table read. Compare it with a range.**
 
 ```sql
 -- Sargable: compare the bare column with a half-open range
@@ -149,13 +163,17 @@ WHERE created_at >= '2026-01-10' AND created_at < '2026-01-11';  -- type: range,
 -- DATE(created_at) = '2026-01-10'                                 -- type: ALL, rows: 50170
 ```
 
-Both ask for the same day. The second wraps the column in a function, and since the index is sorted by `created_at` and knows nothing about the result of `DATE`, all 50,170 rows have to be read. On MySQL, comparing a text column with a number does the same, because it silently converts every row. PostgreSQL reports a type error instead.
+The range reads about 1,440 rows, the wrapped column reads the whole table, about 50,170. On MySQL, comparing a text column with a number also loses the index through silent conversion, while PostgreSQL reports an error. Read MySQL's `EXPLAIN` in this order:
 
-The notes on the right come from `EXPLAIN`. On MySQL, look at `type` first (`ALL` reads the whole table), then `key_len` to see how many columns of the index were used, then `Extra` for `Using filesort`. `EXPLAIN` only estimates; `EXPLAIN ANALYZE` really runs the query. If the two are far apart, run `ANALYZE TABLE` to refresh the statistics. And measure on a table of production size, because with 10 rows everything is fast.
+1. `type`: `ALL` reads the whole table.
+2. `key_len`: how many columns of the index were used.
+3. `Extra`: is there a `Using filesort`?
+
+`EXPLAIN` only estimates, `EXPLAIN ANALYZE` really runs the query. If the two are far apart, run `ANALYZE TABLE` to refresh the statistics. Measure on a table of production size, because with 10 rows everything is fast.
 
 ## A large OFFSET makes pagination slow, use keyset
 
-Page 2,000 of the order list uses `OFFSET 40000`. The database can't jump straight to row 40,000, so it reads all 40,000 rows, discards them, and takes the next 20. Remember the last row of the previous page instead:
+**`OFFSET 40000` makes the database read 40,000 rows and discard them. Keyset remembers the previous page's last row and continues from there.**
 
 ```sql
 -- Keyset: flat speed on every page, needs an index on (created_at, id)
@@ -165,11 +183,17 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-`id` is there because two orders can share the same moment. On PostgreSQL this goes straight to the right place. On MySQL check `EXPLAIN`, because the optimizer doesn't always use the full index when comparing pairs; the MySQL manual suggests writing it out as `created_at < ? OR (created_at = ? AND id < ?)`. What you lose is jumping to an arbitrary page, so a small admin list can keep `OFFSET`.
+- `id` is there because two orders can share the same moment.
+- PostgreSQL goes straight to the right place.
+- On MySQL check `EXPLAIN`, because the optimizer doesn't always use the full index when comparing pairs. The MySQL manual suggests `created_at < ? OR (created_at = ? AND id < ?)`.
+
+In exchange, keyset can't jump to an arbitrary page. A small admin list can keep `OFFSET`.
 
 ## Soft delete and the UNIQUE constraint on email
 
-When a customer deletes their account, the system only writes the time into a `deleted_at` column, which is called soft delete. The old row is still there, and `UNIQUE(email)` still counts it. To make the constraint look only at living accounts:
+**Soft delete keeps the old row, so the `UNIQUE` constraint must count only accounts that haven't been deleted.**
+
+Soft delete only writes the time into a `deleted_at` column, so `UNIQUE(email)` still counts that row.
 
 ```sql
 -- Soft delete that still forbids two active accounts with one email (MySQL)
@@ -179,7 +203,7 @@ ALTER TABLE account
 -- PostgreSQL: CREATE UNIQUE INDEX ON account (email) WHERE deleted_at IS NULL;
 ```
 
-Soft delete also makes every query remember `deleted_at IS NULL`; with Hibernate, `@SQLRestriction` adds the condition for you. I only use it when somebody really needs to restore things. Data that the law says must be deleted has to be deleted for real.
+Every query must also remember `deleted_at IS NULL`. With Hibernate, `@SQLRestriction` adds it for you. Use soft delete only when somebody really needs to restore things. Data that the law says must be deleted has to be deleted for real.
 
 ## Exercises
 

@@ -75,21 +75,24 @@ PostgreSQL holds the original data and Elasticsearch is a copy. Sync with an **o
 - Storing only the unaccented name turns "bàn", "bán", "bạn" into one word.
 ::::
 
-A homestay booking site needs a search box: typing "nha go da lat" without accents should still find "Nhà gỗ Đà Lạt", with filters for price, number of guests and a 5 km radius. PostgreSQL can do much of this with `tsvector`, `pg_trgm` and PostGIS, and I would still start there. This team had reached the point of needing results ranked by relevance and homestay counts for each filter, so they moved to Elasticsearch.
-
-The first mapping was written in an afternoon and worked right away. A few days later users reported three bugs: typing without accents found nothing, sorting by price came out jumbled, and filtering for "double bed, 4 guests" showed homestays with no such room. They come from three different places: the analyzer, the type of the price field, and the way the array of rooms is stored.
+A homestay booking site moved to Elasticsearch because it needed results ranked by relevance and homestay counts for each filter. Until you need that, start with PostgreSQL (`tsvector`, `pg_trgm`, PostGIS). A few days later users reported three bugs: "nha go da lat" didn't find "Nhà gỗ Đà Lạt", sorting by price was jumbled, and "double bed, 4 guests" showed homestays with no such room.
 
 ## Analyzers and the inverted index with Vietnamese accents
 
-Elasticsearch doesn't search a `text` field as a whole sentence. The sentence goes through an analyzer, is cut into words, and goes into the inverted index, where each word comes with the list of documents that contain it. What the user types goes through the same analyzer and is looked up there.
+**Elasticsearch searches the words an analyzer cuts out, so if the analyzer keeps accents, typing without them matches nothing.**
 
-The default analyzer, `standard`, keeps the accents. "Nhà gỗ Đà Lạt" becomes `nhà, gỗ, đà, lạt`, and "da lat" matches none of them. Add the `asciifolding` filter and the index holds `nha, go, da, lat`, with `đ` turned into `d` as well.
+The words go into the inverted index, where each word comes with the list of documents that contain it. What the user types goes through the same analyzer.
 
-Remove every accent, though, and "bàn" (table), "bán" (sell) and "bạn" (friend) become one word. So store the name twice, once with accents and once without, and give the accented version a higher score. People who type the accents get closer results, and people who don't still find the place.
+| Analyzer | "Nhà gỗ Đà Lạt" becomes | Does "da lat" match? |
+| --- | --- | --- |
+| `standard` (default) | `nhà, gỗ, đà, lạt` | No |
+| With `asciifolding` | `nha, go, da, lat` | Yes |
+
+Keep only the version without accents and "bàn" (table), "bán" (sell) and "bạn" (friend) become one word. Store both and score the accented one higher.
 
 ## Doc values for sorting, BKD trees for range filters
 
-The inverted index is fast to search but can't sort. For sorting and counting, Elasticsearch keeps another copy organised by column, called doc values. For filtering by ranges of numbers, dates and coordinates, it uses a structure called a BKD tree:
+**Each storage structure serves one kind of query, so choose a field's type by what you will do with it.**
 
 ```mermaid
 flowchart LR
@@ -99,17 +102,27 @@ flowchart LR
   D --> S["_source: return original JSON"]
 ```
 
-A `text` field has no doc values. To sort by name, add a `keyword` sub-field, often called `name.raw`, where the string is kept whole. Don't turn on `fielddata: true` to sort a `text` field, because it uses a lot of memory and sorts by the separate words.
+| Need | Use | Avoid |
+| --- | --- | --- |
+| Sort by name | A `keyword` sub-field, often `name.raw` | `fielddata: true` on `text`: uses a lot of memory and sorts by separate words |
+| Filter and sort by price | `long` for a single number | `float_range`, which stores a range with two ends, such as seasonal prices |
 
-The price bug was a field type too. The team used `float_range` for the average price, which sounds right because "prices fall in a range", but that type stores a range with two ends, such as seasonal prices. For a single number, use `long`.
+A `text` field has no doc values, the column-organised copy used for sorting and counting. The price bug came from using `float_range` for the average price.
 
 ## Using `nested` to filter each element of an object array
 
-Say a homestay has two rooms: one with a double bed for 2 guests, one with bunk beds for 4. An array of rooms is an `object` by default, and Elasticsearch flattens it into two separate lists: the bed types and the guest numbers. Filter for "double bed" and "4 guests" and each list contains the value, so the homestay matches even though it has no such room.
+**An `object` array is flattened, so conditions match across different elements. `nested` checks them element by element.**
 
-With `nested`, each room becomes a hidden child document and the conditions are checked room by room. In return, editing one room rewrites the whole homestay, so don't use `nested` for things that change all the time, such as reviews.
+A homestay has a double-bed room for 2 guests and a bunk-bed room for 4. Filter for "double bed" and "4 guests":
 
-When you write a query, put only text that needs ranking in `must`. Yes-or-no conditions go in `filter`, which skips scoring and can be cached. This one was run on Elasticsearch 8.15:
+| Type | How it is stored | Result |
+| --- | --- | --- |
+| `object` (default) | Two separate lists: bed types, guest numbers | Matches by mistake |
+| `nested` | Each room is a hidden child document | No match, correct |
+
+In return, editing one room rewrites the whole homestay. Don't use `nested` for things that change all the time, such as reviews.
+
+Text that needs ranking goes in `must`. Yes-or-no conditions go in `filter`, which skips scoring and can be cached (Elasticsearch 8.15):
 
 ```json
 GET homestays/_search
@@ -129,11 +142,14 @@ GET homestays/_search
 
 ## Syncing PostgreSQL to Elasticsearch and the refresh delay
 
-The data in Elasticsearch is always a little behind the database. A document you have just written can be found only after the next refresh, about one second by default. Forcing `?refresh=true` on every write makes writing much slower.
+**Elasticsearch is always a little behind the database, so use it to search and ask PostgreSQL whether a room is free.**
 
-The sync from PostgreSQL has a delay too, and can be interrupted. If you write to the database and then call Elasticsearch in the same method, sooner or later the two disagree. Use an outbox or CDC, take the primary key as the `_id`, and send a version with `version_type=external` so that an old event arriving late can't overwrite newer data. [This question on syncing](https://steelreed.com/en/interview/data-modeling/sync-database-to-elasticsearch/) covers it in detail.
+- A new document can be found only after the next refresh, about one second. Forcing `?refresh=true` on every write makes writing much slower.
+- Don't write to the database and call Elasticsearch in the same method; sooner or later they disagree. Use an outbox or CDC, see [this question on syncing](https://steelreed.com/en/interview/data-modeling/sync-database-to-elasticsearch/).
+- Take the primary key as `_id` and send a version with `version_type=external`, so a late old event can't overwrite newer data.
+- A field's type can't be changed in place. Read and write through an alias from day one; to change the mapping, create a new index, copy the data, then move the alias.
 
-The type of an existing field can't be changed in place, so let the application read and write through an alias from day one. To change the mapping, create a new index, copy the data over, then move the alias. And ask PostgreSQL whether a room is free. Elasticsearch narrows things down to a few hundred homestays; the database checks the calendar and locks the room when someone books.
+Elasticsearch narrows things down to a few hundred homestays; the database checks the calendar and locks the room at booking.
 
 ## Exercises
 

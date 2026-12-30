@@ -112,27 +112,36 @@ Gõ nhầm người nhận thành `accounts.find(fromId)`. Test `anyString()` v�
 - Mock `Account` hay tạo object thật? Mock thì mất gì?
 ::::
 
-AI sinh 40 test cho `DiscountService` trong chưa đầy một phút. Coverage 92%, CI xanh, PR được duyệt nhanh. Ít lâu sau, một PR khác đổi `>=` thành `>` ở ngưỡng 500.000 đ. Cả 40 test vẫn xanh. Khách mua đúng 500.000 đ mất giảm giá suốt hai tuần, tới khi có người gọi lên hỏi.
-
-Mở bộ test ra thì thấy nó thử đơn 100.000 và đơn 1.000.000. Hai số đó cho kết quả như nhau dù dấu so sánh là gì. Chỗ dễ sai nhất là quanh con số 500.000 thì không có test nào chạm tới.
+AI sinh 40 test cho `DiscountService` trong chưa đầy một phút, coverage 92%, CI xanh. Ít lâu sau, một PR đổi `>=` thành `>` ở ngưỡng 500.000 đ mà cả 40 test vẫn xanh. Khách mua đúng 500.000 đ mất giảm giá suốt hai tuần. Bộ test chỉ thử đơn 100.000 và 1.000.000, hai số cho kết quả như nhau dù dấu so sánh là gì.
 
 ## Kiểm chất lượng test bằng cách sửa hỏng code
 
-Khi duyệt test, mình chọn một dòng trong code chính, tưởng tượng xoá nó hoặc đảo dấu của nó, rồi tìm xem test nào sẽ đỏ. Không tìm ra thì dòng đó chưa được kiểm, coverage bao nhiêu cũng vậy, vì coverage chỉ ghi nhận là dòng đó có chạy qua.
+**Chọn một dòng code, tưởng tượng xoá hoặc đảo dấu nó. Không test nào đỏ thì dòng đó chưa được kiểm, coverage bao nhiêu cũng vậy.**
 
-Làm vài lần sẽ nhận ra mấy kiểu test luôn xanh. Có kiểu cho mock trả về một user, gọi service, rồi kiểm là nhận được đúng user đó. Test như vậy chỉ kiểm lại giá trị do chính nó đưa vào. Có kiểu dùng `any()` hay `anyString()` khắp nơi, nên code truyền nhầm id vẫn khớp. Có kiểu chỉ kiểm là "đã gọi" mà không nhìn tới kết quả.
+Coverage chỉ ghi nhận dòng đó có chạy qua. Những kiểu test luôn xanh:
 
-PIT tự động hoá đúng cách kiểm này. Nó sửa từng chỗ nhỏ trong code, như đổi `>=` thành `>`, chạy lại test, rồi liệt kê những chỗ sửa mà không test nào phát hiện. Người ta gọi đó là mutation testing. Nó chạy lâu, nên chỉ để cho package có logic tiền nong, chạy ban đêm. Danh sách nó đưa ra lại rất hợp để giao cho AI viết tiếp test còn thiếu.
+| Kiểu test | Vì sao vô ích |
+| --- | --- |
+| Mock trả về một user rồi kiểm nhận được đúng user đó | Chỉ kiểm lại giá trị do test đưa vào |
+| Dùng `any()`, `anyString()` khắp nơi | Code truyền nhầm id vẫn khớp |
+| Chỉ kiểm là "đã gọi" | Không nhìn tới kết quả |
+
+PIT tự động hoá cách này, gọi là mutation testing: sửa từng chỗ nhỏ, chạy lại test, liệt kê chỗ không test nào phát hiện. PIT chạy lâu nên chỉ dùng cho package tính tiền, chạy ban đêm. Danh sách đó hợp để giao AI viết test còn thiếu.
 
 ## Chọn code cần unit test và code cần integration test
 
-Unit test chạy trong vài mili giây vì không khởi động Spring, không có database. Hợp nhất là những chỗ code phải quyết định: giảm bao nhiêu, email này chuẩn hoá ra sao, kiểm trùng trước hay mã hoá mật khẩu trước.
+**Unit test hợp với chỗ code phải quyết định. Chỗ chỉ gọi database rồi trả về thì dùng integration test.**
 
-Method chỉ gọi repository rồi trả về thì chẳng có quyết định nào để kiểm. Thứ có thể sai ở đó là câu query, tên cột, JSON trả ra, và mock không nói được gì về những thứ này. Để chúng cho [slice test và Testcontainers](https://steelreed.com/posts/test-spring-boot-slice-va-testcontainers/). Một service chủ yếu là CRUD mà có nhiều integration test hơn unit test cũng là bình thường.
+| | Unit test | Integration test |
+| --- | --- | --- |
+| Kiểm | Giảm bao nhiêu, email chuẩn hoá ra sao, kiểm trùng trước hay mã hoá mật khẩu trước | Câu query, tên cột, JSON trả ra |
+| Vì sao | Chạy vài mili giây, không cần Spring hay database | Mock không nói được gì về những thứ này |
+
+Service chủ yếu là CRUD mà có nhiều integration test hơn unit test là bình thường. Xem [slice test và Testcontainers](https://steelreed.com/posts/test-spring-boot-slice-va-testcontainers/).
 
 ## Viết unit test với JUnit và Mockito theo Arrange, Act, Assert
 
-Ví dụ dưới đây là đăng ký tài khoản với email đã tồn tại. Nó chia ba phần, chuẩn bị, gọi, kiểm tra, hay gọi là Arrange, Act, Assert.
+**Chia test thành ba phần: chuẩn bị, gọi, kiểm tra. Cho mock chỉ nhận đúng một giá trị cụ thể để code truyền sai là test đỏ.**
 
 ```java
 @ExtendWith(MockitoExtension.class)                   // strict stubs: stub thừa làm test đỏ
@@ -155,19 +164,29 @@ class UserServiceTest {
 // đỏ nếu bỏ trim/toLowerCase (stub không khớp), đỏ nếu đổi thứ tự kiểm trùng và hash
 ```
 
-Mình đã thử làm hỏng service hai kiểu. Bỏ phần cắt khoảng trắng và viết thường thì mock không nhận ra email nữa, không có exception, test đỏ. Chuyển việc mã hoá mật khẩu lên trước thì Mockito báo `NeverWantedButInvoked`. Test bắt được cả hai nhờ hai chi tiết nhỏ: email gửi vào cố tình viết lộn xộn, còn mock thì chỉ nhận đúng một chuỗi cụ thể.
+Mình đã thử làm hỏng service hai kiểu, test bắt được cả hai:
 
-Tên test cũng đáng bỏ công. Lúc CI đỏ, dòng đầu tiên bạn đọc là cái tên này, nên để nó nói luôn điều mong đợi.
+| Làm hỏng | Test đỏ vì |
+| --- | --- |
+| Bỏ cắt khoảng trắng và viết thường | Mock không nhận ra email, không có exception |
+| Mã hoá mật khẩu trước khi kiểm trùng | `NeverWantedButInvoked` |
 
-Spring Boot 4 dùng JUnit 6 và Mockito 5, đoạn trên chạy nguyên như với JUnit 5. Trong test có nạp Spring thì `@MockBean` đã bị bỏ, dùng `@MockitoBean`.
+- Tên test nói luôn điều mong đợi, vì đó là dòng đầu tiên bạn đọc khi CI đỏ.
+- Spring Boot 4 dùng JUnit 6 và Mockito 5, đoạn trên chạy nguyên như với JUnit 5. Test có nạp Spring thì `@MockBean` đã bị bỏ, dùng `@MockitoBean`.
 
 ## Khi nào mock và khi nào dùng object thật
 
-Mình chỉ mock những thứ làm test chậm hoặc có tác dụng ra bên ngoài, và do team viết ra interface: repository, bộ gửi thông báo. `Money`, DTO hay entity thì cứ `new` thật. Mock `Money` thì test chỉ kiểm con số do chính bạn đặt sẵn, phép cộng bên trong không hề chạy. SDK của bên khác thì bọc sau một interface của mình rồi mock interface đó.
+**Chỉ mock thứ làm test chậm hoặc có tác dụng ra bên ngoài, và do team viết ra interface. Còn lại dùng object thật.**
 
-Thứ nào trả dữ liệu cho code thì chỉ cần khai báo nó trả gì (stub), rồi kiểm kết quả cuối cùng. `verify` để dành cho lúc bản thân lời gọi là kết quả, như đã gửi mail hay không được lưu. `verify` mọi thứ thì mỗi lần sửa cách viết bên trong là test đỏ hàng loạt, dù chẳng có gì sai.
+| Thứ cần dùng | Cách làm |
+| --- | --- |
+| Repository, bộ gửi thông báo | Mock |
+| `Money`, DTO, entity | `new` thật. Mock `Money` thì phép cộng bên trong không hề chạy |
+| SDK của bên khác | Bọc sau một interface của mình rồi mock interface đó |
 
-Mockito cũng làm test đỏ khi có một dòng `when` không ai dùng tới. Hơi phiền, nhưng nó báo rằng test và code đã đi lệch nhau. Hãy xoá dòng thừa, đừng thêm `lenient()` để tắt lỗi này.
+Thứ trả dữ liệu cho code thì khai báo nó trả gì (stub) rồi kiểm kết quả cuối. `verify` để dành cho lúc bản thân lời gọi là kết quả, như đã gửi mail. `verify` mọi thứ thì sửa cách viết bên trong là test đỏ hàng loạt.
+
+Mockito làm test đỏ khi có dòng `when` không ai dùng, vì test và code đã đi lệch nhau. Hãy xoá dòng thừa, đừng thêm `lenient()`.
 
 ## Bài tập
 

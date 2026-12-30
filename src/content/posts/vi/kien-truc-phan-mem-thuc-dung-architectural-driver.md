@@ -88,37 +88,53 @@ Ghi các driver vào một bảng rồi suy ra kiến trúc. Các con số này 
 - Dùng một pattern ở mọi nơi mà không chỉ ra được driver.
 ::::
 
-Team bốn người nhận làm phần mềm cho mấy phòng khám ở châu Âu, đang quản lý lịch hẹn bằng bảng tính. Hạn hai tháng. Ngay buổi đầu có người vẽ sáu microservice trên Kubernetes, "để sau này scale", và cả team thấy hợp lý. Hết hai tháng vẫn chưa có bản nào cho khách dùng thử.
-
-Trong buổi họp đó không ai hỏi một con số nào.
+Team bốn người nhận làm phần mềm lịch hẹn cho mấy phòng khám ở châu Âu, hạn hai tháng. Ngay buổi đầu có người vẽ sáu microservice trên Kubernetes, "để sau này scale", và không ai hỏi một con số nào. Hết hai tháng vẫn chưa có bản cho khách dùng thử.
 
 ## Xác định architectural driver bằng con số
 
-Câu đầu tiên cần hỏi là có bao nhiêu người dùng. Ba tới năm phòng khám, chừng 100 nhân viên, mỗi người khoảng 200 thao tác một ngày. Vậy là 20.000 request một ngày, chia cho tám tiếng làm việc ra 0,7 mỗi giây. Lấy đỉnh gấp mười thì được 7. Một instance với một PostgreSQL gánh thoải mái.
+**Hỏi số người dùng, thời gian được ngừng và ràng buộc pháp lý trước. Các con số đó quyết định kiến trúc.**
 
-Câu tiếp theo là hệ thống được phép ngừng bao lâu. Khách chấp nhận 99,5%, tức khoảng 3,6 giờ mỗi tháng. Một zone với backup tốt là đủ. Dữ liệu y tế thì phải nằm ở EU và theo GDPR, nên cần mã hoá, audit log, và chọn region từ đầu.
+| Driver | Con số | Kết luận |
+| --- | --- | --- |
+| Tải | 100 nhân viên × 200 thao tác = 20.000 request một ngày. Chia tám tiếng ra 0,7 mỗi giây, đỉnh gấp mười là 7 | Một instance, một PostgreSQL |
+| Được phép ngừng | 99,5%, khoảng 3,6 giờ mỗi tháng | Một zone, backup tốt |
+| Luật | Dữ liệu y tế ở EU, theo GDPR | Mã hoá, audit log, chọn region từ đầu |
 
-Những yêu cầu và ràng buộc quyết định kiến trúc như vậy gọi là architectural driver. Sách vở chia bốn nhóm: việc hệ thống phải làm, ràng buộc kinh doanh như hạn và tiền, ràng buộc kỹ thuật như "phải viết bằng Java", và quality attribute, tức là phải tốt tới mức nào. Nhóm cuối hay bị sót nhất, vì khách nói "nhanh" với "ổn định" rồi mọi người gật đầu. Cứ hỏi tiếp cho tới khi có câu kiểu "báo cáo không quá 7 giây lúc cao điểm". Cùng mười tính năng, tuỳ con số ở nhóm này mà chạy trên một server hay phải trải ra ba region.
+Không driver nào đòi sáu service. Bản nên làm là một ứng dụng deploy một khối (modular monolith): năm module theo nghiệp vụ, một PostgreSQL managed, mỗi module một schema.
 
-Đọc lại một lượt thì không driver nào đòi sáu service cả. Bản nên làm là một ứng dụng deploy một khối (modular monolith), chia năm module theo nghiệp vụ, một PostgreSQL managed, mỗi module một schema.
+Những yêu cầu và ràng buộc quyết định kiến trúc gọi là architectural driver, gồm bốn nhóm:
+
+- Việc hệ thống phải làm.
+- Ràng buộc kinh doanh: hạn, tiền.
+- Ràng buộc kỹ thuật: "phải viết bằng Java".
+- Quality attribute: phải tốt tới mức nào. Nhóm này hay bị sót, vì khách nói "nhanh" rồi mọi người gật đầu. Hỏi tiếp tới khi có câu kiểu "báo cáo không quá 7 giây lúc cao điểm".
 
 ## Chi phí khi tăng availability lên 99,9% và 99,99%
 
-Đổi một driver thì driver khác phải đổi theo. Lấy một kế hoạch 10 tính năng, 3 tháng, availability 99%. Khách muốn có sớm một tháng thì bớt tính năng. Khách thêm một tính năng bắt buộc thì dời hạn.
+**Thêm một số 9 kéo theo hạ tầng, thời gian và người trực, nên phải nói rõ chi phí trước khi nhận lời.**
 
-Còn khi khách bảo "cho lên 99,9% nhé", yêu cầu nghe như chỉ sửa một chữ số, nhưng thời gian được ngừng giảm từ 7,2 giờ xuống 43 phút mỗi tháng. Muốn vậy phải có ít nhất hai instance, database tự chuyển sang bản dự phòng, và deploy không làm gián đoạn dịch vụ. Lên 99,99% thì chỉ còn 4,3 phút, không đủ để một người vào xử lý bằng tay, nên hệ thống phải tự failover trong vài giây và có người trực ngày đêm.
+| Availability | Được ngừng mỗi tháng | Phải có |
+| --- | --- | --- |
+| 99% | 7,2 giờ | Mức trong kế hoạch ban đầu |
+| 99,9% | 43 phút | Ít nhất hai instance, database tự chuyển sang bản dự phòng, deploy không gián đoạn |
+| 99,99% | 4,3 phút | Tự failover trong vài giây, người trực ngày đêm, vì không kịp xử lý bằng tay |
 
-Nói những câu đó ra trước khi nhận lời là việc của kiến trúc sư, dù trong team có ai mang chức danh ấy hay không. Thay vì từ chối, hãy nói làm được, kèm chi phí và thời gian tăng thêm, rồi để khách chọn.
+Driver khác cũng vậy. Kế hoạch 10 tính năng, 3 tháng mà muốn sớm một tháng thì bớt tính năng, thêm tính năng bắt buộc thì dời hạn.
+
+Đừng từ chối ngay. Hãy nói làm được, kèm chi phí và thời gian tăng thêm, rồi để khách chọn.
 
 ## Giữ ranh giới module và ghi ADR để sau này tách được
 
-Làm đơn giản trước rất dễ thành làm ẩu. Module nào cũng đọc bảng của module khác thì tới lúc cần tách, gỡ ra còn tốn công hơn viết lại. Vì vậy cần giữ ranh giới giữa các module ngay từ bản đầu: module gọi nhau qua interface, không ai đụng schema của ai.
+**Bản đầu đơn giản vẫn phải có ranh giới module chặt, nếu không lúc cần tách sẽ tốn công hơn viết lại.**
 
-Rồi ghi ra khi nào sẽ xem lại, ví dụ "hơn 300 phòng khám, hoặc có team thứ hai". Câu đó nằm trong ADR, một trang ghi quyết định kèm phương án đã bỏ và lý do. Nhờ nó mà nửa năm sau, có người nhắc lại Kubernetes thì cả team nhìn vào con số thay vì cãi lại từ đầu. Khi số đo cho thấy một module cần scale hoặc deploy riêng thì tách nó ra. "Công ty khác cũng dùng" thì chưa đủ.
+1. Module gọi nhau qua interface, không ai đụng schema của ai.
+2. Ghi ADR: một trang có quyết định, phương án đã bỏ và lý do.
+3. Trong ADR ghi khi nào xem lại, ví dụ "hơn 300 phòng khám, hoặc có team thứ hai".
+4. Chỉ tách khi số đo cho thấy module cần scale hoặc deploy riêng. "Công ty khác cũng dùng" thì chưa đủ.
 
-AI soạn bảng driver và ADR khá nhanh. Có điều nó hay điền "hiệu năng cao" vào chỗ đáng lẽ là một con số, gặp ô như vậy thì quay lại hỏi khách.
+AI soạn bảng driver và ADR khá nhanh, nhưng hay điền "hiệu năng cao" vào chỗ cần một con số. Gặp ô như vậy thì quay lại hỏi khách.
 
-Muốn tập cân giữa hai phương án thì đọc tiếp [phân tích trade-off như senior](https://steelreed.com/posts/phan-tich-trade-off-nhu-senior/).
+Muốn tập cân giữa hai phương án thì đọc [phân tích trade-off như senior](https://steelreed.com/posts/phan-tich-trade-off-nhu-senior/).
 
 ## Bài tập
 

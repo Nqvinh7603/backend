@@ -14,7 +14,7 @@ tags: [automation-test, selenium, flaky-test, wait, ci]
 Test lúc xanh lúc đỏ luôn có nguyên nhân, chạy lại chỉ làm nó khuất đi. Phần lớn là do test bấm trước khi trang sẵn sàng, hoặc do hai test dùng chung dữ liệu. Chạy lặp một test vài chục lần, xem ảnh chụp lúc đỏ, rồi sửa đúng chỗ. Test chưa sửa kịp thì tách ra khỏi bộ chặn merge và giao cho một người.
 :::
 
-Bộ test có 300 bài, chạy mỗi đêm. Sáng nào cũng có 4 tới 8 bài đỏ, bấm chạy lại thì xanh. Dần dần không ai mở lỗi ra đọc nữa, cứ đỏ là bấm "re-run". Rồi một hôm có bài đỏ vì bug thật. Người trực bấm chạy lại hai lần, tới lần xanh thì cho qua, và bug lên production.
+Bộ test có 300 bài, chạy mỗi đêm. Sáng nào cũng có 4 tới 8 bài đỏ, bấm chạy lại thì xanh, nên không ai đọc lỗi nữa. Rồi một hôm có bài đỏ vì bug thật. Người trực chạy lại hai lần, tới lần xanh thì cho qua, và bug lên production.
 
 ```mermaid
 flowchart LR
@@ -26,17 +26,23 @@ flowchart LR
 
 ## Chạy lặp test flaky và chụp màn hình khi test đỏ
 
-Đọc code test rồi đoán thường mất cả buổi mà sửa nhầm chỗ. Chọn một bài hay đỏ, chạy lặp nó 20 tới 50 lần, bật chụp màn hình, lưu HTML và log console mỗi khi đỏ. Nhìn ảnh lúc đỏ thường biết ngay: spinner còn quay, banner cookie che mất nút, hoặc trang đang hiện bản mobile.
+**Đừng đọc code rồi đoán. Chạy lặp một bài hay đỏ 20 tới 50 lần và xem ảnh chụp lúc đỏ, thường biết ngay nguyên nhân.**
 
-Chạy lặp mà không đỏ lần nào thì bạn cũng biết thêm một điều. Bài đó có thể chỉ đỏ khi chạy chung với bài khác, hoặc chỉ đỏ trên máy CI.
+- Mỗi khi đỏ, lưu ảnh màn hình, HTML và log console.
+- Ảnh hay cho thấy spinner còn quay, banner cookie che mất nút, hoặc trang đang hiện bản mobile.
+- Không đỏ lần nào thì bài đó có thể chỉ đỏ khi chạy chung với bài khác, hoặc chỉ đỏ trên máy CI.
 
 ## Test flaky vì Thread.sleep, chờ sai điều kiện và stale element
 
-Nguyên nhân thứ nhất là `Thread.sleep`. Chờ cố định 2 giây thì máy chậm vẫn không đủ, còn máy nhanh thì mất thời gian vô ích. Đổi sang chờ theo điều kiện, tức explicit wait.
+**Hãy chờ theo điều kiện (explicit wait), đúng với việc sắp làm. Ba nguyên nhân đầu đều do chờ sai.**
 
-Thứ hai là chờ nhầm điều kiện. `presenceOfElementLocated` chỉ nói phần tử đã có trong trang, có thể spinner vẫn đang che nó. Muốn bấm thì chờ `elementToBeClickable`, và chờ spinner biến mất. Cũng tắt implicit wait đi, vì [trộn hai kiểu chờ](https://steelreed.com/interview/automation-testing/selenium-implicit-explicit-fluent-wait/) làm thời gian chờ khó đoán.
+| Nguyên nhân | Vì sao đỏ | Sửa |
+| --- | --- | --- |
+| 1. `Thread.sleep` | Chờ 2 giây thì máy chậm không đủ, máy nhanh thì phí | Explicit wait |
+| 2. Chờ nhầm điều kiện | `presenceOfElementLocated` chỉ nói phần tử đã có, spinner có thể vẫn che | Chờ spinner biến mất và `elementToBeClickable` |
+| 3. Giữ phần tử quá lâu | Bảng vẽ lại, phần tử cũ không còn: `StaleElementReferenceException` | Giữ locator (`By`), đợi dòng cũ bị gỡ rồi tìm lại |
 
-Thứ ba là giữ một phần tử quá lâu. Bạn tìm được dòng đầu của bảng, bấm lọc, bảng vẽ lại, và phần tử bạn đang giữ không còn trên trang nữa. Selenium báo `StaleElementReferenceException`. Hãy giữ locator (`By`), đợi dòng cũ bị gỡ khỏi trang rồi tìm lại:
+Cũng nên tắt implicit wait, vì [trộn hai kiểu chờ](https://steelreed.com/interview/automation-testing/selenium-implicit-explicit-fluent-wait/) làm thời gian chờ khó đoán. Code cho nguyên nhân thứ ba:
 
 ```java
 WebElement old = driver.findElement(FIRST_ROW);
@@ -45,27 +51,41 @@ wait.until(ExpectedConditions.stalenessOf(old));
 String text = wait.until(ExpectedConditions.visibilityOfElementLocated(FIRST_ROW)).getText();
 ```
 
-Đoạn này đúng khi bảng được vẽ mới hoàn toàn. Có trang chỉ thay chữ trong dòng cũ, khi đó `stalenessOf` chờ tới hết timeout rồi báo lỗi, và bạn nên chờ theo nội dung của dòng. Thêm ví dụ ở [bài về stale element](https://steelreed.com/interview/automation-testing/selenium-stale-element-flaky-tests/).
+Đoạn này đúng khi bảng được vẽ mới hoàn toàn. Trang chỉ thay chữ trong dòng cũ thì `stalenessOf` chờ tới hết timeout rồi báo lỗi, khi đó hãy chờ theo nội dung của dòng. Thêm ví dụ ở [bài về stale element](https://steelreed.com/interview/automation-testing/selenium-stale-element-flaky-tests/).
 
 ## Test flaky vì locator phụ thuộc bố cục trang
 
-Thứ tư là locator phụ thuộc vào bố cục, như XPath đi từ gốc trang, class do công cụ build sinh ra, hay "nút thứ ba". Chỉ cần thêm một banner là nó trỏ sang nút khác, và có khi test vẫn xanh vì bấm nhầm mà không lỗi. Nhờ dev thêm `data-testid` cho những chỗ test hay dùng. [Cách chọn locator bền](https://steelreed.com/interview/automation-testing/selenium-locator-strategy-stable-selectors/) nói thêm về trường hợp không sửa được HTML.
+**Nguyên nhân thứ tư là locator phụ thuộc bố cục. Hãy nhờ dev thêm `data-testid` cho những chỗ test hay dùng.**
+
+Ví dụ là XPath đi từ gốc trang, class do công cụ build sinh ra, hay "nút thứ ba". Thêm một banner là locator trỏ sang nút khác, có khi test vẫn xanh vì bấm nhầm mà không lỗi. [Cách chọn locator bền](https://steelreed.com/interview/automation-testing/selenium-locator-strategy-stable-selectors/) nói thêm về trường hợp không sửa được HTML.
 
 ## Test flaky vì dùng chung dữ liệu và phụ thuộc thứ tự chạy
 
-Thứ năm là dữ liệu dùng chung. Mọi bài đăng nhập cùng một tài khoản thì khi chạy song song, bài này thêm hàng vào giỏ trong lúc bài kia đang đếm giỏ. Cho mỗi bài tự tạo tài khoản và dữ liệu qua API, tên có đuôi không trùng nhau.
+**Mỗi bài test nên tự tạo tài khoản và dữ liệu của mình qua API, với tên có đuôi không trùng nhau.**
 
-Thứ sáu là phụ thuộc thứ tự. Bài B dùng đơn hàng mà bài A tạo ra, nên chạy riêng B là đỏ. Đảo thứ tự chạy thì những bài phụ thuộc bài khác sẽ đỏ. [Dữ liệu test và cấu hình môi trường](https://steelreed.com/interview/automation-testing/automation-test-data-environment-config/) có cách tổ chức cho cả hai.
+- Thứ năm, dữ liệu dùng chung: chạy song song cùng một tài khoản, bài này thêm hàng lúc bài kia đang đếm giỏ.
+- Thứ sáu, phụ thuộc thứ tự: bài B dùng đơn hàng bài A tạo, chạy riêng B là đỏ. Đảo thứ tự chạy để tìm ra.
+
+[Dữ liệu test và cấu hình môi trường](https://steelreed.com/interview/automation-testing/automation-test-data-environment-config/) có cách tổ chức cho cả hai.
 
 ## Test flaky vì máy CI khác máy local
 
-Thứ bảy là máy CI khác máy bạn. Chạy headless thì cửa sổ nhỏ, trang chuyển sang bản mobile, nút bạn cần nằm trong menu ẩn. Đặt `--window-size=1920,1080`. Máy CI cũng ít CPU hơn, mở nhiều trình duyệt cùng lúc thì trình duyệt nào cũng chậm, nên giới hạn số phiên theo số CPU. Cấu hình đầy đủ ở [bài chạy headless trên GitHub Actions](https://steelreed.com/interview/automation-testing/selenium-headless-ci-github-actions/).
+**Nguyên nhân thứ bảy là máy CI có cửa sổ nhỏ hơn và ít CPU hơn máy bạn.**
+
+- Chạy headless thì trang chuyển sang bản mobile, nút nằm trong menu ẩn. Đặt `--window-size=1920,1080`.
+- Mở nhiều trình duyệt cùng lúc thì đều chậm. Giới hạn số phiên theo số CPU.
+
+Cấu hình đầy đủ ở [bài chạy headless trên GitHub Actions](https://steelreed.com/interview/automation-testing/selenium-headless-ci-github-actions/).
 
 ## Tách test flaky khỏi bộ chặn merge khi chưa sửa kịp
 
-Ghi lại kết quả từng bài qua mỗi đêm để biết bài nào hay đỏ. Bài đỏ quá mức cả team đã chốt thì đưa ra khỏi bộ chặn merge, vẫn chạy hằng đêm, có tên người nhận và hạn sửa. Không có hạn thì các bài đã tách ra sẽ bị bỏ quên, và phần chức năng chúng từng kiểm không còn ai kiểm.
+**Bài tách ra phải có người nhận và hạn sửa. Không có hạn thì nó bị bỏ quên, và chức năng nó từng kiểm không còn ai kiểm.**
 
-Tăng timeout mà chưa tìm ra nguyên nhân thì ít hôm nữa test lại đỏ. Riêng `Thread.sleep` nên chặn bằng một luật lint, để người mới vào không thêm lại.
+1. Ghi kết quả từng bài mỗi đêm để biết bài nào hay đỏ.
+2. Bài đỏ quá mức team đã chốt thì đưa ra khỏi bộ chặn merge, vẫn chạy hằng đêm.
+3. Chặn `Thread.sleep` bằng một luật lint để người mới không thêm lại.
+
+Tăng timeout mà chưa tìm ra nguyên nhân thì ít hôm nữa test lại đỏ.
 
 ## Bài tập
 

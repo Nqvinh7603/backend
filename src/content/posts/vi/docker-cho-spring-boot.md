@@ -90,9 +90,7 @@ flowchart TD
 - Gọi database bằng `localhost` thay vì tên service trong Docker Compose.
 ::::
 
-Service đặt hàng chạy trong Docker được một thời gian thì ai cũng than. Image nặng 1 GB. Sửa một dòng code phải chờ build 8 phút. Pod có limit 1 GiB, đặt `-Xmx1g`, lâu lâu lại bị `OOMKilled`. Lần deploy nào cũng có 20 tới 30 request lỗi.
-
-Cả bốn chuyện đều sửa được trong một file. Đây là bản đã sửa, các phần sau đi theo nó:
+Service đặt hàng chạy trong Docker có image nặng 1 GB, sửa một dòng code phải chờ build 8 phút. Pod limit 1 GiB đặt `-Xmx1g` lâu lâu bị `OOMKilled`, và lần deploy nào cũng có 20 tới 30 request lỗi. Cả bốn đều sửa được trong một file:
 
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS build
@@ -118,35 +116,60 @@ ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 
 ## Chép pom.xml trước src để Docker dùng lại cache
 
-Mỗi lệnh `COPY` hay `RUN` tạo ra một lớp (layer). Lần build sau, lớp nào có đầu vào không đổi thì Docker dùng lại, nhưng đã có một lớp phải làm lại thì mọi lớp sau nó cũng làm lại.
+**Đặt phần ít đổi lên trước. Một lớp phải làm lại thì mọi lớp sau nó cũng phải làm lại.**
 
-Bản cũ chép toàn bộ mã nguồn vào rồi mới tải thư viện, nên sửa một dấu phẩy cũng phải tải lại từ đầu và chờ 8 phút. Ở Dockerfile trên, `pom.xml` vào trước, thư viện tải xong rồi `src` mới vào. `--mount=type=cache` còn giữ kho Maven lại giữa các lần build, để khi `pom.xml` có đổi thật cũng chỉ tải phần thiếu. Thêm một file `.dockerignore` loại `target/` và `.git`.
+Mỗi lệnh `COPY` hay `RUN` tạo một lớp (layer). Bản cũ chép mã nguồn rồi mới tải thư viện, nên sửa một dấu phẩy cũng phải tải lại từ đầu.
+
+- Chép `pom.xml` và tải thư viện trước, chép `src` sau.
+- `--mount=type=cache` giữ kho Maven, nên khi `pom.xml` đổi cũng chỉ tải phần thiếu.
+- Thêm `.dockerignore` loại `target/` và `.git`.
 
 ## Dùng multi-stage build để image chạy chỉ có JRE
 
-Dòng `FROM` thứ hai bắt đầu lại từ một image chỉ có JRE. JDK, Maven và mã nguồn ở lại stage đầu, không đi vào bản chạy.
+**Dòng `FROM` thứ hai bắt đầu lại từ image chỉ có JRE, nên JDK, Maven và mã nguồn không đi vào bản chạy.**
 
-`extract --layers` tách file jar thành bốn thư mục. Đo với Spring Boot 4.0.9, `dependencies` nặng 21 MB, `application` chỉ 4 KB. Nhờ vậy sửa code thì lần deploy sau chỉ đẩy lên lớp 4 KB.
+`extract --layers` tách file jar thành bốn thư mục. Với Spring Boot 4.0.9, `dependencies` nặng 21 MB, `application` chỉ 4 KB, nên sửa code thì chỉ đẩy lên lớp 4 KB.
 
-Image nền `25-jre` nặng 117 MB khi nén, bản Alpine 78 MB. Bản Alpine nhỏ hơn, nhưng nó dùng musl thay cho glibc, và vài thư viện native sẽ báo `UnsatisfiedLinkError`. Mình dùng `25-jre` cho tới khi 40 MB chênh lệch đó thành vấn đề thật. Team không muốn tự bảo trì Dockerfile thì `./mvnw spring-boot:build-image` làm sẵn gần hết những việc này. Jib cũng vậy, và nó chạy được trên CI không có Docker.
+| Image nền | Khi nén | Lưu ý |
+| --- | --- | --- |
+| `25-jre` | 117 MB | Nên dùng, tới khi 40 MB chênh lệch thành vấn đề thật |
+| Alpine | 78 MB | Dùng musl thay glibc, vài thư viện native báo `UnsatisfiedLinkError` |
+
+Không muốn tự bảo trì Dockerfile thì dùng `./mvnw spring-boot:build-image`, hoặc Jib nếu CI không có Docker.
 
 ## Đặt heap bằng MaxRAMPercentage để tránh OOMKilled
 
-Container là một process Linux bình thường. Kernel giới hạn những gì nó nhìn thấy (namespace) và những gì nó được dùng (cgroup). Khi process vượt giới hạn bộ nhớ, kernel giết nó ngay với mã thoát 137. Log của app không có dòng lỗi nào vì JVM chưa kịp ghi.
+**Heap chỉ là một phần bộ nhớ của JVM, nên phải chừa chỗ trong limit cho phần còn lại.**
 
-Heap chỉ là một phần của bộ nhớ JVM. Metaspace, stack của từng thread, direct buffer đều tính vào giới hạn đó. Đặt `-Xmx1g` khi limit là 1 GiB thì không còn chỗ cho những phần này. `MaxRAMPercentage=75` cho heap khoảng 768 MB, và nếu sau này đổi limit thì heap đổi theo. Không đặt gì thì JVM chỉ lấy 25% làm heap, phần lớn limit thường bị bỏ phí. Con số 75 là điểm bắt đầu, app nhiều thread thì hạ xuống.
+Metaspace, stack của từng thread và direct buffer cũng tính vào limit. Vượt limit thì kernel giết process với mã thoát 137, log của app không có dòng lỗi nào.
+
+| Limit 1 GiB | Kết quả |
+| --- | --- |
+| `-Xmx1g` | Không còn chỗ cho phần ngoài heap |
+| Không đặt gì | Heap chỉ 25%, phần lớn limit thường bị bỏ phí |
+| `MaxRAMPercentage=75` | Heap khoảng 768 MB, đổi theo limit |
+
+Con số 75 là điểm bắt đầu, app nhiều thread thì hạ xuống.
 
 ## Viết ENTRYPOINT dạng exec để Java nhận SIGTERM
 
-20 tới 30 request lỗi ở mỗi lần deploy đến từ cách container bị tắt. Khi thay phiên bản, Docker hay Kubernetes gửi tín hiệu SIGTERM cho process số 1 trong container, chờ một lúc, nếu nó chưa tắt thì giết hẳn. Viết `ENTRYPOINT java -jar app.jar` là chạy qua một cái shell. Process số 1 lúc đó thường là shell, nó không chuyển tín hiệu cho Java, và Java bị giết giữa lúc đang trả lời khách. Một số shell tự thay chính nó bằng process Java, nhưng đừng để việc này phụ thuộc vào image nền.
+**Viết `ENTRYPOINT` dạng mảng để Java là process số 1 và nhận được tín hiệu tắt.**
 
-Viết dạng mảng (exec form) như dòng cuối của Dockerfile thì Java là process số 1. Spring Boot từ 3.4 mặc định làm nốt request đang dở rồi mới tắt, bản cũ hơn phải bật `server.shutdown=graceful`. Cờ JVM thì để trong `JAVA_TOOL_OPTIONS`, JVM tự đọc biến này nên không cần shell để thay `$JAVA_OPTS`. Phần phối hợp với load balancer nằm ở [bài graceful shutdown](https://steelreed.com/posts/graceful-shutdown-spring-boot-khong-rot-request/).
+Khi thay phiên bản, Docker hay Kubernetes gửi SIGTERM cho process số 1, chờ một lúc rồi giết hẳn. Với `ENTRYPOINT java -jar app.jar`, process số 1 thường là shell. Shell không chuyển tín hiệu, nên Java bị giết giữa lúc đang trả lời.
+
+- Spring Boot từ 3.4 mặc định làm nốt request rồi mới tắt, bản cũ hơn phải bật `server.shutdown=graceful`.
+- Để cờ JVM trong `JAVA_TOOL_OPTIONS`, JVM tự đọc nên không cần shell.
+
+Phần phối hợp với load balancer nằm ở [bài graceful shutdown](https://steelreed.com/posts/graceful-shutdown-spring-boot-khong-rot-request/).
 
 ## Docker Compose cho máy dev, quét image bằng Trivy trong CI
 
-Ở máy mình, để `compose.yaml` dựng PostgreSQL và Redis đúng phiên bản production. `depends_on` với `condition: service_healthy` bắt app chờ database sẵn sàng. Từ trong container, gọi database bằng tên service, vì `localhost` ở đó là chính container ấy.
+**Dùng Compose để máy dev có đúng phiên bản PostgreSQL và Redis của production, và quét image trong CI để biết lỗ hổng mới.**
 
-`HEALTHCHECK` gọi `curl` sẽ hỏng, vì `25-jre` không có `curl`. Chạy trên Kubernetes thì bỏ hẳn `HEALTHCHECK`, vì Kubernetes dùng probe riêng. Cuối cùng, ghim tag của image nền theo phiên bản cụ thể và cho Trivy quét trong CI, vì sau vài tháng, image cũ thường có thêm lỗ hổng mới được công bố dù bạn không sửa dòng nào.
+- `depends_on` với `condition: service_healthy` bắt app chờ database sẵn sàng.
+- Trong container, gọi database bằng tên service, vì `localhost` là chính container ấy.
+- `HEALTHCHECK` gọi `curl` sẽ hỏng vì `25-jre` không có `curl`. Kubernetes dùng probe riêng nên bỏ hẳn `HEALTHCHECK`.
+- Ghim tag image nền theo phiên bản cụ thể và cho Trivy quét, vì image cũ thường có thêm lỗ hổng mới dù bạn không sửa gì.
 
 ## Bài tập
 

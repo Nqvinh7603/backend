@@ -80,19 +80,25 @@ Mỗi like là một dòng có khoá `(post_id, user_id)` nên không đếm tr�
 - Quên cắt inbox hoặc đặt TTL, bộ nhớ đầy dần.
 ::::
 
-Một tài khoản có 100 triệu người theo dõi vừa đăng ảnh. Nếu chép bài đó vào feed của từng người, một lần bấm nút thành 100 triệu lần ghi. Nếu không chép gì, thì mỗi người mở app lại phải đi gom bài của tất cả những ai họ theo dõi. Cả đề news feed xoay quanh việc chọn làm phần việc đó lúc đăng bài hay lúc đọc.
+Một tài khoản có 100 triệu người theo dõi vừa đăng ảnh. Chép bài đó vào feed của từng người thì một lần bấm nút thành 100 triệu lần ghi. Không chép thì mỗi lần mở app phải gom bài của tất cả những ai họ theo dõi. Đề news feed là chọn làm việc đó lúc đăng bài hay lúc đọc.
 
 ## Từ SQL JOIN tới push (fan-out on write)
 
-Cách đơn giản nhất là `JOIN` bảng follows với bảng posts, sắp theo thời gian, lấy 20 dòng. App nhỏ cứ dùng đúng câu đó. Khi bảng posts có vài tỷ dòng và một người theo dõi 500 tài khoản, câu này không xuống nổi dưới 100 ms, mà giờ cao điểm có 30.000 lượt mở feed mỗi giây.
+**Push chép sẵn mã bài vào hộp thư (inbox) của từng người theo dõi, nên lúc đọc rất nhanh. Đổi lại, số lần ghi tăng theo số người theo dõi.**
 
-Cách khác là chuẩn bị feed từ trước. Mỗi người có một hộp thư (inbox) trong Redis, chỉ chứa mã bài. Ai đăng bài thì hệ thống bỏ mã vào hộp thư của từng người theo dõi, lúc mở app chỉ đọc một hộp. Cách này gọi là push, hay fan-out on write. Gom bài lúc đọc thì gọi là pull.
+| | Pull: gom bài lúc đọc | Push: chép lúc đăng (fan-out on write) |
+| --- | --- | --- |
+| Cách làm | `JOIN` follows với posts, sắp theo thời gian, lấy 20 dòng | Mỗi người một inbox trong Redis, chỉ chứa mã bài |
+| Hợp với | App nhỏ | 30.000 lượt mở feed mỗi giây |
+| Hỏng khi | Vài tỷ bài, mỗi người theo dõi 500 tài khoản: không xuống dưới 100 ms | Tài khoản có hàng chục triệu người theo dõi |
 
-Nhược điểm của push là số lần ghi. Với 50 triệu bài mỗi ngày, trung bình 200 người theo dõi, ta có 580 bài mới mỗi giây nhưng tới 116.000 lần ghi vào hộp thư. Con số lớn nhưng đều, Redis chia ra nhiều node thì chịu được. Cách này chỉ quá tải khi gặp tài khoản có hàng chục triệu người theo dõi.
+Với 50 triệu bài mỗi ngày, trung bình 200 người theo dõi, ta có 580 bài mới nhưng tới 116.000 lần ghi mỗi giây. Lượng ghi này đều, Redis chia ra nhiều node thì chịu được.
 
 ## Mô hình lai: push cho người thường, pull cho người nổi tiếng
 
-Tác giả có trên 100.000 người theo dõi thì hệ thống không chép mã bài vào hộp thư nữa, bài của họ nằm ở một cache riêng. Một người thường chỉ theo dõi vài chục tài khoản cỡ đó, nên lúc mở feed, đọc thêm vài chục danh sách ngắn rồi trộn vào vẫn đủ nhanh.
+**Tác giả trên 100.000 người theo dõi thì không chép vào inbox. Bài của họ nằm ở cache riêng, lúc đọc mới trộn vào.**
+
+Một người thường chỉ theo dõi vài chục tài khoản cỡ đó, nên đọc thêm vài chục danh sách ngắn vẫn đủ nhanh.
 
 ```mermaid
 flowchart LR
@@ -105,9 +111,13 @@ flowchart LR
   R --> H["Trộn, hydrate"]
 ```
 
-Ngưỡng 100.000 nên để trong cấu hình. Đo xem một bài mất bao lâu để tới hết hộp thư, rồi chỉnh sao cho dưới 5 giây.
+Ngưỡng 100.000 nên để trong cấu hình, chỉnh sao cho một bài tới hết inbox dưới 5 giây. Đường đọc gồm ba bước:
 
-Trộn xong ta có 20 mã bài. Lúc này mới lấy nội dung, tên tác giả, số like từ cache bằng một lệnh `MGET`, bước này hay được gọi là hydrate. Nhờ hộp thư chỉ giữ mã, tác giả sửa hay xoá bài thì chỉ phải sửa một chỗ. Cả đường đọc mất chừng 2 ms cho hộp thư, 5 ms cho người nổi tiếng, 10 ms cho nội dung.
+1. Đọc inbox, chừng 2 ms.
+2. Đọc và trộn bài của người nổi tiếng, chừng 5 ms.
+3. Hydrate: lấy nội dung, tên tác giả, số like của 20 bài từ cache bằng một lệnh `MGET`, chừng 10 ms.
+
+Inbox chỉ giữ mã, nên tác giả sửa hay xoá bài thì chỉ phải sửa một chỗ.
 
 ```java
 List<Long> feed(long userId, long cursor, int limit) {
@@ -129,17 +139,21 @@ void onPostCreated(Post p) {
 }
 ```
 
-Có hai chỗ nhìn qua thì đúng mà chạy lại sai. Nhiều người viết `cursor - 1` để lấy trang sau. Score của sorted set là số `double`, chỉ giữ chính xác 53 bit, còn Snowflake dài hơn thế. Trừ 1 xong làm tròn lại ra đúng số cũ, và bài cuối trang trước hiện lại ở đầu trang sau. Chỗ thứ hai là quên cắt hộp thư, vài tháng sau Redis đầy mà không ai hiểu vì sao.
+Ba lỗi hay gặp khi viết đoạn này:
 
-Phân trang thì dùng mã bài làm mốc như trên, đừng dùng `offset`. Đang cuộn mà có bài mới chen lên đầu là mọi thứ lệch đi một dòng, người đọc thấy bài lặp lại.
+- Viết `cursor - 1` để lấy trang sau. Score là `double`, chỉ chính xác 53 bit, còn Snowflake dài hơn. Trừ 1 rồi làm tròn ra đúng số cũ, nên bài cuối trang trước hiện lại ở trang sau.
+- Quên cắt inbox. Vài tháng sau Redis đầy.
+- Phân trang bằng `offset`. Có bài mới chen lên đầu là mọi thứ lệch một dòng, người đọc thấy bài lặp lại.
 
 ## Chỉ push cho người dùng còn hoạt động
 
-Nhiều tài khoản cả tuần không mở app một lần. Nếu chỉ 20% người theo dõi còn hoạt động, lọc trước khi chép sẽ đưa 116.000 lần ghi xuống còn 23.000. Ai im lặng 7 ngày thì ngừng chép. Họ quay lại thì dựng feed một lần bằng cách pull, chậm hơn chút ở lần mở đầu tiên.
+**Ai không mở app 7 ngày thì ngừng chép. Nếu chỉ 20% người theo dõi còn hoạt động, 116.000 lần ghi mỗi giây giảm còn 23.000.**
 
-Lọc như vậy cũng đỡ RAM. 200 mã × 8 byte × 50 triệu người là 80 GB, nhưng đó mới tính riêng các mã bài. Sorted set quá 128 phần tử thì Redis đổi sang cấu trúc khác, tốn gấp nhiều lần, nên hãy tạo thử một hộp thư đầy rồi đo bằng `MEMORY USAGE` trước khi báo số máy.
+- Họ quay lại thì dựng feed một lần bằng pull, lần mở đầu tiên chậm hơn chút.
+- Lọc cũng đỡ RAM. 200 mã × 8 byte × 50 triệu người là 80 GB, mới tính riêng mã bài.
+- Sorted set quá 128 phần tử thì Redis đổi sang cấu trúc tốn gấp nhiều lần. Hãy tạo thử một inbox đầy rồi đo bằng `MEMORY USAGE` trước khi báo số máy.
 
-Nếu phỏng vấn mà đề là một mạng nội bộ vài nghìn người, bạn cứ nói thẳng là chọn pull. Cách này ít phần phải vận hành hơn, và người phỏng vấn sẽ thấy bạn biết lúc nào chưa cần tới hộp thư.
+Đề phỏng vấn là mạng nội bộ vài nghìn người thì cứ chọn pull, vì ít phần phải vận hành hơn.
 
 ## Bài tập
 

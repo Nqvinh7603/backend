@@ -90,9 +90,7 @@ flowchart TD
 - Calling `localhost` instead of the service name in Docker Compose.
 ::::
 
-The order service has been running in Docker for a while and everyone complains. The image is 1 GB. Changing one line means waiting 8 minutes for a build. The pod has a 1 GiB limit and `-Xmx1g`, and gets `OOMKilled` every so often. Every deploy comes with 20 to 30 failed requests.
-
-All four can be fixed in one file. Here is the fixed version, and the sections below follow it:
+The order service's Docker image is 1 GB, and changing one line means waiting 8 minutes for a build. The pod with a 1 GiB limit and `-Xmx1g` gets `OOMKilled` every so often, and every deploy comes with 20 to 30 failed requests. All four can be fixed in one file:
 
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS build
@@ -118,35 +116,60 @@ ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 
 ## Copy pom.xml before src so Docker can reuse its cache
 
-Every `COPY` or `RUN` creates a layer. On the next build Docker reuses a layer if its input hasn't changed, but once one layer has to be redone, all the layers after it are redone too.
+**Put what rarely changes first. Once one layer has to be redone, every layer after it is redone too.**
 
-The old file copied all the source code first and downloaded libraries afterwards, so changing a comma downloaded everything again and took 8 minutes. In the Dockerfile above, `pom.xml` goes in first, and `src` only after the libraries are there. `--mount=type=cache` also keeps the Maven repository between builds, so when `pom.xml` really changes, only the missing parts are downloaded. Add a `.dockerignore` that leaves out `target/` and `.git`.
+Every `COPY` or `RUN` creates a layer. The old file copied the source before downloading libraries, so changing a comma downloaded everything again.
+
+- Copy `pom.xml` and download libraries first, then copy `src`.
+- `--mount=type=cache` keeps the Maven repository, so a changed `pom.xml` downloads only the missing parts.
+- Add a `.dockerignore` that leaves out `target/` and `.git`.
 
 ## Use a multi-stage build so the final image has only a JRE
 
-The second `FROM` starts over from an image with only a JRE. The JDK, Maven and the source code stay in the first stage and never reach the image you run.
+**The second `FROM` starts over from an image with only a JRE, so the JDK, Maven and source code never reach the image you run.**
 
-`extract --layers` splits the jar into four folders. Measured with Spring Boot 4.0.9, `dependencies` is 21 MB and `application` is only 4 KB. After a code change, the next deploy pushes just that 4 KB layer.
+`extract --layers` splits the jar into four folders. With Spring Boot 4.0.9, `dependencies` is 21 MB and `application` only 4 KB, so a code change pushes just the 4 KB layer.
 
-The base image `25-jre` is 117 MB compressed, and the Alpine one is 78 MB. The Alpine image is smaller, but it uses musl instead of glibc, and some native libraries will fail with `UnsatisfiedLinkError`. I stay on `25-jre` until that 40 MB difference becomes a real problem. If the team doesn't want to maintain a Dockerfile, `./mvnw spring-boot:build-image` does most of this for you. So does Jib, which also runs on a CI without Docker.
+| Base image | Compressed | Note |
+| --- | --- | --- |
+| `25-jre` | 117 MB | Stay on it until the 40 MB difference is a real problem |
+| Alpine | 78 MB | Uses musl instead of glibc; some native libraries fail with `UnsatisfiedLinkError` |
+
+If you don't want to maintain a Dockerfile, use `./mvnw spring-boot:build-image`, or Jib if your CI has no Docker.
 
 ## Size the heap with MaxRAMPercentage to avoid OOMKilled
 
-A container is an ordinary Linux process. The kernel limits what it can see (namespaces) and what it can use (cgroups). When the process goes over its memory limit, the kernel kills it at once with exit code 137. The app's log shows no error, because the JVM had no time to write one.
+**The heap is only part of the JVM's memory, so leave room inside the limit for the rest.**
 
-The heap is only part of the JVM's memory. Metaspace, the stack of every thread and direct buffers all count towards that limit. `-Xmx1g` with a 1 GiB limit leaves them no room. `MaxRAMPercentage=75` gives the heap about 768 MB, and if you change the limit later, the heap follows. With nothing set, the JVM takes only 25% as heap, and most of the limit usually goes unused. Take 75 as a starting point and lower it for an app with many threads.
+Metaspace, the stack of every thread and direct buffers count towards the limit too. Go over it and the kernel kills the process with exit code 137, with no error in the app's log.
+
+| 1 GiB limit | Result |
+| --- | --- |
+| `-Xmx1g` | No room for memory outside the heap |
+| Nothing set | The heap gets only 25%, and most of the limit usually goes unused |
+| `MaxRAMPercentage=75` | About 768 MB of heap, which follows the limit |
+
+Take 75 as a starting point and lower it for an app with many threads.
 
 ## Write ENTRYPOINT in exec form so Java receives SIGTERM
 
-The 20 to 30 failed requests on each deploy come from how the container is stopped. When a version is replaced, Docker or Kubernetes sends SIGTERM to process number 1 in the container, waits a while, and kills it if it hasn't stopped. Writing `ENTRYPOINT java -jar app.jar` runs Java through a shell. Process number 1 is then usually the shell, which doesn't pass the signal on, and Java is killed while it is still answering customers. Some shells do replace themselves with the Java process, but don't let this depend on your base image.
+**Write `ENTRYPOINT` as an array so that Java is process number 1 and gets the stop signal.**
 
-With the array form (exec form), as in the last line of the Dockerfile, Java is process number 1. Since 3.4, Spring Boot finishes requests in progress before stopping by default; older versions need `server.shutdown=graceful`. JVM flags go in `JAVA_TOOL_OPTIONS`, which the JVM reads by itself, so you don't need a shell to expand `$JAVA_OPTS`. Working together with the load balancer is covered in [the graceful shutdown post](https://steelreed.com/en/posts/graceful-shutdown-spring-boot-khong-rot-request/).
+When a version is replaced, Docker or Kubernetes sends SIGTERM to process number 1, waits a while, then kills it. With `ENTRYPOINT java -jar app.jar`, that process is usually a shell. It doesn't pass the signal on, so Java is killed while still answering.
+
+- Since 3.4, Spring Boot finishes requests before stopping by default; older versions need `server.shutdown=graceful`.
+- Put JVM flags in `JAVA_TOOL_OPTIONS`, which the JVM reads by itself without a shell.
+
+Working together with the load balancer is covered in [the graceful shutdown post](https://steelreed.com/en/posts/graceful-shutdown-spring-boot-khong-rot-request/).
 
 ## Docker Compose for development, Trivy image scans in CI
 
-On your own machine, let a `compose.yaml` start PostgreSQL and Redis in the same versions as production. `depends_on` with `condition: service_healthy` makes the app wait until the database is ready. From inside a container, reach the database by its service name, because `localhost` there is the container itself.
+**Use Compose to run production's versions of PostgreSQL and Redis on your machine, and scan images in CI to catch new vulnerabilities.**
 
-A `HEALTHCHECK` that calls `curl` will fail, because `25-jre` has no `curl`. On Kubernetes, leave it out altogether, since Kubernetes uses its own probes. Finally, pin the base image to a specific version tag and have Trivy scan it in CI, because after a few months an old image usually has newly published vulnerabilities even if you haven't changed a line.
+- `depends_on` with `condition: service_healthy` makes the app wait until the database is ready.
+- Inside a container, reach the database by its service name, because `localhost` is the container itself.
+- A `HEALTHCHECK` that calls `curl` will fail, because `25-jre` has no `curl`. Kubernetes uses its own probes, so leave `HEALTHCHECK` out there.
+- Pin the base image to a specific version tag and scan it with Trivy, because an old image usually picks up new vulnerabilities even if you changed nothing.
 
 ## Exercises
 

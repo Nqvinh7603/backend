@@ -110,7 +110,7 @@ Remove `final` from `amount`, add `setAmount`, then change a `Money` that is a `
 - Why should `Account` not be a `HashMap` key?
 ::::
 
-Your system keeps login sessions in a `Map<UserKey, Session>`. `UserKey` holds a `userId` and an `email`, both with setters. Someone changes their email, and their next request is treated as not logged in. It takes only a few lines to reproduce:
+Your system keeps login sessions in a `Map<UserKey, Session>`. `UserKey` holds a `userId` and an `email`, both with setters. Someone changes their email, and their next request is treated as not logged in:
 
 ```java
 var sessions = new HashMap<UserKey, Session>();
@@ -123,13 +123,11 @@ sessions.get(new UserKey(42, "an@old.dev"));    // null, the old email doesn't w
 sessions.size();                                // 1
 ```
 
-`remove(key)` can't delete it either. The system finds no session, creates a new one, and the old one stays behind. After a week the map holds 380,000 sessions nobody can reach and the heap is full. The log had not shown a single exception all week.
+`remove(key)` can't delete it either, so the old session stays behind. After a week the map holds 380,000 sessions nobody can reach and the heap is full, without a single exception in the log.
 
 ## HashMap finds a key by hashCode first, then equals
 
-A `HashMap` doesn't compare keys one by one. It calls `hashCode()`, uses that number to pick a bucket, and only compares `equals` with the keys in that bucket. That is how a map with a million entries stays fast.
-
-At `put` time the key carried the old email and went into bucket 3, say. The new email gives a new hash, so the next `get` looks in bucket 7.
+**`HashMap` uses `hashCode` to pick a bucket, then compares `equals` inside it, so a key you change after `put` can't be found again.**
 
 ```mermaid
 flowchart LR
@@ -139,13 +137,16 @@ flowchart LR
   B2 --> N["null, even though size() = 1"]
 ```
 
-Searching with the old email does reach bucket 3, but the key sitting there now has the new email, so `equals` returns `false`. Neither email finds the session.
+- Searching with the new email: the new hash leads to bucket 7, but the key is in bucket 3.
+- Searching with the old email: you reach bucket 3, but the key there now has the new email, so `equals` returns `false`.
 
-This lookup explains a rule interviewers like to ask about: two objects that are `equals` must have the same `hashCode`. Write `equals` and forget `hashCode`, and two identical copies usually land in two buckets, so a `HashSet` keeps both and `contains` returns `false`. The reverse isn't required. Different objects share a hash all the time, and the map just compares once more.
+That is why two objects that are `equals` must have the same `hashCode`. Forget `hashCode` and two identical copies usually land in two buckets, so a `HashSet` keeps both. The reverse isn't required: on a shared hash, the map just compares once more.
 
 ## Write immutable value objects with records
 
-For a `HashMap` to always find a key again, the key must be an object nobody can change. Money, emails and date ranges suit this because they are just values: for a different amount, you create a different object. These are called value objects. Since Java 16 I write them as a `record`, which generates `equals` and `hashCode` from all the fields.
+**A `HashMap` key should be an immutable value object, written as a `record`, without anything the user can change.**
+
+A value object only carries a value, like money or a date range: for a different value, you create a different object. A `record` (since Java 16) generates `equals` and `hashCode` from all the fields.
 
 ```java
 public record Money(BigDecimal amount, String currency) {
@@ -166,23 +167,32 @@ final List<String> xs = new ArrayList<>();
 xs.add("a");                                             // allowed: final only forbids reassignment
 ```
 
-There are two things a `record` won't do for you. `BigDecimal` treats `100.0` and `100.00` as different, because it also compares the number of decimal places (the scale). `Money` brings every amount to two places in its constructor, and throws if someone passes `1.005`, because rounding a customer's money without telling anyone is more dangerous.
+A `record` won't do two things for you:
 
-The other one is copying the `List`. A record only keeps a reference to the list it was given, so when the caller adds an element, the record changes too. `List.copyOf` makes a copy that can't be modified. The last line of the code shows the same thing: `final` stops you from pointing `xs` at another list, but you can still `add` to the list itself.
+- Bring `BigDecimal` to one scale (the number of decimal places). Without it, `100.0` differs from `100.00`. `Money` throws on `1.005`, because silently rounding a customer's money is more dangerous.
+- Copy the `List`. Without `List.copyOf`, the record changes when the caller adds an element.
 
-Back to the session cache: turning `UserKey` into a `record` isn't enough. When the email changes, the new key differs from the old one, and the old session still stays behind in the map. I would take `email` out and use `userId` alone. Anything the user can change doesn't belong in a key.
+`final`, likewise, only stops you from pointing `xs` at another list. For the session cache, turning `UserKey` into a `record` isn't enough: a new email makes a new key and the old session stays behind. Use `userId` alone.
 
 ## Base JPA entity equals and hashCode on a stable identifier
 
-An `Order` that is `NEW` today and `PAID` tomorrow is still the same order. If you compare every field, the `Set` can't find the order again once its status changes, just like the session. Lombok's `@Data` generates exactly that kind of comparison, so keep it off JPA entities.
+**Compare entities by an identifier that never changes, because an order that goes from `NEW` to `PAID` is still the same order.**
 
-If the order has an identifier created before it is saved, such as an order number or a UUID made in the constructor, comparing by that is simplest. If all you have is a database-generated id, you must also handle the time when it is `null`; the [JPA entity question](https://steelreed.com/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/) and Exercise 2 below pick that up. Services and connections can keep the default `equals`, since nobody needs to compare their contents.
+| Kind of object | Compare by |
+| --- | --- |
+| Entity with an identifier created before saving (order number, UUID) | That identifier |
+| Entity with only a database-generated id | The id, handling the time when it is `null` |
+| Service, connection | Keep the default `equals` |
+
+Keep Lombok's `@Data` off JPA entities. It compares every field, so a `Set` loses the order once its status changes. The `null` id case is in the [JPA entity question](https://steelreed.com/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/) and Exercise 2 below.
 
 ## static final constants are copied into classes at compile time
 
-A `static final` constant can also cause a confusing bug when you upgrade a library. Your company's shared library has `public static final int MAX_RETRY = 3`. You change it to 5 and release it, the service swaps the jar without rebuilding, and it still retries exactly 3 times.
+**The compiler copies a `static final` constant into the class that uses it, so swapping the library jar without rebuilding keeps the old value.**
 
-When the service was compiled, the compiler copied the number 3 straight into the service's own class. Open that class with `javap -c -constants` and you see the constant right there, with no instruction that reads from the library. This only happens with primitives and with `String`s set to a constant. If a number may change between library versions, put it behind a method such as `static int maxRetry()`, or move it to config.
+A shared library changes `public static final int MAX_RETRY` from 3 to 5. The service swaps the jar without rebuilding and still retries exactly 3 times. Open the class with `javap -c -constants` and you see the 3 right there.
+
+This only happens with primitives and with `String`s set to a constant. If a number may change between versions, put it behind a method such as `static int maxRetry()`, or move it to config.
 
 ## Exercises
 

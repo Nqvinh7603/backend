@@ -110,21 +110,23 @@ Viết test cho "nạp tiền phải nhanh": không có gì để assert, cùng 
 - NFR nào không test được bằng JUnit? Kiểm bằng gì?
 ::::
 
-Đề là "thiết kế Airbnb". Ứng viên cầm bút vẽ ngay: Kafka ở giữa, Redis bên trái, database chia shard theo `user_id`. Tới phút 30, người phỏng vấn hỏi một câu đơn giản: "hệ thống này đọc nhiều hay ghi nhiều?" Ứng viên nhìn lên bảng và không trả lời được, vì từ đầu tới giờ chưa hỏi.
-
-Sơ đồ đó có thể vẫn chạy được. Nhưng người phỏng vấn nhìn sơ đồ để chấm những thứ khác: bạn có làm rõ đề trước khi giải không, có nói được lý do cho từng ô vuông không, nghe gợi ý rồi có biết đổi hướng không. Bỏ qua phần hỏi thì mấy điều đó không còn chỗ để thể hiện.
+Đề là "thiết kế Airbnb". Ứng viên vẽ ngay: Kafka ở giữa, Redis bên trái, database chia shard theo `user_id`. Tới phút 30, người phỏng vấn hỏi: "hệ thống này đọc nhiều hay ghi nhiều?" Ứng viên không trả lời được, vì từ đầu tới giờ chưa hỏi.
 
 ## Làm rõ functional requirement trong mười phút đầu
 
-Mười phút đầu chỉ nên dùng để hỏi. Airbnb thật có hàng chục chức năng, còn 45 phút chỉ đủ làm kỹ ba cái. Mình lọc bằng hai câu: chức năng nào giải quyết đúng vấn đề của khách, và chức năng nào ra tiền. Ở đây là tìm chỗ ở theo vị trí và đặt phòng. Chat với đánh giá thì nói to là để ngoài phạm vi, còn giờ sẽ quay lại, rồi hỏi người phỏng vấn thấy vậy có được không. Họ không đồng ý lúc này thì bạn chỉ mất một phút, còn tới phút 30 mới biết thì không kịp làm lại.
+**Mười phút đầu chỉ dùng để hỏi và chốt nhiều nhất ba chức năng, trước khi vẽ bất cứ ô nào.**
 
-Viết mỗi chức năng thành một câu có đủ ai, làm gì, với cái gì: "khách đặt một phòng từ đêm A tới đêm B". Câu như vậy chứa sẵn các bảng dữ liệu (khách, phòng, đêm) và gần như cả endpoint, lát nữa đỡ phải nghĩ lại từ đầu.
+1. Lọc chức năng: cái nào giải quyết đúng vấn đề của khách, cái nào ra tiền. Ở đây là tìm chỗ ở theo vị trí và đặt phòng.
+2. Nói to phần để ngoài phạm vi (chat, đánh giá) và hỏi họ có đồng ý không.
+3. Viết mỗi chức năng thành một câu: "khách đặt một phòng từ đêm A tới đêm B". Câu đó chứa sẵn các bảng và gần như cả endpoint.
+4. Ghi lên bảng điều mình tự đoán, ví dụ "em giả định đọc gấp 100 lần ghi", để họ sửa ngay.
+5. Hỏi truy vấn nào chạy nhiều nhất, và hai người cùng đặt một phòng thì sao.
 
-Điều gì bạn tự đoán thì nói rõ là đang đoán và ghi lên góc bảng, ví dụ "em giả định đọc gấp 100 lần ghi". Sai thì họ sửa ngay. Có hai câu hay bị quên mà ảnh hưởng nhiều: truy vấn nào chạy nhiều nhất, và hai người cùng đặt một phòng thì sao.
+Họ không đồng ý lúc này thì bạn mất một phút, tới phút 30 mới biết thì không kịp làm lại. Họ cũng chấm việc bạn làm rõ đề và biết đổi hướng khi nghe gợi ý.
 
 ## Đặt con số cho non-functional requirement
 
-Không ai thiết kế được theo câu "hệ thống phải nhanh và ổn định". Với Airbnb, sau vài câu hỏi bạn có thể viết được chừng này:
+**Yêu cầu "nhanh và ổn định" thì không thiết kế được. Hỏi tới khi mỗi yêu cầu có một con số.**
 
 ```text
 50 triệu người dùng, 5 triệu DAU, 10 lượt tìm/người/ngày
@@ -135,11 +137,19 @@ Availability: tìm 99,95%, đặt 99,9% (thà trả lỗi còn hơn đặt sai)
 Lưu lịch sử đặt 7 năm (kế toán); ảnh ở object storage
 ```
 
-Đọc lại sẽ thấy trong một hệ thống có hai bộ yêu cầu khác hẳn nhau. Tìm kiếm thì nhiều, được phép cũ vài giây, nên cache và bản sao chỉ đọc đều dùng được. Đặt phòng chỉ hai ba lượt mỗi giây nhưng không được sai lượt nào, nên một database thường với transaction là hợp, và thà báo lỗi còn hơn bán một đêm cho hai người. Nhìn vào mấy con số này, bạn thấy chưa có lý do gì để dùng Kafka như trong sơ đồ lúc nãy.
+| | Tìm kiếm | Đặt phòng |
+| --- | --- | --- |
+| Tải | Nhiều | Hai ba lượt mỗi giây |
+| Yêu cầu | Được cũ vài giây | Không được bán trùng, thà báo lỗi |
+| Hợp với | Cache, bản sao chỉ đọc | Một database thường với transaction |
 
-Ở đoạn này nhiều người dùng lẫn availability và reliability. Availability hỏi hệ thống có trả lời không, reliability hỏi nó trả lời có đúng không. Một API lúc nào cũng trả 200 nhưng thỉnh thoảng trừ tiền hai lần thì availability cao nhưng reliability kém. Ví tiền phải ưu tiên xử lý đúng. Mạng xã hội thì ưu tiên lúc nào cũng truy cập được.
+Với các con số này thì chưa có lý do gì để dùng Kafka.
+
+Đừng lẫn availability (có trả lời không) với reliability (trả lời có đúng không). API luôn trả 200 mà thỉnh thoảng trừ tiền hai lần là reliability kém. Ví tiền ưu tiên reliability, mạng xã hội ưu tiên availability.
 
 ## Chia thời gian cho ước lượng, high-level design và deep dive
+
+**Dành phần dài nhất, 15 tới 20 phút, để đào sâu một hai chỗ khó.**
 
 ```mermaid
 flowchart LR
@@ -149,15 +159,27 @@ flowchart LR
   D -.->|"phát hiện mới"| C
 ```
 
-Ước lượng chỉ nên mất 3 tới 5 phút, cần đúng bậc độ lớn là đủ ([cách tính nhanh ở đây](https://steelreed.com/posts/uoc-luong-back-of-the-envelope/)). Tiếp theo là 10 tới 15 phút cho API, bảng dữ liệu và sơ đồ khối, đi trọn một vòng từ lúc khách bấm tìm tới lúc đặt xong.
+| Bước | Thời gian | Làm gì |
+| --- | --- | --- |
+| Ước lượng | 3 tới 5 phút | Đúng bậc độ lớn là đủ ([cách tính nhanh](https://steelreed.com/posts/uoc-luong-back-of-the-envelope/)) |
+| High-level design | 10 tới 15 phút | API, bảng dữ liệu, sơ đồ khối, từ lúc tìm tới lúc đặt xong |
+| Deep dive | 15 tới 20 phút | Hỏi họ muốn đào chỗ nào, hoặc chọn chỗ dễ hỏng nhất: hai người đặt cùng một đêm |
+| Kết | Hai phút cuối | Tải tăng mười lần thì phần nào quá tải trước |
 
-Phần dài nhất, 15 tới 20 phút, để đào một hai chỗ khó. Hỏi xem họ muốn đào chỗ nào. Nếu họ để bạn chọn thì lấy chỗ dễ hỏng nhất, ở đề này là hai người bấm đặt cùng một đêm. Đào sâu mà thấy sơ đồ sai thì cứ sửa trước mặt họ, mũi tên quay ngược trong hình là vì vậy. Nhớ chừa hai phút cuối để nói khi tải tăng mười lần thì thành phần nào quá tải trước.
+Đào sâu mà thấy sơ đồ sai thì cứ sửa trước mặt họ.
 
 ## Giải thích lý do chọn công nghệ bằng cơ chế bên trong
 
-"Netflix cũng dùng Cassandra" là câu trả lời yếu, vì bạn không có tải của Netflix. Hãy trả lời bằng cách công nghệ đó hoạt động bên trong. Chẳng hạn cần tìm phòng giá từ 34 tới 88 đô: index B-Tree giữ các giá trị theo thứ tự, nên database nhảy tới 34 rồi đọc liền một mạch tới 88. Nói được vậy là đủ lý do chọn B-Tree. Muốn dùng Cassandra thì lý do là ghi nhiều, đọc theo khoá, chấp nhận dữ liệu trễ một chút.
+**Trả lời "vì sao chọn" bằng cách công nghệ hoạt động bên trong, đừng bằng tên công ty đang dùng nó.**
 
-Công nghệ nào bạn chưa giải thích được như thế thì đừng đưa lên bảng, vì người phỏng vấn thường hỏi đúng chỗ đó. Lúc tập ở nhà, bạn có thể nhờ AI ra đề rồi vặn "vì sao" sau mỗi lựa chọn, còn mình bấm giờ đủ 45 phút.
+| Chọn | Lý do nói được |
+| --- | --- |
+| B-Tree để tìm phòng giá từ 34 tới 88 đô | Index giữ giá trị theo thứ tự, database nhảy tới 34 rồi đọc liền tới 88 |
+| Cassandra | Ghi nhiều, đọc theo khoá, chấp nhận dữ liệu trễ một chút |
+
+"Netflix cũng dùng Cassandra" là câu yếu, vì bạn không có tải của Netflix. Công nghệ nào chưa giải thích được thì đừng đưa lên bảng, vì họ thường hỏi đúng chỗ đó.
+
+Ở nhà, nhờ AI ra đề, vặn "vì sao" sau mỗi lựa chọn, và bấm giờ đủ 45 phút.
 
 ## Bài tập
 

@@ -80,35 +80,38 @@ A stack removes the element added last (LIFO). A queue removes the element added
 - Thinking a Java array lives on the stack like a local array in C.
 ::::
 
-The end-of-day job goes through 100,000 orders with a `for` loop that calls `orders.get(i)` each time around. `orders` is an `ArrayList`, and the loop takes a few milliseconds. Then someone reads that `LinkedList` is faster at inserting, and changes one word where the list is created. The result is still correct, but just walking through the list now takes more than 4 seconds (measured on JDK 25; your machine will give a different number).
-
-Both classes are lists, and both have `get`, `add` and `remove`. They differ in how they store the data.
+An end-of-day job goes through 100,000 orders, calling `orders.get(i)` in a `for` loop. `orders` is an `ArrayList`, and it takes a few milliseconds. Someone hears that `LinkedList` inserts faster and switches. The result is still correct, but just walking the list takes over 4 seconds (measured on JDK 25, other machines will differ).
 
 ## How arrays and linked lists store data in memory
 
-An array is a row of numbered memory cells right next to each other. To get the 500th element, the machine computes its address and reads that cell directly, whether the array has a thousand elements or a million. `ArrayList` keeps an array inside, and when it is full it creates a bigger one and copies everything over.
+**An array computes an address and reads any element directly. A linked list has to walk node by node to get there.**
 
-In a linked list, each element lives somewhere of its own, together with the address of the next one. An element plus that address is called a node. To reach the 500th element you have to pass through the 499 before it. Java's `LinkedList` is linked in both directions, so it can start from whichever end is closer, but it still has to walk.
+| | `ArrayList` | `LinkedList` |
+| --- | --- | --- |
+| Storage | An array: numbered memory slots side by side. When full, it copies to a larger array | Each element lives somewhere else with the address of the next one, together called a node. Linked both ways |
+| Getting element 500 | Reads that slot directly | Passes 499 elements, or starts from the other end if closer |
+| Cost of `get(i)` | O(1): a longer list is no slower | O(n): twice the length takes twice the time. In a loop of n rounds it becomes O(n²) |
 
-That loop calls `get(0)`, `get(1)`, `get(2)` and so on, and each call starts walking from one end again. That is 100,000 calls with an average of 25,000 steps, 2.5 billion steps in total.
+That loop starts again from one end every time: 100,000 calls, 25,000 steps on average, 2.5 billion in total. The [post on Big-O](https://steelreed.com/en/posts/thuat-toan-co-ban/) explains the calculation.
 
-People write the cost of `get` on an array as O(1), meaning it doesn't get slower as the list grows, and on a linked list as O(n), meaning twice the length takes twice the time. Put an O(n) operation inside a loop that runs n times and you get O(n²). The [post on Big-O](https://steelreed.com/en/posts/thuat-toan-co-ban/) explains this from the beginning.
-
-Write `for (Order o : orders)` and even the `LinkedList` finishes in a few milliseconds, because the loop remembers which node it is at and just takes the next step. Unless you really need the index, write it this way.
+With `for (Order o : orders)`, a `LinkedList` also finishes in a few milliseconds, because the loop remembers its current node. Unless you need the index, write it this way.
 
 ## The cost of inserting into a LinkedList and an ArrayList
 
-The claim that "a linked list inserts in O(1)" is only true when you already hold the node at the insertion point. Then inserting means changing a few addresses. But you have to get to that node first, and the walk is O(n).
+**A linked list inserts in O(1) only when you already hold the node at the right place. Walking to that node is still O(n).**
 
-To insert in the middle, an `ArrayList` has to push everything after that point back by one cell, which is also O(n). On a real machine, moving the elements of an array is faster than walking from node to node. Each time the CPU reads memory it fetches a block of 64 neighbouring bytes, so when you move along an array the next cell is usually there already. Nodes are scattered, so each step may have to wait about 100 nanoseconds, while something already fetched takes around 1.
+| Inserting in the middle | Work to do | Cost |
+| --- | --- | --- |
+| `LinkedList` | Walk to the node, then change a few addresses | O(n) to walk, O(1) to insert |
+| `ArrayList` | Shift every later element by one slot | O(n) |
 
-So I use `ArrayList` almost all the time. Reading by position, adding at the end and going through the whole list are all fast. Places that really need a `LinkedList` are rare.
+On real machines, shifting array elements is faster. The CPU reads 64 adjacent bytes at once, so the next slot is usually already there, in about 1 nanosecond. Nodes are scattered, and each step may wait around 100.
+
+So I use `ArrayList` almost all the time. Places that need a `LinkedList` are very rare.
 
 ## Using ArrayDeque as a queue and a stack in Java
 
-`ArrayList` is slow when you take elements from the front of the list. Say it holds 100,000 waiting jobs and you call `jobs.remove(0)` to take the first one. Each time, everything that is left moves up by one cell. Emptying the list takes about 360 milliseconds.
-
-First in, first out, like people waiting for tickets, is a queue. Java has `ArrayDeque` for that. It uses an array too, but it remembers which cell the front of the line is in, so taking a job only moves that marker. The same 100,000 jobs are gone in less than 1 millisecond. The same class also works as a stack, where the last one in is the first one out, like a pile of plates:
+**To take elements from the front or the back, use `ArrayDeque`. It works as both a queue and a stack.**
 
 ```java
 Queue<Job> jobs = new ArrayDeque<>();        // queue
@@ -121,9 +124,17 @@ stack.push("b");
 stack.pop();                                 // "b"
 ```
 
-The undo button in an editor is a stack: the last thing you did is the first to be undone. Java also has a class named `Stack` from its earliest versions, and new code shouldn't use it.
+Taking all 100,000 jobs from the front:
 
-`ArrayDeque` has no `get(i)`, and it isn't safe when several threads (lines of execution) share it. When one side hands out work and another picks it up, use `ArrayBlockingQueue`, which limits how many jobs can wait so it doesn't grow forever.
+| Approach | Each removal | Total time |
+| --- | --- | --- |
+| `ArrayList.remove(0)` | Everything left shifts by one slot | About 360 milliseconds |
+| `ArrayDeque.poll()` | Moves the marker for the front | Under 1 millisecond |
+
+- A queue is first in, first out. A stack is last in, first out, like an undo button.
+- Don't use Java's old `Stack` class in new code.
+- `ArrayDeque` has no `get(i)`.
+- `ArrayDeque` is not safe when several threads share it. If one side adds jobs and another takes them, use `ArrayBlockingQueue`, which caps the waiting jobs so it can't grow forever.
 
 If you are still unsure, look at which operation runs most often:
 

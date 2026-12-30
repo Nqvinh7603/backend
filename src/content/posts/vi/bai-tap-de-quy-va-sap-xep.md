@@ -84,25 +84,33 @@ Java dùng hai thuật toán vì hai primitive bằng nhau không phân biệt �
 - `long` tràn số mà không báo lỗi, ví dụ `pow(2, 64)` trả về 0.
 ::::
 
-Cầu thang có n bậc, mỗi lần bước một hoặc hai bậc, hỏi có bao nhiêu cách leo. Lời giải gọn trong một dòng:
+Cầu thang có n bậc, mỗi lần bước một hoặc hai bậc, hỏi có bao nhiêu cách leo:
 
 ```java
 static long ways(int n) { return n < 2 ? 1 : ways(n - 1) + ways(n - 2); }
 ```
 
-Test với `n = 20` xanh, chạy chưa tới một phần nghìn giây. Lên production có người gửi `n = 50`. Mình thử trên một máy Mac đời mới với JDK 25, câu trả lời ra sau 21 giây. Đáp số vẫn đúng, chỉ là hàm này đã tự gọi mình hơn 40 tỉ lần.
+Test với `n = 20` chạy chưa tới một phần nghìn giây. Lên production có người gửi `n = 50`, và trên một máy Mac đời mới với JDK 25, câu trả lời ra sau 21 giây. Đáp số vẫn đúng, nhưng hàm đã tự gọi mình hơn 40 tỉ lần.
 
 ## Tính độ phức tạp của hàm đệ quy bằng hệ thức truy hồi
 
-Vẽ các lời gọi ra giấy thì được một cái cây: `ways(50)` ở gốc, dưới nó là `ways(49)` và `ways(48)`, mỗi cái lại rẽ đôi tiếp. Thời gian chạy tỉ lệ với số nút trên cây đó. `n = 20` có 21.891 nút, cứ thêm một bậc thì cây to ra khoảng 1,6 lần, nên tới 50 thì phải chờ hàng chục giây.
+**Thời gian chạy của hàm đệ quy tỉ lệ với số lời gọi, nên hãy đếm mỗi lần chạy nó tự gọi lại mình mấy lần.**
 
-Người ta viết gọn việc đếm này thành một hệ thức, gọi là hệ thức truy hồi. `T(n) = T(n − 1) + T(n − 2)` nghĩa là việc cỡ n tốn bằng việc cỡ n − 1 cộng việc cỡ n − 2. Hai dạng khác hay gặp chạy nhanh hơn nhiều. Mỗi bước bỏ đi một nửa và chỉ đi tiếp một nhánh, như tìm kiếm nhị phân, thì `T(n) = T(n/2) + O(1)`, ra O(log n). Chia đôi rồi làm cả hai nửa, xong gộp lại như merge sort, thì ra O(n log n).
+Hệ thức truy hồi viết gọn việc đếm này: `T(n)` là chi phí của việc cỡ n, tính theo việc nhỏ hơn.
 
-Khi đọc code của người khác, mình nhìn số lần hàm tự gọi lại trước nhất. Chỉ cần thêm một lần gọi trong biểu thức, độ phức tạp có thể tăng từ O(log n) lên O(n). Bài 1 ở dưới có đúng lỗi đó.
+| Mỗi bước | Hệ thức | Thời gian |
+| --- | --- | --- |
+| Gọi với n − 1 và n − 2, như `ways` | `T(n) = T(n − 1) + T(n − 2)` | Tăng khoảng 1,6 lần mỗi bậc |
+| Bỏ một nửa, đi tiếp một nhánh, như tìm kiếm nhị phân | `T(n) = T(n/2) + O(1)` | O(log n) |
+| Chia đôi, làm cả hai nửa rồi gộp, như merge sort | | O(n log n) |
+
+`ways(20)` cần 21.891 lời gọi, tới 50 thì phải chờ hàng chục giây. Chỉ thêm một lần gọi trong biểu thức cũng có thể đưa O(log n) lên O(n), như lỗi ở Bài 1.
 
 ## Dùng memoization để không tính lại bài toán con
 
-Trong cây lời gọi ở trên, `ways(48)` được tính hai lần, `ways(47)` ba lần, càng xuống dưới càng lặp nhiều. Vì vậy tính xong thì lưu kết quả vào mảng, lần sau lấy ra dùng. Cách này tên là memoization. Ví dụ với Fibonacci, bài có cùng hình dạng:
+**Bài toán con bị tính lặp thì lưu kết quả vào mảng, lần sau lấy ra dùng. Cách này gọi là memoization.**
+
+Trong `ways(50)`, `ways(48)` được tính hai lần, `ways(47)` ba lần, càng xuống càng lặp nhiều. Fibonacci cũng vậy:
 
 ```java
 static long fibMemo(int n, long[] memo) {     // O(n), mỗi n tính một lần
@@ -112,15 +120,13 @@ static long fibMemo(int n, long[] memo) {     // O(n), mỗi n tính một lần
 }
 ```
 
-Hơn 40 tỉ lần gọi còn lại khoảng một trăm. Nhiều người thích thay mảng bằng `HashMap` và gọi `computeIfAbsent(n, k -> …)` cho gọn. Đừng làm vậy khi hàm bên trong lại gọi đệ quy: map đang được sửa dở thì bị sửa tiếp, và bạn nhận `ConcurrentModificationException`. Dùng `get` rồi `put`.
-
-Với riêng bài này, một vòng lặp giữ hai số gần nhất còn đơn giản hơn nữa và không tốn mảng. Memoization đáng dùng khi thứ tự tính khó xếp thành vòng lặp.
+- Hơn 40 tỉ lần gọi còn khoảng một trăm.
+- Đừng gọi đệ quy trong `computeIfAbsent(n, k -> …)` của `HashMap`: map đang sửa dở bị sửa tiếp, ném `ConcurrentModificationException`. Dùng `get` rồi `put`.
+- Riêng bài này, vòng lặp giữ hai số gần nhất đơn giản hơn và không tốn mảng. Memoization hợp khi thứ tự tính khó xếp thành vòng lặp.
 
 ## Thay đệ quy bằng ArrayDeque để tránh StackOverflowError
 
-Mỗi lời gọi chưa trả về giữ một khoảng trên stack của thread. Java không tự biến lời gọi cuối hàm thành vòng lặp như vài ngôn ngữ khác, nên gọi sâu bao nhiêu thì tốn stack bấy nhiêu. Mình thử đếm nút trên một cây chỉ có một nhánh: sâu 12.000 tầng còn chạy, 100.000 tầng thì `StackOverflowError`.
-
-Merge sort hay cây cân bằng chỉ sâu vài chục tầng, cứ để đệ quy cho dễ đọc. Đáng lo là những cây do người dùng tạo ra, như danh mục lồng nhau hay comment trả lời comment. Chỗ đó mình tự giữ danh sách việc cần làm, để nó nằm trên heap:
+**Khi dữ liệu của người dùng quyết định độ sâu, hãy viết vòng lặp và tự giữ danh sách việc cần làm trên heap.**
 
 ```java
 static int count(Category root) {             // không giới hạn bởi -Xss
@@ -135,7 +141,13 @@ static int count(Category root) {             // không giới hạn bởi -Xss
 }
 ```
 
-Nếu dữ liệu có thể nối vòng, A là con của B rồi B lại là con của A, thì vòng lặp này chạy mãi. Lúc đó cần thêm một `Set` ghi những nút đã đi qua.
+| Trường hợp | Nên làm |
+| --- | --- |
+| Merge sort, cây cân bằng: sâu vài chục tầng | Giữ đệ quy cho dễ đọc |
+| Danh mục lồng nhau, comment trả lời comment | Vòng lặp với `ArrayDeque` |
+| Dữ liệu có thể nối vòng, A là con của B và ngược lại | Thêm `Set` ghi nút đã qua, nếu không sẽ lặp mãi |
+
+Mỗi lời gọi chưa trả về giữ một khoảng stack, và Java không tự đổi lời gọi cuối hàm thành vòng lặp. Mình thử trên cây một nhánh: 12.000 tầng còn chạy, 100.000 tầng thì `StackOverflowError`.
 
 ## Bài tập
 

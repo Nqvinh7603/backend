@@ -85,11 +85,11 @@ Giữ một min-heap K phần tử để lấy K số lớn nhất. Tìm giá tr
 - Hàm kiểm tra BST chỉ so nút cha với con trực tiếp.
 ::::
 
-Người phỏng vấn đưa bạn một cây nhị phân và hỏi: đường đi dài nhất giữa hai nút bất kỳ có mấy cạnh? Tên gọi của nó là đường kính của cây. Bạn nhìn cây, thấy có quá nhiều cặp nút, và bắt đầu nghĩ tới chuyện thử hết.
-
-Thử đứng ở một nút duy nhất. Đường dài nhất đi qua nút này phải xuống sâu hết cỡ ở bên trái, rồi xuống sâu hết cỡ ở bên phải. Vậy nó chỉ cần hỏi mỗi con một câu: phía bạn sâu bao nhiêu?
+Người phỏng vấn đưa bạn một cây nhị phân và hỏi: đường đi dài nhất giữa hai nút bất kỳ có mấy cạnh? Độ dài đó gọi là đường kính của cây. Có quá nhiều cặp nút để thử hết, nhưng đứng ở một nút thì chỉ cần hỏi mỗi con một câu: phía bạn sâu bao nhiêu?
 
 ## Tính đường kính cây nhị phân bằng đệ quy
+
+**Mỗi nút hỏi hai con sâu bao nhiêu rồi gộp lại. Mỗi nút được ghé một lần nên tốn O(n).**
 
 ```java
 int best = 0;                                 // đường kính lớn nhất tìm được
@@ -102,23 +102,29 @@ int height(TreeNode n) {
 }
 ```
 
-Để ý có hai con số khác nhau. `l + r` là câu trả lời nếu đường đi gãy khúc ở đây. `1 + max(l, r)` là thứ nút cha cần, vì đi tiếp lên trên thì chỉ mang theo được một nhánh. Nhiều người trả nhầm số thứ nhất rồi mất cả buổi tìm lỗi.
+| Biểu thức | Nghĩa |
+| --- | --- |
+| `l + r` | Độ dài đường đi gãy khúc tại nút này |
+| `1 + max(l, r)` | Giá trị trả cho nút cha, vì đi tiếp lên trên chỉ mang theo được một nhánh |
 
-Mỗi nút được ghé một lần, nên O(n). Chiều cao, tổ tiên chung gần nhất, cây có cân không, đều là hàm này với phần gộp khác đi. Vì vậy khi gặp đề lạ, cứ nói thành tiếng: "nếu hai con đã trả lời xong thì em làm gì ở nút này". Người phỏng vấn nghe được bạn đang nghĩ gì, và thường câu đó cũng chính là lời giải.
+Nhiều người trả nhầm số thứ nhất. Chiều cao, tổ tiên chung gần nhất, cây có cân không đều dùng hàm này với phần gộp khác đi. Gặp đề lạ, hãy nói thành tiếng: "nếu hai con đã trả lời xong thì em làm gì ở nút này".
 
-Nói xong độ phức tạp thì nhắc thêm một ý về stack. Đệ quy tốn stack theo chiều cao cây, cây cân thì chỉ vài chục tầng, còn cây lệch 100.000 nút là `StackOverflowError`. Cách viết bằng vòng lặp có ở [bài đệ quy](https://steelreed.com/posts/bai-tap-de-quy-va-sap-xep/).
+Đệ quy tốn stack theo chiều cao cây. Cây cân chỉ vài chục tầng, cây lệch 100.000 nút thì gặp `StackOverflowError`. Cách viết bằng vòng lặp có ở [bài đệ quy](https://steelreed.com/posts/bai-tap-de-quy-va-sap-xep/).
 
 ## Duyệt cây theo tầng bằng queue và duyệt BST theo thứ tự
 
-Với đề như "in cây theo từng tầng" hay "tìm nút lá gần gốc nhất", cách hỏi hai con không còn tiện nữa, vì các nút cùng tầng nằm ở những nhánh khác nhau. Dùng một `ArrayDeque` làm hàng đợi, lấy một nút ra thì đẩy hai con của nó vào cuối. Chỗ hay sai là quên đọc `queue.size()` ra một biến trước vòng `for`. Con số đó cho biết tầng này có mấy nút. Đọc muộn thì nó đã đổi, vì các nút con được thêm vào queue.
+**Đề hỏi theo tầng thì dùng queue. Đề cho cây tìm kiếm nhị phân (BST) thì duyệt trái, gốc, phải để ra dãy tăng dần.**
 
-Còn khi đề nói đây là cây tìm kiếm nhị phân (BST), hãy nhớ mọi nút bên trái đều nhỏ hơn, mọi nút bên phải đều lớn hơn, tính cả cháu chắt. Duyệt trái, gốc, phải sẽ ra dãy tăng dần, nên "phần tử nhỏ thứ k" chỉ là đếm tới k rồi dừng.
+Duyệt theo tầng với một `ArrayDeque`:
+
+1. Đọc `queue.size()` ra một biến trước vòng `for`, đó là số nút của tầng này. Đọc muộn thì số đã đổi vì các nút con được thêm vào.
+2. Lấy từng nút ra, đẩy hai con của nó vào cuối.
+
+Trong BST, mọi nút bên trái đều nhỏ hơn, mọi nút bên phải đều lớn hơn, tính cả cháu chắt. Vì vậy "phần tử nhỏ thứ k" chỉ là đếm tới k rồi dừng.
 
 ## Tìm K số lớn nhất bằng PriorityQueue
 
-Đề cho mười triệu số và cần 100 số lớn nhất. Sắp xếp hết rồi lấy 100 số đầu thì đúng, nhưng tốn công thừa. Bạn chỉ cần giữ 100 số lớn nhất từ đầu tới giờ. Có số mới thì so với số nhỏ nhất trong nhóm đó, lớn hơn thì thay vào.
-
-Heap cho xem ngay phần tử nhỏ nhất, trong Java là `PriorityQueue`. Mặc định nó để số nhỏ nhất ở đầu (min-heap), đúng là số cần loại:
+**Giữ K số lớn nhất từ đầu tới giờ trong một min-heap. Số nhỏ nhất nằm ở đầu, đúng là số cần loại.**
 
 ```java
 static int kthLargest(int[] nums, int k) {                       // [3,2,1,5,6,4], k=2 -> 5
@@ -131,11 +137,16 @@ static int kthLargest(int[] nums, int k) {                       // [3,2,1,5,6,4
 }
 ```
 
-Tìm số lớn mà dùng min-heap nghe hơi ngược, nên người phỏng vấn hay hỏi lại chỗ này. Chi phí là O(n log K), bộ nhớ chỉ giữ K số, và chạy được cả khi các số tới dần từ một luồng chứ chưa có đủ.
+Đề cho mười triệu số và cần 100 số lớn nhất thì cách này chỉ giữ 100 số trong bộ nhớ, tốn O(n log K). Nó chạy được cả khi các số tới dần từ một luồng, còn sắp xếp hết thì tốn công thừa.
 
-Heap chỉ biết phần tử ở đầu. In nó ra bằng `for` sẽ thấy thứ tự lộn xộn, muốn đúng thứ tự phải `poll()` từng cái. Đề hỏi "lịch đặt gần nhất trước 10 giờ" thì heap không giúp được, lúc đó dùng [`TreeMap`](https://steelreed.com/posts/treemap-comparator-va-iterator/) với `floorKey`.
+| Cần | Dùng |
+| --- | --- |
+| Phần tử nhỏ nhất ở đầu | `PriorityQueue` mặc định (min-heap) |
+| In đúng thứ tự | `poll()` từng cái, vì `for` cho thứ tự lộn xộn |
+| Lịch đặt gần nhất trước 10 giờ | [`TreeMap`](https://steelreed.com/posts/treemap-comparator-va-iterator/) với `floorKey` |
+| Phần tử lớn nhất ở đầu | `new PriorityQueue<>(Comparator.reverseOrder())` |
 
-Cần số lớn nhất ở đầu thì đảo comparator. Trên mạng rất hay có bản này, và nó chạy đúng cho tới ngày gặp số âm lớn:
+Đừng đảo thứ tự bằng phép trừ như bản hay gặp trên mạng:
 
 ```java
 PriorityQueue<Integer> max = new PriorityQueue<>((a, b) -> b - a);
@@ -144,7 +155,7 @@ max.offer(2_000_000_000);
 max.peek();                                   // -2000000000
 ```
 
-Hai tỉ trừ âm hai tỉ là bốn tỉ, vượt quá `int` và quay về số âm. Vì vậy heap xếp số âm hai tỉ lên trước. Không có exception nào, chỉ có kết quả sai. Hãy viết `new PriorityQueue<>(Comparator.reverseOrder())`, cách này không trừ nên không bị tràn số.
+Hai tỉ trừ âm hai tỉ là bốn tỉ, vượt quá `int` và quay về số âm. Heap xếp sai mà không có exception nào. `reverseOrder()` không trừ nên không bị tràn số.
 
 ## Bài tập
 

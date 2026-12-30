@@ -123,9 +123,11 @@ flowchart LR
   W --> X["101 students / 100 seats"]
 ```
 
-With one seat left, two transactions both read 1, both write 0, and both add an enrollment row. Both commit successfully. A transaction makes sure its own steps all finish or are all undone, but it doesn't stop two transactions from reading the same value and overwriting each other.
+A transaction makes sure its own steps all finish or are all undone, but it doesn't stop two transactions from reading the same value and overwriting each other.
 
 ## Prevent overbooking with a conditional UPDATE
+
+**Check and subtract the seat in one `UPDATE`. The later person waits for that row and gets 0 rows when the course is full.**
 
 ```java
 public interface CourseRepository extends JpaRepository<Course, Long> {
@@ -148,33 +150,58 @@ class EnrollmentService {                          // called from a controller, 
 }
 ```
 
-`takeSeat` checks and subtracts in one statement. The later person waits for that row, and by the time it's their turn `seatsLeft` is 0, the statement changes 0 rows and `enroll` throws. Someone who clicks twice runs into the unique constraint on (student, course), the whole transaction is undone, and the seat it took is given back.
+Someone who clicks twice runs into the unique constraint on (student, course). The whole transaction is undone and the seat is given back. Test with 20 parallel requests at a course with 5 seats left and expect exactly 5 rows.
 
-To verify it, write a test that sends 20 requests in parallel at a course with 5 seats left and expects exactly 5 rows. Keep `findForUpdate` for when you have to read several things before deciding, and `@Version` for places where two people rarely edit at once. Each approach is measured in [the 100-seat booking post](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
+| Approach | Suits |
+| --- | --- |
+| `takeSeat` | The rule fits in one `UPDATE` |
+| `findForUpdate` | You have to read several things before deciding |
+| `@Version` | Two people rarely edit at once |
+
+Each approach is measured in [the 100-seat booking post](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
 ## Calling through this skips @Transactional (self-invocation)
 
-Suppose someone later splits the method: the controller calls `register`, and `register` calls `enroll` in the same class. A call through `this` doesn't pass Spring's proxy, so `enroll` no longer has a transaction. With `takeSeat` you find out at once, because `@Modifying` demands a transaction, and without one Spring throws an `InvalidDataAccessApiUsageException` caused by a `TransactionRequiredException`. Methods that only call `save` are harder to notice: each `save` commits on its own, and if it breaks halfway, the part already saved stays in the table.
+**A call through `this` doesn't pass Spring's proxy, so the called method has no transaction. Move it to another bean.**
 
-Moving `enroll` to another bean fixes it. There are a few more cases where `@Transactional` doesn't do what you expect, such as a `private` method, or a checked exception that still commits. They are in [the post on @Transactional](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/).
+For example, the controller calls `register`, and `register` calls `enroll` in the same class:
+
+| `enroll` calls | What happens |
+| --- | --- |
+| `takeSeat` (`@Modifying`) | Fails at once: `InvalidDataAccessApiUsageException` caused by `TransactionRequiredException` |
+| Only `save` | Each `save` commits on its own, and what was saved before a failure stays |
+
+`@Transactional` also doesn't do what you expect on a `private` method, or with a checked exception, which still commits. See [the post on @Transactional](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/).
 
 ## @Modifying leaves stale entities in the persistence context
 
-Say you read the `Course` earlier in the same transaction and then call `takeSeat`. The database has subtracted, but the object you are holding still shows the old number of seats. Reading again with `findById` gives you that same old object, because JPA takes it from the persistence context, the memory that holds this transaction's entities. Declare `@Modifying(clearAutomatically = true, flushAutomatically = true)` and pending changes are sent down first, then the persistence context is cleared, so the next read gets fresh data from the database.
+**`@Modifying` changes the database directly, while entities you read earlier keep the old values. Turn on `clearAutomatically` and `flushAutomatically`.**
 
-An `UPDATE` like this also skips `@Version`, `@PreUpdate` and cascades. On the other hand, changing the status of 10,000 rows takes one statement, where going through entities means loading 10,000 objects. I use entities when I'm changing a few rows and need the things just listed.
+Reading again with `findById` gives the old object too, because JPA takes it from the persistence context, the memory that holds this transaction's entities. With `@Modifying(clearAutomatically = true, flushAutomatically = true)`, pending changes are sent down first, then that memory is cleared.
+
+| How you change data | Suits |
+| --- | --- |
+| An `UPDATE` statement | Many rows: 10,000 rows take one statement. Skips `@Version`, `@PreUpdate` and cascades |
+| Through entities | A few rows, when you need the things just listed |
 
 ## Choosing a derived query, JPQL, native query or Specification
 
-For one or two conditions, let Spring Data build the query from the method name (a derived query); `findByStatus` explains itself. Once you reach something like `findByStatusAndPriceBetweenAndTeacherNameContainingIgnoreCaseOrderByCreatedAtDesc`, switch to `@Query`.
+**Start with a method name and move to `@Query` when it gets long. For filters that can be left empty, use a Specification.**
 
-By default that takes JPQL, which uses entity and field names, so you write `from User u`; put the table name `users` there and the app won't start. JPQL handles fixed joins and GROUP BY. If you need syntax that belongs to one database, such as PostgreSQL's `jsonb` operators, add `nativeQuery = true` and be sure to test on that same database. For a search screen with five filters, any of which can be empty, combine them with a [Specification](https://steelreed.com/en/posts/phan-trang-va-loc-dong-jpa-specification/). Whichever you choose, values from the user go through parameters like `:id`, never through string concatenation.
+| Kind | Use when |
+| --- | --- |
+| Derived query, such as `findByStatus` | One or two conditions |
+| JPQL in `@Query` | Fixed joins and GROUP BY. It uses entity names (`from User u`); with the table name `users` the app won't start |
+| `nativeQuery = true` | Syntax of one database, such as PostgreSQL's `jsonb`. Test on that same database |
+| [Specification](https://steelreed.com/en/posts/phan-trang-va-loc-dong-jpa-specification/) | Five filters, any of which can be empty |
+
+Values from the user always go through parameters like `:id`, never through string concatenation.
 
 ## Turn off open-session-in-view
 
-By default Spring Boot keeps the JPA session open until the response is written, so a controller can call `course.getTeacher()` and still get data. That is handy at first, but every such call is a query that runs outside the service and is easy to miss, and the connection is held for the whole request.
+**Set `spring.jpa.open-in-view=false` so controllers don't run hidden SQL and the connection isn't held for the whole request.**
 
-Set `spring.jpa.open-in-view=false`. A few places will then throw `LazyInitializationException`, and those are exactly the places where the service didn't load enough. Add a fetch join there and return a DTO.
+By default Spring Boot keeps the JPA session open until the response is written, so `course.getTeacher()` in a controller still runs a query that is easy to miss. With it off, a few places throw `LazyInitializationException`. Add a fetch join there and return a DTO.
 
 ## Exercises
 

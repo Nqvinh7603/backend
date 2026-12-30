@@ -77,15 +77,11 @@ Commit không đổi được, nên amend tạo commit mới có hash mới. Ch�
 - Amend commit đã push lên nhánh người khác đang dùng.
 ::::
 
-Bug tính phí giao hàng sửa có 3 dòng. Nhưng lúc lưu file, công cụ format xếp lại thêm 300 dòng ở 14 file. AI agent, con bot đang viết code giúp bạn, gõ `git add .` kéo luôn file `.env` có key của cổng thanh toán, rồi commit lên `main` với lời ghi "fix stuff".
-
-Ba ngày sau, cách tính phí mới hoá ra sai và cần gỡ gấp. Git có sẵn lệnh `git revert` để gỡ, nhưng nó gỡ cả commit. Muốn bỏ 3 dòng thì phải bỏ luôn 300 dòng kia. Còn cái key thì ai đọc được repo cũng đã thấy.
-
-Mình làm lại từ lúc vừa sửa xong 3 dòng.
+Bug tính phí giao hàng sửa có 3 dòng, nhưng công cụ format xếp lại thêm 300 dòng ở 14 file. AI agent gõ `git add .` kéo luôn file `.env` có key của cổng thanh toán, rồi commit với lời ghi "fix stuff". Ba ngày sau cần gỡ 3 dòng đó, mà `git revert` gỡ cả commit.
 
 ## Chọn thay đổi cho từng commit bằng git add -p
 
-Commit là một mốc ghi lại trạng thái của code. Từ lúc bạn sửa file tới lúc thành commit, Git có một vùng trung gian tên là staging area, coi như bản nháp của commit sắp tới. `git add` đưa thay đổi vào bản nháp, `git commit` lưu bản nháp thành một mốc.
+**Mỗi commit chỉ chứa một ý, chọn bằng `git add -p` và đọc lại bằng `git diff --staged` trước khi lưu.**
 
 ```bash
 git status                     # file nào sửa, stage, chưa theo dõi
@@ -98,19 +94,33 @@ git commit --amend --no-edit   # gộp thay đổi đang stage vào commit cuố
 git log --oneline --graph --decorate
 ```
 
-`git add -p` đưa ra từng đoạn đã sửa và hỏi có lấy không, bạn gõ `y` hoặc `n`. Nhờ vậy 3 dòng sửa phí thành một commit, 300 dòng format thành commit khác. Ba ngày sau chỉ cần `git revert` đúng cái đầu.
+1. `git add -p` hỏi từng đoạn đã sửa có lấy không, bạn gõ `y` hoặc `n`. Đoạn được lấy vào staging area, bản nháp của commit.
+2. `git diff --staged` cho đọc lại bản nháp. File `.env` sẽ lộ ra ở đây.
+3. `git commit` lưu bản nháp thành một mốc.
 
-Nếu chỉ tập được một thói quen thì hãy tập `git diff --staged`. Nó cho bạn đọc lại đúng những gì sắp vào commit, và bạn sẽ thấy `.env` ở đó. Để agent tự commit thì càng phải đọc, vì nó hay gom hết mọi file đã đổi. Ghi `.env` vào file `.gitignore` ngay từ đầu thì `git add .` cũng bỏ qua nó.
+Sửa phí và format thành hai commit, nên chỉ cần `git revert` cái đầu.
+
+Để agent tự commit thì càng phải đọc lại, vì nó hay gom hết mọi file đã đổi. Ghi `.env` vào `.gitignore` thì `git add .` cũng bỏ qua nó.
 
 ## Viết commit message theo Conventional Commits
 
-Lời ghi "fix stuff" không cho người đọc sau biết commit sửa gì. Nhiều team viết theo Conventional Commits, dạng `loại(phạm vi): mô tả`, như hai commit ở trên. Hay gặp nhất là `feat` cho tính năng mới, `fix` cho sửa bug, `style` khi chỉ đổi cách trình bày, `refactor` khi viết lại mà chương trình vẫn chạy y như cũ. Thêm dấu `!` trước dấu hai chấm khi thay đổi làm hỏng code của người đang dùng.
+**Message theo dạng `loại(phạm vi): mô tả` cho người đọc sau biết commit sửa gì.**
 
-Dòng đầu viết ngắn, khoảng 72 ký tự, bằng động từ nguyên thể như "add", "remove". Cần nói thêm thì cách một dòng rồi viết lý do. Đã sửa cái gì thì mở diff ra là thấy, còn lý do sửa thì phải ghi ra người khác mới biết.
+| Loại | Dùng khi |
+| --- | --- |
+| `feat` | Thêm tính năng mới |
+| `fix` | Sửa bug |
+| `style` | Chỉ đổi cách trình bày |
+| `refactor` | Viết lại mà chương trình vẫn chạy y như cũ |
+| `!` trước dấu hai chấm | Thay đổi làm hỏng code của người đang dùng |
+
+Dòng đầu khoảng 72 ký tự, bắt đầu bằng động từ như "add". Cách một dòng rồi viết lý do, vì diff chỉ cho thấy đã sửa gì.
 
 ## Xem blob, tree và hash bên trong một commit
 
-Nhiều người nghĩ commit lưu phần khác nhau giữa hai lần. Thử tạo một repo nhỏ có hai file, commit hai lần mà lần sau chỉ sửa `b.txt`:
+**Commit là ảnh chụp (snapshot) toàn bộ thư mục. File không đổi thì Git dùng lại bản đã lưu, không tốn thêm chỗ.**
+
+Tạo repo có hai file, commit hai lần, lần sau chỉ sửa `b.txt`:
 
 ```bash
 git init -b main lab && cd lab
@@ -122,7 +132,7 @@ git ls-tree HEAD                 # commit sau:  a.txt ce01362…  b.txt bfb3e77�
 cat .git/refs/heads/main         # branch chỉ là một dòng hash
 ```
 
-Commit thứ hai vẫn ghi đủ cả hai file. Nó là ảnh chụp (snapshot) của toàn bộ thư mục. `ce01362` là mã tính ra từ chính nội dung file, gọi là hash. `a.txt` không đổi nên hash vẫn vậy, và Git dùng lại bản đã lưu, không tốn thêm chỗ.
+`ce01362` là hash, mã tính ra từ nội dung file. `a.txt` không đổi nên hash vẫn vậy.
 
 ```mermaid
 flowchart TD
@@ -132,17 +142,26 @@ flowchart TD
   B["Branch = file chứa hash"] --> C
 ```
 
-Trong hình, blob là nội dung một file, tree là danh sách tên file của một thư mục. Commit cũng có hash riêng, tính từ tree, commit trước nó, tác giả và lời ghi. Sửa bất cứ thứ gì trong đó thì ra một hash khác, tức là một commit khác. Còn nhánh (branch) chỉ là cái tên trỏ tới một commit, nên tạo nhánh gần như không tốn gì.
+| Tên | Là gì |
+| --- | --- |
+| blob | Nội dung một file |
+| tree | Danh sách tên file của một thư mục |
+| commit | Tree, commit trước, tác giả, lời ghi. Sửa thứ nào cũng ra commit khác |
+| branch | Tên trỏ tới một commit, tạo gần như không tốn gì |
 
 ## Hoàn tác bằng git commit --amend và git restore
 
-`git commit --amend` gộp thêm thay đổi vào commit cuối. Theo đoạn trên thì thật ra nó tạo commit mới thay cho commit cũ. Chưa push thì cứ dùng. Đã push lên nhánh có người khác làm chung thì họ còn giữ commit cũ, hai bên sẽ lệch nhau, nên hãy thêm một commit sửa.
+**Commit chưa push thì sửa thoải mái. Đã push lên nhánh có người làm chung thì thêm một commit sửa.**
 
-`git restore <file>` bỏ những gì bạn sửa mà chưa `git add`, và mất hẳn, không lấy lại được. Thêm `--staged` thì chỉ rút khỏi bản nháp, file vẫn còn nguyên.
+| Lệnh | Tác dụng |
+| --- | --- |
+| `git commit --amend` | Tạo commit mới thay commit cuối, người đã lấy commit cũ sẽ bị lệch |
+| `git restore <file>` | Bỏ phần sửa chưa `git add`, mất hẳn, không lấy lại được |
+| `git restore --staged <file>` | Chỉ rút khỏi bản nháp, file còn nguyên |
 
-Riêng key đã push thì coi như lộ. Vào trang của bên cấp key, thu hồi nó và lấy key mới, xong mới tính chuyện xoá khỏi lịch sử.
+Key đã push thì coi như lộ. Thu hồi nó và lấy key mới, xong mới tính chuyện xoá khỏi lịch sử.
 
-Làm một mình thì chừng này đủ dùng. Có thêm người thì cần tới [nhánh, merge và rebase](https://steelreed.com/posts/git-branching-merge-rebase/).
+Làm cùng người khác thì cần thêm [nhánh, merge và rebase](https://steelreed.com/posts/git-branching-merge-rebase/).
 
 ## Bài tập
 

@@ -85,9 +85,9 @@ CREATE UNIQUE INDEX seats0_pk
 - Reading the plan of the wrong table.
 ::::
 
-The "bookings today, price from 400,000" screen runs on a table of 2 million bookings. There is an index, and it has both columns, price and date. Even so, reading the index alone costs 1,370 pages. Swap the two columns and run exactly the same query: 33 pages.
+The "bookings today, price from 400,000" screen runs on a table of 2 million bookings. The index has both columns, price and date, yet reading the index alone costs 1,370 pages. Swap the two columns and run exactly the same query: 33 pages.
 
-The numbers here come from generated data shaped like Postgres Pro's airline demo database. Download that one and you can repeat everything, with slightly different figures. Copy the table so you can add and drop indexes freely:
+The numbers come from generated data shaped like Postgres Pro's airline demo database; with that one, your figures will differ slightly. Copy the table to experiment:
 
 ```sql
 CREATE TABLE bookings0 AS TABLE bookings;       -- no indexes or constraints copied
@@ -104,31 +104,57 @@ CREATE INDEX b_amount_date ON bookings0 (total_amount, book_date);
 -- same query: the index node reads 1,370 pages (range first, the next column only filters)
 ```
 
-A B-tree index is a sorted list, like a phone book ordered by surname and then first name. To find "Nguyen An" you open it at one page. To find "surnames A to M, first name An" you go through half the book, because the Ans are scattered across every surname. In the query above both conditions are ranges, so the narrower one goes first: one day is 0.26% of the table, a price from 400,000 is 16%.
+| The query has | Column order in the index |
+| --- | --- |
+| Two ranges, as above | The narrower range first: one day is 0.26% of the table, a price from 400,000 is 16% |
+| One equality and one range, such as `customer_id = ?` for this month | The equality column first, then the range or sort column |
+| One or two extra columns to display | Put them in `INCLUDE` to avoid visiting the table |
 
-More often a query has one equality and one range, such as `customer_id = ?` for this month. Then the equality column goes first and the range or sort column after it. You will hear advice to "put the column with the most distinct values first". Ignore it, because what decides is how the query asks about each column. If the screen needs just one or two more columns, put them in `INCLUDE` and the database can answer from the index without visiting the table.
+A B-tree is sorted like a phone book, by surname and then first name. To find "surnames A to M, first name An" you go through half the book.
+
+Ignore the advice to "put the column with the most distinct values first". What decides is how the query asks about each column.
 
 ## Reading the Buffers line in EXPLAIN ANALYZE
 
-Run a query twice and the second run is almost always faster, because the data is already in RAM. That makes it easy to draw the wrong conclusion from milliseconds alone. The total page count is much more stable between runs. A page is 8 KB: `hit` means it was already in PostgreSQL's own cache (shared buffers), `read` means it had to be read through the operating system, from the OS cache or from disk. Since PostgreSQL 18, `EXPLAIN ANALYZE` prints this line by itself; on older versions write `EXPLAIN (ANALYZE, BUFFERS)`.
+**Compare the page count on the `Buffers` line rather than milliseconds, because a second run is almost always faster with the data already in RAM.**
 
-Looking up one ticket among 3.1 million rows without an index takes about 29,000 pages. With a B-tree it takes 4. A hash index takes 3, which saves a single page and can't do anything except equality, so I hardly ever use one.
+- A page is 8 KB. `hit` means it was in PostgreSQL's own cache (shared buffers); `read` means it came through the operating system, from its cache or from disk.
+- Before PostgreSQL 18, write `EXPLAIN (ANALYZE, BUFFERS)`.
+
+| Looking up one ticket in 3.1 million rows | Pages |
+| --- | --- |
+| No index | About 29,000 |
+| B-tree | 4 |
+| Hash index, equality only | 3 |
 
 ## Why PostgreSQL chooses a Seq Scan when an index exists
 
-Change the date range to a year, which is 94% of the bookings, and the planner switches to a Seq Scan that finishes in 132 ms. Force it to use the index and it takes 1,194 ms, 9 times slower, reading 1.97 million pages. The bookings of any one day are spread all over the table, so following the index means coming back to the same page hundreds of times.
+**When a query returns nearly the whole table, scanning it is faster than following the index, so a Seq Scan is the right choice.**
 
-So when you see a Seq Scan, first check how much of the table the query returns. If it's nearly everything, the planner is doing the right thing. If a full-year report is still too slow, compute it ahead of time into a summary table.
+| One year, 94% of the bookings | Time |
+| --- | --- |
+| Seq Scan | 132 ms |
+| Forced to use the index | 1,194 ms, reading 1.97 million pages |
 
-One case looks similar but has a different cause: `LIKE 'abc%'` ignoring the index even though it returns a few rows. When the database was created with a language collation such as `en_US.utf8`, a plain B-tree usually can't serve this search, and you need an index with `text_pattern_ops`. For `LIKE '%abc'` you need `pg_trgm` with GIN.
+The bookings of one day are spread all over the table, so following the index returns to the same page hundreds of times. If a full-year report is still too slow, compute it ahead of time into a summary table.
+
+Sometimes the index is ignored even though the query returns a few rows:
+
+- `LIKE 'abc%'` with a language collation such as `en_US.utf8`: create an index with `text_pattern_ops`.
+- `LIKE '%abc'`: you need `pg_trgm` with GIN.
 
 ## Skip scan in PostgreSQL 18 without a filter on the first column
 
-Since PostgreSQL 18, a query with no condition on the first column can still use the index. It goes through each value of the first column and searches inside each group. The `Index Searches` line in the plan tells you how many times it went down from the root of the tree.
+**Skip scan can use an index with no condition on the first column, but only pays off when that column has few values.**
 
-With an index on `(passenger_name, ticket_no)` where the name column has only 8 values, a search by ticket number took 17 descents and 69 pages. With `(total_amount, book_date)`, where the price column has 5,667 values, a search by date took 1,958 descents and about 15,000 pages read out of order, 212 to 316 ms when the data wasn't cached yet. So skip scan only pays off when the first column has few values. Exercise 2 is about a nightly job that runs into exactly this case.
+It goes through each value of the first column and searches inside each group. The `Index Searches` line shows how many times it went down from the root of the tree.
 
-Before adding any index, write down the query it serves and run the plan before and after. If you can't write the query down, don't add the index, because from then on every `INSERT` has one more place to write. In production, remember `CREATE INDEX CONCURRENTLY`, outside a transaction.
+| Index | Values in the first column | Index Searches | Pages |
+| --- | --- | --- | --- |
+| `(passenger_name, ticket_no)` | 8 | 17 | 69 |
+| `(total_amount, book_date)` | 5,667 | 1,958 | About 15,000, out of order, 212 to 316 ms when not cached |
+
+Before adding an index, write down the query it serves and compare the plans before and after, because each index gives `INSERT` one more place to write. In production use `CREATE INDEX CONCURRENTLY`, outside a transaction.
 
 ## Exercises
 

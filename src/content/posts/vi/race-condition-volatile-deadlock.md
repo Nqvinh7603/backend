@@ -109,15 +109,15 @@ Thêm mode `SENDER_FIRST`: lock người gửi, `Thread.yield()`, rồi lock ng�
 - Khoá theo id có còn đủ khi chạy hai instance service?
 ::::
 
-Flash sale mở lúc trưa, kho còn 100 món. 10.000 request tới gần như cùng lúc, 16 thread chia nhau làm. Tối xem lại thì hệ thống đã bán 114 món, kho ghi -14. Log sạch, test xanh hết.
-
-Đoạn trừ kho đọc rất xuôi: còn hàng thì trừ đi một, hết thì trả `false`. Chạy một mình thì nó luôn đúng.
+Flash sale có 100 món, 10.000 request tới gần như cùng lúc, 16 thread chia nhau làm. Tối xem lại, hệ thống đã bán 114 món, kho ghi -14. Log sạch, test xanh hết. Đoạn trừ kho chạy một mình thì luôn đúng: còn hàng thì trừ một, hết thì trả `false`.
 
 ## Race condition khi nhiều thread cùng trừ kho
 
-Kho còn 1. Thread A xem, thấy còn. Trước khi A kịp trừ, thread B cũng xem, cũng thấy còn. Cả hai cùng trừ, và kho thành -1. Lỗi mà kết quả tuỳ vào ai chạy trước như vậy gọi là race condition.
+**Race condition là lỗi mà kết quả tuỳ vào thread nào chạy trước. Ngay cả `count++` cũng bị, vì nó gồm ba bước.**
 
-Ngay cả một dòng `count++` cũng bị lỗi này. Máy đọc giá trị ra, cộng một, rồi ghi lại, ba bước. Hai thread cùng đọc 10 thì cùng ghi 11, mất một lượt.
+Kho còn 1. Thread A thấy còn, chưa kịp trừ thì thread B cũng thấy còn. Cả hai cùng trừ, kho thành -1.
+
+`count++` cũng vậy: đọc, cộng một, ghi lại. Hai thread cùng đọc 10 thì cùng ghi 11, mất một lượt.
 
 ```java
 // 4 thread, mỗi thread 1.000.000 lần
@@ -125,11 +125,11 @@ unsafeCount++;                // 1252965 (mỗi lần chạy một số khác)
 atomic.incrementAndGet();     // 4000000
 ```
 
-Gần ba triệu lượt cộng biến mất mà không có lỗi nào. Test chạy một thread thì không bao giờ thấy, nên code có biến dùng chung cần một test cho nhiều thread chạy cùng lúc.
+Gần ba triệu lượt cộng biến mất mà không có lỗi nào. Code có biến dùng chung cần test với nhiều thread chạy cùng lúc.
 
 ## Sửa race condition bằng synchronized và AtomicInteger
 
-Muốn hết lỗi thì bước kiểm tra và bước trừ phải thành một. Cách dễ hiểu nhất là khoá. Thread nào vào `synchronized` trước thì làm trọn cả hai bước, thread khác đứng ngoài chờ:
+**Gộp bước kiểm tra và bước trừ thành một: thread nào vào `synchronized` trước thì làm trọn cả hai, thread khác chờ.**
 
 ```java
 synchronized boolean buy() {
@@ -139,39 +139,46 @@ synchronized boolean buy() {
 }
 ```
 
-Mọi chỗ đụng tới `left`, kể cả chỗ chỉ đọc, phải dùng chung cái khoá này. Sót một chỗ thì race condition vẫn còn. Và đừng gọi HTTP hay query database trong lúc giữ khoá, vì mọi thread cần khoá này sẽ phải đợi theo.
+- Mọi chỗ đụng tới `left`, kể cả chỗ chỉ đọc, phải dùng chung khoá này.
+- Đừng gọi HTTP hay query database trong lúc giữ khoá, vì mọi thread cần khoá sẽ phải đợi theo.
+- Chỉ có một con số thì `AtomicInteger` gọn hơn. Từng thao tác của nó là một bước trọn vẹn, nhưng `get()` rồi `decrementAndGet()` vẫn là hai bước, xem Bài 1.
 
-Chỉ có một con số thì `AtomicInteger` gọn hơn, từng thao tác của nó là một bước trọn vẹn. Để ý chữ "từng": gọi `get()` rồi `decrementAndGet()` vẫn là hai bước, Bài 1 ở dưới sẽ cho thấy.
-
-Trước khi chọn giữa hai thứ đó, mình xem có bỏ được biến dùng chung không. Mỗi request giữ dữ liệu của riêng nó thì không còn race condition.
+Trước hết hãy xem có bỏ được biến dùng chung không. Mỗi request giữ dữ liệu riêng thì không còn race condition.
 
 ## Sửa race condition giữa nhiều instance bằng câu UPDATE
 
-`synchronized` chỉ khoá trong một process. Chạy hai pod là có hai khoá riêng, khoá ở pod này không chặn được thread ở pod kia, và kho lại âm. Số lượng hàng vốn nằm trong database, nên để database giữ điều kiện:
+**`synchronized` chỉ khoá trong một process. Chạy nhiều pod thì để database kiểm tra và trừ trong một câu lệnh.**
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;  -- 0 dòng: hết hàng
 ```
 
-Kiểm tra và trừ nằm trong một câu lệnh, database tự khoá dòng đó. Câu lệnh sửa được 0 dòng nghĩa là hết hàng. Backend ngày nay gần như lúc nào cũng chạy nhiều instance, nên với tồn kho, số dư hay lượt dùng mã giảm giá mình đi thẳng tới cách này. Khi cần tính toán nhiều hơn một câu `UPDATE` thì đọc tiếp [optimistic hay pessimistic locking](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
+Database tự khoá dòng đó. Câu lệnh sửa được 0 dòng nghĩa là hết hàng.
+
+Backend gần như luôn chạy nhiều instance, nên với tồn kho, số dư hay lượt dùng mã giảm giá mình dùng ngay cách này. Cần nhiều hơn một câu `UPDATE` thì đọc [optimistic hay pessimistic locking](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
 
 ## Dùng volatile để thread khác thấy giá trị mới
 
-Lỗi thứ hai là một thread không thấy giá trị mà thread khác vừa ghi. Ví dụ một thread đặt `running = false`, worker đang lặp `while (running)` thì chạy tiếp, có khi chạy mãi.
+**Thiếu `volatile`, thread đang lặp có thể không bao giờ thấy giá trị mà thread khác vừa ghi.**
 
 ```java
 static volatile boolean running = true;   // thiếu volatile: worker có thể chạy mãi
 ```
 
-Khi biên dịch vòng lặp, JIT thấy trong đó không ai sửa `running`, nên nó được phép đọc một lần rồi nhớ luôn. Java chỉ hứa thread này thấy cái thread kia ghi khi giữa hai bên có một quan hệ gọi là happens-before. Ghi rồi đọc một biến `volatile` tạo ra quan hệ đó. Nhả khoá rồi có người lấy lại đúng khoá ấy cũng vậy, nên dữ liệu đã nằm trong `synchronized` thì không cần thêm `volatile`.
+JIT thấy trong vòng lặp `while (running)` không ai sửa `running`, nên được phép đọc một lần rồi nhớ luôn. Java chỉ hứa thread này thấy cái thread kia ghi khi giữa hai bên có quan hệ happens-before.
 
-`volatile` không gộp các bước lại. `count++` trên biến `volatile` vẫn mất lượt. Mình chỉ dùng nó cho cờ bật tắt có một thread ghi.
+| Cách | Tạo happens-before | Gộp nhiều bước |
+| --- | --- | --- |
+| Ghi rồi đọc biến `volatile` | Có | Không, `count++` vẫn mất lượt |
+| Nhả rồi lấy lại đúng khoá đó (`synchronized`) | Có, không cần thêm `volatile` | Có |
+
+Mình chỉ dùng `volatile` cho cờ bật tắt có một thread ghi.
 
 ## Tránh deadlock bằng cách khoá theo cùng thứ tự
 
-Chuyển tiền phải giữ khoá của cả hai bên. An chuyển cho Bình: khoá An, rồi khoá Bình. Cùng lúc Bình chuyển cho An: khoá Bình, rồi khoá An. Mỗi bên giữ một khoá và chờ khoá kia, không bên nào nhả. Đó là deadlock: request treo mà CPU gần bằng 0.
+**Deadlock là hai bên cùng giữ một khoá và chờ khoá kia. Khoá theo cùng một thứ tự ở mọi nơi thì hết.**
 
-Cách chữa là mọi nơi khoá theo cùng một thứ tự, ví dụ id nhỏ trước:
+An chuyển cho Bình: khoá An rồi khoá Bình. Cùng lúc Bình chuyển cho An: khoá Bình rồi khoá An. Request treo mà CPU gần bằng 0. Cách chữa là khoá id nhỏ trước:
 
 ```java
 Account first = from.id < to.id ? from : to;
@@ -179,9 +186,9 @@ Account second = first == from ? to : from;
 synchronized (first) { synchronized (second) { /* chuyển tiền */ } }
 ```
 
-Không sắp được thứ tự thì dùng `ReentrantLock` với `tryLock` có thời hạn: chờ quá lâu thì nhả hết rồi thử lại sau. Database cũng gặp deadlock khi hai transaction sửa các dòng ngược thứ tự, nhưng nó tự phát hiện và huỷ một bên.
-
-Nghi deadlock thì chạy `jstack <pid>`. JVM tự tìm giùm và in `Found one Java-level deadlock`, kèm tên từng thread và dòng code.
+- Không sắp được thứ tự thì dùng `ReentrantLock` với `tryLock` có thời hạn: chờ quá lâu thì nhả hết rồi thử lại sau.
+- Database cũng gặp deadlock, nhưng tự phát hiện và huỷ một bên.
+- Nghi deadlock thì chạy `jstack <pid>`. JVM in `Found one Java-level deadlock` kèm tên thread và dòng code.
 
 ## Bài tập
 

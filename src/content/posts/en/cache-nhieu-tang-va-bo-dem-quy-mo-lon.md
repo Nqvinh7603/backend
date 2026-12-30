@@ -82,13 +82,11 @@ Redis has built-in structures for many common problems.
 - Incrementing `unread` for 10 million users per shared message.
 ::::
 
-A post suddenly takes off and 10,000 people like it every second. Each click runs `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?`. They all want to change the same row, and the database lets them in one at a time, so a row like that handles a few hundred updates a second. Everyone else waits, holding a connection. A few seconds later, even pages that have nothing to do with likes won't load.
+A post takes off and 10,000 people like it every second, each click running `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?`. The database lets them change that row one at a time, so it handles a few hundred updates a second. Everyone else waits, holding a connection, and other pages stop loading too.
 
 ## Store likes in the database, count the total in Redis
 
-A like button really stores two things. The list of who liked has to be right, because people unlike and look back at what they liked. Each person has their own row, so the writes don't wait for each other. The total is allowed to be a few seconds late, and updating it is what causes the bottleneck.
-
-So store the two in different places. The list goes to the database, the number is counted in Redis, and every 5 seconds a job collects the changes and writes them down:
+**Who liked goes in the database, because it must be right. The total is counted in Redis and written down every 5 seconds.**
 
 ```java
 public void like(long postId, long userId) {
@@ -110,8 +108,6 @@ void flush() {                                     // batched: one UPDATE per di
 }
 ```
 
-The unique constraint on `(post_id, user_id)` takes care of double-clicks and resends on a shaky network: the second insert adds 0 rows, so nothing is counted. Even if a post gets 50,000 likes in 5 seconds, `post_count` is updated once.
-
 ```mermaid
 flowchart LR
   U["User like"] --> API["Like service"]
@@ -120,23 +116,43 @@ flowchart LR
   R -->|"job every 5 s, batched"| DB2[("post_count")]
 ```
 
-This can still undercount. If the app dies between the insert and the increment you are one short, and if Redis loses data you are short by more. Since the real list is in `post_like`, recount from there every night and correct what is off. Don't do this with wallet balances or stock, which have to be right the moment they are written.
+| Data | Requirement | Where it lives |
+| --- | --- | --- |
+| Who liked | Must be right | `post_like`, one row per person, so no waiting |
+| Total | May be a few seconds late | Redis, then collected into `post_count` |
+
+- Double-clicks and resends: the unique constraint makes the second insert add 0 rows, so nothing is counted.
+- 50,000 likes in 5 seconds: `post_count` is still updated once.
+
+If the app dies between the insert and the increment, or Redis loses data, the count is short. Recount from `post_like` every night. Don't do this with wallet balances or stock, which must be right when written.
 
 ## Redis Cluster and hot keys at a million likes a second
 
-Interviewers often follow up by asking about a million likes a second. As a rough estimate, one Redis handles about 50,000 `SET` or 80,000 `GET` commands a second. Divide a million by that and you need 15 to 20 masters in a Redis Cluster. This problem needs little RAM; Redis's single command thread hits its limit first.
+**Redis Cluster spreads load by key, so adding machines doesn't help one key that is too hot.**
 
-That number assumes the load is spread evenly. With a viral post it isn't, because one key lives on one node, so adding machines doesn't spread that key's load. This is called a hot key. For reads, keep the number in the service's own memory with Caffeine for a second or two, and Redis gets only a few reads a second from each instance. For writes, split that one post's counter into several keys and add them up when reading.
+One Redis handles about 50,000 `SET` or 80,000 `GET` commands a second. A million likes need 15 to 20 masters if the load is even. The command thread hits its limit before RAM does.
 
-For counting distinct viewers there is HyperLogLog, 12 KB per counter even with millions of people. It is off by about 0.81% and can't tell you whether one particular person has viewed the page.
+A viral post puts the load on one key, and one key lives on one node. This is called a hot key:
+
+| Hot key | How to reduce the load |
+| --- | --- |
+| Reads | Keep the number in the service's memory with Caffeine for a second or two |
+| Writes | Split the counter into several keys, add them up when reading |
+
+To count distinct viewers, use HyperLogLog, 12 KB per counter. It is off by about 0.81% and can't tell whether one particular person has viewed the page.
 
 ## Reducing reads to Redis with a CDN and Cache-Control
 
-The cheapest read is one that never reaches your server. Give images, CSS and JavaScript a file name that includes a hash of the content, and browsers and the CDN can keep them for a year; change the file and the name changes with it. The CDN can hold public responses for a few seconds.
+**The cheapest read never reaches your server, but a CDN may only keep public data.**
 
-The closer a cached copy is to the user, the harder it is to delete. You can delete a key in Redis, but not the copy on a customer's phone. So for data that changes often, set a very short TTL in the browser and the CDN; the TTL in Redis can be longer.
+| Data | How to cache it |
+| --- | --- |
+| Images, CSS, JavaScript | Content hash in the file name, kept for a year |
+| Public responses | A few seconds on the CDN |
+| Data that changes often | Short TTL in the browser and CDN, longer in Redis |
+| Carts, balances, personal data | `Cache-Control: private` or `no-store` |
 
-Carts, balances and anything that belongs to one person need `Cache-Control: private` or `no-store`. Forget that line and the CDN may show one customer's cart to another.
+The closer a copy is to the user, the harder it is to delete: you can delete a Redis key, not the copy on a customer's device. Forget the last row and the CDN may show one customer's cart to another.
 
 ## Exercises
 

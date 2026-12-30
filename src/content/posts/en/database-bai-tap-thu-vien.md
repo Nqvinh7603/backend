@@ -85,21 +85,23 @@ WHERE invoice_no = 1003
 
 > The library lends books to members. A copy can only be borrowed by one person. Late returns are fined per day. Print the list of unreturned books.
 
-Every practice brief looks something like this, with a table diagram attached. Many people hand all of it to an AI, and a minute later they have the DDL and thirty queries. Before you do that, read the brief sentence by sentence and compare it with the diagram.
+This practice brief comes with a table diagram. Hand it all to an AI and a minute later you have the DDL and thirty queries. Before you do that, compare each sentence of the brief with the diagram.
 
 ## Without a return date, the schema can't list unreturned books
 
-The last sentence of the brief asks for the list of unreturned books. The loan table in the diagram has a loan date, a due date and a penalty, but no return date. With those columns, no query can answer it. Add `returned_at`, NULL while the book is out.
+**For each sentence of the brief, find the column that answers it. If the column is missing, no query can help.**
 
-Read on and a few more things need fixing. The due date allows NULL, and a loan without a due date is never overdue, so both dates have to be `NOT NULL`. The penalty can go negative; add `CHECK (penalty >= 0)`. The diagram draws books and loans as 1-1, although one copy is borrowed many times over the years. It is also unclear whether "delete a book" means really delete it or hide it. Really deleting a book that someone has borrowed loses the history. That one has to go back to whoever wrote the brief.
+| Problem in the diagram | Fix |
+| --- | --- |
+| No return date | Add `returned_at`, NULL while the book is out |
+| The due date allows NULL, and such a loan is never overdue | Both dates `NOT NULL` |
+| The penalty can go negative | `CHECK (penalty >= 0)` |
+| Books and loans are drawn as 1-1 | One copy has many loans over the years |
+| "Delete a book" could mean really delete or hide | Ask whoever wrote the brief, because really deleting a borrowed book loses the history |
 
 ## UNIQUE(book_id) and a check in Java both fall short
 
-"A copy can only be borrowed by one person" makes it tempting to put `UNIQUE(book_id)` on the loan table. The test is green: a second person asking for the same copy is refused. In the second week the books come back, and none of them can be borrowed again.
-
-The brief means one borrower at any given moment, while `UNIQUE` counts every row there has ever been. The test was missing a step: borrow, return, borrow again.
-
-The fix removes `UNIQUE` and checks in Java instead: look for an open loan on this copy, and insert one if there is none. One afternoon two librarians click "lend" 40 ms apart. Both look, both find nothing, and copy B0001 ends up in two open loans.
+**"One borrower per copy" means at any given moment, so each copy may have at most one open loan.**
 
 ```mermaid
 flowchart LR
@@ -108,9 +110,16 @@ flowchart LR
   R --> P["at most one open loan<br/>constraint in the DB"]
 ```
 
+| Approach | Why it fails |
+| --- | --- |
+| `UNIQUE(book_id)` | It counts every loan there has ever been, so a returned book can't be borrowed again |
+| Look for an open loan in Java, insert if none | Two librarians click 40 ms apart, both find nothing, and there are two open loans |
+
+Tests often miss a step: borrow, return, borrow again.
+
 ## A partial unique index applies only to open loans
 
-What we need is a constraint inside the database that applies only to unreturned loans. PostgreSQL has it built in, a partial unique index, in one line. MySQL doesn't, so we use a generated column:
+**Put the constraint in the database, for unreturned loans only: a partial unique index in PostgreSQL, a generated column with `UNIQUE` in MySQL.**
 
 ```sql
 -- MySQL: a generated column that only has a value while the loan is open
@@ -128,15 +137,23 @@ CREATE TABLE loan (
 -- PostgreSQL: CREATE UNIQUE INDEX ON loan (book_id) WHERE returned_at IS NULL;
 ```
 
-While a loan is open, `open_book_id` equals the book's code; once it's returned, it becomes NULL. `UNIQUE` allows any number of NULLs, so a copy can have any number of returned loans but only one open loan.
+- While a loan is open, `open_book_id` equals the book's code; once returned, it becomes NULL. `UNIQUE` allows many NULLs, so a copy can have any number of returned loans.
+- The second librarian gets error 1062, which Spring turns into a `DuplicateKeyException`. Catch it and answer "this book is on loan" instead of a 500.
+- The check in Java can stay, to tell the user early.
 
-When two librarians click together now, the second gets error 1062. Spring turns it into a `DuplicateKeyException`; catch it and answer "this book is on loan" instead of letting it become a 500. The check in Java can stay, to tell the user early, while the database constraint does the actual blocking.
-
-A real table also needs foreign keys to the book, the member and the staff member who issued the loan. The code printed on a book's label will change one day, so in a real system I would use a separate id as the primary key and keep the code in a `UNIQUE` column.
+A real table also needs foreign keys to the book, the member and the staff member. The code on a book's label will change one day, so use a separate id as the primary key and keep the code in a `UNIQUE` column.
 
 ## Three mistakes to check for when querying loans
 
-With the schema right, the queries are usually short. There are three places I always check again, whoever wrote them. Any question about overdue books needs `returned_at IS NULL`, or books returned last year still count. "Each member with their number of loans" has to show 0 for people who never borrowed, which means a `LEFT JOIN` and counting a column of the loan table. "Today's loans" compares `date_out` with the range from the start of today to the start of tomorrow, in the library's time zone. The reasons are in [the post on JOIN and GROUP BY](https://steelreed.com/en/posts/bai-tap-sql-join-group-by/).
+**Loan queries usually go wrong in three places: counting returned loans, losing members who never borrowed, and using the wrong time zone.**
+
+| Question | What it needs |
+| --- | --- |
+| Overdue books | `returned_at IS NULL`, or books returned last year still count |
+| Each member with their number of loans | `LEFT JOIN` and count a column of the loan table, so people who never borrowed show 0 |
+| Today's loans | Compare `date_out` from the start of today to the start of tomorrow, in the library's time zone |
+
+The reasons are in [the post on JOIN and GROUP BY](https://steelreed.com/en/posts/bai-tap-sql-join-group-by/).
 
 Test data should have five people: returned on time, returned late, overdue now, borrowed today, and never borrowed.
 

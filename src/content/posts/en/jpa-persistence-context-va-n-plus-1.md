@@ -116,9 +116,7 @@ Step 5 throws `org.hibernate.LazyInitializationException: Could not initialize p
 - When do you choose a DTO projection over `@EntityGraph`?
 ::::
 
-The course list shows 50 rows, each with the teacher's name. On your machine it opens instantly. In production the database sits on another host, every SQL statement costs an extra 2 ms on the network, and this page sends 51 of them. That is over 100 ms of network time alone, and the request holds a connection the whole time. With 200 people opening the page together, the connection pool runs out of connections.
-
-The code behind it looks perfectly ordinary:
+The course list shows 50 rows, each with the teacher's name. On your machine it opens instantly. In production every SQL statement costs an extra 2 ms on the network, and this page sends 51 of them while holding a connection. With 200 people opening it together, the connection pool runs out.
 
 ```java
 // N+1: 1 query for courses, then 1 query per course for its teacher
@@ -130,13 +128,11 @@ public List<CourseSummary> listCourses() {
 }
 ```
 
-`findAll()` loads 50 courses in one statement. The `teacher` relationship is LAZY, so at this point Hibernate only knows the teacher's id and puts a placeholder object there, called a proxy. Only when you call `getName()` does it send the SQL that loads the teacher. The loop calls it 50 times, so there are 50 statements, and with the first one that makes 51. This is called the N+1 problem.
-
-Many people try to fix it by switching the relationship to EAGER. With `findAll()` or JPQL the number of statements stays the same, because Hibernate runs your query first, notices the teachers are missing and runs the extra statements anyway. Worse, every other screen that reads a course now loads the teacher too, even if it never uses it. Keep everything LAZY, including `@ManyToOne` and `@OneToOne`, which are EAGER by default, and decide what to load screen by screen.
-
 ## DTO projections and join fetch fix N+1
 
-This page only displays data, so I would select the three columns it needs into a DTO. The teacher's name is joined in the same SQL statement:
+**A loop that touches a LAZY relationship adds one SQL statement per row. Load everything with a JOIN in the first statement.**
+
+`findAll()` only gets the teacher's id and puts a placeholder object there, called a proxy. Hibernate loads the teacher when you call `getName()`. 50 calls plus the first statement make 51, hence the name N+1.
 
 ```java
 // One statement: DTO projection, no entities loaded, no dirty checking
@@ -148,23 +144,29 @@ public record CourseSummary(Long id, String title, String teacherName) {}
 List<CourseSummary> findSummaries(@Param("status") CourseStatus status);   // 1 statement
 ```
 
-Where you need the entity itself in order to change it, write `join fetch c.teacher`, or put `@EntityGraph` on the method if you would rather not write JPQL. Both end up as the same kind of SQL.
+| Method | Use it when |
+| --- | --- |
+| DTO projection | You only display data |
+| `join fetch c.teacher` or `@EntityGraph` | You need the entity itself to change it |
+| `hibernate.default_batch_fetch_size` around 50 | Set it from the start for places you forget: ids go into one `in (...)` query, and this page drops to 2 statements |
 
-As the project grows, you will forget to do this somewhere. Set `hibernate.default_batch_fetch_size` to around 50 from the start. When the code reads one unloaded teacher, Hibernate gathers the ids of the others into a single `in (...)` query. The page above drops to 2 statements. It costs a little more than the DTO, but a place you forgot no longer sends dozens of statements.
+Don't fix it with EAGER. With `findAll()` or JPQL the number of statements stays the same, and every screen that reads a course now loads the teacher too. Keep everything LAZY, including `@ManyToOne` and `@OneToOne`, which are EAGER by default.
 
-To catch this before production, [write a test that counts SQL statements](https://steelreed.com/en/interview/jpa-hibernate/jpa-n-plus-one-query-count-test/) for your list endpoints, and run it with 5 rows and then 50. Both runs should send the same number of statements.
+To catch this early, [write a test that counts SQL statements](https://steelreed.com/en/interview/jpa-hibernate/jpa-n-plus-one-query-count-test/) with 5 rows and then 50. Both runs must match.
 
 ## Dirty checking issues an UPDATE without save()
 
-If all 50 courses had the same teacher, the first version would send only 2 statements. Hibernate remembers what it has loaded. Within a transaction it keeps a lookup from (entity type, id) to object, called the persistence context. Ask for the same id again and you get the same object back, with no SQL.
+**Within a transaction, Hibernate remembers every entity it loaded and sends an `UPDATE` for each one you changed, so you don't need `save()`.**
 
-Keeping the objects around is also how it knows what you changed. When an entity is loaded, Hibernate takes a snapshot of its values. Before the commit it compares every object with its snapshot and issues an `UPDATE` for the row of each object that changed. The comparison is called dirty checking, and sending the SQL is called flushing. So inside a `@Transactional` method, loading a course and changing its title is enough, and the `save()` after it does nothing useful. A flush is still not a commit: if the transaction rolls back, everything just sent is gone.
+1. Loading an entity: Hibernate keeps it in the persistence context, a lookup from (entity type, id) to object, and takes a snapshot of its values. Asking for the same id again sends no SQL.
+2. Before the commit: it compares every object with its snapshot, called dirty checking.
+3. Flush: it sends an `UPDATE` for each changed object. If the transaction rolls back, these are gone.
 
-It's convenient, but it can't tell whether you changed a field to store it or only to display it. Exercise 2 is one of those cases. Mark read-only methods `@Transactional(readOnly = true)` and Hibernate skips the comparison altogether.
+Hibernate can't tell whether you changed a field to store it or only to display it, as in Exercise 2. Mark read-only methods `@Transactional(readOnly = true)` to skip the comparison altogether.
 
 ## Entities become detached when the transaction closes
 
-When the transaction closes, so does the persistence context. You still hold the object, but Hibernate no longer tracks it. That state is called detached.
+**When the transaction closes, Hibernate stops tracking the entity, so unloaded LAZY relationships can't be read and changes aren't saved.**
 
 ```mermaid
 stateDiagram-v2
@@ -176,9 +178,9 @@ stateDiagram-v2
   [*] --> Managed: find() / query
 ```
 
-Two things tend to go wrong here. Read a LAZY relationship that was never loaded and you get a `LazyInitializationException`. Load what you need in the service before returning; turning on `open-in-view` hides the error but moves the N+1 into the controller, as [part 5](https://steelreed.com/en/posts/orm-va-jpa-phan-2/) explains. The other one is `merge`. It copies your object into a different, managed instance and returns that one, so use the return value. Changes you keep making to the old object are never saved.
-
-Spring Data's `save()` also goes through `merge` when the entity already has an id. If your app generates its own UUIDs, every insert gets an extra `SELECT` in front of it. Adding a `@Version` column or implementing `Persistable` fixes that.
+- Reading an unloaded LAZY relationship throws `LazyInitializationException`. Load what you need in the service. Turning on `open-in-view` only moves the N+1 into the controller; see [part 5](https://steelreed.com/en/posts/orm-va-jpa-phan-2/).
+- `merge` copies your object into a different, managed instance and returns that one. Use the return value, because later changes to the old object are never saved.
+- Spring Data's `save()` calls `merge` when the entity already has an id. If your app generates its own UUIDs, every insert gets an extra `SELECT`. A `@Version` column or implementing `Persistable` fixes that.
 
 ## Exercises
 

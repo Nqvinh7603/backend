@@ -15,23 +15,27 @@ tags: [java-25, java-21, jvm, aot-cache, virtual-threads, java-migration]
 Từ Java 21 lên 25 gần như không phải sửa code, phần được lợi nằm ở JVM. Đổi JDK và chạy ổn trước, rồi mới bật AOT cache và compact object headers, mỗi lần một thứ và có số đo. Thứ hay vỡ là cờ JVM cũ và thư viện gọi `sun.misc.Unsafe`. Riêng AOT cache rất dễ bật mà không có tác dụng, vì khi không dùng được cache JVM vẫn chạy bình thường.
 :::
 
-Một service Spring Boot chạy Java 21 trên Kubernetes. Pod mới mất 9 giây mới nhận được request, nên lúc tải tăng vọt thì autoscale luôn tới muộn. Heap 2 GB chủ yếu là object nhỏ. Team từng bật virtual thread rồi phải tắt, vì một driver cũ chờ I/O ngay trong `synchronized`.
-
-Java 25 là bản LTS kế tiếp của 21 và có thứ cho cả ba chuyện này. Lần nâng này nhẹ hơn hồi lên 17 cùng Spring Boot 3, không có vụ đổi `javax` sang `jakarta`. Bản mới nhất hiện giờ là Java 27, nhưng nó không phải LTS nên với service chạy lâu dài mình dừng ở 25.
+Một service Spring Boot chạy Java 21 trên Kubernetes. Pod mới mất 9 giây mới nhận được request, nên lúc tải tăng vọt thì autoscale luôn tới muộn. Heap 2 GB chủ yếu là object nhỏ, và virtual thread phải tắt vì một driver cũ chờ I/O trong `synchronized`. Java 25, bản LTS kế tiếp của 21, có thứ cho cả ba chuyện này.
 
 ## Đổi JDK lên 25 trước, chưa thêm cờ JVM mới
 
-PR đầu tiên chỉ đổi toolchain và base image. Đừng kèm cờ mới, để khi có lỗi lạ thì bạn biết ngay là do JDK.
+**PR đầu tiên chỉ đổi toolchain và base image, không kèm cờ mới, để khi có lỗi lạ thì biết ngay là do JDK.**
 
-Chỗ hay lỗi nhất là lệnh khởi động còn giữ các cờ JVM cũ. Cờ `-XX:+ZGenerational` không gây hại, JVM báo `Ignoring option ZGenerational; support was removed in 24.0` rồi chạy tiếp, vì ZGC giờ lúc nào cũng là generational. Còn với `-Djava.security.manager` thì JVM không khởi động: `Enabling a Security Manager is not supported`. Nếu log hiện cảnh báo về `sun.misc.Unsafe` thì có thư viện đang gọi API sắp bị bỏ, hãy nâng thư viện đó.
+Lỗi thường nằm ở các cờ JVM cũ trong lệnh khởi động:
 
-Test xanh thì đưa lên một pod, để đó vài ngày rồi so thời gian khởi động, heap sau GC và p99 với các pod cũ.
+| Gặp | Chuyện xảy ra |
+| --- | --- |
+| `-XX:+ZGenerational` | JVM báo `Ignoring option ZGenerational; support was removed in 24.0` rồi chạy tiếp |
+| `-Djava.security.manager` | JVM không khởi động: `Enabling a Security Manager is not supported` |
+| Cảnh báo `sun.misc.Unsafe` | Có thư viện gọi API sắp bị bỏ, hãy nâng thư viện đó |
 
-Ngay bước này team đã bật lại được virtual thread. Từ JDK 24, virtual thread chờ trong `synchronized` không còn chiếm luôn thread hệ điều hành bên dưới (hiện tượng này gọi là pinning), nên driver cũ kia không còn gây nghẽn. Nếu virtual thread chờ bên trong code native (JNI) thì vẫn bị pinning.
+Test xanh thì đưa lên một pod vài ngày, rồi so thời gian khởi động, heap sau GC và p99 với pod cũ.
+
+Bước này đã bật lại được virtual thread. Từ JDK 24, chờ trong `synchronized` không còn chiếm thread hệ điều hành (pinning). Chờ trong code native (JNI) thì vẫn bị. Java 27 mới hơn nhưng không phải LTS, nên service chạy lâu dài thì dừng ở 25.
 
 ## Giảm thời gian khởi động bằng AOT cache
 
-Một phần lớn trong 9 giây khởi động là để JVM nạp và liên kết hàng nghìn class, và lần khởi động nào cũng làm lại việc này. AOT cache ghi kết quả đó ra một file. Bạn chạy ứng dụng một lần lúc build image, gọi là lần huấn luyện, từ đó về sau JVM đọc file thay vì làm lại. Tài liệu JEP 483 ghi ứng dụng mẫu Spring PetClinic khởi động nhanh hơn khoảng 40%. App của bạn được bao nhiêu thì phải tự đo.
+**AOT cache ghi sẵn kết quả nạp class ra file lúc build image, để JVM khỏi làm lại việc này ở mỗi lần khởi động.**
 
 ```dockerfile
 FROM eclipse-temurin:25-jre-noble
@@ -45,21 +49,28 @@ RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
 ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
 ```
 
-`onRefresh` nghĩa là dựng xong Spring context thì thoát. Lần chạy đó dựng context thật, nên app nào nối database ngay lúc khởi động, như có Flyway, sẽ cần một cấu hình riêng cho bước này.
+Lần chạy lúc build gọi là lần huấn luyện. JEP 483 ghi Spring PetClinic khởi động nhanh hơn khoảng 40%, app của bạn thì phải tự đo.
 
-Cache chỉ dùng được với đúng bản JDK và đúng classpath đã huấn luyện. Lệch một thứ là JVM in vài dòng `[aot]` rồi khởi động chậm như cũ, không dừng. Vì vậy trong CI nên có một lần chạy thử với `-XX:AOTMode=on`. Ở chế độ này, không nạp được cache là JVM thoát luôn với lỗi `Unable to use AOT cache.` và bạn biết ngay.
+- `onRefresh` là dựng xong Spring context thì thoát. App nối database lúc khởi động, như có Flyway, cần cấu hình riêng cho bước này.
+- Cache chỉ dùng được với đúng bản JDK và classpath đã huấn luyện. Lệch thì JVM in vài dòng `[aot]` rồi khởi động chậm như cũ.
+- Trong CI, chạy thử với `-XX:AOTMode=on`. Không nạp được cache thì JVM thoát với lỗi `Unable to use AOT cache.`
 
 ## Giảm heap bằng compact object headers
 
-Mỗi object trong JVM có một phần đầu (header) để JVM ghi thông tin của nó. Trên Java 25 phần này dài 12 byte. Một `record Point(int x, int y)` chỉ có 8 byte dữ liệu mà chiếm 24 byte, vì JVM còn làm tròn lên bội của 8. Bật `-XX:+UseCompactObjectHeaders` thì header còn 8 byte. Mình đo với 5 triệu `Point` trên JDK 25, mỗi cái còn 16 byte.
+**Heap nhiều object nhỏ thì thử `-XX:+UseCompactObjectHeaders`, cờ này rút phần đầu của mỗi object từ 12 còn 8 byte.**
 
-Heap của bạn chủ yếu là mảng byte vài KB thì cờ này gần như không giúp gì. Heap nhiều object nhỏ như service ở đầu bài thì đáng thử, và nhớ ghi lại heap sau GC với p99 trước khi bật. Java 25 để cờ này tắt, từ Java 27 thì bật sẵn.
+| `record Point(int x, int y)`, 8 byte dữ liệu | Chiếm |
+| --- | --- |
+| Mặc định trên Java 25 | 24 byte, vì làm tròn lên bội của 8 |
+| Bật cờ, đo với 5 triệu `Point` | 16 byte |
 
-Cờ này phải giống nhau lúc tạo và lúc dùng AOT cache. Cache tạo khi cờ tắt thì không dùng được khi cờ bật, nên nếu thêm cờ vào `ENTRYPOINT` thì phải thêm vào cả lệnh huấn luyện.
+- Heap chủ yếu là mảng byte vài KB thì gần như không giúp gì.
+- Ghi lại heap sau GC và p99 trước khi bật. Java 25 tắt cờ này, từ Java 27 bật sẵn.
+- Cờ phải giống nhau lúc tạo và lúc dùng AOT cache. Thêm vào `ENTRYPOINT` thì thêm cả vào lệnh huấn luyện.
 
 ## Gom lô và giới hạn lời gọi song song bằng Stream Gatherers
 
-Xong phần JVM thì API mới dùng dần cũng được. Thứ mình thấy có ích hằng ngày nhất là Gatherers, cho phép thêm một bước xử lý tự chọn vào giữa stream. Trước đây muốn gom lô 500 hay gọi song song có giới hạn đều phải viết tay.
+**Stream Gatherers cho thêm một bước tự chọn vào giữa stream, nên gom lô hay gọi song song có giới hạn không phải viết tay.**
 
 ```java
 // 100 mã sản phẩm, tối đa 10 lời gọi cùng lúc, kết quả giữ đúng thứ tự
@@ -76,7 +87,7 @@ Stream.of(1, 2, 3, 4).gather(Gatherers.windowSliding(2)).toList();      // [[1, 
 Stream.of(1, 2, 3).gather(Gatherers.scan(() -> 0, Integer::sum)).toList(); // [1, 3, 6]
 ```
 
-`ScopedValue` cũng đã chính thức ở 25, có [bài riêng](https://steelreed.com/posts/structured-concurrency-va-scoped-value/). Còn `--enable-preview` mà xuất hiện trong PR nâng JDK thì hỏi lại người viết, API preview có thể đổi ở bản sau. Những thay đổi về cú pháp từ 17 tới 25 nằm ở [bài này](https://steelreed.com/posts/java-17-21-record-sealed-pattern-matching/).
+API mới thì dùng dần sau khi xong phần JVM. `ScopedValue` cũng chính thức ở 25, có [bài riêng](https://steelreed.com/posts/structured-concurrency-va-scoped-value/), còn cú pháp từ 17 tới 25 ở [bài này](https://steelreed.com/posts/java-17-21-record-sealed-pattern-matching/). PR nâng JDK có `--enable-preview` thì hỏi lại người viết, vì API preview có thể đổi ở bản sau.
 
 ## Bài tập
 

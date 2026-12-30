@@ -85,11 +85,11 @@ Keep a min-heap of K elements to get the K largest. To find the value nearest to
 - A BST check compares only a parent and its direct children.
 ::::
 
-The interviewer hands you a binary tree and asks: how many edges are on the longest path between any two nodes? This is called the diameter of the tree. You look at it, see far too many pairs of nodes, and start thinking about trying them all.
-
-Try standing on a single node. The longest path through this node has to go as deep as possible on the left and as deep as possible on the right. So it only needs to ask each child one thing: how deep is your side?
+The interviewer hands you a binary tree and asks: how many edges are on the longest path between any two nodes? That length is the diameter of the tree. There are too many pairs to try them all, but standing on one node you only need to ask each child: how deep is your side?
 
 ## Finding the diameter of a binary tree with recursion
+
+**Each node asks its two children how deep they go, then combines the answers. Every node is visited once, so it is O(n).**
 
 ```java
 int best = 0;                                 // largest diameter found so far
@@ -102,23 +102,29 @@ int height(TreeNode n) {
 }
 ```
 
-Notice that there are two different numbers. `l + r` is the answer if the path bends here. `1 + max(l, r)` is what the parent needs, because a path that continues upward can only take one branch with it. Plenty of people return the first by mistake and stay stuck for the rest of the session.
+| Expression | Meaning |
+| --- | --- |
+| `l + r` | Length of the path that bends at this node |
+| `1 + max(l, r)` | What the parent gets, because a path going further up can take only one branch |
 
-Each node is visited once, so it is O(n). Height, lowest common ancestor and "is this tree balanced" are all this function with a different combining step. So when the problem is new to you, say it out loud: "if both children have already answered, what do I do at this node?" The interviewer can hear how you think, and quite often that sentence is the solution.
+Plenty of people return the first by mistake. Height, lowest common ancestor and "is this tree balanced" all use this function with a different combining step. When a problem is new, say it out loud: "if both children have already answered, what do I do at this node?"
 
-After the complexity, add a word about the stack. Recursion uses stack in proportion to the height, which is a few dozen levels for a balanced tree, while a skewed tree of 100,000 nodes ends in a `StackOverflowError`. The loop version is in [the recursion post](https://steelreed.com/en/posts/bai-tap-de-quy-va-sap-xep/).
+Recursion uses stack in proportion to the height. A balanced tree is only a few dozen levels, while a skewed tree of 100,000 nodes ends in a `StackOverflowError`. The loop version is in [the recursion post](https://steelreed.com/en/posts/bai-tap-de-quy-va-sap-xep/).
 
 ## Level order with a queue, and reading a BST in sorted order
 
-For problems such as "print the tree level by level" or "find the leaf closest to the root", asking both children is no longer convenient, because nodes on one level sit in different branches. Use an `ArrayDeque` as a queue, and each time you take a node out, add its two children at the end. The usual mistake is not reading `queue.size()` into a variable before the `for` loop. That number tells you how many nodes this level has, and it changes as soon as the children start joining.
+**For questions about levels, use a queue. For a binary search tree (BST), visit left, root, right to get ascending order.**
 
-If the problem says it is a binary search tree (BST), remember that everything on the left is smaller and everything on the right is larger, grandchildren included. Visiting left, root, right gives ascending order, so "the kth smallest element" is just counting to k and stopping.
+Level order with an `ArrayDeque`:
+
+1. Read `queue.size()` into a variable before the `for` loop; that is the number of nodes on this level. Read it later and it has changed, because children have been added.
+2. Take each node out and add its two children at the end.
+
+In a BST everything on the left is smaller and everything on the right is larger, grandchildren included. So "the kth smallest element" is just counting to k and stopping.
 
 ## Finding the K largest numbers with PriorityQueue
 
-Suppose you have ten million numbers and need the 100 largest. Sorting all of them and taking the first 100 is correct but wasteful. You only have to keep the 100 largest so far. When a new number arrives, compare it with the smallest of those and replace that one if the new number is larger.
-
-A heap shows you its smallest element immediately, and in Java that is `PriorityQueue`. By default the smallest is at the front (a min-heap), which happens to be the one you want to drop:
+**Keep the K largest numbers so far in a min-heap. The smallest is at the front, and that is the one to drop.**
 
 ```java
 static int kthLargest(int[] nums, int k) {                       // [3,2,1,5,6,4], k=2 -> 5
@@ -131,11 +137,16 @@ static int kthLargest(int[] nums, int k) {                       // [3,2,1,5,6,4
 }
 ```
 
-Using a min-heap to find large numbers sounds backwards, so interviewers like to ask about it. The cost is O(n log K), you only hold K numbers in memory, and it works even when the numbers arrive one by one from a stream.
+For the 100 largest of ten million numbers, this holds only 100 in memory and costs O(n log K). It also works when the numbers arrive one by one from a stream, while sorting everything does more work than needed.
 
-A heap only knows its front element. Print it with a `for` loop and the order looks random; for real order you have to `poll()` one at a time. If the question is "the last booking before 10 o'clock", a heap can't help, and you want a [`TreeMap`](https://steelreed.com/en/posts/treemap-comparator-va-iterator/) with `floorKey`.
+| You need | Use |
+| --- | --- |
+| The smallest in front | The default `PriorityQueue` (a min-heap) |
+| Elements in real order | `poll()` one at a time, because a `for` loop gives a jumbled order |
+| The last booking before 10 o'clock | [`TreeMap`](https://steelreed.com/en/posts/treemap-comparator-va-iterator/) with `floorKey` |
+| The largest in front | `new PriorityQueue<>(Comparator.reverseOrder())` |
 
-To have the largest in front, reverse the comparator. This version is all over the internet, and it works until the day a large negative number shows up:
+Don't reverse the order with a subtraction, as this common version from the internet does:
 
 ```java
 PriorityQueue<Integer> max = new PriorityQueue<>((a, b) -> b - a);
@@ -144,7 +155,7 @@ max.offer(2_000_000_000);
 max.peek();                                   // -2000000000
 ```
 
-Two billion minus negative two billion is four billion, which doesn't fit in an `int` and wraps around to a negative number. So the heap puts negative two billion first. There is no exception, only a wrong result. Write `new PriorityQueue<>(Comparator.reverseOrder())` instead. It doesn't subtract, so it can't overflow.
+Two billion minus negative two billion is four billion, which doesn't fit in an `int` and wraps around to a negative number. The heap is in the wrong order with no exception. `reverseOrder()` doesn't subtract, so it can't overflow.
 
 ## Exercises
 

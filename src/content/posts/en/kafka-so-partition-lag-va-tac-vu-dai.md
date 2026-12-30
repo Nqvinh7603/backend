@@ -94,13 +94,13 @@ h.addNotRetryableExceptions(
 - Giving a new group no starting point, so `latest` skips the copied data.
 ::::
 
-The payments team sees lag growing. They raise the topic from 8 to 32 partitions, run a full 32 pods, and wait. The lag doesn't drop at all. The database behind it was already overloaded, and now it has to take connections from all 32 pods.
-
-Ordering suffers too. A key's partition is its hash modulo the number of partitions, so going from 8 to 32 moves most accounts somewhere else. During the switch, new events for an account are processed before old ones still waiting in the previous partition.
+The payments team sees lag growing. They raise the topic from 8 to 32 partitions and run 32 pods, but the lag doesn't drop. The database behind it was already overloaded, and now it has to take connections from all 32 pods.
 
 ## Finding the cause of consumer lag before adding pods
 
-Lag is the number of records in the partition that the group hasn't read yet. It tells you that you are behind, not why.
+**Lag tells you that you are behind, not why. Measure the write rate and the time per record before adding consumers.**
+
+Lag is the number of records in the partition that the group hasn't read yet.
 
 ```mermaid
 flowchart TB
@@ -111,25 +111,48 @@ flowchart TB
   D -- "no" --> F["Scale consumers, add partitions if needed"]
 ```
 
-Both questions in the picture can be answered with numbers. Look at the write rate first. If it jumped because of a promotion, wait it out and only make sure the lag stays within the retention time, because past that point records are deleted before you read them. If the write rate hasn't changed, measure how long one record takes. If it is clearly slower than before, go and find the query or API behind it. Only when both look normal and you still can't keep up is it time for more consumers.
+1. If the write rate jumped temporarily, wait, as long as lag stays within the retention time. Past it, records are deleted before you read them.
+2. If one record is clearly slower than before, find the query or API behind it.
+3. Only when both look normal and you still can't keep up, add consumers.
+
+Adding partitions also moves most keys, because a partition is the key's hash modulo the number of partitions. During the switch, new events may be processed before old ones.
 
 ## Calculating the partition count from measured throughput
 
-Say the peak is 5,000 messages a second at 500 bytes each. The write side is 2.5 MB a second, and one partition usually handles about 10 MB, so one is enough. On the read side, a load test shows that one consumer handles 400 messages a second, so you need 13. Take the larger number, add some room and choose 16, which divides evenly over 2, 4 or 8 pods.
+**Work out the partitions for both the write side and the read side, take the larger number and add some room.**
 
-Partitions can only be added. For topics with keys I create spare ones at the start so I never have to. If you end up with far too many, you create a new topic, copy the data over with MirrorMaker 2 and move each side across. Remember to choose the starting point for the group on the new topic, because the default `latest` skips everything you just copied.
+| Side | Peak of 5,000 messages a second, 500 bytes each | Needs |
+| --- | --- | --- |
+| Write | 2.5 MB a second; one partition usually handles about 10 MB | 1 |
+| Read | Load test: one consumer handles 400 messages a second | 13 |
+| Choice | Divides evenly over 2, 4 or 8 pods | 16 |
+
+Partitions can only be added, so give topics with keys spare ones at the start. If you have far too many, create a new topic, copy the data with MirrorMaker 2 and move each side across. Choose the group's starting point, because the default `latest` skips what you just copied.
 
 ## Sending a 20 MB file with a claim check
 
-Kafka limits a record to about 1 MB. Raising that means changing the topic, the brokers, the producer and the consumer, and one big record makes the small ones behind it wait. For a 20 MB file, upload it to S3 first and only then send a message with the object key, size and checksum. This is called a claim check. Give the bucket a deletion rule longer than the topic's retention.
+**Keep the big file on S3 and send a message with only what is needed to fetch it. This is called a claim check.**
+
+1. Upload the file to S3.
+2. Only then send a message with the object key, size and checksum.
+3. Give the bucket a deletion rule longer than the topic's retention.
+
+Kafka limits a record to about 1 MB. Raising that means changing the topic, brokers, producer and consumer, and a big record makes the small ones behind it wait.
 
 ## Long-running tasks that exceed max.poll.interval.ms
 
-Long jobs run into a different limit. If a consumer hasn't called `poll()` again within `max.poll.interval.ms`, 5 minutes by default, it is removed from the group and the record is delivered again from the start. When processing time is steady, lowering `max.poll.records` and raising that limit is enough. When it varies a lot, or the job calls several outside systems, split it into steps, each reading one topic and writing to the next. A slow step then shows up in its own lag. Don't bother raising `session.timeout.ms`; the background thread keeps sending heartbeats while you work.
+**A consumer that hasn't called `poll()` again within 5 minutes (the default) leaves the group, and its record is delivered again from the start.**
+
+| Processing time | What to do |
+| --- | --- |
+| Steady | Lower `max.poll.records`, raise `max.poll.interval.ms` |
+| Varies a lot, or calls several outside systems | Split into steps connected by topics; a slow step shows up in its own lag |
+
+Raising `session.timeout.ms` doesn't help, because the background thread keeps sending heartbeats while you work.
 
 ## Sending poison pills to a dead letter topic with Spring Kafka
 
-If every record fails, you notice the outage at once. One record that always fails, known as a poison pill, is harder to spot: the consumer keeps retrying it, and the records behind it in the same partition have to wait. With Spring Kafka, the configuration looks like this:
+**A record that always fails (a poison pill) makes the whole partition wait. Retry a few times, then send it to a dead letter topic.**
 
 ```java
 @Bean
@@ -146,7 +169,9 @@ DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> template) {
 // The DB fails all 4 times (first try + 3 retries) -> orders-dlt, the partition moves on; a deserialisation error -> DLT at once
 ```
 
-A database that is down for a few seconds is worth retrying. Bad JSON stays bad however often you try, so it goes straight to the dead letter topic. While retries are running the partition waits, and in exchange the order per key is kept. `@RetryableTopic` doesn't block the partition but gives up that order. And someone has to read `orders-dlt`, otherwise the failed records just sit there and nobody handles them.
+A database down for a few seconds is worth retrying. Bad JSON stays bad however often you try, so it goes straight to the dead letter topic.
+
+While retries run the partition waits, and in exchange the order per key is kept. `@RetryableTopic` doesn't block the partition but gives up that order. Someone has to read `orders-dlt`, otherwise nobody handles the failed records.
 
 ## Exercises
 

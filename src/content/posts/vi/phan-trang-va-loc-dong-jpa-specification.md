@@ -81,21 +81,27 @@ where p.factory in (?, ?)
 - `LIKE '%từ khoá%'` không dùng được index B-tree.
 ::::
 
-Trang `/products` tải cả bảng lên chỉ để hiện 12 sản phẩm. Người sửa đầu tiên thêm `@RequestParam int page`, và từ hôm đó link cũ không có `?page=` trả 400. Người thứ hai làm bộ lọc theo tên, hãng, khoảng giá bằng query method của Spring Data. Tiêu chí nào cũng có thể bỏ trống nên phải viết đủ tám method cho tám tổ hợp. Rồi có người gõ `?sort=passwordHash` lên thanh địa chỉ và nhận lỗi 500.
-
-Cả ba việc này Spring đều hỗ trợ sẵn.
+Trang `/products` tải cả bảng lên chỉ để hiện 12 sản phẩm. Người sửa đầu tiên thêm `@RequestParam int page`, thế là link cũ không có `?page=` trả 400. Người thứ hai làm bộ lọc bằng query method và phải viết tám method cho tám tổ hợp. Rồi có người gõ `?sort=passwordHash` và nhận lỗi 500.
 
 ## Dùng Pageable để đọc page, size và sort từ URL
 
-Khai một tham số kiểu `Pageable` trong controller là xong. Thiếu `page` thì nó lấy trang đầu, thiếu `size` thì lấy 20. Repository nhận nguyên `Pageable` đó và sinh ra `LIMIT` với `OFFSET`.
+**Khai một tham số `Pageable` trong controller, Spring tự đọc URL. Bạn chỉ cần giới hạn `size` và lọc tên cột sort.**
 
-Có hai con số nên chỉnh. `Pageable` đếm trang từ 0. Muốn khách thấy `?page=1` là trang đầu thì bật `spring.data.web.pageable.one-indexed-parameters=true`, và nhớ `Page.getNumber()` trả về vẫn đếm từ 0, view phải tự cộng 1. Số kia là `max-page-size`: mặc định 2000, quá rộng cho một trang danh sách. Đặt 50 thì `?size=100000` cũng chỉ lấy 50 dòng.
+Thiếu `page` thì lấy trang đầu, thiếu `size` thì lấy 20. Repository nhận `Pageable` và sinh ra `LIMIT` với `OFFSET`.
 
-`sort` là chữ do người ngoài gõ vào nên phải lọc. Giữ một tập tên cột được phép, tên lạ thì bỏ qua. Nối thêm `id` vào cuối, vì mười sản phẩm cùng giá mà không có gì phân định thì thứ tự giữa hai lần gọi có thể khác nhau, khách thấy một món ở cả trang 1 lẫn trang 2.
+| Cần chỉnh | Cách làm |
+| --- | --- |
+| Trang đếm từ 0 | Bật `spring.data.web.pageable.one-indexed-parameters=true`. `Page.getNumber()` vẫn đếm từ 0, view tự cộng 1 |
+| `max-page-size` mặc định 2000 | Đặt 50 thì `?size=100000` cũng chỉ lấy 50 dòng |
+| `sort` do người ngoài gõ vào | Chỉ nhận tên cột trong danh sách cho phép |
+
+Nối thêm `id` vào cuối `sort`. Nếu không, các sản phẩm cùng giá có thể đổi thứ tự giữa hai lần gọi, khách thấy một món ở cả trang 1 lẫn trang 2.
 
 ## Ghép điều kiện lọc động bằng JPA Specification
 
-`Specification<T>` là một mảnh của câu `WHERE`, viết bằng Java. Ba tiêu chí thì viết ba hàm, rồi ghép lại lúc chạy. Repository chỉ cần kế thừa thêm `JpaSpecificationExecutor<Product>` để có `findAll(spec, pageable)`.
+**Mỗi `Specification<T>` là một mảnh của câu `WHERE`. Viết mỗi tiêu chí một hàm, rồi ghép lại lúc chạy.**
+
+Repository kế thừa thêm `JpaSpecificationExecutor<Product>` để có `findAll(spec, pageable)`.
 
 ```java
 public static Specification<Product> factoryIn(Collection<String> factories) {
@@ -119,25 +125,31 @@ static Pageable safeSort(Pageable p) {
 // SQL: where p.factory in (?,?) and (p.price between ? and ? or p.price >= ?)
 ```
 
-Nhiều bài viết cũ, và cả AI, trả `null` khi tiêu chí trống. Với Spring Data JPA 4 (đi cùng Spring Boot 4) thì `allOf` ném `IllegalArgumentException: Other specification must not be null`. Trả `Specification.unrestricted()`, nghĩa là mảnh này không thêm điều kiện gì.
-
-`Product_` là class sinh ra lúc compile bởi `hibernate-processor`. Dùng nó thì đổi tên field sẽ báo lỗi compile ngay, còn viết `root.get("price")` thì tới lúc có người bấm lọc mới thấy lỗi.
-
-Khoảng giá trên URL nên là một chữ như `10-15-trieu`, tra trong enum `PriceRange`, không có thì bỏ qua. Tự cắt chuỗi rồi `parseInt` thì bạn phải tự xử lý mọi giá trị sai mà người ngoài gửi vào.
+- Tiêu chí trống thì trả `Specification.unrestricted()`. Trả `null` thì từ Spring Data JPA 4 (đi cùng Spring Boot 4), `allOf` ném `IllegalArgumentException: Other specification must not be null`.
+- `Product_` do `hibernate-processor` sinh lúc compile, đổi tên field là báo lỗi ngay. Viết `root.get("price")` thì tới lúc có người bấm lọc mới lỗi.
+- Khoảng giá trên URL là một chữ như `10-15-trieu`, tra trong enum `PriceRange`, không có thì bỏ qua.
 
 ## OR nhiều khoảng giá trong một Specification
 
-Khách tick hãng Apple, tick khoảng 10 tới 15 triệu và khoảng trên 20 triệu. Hai khoảng giá phải OR với nhau trước, xong mới AND với hãng. Hàm `priceInAnyRange` ở trên gom chúng vào một Specification chính vì vậy, và trong SQL bạn thấy cặp ngoặc bao quanh. Nối bằng `.and().or()` thì mất cặp ngoặc đó và kết quả lọc bị sai, bài tập 1 có ví dụ.
+**Các khoảng giá phải OR với nhau trước, rồi mới AND với hãng, nên gom chúng vào một Specification.**
 
-Nếu một điều kiện phải join sang bảng con, một sản phẩm có ba tag khớp sẽ hiện ba lần, nên thêm `query.distinct(true)`. Đừng fetch join bảng con trong câu có phân trang. Hibernate sẽ tải hết về rồi cắt trang trong RAM, chỉ để lại cảnh báo `HHH90003004` trong log.
+`priceInAnyRange` ở trên tạo cặp ngoặc bao quanh các khoảng giá. Nối bằng `.and().or()` thì mất cặp ngoặc đó và lọc sai, bài tập 1 có ví dụ.
 
-Còn một việc ở thanh số trang: link sang trang 2 phải mang theo mọi filter đang tick, còn khi khách đổi filter thì quay về trang 1.
+- Điều kiện phải join bảng con: thêm `query.distinct(true)`, nếu không sản phẩm có ba tag khớp sẽ hiện ba lần.
+- Đừng fetch join bảng con trong câu có phân trang. Hibernate tải hết về rồi cắt trang trong RAM, chỉ để lại cảnh báo `HHH90003004` trong log.
+- Link sang trang 2 phải mang theo mọi filter đang tick. Đổi filter thì quay về trang 1.
 
 ## So sánh Page, Slice và keyset pagination
 
-`Page` chạy thêm một câu `count(*)` để biết có bao nhiêu trang. Bảng vài chục nghìn dòng thì không đáng kể. Bảng vài triệu dòng với bộ lọc phức tạp thì câu đếm có khi lâu hơn cả câu lấy dữ liệu. Giao diện chỉ có nút "xem thêm" thì đổi sang `Slice`: nó lấy dư một dòng để biết còn nữa không, khỏi đếm.
+**Cần thanh số trang thì dùng `Page`, chỉ có nút "xem thêm" thì dùng `Slice`, đi sâu thì dùng keyset.**
 
-Cả hai vẫn dùng `OFFSET`, tức database đọc rồi bỏ đi mọi dòng phía trước. Khách hiếm khi bấm tới trang 500, nhưng job xuất dữ liệu thì đi hết. Chỗ đó dùng keyset, `WHERE id < :lastId ORDER BY id DESC LIMIT 12`, sâu cỡ nào cũng nhanh như trang đầu, đổi lại không nhảy thẳng tới trang 37 được. [Bài về thiết kế REST API](https://steelreed.com/posts/thiet-ke-rest-api-nang-cao/) đi kỹ hơn phần này.
+| Cách | Chi phí | Hợp với |
+| --- | --- | --- |
+| `Page` | Thêm một câu `count(*)`, có khi rất lâu khi bảng vài triệu dòng và bộ lọc phức tạp | Bảng vài chục nghìn dòng |
+| `Slice` | Lấy dư một dòng để biết còn nữa không, không đếm | Nút "xem thêm" |
+| Keyset: `WHERE id < :lastId ORDER BY id DESC LIMIT 12` | Sâu cỡ nào cũng nhanh như trang đầu, nhưng không nhảy thẳng tới trang 37 được | Job xuất dữ liệu |
+
+`Page` và `Slice` vẫn dùng `OFFSET`, tức database đọc rồi bỏ đi mọi dòng phía trước. [Bài về thiết kế REST API](https://steelreed.com/posts/thiet-ke-rest-api-nang-cao/) đi kỹ hơn phần này.
 
 ## Bài tập
 

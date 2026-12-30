@@ -87,11 +87,11 @@ Run `get`, `describe` to read the Events, `logs --previous`, then `exec`. Each s
 - A Service with no endpoints because its `selector` doesn't match the pod `labels`.
 ::::
 
-Your service needs 40 seconds to start. The liveness probe starts checking at second 10, checks every ten seconds, and after three failures the container is treated as dead. So at second 30 the container is restarted, the next run goes just like the last, and the app never finishes starting.
-
-The usual commands don't tell you why. `kubectl get pods` says `CrashLoopBackOff`. `kubectl logs` is almost empty, because it shows the container that was restarted a moment ago.
+Your service takes 40 seconds to start. The liveness probe checks from second 10, every ten seconds, and after three failures the container counts as dead. So at second 30 it is restarted, and the app never finishes starting. `kubectl get pods` only says `CrashLoopBackOff`, and `kubectl logs` is almost empty.
 
 ## Finding why a pod fails with kubectl describe and logs
+
+**Read the Events in `kubectl describe` and the log of the run that just died with `--previous`. These two are enough for most cases.**
 
 ```bash
 kubectl describe pod <pod> -n shop        # Events at the bottom: the real reason
@@ -101,13 +101,16 @@ kubectl port-forward svc/order-service 8080:80 -n shop
 kubectl rollout undo deploy/order-service -n shop
 ```
 
-The first two commands are enough for most cases. `describe` has an Events section at the bottom, and there you will find `Liveness probe failed`. `--previous` shows the log of the run that just died. Look at the exit code too: 1 means the app failed by itself, 137 means it was killed, for using too much memory or not stopping in time.
-
-If a pod stays in `Pending`, the Events say why it hasn't been placed on any node. `ImagePullBackOff` is usually a wrong tag, or a cluster that isn't allowed to pull the image.
+| Sign | Usually means |
+| --- | --- |
+| Exit code 1 | The app itself failed |
+| Exit code 137 | It was killed, for using too much memory or not stopping in time |
+| `Pending` | No node could take it, Events say why |
+| `ImagePullBackOff` | Wrong tag, or the cluster has no permission to pull the image |
 
 ## What the API server, controllers, scheduler and kubelet do
 
-The container was restarted although nobody typed a command. With Kubernetes you send in a declaration, for example that you want 3 pods running this image, and Kubernetes makes it so. A pod is one or a few containers that run together and share an IP. The API server takes the declaration and stores it in etcd. From then on, controllers keep comparing what exists with what was declared, and create whatever is missing.
+**You submit a description, such as 3 pods running this image, and Kubernetes makes it true and keeps it true.**
 
 ```mermaid
 flowchart LR
@@ -118,13 +121,18 @@ flowchart LR
   C["Client"] --> I["Ingress / Gateway"] --> SV["Service"] --> P["Ready pod"]
 ```
 
-The scheduler picks a machine (a node) for each pod, and the kubelet on that machine runs the containers and their probes. It was the kubelet that restarted your container, exactly as the declaration told it to.
+A pod is one or a few containers that run together and share an IP.
 
-It is also why, when a node dies in the middle of the night, the pods are created again on another node and nobody has to step in. A new pod has a new IP, so don't write a pod's IP down anywhere.
+1. The API server receives the description and stores it in etcd.
+2. Controllers compare what exists with what you described and create what is missing.
+3. The scheduler picks a machine (node) for each pod.
+4. The kubelet on that machine runs the container, calls the probes and restarts the container.
+
+When a node dies, its pods are created again elsewhere with new IPs, so never write a pod's IP down.
 
 ## Configuring probes, requests and limits in a Deployment
 
-The declaration below fixes the problem from the start of this post with a `startupProbe`:
+**For an app that starts slowly, add a `startupProbe`: liveness only runs once the app is up.**
 
 ```yaml
 apiVersion: apps/v1
@@ -149,21 +157,39 @@ spec:
           readinessProbe: { httpGet: { path: /actuator/health/readiness, port: 8080 } }
 ```
 
-`startupProbe` checks up to 30 times, 2 seconds apart, which gives the app 60 seconds. Liveness doesn't run during that time. Liveness should only check whether the app is still running. If it also checks the database, all your pods restart together when the database is slow. Readiness decides whether requests are sent to the pod yet, and a failure doesn't restart the container.
+| Probe | The question it answers | On failure |
+| --- | --- | --- |
+| `startupProbe` | Is the app up yet? At most 30 tries, 2 seconds apart, so 60 seconds | |
+| `livenessProbe` | Is the app still running? | Restarts the container |
+| `readinessProbe` | Can the pod take requests? | Stops sending requests, no restart |
 
-`requests` are the resources set aside, and the scheduler uses them to choose a node. `limits` are the maximum. Above the memory limit the container is killed with `OOMKilled`. Above the CPU limit it is only slowed down (throttled), and you see p99 go up without knowing why. That is why the file above sets a limit for memory and none for CPU.
+Don't let liveness check the database, or a slow database gets every pod restarted at once.
+
+`requests` is the amount reserved, which the scheduler uses to pick a node. `limits` is the maximum:
+
+- Over the memory limit, the container is killed with `OOMKilled`.
+- Over the CPU limit, it is only slowed down (throttling), and p99 rises for no obvious reason. That is why the file above sets no CPU limit.
 
 ## How a Service and an Ingress route requests to pods
 
-A Service gives a group of pods one fixed name, such as `order-service`, and spreads requests over the pods that match its `selector` and are ready. If a call doesn't get through, look at `endpointslices` as in the commands above. An empty list usually means that the `selector` and the `labels` don't match, or that no pod is ready yet.
+**A Service gives a group of pods one fixed name and spreads requests over pods that match its `selector` and are ready.**
 
-A `ClusterIP` Service can only be called from inside the cluster. To open it to the internet, put an Ingress or a Gateway in front and split requests by domain and path. [Part 2](https://steelreed.com/en/posts/kubernetes-cho-backend-dev-phan-2/) continues from here, together with ConfigMaps and Secrets.
+If you can't reach a Service, look at `endpointslices`. An empty list usually means the `selector` doesn't match the `labels`, or no pod is ready.
+
+`ClusterIP` only works from inside the cluster. To open it to the internet, put an Ingress or a Gateway in front, see [part 2](https://steelreed.com/en/posts/kubernetes-cho-backend-dev-phan-2/), which also covers ConfigMaps and Secrets.
 
 ## Choosing a Deployment, StatefulSet, DaemonSet or Job, and the HPA
 
-A Deployment treats all pods as the same and replaceable, which suits APIs and workers. With Kafka or a database, each pod needs its own name and disk, so use a StatefulSet. A log agent needs exactly one copy on each node, which is a DaemonSet. Something that runs once and is done, like a migration, is a Job.
+**Choose by whether pods can replace each other. For a Deployment, let the HPA set the number of pods by load.**
 
-With a Deployment you don't have to adjust `replicas` by hand. The HPA recalculates it from the load with `ceil(pods × current level / target)`. CPU is measured as a percentage of `requests`, so without `requests` the HPA can't calculate it. Exercise 1 lets you try a few numbers.
+| Kind | Use when | Example |
+| --- | --- | --- |
+| Deployment | All pods are alike | APIs, workers |
+| StatefulSet | Each pod needs its own name and disk | Kafka, databases |
+| DaemonSet | Exactly one pod per node | Log collection agent |
+| Job | Runs once and ends | Migrations |
+
+The HPA computes `ceil(pods × current level / target)`. CPU is a percentage of `requests`, so without `requests` the HPA can't compute it.
 
 ## Exercises
 

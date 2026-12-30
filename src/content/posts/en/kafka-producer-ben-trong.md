@@ -94,9 +94,11 @@ sequenceDiagram
 - Setting a topic codec different from the producer's, so the broker spends CPU recompressing.
 ::::
 
-A two-minute Kafka maintenance window had been announced. The ordering service calls `kafkaTemplate.send()` in its controller, and since `send()` is asynchronous, nobody worried. For exactly those two minutes the entire API timed out, including endpoints that never touch Kafka. The thread dump showed all 200 Tomcat threads standing inside `send()`.
+Kafka goes into a 2-minute maintenance. The order service calls `kafkaTemplate.send()` in its controller, and since `send()` is asynchronous, nobody worries. For exactly those two minutes the whole API times out, including endpoints that never touch Kafka. The thread dump shows all 200 Tomcat threads inside `send()`.
 
 ## send() blocks on missing metadata or a full buffer
+
+**Only the sending on the sender thread is asynchronous. The steps before it run on your thread and may have to wait.**
 
 ```mermaid
 flowchart TB
@@ -108,11 +110,16 @@ flowchart TB
   F -- "ack" --> E
 ```
 
-The first three steps in the picture run on your own thread: turn the key and value into bytes, pick a partition, put the record into a buffer called the `RecordAccumulator`. From there a separate thread, the sender thread, groups records into batches and sends them. Only this sending part is asynchronous.
+There are two places to wait, sharing one limit, `max.block.ms`, which defaults to 60 seconds:
 
-The first three steps have two places where they may wait. The producer needs to know how many partitions the topic has and who leads them (the metadata), and if it doesn't, it asks a broker and waits. The buffer is also only 32 MB, and when slow brokers let it fill up, you wait for free space. Both waits share one limit, `max.block.ms`, 60 seconds by default. When all 200 threads wait like this, Tomcat has none left to handle other requests.
+- Without metadata (how many partitions the topic has, who the leader is), the producer asks the broker and waits.
+- The `RecordAccumulator` buffer is only 32 MB. When a slow broker fills it, the producer waits for space.
+
+With all 200 threads waiting, Tomcat has none left for other requests.
 
 ## Lower max.block.ms so send() doesn't hold a thread for 60 s
+
+**Set `max.block.ms` to about 1.5 seconds. When it runs out the event has not been sent, so your code must check for the error.**
 
 ```java
 Properties p = new Properties();
@@ -132,29 +139,46 @@ producer.send(record, (meta, ex) -> {
 // TimeoutException: Topic orders not present in metadata after 1500 ms.
 ```
 
-With Kafka's plain producer, `send()` still returns normally after those 1.5 seconds and the error is in the `Future`, so code that checks neither the `Future` nor the callback won't know the send failed. `KafkaTemplate` checks it for you and throws right away. Either way the event has not been sent. If you can't afford to lose it, don't send it inside the request; write it to an [outbox table](https://steelreed.com/en/posts/kafka-dual-write-exactly-once-va-thu-tu/) in the same transaction as the order.
+| How you send | After 1.5 seconds |
+| --- | --- |
+| Kafka's plain producer | `send()` still returns normally, the error is in the `Future` and the callback |
+| `KafkaTemplate` | Checks for you and throws right away |
 
-Look at the `REQUEST_TIMEOUT_MS` line. `delivery.timeout.ms` must be at least `linger.ms` plus `request.timeout.ms`, and `request.timeout.ms` alone is 30 seconds by default. Remove the line and the producer won't start: `delivery.timeout.ms should be equal to or larger than linger.ms + request.timeout.ms`.
+If you can't afford to lose the event, don't send it inside the request. Write it to an [outbox table](https://steelreed.com/en/posts/kafka-dual-write-exactly-once-va-thu-tu/) in the same transaction as the order.
 
-The callback runs on the sender thread, and every batch of this producer goes through that thread. If the callback writes to a database, a slow database slows down sending too. In the callback, only count metrics and write logs.
+- `delivery.timeout.ms` must be at least `linger.ms` plus `request.timeout.ms`. Without the `REQUEST_TIMEOUT_MS` line, the 30-second default stops the producer from starting: `delivery.timeout.ms should be equal to or larger than linger.ms + request.timeout.ms`.
+- The callback runs on the sender thread, which every batch goes through. Only count metrics and log there, never write to a database.
 
 ## Raise linger.ms for fewer requests and better compression
 
-`linger.ms` is the longest the sender thread waits for a batch to fill up. Measured on Kafka 4.3 at 5,000 messages a second of 179 bytes each: at 0 it took 14,333 requests, at 5 it took 554, about 26 times fewer, and acks came about 3 ms later. At 20 it took 147 requests and about 11 ms. The default has been 5 since Kafka 4.0, and in most cases you can leave it.
+**Waiting a few milliseconds for a fuller batch means fewer requests and better compression. Since Kafka 4.0 the default is 5.**
 
-Compression works on the whole batch, so fuller batches compress better. JSON shrinks to about a tenth with `zstd` and a fifth with `lz4`. I use `lz4` for ordinary flows and `zstd` for large topics such as logs.
+Measured on Kafka 4.3 with 5,000 messages per second of 179 bytes each:
 
-For records without a key, the producer stays with one partition until it has sent about a batch, then switches, and it avoids slow brokers. If an old tutorial tells you to set `partitioner.class` to `DefaultPartitioner`, skip that step; the class is gone from Kafka 4.
+| `linger.ms` | Requests | Extra ack delay |
+| --- | --- | --- |
+| 0 | 14,333 | |
+| 5 | 554, about 26 times fewer | About 3 ms |
+| 20 | 147 | About 11 ms |
+
+- Compression works on the whole batch. For JSON, `zstd` gets to about a tenth and `lz4` to about a fifth. I use `lz4` for normal traffic and `zstd` for large topics such as logs.
+- Records without a key go to one partition until about a batch is full, then switch, and the producer avoids slow brokers by itself.
+- Ignore old guides that set `partitioner.class` to `DefaultPartitioner`. That class is gone in Kafka 4.
 
 ## Limit retries with delivery.timeout.ms
 
-Many configs contain `retries=30`, meaning "try plenty of times to be safe". Kafka's own default is far higher, practically unlimited, and retrying only stops when `delivery.timeout.ms` runs out, counted from the moment you call `send()`. With 30, the producer may use up its attempts before the partition has a new leader. When the log says `TimeoutException: Expiring N record(s)`, the records waited longer than that limit, and raising `retries` changes nothing.
+**Don't set `retries=30`. The default is almost unlimited, and retrying stops when `delivery.timeout.ms` runs out, counted from the `send()` call.**
+
+With 30, the producer may use up all its retries before the partition has a new leader. If the log shows `TimeoutException: Expiring N record(s)`, the record is past this deadline, and raising `retries` changes nothing.
 
 ## A hung transaction stops read_committed consumers
 
-Kafka lets you send several records to several partitions in one transaction. A consumer set to `read_committed` only reads up to the first record of the oldest open transaction. That position is called the LSO (last stable offset). Records from other producers behind it have to wait as well, even if they are already committed. From the outside you see lag growing steadily and no error anywhere.
+**A `read_committed` consumer reads only up to the first open transaction, so a hung transaction makes lag grow with no error.**
 
-So keep transactions under a second and don't call a slow API or database in the middle. Give each pod a fixed `transactional.id`. A new pod with the same id gets a new epoch, the broker rejects the old pod if it comes back to life, and the unfinished transaction is cleaned up. With a random id, a new pod can neither block the old one nor clean up its unfinished transaction.
+The position where it stops is called the LSO (last stable offset). Records from other producers after it have to wait, even if committed.
+
+- Keep transactions under a second, and don't call slow APIs or databases in the middle.
+- Give each pod a fixed `transactional.id`. A new pod with the same id makes the broker reject the old one (through a new epoch) and clean up the unfinished transaction. A random id can't do that.
 
 ## Exercises
 

@@ -114,23 +114,25 @@ Let the PUT run when the client sends no `If-Match`: A then B both get `200`, th
 - A transfer causes a false `412`; how would you split the version?
 ::::
 
-A flight has 100 seats, and 400 booking requests arrive at the same moment. The code reads how many seats are left, sees more than 0, subtracts 1 and writes the new number back. When it finishes, the booking table holds 400 tickets and the seat column still says 87 are free.
-
-Many requests read the same number and overwrote each other. The fixes below were all measured on this same job, with 32 threads on MySQL 8.4.
+A flight has 100 seats, and 400 booking requests arrive at once. The code reads the seats left, sees more than 0, subtracts 1 and writes it back. The result is 400 tickets with the seat column still at 87, because many requests read the same number and overwrote each other. The fixes below were measured with 32 threads on MySQL 8.4.
 
 ## synchronized only locks within one JVM
 
-The first idea many people have is to put `synchronized` on the booking method. The test passes. Production runs three instances and oversells again, because each JVM has its own lock and knows nothing about the other two. The seats live in the database, so the locking has to happen there too.
+**With three instances in production, `synchronized` still oversells, because each JVM holds its own lock.**
+
+The seat count lives in the database, so the locking has to happen there too.
 
 ## SELECT FOR UPDATE makes later requests wait
 
-`SELECT ... FOR UPDATE` reads a row and keeps it locked until the transaction ends. A second request has to wait, and when its turn comes it sees the reduced number. This is called pessimistic locking. It sold exactly 100 tickets, nobody had to retry, and it took 266 ms.
+**`SELECT ... FOR UPDATE` locks the row until the transaction ends, so the next request waits and then reads the reduced count.**
 
-The downside is that every waiting request holds a connection. If you call the airline's API while holding the lock and it takes 8 seconds to answer, every request behind you waits another 8 seconds.
+This is called pessimistic locking: exactly 100 tickets, no retries, 266 ms.
+
+Every waiting request holds a connection. Call an airline API that takes 8 seconds while holding the lock, and every request behind you waits 8 more seconds.
 
 ## A conditional UPDATE checks and decrements in one statement
 
-If all you do is count seats, you don't need to lock first:
+**To subtract from one number, use a single conditional `UPDATE`: exactly 100 tickets in 203 ms, the fastest in this post.**
 
 ```java
 public interface FlightRepository extends JpaRepository<Flight, Long> {
@@ -151,27 +153,46 @@ class Flight {
 }
 ```
 
-`decrementIfAvailable` returns 1 when the seat is yours and 0 when the flight is full, and no other request can get in between the check and the decrement. Exactly 100 tickets in 203 ms, the fastest of the lot. For stock, seats or the remaining uses of a discount code, I try this first. When you need to read a few more tables before you know whether the booking is allowed, go back to `findForUpdate`.
-
-One thing to watch: a hand-written `update` does not bump `version`. If other code edits the flight through the entity and relies on `@Version`, add `f.version = f.version + 1` to this statement.
+- `decrementIfAvailable` returns 1 when booked and 0 when sold out. No request can get in between the check and the subtraction.
+- I try this first for stock, seats and coupon uses.
+- If deciding needs several other tables, use `findForUpdate`.
+- A hand-written `update` doesn't increase `version`. If other code relies on `@Version`, add `f.version = f.version + 1`.
 
 ## Optimistic locking rejects customers under heavy contention
 
-The `@Version` field above is the third approach, optimistic locking. Nothing is locked on read. On write, if somebody changed the row first, `version` no longer matches, the statement changes 0 rows and you get an `OptimisticLockException`. Read again, try again.
+**Optimistic locking takes no lock when reading and only fails the write if `version` has changed. It fits rows people rarely edit together.**
 
-Used for selling tickets, it still sold exactly 100, but 176 customers got an error while there were seats available. Only one writer wins each round, everybody else starts over, and after five failed attempts they get an error. That added up to 1,028 retries and 484 ms.
+If someone changed the row first, your write changes 0 rows and you get `OptimisticLockException`, then read again and retry.
 
-Where it fits is a customer profile form that stays open for five minutes before someone hits save, and that two people rarely edit at once. Keep the retry loop outside the transaction, and don't use a last-modified time as the `version`, because two writes in the same second can carry the same value and overwrite each other.
+| Case | Result |
+| --- | --- |
+| Selling tickets | Exactly 100 tickets in 484 ms, but 1,028 retries and 176 customers got an error with seats still left, after five tries |
+| A customer profile form, saved five minutes after opening | A good fit, since two people rarely edit the same customer |
+
+- Keep the retry loop outside the transaction.
+- Don't use the last-modified time as `version`, because two writes in the same second may carry the same value.
 
 ## A Redis lock that expires midway oversells seats
 
-Some teams put a lock in Redis in front of the database. It needs an expiry time (TTL) so that it frees itself if the machine holding it dies. For this measurement the TTL was 5 ms, shorter than the work inside, and it sold 311 tickets. The holder wasn't done when the lock expired, someone else took it, and both of them wrote. With a 5-second TTL, a long garbage collection pause or a slow network causes the same bug, only less often.
+**A Redis lock has an expiry time (TTL). If it expires before the work is done, someone else takes the lock and both write.**
 
-Adding `version` to the write brings it back to exactly 100 tickets, because the write from a request that lost the lock changes 0 rows. The `version` column is doing the job of a fencing token here. It cost 2,351 ms and 211 customers wrongly turned away, so don't bring in a Redis lock just to protect one database row. It is worth using when the exclusive work lives outside the database, see [reviewing a Redis distributed lock](https://steelreed.com/en/posts/redis-distributed-lock-review/).
+The TTL is needed so the lock is released when its holder dies.
+
+| Approach | Measured result |
+| --- | --- |
+| TTL of 5 ms, shorter than the work inside | 311 tickets |
+| TTL of 5 seconds | Rarer, but it still fails when the JVM pauses long for garbage collection or the network is slow |
+| Adding `version` to the write | Exactly 100 tickets in 2,351 ms, 211 customers turned away with seats left |
+
+`version` does the job of a fencing token: the write from a request that lost the lock changes 0 rows. A Redis lock is only worth using when the exclusive work lives outside the database, see [reviewing a Redis distributed lock](https://steelreed.com/en/posts/redis-distributed-lock-review/).
 
 ## Locking two rows in id order to avoid deadlocks
 
-An sends money to Binh just as Binh sends money to An. Each side locks the sender's account and waits for the other one, and InnoDB has to kill one of them with error 1213. Locking in id order solves it: `SELECT ... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. A `version` column doesn't save you here, because every `UPDATE` holds its row lock until commit. The retry loop for error 1213 is written out in [the transaction post](https://steelreed.com/en/posts/transaction-isolation-locking/).
+**When locking several rows, always lock in id order: `SELECT ... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`.**
+
+An and Binh send each other money at the same time. Each side locks the sender's account and waits for the other, and InnoDB has to cancel one with error 1213.
+
+A `version` column doesn't prevent this, because every `UPDATE` holds its row lock until commit. The retry loop is in [the transaction post](https://steelreed.com/en/posts/transaction-isolation-locking/).
 
 ## Exercises
 

@@ -82,13 +82,14 @@ Keep sending at about 80% of the provider's quota. Each user gets only a few pro
 - Never deleting dead tokens, so every campaign sends to them.
 ::::
 
-At eight in the evening marketing sends 5 million promotional pushes. In the same minute somebody is standing at the login screen waiting for a one-time code. Both kinds of message share one topic with 12 partitions, so the code queues behind millions of discount offers and arrives 4 minutes later, already expired.
-
-The servers weren't overloaded that evening. The system sends 16 million messages a day, which is only about 185 per second. The cause was urgent messages queuing behind messages that weren't urgent.
+At eight in the evening marketing sends 5 million promotional pushes, while somebody is waiting for a one-time code to log in. Both kinds of message share one topic with 12 partitions, so the code arrives 4 minutes later, already expired. The servers aren't overloaded: 16 million messages a day is only about 185 per second.
 
 ## Split queues by channel and priority
 
-Split along two lines: the channel (push, SMS, email) and the urgency (login codes, transactions, promotions). `otp-sms` has its own workers that are always running, and `marketing-push` can be as slow as it likes without affecting them. Splitting by channel helps in another way: when the email provider is slow, only email is late.
+**Give each channel and each urgency level its own queue, so urgent messages never wait behind messages that aren't urgent.**
+
+- **By urgency:** `otp-sms` has its own workers that are always running, so a slow `marketing-push` can't delay login codes.
+- **By channel:** when the email provider is slow, only email is late.
 
 ```mermaid
 flowchart LR
@@ -102,19 +103,29 @@ flowchart LR
   W --> P["APNs, FCM, SMS, email"]
 ```
 
-The order service calls the notification API and gets a `202` right away. The API validates the data, checks whether the user has turned this kind of message off, renders the text, writes a row with status `PENDING` and puts it in the queue. Don't call SendGrid directly while processing an order, because on the day SendGrid takes 10 seconds to answer, your checkout page takes 10 seconds too. The database and the queue are two separate systems, so for messages that must not be lost, connect the two steps with an [outbox](https://steelreed.com/en/interview/messaging-kafka/kafka-dual-write-outbox/).
+The API validates the data, checks whether the user has turned this kind of message off, renders the text, writes a `PENDING` row, enqueues it and returns `202`. Don't call SendGrid directly while processing an order: when SendGrid takes 10 seconds, checkout takes 10 seconds too.
+
+The database and the queue are two separate systems, so for messages that must not be lost, connect the two steps with an [outbox](https://steelreed.com/en/interview/messaging-kafka/kafka-dual-write-outbox/).
 
 ## Prevent duplicate notifications in the API and the worker
 
-A queue may deliver a job twice, and the calling service may retry as well. For email that's a nuisance. For SMS it costs real money, and a customer with two different codes won't know which one to type.
+**Block duplicates in both the API and the worker, because the calling service may retry and the queue may deliver a job twice.**
 
-At the API, the caller sends a key such as `order-98765-confirmed`. That column has a `UNIQUE` constraint, and a key seen before returns the earlier result.
+| Where | How |
+| --- | --- |
+| API | The caller sends a key such as `order-98765-confirmed`, the column is `UNIQUE`, a key seen before returns the earlier result |
+| Worker | An `UPDATE` turns `PENDING` into `SENDING` before sending, 0 rows means another worker is on it |
 
-In the worker, claim the job before sending with an `UPDATE` that turns `PENDING` into `SENDING`. If it changes 0 rows, another worker is on it. `SENDING` is only valid for a few minutes, and after that someone else may take the job over, in case the worker died partway through.
+`SENDING` is only valid for a few minutes, so someone else can take over if the worker dies partway through.
 
-One case can still send twice: the message is sent and the worker dies before writing `SENT`. You can't rule that out completely from your side. For push, attach a fixed id so the phone replaces the old notification with the new one: `apns-collapse-id` on iOS, `tag` on Android. Many people use FCM's `collapse_key` for this, but it only merges messages that haven't reached the phone yet. For SMS, ask the provider whether they accept a deduplication key.
+If the worker dies after sending but before writing `SENT`, the message still goes out twice, and you can't rule that out completely from your side:
+
+- **Push:** attach a fixed id so the new notification replaces the old one, `apns-collapse-id` on iOS, `tag` on Android. FCM's `collapse_key` only merges messages that haven't reached the phone yet.
+- **SMS:** a duplicate costs real money, so ask the provider whether they accept a deduplication key.
 
 ## Classify errors for retry or the dead letter queue
+
+**Retry only temporary errors. Permanent errors and exhausted retries go to the dead letter queue, which holds messages that failed.**
 
 ```java
 SendResult handle(Notification n) {                              // n.attempt() starts at 1 and travels with the message
@@ -133,15 +144,22 @@ SendResult handle(Notification n) {                              // n.attempt() 
 }
 ```
 
-Timeouts, 5xx and 429 are temporary, so wait a little and try again. The wait grows each time and has a random part, so that a hundred workers don't all come back at once. A wrong phone number or an uninstalled app gives the same result however often you try, so send it to the dead letter queue and delete the token. Drop a login code that has expired; sending it late only confuses people.
+- **Timeout, 5xx, 429:** wait and try again. The wait grows each time and has a random part, so a hundred workers don't all come back at once.
+- **Wrong phone number, uninstalled app:** send it to the dead letter queue and delete the token.
+- **Expired login code:** drop it, because sending it late only confuses people.
 
-Retries have to go through a queue that supports delays. SQS has this built in, RabbitMQ can do it with a TTL and a dead letter exchange, and Kafka needs extra topics you build yourself, which is worth weighing when you [choose between Kafka and RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+Retries go through a queue that supports delays. SQS has this built in, RabbitMQ uses a TTL and a dead letter exchange, and Kafka needs extra topics you build yourself. Weigh this when you [choose between Kafka and RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
 ## Rate limits by provider quota and by user
 
-At the peak of a campaign the system needs about 2,800 messages per second. Adding workers is easy, but the provider has its own ceiling, and going over it earns you a flood of 429s. Put one limiter for the whole cluster at about 80% of the quota; separate limits in each worker still add up to too much. When you get a `429` with `Retry-After`, slow the whole channel down.
+**Limit the sending rate by the provider's quota for the whole cluster, and limit promotions for each user.**
 
-The second limit is per user, so customers aren't annoyed: two promotions a day, none at night. Login codes and security alerts are exempt, though you should stop anyone from requesting codes non-stop. Push isn't guaranteed to arrive either, so keep a copy of messages about orders and payments inside the app.
+| Limit | Level | Note |
+| --- | --- | --- |
+| Provider | About 80% of the quota, shared by the cluster | Separate limits in each worker still add up to too much. On `429` with `Retry-After`, slow the whole channel |
+| User | Two promotions a day, none at night | Login codes and security alerts are exempt, but stop anyone requesting codes non-stop |
+
+A campaign peak needs about 2,800 messages per second, and more workers can't get past the provider's ceiling. Push isn't guaranteed to arrive, so keep a copy of messages about orders and payments inside the app.
 
 ## Exercises
 

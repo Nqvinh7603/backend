@@ -82,11 +82,11 @@ flowchart TD
 - Dùng `@SneakyThrows` với `@Transactional`, báo lỗi mà transaction vẫn commit.
 ::::
 
-Luồng đặt phòng có bảy bước, nằm trong một method `@Transactional`. Khi sàn chỉ có homestay thì đọc từ trên xuống là hiểu. Rồi có thêm căn hộ: phải xem toà nhà có mở cửa không, và báo cho ban quản lý. Dev thêm `if (type == APARTMENT)` vào hai bước. Resort cần đặt cọc, villa cần chủ nhà xác nhận. Tới lúc này bước nào cũng có nhánh, và mỗi lần thêm một loại là phải sửa class mà mọi loại khác đang dùng chung.
-
-Thứ tự bảy bước ở mọi loại đều giống nhau, chỉ nội dung vài bước là khác. [Strategy ở bài trước](https://steelreed.com/posts/design-pattern-qua-refactor/) thay cả cách làm. Ở đây cần giữ nguyên thứ tự và chỉ thay nội dung vài bước.
+Luồng đặt phòng có bảy bước trong một method `@Transactional`. Có thêm căn hộ, dev thêm `if (type == APARTMENT)` vào hai bước. Resort cần đặt cọc, villa cần chủ nhà xác nhận, và giờ bước nào cũng có nhánh. Thứ tự bảy bước ở mọi loại đều giống nhau, chỉ nội dung vài bước là khác, nên không cần thay cả cách làm như [Strategy ở bài trước](https://steelreed.com/posts/design-pattern-qua-refactor/).
 
 ## Template Method giữ thứ tự các bước ở lớp cha
+
+**Lớp cha giữ thứ tự bước trong một method `final`, lớp con chỉ điền nội dung vài bước.**
 
 ```java
 abstract class BookingTemplate {
@@ -108,25 +108,32 @@ abstract class BookingTemplate {
 // villa (không override gì):  OK [nights locked, email guest]
 ```
 
-Cách này tên là Template Method. Lớp con không đổi được thứ tự vì `book` là `final`, cũng không bỏ được phần kiểm số khách vì `validate` là `private`. Nó chỉ ghi đè hai method để trống, gọi là hook. Villa không ghi đè gì vẫn đặt được.
+| Khai báo | Dùng cho | Lớp con |
+| --- | --- | --- |
+| `final`, như `book` | Thứ tự các bước | Không đổi được |
+| `private`, như `validate` | Bước không được bỏ | Không ghi đè được |
+| `abstract` | Bước loại nào cũng phải có, như cách xác nhận đơn | Compiler bắt phải viết |
+| Method rỗng (hook), như `afterBooked` | Bước tuỳ chọn | Quên viết thì compiler không báo |
 
-Hook rỗng có nhược điểm là loại mới quên viết thì compiler không báo. Bước nào loại nào cũng phải có, như cách xác nhận đơn, thì khai `abstract` để compiler bắt buộc lớp con viết.
-
-Còn để `validate` là `protected` "cho linh hoạt" thì sớm muộn có lớp con ghi đè nó, quên gọi `super`, và từ hôm đó không còn ai kiểm sức chứa. Nếu chưa quen phân biệt các loại method này thì đọc trước [abstract class và interface](https://steelreed.com/posts/abstract-class-va-interface/).
+Để `validate` là `protected` thì sớm muộn có lớp con ghi đè nó, quên gọi `super`, và không còn ai kiểm sức chứa. Các loại method này có trong bài [abstract class và interface](https://steelreed.com/posts/abstract-class-va-interface/).
 
 ## Proxy của Spring bỏ qua @Transactional trong template
 
-`lockAndPrice` dùng `FOR UPDATE` nên phải chạy trong transaction, và nhiều người sẽ gắn `@Transactional` lên `book`. Nhưng `book` là `final`. Spring mở transaction nhờ một lớp con sinh ra lúc chạy (proxy CGLIB), mà method `final` thì lớp con không ghi đè được. Lời gọi chạy thẳng trên object proxy, nơi các dependency còn `null`, và không có transaction nào. Hãy đặt `@Transactional` ở `BookingService` bên ngoài, nơi gọi vào template.
+**Đặt `@Transactional` ở `BookingService` bên ngoài, nơi gọi vào template. Đặt trong template thì nó không có tác dụng.**
 
-Gắn `@Transactional(propagation = REQUIRES_NEW)` lên một bước như `afterBooked` cũng không có tác dụng. Template gọi nó bằng `this`, không đi qua proxy, annotation bị bỏ qua mà không báo gì. Bước nào cần transaction riêng thì chuyển sang bean khác. [Cạm bẫy của @Transactional](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/) nói kỹ chỗ này.
+| Viết | Chuyện xảy ra |
+| --- | --- |
+| `@Transactional` trên `book` | `book` là `final` nên proxy CGLIB, lớp con Spring sinh ra lúc chạy, không ghi đè được. Lời gọi chạy trên proxy, nơi dependency còn `null`, và không có transaction |
+| `REQUIRES_NEW` trên `afterBooked` | Template gọi bằng `this`, không đi qua proxy, annotation bị bỏ qua mà không báo gì |
+| `@SneakyThrows` của Lombok | Checked exception không làm rollback, đặt phòng báo lỗi mà dữ liệu vẫn commit |
 
-Thấy `@SneakyThrows` của Lombok trong luồng này thì cũng nên kiểm tra lại. Nó cho phép ném checked exception mà không cần khai `throws`, trong khi Spring mặc định chỉ rollback với `RuntimeException` và `Error`. Kết quả là đặt phòng báo lỗi mà dữ liệu vẫn commit.
+Bước nào cần transaction riêng thì chuyển sang bean khác. Xem thêm [cạm bẫy của @Transactional](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/).
 
 ## Chuyển sang composition khi các biến thể kết hợp với nhau
 
-Mỗi class Java chỉ có một lớp cha. Khách doanh nghiệp có luật riêng, ở dài ngày có luật riêng, và một đơn có thể vừa là căn hộ vừa có cả hai. Khi phải đặt tên lớp như `CorporateLongStayApartmentBooking` thì kế thừa không còn phù hợp.
+**Một đơn có thể vừa là căn hộ vừa có luật doanh nghiệp, mà class chỉ có một lớp cha. Lúc đó hãy ghép danh sách luật.**
 
-Lúc đó chuyển sang composition. Mỗi luật là một object, mỗi loại chỗ ở là một danh sách luật:
+Phải đặt tên lớp như `CorporateLongStayApartmentBooking` là dấu hiệu kế thừa không còn phù hợp.
 
 ```java
 interface BookingRule { void check(Homestay h, BookingRequest r); }
@@ -139,9 +146,13 @@ Map<ListingType, BookingPolicy> policies = Map.of(
     VILLA,     new BookingPolicy(List.of(GUEST_LIMIT), List.of(EMAIL_GUEST)));
 ```
 
-Thêm một luật là thêm một phần tử vào danh sách, và từng luật có test của nó. Nhược điểm là không còn thấy cả luồng ở một chỗ, muốn biết villa chạy những gì phải đọc phần khai báo policy. Cũng dễ quên khai một loại, nên trong constructor hãy duyệt `ListingType.values()` và ném lỗi nếu thiếu. App sẽ dừng lúc khởi động với câu `no policy for APARTMENT`, trước khi có khách nào đặt.
+| | Template Method | Composition |
+| --- | --- | --- |
+| Chọn khi | Hai ba loại, thứ tự ổn định | Biến thể kết hợp với nhau, hoặc lớp con ghi đè quá nửa số bước |
+| Được | Thấy cả luồng ở một chỗ | Thêm luật là thêm một phần tử, mỗi luật có test riêng |
+| Mất | Chỉ có một lớp cha | Phải đọc khai báo policy mới biết villa chạy những gì |
 
-Với hai ba loại và thứ tự bước ổn định, mình vẫn dùng Template Method vì dễ đọc hơn. Khi lớp con phải ghi đè quá nửa số bước, hoặc các biến thể bắt đầu kết hợp với nhau, thì chuyển sang composition.
+Để khỏi quên khai một loại, duyệt `ListingType.values()` trong constructor và ném lỗi nếu thiếu. App sẽ dừng lúc khởi động với câu `no policy for APARTMENT`.
 
 ## Bài tập
 

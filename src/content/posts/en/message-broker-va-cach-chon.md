@@ -116,13 +116,11 @@ Start it again under a new group `notification-v2` with `auto-offset-reset=lates
 - Why key by the sender account, and which partition do all events land in here?
 ::::
 
-The method that creates an order calls Inventory, Notification and Analytics over HTTP, one after another, about 50 ms each. The customer waits 150 ms. One afternoon Analytics goes down, and the whole shop stops taking orders because of a service that counts things.
-
-In a chain like this the times add up and the availabilities multiply. If each service is up 99.9% of the time, all three are up together only about 99.7% of it. Next month a Loyalty service wants to hear about new orders so it can award points, and you open the ordering code again to add a fourth call.
+The method that creates an order calls Inventory, Notification and Analytics over HTTP in turn, about 50 ms each, so the customer waits 150 ms. One afternoon Analytics goes down, and the whole shop stops taking orders. In a chain, times add up and availabilities multiply: three services at 99.9% are up together only about 99.7% of the time.
 
 ## Sending events through a message broker instead of chained HTTP calls
 
-With an HTTP call, both sides have to be running at the same moment. A message broker is software in the middle that holds messages. The sender writes a message to the broker and gets on with other work, and the receiver reads it when ready.
+**A broker holds messages in the middle, so the sender writes and moves on, and a dead receiver no longer stops orders.**
 
 ```mermaid
 flowchart TB
@@ -133,19 +131,33 @@ flowchart TB
   X -.->|"new consumer, producer unchanged"| E["Loyalty"]
 ```
 
-The order service sends one `OrderCreated` message to a topic, which takes a few milliseconds, and answers the customer. Each service behind it is a consumer group and receives every message. When Analytics is down its messages wait in the broker, and it carries on reading once it is back. Loyalty arrives later and simply subscribes to the topic, without a single change in the ordering code.
+| Situation | Chained HTTP calls | Through a broker |
+| --- | --- | --- |
+| Customer waits | The total of every service | A few milliseconds to write the message |
+| Analytics goes down | No orders | Messages wait, reading resumes when it is back |
+| Adding Loyalty | Change the ordering code | Loyalty subscribes to the topic |
 
-Don't move everything over. The customer needs to know right away whether the card was declined, so leave that call synchronous. And don't send a command to the broker and then sit waiting for a reply on another topic. Both sides still have to be up at the same time, just as with HTTP, only now it is harder to debug.
+Each service behind the broker is a consumer group and receives every message.
+
+Keep calls synchronous when the customer needs the answer right away, such as a declined card. Don't send a command and then wait for a reply on another topic: both sides still have to be up together, and it is harder to debug.
 
 ## Putting a message broker in front of the database for write spikes
 
-On a normal day, tracking events are written straight to the database. During a sale they reach 30,000 writes a second, the database can take 8,000, and it goes down.
+**The broker holds the writes the database can't take, and workers write them in batches. The price is data that arrives late.**
 
-With a broker in between, the messages queue up there while workers take messages out at the pace the database can handle and write them in batches. Work out the storage beforehand. There are 22,000 extra messages every second, so a ten-minute peak leaves about 13 million of them, and it takes another 27 minutes or so after the peak to write them all. Whoever reads the reports has to accept numbers that are half an hour old.
+| During the sale | Number |
+| --- | --- |
+| Writes arriving | 30,000 a second |
+| What the database can take | 8,000 a second |
+| Extra | 22,000 a second |
+| Piled up after a 10-minute peak | About 13 million messages |
+| Time to clear the pile | Another 27 minutes or so |
+
+Work out the storage for that many messages beforehand. Whoever reads the reports has to accept numbers half an hour old.
 
 ## Fixing dual writes with a transactional outbox
 
-A broker brings new failures, and the first one sits in code that beginners often write. Saving the order and then sending a message means writing to two places (a dual write), and nothing guarantees that both succeed.
+**Saving the order and then sending a message writes to two places, and one can fail. Write the event in the order's own transaction.**
 
 ```java
 // Wrong: dual write. If send fails after commit, nobody learns the order exists.
@@ -166,13 +178,15 @@ public void placeOrderWithOutbox(Order order) {
 // Consumers store processed event ids (UNIQUE) to skip duplicates.
 ```
 
-The second version is called a transactional outbox. The event sits in the database next to the order, and a separate process reads that table and sends it on. That process can send a message and die before marking it as sent, so it sends it again next time. Every consumer therefore has to cope with the same message arriving twice (be idempotent), usually by storing the ids it has processed.
+This is a transactional outbox: a separate process reads the outbox table and sends. It can send and then die before marking the message, so it sends again next time. Therefore:
 
-Two more things are worth sorting out from day one. A message that keeps failing needs a separate place to go, called a dead letter queue, or it blocks the ones behind it. And the message format is an API: change `amount` from a number to a string and every consumer reading it breaks.
+- Consumers must cope with a message arriving twice (be idempotent), usually by storing processed ids.
+- A message that keeps failing goes to a dead letter queue, or it blocks the ones behind it.
+- The message format is an API: change `amount` from a number to a string and every consumer reading it breaks.
 
 ## Choosing a PostgreSQL table, RabbitMQ, Kafka or Redis as a queue
 
-For a few thousand jobs a day with PostgreSQL already running, I keep the jobs in a table and use it as the queue. `FOR UPDATE SKIP LOCKED` stops two workers from taking the same row.
+**For a few thousand jobs a day, a PostgreSQL table is enough. You need a broker only when load or usage outgrows it.**
 
 ```sql
 WITH next AS (
@@ -187,9 +201,17 @@ FROM next WHERE q.id = next.id
 RETURNING q.order_no, q.payload;
 ```
 
-This runs in a short transaction that commits before the real work starts. If you keep the transaction open during an API call that takes 30 seconds, each worker holds a connection and the connection pool is soon exhausted. If a worker dies halfway, a cleanup job sees that `locked_until` has passed and puts the job back to `NEW`.
+`FOR UPDATE SKIP LOCKED` stops two workers from taking the same row. Commit before the real work, because a transaction open during a 30-second API call exhausts the connection pool. If a worker dies, a cleanup job returns jobs past `locked_until` to `NEW`.
 
-A table-based queue starts to slow down at tens of thousands of messages a second. At that point, if jobs are done once and need priorities or delays, choose RabbitMQ. If many teams read the same data and want to go back several days, choose Kafka. Redis Streams works for a light queue if you can live with losing a few messages during a failover. Redis Pub/Sub is only for things like clearing caches or refreshing a screen, because anyone who isn't connected at that moment misses the message for good. Choosing between Kafka and RabbitMQ has [its own post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+| Need | Choose |
+| --- | --- |
+| Tens of thousands of messages a second, where a table starts to slow down | One of the options below |
+| Jobs done once, with priorities or delays | RabbitMQ |
+| Many teams reading, going back to old data | Kafka |
+| A light queue that can lose a few messages in a failover | Redis Streams |
+| Clearing caches, refreshing screens | Redis Pub/Sub; anyone not connected at that moment misses the message |
+
+Kafka and RabbitMQ are compared in [their own post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
 ## Exercises
 

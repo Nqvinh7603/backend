@@ -88,21 +88,22 @@ flowchart TD
 - Nhầm `OOMKilled` của container với `OutOfMemoryError` của JVM.
 ::::
 
-API đặt hàng có p99 là 120 ms, nhưng cứ khoảng 40 phút lại vọt lên 900 ms. Sau 6 giờ, pod chết với `OutOfMemoryError: Java heap space`. Team tăng `-Xmx` từ 2g lên 4g rồi về. Pod vẫn chết, lần này sau 14 giờ.
-
-Thêm bộ nhớ mà pod chỉ chết muộn hơn thì có dữ liệu đang tích lại trong heap. Trên đồ thị, mức heap ngay sau mỗi lần dọn đi từ 600 MB lên 1,7 GB trong 6 giờ đó, dù số request vẫn đều.
+API đặt hàng có p99 là 120 ms, nhưng cứ khoảng 40 phút lại vọt lên 900 ms. Sau 6 giờ, pod chết với `OutOfMemoryError: Java heap space`. Team tăng `-Xmx` từ 2g lên 4g, pod vẫn chết, lần này sau 14 giờ. Mức heap ngay sau mỗi lần dọn đã đi từ 600 MB lên 1,7 GB trong 6 giờ đó, dù số request vẫn đều.
 
 ## GC root và memory leak trong Java
 
-JVM dọn rác bằng cách đi tìm những thứ còn dùng. Nó xuất phát từ vài chỗ chắc chắn đang sống, gọi là GC root: biến cục bộ của các thread đang chạy, field `static`, chính các thread. Từ đó nó lần theo từng tham chiếu. Object nào không tới được thì bỏ, kể cả hai object đang trỏ vào nhau.
+**Memory leak trong Java là dữ liệu không còn dùng nữa nhưng vẫn có tham chiếu giữ lại, nên garbage collector không dọn được.**
 
-Nó không biết bạn có còn cần object đó không. Một `static Map` làm cache, thêm vào mà không bao giờ bớt, thì JVM vẫn tới được mọi phần tử. Memory leak trong Java là như vậy: dữ liệu không còn dùng nữa mà vẫn có tham chiếu giữ lại.
+JVM xuất phát từ các GC root (biến cục bộ của thread đang chạy, field `static`, chính các thread) rồi lần theo từng tham chiếu. Object nào không tới được thì bị dọn. Một `static Map` làm cache chỉ thêm mà không bớt thì JVM vẫn tới được mọi phần tử.
 
-Những lần p99 vọt lên 900 ms có cùng nguyên nhân. Lúc dọn, collector phải cho app dừng lại một đoạn (stop-the-world) để dò và chép những object còn sống. Đoạn dừng dài theo lượng dữ liệu còn sống, nên dữ liệu tích lại càng nhiều thì mỗi lần dừng càng lâu.
+- Young generation chứa object mới, dọn thường xuyên và nhanh.
+- Old generation chứa object sống qua nhiều lần dọn, dọn tốn hơn nhiều. Dữ liệu leak tích ở đây.
 
-Hầu hết object chỉ được dùng trong thời gian rất ngắn, nên object mới nằm ở young generation, được dọn thường xuyên và nhanh. Object nào còn sống qua nhiều lần dọn thì chuyển sang old generation, dọn tốn hơn nhiều. Dữ liệu bị leak tích lại ở old generation.
+Khi dọn, collector cho app dừng lại (stop-the-world) để dò và chép object còn sống. Dữ liệu tích lại càng nhiều thì dừng càng lâu, nên p99 vọt lên 900 ms.
 
 ## Đọc GC log để phát hiện memory leak
+
+**Theo dõi mức heap ngay sau mỗi lần dọn: tải không đổi mà mức này tăng dần từng giờ thì hãy tìm leak.**
 
 Bật log bằng `-Xlog:gc*`, mỗi lần dọn có một dòng kiểu này:
 
@@ -110,9 +111,11 @@ Bật log bằng `-Xlog:gc*`, mỗi lần dọn có một dòng kiểu này:
 [0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
 ```
 
-Trước khi dọn 219 MB, sau còn 147 MB, kích thước heap hiện tại là 512 MB, app dừng 30,6 ms. Số đáng theo dõi là số ở giữa. Heap đầy lên rồi tụt về mức cũ là bình thường. Nếu mức sau dọn tăng dần từng giờ trong khi tải không đổi thì hãy tìm leak. Dòng `Pause Full` lặp lại mỗi vài phút nghĩa là heap sắp hết.
+Heap trước khi dọn 219 MB, sau còn 147 MB, kích thước hiện tại 512 MB, app dừng 30,6 ms. Heap đầy lên rồi tụt về mức cũ là bình thường. Dòng `Pause Full` lặp lại mỗi vài phút nghĩa là heap sắp hết.
 
 ## Tìm memory leak bằng heap dump và Eclipse MAT
+
+**Heap dump cho biết object nào chiếm nhiều bộ nhớ nhất và GC root nào đang giữ nó.**
 
 1. Chạy `jcmd <pid> GC.class_histogram | head -20` hai lần, cách nhau vài phút. Class nào có số object tăng đều thì cần xem kỹ.
 2. Rút một instance khỏi load balancer rồi chạy `jcmd <pid> GC.heap_dump /dumps/app.hprof`. App sẽ đứng từ vài giây tới vài chục giây.
@@ -123,11 +126,17 @@ Với cache thì thay bằng Caffeine có `maximumSize` và thời hạn. Heap d
 
 ## Chọn G1 hay ZGC và cấu hình cờ JVM
 
-Sửa xong leak mà p99 vẫn cao vì các lần dừng của GC thì hãy nghĩ tới đổi collector. G1 là mặc định, nhắm mỗi lần dừng khoảng 200 ms, hợp với đa số web service. ZGC làm gần hết việc song song với app: đo trên JDK 25 với 120 MB dữ liệu sống và heap 512 MB, lần dừng dài nhất của G1 là 33 ms, của ZGC là 0,006 ms. Đổi lại nó tốn thêm CPU, nên chừa ra 10–20%. Máy ít nhân hoặc CPU đã bận thì ở lại với G1.
+**Chỉ đổi sang ZGC khi đã sửa xong leak mà p99 vẫn cao vì các lần dừng, và CPU còn dư.**
 
-Nhiều người không biết điều này: trước JDK 27, JVM thấy dưới 2 CPU hoặc dưới khoảng 1,8 GB bộ nhớ là tự chọn Serial, một collector chạy một thread. Pod nhỏ của bạn có thể đang dùng Serial mà không ai biết. Ghi rõ `-XX:+UseG1GC` thì bạn biết chắc JVM dùng G1.
+| | G1 (mặc định) | ZGC |
+| --- | --- | --- |
+| Lần dừng dài nhất, đo trên JDK 25, 120 MB dữ liệu sống, heap 512 MB | 33 ms | 0,006 ms |
+| Cách làm | Nhắm mỗi lần dừng khoảng 200 ms | Gần hết việc chạy song song với app |
+| Hợp với | Đa số web service, máy ít nhân hoặc CPU đã bận | Chừa được thêm 10–20% CPU |
 
-Bộ cờ mình dùng cho một service bình thường:
+Trước JDK 27, JVM thấy dưới 2 CPU hoặc dưới khoảng 1,8 GB bộ nhớ là tự chọn Serial, collector chạy một thread. Ghi rõ `-XX:+UseG1GC` để chắc pod nhỏ dùng G1.
+
+Bộ cờ cho một service bình thường:
 
 ```bash
 java -XX:MaxRAMPercentage=75 \
@@ -138,11 +147,17 @@ java -XX:MaxRAMPercentage=75 \
      -jar app.jar
 ```
 
-Heap lấy 75% giới hạn của pod, phần còn lại để cho những thứ ngoài heap. Hết bộ nhớ thì ghi heap dump rồi thoát, vì một JVM đã gặp OOM thì không nên tin nữa.
+Heap lấy 75% giới hạn của pod, còn lại cho phần ngoài heap. Hết bộ nhớ thì ghi heap dump rồi thoát, vì JVM đã gặp OOM thì không nên tin nữa.
 
 ## Phân biệt các loại OutOfMemoryError và OOMKilled
 
-Phần chữ sau dấu hai chấm của `OutOfMemoryError` cho biết vùng nhớ nào đã hết, và có khi không liên quan tới heap. `Metaspace` là quá nhiều class, hay gặp khi [deploy lại nhiều lần trên cùng server](https://steelreed.com/posts/jvm-vung-nho-va-classloader/). `direct buffer memory` là buffer ngoài heap của Netty hay NIO. Còn pod ghi `OOMKilled` thì kernel đã tắt process vì tổng bộ nhớ vượt giới hạn, không có heap dump nào để xem, và chuyện đó có [bài riêng](https://steelreed.com/posts/bo-nho-ao-page-cache-va-jvm/).
+**Phần chữ sau dấu hai chấm của `OutOfMemoryError` cho biết vùng nhớ nào đã hết, có khi không phải heap.**
+
+| Thông báo | Nguyên nhân |
+| --- | --- |
+| `Metaspace` | Quá nhiều class, hay gặp khi [deploy lại nhiều lần trên cùng server](https://steelreed.com/posts/jvm-vung-nho-va-classloader/) |
+| `direct buffer memory` | Buffer ngoài heap của Netty hay NIO |
+| Pod ghi `OOMKilled` | Kernel tắt process vì tổng bộ nhớ vượt giới hạn, không có heap dump, xem [bài riêng](https://steelreed.com/posts/bo-nho-ao-page-cache-va-jvm/) |
 
 ## Bài tập
 

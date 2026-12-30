@@ -118,29 +118,46 @@ cursor  page1=[5, 4] page2=[3, 2]  next=/accounts/1/transactions?limit=2&before=
 - Trả `200` kèm `{"error": ...}` thì hỏng gì?
 ::::
 
-Một team đổi `price` từ số `250000` thành object `{"amount": 250000, "currency": "VND"}` cho chuẩn hơn. Web sửa cùng lúc với server nên chạy tốt. Nhưng 30% người dùng còn giữ app bản cũ. App đó chờ một con số, nhận về một object, và crash ngay ở màn giỏ hàng.
-
-Server thì deploy lại vài phút là xong, còn app trong máy khách thì không gọi về sửa được. Vì vậy trước mỗi thay đổi, hãy nghĩ tới bản client cũ nhất còn đang chạy.
+Một team đổi `price` từ số `250000` thành object `{"amount": 250000, "currency": "VND"}` cho chuẩn hơn. Web sửa cùng lúc với server nên chạy tốt, nhưng 30% người dùng còn giữ app bản cũ. App đó chờ một con số, nhận về một object, và crash ngay ở màn giỏ hàng. Server deploy lại vài phút là xong, app trong máy khách thì không gọi về sửa được.
 
 ## Breaking change: thêm field thì tương thích, đổi field thì vỡ
 
-Team đó có thể giữ nguyên `price` và thêm một field mới, chẳng hạn `priceInfo`, để chứa object. App cũ đọc field cũ, app mới đọc field mới. Thêm field hay endpoint là thay đổi tương thích, miễn là client bỏ qua field lạ, nên ghi điều đó vào tài liệu API. Đổi tên, xoá, đổi kiểu, hay giữ tên mà đổi ý nghĩa thì đều phá client cũ (breaking change).
+**Thêm field mới và giữ nguyên field cũ thì app cũ vẫn chạy. Đổi tên, xoá, đổi kiểu hay đổi ý nghĩa đều phá client cũ.**
 
-Nếu buộc phải có breaking change thì mở `/v2` và để `/v1` chạy song song, báo trước bằng header `Deprecation` và `Sunset`, xem log hết người gọi rồi mới tắt. API công khai nên đặt version trên URL vì dễ thấy trong log. Muốn đặt ở header thì Spring Framework 7 (Boot 4) có sẵn `@GetMapping(version = "1.1")`, khai thêm `spring.mvc.apiversion.*` để nó biết đọc version ở đâu.
+Team đó có thể giữ `price` và thêm field `priceInfo` chứa object.
 
-Test của server không bắt được loại lỗi này, vì server và test cùng đổi theo tên mới. Nó dễ xảy ra nhất khi bạn nhờ AI "dọn lại DTO cho gọn". Hãy cho CI so file OpenAPI cũ với mới bằng `oasdiff` và báo lỗi khi có breaking change.
+| Thay đổi | Client cũ |
+| --- | --- |
+| Thêm field, thêm endpoint | Vẫn chạy, miễn là client bỏ qua field lạ. Ghi điều này vào tài liệu API |
+| Đổi tên, xoá, đổi kiểu, giữ tên mà đổi ý nghĩa | Vỡ (breaking change) |
+
+Buộc phải có breaking change thì:
+
+1. Mở `/v2`, để `/v1` chạy song song. API công khai nên đặt version trên URL vì dễ thấy trong log. Muốn đặt ở header thì Spring Framework 7 (Boot 4) có `@GetMapping(version = "1.1")` và `spring.mvc.apiversion.*`.
+2. Báo trước bằng header `Deprecation` và `Sunset`.
+3. Xem log hết người gọi rồi mới tắt `/v1`.
+
+Test của server không bắt được lỗi này vì cùng đổi theo tên mới, nhất là khi nhờ AI "dọn lại DTO cho gọn". Hãy cho CI so file OpenAPI cũ với mới bằng `oasdiff`.
 
 ## Phân trang bằng offset lặp dòng, cursor thì không
 
-Cùng tuần đó, một đối tác báo trang 2 có đơn họ đã thấy ở trang 1. API phân trang bằng `LIMIT 10 OFFSET 10`. Giữa hai lần gọi có một đơn mới chen lên đầu, tất cả tụt xuống một chỗ, nên đơn cuối trang 1 rơi sang trang 2. Offset còn chậm dần khi đi sâu: muốn bỏ qua 1000 dòng, database vẫn phải đọc 1000 dòng đó.
+**Offset đếm vị trí nên có đơn mới chen vào là lặp dòng. Cursor lấy tiếp từ đơn cuối client đã thấy.**
 
-Phân trang bằng cursor thì client gửi lại vị trí của đơn cuối cùng nó đã thấy, server lấy tiếp từ đó: `WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC`. Đơn mới chen lên đầu không ảnh hưởng gì. Phải có `id` đi kèm vì hai đơn có thể tạo cùng một thời điểm.
+| | Offset | Cursor |
+| --- | --- | --- |
+| Câu SQL | `LIMIT 10 OFFSET 10` | `WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC` |
+| Đơn mới chen lên đầu | Đơn cuối trang 1 hiện lại ở trang 2 | Không ảnh hưởng |
+| Đi sâu | Chậm dần, bỏ qua 1000 dòng vẫn phải đọc 1000 dòng đó | |
+| Nhảy tới trang 37 | Được | Không |
+| Dùng cho | Bảng quản trị nhỏ | Feed, bảng lớn, API cho đối tác |
 
-Đổi lại, cursor không nhảy thẳng tới trang 37 được. Bảng quản trị nhỏ thì cứ dùng offset. Feed, bảng lớn và API cho đối tác thì dùng cursor. Cách nào cũng phải đặt trần cho `size`, ví dụ 100.
+Cursor phải có `id` đi kèm vì hai đơn có thể tạo cùng một thời điểm. Cách nào cũng phải đặt trần cho `size`, ví dụ 100.
 
 ## Trả DTO và ProblemDetail thay cho entity
 
-Trả thẳng `@Entity` từ controller thì nhanh, cho tới khi bảng có thêm một cột nhạy cảm và nó tự hiện ra trong JSON. Đổi tên cột cũng thành đổi API. Jackson còn đi theo các quan hệ lazy và chạy thêm query lúc đang ghi response. Vì vậy service trả ra một DTO:
+**Controller trả DTO, đừng trả `@Entity`, để thay đổi trong bảng không tự lọt ra API.**
+
+Trả thẳng entity thì cột nhạy cảm mới thêm tự hiện trong JSON, đổi tên cột thành đổi API, và Jackson đi theo quan hệ lazy, chạy thêm query lúc ghi response.
 
 ```java
 public record CourseResponse(String id, String title, long version) {}   // id là string: an toàn với JS
@@ -166,21 +183,34 @@ class ApiExceptionHandler {
 }
 ```
 
-`id` trong DTO là chuỗi, vì JavaScript chỉ giữ chính xác số nguyên tới 2^53, id lớn hơn thế sẽ bị làm tròn. Thời điểm thì trả chuỗi RFC 3339 theo UTC, tiền thì đừng dùng `double`.
-
-Lỗi cũng nên có một định dạng chung, và Spring có sẵn `ProblemDetail` theo RFC 9457. Client nhìn status để biết phải sửa request hay chờ rồi thử lại, nên đừng trả `200` kèm `{"error": ...}`. Kèm `trace_id` để tra log, đừng kèm stack trace.
-
-Với dữ liệu client gửi lên, endpoint kiểu `/me/...` phải lấy user từ token, đừng tin `user_id` do client gửi.
+- `id` là chuỗi, vì JavaScript chỉ giữ chính xác số nguyên tới 2^53, lớn hơn sẽ bị làm tròn.
+- Thời điểm trả chuỗi RFC 3339 theo UTC. Tiền đừng dùng `double`.
+- Lỗi dùng chung định dạng `ProblemDetail` của Spring, theo RFC 9457. Kèm `trace_id` để tra log, đừng kèm stack trace.
+- Đừng trả `200` kèm `{"error": ...}`, vì client nhìn status để biết phải sửa request hay chờ rồi thử lại.
+- Endpoint kiểu `/me/...` lấy user từ token, đừng tin `user_id` do client gửi.
 
 ## ETag và If-Match chống ghi đè khi hai người cùng sửa
 
-Bạn và một đồng nghiệp cùng mở khoá học ở version 7. Người kia lưu trước, bạn lưu sau, bản của họ mất mà không ai hay.
+**Client gửi kèm version đã đọc khi lưu. Server thấy version đã đổi thì từ chối, nên bản của người lưu trước không bị ghi đè.**
 
-Dòng `.eTag(...)` trong code ở trên giúp phát hiện việc ghi đè này. `GET` trả về header `ETag: "7"`. Khi lưu, client gửi kèm `If-Match: "7"`, server thấy bản hiện tại đã là 8 thì trả `412` để client tải lại. Phần so `If-Match` ở `PUT` bạn phải tự viết, và entity vẫn cần `@Version` để hai lần lưu đúng cùng lúc không lọt qua. Lượt đọc cũng được lợi: client gửi `If-None-Match: "7"`, chưa có gì đổi thì Spring trả `304` không kèm body.
+Hai người cùng mở khoá học ở version 7:
+
+1. `GET` trả về header `ETag: "7"`, nhờ dòng `.eTag(...)` ở code trên.
+2. Khi lưu, client gửi `If-Match: "7"`.
+3. Bản hiện tại đã là 8 thì server trả `412` để client tải lại.
+
+Phần so `If-Match` ở `PUT` bạn phải tự viết, và entity vẫn cần `@Version` để hai lần lưu đúng cùng lúc không lọt qua. Khi đọc, client gửi `If-None-Match: "7"`, chưa đổi thì Spring trả `304` không kèm body.
 
 ## Khi nào dùng gRPC hoặc GraphQL thay REST
 
-Service nội bộ gọi nhau dày và cần độ trễ thấp thì gRPC hợp hơn, nhưng trình duyệt không gọi trực tiếp được. GraphQL đáng cân nhắc khi web, app và đối tác cần những phần dữ liệu rất khác nhau, đổi lại bạn khó tận dụng cache HTTP. Đội nhỏ thì REST gần như luôn đủ. Đi tiếp từ đây, bài [REST API nâng cao](https://steelreed.com/posts/thiet-ke-rest-api-nang-cao/) nói về method idempotent, URL qua gateway và sắp xếp.
+**Đội nhỏ thì REST gần như luôn đủ. Hai lựa chọn kia giải quyết những nhu cầu riêng và có giá của chúng.**
+
+| | Khi nào hợp | Đánh đổi |
+| --- | --- | --- |
+| gRPC | Service nội bộ gọi nhau dày, cần độ trễ thấp | Trình duyệt không gọi trực tiếp được |
+| GraphQL | Web, app và đối tác cần những phần dữ liệu rất khác nhau | Khó tận dụng cache HTTP |
+
+Bài [REST API nâng cao](https://steelreed.com/posts/thiet-ke-rest-api-nang-cao/) nói tiếp về method idempotent, URL qua gateway và sắp xếp.
 
 ## Bài tập
 

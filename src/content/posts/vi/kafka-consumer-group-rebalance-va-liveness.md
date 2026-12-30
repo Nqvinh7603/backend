@@ -99,13 +99,11 @@ try {
 - Bật KIP-848 mà vẫn đặt `session.timeout.ms` ở client, consumer không khởi động.
 ::::
 
-Service có 20 pod, mỗi pod một consumer, cùng đọc một topic 60 partition. Cứ deploy là lag tăng vọt, khoảng mười phút sau mới hạ. Đếm trong log thì mỗi lần deploy có chừng 40 lần rebalance: mỗi pod tắt một lần, bật một lần.
-
-Cùng tháng đó, một consumer khác xử lý đi xử lý lại đúng 5 record từ offset 0 suốt cả buổi chiều. Process vẫn chạy, heartbeat vẫn đều, dashboard không báo lỗi gì.
+Service có 20 pod, mỗi pod một consumer, cùng đọc một topic 60 partition. Mỗi lần deploy có chừng 40 lần rebalance, lag tăng vọt và khoảng mười phút sau mới hạ. Cùng tháng đó, một consumer khác xử lý đi xử lý lại đúng 5 record suốt cả buổi chiều, trong khi heartbeat vẫn đều và dashboard không báo lỗi.
 
 ## Rebalance kiểu eager làm cả consumer group dừng
 
-Trong một group, mỗi partition chỉ giao cho một consumer. Khi có consumer vào hay rời group thì phải chia lại partition, và việc đó gọi là rebalance. Một broker điều phối việc này, gọi là coordinator. Còn việc tính consumer nào nhận partition nào thì do một consumer trong group làm, gọi là group leader.
+**Với kiểu chia mặc định của client Java, mỗi lần có consumer vào hay rời, cả group dừng đọc để chia lại partition.**
 
 ```mermaid
 sequenceDiagram
@@ -119,27 +117,50 @@ sequenceDiagram
   GC-->>C1: phần của C1
 ```
 
-Kiểu chia mặc định của client Java là range, và range là kiểu eager: mọi consumer trả hết partition đang giữ, đợi chia xong rồi nhận lại. Mình đo trên Kafka 4.3 với hai topic, mỗi topic 3 partition, thêm dần consumer thứ hai rồi thứ ba. Consumer đầu tiên bị thu hồi 10 lần, trong khi `CooperativeStickyAssignor` làm cùng việc đó chỉ thu 4, vì nó chỉ lấy lại phần phải chuyển đi.
+Việc chia lại gọi là rebalance. Coordinator là broker điều phối, còn group leader là consumer tính ai nhận partition nào.
 
-Nếu broker và client đều đã lên 4.x thì đặt `group.protocol=consumer`. Với giao thức này (KIP-848), broker tự tính và báo riêng cho từng consumer, không còn lúc nào cả group phải chờ nhau. Nếu chưa nâng cấp được thì khai rõ `CooperativeStickyAssignor`. Danh sách mặc định có sẵn nó đứng sau range, nên chỉ cần một lượt rolling deploy để bỏ range khỏi danh sách. Giữ range khi bạn join hai topic và cần partition cùng số nằm trên cùng consumer.
+| Kiểu chia | Cách làm | Số lần thu hồi ở consumer đầu |
+| --- | --- | --- |
+| Range (mặc định, eager) | Trả hết partition, đợi chia xong rồi nhận lại | 10 |
+| `CooperativeStickyAssignor` | Chỉ thu phần phải chuyển đi | 4 |
+
+Đo trên Kafka 4.3, hai topic mỗi topic 3 partition, thêm dần consumer thứ hai rồi thứ ba.
+
+- Broker và client đều 4.x: đặt `group.protocol=consumer` (KIP-848). Broker tự tính và báo riêng từng consumer, cả group không phải chờ nhau.
+- Chưa nâng cấp được: khai rõ `CooperativeStickyAssignor`. Danh sách mặc định có sẵn nó sau range, nên một lượt rolling deploy là bỏ được range.
+- Join hai topic, cần partition cùng số trên cùng consumer: giữ range.
 
 ## Static membership tránh rebalance khi pod restart
 
-Cooperative rebalance nhẹ hơn nhưng vẫn phải chia lại partition. Khi deploy, mỗi pod chỉ tắt chừng 40 giây rồi chạy lại, nên tốt nhất là giữ nguyên partition của nó trong lúc chờ.
+**Đặt `group.instance.id` cố định thì pod restart nhận lại partition cũ, và deploy không gây rebalance.**
 
-Đặt `group.instance.id` cho consumer thì được điều này, gọi là static membership. Pod có id cố định khi tắt sẽ không báo rời group, và coordinator giữ partition cho nó tới hết `session.timeout.ms`. Đặt giá trị đó dài hơn thời gian restart một chút, khoảng 60 giây, thì deploy không gây ra rebalance nào. Đổi lại, pod chết thật thì partition của nó không ai đọc trong 60 giây ấy. Id phải giữ nguyên qua các lần restart, nên trên Kubernetes thì dùng StatefulSet.
+Đây là static membership. Pod tắt không báo rời group, coordinator giữ partition cho nó tới hết `session.timeout.ms`.
+
+- `session.timeout.ms` dài hơn thời gian restart một chút: pod tắt chừng 40 giây thì đặt khoảng 60 giây.
+- Id phải giữ nguyên qua các lần restart, trên Kubernetes thì dùng StatefulSet.
+
+Đổi lại, pod chết thật thì partition của nó không ai đọc trong 60 giây ấy.
 
 ## Quá max.poll.interval.ms thì consumer bị loại khỏi group
 
-Kafka kiểm tra một consumer theo hai cách. Cách thứ nhất là heartbeat do một thread nền gửi đi, quá 45 giây không có thì coi như consumer đã chết. Cách thứ hai là `poll()`: khoảng cách giữa hai lần gọi không được quá `max.poll.interval.ms`, mặc định 5 phút.
+**Heartbeat đều chưa chắc consumer ổn. Xử lý một batch quá `max.poll.interval.ms` là bị loại khỏi group.**
 
-Consumer trong sự cố thứ hai lấy 5 record, xử lý hết 6 giây, trong khi giới hạn của nó chỉ có 4 giây. Nó bị đưa ra khỏi group, commit bị từ chối bằng `CommitFailedException`, `poll()` lần sau vào lại group và nhận đúng 5 record đó từ offset cũ. Heartbeat vẫn đều vì thread nền không liên quan gì tới việc xử lý. Tăng `session.timeout.ms` ở đây cũng vô ích.
+| Kiểm tra | Giới hạn mặc định | Phát hiện điều gì |
+| --- | --- | --- |
+| Heartbeat, do thread nền gửi | 45 giây | Process đã chết |
+| Khoảng cách giữa hai lần `poll()` | 5 phút | Xử lý quá lâu |
 
-Để tránh lỗi này, hãy tính trước thời gian xử lý một batch. Lấy `max.poll.records` nhân với thời gian xử lý p99 của một record, kết quả nên dưới một nửa `max.poll.interval.ms`. Metric `time-between-poll-max` tiến gần giới hạn là dấu hiệu báo sớm.
+Sự cố thứ hai diễn ra như sau:
+
+1. Consumer lấy 5 record, xử lý 6 giây trong khi giới hạn là 4 giây, nên bị loại.
+2. Commit bị từ chối bằng `CommitFailedException`.
+3. `poll()` lần sau vào lại group, nhận đúng 5 record đó từ offset cũ.
+
+Tăng `session.timeout.ms` ở đây vô ích. Hãy giữ `max.poll.records` nhân p99 của một record dưới một nửa `max.poll.interval.ms`, và theo dõi `time-between-poll-max`.
 
 ## Record không deserialize được làm partition bị kẹt
 
-Consumer cũng có thể bị kẹt vì một record không deserialize được, chẳng hạn JSON hỏng. `poll()` ném lỗi, lần sau lại ném đúng lỗi đó ở đúng offset đó. Code của bạn phải tự `seek` qua record này.
+**`poll()` ném mãi cùng một lỗi ở cùng một offset, nên code phải tự `seek` qua record hỏng.**
 
 ```java
 props.put(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, System.getenv("POD_NAME"));   // static member
@@ -159,9 +180,14 @@ while (running) {
 }
 ```
 
-Khi bỏ qua một record, những event sau của cùng key được xử lý trước nó. Với thông báo thì không sao. Với dữ liệu kế toán thì nên dừng partition và báo cho người trực. Dùng Spring Kafka thì có sẵn `ErrorHandlingDeserializer` với `DefaultErrorHandler`, xem [bài về Spring Kafka](https://steelreed.com/posts/spring-kafka-spring-amqp-thuc-chien/).
+| Loại dữ liệu | Khi gặp record hỏng |
+| --- | --- |
+| Thông báo | Bỏ qua được, dù event sau của cùng key sẽ được xử lý trước nó |
+| Kế toán | Dừng partition và báo người trực |
 
-Nếu bạn chọn `group.protocol=consumer`, bỏ hai dòng `SESSION_TIMEOUT_MS` và `PARTITION_ASSIGNMENT_STRATEGY` khỏi đoạn trên. Để lại thì consumer không khởi động, báo `session.timeout.ms cannot be set when group.protocol=CONSUMER`. Giới hạn này giờ đặt ở broker.
+Spring Kafka có sẵn `ErrorHandlingDeserializer` với `DefaultErrorHandler`, xem [bài về Spring Kafka](https://steelreed.com/posts/spring-kafka-spring-amqp-thuc-chien/).
+
+Dùng `group.protocol=consumer` thì bỏ hai dòng `SESSION_TIMEOUT_MS` và `PARTITION_ASSIGNMENT_STRATEGY`, giới hạn này giờ đặt ở broker. Để lại thì consumer không khởi động, báo `session.timeout.ms cannot be set when group.protocol=CONSUMER`.
 
 ## Bài tập
 

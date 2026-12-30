@@ -86,21 +86,23 @@ A **conditional UPDATE** checks and decrements stock in one statement, so try it
 - Loading a collection with `@EntityGraph` and `Pageable` makes Hibernate page in memory.
 ::::
 
-It's flash sale night and one laptop is left. Two people press "Place order" at almost the same moment, and both see the thank-you page. The same night a customer on a weak connection presses the button twice and wakes up to two orders. A few days later the admin changes a product's price, and accounting calls to ask why last month's invoices have changed too.
-
-All three can be prevented. The last one is the easiest, so do it first.
+It's flash sale night and one laptop is left. Two people press "Place order" at almost the same moment, and both see the thank-you page. A customer on a weak connection presses the button twice and wakes up to two orders. A few days later the admin changes a product's price, and last month's invoices change too.
 
 ## Designing the cart and order tables
 
-Customers are still editing their cart, so each line only needs to point at a product and hold a quantity. The price comes from the product table each time the cart is opened. An order is final: each line copies the name and price at the moment of checkout. The admin can change the price or delete the product, and old invoices stay as they were.
+**A cart points at products to get the latest price. An order copies the name and price at checkout, so old invoices never change.**
 
-A few rules belong in the database itself. One cart per user. One line per product in a cart, so adding it again increases the quantity on the existing line. Call the table `orders`, because `order` is an SQL keyword. Keep money in `BigDecimal` with a `DECIMAL` column; with `double`, `0.1 + 0.2` gives `0.30000000000000004`, and after a few thousand orders the books don't match.
+| Rule in the database | Why |
+| --- | --- |
+| One cart per user, one line per product in a cart | Adding it again increases the quantity on the existing line |
+| The order table is called `orders` | `order` is an SQL keyword |
+| Money is `BigDecimal` with a `DECIMAL` column | With `double`, `0.1 + 0.2` gives `0.30000000000000004` |
 
-Take the user's id from the login session, never from the submitted form. The same goes for removing a line: load the cart of the logged-in user and remove it from there, so nobody can empty someone else's cart by changing a number in the URL.
+Take the user's id from the login session, never from the form. To remove a line, load the logged-in user's cart and remove it from there. That way nobody can empty someone else's cart by changing a number in the URL.
 
 ## Placing an order in one @Transactional
 
-When the customer places the order, the server checks whether this click already has an order, decrements stock, writes the order and empties the cart. If stock goes down and the order then fails to save, stock is short although no order exists, so everything sits in one `@Transactional`.
+**Decrementing stock, writing the order and emptying the cart sit in one `@Transactional`, so a failure at any step undoes all three.**
 
 ```mermaid
 flowchart LR
@@ -130,13 +132,13 @@ public ShopOrder placeOrder(Long userId, CheckoutForm form) {
 // 2 people buy the last item: one gets an order, the other OutOfStockException, stock = 0
 ```
 
-If the cart has three items and the third is out of stock, the exception rolls the transaction back: the first two return to stock, the cart is untouched, and the customer only has to take that item out. `OutOfStockException` has to be a `RuntimeException`, because by default Spring doesn't roll back on checked exceptions.
+If the cart has three items and the third is out of stock, the first two return to stock and the cart is untouched. `OutOfStockException` has to be a `RuntimeException`, because by default Spring doesn't roll back on checked exceptions.
 
 ## Preventing overselling with a conditional UPDATE
 
-The most natural way to write this is to read the stock, compare it, and write the new number. Two requests both read 1, both see enough, and both write 0. `@Transactional` doesn't prevent that.
+**Check and decrement stock in a single `UPDATE`. If it changes 0 rows, the item is sold out.**
 
-`decreaseStock` puts the check and the decrement into one statement and returns how many rows it changed:
+If you read the stock, compare, then write, two requests both read 1 and both write 0. `@Transactional` doesn't prevent that.
 
 ```java
 @Modifying(flushAutomatically = true)
@@ -144,19 +146,27 @@ The most natural way to write this is to read the stock, compare it, and write t
 int decreaseStock(Long id, int qty);
 ```
 
-Whoever comes second has to wait for the first to commit, and then the database checks the condition again with the new number. With stock at 0 no row is changed, you get 0 back and report that it's sold out.
+Whoever comes second waits for the first to commit, and then the database checks the condition again with the new number.
 
-I reach for this first because it is short and needs no retries. When the rule doesn't fit in a `WHERE`, for example because you also have to look at the customer's limit, lock the row with `SELECT ... FOR UPDATE`, or use a `@Version` column if two requests rarely change the same product. On an item many people buy at once, `@Version` makes most requests start over. Whichever you choose, when a cart has several items, decrement stock in ascending order of product id. Two orders locking the same items in opposite order end in a [deadlock](https://steelreed.com/en/interview/transactions/database-deadlock-prevention/).
+| Approach | Use when |
+| --- | --- |
+| Conditional `UPDATE` | The default: short, and needs no retries |
+| `SELECT ... FOR UPDATE` | The rule doesn't fit in a `WHERE`, such as checking the customer's limit |
+| `@Version` column | Same, and two requests rarely change the same product. On a popular item most requests start over |
+
+Whichever you choose, decrement stock in ascending order of product id. Two orders locking the same items in opposite order end in a [deadlock](https://steelreed.com/en/interview/transactions/database-deadlock-prevention/).
 
 ## Preventing duplicate orders with requestId and a unique constraint
 
-Customers on a slow connection often press the button twice. To handle that, when the checkout page opens, the server generates a `requestId` and hides it in the form. However many times the button is pressed the id stays the same, so a later click finds the existing order and returns it.
+**Each visit to the checkout page gets one `requestId`. Every click sends the same id, so the server returns the existing order.**
 
-If two clicks come very close together, both may see "no order yet". The unique constraint on `(user_id, request_id)` stops the later one. Don't show the customer an error just yet. Catch the exception outside the transaction, look the order up by `requestId`, and if it's there, return it. Do the same for `OutOfStockException`: if this was the last item, the second click finds it sold out although the customer has already bought it.
+1. The server generates a `requestId` and hides it in the form.
+2. Two clicks close together may both see "no order yet". The unique constraint on `(user_id, request_id)` stops the later one.
+3. Catch the exception outside the transaction, look the order up by `requestId`, and return it if it's there.
+4. Do the same for `OutOfStockException`, because the first click may have bought the last item.
+5. After a successful order, redirect to the thank-you page so that F5 doesn't submit the form again.
 
-After a successful order, redirect to the thank-you page so that F5 doesn't submit the form again.
-
-From here the order moves through its statuses, from `PENDING` to `DELIVERED`. Keep status changes in one method that knows which steps are allowed, and when an order is cancelled, put the stock back in the same transaction. The order history page should page over `orders` first and load the lines afterwards; [part 3](https://steelreed.com/en/posts/phan-trang-va-loc-dong-jpa-specification/) explains why.
+Keep status changes, from `PENDING` to `DELIVERED`, in one method that knows which steps are allowed. When an order is cancelled, put the stock back in the same transaction. The order history page should page over `orders` first and load the lines afterwards; [part 3](https://steelreed.com/en/posts/phan-trang-va-loc-dong-jpa-specification/) explains why.
 
 ## Exercises
 

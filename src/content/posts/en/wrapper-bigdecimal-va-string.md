@@ -110,13 +110,16 @@ Turn step 4 into read-then-write: `SELECT credit_limit - used` in Java, and if i
 - An order with 1 of 3 installments paid is refunded: how much credit comes back?
 ::::
 
-An invoice has three lines of 333,333 VND each, with 10% VAT. The cart screen says the tax is 99,999. The accounting report says 100,000. Both sides use `BigDecimal`, Java's exact decimal type, and if you go through the calculations one by one, neither of them is wrong.
+An invoice has three lines of 333,333 VND each, with 10% VAT. The cart says the tax is 99,999, the accounting report says 100,000. Both use `BigDecimal`, Java's exact decimal type, and neither calculation is wrong.
 
 ## Rounding VAT per line or per invoice
 
-10% of 333,333 is 33,333.3. The cart rounds each line to 33,333 and adds the three together. Accounting adds up the whole invoice first, 999,999, takes 10% to get 99,999.9 and only then rounds, to 100,000. Either way is fine. A system that does both will disagree with itself at every reconciliation.
+**Either way is fine, but the whole system has to use the same one. Ask accounting, then put the rule in exactly one method.**
 
-This is a question for accounting to answer, so ask them first. Once you have the answer, put it in exactly one method, and have everything that needs VAT call it:
+| Method | Calculation | Tax |
+| --- | --- | --- |
+| Round each line | 33,333.3 becomes 33,333, then add three lines | 99,999 |
+| Round the whole invoice | 10% of 999,999 is 99,999.9, and only then round | 100,000 |
 
 ```java
 static BigDecimal vat(BigDecimal amount) {
@@ -125,15 +128,17 @@ static BigDecimal vat(BigDecimal amount) {
 }
 ```
 
-`setScale(0, …)` means keep 0 digits after the decimal point. `HALF_UP` rounds the way you learned at school, with a half going up. Reports that add up a great many numbers sometimes use `HALF_EVEN`, where an exact half goes to the even number, so that the differences don't all pile up on one side.
+- `setScale(0, …)` keeps 0 digits after the decimal point.
+- `HALF_UP`: a half or more rounds up.
+- `HALF_EVEN`: an exact half goes to the even number. Reports that add up a great many numbers sometimes use it so the differences don't pile up on one side.
 
-Splitting an amount loses money in a similar way. Divide 100,000 among three people and each gets 33,333, which adds up to 99,999. Changing the rounding mode doesn't fix this, because the division has a remainder. Somebody has to pay the remainder, and the parts must add up to the amount you started with. Exercise 1 practises exactly this.
+Splitting also loses money: 100,000 among three people is 33,333 each, which adds up to 99,999. Another rounding mode doesn't fix this, because the division has a remainder and somebody has to pay it (see exercise 1).
 
 ## Three BigDecimal mistakes: creating, dividing, comparing
 
-Money doesn't go in a `double` because that type stores numbers as zeros and ones, and 0.1 in binary goes on forever, so it has to be cut off. `0.1 + 0.2` gives `0.30000000000000004`. `BigDecimal` avoids this by keeping a whole number plus a note of how many digits come after the decimal point, called the scale. `19.99` is kept as 1999 with a scale of 2.
+**Create a `BigDecimal` from a string, state the digits and rounding mode when you divide, and compare with `compareTo`.**
 
-When you use `BigDecimal`, watch three places:
+A `double` stores numbers in binary, where 0.1 goes on forever and gets cut off: `0.1 + 0.2` gives `0.30000000000000004`. `BigDecimal` keeps a whole number plus the count of decimal digits (the scale), so `19.99` is 1999 with a scale of 2.
 
 ```java
 new BigDecimal(0.1);      // 0.1000000000000000055511151231257827021181583404541015625
@@ -148,17 +153,22 @@ new BigDecimal("2.0").equals(new BigDecimal("2.00"));      // false
 new BigDecimal("2.0").compareTo(new BigDecimal("2.00"));   // 0, meaning equal
 ```
 
-The first line is given a `double`, so it copies the error along with it. Create it from a number in quotes.
+- Creating from a `double` copies its error along with it.
+- `divide` without a number of digits throws when the division doesn't come out even. A test with 100 divided by 4 stays green, and it breaks on the first invoice split three ways.
+- `equals` compares the scale too, so `2.0` and `2.00` become two keys in a `HashMap`. Compare money with `compareTo(...) == 0`.
 
-`divide` without a number of digits throws an exception when the division doesn't come out even. A test with 100 divided by 4 stays green, and it breaks on the first invoice split three ways, so always state the digits and the rounding mode.
+| When | Java type | Database column |
+| --- | --- | --- |
+| One currency, mostly adding and subtracting | `long` in the smallest unit (dong, cent), fast and avoids all three mistakes | `BIGINT` |
+| Tax, interest or exchange rates | `BigDecimal` | `NUMERIC(19, 4)` |
 
-`equals` compares the scale too, so it treats `2.0` and `2.00` as different. As keys in a `HashMap` they become two keys. Compare money with `compareTo(...) == 0`.
-
-If there is one currency and mostly adding and subtracting, I choose a `long` counted in the smallest unit, such as the dong or the cent. It is fast and avoids all three problems. With tax, interest or exchange rates, use `BigDecimal`. The database column follows the Java type: `BIGINT` for `long`, `NUMERIC(19, 4)` for `BigDecimal`. For whole numbers beyond `long` there is `BigInteger`, which business code rarely needs.
+For whole numbers beyond `long` there is `BigInteger`, which business code rarely needs.
 
 ## Comparing Long with == breaks from 128 on
 
-Java's lists and `Map`s can only hold objects, and `int` and `long` aren't objects. So each number type has a class that wraps it, called a wrapper: `Integer` for `int`, `Long` for `long`. Java wraps (boxing) and unwraps (unboxing) by itself when needed, and you rarely notice until you run into these two:
+**`==` between two `Long`s asks whether they are the same object, so compare with `Objects.equals` or keep ids as `long`.**
+
+A `List` or `Map` can only hold objects, so Java wraps `int` in `Integer` and `long` in `Long` (boxing), and unwraps them (unboxing) when needed:
 
 ```java
 Long a = 127L, b = 127L;    // a == b is true
@@ -169,15 +179,18 @@ Map<String, Integer> stock = new HashMap<>();
 int q = stock.get("x");     // NullPointerException
 ```
 
-`==` between two objects checks whether they are the same object in memory. Java keeps ready-made objects for the numbers -128 to 127 and shares them, so small numbers happen to work. Tests tend to use ids 1, 2 and 3, while a real customer has id 10452. Use `Objects.equals`, or keep ids as `long` in your own code.
-
-The last line fails during unboxing: there is no key `x`, so `get` returns `null`, and Java can't get an `int` out of `null`.
+- Java keeps ready-made objects for the numbers -128 to 127 and shares them, so small numbers happen to work. Tests tend to use ids 1, 2 and 3, while a real customer has id 10452.
+- The last line fails during unboxing: there is no key `x`, so `get` returns `null`, and Java can't get an `int` out of `null`.
 
 ## Compare Strings with equals, join them with StringBuilder
 
-A `String` is an object too. Two strings with the same letters aren't necessarily the same object, so compare them with `equals`. A string also can't be changed once it exists (it is immutable). That is why many places can hold the same one without worrying that somebody will alter it.
+**Two strings with the same letters aren't necessarily the same object, so compare them with `equals`. Every join creates a new string.**
 
-The price is that every join creates a new string. For a few pieces on one line, use `+`. If you already have a list, use `String.join(",", ids)`. In a loop, use a `StringBuilder`; the post about [arrays and strings](https://steelreed.com/en/posts/mang-va-chuoi-java/) measures how far apart the two are.
+A string can't be changed once it exists (it is immutable), so many places can hold the same one without worrying that somebody will alter it. To join:
+
+- A few pieces on one line: `+`.
+- You already have a list: `String.join(",", ids)`.
+- In a loop: `StringBuilder`. The post about [arrays and strings](https://steelreed.com/en/posts/mang-va-chuoi-java/) measures how far apart `+` and `StringBuilder` are.
 
 ## Exercises
 

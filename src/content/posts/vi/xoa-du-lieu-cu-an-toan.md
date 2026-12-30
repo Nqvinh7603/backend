@@ -85,17 +85,22 @@ Bảng chia **partition** theo tháng thì chỉ cần `DETACH PARTITION` tháng
 - Archive cả dữ liệu cá nhân mà người dùng đã yêu cầu xoá hẳn.
 ::::
 
-Bảng `orders` có 40 triệu dòng. Hệ thống xoá mềm, tức là đổi `status` thành `INACTIVE` chứ không xoá thật, nên bảng cứ thế phình ra. Một tối, team bật job dọn dẹp chỉ có một câu lệnh: xoá mọi dòng `INACTIVE` quá 6 tháng.
-
-Câu lệnh chạy 50 phút. Trong lúc đó replica trễ 35 phút, khách mở lịch sử mua hàng thấy dữ liệu cũ. Tới phút 50 thì đĩa chứa WAL đầy, PostgreSQL dừng hẳn. Khởi động lại xong, chưa có dòng nào được xoá cả.
+Bảng `orders` có 40 triệu dòng và cứ phình ra, vì hệ thống xoá mềm: chỉ đổi `status` thành `INACTIVE` chứ không xoá thật. Một tối, team bật job dọn dẹp chỉ có một câu lệnh, xoá mọi dòng `INACTIVE` quá 6 tháng. Replica trễ 35 phút, khách thấy lịch sử mua hàng cũ. Tới phút 50 thì đĩa chứa WAL đầy, PostgreSQL dừng hẳn, và khởi động lại xong chưa có dòng nào được xoá.
 
 ## Vì sao DELETE hàng triệu dòng làm trễ replica
 
-Với database, cả câu lệnh đó là một transaction. Nó giữ khoá trên từng dòng đã xoá cho tới lúc xong, transaction khác muốn sửa các dòng ấy phải chờ. Mỗi dòng xoá còn được ghi vào nhật ký (WAL của PostgreSQL, binlog của MySQL) để replica chép theo, và 50 phút nhật ký dồn lại thì replica đuổi không kịp. Nếu lỗi ở phút cuối thì toàn bộ phần đã xoá trước đó bị rollback.
+**Cả câu `DELETE` là một transaction, nên khoá, nhật ký và dòng chết đều dồn lại cho tới lúc chạy xong.**
 
-PostgreSQL còn để lại một dòng chết cho mỗi dòng bị xoá, chờ `VACUUM` tới dọn. MySQL thì giữ bản cũ trong undo log. Nếu mỗi lần chỉ xoá ít dòng thì cả hai đều xử lý kịp.
+| Thứ dồn lại | Hậu quả |
+| --- | --- |
+| Khoá trên từng dòng đã xoá | Transaction khác muốn sửa các dòng ấy phải chờ |
+| Nhật ký: WAL của PostgreSQL, binlog của MySQL | Replica chép theo không kịp |
+| Dòng chết (PostgreSQL), bản cũ trong undo log (MySQL) | `VACUUM` và phần dọn của MySQL phải xử lý một lượng lớn cùng lúc |
+| Toàn bộ phần đã xoá | Lỗi ở phút cuối là rollback hết |
 
 ## Xoá theo batch 1.000 dòng và chép sang bảng archive
+
+**Mỗi lần chỉ xoá khoảng một nghìn dòng trong một transaction riêng, nghỉ một chút rồi lấy tiếp.**
 
 ```mermaid
 flowchart TD
@@ -106,9 +111,7 @@ flowchart TD
   T --> P["Nghỉ ngắn"] --> Q
 ```
 
-Lấy một nghìn id đủ điều kiện, chép sang bảng lưu, xoá, commit, nghỉ một chút rồi lấy tiếp. Ngày mai có người hỏi lại một đơn vừa xoá thì vẫn còn chỗ để tìm. Phải chép và xoá trong cùng một transaction, nếu không sẽ có đêm job chết ở giữa và bạn không biết dòng nào đã chép, dòng nào chưa.
-
-PostgreSQL làm được cả hai việc trong một câu:
+Phải chép và xoá trong cùng một transaction, nếu không job chết ở giữa là bạn không biết dòng nào đã chép. PostgreSQL làm được cả hai trong một câu:
 
 ```java
 String sql = """
@@ -130,23 +133,38 @@ do {
 log.info("purged {} rows from products", total);
 ```
 
-`SKIP LOCKED` bỏ qua những dòng người khác đang giữ, để tối mai xoá cũng được. `deadline` bắt job dừng trước giờ cao điểm. Dừng ở đâu cũng không sao, vì lần sau nó lại tìm theo đúng điều kiện ấy. Trong vòng lặp nên xem độ trễ của replica (`pg_stat_replication.replay_lag`), thấy tăng thì nghỉ lâu hơn 100 ms.
+- `SKIP LOCKED` bỏ qua dòng người khác đang giữ, để tối mai xoá.
+- `deadline` bắt job dừng trước giờ cao điểm. Dừng ở đâu cũng được, vì lần sau nó tìm theo đúng điều kiện ấy.
+- Xem độ trễ replica (`pg_stat_replication.replay_lag`), thấy tăng thì nghỉ lâu hơn 100 ms.
 
-Trước khi chạy thật, kiểm hai thứ. Điều kiện lọc phải có index, ví dụ partial index trên `updated_at` với `WHERE status = 'INACTIVE'`. Thiếu index thì mỗi lô lại quét cả bảng, và chia lô còn chậm hơn không chia. Thứ hai là khoá ngoại: xoá bảng con trước, và xem có `ON DELETE CASCADE` không, vì một nghìn dòng cha có thể kéo theo vài chục nghìn dòng con.
+Trước khi chạy thật:
 
-Về cỡ lô, bắt đầu với 1.000, đo mỗi lô mất bao lâu, và giữ nó dưới vài giây.
+1. Điều kiện lọc phải có index, ví dụ partial index trên `updated_at` với `WHERE status = 'INACTIVE'`. Thiếu nó thì mỗi lô quét cả bảng, còn chậm hơn không chia.
+2. Xoá bảng con trước và xem có `ON DELETE CASCADE` không, vì một nghìn dòng cha có thể kéo theo vài chục nghìn dòng con.
+3. Bắt đầu với lô 1.000, đo thời gian và giữ mỗi lô dưới vài giây.
 
 ## Dọn bảng partition theo tháng bằng DETACH PARTITION
 
-Log, event, lịch sử truy cập là loại dữ liệu chỉ thêm vào rồi hết hạn theo ngày tạo. Khi bảng đã chia thành partition theo tháng, muốn dọn một tháng thì gỡ nguyên partition đó ra rồi `DROP TABLE`. Đo trên PostgreSQL với một tháng khoảng 65.000 dòng, `DELETE` mất 316 ms và để lại dòng chết, còn `DETACH PARTITION` mất 2 ms.
+**Dữ liệu hết hạn theo ngày tạo thì chia partition theo tháng. Muốn dọn một tháng, gỡ nguyên partition đó rồi `DROP TABLE`.**
 
-Cách này không hợp với ví dụ đầu bài. Một đơn từ ba năm trước có thể mới thành `INACTIVE` hôm qua, nên các dòng cần xoá nằm rải ở mọi tháng. Dữ liệu nghiệp vụ kiểu đó thì vẫn xoá theo lô.
+Đo trên PostgreSQL với một tháng khoảng 65.000 dòng:
 
-Bảng lưu cũng phải có thời hạn xoá, không thì dữ liệu cũ chỉ chuyển từ bảng này sang bảng khác và vẫn chiếm đĩa. Riêng dữ liệu cá nhân mà người dùng đã yêu cầu xoá thì đừng chép vào đấy.
+| Cách | Thời gian | Dòng chết |
+| --- | --- | --- |
+| `DELETE` | 316 ms | Có |
+| `DETACH PARTITION` | 2 ms | Không |
+
+Cách này hợp với log, event, lịch sử truy cập. Bảng `orders` thì vẫn xoá theo lô, vì đơn từ ba năm trước có thể mới thành `INACTIVE` hôm qua, các dòng cần xoá nằm rải ở mọi tháng.
+
+Bảng lưu cũng phải có thời hạn xoá, không thì dữ liệu cũ vẫn chiếm đĩa. Đừng chép vào đấy dữ liệu cá nhân mà người dùng đã yêu cầu xoá.
 
 ## Cảnh báo khi cron job ngừng chạy (dead man's switch)
 
-Job lỗi thì có log. Job không chạy thì chẳng có gì cả, và nhiều tháng sau người ta mới nhận ra khi đĩa sắp đầy. Vì vậy cảnh báo theo lần thành công gần nhất: chạy xong thì ghi `job_last_success_timestamp`, quá 25 giờ không thấy số mới thì báo. Kiểu cảnh báo này gọi là dead man's switch. Ghi thêm số dòng đã xoá, để đêm nào cũng xoá 0 dòng thì bạn biết điều kiện lọc có vấn đề.
+**Job không chạy thì không có log lỗi nào, nên hãy cảnh báo khi quá lâu không thấy lần thành công mới.**
+
+1. Chạy xong thì job ghi `job_last_success_timestamp`.
+2. Quá 25 giờ không thấy số mới thì báo. Kiểu cảnh báo này gọi là dead man's switch.
+3. Ghi thêm số dòng đã xoá. Đêm nào cũng 0 dòng là điều kiện lọc có vấn đề.
 
 Đặt lịch và khoá để hai máy không cùng chạy một job đã có ở [phần 1](https://steelreed.com/posts/cron-job/).
 

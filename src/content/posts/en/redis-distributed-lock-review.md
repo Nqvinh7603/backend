@@ -95,30 +95,35 @@ void unlock(String key) {
 }
 ```
 
-Let A take the lock for 200 ms and then get paused for 300 ms by garbage collection. The lock expires and B takes it. A wakes up, finishes its work and calls `unlock`, which deletes B's lock. Then C arrives and gets it too. B and C are now selling the same seat.
+A takes the lock for 200 ms and then gets paused for 300 ms by garbage collection. The lock expires and B takes it. A carries on and calls `unlock`, which deletes B's lock, so C gets it too. B and C are now selling the same seat.
 
 ## The lock value must be the holder's random token
 
-The value of the lock is `1`, the same for everyone, so `unlock` has no way to know whether the lock in Redis is still its own. That is the first bug.
+**The first bug: the lock's value is `1` for everyone, so `unlock` can't know whether the lock in Redis is still its own.**
 
-Generate a random token each time and store it as the value: `SET lock:order:42 <token> NX PX 30000`. To release, compare the token and only then delete. Both steps have to be in one Lua script, because the lock may expire right between them. Redis 8.4 has a command for exactly this, `DELEX key IFEQ <token>`, and Valkey 9 has `DELIFEQ`. Extending the lock needs the same comparison.
+1. When taking the lock, store a random token as the value: `SET lock:order:42 <token> NX PX 30000`.
+2. When releasing or extending it, compare the token first.
+
+Comparing and deleting have to be in one Lua script, because the lock may expire right between them. Redis 8.4 has the command `DELEX key IFEQ <token>`, and Valkey 9 has `DELIFEQ`.
 
 ## Four more bugs: TTL, multiple locks, async unlock, retry
 
-Read on through the methods that call `lock` and you find four more bugs:
+**These four bugs are in the methods that call `lock`, so you won't see them by reading only `lock` and `unlock`.**
 
-1. The time limit is multiplied by 1000 twice, in two different classes. The config says 300,000, meaning 5 minutes, and by the time it reaches Redis it is 9.5 years. Declare it as a `Duration` and write `ttl: 30s`, and there is nothing left to mix up.
-2. When booking several seats, the locks are taken in parallel. Two customers who share a few seats each end up holding half, both fail, retry and fail again. Take them one by one in sorted order, and if you fail halfway, release only the locks you hold.
-3. `unlock` is handed to a thread pool. The method has returned while the lock is still there, and nobody hears about a failed release. That pool has no thread limit either, so when Redis is slow it keeps adding threads until the service dies. Release in `finally`.
-4. The waiting loop catches every exception and returns `false`. If Redis is down, customers see "seat is busy". Give the whole loop a deadline, sleep a random time between attempts, and let connection errors out.
+| Bug | Result | Fix |
+| --- | --- | --- |
+| The time limit is multiplied by 1000 twice, in two classes | The config says 300,000, meaning 5 minutes, and it becomes 9.5 years | Declare it as a `Duration`, write `ttl: 30s` |
+| Booking several seats takes the locks in parallel | Two customers each hold half, both fail, retry and fail again | Take them one by one in sorted order. If you fail halfway, release only the locks you hold |
+| `unlock` goes to a thread pool with no limit | The method returns while the lock is still there, and nobody hears about a failed release. When Redis is slow, threads grow until the service dies | Release in `finally` |
+| The waiting loop catches every exception and returns `false` | Redis is down but customers see "seat is busy" | Give the whole loop a deadline, sleep a random time between attempts, let connection errors out |
 
 ## Redis lock expiry during work and fencing tokens
 
-With those five bugs fixed, a sixth remains: two clients can still hold the lock at once. In the example at the start, even when A no longer deletes B's lock, A still wakes up after its lock has expired and still writes to the database. Any lock with a time limit has this problem. A Redis failover causes it too, when the replica hasn't received the lock that was just written.
+**With any time-limited lock, two clients can sometimes hold it at once. To stop this, the place that receives the write has to check a fencing token.**
 
-In a test with a 100-seat flight, a lock that lasts 5 ms and 10 ms of work per booking, 311 tickets were sold.
+Even when A no longer deletes B's lock, A still carries on after its lock has expired and writes to the database. A Redis failover causes the same bug when the replica hasn't received the lock yet.
 
-To stop this, the place that receives the write has to check for itself. Every time the lock is granted it comes with an increasing number called a fencing token. The seat table remembers the largest number it has seen and refuses anything smaller:
+A fencing token is an increasing number that comes with each granted lock. The seat table remembers the largest number it has seen and refuses anything smaller:
 
 ```java
 try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Duration.ofSeconds(2))
@@ -132,15 +137,22 @@ try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Dur
 // B writes with token 2: true; A wakes up and writes with token 1: false
 ```
 
-With a version check like this on the write, the same test sold exactly 100 tickets.
+In a test with a 100-seat flight, a 5 ms lock and 10 ms of work per booking, 311 tickets were sold without the fencing token and exactly 100 with it.
 
-Redisson already handles the holder's token and renews the lock every 10 seconds if you don't set a limit, so it beats writing your own. Its `RFencedLock` even hands out the increasing number. But when the JVM pauses, the renewal pauses with it, and comparing the numbers in the seat table is still your job. Redlock, which takes the lock on a majority of several Redis nodes, survives a dead node and doesn't help with a paused client.
+- Redisson handles the holder's token and renews the lock every 10 seconds if you don't set a limit, so it beats writing your own. When the JVM pauses, the renewal pauses too.
+- Redisson's `RFencedLock` hands out the increasing number, but comparing it in the seat table is still your job.
+- Redlock takes the lock on a majority of several Redis nodes. It survives a dead node, but not a paused client.
 
 ## When to use a database lock instead of a Redis lock
 
-Before approving, ask the author what happens when the lock fails. If two machines just send the same report, a lock on one Redis node with a random token is enough. If one seat could be sold to two people, don't rely on the Redis lock alone.
+**When you are protecting a row in a table, use a database lock. Keep Redis locks for work outside the database.**
 
-For seats, what you are protecting is a row in a table. Run `UPDATE ... WHERE holder IS NULL`, check whether a row changed, and you are done; the lock goes away when the transaction ends. I keep Redis locks for work outside the database, such as calling a partner's API or running a job on a single machine. The ways to lock inside the database are in [optimistic and pessimistic locking](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
+| If the lock fails | Use |
+| --- | --- |
+| One seat is sold to two people | `UPDATE ... WHERE holder IS NULL`, then check whether a row changed. The lock goes away when the transaction ends |
+| Two machines send the same report | A lock on one Redis node with a random token is enough |
+
+Work outside the database means calling a partner's API or running a job on a single machine. The ways to lock inside the database are in [optimistic and pessimistic locking](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
 ## Exercises
 

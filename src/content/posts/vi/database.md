@@ -83,11 +83,11 @@ flowchart TD
 - `LIMIT` thiếu `ORDER BY` thì thứ tự không xác định, trang bị trùng hoặc sót.
 ::::
 
-Bạn làm trang bán hàng đầu tiên và cần một bảng để lưu đơn. Câu `CREATE TABLE` mất năm phút: `id INT`, `total FLOAT`, chạy được là xong. Năm năm sau, giữa đêm khuyến mãi, không ai đặt được đơn nữa. Lệnh thêm đơn nào cũng báo trùng khoá, vì id đã chạm 2.147.483.647, số lớn nhất mà kiểu `INT` chứa được. Đổi sang kiểu rộng hơn thì phải chép lại cả bảng 300 GB, mấy giờ liền không ai ghi được gì.
-
-Database ở đây là phần mềm giữ dữ liệu trong các bảng, như MySQL hay PostgreSQL. Bảng trông giống một trang tính, chỉ khác là cột nào cũng có kiểu. Mình tạo lại bảng đơn hàng, lần này nghĩ kỹ từng cột. Bạn dùng loại nào thì đọc đoạn SQL của loại đó.
+Bạn tạo bảng đơn hàng đầu tiên trong năm phút: `id INT`, `total FLOAT`. Năm năm sau, giữa đêm khuyến mãi, lệnh thêm đơn nào cũng báo trùng khoá, vì id đã chạm 2.147.483.647, số lớn nhất kiểu `INT` chứa được. Đổi sang kiểu rộng hơn phải chép lại cả bảng 300 GB, mấy giờ liền không ai ghi được gì.
 
 ## Chọn kiểu dữ liệu: BIGINT, DECIMAL, utf8mb4, UTC
+
+**Id dùng `BIGINT`, tiền dùng `DECIMAL`, chữ dùng `utf8mb4`, thời gian lưu theo UTC. Chọn sai thì sửa rất tốn.**
 
 ```sql
 -- MySQL 8.4 LTS, InnoDB (session time_zone = '+00:00' để lưu UTC)
@@ -109,35 +109,57 @@ CREATE TABLE orders (
 );
 ```
 
-`id` là khoá chính (primary key), giá trị dùng để chỉ đúng một dòng, không trùng và không được trống. `BIGINT` tốn thêm 4 byte mỗi dòng so với `INT`, đổi lại chứa được tới hơn 9 tỉ tỉ, thực tế không bao giờ dùng hết.
-
-`total` là tiền. `FLOAT` và `DOUBLE` lưu số theo hệ nhị phân nên 0.1 + 0.2 ra 0.30000000000000004, cộng nhiều đơn lại thì tổng có thể lệch với số của kế toán. `DECIMAL(12,2)` giữ đúng từng chữ số, tối đa 12 số, trong đó 2 số sau dấu phẩy.
-
-`utf8mb4` ở dòng cuối là bảng mã cho chữ. MySQL còn một bảng mã tên `utf8`, nhưng nó chỉ dành tối đa 3 byte cho mỗi ký tự, nên khách gõ một emoji thì câu lệnh báo lỗi `Incorrect string value`. Còn `created_at` thì lưu theo UTC, giờ chuẩn chung của thế giới, lúc hiện ra màn hình mới [đổi sang giờ Việt Nam](https://steelreed.com/posts/luu-ngay-gio-trong-database-va-json/).
+| Cột | Chọn | Nếu chọn sai |
+| --- | --- | --- |
+| `id`, khoá chính (primary key): chỉ đúng một dòng, không trùng, không trống | `BIGINT`, thêm 4 byte mỗi dòng, chứa hơn 9 tỉ tỉ | `INT` có ngày hết số |
+| `total` | `DECIMAL(12,2)`: tối đa 12 chữ số, 2 số sau dấu phẩy, giữ đúng từng số | `FLOAT`, `DOUBLE`: 0.1 + 0.2 ra 0.30000000000000004, tổng lệch với kế toán |
+| Bảng mã (MySQL) | `utf8mb4` | `utf8` chỉ có 3 byte mỗi ký tự, gặp emoji thì báo `Incorrect string value` |
+| `created_at` | UTC, lúc hiện ra mới [đổi sang giờ Việt Nam](https://steelreed.com/posts/luu-ngay-gio-trong-database-va-json/) | |
 
 ## Primary key tăng dần và UUID cho public_id
 
-Đưa id tăng dần lên địa chỉ web như `/orders/1042` thì ai cũng đoán được đơn kế tiếp và biết shop có chừng bao nhiêu đơn. `public_id` là mã đưa ra ngoài, một UUID dài 128 bit, máy nào tự sinh cũng gần như không thể trùng.
+**Dùng id tăng dần làm khoá chính để ghi nhanh, và một UUID làm mã đưa ra ngoài để khó đoán.**
 
-Dùng luôn UUID làm khoá chính thì chỉ cần một cột id, nhưng có thể làm chậm việc ghi. InnoDB, phần lưu trữ mặc định của MySQL, xếp các dòng trên đĩa theo khoá chính, giống danh bạ xếp theo tên. Id tăng dần thì dòng mới luôn nằm ở cuối. UUID v4 ngẫu nhiên nên dòng mới phải chen vào giữa, bảng càng lớn thì ghi càng chậm. Nếu thật sự cần UUID làm khoá chính thì chọn v7, nó mở đầu bằng thời gian nên gần như tăng dần.
+| Khoá | Ưu điểm | Nhược điểm khi làm khoá chính hoặc đưa ra ngoài |
+| --- | --- | --- |
+| Id tăng dần | Dòng mới luôn nằm ở cuối bảng | `/orders/1042` để lộ đơn kế tiếp và số đơn của shop |
+| UUID v4 (128 bit, ngẫu nhiên) | Máy nào tự sinh cũng gần như không trùng | Dòng mới chen vào giữa, bảng càng lớn ghi càng chậm |
+| UUID v7 | Mở đầu bằng thời gian nên gần như tăng dần | |
+
+InnoDB, phần lưu trữ mặc định của MySQL, xếp các dòng trên đĩa theo khoá chính, nên thứ tự khoá ảnh hưởng tới tốc độ ghi. Thật sự cần UUID làm khoá chính thì chọn v7.
 
 ## NULL trong SQL và ràng buộc NOT NULL
 
-Cột nào không ghi `NOT NULL` thì được để trống, và ô trống có tên là NULL. NULL nghĩa là "chưa biết", khác số 0 và khác chuỗi rỗng. So sánh bất cứ thứ gì với một điều chưa biết thì kết quả cũng là chưa biết, mà `WHERE` chỉ giữ những dòng chắc chắn đúng.
+**NULL nghĩa là "chưa biết". So sánh với NULL cũng ra chưa biết, và `WHERE` lặng lẽ bỏ những dòng đó.**
 
-Viết `phone = NULL` thì không tìm ra ai cả, phải viết `phone IS NULL`. Câu `phone <> '0900000000'` bỏ qua luôn người chưa có số mà không báo gì. `NOT IN` gặp danh sách có một NULL thì không trả về dòng nào, nên mình dùng `NOT EXISTS`.
+| Câu viết | Kết quả | Nên viết |
+| --- | --- | --- |
+| `phone = NULL` | Không tìm ra ai | `phone IS NULL` |
+| `phone <> '0900000000'` | Bỏ qua luôn người chưa có số | |
+| `NOT IN` với danh sách có một NULL | Không trả về dòng nào | `NOT EXISTS` |
 
-Vì thế bảng ở trên không cho cột nào để trống. Chỉ nên cho khi "chưa biết" có nghĩa thật, như ngày giao của một đơn chưa giao.
+NULL khác số 0 và chuỗi rỗng. Cột không ghi `NOT NULL` thì được để trống, và chỉ nên cho khi "chưa biết" có nghĩa thật, như ngày giao của đơn chưa giao.
 
 ## ALTER TABLE trên bảng lớn và metadata lock
 
-Lệnh đổi bảng là `ALTER TABLE`. Thêm một cột thì MySQL chỉ sửa phần mô tả bảng, xong ngay. Đổi kiểu cột thì nó chép lại cả bảng và chặn ghi suốt lúc chép. Viết thêm `ALGORITHM=INSTANT` vào cuối lệnh thì khi không làm nhanh được, MySQL báo lỗi thay vì tự chép lại 300 GB.
+**`ALTER TABLE` có thể chép lại cả bảng, hoặc chờ khoá và chặn mọi lệnh tới sau. Hãy đặt giới hạn trước.**
 
-Lệnh nhanh vẫn có thể làm treo bảng. `ALTER` cần khoá phần mô tả bảng (metadata lock) trong chốc lát. Nếu có một transaction, tức nhóm lệnh cùng thành công hoặc cùng huỷ, đang mở dở trên bảng đó thì `ALTER` phải chờ, và mọi lệnh tới sau lại chờ `ALTER`. Chạy `SET SESSION lock_wait_timeout = 5;` trước, chờ khoá quá 5 giây thì `ALTER` tự dừng và báo lỗi.
+| Tình huống | Chuyện xảy ra | Cách phòng |
+| --- | --- | --- |
+| Thêm một cột | MySQL chỉ sửa phần mô tả bảng, xong ngay | |
+| Đổi kiểu cột | Chép lại cả bảng, chặn ghi suốt lúc chép | `ALGORITHM=INSTANT`: không làm nhanh được thì báo lỗi |
+| Có transaction đang mở trên bảng | `ALTER` chờ khoá phần mô tả bảng (metadata lock), lệnh tới sau chờ `ALTER` | `SET SESSION lock_wait_timeout = 5;`: chờ quá 5 giây thì báo lỗi |
 
-Đổi tên cột còn dễ gây lỗi lúc deploy, vì code cũ và code mới chạy cạnh nhau vài phút. Hãy thêm cột mới và cho code ghi vào cả hai, chép dữ liệu cũ sang, chuyển code sang đọc cột mới, sau cùng mới xoá cột cũ. Cách làm nhiều bước này gọi là expand/contract. Các lệnh đổi bảng thì để trong file SQL có đánh số, gọi là migration, cho Flyway hay Liquibase chạy theo thứ tự trên mọi máy.
+Lúc deploy, code cũ và code mới chạy cạnh nhau vài phút, nên đổi tên cột phải làm nhiều bước (expand/contract):
 
-Có nhiều bảng rồi thì phải [nối chúng lại](https://steelreed.com/posts/database-erd-join-group-by/), đó là bài 2.
+1. Thêm cột mới, code ghi vào cả hai cột.
+2. Chép dữ liệu cũ sang.
+3. Chuyển code sang đọc cột mới.
+4. Xoá cột cũ.
+
+Để các lệnh này trong file SQL có đánh số, gọi là migration, cho Flyway hay Liquibase chạy theo thứ tự trên mọi máy.
+
+Có nhiều bảng rồi thì [nối chúng lại](https://steelreed.com/posts/database-erd-join-group-by/) ở bài 2.
 
 ## Bài tập
 

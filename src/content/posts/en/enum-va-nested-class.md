@@ -85,11 +85,13 @@ flowchart TD
 - Leaving `valueOf` exceptions unhandled turns bad user input into a 500.
 ::::
 
-The shop starts offering partial refunds, so the team adds a `PARTIALLY_REFUNDED` status for orders. The code compiles, the tests are green, nobody complains. At the end of the month the revenue report is 2.3% higher than the money that actually came in. There isn't a single error in the log.
+A shop starts giving partial refunds, so the team adds a `PARTIALLY_REFUNDED` order status. The code compiles and the tests are green. At the end of the month, the revenue report is 2.3% higher than the real money, and the log has no errors.
 
 ## Leaving `default` out of a `switch` so the compiler finds gaps
 
-Working backwards from the report leads to this method:
+**List every constant and leave out `default`, and the compiler points to each gap when you add a new status.**
+
+The new status falls into `default` and is counted like a delivered order:
 
 ```java
 static boolean countsAsRevenue(OrderStatus s) {
@@ -100,7 +102,7 @@ static boolean countsAsRevenue(OrderStatus s) {
 }
 ```
 
-A `switch` looks at which value `s` has and gives the matching result, and `default` catches everything else. The new status fell in there and was counted as a delivered order. The project has four `switch`es like this. Here it is again with every value spelled out:
+Rewritten with every value listed:
 
 ```java
 static boolean countsAsRevenue(OrderStatus s) {
@@ -111,13 +113,17 @@ static boolean countsAsRevenue(OrderStatus s) {
 }
 ```
 
-Add `PARTIALLY_REFUNDED` this time and the compiler (the program that translates Java code) stops: `the switch expression does not cover all possible input values`. All four places show up before the code reaches a server.
+Now adding `PARTIALLY_REFUNDED` gives `the switch expression does not cover all possible input values`. All four `switch`es like this show up before the code reaches a server.
 
-It knows something is missing because `OrderStatus` is an enum, a type whose values are all listed in advance. If the status were a `String`, there would be no list to compare with. `setStatus("SHIPED")`, one P short, still compiles, and you only find out when an order carries a wrong status.
-
-Note that Java only checks this when the `switch` returns a value, as above. An old-style `switch` statement on an enum with a missing branch still compiles.
+| How you write it | Does the compiler report a gap? |
+| --- | --- |
+| `switch` that returns a value, on an enum, no `default` | Yes |
+| Old-style `switch` statement on an enum | No |
+| Status as a `String` | No, `setStatus("SHIPED")` still compiles |
 
 ## An enum is a class whose constants have fields and a constructor
+
+**Each enum constant is an object Java creates exactly once, so it can have fields and a constructor and be compared with `==`.**
 
 ```java
 public enum OrderStatus {
@@ -129,15 +135,19 @@ public enum OrderStatus {
 }
 ```
 
-Underneath, an enum is a class. The four names are called constants, and each one is an object that Java creates exactly once. That is why it can have fields and a constructor like any class, and the text in brackets is what goes into the constructor. Nobody can `new` a fifth one. The whole program has a single `SHIPPED`, so comparing with `==` is enough. Make the fields of a constant `final`, because changing one would change it everywhere.
+- The text in brackets after a constant's name goes into the constructor.
+- Nobody can `new` a fifth constant.
+- Make the fields `final`, because the whole program shares one `SHIPPED`.
 
-Enums also have `ordinal()`, the position of the constant counting from 0. Don't store that number. Insert a constant in the middle and all the ones after it get new numbers. How to save an enum in a database safely is in [part 2](https://steelreed.com/en/posts/enum-trong-database-va-api/).
+Don't store `ordinal()`, the position counting from 0: insert a constant in the middle and all later ones get new numbers. How to save an enum safely is in [part 2](https://steelreed.com/en/posts/enum-trong-database-va-api/).
 
 ## Converting a string to an enum without a 500 from `valueOf`
 
-The same week, `GET /orders?status=shipped` returned 500. The code called `OrderStatus.valueOf("shipped")`, and `valueOf` wants an exact match, so lower case makes it throw an `IllegalArgumentException`. A 500 says the server is broken. Here the caller sent something wrong, and should get a 400 with the reason.
+**Data from outside still arrives as text. Convert it to an enum in one place, and return 400 when it doesn't match.**
 
-An enum only stops wrong values written in your code. Whatever arrives from a browser, a CSV file or a database is still text, so you need one place that turns text into the enum. I keep it in `OrderStatus` itself, below the constants:
+`GET /orders?status=shipped` returns 500, because `OrderStatus.valueOf("shipped")` needs every character to match and throws `IllegalArgumentException` otherwise. A 500 means the server is broken, while here the caller sent a bad value.
+
+I put the conversion inside `OrderStatus`, below the constants:
 
 ```java
 private static final Map<String, OrderStatus> BY_NAME = new HashMap<>();
@@ -150,13 +160,21 @@ public static Optional<OrderStatus> parse(String raw) {
 // parse("shipped") -> Optional[SHIPPED]; parse("SHIPED") -> Optional.empty
 ```
 
-`BY_NAME` is a table from name to constant, and the `static` block fills it once when the class is loaded. An `Optional` is a type that says the result may be empty, so the caller has to handle the case where nothing was found. In the controller, an empty `Optional` means a 400. `Locale.ROOT` keeps the upper-casing independent of the machine's language: a machine set to Turkish turns `i` into `İ`, and `shipped` would no longer match.
+- `BY_NAME`: a lookup from name to constant, filled once when the class loads.
+- `Optional`: makes the caller handle a missing match. The controller returns 400 when it is empty.
+- `Locale.ROOT`: uppercasing doesn't depend on the machine's language. A Turkish machine turns `i` into `İ`, and `shipped` won't match.
 
 ## When to use a table or a sealed interface instead of an enum
 
-Product categories that an admin adds on their own belong in a database table, because a new constant means changing the code and deploying again. Enums are for values that the code has to treat differently.
+**Enums fit values that your code treats differently. For lists an admin edits, or cases with their own data, use something else.**
 
-An enum doesn't fit either when each case carries its own data. Paying by card needs the last 4 digits, paying by wallet needs the wallet's name, and a constant is shared by all customers so it can't hold those. Use a sealed interface instead, an interface that names the classes allowed to implement it:
+| Case | Use | Why |
+| --- | --- | --- |
+| Order status | Enum | The code handles each value differently |
+| Product categories added by an admin | Database table | A new constant means changing code and deploying again |
+| Card payment needs the last 4 digits, wallet payment the wallet name | Sealed interface | A constant is shared by all customers, so it can't hold that |
+
+A sealed interface states which classes are allowed to implement it:
 
 ```java
 sealed interface Payment permits Card, Wallet {}
@@ -171,7 +189,7 @@ String describe(Payment p) {
 }
 ```
 
-This list is closed as well, so the `switch` needs no `default`. In return, when you save it to a database or turn it into JSON, you have to record which kind it is yourself.
+This list is closed too, so the `switch` needs no `default`. In return, you have to record the type yourself when saving to a database or converting to JSON.
 
 ## Exercises
 

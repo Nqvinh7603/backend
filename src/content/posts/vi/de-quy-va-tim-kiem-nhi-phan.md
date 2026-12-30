@@ -84,13 +84,13 @@ Viết thẳng theo định nghĩa thường chậm, nên dùng các cách sau.
 - Gọi đệ quy trong `HashMap.computeIfAbsent` gây `ConcurrentModificationException`.
 ::::
 
-Năm 2006, Joshua Bloch, người viết hàm tìm kiếm nhị phân cho JDK, kể rằng hàm đó có lỗi. Lỗi tồn tại khoảng chín năm trước khi làm hỏng chương trình của một người dùng. Dòng sai trông thế này: `int mid = (low + high) / 2`.
-
-Với mảng nhỏ thì không sao. Mảng có từ khoảng một tỉ phần tử (2³⁰) trở lên thì `low + high` có thể vượt `Integer.MAX_VALUE`, tổng bị tràn thành số âm, `mid` cũng âm, và Java ném `ArrayIndexOutOfBoundsException`. [Bài viết của ông](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) còn đáng đọc vì một lý do khác: hàm chỉ mười dòng, ai cũng nghĩ mình viết được, mà người giỏi vẫn viết sai. Mảng một tỉ phần tử thì hiếm gặp, nhưng những lỗi khác của hàm này thì gặp thường xuyên.
+Năm 2006, Joshua Bloch, người viết hàm tìm kiếm nhị phân cho JDK, [kể rằng hàm đó có lỗi](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) suốt khoảng chín năm. Dòng sai là `int mid = (low + high) / 2`: mảng từ khoảng một tỉ phần tử (2³⁰) thì tổng có thể vượt `Integer.MAX_VALUE`, tràn thành số âm, và Java ném `ArrayIndexOutOfBoundsException`. Mảng lớn vậy hiếm gặp, nhưng các lỗi khác của hàm này thì gặp thường xuyên.
 
 ## Viết hàm lowerBound dựa trên bất biến của đoạn [lo, hi)
 
-Bài toán hay cần nhất là tìm vị trí đầu tiên có giá trị từ `key` trở lên. Trước khi gõ `while`, mình viết ra giấy một câu: mọi thứ trước `lo` đều nhỏ hơn `key`, mọi thứ từ `hi` trở đi đều lớn hơn hoặc bằng `key`. Câu này gọi là bất biến (invariant). Chưa biết gì về mảng thì `lo = 0`, `hi = a.length`, và câu đó đúng sẵn vì hai phía đều rỗng.
+**Viết ra điều luôn đúng về đoạn `[lo, hi)` trước khi viết `while`, rồi mỗi nhánh chỉ cần giữ cho điều đó đúng.**
+
+Để tìm vị trí đầu tiên có giá trị từ `key` trở lên, bất biến (invariant, điều luôn đúng) là: trước `lo` đều nhỏ hơn `key`, từ `hi` trở đi đều lớn hơn hoặc bằng `key`.
 
 ```java
 // Vị trí nhỏ nhất i sao cho a[i] >= key; trả a.length nếu không có
@@ -108,7 +108,11 @@ static int lowerBound(int[] a, int key) {
 int i = Arrays.binarySearch(prices, key);  // không thấy: -(vị trí chèn) - 1; trùng: không chắc vị trí nào
 ```
 
-Bất biến cho biết vì sao mỗi nhánh viết như vậy. `a[mid]` nhỏ hơn `key` thì nó thuộc phía trước, nên `lo` nhảy qua nó. Ngược lại thì nó có thể chính là đáp án, nên `hi` dừng ngay tại đó. Khi `lo` gặp `hi` thì không còn phần tử nào chưa biết.
+| Dòng | Vì sao giữ được bất biến |
+| --- | --- |
+| `lo = 0`, `hi = a.length` | Hai phía đều rỗng |
+| `lo = mid + 1` | `a[mid]` nhỏ hơn `key`, thuộc phía trước |
+| `hi = mid` | `a[mid]` có thể là đáp án |
 
 ```mermaid
 flowchart TD
@@ -120,27 +124,36 @@ flowchart TD
   Q -- "không" --> H["hi = mid"] --> C
 ```
 
-Dấu `>>> 1` chia đôi mà coi tổng như số không dấu, nên lỗi của năm 2006 không xảy ra. Viết `lo + (hi - lo) / 2` cũng được.
+`>>> 1` coi tổng như số không dấu nên không bị lỗi của năm 2006. Viết `lo + (hi - lo) / 2` cũng được.
 
 ## Lỗi biên, lặp vô hạn và giá trị trùng trong binary search
 
-Lỗi mình gặp nhiều nhất khi duyệt code là trộn hai cách ghi đoạn. Đã lấy `hi = a.length` thì điều kiện là `lo < hi`. Lấy `hi = a.length - 1` thì phải là `lo <= hi`. Dùng lẫn hai cách thì hàm bỏ sót phần tử cuối hoặc đọc ra ngoài mảng.
+**Binary search hay sai ở ba chỗ: trộn hai cách ghi đoạn, đoạn không ngắn lại, và giá trị trùng nhau.**
 
-Lỗi thứ hai là đoạn không ngắn lại. Còn hai phần tử, `mid` làm tròn xuống trúng `lo`, rồi code gán `lo = mid`: vòng lặp không bao giờ dừng, và trên production bạn thấy một thread chiếm hết một core CPU. Bài 1 có đúng lỗi này.
+| Lỗi | Hậu quả | Cách đúng |
+| --- | --- | --- |
+| Trộn hai cách ghi đoạn | Bỏ sót phần tử cuối hoặc đọc ra ngoài mảng | `hi = a.length` đi với `lo < hi`, `hi = a.length - 1` đi với `lo <= hi` |
+| Gán `lo = mid` khi `mid` làm tròn xuống trúng `lo` | Lặp mãi, chiếm hết một core CPU | Mỗi vòng đoạn phải ngắn lại |
+| Có giá trị trùng | `Arrays.binarySearch` không hứa trả vị trí nào | Cần vị trí đầu tiên thì tự viết như trên |
 
-Cuối cùng là giá trị trùng nhau. `Arrays.binarySearch` trả về một vị trí khớp, không hứa là vị trí nào. Cần vị trí đầu tiên thì phải tự viết như trên, và đặt tên hàm nói rõ điều đó.
-
-Cách kiểm tra nhanh nhất là cho hàm của bạn và một vòng `for` tìm từ đầu tới cuối chạy trên 10.000 mảng ngẫu nhiên, có cả mảng rỗng và mảng toàn số giống nhau, rồi so kết quả.
+Để kiểm tra, so kết quả với một vòng `for` tuần tự trên 10.000 mảng ngẫu nhiên, có cả mảng rỗng và mảng toàn số giống nhau.
 
 ## Binary search trên khoảng giá trị thay cho mảng
 
-Tìm kiếm nhị phân dùng được cho mọi bài toán mà câu trả lời đổi từ "chưa được" sang "được" đúng một lần. Ví dụ cần biết xe chở tối thiểu bao nhiêu cân mỗi chuyến để giao hết hàng trong 5 ngày. Tải trọng nhỏ thì không kịp, tăng dần tới một mức thì kịp, và lớn hơn nữa vẫn kịp. Lấy khoảng tải trọng có thể có, thử ở giữa, bỏ đi một nửa. Từ 1 tới 1 tỉ chỉ cần khoảng 30 lần thử.
+**Binary search dùng được cho mọi bài toán mà câu trả lời đổi từ "chưa được" sang "được" đúng một lần.**
+
+Ví dụ tìm tải trọng xe nhỏ nhất để giao hết hàng trong 5 ngày: đã kịp ở một mức thì lớn hơn vẫn kịp. Từ 1 tới 1 tỉ chỉ cần khoảng 30 lần thử.
 
 ## Đệ quy quá sâu gây StackOverflowError
 
-Tìm kiếm nhị phân viết bằng đệ quy cũng ổn, vì chỉ sâu khoảng 30 tầng. Mỗi lời gọi chưa xong chiếm một khoảng trên stack của thread, và Java không tối ưu lời gọi đệ quy ở cuối hàm (tail call). Với stack mặc định, sâu vài chục nghìn tầng là gặp `StackOverflowError`.
+**Độ sâu do thuật toán quyết định thì giữ đệ quy, do dữ liệu quyết định thì đổi sang vòng lặp.**
 
-Vậy khi gặp một hàm đệ quy, hãy xem độ sâu do thuật toán hay do dữ liệu quyết định. Hàm chia đôi đầu vào ở mỗi bước thì độ sâu do thuật toán, cứ giữ đệ quy. Hàm đi dọc một danh sách, hay đi theo cây comment do người dùng tạo, thì độ sâu do dữ liệu, và có thể gặp dữ liệu sâu 100.000 tầng. Khi đó hãy đổi sang vòng lặp với `ArrayDeque`, cách làm có ở [bài thực hành đệ quy](https://steelreed.com/posts/bai-tap-de-quy-va-sap-xep/). Đừng bắt `StackOverflowError` để chạy tiếp, vì lúc đó bạn không biết hàm đã dừng giữa chừng ở đâu.
+| Hàm | Độ sâu | Nên dùng |
+| --- | --- | --- |
+| Chia đôi đầu vào mỗi bước, như binary search | Khoảng 30 tầng | Đệ quy |
+| Đi dọc danh sách, hay cây comment do người dùng tạo | Có thể tới 100.000 tầng | Vòng lặp với `ArrayDeque`, xem [bài thực hành đệ quy](https://steelreed.com/posts/bai-tap-de-quy-va-sap-xep/) |
+
+Mỗi lời gọi chưa xong chiếm một khoảng trên stack, và Java không tối ưu lời gọi đệ quy cuối hàm (tail call). Với stack mặc định, sâu vài chục nghìn tầng là lỗi. Đừng bắt lỗi để chạy tiếp, vì không biết hàm đã dừng ở đâu.
 
 ## Bài tập
 

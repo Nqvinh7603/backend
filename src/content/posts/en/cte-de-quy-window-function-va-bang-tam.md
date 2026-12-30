@@ -88,9 +88,11 @@ SELECT o.id,
 FROM orders o;
 ```
 
-With 2,000 orders it takes 0.3 seconds and everyone is happy. With 200,000 it takes 9.7 seconds. The query in parentheses refers to `o.customer_id` from the outer one, which makes it a correlated subquery, and it runs once per order. For a customer with 40 orders, the same answer is computed 40 times. In the plan this shows up as `SubPlan`.
+With 2,000 orders it takes 0.3 seconds, with 200,000 it takes 9.7 seconds. The query in parentheses refers to the outer `o.customer_id`, which makes it a correlated subquery, and it runs once per order. In the plan this shows up as `SubPlan`.
 
 ## Replace a correlated subquery with a JOIN on GROUP BY results
+
+**Compute every customer's maximum in one `GROUP BY`, then `JOIN` it, instead of recomputing it for each order.**
 
 ```sql
 SELECT o.id, m.max_amount
@@ -99,19 +101,24 @@ JOIN (SELECT customer_id, max(amount) AS max_amount
       FROM orders GROUP BY customer_id) m USING (customer_id);
 ```
 
-For the same 200,000 orders this takes 127 ms, because `orders` is aggregated only once. A correlated subquery is still fine when the outer query returns a few dozen rows. To check only whether a matching row exists, keep using `EXISTS`.
+The same 200,000 orders take 127 ms, because `orders` is aggregated only once. Before, a customer with 40 orders had the same answer computed 40 times.
+
+A correlated subquery is still fine when the outer query returns a few dozen rows. To check only whether a matching row exists, keep using `EXISTS`.
 
 ## Avoid materializing a CTE that is used twice
 
-As a report grows, everyone wants to cut it into named steps. That is what a CTE is for, written with `WITH`. One such PR, described as "refactor only", took a single-customer lookup from 0.2 ms to 90 ms. The new plan had `CTE Scan on x` with `Seq Scan on orders (rows=1000000)` underneath.
+**When a CTE is used twice, PostgreSQL computes all of it first, so a filter placed outside is applied too late.**
 
-Since PostgreSQL 12, a CTE used once is folded into the main query as if you had never split it out. Using it twice is different. PostgreSQL computes the whole CTE into an intermediate result (it materializes it) and then reads that, so the `customer_id = ?` condition outside is applied only after a million rows have been read. That PR used `x` twice.
+A CTE is a named step, written with `WITH`. Since PostgreSQL 12, a CTE used once is folded into the main query. Used twice, it is computed into an intermediate result (materialized) and then read.
 
-The fix is to move the condition inside the CTE. If you're in a hurry, write `AS NOT MATERIALIZED` and run `EXPLAIN ANALYZE` to see whether the Index Scan is back. When a CTE is used twice on a big table, I always ask for the plan before approving.
+A "refactor only" PR used the CTE `x` twice and took a single-customer lookup from 0.2 ms to 90 ms. The plan had `CTE Scan on x` over `Seq Scan on orders (rows=1000000)`: it read a million rows before filtering on `customer_id = ?`.
+
+- The fix: move the condition inside the CTE.
+- In a hurry: write `AS NOT MATERIALIZED` and run `EXPLAIN ANALYZE` to see whether the Index Scan is back.
 
 ## Walk a category tree with WITH RECURSIVE
 
-A CTE can also do something a subquery can't: refer to itself. To get category 1 and everything below it, however deep the tree goes:
+**A CTE can refer to itself, so one SQL statement can fetch a whole category tree, however deep it goes.**
 
 ```sql
 WITH RECURSIVE sub AS (
@@ -122,13 +129,15 @@ WITH RECURSIVE sub AS (
 SELECT id FROM sub WHERE NOT is_cycle;
 ```
 
-The part above `UNION ALL` is where it starts. The part below fetches the children of the rows just found, and repeats until nothing new turns up. A tree of 5,000 nodes comes back in one query instead of one query per node from Java.
+1. The part above `UNION ALL` fetches the starting row, here category 1.
+2. The part below fetches the children of the rows just found, and repeats until nothing new turns up.
+3. `CYCLE` (PostgreSQL 14 and later) stops the loop if someone makes a category the child of its own grandchild. Without it the query runs forever.
 
-The `CYCLE` line (PostgreSQL 14 and later) is there for the day someone makes a category the child of its own grandchild. Without it the query runs forever. MySQL has no `CYCLE`, but it stops with an error after 1,000 rounds; you can also add a depth column and limit it in `WHERE`.
+A tree of 5,000 nodes takes one query instead of one per node from Java. MySQL has no `CYCLE` but stops with an error after 1,000 rounds, or you can limit a depth column in `WHERE`.
 
 ## Get each customer's three largest orders with ROW_NUMBER
 
-`GROUP BY` squeezes each customer into one row. When you need to keep the individual orders and still compute per group, use a window function:
+**To keep individual orders and still compute per group, use a window function, because `GROUP BY` squeezes each customer into one row.**
 
 ```sql
 SELECT * FROM (
@@ -138,15 +147,19 @@ SELECT * FROM (
 WHERE rn <= 3;
 ```
 
-The extra layer is needed because window functions run after `WHERE`. The `id` at the end of `ORDER BY` puts two orders of the same amount in a fixed order; without it, each run may give a different result. The same query, partitioned by the columns that are duplicated and filtered on `rn > 1`, gives you the surplus rows to delete.
+- The extra layer is needed because window functions run after `WHERE`.
+- `id` at the end of `ORDER BY` fixes the order of two equal amounts. Without it, each run may give a different result.
+- To find surplus rows to delete, partition by the duplicated columns and take `rn > 1`.
 
-It still has to number every order. With an index on `(customer_id, amount DESC, id)`, you can go customer by customer and take the first three rows with `CROSS JOIN LATERAL (... LIMIT 3)`, which was more than ten times faster when I measured it.
+This still numbers every order. With an index on `(customer_id, amount DESC, id)`, go customer by customer and take three rows with `CROSS JOIN LATERAL (... LIMIT 3)`, more than ten times faster when I measured it.
 
 ## Use a temporary table for large intermediate results
 
-A temporary table is worth using when the intermediate result is large and several statements reuse it, usually in a nightly job. You can index a temporary table, and the planner knows what is in it, provided you run `ANALYZE` yourself after loading, because autovacuum doesn't touch temporary tables. When that step was forgotten, the planner guessed 1,659 rows for a result of 50.
+**A temporary table suits a large intermediate result that several statements reuse, usually in a nightly job.**
 
-Don't use one in a user-facing request. A temporary table lives as long as its connection, so it is still there after the connection goes back to the pool. Create it with `ON COMMIT DROP`.
+- You can index it.
+- Run `ANALYZE` yourself after loading, because autovacuum doesn't touch temporary tables. When that was forgotten, the planner guessed 1,659 rows for a result of 50.
+- Don't use one in a user-facing request. It lives as long as its connection, so it is still there after the connection returns to the pool. Create it with `ON COMMIT DROP`.
 
 ## Exercises
 

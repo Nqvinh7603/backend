@@ -80,13 +80,11 @@ Nên cảnh báo theo tỷ lệ lỗi và **p99**, vì số trung bình che mấ
 - Cảnh báo theo latency trung bình nên không biết khi p99 tăng.
 ::::
 
-Database chậm đi trong 30 giây. Cả 20 pod đều có liveness probe gọi `/actuator/health`, mà trong đó có kiểm database. Cả 20 cùng báo hỏng, Kubernetes restart hết. Khi khởi động lại, 20 app cùng lúc mở connection pool vào database vừa mới hồi phục. Database chậm tiếp, probe lại báo hỏng, và Kubernetes restart thêm một vòng nữa.
-
-Database chỉ chậm nửa phút. Phần gián đoạn còn lại là do liveness probe kiểm cả database.
+Database chậm đi trong 30 giây. Cả 20 pod đều có liveness probe gọi `/actuator/health`, trong đó có kiểm database. Cả 20 cùng báo hỏng, Kubernetes restart hết. Khi khởi động lại, 20 app cùng lúc mở connection pool vào database vừa hồi phục, database chậm tiếp, và Kubernetes restart thêm một vòng nữa.
 
 ## Liveness và readiness: chỉ kiểm database ở readiness
 
-Kubernetes hỏi app hai câu riêng. Liveness hỏi có cần restart container này không. Readiness hỏi có nên gửi request tới pod này không. Liveness thất bại thì container bị khởi động lại. Readiness thất bại thì pod chỉ bị gỡ khỏi Service và vẫn chạy, khi readiness đạt trở lại thì pod nhận request tiếp.
+**Liveness chỉ kiểm những gì restart sửa được. Database thì cho vào readiness.**
 
 ```mermaid
 flowchart LR
@@ -97,9 +95,12 @@ flowchart LR
   M --> PR["Prometheus: p99, tỷ lệ lỗi"]
 ```
 
-Trước khi cho thứ gì vào liveness, thử nghĩ xem restart app có sửa được nó không. App bị treo thì restart sửa được. Database chậm, Redis ngừng chạy hay đối tác không trả lời thì restart app không giúp gì. Vì vậy liveness chỉ nên có `livenessState` của Spring. Từ Boot 4, hai đường `/actuator/health/liveness` và `/actuator/health/readiness` có sẵn, bạn trỏ mỗi probe vào đúng đường của nó, đừng trỏ vào `/actuator/health` chung.
+| Probe | Câu hỏi | Khi thất bại | Nên kiểm |
+| --- | --- | --- | --- |
+| Liveness | Có cần restart container không? | Container bị khởi động lại | Chỉ `livenessState` của Spring |
+| Readiness | Có nên gửi request tới pod không? | Pod bị gỡ khỏi Service nhưng vẫn chạy, đạt lại thì nhận request tiếp | `readinessState` và database |
 
-Database thì cho vào readiness, vì thiếu nó pod không phục vụ được request nào:
+App bị treo thì restart sửa được. Database chậm, Redis ngừng chạy hay đối tác không trả lời thì restart app không giúp gì.
 
 ```properties
 management.server.port=8081
@@ -108,21 +109,36 @@ management.endpoint.health.group.readiness.include=readinessState,db
 # -> /actuator/health/liveness 200, /actuator/health/readiness 503 khi DB down
 ```
 
-Cách này cũng có nhược điểm. Database mất kết nối trong chốc lát là mọi pod cùng bị gỡ, Service không còn pod nào và khách nhận 503. Hãy tăng `failureThreshold` của readiness probe để pod không bị gỡ vì những lần gián đoạn ngắn mà bạn chấp nhận được.
+Từ Boot 4, hai đường `/actuator/health/liveness` và `/actuator/health/readiness` có sẵn. Trỏ mỗi probe vào đúng đường của nó, đừng trỏ vào `/actuator/health` chung.
+
+Nhược điểm: database mất kết nối trong chốc lát là mọi pod cùng bị gỡ và khách nhận 503. Hãy tăng `failureThreshold` của readiness probe để bỏ qua những lần gián đoạn ngắn mà bạn chấp nhận được.
 
 ## Giới hạn endpoint Actuator và dùng cổng quản trị riêng
 
-Mặc định Boot chỉ cho gọi `health` qua HTTP. Nhiều hướng dẫn bảo thêm `exposure.include=*` cho tiện, và khi đó `env`, `threaddump`, `loggers` đều gọi được qua HTTP. Ai gọi được `loggers` thì đổi được mức log của app đang chạy. `heapdump` từ Boot 3.5 đã tắt sẵn, vì file dump chứa nguyên mật khẩu và token đang nằm trong bộ nhớ. Nhưng nếu có người bật nó lên để gỡ một sự cố mà bạn đang để `*`, ai gọi được Actuator cũng tải được file dump đó.
+**Liệt kê từng endpoint được mở, đừng dùng `exposure.include=*`, và đặt chúng ở cổng riêng mà internet không tới được.**
 
-Nên liệt kê từng cái: `health` cho probe, `info` để biết đang chạy bản nào, `prometheus` cho hệ thống lấy số đo. Cho cả nhóm sang một cổng riêng như 8081 mà ngoài internet không tới được. Những endpoint còn lại, khi cần thật thì mở kèm đăng nhập, dùng `EndpointRequest` trong `SecurityFilterChain`. Rồi viết một test gọi `/actuator/heapdump` trên cổng công khai và mong 404.
+| Endpoint | Mở không |
+| --- | --- |
+| `health`, `info`, `prometheus` | Mở, ở cổng riêng như 8081 |
+| `env`, `threaddump`, `loggers` | Cần thật thì mở kèm đăng nhập, dùng `EndpointRequest` trong `SecurityFilterChain`. Ai gọi được `loggers` thì đổi được mức log |
+| `heapdump` | Tắt sẵn từ Boot 3.5, vì file dump chứa mật khẩu và token. Có người bật lên lúc bạn đang để `*` thì ai gọi được Actuator cũng tải được |
 
-Cổng riêng có một điểm hay bị bỏ sót. Nó là một server khác, có thread riêng. Cổng 8080 có thể đã hết thread và request của khách phải chờ, trong khi probe ở 8081 vẫn trả 200 đều đặn. Bật `management.endpoint.health.probes.add-additional-paths=true` rồi cho readiness probe gọi `/readyz` trên chính cổng 8080, để probe dùng chung thread với request của khách và phát hiện được tình trạng này.
+Viết một test gọi `/actuator/heapdump` trên cổng công khai và mong 404.
+
+Cổng riêng có thread riêng: 8080 có thể đã hết thread mà probe ở 8081 vẫn trả 200. Bật `management.endpoint.health.probes.add-additional-paths=true` rồi cho readiness probe gọi `/readyz` trên chính cổng 8080 để phát hiện được.
 
 ## Micrometer và Prometheus: cảnh báo theo p99 và tỷ lệ lỗi
 
-Lấy một endpoint có 2% request mất 900 ms, còn lại rất nhanh. Trung bình ra 38 ms, nhìn biểu đồ không thấy vấn đề gì. p99 của nó là 905 ms: cứ một trăm lượt thì có một lượt chờ gần một giây hoặc lâu hơn. Nếu đặt cảnh báo theo số trung bình, bạn sẽ không bao giờ nhận được cảnh báo.
+**Cảnh báo theo p99 và tỷ lệ lỗi, vì số trung bình che mất những request chậm.**
 
-Mình bắt đầu với hai cảnh báo cho mỗi service: tỷ lệ 5xx quá 1% trong 5 phút, và p99 của endpoint quan trọng vượt ngưỡng bạn chịu được trong 10 phút. Có nhiều pod thì bật `percentiles-histogram` để Prometheus gộp số của các pod rồi mới tính p99, vì lấy trung bình các p99 của từng pod ra một con số vô nghĩa.
+Một endpoint có 2% request mất 900 ms, còn lại rất nhanh: trung bình 38 ms, p99 là 905 ms. Cứ một trăm lượt thì có một lượt chờ gần một giây hoặc lâu hơn.
+
+Mình bắt đầu với hai cảnh báo cho mỗi service:
+
+- Tỷ lệ 5xx quá 1% trong 5 phút.
+- p99 của endpoint quan trọng vượt ngưỡng bạn chịu được trong 10 phút.
+
+Có nhiều pod thì bật `percentiles-histogram` để Prometheus gộp số rồi mới tính p99. Trung bình các p99 của từng pod là con số vô nghĩa.
 
 Số đo nghiệp vụ thì tự thêm bằng Micrometer:
 
@@ -141,7 +157,7 @@ class OrderMetrics {
 }
 ```
 
-Mỗi tổ hợp tag là một chuỗi số liệu riêng mà Prometheus phải giữ. Ở đây ba kênh nhân hai kết quả, được sáu chuỗi. Thêm tag `userId` thì 10.000 người dùng thành 10.000 chuỗi, `/actuator/prometheus` ngày càng dài và mỗi lần Prometheus lấy số đo lại lâu hơn. Cái gì có vô số giá trị, như mã người dùng, URL kèm id hay nội dung lỗi, thì ghi vào log.
+Mỗi tổ hợp tag là một chuỗi số liệu Prometheus phải giữ. Ở đây ba kênh nhân hai kết quả được sáu chuỗi, còn tag `userId` thì 10.000 người dùng thành 10.000 chuỗi. Thứ có vô số giá trị, như mã người dùng, URL kèm id, nội dung lỗi, thì ghi vào log.
 
 ## Bài tập
 

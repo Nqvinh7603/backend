@@ -81,11 +81,11 @@ updated_by text NOT NULL
 - Running `SELECT` on the parent without a lock before the `INSERT`, which leaves orphan rows.
 ::::
 
-A blog with many authors, a proper 3NF schema, drawn in one afternoon. Then a request comes in: a page with the 20 latest posts by authors in Singapore, 300 requests a second, p95 under 50 ms. The query takes 63 ms. You try an index on `author`, then one on `post`, and nothing changes.
-
-It filters by country, and that column is in `author`. It sorts by publication date, and that one is in `post`. An index lives on a single table, so no index can do both. Nobody saw this while drawing, because nobody had written the query down yet.
+A blog with many authors, a proper 3NF schema, drawn in one afternoon. Then a request comes in: a page with the 20 latest posts by authors in Singapore, 300 requests a second, p95 under 50 ms. The query takes 63 ms, and an index on `author` or on `post` changes nothing. The country it filters by is in `author`, the date it sorts by is in `post`, and an index lives on a single table.
 
 ## List access patterns before designing tables
+
+**List what every screen reads and writes, how many times a second and how slow it may be, then ask which index serves each line.**
 
 ```mermaid
 flowchart LR
@@ -95,29 +95,47 @@ flowchart LR
   N --> C["Table template"]
 ```
 
-Take a sheet of paper and list what every screen reads and writes, how many times a second, and how slow it may be. These are called access patterns. When the schema is drawn, go down the list and ask which index serves each line. A line without an answer needs more thought, and at this point changing things is still cheap.
+These are called access patterns. A line without an answer needs more thought, and at this point changing things is still cheap.
 
-When grouping fields into tables, ask whether the thing has a life of its own. A post or an order has a status that moves from one step to the next, so it needs `status`, `version` and the columns that say who changed it. A join table like `post_tag` only needs a primary key made of its two columns. A post's edit history follows the post. Lists of countries or currencies hardly change, so use their existing codes as keys and let the application cache them.
+When grouping fields into tables, ask whether the thing has a life of its own:
+
+| Kind | Example | What it needs |
+| --- | --- | --- |
+| Has a life of its own | Post, order | `status`, `version`, columns that say who changed it |
+| Join table | `post_tag` | A primary key made of its two columns |
+| Follows another table | A post's edit history | Goes with the post |
+| A list that hardly changes | Countries, currencies | Existing codes as keys, cached by the application |
 
 ## Denormalize: add an author_country column to post
 
-On 100,000 authors and 2 million posts (PostgreSQL 16), the query with `VN` takes only 0.2 ms. The database walks back from the newest post and checks where each author is; 60% of authors are in Vietnam, so 32 posts are enough to find 20. With `SG`, only 0.1% of authors, it has to read about 41,000 posts. Whoever wrote the query tried it with `VN` and saw nothing wrong.
+**Copy the country to `post` and one index can both filter and sort. Do it only after measuring a slow query, and when the source rarely changes.**
 
-Add an `author_country` column to `post` with an index on `(author_country, created_at)`, and the pages it has to read drop from 125,000 to 23, and the time to 0.074 ms.
+The database walks back from the newest post and checks where each author is. Measured on 100,000 authors and 2 million posts (PostgreSQL 16):
 
-A copied column has to stay in step with its source. When an author moves abroad, some code must update their old posts, and a reconciliation job must look for rows that no longer match. I only copy a column after measuring that the query is slow, and when the source rarely changes.
+| Query | Has to read | Time |
+| --- | --- | --- |
+| `VN`, 60% of authors | 32 posts are enough to find 20 | 0.2 ms |
+| `SG`, 0.1% of authors | About 41,000 posts, 125,000 pages | 63 ms |
+| With `author_country`, index `(author_country, created_at)` | 23 pages | 0.074 ms |
+
+Whoever wrote the query tried it with `VN` and saw nothing slow. In return, when an author moves abroad, some code must update their old posts, and a reconciliation job must look for rows that no longer match.
 
 ## Foreign keys: inserting a child row locks the parent row
 
-Some people advise dropping all foreign keys to make writes faster. I keep them by default, because they stop even the scripts someone runs by hand. Do index the column; PostgreSQL won't do it for you.
+**Keep foreign keys by default, because they stop even scripts run by hand. The cost that matters most is the lock on the parent row when you insert a child.**
 
-The cost that matters most is the lock on the parent row. When you insert a child, the database has to keep the parent from disappearing before the commit. PostgreSQL takes a very light lock that only blocks deleting the row or changing its key. InnoDB holds a read lock on the whole parent row, so every `UPDATE` to it has to wait, even one that touches an unrelated column. Exercise 1 is such a case.
+| Database | Lock on the parent row | What it blocks |
+| --- | --- | --- |
+| PostgreSQL | Very light | Deleting the row or changing its key |
+| InnoDB | A read lock on the whole row | Every `UPDATE` to it, even of an unrelated column (see exercise 1) |
 
-Drop one only when the two tables live in different databases or services, or when lock contention has been measured and can't be avoided another way. After that, don't assume that a `SELECT` for the parent followed by an `INSERT` is enough; the parent can still be deleted between the two. You need a job that looks for orphan rows.
+- Index the foreign key column; PostgreSQL won't do it for you.
+- Drop one only when the two tables live in different databases or services, or when lock contention has been measured and can't be avoided another way.
+- After that you need a job that looks for orphan rows. A `SELECT` for the parent followed by an `INSERT` isn't enough; the parent can still be deleted between the two.
 
 ## Table template: version, created_at and other technical columns
 
-For a table with a life of its own, begin with this frame and take things away:
+**For a table with a life of its own, begin with this full set of technical columns and take away what you don't need.**
 
 ```sql
 CREATE TABLE app_user (
@@ -138,9 +156,9 @@ CREATE TABLE app_user (
 -- Append-only tables (ledgers, event logs): drop updated_*, version; a trigger blocks UPDATE/DELETE
 ```
 
-Spring Data can fill in the last four columns, but it needs `@EnableJpaAuditing`, the `AuditingEntityListener` on the entity, and an `AuditorAware` bean for the name. Miss one piece and the column isn't filled, without any error; here `NOT NULL` helps you notice early. A hand-written `UPDATE` goes around the mechanism too.
-
-When two tables are linked 1-1, the one that comes into being later holds the foreign key: `payment_txn` points at `order`, with a `UNIQUE`. A new kind of payment then never touches the orders table.
+- Spring Data can fill in the last four columns, but it needs `@EnableJpaAuditing`, the `AuditingEntityListener` on the entity, and an `AuditorAware` bean for the name.
+- Miss one piece and the column isn't filled, without any error; `NOT NULL` helps you notice early. A hand-written `UPDATE` skips the mechanism too.
+- When two tables are linked 1-1, the one created later holds the foreign key: `payment_txn` points at `order`, with a `UNIQUE`. A new kind of payment then never touches the orders table.
 
 ## Exercises
 

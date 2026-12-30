@@ -90,15 +90,17 @@ Nên chọn kiểu nhỏ và đơn giản nhất mà vẫn đủ dùng.
 14:10  job báo cáo xong, API sống lại
 ```
 
-Câu `ALTER` này đã chạy thử, mất 3 ms. Bản thân câu lệnh không sai. Mười phút kia là thời gian nó chờ lấy khoá trên bảng `orders`.
+Câu `ALTER` này đã chạy thử, mất 3 ms. Mười phút kia là thời gian nó chờ lấy khoá trên bảng `orders`.
 
 ## ALTER TABLE chờ khoá làm các truy vấn sau cũng phải chờ
 
-Thêm một cột cho phép NULL chỉ sửa phần mô tả bảng (metadata), không đụng tới dữ liệu, nên bảng to mấy cũng nhanh. Nhưng để sửa phần mô tả, nó cần một khoảnh khắc không ai đang dùng bảng. Job báo cáo đang đọc dở, nên `ALTER` đứng chờ.
+**Đặt `lock_timeout` vài giây cho mọi migration, vì khi `ALTER` phải chờ khoá thì mọi truy vấn tới sau cũng chờ theo.**
 
-Khoá được cấp theo thứ tự tới. Các câu `SELECT` của khách tới sau `ALTER` thì xếp sau nó, dù chúng với job báo cáo vốn chẳng cản gì nhau. Vài giây sau connection pool cạn. Mở `pg_stat_activity` ra sẽ thấy cả hàng dài `wait_event = relation` trên `orders`.
+1. Job báo cáo đang đọc dở bảng `orders`.
+2. `ALTER` chỉ sửa phần mô tả bảng (metadata), nhưng cần một khoảnh khắc không ai dùng bảng, nên nó chờ.
+3. Khoá cấp theo thứ tự tới, nên các câu `SELECT` tới sau xếp hàng sau `ALTER`. Vài giây sau connection pool cạn.
 
-Gặp lúc đang xảy ra thì huỷ câu `ALTER` bằng `pg_cancel_backend`, hàng chờ chạy lại ngay. Còn để lần sau không có chuyện này, hãy giới hạn thời gian nó được chờ khoá:
+Đang xảy ra thì huỷ câu `ALTER` bằng `pg_cancel_backend`, hàng chờ chạy lại ngay. Để không lặp lại, giới hạn thời gian chờ khoá:
 
 ```sql
 SET lock_timeout = '3s';                     -- PostgreSQL
@@ -117,13 +119,15 @@ ALTER TABLE orders ADD CONSTRAINT note_nn NOT NULL note NOT VALID;
 ALTER TABLE orders VALIDATE CONSTRAINT note_nn;
 ```
 
-Sau 3 giây không lấy được khoá thì migration thất bại, chạy lại lúc khác. Một lần deploy thất bại vẫn đỡ hơn API ngừng phục vụ. Báo cáo dài thì cho chạy trên replica. Nếu `CREATE INDEX CONCURRENTLY` hỏng giữa chừng, nó để lại một index ở trạng thái `INVALID`, phải xoá rồi tạo lại.
+- Sau 3 giây không lấy được khoá thì migration thất bại, chạy lại lúc khác. Như vậy vẫn đỡ hơn API ngừng phục vụ.
+- Báo cáo dài thì cho chạy trên replica.
+- `CREATE INDEX CONCURRENTLY` hỏng giữa chừng để lại index `INVALID`, phải xoá rồi tạo lại.
 
-Đổi tên hay đổi kiểu cột thì đừng làm trong một câu, vì bản code cũ vẫn đang chạy lúc deploy. Thêm cột mới, ghi vào cả hai, chép dữ liệu cũ theo từng lô, chuyển phần đọc sang, rồi mới bỏ cột cũ. Cách này tên là expand/contract.
+Đổi tên hay đổi kiểu cột thì làm từng bước, vì code cũ vẫn chạy lúc deploy: thêm cột mới, ghi cả hai, chép dữ liệu cũ theo lô, chuyển phần đọc sang, rồi bỏ cột cũ. Cách này tên là expand/contract.
 
 ## Thuộc tính để lọc dùng cột thật, để hiển thị dùng JSON
 
-Hồi thêm cột còn phải chép lại cả bảng, người ta tạo sẵn các cột `c1` tới `c6` để dành, và vài năm sau không ai nhớ `c4` là gì. Giờ thêm cột mất vài mili giây nên không cần tạo sẵn như vậy nữa.
+**Thuộc tính dùng để lọc, nối hay ràng buộc thì làm cột thật. Thứ chỉ để hiển thị và ít dòng có thì để trong JSON.**
 
 ```mermaid
 flowchart TD
@@ -134,19 +138,34 @@ flowchart TD
   ADD -.->|"metadata lock"| ML["lock_timeout ngắn + thử lại"]
 ```
 
-Mã giới thiệu, thứ bạn sẽ tìm theo và cần duy nhất, là cột thật. Màu áo của sản phẩm này, dung tích của sản phẩm kia, mỗi loại một kiểu và chỉ để hiện ra, thì để trong JSON. Thỉnh thoảng cần lọc theo một trường JSON thì đặt index lên biểu thức như trên. Khi trường đó có mặt trong hầu hết các `WHERE`, đưa nó ra thành cột.
+Mã giới thiệu là cột thật, còn màu áo hay dung tích để trong JSON. Thỉnh thoảng lọc theo một trường JSON thì đặt index lên biểu thức như trên. Trường đó có trong hầu hết các `WHERE` thì đưa ra thành cột.
+
+Đừng tạo sẵn cột dự phòng `c1` tới `c6`, vì giờ thêm cột chỉ mất vài mili giây.
 
 ## Tiền dùng DECIMAL, giờ dùng timestamptz, id dùng BIGINT
 
-Vài kiểu dữ liệu chọn sai từ đầu thì sửa rất mệt. Tiền dùng `DECIMAL` hoặc số nguyên theo đơn vị nhỏ nhất, đừng dùng `FLOAT`, nó không ghi được chính xác 0,1. Giờ thì PostgreSQL dùng `timestamptz`. Ở MySQL, `TIMESTAMP` tự đổi theo múi giờ của connection và chỉ đi tới năm 2038, `DATETIME` thì để nguyên những gì bạn ghi. Id của bảng có thể lớn thì `BIGINT` ngay, vì đổi kiểu cột là phải ghi lại cả bảng.
+**Chọn đúng kiểu cho tiền, giờ và id ngay từ đầu, vì đổi kiểu cột là phải ghi lại cả bảng.**
+
+| Dữ liệu | Kiểu |
+| --- | --- |
+| Tiền | `DECIMAL`, hoặc số nguyên theo đơn vị nhỏ nhất. `FLOAT` không ghi được chính xác 0,1 |
+| Giờ, PostgreSQL | `timestamptz` |
+| Giờ, MySQL | `TIMESTAMP` đổi theo múi giờ của connection, chỉ tới năm 2038. `DATETIME` giữ nguyên những gì bạn ghi |
+| Id của bảng có thể lớn | `BIGINT` |
 
 ## View có GROUP BY làm truy vấn JOIN chậm
 
-View là câu truy vấn được đặt tên, tiện để che bớt JOIN hay giữ tên cũ sau khi đổi bảng. Nó không lưu dữ liệu, trừ materialized view, loại này đọc nhanh nhưng là số của lần làm mới gần nhất.
+**View chỉ là câu truy vấn được đặt tên, nên JOIN vào view có `GROUP BY` có thể bắt database tính gần hết view.**
 
-Ví dụ một view đếm số bài của mỗi tác giả, trên 2 triệu bài. Câu truy vấn JOIN ba tác giả vào view này trông rất nhẹ mà mất 65 ms, vì database đếm gần như cho mọi tác giả rồi mới lấy ba người. Viết thẳng, đếm riêng từng người bằng `LATERAL`, thì 0,05 ms. Gặp một view trong câu truy vấn chậm, hãy mở định nghĩa của nó ra xem có `GROUP BY` không.
+Ví dụ view đếm số bài của mỗi tác giả, trên 2 triệu bài, cần lấy ba tác giả:
 
-Ở PostgreSQL, view còn chạy với quyền của người tạo ra nó. Bảng có phân quyền theo dòng mà đọc qua view thì phân quyền ấy bị bỏ qua, trừ khi tạo view với `security_invoker = true`.
+| Cách viết | Thời gian |
+| --- | --- |
+| JOIN vào view, database đếm gần như mọi tác giả | 65 ms |
+| Đếm riêng từng người bằng `LATERAL` | 0,05 ms |
+
+- Materialized view có lưu dữ liệu, đọc nhanh nhưng là số của lần làm mới gần nhất.
+- View của PostgreSQL chạy với quyền của người tạo, nên bỏ qua phân quyền theo dòng của bảng, trừ khi tạo với `security_invoker = true`.
 
 ## Bài tập
 

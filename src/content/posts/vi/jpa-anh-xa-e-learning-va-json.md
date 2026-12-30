@@ -87,33 +87,36 @@ Entity có quan hệ hai chiều làm Jackson lặp vô hạn, và trả entity 
 - Tưởng FK ghép đảm bảo bài học thuộc đúng khoá.
 ::::
 
-Bạn viết xong entity cho trang học online, chạy ứng dụng, gọi thử `GET /api/v1/users/1`. Nhận về lỗi 500, trong log có dòng này:
+Bạn viết xong entity cho trang học online, gọi thử `GET /api/v1/users/1` và nhận về lỗi 500:
 
 ```text
 Document nesting depth (501) exceeds the maximum allowed (500, ...)
 (through reference chain: User["fullName"]->FullName["user"]->User["fullName"]->FullName["user"]->...
 ```
 
-`User` có `fullName`, `FullName` lại trỏ về `user`. Jackson cứ đi theo các field, từ người này sang tên rồi quay lại chính người đó. Spring Boot 4 dùng Jackson 3, nó dừng ở 500 tầng; Jackson 2 thì đi tới 1.000 mới dừng.
+`User` có `fullName`, `FullName` lại trỏ về `user`, nên Jackson đi theo vòng tròn. Spring Boot 4 dùng Jackson 3, nó dừng ở 500 tầng; Jackson 2 đi tới 1.000 mới dừng.
 
 ## Dùng DTO thay entity để không lộ mật khẩu trong JSON
 
-Tìm cách sửa trên mạng, lời khuyên đầu tiên bạn gặp là gắn `@JsonIgnore` lên `FullName.user`. Gọi lại, có JSON. Kéo xuống thì thấy trong đó có `password`, đã hash nhưng vẫn là mật khẩu của học viên.
-
-`@JsonIgnore` chỉ bỏ một field. Entity vẫn đi ra ngoài nguyên vẹn, kể cả những cột ai đó sẽ thêm vào năm sau. Và từ nay đổi tên một cột trong database là đổi luôn API. `@JsonManagedReference` với `@JsonBackReference` cũng vậy, chỉ khác cách viết.
-
-Hãy dùng một DTO để khai rõ API trả những field nào:
+**Trả DTO chỉ có những field bạn khai, để JSON không lặp vòng và không lộ cột của database.**
 
 ```java
 public record UserResponse(Long id, String username, String fullName) {}   // không có password
 // service: return new UserResponse(u.getId(), u.getUsername(), u.getFullName().display());
 ```
 
-Chép trong service, lúc transaction còn mở, vì `fullName` có thể chưa được tải lên. Làm vậy thì tắt được `spring.jpa.open-in-view`, và entity không còn tới tay Jackson nên cũng chẳng cần `@JsonIgnore` nữa. Viết thêm một test gọi API qua MockMvc và kiểm JSON không có `password`; bản sửa bằng `@JsonIgnore` sẽ đỏ ở test này.
+| Cách sửa | Kết quả |
+| --- | --- |
+| `@JsonIgnore` trên `FullName.user` | Hết lặp, nhưng JSON vẫn có `password` đã hash và mọi cột thêm sau này |
+| `@JsonManagedReference` với `@JsonBackReference` | Như trên, chỉ khác cách viết |
+| DTO | Chỉ có field bạn khai, đổi tên cột không làm đổi API |
+
+- Chép sang DTO trong service, lúc transaction còn mở, vì `fullName` có thể chưa được tải. Nhờ vậy tắt được `spring.jpa.open-in-view`.
+- Viết test gọi API qua MockMvc, kiểm JSON không có `password`.
 
 ## Đặt @ManyToOne ở entity giữ khoá ngoại
 
-Xong API, quay lại schema:
+**Bảng nào có cột khoá ngoại thì entity của bảng đó giữ quan hệ. Bên kia khai `mappedBy` và chỉ để đọc.**
 
 ```mermaid
 erDiagram
@@ -125,13 +128,16 @@ erDiagram
   USER_COURSE ||--o{ USER_COURSE_LESSON : tracks
 ```
 
-Với mỗi đường nối, hỏi cột khoá ngoại nằm ở bảng nào. Entity của bảng đó giữ quan hệ, bên kia khai `mappedBy` và chỉ để đọc. `full_name` có cột `user_id`, nên `FullName` giữ, kèm `unique = true` để mỗi người chỉ có một tên. Chương thuộc khoá, bài thuộc chương thì đặt `@ManyToOne(fetch = FetchType.LAZY)` ở phía con. Mặc định `@ManyToOne` là EAGER, tức là tải luôn entity cha, nên phải ghi rõ `LAZY`.
-
-Trước khi chạy, đổi vài cái tên. `order` là từ khoá SQL ở đâu cũng vậy, `user` là từ khoá trong PostgreSQL và H2, nên dùng `sort_order` và `users`. Enum thì lưu dạng chữ bằng `EnumType.STRING`. Nếu lưu theo số thứ tự, chỉ cần có người chèn một giá trị vào giữa enum là dữ liệu cũ bị hiểu sai.
+| Chỗ cần khai | Cách khai | Vì sao |
+| --- | --- | --- |
+| `FullName` (có cột `user_id`) | `unique = true` | Mỗi người chỉ có một tên |
+| Chương, bài học | `@ManyToOne(fetch = FetchType.LAZY)` ở phía con | Mặc định là EAGER, tải luôn entity cha |
+| Tên `order`, `user` | Đổi thành `sort_order`, `users` | `order` là từ khoá SQL, `user` là từ khoá trong PostgreSQL và H2 |
+| Enum | `EnumType.STRING` | Lưu theo số thứ tự thì chèn một giá trị vào giữa là dữ liệu cũ bị hiểu sai |
 
 ## Dùng @EmbeddedId cho bảng đăng ký có điểm đánh giá
 
-Người học và khoá học là nhiều với nhiều, nên AI thường đề nghị `@ManyToMany Set<Course> courses` cho gọn. Nhưng bảng `user_course` còn có `rating` và `status`, mà `@ManyToMany` chỉ biết hai cột khoá, không có chỗ nào đọc hay ghi điểm. Bảng nối có thêm cột riêng thì ánh xạ nó thành một entity:
+**Bảng nối có thêm cột riêng như `rating` thì ánh xạ thành một entity. `@ManyToMany` chỉ biết hai cột khoá.**
 
 ```java
 @Embeddable
@@ -152,9 +158,16 @@ public class UserCourse extends BaseEntity {
 }
 ```
 
-`@EmbeddedId` là khoá chính gồm hai cột. `@MapsId` nói rằng hai cột ấy cũng chính là hai khoá ngoại, nên bảng không bị thừa thêm hai cột nữa. Dùng record cho khoá thì có sẵn `equals` và `hashCode`; Hibernate cho phép từ 6.2.
+- `@EmbeddedId` là khoá chính gồm hai cột.
+- `@MapsId` nói rằng hai cột ấy cũng là hai khoá ngoại, nên bảng không thừa cột.
+- Record làm khoá có sẵn `equals` và `hashCode`. Hibernate cho phép từ 6.2.
 
-Cách này có một nhược điểm nhỏ. Id đã có trước khi lưu nên `save()` của Spring Data tưởng đây là dòng cũ, chạy thêm một câu `SELECT` để tìm. Bảng nào còn được bảng khác trỏ tới, mình dùng id tự tăng cho gọn, và đặt `UNIQUE (user_id, course_id)` để không ai đăng ký một khoá hai lần. Còn `@ManyToMany` vẫn đúng cho bảng chỉ có hai khoá, như người dùng và địa chỉ.
+Nhược điểm: id có trước khi lưu nên `save()` của Spring Data tưởng là dòng cũ và chạy thêm một câu `SELECT`.
+
+| Bảng nối | Nên dùng |
+| --- | --- |
+| Chỉ có hai khoá, như người dùng và địa chỉ | `@ManyToMany` |
+| Được bảng khác trỏ tới | Id tự tăng, kèm `UNIQUE (user_id, course_id)` để không đăng ký trùng |
 
 ## Bài tập
 

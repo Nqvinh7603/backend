@@ -35,13 +35,11 @@ Treat the LLM as a slow partner that is often overloaded: give it a limited numb
 - When do you switch to an async job? → When one call takes over about 30 seconds or exceeds the proxy's timeout.
 ::::
 
-The order page got a small new box: an AI summary of the order in three sentences. It ran quietly for a few weeks. Then one afternoon the provider slowed to 40 seconds and answered 429 to 30% of the calls. After 90 seconds, all 200 Tomcat threads were waiting for summaries. The checkout API lives in the same service and has nothing to do with AI, and it was returning 503 as well.
-
-Customers can still buy without the summary box, but not when checkout fails. So the first job is to separate the two, so that a slow LLM can't break checkout.
+The order page got a small new box: an AI summary of the order in three sentences. One afternoon the provider slowed to 40 seconds and answered 429 to 30% of the calls. After 90 seconds, all 200 Tomcat threads were waiting for summaries, and the checkout API in the same service returned 503 too. Customers can still buy without a summary, so the first job is to stop a slow LLM from breaking checkout.
 
 ## Limit concurrent LLM calls with a Semaphore (bulkhead)
 
-Limit how many LLM calls can run at once. This is called a bulkhead: each dependency gets only part of the resources, so when it is slow the rest keeps running. A `Semaphore` is enough:
+**Give the LLM only part of the threads. With no slot free, return a default at once, don't queue. This is called a bulkhead.**
 
 ```java
 @Service
@@ -65,21 +63,27 @@ class OrderSummaryService {
 }
 ```
 
-Notice that `tryAcquire()` doesn't wait. With no slot free it returns the default straight away, because queueing here also holds a thread, and Tomcat would run out of threads as in the incident above. The number 20 comes from your provider's rate limit and from how many threads you are willing to give the LLM; adjust it once you have measurements.
-
-With virtual threads, Tomcat no longer runs out of threads, but you still need this limit. Without it, a slow provider means you send thousands of calls at once and collect even more 429s.
+- `tryAcquire()` doesn't wait, because queueing also holds a thread and Tomcat would run out again.
+- The number 20 comes from the provider's rate limit and how many threads you will give the LLM. Adjust it once you have measurements.
+- With virtual threads, Tomcat no longer runs out, but you still need this limit. Without it, a slow provider means thousands of calls at once and even more 429s.
 
 ## Retry LLM calls in one layer only
 
-LLM APIs have more temporary failures than ordinary ones, so every library retries for you, often without you knowing. The Anthropic SDK retries twice, and Spring AI gives each attempt a 60-second timeout, so one click can hold a thread for over 3 minutes. For OpenAI, Spring AI retries 3 times by default, and for Ollama and Mistral up to 10.
+**LLM libraries usually retry already, so your own `@Retryable` on top multiplies the attempts. Pick one layer to retry.**
 
-Wrap your own `@Retryable` around that and the numbers multiply. Pick one layer to do the retrying. I usually leave it to the SDK, since it already understands `retry-after`, and lower the count with `spring.ai.anthropic.max-retries=1`.
+| Library | Default retries |
+| --- | --- |
+| Anthropic SDK | 2, and Spring AI gives each attempt a 60-second timeout |
+| Spring AI with OpenAI | 3 |
+| Spring AI with Ollama, Mistral | Up to 10 |
 
-Retry only 429, 5xx and network errors. A 400 means the request is wrong, and it will be wrong again. Remember too that when your side times out first, the provider may still finish the work and bill you, so heavy retrying costs real money.
+With Anthropic, one click can hold a thread for over 3 minutes. Leave retrying to the SDK, since it understands `retry-after`, and lower the count with `spring.ai.anthropic.max-retries=1`.
+
+Retry only 429, 5xx and network errors. A 400 means the request is wrong and will be wrong again. When your side times out first, the provider may still finish the work and bill you.
 
 ## Set one deadline for the whole request and prepare a fallback
 
-Instead of tuning timeouts one by one, start from how long the user will wait. On this page that is 15 seconds for everything, retries included:
+**Start from how long the user will wait, here 15 seconds including retries, and only then divide it into timeouts.**
 
 ```mermaid
 flowchart LR
@@ -89,15 +93,21 @@ flowchart LR
   P -- "stream" --> C["Client via SSE"]
 ```
 
-Two calls of at most 7 seconds each (`spring.ai.anthropic.timeout=7s`) plus a short pause fit inside it. That sum misses one case: if the provider sends `retry-after: 30`, the SDK waits the full 30 seconds. To be sure of staying within 15 seconds, run the call in a `CompletableFuture` with `orTimeout`. The user gets an answer on time, while the semaphore slot is released only when the underlying call has really finished.
-
-The fallback can be another model, or just "no summary yet". Log every use of it either way, or the page can show the default text for a week without anyone knowing.
+- Two calls of at most 7 seconds each (`spring.ai.anthropic.timeout=7s`) plus a short pause fit inside it.
+- If the provider sends `retry-after: 30`, the SDK waits the full 30 seconds. To be sure of 15 seconds, run the call in a `CompletableFuture` with `orTimeout`. The semaphore slot is released only when the underlying call has really finished.
+- The fallback can be another model, or just "no summary yet". Log every use, or the page can show the default text for a week without anyone knowing.
 
 ## Choose between waiting, streaming over SSE and a background job
 
-Classification or JSON extraction usually finishes in a few seconds, so just call and wait. Chat is better streamed over SSE so people can read along. By then HTTP 200 has already been sent, so an error halfway has to travel as its own event, and you also need a timeout between chunks, for example `Flux.timeout(Duration.ofSeconds(10))`. Anything over 30 seconds, such as reading a long contract, should return `202` and run in the background.
+**Wait for jobs of a few seconds, stream chat over SSE, and for anything over 30 seconds return `202` and work in the background.**
 
-In every case, check why the model stopped. Hitting the token limit is still an HTTP 200, but the answer is cut off: Anthropic reports `stop_reason: "max_tokens"`, OpenAI `finish_reason: "length"`. If you save that cut-off JSON to the database, you may not find out until days later.
+| Style | Example | Remember |
+| --- | --- | --- |
+| Wait | Classification, JSON extraction | |
+| Stream | Chat | HTTP 200 has already been sent, so an error halfway travels as its own event. Add a timeout between chunks: `Flux.timeout(Duration.ofSeconds(10))` |
+| Background job | Reading a long contract | |
+
+In every case, check why the model stopped. Hitting the token limit is still an HTTP 200, but the answer is cut off: Anthropic reports `stop_reason: "max_tokens"`, OpenAI `finish_reason: "length"`. Don't save that cut-off JSON to the database.
 
 ## Exercises
 

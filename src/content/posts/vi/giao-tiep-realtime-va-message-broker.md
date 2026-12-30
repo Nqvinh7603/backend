@@ -78,23 +78,23 @@ flowchart TD
 - Nói QUIC gửi lại gói TCP bị mất, trong khi QUIC chạy trên UDP.
 ::::
 
-Một app bóng đá đẩy tỉ số trực tiếp cho 1 triệu người xem qua WebSocket. Có bàn thắng, tải lên cao, một node giữ kết nối chết. 200.000 máy trên node đó mất kết nối cùng lúc, và một giây sau chúng đồng loạt kết nối lại. Các node còn lại phải xử lý cùng lúc hàng loạt lượt bắt tay, xác thực và tải lại trạng thái, rồi lần lượt sập theo.
-
-Có hai câu cần hỏi ở đây. Người xem tỉ số có cần WebSocket không? Và nếu cần thì ai giữ một triệu kết nối đó?
+Một app bóng đá đẩy tỉ số trực tiếp cho 1 triệu người xem qua WebSocket. Có bàn thắng, tải lên cao, một node giữ kết nối chết. 200.000 máy mất kết nối, và một giây sau đồng loạt kết nối lại. Các node còn lại phải bắt tay, xác thực, tải lại trạng thái cùng lúc, rồi lần lượt sập theo.
 
 ## Dùng SSE khi client chỉ nhận dữ liệu từ server
 
-Cách đơn giản nhất để biết có gì mới là hỏi lại sau mỗi 30 giây (polling). Với số thông báo chưa đọc thì vậy là ổn, đừng dựng gì thêm.
+**Dữ liệu chỉ đi từ server xuống thì dùng SSE. WebSocket dành cho trường hợp hai bên cùng gửi.**
 
-Cần nhanh hơn mà dữ liệu chỉ đi một chiều từ server xuống, như tỉ số, giá, tiến độ xử lý file, thì dùng server-sent events (SSE). Đó là một response HTTP không đóng lại, server viết thêm từng dòng khi có tin. Trình duyệt tự nối lại khi đứt. Nên chạy trên HTTP/2, vì với HTTP/1.1 trình duyệt chỉ mở được khoảng sáu kết nối tới một tên miền.
+| Cách | Hợp với | Phải biết |
+| --- | --- | --- |
+| Polling: hỏi lại sau mỗi 30 giây | Số thông báo chưa đọc | Đủ dùng thì đừng dựng gì thêm |
+| Server-sent events (SSE): một response HTTP không đóng, server viết thêm từng dòng | Tỉ số, giá, tiến độ xử lý file | Trình duyệt tự nối lại. Nên chạy HTTP/2, vì HTTP/1.1 chỉ cho khoảng sáu kết nối tới một tên miền |
+| WebSocket: kênh hai chiều | Chat, game, soạn chung tài liệu | Tự lo xác thực, kết nối lại, và heartbeat để biết bên kia còn sống |
 
-WebSocket mở một kênh hai chiều, hợp với chat, game, soạn chung tài liệu. Đổi lại bạn tự lo mọi thứ trình duyệt vừa làm giúp: heartbeat để biết bên kia còn sống, xác thực, kết nối lại. Load balancer cũng hay cắt những kết nối im lặng, nên nhịp heartbeat phải ngắn hơn idle timeout của nó.
-
-App tỉ số ở trên chỉ gửi dữ liệu một chiều nên dùng SSE là đủ.
+Load balancer hay cắt kết nối im lặng, nên nhịp heartbeat phải ngắn hơn idle timeout của nó. App tỉ số ở trên chỉ gửi một chiều nên dùng SSE là đủ.
 
 ## Tách WebSocket gateway và chọn broker phía sau
 
-Dù chọn cách nào, một triệu kết nối mở vẫn cần bộ nhớ và file descriptor. Nếu giữ chúng ngay trong service nghiệp vụ thì mỗi lần deploy sẽ ngắt kết nối của mọi người dùng.
+**Để gateway riêng giữ kết nối và nhận message qua broker, nhờ vậy deploy service nghiệp vụ không ngắt kết nối của người dùng.**
 
 ```mermaid
 flowchart TB
@@ -103,21 +103,36 @@ flowchart TB
   K --> G2["Gateway WebSocket 2"] --> C2["Client"]
 ```
 
-Gateway chỉ giữ kết nối và chuyển tin. Service nghiệp vụ gửi một message vào broker, gateway nào có người cần thì đẩy xuống. Thêm gateway là thêm sức chứa.
+Một triệu kết nối mở vẫn cần bộ nhớ và file descriptor. Gateway chỉ giữ kết nối và chuyển tin, nên thêm gateway là thêm sức chứa.
 
-Phần còn lại nằm ở client. Kết nối đứt thì chờ một khoảng ngẫu nhiên rồi mới kết nối lại, lần sau chờ lâu hơn (backoff có jitter). 200.000 máy rải ra trong 30 giây thì mỗi giây chưa tới 7.000, các node còn lại chịu được. Server cũng nên giới hạn số bắt tay mỗi giây để tự bảo vệ.
+Để tránh mọi máy kết nối lại cùng lúc:
 
-Khi bên nhận là thiết bị yếu, mạng chập chờn, như cảm biến hay khoá cửa, thì có MQTT. Thiết bị đăng ký topic và chọn mức giao: 0 có thể mất, 1 có thể trùng, 2 đúng một lần và chậm nhất.
+- Client chờ một khoảng ngẫu nhiên, lần sau chờ lâu hơn (backoff có jitter). 200.000 máy rải ra trong 30 giây thì mỗi giây chưa tới 7.000.
+- Server giới hạn số bắt tay mỗi giây.
 
-Còn broker ở phía sau, chọn theo việc message có còn cần sau khi gửi hay không. Tỉ số cũ không ai cần nữa thì dùng Redis pub/sub là đủ. Khi sự kiện còn được dùng ở chỗ khác, hoặc cần đọc lại, mình chọn Kafka. Khi mỗi message là một việc phải làm, cần chia theo routing key hay hẹn giờ, thì RabbitMQ. [Bài so sánh](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) đi qua từng trường hợp.
+Chọn broker theo việc message có còn cần sau khi gửi không:
+
+| Nhu cầu | Chọn |
+| --- | --- |
+| Tin cũ không ai cần, như tỉ số | Redis pub/sub |
+| Sự kiện còn dùng ở chỗ khác, hoặc cần đọc lại | Kafka |
+| Mỗi message là một việc phải làm, chia theo routing key hay hẹn giờ | RabbitMQ |
+| Thiết bị yếu, mạng chập chờn, như cảm biến, khoá cửa | MQTT, chọn mức giao: 0 có thể mất, 1 có thể trùng, 2 đúng một lần và chậm nhất |
+
+Xem thêm [bài so sánh](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) Kafka và RabbitMQ.
 
 ## Chấm điểm gian lận thanh toán trong 100 ms
 
-Đề hay gặp: 50 triệu giao dịch mỗi ngày, đỉnh khoảng 3.000 mỗi giây, phải chấm rủi ro trước khi cho qua, p99 dưới 100 ms.
+**Bước khách phải chờ thì gọi đồng bộ và chỉ đọc số đã tính sẵn. Mọi việc khác đi qua Kafka.**
 
-Bắt đầu bằng cách tách việc khách phải chờ kết quả khỏi những việc làm sau được. Khách đang nhìn màn hình thanh toán, nên bước chấm phải đồng bộ: Payment gọi Risk API qua gRPC với deadline 100 ms, nhận về `ALLOW`, `REVIEW` hoặc `DENY`. Mọi thứ khác, như tính đặc trưng, học từ những giao dịch bị khiếu nại vài tuần sau, thì đi qua Kafka.
+Đề hay gặp: 50 triệu giao dịch mỗi ngày, đỉnh khoảng 3.000 mỗi giây, chấm rủi ro trước khi cho qua, p99 dưới 100 ms.
 
-Muốn kịp 100 ms thì Risk API không được quét database. Nó đọc những con số đã tính sẵn trong Redis, ví dụ thẻ này quẹt mấy lần trong một giờ qua:
+| Việc | Cách chạy |
+| --- | --- |
+| Chấm rủi ro | Payment gọi Risk API qua gRPC với deadline 100 ms, nhận `ALLOW`, `REVIEW` hoặc `DENY` |
+| Tính đặc trưng, học từ giao dịch bị khiếu nại vài tuần sau | Qua Kafka |
+
+Risk API không được quét database. Nó đọc số tính sẵn trong Redis, ví dụ thẻ này quẹt mấy lần trong một giờ qua:
 
 ```java
 // Chạy trong pipeline hoặc Lua script để giữ một round trip
@@ -130,9 +145,14 @@ redis.expire(key, 3_700);                                   // thẻ không dùn
 if (countLastHour > 10) return Decision.REVIEW;
 ```
 
-Mỗi giao dịch là một phần tử có điểm là thời gian, xoá phần cũ hơn một giờ rồi đếm. Gộp mấy lệnh vào một pipeline hoặc Lua script để chỉ tốn một lượt đi về.
+Gộp các lệnh vào một pipeline hoặc Lua script để chỉ tốn một lượt đi về.
 
-Rồi người phỏng vấn sẽ hỏi: Risk API không trả lời kịp thì sao? Cho qua hết thì kẻ gian chờ đúng lúc đó, chặn hết thì mất doanh thu. Mình trả lời theo số tiền: giao dịch nhỏ cho qua và chấm lại sau, giao dịch lớn thì bắt nhập OTP. Đưa luật mới vào cũng nên cẩn thận, cho chạy một thời gian chỉ ghi nhận mà chưa chặn ai.
+Risk API không trả lời kịp mà cho qua hết thì kẻ gian chờ đúng lúc đó, chặn hết thì mất doanh thu. Mình chia theo số tiền:
+
+- Giao dịch nhỏ: cho qua và chấm lại sau.
+- Giao dịch lớn: bắt nhập OTP.
+
+Luật mới thì cho chạy một thời gian chỉ ghi nhận, chưa chặn ai.
 
 ## Bài tập
 

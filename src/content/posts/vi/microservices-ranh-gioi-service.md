@@ -115,27 +115,38 @@ Cho `payment-service` đọc thẳng bảng `account` của wallet lấy tên ch
 - Wallet chết, IPN cũng lỗi: ai thử lại top-up PENDING?
 ::::
 
-Một team tách monolith theo bảng, vì bảng thì có sẵn: `user-service`, `order-service`, `order-item-service`. Vài tháng sau cần thêm một trường giảm giá cho đơn hàng. Bốn service phải sửa, và phải deploy đúng thứ tự. Tạo một đơn đi qua 6 lần gọi đồng bộ, một chặng chậm là cả đơn chậm.
-
-Team đó phải chịu mọi cái khó của hệ thống phân tán, trong khi mục đích ban đầu là deploy độc lập từng phần thì không đạt được. Kết quả này gọi là distributed monolith.
+Một team tách monolith theo bảng: `user-service`, `order-service`, `order-item-service`. Vài tháng sau, thêm một trường giảm giá cho đơn hàng phải sửa bốn service và deploy đúng thứ tự. Tạo một đơn đi qua 6 lần gọi đồng bộ, một chặng chậm là cả đơn chậm. Team chịu mọi cái khó của hệ thống phân tán mà vẫn không deploy độc lập được, kết quả này gọi là distributed monolith.
 
 ## Khi nào nên tách monolith thành microservices
 
-Cái lợi lớn nhất của microservices là mỗi đội deploy phần của mình khi mình muốn. Nếu chỉ có một đội thì lợi ích này gần như không có, vì không phải chờ đội nào khác. Chi phí thì có ngay: tìm một lỗi phải đi qua nhiều service, lời gọi hàm thành lời gọi mạng, dữ liệu giữa các service có lúc lệch nhau. Ba service đạt 99,9% mà nối đồng bộ với nhau thì cả chuỗi chỉ còn khoảng 99,7%.
+**Bắt đầu bằng monolith chia module. Chỉ tách khi nhiều đội phải chờ nhau, hoặc một phần cần nhịp scale hay deploy khác hẳn.**
 
-Vì vậy mình bắt đầu bằng một monolith chia module, có ArchUnit trong CI chặn module này gọi vào class nội bộ của module kia. Khi có ba, bốn đội phải chờ nhau mỗi ngày, hoặc một phần cần scale hay deploy theo nhịp khác hẳn phần còn lại, thì tách. Lúc đó cũng cần có sẵn CI/CD, tracing và người trực.
+| | Microservices |
+| --- | --- |
+| Lợi | Mỗi đội deploy phần của mình khi muốn. Chỉ có một đội thì gần như không có lợi này |
+| Giá | Tìm lỗi qua nhiều service, lời gọi hàm thành lời gọi mạng, dữ liệu có lúc lệch nhau |
+| Giá | Ba service đạt 99,9% nối đồng bộ thì cả chuỗi còn khoảng 99,7% |
+
+- Trong monolith, đặt ArchUnit trong CI để chặn module này gọi vào class nội bộ của module kia.
+- Tách khi có ba, bốn đội phải chờ nhau mỗi ngày, và đã có sẵn CI/CD, tracing, người trực.
 
 ## Tìm ranh giới service bằng bounded context và event storming
 
-Cùng một từ "product", bộ phận catalog hiểu là mô tả và ảnh, kho hiểu là số lượng tồn, bên định giá hiểu là một mức giá. Phạm vi mà trong đó một từ chỉ có một nghĩa gọi là bounded context, và mỗi context một service là điểm khởi đầu tốt. Muốn tìm các bounded context, cho người làm nghiệp vụ và kỹ sư cùng dán sự kiện ("Đơn đã đặt", "Đã thanh toán") lên tường theo thứ tự thời gian, rồi xem những sự kiện nào nằm thành một nhóm. Buổi đó gọi là event storming.
+**Bắt đầu với mỗi bounded context một service. Bounded context là phạm vi mà trong đó một từ chỉ có một nghĩa.**
 
-Có bản nháp ranh giới rồi thì kiểm tra lại. Mở `git log` xem những phần hay đổi cùng nhau có nằm trong cùng một service không. Rồi tìm những thao tác phải trọn vẹn trong một transaction. Đơn hàng và dòng đơn hàng chắc chắn thuộc loại này nên phải ở cùng một service. Nếu còn phân vân thì giữ service lớn, vì chia nhỏ nó về sau rẻ hơn gộp lại hai service đã tách.
+Ví dụ "product" với catalog là mô tả và ảnh, với kho là số lượng tồn, với định giá là một mức giá. Để tìm ranh giới:
 
-Khi tách service, bạn tách luôn dữ liệu. Nếu `report-service` đọc thẳng bảng của `order-service`, chỉ cần bên kia đổi tên một cột là báo cáo lỗi. Hãy cho nó gọi API, hoặc nghe event rồi giữ một bản sao và chấp nhận trễ vài giây.
+1. Event storming: người làm nghiệp vụ và kỹ sư dán sự kiện ("Đơn đã đặt", "Đã thanh toán") lên tường theo thời gian, rồi xem sự kiện nào thành nhóm.
+2. Mở `git log` xem những phần hay đổi cùng nhau có nằm trong một service không.
+3. Thao tác phải trọn vẹn trong một transaction, như đơn hàng và dòng đơn hàng, thì để chung.
+
+Còn phân vân thì giữ service lớn, vì chia nhỏ về sau rẻ hơn gộp lại.
+
+Tách service thì tách luôn dữ liệu. Nếu `report-service` đọc thẳng bảng của `order-service`, bên kia đổi tên một cột là báo cáo lỗi. Hãy gọi API, hoặc nghe event rồi giữ bản sao và chấp nhận trễ vài giây.
 
 ## Tách dần monolith bằng strangler fig và API gateway
 
-Phần tách đầu tiên nên là phần ít module khác phụ thuộc vào, như gửi mail. Nó có lỗi thì ảnh hưởng cũng nhỏ, mà cả đội tập được pipeline, tracing và cách trực. Phần cốt lõi như User thì nhiều module cần tới và rủi ro hơn, nên hãy chuyển từng bước. Đặt gateway đứng trước cả hai bản:
+**Đặt gateway trước cả bản cũ và bản mới rồi chuyển traffic từng bước, để bước nào cũng quay lui được bằng một cờ cấu hình.**
 
 ```yaml
 # Spring Cloud Gateway: strangler fig cho module User
@@ -149,17 +160,15 @@ spring.cloud.gateway.server.webflux.routes:
     predicates: [Path=/api/v1/users/**]
 ```
 
-Kiểu thay dần này tên là strangler fig. Với User, nó đi qua mấy bước:
+Cách thay dần này gọi là strangler fig. Tách trước phần ít module phụ thuộc, như gửi mail, để cả đội tập pipeline, tracing và cách trực. Phần cốt lõi như User thì đi từng bước:
 
 1. User service nhận bản sao bảng `users` qua CDC. Monolith vẫn là nơi ghi.
 2. Gateway gửi thêm một bản của request đọc sang v2, bỏ câu trả lời, chỉ ghi lại chỗ khác nhau (shadow read).
-3. Khi hai bản trả lời giống nhau thì chuyển đọc sang v2: 1%, 10%, rồi 100%.
+3. Hai bản trả lời giống nhau thì chuyển đọc sang v2: 1%, 10%, rồi 100%.
 4. Chuyển ghi. User service phát `UserUpdated`, monolith nghe để cập nhật dữ liệu của nó.
-5. Log gateway cho thấy không còn ai gọi v1 thì gỡ module cũ.
+5. Không còn ai gọi v1 thì gỡ module cũ.
 
-Mỗi bước đều quay lui được bằng một cờ cấu hình, và đó là lý do chính để làm từng bước dù mất nhiều thời gian hơn. Service chạy trên Kubernetes thì nó lo sẵn việc tìm địa chỉ và chia tải, khỏi dựng Eureka. Còn timeout và circuit breaker cho từng lời gọi thì bạn phải tự đặt.
-
-Khi một thao tác phải ghi dữ liệu ở hai service, bạn gặp bài toán distributed transaction. [Phần 2](https://steelreed.com/posts/distributed-transaction-saga-2pc-outbox/) nói về cách xử lý.
+Kubernetes lo sẵn việc tìm địa chỉ và chia tải, khỏi dựng Eureka. Timeout và circuit breaker thì bạn phải tự đặt. Thao tác phải ghi ở hai service là bài toán distributed transaction, xem [phần 2](https://steelreed.com/posts/distributed-transaction-saga-2pc-outbox/).
 
 ## Bài tập
 

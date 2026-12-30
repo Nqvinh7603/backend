@@ -76,19 +76,15 @@ At 2,000 requests/s, keeping everything takes about 3.5 TB/day, so you need **sa
 - A different sampling ratio per service leaves spans missing.
 ::::
 
-A customer writes that booking a room took 3 seconds. That request went through the gateway, booking-service, payment-service, a Kafka topic and then notification-service. Five services write five streams of logs. Open any of them and there are thousands of lines for that minute, with nothing to say which ones belong to this customer.
+A customer writes that booking a room took 3 seconds. That request went through the gateway, booking-service, payment-service, a Kafka topic and then notification-service. Five services write five streams of logs, each with thousands of lines for that minute, and nothing says which ones belong to this customer.
 
 ## Trace id, spans and the traceparent header
 
-The first service to receive the request creates an id, the trace id. From then on, each piece of work, such as an HTTP call or sending a message, is recorded as a span: when it started, how long it took, and which span called it. Collect all spans with the same trace id, arrange them by parent and child, and you have the picture of that one request and can see which part took most of the 3 seconds.
-
-The id travels from service to service in the `traceparent` header:
+**Every piece of work in a request carries the same trace id, so collecting them shows which part took most of the 3 seconds.**
 
 ```text
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 ```
-
-The four parts are the version, the trace id, the id of the calling span, and a flag that says whether this trace is being kept. It is a W3C standard, so a service written in Go or Node.js reads it too. If the format is wrong, the receiver ignores it without an error and starts a new trace, so don't build this string by hand.
 
 ```mermaid
 flowchart LR
@@ -98,7 +94,17 @@ flowchart LR
   C --> S["Storage + UI"]
 ```
 
+| Term | What it is |
+| --- | --- |
+| Trace id | An id created by the first service |
+| Span | One piece of work: when it started, how long it took, which span called it |
+| `traceparent` | A header with the version, trace id, calling span's id, and a flag for whether the trace is kept |
+
+`traceparent` is a W3C standard, so services in Go or Node.js read it too. Don't build the string by hand: if the format is wrong, the receiver ignores it without an error and starts a new trace.
+
 ## Configure OpenTelemetry in Spring Boot 4
+
+**Add the starter and this config, and HTTP calls in and out get spans, while log lines gain `[traceId-spanId]`.**
 
 ```yaml
 # build: org.springframework.boot:spring-boot-starter-opentelemetry
@@ -119,27 +125,38 @@ management:
           endpoint: http://otel-collector:4318/v1/traces
 ```
 
-With the dependency and this config, HTTP calls coming in and going out get spans, and log lines gain `[traceId-spanId]`. The condition is that your HTTP client is made from the `RestClient.Builder` Spring gives you. A client you create with `new` doesn't get the `traceparent` header.
+- Your HTTP client must come from Spring's `RestClient.Builder`. One created with `new` doesn't get `traceparent`.
 
-The other way is to run the app with OpenTelemetry's Java agent (`-javaagent`). It covers more libraries without touching your code, but it doesn't work with native images. For a Spring Boot 4 app I would start with the starter, and consider the agent only when spans are missing for a library that matters. Pick one, because running both records everything twice.
+The Java agent (`-javaagent`) covers more libraries with no code changes, but doesn't work with native images. I start with the starter and consider the agent only when spans are missing. Don't run both, or everything is recorded twice.
 
-Name spans after the route template, `GET /bookings/{id}`, and put the real id in an attribute. If the name contains the id, every booking gets a name of its own and you can no longer group them to compare.
+Name spans after the route template, `GET /bookings/{id}`, with the real id in an attribute. Names containing ids can't be grouped to compare.
 
 ## Traces break at @Async, Kafka and the outbox table
 
-Inside a process, the trace id sits in a `ThreadLocal`, which means it is attached to the running thread. When the work moves to another thread, the id doesn't follow by itself. The line `propagate-context: true` takes care of `@Async` on Spring Boot's executor. An executor you made yourself has to be wrapped by you.
+**A trace breaks where work moves to another thread or process, because the trace id sits in a `ThreadLocal`, attached to the running thread.**
 
-Through Kafka, the id travels in the message headers. Spring Kafka can do this, but it is off by default and has to be turned on at both ends: `spring.kafka.template.observation-enabled` for the sender and `spring.kafka.listener.observation-enabled` for the receiver.
+| Where it breaks | How to join it |
+| --- | --- |
+| `@Async` on Spring Boot's executor | `propagate-context: true` |
+| Your own executor | Wrap it yourself |
+| Kafka | Off by default. Turn on `spring.kafka.template.observation-enabled` for the sender and `spring.kafka.listener.observation-enabled` for the receiver |
+| Outbox table | Store `traceparent` with the message, put it back in the header when sending |
 
-The hardest one to notice is an outbox table. The request writes a message to the table and answers the customer, and some time later another job reads the table and sends it. By then the original request is long over and the job knows nothing about its trace. To join them, store `traceparent` in the table with the message and put it back in the header when you send.
+The outbox is the hardest to notice: a job reads the table and sends long after the original request is over, so it knows nothing about that trace.
 
 ## Head sampling and tail sampling
 
-At 2,000 requests a second, recording everything is about 3.5 TB a day. That is why Spring Boot keeps 10% by default. The first service decides and the others follow, which is called head sampling. It is cheap, and a trace that is kept is kept whole. The weak point is that nobody knows yet whether the request will be slow or fail, so there is a 90% chance that the trace of the 3-second booking wasn't kept.
+**Head sampling is cheap but may drop the very trace you need. Tail sampling keeps the errors but is harder to operate.**
 
-Tail sampling waits until the trace is finished. The Collector keeps every trace with an error, every trace over 2 seconds, and around 5% of the rest. For that, the app has to send everything, so `probability: 1.0`, and all spans of one trace have to reach the same Collector. With several Collectors you need another layer in front that splits by trace id, which is one more component to operate.
+At 2,000 requests a second, recording everything is about 3.5 TB a day, so Spring Boot keeps 10% by default. The 3-second booking had a 90% chance of not being kept.
 
-With a few hundred requests a second, I would keep 100% and set a short retention. Tail sampling is worth building when you are bigger than that and need to look up every error. Either way, return the `traceId` in error responses, so that when a customer complains you have something to paste into the search box.
+| | Head sampling | Tail sampling |
+| --- | --- | --- |
+| Who decides | The first service, at the start | The Collector, once the trace is finished |
+| What is kept | A fixed share, each trace kept whole | Every error, every trace over 2 seconds, around 5% of the rest |
+| What it needs | Nothing extra | `probability: 1.0`, and all spans of a trace at the same Collector. Several Collectors need a layer that splits by trace id |
+
+With a few hundred requests a second, I would keep 100% with a short retention. Build tail sampling when you are bigger and need to look up every error. Either way, return the `traceId` in error responses so you can search when a customer complains.
 
 ## Exercises
 

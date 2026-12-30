@@ -81,19 +81,17 @@ The server sorts only by allowlisted fields, maps field names to real columns an
 - Sorting by `updated_at`, so rows jump between pages.
 ::::
 
-A reconciliation job runs every night, calling `GET /transactions?page=N&size=100` from page 0 until there is nothing left. Last night, while it was reading, someone deleted two transactions on the first page. Every row after them moved up two places. The two transactions that should have opened the next page now sat at the end of the page it had just finished, and the job never went back.
-
-The job reported no error, but those two transactions were never reconciled. Meanwhile page 1,500 takes 800 ms, because the database reads 150,000 rows and throws them away to fetch 100.
+A reconciliation job runs every night, calling `GET /transactions?page=N&size=100` until there is nothing left. Last night someone deleted two transactions on the first page while it was reading, and every row after them moved up two places. Two transactions landed on a page already read, so they were never reconciled, with no error reported. Page 1,500 takes 800 ms, because the database reads 150,000 rows and discards them to fetch 100.
 
 ## Cursor pagination: remember the last row, not the page number
+
+**Remember the last row you read and ask for the rows after it, and deletions further up can't hide anything.**
 
 ```mermaid
 flowchart LR
   O["OFFSET 100000"] --> S["reads and discards 100,000 rows<br/>skips/repeats when data changes"]
   C["cursor: (created_at, id) < (...)"] --> F["reads exactly 10 rows<br/>nothing skipped"]
 ```
-
-A page number is a position, and positions shift. If the client remembers the last row it read and asks for the rows after it, deletions further up make no difference. The database jumps straight to that spot in the index, so every page is as fast as the first. This is called cursor or keyset pagination.
 
 ```java
 record Cursor(Instant createdAt, long id) {
@@ -114,13 +112,19 @@ String sql = """
 // page 1 or page 10,000: about 0.02 ms; rows deleted between calls don't hide other rows
 ```
 
-Getting any of these three points wrong makes a cursor miss rows again. Two transactions can share a `created_at`, so `id` has to come along to separate them. The index must be in the same order as the `ORDER BY`. And don't convert the time to milliseconds when you pack the cursor: PostgreSQL stores microseconds, and the part you cut off is enough for a few rows in that same millisecond to disappear.
+This is called cursor or keyset pagination. The database jumps straight to that spot in the index, so every page is as fast as the first. Get any of these three points wrong and rows go missing again:
 
-Fetch one extra row to know whether there is a next page, and skip the `COUNT(*)`. Return the cursor as `next_cursor` and treat it as a string the client doesn't need to understand, so you can change the sort later without breaking anyone. But anybody can decode Base64, so every request still checks permissions and applies the filters again. Don't put a `tenant_id` in the cursor and trust it.
+- Include `id`, because two transactions can share a `created_at`.
+- Keep the index in the same order as the `ORDER BY`.
+- Keep the microseconds when packing the cursor. Cut to milliseconds and a few rows in that millisecond disappear.
+
+Fetch one extra row to know whether there is a next page, and skip the `COUNT(*)`. The client doesn't need to understand `next_cursor`, so you can change the sort later.
+
+Anybody can decode Base64, so every request still checks permissions and filters again. Don't trust a `tenant_id` from the cursor.
 
 ## Deferred join: a cheaper OFFSET when you need page numbers
 
-A cursor only fetches the next page and can't jump straight to page 37. An admin page with page numbers still needs `OFFSET`, and a deferred join makes it cheaper: page over the index to get ten `id`s first, then fetch the full columns for those ten rows.
+**Jumping to a page number still needs `OFFSET`, but run it over the index only and fetch the full columns afterwards.**
 
 ```sql
 SELECT u.* FROM (
@@ -130,23 +134,41 @@ SELECT u.* FROM (
 ORDER BY u.created_at DESC, u.id DESC;
 ```
 
-Measured on a table of 200,000 rows, this reads about 10 times less. It still slows down as the page number grows, and on PostgreSQL it is only fast once the table has been through `VACUUM`. Don't use it for a job that scans all the data.
+| | Cursor | Deferred join |
+| --- | --- | --- |
+| Jump to page 37 | No | Yes |
+| Deep pages | Still fast | Slower and slower, though it reads about 10 times less (200,000-row table) |
+| Use for | Jobs that scan everything, "next page" lists | Admin pages with page numbers |
+
+On PostgreSQL, a deferred join is only fast once the table has been through `VACUUM`.
 
 ## Idempotent methods: safe to retry after a timeout
 
-A timeout doesn't tell you whether the server did the work. HTTP libraries, proxies and service meshes often call again on your behalf, and whether that's safe depends on the method.
+**A timeout doesn't tell you whether the server did the work, so retry only when repeating leaves the same final state.**
 
-A method is idempotent when calling it once or five times leaves the server in the same final state. PUT overwrites everything, so it is. DELETE is as well, even though the second call returns 404, because the word is about the data and says nothing about the response. GET doesn't change anything in the first place. POST creates something new each time, so repeating a transfer sends the money twice, unless there is an `Idempotency-Key` as in [part 2](https://steelreed.com/en/posts/rest-api-async-job-va-idempotency-key/).
+| Method | Safe to repeat? | Why |
+| --- | --- | --- |
+| GET | Yes | Changes nothing |
+| PUT | Yes | Overwrites everything |
+| DELETE | Yes | The second call returns 404, but the data is the same |
+| PATCH | Depends on the content | `{"age": 34}` is fine, "add 10 to the balance" isn't |
+| POST | No | Sends the money twice, unless there is an `Idempotency-Key` as in [part 2](https://steelreed.com/en/posts/rest-api-async-job-va-idempotency-key/) |
 
-PATCH depends on what's inside. `{"age": 34}` gives the same result however often you send it. "Add 10 to the balance" doesn't. When you design one, try to have clients send the final value they want and never the difference.
+HTTP libraries, proxies and service meshes often retry on your behalf. So let a PATCH take the final value, never the difference.
 
 ## URLs, versions and the sort parameter in a public API
 
-When an API changes, an internal client can be fixed right away, but a partner's client may take a year. So write the OpenAPI spec and show it to the people who will use it before you code, then have CI compare the new version with the old one and flag changes that break clients.
+**A partner's client may take a year to change, so settle URLs, versions and sortable columns from the start.**
 
-URLs use plural nouns with a version: `/v1/orders`. If an action doesn't match any method, turn it into a noun, as in `POST /v1/orders/145/cancellation`. Many teams put the service name in the path, `/order-service/v1/orders`, because it makes routing easy for the gateway. For internal calls that's fine. In a public API, splitting `order-service` in two would force every partner to change code, so let the gateway map `/v1/orders` to whatever is inside.
+| Item | What to do |
+| --- | --- |
+| Spec | Write OpenAPI and show it to users before coding; CI flags changes that break clients |
+| URL | Plural nouns with a version: `/v1/orders` |
+| An action that matches no method | Turn it into a noun: `POST /v1/orders/145/cancellation` |
+| Service name in the URL, `/order-service/v1/orders` | Internal use only. In a public API let the gateway map it, or splitting the service forces every partner to change code |
+| `sort` | A map of allowed names like `SORTABLE`, an index on each column, `id` always at the end |
 
-The `sort` parameter should be settled early too. A column name in `ORDER BY` can't be passed as a bound parameter, and pasting in the client's string creates a SQL injection vulnerability. Keep a map of allowed names like `SORTABLE` above, make sure each of those columns has an index, and always add `id` at the end.
+A column name in `ORDER BY` can't be a bound parameter. Pasting in the client's string creates a SQL injection vulnerability.
 
 ## Exercises
 

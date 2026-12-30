@@ -86,13 +86,11 @@ int ok = stock.getOrDefault("x", 0);
 - Lưu mã bưu chính, mã chi nhánh bằng kiểu số làm mất số 0 ở đầu.
 ::::
 
-Một trang blog đếm lượt xem bằng biến `int views`. Hai năm không có chuyện gì, tới một sáng bài nổi nhất hiện `-2147483648` lượt xem. Không ai sửa code, log cũng không có lỗi.
-
-Biến là một chỗ trong bộ nhớ được đặt tên, ở đây tên là `views`. Chữ `int` đứng trước là kiểu (type), cho Java biết chỗ đó chứa loại dữ liệu gì và rộng bao nhiêu. Bộ đếm hỏng vì số lượt xem đã vượt mức lớn nhất mà `int` chứa được.
+Một trang blog đếm lượt xem bằng biến `int views`. Hai năm không có chuyện gì, tới một sáng bài nổi nhất hiện `-2147483648` lượt xem, dù không ai sửa code. Biến là một chỗ trong bộ nhớ được đặt tên. Kiểu (type), ở đây là `int`, cho biết chỗ đó chứa gì và rộng bao nhiêu.
 
 ## int chiếm 32 bit nên bị tràn số khi vượt giới hạn
 
-Bit là một ô chỉ ghi được 0 hoặc 1. `int` có 32 ô như vậy, đủ để đếm từ khoảng âm 2,1 tỷ tới dương 2,1 tỷ. Cộng thêm 1 vào số lớn nhất thì Java quay về số nhỏ nhất, như đồng hồ cây số chạy hết 999999 rồi về 000000. Chuyện này gọi là tràn số (overflow).
+**Cộng 1 vào số `int` lớn nhất thì Java quay về số nhỏ nhất mà không báo lỗi. Chuyện này gọi là tràn số (overflow).**
 
 ```java
 int views = Integer.MAX_VALUE;         // 2147483647
@@ -100,17 +98,24 @@ views++;                               // cộng 1: thành -2147483648
 Math.addExact(Integer.MAX_VALUE, 1);   // ArithmeticException: integer overflow
 ```
 
-`long` có 64 bit, chứa tới khoảng 9,2 tỷ tỷ. Id, lượt xem, tổng cộng dồn qua nhiều năm thì mình để `long` từ đầu, mỗi số chỉ tốn thêm 4 byte. `int` dùng cho thứ chắc chắn nhỏ, như số món trong một đơn hàng. Ở chỗ tràn số là mất tiền hay sai kho thì cộng bằng `Math.addExact`, tràn là chương trình dừng và báo ngay.
+| Kiểu | Số bit (ô ghi 0 hoặc 1) | Chứa được | Dùng cho |
+| --- | --- | --- | --- |
+| `int` | 32 | Khoảng ±2,1 tỷ | Thứ chắc chắn nhỏ, như số món trong một đơn |
+| `long` | 64 | Khoảng 9,2 tỷ tỷ | Id, lượt xem, tổng cộng dồn nhiều năm |
+
+Mỗi số `long` chỉ tốn thêm 4 byte. Chỗ nào tràn số là mất tiền hay sai kho thì cộng bằng `Math.addExact`, tràn là chương trình dừng và báo ngay.
 
 ## Ép kiểu long sang int làm mất dữ liệu
 
-Chuyển sang `long` rồi vẫn có thể sai nếu biến nhận giá trị là `int`. Viết `int id = 5_000_000_123L;` thì Java không chịu dịch. (Dấu gạch dưới chỉ để dễ đọc, chữ `L` ở cuối cho biết đây là số `long`.)
+**Thêm `(int)` để hết báo đỏ là chấp nhận mất dữ liệu. Thường nên đổi biến nhận sang `long`.**
+
+Java không chịu dịch `int id = 5_000_000_123L;` vì đổi như vậy có thể mất dữ liệu. (Dấu gạch dưới để dễ đọc, chữ `L` báo số `long`.)
 
 ```text
 error: incompatible types: possible lossy conversion from long to int
 ```
 
-Câu này nói rằng đổi từ `long` sang `int` có thể mất dữ liệu. Nhiều người thêm `(int)` vào cho hết báo đỏ, và lúc đó dữ liệu mới mất thật:
+Thêm `(int)`, gọi là ép kiểu (cast), thì dịch được nhưng ra số khác hẳn:
 
 ```java
 long id = 5_000_000_123L;
@@ -118,11 +123,11 @@ int wrong = (int) id;            // 705032827, id của người khác
 int safe = Math.toIntExact(id);  // ArithmeticException: integer overflow
 ```
 
-`(int)` gọi là ép kiểu (cast). Viết như vậy là bạn chấp nhận mất dữ liệu, nên Java cắt phần không vừa và trả về một con số khác hẳn. Thường thì cách sửa đúng là đổi kiểu của biến nhận sang `long`. Ép số lẻ về số nguyên cũng mất phần lẻ, `(int) 3.99` là 3.
+Ép số lẻ về số nguyên cũng mất phần lẻ, `(int) 3.99` là 3.
 
 ## double có sai số nên tiền phải dùng BigDecimal hoặc long
 
-Số có phần lẻ thì dùng `double`. Cộng 0,1 mười lần, bạn chờ số 1:
+**Cộng 0,1 mười lần bằng `double` không ra đúng 1, nên đừng để tiền trong `double`.**
 
 ```java
 double sum = 0;
@@ -133,19 +138,23 @@ BigDecimal b = new BigDecimal("0.2");
 a.add(b);                                  // 0.3
 ```
 
-`double` cũng chỉ có các ô 0 và 1. Số 0,1 viết theo kiểu đó thì dài vô tận, giống 1/3 viết ra là 0,333…, nên máy phải cắt bớt. Phần lệch rất nhỏ, đo nhiệt độ hay tính điểm trung bình thì không sao. Tiền phải khớp tới đồng cuối cùng, nên đừng để tiền trong `double`.
+| Dữ liệu | Kiểu nên dùng |
+| --- | --- |
+| Nhiệt độ, điểm trung bình | `double`, phần lệch rất nhỏ |
+| Tiền Việt, chủ yếu cộng trừ | `long` tính theo đồng |
+| Có thuế, lãi suất, tỉ giá | `BigDecimal`, tạo từ số trong ngoặc kép |
 
-Chỉ có tiền Việt và chủ yếu là cộng trừ thì `long` tính theo đồng là gọn nhất. Có thuế, lãi suất, tỉ giá thì dùng `BigDecimal`, kiểu số thập phân chính xác của Java, và tạo nó từ số nằm trong ngoặc kép như trên. [Bài về BigDecimal](https://steelreed.com/posts/wrapper-bigdecimal-va-string/) đi kỹ hơn phần này.
+Viết bằng các ô 0 và 1 thì số 0,1 dài vô tận, giống 1/3 là 0,333…, nên máy phải cắt bớt. Xem thêm [bài về BigDecimal](https://steelreed.com/posts/wrapper-bigdecimal-va-string/).
 
 ## Số điện thoại và mã có số 0 ở đầu dùng String
 
-Số điện thoại, mã bưu chính, mã chi nhánh trông giống số, nhưng không ai đem cộng chúng với nhau. Lưu bằng kiểu số thì mất số 0 ở đầu. Hãy để `String`, kiểu dành cho chuỗi ký tự. Trong code Java, số 0 đứng đầu còn làm đổi giá trị: `int code = 010;` ra 8, vì Java hiểu đó là số viết theo hệ đếm 8.
+**Số điện thoại, mã bưu chính, mã chi nhánh thì để `String`, vì kiểu số làm mất số 0 ở đầu.**
+
+Không ai đem cộng các mã này với nhau. Trong code Java, số 0 đứng đầu còn làm đổi giá trị: `int code = 010;` ra 8, vì Java hiểu là số hệ 8.
 
 ## Kiểu nguyên thuỷ, kiểu tham chiếu và lỗi null khi unboxing
 
-`int`, `long`, `double`, `boolean` (đúng hoặc sai), `char` (một ký tự) cùng ba kiểu ít gặp `byte`, `short`, `float` gọi chung là kiểu nguyên thuỷ (primitive type). Biến chứa thẳng giá trị. `String` viết hoa chữ đầu và thuộc loại khác. Biến loại này chứa địa chỉ dẫn tới dữ liệu, gọi là tham chiếu (reference), và nó có thể chưa dẫn tới đâu cả. Khi đó nó là `null`.
-
-`int` có một bản viết hoa là `Integer`, dùng khi cần cất số vào danh sách, vào bảng tra. Java tự đổi qua lại giữa hai bản (đổi `Integer` về `int` gọi là unboxing), và lỗi xảy ra khi `Integer` đang là `null`:
+**`Integer` có thể là `null` còn `int` thì không, nên gán thẳng kết quả của `get` vào `int` có thể gây lỗi.**
 
 ```java
 Map<String, Integer> stock = new HashMap<>();   // bảng tra: tên hàng, số lượng
@@ -153,9 +162,16 @@ int a = stock.get("bút");                       // NullPointerException
 int b = stock.getOrDefault("bút", 0);           // 0
 ```
 
-Trong bảng chưa có "bút" nên `get` trả về `null`. Java không đổi được `null` thành số `int` nên ném `NullPointerException` và chương trình dừng. Trước khi viết `getOrDefault`, hãy xác định món không có trong bảng nghĩa là số lượng bằng 0 hay là chưa biết số lượng.
+| Loại | Gồm | Biến chứa gì |
+| --- | --- | --- |
+| Nguyên thuỷ (primitive) | `int`, `long`, `double`, `boolean`, `char`, `byte`, `short`, `float` | Thẳng giá trị |
+| Tham chiếu (reference) | `String`, `Integer` | Địa chỉ tới dữ liệu, chưa có thì là `null` |
 
-Lúc đọc lại code, kể cả code AI viết giúp, mình tìm ba thứ trước: `double` đi cùng tiền, chữ `(int)`, và kết quả của `get` gán thẳng vào `int`.
+`Integer` dùng để cất số vào danh sách, bảng tra. Java tự đổi nó về `int` (unboxing). Bảng chưa có "bút" thì `get` trả `null`, đổi không được nên ném `NullPointerException`.
+
+Trước khi viết `getOrDefault`, hãy xác định món không có trong bảng là số lượng bằng 0 hay chưa biết.
+
+Khi đọc lại code, kể cả code AI viết, tìm ba thứ trước: `double` đi cùng tiền, chữ `(int)`, và `get` gán thẳng vào `int`.
 
 ## Bài tập
 

@@ -85,7 +85,7 @@ Bọc cột trong hàm như `DATE(col)` làm điều kiện thành **non-sargabl
 - Dùng alias của SELECT trong `WHERE` khi alias chưa tồn tại.
 ::::
 
-Thư viện có 12 nhân viên đi làm hôm nay. Báo cáo cuối ngày có 9 dòng. Câu SQL AI viết là đây, chạy trên MySQL, không lỗi, không cảnh báo:
+Thư viện có 12 nhân viên đi làm hôm nay, báo cáo cuối ngày chỉ có 9 dòng. Câu SQL AI viết chạy trên MySQL, không lỗi, không cảnh báo:
 
 ```sql
 SELECT e.name, COUNT(*) AS invoices_today
@@ -95,26 +95,28 @@ WHERE DATE(i.date_out) = CURRENT_DATE
 GROUP BY e.emp_id, e.name;
 ```
 
-Người viết biết phải dùng `LEFT JOIN` để giữ cả người chưa lập phiếu nào. Vậy mà ba người đó vẫn mất.
+Đã dùng `LEFT JOIN` để giữ người chưa lập phiếu nào, vậy mà ba người đó vẫn mất.
 
 ## Điều kiện WHERE làm mất dòng của LEFT JOIN
 
-Database chạy câu lệnh theo thứ tự khác với thứ tự ta viết:
+**Điều kiện trên bảng bên phải đặt ở `WHERE` biến `LEFT JOIN` thành join thường. Hãy đặt nó trong `ON`.**
 
 ```mermaid
 flowchart LR
   A["FROM / JOIN"] --> B["WHERE"] --> C["GROUP BY"] --> D["HAVING"] --> E["SELECT"] --> F["ORDER BY / LIMIT"]
 ```
 
-`LEFT JOIN` làm đúng việc của nó: ba người không có phiếu vẫn còn, các cột của `book_invoice` mang giá trị NULL. Tới `WHERE`, phép so NULL với ngày hôm nay không ra đúng cũng không ra sai, nó ra UNKNOWN, và `WHERE` chỉ giữ những dòng đúng. Vì vậy một điều kiện trên bảng bên phải đặt ở `WHERE` là đủ biến `LEFT JOIN` thành join thường.
+Sau `LEFT JOIN`, ba người vẫn còn, với các cột của `book_invoice` là NULL. So NULL với ngày hôm nay ra UNKNOWN, mà `WHERE` chỉ giữ dòng đúng nên họ bị loại.
 
-Điều kiện đó phải đặt trong `ON`. Ở đó nó chỉ quyết định phiếu nào được ghép vào, còn nhân viên thì giữ nguyên. Điều kiện trên bảng bên trái, ví dụ chỉ lấy nhân viên ca sáng, vẫn để ở `WHERE`. Còn điều kiện trên kết quả đếm, như "ai lập trên 20 phiếu", phải chờ nhóm xong nên nằm ở `HAVING`.
+| Điều kiện trên | Đặt ở |
+| --- | --- |
+| Bảng bên phải (phiếu hôm nay) | `ON`, chỉ quyết định phiếu nào được ghép |
+| Bảng bên trái (nhân viên ca sáng) | `WHERE` |
+| Kết quả đếm (trên 20 phiếu) | `HAVING`, vì phải nhóm xong mới có |
 
 ## COUNT(*) sau LEFT JOIN đếm người không có phiếu thành 1
 
-Chuyển điều kiện xong, báo cáo đủ 12 dòng, nhưng ba người kia mỗi người có 1 phiếu. Người ấy vẫn chiếm một dòng sau khi join, dù phần bên phải trống, mà `COUNT(*)` thì đếm dòng. Đếm một cột của bảng bên phải, `COUNT(i.invoice_no)`, thì NULL bị bỏ qua và ra 0. Báo cáo sách theo nhà xuất bản hay sai kiểu này: nhà xuất bản mới ký, chưa có cuốn nào, mà hiện "1 sách".
-
-Câu đã sửa:
+**Sau `LEFT JOIN`, hãy đếm một cột của bảng bên phải. `COUNT(*)` đếm dòng nên người không có phiếu vẫn ra 1.**
 
 ```sql
 SELECT e.emp_id, e.name, COUNT(i.invoice_no) AS invoices_today   -- người không có phiếu: 0
@@ -126,25 +128,36 @@ LEFT JOIN book_invoice i
 GROUP BY e.emp_id, e.name;                                       -- 12 dòng
 ```
 
-PostgreSQL thì viết `INTERVAL '1 day'`. Khi duyệt một câu báo cáo, mình tìm chữ "kể cả" trong đề trước. Có chữ đó thì dữ liệu thử phải có một người chưa có gì, vì với dữ liệu đẹp thì bản sai và bản đúng cho ra cùng kết quả.
+| Cách đếm | Người không có phiếu |
+| --- | --- |
+| `COUNT(*)` | 1, vì người đó vẫn chiếm một dòng |
+| `COUNT(i.invoice_no)` | 0, vì NULL bị bỏ qua |
+
+PostgreSQL thì viết `INTERVAL '1 day'`.
+
+Khi duyệt câu báo cáo, hãy tìm chữ "kể cả" trong đề. Có chữ đó thì dữ liệu thử phải có một người chưa có gì, nếu không bản sai và bản đúng cho ra cùng kết quả.
 
 ## Bọc cột ngày trong hàm làm truy vấn không dùng được index
 
-Trong bản sửa còn một thay đổi nữa: `DATE(i.date_out) = CURRENT_DATE` thành một khoảng từ đầu ngày hôm nay tới trước đầu ngày mai. Kết quả như nhau, khác ở chỗ database có dùng được index hay không.
+**Để cột đứng một mình trong điều kiện. Bọc cột trong hàm thì database phải tính hàm cho từng dòng, không dùng được index.**
 
-Báo cáo "quá hạn hơn 7 ngày" cho thấy không dùng được index thì chậm tới mức nào. Lúc ra mắt nó chạy 40 ms. Một năm sau `book_invoice` có 8 triệu dòng, nó mất 9 giây, và `EXPLAIN` ghi `type: ALL`, `rows: 8100000`, tức là đọc cả bảng. Điều kiện của nó là:
+Vì vậy bản sửa ở trên thay `DATE(i.date_out) = CURRENT_DATE` bằng một khoảng ngày. Báo cáo "quá hạn hơn 7 ngày" cũng mắc lỗi này:
 
 ```sql
 WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7
 ```
 
-Index trên `due_date` lưu các giá trị theo thứ tự của cột này. Ở đây cột bị bọc trong hàm, nên database phải tính `DATEDIFF` cho từng dòng rồi mới biết dòng nào cần. Chuyển phép tính sang vế bên kia thì cột đứng một mình:
+Lúc ra mắt nó chạy 40 ms. Một năm sau bảng có 8 triệu dòng, nó mất 9 giây. `EXPLAIN` ghi `type: ALL`, `rows: 8100000`, tức là đọc cả bảng. Chuyển phép tính sang vế bên kia:
 
 ```sql
 WHERE i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY
 ```
 
-Thêm index `(return_date, due_date)` rồi xem lại `EXPLAIN`, `type` phải thành `range`. Điều kiện viết để index dùng được như vậy gọi là sargable. Nếu báo cáo đang làm nghẽn cả hệ thống thì chuyển nó sang bản replica trước, sửa câu SQL sau. Index xếp ra sao thì có ở [bài về index và hiệu năng](https://steelreed.com/posts/database-phan-3/).
+1. Báo cáo đang làm nghẽn cả hệ thống thì chuyển nó sang bản replica trước.
+2. Viết lại điều kiện để index dùng được, gọi là sargable.
+3. Thêm index `(return_date, due_date)`, rồi xem lại `EXPLAIN`: `type` phải thành `range`.
+
+Index xếp ra sao thì có ở [bài về index và hiệu năng](https://steelreed.com/posts/database-phan-3/).
 
 ## Bài tập
 

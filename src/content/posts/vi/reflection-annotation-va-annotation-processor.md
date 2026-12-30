@@ -81,9 +81,7 @@ flowchart TD
 - Dùng `getDeclaredField` trong code nghiệp vụ thay vì một interface.
 ::::
 
-Team cần ghi lại ai đã huỷ đơn, ai đã hoàn tiền. Một người viết annotation `@Audit`, một aspect đọc nó, rồi gắn lên mấy chục hàm. Cuối quý bên kiểm toán xin log. Không có dòng nào.
-
-App không báo lỗi, build không cảnh báo. Thứ thiếu là một dòng ở chỗ khai báo:
+Team cần ghi lại ai đã huỷ đơn, ai đã hoàn tiền, nên viết annotation `@Audit`, một aspect đọc nó, rồi gắn lên mấy chục hàm. Cuối quý bên kiểm toán xin log thì không có dòng nào. App không báo lỗi, build không cảnh báo. Thứ thiếu là một dòng ở chỗ khai báo:
 
 ```java
 @Retention(RetentionPolicy.RUNTIME)       // thiếu dòng này: reflection trả null, không lỗi
@@ -94,11 +92,11 @@ Method m = BookingService.class.getMethod("cancel", String.class);
 Audit a = m.getAnnotation(Audit.class);   // @Audit(level="WARN") hoặc null
 ```
 
-Không ghi `@Retention` thì Java mặc định là `CLASS`: annotation có nằm trong file `.class`, nhưng lúc chạy hỏi tới thì nhận `null`. Aspect không thấy gì nên không làm gì.
+Không ghi `@Retention` thì Java mặc định là `CLASS`: annotation có trong file `.class`, nhưng lúc chạy hỏi tới thì nhận `null`.
 
 ## Annotation được đọc lúc biên dịch hoặc lúc chạy
 
-Annotation chỉ là thông tin gắn vào code, gắn xong thì code vẫn chạy như cũ. Muốn nó có tác dụng phải có một chương trình đọc nó, và có hai thời điểm để đọc.
+**Annotation chỉ là thông tin gắn vào code. Quyết trước ai sẽ đọc nó, rồi mới chọn `SOURCE` hay `RUNTIME`.**
 
 ```mermaid
 flowchart LR
@@ -110,13 +108,18 @@ flowchart LR
   REFL --> FW["Spring, JPA, Jackson, JUnit"]
 ```
 
-Vòng từ `javac` sang processor rồi quay lại là lúc biên dịch: các plugin đọc annotation và sinh thêm file. Đoạn sau file `.class` là lúc chạy: Spring, Jackson, JUnit đọc annotation từ các class đang có trong bộ nhớ. Tự viết annotation thì quyết trước ai sẽ đọc nó, rồi chọn `SOURCE` hay `RUNTIME` theo đó. Sau đó viết một test gọi qua bean thật và kiểm có dòng log, vì quên bước nào ở đây cũng không có lỗi báo ra.
+| Lúc đọc | Ai đọc | Làm gì |
+| --- | --- | --- |
+| Biên dịch | Plugin của `javac` | Sinh thêm file |
+| Chạy | Spring, Jackson, JUnit | Đọc từ các class đang có trong bộ nhớ |
+
+Tự viết annotation thì viết thêm một test gọi qua bean thật và kiểm có dòng log, vì quên bước nào ở đây cũng không có lỗi báo ra.
 
 ## Reflection đọc và gọi class lúc chạy
 
-Cách đọc lúc chạy gọi là reflection. Mỗi class đã nạp có một object `Class`, từ đó bạn lấy ra được field, method, constructor và gọi chúng dù lúc viết code chưa biết đó là class gì. Jackson điền được vào DTO của bạn là nhờ vậy.
+**Reflection lấy field, method, constructor từ object `Class` và gọi được chúng, dù lúc viết code chưa biết đó là class gì.**
 
-Nó vào được cả chỗ `private`:
+Jackson điền được vào DTO của bạn là nhờ vậy. Reflection vào được cả chỗ `private`:
 
 ```java
 Field status = Booking.class.getDeclaredField("status");
@@ -126,25 +129,34 @@ status.set(booking, "CANCELLED");
 //   -> InaccessibleObjectException từ JDK 17
 ```
 
-Từ JDK 17, phần bên trong của JDK đã đóng lại. Thấy `InaccessibleObjectException` sau khi nâng Java thì thường là một thư viện cũ đang truy cập vào đó. Nâng thư viện lên. Cờ `--add-opens` cho bạn chạy tạm trong lúc chờ, đừng để nó thành cấu hình vĩnh viễn.
+- Từ JDK 17, phần bên trong của JDK đã đóng. Gặp `InaccessibleObjectException` sau khi nâng Java thì thường do thư viện cũ, hãy nâng thư viện. Cờ `--add-opens` chỉ để chạy tạm.
+- Đo thô trên JDK 21, `Method.invoke` khoảng 3,5 ns, gọi thẳng khoảng 0,02 ns. Phần đắt là đi tìm bằng `getMethod` và quét annotation, nên framework tìm một lần lúc khởi động rồi nhớ lại.
 
-Reflection chậm hơn gọi thẳng. Đo thô trên JDK 21, một lần `Method.invoke` khoảng 3,5 ns, gọi thẳng khoảng 0,02 ns. Vài nano giây thì chẳng ai thấy, phần đắt là đi tìm: `getMethod`, quét annotation. Framework tìm một lần lúc khởi động rồi nhớ lại. Trong code nghiệp vụ mình hầu như không dùng reflection, một interface hay một map từ tên sang lambda dễ đọc hơn và compiler còn kiểm được.
+Trong code nghiệp vụ, một interface hay một map từ tên sang lambda dễ đọc hơn reflection và compiler còn kiểm được.
 
 ## Aspect không chạy vì gọi nội bộ hoặc vì @Inherited
 
-Giả sử `@Audit` đã có `RUNTIME`. Vẫn còn hai lý do khiến aspect không chạy.
+**`@Audit` có `RUNTIME` rồi, aspect vẫn không chạy nếu lời gọi không qua proxy hoặc annotation chỉ nằm trên interface.**
 
-Lý do thứ nhất là gọi nội bộ. Aspect của Spring làm việc nhờ proxy, một object đứng trước bean thật và chặn các lời gọi đi vào. Gọi `this.cancel()` từ trong cùng class thì không đi qua proxy, nên không có audit. Lỗi này giống hệt chuyện [@Transactional không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/).
+| Lý do | Vì sao |
+| --- | --- |
+| Gọi `this.cancel()` trong cùng class | Aspect chạy nhờ proxy, object đứng trước bean thật. Gọi nội bộ không đi qua proxy, giống chuyện [@Transactional không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/) |
+| Tin vào `@Inherited` | `@Inherited` chỉ đi theo class cha, không đi theo interface |
 
-Lý do thứ hai là `@Inherited`. Nghe tên thì dễ tưởng gắn annotation lên interface là mọi class implement đều có, nhưng nó chỉ đi theo class cha. Spring có cách tìm riêng, tìm được cả trên interface và cả annotation lồng nhau, nhờ thế `@RestController` mới có tác dụng như `@Controller` cộng `@ResponseBody`. Reflection thường của Java không tìm sâu như vậy.
+Spring có cách tìm riêng, thấy cả annotation trên interface và annotation lồng nhau, nhờ thế `@RestController` có tác dụng như `@Controller` cộng `@ResponseBody`. Reflection thường của Java không tìm sâu như vậy.
 
 ## MapStruct và Lombok không tự sinh code từ JDK 23
 
-Phía biên dịch, plugin của `javac` có tên là annotation processor. MapStruct đọc interface `OrderMapper` và viết ra file `OrderMapperImpl.java`. Sai tên field là build đỏ ngay, không phải đợi tới lúc chạy. Lombok thì khác, nó sửa thẳng class đang biên dịch bằng phần nội bộ của `javac`, vì vậy cứ lên JDK mới là hay phải chờ bản Lombok mới.
+**Từ JDK 23, annotation processor nằm trên classpath không tự chạy nữa. Phải khai nó trong `annotationProcessorPaths` của `maven-compiler-plugin`.**
 
-Trước JDK 23, thư viện có processor nằm trên classpath là tự chạy. Từ JDK 23 thì không, phải khai trong `annotationProcessorPaths` của `maven-compiler-plugin`. Dự án cũ thường chưa có đoạn này nên nâng Java xong là vỡ build.
+Annotation processor là plugin của `javac`. Dự án cũ thường chưa khai nên nâng Java xong là vỡ build.
 
-Nếu tự làm công cụ cho team, mình nghiêng về sinh code lúc biên dịch: lỗi lộ sớm, app khởi động nhanh, và đọc được code sinh ra. Reflection để dành cho lúc không biết trước mình sẽ gặp class nào.
+| Thư viện | Làm gì lúc biên dịch |
+| --- | --- |
+| MapStruct | Đọc interface `OrderMapper`, viết ra `OrderMapperImpl.java`. Sai tên field là build đỏ ngay |
+| Lombok | Sửa thẳng class bằng phần nội bộ của `javac`, nên lên JDK mới hay phải chờ bản Lombok mới |
+
+Tự làm công cụ cho team thì nên sinh code lúc biên dịch: lỗi lộ sớm, app khởi động nhanh, đọc được code sinh ra. Reflection để dành cho lúc không biết trước sẽ gặp class nào.
 
 ## Bài tập
 

@@ -80,13 +80,11 @@ Alert on the error rate and **p99**, because an average hides slow requests. Whe
 - Alerting on average latency, so you don't notice when p99 rises.
 ::::
 
-The database is slow for 30 seconds. All 20 pods have a liveness probe that calls `/actuator/health`, and that includes a database check. All 20 report failure and Kubernetes restarts every one of them. As they come back, 20 apps open their connection pools at once against a database that has barely recovered. It slows down again, the probes fail again, and another round of restarts begins.
-
-The database was slow for only half a minute. The rest of the outage came from a liveness probe that also checked the database.
+The database slows down for 30 seconds. All 20 pods have a liveness probe calling `/actuator/health`, which includes a database check. All 20 report failure and Kubernetes restarts them. On startup, 20 apps open connection pools at once to a database that has just recovered, it slows down again, and Kubernetes starts another round of restarts.
 
 ## Liveness and readiness: check the database only in readiness
 
-Kubernetes asks the app two separate questions. Liveness asks whether this container needs a restart. Readiness asks whether requests should be sent to this pod. Fail the first and the container is restarted. Fail the second and the pod is only taken out of the Service; it keeps running and gets requests again once readiness passes.
+**Liveness should only check what a restart can fix. The database belongs in readiness.**
 
 ```mermaid
 flowchart LR
@@ -97,9 +95,12 @@ flowchart LR
   M --> PR["Prometheus: p99, error rate"]
 ```
 
-Before you put anything into liveness, ask yourself whether restarting the app would fix it. A restart fixes an app that hangs. It does nothing for a slow database, a Redis that is down or a partner that doesn't answer. So leave liveness with just Spring's `livenessState`. Since Boot 4 the two paths `/actuator/health/liveness` and `/actuator/health/readiness` are there out of the box; point the probes at them and not at the general `/actuator/health`.
+| Probe | Question | On failure | What to check |
+| --- | --- | --- | --- |
+| Liveness | Does this container need a restart? | The container is restarted | Only Spring's `livenessState` |
+| Readiness | Should this pod get requests? | The pod leaves the Service but keeps running, and returns when it passes again | `readinessState` and the database |
 
-The database goes into readiness, because without it the pod can't serve anything:
+A restart fixes a hung app. It does nothing for a slow database, a stopped Redis or a partner that doesn't answer.
 
 ```properties
 management.server.port=8081
@@ -108,23 +109,38 @@ management.endpoint.health.group.readiness.include=readinessState,db
 # -> /actuator/health/liveness 200, /actuator/health/readiness 503 when the DB is down
 ```
 
-This has a drawback too. If the database is unreachable for a moment, every pod is removed together, the Service has no pods left and customers get a 503. Raise the readiness probe's `failureThreshold` so that pods aren't removed for short interruptions you can accept.
+Since Boot 4, `/actuator/health/liveness` and `/actuator/health/readiness` are available by default. Point each probe at its own path, never at the shared `/actuator/health`.
+
+The downside: a brief loss of the database removes every pod at once, and customers get 503. Raise the readiness probe's `failureThreshold` to ignore short interruptions you can accept.
 
 ## Limiting Actuator endpoints and using a separate management port
 
-By default Boot answers only `health` over HTTP. Many guides tell you to add `exposure.include=*` for convenience, and then `env`, `threaddump` and `loggers` can all be called over HTTP. Anyone who can call `loggers` can change the log level of the running app. `heapdump` has been off by default since Boot 3.5, because the dump file contains every password and token currently in memory. But if someone turns it on to chase an incident while you have `*`, anyone who can reach Actuator can download that dump.
+**List each endpoint you expose instead of using `exposure.include=*`, and put them on a separate port the internet can't reach.**
 
-So list them one by one: `health` for the probes, `info` to see which version is running, `prometheus` for the metrics system. Move them all to a separate port such as 8081 that the internet can't reach. Open the other endpoints only when you really need them, behind a login, using `EndpointRequest` in a `SecurityFilterChain`. Then write a test that calls `/actuator/heapdump` on the public port and expects a 404.
+| Endpoint | Expose it? |
+| --- | --- |
+| `health`, `info`, `prometheus` | Yes, on a separate port such as 8081 |
+| `env`, `threaddump`, `loggers` | Only when really needed and with a login, using `EndpointRequest` in a `SecurityFilterChain`. Anyone who can call `loggers` can change the log level |
+| `heapdump` | Off by default since Boot 3.5, because the dump contains passwords and tokens. If someone turns it on while you have `*`, anyone who can call Actuator can download it |
 
-The separate port has one catch that often goes unnoticed. It is another server with its own threads. Port 8080 may have run out of threads, with customers waiting, while the probe on 8081 keeps returning 200. Turn on `management.endpoint.health.probes.add-additional-paths=true` and let the readiness probe call `/readyz` on port 8080 itself, so the probe shares threads with customer requests and detects this situation.
+Write a test that calls `/actuator/heapdump` on the public port and expects 404.
+
+The separate port has its own threads: 8080 may have none left while the probe on 8081 still returns 200. Set `management.endpoint.health.probes.add-additional-paths=true` and have the readiness probe call `/readyz` on port 8080 itself to catch this.
 
 ## Micrometer and Prometheus: alerting on p99 and the error rate
 
-Take an endpoint where 2% of requests need 900 ms and the rest are very fast. The average comes out at 38 ms and the chart shows nothing wrong. Its p99 is 905 ms: one call in every hundred waits about a second or longer. An alert on the average would never fire.
+**Alert on p99 and the error rate, because an average hides slow requests.**
 
-I start with two alerts per service: more than 1% of 5xx over 5 minutes, and the p99 of the important endpoint above what you can accept for 10 minutes. With several pods, turn on `percentiles-histogram` so that Prometheus combines the pods before working out the p99, because averaging each pod's p99 gives a number that means nothing.
+Take an endpoint where 2% of requests take 900 ms and the rest are very fast: the average is 38 ms and p99 is 905 ms. One call in a hundred waits nearly a second or longer.
 
-Add business numbers yourself with Micrometer:
+I start with two alerts per service:
+
+- 5xx rate above 1% for 5 minutes.
+- p99 of an important endpoint above what you can accept for 10 minutes.
+
+With several pods, turn on `percentiles-histogram` so Prometheus combines the data before computing p99. An average of each pod's p99 is meaningless.
+
+Add business metrics yourself with Micrometer:
 
 ```java
 @Service
@@ -141,7 +157,7 @@ class OrderMetrics {
 }
 ```
 
-Every combination of tags is a separate time series that Prometheus has to keep. Here three channels times two outcomes make six. Add a `userId` tag and 10,000 users become 10,000 series; `/actuator/prometheus` grows every day and each scrape takes longer. Anything with endless values, such as user ids, URLs with an id in them or error messages, goes in the log.
+Each combination of tags is one series Prometheus has to keep. Here three channels times two outcomes make six, while a `userId` tag turns 10,000 users into 10,000 series. Put things with endless values, like user ids, URLs with ids and error messages, in the log.
 
 ## Exercises
 

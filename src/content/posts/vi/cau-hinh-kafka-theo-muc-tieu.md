@@ -79,11 +79,11 @@ Hai luồng có thể cần cấu hình ngược nhau. Hãy đặt mặc định
 - Thiếu DLT nên `DefaultErrorHandler` thử lại 9 lần rồi bỏ record.
 ::::
 
-Một cụm Kafka phục vụ hai luồng. Ví điện tử có khoảng 2.000 giao dịch mỗi giây. Dữ liệu click có 150.000 event mỗi giây. Lúc dựng, người ta đặt một cấu hình cho cả hai, vì "để mặc định chung cho dễ quản".
-
-Rồi một tối đang restart lần lượt từng broker thì một broker khác hỏng đĩa. Hai bản sao vắng mặt cùng lúc, topic click ngừng nhận ghi, và dữ liệu click của cả buổi tối bị mất, dù luồng này không cần độ bền cao tới vậy. Tuần sau, một pod của ví crash và khoảng 10.000 giao dịch không được xử lý. Cùng một cấu hình nhưng quá chặt cho luồng click và quá lỏng cho luồng ví.
+Một cụm Kafka dùng chung một cấu hình cho ví điện tử (khoảng 2.000 giao dịch mỗi giây) và dữ liệu click (150.000 event mỗi giây). Một tối đang restart lần lượt từng broker thì broker khác hỏng đĩa. Hai bản sao vắng mặt cùng lúc, topic click ngừng nhận ghi và mất dữ liệu cả buổi tối. Tuần sau, một pod của ví crash và khoảng 10.000 giao dịch không được xử lý.
 
 ## Chọn mục tiêu ưu tiên cho từng luồng Kafka
+
+**Với từng luồng, hỏi người làm nghiệp vụ trước: thà ngừng ghi hay thà mất vài record.**
 
 ```mermaid
 flowchart TD
@@ -93,11 +93,16 @@ flowchart TD
   D -.->|đánh đổi| X["Mất 2 broker: partition ngừng ghi"]
 ```
 
-Hình này đọc từ trên xuống, và câu ở trên cùng là câu dành cho người làm nghiệp vụ. Ví điện tử mà mất hai broker thì họ muốn ngừng nhận giao dịch hơn là mất giao dịch đã báo thành công. Với dữ liệu click, họ sẽ bảo cứ ghi tiếp, thiếu vài nghìn lượt cũng không sao.
+| Luồng | Khi mất hai broker, nghiệp vụ muốn |
+| --- | --- |
+| Ví điện tử | Ngừng nhận giao dịch, còn hơn mất giao dịch đã báo thành công |
+| Dữ liệu click | Cứ ghi tiếp, thiếu vài nghìn lượt cũng không sao |
 
-Hai câu trả lời đó cần hai cấu hình ngược nhau, và không có giá trị trung gian nào đáp ứng được cả hai. Vì vậy mỗi luồng có cấu hình riêng. Ở broker thì đặt mặc định theo luồng cần an toàn nhất, luồng nào cần nới thì nới trên topic của nó. Quên cấu hình một topic mới thì nó vẫn an toàn.
+Không giá trị trung gian nào đáp ứng được cả hai, nên mỗi luồng có cấu hình riêng. Ở broker, đặt mặc định theo luồng cần an toàn nhất rồi nới trên từng topic, để topic quên cấu hình vẫn an toàn.
 
 ## Cấu hình Kafka cho giao dịch ví: không mất dữ liệu
+
+**Luồng tiền chỉ báo thành công khi record đã nằm trên ít nhất hai máy, và chỉ commit offset sau khi xử lý xong.**
 
 ```yaml
 spring.kafka:
@@ -118,23 +123,35 @@ spring.kafka:
     concurrency: 3                     # tổng consumer không vượt số partition
 ```
 
-`acks: all` chỉ có nghĩa khi topic có ba bản sao và `min.insync.replicas=2`, vì lúc đó mỗi record được ack đã nằm trên ít nhất hai máy. Kiểm bằng `kafka-topics --describe`, đừng tin vào mô tả trong tài liệu. `unclean.leader.election.enable` để tắt, nếu không một bản sao bị tụt lại có thể lên làm leader và kéo theo mất dữ liệu.
+- `acks: all` chỉ có nghĩa khi topic có ba bản sao và `min.insync.replicas=2`. Kiểm bằng `kafka-topics --describe`, đừng tin tài liệu.
+- Tắt `unclean.leader.election.enable`, nếu không bản sao bị tụt lại có thể lên làm leader và gây mất dữ liệu.
+- `ack-mode: record` commit sau từng record, nên phần ghi database phải chịu được một giao dịch tới hai lần.
+- Khai thêm dead letter topic để giữ record lỗi, YAML không làm được. Thiếu nó, Spring Kafka thử lại 9 lần rồi bỏ qua. Xem [bài về Spring Kafka](https://steelreed.com/posts/spring-kafka-spring-amqp-thuc-chien/).
 
-Phần consumer giải thích cho 10.000 giao dịch bị mất. Auto-commit ghi offset theo chu kỳ 5 giây lúc gọi `poll()`. Xử lý ngay trong vòng poll thì crash chỉ gây trùng. Nhưng service ví đẩy từng giao dịch sang một thread pool rồi quay lại `poll()` ngay, nên offset được ghi trong khi việc còn đang xếp hàng. Pod chết là phần đang xếp hàng mất hẳn, 5 giây với 2.000 giao dịch mỗi giây. `ack-mode: record` commit sau khi listener xử lý xong từng record, và phần ghi database phải chịu được một giao dịch tới hai lần.
-
-Còn thiếu một thứ mà YAML không khai được là dead letter topic. Không có nó, Spring Kafka thử lại một record lỗi 9 lần rồi bỏ qua. Cách khai nằm ở [bài về Spring Kafka](https://steelreed.com/posts/spring-kafka-spring-amqp-thuc-chien/).
+Ví mất giao dịch do auto-commit, ghi offset theo chu kỳ 5 giây lúc gọi `poll()`. Service đẩy việc sang thread pool rồi `poll()` tiếp, nên pod chết là mất phần còn xếp hàng. Xử lý ngay trong vòng poll thì crash chỉ gây trùng.
 
 ## Cấu hình Kafka cho dữ liệu click: throughput cao
 
-Luồng này ưu tiên throughput, tức số event gửi được mỗi giây. Tăng `linger.ms` lên 20 tới 50 để gom batch to hơn, tăng `batch.size` theo, nén bằng `zstd`, và chia nhiều partition, không cần key. Mỗi event tới chậm hơn vài chục mili giây, không ai để ý.
+**Luồng click gom batch to để gửi được nhiều event mỗi giây, chấp nhận tới chậm hơn và có thể mất một ít.**
 
-Topic đặt `min.insync.replicas=1` và bật unclean election. Mất hai broker nó vẫn nhận ghi, và có thể mất phần chưa kịp chép. Đừng để hai thiết lập này lọt sang topic nào đã báo "thành công" cho người dùng.
+| Thiết lập | Giá trị | Kết quả |
+| --- | --- | --- |
+| `linger.ms` | 20 tới 50, tăng `batch.size` theo | Batch to hơn, event chậm thêm vài chục mili giây |
+| Nén, partition | `zstd`, nhiều partition, không cần key | Tăng throughput |
+| `min.insync.replicas` và unclean election | 1 và bật | Mất hai broker vẫn nhận ghi, có thể mất phần chưa kịp chép |
 
-Thỉnh thoảng có luồng thứ ba, như thông báo đang gõ, cần từng message tới thật sớm. Khi đó để `linger.ms=0` và `fetch.min.bytes=1`, chấp nhận nhiều request nhỏ.
+Đừng để dòng cuối lọt sang topic nào đã báo "thành công" cho người dùng.
+
+Luồng cần message tới thật sớm, như thông báo đang gõ, thì đặt `linger.ms=0` và `fetch.min.bytes=1`, chấp nhận nhiều request nhỏ.
 
 ## Ghi rõ cấu hình vì giá trị mặc định của Kafka thay đổi
 
-Mặc định của Kafka đổi theo phiên bản. `linger.ms` từ 0 lên 5 ở bản 4.0, `acks` và idempotence đổi ở bản 3.0. Khi nâng phiên bản thư viện, hành vi đổi theo mà file cấu hình không có dòng nào thay đổi. Vì vậy hãy ghi rõ trong file những giá trị mà hệ thống phụ thuộc vào. Còn khi chỉnh cho nhanh hơn, đổi một số mỗi lần và đo bằng message thật, `kafka-producer-perf-test` có sẵn trong bộ cài.
+**Giá trị nào hệ thống phụ thuộc vào thì ghi rõ trong file, vì nâng phiên bản thư viện có thể đổi mặc định.**
+
+- Bản 3.0 đổi `acks` và idempotence.
+- Bản 4.0 đổi `linger.ms` từ 0 lên 5.
+
+Khi chỉnh cho nhanh hơn, đổi một số mỗi lần và đo bằng message thật với `kafka-producer-perf-test`, có sẵn trong bộ cài.
 
 ## Bài tập
 

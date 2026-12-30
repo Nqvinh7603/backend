@@ -14,13 +14,13 @@ tags: [structured-concurrency, scoped-value, virtual-threads, java-25, threadloc
 Structured concurrency makes parallel calls finish or be cancelled before you leave the `try` block that started them, so one failing branch doesn't leave the others running for nothing. `ScopedValue` ties a user or tenant to one block of code, and the branches inside see it by themselves. `ScopedValue` is ready to use from Java 25. `StructuredTaskScope` is still a preview up to Java 27, and names in its API have changed between releases.
 :::
 
-The order page needs two things, the order and the promotions, so the code calls two services in parallel with `CompletableFuture`. Promotions fail after 20 ms and the request returns a 500 at once. For the customer, the request ends there.
-
-On the server, the order call keeps running for 2 more seconds and holds a connection, though nobody will read its result. At peak hours, 40% of the connection pool is held this way. `CompletableFuture` doesn't know that the two calls belong to one request, so when one fails, the other doesn't stop. Calling `cancel` doesn't interrupt the running thread either.
+The order page calls two services in parallel with `CompletableFuture`: the order and the promotions. Promotions fail after 20 ms and the request returns a 500 at once, but the order call runs for 2 more seconds and holds a connection, though nobody will read its result. At peak hours, 40% of the connection pool is held this way. `CompletableFuture` doesn't know the two calls belong to one request, and `cancel` doesn't interrupt the running thread either.
 
 ## Calling two services in parallel with StructuredTaskScope
 
-Sequential code doesn't have this problem, because the caller only continues when the function it called is done. Structured concurrency applies that rule to parallel code: whatever starts inside the `try` block has to end before the block closes. This is the Java 25 version, run with `--enable-preview`:
+**Whatever starts inside the `try` block has to end before the block closes, so when one branch fails, the other is interrupted.**
+
+This rule is called structured concurrency. Here is the Java 25 version, run with `--enable-preview`:
 
 ```java
 static final ScopedValue<User> USER = ScopedValue.newInstance();
@@ -40,7 +40,7 @@ OrderPage load(long orderId, User user) throws Exception {
 // order.get() before join(): IllegalStateException "join not called"
 ```
 
-Each `fork` starts a virtual thread. `join()` waits, and the `Joiner` decides how. The one here needs both results, and as soon as one branch fails it interrupts the other.
+Each `fork` starts a virtual thread. `join()` waits, and the `Joiner` decides how, here by requiring both results:
 
 ```mermaid
 flowchart TD
@@ -52,25 +52,41 @@ flowchart TD
   X --> J
 ```
 
-I tried it with promotions failing after 20 ms and an order call that needs 2 seconds. The order call was interrupted at millisecond 21, and `join()` threw right after. With an order call that hangs for 5 seconds, the whole group was cancelled when the 2 seconds were up.
+| Test run | Result |
+| --- | --- |
+| Promotions fail after 20 ms, the order needs 2 seconds | The order call was interrupted at millisecond 21, and `join()` threw right after |
+| The order call hangs for 5 seconds | The whole group was cancelled after 2 seconds |
 
-Cancelling here means interrupting the thread. If some code catches `InterruptedException`, ignores it and carries on, the scope still has to wait for it before it can close. And each branch takes a connection as usual, so if you fork 50 branches against a pool of 20 connections, 30 of them have to wait.
+- Cancelling means interrupting the thread. If code catches `InterruptedException` and ignores it, the scope still has to wait for it.
+- Each branch still takes a connection. Fork 50 branches against a pool of 20 and 30 have to wait.
 
 ## Passing the current user with ScopedValue instead of ThreadLocal
 
-In the code above, `promos.forUser(USER.get())` gets the user although nobody passed it as a parameter. Until now that was the job of `ThreadLocal`: `set` at the start of the request, `remove()` at the end. Forget `remove()`, and the next request on that thread sees the previous request's user.
+**A `ScopedValue` is bound for exactly one block and is gone when it ends, so there is no `remove()` to forget as with `ThreadLocal`.**
 
-`ScopedValue` has no `set`. `where(USER, user)` binds the value for exactly the block that goes with it, and it is gone when the block ends, so you don't need to call `remove()`. If a small part needs a different value, nest another `where` inside. Branches started with `fork` see the parent's value by themselves.
+| | `ThreadLocal` | `ScopedValue` |
+| --- | --- | --- |
+| Set | `set` at the start of the request | `where(USER, user)` for one block, nest another `where` to change it |
+| Clean up | `remove()` at the end, or the next request on that thread sees the old user | Automatic |
 
-Threads in an ordinary thread pool don't see it. Submit work to an `ExecutorService` or call an `@Async` method, read `USER.get()` in there, and you get `NoSuchElementException: ScopedValue not bound`. Spring Security and the logging MDC still read `ThreadLocal` too, so you can't drop `ThreadLocal` completely yet. I use `ScopedValue` for context the team defines itself, such as the tenant or current user, and leave the libraries as they are.
+Branches started with `fork` see the parent's value. Threads in an `ExecutorService` or `@Async` don't, and reading `USER.get()` there gives `NoSuchElementException: ScopedValue not bound`.
+
+Spring Security and the logging MDC still read `ThreadLocal`, so you can't drop it completely yet. Use `ScopedValue` for context the team defines itself, such as the tenant or current user.
 
 ## ScopedValue is final, StructuredTaskScope is still a preview
 
-`ScopedValue` has been final since Java 25, so you can use it today.
+**You can use `ScopedValue` from Java 25. The `StructuredTaskScope` API has kept changing, so check which JDK the code was written for.**
 
-The `StructuredTaskScope` API has kept changing between releases. Java 21 to 24 used `new StructuredTaskScope.ShutdownOnFailure()`; on 25 that line no longer compiles and you call `open()`. In Java 27, `join()` throws `ExecutionException` instead of `FailedException`, and does the same on a timeout. The API is now final in JDK 28, expected in March 2027, unchanged from 27. AI tools often mix the APIs of these versions, so the first thing to check in a review is which JDK the code was written for.
+| JDK | `StructuredTaskScope` |
+| --- | --- |
+| 21 to 24 | `new StructuredTaskScope.ShutdownOnFailure()` |
+| 25 | That line no longer compiles, call `open()` |
+| 27 | `join()` throws `ExecutionException` instead of `FailedException`, also on a timeout |
+| 28, expected March 2027 | The API is final, unchanged from 27 |
 
-If your service runs Java 25 and you don't want previews turned on, I would wait. Until then, go through an `ExecutorService`, keep each `Future`, set a timeout, and when one branch fails call `cancel(true)` on the others. It is longer and easier to forget, but the connections come back. The [ExecutorService post](https://steelreed.com/en/posts/executorservice-va-virtual-thread/) has the background for this.
+AI tools often mix the APIs of these versions.
+
+On Java 25 without previews, it is better to wait. Until then use an `ExecutorService`: keep each `Future`, set a timeout, and when one branch fails call `cancel(true)` on the others. It is longer and easier to forget, but the connections come back. See the [ExecutorService post](https://steelreed.com/en/posts/executorservice-va-virtual-thread/).
 
 ## Exercises
 

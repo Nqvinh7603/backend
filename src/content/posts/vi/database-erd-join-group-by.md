@@ -84,23 +84,25 @@ flowchart TD
 - MySQL 8 báo lỗi 1055 với `SELECT * ... GROUP BY age`.
 ::::
 
-Dashboard báo khách Lan chi 45 triệu tháng này. Kế toán cộng từng đơn ra 15 triệu. Câu SQL phía sau chạy 20 ms, không báo lỗi, test cũng xanh. Lan có 5 đơn hàng và lưu 3 địa chỉ giao, còn khách trong dữ liệu test thì ai cũng chỉ có một địa chỉ.
-
-45 đúng bằng 15 nhân 3, và 3 là số địa chỉ. Muốn biết vì sao địa chỉ lại nhân được tiền thì xem ba bảng này nối với nhau thế nào đã.
+Dashboard báo khách Lan chi 45 triệu tháng này, kế toán cộng từng đơn ra 15 triệu. Câu SQL không báo lỗi, test cũng xanh. Lan có 5 đơn hàng và 3 địa chỉ giao, còn khách trong dữ liệu test thì ai cũng chỉ có một địa chỉ. 45 đúng bằng 15 nhân 3.
 
 ## Quan hệ 1-n, foreign key và ERD
 
-Một khách có nhiều đơn, mỗi đơn thuộc về một khách. Quan hệ này gọi là một-nhiều (1-n). Để lưu nó, mỗi dòng trong bảng `orders` có cột `customer_id` ghi id của khách. Cột trỏ sang bảng khác như vậy là khoá ngoại (foreign key), và database sẽ không nhận một đơn trỏ tới khách không tồn tại. Bảng `address` cũng vậy. Khoá ngoại luôn nằm ở phía "nhiều".
+**Khoá ngoại (foreign key) là cột trỏ sang bảng khác và luôn nằm ở phía "nhiều". Database không nhận một đơn trỏ tới khách không tồn tại.**
 
-Còn hai kiểu nữa. Mỗi người dùng có một hồ sơ là một-một, khoá ngoại thêm `UNIQUE` để không ai có hai hồ sơ. Sinh viên và môn học là nhiều-nhiều, nên cần một bảng đứng giữa, mỗi dòng là một cặp sinh viên và môn.
+| Quan hệ | Ví dụ | Cách lưu |
+| --- | --- | --- |
+| Một-nhiều (1-n) | Khách và đơn, khách và địa chỉ | Cột `customer_id` trong `orders`, `address` |
+| Một-một | Người dùng và hồ sơ | Khoá ngoại thêm `UNIQUE` |
+| Nhiều-nhiều | Sinh viên và môn học | Bảng đứng giữa, mỗi dòng là một cặp |
 
-Vẽ các bảng thành ô rồi kẻ đường nối trước khi gõ `CREATE TABLE`, bạn có một bản ERD (entity relationship diagram). Đầu đường có hình chân chim nghĩa là "nhiều".
+ERD (entity relationship diagram) là hình vẽ các bảng thành ô với đường nối, nên vẽ trước khi gõ `CREATE TABLE`. Đầu đường có hình chân chim nghĩa là "nhiều".
 
-Khoá ngoại còn quyết định điều gì xảy ra khi xoá. Mặc định, khách còn đơn thì database không cho xoá. Thêm `ON DELETE CASCADE` thì xoá khách là mất luôn mọi đơn của họ. Mình chỉ dùng nó cho thứ vô nghĩa khi đứng một mình, như các món trong giỏ hàng.
+Mặc định, khách còn đơn thì database không cho xoá. Thêm `ON DELETE CASCADE` thì xoá khách là mất luôn mọi đơn. Mình chỉ dùng nó cho thứ vô nghĩa khi đứng một mình, như các món trong giỏ hàng.
 
 ## JOIN hai bảng con làm số dòng nhân lên (fan-out)
 
-`JOIN` ghép dòng của hai bảng theo điều kiện viết sau `ON`. Lúc mới học dễ nghĩ rằng nó tra thêm thông tin cho từng đơn. Thật ra nó tạo ra một bảng mới, mỗi dòng là một cặp khớp nhau. Nối Lan với đơn hàng được 5 dòng. Nối tiếp với địa chỉ thì mỗi dòng trong 5 dòng đó khớp với cả 3 địa chỉ.
+**`JOIN` tạo ra một bảng mới, mỗi dòng là một cặp khớp nhau. Mỗi đơn trong 5 đơn khớp với cả 3 địa chỉ, nên mỗi đơn bị cộng ba lần.**
 
 ```mermaid
 flowchart LR
@@ -111,11 +113,13 @@ flowchart LR
   J --> S["SUM(total) gấp 3"]
 ```
 
-`GROUP BY c.id` gom 15 dòng ấy lại thành một dòng cho Lan, và `SUM` cộng mỗi đơn ba lần. Database làm đúng thứ được bảo nên chẳng có lỗi nào hiện ra. Lỗi này có tên là fan-out.
+Lỗi này có tên là fan-out. Database làm đúng câu SQL nên không báo lỗi nào.
 
-Trước khi viết `SUM` hay `COUNT`, mình tự hỏi mỗi dòng lúc này đại diện cho cái gì. Chưa nối địa chỉ thì là một đơn. Nối rồi thì là một đơn đi với một địa chỉ, và cộng tiền trên những dòng như vậy là sai.
+Trước khi viết `SUM` hay `COUNT`, hãy tự hỏi mỗi dòng lúc này đại diện cho cái gì. Chưa nối địa chỉ thì là một đơn. Nối rồi thì là một đơn đi với một địa chỉ, cộng tiền trên đó là sai.
 
 ## GROUP BY trong subquery trước khi JOIN
+
+**Gom mỗi bảng con về một dòng cho mỗi khách trong câu truy vấn con (subquery) rồi mới `JOIN`, thì số dòng không nhân lên được nữa.**
 
 ```sql
 -- Sai: 5 đơn × 3 địa chỉ = 15 dòng, SUM gấp ba
@@ -135,19 +139,26 @@ LEFT JOIN (SELECT customer_id, COUNT(*) AS addresses
            FROM address GROUP BY customer_id) a ON a.customer_id = c.id;
 ```
 
-Với dữ liệu của Lan, câu đầu ra 45.000.000 và 15 địa chỉ, câu sau ra 15.000.000 và 3. Phần trong ngoặc là câu truy vấn con (subquery). Nó cho ra một bảng tạm, trong đó mỗi khách chỉ còn một dòng, nên nối vào không nhân lên được nữa.
+Với dữ liệu của Lan, câu đầu ra 45.000.000 và 15 địa chỉ, câu sau ra 15.000.000 và 3.
 
-Trên mạng có người chữa bằng `SUM(DISTINCT o.total)`. Đừng dùng, vì Lan có hai đơn cùng giá 3 triệu thì một đơn sẽ bị bỏ.
+Đừng chữa bằng `SUM(DISTINCT o.total)`: Lan có hai đơn cùng giá 3 triệu thì một đơn sẽ bị bỏ.
 
 ## LEFT JOIN giữ cả khách chưa có đơn
 
-`JOIN` thường, tên đầy đủ là `INNER JOIN`, chỉ giữ dòng có cặp, nên khách chưa có đơn sẽ biến mất khỏi báo cáo. `LEFT JOIN` giữ mọi dòng của bảng bên trái, ai không có cặp thì các ô bên phải là NULL, tức là trống. `COALESCE(o.spent, 0)` đổi ô trống đó thành 0.
+**`JOIN` thường (`INNER JOIN`) chỉ giữ dòng có cặp. `LEFT JOIN` giữ mọi dòng của bảng bên trái, ai không có cặp thì các ô bên phải là NULL.**
 
-Có một lỗi hay gặp làm `LEFT JOIN` mất tác dụng. Nếu bạn viết `WHERE o.status = 'PAID'` ở cuối câu, khách chưa mua có `o.status` là NULL, không khớp, và bị loại. Đặt điều kiện đó sau `ON`, hoặc trong câu con như ở trên. Đếm cũng vậy, `COUNT(*)` đếm luôn dòng trống nên khách không có đơn nào hiện số 1. Đếm một cột của bảng bên phải, `COUNT(o.id)`, thì ra 0.
+`COALESCE(o.spent, 0)` đổi ô NULL đó thành 0. Hai lỗi hay gặp với khách chưa có đơn:
+
+| Viết | Kết quả | Sửa |
+| --- | --- | --- |
+| `WHERE o.status = 'PAID'` ở cuối câu | `o.status` là NULL nên khách bị loại | Đặt điều kiện sau `ON`, hoặc trong câu con |
+| `COUNT(*)` | Đếm luôn dòng trống, ra 1 | `COUNT(o.id)`, ra 0 |
 
 ## HAVING lọc nhóm theo tổng, WHERE lọc từng dòng
 
-Giả sử chỉ cần những khách chi trên 10 triệu. Viết `WHERE SUM(total) > 10000000` thì database báo lỗi, vì `WHERE` lọc từng dòng trước khi `GROUP BY` gom nhóm, lúc đó chưa có tổng nào để so. Lọc theo tổng của nhóm thì dùng `HAVING SUM(total) > 10000000`. `SELECT` tuy đứng đầu nhưng chạy sau cả `HAVING`, nên `WHERE` cũng không biết tên `spent` bạn đặt ở đó.
+**`WHERE` chạy trước `GROUP BY` nên chưa có tổng nào để so. Lọc theo tổng của nhóm thì dùng `HAVING`.**
+
+Muốn lấy khách chi trên 10 triệu, `WHERE SUM(total) > 10000000` báo lỗi, còn `HAVING SUM(total) > 10000000` thì đúng. `SELECT` chạy sau cả `HAVING`, nên `WHERE` cũng không biết tên `spent` bạn đặt ở đó.
 
 Bài tiếp theo nói về [chuẩn hoá](https://steelreed.com/posts/database-phan-2/), tức là chia dữ liệu ra bảng nào cho đúng.
 

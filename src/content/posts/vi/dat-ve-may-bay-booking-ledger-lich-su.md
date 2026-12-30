@@ -82,9 +82,11 @@ Nhiều nơi cùng sửa một booking. Với **optimistic lock**, câu ghi nào
 - Dùng optimistic lock cho bộ đếm ghế nên nhiều request phải thử lại.
 ::::
 
-Một khách mua vé khứ hồi 6.820.000đ, tuần sau xin hoàn riêng chiều về. Nhân viên tổng đài mở booking ra, thấy đúng một cột `amount`. Không chỗ nào ghi chiều về giá bao nhiêu, gồm những phí gì, nên đành lấy tổng chia đôi, dù hai chiều hiếm khi cùng giá.
+Một khách mua vé khứ hồi 6.820.000đ, tuần sau xin hoàn riêng chiều về. Nhân viên tổng đài mở booking ra, thấy đúng một cột `amount`, không ghi chiều về giá bao nhiêu. Họ đành lấy tổng chia đôi, dù hai chiều hiếm khi cùng giá.
 
 ## Tách booking theo chiều bay và từng khoản tiền
+
+**Lưu booking như một hoá đơn: mỗi chiều bay một dòng, mỗi khoản tiền một dòng, thì hoàn riêng được từng chiều.**
 
 ```mermaid
 erDiagram
@@ -94,24 +96,36 @@ erDiagram
     LEDGER_TRANSACTION ||--|{ ENTRY : "tổng bằng 0"
 ```
 
-Để hoàn riêng được một chiều, booking cần lưu giống một hoá đơn: phần đầu ghi ai mua và tổng tiền, bên dưới là từng khoản. `booking` giữ người đặt, trạng thái và tổng tiền. `booking_direction` mỗi chiều bay một dòng. `booking_line` ghi từng khoản của chiều đó: giá vé, phí, VAT. Hoàn chiều về là tìm chiều `RETURN` rồi cộng các dòng của nó.
+| Bảng | Giữ gì |
+| --- | --- |
+| `booking` | Người đặt, trạng thái, tổng tiền đã gửi sang cổng thanh toán |
+| `booking_direction` | Mỗi chiều bay một dòng |
+| `booking_line` | Từng khoản của chiều đó: giá vé, phí, VAT |
 
-Tổng tiền ở `booking` tính lại được từ các dòng, nhưng vẫn nên lưu, vì đó là con số đã gửi sang cổng thanh toán. Thêm một câu đối soát chạy hằng ngày để báo khi hai bên lệch.
+Hoàn chiều về là cộng các dòng của chiều `RETURN`. Tổng ở `booking` và tổng các dòng có thể lệch do làm tròn, nên cần một câu đối soát chạy hằng ngày.
 
-Hai bên lệch nhau thường do làm tròn. Ba dòng 333.333đ, VAT 10%: làm tròn từng dòng rồi cộng được 99.999đ, tính trên tổng thì ra 100.000đ. Cách nào cũng được, miễn cả hệ thống dùng một cách, viết ở một chỗ, và lưu số đã làm tròn vào `booking_line`. Tiền để kiểu `bigint` theo đơn vị nhỏ nhất, kèm mã tiền tệ. Đừng dùng `double` vì sai số của nó cộng dồn.
+| VAT 10% cho ba dòng 333.333đ | Kết quả |
+| --- | --- |
+| Làm tròn từng dòng rồi cộng | 99.999đ |
+| Tính trên tổng | 100.000đ |
+
+- Chọn một cách cho cả hệ thống, viết ở một chỗ, lưu số đã làm tròn vào `booking_line`.
+- Lưu tiền kiểu `bigint` theo đơn vị nhỏ nhất, kèm mã tiền tệ. Sai số của `double` cộng dồn.
 
 ## Ghi thanh toán và phí cổng vào sổ kép (double-entry)
 
-Khách trả 6.820.000đ, vài hôm sau ngân hàng chỉ nhận được 6.744.980đ, vì cổng thanh toán trừ phí 1,1%, tức 75.020đ. Nếu chỉ có cột `paid = true` thì không ai giải thích được số chênh. Kế toán ghi mỗi lần tiền di chuyển thành một giao dịch, trong đó cộng các dòng lại luôn bằng 0:
+**Ghi mỗi lần tiền di chuyển thành một giao dịch có các dòng cộng lại bằng 0, để giải thích được mọi khoản chênh.**
+
+Khách trả 6.820.000đ, ngân hàng chỉ nhận 6.744.980đ vì cổng trừ phí 1,1%, tức 75.020đ. Cột `paid = true` không giải thích được số chênh này.
 
 ```text
 PAYMENT   GATEWAY_CLEARING +6820000   CUSTOMER_PREPAID -6820000
 PAYOUT    BANK             +6744980   GATEWAY_FEE        +75020   GATEWAY_CLEARING -6820000
 ```
 
-`GATEWAY_CLEARING` là tiền cổng đang giữ hộ. Sau hai giao dịch trên, số dư của nó về 0. Nếu chưa về 0 thì cổng chưa chuyển đủ. AI hay đề nghị bảng gọn hơn, mỗi giao dịch một dòng với hai cột `debit_account` và `credit_account`. Bảng đó không ghi được giao dịch thứ hai, vì nó có ba dòng.
+`GATEWAY_CLEARING` là tiền cổng đang giữ hộ, chưa về 0 thì cổng chưa chuyển đủ. Bảng một dòng với hai cột `debit_account` và `credit_account` không ghi được giao dịch thứ hai, vì nó có ba dòng.
 
-Mỗi giao dịch có số dòng tuỳ ý, nên cần một cơ chế bảo đảm tổng bằng 0. `CHECK` chỉ nhìn được một dòng. PostgreSQL có loại trigger chờ tới lúc `COMMIT` mới chạy, khi mọi dòng đã vào đủ:
+`CHECK` chỉ nhìn được một dòng. Để kiểm tổng, PostgreSQL có loại trigger chờ tới lúc `COMMIT` mới chạy:
 
 ```sql
 CREATE TABLE entry (
@@ -133,15 +147,24 @@ CREATE CONSTRAINT TRIGGER entry_balanced AFTER INSERT ON entry
 -- giao dịch một bút toán +100: lỗi ở COMMIT. Thêm REVOKE UPDATE, DELETE ON entry.
 ```
 
-Ghi một dòng +100 rồi commit, PostgreSQL trả về `ledger transaction 1 is not balanced` và huỷ cả transaction. Bảng `entry` chỉ được thêm dòng, không được sửa. Ghi nhầm thì thêm một giao dịch đảo ngược, nên quyền `UPDATE` và `DELETE` bị thu lại. Cổng hay báo kết quả (IPN) hai lần, vì vậy mã giao dịch của cổng cần `UNIQUE` để không ghi sổ hai lượt. MySQL không có trigger loại này, phải kiểm trong code và chạy câu `GROUP BY txn_id HAVING sum(amount) <> 0` hằng ngày.
+- Ghi một dòng +100 rồi commit: PostgreSQL báo `ledger transaction 1 is not balanced` và huỷ cả transaction.
+- Ghi nhầm: thêm một giao dịch đảo ngược. Quyền `UPDATE`, `DELETE` bị thu lại.
+- Cổng báo kết quả (IPN) hai lần: đặt `UNIQUE` cho mã giao dịch của cổng.
+- MySQL không có trigger loại này: kiểm trong code và chạy `GROUP BY txn_id HAVING sum(amount) <> 0` hằng ngày.
 
 ## Dùng version và booking_history khi nhiều nơi cùng sửa booking
 
-Booking có nhiều nơi cùng sửa: khách, IPN, tổng đài, job dọn booking quá hạn. Hai bên cùng đọc rồi cùng ghi thì bên sau đè bên trước. Thêm cột `version` là đủ: câu ghi nào cũng kèm `WHERE version = ?` và tăng nó lên một, sửa được 0 dòng nghĩa là có người vừa ghi trước. JPA làm việc này bằng `@Version` và ném `ObjectOptimisticLockingFailureException`.
+**Mỗi câu ghi kèm `WHERE version = ?` và tăng `version` lên một. Sửa được 0 dòng nghĩa là có người vừa ghi trước.**
 
-Trong cùng transaction, chép một dòng vào `booking_history`: số phiên bản, trạng thái mới và người đổi. Tổng đài dùng bảng này để trả lời khi khách hỏi vì sao booking đổi trạng thái. Đừng dùng `version` cho bộ đếm ghế. Ở đó hàng trăm request đọc cùng một phiên bản, chỉ một request ghi được, các request còn lại phải thử lại. Bộ đếm ghế nên dùng [UPDATE có điều kiện](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
+Khách, IPN, tổng đài và job dọn booking quá hạn đều sửa booking. Không có `version` thì bên ghi sau đè bên ghi trước.
 
-Booking còn đi kèm giấy tờ của hành khách. Số CCCD và hộ chiếu là dữ liệu cá nhân, được bảo vệ theo Luật 91/2025/QH15 có hiệu lực từ 01/01/2026. Mã hoá cột đó, khoá để trong KMS, và che nó trong log.
+| Việc | Cách làm |
+| --- | --- |
+| Kiểm phiên bản trong JPA | `@Version`, ném `ObjectOptimisticLockingFailureException` khi bị ghi trước |
+| Trả lời vì sao booking đổi trạng thái | Cùng transaction, ghi `booking_history`: số phiên bản, trạng thái mới, người đổi |
+| Bộ đếm ghế | Dùng [UPDATE có điều kiện](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/), vì `version` khiến hàng trăm request phải thử lại |
+
+Số CCCD và hộ chiếu của hành khách là dữ liệu cá nhân, được bảo vệ theo Luật 91/2025/QH15 có hiệu lực từ 01/01/2026. Mã hoá cột đó, để khoá trong KMS (dịch vụ giữ khoá), và che nó trong log.
 
 ## Bài tập
 

@@ -80,13 +80,13 @@ flowchart TD
 - User-supplied keys become field names and exceed the 1,000-field limit.
 ::::
 
-`Payment failed`. That is the line the engineer on call finds, repeated hundreds of times over 30 pods, at 2 a.m. while 5% of payments are failing. There is no order id and no request id. Grepping pod by pod, it takes 40 minutes to piece together what happened to a single customer.
-
-The next morning, many people would suggest logging more. This team had tried that the week before: someone turned on DEBUG in production, the logs reached 1.24 TB a day, and the Elasticsearch cluster ran out of disk before the app had any trouble. There was no shortage of lines, but each one lacked the information needed to find the failing order.
+`Payment failed`. That is the line the engineer on call finds, repeated hundreds of times over 30 pods, at 2 a.m. while 5% of payments are failing. There is no order id or request id, so grepping pod by pod takes 40 minutes to piece together one customer's story. Logging more doesn't help either: the week before, someone turned on DEBUG in production, the logs reached 1.24 TB a day and Elasticsearch ran out of disk.
 
 ## Writing JSON structured logs in Spring Boot
 
-The line `payment failed orderId=98765 provider=vnpay code=24` tells you which order, which provider and which error. Written as JSON, `orderId` is a field of its own, so you can filter on it without a regex. Spring Boot has had this built in since 3.4:
+**A log line must say which order, which provider and which error. Written as JSON, each one is its own field you can filter on without a regex.**
+
+Spring Boot has had this built in since 3.4:
 
 ```properties
 # application-prod.properties (Spring Boot 3.4+ and 4.x); keep text logs locally
@@ -106,27 +106,36 @@ log.atInfo()
 //  "orderId":98765,"provider":"vnpay", ...}
 ```
 
-`addKeyValue` adds a field to that one line. You don't have to write `traceId` and `spanId`: with Micrometer Tracing they appear on every line of the same request. Find one failing line, filter by its `traceId`, and you see every log line of that request, including those from other services.
-
-If you turned it on and still see plain text, check whether the project has a `logback-spring.xml`. That file replaces the default configuration, so `StructuredLogEncoder` has to be declared in it.
+- `addKeyValue` adds a field to that one line.
+- `traceId` and `spanId` appear by themselves with Micrometer Tracing. Filter by `traceId` and you see every log line of that request, including those from other services.
+- If you still see plain text, look for a `logback-spring.xml`. That file replaces the default configuration, so `StructuredLogEncoder` has to be declared in it.
 
 ## Keeping the traceId in MDC across threads
 
-`traceId` and `spanId` live in the MDC, a map attached to the running thread. When work moves to `@Async`, a `CompletableFuture` or your own executor, it moves to another thread, and the log lines there lose the ids. Declare a `TaskDecorator` that copies the map to the new thread and restores that thread's old map when the work is done.
+**The `traceId` lives in the MDC, a map attached to the running thread, so it is lost when work moves to `@Async`, a `CompletableFuture` or your own executor.**
 
-Anything you `MDC.put` yourself has to be cleaned up in a `finally`. Threads are reused for later requests, so if you forget, one customer's log lines carry another customer's id, and whoever investigates will look at the wrong customer.
+- Declare a `TaskDecorator` that copies the map to the new thread and restores that thread's old map when the work is done.
+- Anything you `MDC.put` yourself has to be cleaned up in a `finally`. Threads are reused, so if you forget, one customer's log lines carry another customer's id.
 
 ## Choosing log levels and blocking sensitive data
 
-I choose the level by thinking about who will read the line. ERROR needs a person, such as losing the database after retries. WARN is something odd that the app dealt with. INFO is for business events such as a successful payment. DEBUG stays off; when you need it, turn it on for one package through `/actuator/loggers` and then off again. A customer mistyping a password or calling a path that doesn't exist is an ordinary event. Log those as ERROR and within days nobody looks at ERROR any more.
+**ERROR is only for things that need a person. Passwords, tokens and card numbers must not be logged at any level.**
 
-Log each exception once, where it is handled, usually in `@RestControllerAdvice`. Lower layers add context and rethrow. If every layer logs and rethrows, one failure shows up as three stack traces and your error counts are wrong too.
+| Level | Use it for |
+| --- | --- |
+| ERROR | Something that needs a person, such as losing the database after retries |
+| WARN | Something odd that the app dealt with |
+| INFO | Business events such as a successful payment |
+| DEBUG | Off; turn it on for one package through `/actuator/loggers`, then off again |
 
-Some things must not be logged at any level: passwords, tokens, the `Authorization` and `Cookie` headers, one-time codes, card numbers, national id numbers. Stop them inside the app. If you wait for Logstash to mask them, they are already in a file on the node. The most common leak looks harmless: `log.info("Updated {}", user)`, where `User` has Lombok's `@Data` and `toString` prints the password hash.
+- If a mistyped password is logged as ERROR, within days nobody looks at ERROR any more.
+- Log each exception once, where it is handled, usually in `@RestControllerAdvice`. If every layer logs and rethrows, your error counts are wrong.
+- Also stop the `Authorization` and `Cookie` headers, one-time codes and national id numbers inside the app. If you wait for Logstash to mask them, they are already in a file on the node.
+- Be careful with `log.info("Updated {}", user)`: if `User` has Lombok's `@Data`, `toString` prints the password hash.
 
 ## Collecting logs in Elasticsearch or Loki
 
-The app only writes to stdout. On each node an agent such as Fluent Bit reads the logs, adds the pod name and sends them on. That way the logs survive when a pod is deleted, and if the log store fails the app keeps running.
+**The app only writes to stdout; an agent such as Fluent Bit on each node ships the logs. They survive a deleted pod, and the app survives a broken log store.**
 
 ```mermaid
 flowchart LR
@@ -136,9 +145,13 @@ flowchart LR
   A -.->|OTLP| C["OTel Collector"]
 ```
 
-To choose where to store them, look at how your team searches. Loki only indexes a few labels, such as service name and environment, so it is much cheaper. It fits when you usually know which service and what time, and then filter the content. Don't use `userId` or `traceId` as a label: with that many different values Loki slows right down. Elasticsearch indexes all of the content and finds any word quickly, but it needs more disk, more RAM and someone to look after the cluster.
+| | Loki | Elasticsearch |
+| --- | --- | --- |
+| Indexes | A few labels, such as service name and environment | All of the content |
+| Cost | Much cheaper | More disk, more RAM, someone to look after the cluster |
+| Fits when | You know which service and what time; a small team already uses Grafana | You often need full-text search, or security people analyse the logs |
 
-For a small team that already uses Grafana, I would choose Loki. If you often need full-text search, or the security people need to analyse logs, Elasticsearch is worth the money. If nobody on the team can run either, use your cloud's logging service and track the monthly cost.
+With Loki, don't use `userId` or `traceId` as a label: with that many different values it slows right down. If nobody on the team can run either, use your cloud's logging service and track the monthly cost.
 
 ## Exercises
 

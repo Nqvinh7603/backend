@@ -15,11 +15,11 @@ tags: [docker-compose, docker, deployment, linux]
 A compose file from a dev laptop works on a server until something breaks and nobody is sitting there. Add limits for RAM and logs, automatic restarts, a wait for the database, images pinned to a commit, and ports open only to Nginx. Compose still has a few seconds of downtime on each deploy, and it won't restart a container that hangs.
 :::
 
-The VPS has 4 GB of RAM and runs the app, Postgres and Redis from a compose file copied straight from a dev laptop. One night the app leaks memory and grows to 3.8 GB. The machine runs out, the kernel has to kill a process, and it picks Postgres. A check the next morning shows that the disk is full too, because Docker's JSON logs have reached 18 GB.
-
-On a laptop, when something breaks, you are right there to start it again. On a server in the middle of the night nobody is, so the things you used to do by hand have to be declared in the compose file.
+The VPS has 4 GB of RAM and runs the app, Postgres and Redis from a compose file copied straight from a dev laptop. One night the app leaks memory and grows to 3.8 GB. The machine runs out, the kernel has to kill a process, and it picks Postgres. The next morning the disk is full too, because Docker's JSON logs have reached 18 GB.
 
 ## compose.yaml for production: RAM limits, logs, health checks
+
+**Nobody is sitting at the server to start things again, so RAM limits, log limits and restarts have to be declared in the compose file.**
 
 ```yaml
 services:
@@ -43,17 +43,19 @@ volumes:
 # put APP_TAG=3f9c2ab in .env, then: docker compose pull app && docker compose up -d   -> recreates only app
 ```
 
-The `mem_limit` line prevents what happened that night. When the app leaks up to 1 GB, the app container itself is killed and Postgres is not affected. All the limits together have to be less than the machine's RAM, with some left for the operating system. The `logging` line keeps at most three 10 MB log files for the app container, and the other services should have it too. Without it, Docker by default keeps writing logs and never deletes them.
-
-`restart: unless-stopped` starts the container again when the process exits, and when the machine reboots. The reboot case only works if Docker itself starts with the machine; check with `systemctl is-enabled docker`.
-
-`depends_on` without a condition only waits for the database container to be started, while Postgres needs a few more seconds before it accepts connections. With `condition: service_healthy`, the app waits until `pg_isready` answers.
-
-The app's image is tagged with the commit. With `latest`, you don't know which version is running, and when you need to roll back you don't know which version to return to.
+| Line | What it does | Condition |
+| --- | --- | --- |
+| `mem_limit` | If the app leaks up to 1 GB, only the app container is killed | All limits together stay below the machine's RAM, with some left for the OS |
+| `logging` | Keeps at most three 10 MB files | Add it to other services too, or Docker keeps logs forever |
+| `restart: unless-stopped` | Starts again when the process exits or the machine reboots | Docker must start with the machine: `systemctl is-enabled docker` |
+| `condition: service_healthy` | The app waits until `pg_isready` answers | Without it, `depends_on` only waits for the container to be started |
+| Commit hash as tag | You know what is running and what to roll back to | Don't use `latest` |
 
 ## Docker opens port 8080 to the internet even when ufw blocks it
 
-On a laptop everybody writes `8080:8080`. On a server that line opens the port on every address, and Docker adds its own iptables rules, so the traffic never passes through ufw's rules. `ufw status` says the port is blocked, yet anyone outside reaches the app directly, with no Nginx and no HTTPS. Put `127.0.0.1:` in front and only processes on the server itself can call it.
+**Writing `8080:8080` opens the port to the internet, because Docker adds its own iptables rules and the traffic never passes ufw's rules.**
+
+`ufw status` still says blocked, yet anyone outside reaches the app directly, with no HTTPS.
 
 ```mermaid
 flowchart TD
@@ -63,19 +65,25 @@ flowchart TD
   A --> L["logs: max-size 10m"]
 ```
 
-The database needs no `ports` at all. The app calls `db:5432` over Compose's private network, and nothing has to be open to the outside.
+- App: write `127.0.0.1:8080:8080`, so only processes on the server itself can call it.
+- Database: no `ports` at all. The app calls `db:5432` over Compose's private network.
+- Passwords: in a `.env` file next to the compose file, with `chmod 600` and an entry in `.gitignore`.
 
-Passwords go into a `.env` file next to the compose file, with `chmod 600` and an entry in `.gitignore`. Before you start anything, run `docker compose config` to see the file with its variables filled in. A missing one shows up at once. The command prints passwords too, so don't paste the output into a chat.
+Before you start anything, run `docker compose config` to see which variables are missing. It prints passwords too, so don't paste the output into a chat.
 
 ## Compose won't restart a hung app, size the heap or do blue-green
 
-A container marked `unhealthy` keeps running. `restart` only reacts when the process exits, so an app that hangs without exiting is never started again. Add `-XX:+ExitOnOutOfMemoryError` so the JVM quits when the heap is full, and set up an uptime check from outside so you find out early when the app stops answering.
+**Compose suits one machine and a few services, but there are three things it won't do, and you have to handle them yourself.**
 
-Compose doesn't know how much RAM a JVM needs either. The 1 GB covers the whole process: heap, metaspace and a stack for each thread. With `-Xmx1g` you will go over it sooner or later, and the container dies with exit 137 and no error in the log. With nothing set, the JVM takes only a quarter of the limit as heap, and much of the rest usually goes unused. I would start with `-XX:MaxRAMPercentage=75` and adjust from the measurements.
+| Compose won't | What happens | What to do |
+| --- | --- | --- |
+| Restart a hung app | An `unhealthy` container keeps running, because `restart` only reacts when the process exits | `-XX:+ExitOnOutOfMemoryError` and an uptime check from outside |
+| Size the JVM heap | `-Xmx1g` goes over 1 GB sooner or later, and the container dies with exit 137 and no error in the log | Start with `-XX:MaxRAMPercentage=75`, then measure and adjust |
+| Deploy without downtime | `up -d` stops the old container before starting the new one | Do blue-green yourself, as in [deploying Spring Boot to a VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx/) |
 
-The third is deploying without downtime. `up -d` stops the old container before it starts the new one, so there is always a period when the app doesn't answer. To remove it completely, do blue-green yourself, as in [deploying Spring Boot to a VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx/).
+The 1 GB covers the whole process: heap, metaspace and a stack for each thread. With nothing set, the JVM takes only a quarter as heap.
 
-For one machine, a few services and a small team, I would still choose Compose. When you need several machines, automatic replacement of dead ones or scaling with load, move to ECS or Kubernetes and don't write more scripts to make up for what Compose lacks.
+When you need several machines, automatic replacement of dead ones or scaling with load, move to ECS or Kubernetes.
 
 ## Exercises
 

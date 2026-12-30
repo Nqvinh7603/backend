@@ -84,15 +84,11 @@ Applying SOLID to changes that may never happen only adds classes. Count how man
 - Splitting into microservices only to follow SRP.
 ::::
 
-Finance asks for the VIP discount to go from 10% to 8%. The developer opens `BookingReportService`, a class that calculates the money, builds the CSV and sends the mail. With the number changed and the file still open, they also reorder the columns to make it easier to read.
-
-The discount is right. But the reconciliation job reads the CSV by column position, and it reads the wrong column for two days.
+Finance asks for the VIP discount to go from 10% to 8%. The developer opens `BookingReportService`, a class that calculates the money, builds the CSV and sends the mail, and while there also reorders the columns. The discount is right, but the reconciliation job reads the CSV by column position, and it reads the wrong column for two days.
 
 ## SRP, Open/Closed and Dependency Inversion in a report class
 
-Run `git log` on that file and you'll see finance's "fix discount" commits mixed in with operations' "fix format". Two groups of people, two reasons, one class.
-
-The S (Single Responsibility) is often taught as "a class does one thing", so people end up splitting classes down to single methods. An easier question is: who gets to ask for this class to change? Each group gets a class, and the class that calls them only coordinates.
+**Each group of people who can ask for a change gets its own class, and the class that calls them only coordinates.**
 
 ```java
 // O: a new customer type = a new class, RevenueCalculator unchanged
@@ -116,27 +112,49 @@ final class DailyReportJob {
 // VIP 2,000,000 -> 1,800,000; tests need no SMTP
 ```
 
-A PR that changes the discount now has no reason to open `CsvFormatter`. The same code also applies two more principles, O and D.
+| Principle | In the code | What you gain |
+| --- | --- | --- |
+| S (Single Responsibility) | Finance, operations and mail are separate | Changing the discount never opens `CsvFormatter` |
+| O (Open/Closed) | `DiscountPolicy` | A staff type with 30% off is one new class, `RevenueCalculator` stays the same |
+| D (Dependency Inversion) | `ReportSender` lives in the business package | Testing the calculation needs no SMTP |
 
-The O (Open/Closed) is in `DiscountPolicy`. A staff customer type with 30% off is one new class, and `RevenueCalculator`, which works, is left alone. If the set of variants is closed, say a payment result that is only ever `Success`, `Declined` or `Pending`, I use a sealed interface with a `switch`. Add a fourth and the compiler points at every place that lacks a case. You do edit old code, but the compiler won't let you miss a place.
+When the set of variants is closed, like `Success`, `Declined`, `Pending`, I use a sealed interface with a `switch`. A new variant means editing old code, but the compiler points at every missing case.
 
-The D (Dependency Inversion) is in where `ReportSender` lives. The interface is in the business package and the mail code outside implements it, so testing the calculation needs no SMTP. This principle decides which package imports which, while Dependency Injection is how Spring hands objects over. Those are two different things, see [IoC and DI](https://steelreed.com/en/posts/ioc-va-dependency-injection/).
+Dependency Inversion decides which package imports which. Dependency Injection is how Spring hands objects over, see [IoC and DI](https://steelreed.com/en/posts/ioc-va-dependency-injection/).
 
 ## Liskov Substitution: a new implementation keeps the contract
 
-Once there is an interface, someone will write a second implementation, and the compiler only checks signatures. A fake payment gateway that returns "success" without charging anything compiles without complaint. So does a subclass that refuses input its parent accepts.
+**The compiler only checks signatures, so you need tests to be sure a new implementation keeps what the interface promises.**
 
-The L (Liskov Substitution) forbids both. Compared with the interface's contract, a new implementation must not demand stricter input (the precondition) or guarantee less about the result (the postcondition). When callers need `instanceof` to handle one subclass separately, the contract is already broken. To catch this early, write one set of tests for the interface and run every implementation through it, including the fake you use in tests. That set is called a contract test.
+A fake payment gateway that returns "success" without charging anything still compiles. The L (Liskov Substitution) forbids a new implementation to:
+
+- Demand stricter input than the contract (the precondition), such as refusing input its parent accepts.
+- Guarantee less about the result than the contract (the postcondition).
+
+If callers need `instanceof` to handle one subclass separately, the contract is already broken. Write one set of tests for the interface and run every implementation through it, including fakes: a contract test.
 
 ## Interface Segregation: split interfaces by who uses them
 
-You need exactly one method but the interface has ten, so a hand-written fake for your test has to implement all ten. Or a class throws `UnsupportedOperationException` from the methods it can't support. The I (Interface Segregation) says to split interfaces by who uses them: code that only reads gets an interface with only the read methods. If the interface is small already and used in one place, there is no need to split it.
+**Code that only reads data should receive an interface with only the read methods.**
+
+Two signs that an interface needs splitting, according to the I (Interface Segregation):
+
+- You need one method, but a hand-written fake for your test has to implement all ten.
+- A class throws `UnsupportedOperationException` from methods it can't support.
+
+If the interface is small already and used in one place, there is no need to split it.
 
 ## When not to apply SOLID
 
-Ask an AI to "refactor to SOLID" and you can easily get back six interfaces and a factory wrapped around a class that was fine. When reviewing, I ask: if finance changes the discount again next week, how many files does it touch? If it's more than before, the refactor made the code harder to change.
+**If the next change touches more files after a refactor than before it, the code has become harder to change.**
 
-An interface with a single implementation can usually go. The exception is where you meet a database, mail, HTTP or the clock, because tests need a stand-in there. For an extension point, wait for the third variant, or the second if the third is already planned. And if ten classes always have to be edited together, they are easier to maintain merged into one.
+Ask an AI to "refactor to SOLID" and you can easily get six interfaces and a factory around a class that was fine. When reviewing, count the files the next discount change would touch.
+
+| Case | What to do |
+| --- | --- |
+| An interface with one implementation | Remove it, except next to a database, mail, HTTP or the clock, where tests need a stand-in |
+| You want an extension point | Wait for the third variant, or the second if the third is planned |
+| Ten classes always edited together | Merge them |
 
 ## Exercises
 

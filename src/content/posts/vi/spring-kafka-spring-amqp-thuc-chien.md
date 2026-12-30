@@ -30,17 +30,16 @@ Listener ném exception thì Spring Kafka thử lại 10 lần liền tay rồi 
 - Chỉ test với H2 và `@EmbeddedKafka` rồi tin là chạy được trên Kafka thật.
 ::::
 
-3 giờ sáng, database không trả lời trong 2 giây. Listener Kafka tính tiền đơn hàng ném exception, Spring thử đủ 10 lần trong 50 ms, ghi một dòng `ERROR` rồi đọc message tiếp theo. Tới khi database sống lại, 1.200 đơn đã bị bỏ qua. Offset đã đi tiếp nên không có gì tự quay lại, và cũng không có cảnh báo nào.
-
-Service bên cạnh dùng RabbitMQ thì gặp chuyện ngược hẳn. Một message sai định dạng nghiệp vụ được giao đi giao lại 4.000 lần mỗi giây, CPU đầy, những message khác đứng chờ.
-
-Hai annotation trông y như nhau, `@KafkaListener` và `@RabbitListener`. Lúc lỗi thì chúng làm hai việc trái ngược.
+3 giờ sáng, database không trả lời trong 2 giây. Listener Kafka tính tiền ném exception, Spring thử đủ 10 lần trong 50 ms, ghi một dòng `ERROR` rồi đọc message tiếp. 1.200 đơn bị bỏ qua, không có cảnh báo nào. Service bên cạnh dùng RabbitMQ thì ngược lại: một message sai dữ liệu được giao lại 4.000 lần mỗi giây, CPU đầy, message khác đứng chờ.
 
 ## Xử lý lỗi mặc định của Spring Kafka và Spring AMQP
 
-Spring Kafka dùng `DefaultErrorHandler`, mặc định thử 10 lần không nghỉ, hết lượt thì ghi log và đi tiếp. Nó phải đi tiếp, vì Kafka đọc theo thứ tự, đứng ở một record là cả partition đứng.
+**Mặc định, Spring Kafka thử 10 lần liền tay rồi bỏ message, Spring AMQP giao lại ngay và mãi. Phải tự khai cách xử lý lỗi.**
 
-Spring AMQP thì trả message về queue mỗi khi listener ném exception, và RabbitMQ giao lại ngay. Với classic queue, vòng này không có điểm dừng. Quorum queue từ RabbitMQ 4.0 dừng sau 20 lần, nhưng queue không có dead letter exchange (DLX) thì message bị xoá luôn.
+| | Spring Kafka | Spring AMQP |
+| --- | --- | --- |
+| Khi listener ném exception | `DefaultErrorHandler` thử 10 lần không nghỉ | Trả về queue, RabbitMQ giao lại ngay |
+| Sau đó | Ghi log, đi tiếp, vì đứng ở một record là cả partition đứng | Classic queue lặp mãi. Quorum queue từ RabbitMQ 4.0 dừng sau 20 lần, không có dead letter exchange (DLX) thì message bị xoá |
 
 ```mermaid
 flowchart LR
@@ -51,7 +50,7 @@ flowchart LR
   L -->|"lỗi vĩnh viễn"| D
 ```
 
-Hình trên là thứ bạn muốn có ở cả hai bên. Lỗi tạm thời, như database chết hay timeout, thì chờ rồi thử lại. Lỗi vĩnh viễn, như dữ liệu sai, thì khỏi thử, chuyển thẳng sang một nơi có người xem.
+Lỗi tạm thời như timeout thì chờ rồi thử lại. Lỗi vĩnh viễn như dữ liệu sai thì chuyển thẳng sang nơi có người xem.
 
 ```java
 @Bean DefaultErrorHandler kafkaErrors(KafkaTemplate<Object, Object> template) {
@@ -71,29 +70,36 @@ void onOrder(OrderPaid e) { billing.chargeOnce(e); }          // idempotent theo
 //         + queue orders có x-dead-letter-exchange
 ```
 
-Spring Boot tự gắn bean `DefaultErrorHandler` này vào listener. Message hỏng sang topic `orders-dlt`, cùng số partition với topic gốc, nên tạo topic đó với ít nhất từng ấy partition. Bài viết cũ hay ghi tên là `orders.DLT`, hậu tố đó đã đổi từ Spring Kafka 3.3.
-
-Bên RabbitMQ, dự án Spring Boot 4.2 khai báo `spring-boot-starter-rabbitmq` để có `RabbitTemplate`. Hướng dẫn cũ ghi `spring-boot-starter-amqp`, starter đó ở bản này không còn kèm `RabbitTemplate`.
-
-1, 2 rồi 4 giây là khoảng chờ vừa phải. Trong lúc chờ, partition đứng yên, nên đừng kéo lên hàng phút. Cần chờ lâu thì `@RetryableTopic` chuyển message sang topic riêng để thử sau, đổi lại các event cùng key không còn đúng thứ tự.
-
-Bên Rabbit, dòng `default-requeue-rejected=false` làm message lỗi đi sang DLX thay vì quay về queue. Cách giãn các lần thử có trong [bài về ack và DLX](https://steelreed.com/posts/rabbitmq-ack-prefetch-dlx-retry/).
+- Spring Boot tự gắn bean này vào listener. Tạo topic `orders-dlt` có ít nhất bằng số partition của topic gốc. Trước Spring Kafka 3.3 hậu tố là `.DLT`.
+- Trong lúc chờ, partition đứng yên, nên đừng kéo lên hàng phút. Cần chờ lâu thì dùng `@RetryableTopic`, đổi lại các event cùng key mất thứ tự.
+- Bên Rabbit, `default-requeue-rejected=false` đưa message lỗi sang DLX. Muốn giãn các lần thử thì xem [bài về ack và DLX](https://steelreed.com/posts/rabbitmq-ack-prefetch-dlx-retry/).
+- Spring Boot 4.2 cần `spring-boot-starter-rabbitmq` để có `RabbitTemplate`, `spring-boot-starter-amqp` không còn kèm nó.
 
 ## Chọn concurrency của listener theo số partition
 
-`concurrency = "6"` trong đoạn trên khớp với 6 partition. Mỗi partition chỉ giao cho một consumer trong group, nên đặt 12 thì sáu thread không có việc. Đếm cả các pod: 3 pod với concurrency 6 là 18 consumer cho 6 partition. Muốn nhanh hơn thì tăng partition, hoặc làm cho mỗi message xử lý nhanh hơn.
+**Với Kafka, tổng số consumer nhiều hơn số partition thì phần dư ngồi không.**
 
-RabbitMQ không có partition, thêm consumer vào một queue là thêm sức làm thật. Cái mất là thứ tự, vì hai consumer cầm hai message liền nhau và cái sau có thể xong trước. Luồng cần thứ tự thì khai queue với `x-single-active-consumer`.
+| | Kafka | RabbitMQ |
+| --- | --- | --- |
+| Thêm consumer | Tối đa bằng số partition, tính cả các pod: 3 pod với concurrency 6 là 18 consumer | Thêm sức làm thật |
+| Thứ tự | Giữ được trong mỗi partition | Mất, cần thì dùng `x-single-active-consumer` |
+
+Muốn Kafka nhanh hơn nữa thì tăng partition, hoặc xử lý mỗi message nhanh hơn.
 
 ## @Transactional trên listener không cho exactly-once
 
-Code do AI viết hay đặt `@Transactional` lên listener rồi gọi nó là exactly-once. Transaction đó là của database. Commit xong mà pod chết trước khi kịp commit offset, message được giao lại và xử lý thêm lần nữa.
+**`@Transactional` chỉ lo phần database. Pod chết trước khi commit offset thì message được giao lại và xử lý thêm lần nữa.**
 
-Kafka có transaction riêng, bật bằng `transaction-id-prefix`. Nó gộp việc đọc, ghi sang topic khác và commit offset thành một, database vẫn ở ngoài. Vì vậy `chargeOnce` ở trên phải tự nhận ra đơn đã tính tiền, bằng [bảng ghi id đã xử lý](https://steelreed.com/posts/idempotency-kafka-va-ipn-thanh-toan/) trong cùng transaction. Listener cần gửi event đi tiếp thì ghi vào outbox.
+| Transaction | Gộp được | Nằm ngoài |
+| --- | --- | --- |
+| `@Transactional` | Các lệnh ghi database | Commit offset |
+| Kafka, bật bằng `transaction-id-prefix` | Đọc, ghi sang topic khác, commit offset | Database |
+
+Vì vậy `chargeOnce` phải tự nhận ra đơn đã tính tiền, bằng [bảng ghi id đã xử lý](https://steelreed.com/posts/idempotency-kafka-va-ipn-thanh-toan/) trong cùng transaction. Cần gửi event đi tiếp thì ghi vào outbox.
 
 ## Test listener Kafka và RabbitMQ với Testcontainers
 
-Mock `KafkaTemplate` thì test xanh mà cấu hình lỗi vẫn sai, vì mọi thứ kể trên nằm ở container của listener và ở broker.
+**Mock `KafkaTemplate` thì test xanh mà cấu hình lỗi vẫn sai, vì phần xử lý lỗi nằm ở container của listener và ở broker.**
 
 ```java
 @SpringBootTest @Testcontainers
@@ -109,9 +115,14 @@ class OrderListenerIT {
 }
 ```
 
-`@ServiceConnection` tự đưa địa chỉ container vào cấu hình Spring. Để container `static` cho các test dùng chung, khởi động lại cho từng class mất 5 tới 10 giây mỗi lần. Đổi tag image cho khớp bản bạn chạy trên production.
+`@ServiceConnection` tự đưa địa chỉ container vào cấu hình Spring. Để container `static` cho các test dùng chung, vì khởi động lại mất 5 tới 10 giây. Đổi tag image cho khớp production.
 
-Bốn trường hợp nên có: message bình thường được xử lý đúng một lần, cùng message gửi hai lần chỉ ghi một dòng, message hỏng sang DLT, và lỗi tạm thời thử lại rồi thành công.
+Nên test:
+
+1. Message bình thường được xử lý đúng một lần.
+2. Cùng message gửi hai lần chỉ ghi một dòng.
+3. Message hỏng sang DLT.
+4. Lỗi tạm thời thử lại rồi thành công.
 
 ## Bài tập
 

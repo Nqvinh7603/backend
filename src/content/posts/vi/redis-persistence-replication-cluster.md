@@ -86,13 +86,11 @@ Mỗi key thuộc một trong 16.384 **hash slot** theo `CRC16(key) mod 16384`. 
 - Gọi `MGET` hai key khác slot mà không có hash tag.
 ::::
 
-Redis giữ session và giỏ hàng, chừng 3 GB, một master, hai replica, ba sentinel. Lúc 14:02 máy chạy master mất điện. Bốn mươi giây sau, một replica lên thay, đúng như thiết kế. Nhưng 1.200 giỏ hàng khách vừa thêm đã biến mất, dù ứng dụng nhận đủ 1.200 chữ OK và log không có lỗi nào.
+Redis giữ session và giỏ hàng, một master, hai replica, ba sentinel. Lúc 14:02 máy chạy master mất điện, bốn mươi giây sau một replica lên thay đúng như thiết kế. Nhưng 1.200 giỏ hàng khách vừa thêm đã biến mất, dù ứng dụng nhận đủ 1.200 chữ OK và log không có lỗi nào.
 
 ## Replication bất đồng bộ làm mất lệnh ghi đã nhận OK
 
-Master sửa dữ liệu trong RAM, trả lời client, rồi mới gửi lệnh đó cho replica. Replica thường chỉ chậm vài mili giây, có khi mạng nghẽn thì chậm hơn nhiều. Khi master chết, những lệnh chưa tới replica bị mất, và replica lên thay với những gì nó đã nhận.
-
-Lệnh ghi nào quan trọng thì bạn chờ thêm một chút cho replica xác nhận:
+**Master trả OK trước khi gửi lệnh cho replica, nên master chết lúc đó là mất lệnh ghi client đã thấy OK.**
 
 ```java
 // application.yml (Spring Boot, Lettuce):
@@ -117,29 +115,51 @@ void markPaid(RedisCommands<String, String> redis, String orderId) {
 String profile = "user_profile:{34}", session = "user_session:{34}";
 ```
 
-`WAIT` giúp bạn biết lệnh đã tới nơi, chứ không huỷ được lệnh nếu nó chưa tới. Đặt thêm `min-replicas-to-write 1` để master ngừng nhận ghi khi không còn replica nào theo kịp. Cả hai làm khoảng rủi ro hẹp lại. Với tiền hay đơn hàng thì ghi vào database trước.
+| Cấu hình | Tác dụng | Giới hạn |
+| --- | --- | --- |
+| `WAIT` | Biết lệnh đã tới replica chưa | Không huỷ được lệnh chưa tới |
+| `min-replicas-to-write 1` | Master ngừng nhận ghi khi không replica nào theo kịp | Chỉ làm khoảng rủi ro hẹp lại |
+| `readFrom` replica | Đọc danh mục, bảng xếp hạng | Trang khách vừa sửa phải đọc từ master |
 
-Đoạn `readFrom` ở trên cho đọc từ replica. Danh mục hay bảng xếp hạng thì được. Trang mà khách vừa sửa xong rồi xem lại thì đọc từ master, nếu không họ sẽ thấy bản cũ.
+Với tiền hay đơn hàng thì ghi vào database trước.
 
 ## RDB và AOF: dữ liệu còn lại sau khi Redis khởi động lại
 
-Có hai cách ghi xuống disk. RDB chụp toàn bộ dữ liệu theo lịch, nạp lại nhanh, nhưng mọi thứ từ lần chụp cuối tới lúc chết thì mất. AOF ghi nối từng lệnh vào file, và với `appendfsync everysec` thì mất tối đa khoảng một giây khi cả máy chết. Phần nền của AOF mặc định là một bản RDB, các lệnh mới nối tiếp phía sau, nên lúc nạp cũng nhanh.
+**RDB mất mọi thứ từ lần chụp cuối, AOF `everysec` mất tối đa khoảng một giây khi cả máy chết.**
 
-Instance nào chỉ làm cache, mất thì nạp lại từ database, mình tắt cả hai. Session, hàng đợi, bộ đếm hạn mức thì bật AOF `everysec`. Có người chọn `always` cho chắc, và mọi lệnh ghi chậm hẳn đi trong khi chuyện mất lệnh lúc replica lên thay vẫn y như cũ.
+| Dữ liệu trong Redis | Nên đặt |
+| --- | --- |
+| Chỉ là cache, nạp lại được từ database | Tắt cả hai |
+| Session, hàng đợi, bộ đếm hạn mức | AOF `everysec` |
 
-Phần tốn kém của việc chụp nằm ở `fork()`. Redis tạo một tiến trình con để ghi file, và bước tạo này chặn luồng chính khoảng 10 tới 20 ms cho mỗi GB. Instance 50 GB có thể dừng hàng trăm mili giây. Trong lúc tiến trình con đang ghi, trang nhớ nào bị sửa phải chép thêm một bản, nên hãy chừa 30 tới 50% RAM trống và theo dõi `latest_fork_usec`.
+RDB chụp toàn bộ theo lịch, AOF ghi nối từng lệnh, phần nền mặc định là một bản RDB nên nạp lại cũng nhanh. Chọn `always` thì ghi chậm hẳn, mà failover vẫn mất lệnh.
+
+Việc chụp tốn kém ở `fork()`, bước tạo tiến trình con để ghi file:
+
+- Chặn luồng chính khoảng 10 tới 20 ms mỗi GB. Instance 50 GB có thể dừng hàng trăm mili giây, nên theo dõi `latest_fork_usec`.
+- Trang nhớ bị sửa lúc đang ghi phải chép thêm một bản, nên chừa 30 tới 50% RAM.
 
 ## Sentinel cần ít nhất ba tiến trình để failover
 
-Sentinel là những tiến trình chạy riêng để theo dõi master. Đủ số phiếu cấu hình (quorum) đồng ý là master đã chết thì chúng bầu một sentinel đứng ra đưa replica lên. Lần bầu này cần quá bán tính trên tổng số sentinel, kể cả những sentinel đã chết theo máy. Hai sentinel mà mất một thì không bao giờ đủ, nên phải có ba, trên ba máy khác nhau.
+**Bầu sentinel đứng ra failover cần quá nửa tổng số, kể cả con đã chết, nên phải có ba trên ba máy khác nhau.**
 
-Có một cấu hình nhìn vô hại mà xoá sạch dữ liệu: master tắt persistence và được systemd tự bật lại. Nó chết rồi sống lại trong một giây với bộ nhớ trống, sentinel chưa kịp nhận ra. Replica nối vào, đồng bộ theo, và xoá luôn bản tốt của chính mình.
+1. Đủ số phiếu cấu hình (quorum) đồng ý là master đã chết.
+2. Các sentinel bầu một con đứng ra. Có hai mà mất một thì không bao giờ đủ phiếu.
+3. Con được bầu đưa một replica lên làm master.
+
+Đừng để systemd tự bật lại một master đã tắt persistence. Nó sống lại với bộ nhớ trống trước khi sentinel nhận ra, và replica đồng bộ theo rồi xoá bản tốt của mình.
 
 ## Redis Cluster chia dữ liệu ra nhiều máy theo hash slot
 
-Dữ liệu còn vừa một máy thì Sentinel là đủ và dễ vận hành hơn. Vượt quá thì dùng Cluster. Nó chia key vào 16.384 ô gọi là hash slot, mỗi master giữ một phần, và tự đưa replica lên mà không cần Sentinel.
+**Dữ liệu còn vừa một máy thì dùng Sentinel. Cluster chứa được nhiều hơn nhưng hạn chế lệnh dùng nhiều key.**
 
-Đổi lại, lệnh dùng nhiều key chỉ chạy khi các key ở cùng slot. Phần trong ngoặc nhọn quyết định slot, nên `user_profile:{34}` và `user_session:{34}` luôn nằm chung. Key không ở đúng node thì Redis trả `MOVED` hoặc `ASK`, Lettuce tự xử lý giúp bạn. Phần này của Valkey giống Redis, cùng giao thức và cùng số slot.
+| | Sentinel | Cluster |
+| --- | --- | --- |
+| Dữ liệu | Vừa một máy | Chia vào 16.384 hash slot, mỗi master giữ một phần |
+| Failover | Sentinel lo | Tự đưa replica lên |
+| Lệnh nhiều key | Bình thường | Chỉ khi các key cùng slot |
+
+Phần trong ngoặc nhọn quyết định slot, nên `user_profile:{34}` và `user_session:{34}` luôn nằm chung. Hỏi sai node thì Redis trả `MOVED` hoặc `ASK`, Lettuce tự xử lý.
 
 ## Bài tập
 

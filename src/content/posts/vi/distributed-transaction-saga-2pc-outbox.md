@@ -126,35 +126,54 @@ Tắt outbox, publish ngay trong `@Transactional` rồi ném exception trước 
 - Hai relay có giữ thứ tự event của một tài khoản không?
 ::::
 
-Đặt một đơn hàng cần ba việc: Order tạo đơn, Inventory trừ kho, Payment trừ tiền. Hồi còn một database thì ba câu lệnh nằm trong một transaction. Tách ra ba service rồi thì mỗi nơi một database.
-
-Bản đầu tiên lưu đơn xong gọi `kafka.send` để báo cho Inventory. Một hôm broker trục trặc ngay sau lúc commit, và 340 đơn nằm trong database mà kho không biết để giữ hàng. Khách đặt được, trả tiền được, tới lúc đóng gói mới biết hết hàng.
+Đặt một đơn hàng cần ba việc ở ba service, mỗi nơi một database: Order tạo đơn, Inventory trừ kho, Payment trừ tiền. Bản đầu tiên lưu đơn xong thì gọi `kafka.send` để báo cho Inventory. Một hôm broker trục trặc ngay sau lúc commit, 340 đơn nằm trong database mà kho không biết để giữ hàng. Khách trả tiền xong, tới lúc đóng gói mới biết hết hàng.
 
 ## Two-phase commit (2PC) giữa nhiều database
 
-Cách đầu tiên là dựng lại một transaction chung cho cả ba database. Two-phase commit (2PC) làm đúng việc đó. Một coordinator hỏi từng bên "chuẩn bị xong chưa", bên nào cũng trả lời rồi thì ra lệnh commit.
+**2PC dựng một transaction chung cho nhiều database, nhưng khoá bị giữ suốt lúc chờ và có thể kẹt lại nếu coordinator chết.**
 
-Vấn đề nằm ở khoảng giữa hai pha. Bên nào đã trả lời "xong" thì phải giữ khoá để chờ lệnh, và nếu coordinator chết đúng lúc này thì khoá không được nhả. Càng nhiều bên tham gia thì càng nhiều khoá phải chờ nhau. Kafka, Redis và API của ngân hàng cũng không tham gia được vào kiểu này. Mình chỉ nghĩ tới 2PC khi có hai ba database cùng hỗ trợ XA và tải thấp.
+1. Coordinator, bên điều phối, hỏi từng database "chuẩn bị xong chưa".
+2. Database trả lời "xong" thì giữ khoá để chờ lệnh. Coordinator chết lúc này thì khoá không được nhả.
+3. Tất cả trả lời xong thì coordinator ra lệnh commit.
+
+Càng nhiều bên tham gia thì càng nhiều khoá chờ nhau. Kafka, Redis và API của ngân hàng không tham gia được. Chỉ nên nghĩ tới 2PC khi có hai ba database cùng hỗ trợ XA và tải thấp.
 
 ## TCC: Try giữ chỗ, rồi Confirm hoặc Cancel
 
-Có những thứ giữ chỗ được, như tiền trong ví, ghế trên máy bay, hàng trong kho. Với chúng có TCC: Try giữ chỗ, mọi bên giữ được thì Confirm, có bên không được thì Cancel để nhả ra. Khoá nằm ở một cột nghiệp vụ như `reserved`, không giữ transaction của database.
+**TCC hợp với thứ giữ chỗ được, như tiền trong ví, ghế máy bay, hàng trong kho. Đổi lại, mỗi service phải viết ba hàm.**
 
-Cái giá là mỗi service phải viết ba hàm thay cho một, và phải xử lý message tới sai thứ tự. Cancel có thể tới khi Try chưa từng chạy, lúc đó nó không được trả lại thứ chưa giữ. Try cũng có thể tới sau Cancel, và phải bị từ chối, nếu không chỗ đó bị giữ mãi.
+| Hàm | Việc | Khi message tới sai thứ tự |
+| --- | --- | --- |
+| Try | Giữ chỗ | Tới sau Cancel thì phải từ chối, nếu không chỗ bị giữ mãi |
+| Confirm | Chốt khi mọi bên giữ được | |
+| Cancel | Nhả ra khi có bên không giữ được | Try chưa từng chạy thì không được trả lại thứ chưa giữ |
+
+Khoá nằm ở một cột nghiệp vụ như `reserved`, nên không phải giữ transaction của database.
 
 ## Saga: transaction cục bộ, bước bù và pivot
 
-Phần lớn luồng đặt hàng dùng saga. Mỗi service commit ngay phần của mình rồi báo cho bước kế. Bước nào lỗi thì chạy các bước bù theo chiều ngược lại: nhả hàng, huỷ đơn.
+**Trong saga, mỗi service commit ngay phần của mình. Bước nào lỗi thì chạy các bước bù theo chiều ngược lại. Phần lớn luồng đặt hàng dùng cách này.**
 
-Bước bù là một giao dịch mới. Hoàn tiền không xoá đi lần trừ tiền, sao kê của khách có hai dòng, và lần hoàn cũng có thể lỗi rồi phải thử lại. Vì vậy thứ tự các bước quan trọng hơn code của từng bước. Trong chuỗi có một bước mà qua được thì saga phải chạy tới cùng, gọi là pivot. Với đơn hàng, đó thường là trừ tiền. Trước nó chỉ đặt những việc nhả ra được. Sau nó đặt những việc chắc chắn làm được nếu thử đủ lần, và cả những việc không rút lại được, như gửi email hay tạo vận đơn.
+Pivot là bước mà qua được thì saga phải chạy tới cùng, với đơn hàng thường là trừ tiền. Xếp thứ tự các bước quanh nó:
 
-Các bước commit riêng nên người khác nhìn thấy đơn lúc còn dở. Đặt trạng thái `PENDING` cho đơn ngay từ bước đầu, và luồng nào muốn sửa đơn thì phải đợi nó ra khỏi trạng thái đó. Cộng điểm thưởng thì để sau pivot, vì điểm đã tiêu rồi thì khó đòi lại.
+| Vị trí | Đặt việc gì |
+| --- | --- |
+| Trước pivot | Việc nhả ra được, như giữ hàng |
+| Sau pivot | Việc chắc chắn làm được nếu thử đủ lần, và việc không rút lại được như gửi email, tạo vận đơn, cộng điểm thưởng |
 
-Còn phải chọn cách gọi bước tiếp theo. Nếu chỉ có hai ba bước nối tiếp nhau thì để mỗi service nghe event rồi tự làm, gọi là choreography. Nhiều hơn, hoặc có rẽ nhánh, có timeout, thì nên có một nơi giữ trạng thái và điều phối (orchestration), tự viết hoặc dùng Temporal, Camunda. Khi cần biết một đơn đang kẹt ở bước nào, bạn chỉ phải xem một nơi.
+- Bước bù là giao dịch mới: hoàn tiền thì sao kê có hai dòng, và lần hoàn cũng có thể lỗi, phải thử lại.
+- Người khác nhìn thấy đơn lúc còn dở. Đặt trạng thái `PENDING` từ đầu, luồng nào muốn sửa đơn thì đợi nó ra khỏi trạng thái đó.
+
+| Cách gọi bước tiếp theo | Khi nào dùng |
+| --- | --- |
+| Choreography: mỗi service nghe event rồi tự làm | Hai ba bước nối tiếp nhau |
+| Orchestration: một nơi giữ trạng thái và điều phối, tự viết hoặc dùng Temporal, Camunda | Nhiều bước hơn, có rẽ nhánh, có timeout. Tìm đơn kẹt chỉ cần xem một nơi |
 
 ## Transactional outbox: lưu đơn và event cùng lúc
 
-Quay lại 340 đơn mà kho không nhận được ở đầu bài. Lưu vào database rồi gửi sang broker là ghi hai nơi, và saga nào chạy bằng message cũng gặp vấn đề này ở từng bước. Transactional outbox giải quyết bằng cách ghi event vào một bảng trong cùng transaction với đơn.
+**Ghi event vào một bảng trong cùng transaction với đơn, rồi một tiến trình khác gửi nó đi. Nhờ vậy đơn đã lưu thì event không mất.**
+
+Saga nào chạy bằng message cũng cần điều này ở từng bước, vì bước nào cũng ghi hai nơi là database và broker.
 
 ```mermaid
 flowchart LR
@@ -192,9 +211,9 @@ void onOrderPlaced(OrderPlaced evt) {
 }
 ```
 
-`relay` có thể chết sau khi gửi mà chưa kịp đánh dấu, lần sau nó gửi lại. Vì vậy consumer phải kiểm `eventId` đã xử lý chưa. Bước bù cũng thế, gọi hai lần thì kết quả vẫn phải như một lần.
+`relay` có thể chết sau khi gửi mà chưa kịp đánh dấu, rồi lần sau gửi lại. Vì vậy consumer phải kiểm `eventId` đã xử lý chưa. Bước bù gọi hai lần cũng phải cho kết quả như một lần.
 
-Nhiều người nhầm rằng dùng outbox là đã có distributed transaction. Outbox chỉ bảo đảm event không mất. Huỷ đơn khi kho hết hàng và hoàn tiền khi đã trừ vẫn là việc của saga.
+Outbox chỉ bảo đảm event không mất. Huỷ đơn khi hết hàng và hoàn tiền vẫn là việc của saga.
 
 ## Bài tập
 

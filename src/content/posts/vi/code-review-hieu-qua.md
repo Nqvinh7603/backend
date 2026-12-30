@@ -99,11 +99,17 @@ Comment nói về code, giải thích lý do và đưa phương án sửa. Nhãn
 
 ## AI làm số PR tăng nhanh hơn khả năng review
 
-Team năm người bật agent viết code: PR mỗi tuần tăng từ 20 lên 55, trung bình 900 dòng, chờ review đầu 2 ngày. Một PR 1.500 dòng được approve sau hai phút; một PR 40 dòng khác nhận 30 comment về đặt tên.
+**Khi agent viết code, số PR tăng nhanh hơn sức đọc của người duyệt, nên có PR được approve mà không ai đọc kỹ.**
+
+Một team năm người bật agent viết code:
+
+- PR mỗi tuần tăng từ 20 lên 55, trung bình 900 dòng, chờ review đầu 2 ngày.
+- Một PR 1.500 dòng được approve sau hai phút.
+- Một PR 40 dòng khác nhận 30 comment về đặt tên.
 
 ## Ba vấn đề thường gặp khi code review và cách sửa
 
-Mỗi ngày người duyệt chỉ đọc kỹ được một lượng code nhất định, còn lượng code cần duyệt thì cứ tăng. Review kém hiệu quả khi người phải kiểm những thứ máy kiểm được, hoặc phải đọc quá nhiều cùng lúc. Tìm mọi bug là việc của test và CI.
+**Để máy kiểm những gì máy kiểm được và chia PR cho nhỏ, vì mỗi ngày người duyệt chỉ đọc kỹ được một lượng code nhất định.**
 
 | Vấn đề | Dấu hiệu | Cách sửa |
 | --- | --- | --- |
@@ -113,17 +119,19 @@ Mỗi ngày người duyệt chỉ đọc kỹ được một lượng code nh�
 
 ### Phân việc review giữa CI, AI và người duyệt
 
+Tìm mọi bug là việc của test và CI.
+
 | Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | Peer review trước merge | mặc định; mọi thứ chạm tiền, bảo mật, schema | tài liệu, cấu hình nhỏ có rollback nhanh |
 | AI duyệt lượt đầu | tóm tắt diff, lỗi phổ biến, test thiếu | thay người duyệt ở vùng rủi ro cao |
 | Chặn merge bằng CI | check nhanh và ổn định: build, test, format, secret | check chậm, flaky, hoặc cần phán đoán |
 
-Mỗi comment gắn một nhãn: `TODO` (lỗi hoặc rủi ro, chặn merge), `NIT` (chi tiết nhỏ), `OPTIONAL` (gợi ý), `FYI` (để biết), `QUESTION` (câu hỏi) hoặc `PRAISE` (lời khen). Mỗi `TODO` nêu hậu quả và cách sửa.
+Mỗi comment gắn một nhãn. Chỉ `TODO` (lỗi hoặc rủi ro) chặn merge, và phải nêu hậu quả kèm cách sửa. Các nhãn khác: `NIT` (chi tiết nhỏ), `OPTIONAL` (gợi ý), `FYI` (để biết), `QUESTION` (câu hỏi), `PRAISE` (lời khen).
 
 ## Kiểm quy ước kiến trúc Java bằng ArchUnit
 
-Quy ước nào reviewer hay phải nhắc thì viết thành test ArchUnit, để CI kiểm thay người:
+**Quy ước nào reviewer hay phải nhắc thì viết thành test ArchUnit, để CI kiểm thay người.**
 
 ```java
 @AnalyzeClasses(packages = "com.example.booking")
@@ -154,11 +162,11 @@ Ngôn ngữ khác: dependency-cruiser cho TypeScript, import-linter cho Python.
 
 ## Dùng AI trong code review
 
-**Giao cho AI:** tóm tắt diff theo vùng rủi ro, soạn mô tả PR, đề xuất cách chia PR lớn, gợi ý test còn thiếu.
+**AI tóm tắt và gợi ý, còn người vẫn phải xác nhận trước khi một comment của bot được chặn merge.**
 
-**Tự kiểm khi AI tham gia review:**
+Giao cho AI: tóm tắt diff theo vùng rủi ro, soạn mô tả PR, đề xuất cách chia PR lớn, gợi ý test còn thiếu. Rồi tự kiểm:
 
-- [ ] Comment của bot cũng có nhãn; không comment bot nào tự chặn merge khi chưa có người xác nhận.
+- [ ] Comment của bot cũng có nhãn, và không tự chặn merge khi chưa có người xác nhận.
 - [ ] Mô tả PR do AI soạn khớp diff: mọi file được nhắc đều có trong diff và ngược lại.
 - [ ] "Không đổi hành vi" có bằng chứng: test đặc tả có trước, không chỉ "test vẫn xanh".
 - [ ] PR trên ~400 dòng thay đổi có nghĩa đã được yêu cầu chia, kể cả khi agent viết.

@@ -82,13 +82,13 @@ flowchart TD
 - Gắn booking với đúng một chuyến, nên không lưu được vé khứ hồi.
 ::::
 
-Bảng `booking` đầu tiên của trang bán vé có cột `flight_id`, `passengers` và `amount`. Nó chạy đúng cho tới khách đầu tiên mua vé khứ hồi. Team thêm cột `return_flight_id`. Tuần sau có khách muốn đổi riêng chiều về, rồi có đoàn 12 người mà cột `passengers` là một chuỗi tên nối bằng dấu phẩy.
-
-Mấy chỗ này đều nhìn ra được từ trước, chỉ cần viết quan hệ thành câu.
+Bảng `booking` đầu tiên của trang bán vé có cột `flight_id`, `passengers` và `amount`. Khách đầu tiên mua vé khứ hồi, team thêm cột `return_flight_id`. Tuần sau có khách muốn đổi riêng chiều về, rồi có đoàn 12 người mà `passengers` là một chuỗi tên nối bằng dấu phẩy.
 
 ## Đọc quan hệ giữa các bảng theo cả hai chiều
 
-"Một chuyến bay có nhiều booking." Nghe đúng. Đọc ngược: "một booking thuộc một chuyến bay". Sai ngay với vé khứ hồi. Lỗi thường lộ ra ở chiều ngược, nên câu nào cũng phải đọc hai lần. Khi phải trả lời "còn tuỳ" thì giữa hai bảng cần một bảng nữa, ở đây là `booking_direction`, mỗi chiều bay một dòng. Hành khách cũng vậy, một booking có nhiều người, nên họ nằm ở bảng `booking_passenger`.
+**Viết mỗi quan hệ thành câu rồi đọc ngược lại. Câu trả lời "còn tuỳ" nghĩa là giữa hai bảng thiếu một bảng.**
+
+"Một chuyến bay có nhiều booking" nghe đúng. Đọc ngược, "một booking thuộc một chuyến bay", sai ngay với vé khứ hồi.
 
 ```mermaid
 erDiagram
@@ -99,30 +99,42 @@ erDiagram
     FLIGHT ||--o{ FLIGHT_INVENTORY : "bộ đếm theo hạng"
 ```
 
-Giữa chuyến bay và sân bay có hai câu, "cất cánh từ" và "hạ cánh ở", nên `flight` có hai khoá ngoại. Sân bay dùng luôn mã IATA như `HAN` làm khoá chính, vì nó ngắn và gần như không đổi. Chuyến bay thì cần id riêng, vì số hiệu lặp lại mỗi ngày. Giá vé phải chép vào booking lúc mua, đừng trỏ sang bảng giá, kẻo tháng sau tăng giá là hoá đơn cũ đổi theo.
+| Quyết định | Vì sao |
+| --- | --- |
+| Thêm `booking_direction`, `booking_passenger` | Một booking có thể có hai chiều, nhiều hành khách |
+| `flight` có hai khoá ngoại tới sân bay | "Cất cánh từ" và "hạ cánh ở" |
+| Sân bay dùng mã IATA như `HAN` làm khoá chính | Ngắn và gần như không đổi |
+| Chuyến bay có id riêng | Số hiệu lặp lại mỗi ngày |
+| Chép giá vé vào booking | Tăng giá không làm đổi hoá đơn cũ |
 
 ## Lưu giờ bay bằng timestamptz để không lệch múi giờ
 
-Hà Nội đi Tokyo bay 5 tiếng. Lưu giờ địa phương ở hai đầu, không kèm múi giờ, rồi trừ cho nhau thì ra 7, vì giờ Tokyo sớm hơn giờ Hà Nội 2 tiếng. Lưu giờ bay bằng `timestamptz`, tức là một thời điểm chung cho cả thế giới, còn múi giờ như `Asia/Tokyo` để ở bảng sân bay và chỉ dùng khi hiển thị. Thêm `CHECK (arrival_time > departure_time)` để bắt lỗi nhập liệu.
+**Lưu giờ bay bằng `timestamptz`, một thời điểm chung cho cả thế giới. Múi giờ để ở bảng sân bay, chỉ dùng khi hiển thị.**
+
+Hà Nội đi Tokyo bay 5 tiếng. Lưu giờ địa phương ở hai đầu rồi trừ cho nhau thì ra 7, vì Tokyo sớm hơn 2 tiếng. Thêm `CHECK (arrival_time > departure_time)` để bắt lỗi nhập liệu.
 
 ## Lưu ghế trống theo từng dòng hay bằng bộ đếm
 
-Đây là quyết định lớn nhất của cả schema. Khoảng 400 chuyến mỗi ngày, mỗi chuyến 180 ghế, là 26 triệu dòng một năm nếu mỗi ghế một dòng. Chừng đó PostgreSQL chịu được. Điều phải tính kỹ là lúc cao điểm, khi nhiều người cùng đặt một chuyến.
+**Cần cho khách chọn ghế thì lưu mỗi ghế một dòng. Cần bán vượt số ghế thì lưu bộ đếm cho mỗi hạng.**
 
-Lưu từng ghế thì khách chọn được 12A, và người mua rải ra 180 dòng nên ít chờ nhau. Khoá chính `(flight_id, seat_code)` không cho bán 12A hai lần, và cũng vì vậy mà không bán vượt được. Lưu một bộ đếm cho mỗi hạng, tức là một con số đã bán, thì bán vượt chỉ là đặt giới hạn cao hơn số ghế, đổi lại mọi lượt đặt đều sửa cùng một dòng.
+| | Mỗi ghế một dòng | Bộ đếm theo hạng |
+| --- | --- | --- |
+| Chọn ghế 12A | Được | Không |
+| Giờ cao điểm | Người mua rải ra 180 dòng, ít chờ nhau | Mọi lượt đặt sửa cùng một dòng |
+| Bán vượt | Không, vì khoá chính `(flight_id, seat_code)` chặn | Đặt giới hạn cao hơn số ghế |
 
-Hãng bay thường dùng cả hai: bán theo bộ đếm, còn sơ đồ ghế dành cho lúc chọn chỗ trả thêm tiền hoặc check-in. Hệ thống nhỏ, không bán vượt, thì mình chỉ lưu từng ghế.
+400 chuyến mỗi ngày, mỗi chuyến 180 ghế là 26 triệu dòng một năm, PostgreSQL chịu được. Hãng bay thường dùng cả hai: bán theo bộ đếm, chọn chỗ theo sơ đồ ghế. Hệ thống nhỏ, không bán vượt, chỉ cần lưu từng ghế.
 
 ## Điều kiện overbooking sai khi một lượt đặt nhiều khách
 
-Luôn có khách mua rồi không tới, nên chuyến 100 ghế được bán tới 110 vé. Bản đầu kiểm bằng `booked_seats < total_seats * overbook_rate`, với hệ số 1,1. Đã bán 109, một đoàn ba người đặt: 109 nhỏ hơn 110, cho qua, thành 112. Câu đó so trước khi cộng. Test với từng khách một thì không bao giờ thấy.
+**Cộng số khách mới vào trước rồi mới so với giới hạn, và đặt điều kiện ngay trong câu `UPDATE`.**
+
+Luôn có khách không tới, nên chuyến 100 ghế được bán tới 110 vé. Bản đầu kiểm `booked_seats < total_seats * overbook_rate`, hệ số 1,1. Đã bán 109, một đoàn ba người vẫn được cho qua, thành 112.
 
 ```text
 sell_limit = floor(capacity × (1 + overbook_rate))
 booked + q ≤ sell_limit
 ```
-
-Giới hạn để database tự tính trong một cột, còn điều kiện nằm ngay trong câu ghi, để không request nào đổi được số vé giữa lúc kiểm và lúc ghi:
 
 ```java
 @Modifying
@@ -139,11 +151,17 @@ int reserve(long flightId, String fareClass, int q);
 // reserve(flight, "Y", 3) với booked = 109, sell_limit = 110 -> 0 dòng: từ chối
 ```
 
-Trả về 0 là hết chỗ cho đoàn đó. Có nên bán cho họ một vé còn lại không thì phải hỏi bên kinh doanh, thường là không. Cách xử lý khi nhiều người đặt cùng lúc nằm ở [phần 2](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
+Nhờ vậy không request nào đổi được số vé giữa lúc kiểm và lúc ghi. Trả về 0 là hết chỗ cho cả đoàn, có bán một vé còn lại không thì hỏi bên kinh doanh. [Phần 2](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/) nói về nhiều người đặt cùng lúc.
 
 ## Tạo index theo truy vấn tìm chuyến và đếm ghế trống
 
-Câu chạy nhiều nhất là tìm chuyến theo tuyến và ngày, nên index là `(departure_airport, arrival_airport, departure_time)`: hai cột so bằng đứng trước, cột lấy theo khoảng đứng cuối. Đếm ghế trống thì dùng index chỉ chứa ghế trống, `WHERE status = 'AVAILABLE'`, chuyến càng đầy nó càng nhỏ. Job trả ghế hết hạn cũng có một index như vậy trên `held_until`.
+**Trong index, cột so bằng đứng trước, cột lấy theo khoảng đứng cuối.**
+
+| Truy vấn | Index |
+| --- | --- |
+| Tìm chuyến theo tuyến và ngày | `(departure_airport, arrival_airport, departure_time)` |
+| Đếm ghế trống | Chỉ chứa ghế trống, `WHERE status = 'AVAILABLE'`, chuyến càng đầy càng nhỏ |
+| Job trả ghế hết hạn | Tương tự, trên `held_until` |
 
 PostgreSQL không tự tạo index cho khoá ngoại. Bảng con lớn mà quên thì mỗi lần xoá một dòng cha là quét cả bảng con.
 

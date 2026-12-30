@@ -79,11 +79,11 @@ Two flows may need opposite settings. Put safe defaults on the brokers, then loo
 - Having no DLT, so `DefaultErrorHandler` retries 9 times, then drops the record.
 ::::
 
-One Kafka cluster serves two flows. An e-wallet does about 2,000 transactions a second. Click data comes in at 150,000 events a second. When the cluster was set up, both got the same configuration because "one shared default is easier to manage".
-
-Then one evening, during a rolling restart, another broker's disk failed. Two replicas were away at the same time, the click topic stopped accepting writes, and an evening of click data was lost, even though this flow didn't need that much durability. The next week a wallet pod crashed and about 10,000 transactions were never processed. The same configuration was too strict for the click data and too loose for the wallet.
+One Kafka cluster used the same configuration for an e-wallet (about 2,000 transactions a second) and click data (150,000 events a second). One evening, during a rolling restart, another broker's disk failed. Two replicas were away at once, the click topic stopped accepting writes, and an evening of data was lost. The next week a wallet pod crashed and about 10,000 transactions were never processed.
 
 ## Choosing the priority for each Kafka flow
+
+**For each flow, first ask the people who own the business: stop writing, or lose a few records?**
 
 ```mermaid
 flowchart TD
@@ -93,11 +93,16 @@ flowchart TD
   D -.->|trade-off| X["2 brokers down: partition stops accepting writes"]
 ```
 
-Read this from the top, and note that the question up there is for the people who own the business. If the wallet loses two brokers, they would rather stop taking transactions than lose ones already reported as successful. For click data they will tell you to keep writing, a few thousand missing clicks are fine.
+| Flow | What the business wants when two brokers are gone |
+| --- | --- |
+| E-wallet | Stop taking transactions rather than lose ones already reported as successful |
+| Click data | Keep writing, a few thousand missing clicks are fine |
 
-Those two answers need opposite configurations, and no value in between satisfies both. So each flow gets its own configuration. On the brokers, set the defaults for the flow that needs the most safety, and loosen a flow on its own topic where needed. That way a new topic that someone forgot to configure is still safe.
+No value in between satisfies both, so each flow gets its own configuration. Set broker defaults for the flow that needs the most safety, then loosen individual topics. A topic someone forgot to configure is still safe.
 
 ## Kafka settings for wallet transactions: no data loss
+
+**A money flow acknowledges a record only once it is on at least two machines, and commits the offset only after processing.**
 
 ```yaml
 spring.kafka:
@@ -118,23 +123,35 @@ spring.kafka:
     concurrency: 3                     # total consumers shouldn't exceed partitions
 ```
 
-`acks: all` only means something when the topic has three replicas and `min.insync.replicas=2`, because then every acknowledged record is on at least two machines. Check it with `kafka-topics --describe` and don't trust what the documentation says. Leave `unclean.leader.election.enable` off, or a replica that has fallen behind can become leader and take your data with it.
+- `acks: all` only means something when the topic has three replicas and `min.insync.replicas=2`. Check with `kafka-topics --describe`, don't trust the documentation.
+- Turn `unclean.leader.election.enable` off, or a replica that has fallen behind can become leader and lose data.
+- `ack-mode: record` commits after each record, so the database write must cope with a transaction arriving twice.
+- Add a dead letter topic to keep failed records, which YAML can't declare. Without one, Spring Kafka retries 9 times and skips the record. See [the Spring Kafka post](https://steelreed.com/en/posts/spring-kafka-spring-amqp-thuc-chien/).
 
-The consumer part explains the 10,000 lost transactions. Auto-commit saves the offset every 5 seconds during `poll()`. If you process inside the poll loop, a crash only causes duplicates. But the wallet handed each transaction to a thread pool and went straight back to `poll()`, so offsets were saved while the work was still queued. When the pod died, whatever was in the queue was gone: 5 seconds at 2,000 transactions a second. `ack-mode: record` commits after the listener has finished each record, and the database write must cope with the same transaction arriving twice.
-
-One thing is missing that YAML can't express, a dead letter topic. Without it, Spring Kafka retries a failing record 9 times and then skips it. [The Spring Kafka post](https://steelreed.com/en/posts/spring-kafka-spring-amqp-thuc-chien/) shows how to set one up.
+The wallet lost transactions to auto-commit, which saves the offset every 5 seconds during `poll()`. It handed work to a thread pool and polled again, so queued work died with the pod. Processing inside the poll loop would only cause duplicates.
 
 ## Kafka settings for click data: high throughput
 
-This flow puts throughput first, meaning the number of events sent per second. Raise `linger.ms` to between 20 and 50 for bigger batches, raise `batch.size` with it, compress with `zstd`, and use many partitions without a key. Each event arrives a few tens of milliseconds later and nobody notices.
+**The click flow builds big batches to send more events per second, and accepts later arrival and some possible loss.**
 
-Give the topic `min.insync.replicas=1` and turn unclean election on. With two brokers gone it still accepts writes, and it may lose what had not been copied. Don't let these two settings reach a topic whose data you have already reported to a user as "successful".
+| Setting | Value | Result |
+| --- | --- | --- |
+| `linger.ms` | 20 to 50, raise `batch.size` with it | Bigger batches, events a few tens of milliseconds later |
+| Compression, partitions | `zstd`, many partitions, no key | More throughput |
+| `min.insync.replicas` and unclean election | 1 and on | Still accepts writes with two brokers gone, may lose what wasn't copied yet |
 
-Now and then there is a third kind of flow, such as a typing indicator, where each message should arrive as early as possible. Then set `linger.ms=0` and `fetch.min.bytes=1` and accept many small requests.
+Don't let the last row reach a topic whose data you have already reported to a user as "successful".
+
+When messages must arrive as early as possible, as with a typing indicator, set `linger.ms=0` and `fetch.min.bytes=1` and accept many small requests.
 
 ## Writing settings explicitly because Kafka defaults change
 
-Kafka's defaults change between versions. `linger.ms` went from 0 to 5 in 4.0, and `acks` and idempotence changed in 3.0. When you upgrade the library, the behaviour changes although no line in your configuration file does. So write every value your system relies on in the file. When you tune for speed, change one number at a time and measure with real messages; `kafka-producer-perf-test` comes with the installation.
+**Write every value your system relies on in the file, because a library upgrade can change the defaults.**
+
+- Version 3.0 changed `acks` and idempotence.
+- Version 4.0 changed `linger.ms` from 0 to 5.
+
+When you tune for speed, change one number at a time and measure real messages with `kafka-producer-perf-test`, which comes with the installation.
 
 ## Exercises
 

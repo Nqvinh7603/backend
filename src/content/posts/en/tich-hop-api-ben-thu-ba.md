@@ -83,13 +83,13 @@ sealed interface GatewayStatus {
 - Applying webhooks in arrival order, so the status moves backwards.
 ::::
 
-A payment gateway calls `/webhooks/payments` whenever a customer has paid, with a signature so you know it is really them. The code receives a `@RequestBody WebhookEvent`, turns that object back into JSON and computes the signature. Most of the time it matches, and now and then it doesn't. After a week of this, somebody switched the signature check off to stop the errors.
-
-From that day, anyone who knows the address can send a piece of JSON saying their order has been paid.
+A payment gateway calls `/webhooks/payments` whenever a customer has paid, with a signature. The code receives a `@RequestBody WebhookEvent`, turns that object back into JSON and computes the signature, so now and then it doesn't match. After a week, somebody switches the check off. From then on, anyone who knows the address can send JSON saying their order has been paid.
 
 ## Verifying the webhook signature on the raw body
 
-The partner signs the exact bytes it sends. Parse them into an object and write them out again, and the field order, spacing or number format may change slightly, and one different byte gives a completely different signature. So take the raw body, and parse only after the check:
+**Verify the signature on the exact bytes you received, then parse, because one different byte gives a completely different signature.**
+
+If you parse into an object and write it out again, the field order, spacing or number format may change.
 
 ```java
 @PostMapping("/webhooks/payments")
@@ -108,17 +108,20 @@ ResponseEntity<String> receive(@RequestBody byte[] raw,
 }
 ```
 
-The sending time is part of what is signed, and anything more than 5 minutes off is refused, so someone who captured an old request can't keep sending it. Compare signatures with `MessageDigest.isEqual`, because an ordinary `equals` stops at the first wrong character and the response time slowly gives the right signature away.
-
-Every partner has its own header names and its own way of joining the string, so turn the example in their documentation into a fixed test. [VNPay](https://steelreed.com/en/posts/tich-hop-cong-thanh-toan-vnpay/), for one, signs URL parameters and not a body.
+- The sending time is signed too, and anything more than 5 minutes off is refused, so someone who captured an old request can't keep sending it.
+- Compare with `MessageDigest.isEqual`, because `equals` stops at the first wrong character and the response time slowly gives the right signature away.
+- Every partner signs in its own way, so turn the example in their documentation into a fixed test. [VNPay](https://steelreed.com/en/posts/tich-hop-cong-thanh-toan-vnpay/) signs URL parameters, not a body.
 
 ## Handling duplicate, out-of-order and missing webhooks
 
-The partner keeps sending until it gets a 2xx, so duplicates are normal. `refunded` can also arrive before `succeeded`. Store the event id so you recognise one you have handled, and only let the status move forward, with an `UPDATE` that includes the current status in its condition. If it changes 0 rows, ignore the event.
+**Webhooks can be duplicated, out of order or missing, so the status may only move forward and a job has to ask for it.**
 
-Reply quickly, but only after saving. If you send a 2xx first and saving then fails, the event is gone, because the partner believes you have it. Emails and calls to other services can run afterwards.
-
-As for the webhook that never comes, perhaps because your server was restarting when they called, you have to go and ask:
+| What happens | What to do |
+| --- | --- |
+| Duplicates, because the partner resends until it gets a 2xx | Store the event id so you recognise one you have handled |
+| `refunded` arrives before `succeeded` | `UPDATE` with the current status in its condition, ignore 0 rows |
+| You reply 2xx, saving fails, the event is lost | Save first, then reply 2xx, run emails and other services afterwards |
+| Nothing comes, for example your server was restarting | Ask for the status yourself |
 
 ```mermaid
 flowchart LR
@@ -128,19 +131,29 @@ flowchart LR
     J["Job scanning stuck requests"] --> A
 ```
 
-A job looks for requests stuck for more than a few minutes and calls the status API, and at the end of the day you reconcile against the partner's file. All three routes go through the same update method, so it doesn't matter which one gets there first. [The post on late IPNs](https://steelreed.com/en/posts/thanh-toan-ipn-muon-va-doi-soat/) says more about reconciliation.
+The job looks for requests stuck for more than a few minutes, and at the end of the day you [reconcile against the partner's file](https://steelreed.com/en/posts/thanh-toan-ipn-muon-va-doi-soat/). All three routes go through the same update method, so it doesn't matter which one gets there first.
 
-Creating first and getting the result later is for slow work. An exchange rate or an address check answers in a second or two, so simply call and wait. Sending an SMS or passing an order to a carrier goes in a queue, because the customer doesn't need to wait for the result. Every kind of call needs [timeouts and a circuit breaker](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
+- **Slow work:** create the request first and get the result later, as above.
+- **Done in a second or two** (exchange rate, address check): call and wait.
+- **The customer doesn't need the result** (sending an SMS, passing an order to a carrier): put it in a queue.
+
+Every kind of call needs [timeouts and a circuit breaker](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
 
 ## Keeping partner error codes in an anti-corruption layer
 
-At VNPay, code 24 means the customer cancelled. Another partner has another table, and it is very easy for `vnp_ResponseCode` to spread through your business code. On the day you add a second gateway, you have to add an `if` in every one of those places.
+**Give each partner an adapter that translates its codes into your statuses, so adding a second gateway doesn't touch all your business code.**
 
-Define an interface in your own language, `PaymentGateway` with `createCheckout`, `queryStatus` and `parseCallback`, and give each partner an adapter that translates its codes into your statuses. This is known as an anti-corruption layer. Translate a code you have never seen into `Unknown` and raise an alert. If you guess that it means failure, the customer may pay again and you will have to refund them.
+For example, code 24 at VNPay means the customer cancelled, and another partner has another table. The `PaymentGateway` interface has `createCheckout`, `queryStatus` and `parseCallback`, and `vnp_ResponseCode` stays inside the adapter. This is an anti-corruption layer.
+
+Translate a code you have never seen into `Unknown` and raise an alert. If you guess that it means failure, the customer may pay again and you will have to refund them.
 
 ## Choosing a provider by security and reliability first
 
-When people compare vendors, the price list usually comes out first. I look first at what is hardest to repair if the choice is wrong. Security comes first; for a payment gateway, ask for a valid PCI DSS attestation (the current version is 4.0.1). Reliability is next: is there a status API, how often do they resend a failed webhook, what does the reconciliation file look like? Slowness can be softened with a queue and poor documentation costs extra hours, so those come later.
+**Look first at what is hardest to repair if you choose wrong: security, then reliability, and only then speed and documentation.**
+
+1. **Security:** for a payment gateway, ask for a valid PCI DSS attestation (the current version is 4.0.1).
+2. **Reliability:** is there a status API, how often do they resend a failed webhook, what does the reconciliation file look like?
+3. **Speed, documentation:** slowness can be softened with a queue, and poor documentation costs extra hours.
 
 For SMS OTP, have two senders ready, because when one is congested customers can't log in. One payment gateway is enough to start with, as long as the interface above is in place.
 

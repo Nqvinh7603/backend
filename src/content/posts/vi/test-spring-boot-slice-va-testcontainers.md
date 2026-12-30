@@ -91,9 +91,7 @@ Transaction của test mở từ đầu tới cuối nên che những lỗi prod
 - `@ExceptionHandler(Exception.class)` biến lỗi 403 thành 500.
 ::::
 
-API xoá user có `@PreAuthorize("hasRole('ADMIN')")`, kèm một slice test xanh. Lên production, một user thường gọi vào, nhận 200, và user kia bị xoá thật. Admin thử xoá chính mình thì nhận 500, đáng lẽ phải là 400. Cả hai lỗi lọt qua vì chưa có test nào cho request đi trọn đường, qua security thật, controller thật và chỗ xử lý lỗi thật.
-
-Mỗi loại test của Spring Boot chỉ dựng một phần của app, nên chỉ trả lời được một loại câu hỏi:
+API xoá user có `@PreAuthorize("hasRole('ADMIN')")`, kèm một slice test xanh. Lên production, một user thường gọi vào, nhận 200, và user kia bị xoá thật. Admin thử xoá chính mình thì nhận 500, đáng lẽ phải là 400. Mỗi loại test chỉ dựng một phần của app, nên hãy chọn theo câu hỏi cần trả lời:
 
 ```mermaid
 flowchart TD
@@ -105,19 +103,36 @@ flowchart TD
 
 ## @WebMvcTest không nạp SecurityConfig nên không test được quyền
 
-`@WebMvcTest(UserController.class)` dựng riêng tầng web: controller, `@ControllerAdvice`, phần đổi JSON và validation. Service không có mặt, bạn đưa bản giả vào bằng `@MockitoBean`. Nó chạy nhanh và rất hợp với câu hỏi kiểu "gửi email sai định dạng thì có ra 400 không".
+**`@WebMvcTest` xanh không chứng minh được phân quyền đúng, vì nó bỏ qua `SecurityConfig` của bạn.**
 
-Để nhanh được như vậy, nó bỏ qua các class `@Configuration`, trong đó có `SecurityConfig` của bạn. Test chạy với security mặc định của Spring Boot. Trong test không có `@EnableMethodSecurity` nên `@PreAuthorize` không có tác dụng. Test của API xoá user xanh là vì nó chưa kiểm quyền.
+| Có trong `@WebMvcTest` | Không có |
+| --- | --- |
+| Controller, `@ControllerAdvice` | Service, phải đưa bản giả bằng `@MockitoBean` |
+| Đổi JSON, validation | Các class `@Configuration`, gồm `SecurityConfig` |
+| Security mặc định của Spring Boot | `@EnableMethodSecurity`, nên `@PreAuthorize` không có tác dụng |
+
+Nó nhanh và hợp với câu hỏi như "email sai định dạng có ra 400 không".
 
 ## Test phân quyền với @SpringBootTest và MockMvc
 
-Muốn kiểm quyền thì phải dựng cả app. `@SpringBootTest` dựng toàn bộ app. Thêm `@AutoConfigureMockMvc` thì request đi qua đúng chuỗi filter security của bạn mà không cần mở cổng. Ký token bằng chính `JwtEncoder` của app, tạo user với đúng quyền cần kiểm, rồi gọi: không có token ra 401, thiếu quyền ra 403, admin ra 204, admin tự xoá mình ra 400.
+**Muốn kiểm quyền thì dựng cả app bằng `@SpringBootTest`, cho request đi qua đúng chuỗi filter security thật.**
 
-Trường hợp 403 hay phát hiện ra lỗi nhất. `@PreAuthorize` ném `AccessDeniedException` khi request đã vào tới tầng controller, nên một `@ExceptionHandler(Exception.class)` sẽ bắt luôn cả lỗi này và trả 500.
+Thêm `@AutoConfigureMockMvc` để không cần mở cổng. Ký token bằng chính `JwtEncoder` của app, rồi kiểm bốn trường hợp:
 
-Cần kiểm cookie hay filter của Tomcat thì đặt `webEnvironment = RANDOM_PORT` để có server thật. Loại này chậm hơn, vài test là đủ.
+| Người gọi | Kết quả đúng |
+| --- | --- |
+| Không có token | 401 |
+| Thiếu quyền | 403 |
+| Admin | 204 |
+| Admin tự xoá mình | 400 |
+
+Trường hợp 403 hay lộ ra lỗi nhất, vì `@ExceptionHandler(Exception.class)` bắt luôn `AccessDeniedException` của `@PreAuthorize` và trả 500.
+
+Cần kiểm cookie hay filter của Tomcat thì đặt `webEnvironment = RANDOM_PORT`. Loại này chậm hơn, vài test là đủ.
 
 ## Test repository với @DataJpaTest, flush, clear và Testcontainers
+
+**Gọi `flush()` rồi `clear()` trước khi đọc lại, nếu không JPA trả đúng object vừa lưu và test xanh dù mapping sai.**
 
 ```java
 @DataJpaTest
@@ -139,23 +154,32 @@ class UserRepositoryPostgresTest {
 }
 ```
 
-Bỏ dòng `flush` và `clear` đi thì test này vẫn xanh, kể cả khi mapping bảng nối bị sai. JPA nhớ object bạn vừa `save` và đưa lại đúng object đó, role vẫn nằm sẵn bên trong. `flush()` bắt SQL chạy, `clear()` bỏ object cũ đi, lần đọc sau phải dựng lại từ database.
-
-PostgreSQL ở đây là thật, Testcontainers bật nó trong Docker rồi tắt khi test xong. H2 nhanh hơn nhưng khoá dòng và so sánh chuỗi theo cách khác, nên có câu truy vấn chạy đúng trên H2 mà lỗi trên production. `@ServiceConnection` để Boot tự lấy URL, user và mật khẩu từ container. Nhiều bài cũ còn thêm `@AutoConfigureTestDatabase(replace = NONE)`, từ Boot 3.4 thì không cần nữa.
-
-Với `disabledWithoutDocker = true`, máy không có Docker sẽ bỏ qua test này thay vì báo đỏ. Tiện cho người mới clone code về, nhưng trên CI thì nhớ nhìn số test bị skip.
+- `flush()` bắt SQL chạy, `clear()` bỏ object cũ để lần đọc sau dựng lại từ database.
+- Testcontainers bật PostgreSQL thật trong Docker. H2 nhanh hơn nhưng khoá dòng và so sánh chuỗi khác, nên có câu đúng trên H2 mà lỗi trên production.
+- `@ServiceConnection` để Boot tự lấy URL, user và mật khẩu. Từ Boot 3.4 không cần `@AutoConfigureTestDatabase(replace = NONE)` nữa.
+- `disabledWithoutDocker = true` bỏ qua test khi không có Docker, nên trên CI nhớ nhìn số test bị skip.
 
 ## @Transactional trên @SpringBootTest che mất lỗi khi commit
 
-`@DataJpaTest` tự rollback sau mỗi test. Thấy tiện, nhiều người đặt luôn `@Transactional` lên `@SpringBootTest`. Lúc đó cả test nằm trong một transaction mở suốt, và nó che đi những lỗi hay gặp. Đọc quan hệ lazy ở controller vẫn chạy trong khi production ném `LazyInitializationException`, còn listener `AFTER_COMMIT` thì không bao giờ được gọi vì transaction không commit. Dùng `RANDOM_PORT` thì server chạy ở thread khác, nên rollback của test không huỷ được dữ liệu server đã ghi.
+**Đặt `@Transactional` lên `@SpringBootTest` thì transaction mở suốt và không commit, nên nhiều lỗi của production không hiện ra.**
 
-Với luồng quan trọng, mình để nó commit thật rồi xoá dữ liệu trong `@BeforeEach`.
+| Trong test có `@Transactional` | Trên production |
+| --- | --- |
+| Đọc quan hệ lazy ở controller vẫn chạy | Ném `LazyInitializationException` |
+| Listener `AFTER_COMMIT` không bao giờ được gọi | Chạy sau khi commit |
+
+Với `RANDOM_PORT`, server chạy ở thread khác nên rollback của test không huỷ được dữ liệu server đã ghi. Luồng quan trọng thì mình để commit thật rồi xoá dữ liệu trong `@BeforeEach`.
 
 ## Dùng lại Spring context để bộ test chạy nhanh
 
-Dựng xong một context thì Spring giữ lại cho class test sau, miễn là cấu hình giống hệt. Chỉ cần khác một `@MockitoBean` là nó phải dựng thêm một context mới, tức khởi động app thêm một lần. Container cũng nên dùng chung: khai báo `@Bean @ServiceConnection` trong một `@TestConfiguration` rồi `@Import` vào các test cần tới.
+**Class test có cấu hình giống hệt nhau thì dùng chung context, khác một `@MockitoBean` là app khởi động thêm một lần.**
 
-Đang lên Spring Boot 4 thì có hai chỗ phải sửa tay. `@MockBean` đã bị xoá, thay bằng `@MockitoBean`, và mỗi công nghệ có starter test riêng, như `spring-boot-starter-webmvc-test`.
+Container cũng nên dùng chung: khai báo `@Bean @ServiceConnection` trong một `@TestConfiguration` rồi `@Import` vào các test cần tới.
+
+Lên Spring Boot 4 thì sửa tay hai chỗ:
+
+- `@MockBean` đã bị xoá, thay bằng `@MockitoBean`.
+- Mỗi công nghệ có starter test riêng, như `spring-boot-starter-webmvc-test`.
 
 ## Bài tập
 

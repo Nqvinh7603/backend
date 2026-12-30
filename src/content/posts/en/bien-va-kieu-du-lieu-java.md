@@ -86,13 +86,11 @@ A `char` is an unsigned 16-bit integer, so you can do arithmetic on it. The firs
 - Storing postal codes or branch codes as numbers drops the leading zeros.
 ::::
 
-A blog counts views in a variable, `int views`. Nothing happens for two years, then one morning its most popular post has `-2147483648` views. Nobody changed the code, and the log has no errors.
-
-A variable is a named place in memory, here named `views`. The `int` in front of it is the type, which tells Java what kind of data goes there and how much room it gets. The counter broke because the views went past the largest number an `int` can hold.
+A blog counts views in a variable, `int views`. Nothing happens for two years, then one morning its most popular post has `-2147483648` views, though nobody changed the code. A variable is a named place in memory. Its type, here `int`, says what goes there and how much room it gets.
 
 ## int has 32 bits, so it overflows past its limit
 
-A bit is a cell that can only hold 0 or 1. An `int` has 32 of them, enough to count from about minus 2.1 billion to plus 2.1 billion. Add 1 to the largest number and Java goes back to the smallest one, like a car's odometer rolling from 999999 to 000000. This is called overflow.
+**Add 1 to the largest `int` and Java goes back to the smallest one, with no error. This is called overflow.**
 
 ```java
 int views = Integer.MAX_VALUE;         // 2147483647
@@ -100,17 +98,24 @@ views++;                               // add 1: becomes -2147483648
 Math.addExact(Integer.MAX_VALUE, 1);   // ArithmeticException: integer overflow
 ```
 
-A `long` has 64 bits and reaches about 9.2 billion billion. For ids, views and totals that grow for years I use `long` from the start; it only costs 4 more bytes per number. Keep `int` for things that are certain to stay small, like the number of items in one order. Where an overflow would mean lost money or wrong stock, add with `Math.addExact`, and the program stops and tells you right away.
+| Type | Bits (cells holding 0 or 1) | Range | Use it for |
+| --- | --- | --- | --- |
+| `int` | 32 | About ±2.1 billion | Things certain to stay small, like items in one order |
+| `long` | 64 | About 9.2 billion billion | Ids, views, totals that grow for years |
+
+A `long` only costs 4 more bytes per number. Where an overflow would mean lost money or wrong stock, add with `Math.addExact`, and the program stops and tells you right away.
 
 ## Casting long to int loses data
 
-After switching to `long`, the result can still be wrong if the variable that receives it is an `int`. Write `int id = 5_000_000_123L;` and Java refuses to compile it. (The underscores are only there for reading, and the `L` at the end marks a `long`.)
+**Adding `(int)` to silence the compiler means accepting data loss. Usually the receiving variable should become a `long`.**
+
+Java refuses to compile `int id = 5_000_000_123L;` because the change may lose data. (The underscores are for reading, and the `L` marks a `long`.)
 
 ```text
 error: incompatible types: possible lossy conversion from long to int
 ```
 
-It says that going from `long` to `int` may lose data. Many people add `(int)` to make the red line go away, and that is when the data is really lost:
+Add `(int)`, called a cast, and it compiles, but gives a completely different number:
 
 ```java
 long id = 5_000_000_123L;
@@ -118,11 +123,11 @@ int wrong = (int) id;            // 705032827, someone else's id
 int safe = Math.toIntExact(id);  // ArithmeticException: integer overflow
 ```
 
-`(int)` is called a cast. Writing it means you accept losing data, so Java cuts off what doesn't fit and gives you a completely different number. Usually the right fix is to make the receiving variable a `long`. Casting a fraction to a whole number loses something too: `(int) 3.99` is 3.
+Casting a fraction to a whole number loses something too: `(int) 3.99` is 3.
 
 ## double has rounding errors, so use BigDecimal or long for money
 
-Numbers with a fraction go in a `double`. Add 0.1 ten times and you expect 1:
+**Adding 0.1 ten times in a `double` doesn't give exactly 1, so don't keep money in a `double`.**
 
 ```java
 double sum = 0;
@@ -133,19 +138,23 @@ BigDecimal b = new BigDecimal("0.2");
 a.add(b);                                  // 0.3
 ```
 
-A `double` is made of zeros and ones too. Written that way, 0.1 never ends, just as 1/3 becomes 0.333…, so the machine has to cut it off. The difference is tiny, and for temperatures or average scores it doesn't matter. Money has to match to the last cent, so don't keep money in a `double`.
+| Data | Type to use |
+| --- | --- |
+| Temperatures, average scores | `double`; the difference is tiny |
+| One currency, mostly added and subtracted | `long`, in the smallest unit |
+| Tax, interest or exchange rates | `BigDecimal`, created from a number in quotes |
 
-If you have one currency and mostly add and subtract, a `long` counted in the smallest unit is the simplest choice. With tax, interest or exchange rates, use `BigDecimal`, Java's exact decimal type, and create it from a number in quotes as above. The [post about BigDecimal](https://steelreed.com/en/posts/wrapper-bigdecimal-va-string/) goes further.
+Written in zeros and ones, 0.1 never ends, just as 1/3 becomes 0.333…, so the machine has to cut it off. See also the [post about BigDecimal](https://steelreed.com/en/posts/wrapper-bigdecimal-va-string/).
 
 ## Use String for phone numbers and codes with leading zeros
 
-Phone numbers, postal codes and branch codes look like numbers, but nobody adds them together. Store them in a number type and the leading 0 is gone. Use `String`, the type for text. In Java source code, a leading 0 also changes the value: `int code = 010;` gives 8, because Java reads it as a number in base 8.
+**Use `String` for phone numbers, postal codes and branch codes, because a number type drops the leading 0.**
+
+Nobody adds these codes together. In Java source code, a leading 0 also changes the value: `int code = 010;` gives 8, because Java reads it in base 8.
 
 ## Primitive types, reference types and null when unboxing
 
-`int`, `long`, `double`, `boolean` (true or false), `char` (one character) and the less common `byte`, `short` and `float` are called primitive types. The variable holds the value itself. `String` starts with a capital letter and belongs to another family. Its variables hold an address that leads to the data, called a reference, and that address may not lead anywhere yet. In that case it is `null`.
-
-`int` has a capitalised version, `Integer`, for when you need to put a number in a list or a lookup table. Java converts between the two by itself (going from `Integer` back to `int` is called unboxing), and it fails when the `Integer` is `null`:
+**An `Integer` can be `null` and an `int` can't, so assigning the result of `get` straight to an `int` can fail.**
 
 ```java
 Map<String, Integer> stock = new HashMap<>();   // lookup table: product name, quantity
@@ -153,9 +162,16 @@ int a = stock.get("pen");                       // NullPointerException
 int b = stock.getOrDefault("pen", 0);           // 0
 ```
 
-There is no "pen" in the table, so `get` returns `null`. Java can't turn `null` into an `int`, so it throws a `NullPointerException` and the program stops. Before you write `getOrDefault`, decide whether a missing product means a quantity of 0 or an unknown quantity.
+| Kind | Members | What the variable holds |
+| --- | --- | --- |
+| Primitive | `int`, `long`, `double`, `boolean`, `char`, `byte`, `short`, `float` | The value itself |
+| Reference | `String`, `Integer` | An address of the data, or `null` if there is none yet |
 
-When I read code again, including code an AI wrote, I look for three things first: `double` next to money, the text `(int)`, and the result of `get` assigned straight to an `int`.
+`Integer` is for putting numbers in lists and lookup tables. Java converts it back to `int` by itself (unboxing). With no "pen" in the table, `get` returns `null`, which can't be converted, so you get a `NullPointerException`.
+
+Before you write `getOrDefault`, decide whether a missing product means a quantity of 0 or an unknown one.
+
+When you read code again, including code an AI wrote, look for three things first: `double` next to money, the text `(int)`, and `get` assigned straight to an `int`.
 
 ## Exercises
 

@@ -110,15 +110,11 @@ Gọi `.block()` trên `Mono` của `WebClient` trong handler WebFlux: 100% requ
 - Vì sao Reactor bắt được `block()` mà không bắt được JDBC chặn?
 ::::
 
-Trang danh sách đơn hàng chậm. Một senior muốn đặt Redis phía trước, một senior muốn thêm read replica. Ba buổi họp trôi qua, ai cũng có lý, chưa ai viết dòng code nào.
-
-Người thứ nhất đang nghĩ tới độ trễ. Người thứ hai lo khách vừa đặt xong mà không thấy đơn của mình. Hai người ưu tiên hai tiêu chí khác nhau mà không nói ra, nên họp thêm ba buổi nữa cũng không chốt được. Cuối cùng có người mở query plan ra xem. Thiếu một index, và các trang sâu đang dùng `OFFSET`. Thêm index, đổi sang keyset pagination, xong.
+Trang danh sách đơn hàng chậm. Một senior muốn đặt Redis vì nghĩ tới độ trễ, một senior muốn thêm read replica vì lo khách không thấy đơn vừa đặt. Ba buổi họp trôi qua, chưa ai viết dòng code nào. Cuối cùng có người mở query plan: thiếu index, và các trang sâu dùng `OFFSET`. Thêm index, đổi sang keyset pagination là xong.
 
 ## Chốt ba tiêu chí ưu tiên trước khi so sánh phương án
 
-Tiêu chí ưu tiên phụ thuộc vào bối cảnh. Startup đang tìm khách thường cần nhanh và rẻ. Ngân hàng cần tin cậy và bảo mật. Hỏi người chịu trách nhiệm xem ba điều quan trọng nhất là gì, xếp theo thứ tự, viết lên bảng.
-
-Có thứ tự rồi thì cách nói cũng khác. "Em chọn Kafka" thì người nghe không biết lý do. "Mình cần đọc lại dữ liệu cũ và chịu tải lớn hơn là cần đơn giản, nên em chọn Kafka" thì người khác biết phải phản biện tiêu chí nào.
+**Hỏi người chịu trách nhiệm ba điều quan trọng nhất, xếp thứ tự, rồi mới so sánh phương án.**
 
 ```mermaid
 flowchart TD
@@ -129,23 +125,46 @@ flowchart TD
   D -->|"Thiết kế lại"| F["Tách coupling"]
 ```
 
+| Bối cảnh | Thường ưu tiên |
+| --- | --- |
+| Startup đang tìm khách | Nhanh và rẻ |
+| Ngân hàng | Tin cậy và bảo mật |
+
+Có thứ tự rồi thì nói được lý do: "Mình cần đọc lại dữ liệu cũ và chịu tải lớn hơn là cần đơn giản, nên em chọn Kafka". Người khác biết phải phản biện tiêu chí nào.
+
 ## Chấm điểm phương án bằng công thức ideality của TRIZ
 
-Phương pháp TRIZ có một công thức gọn, gọi là ideality: lấy tổng lợi ích chia cho tổng của tài nguyên bỏ ra và tác hại. Lợi ích thì ai cũng kể được. Công thức này bắt mình viết ra cả mẫu số, gồm tiền, người trực, dữ liệu có thể cũ, và thêm một hệ thống có thể gặp sự cố.
+**Ideality bằng tổng lợi ích chia cho tổng tài nguyên bỏ ra và tác hại. Công thức này buộc bạn viết ra cả cái giá phải trả.**
 
-Thử với trang đơn hàng, chấm từ 1 tới 5. Index và keyset: lợi 4, tốn 1, hại 1, được 2. Redis: lợi 3, tốn 2, hại 3 vì dữ liệu cũ và khó xoá cache đúng lúc, được 0,6. Read replica cũng 0,6, do tốn máy và có độ trễ sao chép. Elasticsearch lợi tới 5 nhưng tốn 5, hại 4, còn chưa tới 0,6.
+Chấm trang đơn hàng từ 1 tới 5:
 
-Đừng tin mấy con số này quá. Chúng có ích vì buộc hai người phải nói ra vì sao người này chấm tác hại của Redis là 3 còn người kia chấm 1. Phương án gần như không tốn gì hay thắng ở bước này. Công nghệ cũ và nhàm chán (boring technology) cũng vậy, vì mọi người đã biết nó thường gặp lỗi gì.
+| Phương án | Lợi | Tốn | Hại | Ideality |
+| --- | --- | --- | --- | --- |
+| Index và keyset | 4 | 1 | 1 | 2 |
+| Redis | 3 | 2 | 3, vì dữ liệu cũ và khó xoá cache đúng lúc | 0,6 |
+| Read replica | Chia bớt lượt đọc | Tốn máy | Có độ trễ sao chép | 0,6 |
+| Elasticsearch | 5 | 5 | 4 | Chưa tới 0,6 |
+
+Đừng tin các con số này quá. Chúng có ích vì buộc hai người nói ra vì sao người này chấm tác hại của Redis là 3 còn người kia chấm 1.
+
+Phương án gần như không tốn gì hay thắng ở bước này. Công nghệ cũ (boring technology) cũng vậy, vì ai cũng biết nó thường gặp lỗi gì.
 
 ## Chọn TTL cho cache hoặc xoá cache theo sự kiện với CDC
 
-Giả sử vẫn cần cache. Thời gian sống (TTL) dài thì database nhẹ tải nhưng dữ liệu dễ cũ, TTL ngắn thì ngược lại. Cách nhanh nhất là chọn một điểm vừa phải (sweet spot), ví dụ 60 giây, rồi làm việc khác. Chỗ nào sai cũng dễ sửa thì mình chọn vậy.
+**Chỗ nào sai cũng dễ sửa thì chọn một TTL vừa phải. Dữ liệu cũ gây vấn đề nhiều lần thì xoá cache theo sự kiện.**
 
-Cách kia là thiết kế lại. Cho cache nghe thay đổi từ database qua CDC (change data capture), dữ liệu đổi thì mục cache tương ứng bị xoá gần như ngay, nên không còn phải tranh luận TTL bao nhiêu giây. Đổi lại phải vận hành thêm một pipeline CDC. Nên làm khi dữ liệu cũ gây vấn đề nhiều lần và team đủ sức vận hành.
+| Cách | Được | Mất |
+| --- | --- | --- |
+| TTL dài | Database nhẹ tải | Dữ liệu dễ cũ |
+| TTL ngắn | Dữ liệu mới hơn | Database nặng tải hơn |
+| Điểm vừa phải (sweet spot), ví dụ 60 giây | Làm nhanh | Vẫn có lúc thấy dữ liệu cũ |
+| CDC (change data capture): database đổi thì mục cache bị xoá gần như ngay | Không còn phải tranh luận TTL | Vận hành thêm một pipeline, team phải đủ sức |
 
 ## Tách coupling bằng functional core, imperative shell
 
-Nhiều đánh đổi tồn tại chỉ vì hai việc đáng ra độc lập đang nằm chung một chỗ, gọi là coupling. Luật giảm giá nằm lẫn trong code gọi database là một ví dụ: muốn test cho kỹ thì phải dựng database, muốn test nhanh thì bỏ bớt ca. Tách ra là có cả hai:
+**Nhiều đánh đổi chỉ tồn tại vì hai việc độc lập nằm chung một chỗ (coupling). Tách ra thì có được cả hai.**
+
+Luật giảm giá nằm lẫn trong code gọi database thì muốn test kỹ phải dựng database, muốn test nhanh phải bỏ bớt ca.
 
 ```java
 // Functional core: thuần tuý, không I/O, không đọc giờ hệ thống: test bằng JUnit trong mili giây
@@ -167,17 +186,18 @@ public Booking book(BookingRequest req) {
 }
 ```
 
-Phần tính tiền giờ test trong vài mili giây, phần còn lại mỏng nên chỉ cần vài integration test. Kiểu này gọi là functional core, imperative shell. Cùng một ý đó, CQRS tách model đọc khỏi model ghi, còn sidecar tách phần mạng khỏi app.
+- Functional core: phần tính tiền, test trong vài mili giây.
+- Imperative shell: phần còn lại, mỏng nên chỉ cần vài integration test.
 
-Mỗi lần tách lại sinh ra một cái giá mới, như thêm một chặng mạng hay dữ liệu đọc đi sau dữ liệu ghi. Coupling nào chưa gây ra vấn đề thì cứ để nguyên.
+Cùng ý đó, CQRS tách model đọc khỏi model ghi, sidecar tách phần mạng khỏi app. Mỗi lần tách lại có giá mới, như thêm một chặng mạng hay dữ liệu đọc đi sau dữ liệu ghi. Coupling nào chưa gây vấn đề thì để nguyên.
 
 ## Trình bày trade-off khi phỏng vấn và ghi vào ADR
 
-"Phương án này không có nhược điểm" là câu làm người nghe mất tin nhanh nhất. Một câu đủ ý nghe như thế này:
+**Nói đủ ba ý và ghi vào ADR: chọn gì vì ưu tiên nào, chấp nhận mất gì, lúc nào xem lại.**
 
 > "Em chọn cache 60 giây vì ưu tiên tốc độ và ít việc vận hành. Đổi lại, khách có thể thấy trạng thái cũ trong một phút. Nếu có phàn nàn về chuyện đó, mình chuyển sang xoá cache theo sự kiện."
 
-Ghi đúng ba ý đó vào ADR: chọn gì vì ưu tiên nào, chấp nhận mất gì, lúc nào xem lại.
+Câu "phương án này không có nhược điểm" làm người nghe mất tin nhanh nhất.
 
 ## Bài tập
 

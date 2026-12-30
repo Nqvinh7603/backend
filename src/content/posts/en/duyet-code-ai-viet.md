@@ -38,15 +38,13 @@ AI code rarely has syntax errors. It goes wrong in things the diff doesn't show:
 - Are green tests enough? → No, mutation testing shows whether they catch bugs.
 ::::
 
-An agent opened a 1,400-line PR titled "refactor the refund service, no behaviour change". The description was clear and 212 tests were green. The reviewer skimmed it, saw nicer method names than before, and approved after 9 minutes. The next week accounting sent a list of 37 orders: money refunded, status still "paid".
+An agent opened a 1,400-line PR titled "refactor the refund service, no behaviour change". 212 tests were green and the reviewer approved after 9 minutes. The next week accounting sent a list of 37 orders: money refunded, status still "paid".
 
-It turned out that `@Transactional` had moved from the outer method to one that is called internally, where it has no effect. The annotation was still there in the diff, just in another place. That is very hard to spot when you read 1,400 lines in nine minutes.
-
-Reading faster won't solve this. The reviewer needs fewer lines to read closely.
+It turned out that `@Transactional` had moved from the outer method to one that is called internally, where it has no effect. To catch a bug like that, the reviewer needs fewer lines to read closely.
 
 ## Checking code conventions automatically with ArchUnit
 
-AI makes some mistakes over and over, and automated tools are better than people at catching them. A call to a method that doesn't exist fails to compile. A new library whose name merely resembles a real one shows up in a dependency scan. Your team's own conventions, which get broken most often, can be written as ArchUnit tests:
+**Your team's own conventions are what AI breaks most often. Write them as ArchUnit tests so a violation fails the build.**
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
@@ -65,17 +63,25 @@ class ArchitectureTest {
 // mvn verify -> a violation fails the build, naming the class and method
 ```
 
-The second rule stops the kind of bug in the story above, where `@Transactional` lands on a non-public method. It doesn't catch public methods calling each other within a class, so the reviewer still has to check for those. Writing conventions as tests has another benefit: the agent can read the build failure and fix it before you ever open the PR.
+| Mistake AI repeats | What catches it |
+| --- | --- |
+| Calling a method that doesn't exist | The compiler |
+| Adding a library whose name resembles a real one | The dependency scan |
+| `@Transactional` on a non-public method | The second rule above |
+| Public methods calling each other within a class | None of these tools, so the reviewer has to check |
+
+The agent can also read the build failure and fix it before you ever open the PR.
 
 ## Checking AI-written tests with mutation and characterization tests
 
-The 212 green tests in that PR were written by AI too, from the code it had just written. They often mock something and then check the very thing they mocked, so if the code misunderstands the requirement, the tests misunderstand it in the same way.
+**AI writes tests from the code it has just written, so if the code misunderstands the requirement, the tests do too. Green tests prove nothing yet.**
 
-To find out whether tests catch bugs, break the code on purpose and see if they fail. Mutation testing does this automatically: change `>` to `>=`, drop a call, run the tests again. If the code is wrong and the tests are still green, nothing is checking that spot. In Java you can use PIT, and only on the packages that changed, since the whole project takes a long time.
-
-For a PR that says "no behaviour change", ask for another PR to come first, containing only tests that record what the code does today. These are called characterization tests. Merge that, then refactor. When the old tests still pass on the new code, the claim has something behind it.
+- Mutation testing breaks the code on purpose, such as changing `>` to `>=` or dropping a call, and runs the tests again. If they stay green, nothing is checking that spot. Java has PIT; run it only on the packages that changed, since the whole project takes a long time.
+- Characterization tests record what the code does today. For a "no behaviour change" PR, ask for a PR with only these tests and merge it first. If they still pass after the refactor, the claim has something behind it.
 
 ## Classifying risk to decide which code to read line by line
+
+**Read every line that touches money, access or data, including the code around the diff, because a diff doesn't show a line that is missing.**
 
 ```mermaid
 flowchart LR
@@ -85,11 +91,13 @@ flowchart LR
   R -- "high: money, access, migrations" --> H["A human reads every line"]
 ```
 
-The high-risk group is money, access rights, personal data, migrations, concurrent code and public APIs. When a PR touches these, read all of it, slowly, and read the code around the diff as well, because a diff doesn't show a line that is missing. A method that loads an order by id without checking its owner looks perfectly normal.
+| The PR touches | How to review it |
+| --- | --- |
+| Money, access rights, personal data, migrations, concurrent code, public APIs | Read all of it, slowly |
+| Documentation, IDE renames | Skim |
+| Renames mixed with logic changes | Send it back; an agent splits it in minutes |
 
-For the rest, such as documentation or IDE renames, a skim is fine. If a PR mixes renames with logic changes, send it back and ask for two. An agent splits a PR in minutes, so don't feel bad about asking.
-
-You can also have another AI do the first read, as long as you ask the right thing. Ask "is this code OK?" and you mostly get praise. I ask this:
+You can have another AI do the first read. Ask "is this code OK?" and you mostly get praise, so I ask this:
 
 ```text
 Here is the diff of a PR described as "refactor, no behaviour change".
@@ -98,7 +106,7 @@ Here is the diff of a PR described as "refactor, no behaviour change".
 Do not change code. Do not conclude "safe" without a test for step 2.
 ```
 
-Its list tells you where to read closely. You are still the one who presses approve, and when something breaks, you are the one people will ask.
+Its list tells you where to read closely. You are still the one who approves and answers for it.
 
 ## Exercises
 

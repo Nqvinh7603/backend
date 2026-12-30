@@ -119,13 +119,11 @@ Bỏ `PRIMARY KEY`, đổi claim thành `SELECT` kiểm tra rồi `INSERT`. Bắ
 - `transfer` phải gọi ngân hàng qua HTTP thì sai ở đâu?
 ::::
 
-Một trang đặt homestay cho client gửi kèm `request_id`, lưu cẩn thận vào bảng `booking`. Khách bấm đặt, server ghi xong, commit xong, rồi câu trả lời rơi mất giữa đường. App tự gửi lại. Server chạy lại từ đầu, thấy đêm đó đã có người đặt và báo "phòng đã hết". Người đặt đó chính là khách này.
-
-Khách đành đặt chỗ khác. Cuối tháng họ thấy hai booking và bị trừ tiền hai lần. Cả hai lần gửi mang cùng một `request_id`, nhưng code không kiểm tra giá trị này. Cột đó cũng không có ràng buộc UNIQUE.
+Khách bấm đặt homestay, server commit xong thì câu trả lời rơi mất giữa đường. App tự gửi lại, server thấy đêm đó đã có người đặt và báo "phòng đã hết". Người đặt đó chính là khách này, nên họ đặt chỗ khác và cuối tháng bị trừ tiền hai lần. Cả hai lần gửi mang cùng một `request_id`, nhưng code không kiểm tra và cột đó không có ràng buộc UNIQUE.
 
 ## Timeout dẫn tới gửi lại và at-least-once
 
-Nhìn từ phía app, yêu cầu bị mất trên đường đi và câu trả lời bị mất trên đường về trông như nhau, đều là hết giờ chờ. Không gửi lại thì có thể mất đơn. Gửi lại thì có thể trùng.
+**Mất yêu cầu và mất câu trả lời trông như nhau, đều là hết giờ chờ. Không gửi lại thì có thể mất đơn, gửi lại thì có thể trùng.**
 
 ```mermaid
 sequenceDiagram
@@ -139,13 +137,17 @@ sequenceDiagram
     S->>D: trừ tiền lần nữa?
 ```
 
-Kafka, webhook của cổng thanh toán, và cả Nginx khi được cấu hình thử lại cũng gặp tình huống này. Chúng đều chọn gửi lại, nên thứ bạn nhận được luôn là ít nhất một lần (at-least-once). Khi ai đó nói tới exactly-once, họ đang nói tới việc xử lý: vẫn nhận nhiều lần, nhưng chỉ lần đầu có tác dụng.
+Kafka, webhook của cổng thanh toán, và Nginx khi cấu hình thử lại đều chọn gửi lại, nên bạn luôn nhận ít nhất một lần (at-least-once). Exactly-once là nói về việc xử lý: vẫn nhận nhiều lần, nhưng chỉ lần đầu có tác dụng.
 
 ## UNIQUE và ON CONFLICT chống tạo booking trùng
 
-Một số thao tác chạy lại vẫn cho cùng kết quả. `UPDATE booking SET status = 'PAID' WHERE id = 981 AND status = 'PENDING_PAYMENT'` lần thứ hai đổi 0 dòng, và số 0 đó cho bạn biết đây là lần lặp. Thao tác nào là chuyển trạng thái thì mình viết theo kiểu này. Ngược lại, `balance = balance + 100000` chạy lại là cộng thêm tiền.
+**Ràng buộc UNIQUE trên `request_id` bảo đảm mỗi mã chỉ tạo được một dòng, nên gửi lại bao nhiêu lần cũng chỉ có một booking.**
 
-Khi tạo mới một booking, database cần một mã để nhận ra request đã gửi trước đó. Mã đó là `request_id`, và ràng buộc UNIQUE bảo đảm mỗi mã chỉ tạo được một dòng:
+| Thao tác | Chạy lại thì sao |
+| --- | --- |
+| `UPDATE booking SET status = 'PAID' WHERE id = 981 AND status = 'PENDING_PAYMENT'` | Đổi 0 dòng, cho biết đây là lần lặp |
+| `balance = balance + 100000` | Cộng thêm tiền |
+| Tạo mới booking | Cần mã `request_id` để nhận ra |
 
 ```java
 @Transactional
@@ -166,23 +168,34 @@ public BookingResponse book(long userId, BookingRequest req) {
 // Cần: ALTER TABLE booking ADD CONSTRAINT booking_user_request_uq UNIQUE (user_id, request_id);
 ```
 
-Câu `INSERT` đứng đầu tiên, trước cả bước khoá phòng. Nếu chèn được, đây là lần đầu, làm tiếp. Nếu không, đọc lại booking cũ và trả về y như lần trước. Khách không cần biết mình vừa gửi hai lần. Hết phòng thì `lockAndBook` ném lỗi, transaction rollback, dòng vừa chèn cũng mất theo nên khách thử lại được.
-
-Hai request tới cùng lúc cũng ổn. PostgreSQL thấy một transaction khác đang giữ cùng khoá UNIQUE thì bắt câu `INSERT` thứ hai chờ, tới khi bên kia commit hoặc rollback. Bắn 20 request cùng lúc với cùng một mã chỉ ra một giao dịch.
-
-Nhiều người viết `existsByRequestId` rồi mới `save`. Hai request cùng kiểm tra, cùng nhận kết quả "chưa có", rồi cùng lưu. Còn trên MySQL thì dùng `ON DUPLICATE KEY UPDATE id = id`, tránh `INSERT IGNORE` vì nó bỏ qua luôn những lỗi khác như sai khoá ngoại.
+- `INSERT` đứng trước cả bước khoá phòng. Hết phòng thì `lockAndBook` ném lỗi, rollback xoá luôn dòng vừa chèn nên khách thử lại được.
+- Hai request tới cùng lúc: PostgreSQL bắt câu `INSERT` thứ hai chờ bên kia commit hoặc rollback. Bắn 20 request cùng mã chỉ ra một giao dịch.
+- Đừng viết `existsByRequestId` rồi mới `save`: hai request cùng thấy "chưa có" rồi cùng lưu.
+- Trên MySQL dùng `ON DUPLICATE KEY UPDATE id = id`. Tránh `INSERT IGNORE` vì nó bỏ qua luôn lỗi khác như sai khoá ngoại.
 
 ## Idempotency-Key chống trùng request ở API
 
-API công khai thường nhận mã này qua header `Idempotency-Key` và dùng một bảng riêng, `idempotency_record`, khoá chính là `(client_id, idem_key)`. Ngoài mã, bảng lưu thêm hash của body và câu trả lời đã gửi. Mã cũ mà hash giống thì trả lại câu trả lời đã lưu. Mã cũ mà nội dung khác thì trả 422, vì client đang dùng lại mã cho một việc khác.
+**Lưu mã trong bảng `idempotency_record` cùng transaction với nghiệp vụ. Tách ra thì sẽ có lúc tiền đã trừ mà mã chưa kịp lưu.**
 
-Bảng này phải được ghi cùng transaction với nghiệp vụ. Tách ra thì sẽ có lúc tiền đã trừ mà mã chưa kịp lưu.
+Khoá chính là `(client_id, idem_key)`. Bảng lưu thêm hash của body và câu trả lời đã gửi:
 
-Nếu việc phải gọi ra cổng thanh toán, bạn không thể giữ transaction mở để chờ mạng. Lúc đó chia hai bước: ghi `IN_PROGRESS` rồi commit, gọi ra ngoài, xong thì đổi thành `COMPLETED`. Request trùng tới giữa chừng nhận 409. Gửi luôn mã đó sang cổng để họ cũng chống trùng, và cần một job hỏi lại cổng về những dòng nằm ở `IN_PROGRESS` quá lâu.
+| Request mang mã cũ | Trả về |
+| --- | --- |
+| Hash giống | Câu trả lời đã lưu |
+| Nội dung khác | 422, vì client dùng lại mã cho việc khác |
+| Lần đầu còn `IN_PROGRESS` | 409 |
+
+Khi phải gọi cổng thanh toán, đừng giữ transaction mở để chờ mạng:
+
+1. Ghi `IN_PROGRESS` rồi commit.
+2. Gọi cổng, gửi kèm mã đó để họ cũng chống trùng, xong thì đổi thành `COMPLETED`.
+3. Một job hỏi lại cổng về những dòng nằm ở `IN_PROGRESS` quá lâu.
 
 ## Khoá Redis không thay được idempotency
 
-Khoá phân tán ngăn hai lần chạy cùng lúc. Lần gửi lại thường tới sau, khi lần đầu đã xong và khoá đã nhả, nên nó lấy được khoá và trừ tiền lần nữa. Khoá không lưu lại việc đã làm xong, còn dòng trong bảng thì có. Mình chỉ đặt khoá phía trước khi muốn giảm tranh chấp, và phần chống trùng vẫn do database đảm nhiệm.
+**Khoá chỉ ngăn hai lần chạy cùng lúc, không lưu lại việc đã làm xong. Dòng trong bảng thì có.**
+
+Lần gửi lại thường tới khi lần đầu đã xong và khoá đã nhả, nên vẫn lấy được khoá và trừ tiền lần nữa. Chỉ đặt khoá phía trước để giảm tranh chấp, còn chống trùng vẫn là việc của database.
 
 ## Bài tập
 

@@ -117,29 +117,41 @@ You send `Hello.class` to a friend. They have Java installed too, yet `java Hell
 java.lang.UnsupportedClassVersionError: Hello has been compiled by a more recent version of the Java Runtime (class file version 69.0), this version of the Java Runtime only recognizes class file versions up to 65.0
 ```
 
-69 is the code for Java 25, the version you have. 65 is Java 21, the version they have. To see why that gap stops the program, we need to look at what `Hello.class` contains.
+69 is the code for Java 25, the version you have. 65 is Java 21, the version they have.
 
 ## Bytecode, the JVM and the version number in a .class file
 
-A CPU only understands its own set of instructions, called machine code. C and Go are translated straight into machine code, so you need one build for Windows, another for Mac and another for a Linux server. That translation is called compiling.
+**A JVM runs bytecode from its own Java version or older, and refuses bytecode from a newer one.**
 
-Java splits this into two steps. `javac` turns your code into bytecode, a set of intermediate instructions that belongs to no CPU. When you type `java`, the machine starts a program called the JVM (Java Virtual Machine), which reads the bytecode and carries it out. Every operating system has its own JVM, while the `.class` file is shared. You can be on a Mac and your friend on Windows.
+1. `javac` turns your code into bytecode, intermediate instructions that belong to no CPU, and writes the Java version at the start of the `.class` file.
+2. The `java` command starts the JVM (Java Virtual Machine), which checks the version, reads the bytecode and carries it out.
 
-The JVM does check the version number. Each `.class` file starts with a note of which Java it was compiled for. A JVM runs bytecode from its own version or older ones, and refuses anything newer right away, because there may be things in it that it doesn't know yet. Once your friend installs Java 25, the file runs.
+| | C, Go | Java |
+| --- | --- | --- |
+| Compiled to | Machine code, the CPU's own instructions | Bytecode |
+| Windows, Mac, Linux | A separate build for each | One shared `.class` file, a JVM for each |
+
+Once your friend installs Java 25 the file runs, even if the two machines have different operating systems.
 
 ## JVM, JRE and JDK compared, and choosing Java 25 LTS
 
-The download page has three abbreviations that are easy to mix up. You have just met the JVM. Add the standard library, the ready-made code such as `IO.println`, and you get the JRE, which is enough to run programs. Add `javac` and the other tools for people who write code, and you get the JDK. You write code, so install the JDK. Several vendors package it; I use Eclipse Temurin because it is free and has Docker images ready.
+**If you write code, install the JDK, and pick Java 25 for a new project because it is the latest LTS.**
 
-As for versions, a new Java comes out every six months, but most of them only get fixes until the next one arrives. The ones that get fixes for years are called LTS (long-term support): 8, 11, 17, 21 and 25. The next LTS is expected to be 29, in September 2027. Java 27 is newer than 25 but isn't an LTS, so using it means upgrading every six months.
+| Name | What it includes |
+| --- | --- |
+| JVM | The program that runs bytecode |
+| JRE | The JVM plus the standard library, ready-made code such as `IO.println`. Enough to run programs |
+| JDK | The JRE plus `javac` and the other tools for people who write code |
 
-So for a new project I pick 25. Spring Boot 4, the usual framework for web applications in Java, needs at least Java 17 and runs on 25. Step back to 21 only when a library you can't do without doesn't run on 25 yet.
+- LTS (long-term support) releases get fixes for years: 8, 11, 17, 21, 25. The next is expected to be 29, in September 2027.
+- Other releases only get fixes until the next one arrives, so using Java 27 means upgrading every six months.
+- Spring Boot 4 needs at least Java 17. Step back to 21 only when a library you must have doesn't run on 25 yet.
+
+Eclipse Temurin is a good JDK package because it is free and has Docker images ready.
 
 ## Java on servers and the JIT warm-up period
 
-You will find Java mostly behind websites and apps: banks, e-wallets, online marketplaces. Kafka and Elasticsearch, two pieces of software every backend developer meets sooner or later, run on the JVM too. Android apps were once written mainly in Java, and new ones are now usually in Kotlin.
-
-On a server, a Java program is usually slow right after it starts.
+**A Java program is slow right after it starts and then speeds up, so don't take measurements during that period.**
 
 ```mermaid
 flowchart LR
@@ -148,13 +160,15 @@ flowchart LR
   C -->|"hot code"| D["JIT to machine code"]
 ```
 
-At first the JVM reads each bytecode instruction and carries it out, which is called interpreting. It also counts as it goes. When a piece of code is called often, a part of the JVM named the JIT (just-in-time compiler) translates it to machine code, and from then on that piece runs much faster. This early stretch is called warm-up, and a measurement taken during it doesn't reflect the program's real speed.
+At first the JVM reads each bytecode instruction and carries it out, which is called interpreting. When code is called often, the JIT (just-in-time compiler) translates it to machine code, and it runs much faster. This early stretch is called warm-up.
+
+Java is mostly found behind the websites and apps of banks, e-wallets and marketplaces. Kafka and Elasticsearch run on the JVM too. New Android apps are now usually in Kotlin.
 
 ## Set the same Java version in pom.xml and the Dockerfile
 
-The 69.0 and 65.0 error from the start of this post is common at work too. Say your laptop has JDK 25 and every test passes. The app is packed into a Docker image, a bundle holding the app and everything it needs to run, but the Java inside that bundle is still 21. On the server, the app stops the moment it starts.
+**Write the same Java version everywhere you build and run, or the app stops the moment it starts on the server.**
 
-To avoid this, write the version into the files that live next to the code, and write the same one everywhere:
+Say your laptop has JDK 25 and every test passes, but the Docker image (a bundle holding the app and everything it needs to run) still has Java 21. On the server you get the 69.0 and 65.0 error again.
 
 ```bash
 java -version                        # openjdk version "25.0.4.1" 2026-08-18 LTS
@@ -165,9 +179,9 @@ javap -v Hello.class | grep major    # major version: 69
 # Dockerfile: FROM eclipse-temurin:25-jre
 ```
 
-Don't write `latest` in a Dockerfile, because it means one version today and another in a few months. If you ask an AI to upgrade Java, have it list every file that mentions the version before it changes anything.
+Don't write `latest` in a Dockerfile, because in a few months it means another version. If you ask an AI to upgrade Java, have it list every file that mentions the version before it changes anything.
 
-With the JDK installed, go on to [part 2](https://steelreed.com/en/posts/hello-world-va-ba-loai-loi-java/) to write your first program yourself and learn the three common kinds of errors.
+[Part 2](https://steelreed.com/en/posts/hello-world-va-ba-loai-loi-java/) writes a first program and covers the three common kinds of errors.
 
 ## Exercises
 

@@ -94,13 +94,13 @@ h.addNotRetryableExceptions(
 - Group mới không chọn điểm bắt đầu, mặc định `latest` bỏ qua dữ liệu đã chép.
 ::::
 
-Team thanh toán thấy lag tăng. Họ nâng topic từ 8 lên 32 partition, chạy hẳn 32 pod, và chờ. Lag không giảm chút nào. Database phía sau đã quá tải từ trước, giờ còn phải nhận kết nối từ cả 32 pod.
-
-Thứ tự xử lý cũng bị ảnh hưởng. Partition của một key tính bằng hash của nó chia dư cho số partition, đổi 8 thành 32 thì phần lớn tài khoản chuyển chỗ. Trong lúc chuyển, event mới của một tài khoản được xử lý trước event cũ còn nằm ở partition cũ.
+Team thanh toán thấy lag tăng. Họ nâng topic từ 8 lên 32 partition và chạy 32 pod, nhưng lag không giảm. Database phía sau đã quá tải từ trước, giờ còn phải nhận kết nối từ cả 32 pod.
 
 ## Tìm nguyên nhân consumer lag trước khi thêm pod
 
-Lag là số record đã có trong partition mà group chưa đọc tới. Nó cho biết bạn đang chậm, không cho biết vì sao.
+**Lag cho biết bạn đang chậm, không cho biết vì sao. Đo tốc độ ghi và thời gian xử lý một record trước khi thêm consumer.**
+
+Lag là số record đã có trong partition mà group chưa đọc tới.
 
 ```mermaid
 flowchart TB
@@ -111,25 +111,48 @@ flowchart TB
   D -- "không" --> F["Scale consumer, tăng partition nếu cần"]
 ```
 
-Hai câu hỏi trong hình trả lời được bằng số. Nhìn tốc độ ghi vào topic trước. Nếu nó vọt lên vì một đợt khuyến mãi thì đợi, chỉ canh sao cho lag không vượt thời hạn lưu, vì quá hạn là record bị xoá trước khi bạn đọc. Tốc độ ghi vẫn vậy thì đo thời gian xử lý một record. Nó chậm hẳn so với trước thì đi tìm câu query hay API gây ra. Cả hai đều bình thường mà vẫn không kịp mới tới lượt thêm consumer.
+1. Tốc độ ghi vọt lên tạm thời thì đợi, miễn lag không vượt thời hạn lưu. Quá hạn là record bị xoá trước khi bạn đọc.
+2. Một record xử lý chậm hẳn so với trước thì tìm câu query hay API gây ra.
+3. Cả hai đều bình thường mà vẫn không kịp thì mới thêm consumer.
+
+Tăng partition còn làm phần lớn key chuyển chỗ, vì partition là hash của key chia dư cho số partition. Trong lúc chuyển, event mới có thể được xử lý trước event cũ.
 
 ## Tính số partition từ throughput đo được
 
-Giả sử đỉnh là 5.000 message mỗi giây, mỗi cái 500 byte. Phía ghi là 2,5 MB mỗi giây, một partition thường chịu được khoảng 10 MB, nên một cái là đủ. Phía đọc thì load test cho thấy một consumer xử lý được 400 message mỗi giây, tức là cần 13. Lấy số lớn hơn, chừa thêm chút rồi chọn 16, chia đều được cho 2, 4 hay 8 pod.
+**Tính số partition cho cả phía ghi và phía đọc, lấy số lớn hơn rồi chừa thêm.**
 
-Partition chỉ tăng được. Topic có key thì mình cấp dư từ đầu để khỏi phải tăng. Lỡ tạo quá nhiều thì phải tạo topic mới, chép dữ liệu sang bằng MirrorMaker 2 rồi chuyển từng bên. Nhớ chọn điểm bắt đầu cho group đọc topic mới, vì mặc định `latest` sẽ bỏ qua toàn bộ phần vừa chép.
+| Phía | Đỉnh 5.000 message mỗi giây, mỗi cái 500 byte | Cần |
+| --- | --- | --- |
+| Ghi | 2,5 MB mỗi giây, một partition thường chịu khoảng 10 MB | 1 |
+| Đọc | Load test: một consumer xử lý 400 message mỗi giây | 13 |
+| Chọn | Chia đều được cho 2, 4 hay 8 pod | 16 |
+
+Partition chỉ tăng được, nên topic có key thì cấp dư từ đầu. Lỡ tạo quá nhiều thì tạo topic mới, chép dữ liệu bằng MirrorMaker 2 rồi chuyển từng bên. Nhớ chọn điểm bắt đầu cho group, vì mặc định `latest` bỏ qua phần vừa chép.
 
 ## Gửi file 20 MB bằng claim check
 
-Kafka giới hạn một record khoảng 1 MB. Nâng lên thì phải sửa ở cả topic, broker, producer lẫn consumer, và một record to làm những record nhỏ phía sau chờ theo. Với file 20 MB, tải nó lên S3 trước, xong mới gửi message chứa object key, kích thước và checksum. Cách này gọi là claim check. Đặt lịch xoá trên bucket dài hơn thời hạn lưu của topic.
+**Để file lớn trên S3, message chỉ chứa thông tin để tải file. Cách này gọi là claim check.**
+
+1. Tải file lên S3.
+2. Tải xong mới gửi message chứa object key, kích thước và checksum.
+3. Đặt lịch xoá trên bucket dài hơn thời hạn lưu của topic.
+
+Kafka giới hạn một record khoảng 1 MB. Nâng lên thì phải sửa ở topic, broker, producer lẫn consumer, và record to làm các record nhỏ phía sau chờ theo.
 
 ## Tác vụ chạy lâu vượt max.poll.interval.ms
 
-Việc chạy lâu thì vướng một giới hạn khác. Quá `max.poll.interval.ms`, mặc định 5 phút, mà chưa gọi `poll()` lần nữa thì consumer bị đưa ra khỏi group và record được giao lại từ đầu. Thời gian xử lý đều đặn thì giảm `max.poll.records` và nâng giới hạn đó lên là đủ. Thời gian lúc nhanh lúc chậm, hoặc phải gọi nhiều hệ thống ngoài, thì chia thành nhiều bước, mỗi bước đọc một topic và ghi sang topic kế. Bước nào chậm sẽ hiện ngay ở lag của nó. Đừng mất công tăng `session.timeout.ms`, thread nền vẫn gửi heartbeat đều trong lúc bạn xử lý.
+**Quá 5 phút (mặc định) mà chưa gọi `poll()` lần nữa, consumer bị đưa ra khỏi group và record được giao lại từ đầu.**
+
+| Thời gian xử lý | Cách làm |
+| --- | --- |
+| Đều đặn | Giảm `max.poll.records`, nâng `max.poll.interval.ms` |
+| Lúc nhanh lúc chậm, hoặc gọi nhiều hệ thống ngoài | Chia thành nhiều bước nối nhau bằng topic, bước nào chậm sẽ hiện ở lag của nó |
+
+Tăng `session.timeout.ms` không giúp gì, vì thread nền vẫn gửi heartbeat đều trong lúc bạn xử lý.
 
 ## Đưa poison pill sang dead letter topic với Spring Kafka
 
-Record nào cũng lỗi thì bạn thấy ngay là có sự cố. Một record luôn lỗi, còn gọi là poison pill, thì khó thấy hơn: consumer thử lại nó mãi, và các record phía sau trong cùng partition phải chờ. Với Spring Kafka, cấu hình như sau:
+**Record luôn lỗi (poison pill) bắt cả partition phải chờ. Thử lại vài lần rồi gửi nó sang dead letter topic.**
 
 ```java
 @Bean
@@ -146,7 +169,9 @@ DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> template) {
 // Lỗi DB cả 4 lần (1 lần đầu + 3 lần thử lại) -> orders-dlt, partition chạy tiếp; lỗi deserialize -> DLT ngay
 ```
 
-Database chết vài giây thì đáng thử lại. JSON sai thì thử bao nhiêu lần cũng sai, nên đi thẳng sang dead letter topic. Trong lúc thử lại, partition vẫn đứng chờ, bù lại thứ tự theo key được giữ. `@RetryableTopic` không chặn partition nhưng mất thứ tự đó. Và phải có người đọc `orders-dlt`, nếu không thì các record lỗi nằm đó và không ai xử lý.
+Database chết vài giây thì đáng thử lại. JSON sai thì thử bao nhiêu lần cũng sai, nên vào dead letter topic ngay.
+
+Trong lúc thử lại, partition đứng chờ, bù lại giữ được thứ tự theo key. `@RetryableTopic` không chặn partition nhưng mất thứ tự đó. Phải có người đọc `orders-dlt`, nếu không các record lỗi không ai xử lý.
 
 ## Bài tập
 

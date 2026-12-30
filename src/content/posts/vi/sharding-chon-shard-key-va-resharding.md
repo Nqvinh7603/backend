@@ -117,31 +117,37 @@ outbox, relay ran twice  : applied=1 then 0, An=990.00 Binh=1010.00 total=2000.0
 - Truy vấn "mọi transfer hôm nay" sau khi shard thế nào?
 ::::
 
-Bảng `order` được chia ra 4 database theo `hash(user_id) % 4`. Trang "đơn hàng của tôi" chạy tốt, vì có `user_id` là biết ngay phải hỏi database nào. Trang "đơn của shop" thì chỉ có `shop_id`, nên phải hỏi cả bốn rồi gộp lại, và chậm bằng database chậm nhất.
-
-Vài tuần sau, hai tài khoản đăng ký cùng một email mà đều thành công. Ràng buộc `UNIQUE` vẫn còn, nhưng mỗi database chỉ kiểm trong phần của mình. Rồi dữ liệu đầy, cần database thứ năm, và đổi `% 4` thành `% 5` thì khoảng 80% số dòng phải chuyển sang database khác.
-
-Ba vấn đề này đều đến từ cách chia được chọn lúc đầu, nên cần nghĩ kỹ trước khi chia.
+Bảng `order` được chia ra 4 database theo `hash(user_id) % 4`. Trang "đơn của shop" chỉ có `shop_id` nên phải hỏi cả bốn, và chậm bằng database chậm nhất. Hai tài khoản đăng ký được cùng một email, vì `UNIQUE` chỉ kiểm trong từng database. Khi cần database thứ năm, đổi `% 4` thành `% 5` thì khoảng 80% số dòng phải chuyển chỗ.
 
 ## Khi nào nên shard thay vì dùng replica và partition
 
-Đọc nhiều thì thêm cache và replica. Bảng to mà dữ liệu cũ ít ai đụng tới thì chuyển đi hoặc [partition](https://steelreed.com/interview/data-modeling/partition-vs-sharding/) trong cùng một máy. Chia shard chỉ đáng khi lượng ghi hoặc dung lượng đã vượt sức một máy, mà replica không giúp được vì replica nào cũng phải ghi lại đủ mọi thứ.
+**Chỉ chia shard khi lượng ghi hoặc dung lượng đã vượt sức một máy. Replica không giúp được, vì replica nào cũng phải ghi lại đủ mọi thứ.**
 
-Bạn có thể lấy vài mốc để bắt đầu: tới khoảng 50 triệu dòng thì tính tới partition, tới 200 triệu dòng hoặc 3.000 lượt ghi mỗi giây thì bắt đầu bàn shard. Đây là mốc kinh nghiệm, số đo trên máy của bạn mới quyết định.
+| Tình huống | Cách làm | Mốc để bắt đầu nghĩ |
+| --- | --- | --- |
+| Đọc nhiều | Cache và replica | |
+| Bảng to, dữ liệu cũ ít ai đụng tới | Chuyển đi hoặc [partition](https://steelreed.com/interview/data-modeling/partition-vs-sharding/) trong cùng một máy | Khoảng 50 triệu dòng |
+| Ghi nhiều hoặc hết chỗ chứa | Shard | 200 triệu dòng hoặc 3.000 lượt ghi mỗi giây |
+
+Đây là mốc kinh nghiệm, số đo trên máy của bạn mới quyết định.
 
 ## Chọn shard key theo truy vấn chạy nhiều nhất
 
-Shard key là cột quyết định mỗi dòng nằm ở database nào. Viết ra vài truy vấn chạy nhiều nhất rồi tìm cột mà truy vấn nào cũng có. Với shop online đó là `user_id`, với chat là `channel_id`. Khoá tốt còn phải có nhiều giá trị khác nhau và không đổi theo thời gian. Chia theo mã nước thì cả thế giới chỉ có khoảng 200 giá trị, riêng một nước lớn đã đủ làm đầy một máy.
+**Shard key quyết định mỗi dòng nằm ở database nào. Chọn cột có mặt trong mọi truy vấn chạy nhiều nhất, có nhiều giá trị và không đổi theo thời gian.**
 
-Băm khoá rồi chia là lựa chọn mặc định của mình. Chia theo khoảng ngày thì lấy dữ liệu một tháng rất tiện, nhưng đơn mới luôn rơi vào máy cuối cùng, nên máy đó nhận hết lượt ghi còn các máy khác gần như rảnh.
+Shop online thường chọn `user_id`, chat chọn `channel_id`. Mặc định nên băm khoá rồi chia.
 
-Băm cũng chỉ chia đều số khoá. Một tài khoản 100 triệu người theo dõi vẫn dồn hết về một máy, và phải tách riêng thành nhiều khoá con như `celeb:42#0` tới `celeb:42#15`.
+| Cách chia | Vấn đề |
+| --- | --- |
+| Theo mã nước | Chỉ khoảng 200 giá trị, một nước lớn đủ làm đầy một máy |
+| Theo khoảng ngày | Lấy dữ liệu một tháng tiện, nhưng máy cuối nhận hết lượt ghi |
+| Băm khoá | Tài khoản 100 triệu người theo dõi vẫn dồn về một máy, phải tách thành `celeb:42#0` tới `celeb:42#15` |
 
-Có bảng thì chọn khoá nào cũng có nhược điểm lớn. Một giao dịch chuyển tiền thuộc về hai tài khoản. Chia theo tài khoản nào thì tài khoản kia cũng có thể nằm ở máy khác, và khi đó không dùng chung một transaction được nữa. Mình để bảng đó trên một database lâu nhất có thể.
+Giao dịch chuyển tiền thuộc về hai tài khoản, có thể nằm ở hai máy và không dùng chung một transaction được. Hãy để bảng đó trên một database lâu nhất có thể.
 
 ## Dùng 1.024 logical shard để thêm máy không phải băm lại
 
-Muốn thêm máy mà không dời hết dữ liệu thì đừng chia lấy dư theo số máy. Lấy dư theo một số cố định, đủ lớn cho nhiều năm, rồi giữ một bảng nhỏ ghi ngăn nào ở máy nào. Mỗi ngăn như vậy gọi là một logical shard.
+**Lấy dư theo một số cố định đủ lớn cho nhiều năm, rồi giữ một bảng nhỏ ghi ngăn nào ở máy nào. Mỗi ngăn là một logical shard.**
 
 ```mermaid
 flowchart LR
@@ -153,15 +159,25 @@ flowchart LR
   M -->|"768–1023"| D3[("DB 3")]
 ```
 
-Phép `% 1024` không bao giờ đổi. Khi DB 2 đầy, chuyển một nửa số ngăn của nó sang máy mới, các ngăn khác giữ nguyên chỗ. Khi chuyển cũng không phải tắt hệ thống: chép dữ liệu ở chế độ nền rồi cập nhật tiếp các thay đổi bằng CDC, so số dòng và checksum, chặn ghi vào mấy ngăn đó vài giây để chép xong những thay đổi cuối cùng, sửa bảng ánh xạ rồi cho ghi lại. Giữ bản cũ ít hôm rồi mới xoá.
+Phép `% 1024` không bao giờ đổi. Khi DB 2 đầy, chuyển một nửa số ngăn của nó sang máy mới mà không phải tắt hệ thống:
 
-Có Vitess hoặc Citus thì dùng công cụ sẵn của chúng. Cho ứng dụng ghi song song hai nơi nghe dễ hơn, nhưng chỉ cần sót một chỗ ghi là hai bên lệch nhau.
+1. Chép dữ liệu ở chế độ nền, cập nhật tiếp các thay đổi bằng CDC (đọc thay đổi từ log của database).
+2. So số dòng và checksum.
+3. Chặn ghi vào các ngăn đó vài giây để chép nốt thay đổi cuối.
+4. Sửa bảng ánh xạ rồi cho ghi lại. Giữ bản cũ ít hôm rồi mới xoá.
+
+Có Vitess hoặc Citus thì dùng công cụ sẵn của chúng. Đừng cho ứng dụng ghi song song hai nơi, sót một chỗ ghi là hai bên lệch nhau.
 
 ## Xử lý truy vấn không có shard key
 
-Với trang của shop, thêm một bảng `order_by_shop` chia theo `shop_id`, cập nhật qua outbox hoặc CDC. Nó trễ hơn bảng chính một chút, trang quản lý đơn chịu được. Để email không trùng, tạo bảng `email → user_id` chia theo chính email, đăng ký phải ghi vào đó trước. Hỏi tất cả các máy rồi gộp chỉ nên dành cho mấy trang quản trị ít người mở.
+**Truy vấn thiếu shard key thì cần thêm một bảng chia theo cột nó có, hoặc ghi sẵn số ngăn vào mã.**
 
-Tra đơn theo `order_id` cũng thiếu `user_id`. Có thể nhét luôn số ngăn vào mã đơn:
+| Cần | Cách làm |
+| --- | --- |
+| Đơn của shop | Bảng `order_by_shop` chia theo `shop_id`, cập nhật qua outbox hoặc CDC. Trễ hơn bảng chính một chút |
+| Email không trùng | Bảng `email → user_id` chia theo email, đăng ký phải ghi vào đó trước |
+| Trang quản trị ít người mở | Hỏi tất cả các máy rồi gộp |
+| Tra theo `order_id` | Ghi số ngăn vào mã đơn, như code dưới |
 
 ```java
 // 41 bit mili giây | 10 bit logical shard | 12 bit thứ tự
@@ -181,7 +197,7 @@ synchronized long nextId(long logicalShard) {   // 0..1023
 long shardOf(long orderId) { return (orderId >> 12) & 0x3FF; }
 ```
 
-Nhìn mã đơn là biết hỏi máy nào. Có một bẫy: trong mã không có số hiệu của máy đã cấp. Hai instance cùng cấp mã cho một ngăn trong cùng mili giây sẽ ra hai mã giống hệt nhau. Hoặc để chính database giữ ngăn đó cấp mã bằng sequence của nó, hoặc bớt vài bit thứ tự để ghi số hiệu instance.
+Hai instance cùng cấp mã cho một ngăn trong cùng mili giây sẽ ra hai mã giống hệt nhau. Hãy để database giữ ngăn đó cấp mã bằng sequence, hoặc bớt vài bit thứ tự để ghi số hiệu instance.
 
 ## Bài tập
 

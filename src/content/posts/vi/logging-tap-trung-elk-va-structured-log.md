@@ -80,13 +80,13 @@ flowchart TD
 - Lấy key do người dùng gửi làm tên field, vượt giới hạn 1.000 field.
 ::::
 
-`Payment failed`. Người trực tìm thấy đúng dòng đó, lặp lại hàng trăm lần trên 30 pod, vào lúc 2 giờ sáng khi 5% giao dịch đang lỗi. Không có mã đơn, cũng không có mã request. Grep từng pod mất 40 phút mới ghép được chuyện gì xảy ra với một khách.
-
-Sáng hôm sau, nhiều người sẽ đề xuất ghi nhiều log hơn. Tuần trước team này đã thử rồi: có người bật DEBUG trên production, log lên 1,24 TB một ngày, và cụm Elasticsearch đầy đĩa trước khi app có vấn đề gì. Số dòng log không thiếu, nhưng từng dòng thiếu thông tin để tìm ra đơn hàng bị lỗi.
+`Payment failed`. Người trực tìm thấy đúng dòng đó, lặp lại hàng trăm lần trên 30 pod, vào lúc 2 giờ sáng khi 5% giao dịch đang lỗi. Không có mã đơn hay mã request, nên grep từng pod mất 40 phút mới ghép được chuyện của một khách. Ghi nhiều log hơn cũng không giúp gì: tuần trước có người bật DEBUG trên production, log lên 1,24 TB một ngày và Elasticsearch đầy đĩa.
 
 ## Ghi structured log dạng JSON trong Spring Boot
 
-Dòng `payment failed orderId=98765 provider=vnpay code=24` cho biết đơn nào, qua cổng nào, lỗi gì. Ghi nó thành JSON thì `orderId` là một field riêng, lọc thẳng được mà khỏi viết regex. Spring Boot làm sẵn việc này từ 3.4:
+**Dòng log phải cho biết đơn nào, qua cổng nào, lỗi gì. Ghi thành JSON thì mỗi thứ là một field riêng, lọc được mà khỏi viết regex.**
+
+Spring Boot làm sẵn việc này từ 3.4:
 
 ```properties
 # application-prod.properties (Spring Boot 3.4+ và 4.x), local giữ log chữ
@@ -106,27 +106,36 @@ log.atInfo()
 //  "orderId":98765,"provider":"vnpay", ...}
 ```
 
-`addKeyValue` thêm field cho riêng dòng đó. Còn `traceId` và `spanId` bạn không phải viết: có Micrometer Tracing thì chúng tự vào mọi dòng của cùng một request. Tìm được một dòng lỗi, lọc tiếp theo `traceId` của nó là thấy mọi dòng log của request đó, kể cả ở service khác.
-
-Bật rồi mà log vẫn là chữ thường thì xem project có file `logback-spring.xml` không. File đó thay cấu hình mặc định, nên phải khai `StructuredLogEncoder` trong đó.
+- `addKeyValue` thêm field cho riêng dòng đó.
+- `traceId` và `spanId` tự có khi dùng Micrometer Tracing. Lọc theo `traceId` là thấy mọi dòng log của request đó, kể cả ở service khác.
+- Bật rồi mà log vẫn là chữ thường thì tìm file `logback-spring.xml`. File đó thay cấu hình mặc định, nên phải khai `StructuredLogEncoder` trong đó.
 
 ## Giữ traceId trong MDC khi chuyển sang thread khác
 
-`traceId` và `spanId` nằm trong MDC, một cái map gắn với thread đang chạy. Việc chuyển sang `@Async`, `CompletableFuture` hay executor riêng là sang thread khác, và dòng log ở đó không có hai mã này. Khai một `TaskDecorator` để chép map này sang thread mới, và khôi phục map cũ của thread đó khi việc xong.
+**`traceId` nằm trong MDC, một map gắn với thread đang chạy, nên sang `@Async`, `CompletableFuture` hay executor riêng là mất.**
 
-Tự `MDC.put` thứ gì vào thì phải dọn trong `finally`. Thread được dùng lại cho request sau, quên dọn là log của khách này mang mã của khách kia, và người điều tra lỗi sẽ tìm nhầm khách.
+- Khai một `TaskDecorator` để chép map này sang thread mới, và khôi phục map cũ của thread đó khi việc xong.
+- Tự `MDC.put` thứ gì thì phải dọn trong `finally`. Thread được dùng lại, quên dọn là log của khách này mang mã của khách kia.
 
 ## Chọn log level và chặn dữ liệu nhạy cảm
 
-Mình chọn level bằng cách nghĩ xem ai sẽ đọc dòng này. ERROR là cần người xem, như mất database sau khi đã thử lại. WARN là chuyện lạ nhưng app tự xử lý xong. INFO là các sự kiện nghiệp vụ như thanh toán thành công. DEBUG để tắt, lúc cần thì bật cho đúng một package qua `/actuator/loggers` rồi tắt lại. Khách gõ sai mật khẩu hay gọi vào đường dẫn không có là chuyện thường ngày, để ERROR thì vài hôm sau chẳng ai nhìn ERROR nữa.
+**ERROR chỉ dành cho chuyện cần người xem. Mật khẩu, token và số thẻ không được ghi ở bất cứ level nào.**
 
-Mỗi exception chỉ ghi một lần, ở nơi xử lý nó, thường là `@RestControllerAdvice`. Các tầng dưới bọc thêm ngữ cảnh rồi ném tiếp. Tầng nào cũng ghi rồi ném thì một lỗi hiện thành ba stack trace, đếm lỗi cũng sai theo.
+| Level | Dùng cho |
+| --- | --- |
+| ERROR | Cần người xem, như mất database sau khi đã thử lại |
+| WARN | Chuyện lạ nhưng app tự xử lý xong |
+| INFO | Sự kiện nghiệp vụ như thanh toán thành công |
+| DEBUG | Để tắt, cần thì bật cho một package qua `/actuator/loggers` rồi tắt lại |
 
-Có những thứ không được ghi ở bất cứ level nào: mật khẩu, token, header `Authorization` và `Cookie`, OTP, số thẻ, số CCCD. Phải chặn ngay trong app. Đợi tới Logstash mới che thì dữ liệu đã nằm trong file trên node rồi. Cách lộ hay gặp nhất trông rất vô hại, `log.info("Updated {}", user)`, khi `User` dùng `@Data` của Lombok và `toString` in cả password hash.
+- Khách gõ sai mật khẩu mà để ERROR thì vài hôm sau chẳng ai nhìn ERROR nữa.
+- Mỗi exception chỉ ghi một lần, ở nơi xử lý nó, thường là `@RestControllerAdvice`. Tầng nào cũng ghi rồi ném thì đếm lỗi sai.
+- Header `Authorization` và `Cookie`, OTP, số CCCD cũng phải chặn ngay trong app. Đợi tới Logstash mới che thì dữ liệu đã nằm trong file trên node.
+- Cẩn thận với `log.info("Updated {}", user)`: `User` dùng `@Data` của Lombok thì `toString` in cả password hash.
 
 ## Gom log về Elasticsearch hoặc Loki
 
-App chỉ ghi ra stdout. Trên mỗi node có một agent như Fluent Bit đọc log, gắn thêm tên pod rồi gửi đi. Nhờ vậy pod bị xoá thì log vẫn còn, và nơi lưu log có hỏng thì app vẫn chạy.
+**App chỉ ghi ra stdout, một agent như Fluent Bit trên mỗi node đọc và gửi đi. Pod bị xoá thì log vẫn còn, nơi lưu log hỏng thì app vẫn chạy.**
 
 ```mermaid
 flowchart LR
@@ -136,9 +145,13 @@ flowchart LR
   A -.->|OTLP| C["OTel Collector"]
 ```
 
-Chọn nơi lưu thì xem team tìm log kiểu gì. Loki chỉ đánh chỉ mục vài nhãn như tên service và môi trường, nên rẻ hơn nhiều. Hợp khi bạn thường biết service nào, lúc mấy giờ, rồi mới lọc nội dung. Đừng lấy `userId` hay `traceId` làm nhãn, có quá nhiều giá trị khác nhau thì Loki chậm hẳn. Elasticsearch đánh chỉ mục toàn bộ nội dung, tìm chữ gì ở đâu cũng nhanh, đổi lại tốn đĩa, tốn RAM và cần người vận hành cụm.
+| | Loki | Elasticsearch |
+| --- | --- | --- |
+| Đánh chỉ mục | Vài nhãn như tên service, môi trường | Toàn bộ nội dung |
+| Chi phí | Rẻ hơn nhiều | Tốn đĩa, RAM, cần người vận hành cụm |
+| Hợp khi | Biết service nào, lúc mấy giờ; team nhỏ đã dùng Grafana | Thường xuyên tìm toàn văn, bên bảo mật cần phân tích |
 
-Team nhỏ đã dùng Grafana thì mình chọn Loki. Cần tìm toàn văn thường xuyên, hoặc bên bảo mật cần phân tích, thì Elasticsearch đáng với chi phí bỏ ra. Team không có người vận hành thì dùng dịch vụ log của cloud, và theo dõi chi phí hằng tháng.
+Với Loki, đừng lấy `userId` hay `traceId` làm nhãn, vì quá nhiều giá trị khác nhau thì Loki chậm hẳn. Team không có người vận hành thì dùng dịch vụ log của cloud, và theo dõi chi phí hằng tháng.
 
 ## Bài tập
 

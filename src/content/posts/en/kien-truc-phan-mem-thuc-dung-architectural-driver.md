@@ -88,35 +88,51 @@ Put the drivers in one table and work out the architecture from it. These number
 - Applying a good pattern everywhere without naming the driver behind it.
 ::::
 
-A team of four takes on software for a few clinics in Europe that keep their appointments in spreadsheets. The deadline is two months. At the first meeting someone draws six microservices on Kubernetes, "so we can scale later", and everyone finds it reasonable. When the two months are up, there is still no version for the clinics to try.
-
-In that meeting, nobody asked for a single number.
+A team of four takes on appointment software for a few clinics in Europe, due in two months. At the first meeting someone draws six microservices on Kubernetes, "so we can scale later", and nobody asks for a single number. When the two months are up, there is still no version for the clinics to try.
 
 ## Defining architectural drivers with numbers
 
-The first question is how many users there are. Three to five clinics, about 100 staff, each doing around 200 actions a day. That's 20,000 requests a day, and spread over eight working hours it comes to 0.7 a second. Take ten times that for the peak and you get 7. One instance and one PostgreSQL carry that with ease.
+**Ask about users, allowed downtime and legal constraints first. Those numbers decide the architecture.**
 
-The next question is how long the system may be down. The clinics accept 99.5%, which is about 3.6 hours a month. One zone with good backups will do. Medical data has to stay in the EU and follow GDPR, so you need encryption, an audit log, and the right region from day one.
+| Driver | Number | Conclusion |
+| --- | --- | --- |
+| Load | 100 staff × 200 actions = 20,000 requests a day. Over eight hours that is 0.7 a second, or 7 at a tenfold peak | One instance, one PostgreSQL |
+| Allowed downtime | 99.5%, about 3.6 hours a month | One zone, good backups |
+| Law | Medical data in the EU, under GDPR | Encryption, audit log, the right region from day one |
 
-The requirements and constraints that decide an architecture like this are called architectural drivers. Books sort them into four groups: what the system must do, business constraints like deadline and money, technical constraints like "it has to be Java", and quality attributes, meaning how good it has to be. The last group is the one people miss, because the client says "fast" and "stable" and everyone nods. Keep asking until you get something like "the report takes at most 7 seconds at peak". The same ten features may run on one server or need three regions, depending on the numbers in that group.
+No driver asks for six services. Build one application deployed as one unit (a modular monolith): five modules along business lines, one managed PostgreSQL, a schema per module.
 
-Read it all back and no driver asks for six services. What to build is one application deployed as one unit (a modular monolith), five modules along business lines, one managed PostgreSQL, and a schema per module.
+The requirements and constraints that decide the architecture are called architectural drivers, in four groups:
+
+- What the system must do.
+- Business constraints: deadline, money.
+- Technical constraints: "it has to be Java".
+- Quality attributes: how good it has to be. People miss this group, because the client says "fast" and everyone nods. Keep asking until you get "the report takes at most 7 seconds at peak".
 
 ## The cost of raising availability to 99.9% and 99.99%
 
-When one driver changes, another has to change with it. Take a plan with 10 features, 3 months and 99% availability. If the client wants it a month earlier, drop features. If the client adds a feature that must be there, move the deadline.
+**One more 9 brings extra infrastructure, time and on-call work, so explain the cost before you agree.**
 
-And when the client says "let's make it 99.9%", it sounds like changing one digit, but the time you may be down falls from 7.2 hours to 43 minutes a month. For that you need at least two instances, a database that fails over to a standby by itself, and deploys that don't interrupt the service. At 99.99% you have 4.3 minutes, too short for a person to step in and fix it by hand, so the system has to fail over within seconds and someone has to be on call day and night.
+| Availability | Downtime allowed a month | What you need |
+| --- | --- | --- |
+| 99% | 7.2 hours | The level in the original plan |
+| 99.9% | 43 minutes | At least two instances, automatic database failover, deploys without interruption |
+| 99.99% | 4.3 minutes | Failover within seconds and someone on call day and night, because there is no time to fix it by hand |
 
-Saying this before agreeing is the architect's job, whether or not anyone on the team has that title. Rather than refusing, say it can be done, explain the extra cost and time, and let the client choose.
+Other drivers pull on each other too. With 10 features in 3 months, a client who wants it a month earlier has to drop features, and one more must-have feature moves the deadline.
+
+Rather than refusing, say it can be done, explain the extra cost and time, and let the client choose.
 
 ## Keeping module boundaries and writing ADRs for a later split
 
-Starting simple can easily turn into careless work. If every module reads every other module's tables, then by the time you need to split, untangling them is more work than a rewrite. So keep the boundaries between modules from the very first version: modules call each other through interfaces, and nobody touches anybody else's schema.
+**A simple first version still needs strict module boundaries, or splitting it later takes more work than a rewrite.**
 
-Then write down when you will look at it again, for example "over 300 clinics, or a second team". That sentence goes in an ADR, a one-page record of the decision with the rejected options and the reasons. Thanks to it, when someone brings up Kubernetes again in six months, the team looks at the numbers and doesn't have the argument all over again. When measurements show that a module needs to scale or deploy on its own, split it out. "Other companies use it" isn't enough.
+1. Modules call each other through interfaces, and nobody touches anybody else's schema.
+2. Write an ADR: one page with the decision, the rejected options and the reasons.
+3. In the ADR, say when to look again, for example "over 300 clinics, or a second team".
+4. Split only when measurements show a module needs to scale or deploy on its own. "Other companies use it" isn't enough.
 
-An AI drafts the driver table and the ADR quickly. It does like to write "high performance" where there should be a number, and when you see that, go back and ask the client.
+An AI drafts the driver table and ADR quickly, but likes to write "high performance" where there should be a number. When you see that, go back and ask the client.
 
 To practise weighing two options, read [trade-off analysis like a senior](https://steelreed.com/en/posts/phan-tich-trade-off-nhu-senior/).
 

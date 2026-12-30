@@ -81,25 +81,37 @@ Tag lưu ở bảng nối có khoá ngoại. Dashboard đọc bảng cộng sẵ
 - Dùng HyperLogLog, vốn đếm số người khác nhau, để tính tổng lượt xem.
 ::::
 
-Bạn nhận một app cho thuê homestay với danh sách việc có vẻ nhỏ: tên phòng hiện tiếng Việt và tiếng Anh, chủ nhà kéo ảnh để sắp lại, khách xem phòng trống, team họp đều mỗi tuần, phòng gắn tag, và một dashboard lượt xem. Màn nào cũng có một lỗi thiết kế hay gặp, nên mình đi lần lượt.
+Bạn nhận một app cho thuê homestay với danh sách việc có vẻ nhỏ: tên phòng hai thứ tiếng, kéo ảnh, phòng trống, lịch họp, tag và lượt xem. Màn nào cũng có một lỗi thiết kế hay gặp.
 
 ## Lưu bản dịch bằng cột JSON và lưu tag bằng bảng nối
 
-Trang chi tiết đọc tên phòng bằng một ngôn ngữ, thiếu thì lấy tiếng Anh. Tên và mô tả luôn được đọc cùng nhau, không ai lọc theo chúng, nên một cột JSON `{"vi": ..., "en": ...}` là đủ. Nhớ bắt buộc phải có ngôn ngữ dự phòng, bằng `CHECK (title ? 'en')`.
+**Dữ liệu chỉ đọc cùng nhau để hiển thị thì một cột JSON là đủ. Dữ liệu cần ràng buộc thì phải có bảng riêng.**
 
-Khi có người dịch riêng và người duyệt, bạn sẽ cần biết bản tiếng Anh dịch từ bản tiếng Việt nào và đã cũ chưa. Cột JSON này không có chỗ ghi các thông tin đó. Lúc ấy chuyển sang bảng dịch, mỗi ngôn ngữ một dòng, có trạng thái và ngày sửa.
+| Dữ liệu | Cách lưu | Lý do |
+| --- | --- | --- |
+| Tên, mô tả phòng | Cột JSON `{"vi": ..., "en": ...}` | Luôn đọc cùng nhau, không ai lọc theo chúng |
+| Bản dịch có người duyệt | Bảng dịch, mỗi ngôn ngữ một dòng | Cần trạng thái, ngày sửa, biết bản nào đã cũ |
+| Tag | Bảng nối ngay từ đầu | Có khoá ngoại chặn tag sai chính tả |
 
-Tag của phòng thì nên lưu ở bảng nối ngay từ đầu. Lưu thành mảng thì đọc nhanh, nhưng khi đổi tên một tag phải viết lại 60.000 dòng, 297 ms so với 2 ms, và không có khoá ngoại nào giữ cho tag khỏi sai chính tả.
+Với cột JSON, bắt buộc có ngôn ngữ dự phòng bằng `CHECK (title ? 'en')`. Lưu tag thành mảng thì đọc nhanh, nhưng đổi tên một tag phải viết lại 60.000 dòng, 297 ms so với 2 ms.
 
 ## Lưu thứ tự kéo thả bằng số cách quãng hoặc khoá chuỗi
 
-Chủ nhà kéo ảnh số 5 vào giữa ảnh 1 và ảnh 2. Nếu đánh số 1, 2, 3 thì mỗi lần kéo phải sửa số của nhiều ảnh phía sau. Nếu đánh số cách quãng 1000, 2000, 3000 thì ảnh được kéo nhận số 1500 và chỉ một dòng bị ghi. Khi giữa hai số hết chỗ chèn thì đánh số lại cả album, chỉ vài chục ảnh nên rất nhanh.
+**Đánh số cách quãng 1000, 2000, 3000 thì kéo một ảnh vào giữa chỉ phải ghi một dòng.**
 
-Danh sách dài và nhiều người cùng kéo thì dùng khoá chuỗi: giữa hai chuỗi luôn đặt được một chuỗi nữa, nhưng chuỗi sẽ dài dần. Cột đó phải so theo từng byte, `COLLATE "C"` ở PostgreSQL hay `ascii_bin` ở MySQL, nếu không thì database và ứng dụng có thể sắp xếp khác nhau.
+| Cách | Khi chèn vào giữa | Dùng khi |
+| --- | --- | --- |
+| 1, 2, 3 | Phải sửa nhiều ảnh phía sau | Không nên |
+| 1000, 2000, 3000 | Nhận số 1500, hết chỗ thì đánh số lại | Vài chục ảnh |
+| Khoá chuỗi | Luôn chèn được, chuỗi dài dần | Danh sách dài, nhiều người cùng kéo |
+
+Khoá chuỗi phải so theo từng byte (`COLLATE "C"` ở PostgreSQL, `ascii_bin` ở MySQL), nếu không database và ứng dụng có thể sắp xếp khác nhau.
 
 ## Đặt phòng nhiều đêm bằng một câu UPDATE có điều kiện
 
-Khách tìm phòng từ 24/12, ở ba đêm. Cách dễ nhất là mỗi phòng mỗi ngày một dòng: giá từng ngày nằm ngay đó, tìm phòng trống là đếm dòng. Chỗ hay sai là lúc đặt:
+**Đặt ba đêm thì câu UPDATE phải sửa đúng ba dòng. Ít hơn thì rollback.**
+
+Mỗi phòng mỗi ngày là một dòng, có sẵn giá ngày đó. Khách đặt từ 24/12:
 
 ```sql
 -- Homestay: đặt 3 đêm, phải đúng 3 dòng, không thì ROLLBACK
@@ -108,11 +120,13 @@ WHERE homestay_id = 42 AND stay_date >= '2026-12-24' AND stay_date < '2026-12-27
   AND status = 'OPEN';
 ```
 
-Nếu đêm 25 vừa có người lấy, câu này sửa 2 dòng và không báo lỗi. Khách nhận được đêm 24 và đêm 26. Code phải so số dòng với số đêm rồi rollback khi thiếu. Test cho màn này cần cho hai khách đặt cùng lúc và trùng nhau một đêm ở giữa.
+Nếu đêm 25 vừa có người lấy, câu này sửa 2 dòng mà không báo lỗi, khách nhận đêm 24 và đêm 26. Test cần cho hai khách đặt cùng lúc, trùng nhau một đêm ở giữa.
 
 ## Lưu lịch họp lặp lại theo giờ địa phương và múi giờ
 
-Team họp với đồng nghiệp ở Berlin lúc 9:00 thứ Hai hằng tuần. Code lấy buổi đầu, đổi ra UTC, rồi cộng 7 ngày cho mỗi buổi sau. Test ở Việt Nam luôn xanh, vì Việt Nam không có giờ mùa hè. Từ 29/3/2027, ở Berlin cuộc họp nhảy sang 10:00.
+**Lịch lặp thì lưu giờ địa phương kèm tên múi giờ, vì cộng 7 ngày theo UTC sẽ lệch khi nơi đó đổi giờ mùa hè.**
+
+Team họp với Berlin 9:00 thứ Hai hằng tuần. Từ 29/3/2027 cuộc họp ở Berlin nhảy sang 10:00, dù test ở Việt Nam luôn xanh vì không có giờ mùa hè.
 
 ```sql
 -- Sai: cộng 7 ngày vào thời điểm UTC
@@ -126,15 +140,17 @@ FROM generate_series(timestamp '2027-03-15 09:00', timestamp '2027-04-05 09:00',
 -- 08:00Z, 08:00Z, 07:00Z, 07:00Z   ← luôn 09:00 ở Berlin
 ```
 
-Mọi người hẹn nhau theo giờ địa phương, nên hãy lưu đúng những gì họ hẹn: giờ địa phương, tên múi giờ `Europe/Berlin` và quy tắc lặp (RRULE). Đừng lưu `+01:00`, vì con số ấy đổi hai lần một năm. Để hỏi nhanh "tuần này có gì", một job sinh sẵn các buổi vài tháng tới, kèm một bảng ghi những buổi bị dời hoặc huỷ. Test phải đi qua ngày đổi giờ của một nơi có đổi giờ.
+- Lưu thêm quy tắc lặp (RRULE). Đừng lưu `+01:00`, vì con số ấy đổi hai lần một năm.
+- Để đọc nhanh, một job sinh sẵn các buổi vài tháng tới, kèm bảng ghi buổi bị dời hoặc huỷ.
+- Test phải đi qua ngày đổi giờ của một nơi có đổi giờ.
 
 ## Đếm lượt xem dashboard bằng bảng tổng hợp theo phút
 
-Dashboard được mở vài trăm lần mỗi phút. Đếm lượt xem 24 giờ bằng `count(*)` mất 180 tới 270 ms, và ai mở dashboard cũng đếm lại từ đầu. Nếu cộng sẵn theo từng phút vào một bảng riêng thì mỗi lần đọc còn 1,2 ms, đổi lại số liệu chậm khoảng một phút. Job gom chạy mỗi phút, tính lại 5 phút gần nhất rồi ghi đè, nên chạy hai lần vẫn ra kết quả đúng và lượt xem tới muộn vẫn được tính.
+**Cộng sẵn lượt xem theo từng phút thì mỗi lần đọc còn 1,2 ms, đổi lại số liệu chậm khoảng một phút.**
 
-Có thể bạn được khuyên dùng HyperLogLog. Nó ước lượng số người xem khác nhau, còn tổng lượt xem chỉ là một phép cộng. Hãy hỏi lại xem dashboard cần số nào.
+Đếm 24 giờ bằng `count(*)` mất 180 tới 270 ms, mà dashboard được mở vài trăm lần mỗi phút. Job gom tính lại 5 phút gần nhất rồi ghi đè, nên chạy hai lần vẫn đúng và lượt xem tới muộn vẫn được tính.
 
-Nhìn lại thì JSON chỉ được dùng ở tên phòng, nơi dữ liệu đọc cùng nhau và ít ràng buộc. Tiền, trạng thái, tag đều cần ràng buộc của database nên nằm ở cột hoặc bảng riêng. [Phần 2](https://steelreed.com/posts/json-ddl-online-kieu-du-lieu-va-view/) nói cách thêm cột khi bảng đã lớn.
+HyperLogLog ước lượng số người xem khác nhau, còn tổng lượt xem chỉ là phép cộng. Hãy hỏi dashboard cần số nào. [Phần 2](https://steelreed.com/posts/json-ddl-online-kieu-du-lieu-va-view/) nói cách thêm cột khi bảng đã lớn.
 
 ## Bài tập
 

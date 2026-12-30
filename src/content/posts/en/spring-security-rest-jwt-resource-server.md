@@ -83,11 +83,13 @@ Authentication errors happen inside filters, so `@RestControllerAdvice` can't ca
 - Storing the access token in `localStorage`, where an XSS script can read it.
 ::::
 
-You ask an AI to add JWT to the HR API. It gives you a class extending `OncePerRequestFilter` that takes the token out of the header, reads which algorithm the token claims to use, and verifies it with that algorithm. The test sends a valid token and passes. Later someone changes a token to `alg: none`, removes the signature, calls `GET /api/v1/users` and gets the full list of employees.
+You ask an AI to add JWT to the HR API. It gives you a hand-written filter that verifies each token with whatever algorithm the token claims. Later someone changes a token to `alg: none`, removes the signature, calls `GET /api/v1/users` and gets the full list of employees.
 
-Spring Security already does this part. Below we rebuild an API that keeps no session, with code from a lab whose tests have been run (JDK 21, Spring Boot 4.0.3). If you are still deciding between sessions and JWT, read [the authentication post](https://steelreed.com/en/posts/xac-thuc-session-cookie-va-jwt/) first.
+Spring Security already does this part. The code below comes from a lab whose tests have been run (JDK 21, Spring Boot 4.0.3). If you are still deciding between sessions and JWT, read [the authentication post](https://steelreed.com/en/posts/xac-thuc-session-cookie-va-jwt/) first.
 
 ## A request passes the Spring Security filter chain first
+
+**Spring Security is a row of filters in front of `DispatcherServlet`. An invalid request is sent back there, and the controller code doesn't run.**
 
 ```mermaid
 flowchart LR
@@ -97,7 +99,9 @@ flowchart LR
   A --> D["Controller"]
 ```
 
-Spring Security is a row of filters in front of `DispatcherServlet`. `BearerTokenAuthenticationFilter` takes the token from the header and asks the `JwtDecoder` to check it. If the token is fine, `AuthorizationFilter` looks up what this path requires. The filter in the middle turns "not logged in" into a 401 and "not allowed" into a 403. An invalid request is sent back at this step, and the controller code doesn't run.
+1. `BearerTokenAuthenticationFilter` takes the token from the header and asks the `JwtDecoder` to check it.
+2. `ExceptionTranslationFilter` turns "not logged in" into a 401 and "not allowed" into a 403.
+3. `AuthorizationFilter` looks up what this path requires.
 
 The whole row is configured in one bean:
 
@@ -121,31 +125,38 @@ SecurityFilterChain api(HttpSecurity http, ProblemJsonSecurityHandlers problems)
 // no token -> 401 + WWW-Authenticate: Bearer; token with 2 chars changed -> 401
 ```
 
-Reading from the bottom, `denyAll()` deserves the most attention. When someone adds an endpoint next month and forgets its rule, they get a 403 the first time they try it, instead of leaving an endpoint anyone can call without the team noticing. `csrf.disable()` is only right while the token travels in a header. The day you move the access token into a cookie, turn it back on.
+- `denyAll()`: whoever adds an endpoint and forgets its rule gets a 403 on the first try, instead of leaving it open without the team noticing.
+- `csrf.disable()` is only right while the token travels in a header. If you move the access token into a cookie, turn CSRF protection back on.
 
 ## Pinning HS256 in NimbusJwtDecoder
 
-An incoming token was handed to you by an outsider, and that includes the `alg` line in its header. So the server has to choose the algorithm in advance, `NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build()`, and the `alg: none` token from the beginning is rejected. Add a validator for `iss`. When several APIs accept tokens from the same issuer, check `aud` as well.
+**The `alg` line in a token comes from an outsider, so the server has to choose the algorithm in advance. The `alg: none` token from the beginning is then rejected.**
 
-The key has to be at least 256 bits and come from an environment variable. Anyone holding one token can guess at the key on their own machine as often as they like, and the server doesn't know. A short key like `123456` is guessed very quickly.
+- Build the decoder with `NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build()`.
+- Add a validator for `iss` (the issuer). When several APIs accept tokens from the same issuer, check `aud` (the intended receiver) as well.
+- Use a key of at least 256 bits from an environment variable. Anyone holding one token can guess at the key on their own machine without the server knowing, and `123456` falls very quickly.
 
 ## Creating a JWT with NimbusJwtEncoder at login
 
-The login endpoint hands the email and password to the `AuthenticationManager` and doesn't compare anything itself. If they are right, it signs a 15-minute access token with `NimbusJwtEncoder`. A wrong email and a wrong password get the same message, so outsiders can't find out which emails have an account.
+**The token should only hold `sub`, `roles` and its expiry, because a JWT is signed but not encrypted, and anyone holding it can read it.**
 
-The token only needs `sub`, `roles` and its expiry. A JWT is signed but not encrypted, and anyone holding it can read it.
+1. Hand the email and password to the `AuthenticationManager`; don't compare them yourself.
+2. If they are right, sign a 15-minute access token with `NimbusJwtEncoder`.
+3. Give a wrong email and a wrong password the same message, so outsiders can't find out which emails have an account.
 
-Since Spring Security 7, after a password login, the list of authorities also contains `FACTOR_PASSWORD`, which is used for multi-factor authentication. If you put all of `getAuthorities()` into the `roles` claim, the token carries that too, so keep only the ones that start with `ROLE_`.
+Since Spring Security 7, after a password login `getAuthorities()` also contains `FACTOR_PASSWORD`, used for multi-factor authentication. Put only the authorities that start with `ROLE_` into the `roles` claim.
 
-HS256 uses one key for both signing and checking. For one API and your own frontend that is simple and enough. When a second service needs to check tokens, giving it the key also gives it the power to issue them. At that point I would move login to a separate place such as Keycloak, sign with RS256, and let the services fetch only the public key.
+HS256 uses one key for both signing and checking, which is enough for one API. Giving a second service the key also lets it issue tokens. At that point move login to Keycloak, sign with RS256, and let services fetch only the public key.
 
 ## Configuring CORS and storing the access token in an SPA
 
-If the SPA is on another origin, the browser first sends an `OPTIONS` request to ask for permission. That request carries no token, so the chain needs `.cors(...)` to answer it before the permission check. List the exact origin of your frontend. Don't use `*`, because cookies can't be sent along with it.
+**Configure `.cors(...)` with the exact origin of your frontend, and keep the access token in a JavaScript variable instead of `localStorage`.**
 
-The frontend keeps the access token in a JavaScript variable and, after a page reload, gets a new one with [a refresh token in an `HttpOnly` cookie](https://steelreed.com/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring/). `localStorage` is more convenient, but if the page has an XSS bug, the attacker's script can read the token.
+- If the SPA is on another origin, the browser first sends an `OPTIONS` request without a token. `.cors(...)` answers it before the permission check.
+- Don't use `*` as the origin, because cookies can't be sent along with it.
+- After a page reload, get a new token with [a refresh token in an `HttpOnly` cookie](https://steelreed.com/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring/). `localStorage` is more convenient, but if the page has an XSS bug, the attacker's script can read the token.
 
-On the first run many people meet two problems: the role is in the token and they still get a 403, and the 401 doesn't come back in the JSON they wrote. The two exercises below deal with them.
+The two exercises below deal with two common first-run problems: a 403 although the role is in the token, and a 401 that doesn't come back in the JSON you wrote.
 
 ## Exercises
 

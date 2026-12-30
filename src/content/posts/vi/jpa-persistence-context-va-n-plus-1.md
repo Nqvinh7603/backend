@@ -116,9 +116,7 @@ Bước 5 ném `org.hibernate.LazyInitializationException: Could not initialize 
 - Khi nào chọn DTO projection thay vì `@EntityGraph`?
 ::::
 
-Trang danh sách khoá học hiện 50 dòng, mỗi dòng có tên giảng viên. Trên máy bạn, bấm là ra ngay. Lên production, database nằm ở máy khác, mỗi câu SQL tốn thêm 2 ms truyền qua mạng, mà trang này gửi tới 51 câu. Riêng thời gian truyền đã hơn 100 ms, và suốt lúc đó request giữ một connection. 200 người cùng mở trang thì connection pool hết connection.
-
-Đoạn code gây ra chuyện đó trông rất bình thường:
+Trang danh sách khoá học hiện 50 dòng, mỗi dòng có tên giảng viên. Trên máy bạn, bấm là ra ngay. Lên production, mỗi câu SQL tốn thêm 2 ms truyền qua mạng, mà trang này gửi tới 51 câu và giữ một connection suốt lúc đó. 200 người cùng mở trang thì connection pool hết connection.
 
 ```java
 // N+1: 1 query lấy course, rồi 1 query cho teacher của mỗi course
@@ -130,13 +128,11 @@ public List<CourseSummary> listCourses() {
 }
 ```
 
-`findAll()` lấy 50 khoá học bằng một câu. Quan hệ `teacher` để LAZY nên lúc này Hibernate chỉ có id của giảng viên, và đặt tạm vào đó một object thay thế, gọi là proxy. Tới khi bạn gọi `getName()`, nó mới gửi câu SQL lấy giảng viên. Vòng lặp gọi 50 lần thì có 50 câu, cộng câu đầu là 51. Lỗi này có tên N+1.
-
-Nhiều người sửa bằng cách đổi quan hệ sang EAGER. Với `findAll()` hay JPQL thì số câu SQL vẫn như cũ, vì Hibernate chạy câu của bạn trước, thấy thiếu giảng viên rồi chạy thêm từng câu. Tệ hơn, từ giờ màn hình nào đọc khoá học cũng phải tải thêm giảng viên dù không dùng. Cứ để LAZY hết, kể cả `@ManyToOne` và `@OneToOne` vốn mặc định là EAGER, rồi chọn cách lấy cho từng màn hình.
-
 ## DTO projection và join fetch sửa lỗi N+1
 
-Trang này chỉ hiển thị, không sửa gì, nên mình lấy đúng ba cột cần dùng ra một DTO. Tên giảng viên được JOIN ngay trong cùng một câu SQL:
+**Vòng lặp chạm vào quan hệ LAZY thì mỗi dòng thêm một câu SQL. Hãy lấy đủ dữ liệu bằng JOIN ngay trong câu đầu.**
+
+`findAll()` chỉ lấy id của giảng viên và đặt vào đó một object thay thế, gọi là proxy. Gọi `getName()` thì Hibernate mới lấy giảng viên. 50 lần gọi cộng câu đầu là 51 câu, nên lỗi này tên là N+1.
 
 ```java
 // Một câu: DTO projection, không load entity, không dirty checking
@@ -148,23 +144,29 @@ public record CourseSummary(Long id, String title, String teacherName) {}
 List<CourseSummary> findSummaries(@Param("status") CourseStatus status);   // 1 câu SQL
 ```
 
-Chỗ nào cần chính entity để sửa thì viết `join fetch c.teacher`, hoặc đặt `@EntityGraph` lên method nếu không muốn viết JPQL. Hai cách này cho ra cùng một kiểu SQL.
+| Cách | Dùng khi |
+| --- | --- |
+| DTO projection | Chỉ hiển thị |
+| `join fetch c.teacher` hoặc `@EntityGraph` | Cần chính entity để sửa |
+| `hibernate.default_batch_fetch_size` khoảng 50 | Đặt từ đầu cho chỗ bị quên: gom id vào một câu `in (...)`, trang này còn 2 câu |
 
-Khi dự án lớn dần, sẽ có chỗ bạn quên làm việc này. Đặt `hibernate.default_batch_fetch_size` khoảng 50 ngay từ đầu. Khi code đọc một giảng viên chưa tải, Hibernate gom luôn id của các giảng viên còn lại vào một câu `in (...)`. Trang ở trên khi đó còn 2 câu. Cách này tốn hơn DTO một chút, nhưng chỗ bị quên cũng không còn gửi hàng chục câu SQL.
+Đừng sửa bằng EAGER. Với `findAll()` hay JPQL, số câu SQL vẫn như cũ, mà màn hình nào đọc khoá học cũng phải tải giảng viên. Để LAZY hết, kể cả `@ManyToOne` và `@OneToOne` vốn mặc định EAGER.
 
-Muốn bắt lỗi này trước khi lên production, [viết test đếm số câu SQL](https://steelreed.com/interview/jpa-hibernate/jpa-n-plus-one-query-count-test/) cho các API danh sách, chạy với 5 dòng rồi 50 dòng. Số câu SQL ở hai lần chạy phải bằng nhau.
+Để bắt lỗi sớm, [viết test đếm số câu SQL](https://steelreed.com/interview/jpa-hibernate/jpa-n-plus-one-query-count-test/) với 5 dòng rồi 50 dòng. Hai lần phải bằng nhau.
 
 ## Dirty checking tự sinh UPDATE khi không gọi save()
 
-Nếu cả 50 khoá học do một người dạy, đoạn code đầu bài chỉ gửi 2 câu. Hibernate nhớ những gì nó đã lấy. Trong một transaction, nó giữ một bảng tra từ (kiểu entity, id) sang object, gọi là persistence context. Hỏi lại cùng một id thì bạn nhận đúng object cũ, không có câu SQL nào.
+**Trong transaction, Hibernate nhớ mọi entity đã lấy và tự gửi `UPDATE` cho object bị sửa, nên không cần gọi `save()`.**
 
-Cũng nhờ giữ như vậy mà nó biết bạn đã sửa gì. Lúc lấy entity ra, Hibernate chụp lại giá trị ban đầu. Trước khi commit, nó so từng object với bản chụp, object nào khác thì sinh một câu `UPDATE` cho dòng đó. Bước so sánh gọi là dirty checking, bước gửi SQL đi gọi là flush. Vì vậy trong method `@Transactional`, lấy khoá học ra rồi đổi tiêu đề là đủ, dòng `save()` phía sau thừa. Flush xong vẫn chưa phải commit: transaction rollback thì các câu vừa gửi mất hết.
+1. Lấy entity: Hibernate giữ object trong persistence context, bảng tra từ (kiểu entity, id) sang object, và chụp lại giá trị ban đầu. Hỏi lại cùng id thì không có câu SQL nào.
+2. Trước khi commit: so từng object với bản chụp, gọi là dirty checking.
+3. Flush: gửi `UPDATE` cho object đã đổi. Transaction rollback thì các câu này mất hết.
 
-Cơ chế này tiện, nhưng Hibernate không phân biệt được bạn sửa để lưu hay chỉ sửa để hiển thị. Bài 2 là một trường hợp như thế. Method chỉ đọc thì ghi `@Transactional(readOnly = true)`, Hibernate bỏ hẳn bước so sánh.
+Hibernate không phân biệt được bạn sửa để lưu hay chỉ để hiển thị, như ở Bài 2. Method chỉ đọc thì ghi `@Transactional(readOnly = true)` để bỏ hẳn bước so sánh.
 
 ## Entity thành detached khi transaction đóng
 
-Transaction đóng thì persistence context cũng đóng theo. Bạn vẫn dùng được object, nhưng Hibernate không theo dõi nó nữa. Trạng thái này gọi là detached.
+**Transaction đóng thì Hibernate ngừng theo dõi entity, nên quan hệ LAZY chưa tải không đọc được nữa và thay đổi không tự lưu.**
 
 ```mermaid
 stateDiagram-v2
@@ -176,9 +178,9 @@ stateDiagram-v2
   [*] --> Managed: find() / query
 ```
 
-Có hai lỗi hay xảy ra ở đây. Đọc một quan hệ LAZY chưa tải thì gặp `LazyInitializationException`. Hãy tải đủ trong service rồi mới trả ra; bật `open-in-view` thì lỗi biến mất nhưng N+1 chuyển sang controller, [phần 5](https://steelreed.com/posts/orm-va-jpa-phan-2/) nói kỹ hơn. Lỗi thứ hai nằm ở `merge`. Nó chép object của bạn sang một bản managed khác rồi trả bản đó về, nên phải dùng giá trị trả về. Sửa tiếp trên object cũ thì thay đổi không được lưu.
-
-`save()` của Spring Data cũng gọi `merge` khi entity đã có id. Nếu bạn tự sinh UUID trong app thì mỗi lần thêm mới sẽ có một câu `SELECT` thừa chạy trước. Thêm cột `@Version` hoặc implement `Persistable` thì hết.
+- Đọc quan hệ LAZY chưa tải thì gặp `LazyInitializationException`. Hãy tải đủ trong service. Bật `open-in-view` chỉ chuyển N+1 sang controller, xem [phần 5](https://steelreed.com/posts/orm-va-jpa-phan-2/).
+- `merge` chép object sang một bản managed khác và trả bản đó về. Phải dùng giá trị trả về, sửa tiếp object cũ thì không được lưu.
+- `save()` của Spring Data gọi `merge` khi entity đã có id. App tự sinh UUID thì mỗi lần thêm mới có một câu `SELECT` thừa. Thêm cột `@Version` hoặc implement `Persistable` thì hết.
 
 ## Bài tập
 

@@ -81,27 +81,34 @@ flowchart TD
 - Calling a signature "encrypting the hash with the private key" is wrong.
 ::::
 
-A customer clicks pay, and the shop sends their browser to the payment gateway with `order=981&amount=2000000`. The string passes through the customer's machine, so the customer can edit it. The shop knows that and signs it by adding `sha256(secret + payload)`. Still, someone manages to pay 1 dong for a 2 million dong order.
-
-To see where that signature fails, let's build it again from the start and fix one problem at a time.
+A customer clicks pay, and the shop sends their browser to the payment gateway with `order=981&amount=2000000`. The customer can edit that string, so the shop signs it by adding `sha256(secret + payload)`. Still, someone manages to pay 1 dong for a 2 million dong order.
 
 ## Base64 is not secure because anyone can decode it
 
-Someone suggests turning the whole string into Base64 so it is harder to look at. The customer pastes it into a decoder, reads it, edits it and encodes it again. Base64 exists to carry binary data through places that only accept text, like an image inside JSON, and there is no key in it. The `Authorization: Basic` header and the body of a JWT are only Base64 as well, so anyone who gets them can read them.
+**Base64 only changes the format and has no key, so anyone who gets the string can read it and edit it.**
+
+It exists to carry binary data through places that only accept text, like an image inside JSON. The `Authorization: Basic` header and the body of a JWT are only Base64 as well.
 
 ## SHA-256 doesn't stop someone who edits data on purpose
 
-The next step is adding `sha256(payload)`. A hash is a fixed-length value computed from the data. Change one letter and the hash is completely different, and you can't get the data back from it. But after editing `amount`, the customer can compute the hash again, because that takes no secret.
+**A hash needs no secret, so after editing `amount` the customer can simply compute it again.**
 
-A hash alone only catches accidents, such as a damaged download, or helps you find two identical files. With MD5 and SHA-1, people can even produce two different contents with the same hash, so use those for checksums only.
+A hash is a fixed-length value computed from the data. You can't get the data back from it.
+
+- A hash alone only catches accidents, such as a damaged download, or finds two identical files.
+- Use MD5 and SHA-1 for checksums only, because people can produce two different contents with the same hash.
 
 ## Use HMAC to prevent length extension attacks
 
-The shop from the beginning got this far. `sha256(secret + payload)` sounds reasonable: without the secret you can't compute it.
+**Don't build `sha256(secret + payload)` yourself. HMAC hashes twice with the key, so nobody without the secret can append data.**
 
-The weakness is in how SHA-256 works. It processes data block by block, and the final result is also the state it would use to process the next block. Knowing the hash and the length of the secret (a few dozen guesses), you can go on and compute the hash of the old string plus some padding plus `&amount=1`. I tried it with a short Python script and a 16-byte secret, and the forged signature matched exactly without ever using the secret. The gateway takes the last `amount` in the string and charges 1 dong. This attack is called length extension.
+A SHA-256 result is also the state for processing the next block. That allows an attack called length extension:
 
-HMAC was designed to stop exactly that, by hashing twice together with the key. It is built into Java, so you don't have to combine anything yourself:
+1. Take the hash and guess the length of the secret, which needs a few dozen tries.
+2. Go on to compute the hash of the old string plus some padding plus `&amount=1`. I tried it in Python with a 16-byte secret, and the forged signature matched exactly.
+3. The gateway takes the last `amount` in the string and charges 1 dong.
+
+HMAC is built into Java; it is the top half of this code:
 
 ```java
 static boolean verifyHmac(byte[] key, String data, String sigHex) throws Exception {
@@ -121,23 +128,32 @@ signer.update(payload.getBytes(StandardCharsets.UTF_8));
 byte[] sig = signer.sign();                                  // 64 bytes; anyone with the public key can verify
 ```
 
-The top half is the HMAC. Notice that the comparison uses `MessageDigest.isEqual`. `String.equals` stops at the first wrong character, so by measuring response times someone can find the signature one character at a time.
+Compare with `MessageDigest.isEqual`. `String.equals` stops at the first wrong character, so by measuring response times someone can find the signature one character at a time.
 
-An HMAC doesn't stop someone from sending an old request again unchanged. For that you also sign a timestamp and a one-time code, see [the post on web attacks](https://steelreed.com/en/posts/tan-cong-web-va-owasp-top-10/).
+An HMAC doesn't stop someone from sending an old request again unchanged. For that, also sign a timestamp and a one-time code, see [the post on web attacks](https://steelreed.com/en/posts/tan-cong-web-va-owasp-top-10/).
 
 ## Use digital signatures when many services verify one token
 
-An HMAC uses a shared secret, so whoever can check it can also sign. Between a shop and a gateway, or for one partner's webhook, that is fine. An access token checked by 30 internal services is different: if one service leaks the secret, someone can issue fake tokens for the whole system.
+**With HMAC, whoever can check can also sign. When many parties check, use a digital signature, where only the issuer holds the signing key.**
 
-A digital signature splits this into two keys. The issuer keeps the private key for signing, and anyone who wants to check takes the public key, as in the bottom half of the code with Ed25519. Because only one side can sign, that side can't deny having signed, which is why e-invoices use it. In exchange, you have to distribute and rotate keys. When two sides trust each other and want something simple, I still choose HMAC.
+| | HMAC | Digital signature |
+| --- | --- | --- |
+| Keys | One shared secret | A private key to sign, a public key to check |
+| A checking side leaks its key | Fake tokens for the whole system | The public key can't sign |
+| Can deny having signed | Yes | No, which is why e-invoices use it |
+| Suits | A shop and a gateway, one partner's webhook | An access token for 30 internal services |
+
+The bottom half of the code uses Ed25519. In exchange, you have to distribute and rotate keys, so between two sides that trust each other HMAC is still simpler.
 
 ## Encrypting content with AES-GCM, and the limits of HTTPS
 
-HMACs and signatures don't hide the content, so anyone can read `amount`. For this order that doesn't matter. A national ID in the database does have to be hidden, and that is when you need encryption. Use AES and write `AES/GCM/NoPadding` in full, because with plain `"AES"` Java uses ECB, which reveals values that are equal. RSA and ECC are much slower, and people use them for exchanging keys and for signing. [Part 2](https://steelreed.com/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan/) covers this in detail.
+**HMACs and signatures don't hide the content. Data that must be hidden, such as a national ID, has to be encrypted with AES-GCM.**
 
-If there is HTTPS, why does the shop still have to sign? HTTPS keeps each hop private, from the shop to the browser and then from the browser to the gateway. In between is the customer's machine, where the data has been decrypted and the customer can edit it. Also, never turn off certificate checks "to make it work": the connection is still encrypted, but you no longer know who you are talking to. For an internal CA, add it to the truststore.
+- Write `AES/GCM/NoPadding` in full. With plain `"AES"` Java uses ECB, which reveals values that are equal.
+- RSA and ECC are much slower and are used for exchanging keys and signing. See [Part 2](https://steelreed.com/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan/) for details.
+- Never turn off certificate checks, because you would no longer know who you are talking to. Add an internal CA to the truststore.
 
-Next time you have a different job, start from what you need to guarantee:
+HTTPS only keeps each hop private: shop to browser, browser to gateway. In between is the customer's machine, where the data is decrypted and can be edited, so the shop still has to sign.
 
 ```mermaid
 flowchart LR

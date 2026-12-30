@@ -80,35 +80,38 @@ Stack lấy ra phần tử vào sau cùng (LIFO). Queue lấy ra phần tử và
 - Nghĩ mảng Java nằm trên stack như mảng cục bộ trong C.
 ::::
 
-Job cuối ngày đi qua 100.000 đơn bằng một vòng `for`, mỗi vòng gọi `orders.get(i)`. `orders` là một `ArrayList`, chạy hết vài mili giây. Rồi có người đọc được rằng `LinkedList` chèn nhanh hơn, nên đổi một chữ ở chỗ tạo danh sách. Kết quả vẫn đúng, nhưng riêng việc đi qua danh sách đã mất hơn 4 giây (đo trên JDK 25, máy khác sẽ ra số khác).
-
-Hai class đều là danh sách, đều có `get`, `add`, `remove`. Chúng khác ở cách cất dữ liệu.
+Job cuối ngày đi qua 100.000 đơn, mỗi vòng `for` gọi `orders.get(i)`. `orders` là `ArrayList`, chạy hết vài mili giây. Có người nghe nói `LinkedList` chèn nhanh hơn nên đổi sang. Kết quả vẫn đúng, nhưng riêng việc đi qua danh sách mất hơn 4 giây (đo trên JDK 25, máy khác sẽ ra số khác).
 
 ## Array và linked list lưu dữ liệu trong bộ nhớ thế nào
 
-Array (mảng) là một dãy ô nhớ nằm sát nhau và được đánh số. Cần phần tử thứ 500 thì máy tính ra địa chỉ rồi đọc thẳng ô đó, mảng có một nghìn hay một triệu phần tử cũng vậy. `ArrayList` giữ một array bên trong, đầy thì nó tạo array lớn hơn và chép sang.
+**Array tính ra địa chỉ rồi đọc thẳng phần tử bất kỳ. Linked list phải đi qua từng node mới tới nơi.**
 
-Linked list (danh sách liên kết) thì mỗi phần tử nằm một nơi, kèm địa chỉ của phần tử kế tiếp. Một phần tử cùng địa chỉ đi kèm gọi là node. Muốn tới phần tử thứ 500 phải đi qua 499 phần tử trước nó. `LinkedList` của Java nối cả hai chiều nên đi được từ đầu nào gần hơn, nhưng vẫn phải đi.
+| | `ArrayList` | `LinkedList` |
+| --- | --- | --- |
+| Cách lưu | Array (mảng): các ô nhớ sát nhau, đánh số. Đầy thì chép sang array lớn hơn | Mỗi phần tử nằm một nơi, kèm địa chỉ phần tử kế tiếp, gọi là node. Nối cả hai chiều |
+| Lấy phần tử thứ 500 | Đọc thẳng ô đó | Đi qua 499 phần tử, hoặc từ đầu kia nếu gần hơn |
+| Chi phí `get(i)` | O(1): danh sách dài thêm cũng không chậm đi | O(n): dài gấp đôi thì lâu gấp đôi. Gọi trong vòng lặp n lần thành O(n²) |
 
-Vòng lặp kia gọi `get(0)`, `get(1)`, `get(2)`… và lần nào cũng đi lại từ một đầu. 100.000 lần, trung bình mỗi lần 25.000 bước, tổng cộng 2,5 tỉ bước.
+Vòng lặp kia lần nào cũng đi lại từ một đầu: 100.000 lần, trung bình 25.000 bước, tổng cộng 2,5 tỉ bước. Cách tính có trong [bài về Big-O](https://steelreed.com/posts/thuat-toan-co-ban/).
 
-Người ta ghi chi phí `get` của array là O(1), nghĩa là danh sách dài thêm cũng không chậm đi, còn của linked list là O(n), dài gấp đôi thì lâu gấp đôi. Đặt một việc O(n) vào vòng lặp n lần thì thành O(n²). Cách tính này được giải thích từ đầu trong [bài về Big-O](https://steelreed.com/posts/thuat-toan-co-ban/).
-
-Viết `for (Order o : orders)` thì cả `LinkedList` cũng chạy xong trong vài mili giây, vì vòng lặp nhớ mình đang đứng ở node nào và chỉ bước tiếp. Trừ khi thật sự cần số thứ tự, cứ viết kiểu này.
+Viết `for (Order o : orders)` thì `LinkedList` cũng xong trong vài mili giây, vì vòng lặp nhớ mình đang ở node nào. Trừ khi cần số thứ tự, cứ viết kiểu này.
 
 ## Chi phí chèn phần tử vào LinkedList và ArrayList
 
-Câu "linked list chèn O(1)" chỉ đúng khi bạn đã có sẵn node ở chỗ cần chèn. Lúc đó chèn chỉ là sửa vài địa chỉ. Nhưng trước hết phải đi tới node đó, và việc đi này là O(n).
+**Linked list chỉ chèn O(1) khi bạn đã giữ sẵn node ở chỗ đó. Đi tới node vẫn là O(n).**
 
-`ArrayList` chèn vào giữa thì phải đẩy các phần tử phía sau lùi một ô, cũng O(n). Trên máy thật, dời các phần tử của array lại nhanh hơn đi qua từng node. Mỗi lần đọc bộ nhớ, CPU lấy luôn một cụm 64 byte liền nhau, nên đi dọc array thì ô kế tiếp thường đã có sẵn. Node nằm rải rác nên mỗi bước có thể phải chờ khoảng 100 nano giây, trong khi thứ đã có sẵn chỉ mất chừng 1.
+| Chèn vào giữa | Việc phải làm | Chi phí |
+| --- | --- | --- |
+| `LinkedList` | Đi tới node, rồi sửa vài địa chỉ | O(n) để đi, O(1) để chèn |
+| `ArrayList` | Đẩy các phần tử phía sau lùi một ô | O(n) |
 
-Vì vậy mình dùng `ArrayList` gần như mọi lúc. Đọc theo vị trí, thêm vào cuối, đi hết danh sách, nó đều nhanh. Chỗ cần tới `LinkedList` thì rất hiếm.
+Trên máy thật, dời phần tử của array lại nhanh hơn. CPU đọc luôn 64 byte liền nhau, nên ô kế tiếp thường đã có sẵn, mất chừng 1 nano giây. Node nằm rải rác, mỗi bước có thể phải chờ khoảng 100.
+
+Vì vậy mình dùng `ArrayList` gần như mọi lúc. Chỗ cần tới `LinkedList` rất hiếm.
 
 ## Dùng ArrayDeque làm queue và stack trong Java
 
-`ArrayList` chậm khi phải lấy phần tử ở đầu danh sách. Giả sử nó giữ 100.000 việc đang chờ, và bạn gọi `jobs.remove(0)` để lấy việc đầu tiên. Mỗi lần như thế, cả phần còn lại dồn lên một ô. Lấy hết mất khoảng 360 mili giây.
-
-Vào trước ra trước, như xếp hàng mua vé, là hàng đợi (queue). Java có `ArrayDeque` cho việc này. Nó cũng dùng array nhưng nhớ đầu hàng đang ở ô nào, lấy một việc chỉ là dời dấu đó đi. Vẫn 100.000 việc, lấy hết chưa tới 1 mili giây. Chính class đó làm luôn được ngăn xếp (stack), vào sau ra trước, như chồng đĩa:
+**Lấy phần tử ở đầu hoặc cuối thì dùng `ArrayDeque`. Nó làm được cả queue (hàng đợi) lẫn stack (ngăn xếp).**
 
 ```java
 Queue<Job> jobs = new ArrayDeque<>();        // hàng đợi
@@ -121,9 +124,17 @@ stack.push("b");
 stack.pop();                                 // "b"
 ```
 
-Nút hoàn tác trong trình soạn thảo là một stack: việc làm sau cùng được huỷ trước. Java còn một class tên `Stack` từ những bản đầu tiên, code mới không nên dùng.
+Lấy hết 100.000 việc từ đầu danh sách:
 
-`ArrayDeque` không có `get(i)`, và không an toàn khi nhiều thread (luồng chạy) dùng chung. Một bên đưa việc, một bên lấy việc thì dùng `ArrayBlockingQueue`, nó có giới hạn số việc chờ nên không phình ra mãi.
+| Cách | Mỗi lần lấy | Tổng thời gian |
+| --- | --- | --- |
+| `ArrayList.remove(0)` | Cả phần còn lại dồn lên một ô | Khoảng 360 mili giây |
+| `ArrayDeque.poll()` | Dời dấu ghi vị trí đầu hàng | Chưa tới 1 mili giây |
+
+- Queue: vào trước ra trước. Stack: vào sau ra trước, như nút hoàn tác.
+- Đừng dùng class `Stack` cũ của Java trong code mới.
+- `ArrayDeque` không có `get(i)`.
+- `ArrayDeque` không an toàn khi nhiều thread dùng chung. Một bên đưa việc, một bên lấy thì dùng `ArrayBlockingQueue`, có giới hạn số việc chờ nên không phình ra mãi.
 
 Còn phân vân thì xem thao tác nào chạy nhiều nhất:
 

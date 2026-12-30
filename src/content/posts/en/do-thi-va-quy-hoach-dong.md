@@ -76,15 +76,15 @@ for (int i = 0; i < weight.length; i++)
 - Using Dijkstra with negative edges can give wrong answers.
 ::::
 
-The problem: with coins of 1, 3 and 4, make 6 using as few coins as possible. What everyone thinks of first is to keep taking the largest coin that fits: 4, then 1, then 1, three coins. The answer is two 3s.
-
-That approach is called greedy. It tends to pass the sample tests, because the sample is usually `{1, 5, 10}`, a set where greedy is always right. Before you write one, spend two minutes looking for numbers that break it.
+The problem: with coins of 1, 3 and 4, make 6 using as few coins as possible. Always taking the largest coin (greedy) gives 4, 1, 1, which is three coins, while the answer is two 3s. Greedy often passes the sample test because it is always right for `{1, 5, 10}`. Spend two minutes looking for numbers that break it before you write it.
 
 ## Dynamic programming for coin change: define dp[a]
 
-Without greedy you have to try everything. To make 6, the last coin is a 1, a 3 or a 4, which leaves 5, 3 or 2. Each remainder is the same problem, only smaller, and those smaller problems keep coming back. Solving each of them once and writing the result in a table is dynamic programming, DP for short.
+**Dynamic programming (DP) solves each smaller problem once and stores it in a table. Once you define `dp[a]`, the formula follows.**
 
-In an interview, say one sentence before you write any code: `dp[a]` is the fewest coins that make `a`. From there the formula follows. Try each coin `c` as the last one and take the smallest `dp[a - c] + 1`.
+1. Definition: `dp[a]` is the fewest coins that make `a`.
+2. To make 6, the last coin is 1, 3 or 4, leaving 5, 3 or 2: the same problem, only smaller.
+3. Formula: try each last coin `c` and take the smallest `dp[a - c] + 1`.
 
 ```java
 static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
@@ -98,30 +98,38 @@ static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
 }
 ```
 
-Look at the "infinity" value. With `Integer.MAX_VALUE`, adding 1 overflows to a negative number, and a negative number always wins in `Math.min`. Here `amount + 1` is big enough, since no way of making the amount needs more than `amount` coins.
+`Integer.MAX_VALUE` plus 1 overflows to a negative number and always wins in `Math.min`. `amount + 1` is enough, because no solution needs more than `amount` coins.
 
-Other DP problems go the same way, with a different sentence:
+Other DP problems differ only in the definition:
 
-| Problem | What `dp` means | Formula |
+| Problem | `dp` means | Formula |
 | --- | --- | --- |
 | Longest increasing subsequence (LIS) | `dp[i]`: longest one ending at `i` | `max(dp[j] + 1)` where `nums[j] < nums[i]` |
 | Longest common subsequence (LCS) | `dp[i][j]`: LCS of `a[0..i)` and `b[0..j)` | match: diagonal + 1, otherwise `max` of two neighbours |
-| Edit distance | `dp[i][j]`: edits from `a[0..i)` to `b[0..j)` | match: diagonal, otherwise `1 + min` of three |
-| 0/1 knapsack | `dp[c]`: best value with capacity `c` | `max(dp[c], dp[c - w] + v)`, `c` going down |
+| Edit distance | `dp[i][j]`: edits to turn `a[0..i)` into `b[0..j)` | match: diagonal, otherwise `1 + min` of three cells |
+| Knapsack 0/1 | `dp[c]`: highest value with capacity `c` | `max(dp[c], dp[c - w] + v)`, `c` going down |
 
-If you can't see the order for filling the table, write recursion that remembers its results (memo) first; it is easier to get right.
+If you can't see the order for filling the table, write recursion that remembers its results (memo) first.
 
 ## BFS for the shortest path on a grid
 
-The second problem: find the shortest path from one corner to the other on a grid with walls. A grid is a graph where each cell connects to the four next to it, so there is no adjacency list to build. Every step costs the same, so use BFS: visit all cells 1 step away, then 2 steps, spreading outwards. The first time you reach the target is the shortest path.
+**When every step costs the same, use BFS: the first time you reach the target is the shortest path.**
 
-The usual bug is marking a cell as visited when it is taken out of the queue. Between going in and coming out, another neighbour has time to put it in again. Mark it as it goes in, and each cell enters once.
+A grid is a graph where each cell connects to its four neighbours. BFS visits every cell 1 step away, then 2 steps, and so on outwards.
 
-DFS can also cover the whole grid and suits problems that count connected regions, but it doesn't give you the shortest path. Written recursively on a large grid it can easily hit `StackOverflowError`, because the depth can equal the number of cells.
+| | BFS | DFS |
+| --- | --- | --- |
+| Shortest path | Yes | No |
+| Good for | Finding a path on a grid | Counting connected regions |
+| Common mistake | Marking a cell "visited" when it is taken out | `StackOverflowError` from recursion on a big grid, since the depth can equal the number of cells |
+
+Mark a cell as soon as you put it in the queue, or a neighbour has time to add it again.
 
 ## Dijkstra when edges have different weights
 
-If one road is 2 km and another is 50 km, the path with the fewest steps may not be the shortest. Dijkstra replaces the plain queue with a `PriorityQueue` and always takes out the node that is currently closest to the start:
+**When edges have different weights, use Dijkstra: a `PriorityQueue` always gives you the vertex closest to the start.**
+
+With one road of 2 km and another of 50 km, the path with the fewest steps isn't always the shortest.
 
 ```java
 // PriorityQueue has no "decrease key", so push a new entry and skip the old one when it comes out
@@ -135,11 +143,18 @@ while (!pq.isEmpty()) {
 }
 ```
 
-Interviewers often ask about the `continue`. When the code finds a shorter way to a node, it pushes a new entry while the old one is still in the heap, so the old one has to be skipped when it comes out. The complexity is O(E log V). Dijkstra needs every cost to be non-negative. With negative edges, switch to Bellman-Ford.
+- Interviewers often ask about `continue`: a shorter path adds a new entry while the old one stays in the heap, so it is skipped when it comes out.
+- The complexity is O(E log V).
+- Dijkstra needs every cost to be non-negative. With negative edges, use Bellman-Ford.
 
 ## Topological sort, union-find and spotting the problem type
 
-Two more types come up a lot. "Course A must be taken before course B" is topological sort: take out the courses that aren't waiting for anything, cross them off, repeat. If you can't take any more and some are left, those courses are waiting for each other in a circle. When edges are added over time and the question is "are these two in the same group yet", that is union-find, and each question costs close to O(1).
+**Use topological sort when things depend on each other in order. Use union-find when asked whether two items share a group.**
+
+| Type | Signal | How it works |
+| --- | --- | --- |
+| Topological sort | "Course A must come before course B" | Take the courses that wait for nothing, cross them off, repeat. If some remain but none can be taken, there is a cycle |
+| Union-find | Edges are added over time, asks "same group yet?" | Each question is almost O(1) |
 
 ```mermaid
 flowchart TD
@@ -151,7 +166,7 @@ flowchart TD
   Q -->|"count ways, min, max, repeated subproblems"| P["Dynamic programming"]
 ```
 
-In the interview, say it out loud in this order: what you noticed in the problem, which approach that points to, what it costs. Trees and heaps, which Dijkstra builds on, are in the [previous post](https://steelreed.com/en/posts/cay-va-heap-cho-phong-van/).
+In the interview, say it in this order: the signal in the problem, the approach, the cost. Trees and heaps, which Dijkstra builds on, are in the [previous post](https://steelreed.com/en/posts/cay-va-heap-cho-phong-van/).
 
 ## Exercises
 

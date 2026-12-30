@@ -16,11 +16,11 @@ tags: [mybatis, dynamic-sql, n-plus-1, batch-insert, pagination, cache]
 Danh sách có kèm dữ liệu con thì chạy hai câu, một câu lấy trang cha, một câu lấy con bằng `IN`. Trang sâu thì đi tiếp từ id của dòng cuối thay cho `OFFSET`. Nhập nhiều dòng thì dùng `ExecutorType.BATCH` bên trong một transaction. App chạy nhiều instance thì đừng bật cache cấp 2.
 :::
 
-API danh sách user trả về trong 40 ms lúc test, khi database có 10 user. Lên production, mở log SQL ra thì mỗi trang 20 user chạy 21 câu, và ai bấm tới trang 5.000 thì ngồi chờ 3 giây. Dữ liệu trả về vẫn đúng nên không có test nào đỏ.
+API danh sách user trả về trong 40 ms lúc test, khi database có 10 user. Lên production, mỗi trang 20 user chạy 21 câu SQL, và ai bấm tới trang 5.000 thì chờ 3 giây. Dữ liệu vẫn đúng nên không có test nào đỏ.
 
 ## Sửa lỗi N+1 của collection select bằng WHERE IN
 
-Mỗi user hiện kèm danh sách role. Trong file mapper, role được khai bằng `<collection select="...">`, nghĩa là cứ lấy được một user thì MyBatis chạy thêm một câu đi tìm role của người đó. Một câu cho trang, hai mươi câu cho role. Đây là lỗi N+1. Người dùng JPA nghe nhắc tới nó thường xuyên, còn ở MyBatis thì nó nằm trong file XML nên ít người để ý.
+**Lấy trang user bằng một câu, rồi lấy role của đúng những user đó bằng một câu `WHERE IN`.**
 
 ```mermaid
 flowchart TB
@@ -30,7 +30,7 @@ flowchart TB
   Q -->|"trang user, rồi role WHERE IN"| T["2 câu, đúng 20 user"]
 ```
 
-Mình đi theo nhánh cuối: lấy 20 user trước, rồi lấy role của đúng 20 người đó.
+`<collection select="...">` trong file mapper khiến MyBatis chạy thêm một câu tìm role cho mỗi user. Đó là lỗi N+1. Hãy đi theo nhánh cuối:
 
 ```xml
 <select id="findRolesOf" resultType="UserRole">
@@ -39,17 +39,28 @@ Mình đi theo nhánh cuối: lấy 20 user trước, rồi lấy role của đ�
 </select>
 ```
 
-`<foreach>` nối các id thành `(?, ?, ?)`. Danh sách rỗng thì nó không viết ra gì, câu lệnh kết thúc ngay ở chữ `IN` và database báo sai cú pháp. Vì vậy hãy kiểm tra danh sách rỗng trong Java và trả về luôn, không gọi câu này. Màn tìm kiếm thì dùng `<if>` cho từng ô người dùng có điền, bọc ngoài bằng `<where>` để nó tự bỏ chữ `AND` thừa ở đầu. Còn trang chi tiết một user thì cứ JOIN một câu, nhớ khai `<id>` trong `resultMap` để MyBatis biết những dòng nào là cùng một người.
+- Danh sách rỗng thì `<foreach>` không viết ra gì và câu lệnh sai cú pháp. Hãy kiểm tra trong Java và trả về luôn.
+- Màn tìm kiếm: dùng `<if>` cho từng ô có điền, bọc bằng `<where>` để bỏ chữ `AND` thừa ở đầu.
+- Trang chi tiết một user: JOIN một câu là đủ, nhớ khai `<id>` trong `resultMap` để MyBatis biết dòng nào là cùng một người.
 
 ## Thay OFFSET lớn bằng phân trang keyset
 
-Trang 5.000 được viết là `LIMIT 20 OFFSET 99980`. Câu này bắt database đọc rồi bỏ đi 99.980 dòng mới tới 20 dòng bạn cần, càng vào sâu càng chậm. Thay vì đếm lại từ đầu, để client gửi kèm id của dòng cuối trang trước, rồi viết `WHERE id > #{lastId} ORDER BY id LIMIT 20`. Có index trên `id` thì trang nào cũng nhanh như trang đầu. Cách này tên là keyset.
+**Đi tiếp từ id của dòng cuối trang trước thì trang nào cũng nhanh như trang đầu, miễn là có index trên `id`.**
 
-Đổi lại, người dùng chỉ bấm được "trang sau" chứ không nhảy thẳng tới trang 5.000. Màn quản trị mà người dùng chỉ xem vài trang đầu thì `OFFSET` vẫn ổn. Dùng cách nào cũng phải `ORDER BY` một cột không trùng, nếu không cùng một user có thể hiện ở hai trang.
+| | `OFFSET` | Keyset |
+| --- | --- | --- |
+| Câu SQL | `LIMIT 20 OFFSET 99980` | `WHERE id > #{lastId} ORDER BY id LIMIT 20` |
+| Trang 5.000 | Đọc rồi bỏ 99.980 dòng | Đọc thẳng 20 dòng |
+| Nhảy tới trang bất kỳ | Được | Không, chỉ có "trang sau" |
+| Hợp với | Màn quản trị chỉ xem vài trang đầu | Danh sách đi sâu |
+
+Cách nào cũng phải `ORDER BY` một cột không trùng, nếu không cùng một user có thể hiện ở hai trang.
 
 ## Nhập 10.000 dòng theo lô bằng ExecutorType.BATCH
 
-Cần nhập 10.000 user mà gọi `insert` 10.000 lần thì app phải gửi tới database 10.000 lượt. Nối tất cả thành một câu `INSERT` bằng `<foreach>` thì vướng giới hạn của database: PostgreSQL nhận tối đa 65.535 tham số mỗi câu, 50.000 user với hai cột đã là 100.000. MyBatis có sẵn chế độ gom lô:
+**Dùng `ExecutorType.BATCH` để gửi từng lô 1.000 câu, và đặt trong `@Transactional` để lỗi ở lô nào cũng huỷ hết.**
+
+Gọi `insert` 10.000 lần là 10.000 lượt gửi. Nối tất cả vào một câu `INSERT` thì vướng giới hạn: PostgreSQL nhận tối đa 65.535 tham số mỗi câu, 50.000 user với hai cột đã là 100.000.
 
 ```java
 @Service
@@ -72,13 +83,20 @@ public class UserImporter {
 // MySQL: thêm rewriteBatchedStatements=true vào JDBC URL để lô thành INSERT nhiều VALUES
 ```
 
-Đừng bỏ `@Transactional`. Session tự mở này mượn connection của Spring. Ngoài transaction thì connection đó tự commit những gì đã gửi, nên `session.commit()` không gộp các lô vào một transaction được. Mình thử nhập 3.000 user với một dòng hỏng ở lô thứ ba: không có `@Transactional` thì hai lô đầu nằm lại trong bảng, có thì bảng sạch. Khối `try` cũng phải giữ, vì Spring không đóng hộ session này.
+Session này mượn connection của Spring, và ngoài transaction thì connection tự commit những gì đã gửi. Mình thử nhập 3.000 user với một dòng hỏng ở lô thứ ba: không có `@Transactional` thì hai lô đầu nằm lại trong bảng, có thì bảng sạch.
+
+Giữ cả khối `try`, vì Spring không đóng hộ session này.
 
 ## Dùng cache cấp 1 và cache cấp 2 của MyBatis đúng chỗ
 
-Trong một transaction, gọi `findById(7)` hai lần thì log chỉ có một câu. Lần sau MyBatis lấy từ cache cấp 1 của session. Cache này thường có lợi, nhưng nếu service khác vừa sửa dòng đó thì bạn đọc lại vẫn ra giá trị cũ. Hai lần gọi còn trả về cùng một object, nên bạn `setStatus` trên kết quả đầu mà chưa lưu thì lần đọc sau cũng thấy status mới, tưởng database đã đổi. Câu nào cần hỏi lại database thì đặt `flushCache="true"`.
+**Cache cấp 1 sống trong một transaction và thường có lợi. Cache cấp 2 nằm riêng ở từng instance, nên app nhiều instance đừng bật.**
 
-Cache cấp 2, bật bằng thẻ `<cache/>`, giữ kết quả qua nhiều request nhưng nằm trong bộ nhớ của từng instance. Chỉ hợp với bảng tra cứu ít đổi trên app chạy một máy. Từ hai instance trở lên, mình để nó tắt và dùng Redis với `@Cacheable`.
+| Cache | Dễ sai ở đâu | Cách làm |
+| --- | --- | --- |
+| Cấp 1, luôn có | Service khác vừa sửa dòng đó, bạn đọc lại vẫn ra giá trị cũ | Đặt `flushCache="true"` cho câu cần hỏi lại database |
+| Cấp 2, bật bằng `<cache/>` | Mỗi instance giữ một bản | Chỉ dùng cho bảng tra cứu ít đổi trên app một máy. Từ hai instance thì dùng Redis với `@Cacheable` |
+
+Hai lần `findById(7)` trong một transaction trả về cùng một object. Bạn `setStatus` mà chưa lưu thì lần đọc sau cũng thấy status mới, dù database chưa đổi.
 
 ## Bài tập
 

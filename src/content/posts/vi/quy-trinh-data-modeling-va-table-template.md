@@ -81,11 +81,11 @@ updated_by text NOT NULL
 - `SELECT` dòng cha không khoá rồi mới `INSERT` nên sinh ra dòng mồ côi.
 ::::
 
-Một blog nhiều tác giả, schema chuẩn 3NF, vẽ xong trong một buổi chiều. Rồi có yêu cầu: trang "20 bài mới nhất của tác giả ở Singapore", 300 request mỗi giây, p95 dưới 50 ms. Câu truy vấn chạy 63 ms. Thử thêm index vào `author`, rồi vào `post`, vẫn vậy.
-
-Nó lọc theo quốc gia, cột này nằm ở `author`. Nó sắp theo ngày đăng, cột này nằm ở `post`. Một index chỉ nằm trên một bảng, nên không index nào lo được cả hai việc. Không ai thấy chuyện đó khi vẽ, vì lúc ấy chưa ai viết câu truy vấn này ra.
+Một blog nhiều tác giả, schema chuẩn 3NF, vẽ xong trong một buổi chiều. Rồi có yêu cầu: trang "20 bài mới nhất của tác giả ở Singapore", 300 request mỗi giây, p95 dưới 50 ms. Câu truy vấn chạy 63 ms, thêm index vào `author` hay `post` đều vẫn vậy. Cột quốc gia để lọc nằm ở `author`, cột ngày đăng để sắp nằm ở `post`, mà một index chỉ nằm trên một bảng.
 
 ## Liệt kê access pattern trước khi thiết kế bảng
+
+**Ghi ra mọi màn hình đọc gì, ghi gì, bao nhiêu lần một giây, được chậm tới đâu, rồi hỏi index nào phục vụ từng dòng.**
 
 ```mermaid
 flowchart LR
@@ -95,29 +95,47 @@ flowchart LR
   N --> C["Table template"]
 ```
 
-Lấy một tờ giấy, ghi mọi màn hình đọc gì và ghi gì, mỗi thứ bao nhiêu lần một giây, được phép chậm tới đâu. Danh sách này gọi là access pattern. Vẽ schema xong thì đi lại từng dòng và hỏi index nào phục vụ nó. Dòng nào không trả lời được là chỗ phải nghĩ thêm, và lúc này sửa vẫn còn rẻ.
+Danh sách này gọi là access pattern. Dòng nào không trả lời được là chỗ phải nghĩ thêm, và lúc này sửa vẫn còn rẻ.
 
-Khi gom trường thành bảng, hỏi xem thứ này có vòng đời riêng không. Bài viết, đơn hàng có trạng thái đi từ bước này sang bước kia, nên chúng cần đủ `status`, `version` và các cột ghi ai sửa. Bảng nối như `post_tag` chỉ cần khoá chính ghép hai cột. Lịch sử sửa bài đi theo bài viết. Danh mục quốc gia, tiền tệ gần như không đổi, dùng mã có sẵn làm khoá và để ứng dụng cache lại.
+Khi gom trường thành bảng, hỏi xem thứ này có vòng đời riêng không:
+
+| Loại | Ví dụ | Cần gì |
+| --- | --- | --- |
+| Có vòng đời riêng | Bài viết, đơn hàng | `status`, `version`, các cột ghi ai sửa |
+| Bảng nối | `post_tag` | Khoá chính ghép hai cột |
+| Đi theo bảng khác | Lịch sử sửa bài | Theo bài viết |
+| Danh mục gần như không đổi | Quốc gia, tiền tệ | Mã có sẵn làm khoá, ứng dụng cache lại |
 
 ## Denormalize: thêm cột author_country vào bảng post
 
-Trên 100.000 tác giả và 2 triệu bài (PostgreSQL 16), câu truy vấn với `VN` chỉ mất 0,2 ms. Database đi từ bài mới nhất ngược về, cứ gặp bài thì xem tác giả ở đâu, 60% tác giả ở Việt Nam nên đọc 32 bài là đủ 20. Với `SG`, chỉ 0,1% tác giả, nó phải đọc khoảng 41.000 bài. Người viết câu này thử bằng `VN` nên không thấy gì.
+**Chép cột quốc gia sang `post` thì một index lo được cả lọc lẫn sắp xếp. Chỉ làm khi đã đo thấy chậm và cột nguồn hiếm khi đổi.**
 
-Thêm cột `author_country` vào `post` với index `(author_country, created_at)`, số trang nhớ phải đọc giảm từ 125.000 xuống 23, thời gian còn 0,074 ms.
+Database đi từ bài mới nhất ngược về, gặp bài nào thì xem tác giả ở đâu. Đo trên 100.000 tác giả và 2 triệu bài (PostgreSQL 16):
 
-Cột đã chép thì phải giữ cho khớp với cột nguồn. Khi tác giả chuyển nước, cần có code cập nhật các bài cũ của họ, và một job đối soát để tìm những dòng bị lệch. Mình chỉ chép cột khi đã đo thấy truy vấn chậm và cột nguồn hiếm khi đổi.
+| Truy vấn | Phải đọc | Thời gian |
+| --- | --- | --- |
+| `VN`, 60% tác giả | 32 bài là đủ 20 | 0,2 ms |
+| `SG`, 0,1% tác giả | Khoảng 41.000 bài, 125.000 trang nhớ | 63 ms |
+| Có `author_country`, index `(author_country, created_at)` | 23 trang nhớ | 0,074 ms |
+
+Người viết thử bằng `VN` nên không thấy chậm. Đổi lại, khi tác giả chuyển nước cần có code cập nhật các bài cũ, và một job đối soát để tìm dòng bị lệch.
 
 ## Foreign key: thêm dòng con làm khoá dòng cha
 
-Có người khuyên bỏ hết khoá ngoại (foreign key) để database ghi nhanh hơn. Mặc định mình giữ, vì nó chặn được cả những script chạy tay. Nhớ đặt index cho cột đó, PostgreSQL không tự làm.
+**Mặc định hãy giữ khoá ngoại, vì nó chặn được cả script chạy tay. Chi phí đáng chú ý nhất là khoá trên dòng cha khi thêm dòng con.**
 
-Chi phí đáng chú ý nhất là khoá trên dòng cha. Khi thêm một dòng con, database phải giữ cho dòng cha không biến mất trước lúc commit. PostgreSQL khoá rất nhẹ, chỉ chặn xoá hoặc đổi khoá chính. InnoDB thì giữ khoá đọc trên cả dòng cha, nên mọi `UPDATE` vào dòng đó phải chờ, kể cả sửa một cột chẳng liên quan. Bài tập 1 là một trường hợp như vậy.
+| Database | Khoá trên dòng cha | Chặn gì |
+| --- | --- | --- |
+| PostgreSQL | Rất nhẹ | Xoá dòng hoặc đổi khoá chính |
+| InnoDB | Khoá đọc trên cả dòng | Mọi `UPDATE` vào dòng đó, kể cả cột không liên quan (xem bài tập 1) |
 
-Chỉ nên bỏ khi hai bảng nằm ở hai database hay hai service, hoặc khi tranh khoá đã đo được mà không tách ra nổi. Bỏ rồi, đừng nghĩ `SELECT` xem dòng cha còn không rồi `INSERT` là đủ, giữa hai câu đó dòng cha vẫn kịp bị xoá. Cần một job đi tìm những dòng mồ côi.
+- Đặt index cho cột khoá ngoại, PostgreSQL không tự làm.
+- Chỉ bỏ khi hai bảng nằm ở hai database hay hai service, hoặc khi tranh khoá đã đo được mà không tách ra nổi.
+- Bỏ rồi thì cần một job tìm dòng mồ côi. `SELECT` dòng cha rồi `INSERT` là chưa đủ, giữa hai câu đó dòng cha vẫn kịp bị xoá.
 
 ## Table template: version, created_at và các cột kỹ thuật
 
-Với bảng có vòng đời riêng, bắt đầu từ khung này rồi bớt đi:
+**Với bảng có vòng đời riêng, bắt đầu từ khung đủ cột kỹ thuật này rồi bớt đi những cột không cần.**
 
 ```sql
 CREATE TABLE app_user (
@@ -138,9 +156,9 @@ CREATE TABLE app_user (
 -- Bảng chỉ thêm (sổ cái, log sự kiện): bỏ updated_*, version; trigger chặn UPDATE/DELETE
 ```
 
-Spring Data điền được bốn cột cuối, nhưng cần `@EnableJpaAuditing`, `AuditingEntityListener` trên entity, và một bean `AuditorAware` cho tên người sửa. Thiếu một mảnh thì cột không được điền mà cũng không có lỗi; ở đây `NOT NULL` giúp bạn phát hiện sớm. Câu `UPDATE` viết tay cũng đi vòng qua cơ chế này.
-
-Hai bảng nối 1-1 thì bảng ra đời sau giữ khoá ngoại: `payment_txn` trỏ về `order`, kèm `UNIQUE`. Thêm kiểu thanh toán mới sẽ không phải sửa bảng đơn hàng.
+- Spring Data điền được bốn cột cuối, nhưng cần đủ `@EnableJpaAuditing`, `AuditingEntityListener` trên entity, và một bean `AuditorAware` cho tên người sửa.
+- Thiếu một mảnh thì cột không được điền mà không báo lỗi, `NOT NULL` giúp phát hiện sớm. `UPDATE` viết tay cũng không qua cơ chế này.
+- Hai bảng nối 1-1 thì bảng ra đời sau giữ khoá ngoại: `payment_txn` trỏ về `order`, kèm `UNIQUE`. Thêm kiểu thanh toán mới sẽ không phải sửa bảng đơn hàng.
 
 ## Bài tập
 
