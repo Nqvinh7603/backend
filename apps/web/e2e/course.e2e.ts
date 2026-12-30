@@ -247,7 +247,7 @@ test("Given the free course, Then joining is one press: a guest signs in first, 
   await page.unrouteAll();
   await as(page, baseURL!, "buyer");
   await page.goto("/courses/git/2/");
-  await expect(page.getByText("Đoạn mở đầu mẫu của chương 2.")).toBeVisible();
+  await expect(page.locator("#main").getByText("Đoạn mở đầu mẫu của chương 2.")).toBeVisible();
 });
 
 test("Given the list, Then every course, its price and the setup page are one click away", async ({ page, baseURL }) => {
