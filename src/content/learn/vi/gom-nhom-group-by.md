@@ -4,9 +4,11 @@ goal: Tính tổng và đếm theo từng nhóm, và hiểu vì sao SELECT bị 
 minutes: 16
 ---
 
-"Tháng này mỗi nhóm chi hết bao nhiêu tiền?" là câu hỏi thường gặp khi dùng Sổ chi tiêu. Ở phần Java, bạn duyệt danh sách rồi cộng dồn vào một `Map`. Với SQL, bạn viết một câu truy vấn, PostgreSQL tính rồi gửi về vài dòng tổng.
+"Tháng này mỗi nhóm chi hết bao nhiêu tiền?" Ở phần Java, bạn duyệt danh sách rồi cộng dồn vào một `Map`. Với SQL, bạn viết một câu truy vấn, PostgreSQL tính rồi gửi về vài dòng tổng.
 
 ## Tính tổng và đếm theo nhóm với SUM, COUNT và GROUP BY
+
+**`GROUP BY` gom các dòng cùng giá trị vào một nhóm, và mỗi nhóm cho đúng một dòng kết quả.**
 
 Đầu tiên, tính cho cả bảng:
 
@@ -21,9 +23,7 @@ FROM expense;
     14 | 5717000 | 3200000
 ```
 
-`COUNT` đếm, `SUM` cộng, `MAX` lấy số lớn nhất. Còn có `MIN` lấy số nhỏ nhất và `AVG` tính trung bình. Chúng nhận nhiều dòng và trả về một giá trị, nên gọi là hàm gộp (aggregate function).
-
-Muốn tính riêng cho từng nhóm chi, bạn thêm `GROUP BY`. Lệnh này gom các dòng có cùng giá trị ở một cột vào một nhóm, giống như xếp hoá đơn cùng loại vào một chồng rồi cộng từng chồng. Hàm gộp tính trên từng nhóm, và mỗi nhóm cho đúng một dòng kết quả:
+`COUNT` đếm, `SUM` cộng, `MAX` và `MIN` lấy số lớn nhất, nhỏ nhất, `AVG` tính trung bình. Chúng nhận nhiều dòng và trả về một giá trị, gọi là hàm gộp (aggregate function). Thêm `GROUP BY` để tính riêng từng nhóm chi:
 
 ```sql run
 SELECT c.name, COUNT(*) AS items, SUM(e.amount) AS total
@@ -42,11 +42,14 @@ ORDER BY total DESC;
  Đi lại  |     3 |  480000
 ```
 
-`HAVING` bỏ những nhóm có tổng dưới 400.000. Nhóm Giải trí chỉ hết 345.000 nên không có trong kết quả. Hai khoản chi chưa xếp nhóm cũng không có, nhưng vì lý do khác: `JOIN` thường đã bỏ chúng từ trước. Nếu dùng `LEFT JOIN` thì hai khoản này được gom chung vào một nhóm có tên là NULL.
+| Không có trong kết quả | Vì sao |
+| --- | --- |
+| Nhóm Giải trí | Tổng 345.000, `HAVING` bỏ nhóm dưới 400.000 |
+| Hai khoản chưa xếp nhóm | `JOIN` đã bỏ từ trước. Với `LEFT JOIN`, chúng thành một nhóm tên NULL |
 
-PostgreSQL có thể gom nhóm giống cách bạn từng làm với `Map`: nó tạo một bảng băm (hash table) có khoá là tên nhóm, giá trị là tổng tính tới lúc đó, đọc dòng nào thì cộng vào khoá của dòng đó. Cũng có khi nó sắp xếp trước để các dòng cùng nhóm nằm cạnh nhau, rồi mới cộng.
+PostgreSQL có thể cộng dồn vào một bảng băm (hash table), giống cách bạn làm với `Map`, hoặc sắp xếp các dòng cùng nhóm cạnh nhau rồi mới cộng.
 
-Vì mỗi nhóm chỉ cho một dòng kết quả, `SELECT` không lấy được mọi cột. Thử lấy thêm cột ghi chú:
+Thử lấy thêm cột ghi chú:
 
 ```sql fails
 SELECT category_id, note, SUM(amount)
@@ -58,11 +61,15 @@ GROUP BY category_id;
 ERROR:  column "expense.note" must appear in the GROUP BY clause or be used in an aggregate function
 ```
 
-Nhóm 1 có năm khoản chi, tức là năm ghi chú, mà kết quả của nhóm chỉ có một dòng. PostgreSQL không biết phải lấy ghi chú nào nên báo lỗi. Bạn có ba cách sửa: bỏ `note` khỏi `SELECT`, đưa `note` vào `GROUP BY` để chia thành các nhóm nhỏ hơn, hoặc dùng một hàm gộp như `MAX(note)`.
+Nhóm 1 có năm ghi chú mà kết quả chỉ có một dòng, nên PostgreSQL không biết lấy cái nào. Có ba cách sửa:
+
+- Bỏ `note` khỏi `SELECT`.
+- Đưa `note` vào `GROUP BY` để chia nhóm nhỏ hơn.
+- Dùng hàm gộp như `MAX(note)`.
 
 ## Thứ tự chạy của WHERE, GROUP BY và HAVING
 
-`WHERE` và `HAVING` đều dùng để lọc, nhưng chạy ở hai thời điểm khác nhau. Đây là thứ tự ở bài Lọc và sắp xếp, thêm hai bước mới:
+**`WHERE` lọc dòng trước khi gom nhóm, `HAVING` lọc nhóm sau khi đã tính tổng.**
 
 1. `FROM`, `JOIN`: lấy và ghép dòng.
 2. `WHERE`: bỏ bớt dòng.
@@ -72,13 +79,19 @@ Nhóm 1 có năm khoản chi, tức là năm ghi chú, mà kết quả của nh�
 6. `ORDER BY`: xếp thứ tự.
 7. `LIMIT`: cắt lấy phần đầu.
 
-Ở bước 2 chưa có tổng nào được tính, nên `WHERE SUM(amount) > 400000` bị báo lỗi. `WHERE total > 400000` cũng vậy, vì tên `total` tới bước 5 mới được đặt. `ORDER BY total` chạy được vì nó đứng sau.
+| Viết | Kết quả |
+| --- | --- |
+| `WHERE SUM(amount) > 400000` | Lỗi, ở bước 2 chưa có tổng |
+| `WHERE total > 400000` | Lỗi, tên `total` tới bước 5 mới có |
+| `ORDER BY total` | Chạy được |
 
-Điều kiện nào đặt được ở `WHERE` thì nên đặt ở đó. Dòng bị loại sớm thì không phải gom nữa.
+Điều kiện nào đặt được ở `WHERE` thì nên đặt ở đó, vì dòng bị loại sớm không phải gom nữa.
 
 ## COUNT(*) với LEFT JOIN đếm nhóm trống thành 1
 
-Lan muốn đếm khoản chi của cả năm nhóm, kể cả nhóm chưa có khoản nào, nên dùng `LEFT JOIN`:
+**Với `LEFT JOIN`, `COUNT(*)` đếm cả dòng trống. Muốn nhóm trống ra 0 thì dùng `COUNT(e.id)`.**
+
+Lan muốn đếm khoản chi của cả năm nhóm, kể cả nhóm chưa có khoản nào:
 
 ```sql run
 SELECT c.name, COUNT(*) AS row_count, COUNT(e.id) AS expense_count
@@ -98,9 +111,14 @@ ORDER BY c.id;
  Sức khoẻ |         1 |             0
 ```
 
-"Sức khoẻ" chưa có khoản nào, vậy mà `COUNT(*)` ra 1. `COUNT(*)` đếm dòng, và `LEFT JOIN` vẫn giữ một dòng cho nhóm này, chỉ là các cột của khoản chi đều NULL. `COUNT(e.id)` chỉ đếm những dòng mà `e.id` không NULL, nên ra 0. Câu này gom theo cả `c.id` để hai nhóm chi trùng tên không bị gộp làm một.
+| Hàm | Đếm gì | "Sức khoẻ" |
+| --- | --- | --- |
+| `COUNT(*)` | Mọi dòng, kể cả dòng `LEFT JOIN` giữ lại với các cột khoản chi đều NULL | 1 |
+| `COUNT(e.id)` | Dòng có `e.id` không NULL | 0 |
 
-`SUM` và `AVG` cũng bỏ qua NULL. Nhưng nếu cả nhóm chỉ có NULL thì `SUM` trả về NULL, không trả về 0. Muốn hiện số 0, viết `COALESCE(SUM(e.amount), 0)`.
+Câu này gom theo cả `c.id` để hai nhóm trùng tên không bị gộp làm một.
+
+`SUM` và `AVG` cũng bỏ qua NULL. Nếu cả nhóm chỉ có NULL thì `SUM` trả về NULL. Muốn hiện số 0, viết `COALESCE(SUM(e.amount), 0)`.
 
 ## Tự làm
 

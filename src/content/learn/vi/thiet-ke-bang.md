@@ -4,19 +4,19 @@ goal: Từ câu "cần lưu những gì" vẽ ra được các bảng và cách 
 minutes: 18
 ---
 
-Tết này Lan về quê và muốn biết cả chuyến đi hết bao nhiêu. Vé xe, quà, tiền mừng tuổi nằm rải ở nhiều nhóm, nên Lan cần gắn thêm nhãn "Tết". Có khoản lại mang hai nhãn, "Tết" và "Gia đình".
-
-Thêm một cột `tag` thì mỗi khoản chỉ giữ được một nhãn. Thêm ba cột `tag1`, `tag2`, `tag3` thì nhãn thứ tư không có chỗ ghi. Ghi cả `'Tết, Gia đình'` vào một ô thì câu tìm `LIKE '%Tết%'` ra luôn cả khoản mang nhãn `Tết Trung thu`.
+Tết này Lan về quê và muốn biết cả chuyến đi hết bao nhiêu, nên cần gắn nhãn "Tết" cho các khoản chi nằm rải ở nhiều nhóm. Có khoản mang hai nhãn, "Tết" và "Gia đình". Ba cột `tag1`, `tag2`, `tag3` thì nhãn thứ tư không có chỗ ghi, còn ghi chung vào một ô thì câu tìm `LIKE '%Tết%'` ra luôn cả `Tết Trung thu`.
 
 ## Tìm bảng từ danh từ, nối một-nhiều bằng khoá ngoại
 
-Trước khi tạo bảng, viết ra giấy những gì bạn cần lưu rồi gạch chân các danh từ:
+**Mỗi danh từ cần lưu riêng thành một bảng, chữ "một" và "nhiều" cho biết cách nối các bảng.**
+
+Viết ra giấy những gì bạn cần lưu rồi gạch chân các danh từ:
 
 > Mỗi khoản chi thuộc nhiều nhất một nhóm. Mỗi khoản chi có thể mang nhiều nhãn, và một nhãn dùng cho nhiều khoản chi.
 
-Mỗi thứ cần lưu riêng thành một bảng: khoản chi, nhóm, nhãn. Thông tin mô tả nó, như ngày hay số tiền, thành cột. Chữ "một" và "nhiều" cho biết nối các bảng thế nào.
+Vậy có ba bảng: khoản chi, nhóm, nhãn. Thông tin mô tả, như ngày hay số tiền, thành cột.
 
-Nhóm với khoản chi là quan hệ một-nhiều (one-to-many). Khoản chi chỉ có một nhóm, nên mỗi dòng khoản chi chỉ cần một ô ghi `id` của nhóm. Cột ghi `id` của bảng khác như vậy gọi là khoá ngoại (foreign key), và bảng `expense` bạn dùng từ đầu đã khai nó bằng `REFERENCES`:
+Nhóm với khoản chi là quan hệ một-nhiều (one-to-many). Mỗi khoản chi chỉ cần một ô ghi `id` của nhóm. Cột như vậy gọi là khoá ngoại (foreign key), khai bằng `REFERENCES`:
 
 ```sql
 CREATE TABLE expense (
@@ -32,7 +32,9 @@ CREATE TABLE expense (
 
 ## Lưu quan hệ nhiều-nhiều bằng bảng nối
 
-Một khoản chi có nhiều nhãn, một nhãn dùng cho nhiều khoản chi, gọi là quan hệ nhiều-nhiều (many-to-many). Một ô chỉ ghi được một `id`, nên đặt khoá ngoại ở bảng nào cũng không đủ. Bạn cần thêm một bảng nối (join table), mỗi dòng ghi một khoản chi được gắn một nhãn:
+**Quan hệ nhiều-nhiều cần thêm một bảng nối, mỗi dòng ghi một khoản chi được gắn một nhãn.**
+
+Khoản chi và nhãn là quan hệ nhiều-nhiều (many-to-many). Một ô chỉ ghi được một `id`, nên đặt khoá ngoại ở bảng nào cũng không đủ. Bảng thêm vào gọi là bảng nối (join table):
 
 ```sql run
 CREATE TABLE tag (
@@ -69,7 +71,7 @@ INSERT 0 3
  Quà Giáng sinh | Gia đình
 ```
 
-Vé xe về quê có hai nhãn thì bảng nối có hai dòng, thêm nhãn thứ mười cũng chỉ là thêm dòng. Khoá chính ở đây gồm cả hai cột, nên một nhãn không gắn được hai lần vào cùng một khoản.
+Vé xe về quê có hai nhãn thì bảng nối có hai dòng. Khoá chính gồm cả hai cột, nên một nhãn không gắn được hai lần vào cùng một khoản.
 
 Sơ đồ các bảng gọi là ERD (entity relationship diagram). Đầu có ba nhánh là phía "nhiều", `PK` là khoá chính, `FK` là khoá ngoại:
 
@@ -101,7 +103,9 @@ erDiagram
 
 ## Khoá ngoại chặn dòng trỏ tới nhóm không tồn tại
 
-Khoá ngoại còn là một ràng buộc (constraint), luật mà PostgreSQL kiểm tra mỗi khi dữ liệu thay đổi. Thử ghi một khoản chi vào nhóm 99 không tồn tại:
+**Khoá ngoại là một luật PostgreSQL kiểm tra mỗi khi dữ liệu thay đổi, cả lúc thêm lẫn lúc xoá.**
+
+Luật như vậy gọi là ràng buộc (constraint). Thử ghi một khoản chi vào nhóm 99 không tồn tại:
 
 ```sql fails
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -113,7 +117,7 @@ ERROR:  insert or update on table "expense" violates foreign key constraint "exp
 DETAIL:  Key (category_id)=(99) is not present in table "category".
 ```
 
-PostgreSQL tìm `id` 99 trong `category`, không thấy nên từ chối ghi. Nó cũng kiểm tra khi bạn xoá ở bảng `category`. Xoá nhóm ăn uống khi còn khoản chi thuộc nhóm đó thì:
+Xoá nhóm ăn uống khi còn khoản chi thuộc nhóm đó:
 
 ```sql fails
 DELETE FROM category WHERE id = 1;
@@ -128,9 +132,15 @@ Muốn xoá khoản chi thì các dòng gắn nhãn của nó tự xoá theo, h�
 
 ## Chuẩn hoá bảng và khi nào nên lưu lặp dữ liệu
 
-Mỗi thông tin chỉ nên ghi ở một chỗ, nên tên nhóm nằm riêng một bảng. Cách chia này gọi là chuẩn hoá (normalization). Nhưng hai cột có giá trị giống nhau chưa chắc là cùng một thông tin. Một cửa hàng có cột giá ở bảng sản phẩm, và vẫn phải ghi giá lúc mua vào từng dòng của đơn hàng. Hôm nay hai số bằng nhau. Tháng sau sản phẩm tăng giá, còn hoá đơn cũ phải giữ nguyên.
+**Mỗi thông tin chỉ nên ghi ở một chỗ, trừ khi bạn đã đo và thấy đọc quá chậm.**
 
-Cũng có khi người ta cố ý lưu lặp để đọc nhanh hơn (denormalization), như lưu sẵn tổng chi từng tháng. Đổi lại, mỗi lần sửa một khoản chi phải sửa cả tổng, quên một lần là tổng sai. Chỉ nên làm khi đã đo và thấy cộng trực tiếp quá chậm.
+| Trường hợp | Có nên ghi thêm một chỗ? |
+| --- | --- |
+| Tên nhóm của mỗi khoản chi | Không, để riêng một bảng. Cách chia này gọi là chuẩn hoá (normalization) |
+| Giá lúc mua trong đơn hàng | Có, vì khác với giá hiện tại của sản phẩm. Tháng sau tăng giá, hoá đơn cũ phải giữ nguyên |
+| Tổng chi từng tháng | Chỉ khi đã đo và thấy cộng trực tiếp quá chậm. Đây là cố ý lưu lặp (denormalization) |
+
+Lưu lặp thì mỗi lần sửa một khoản chi phải sửa cả tổng, quên một lần là tổng sai.
 
 ## Tự làm
 

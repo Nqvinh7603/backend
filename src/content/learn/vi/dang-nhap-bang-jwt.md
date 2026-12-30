@@ -4,13 +4,13 @@ goal: Tạo JWT khi đăng nhập, và hiểu Spring Security kiểm tra token �
 minutes: 45
 ---
 
-Lan vừa đăng nhập xong. Request tiếp theo của Lan tới server, và server không biết đó là ai, vì HTTP không nhớ gì giữa hai request. Gửi kèm mật khẩu ở mọi request thì dễ lộ mật khẩu.
-
-Cách thường dùng là đăng nhập một lần để nhận token, chuỗi chứng minh bạn đã đăng nhập, rồi các request sau chỉ gửi token đó.
+Lan vừa đăng nhập xong, nhưng tới request tiếp theo server không biết đó là ai, vì HTTP không nhớ gì giữa hai request. Gửi mật khẩu mỗi lần thì dễ lộ, nên Lan đăng nhập một lần để nhận token, chuỗi chứng minh đã đăng nhập, rồi chỉ gửi token.
 
 ## Đọc ba phần của JWT: header, payload và chữ ký
 
-JWT (JSON Web Token) là loại token có ba phần cách nhau bằng dấu chấm: header, payload và chữ ký. Đoạn dưới đây đọc hai phần đầu của một token thật. Chúng viết bằng Base64, một cách ghi byte thành chữ, nên không cần khoá vẫn đọc được. Trong `split("\\.")` phải có `\\`, vì dấu `.` đứng một mình nghĩa là "ký tự nào cũng được":
+**Ai cầm JWT (JSON Web Token) cũng đọc được nội dung, nhưng sửa nội dung thì chữ ký không còn khớp.**
+
+Đoạn dưới đọc hai phần đầu của một token thật. Phải viết `\\.` vì dấu `.` đứng một mình nghĩa là "ký tự nào cũng được":
 
 ```java run
 import java.util.Base64;
@@ -32,21 +32,30 @@ public class Main {
 {"exp":1798384879,"sub":"1","iat":1798381279}
 ```
 
-Dòng đầu là header, `alg` là thuật toán ký. Dòng sau là payload: `sub` là id người dùng, `iat` và `exp` là lúc tạo và lúc hết hạn, tính bằng giây từ đầu năm 1970. Ai cầm token cũng đọc được, nên đừng ghi gì riêng tư ở đây.
+| Phần | Chứa gì |
+| --- | --- |
+| Header | `alg` là thuật toán ký |
+| Payload | `sub` là id người dùng, `iat` và `exp` là lúc tạo và lúc hết hạn, tính bằng giây từ đầu năm 1970 |
+| Chữ ký | Tính từ hai phần đầu và một khoá bí mật chỉ server có |
 
-Phần thứ ba là chữ ký, tính từ hai phần đầu và một khoá bí mật chỉ server có. Minh đổi `"sub":"1"` thành `"2"` thì chữ ký không còn khớp, và không có khoá thì Minh không tính được chữ ký mới. Chữ ký chỉ bảo đảm nội dung chưa bị sửa. Nó không biết ai đang cầm token, nên ai cầm token của Lan thì được coi là Lan.
+Hai phần đầu viết bằng Base64, một cách ghi byte thành chữ, không cần khoá vẫn đọc được. Đừng ghi gì riêng tư ở đó. Chữ ký cũng không biết ai đang cầm token: ai cầm token của Lan thì được coi là Lan.
 
 ## Tạo JWT sau khi đăng nhập
 
-Tạo khoá bí mật để ký token (Windows: chạy trong Git Bash, đi kèm Git):
+**Đăng nhập đúng thì server ký một token bằng khoá bí mật rồi trả về. Khoá này không được nằm trong code.**
+
+Tạo khoá (Windows: chạy trong Git Bash, đi kèm Git):
 
 ```bash
 openssl rand -base64 48
 ```
 
-Khoá này không được nằm trong code. Lỡ đưa lên Git thì phải đổi khoá, vì commit cũ vẫn giữ nó. Đặt nó vào biến môi trường `JWT_SECRET`, một giá trị nằm ngoài code. IntelliJ: **Run > Edit Configurations**, ô **Environment variables**, ghi `JWT_SECRET=...`. Dòng lệnh: `export JWT_SECRET='...'`, PowerShell: `$env:JWT_SECRET='...'`.
+Đặt khoá vào biến môi trường `JWT_SECRET`, một giá trị nằm ngoài code. Lỡ đưa khoá lên Git thì phải đổi khoá, vì commit cũ vẫn giữ nó.
 
-Thêm thư viện và cấu hình:
+- IntelliJ: **Run > Edit Configurations**, ô **Environment variables**, ghi `JWT_SECRET=...`.
+- Dòng lệnh: `export JWT_SECRET='...'`, PowerShell: `$env:JWT_SECRET='...'`.
+
+Thêm thư viện, cấu hình, và một record trong package `auth` nhận các dòng `app.jwt.*`:
 
 ```xml file="pom.xml"
 <dependency>
@@ -60,8 +69,6 @@ Thêm thư viện và cấu hình:
 app.jwt.secret=${JWT_SECRET}
 app.jwt.lifetime=1h
 ```
-
-Trong package `auth`, một record nhận các dòng `app.jwt.*`:
 
 ```java file="src/main/java/com/example/expenses/auth/JwtProperties.java"
 package com.example.expenses.auth;
@@ -150,7 +157,7 @@ public record LoginRequest(@NotBlank String email, @NotBlank String password) {
 }
 ```
 
-`AuthService` nhận thêm `TokenService tokens`, `AuthController` có thêm đường dẫn `/login`, `ApiExceptionHandler` trả 401 khi đăng nhập sai:
+`AuthService` nhận thêm `TokenService tokens`, `AuthController` có thêm `/login`, `ApiExceptionHandler` trả 401 khi đăng nhập sai:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthService.java"
 public TokenResponse login(LoginRequest request) {
@@ -178,7 +185,9 @@ public ProblemDetail handleBadCredentials(BadCredentialsException e) {
 
 ## Kiểm tra JWT ở mỗi request bằng Spring Security
 
-Thay hàm cũ trong `SecurityConfig` để bắt buộc có token:
+**Trừ đăng ký và đăng nhập, request không có token hợp lệ bị trả 401 trước khi tới controller.**
+
+Thay hàm cũ trong `SecurityConfig`:
 
 ```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
 @Bean
@@ -196,9 +205,14 @@ public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Excepti
 }
 ```
 
-Trong `authorizeHttpRequests`, Spring dùng luật khớp đầu tiên: ai cũng gọi được đăng ký và đăng nhập, còn lại phải có token hợp lệ. `DispatcherType.ERROR` là lúc server tự chuyển sang trang báo lỗi, chặn nó thì lỗi khác bị báo nhầm thành 401. `STATELESS` là server không lưu thông tin đăng nhập giữa hai request. `oauth2ResourceServer` thêm bộ phận đọc token.
+| Phần cấu hình | Ý nghĩa |
+| --- | --- |
+| `authorizeHttpRequests` | Danh sách luật, Spring dùng luật khớp đầu tiên |
+| `DispatcherType.ERROR` | Lúc server tự chuyển sang trang báo lỗi. Chặn nó thì lỗi khác bị báo nhầm thành 401 |
+| `STATELESS` | Server không lưu thông tin đăng nhập giữa hai request |
+| `oauth2ResourceServer` | Thêm filter đọc token |
 
-Bộ phận đó là một filter, tức object đứng trước controller, nhận request rồi cho đi tiếp hoặc trả lời luôn. App này có 13 filter, hình dưới vẽ hai filter cần biết:
+Filter là object đứng trước controller, nhận request rồi cho đi tiếp hoặc trả lời luôn. App này có 13 filter, hình dưới vẽ hai filter cần biết:
 
 ```mermaid
 flowchart TD
@@ -212,13 +226,15 @@ flowchart TD
     E -->|"được vào"| F["Controller"]
 ```
 
-`SecurityContextHolder` lưu người dùng của request hiện tại, riêng cho luồng (thread) đang xử lý nó. Trả lời xong thì thông tin này được xoá, vì luồng còn xử lý request khác. Request không có token vẫn qua được filter đầu, `AuthorizationFilter` mới từ chối nó.
+`SecurityContextHolder` lưu người dùng của request hiện tại, riêng cho luồng (thread) đang xử lý nó, và được xoá khi trả lời xong.
 
 ## Hiểu vì sao tắt được CSRF và vì sao JWT khó thu hồi
 
-CSRF (Cross-Site Request Forgery) là kiểu tấn công mà trang web lạ khiến trình duyệt của Lan gửi request tới API. Trình duyệt tự gửi kèm cookie, nên nếu đăng nhập bằng cookie thì server tưởng chính Lan gửi. Token trong header `Authorization` thì trình duyệt không tự gửi, trang lạ cũng không có, nên app này tắt được phần chống CSRF. Nếu bạn lưu token trong cookie, hay dùng session hoặc HTTP Basic (trình duyệt cũng tự gửi thông tin đăng nhập), thì phải bật lại.
+**Trình duyệt không tự gửi token trong header `Authorization` nên tắt được phần chống CSRF. Đổi lại, token đã phát dùng được tới lúc hết hạn.**
 
-JWT có một nhược điểm: đăng xuất không làm token mất hiệu lực. Server không lưu danh sách token, nên token bị lấy cắp vẫn dùng được tới lúc hết hạn. Vì vậy hạn chỉ một giờ. Muốn thu hồi ngay thì mỗi request phải tra thêm danh sách token bị chặn.
+CSRF (Cross-Site Request Forgery) là kiểu tấn công mà trang web lạ khiến trình duyệt của Lan gửi request tới API. Nếu bạn lưu token trong cookie, dùng session hay HTTP Basic, trình duyệt tự gửi kèm thông tin đăng nhập, nên phải bật lại phần chống CSRF.
+
+Đăng xuất không làm token mất hiệu lực, token bị lấy cắp vẫn dùng được, nên hạn chỉ một giờ. Muốn thu hồi ngay thì mỗi request phải tra thêm danh sách token bị chặn.
 
 ## Tự làm
 

@@ -4,11 +4,11 @@ goal: Cut, search, compare and build text without falling into the == trap.
 minutes: 16
 ---
 
-The expense tracker has a category called "Food". Somebody types `"  Food "`, presses Enter, and is told there is no such category. They look at the screen, read the word again, and it is right. The problem is the spaces around it, which do not show on the screen.
+The expense tracker has a category called "Food". Somebody types `"  Food "`, presses Enter, and is told there is no such category. The problem is the spaces at both ends, which do not show on the screen.
 
 ## Work with strings using strip, charAt and substring
 
-The method `strip()` removes the spaces at both ends. The code below uses it with a few other string methods:
+**A string (`String`) is a row of characters with indexes counted from 0. To call one of its methods, write the variable, a dot, then the method.**
 
 ```java run
 void main() {
@@ -34,10 +34,6 @@ true
 
 (`Cà phê sữa` is Vietnamese milk coffee. Letters with accents count as one character here.)
 
-A string (`String`) is a row of characters. Each has an index counted from 0, like the boxes of an array, and a space is a character too. A single character has the type `char` and goes in single quotes: `'a'`.
-
-Java has many built-in methods for strings. To call one, write the variable, a dot, then the method. The six used above come up often:
-
 | Method | Gives back |
 | --- | --- |
 | `strip()` | The string without the spaces at both ends |
@@ -47,7 +43,7 @@ Java has many built-in methods for strings. To call one, write the variable, a d
 | `toUpperCase()` | The string in capitals |
 | `contains("sữa")` | `true` if that piece is somewhere inside |
 
-The last character is at `length() - 1`. Ask for a higher index and the program stops with an error, just as it does when you read past the last box of an array:
+A space is a character too. A single character has the type `char` and goes in single quotes: `'a'`. The last one is at `length() - 1`, and a higher index gives an error:
 
 ```java fails
 void main() {
@@ -60,11 +56,11 @@ void main() {
 java.lang.StringIndexOutOfBoundsException
 ```
 
-Some people press Enter without typing anything. You then get an empty string, `""`, of length 0, and even `charAt(0)` ends in this error. Check the length before you take a character.
+If the user only presses Enter, you get an empty string, `""`, of length 0, and `charAt(0)` ends in this error too. Check the length before you take a character.
 
 ## Split a string on commas with split
 
-Data is often written on one line with commas in between. `split` cuts such a line into an array of strings:
+**`split` cuts a line of text into an array of strings, at every separator.**
 
 ```java run
 void main() {
@@ -79,9 +75,12 @@ void main() {
 beef noodle soup cost 45000 đồng
 ```
 
-`parts[2]` is the text `"45000"`, so it still has to go through `parseInt` before you can calculate. A few symbols such as `.` and `|` mean something special to `split`; to cut at those, write `"\\."` and `"\\|"`.
+- `parts[2]` is the text `"45000"`, so it has to go through `parseInt` before you can calculate.
+- `.` and `|` mean something special to `split`; to cut at those, write `"\\."` and `"\\|"`.
 
 ## Store the result of toUpperCase because String is immutable
+
+**A Java string never changes once it has been created (it is immutable), so you have to assign a method's result to a variable.**
 
 ```java trace
 void main() {
@@ -98,9 +97,9 @@ lan
 LAN
 ```
 
-Line 3 clearly calls `toUpperCase()`, and the output is still `lan`. A Java string never changes once it has been created; the word for that is immutable. Methods such as `toUpperCase()` and `strip()` leave the old string as it is and return the result separately. Line 3 creates `"LAN"` but does not store it in any variable. Line 5 assigns the new string to `name`, so this time the output is `LAN`.
+Line 3 creates `"LAN"` but does not store it in any variable. Line 5 assigns the new string to `name`, so this time the output is `LAN`.
 
-Because it cannot change, one string can be shared in many places without a change in one place breaking another. The price is that joining with `+` in a long loop is slow, since every round copies all the old text into a new string. For that there is `StringBuilder`, which adds text at the end without copying everything again in every round:
+Joining with `+` in a long loop is slow, since every round copies all the old text into a new string. Use `StringBuilder` there: `append` adds text at the end, and `toString()` gives you the finished string. For a few pieces, `+` is fine.
 
 ```java run
 void main() {
@@ -117,11 +116,11 @@ void main() {
 *****
 ```
 
-`append` writes at the end, and `toString()` gives you the finished string. For a few pieces, `+` is fine and easier to read.
-
 ## Compare strings with equals, not ==
 
-The program asks whether to save the expense and compares the answer with `"yes"`. The user types exactly `yes`, and the code below compares in two ways:
+**To compare the content of two strings, always use `equals`. `==` can give `false` even when the two strings are identical.**
+
+The user types exactly `yes`:
 
 ```java run stdin="yes"
 void main() {
@@ -136,11 +135,13 @@ false
 true
 ```
 
-As with arrays, a `String` variable only holds a reference, which says where the string is in memory. `==` checks whether two references point to the same place. The string that was typed and the one in your code are in two different places, so the result is `false`. `equals` compares the two strings character by character, so the result is `true`. To compare the content of strings, always use `equals`.
+| Comparison | What it compares |
+| --- | --- |
+| `==` | Whether two references point to the same place in memory |
+| `equals` | The characters one by one; `"Yes"` and `"yes"` are different |
+| `equalsIgnoreCase` | The characters one by one, ignoring capitals |
 
-This bug is hard to spot because `==` sometimes does give `true`. Java uses one shared object for identical strings written directly in the code, so it works when you test with those and fails when a user types the text.
-
-To `equals`, `"Yes"` and `"yes"` are different. If capitals should not matter, use `equalsIgnoreCase`.
+Sometimes `==` does give `true`, because identical strings written directly in the code share one object. Your own test works, and it fails when a user types the text.
 
 ## Your turn
 

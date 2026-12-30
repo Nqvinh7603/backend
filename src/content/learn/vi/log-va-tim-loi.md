@@ -4,31 +4,33 @@ goal: Đọc log để tìm ra vì sao app không khởi động hay trả 500, 
 minutes: 35
 ---
 
-Lan nhắn: "Tối qua lúc chín giờ mười lăm, bấm lưu khoản chi thì nó lỗi". Màn hình của Lan chỉ có câu "Something went wrong on our side". Sáng nay bạn thử lại thì chạy bình thường, mà trên server cũng không có IntelliJ để dừng từng dòng.
-
-Để biết lỗi tối qua là gì, bạn đọc log: những dòng chữ app tự ghi ra trong lúc chạy.
+Lan nhắn: "Tối qua lúc chín giờ mười lăm, bấm lưu khoản chi thì nó lỗi". Sáng nay bạn thử lại thì chạy bình thường. Muốn biết lỗi tối qua là gì, bạn đọc log: những dòng chữ app tự ghi ra trong lúc chạy.
 
 ## Đọc một dòng log của Spring Boot
 
-Bạn đã viết một dòng log ở `CategoryService`:
+**Mỗi dòng log cho biết lúc nào, mức nào, class nào ghi và chuyện gì đã xảy ra.**
+
+Trong dòng log bạn đã viết ở `CategoryService`, mỗi `{}` nhận một giá trị, theo thứ tự:
 
 ```java
 log.info("Merged category {} into {}, moved {} expenses", sourceId, targetId, moved);
 ```
 
-Mỗi `{}` nhận một giá trị, theo thứ tự. Gộp hai nhóm rồi nhìn xuống màn hình đang chạy app:
+Gộp hai nhóm rồi nhìn xuống màn hình đang chạy app:
 
 ```text
 2026-12-27T21:46:12.295+07:00  INFO 11647 --- [expenses] [nio-8080-exec-4] c.e.expenses.category.CategoryService    : Merged category 1 into 2, moved 1 expenses
 ```
 
-Từ trái sang là thời điểm, mức nghiêm trọng, số của tiến trình (chương trình đang chạy), tên app, tên thread (luồng) đang chạy request, class ghi dòng này (tên package viết tắt), rồi nội dung. Lỗi của Lan thì tìm quanh 21:15. Khi nhiều request chạy cùng lúc, dòng log của chúng xen vào nhau. Tên thread giúp bạn phân biệt chúng.
+Từ trái sang: thời điểm, mức nghiêm trọng, số của tiến trình (chương trình đang chạy), tên app, thread (luồng) chạy request, class ghi dòng này, nội dung. Lỗi của Lan thì tìm quanh 21:15. Khi nhiều request ghi log xen nhau, tên thread giúp bạn phân biệt.
 
 Mặc định Spring Boot chỉ in log ra màn hình, đóng cửa sổ là mất. Trên server, Docker lưu lại log và bạn xem bằng `docker compose logs`.
 
 ## Đọc Caused by khi app Spring Boot không khởi động
 
-Tắt app, chạy `docker compose stop` để tắt database, rồi bật app lại. App báo lỗi và dừng. Bỏ các dòng `at` đi, log còn:
+**Nguyên nhân gốc nằm ở dòng `Caused by` cuối cùng.**
+
+Tắt app, tắt database bằng `docker compose stop`, rồi bật app lại. App báo lỗi và dừng. Log, đã bỏ các dòng `at`:
 
 ```text
 Application run failed
@@ -40,17 +42,15 @@ Caused by: org.postgresql.util.PSQLException: Connection to localhost:5432 refus
 Caused by: java.net.ConnectException: Connection refused (connect failed)
 ```
 
-Nguyên nhân gốc nằm ở dòng dưới cùng. Driver, thư viện nối Java với PostgreSQL, không kết nối được nên ném `PSQLException`. Flyway đặt lỗi đó vào trong exception của mình rồi ném tiếp, Spring cũng làm như vậy. Java in exception ngoài cùng trước, và mỗi dòng `Caused by` là nguyên nhân của exception ngay trên nó.
+Driver, thư viện nối Java với PostgreSQL, ném `PSQLException`. Flyway bọc lỗi đó trong exception của mình rồi ném tiếp, Spring cũng vậy. Java in exception ngoài cùng trước, `Caused by` là nguyên nhân của exception ngay trên.
 
-Vì vậy hãy đọc theo thứ tự này:
+1. Tìm khung `APPLICATION FAILED TO START`. Nếu có, lý do nằm ở phần `Description`.
+2. Nếu không có, tìm `Caused by` cuối cùng, rồi đọc ngược lên một, hai dòng. Ở đây app không kết nối được tới database ở `localhost:5432`.
+3. Nếu lỗi nằm trong code của bạn, mở file ở dòng `at com.example.expenses...` đầu tiên.
 
-1. Tìm khung `APPLICATION FAILED TO START`. Nếu có, Spring đã viết sẵn lý do ở phần `Description`.
-2. Nếu không có, kéo xuống `Caused by` cuối cùng, rồi đọc ngược lên một, hai dòng. Ở đây app không kết nối được tới database ở `localhost:5432`.
-3. Nếu lỗi nằm trong code của bạn, tìm dòng `at com.example.expenses...` đầu tiên và mở file đó ra.
+Xem xong, chạy `docker compose start` rồi bật lại app.
 
-Chạy `docker compose start` rồi bật lại app.
-
-Đọc được vậy là nhờ log có cả exception. `log.error("Lỗi: " + e.getMessage())` chỉ ghi một câu, không cho biết lỗi ở dòng nào. Hãy truyền cả exception làm tham số cuối, không cần `{}`:
+Khi tự ghi lỗi, hãy truyền cả exception làm tham số cuối, không cần `{}`. Chỉ ghi `e.getMessage()` thì không biết lỗi ở dòng nào:
 
 ```java
 log.error("Unexpected error", e);
@@ -58,9 +58,16 @@ log.error("Unexpected error", e);
 
 ## Đặt mức log cho từng package với logging.level
 
-Dòng log lúc nãy có chữ `INFO`. Đó là mức log (level). `ERROR` là lỗi cần có người xem, như một lỗi 500 không lường trước. `WARN` là chuyện bất thường nhưng app vẫn xử lý được, như khi database từ chối một thay đổi. `INFO` là việc bình thường đáng ghi lại. `DEBUG` là chi tiết để tìm lỗi, `TRACE` còn chi tiết hơn. Mặc định Spring Boot in từ `INFO` trở lên.
+**Đặt mức log riêng cho package cần xem, đừng bật `DEBUG` cho cả app vì log sẽ quá dài.**
 
-Khi muốn xem SQL, đừng bật `DEBUG` cho cả app, vì log sẽ quá dài. Logback, thư viện ghi log của Spring Boot, cho đặt mức riêng cho từng package. Đối tượng ghi log gọi là logger, thường mang tên đầy đủ của class. Logger chưa được đặt mức thì Logback lấy mức của package chứa nó, rồi package cao hơn, cuối cùng là mức chung tên `root`:
+| Mức | Dùng cho |
+| --- | --- |
+| `ERROR` | Lỗi cần có người xem, như lỗi 500 không lường trước |
+| `WARN` | Chuyện bất thường app vẫn xử lý được |
+| `INFO` | Việc bình thường đáng ghi lại |
+| `DEBUG`, `TRACE` | Chi tiết để tìm lỗi, `TRACE` chi tiết hơn |
+
+Mặc định Spring Boot in từ `INFO` trở lên. Logger là đối tượng ghi log, thường mang tên đầy đủ của class. Logger chưa có mức riêng thì lấy mức của package chứa nó, rồi package cao hơn, cuối cùng là mức chung `root`:
 
 ```java run
 import java.util.List;
@@ -102,7 +109,9 @@ Trong hai dòng `DEBUG`, chỉ dòng của Hibernate được in. Trong app th�
 
 ## Không ghi mật khẩu và token vào log
 
-Log được giữ lâu và nhiều người đọc. Nếu in cả request đăng nhập, mật khẩu sẽ nằm trong log:
+**Log được giữ lâu và nhiều người đọc, nên đừng ghi mật khẩu và token vào đó.**
+
+In cả request đăng nhập thì mật khẩu nằm trong log:
 
 ```java run
 public class Main {
@@ -128,7 +137,9 @@ public class Main {
 Đăng nhập: Safe[email=lan@example.com]
 ```
 
-Viết lại `toString` chỉ có tác dụng khi in cả object. Ghi thẳng `request.password()` vào log thì vẫn lộ. Cũng đừng ghi header `Authorization`, vì nó chứa token, và ai có token thì dùng được tài khoản đó tới khi token hết hạn. Trước khi dán log cho AI hỏi, hãy xoá mật khẩu, token, email.
+- Viết lại `toString` chỉ có tác dụng khi in cả object. Ghi thẳng `request.password()` thì vẫn lộ.
+- Đừng ghi header `Authorization`. Ai có token trong đó thì dùng được tài khoản tới khi token hết hạn.
+- Trước khi dán log cho AI hỏi, hãy xoá mật khẩu, token, email.
 
 ## Tự làm
 

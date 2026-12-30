@@ -4,13 +4,11 @@ goal: Tell what belongs to the class from what belongs to each object, and lock 
 minutes: 14
 ---
 
-Your food stall wants its orders to number themselves: order 1, order 2, order 3. You try adding a field `count` to the class `Order` and adding 1 for every order you create. You run it and every order is number 1, because each new object has a `count` of its own that starts again at 0.
-
-To count correctly, all orders must share one counter. The keyword `static` does that.
+Your food stall wants its orders to number themselves: order 1, order 2, order 3. You add a field `count` to the class `Order` and add 1 for every order you create. You run it and every order is number 1, because each new object has a `count` of its own that starts again at 0.
 
 ## A static field is shared by all objects of a class
 
-With the fields you have written so far, each object keeps its own copy. Put `static` in front and there is only one copy, shared by all objects of the class:
+**A `static` field exists only once and is shared by all objects of the class.**
 
 ```java run
 class Order {
@@ -42,7 +40,7 @@ Order 2: 95000
 Orders created: 2
 ```
 
-`static int count` belongs to the class `Order` and to no single order, so each order counts on from the one before. That is also why we reach it through the class name, `Order.count`. After two orders, memory looks like this:
+After two orders, memory looks like this:
 
 ```text
 class Order    SHIP_FEE = 15000    count = 2      (one copy)
@@ -51,11 +49,19 @@ object #1      number = 1          total = 65000
 object #2      number = 2          total = 95000
 ```
 
-The other fields say `final`, which means they can be assigned only once. `number` and `total` are set in the constructor and stay the same, so nobody can change the number of an existing order. `SHIP_FEE` is both `static` and `final`: one shared number that never changes. That is called a constant, and its name is written in capitals. If the delivery fee goes up to 18,000, you edit one line.
+| Declaration | Meaning |
+| --- | --- |
+| `static int count` | Belongs to the class, so you reach it through the class name: `Order.count` |
+| `final int number` | One per order, assigned only once, here in the constructor |
+| `static final int SHIP_FEE` | One shared number that never changes, called a constant, named in capitals |
+
+If the delivery fee goes up, you edit one line.
 
 ## A static method cannot use the fields of an object
 
-Methods can be `static` as well, and you have already used one: `Integer.parseInt("20")` is called on the class name, without any `new`. When beginners write their own `static` method, they often get this error:
+**A `static` method is called on the class name, with no object, so it cannot read an object's fields.**
+
+`Integer.parseInt("20")` is such a method: it needs no `new`. When beginners write their own `static` method, they often get this error:
 
 ```java fails
 class Order {
@@ -75,9 +81,9 @@ void main() {
 error: non-static variable total cannot be referenced from a static context
 ```
 
-In `Order.printTotal()` there is a class name in front of the dot and no object, so inside the method there is no `this` either. The compiler cannot tell which order's `total` you mean, so it reports an error. This method needs the data of one particular order, so remove `static` from the method, create an order `first` and call `first.printTotal()`.
+There is no `this` inside the method, so the compiler cannot tell which order's `total` you mean. Remove `static` from the method, create an order `first` and call `first.printTotal()`.
 
-Some people fix it differently: they make the field `static` so the error goes away. The code compiles but gives wrong results. Here is an example with the customer name:
+Do not make the field `static` just to silence the error. The code compiles but gives wrong results, as with this customer name:
 
 ```java run
 class Order {
@@ -99,15 +105,19 @@ void main() {
 Minh, Minh
 ```
 
-Lan's order prints Minh's name too. Both orders share one `customer` variable, and "Minh", assigned later, has overwritten "Lan". Java reports no error here, so before typing `static`, ask whether each object needs its own value or they all share one.
+Both orders share one `customer` variable, "Minh", assigned later, has overwritten "Lan", and Java reports no error. Before typing `static`, ask whether each object needs its own value or they all share one.
 
 ## The static keyword in public static void main
 
-Open code from a few years ago and you will see `public static void main(String[] args)`. When a program has just started there is no object of the class yet, so before Java 25 `main` had to be `static` to be callable through the class name. Since Java 25, when `void main()` is not `static`, Java creates an object for you and calls `main` on it.
+**Before Java 25, `main` had to be `static` because no object exists yet when a program starts.**
+
+That is why code from a few years ago has `public static void main(String[] args)`, which Java can call through the class name. Since Java 25, when `void main()` is not `static`, Java creates an object for you and calls `main` on it.
 
 ## A final variable cannot be reassigned, but its object can change
 
-The variable `wallet` below is `final`, and still the money in it changes. Step through the lines to see:
+**`final` forbids reassigning the variable, but not changing the fields inside the object.**
+
+Step through the lines and watch the money in the wallet change:
 
 ```java trace
 class Wallet {
@@ -126,7 +136,7 @@ void main() {
 70
 ```
 
-From start to finish, `wallet` refers to object `#1`. As in the lesson on references, a variable of an object type holds only a reference, a value that says which object it is. `final` forbids assigning a different reference to `wallet`, but the fields inside the object can still change. If `balance` must not change either, declare that field `final`.
+A variable of an object type holds only a reference, a value that says which object it is. `wallet` always refers to object `#1`, but the `balance` inside can still change. If `balance` must not change either, declare that field `final`.
 
 ## Your turn
 

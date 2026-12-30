@@ -8,6 +8,8 @@ Bạn không cần nhớ hết annotation của Spring. Hầu hết request đ�
 
 ## Đường đi của một request trong Spring Boot
 
+**Khi kể đường đi của một request, hãy nói mỗi bước làm gì, đừng chỉ đọc tên annotation.**
+
 Kể thành tiếng chuyện gì xảy ra khi có người gửi `POST /api/expenses`, rồi so với hình:
 
 ```mermaid
@@ -23,35 +25,45 @@ flowchart TD
     F --> G["201 và DTO trả về"]
 ```
 
-Một câu trả lời tốt nghe như thế này:
-
 > Spring Security kiểm tra chữ ký và hạn của token. Controller đổi JSON thành DTO, object chỉ chứa dữ liệu, và kiểm tra nó. Service kiểm tra ngày và nhóm chi, rồi gọi `save`. Hàm này mở transaction, Hibernate gửi câu `INSERT`, rồi em trả 201 kèm DTO. Từ controller trở vào, có exception thì `@RestControllerAdvice` đổi nó thành ProblemDetail, dạng JSON báo lỗi chuẩn.
 
-Người phỏng vấn muốn biết mỗi thành phần làm gì, nên đừng chỉ đọc tên annotation. Thay vì "em dùng `@Service`", hãy nói "Spring thấy `@Service` thì tạo một object và đưa cho controller cần tới". Các phần sau trả lời những câu hay bị hỏi ở từng bước.
+Ví dụ với `@Service`, hãy nói "Spring thấy nó thì tạo một object và đưa cho controller cần tới".
 
 ## Câu hỏi về mã 401, 403, 404, mật khẩu và gửi lại request
 
-"401, 403, 404 khác nhau thế nào?" 401 là server chưa biết người gọi là ai. 403 là đã biết, nhưng người đó không có quyền. 404 là không tìm thấy dữ liệu. Dự án của bạn trả 404 khi ai đó xem khoản chi của người khác, để không lộ ra là nó tồn tại. ([Dữ liệu của ai người nấy xem](https://steelreed.com/learn/du-lieu-cua-ai-nguoi-nay-xem/))
+**Mã trạng thái cho biết request dừng vì lý do gì, còn method cho biết gửi lại có an toàn không.**
 
-Khi nói về token, đừng nói "JWT được mã hoá". Nó thường chỉ được ký: ai cũng đọc được nội dung, nhưng sửa một chữ thì chữ ký không còn khớp.
+"401, 403, 404 khác nhau thế nào?" ([Dữ liệu của ai người nấy xem](https://steelreed.com/learn/du-lieu-cua-ai-nguoi-nay-xem/))
 
-"Lưu mật khẩu thế nào?" Chỉ lưu hash BCrypt, chuỗi tính từ mật khẩu mà không tính ngược lại được. Mỗi mật khẩu có một phần ngẫu nhiên riêng (salt), và BCrypt cố ý chạy chậm để dò mật khẩu rất lâu. ([Đăng ký và mật khẩu](https://steelreed.com/learn/dang-ky-va-mat-khau/))
+| Mã | Nghĩa là |
+| --- | --- |
+| 401 | Chưa biết người gọi là ai |
+| 403 | Đã biết, nhưng không có quyền |
+| 404 | Không tìm thấy. Xem khoản chi của người khác cũng nhận mã này, để không lộ là nó tồn tại |
 
-"Mạng chập chờn, gửi lại request có sao không?" `GET` chỉ đọc nên không sao. `PUT`, `DELETE` gửi lại thì dữ liệu cuối cùng vẫn như gửi một lần, gọi là idempotent. `POST` thì có thể tạo hai khoản chi. ([Web chạy thế nào](https://steelreed.com/learn/web-chay-the-nao/))
+"Lưu mật khẩu thế nào?" Chỉ lưu hash BCrypt, không tính ngược lại được. Mỗi mật khẩu có phần ngẫu nhiên riêng (salt), và BCrypt cố ý chạy chậm để dò rất lâu. ([Đăng ký và mật khẩu](https://steelreed.com/learn/dang-ky-va-mat-khau/))
+
+"Mạng chập chờn, gửi lại request có sao không?" `GET` chỉ đọc nên không sao. `PUT`, `DELETE` gửi lại thì dữ liệu vẫn như gửi một lần, gọi là idempotent. `POST` có thể tạo hai khoản chi. ([Web chạy thế nào](https://steelreed.com/learn/web-chay-the-nao/))
+
+Đừng nói "JWT được mã hoá". Nó thường chỉ được ký: ai cũng đọc được, nhưng sửa một chữ thì chữ ký không còn khớp.
 
 ## Câu hỏi về dependency injection và @Transactional
 
-"Dependency injection là gì, sao nhận qua constructor?" Class nhận các object nó cần từ bên ngoài, không tự `new`. Nhận qua constructor thì thiếu một thứ là không tạo được object, và khi test bạn truyền được object giả vào. ([Dependency injection](https://steelreed.com/learn/dependency-injection/))
+**Spring tạo các object, truyền chúng cho nhau, và bọc thêm một object bên ngoài để mở và commit transaction.**
 
-"Spring và Spring Boot khác nhau thế nào?" Spring tạo các object và truyền chúng cho nhau, kèm thư viện cho web và dữ liệu. Spring Boot xem bạn đã thêm thư viện nào rồi tự cấu hình, và có sẵn web server bên trong app. ([Spring Boot đầu tiên](https://steelreed.com/learn/spring-boot-dau-tien/))
+"Dependency injection là gì, sao nhận qua constructor?" Class nhận object nó cần từ bên ngoài, không tự `new`. Qua constructor thì thiếu một thứ là không tạo được object, và test truyền được object giả vào. ([Dependency injection](https://steelreed.com/learn/dependency-injection/))
 
-"`@Transactional` có lúc nào không có tác dụng?" Có, khi một hàm gọi hàm có `@Transactional` trong cùng class. Spring bọc object của bạn bằng một object khác, gọi là proxy, và proxy mở rồi commit transaction. Gọi qua `this` thì không đi qua proxy. Mặc định nó cũng chỉ rollback với unchecked exception. ([Transactional](https://steelreed.com/learn/transactional/))
+"Spring và Spring Boot khác nhau thế nào?" Spring tạo và truyền object, kèm thư viện cho web và dữ liệu. Spring Boot tự cấu hình theo thư viện bạn đã thêm, và có sẵn web server. ([Spring Boot đầu tiên](https://steelreed.com/learn/spring-boot-dau-tien/))
+
+"`@Transactional` có lúc nào không có tác dụng?" Có, khi một hàm gọi hàm có `@Transactional` trong cùng class. Lời gọi qua `this` không đi qua object bọc ngoài (proxy), nên annotation đó bị bỏ qua. Mặc định `@Transactional` cũng chỉ rollback với unchecked exception. ([Transactional](https://steelreed.com/learn/transactional/))
 
 ## Câu hỏi về N+1, entity và DTO
 
-"N+1 là gì?" Một câu SQL lấy danh sách N dòng, rồi mỗi dòng lại chạy thêm một câu để lấy dữ liệu liên quan. Cách sửa là lấy cả hai trong một câu, như `@EntityGraph` hoặc `JOIN FETCH`. ([Quan hệ và N+1](https://steelreed.com/learn/quan-he-va-n-plus-1/))
+**Lấy dữ liệu liên quan trong cùng một câu SQL để tránh N+1, và trả DTO để không lộ trường của entity.**
 
-"Vì sao không trả thẳng entity?" Entity có các trường tương ứng với cột của bảng. Trả thẳng entity thì thêm trường nào là lộ trường đó ra JSON. DTO chỉ chứa những trường bạn chọn. ([DTO và validation](https://steelreed.com/learn/dto-va-validation/))
+"N+1 là gì?" Một câu SQL lấy N dòng, rồi mỗi dòng lại chạy thêm một câu để lấy dữ liệu liên quan. Sửa bằng `@EntityGraph` hoặc `JOIN FETCH`. ([Quan hệ và N+1](https://steelreed.com/learn/quan-he-va-n-plus-1/))
+
+"Vì sao không trả thẳng entity?" Trường của entity ứng với cột của bảng, thêm trường nào là lộ trường đó ra JSON. DTO chỉ chứa những trường bạn chọn. ([DTO và validation](https://steelreed.com/learn/dto-va-validation/))
 
 ## Tự làm
 

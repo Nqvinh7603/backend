@@ -4,13 +4,13 @@ goal: Biết mỗi dòng code nên nằm ở controller, service hay repository,
 minutes: 25
 ---
 
-Có luật mới: không ghi khoản chi của ngày mai. Câu `if` đó đặt ở đâu?
-
-Đặt trong `ExpenseController` thì chạy được. Tháng sau bạn làm thêm chức năng nhập từ file CSV (mỗi dòng một khoản, các cột cách nhau bằng dấu phẩy). Chức năng này không đi qua controller nên không chạy câu `if` đó, và một khoản chi năm 2099 vẫn được lưu.
+Có luật mới: không ghi khoản chi của ngày mai, và bạn đặt câu `if` trong `ExpenseController`. Tháng sau bạn thêm chức năng nhập từ file CSV (mỗi dòng một khoản, các cột cách nhau bằng dấu phẩy). Chức năng này không đi qua controller, nên một khoản chi năm 2099 vẫn được lưu.
 
 ## Đặt luật nghiệp vụ trong service
 
-Quy định về ngày chi ở trên là một luật nghiệp vụ (business rule), gọi tắt là luật. Luật cần nằm ở nơi mọi chức năng ghi khoản chi đều gọi tới. Ta thêm một lớp đứng giữa controller và repository, gọi là service. Tạo `ExpenseService` trong package `expense`:
+**Đặt luật trong service, lớp mà mọi chức năng ghi khoản chi đều gọi tới.**
+
+Quy định như trên gọi là luật nghiệp vụ (business rule), gọi tắt là luật. Service đứng giữa controller và repository. Tạo `ExpenseService` trong package `expense`:
 
 ```java
 package com.example.expenses.expense;
@@ -52,9 +52,7 @@ public class ExpenseService {
 }
 ```
 
-Spring xử lý `@Service` giống `@Repository` ở bài trước: lúc khởi động, thấy class có nhãn này thì tạo một object và giữ lại. Tên khác nhau để người đọc code biết class này chứa luật.
-
-`ExpenseController` giờ chỉ còn nhận dữ liệu từ request và gọi service:
+`ExpenseController` chỉ còn nhận dữ liệu từ request và gọi service:
 
 ```java
 @RestController
@@ -89,7 +87,7 @@ public class ExpenseController {
 }
 ```
 
-`Clock` trong constructor của service là class có sẵn của Java. Bạn không sửa được code của Java để thêm nhãn như `@Service`, nên phải tạo bean (object do Spring tạo và giữ) theo cách khác. Thêm `TimeConfig` trong package mới `com.example.expenses.common`:
+`Clock` là class có sẵn của Java nên bạn không gắn nhãn `@Service` vào được. Tạo bean (object do Spring tạo và giữ) cho `Clock` trong package mới `com.example.expenses.common`:
 
 ```java
 package com.example.expenses.common;
@@ -107,9 +105,15 @@ public class TimeConfig {
 }
 ```
 
-`@Configuration` báo cho Spring là class này có các hàm tạo bean. Lúc khởi động, nó gọi hàm có nhãn `@Bean` một lần, giữ kết quả, và truyền vào constructor của class nào cần `Clock`.
+| Nhãn | Lúc khởi động, Spring |
+| --- | --- |
+| `@Service` | Tạo một object và giữ lại, giống `@Repository`. Tên khác để người đọc biết class chứa luật |
+| `@Configuration` | Biết class này có các hàm tạo bean |
+| `@Bean` | Gọi hàm một lần, giữ kết quả, truyền vào constructor nào cần `Clock` |
 
 ## Chia việc cho controller, service và repository
+
+**Controller gọi service, service gọi repository, không gọi theo chiều ngược lại.**
 
 ```mermaid
 flowchart LR
@@ -119,17 +123,23 @@ flowchart LR
     C -->|"sai luật"| E["Ném exception"]
 ```
 
-Lời gọi chỉ đi một chiều: controller gọi service, service gọi repository. Controller lo phần HTTP: đọc request và trả response. Service kiểm tra luật, trong code của nó không có gì về HTTP, JSON hay SQL. Repository chỉ lưu và lấy dữ liệu. Nhờ vậy, đổi đường dẫn của API thì chỉ phải sửa controller.
+| Lớp | Việc | Phải sửa khi |
+| --- | --- | --- |
+| Controller | Đọc request, trả response | Đổi đường dẫn của API |
+| Service | Kiểm tra luật, không biết gì về HTTP, JSON hay SQL | Đổi luật |
+| Repository | Lưu và lấy dữ liệu | Thay `Map` bằng PostgreSQL ở bài sau |
 
-Java không bắt bạn chia như thế. Với máy, đây chỉ là ba object giữ tham chiếu tới nhau, và một request là một chuỗi lời gọi hàm trên cùng một luồng (thread). Lợi ích thấy rõ khi phải sửa code. Bài sau bạn thay `Map` bằng PostgreSQL, và trong ba lớp chỉ repository phải đổi.
+Java không bắt bạn chia như thế. Với máy, đây chỉ là ba object gọi hàm của nhau trên cùng một luồng (thread).
 
-Sẽ có lúc bạn muốn cho controller gọi thẳng repository cho nhanh, nhất là khi service chỉ có một dòng. Làm vậy thì luật thêm vào service sau này sẽ không được kiểm tra.
+Đừng cho controller gọi thẳng repository, kể cả khi service chỉ có một dòng. Luật thêm vào service sau này sẽ không được kiểm tra.
 
 ## Lấy ngày hôm nay theo giờ Việt Nam bằng Clock
 
-Service gọi `LocalDate.now(clock)`, không gọi `LocalDate.now()`. Nếu không truyền `clock`, Java lấy giờ và múi giờ của máy đang chạy, mà server thường đặt giờ UTC (giờ chuẩn quốc tế), chậm hơn Việt Nam 7 tiếng.
+**Truyền `clock` vào `LocalDate.now` để "hôm nay" là ngày ở Việt Nam, dù server đặt múi giờ nào.**
 
-Giả sử lúc 1 giờ 30 sáng ngày 21 ở Việt Nam, có người ghi tô phở khuya vừa ăn. Lúc đó theo UTC vẫn là ngày 20. `Clock.fixed` là đồng hồ đứng yên ở một thời điểm:
+Không truyền `clock` thì Java lấy múi giờ của máy đang chạy. Server thường đặt giờ UTC (giờ chuẩn quốc tế), chậm hơn Việt Nam 7 tiếng.
+
+Lúc 1 giờ 30 sáng ngày 21 ở Việt Nam, theo UTC vẫn là ngày 20. `Clock.fixed` là đồng hồ đứng yên ở một thời điểm:
 
 ```java run
 import java.time.Clock;
@@ -157,9 +167,11 @@ Hôm nay 2026-12-20, bị từ chối: true
 Hôm nay 2026-12-21, bị từ chối: false
 ```
 
-Cùng một thời điểm, cùng một khoản chi, nhưng tính theo UTC thì khoản chi hợp lệ bị từ chối. Bean `Clock` ở trên ghi rõ giờ Việt Nam để tránh lỗi này.
+Cùng một khoản chi hợp lệ, tính theo UTC thì bị từ chối.
 
 ## Đọc lỗi 500 do exception từ service
+
+**Mã 500 xuất hiện vì Spring chưa biết exception của service ứng với mã HTTP nào.**
 
 Gửi một khoản có `spentOn` năm 2099 thì nhận về:
 
@@ -167,9 +179,9 @@ Gửi một khoản có `spentOn` năm 2099 thì nhận về:
 {"timestamp":"2026-12-27T14:13:55.780Z","status":500,"error":"Internal Server Error","path":"/api/expenses"}
 ```
 
-Khoản chi đã bị chặn, đúng ý ta. Nhưng mã 500 nghĩa là server gặp lỗi, trong khi ở đây người gửi nhập sai ngày. Service ném exception, và ta chưa cấu hình cho Spring biết exception đó ứng với mã HTTP nào.
+Khoản chi đã bị chặn, đúng ý ta. Nhưng 500 nghĩa là server gặp lỗi, trong khi ở đây người gửi nhập sai ngày.
 
-Đừng sửa bằng cách cho service `return "404"` hay một mã nào khác. Chức năng nhập file cũng gọi service này, và ở đó không có HTTP. Đổi exception thành mã là việc của lớp web, bài Trả lời đúng chuẩn sẽ làm.
+Đừng cho service `return "404"` hay mã nào khác, vì chức năng nhập file cũng gọi service và ở đó không có HTTP. Đổi exception thành mã là việc của lớp web, ở bài Trả lời đúng chuẩn.
 
 ## Tự làm
 

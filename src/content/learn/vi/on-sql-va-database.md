@@ -4,11 +4,11 @@ goal: Trả lời được tám câu hỏi SQL và database hay gặp, dựa và
 minutes: 30
 ---
 
-Người phỏng vấn yêu cầu bạn viết một câu SQL: "Từ ngày 10/12, nhóm nào có ít hơn hai khoản chi, và hết bao nhiêu? Tính cả nhóm chưa chi gì."
-
-Bạn đã viết những câu khó hơn vậy. Phần khó khi phỏng vấn là vừa viết vừa giải thích.
+Người phỏng vấn yêu cầu bạn viết một câu SQL: "Từ ngày 10/12, nhóm nào có ít hơn hai khoản chi, và hết bao nhiêu? Tính cả nhóm chưa chi gì." Phần khó là vừa viết vừa giải thích.
 
 ## Câu SQL có LEFT JOIN, GROUP BY và HAVING
+
+**`LEFT JOIN` giữ cả nhóm chưa chi gì, với điều kiện ngày nằm ở `ON`. Lọc theo số khoản phải dùng `HAVING`.**
 
 ```sql run
 SELECT c.name, count(e.id) AS times, coalesce(sum(e.amount), 0) AS total
@@ -29,33 +29,48 @@ ORDER BY total DESC, c.name;
 
 Che phần dưới lại, tự giải thích từng dòng trước.
 
-`LEFT JOIN` để giữ cả nhóm chưa có khoản nào. Điều kiện ngày nằm ở `ON`. Nếu đưa nó xuống `WHERE` thì các nhóm trống bị loại, vì ngày của chúng là NULL (không có giá trị). Số khoản chỉ có sau khi gom nhóm nên phải lọc bằng `HAVING`. `count(e.id)` chỉ đếm dòng có khoản chi, còn `count(*)` đếm mọi dòng nên nhóm trống cũng ra 1. `coalesce` đổi tổng NULL thành 0.
+- Đưa điều kiện ngày xuống `WHERE` thì các nhóm trống bị loại, vì ngày của chúng là NULL (không có giá trị).
+- `count(e.id)` chỉ đếm dòng có khoản chi. `count(*)` đếm mọi dòng nên nhóm trống cũng ra 1.
+- `coalesce` đổi tổng NULL thành 0.
 
-Hai câu hỏi rất hay gặp là "`WHERE` khác `HAVING` thế nào" và "điều kiện ở `ON` khác gì ở `WHERE`". Cả hai dựa vào thứ tự xử lý câu `SELECT`:
+`WHERE` khác `HAVING` và khác `ON` thế nào cũng hay được hỏi. Câu trả lời nằm ở thứ tự xử lý:
 
 ```text
 FROM, JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT
 ```
 
-`ON` được xét lúc ghép, `WHERE` lọc từng dòng sau khi ghép, `HAVING` lọc từng nhóm sau khi gom. ([Gom nhóm](https://steelreed.com/learn/gom-nhom-group-by/), [LEFT JOIN và NULL](https://steelreed.com/learn/left-join-va-null/))
+`ON` được xét lúc ghép, `WHERE` lọc từng dòng sau khi ghép, `HAVING` lọc từng nhóm sau khi gom. Xem lại: [Gom nhóm](https://steelreed.com/learn/gom-nhom-group-by/), [LEFT JOIN và NULL](https://steelreed.com/learn/left-join-va-null/).
 
 ## Câu hỏi về thiết kế bảng, khoá ngoại và index
 
-Vì sao tách nhóm chi ra bảng riêng? Để tên nhóm chỉ lưu ở một chỗ, đổi tên nhóm chỉ sửa một dòng. ([Thiết kế bảng](https://steelreed.com/learn/thiet-ke-bang/))
+**Ràng buộc ở database luôn được kiểm tra. Index giúp đọc nhanh nhưng làm mỗi lần ghi tốn thêm việc.**
 
-Java đã kiểm tra dữ liệu, vì sao vẫn cần khoá ngoại và `UNIQUE`? Giữa lúc Java kiểm tra và lúc ghi, request khác có thể ghi trước. Mọi lần ghi đều qua database, nên ràng buộc đặt ở đó luôn được kiểm tra. ([Tạo bảng](https://steelreed.com/learn/tao-bang/))
+| Câu hỏi | Trả lời |
+| --- | --- |
+| Vì sao tách nhóm chi ra bảng riêng? | Tên nhóm chỉ lưu ở một chỗ, đổi tên chỉ sửa một dòng. ([Thiết kế bảng](https://steelreed.com/learn/thiet-ke-bang/)) |
+| Java đã kiểm tra, sao vẫn cần khoá ngoại và `UNIQUE`? | Giữa lúc Java kiểm tra và lúc ghi, request khác có thể ghi trước. ([Tạo bảng](https://steelreed.com/learn/tao-bang/)) |
+| Index làm truy vấn nhanh hơn bằng cách nào? | Giá trị được sắp xếp trong một cây (B-tree), nên chỉ đọc vài khối dữ liệu. Đổi lại, index tốn chỗ trên đĩa. ([Index](https://steelreed.com/learn/index/)) |
+| Có index, sao vẫn đọc cả bảng? | Có thể bảng nhỏ, câu lấy quá nhiều dòng, hoặc cột bị bọc trong hàm như `lower(note)`. Chạy `EXPLAIN` để biết. |
 
-Index làm truy vấn nhanh hơn bằng cách nào? Index lưu các giá trị đã sắp xếp trong một cây (B-tree), nên database chỉ đọc vài khối dữ liệu là tìm được dòng. Đổi lại, mỗi lần ghi phải cập nhật thêm index, và nó tốn chỗ trên đĩa. ([Index](https://steelreed.com/learn/index/))
-
-Vì sao có index mà database vẫn đọc cả bảng? Có thể bảng nhỏ, câu lấy quá nhiều dòng, hoặc cột bị bọc trong một hàm như `lower(note)`. Chạy `EXPLAIN` để biết. Nghe "trang này chậm", đừng trả lời ngay "thêm index": trang chạy 100 câu SQL nhỏ thì index không giải quyết được.
+Nghe "trang này chậm", đừng trả lời ngay "thêm index". Trang chạy 100 câu SQL nhỏ thì index không giải quyết được.
 
 ## Câu hỏi về transaction và hai người cùng sửa một dòng
 
-Nói định nghĩa trước: transaction gộp nhiều câu lệnh thành một việc, thành công hết hoặc không câu nào có hiệu lực. ACID là Atomicity (làm hết hoặc không làm gì), Consistency (đúng các ràng buộc đã khai báo), Isolation (không thấy phần chưa xong của nhau) và Durability (đã `COMMIT` thì không mất). ([Transaction](https://steelreed.com/learn/transaction/))
+**Transaction làm hết hoặc không làm gì, nhưng tự nó chưa đủ để ngăn hai người ghi đè số dư của nhau.**
 
-Câu tiếp theo thường là: hai người cùng trừ tiền một ví thì sao? Nhiều người trả lời "bọc trong transaction là được", như vậy chưa đủ. Ở mức mặc định của PostgreSQL (Read Committed), hai transaction vẫn cùng đọc được số dư cũ. Nếu Java đọc số dư, tính rồi ghi lại thì một lần trừ có thể bị ghi đè, gọi là lost update.
+| ACID | Nghĩa |
+| --- | --- |
+| Atomicity | Làm hết hoặc không làm gì |
+| Consistency | Đúng các ràng buộc đã khai báo |
+| Isolation | Không thấy phần chưa xong của nhau |
+| Durability | Đã `COMMIT` thì không mất |
 
-Cách sửa là để database tính trong một câu `UPDATE … SET balance = balance - 200000 WHERE … AND balance >= 200000`. Transaction sau phải chờ, rồi `WHERE` được xét lại với số dư mới. Cách khác là khoá dòng lúc đọc bằng `SELECT … FOR UPDATE`.
+Hai người cùng trừ tiền một ví thì sao? Ở mức mặc định của PostgreSQL (Read Committed), hai transaction vẫn cùng đọc được số dư cũ. Nếu Java tính rồi ghi lại, một lần trừ có thể bị ghi đè, gọi là lost update.
+
+- Cách sửa: để database tính trong một câu `UPDATE … SET balance = balance - 200000 WHERE … AND balance >= 200000`. Transaction sau phải chờ, rồi `WHERE` được xét lại với số dư mới.
+- Cách khác: khoá dòng lúc đọc bằng `SELECT … FOR UPDATE`.
+
+Xem lại: [Transaction](https://steelreed.com/learn/transaction/).
 
 ## Tự làm
 

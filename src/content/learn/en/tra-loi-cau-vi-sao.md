@@ -8,35 +8,44 @@ minutes: 25
 
 "Because the lesson used it."
 
-That is honest, and sometimes it is exactly what happened. But if you stop there, the interviewer cannot tell whether you understand the technology you are using.
+That is honest. But if you stop there, the interviewer cannot tell whether you understand the technology you are using.
 
 ## Explain the trade-off behind choosing PostgreSQL
 
-A "why" question asks about a trade-off: what you gain and what you give up by choosing this. The answer above only needs to go on and say so:
+**A "why" question asks about a trade-off: what you gain and what you give up by choosing this.**
 
 > At first I used it because the lesson did. But several people write to my project at once, and an interrupted write must not damage the data. My first version saved to a CSV file. I moved to PostgreSQL because it has transactions, foreign keys and `CHECK` to keep bad data out, and indexes for fast searches. The price is one more program to run, back up and upgrade. For one user on one machine, a file is enough.
 
-This answer has four steps: what the project needs, the options, why this one, and what it costs. The last is the one people forget most. Without it the answer lists only advantages and sounds like an advert.
+This answer has four steps:
 
-Do not criticise the other option. Files are still right in some cases, and if you can say when you would choose one, people believe you more. And do not say "because it is popular" or "because it is fast" when you have not measured it.
+1. What the project needs.
+2. The options.
+3. Why this one.
+4. What it costs. People forget this step most, and without it the answer sounds like an advert.
+
+Do not criticise the other option; say when it would be right. Do not say "because it is popular" or "because it is fast" when you have not measured it.
 
 ## Explain why you use DTOs, JWT and Flyway
 
-The next three questions are about the expense tracker. First: why write DTOs (classes that hold only the data sent and received through the API) instead of returning the entity (the class that maps to a table)?
+**Every choice in the expense tracker needs an answer that names both what you gained and what it cost.**
 
-> The API should accept and return only what I allow. If I return the entity, every new column becomes a public field, maybe even the password hash. If I accept the entity, callers can set the owner of an expense themselves. In return, I have to write extra classes and code that copies data between the two.
+Why write DTOs (classes that hold only the data sent and received through the API) instead of returning the entity (the class that maps to a table)?
+
+> If I return the entity, every new column becomes a public field, maybe even the password hash. If I accept the entity, callers can set the owner of an expense themselves. In return, I have to write extra classes and code that copies the data.
 
 Why JWT and not sessions?
 
-> With sessions, the server keeps a list of who is logged in. With JWT, the information is in the token and the server only checks the signature. I chose JWT because different kinds of programs call the API and the server has nothing to store. The weak spot is that a token is hard to revoke before it expires, so I keep the lifetime short. With one website and one server, sessions would be a good choice too.
+> With sessions, the server keeps a list of who is logged in. With JWT, it only checks the token's signature, which suits an API called by different kinds of programs. In return, a token is hard to revoke before it expires, so I keep the lifetime short. With one website and one server, sessions would be a good choice too.
 
 Why Flyway?
 
-> The tables on my machine, in the tests and on the server must be the same. If I type the SQL by hand on each machine, sooner or later I will forget one. If Hibernate updates the tables, it cannot know that I renamed a column; it just adds a new one. Flyway runs numbered SQL files in order, each one once. The drawback is that I can no longer edit a file that has run. If I made a mistake, I have to add another file to correct it.
+> The tables on my machine, in the tests and on the server must be the same. If I type the SQL by hand, sooner or later I will forget one, and Hibernate cannot know that I renamed a column; it just adds a new one. Flyway runs numbered SQL files in order, each one once. In return, I cannot edit a file that has run; to correct a mistake I add another file.
 
 ## Explain why money is not stored as double
 
-Some choices can be proved with a few lines of code, run during the interview. Suppose they ask why you do not store money as `double`:
+**Money has to be exact, and `double` can only hold something close to 0.1.**
+
+A few lines of code are enough to prove this choice:
 
 ```java run
 public class Main {
@@ -56,11 +65,17 @@ public class Main {
 false
 ```
 
-> Money has to be exact, and `double` can only hold something close to 0.1. The đồng has no smaller unit, so I use `long`, a whole-number type, and sums are always exact. For dollars or interest rates I would use `BigDecimal`, and then I have to choose how to round.
+> The đồng has no smaller unit, so I use `long`, a whole-number type, and sums are always exact. For dollars or interest rates I would use `BigDecimal`, and then I have to choose how to round.
 
 ## Answer when you do not know an interview question
 
-Some interviewers ask deeper and deeper until you can no longer answer, to see how you handle it. Guessing is the worst thing you can do. Say what you are sure of, say plainly what you do not know, then say how you would find out.
+**If you do not know, say so plainly. Guessing is the worst thing you can do.**
+
+Some interviewers keep asking until you can no longer answer, to see how you handle it. Say, in this order:
+
+1. What you are sure of.
+2. What you do not know.
+3. How you would find out.
 
 ## Your turn
 

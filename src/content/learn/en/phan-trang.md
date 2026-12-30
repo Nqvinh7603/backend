@@ -4,13 +4,21 @@ goal: Return a list one page at a time, filtered by month and category, without 
 minutes: 30
 ---
 
-After two years of steady use the tracker holds 3,000 expenses. `GET /api/expenses` still reads all 3,000 rows, turns them into JSON and sends them, while a phone screen shows ten. The person opening the app only wants the latest few, or how much went on coffee this month.
+After two years of steady use the tracker holds 3,000 expenses. `GET /api/expenses` still reads all 3,000 rows and sends them, while a phone screen shows ten. The person opening the app only wants the latest few, or how much went on coffee this month.
 
 ## Paging and filtering with Spring Data's Pageable
 
-Paging means splitting a long list into parts and returning one part per request. The caller of the API sends two numbers: which page, and how many rows per page. The first page is page 0, because that is also how many pages to skip. With 45 expenses and 20 per page, page 0 shows rows 1 to 20, page 1 skips 20 rows and shows 21 to 40, and page 2 skips 40 and has only 5 left. The number of rows to skip is called the offset.
+**The caller sends a page number and a page size, and `Pageable` carries them into the SQL so the database returns just that part.**
 
-The app also needs to know how many pages there are, to draw its buttons. Create `PageResponse.java` in `common`, the shared return type for every paged list:
+The first page is page 0, because that is also how many pages to skip. The number of rows to skip is called the offset. For example, with 45 expenses and 20 per page:
+
+| Page | Offset | Rows shown |
+| --- | --- | --- |
+| 0 | 0 | 1 to 20 |
+| 1 | 20 | 21 to 40 |
+| 2 | 40 | The last 5 |
+
+The app needs to know how many pages there are, to draw its buttons. Create `PageResponse.java` in `common`, the shared return type for every paged list:
 
 ```java file="src/main/java/com/example/expenses/common/PageResponse.java"
 package com.example.expenses.common;
@@ -26,9 +34,9 @@ public record PageResponse<T>(List<T> items, int page, int size, long totalItems
 }
 ```
 
-`Page` is a Spring Data type (`org.springframework.data.domain.Page`): the rows of the page plus the total number of rows. We copy it into our own record so that the fields in our JSON do not depend on a library.
+`Page` (`org.springframework.data.domain.Page`) is a Spring Data type: the rows of the page plus the total number of rows. Copy it into your own record so that the fields in the JSON do not depend on a library.
 
-Filtering by month and category goes into the same query. In `ExpenseRepository`, replace the method that searched by `minAmount` with:
+In `ExpenseRepository`, replace the method that searched by `minAmount` with the one below. When no category is sent, `:categoryId is null` is true, so every category is included:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 @EntityGraph(attributePaths = "category")
@@ -40,8 +48,6 @@ Filtering by month and category goes into the same query. In `ExpenseRepository`
         """)
 Page<Expense> search(LocalDate from, LocalDate to, Long categoryId, Pageable pageable);
 ```
-
-When the caller sends no category, `:categoryId is null` is true, so every category is included. `Pageable` carries the page number, the page size and the sort order, and Spring Data adds them to the SQL for you.
 
 `ExpenseService` turns a month into a range of days. December runs from 1 December to before 1 January, so you never have to remember which months have 31 days:
 
@@ -64,7 +70,7 @@ public PageResponse<ExpenseResponse> list(YearMonth month, Long categoryId, int 
 }
 ```
 
-`ExpenseController` takes four parameters, and each may be left out. With `required = false`, a missing one is `null`:
+`ExpenseController` takes four parameters, and any of them may be left out. With `required = false`, a missing one is `null`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
 @GetMapping
@@ -77,7 +83,9 @@ public PageResponse<ExpenseResponse> list(
 }
 ```
 
-Without `@Max(100)`, somebody can send `size=1000000` and get the whole table in one request, which makes paging useless. Spring MVC checks the number before it calls the method and answers 400 if it is out of range. A bad parameter raises a different exception from a bad body, though, so `ApiExceptionHandler` needs one more method for both answers to look the same. One parameter can break several rules, and `flatMap` joins those small lists of errors into one:
+Without `@Max(100)`, somebody can send `size=1000000` and get the whole table in one request. Spring MVC checks the number before it calls the method and answers 400 if it is out of range.
+
+A bad parameter raises a different exception from a bad body, so add a method to `ApiExceptionHandler` to make both answers look the same. `flatMap` joins the small lists of errors into one:
 
 ```java file="src/main/java/com/example/expenses/common/ApiExceptionHandler.java"
 // A rule on a request parameter failed, for example @Max(100) int size.
@@ -95,22 +103,26 @@ protected ResponseEntity<Object> handleHandlerMethodValidationException(
 
 ## The LIMIT, OFFSET and COUNT queries behind one page
 
-A request with `?page=1&size=2` sends two SQL statements. Shortened:
+**A page usually costs two SQL statements: one fetches the rows of the page, the other counts everything to work out the number of pages.**
+
+Shortened, for a request with `?page=1&size=2`:
 
 ```text
 select ... order by e1_0.spent_on desc,e1_0.id desc offset ? rows fetch first ? rows only
 select count(e1_0.id) from expense e1_0 where ...
 ```
 
-The first fetches the rows of the page, in the standard spelling of `LIMIT 2 OFFSET 2`. The second counts everything to work out the number of pages. When the page itself is enough to know the total, such as page 0 of size 20 holding only 3 rows, Spring Data does not run the count.
+The first is the standard spelling of `LIMIT 2 OFFSET 2`. When the page itself is enough to know the total, such as page 0 of size 20 holding only 3 rows, Spring Data does not run the count.
 
-Compared with calling `findAll()` and cutting the list with `subList` in Java, this does not send the whole table over the network. `OFFSET` has a drawback, though: the database cannot jump straight to row 40,001. With `offset 40000` it still reads through 40,000 rows and throws them away, so the higher the page number, the slower the query. An expense tracker with a few thousand rows does not need to worry about this yet.
+The drawback of `OFFSET` is that higher page numbers get slower: with `offset 40000`, the database still reads through 40,000 rows and throws them away. The expense tracker does not need to worry about this yet.
 
 ## Sorting by id as well so pages do not repeat rows
 
-In the service, the sort order contains `id` as well as `spentOn`. Take `id` away and three expenses of the same day have no clear first one, and PostgreSQL is free to answer in a different order each time you ask. One expense could show up on two pages while another shows up on none. An `id` is never repeated, so the order is always well defined.
+**Sort by `spentOn` and then by `id`. An `id` is never repeated, so the order is always well defined.**
 
-There is one kind of repeat that sorting by `id` does not prevent. While you look at page 0, a new expense is added at the top of the list. Every row moves down by one, so the last row of page 0 shows up again at the top of page 1.
+Take `id` away and PostgreSQL is free to return expenses of the same day in a different order each time you ask. One expense could show up on two pages while another shows up on none.
+
+There is one kind of repeat that `id` does not prevent: while you look at page 0, a new expense is added at the top of the list. Every row moves down by one, so the last row of page 0 shows up again at the top of page 1.
 
 ## Your turn
 

@@ -5,9 +5,11 @@ minutes: 45
 kind: project
 ---
 
-Bạn đã học biến, `if`, vòng lặp, hàm, và đã cài Java trên máy. Chừng đó đủ để viết một trò chơi: máy chọn một số bí mật từ 1 đến 100, người chơi đoán, máy trả lời cao quá hay thấp quá, có tối đa 7 lượt.
+Biến, `if`, vòng lặp và hàm đủ để viết một trò chơi. Máy chọn một số bí mật từ 1 đến 100, người chơi đoán, máy trả lời cao quá hay thấp quá.
 
 ## Luật chơi và ví dụ một ván đoán số
+
+**Người chơi có tối đa 7 lượt. Số nằm ngoài khoảng 1 đến 100 chỉ bị nhắc, không tính lượt.**
 
 Dòng có dấu `>` là người chơi gõ:
 
@@ -22,11 +24,9 @@ Chỉ đoán từ 1 đến 100
 Đúng rồi, 3 lượt
 ```
 
-Số 200 nằm ngoài khoảng nên máy chỉ nhắc, không tính là một lượt.
-
 ## Chia chương trình đoán số thành năm bước
 
-Nếu viết hết rồi mới chạy, bạn khó biết lỗi nằm ở đâu. Mỗi bước dưới đây là một chương trình chạy được, và chỉ thêm một phần nhỏ so với bước trước:
+**Mỗi bước là một chương trình chạy được, nên có lỗi thì bạn biết nó nằm ở phần vừa thêm.**
 
 1. Đoán một lần, máy trả lời.
 2. Đoán tiếp tới khi đúng, có đếm lượt.
@@ -34,9 +34,11 @@ Nếu viết hết rồi mới chạy, bạn khó biết lỗi nằm ở đâu. 
 4. Thêm giới hạn 7 lượt và chặn số ngoài khoảng.
 5. Cho máy tự chọn số bí mật.
 
-Tới hết bước 4, số bí mật vẫn được gõ vào ở dòng đầu tiên. Nhờ vậy chạy lại bao nhiêu lần cũng ra cùng kết quả, bạn dễ kiểm tra, và máy chấm (hệ thống chấm bài tự động) cũng chấm được.
+Tới hết bước 4, số bí mật vẫn được gõ vào ở dòng đầu. Nhờ vậy lần chạy nào cũng ra cùng kết quả, máy chấm (hệ thống chấm bài tự động) mới chấm được.
 
 ## Bước 1: so sánh số đoán bằng if else
+
+**So số đoán với số bí mật có ba kết quả, mỗi kết quả là một nhánh của `if`.**
 
 ```java run stdin="63\n50"
 void main() {
@@ -56,11 +58,11 @@ void main() {
 Thấp quá
 ```
 
-`IO.readln()` đọc một dòng người chơi gõ, `Integer.parseInt` đổi dòng chữ đó thành số. Hãy chạy ba lần, mỗi lần thử một nhánh của `if`: đoán 50, đoán 80, đoán 63. Cả ba lần đều đúng thì làm bước tiếp theo.
+Hãy chạy ba lần, đoán 50, 80 rồi 63. Cả ba đều đúng thì làm bước tiếp theo.
 
 ## Bước 2: đoán nhiều lần bằng vòng lặp while
 
-Không biết trước người chơi cần mấy lần, nên ở đây dùng `while`. Biến `turns` đếm số lượt. Nó được tạo ở ngoài vòng lặp để không bị đặt lại về 0 sau mỗi vòng.
+**Không biết trước cần đoán mấy lần thì dùng `while`, và thoát bằng `break` khi đoán đúng.**
 
 ```java run stdin="63\n50\n75\n63"
 void main() {
@@ -88,11 +90,12 @@ Cao quá
 Đúng rồi, 3 lượt
 ```
 
-Khi đoán đúng, `break` thoát khỏi vòng lặp ngay. Nhờ vậy câu `if` bên dưới chỉ còn hai khả năng, thấp quá hoặc cao quá.
+- `turns` đếm số lượt, tạo ở ngoài vòng lặp để không bị đặt lại về 0 sau mỗi vòng.
+- Sau `break`, câu `if` bên dưới chỉ còn hai khả năng, thấp quá hoặc cao quá.
 
 ## Bước 3: tách câu gợi ý thành hàm hint
 
-Thân vòng lặp giờ vừa điều khiển ván chơi vừa chọn câu gợi ý. Bước sau còn thêm hai luật vào đó, nên hãy tách phần chọn câu gợi ý ra một hàm riêng:
+**Tách phần chọn câu gợi ý ra hàm riêng, để vòng lặp chỉ điều khiển ván chơi.**
 
 ```java run stdin="63\n50\n75\n63"
 String hint(int secret, int guess) {
@@ -123,17 +126,22 @@ Cao quá
 Đúng rồi, 3 lượt
 ```
 
-Kết quả phải giống hệt bước 2. Sửa cách viết code mà không đổi kết quả của chương trình gọi là refactor. Sửa xong, chạy lại đầu vào cũ để chắc là chưa làm hỏng gì.
+Kết quả phải giống hệt bước 2. Sửa cách viết code mà không đổi kết quả gọi là refactor. Lần nào refactor cũng chạy lại đầu vào cũ.
 
 ## Bước 4: giới hạn 7 lượt và chặn số ngoài khoảng
 
-Bước này bạn tự viết rồi nộp cho máy chấm. Thêm từng luật một, chạy lại sau mỗi luật.
+**Kiểm tra số ngoài khoảng trước khi `turns++`, và dừng ván sau lượt sai thứ bảy.**
 
-Luật thứ nhất: số ngoài khoảng 1 đến 100 thì in `Chỉ đoán từ 1 đến 100` và không tính lượt. Muốn không tính thì phải kiểm tra trước khi `turns++`.
+Bạn tự viết bước này rồi nộp cho máy chấm. Thêm từng luật một, chạy lại sau mỗi luật.
 
-Luật thứ hai: tối đa 7 lượt. Đoán sai lượt thứ bảy thì vẫn in gợi ý, rồi in `Hết lượt, số cần tìm là 63` và dừng. Bạn có thể đổi điều kiện của `while`, hoặc thêm một `break` nữa. Dù chọn cách nào, đoạn code sau vòng lặp cũng phải biết người chơi thắng hay thua để in đúng câu.
+1. Số ngoài khoảng 1 đến 100: in `Chỉ đoán từ 1 đến 100`, không tính lượt.
+2. Đoán sai lượt thứ bảy: vẫn in gợi ý, rồi in `Hết lượt, số cần tìm là 63` và dừng.
+
+Đổi điều kiện của `while` hoặc thêm một `break` đều được. Đoạn code sau vòng lặp phải biết người chơi thắng hay thua để in đúng câu.
 
 ## Bước 5: tạo số bí mật bằng Random
+
+**`random.nextInt(1, 101)` trả về một số nguyên từ 1 đến 100, không bao giờ trả về 101.**
 
 Ở bản trên máy của mình, thay dòng đọc `secret` bằng hai dòng này:
 
@@ -142,11 +150,11 @@ Random random = new Random();
 int secret = random.nextInt(1, 101);
 ```
 
-`new Random()` tạo một bộ sinh số ngẫu nhiên. `nextInt(1, 101)` trả về một số nguyên từ 1 đến 100, không bao giờ trả về 101. Cách tính này giống `substring`: lấy cả số bên trái, không lấy số bên phải.
+`new Random()` tạo một bộ sinh số ngẫu nhiên. Khoảng tính giống `substring`, không lấy số bên phải.
 
-File viết gọn, chỉ có `void main()`, thì dùng được `Random` ngay. Viết dạng `public class Main` thì thêm dòng `import java.util.Random;` ở đầu file để Java biết tìm `Random` ở đâu.
-
-Người chơi giờ không thấy số bí mật nữa, nên in thêm một câu mời đoán ở đầu ván. Riêng bản nộp cho máy chấm thì giữ nguyên cách đọc số từ dòng đầu, và không in thêm câu nào.
+- File chỉ có `void main()` dùng được `Random` ngay. File dạng `public class Main` cần thêm `import java.util.Random;` ở đầu.
+- Người chơi không thấy số bí mật nữa, nên in thêm một câu mời đoán ở đầu ván.
+- Bản nộp cho máy chấm thì giữ cách đọc số từ dòng đầu, không in thêm câu nào.
 
 ## Tự kiểm tra
 
@@ -171,7 +179,7 @@ Máy chấm so kết quả của bạn với một đáp án cố định. Số 
 
 ## Tính năng làm thêm cho trò đoán số
 
-Chọn một tính năng bạn thích và làm trên máy của mình:
+**Chọn một tính năng bạn thích và làm trên máy của mình.**
 
 - Hết ván thì hỏi có chơi nữa không. Người chơi gõ `co` thì bắt đầu ván mới. Nhớ so chuỗi bằng `equals`.
 - Lưu các số đã đoán vào một mảng 7 ô, cuối ván in lại.

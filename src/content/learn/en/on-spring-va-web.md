@@ -4,9 +4,11 @@ goal: Describe the journey of one request, and answer eight common Spring questi
 minutes: 30
 ---
 
-Spring has a great many annotations and you do not need to remember them all. Most requests go through the same steps: Spring Security, controller, service, repository, database. Remember that order and you will know which step each question belongs to.
+You do not need to remember every Spring annotation. Most requests go through the same steps: Spring Security, controller, service, repository, database. Remember that order and you will know which step each question belongs to.
 
 ## The path of a request in Spring Boot
+
+**When you describe the path of a request, say what each step does; do not just recite annotation names.**
 
 Say aloud what happens when somebody sends `POST /api/expenses`, then compare with the picture:
 
@@ -23,35 +25,45 @@ flowchart TD
     F --> G["201 and a DTO come back"]
 ```
 
-A good answer sounds like this:
-
 > Spring Security checks the token's signature and expiry. The controller turns the JSON into a DTO, an object that only holds data, and validates it. The service checks the date and the category, then calls `save`. That opens a transaction, Hibernate sends an `INSERT`, and I return 201 with a DTO. If there is an exception from the controller inwards, `@RestControllerAdvice` turns it into a ProblemDetail, a standard JSON format for errors.
 
-Interviewers want to know what each part does, so do not just recite annotation names. In place of "I use `@Service`", say "Spring sees `@Service`, creates one object and passes it to the controller that needs it". The next sections answer the questions that often come up at each step.
+For `@Service`, for example, say "Spring sees it, creates one object and passes it to the controller that needs it".
 
 ## Questions on 401, 403, 404, passwords and retrying requests
 
-"How do 401, 403 and 404 differ?" 401 means the server does not know who the caller is. 403 means it knows, but the caller does not have permission. 404 means the data was not found. Your project answers 404 when somebody asks for another person's expense, so as not to reveal that it exists. ([Your data is yours](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/))
+**The status code says why a request stopped, and the method says whether it is safe to send again.**
 
-When you mention the token, do not say "a JWT is encrypted". It is usually only signed: anyone can read it, but change one letter and the signature no longer matches.
+"How do 401, 403 and 404 differ?" ([Your data is yours](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/))
 
-"How do you store passwords?" Only as a BCrypt hash, a string calculated from the password that cannot be turned back into it. Each password gets its own random part (the salt), and BCrypt is slow on purpose so that guessing passwords takes a long time. ([Sign-up and passwords](https://steelreed.com/en/learn/dang-ky-va-mat-khau/))
+| Code | Meaning |
+| --- | --- |
+| 401 | The server does not know who the caller is |
+| 403 | It knows, but they do not have permission |
+| 404 | Not found. Asking for another person's expense gives this too, so as not to reveal that it exists |
 
-"The network is shaky. Is it safe to send a request again?" `GET` only reads, so yes. After repeating a `PUT` or `DELETE`, the data ends up the same as after sending it once, which is called idempotent. Repeating a `POST` may create two expenses. ([How the web works](https://steelreed.com/en/learn/web-chay-the-nao/))
+"How do you store passwords?" Only as a BCrypt hash, which cannot be turned back into the password. Each password gets its own random part (the salt), and BCrypt is slow on purpose so that guessing takes a long time. ([Sign-up and passwords](https://steelreed.com/en/learn/dang-ky-va-mat-khau/))
+
+"The network is shaky. Is it safe to send a request again?" `GET` only reads, so yes. After repeating a `PUT` or `DELETE`, the data is the same as after sending it once, which is called idempotent. A `POST` may create two expenses. ([How the web works](https://steelreed.com/en/learn/web-chay-the-nao/))
+
+Do not say "a JWT is encrypted". It is usually only signed: anyone can read it, but change one letter and the signature no longer matches.
 
 ## Questions on dependency injection and @Transactional
 
-"What is dependency injection, and why through the constructor?" A class receives the objects it needs from outside and does not call `new` itself. With a constructor, the object cannot be created if something is missing, and a test can pass in a fake object. ([Dependency injection](https://steelreed.com/en/learn/dependency-injection/))
+**Spring creates objects, passes them to each other, and wraps them in another object that opens and commits transactions.**
 
-"How do Spring and Spring Boot differ?" Spring creates objects and passes them to each other, and has libraries for web and data. Spring Boot looks at which libraries you added and configures them for you, with a web server built into the app. ([First Spring Boot app](https://steelreed.com/en/learn/spring-boot-dau-tien/))
+"What is dependency injection, and why through the constructor?" A class receives the objects it needs from outside and does not call `new` itself. With a constructor, the object cannot be created if something is missing, and a test can pass in a fake. ([Dependency injection](https://steelreed.com/en/learn/dependency-injection/))
 
-"Is there a case where `@Transactional` does nothing?" Yes, when a method calls a `@Transactional` method in the same class. Spring wraps your object in another object, called a proxy, and the proxy is what opens and commits the transaction. A call through `this` does not go through the proxy. By default it also rolls back only for unchecked exceptions. ([Transactional](https://steelreed.com/en/learn/transactional/))
+"How do Spring and Spring Boot differ?" Spring creates and passes objects, and has libraries for web and data. Spring Boot configures itself from the libraries you added, and has a web server built in. ([First Spring Boot app](https://steelreed.com/en/learn/spring-boot-dau-tien/))
+
+"Is there a case where `@Transactional` does nothing?" Yes, when a method calls a `@Transactional` method in the same class. A call through `this` skips the wrapping object (the proxy), so the annotation is ignored. By default `@Transactional` also rolls back only for unchecked exceptions. ([Transactional](https://steelreed.com/en/learn/transactional/))
 
 ## Questions on N+1, entities and DTOs
 
-"What is N+1?" One query fetches a list of N rows, then each row runs another query for related data. The fix is to fetch both in one query, for example with `@EntityGraph` or `JOIN FETCH`. ([Relationships and N+1](https://steelreed.com/en/learn/quan-he-va-n-plus-1/))
+**Fetch related data in the same SQL query to avoid N+1, and return a DTO so that entity fields are not exposed.**
 
-"Why not return the entity itself?" An entity has fields that correspond to the table's columns. If you return it directly, every field you add is exposed in the JSON. A DTO contains only the fields you choose. ([DTOs and validation](https://steelreed.com/en/learn/dto-va-validation/))
+"What is N+1?" One query fetches N rows, then each row runs another query for related data. Fix it with `@EntityGraph` or `JOIN FETCH`. ([Relationships and N+1](https://steelreed.com/en/learn/quan-he-va-n-plus-1/))
+
+"Why not return the entity itself?" An entity's fields correspond to the table's columns, and every field you add is exposed in the JSON. A DTO contains only the fields you choose. ([DTOs and validation](https://steelreed.com/en/learn/dto-va-validation/))
 
 ## Your turn
 

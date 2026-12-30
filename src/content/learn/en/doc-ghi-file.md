@@ -4,11 +4,11 @@ goal: Save data to a file so it is still there after you close the program.
 minutes: 16
 ---
 
-Last night you sat down, entered 20 expenses and shut the computer down. This morning you open the program again and the list of expenses is empty.
-
-Variables and objects live in RAM, the memory a computer works in. When a program stops, the operating system (Windows, macOS…) takes that RAM back for something else. For the data to be there tomorrow, it has to be written to a file on the disk.
+Last night you entered 20 expenses and shut the computer down; this morning the list is empty. Variables and objects live in RAM, memory that is taken back when the program stops.
 
 ## Write and read a file with Files.writeString and Files.readAllLines
+
+**For data to survive closing the program, you have to write it to a file on the disk.**
 
 This program creates a temporary file to try things out and deletes it at the end:
 
@@ -34,13 +34,17 @@ Phở bò: 45000
 Petrol: 90000
 ```
 
-A `Path` is the location of a file. This one is temporary; in the real expense tracker you would write `Path.of("expenses.csv")`. `writeString` writes a string to it, with `\n` as the line break. `readAllLines` reads the whole file back, one list element per line.
+| Code | Meaning |
+| --- | --- |
+| `Path` | The location of a file, such as `Path.of("expenses.csv")` |
+| `writeString` | Writes a string, with `\n` as the line break |
+| `APPEND` | Adds to the end of the file |
+| `readAllLines` | Reads the whole file, one list element per line |
+| `split(",")` | Cuts a line at the commas. This kind of file is called CSV |
 
-One expense per line, with commas between the parts: this kind of file is called CSV. After reading, `split(",")` cuts a line into its parts.
+`throws IOException` has to be there because reading and writing can fail even when the code is correct, for example when the disk is full. It is a checked exception, so Java makes you handle it or declare it.
 
-The `throws IOException` has to be there because reading and writing files can fail even when the code is correct: the disk may be full, or somebody may have deleted the file. Java makes `IOException` a checked exception, which means the code does not compile unless you handle it or declare it with `throws`.
-
-The second write has an extra `StandardOpenOption.APPEND`, which means add to the end. Here is what happens if you forget it:
+If you forget `APPEND`:
 
 ```java run
 void main() throws IOException {
@@ -56,11 +60,11 @@ void main() throws IOException {
 [Petrol,90000]
 ```
 
-The pho line is gone. Without `APPEND`, `writeString` clears the old contents before it writes, and it gives no warning.
+`writeString` clears the old contents before it writes, and it gives no warning.
 
 ## Handle NoSuchFileException when the file does not exist
 
-A real program reads its data file as soon as it opens. On the very first run that file does not exist yet:
+**On the very first run the file does not exist yet, so check with `Files.exists(file)` before reading.**
 
 ```java fails
 void main() throws IOException {
@@ -72,11 +76,14 @@ void main() throws IOException {
 java.nio.file.NoSuchFileException: not-yet.csv
 ```
 
-Check first with `Files.exists(file)`, and use an empty list if the file is missing. If you are sure the file is there and still get this error, print `file.toAbsolutePath()` to see where Java is looking. A path with only a file name, like `not-yet.csv`, is a relative path: it starts from the folder where you run the program.
+- The file is missing: use an empty list.
+- The file is there and you still get the error: print `file.toAbsolutePath()` to see where Java is looking. A path like `not-yet.csv` starts from the folder where you run the program.
 
 ## Store Vietnamese text with the UTF-8 encoding
 
-A disk can hold only bytes, which are numbers from 0 to 255. To store letters there has to be an agreed table saying which letter becomes which bytes, called an encoding. The most common encoding today is UTF-8, and the `Files` methods in this lesson use it by default.
+**Vietnamese text shows correctly only when a file is read with the same encoding it was written with.**
+
+A disk can hold only bytes, which are numbers from 0 to 255. An encoding says which letter becomes which bytes. The most common is UTF-8, and the `Files` methods here use it by default.
 
 ```java run
 void main() throws IOException {
@@ -91,11 +98,13 @@ void main() throws IOException {
 3 characters, 5 bytes
 ```
 
-`P` and `h` take one byte each, `ở` takes three. If a file is written in UTF-8 and another program reads it with a different encoding, the Vietnamese letters show up as strange symbols. The bytes in the file are still correct; only the encoding used to read them is wrong.
+`ở` takes three bytes. If another program reads this file with a different encoding, the letters show up as strange symbols, although the bytes are still correct.
 
 ## Close files with try-with-resources
 
-For a file with a few hundred lines, `readAllLines` is enough. Reading a file of several gigabytes in one go takes a lot of RAM, so people open the file and read it line by line:
+**Open a file in the parentheses of `try` and it is closed when the block ends, even after an exception.**
+
+This is called try-with-resources. Use it for a file of several gigabytes, which takes a lot of RAM to read in one go:
 
 ```java
 try (BufferedReader reader = Files.newBufferedReader(file)) {
@@ -107,11 +116,9 @@ try (BufferedReader reader = Files.newBufferedReader(file)) {
 }
 ```
 
-`readLine()` returns the next line. At the end of the file it returns `null` and the loop stops.
+`readLine()` returns the next line, or `null` at the end of the file. Forget to close files often enough and the program cannot open any more, because the operating system limits how many are open at once. `readAllLines` and `writeString` close theirs.
 
-The operating system limits how many files a program can have open at the same time. If you keep opening files and forget to close them, at some point the program cannot open any more. `readAllLines` and `writeString` close the file for you. When you open one yourself, put it in the parentheses of `try` as above, and it is closed on leaving the block, even after an exception. This is called try-with-resources.
-
-It works for any object with the interface `AutoCloseable`, meaning it has a `close()` method. The code below tries it with a small `Notebook` class that opens no real file. Step through it and notice that `close()` runs before the `catch` block:
+It works for any object with the interface `AutoCloseable`, meaning it has a `close()` method. Step through and notice that `close()` runs before the `catch` block:
 
 ```java trace
 class Notebook implements AutoCloseable {

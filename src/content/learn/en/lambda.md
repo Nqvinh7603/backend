@@ -4,11 +4,11 @@ goal: Hand a piece of behaviour to another method, the way you hand over a numbe
 minutes: 16
 ---
 
-In the code of the expense tracker, three methods sit next to each other: one picks expenses above 50,000 đồng, one picks the food, one picks those without a note. The three methods are identical except for the condition in the `if` line.
-
-An amount or a category name can be passed in as a parameter. What differs here is a whole condition, and Java lets you pass a condition as a parameter too. That way the three methods become one.
+The expense tracker has three methods that are identical except for the condition in the `if` line: one picks expenses above 50,000 đồng, one the food, one those without a note. Java lets you pass a whole condition as a parameter, and that way the three methods become one.
 
 ## A lambda passes a filter condition through Predicate
+
+**The method `filter` receives its condition as the parameter `rule`, and the caller writes the actual condition as a lambda.**
 
 ```java run
 record Expense(String category, String note, int amount) {}
@@ -44,11 +44,21 @@ void main() {
 Hotpot
 ```
 
-The method `filter` contains no specific condition. It receives the condition as the parameter `rule`, and calls `rule.test(expense)` on each expense to find out whether to keep it. The condition is written where `filter` is called, for example `e -> e.amount() > 50000`. In words: take `e`, give back the result of `e.amount() > 50000`. A short way of writing a method without a name, like this one, is called a lambda.
+Read `e -> e.amount() > 50000` as: take `e`, give back the result of `e.amount() > 50000`. This short way of writing a method without a name is called a lambda. The line that creates `isBig` filters nothing yet; the condition is evaluated only when `filter` calls `rule.test(expense)`.
 
-The line that creates `isBig` does not filter anything yet. The condition in the lambda is evaluated only when `filter` calls `rule.test(expense)`, once per expense.
+To store a lambda in a variable you need a type. Java comes with a few:
 
-A single expression on the right of the arrow needs no `return`. If you use braces, the inside is made of statements, like a normal method body, and without `return` the code does not compile:
+| Type | Takes | Gives back | Called with |
+| --- | --- | --- | --- |
+| `Predicate<T>` | One `T` | True or false | `test` |
+| `Function<T, R>` | One `T` | Something of type `R` | `apply` |
+
+- `Comparator<T>` compares two `T`s: a negative number if the first goes first, positive if it goes after, 0 if they are equal.
+- `Expense::amount` is a shorter way to write `e -> e.amount()`, called a method reference.
+- `Comparator.comparing(Expense::amount)` compares by amount, smallest first, and `.reversed()` turns that around.
+- `all.sort(…)` reorders the list `all` itself and creates no new list.
+
+A single expression on the right of the arrow needs no `return`. With braces, the inside is made of statements, and without `return` the code does not compile:
 
 ```java fails
 void main() {
@@ -62,15 +72,11 @@ error: not a statement
 
 Write `{ return amount > 50000; }`, or drop the braces altogether.
 
-To store a lambda in a variable you need a type, and Java comes with a few. `Predicate<T>` takes a `T` and answers true or false; you call it with `test`. `Function<T, R>` takes a `T` and gives back something of type `R`; you call it with `apply`. `Comparator<T>` compares two `T`s and gives a negative number if the first goes first, a positive one if it goes after, and 0 if they are equal.
-
-The last two lines of the example use a `Comparator`. `Expense::amount` is an even shorter way to write `e -> e.amount()`, called a method reference. `Comparator.comparing(Expense::amount)` compares by amount, smallest first, and `.reversed()` turns that around. Note that `all.sort(…)` reorders the list `all` itself and creates no new list.
-
 ## A lambda is an object of a functional interface
 
-Java did not add a new kind of value for lambdas. `Predicate` is an interface, like the `Discount` you wrote earlier, with exactly one method that has no body, called an abstract method. When you write a lambda, Java gives you an object that implements this interface, and the part to the right of the arrow is the method body. An interface with exactly one abstract method is called a functional interface. Methods that already have a body, such as `reversed` in `Comparator`, do not count.
+**A lambda is an object that implements an interface with exactly one method without a body, and the lambda is that body.**
 
-The example below defines its own functional interface, `Rule`. Step through and watch the line that creates `isBig`: the lambda body does not run until `rule.test(…)` is called.
+Step through and watch the line that creates `isBig`: the lambda body does not run until `rule.test(…)` is called.
 
 ```java trace
 interface Rule {
@@ -99,9 +105,11 @@ void main() {
 1
 ```
 
+A method without a body is called an abstract method. An interface with exactly one of them is called a functional interface, such as `Predicate` or the `Rule` above. Methods that already have a body, such as `reversed` in `Comparator`, do not count.
+
 ## A lambda can only use final or effectively final variables
 
-The lambda above also uses `limit`, a local variable declared outside the lambda. When the lambda is created, Java copies the value of `limit` into the lambda object. Now try to change `limit` afterwards:
+**A local variable used by a lambda may be assigned only once. Assign it again and the code does not compile.**
 
 ```java fails
 void main() {
@@ -116,7 +124,9 @@ void main() {
 error: local variables referenced from a lambda expression must be final or effectively final
 ```
 
-If Java allowed this, `limit` would be 100,000 while the copy still said 50,000, and nobody reading the code could tell which number the lambda compares with. So Java refuses to compile it. A local variable used by a lambda must be `final`, or be assigned only once without the word `final`, which is called effectively final. If you need another limit, create another variable.
+When the lambda is created, Java copies the value of `limit` into the lambda object. If `limit` could change to 100,000, the copy would still say 50,000, and nobody reading the code could tell which number the lambda compares with.
+
+The variable must be `final`, or be assigned only once without the word `final`, which is called effectively final. If you need another limit, create another variable.
 
 ## Your turn
 

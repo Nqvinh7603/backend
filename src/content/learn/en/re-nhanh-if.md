@@ -4,9 +4,11 @@ goal: Let your program do one thing or another, depending on the data.
 minutes: 15
 ---
 
-So far, every program you wrote has run all of its lines, top to bottom. Add the line "You spent too much today" to the expense tracker and it shows up every day, even when all you bought was an iced tea. An `if` statement lets the program skip that line when you are within the limit.
+So far, every program you wrote has run all of its lines. Add the line "You spent too much today" to the expense tracker and it shows up every day, even when all you bought was an iced tea.
 
 ## Write a condition with if and else
+
+**If the condition after `if` is `true`, the computer runs the first `{ }`. If it is `false`, the computer runs the part after `else`.**
 
 The daily spending limit is 200,000 đồng, and today the user types `250000`:
 
@@ -29,11 +31,16 @@ Over the limit by 50000 đồng
 Saved
 ```
 
-The parentheses after `if` hold the condition, an expression whose result is either true or false. Working out `spent > limit` is like working out `2 + 3`, except that the result is a `boolean`. On `true`, the code in the first pair of `{ }` runs. On `false`, the computer jumps over it and runs the part after `else`, which means "otherwise". If there is nothing to do in that case, leave `else` out.
+The condition is an expression whose result is a `boolean`. If there is nothing to do when it is false, leave `else` out. "Saved" sits outside both pairs of braces, so it appears every day.
 
-"Saved" sits outside both pairs of braces, so it appears every day.
+| Sign | Meaning |
+| --- | --- |
+| `<`, `>` | Less than, greater than |
+| `<=`, `>=` | Less than or equal, greater than or equal |
+| `!=` | Different |
+| `==` | Equal, with two signs because a single `=` already means assign |
 
-For "less than" write `<`, for "greater than or equal" `>=`, for "less than or equal" `<=`, and for "different" `!=`. Asking whether two numbers are equal takes two signs, `==`, because a single one already means assign. Leave one out and the compiler reports an error:
+Leave out one `=` and the compiler reports an error:
 
 ```java fails
 void main() {
@@ -48,11 +55,11 @@ void main() {
 error: incompatible types: int cannot be converted to boolean
 ```
 
-`age = 18` stores 18 in `age`, so what reaches the `if` is the number 18 and no longer a true or false. In this lesson you use these signs with numbers. Two `String`s are compared in another way, which the lesson on strings covers.
+`age = 18` stores 18 in `age`, so the `if` gets the number 18 when it needs true or false. These signs are for numbers. Two `String`s are compared in another way, which the lesson on strings covers.
 
 ## Avoid a semicolon right after if
 
-The compiler caught that mistake. It says nothing about this one:
+**A `;` right after the parentheses ends the `if` there, so the code in braces always runs.**
 
 ```java run
 void main() {
@@ -67,11 +74,13 @@ void main() {
 Over the limit
 ```
 
-50,000 is below the limit, yet the program prints "Over the limit". The cause is the `;` after the parentheses. It ends the `if` right there, which now means "if over the limit, do nothing". The code in braces no longer belongs to the `if`, so it always runs. Get used to typing `{` straight after `)` so that you do not put a `;` in between.
+50,000 is below the limit, yet the message appears, and the compiler says nothing. Get used to typing `{` straight after `)` to avoid this mistake.
 
 ## Handle several cases with else if
 
-A car park charges 5,000 for up to 2 hours, 10,000 for up to 6, and 20,000 beyond that. For a third case, add `else if`. This customer stays 5 hours; step through and see which lines the computer runs:
+**The computer checks conditions from the top and stops at the first true one. When conditions overlap, put the one that is harder to meet first.**
+
+A car park charges 5,000 for up to 2 hours, 10,000 for up to 6, and 20,000 beyond that. This customer stays 5 hours; step through and see which lines run:
 
 ```java trace stdin="5"
 void main() {
@@ -92,11 +101,9 @@ void main() {
 Fee: 10000
 ```
 
-The conditions are checked from the top, and the computer stops at the first true one. The second only has to be `hours <= 6`, because it is checked only when the first was false, which means more than 2 hours.
+The second condition only has to be `hours <= 6`, because by then the stay is certainly more than 2 hours. `int fee;` creates a variable with no value yet. It has to be outside, since a variable created inside a pair of `{ }` can only be used inside that pair.
 
-`int fee;` creates the variable without giving it a value yet. It has to be created outside, since a variable created inside a pair of `{ }` can only be used inside that pair.
-
-Because the computer stops at the first true condition, the wrong order gives the wrong result. A score of 9 should be "Excellent":
+The wrong order gives the wrong result. A score of 9 should be "Excellent":
 
 ```java run
 void main() {
@@ -113,13 +120,19 @@ void main() {
 Pass
 ```
 
-9 is more than 5, so the computer stops at the first condition and never checks `score >= 8`. Put the condition that is harder to meet first, here `score >= 8`.
+9 is more than 5, so the computer stops at the first condition and never checks `score >= 8`.
 
 ## Combine conditions with `&&`, `||` and `!`
 
-A cafe hires people aged 18 to 60. In maths you would write 18 ≤ age ≤ 60. In Java you write two comparisons and connect them: `age >= 18 && age <= 60`. Read `&&` as "and": the whole thing is true only when both sides are.
+**`&&` needs both sides to be true, `||` needs only one, and `!` turns true into false and false into true.**
 
-`||` is "or", and one true side is enough: `age < 6 || age >= 60`. `!` turns true into false and false into true, so `!paidInCash` is true when `paidInCash` is `false`. Arithmetic is done first, then comparisons, then `&&`, and `||` last. If you mix `&&` and `||` in one condition, add parentheses so that the order is clear to the reader.
+| Example | Read as |
+| --- | --- |
+| `age >= 18 && age <= 60` | 18 or over, and up to 60. Java has no way to write 18 ≤ age ≤ 60 |
+| `age < 6 \|\| age >= 60` | Under 6, or 60 and over |
+| `!paidInCash` | True when `paidInCash` is `false` |
+
+Arithmetic is done first, then comparisons, then `&&`, and `||` last. If you mix `&&` and `||`, add parentheses to make the order clear.
 
 When the left side of `&&` is false, the computer does not work out the right side. So `people != 0 && total / people > 100_000` never divides by 0, the error that stopped the program in the previous lesson.
 

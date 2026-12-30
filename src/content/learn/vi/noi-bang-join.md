@@ -4,15 +4,13 @@ goal: Lấy dữ liệu nằm ở hai bảng trong một câu, và hiểu máy g
 minutes: 15
 ---
 
-Lan ghi tên nhóm vào từng khoản chi: "Ăn uống", "Ăn uống", "Ăn uông", "Ăn uống". Chữ thứ ba thiếu dấu, thế là báo cáo có thêm một nhóm lạ. Hôm sau Lan muốn đổi "Ăn uống" thành "Ăn ngoài", phải sửa hàng trăm dòng, sót một dòng là số lại lệch.
-
-Sổ chi tiêu mẫu tránh chuyện này bằng cách ghi tên nhóm một lần duy nhất, ở bảng `category`. Khoản chi chỉ giữ con số `category_id`, tức là `id` của nhóm. Đổi tên nhóm thì sửa đúng một dòng.
-
-Đổi lại, khi mở bảng `expense` bạn chỉ thấy số của nhóm, không thấy tên. Muốn có tên, bạn phải lấy dữ liệu từ cả hai bảng.
+Lan ghi tên nhóm vào từng khoản chi, gõ sai "Ăn uông" một lần là báo cáo có thêm một nhóm lạ. Vì vậy Sổ chi tiêu mẫu chỉ ghi tên nhóm một lần ở bảng `category`, còn khoản chi giữ `category_id`, tức là `id` của nhóm. Muốn xem khoản chi kèm tên nhóm, bạn phải lấy dữ liệu từ cả hai bảng.
 
 ## Cú pháp JOIN và điều kiện ON
 
-Đây là các khoản chi từ ngày 7 tới 12/12. `BETWEEN a AND b` lấy từ `a` tới `b`, tính cả hai đầu:
+**`JOIN` nêu bảng cần ghép thêm, `ON` nêu điều kiện để hai dòng đi với nhau.**
+
+Đây là các khoản chi từ ngày 7 tới 12/12. `BETWEEN a AND b` tính cả hai đầu:
 
 ```sql run
 SELECT spent_on, note, category_id
@@ -30,7 +28,7 @@ ORDER BY spent_on;
  2026-12-12 | Gửi xe tháng 12 |           2
 ```
 
-Nhóm 3 là nhóm gì? Bạn phải sang bảng `category` tra. `JOIN` nối hai bảng lại và tra tên cho mọi dòng trong một câu SQL:
+Nhóm 3 là nhóm gì? `JOIN` tra tên cho mọi dòng trong một câu SQL:
 
 ```sql run
 SELECT e.spent_on, e.note, c.name
@@ -48,25 +46,34 @@ ORDER BY e.spent_on;
  2026-12-12 | Gửi xe tháng 12 | Đi lại
 ```
 
-`JOIN category c` nói bảng muốn ghép thêm. `ON c.id = e.category_id` nói hai dòng nào đi với nhau: `id` của nhóm bằng con số khoản chi đang giữ.
-
-Chữ `e` và `c` là tên ngắn (alias) đặt cho hai bảng, để khỏi viết dài. Đã đặt alias thì phải dùng nó, viết `expense.note` trong câu này sẽ bị báo lỗi.
+| Trong câu lệnh | Nghĩa |
+| --- | --- |
+| `JOIN category c` | Ghép thêm bảng `category` |
+| `ON c.id = e.category_id` | `id` của nhóm bằng con số khoản chi đang giữ |
+| `e`, `c` | Tên ngắn (alias) của hai bảng. Đã đặt thì phải dùng, viết `expense.note` sẽ bị báo lỗi |
 
 Trước khi ghép có bốn dòng, sau khi ghép còn ba. Khoản "Mừng cưới" không có trong kết quả.
 
 ## Cách INNER JOIN ghép từng cặp dòng
 
-`JOIN` viết một mình là cách viết tắt của `INNER JOIN`. Để hiểu nó ghép thế nào, bạn thử làm bằng tay: lấy từng khoản chi, tìm trong `category` những dòng làm điều kiện `ON` đúng.
+**Mỗi cặp dòng khớp điều kiện `ON` cho ra một dòng, dòng không có cặp thì bị bỏ.**
 
-Cà phê sáng giữ số 1, tìm được "Ăn uống", ra một dòng. Tiền điện giữ số 3, tìm được "Nhà ở", ra một dòng. Tới "Mừng cưới", ô `category_id` để trống nên không nhóm nào khớp, và không có cặp thì không có dòng nào được viết ra. Gửi xe giữ số 2, ra "Đi lại".
+`JOIN` viết một mình là cách viết tắt của `INNER JOIN`. Ghép thử bằng tay:
 
-Luật của `JOIN` chỉ có vậy: mỗi cặp khớp nhau cho ra một dòng. Nhóm ăn uống có năm khoản chi thì tên nó sẽ hiện trong năm dòng. Nhóm chưa có khoản nào thì không hiện. Muốn giữ cả những dòng không có cặp, bạn cần `LEFT JOIN` ở bài sau. Kết quả chỉ là một bảng tạm trả về cho bạn, hai bảng gốc vẫn y nguyên.
+| Khoản chi | `category_id` | Nhóm tìm được | Kết quả |
+| --- | --- | --- | --- |
+| Cà phê sáng | 1 | Ăn uống | Một dòng |
+| Tiền điện | 3 | Nhà ở | Một dòng |
+| Mừng cưới | Để trống | Không có | Không có dòng nào |
+| Gửi xe | 2 | Đi lại | Một dòng |
 
-Máy thường không dò cả `category` cho từng khoản chi như bạn vừa làm. Một cách PostgreSQL hay dùng là đọc `category` một lần, bỏ vào một bảng băm (hash table, thứ nằm bên trong `HashMap`) theo `id`, rồi mỗi khoản chi tra ra ngay. Nó tự chọn cách theo cỡ hai bảng, và cách nào cũng ra cùng những dòng đó.
+Nhóm ăn uống có năm khoản chi thì tên nó hiện trong năm dòng. Nhóm chưa có khoản nào thì không hiện. Muốn giữ cả dòng không có cặp, bạn cần `LEFT JOIN` ở bài sau. Hai bảng gốc vẫn y nguyên.
+
+PostgreSQL thường không dò cả `category` cho từng khoản chi. Một cách hay dùng là đọc `category` một lần vào bảng băm (hash table, thứ nằm bên trong `HashMap`) theo `id`, rồi tra ra ngay. Cách nào cũng ra cùng những dòng đó.
 
 ## Lỗi sai điều kiện ON và lỗi ambiguous column
 
-PostgreSQL ghép theo đúng điều kiện bạn viết. Điều kiện sai về ý nghĩa thì câu lệnh vẫn chạy, không có lỗi nào hiện ra:
+**Điều kiện `ON` sai về ý nghĩa thì câu lệnh vẫn chạy và cho kết quả sai, không có lỗi nào hiện ra.**
 
 ```sql run
 SELECT e.note, c.name
@@ -84,9 +91,11 @@ LIMIT 3;
  Phở bò              | Nhà ở
 ```
 
-Tiền phòng bị xếp vào ăn uống, phở bò bị xếp vào nhà ở. Câu này so `id` của khoản chi với `id` của nhóm, trong khi phải so `category_id`. Hai cột đều là số nên PostgreSQL so được và không báo lỗi. "Đổ xăng" ra đúng nhóm chỉ do trùng hợp, nên nhìn riêng dòng đó bạn sẽ tưởng câu lệnh đúng. Viết xong một câu `JOIN`, hãy kiểm tra vài dòng bạn biết chắc đáp án.
+Tiền phòng bị xếp vào ăn uống, vì câu này so `id` của khoản chi với `id` của nhóm, trong khi phải so `category_id`. Hai cột đều là số nên PostgreSQL không báo lỗi.
 
-Còn khi tên cột không rõ thuộc bảng nào, PostgreSQL sẽ báo lỗi:
+"Đổ xăng" ra đúng nhóm chỉ do trùng hợp. Viết xong một câu `JOIN`, hãy kiểm tra vài dòng bạn biết chắc đáp án.
+
+Khi tên cột không rõ thuộc bảng nào, PostgreSQL mới báo lỗi:
 
 ```sql fails
 SELECT id, note, name
@@ -98,7 +107,7 @@ JOIN category ON category.id = expense.category_id;
 ERROR:  column reference "id" is ambiguous
 ```
 
-`ambiguous` nghĩa là hiểu được hai cách. Cả hai bảng đều có cột `id`, và PostgreSQL không tự chọn thay bạn. Khi đã ghép bảng, hãy ghi tên bảng hoặc alias trước mọi cột, như `e.id`, `c.name`. Một cột hôm nay chỉ có ở một bảng, sau này bảng kia có thể được thêm cột cùng tên, và câu đang chạy tốt sẽ báo lỗi này.
+`ambiguous` nghĩa là hiểu được hai cách: cả hai bảng đều có cột `id`. Khi đã ghép bảng, hãy ghi tên bảng hoặc alias trước mọi cột, như `e.id`, `c.name`. Làm vậy thì sau này bảng kia có thêm cột cùng tên, câu của bạn vẫn chạy.
 
 ## Tự làm
 

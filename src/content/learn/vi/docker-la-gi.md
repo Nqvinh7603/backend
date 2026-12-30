@@ -4,13 +4,13 @@ goal: Hiểu image, container, volume, cổng, và biết container thật ra l�
 minutes: 35
 ---
 
-Từ bài nối PostgreSQL tới giờ, ngày nào bạn cũng gõ `docker compose up -d --wait`. Bạn chưa từng cài PostgreSQL lên máy, vậy mà PostgreSQL vẫn chạy và lưu các khoản chi của bạn. Docker đã tải nó về và chạy nó trong một container.
-
-Sắp tới app của bạn cũng chạy như vậy, nên bài này giải thích image, container, volume và cổng.
+Từ bài nối PostgreSQL tới giờ, ngày nào bạn cũng gõ `docker compose up -d --wait`. Bạn chưa từng cài PostgreSQL lên máy, vậy mà nó vẫn chạy và lưu các khoản chi của bạn. Docker đã tải nó về và chạy nó trong một container.
 
 ## Image là gói file, container là một lần chạy của image
 
-Mở dòng lệnh ở thư mục dự án (Ubuntu: thêm `sudo` như trước):
+**Image là gói file chỉ để đọc, có sẵn chương trình và mọi thứ nó cần. Container là một lần chạy của image đó.**
+
+Mở dòng lệnh ở thư mục dự án (Ubuntu: thêm `sudo` như trước). Nếu báo `failed to connect to the docker API` hoặc `Cannot connect to the Docker daemon` thì Docker chưa chạy, hãy mở Docker Desktop.
 
 ```bash
 docker compose up -d --wait
@@ -22,11 +22,10 @@ NAME            IMAGE         COMMAND                  SERVICE   CREATED        
 expenses-db-1   postgres:19   "docker-entrypoint.s…"   db        5 seconds ago   Up 5 seconds (healthy)   127.0.0.1:5432->5432/tcp
 ```
 
-Nếu lệnh nào cũng báo `failed to connect to the docker API` hoặc `Cannot connect to the Docker daemon` thì Docker chưa chạy. Hãy mở Docker Desktop.
+- `postgres:19` là image. Lần đầu, Docker tải nó từ Docker Hub, một registry, tức là kho lưu image trên mạng.
+- `expenses-db-1` là container chạy từ image đó.
 
-Cột `IMAGE` ghi `postgres:19`. Image là một gói file chỉ để đọc, có sẵn chương trình PostgreSQL và mọi thứ nó cần. Lần đầu bạn gõ lệnh, Docker tải gói này từ Docker Hub, một registry, tức là kho lưu image trên mạng. Vì mọi thứ nằm trong gói nên nó chạy như nhau ở mọi máy có Docker.
-
-Một lần chạy của image gọi là container, ở đây tên là `expenses-db-1`. Image so với container giống class so với object: từ một image tạo được nhiều container. Thử tạo một container để in số phiên bản, `--rm` nghĩa là chạy xong thì xoá:
+Image so với container giống class so với object: từ một image tạo được nhiều container. Thử tạo thêm một container để in số phiên bản, `--rm` nghĩa là chạy xong thì xoá:
 
 ```bash
 docker run --rm postgres:19 postgres --version
@@ -38,7 +37,9 @@ postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
 
 ## Container là một tiến trình Linux được cô lập
 
-Tiến trình (process) là một chương trình đang chạy. `exec` chạy thêm một lệnh trong container, ở đây là lệnh `ps` để liệt kê tiến trình:
+**Container là một tiến trình (process), tức chương trình đang chạy, được Linux cô lập. Bên trong không có máy ảo nào.**
+
+`exec` chạy lệnh `ps` trong container để liệt kê tiến trình (danh sách đã rút gọn):
 
 ```bash
 docker compose exec db ps -ef
@@ -50,7 +51,7 @@ postgres       1       0  0 14:44 ?        00:00:00 postgres
 postgres      70       1  0 14:44 ?        00:00:00 postgres: checkpointer
 ```
 
-Danh sách trên đã rút gọn, nhưng bản đầy đủ cũng chỉ có PostgreSQL và lệnh `ps` vừa gõ. Giờ xem từ bên ngoài container:
+Giờ xem từ bên ngoài. Cùng một tiến trình PostgreSQL, bên trong có số hiệu (`PID`) 1, bên ngoài là 8973:
 
 ```bash
 docker compose top
@@ -62,15 +63,20 @@ db       1   dnsmasq  8973  8949  0   21:44  ?    00:00:00  postgres
 db       1   dnsmasq  9189  8973  0   21:44  ?    00:00:00  postgres: checkpointer
 ```
 
-Cột `PID` là số hiệu của tiến trình. Cùng một tiến trình PostgreSQL, bên trong container có số 1, bên ngoài có số 8973. Container thật ra là tiến trình bình thường của Linux, bên trong không có máy ảo nào.
+Nhân Linux (kernel, phần lõi của hệ điều hành) cô lập tiến trình bằng hai cơ chế:
 
-Nhân Linux (kernel, phần lõi của hệ điều hành) cô lập tiến trình bằng hai cơ chế. Namespace làm cho tiến trình chỉ thấy file, mạng và danh sách tiến trình của riêng container. Cgroup giới hạn mức CPU và bộ nhớ tối đa mà container được dùng. Bật container chỉ là mở một tiến trình nên rất nhanh.
+| Cơ chế | Tác dụng |
+| --- | --- |
+| Namespace | Tiến trình chỉ thấy file, mạng và danh sách tiến trình của riêng container |
+| Cgroup | Giới hạn mức CPU và bộ nhớ tối đa mà container được dùng |
 
-Windows và macOS không có nhân Linux. Docker Desktop vì thế chạy ngầm một máy ảo Linux, tức là một máy tính giả lập bằng phần mềm, có nhân riêng. Mọi container chạy trong máy ảo đó. Gõ `docker compose exec db uname -s` để hỏi tên nhân, máy nào cũng trả lời `Linux`.
+Bật container chỉ là mở một tiến trình nên rất nhanh. Windows và macOS không có nhân Linux, nên Docker Desktop chạy ngầm một máy ảo Linux, tức máy tính giả lập bằng phần mềm, có nhân riêng. Mọi container chạy trong đó.
 
 ## Volume giữ dữ liệu khi xoá container
 
-Mọi container chạy từ `postgres:19` đọc chung một image. Khi ghi file, mỗi container ghi vào một lớp (layer) riêng, nên không làm hỏng file của nhau. Đoạn Java sau mô phỏng điều đó, mỗi "Hộp" là một container:
+**Xoá container thì file ghi trong lớp riêng của nó mất theo. Dữ liệu cần giữ phải nằm trong volume.**
+
+Các container chạy từ một image đọc chung image đó, nhưng mỗi container ghi file vào một lớp (layer) riêng. Đoạn Java sau mô phỏng điều này, mỗi "Hộp" là một container:
 
 ```java run
 import java.util.HashMap;
@@ -110,7 +116,7 @@ Hộp 1: PostgreSQL 19, xin chào
 Hộp 2: PostgreSQL 19, null
 ```
 
-Khi xoá container, Docker xoá luôn lớp riêng đó. Nếu các khoản chi được ghi vào lớp này thì chúng đã mất từ lần `docker compose down` đầu tiên. Chúng vẫn còn vì `compose.yaml` gắn vào container một volume tên `db-data`. Volume là thư mục do Docker quản lý, nằm ngoài container:
+Volume là thư mục do Docker quản lý, nằm ngoài container. `compose.yaml` gắn volume `db-data` vào container để chứa các khoản chi:
 
 ```mermaid
 flowchart LR
@@ -120,13 +126,23 @@ flowchart LR
     C -->|"ghi dữ liệu"| V["Volume db-data"]
 ```
 
-Cẩn thận với tuỳ chọn `-v`: `docker compose down` xoá container và giữ volume, còn `docker compose down -v` xoá luôn volume. Dữ liệu mất hẳn, Docker không hỏi lại.
+| Lệnh | Container | Volume |
+| --- | --- | --- |
+| `docker compose down` | Xoá | Giữ |
+| `docker compose down -v` | Xoá | Xoá hẳn, Docker không hỏi lại |
 
 ## Mục ports mở cổng từ máy bạn vào container
 
-Cổng (port) là con số cho biết kết nối đến máy được giao cho chương trình nào. App của bạn chạy ngoài container mà vẫn kết nối được với database là nhờ mục `ports` trong `compose.yaml`. Ở bảng đầu bài, nó hiện thành `127.0.0.1:5432->5432/tcp`, nghĩa là kết nối tới cổng 5432 trên máy bạn được chuyển vào cổng 5432 của container.
+**Mục `ports` trong `compose.yaml` chuyển kết nối từ một cổng trên máy bạn vào một cổng của container.**
 
-Phần `127.0.0.1` nghĩa là chỉ nhận kết nối từ chính máy này. Nếu viết gọn thành `"5432:5432"` thì cổng mở ở mọi địa chỉ mạng của máy, và máy khác cùng Wi-Fi có thể kết nối tới. Trên server Linux còn nguy hiểm hơn: Docker tự thêm luật mạng của nó, nên tường lửa `ufw` không chặn được cổng này.
+Cổng (port) là con số cho biết kết nối đến máy được giao cho chương trình nào. Nhờ `ports`, app chạy ngoài container vẫn nối được với database ở cổng 5432.
+
+| Địa chỉ | Ai kết nối được |
+| --- | --- |
+| `127.0.0.1:5432->5432/tcp` (ở bảng đầu bài) | Chỉ chính máy này |
+| Viết gọn thành `"5432:5432"` | Cổng mở ở mọi địa chỉ mạng, máy khác cùng Wi-Fi có thể kết nối tới |
+
+Trên server Linux, viết gọn còn nguy hiểm hơn: Docker tự thêm luật mạng của nó, nên tường lửa `ufw` không chặn được cổng này.
 
 ## Tự làm
 

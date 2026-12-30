@@ -4,13 +4,13 @@ goal: Reuse a class with extends, and know when not to.
 minutes: 16
 ---
 
-A company pays Lan in the office and Minh, who does deliveries. Both have a name and a base salary, and their payslips use the same layout. The one difference is that Minh earns an extra 15,000 đồng per trip.
-
-With two separate classes the shared part is written twice. When accounting changes the payslip layout, you may fix Lan's class and forget Minh's.
+A company pays Lan in the office and Minh, who does deliveries. Their payslips look the same, except that Minh earns an extra 15,000 đồng per trip. With two separate classes the shared part is written twice, and when the payslip layout changes you may fix one class and forget the other.
 
 ## Inherit from a class with extends and super
 
-You can write the class `Shipper`, for delivery staff, based on the class `Employee`. `Shipper` reuses what `Employee` already has and adds only what differs:
+**`extends` lets a child class reuse the fields and methods of its parent and add only what differs.**
+
+`Shipper`, for delivery staff, is based on `Employee`:
 
 ```java run
 class Employee {
@@ -58,15 +58,20 @@ Lan: 8000000 đồng
 Minh: 6800000 đồng
 ```
 
-`extends Employee` gives `Shipper` the `name`, `baseSalary` and `payslip()` of `Employee`. This is inheritance: `Employee` is the parent class and `Shipper` the child class, or subclass.
+| Code | Meaning |
+| --- | --- |
+| `extends Employee` | Inheritance: `Employee` is the parent class, `Shipper` the child class |
+| `super(name, baseSalary)` | Calls the parent's constructor to set the parent's fields |
+| `salary()` in `Shipper` | Overriding: it replaces the parent's method of the same name |
+| `super.salary()` | Calls the parent's method to get the base salary |
 
-The child's constructor begins with `super(name, baseSalary)`, which calls the parent's constructor to set the parent's fields. The method `salary()` in `Shipper` replaces the parent's method of the same name, which is called overriding. Inside it, `super.salary()` calls the parent's method to get the base salary, and the money for the trips is added on top.
-
-A `private` field of the parent is still inside the child object, but the child's code cannot read or set it directly. To let child classes use a field, declare it `protected`: child classes and code in the same package can then use it.
+A `private` field of the parent is still inside the child object, but the child's code cannot read or set it directly. To let child classes use it, declare it `protected`; code in the same package can then use it too.
 
 ## Override methods with @Override, and abstract classes
 
-The method `payslip()` is written only in `Employee`, and it calls `salary()`. For Minh, Java has to choose between the `salary()` of `Employee` and the one of `Shipper`. Step through and watch which object `this` is:
+**The actual object decides which method runs, even when the call is written in the parent class.**
+
+`payslip()` exists only in `Employee`, and it calls `salary()`. Step through and watch `this`:
 
 ```java trace
 class Employee {
@@ -100,9 +105,9 @@ void main() {
 Salary: 6800000
 ```
 
-`new Shipper()` creates one single object that holds the parent's fields as well as the child's. When execution enters `payslip()`, `this` is still that `Shipper` object, so Java picks the `salary()` of `Shipper`. It makes no difference that the call is written in the parent class, or that the variable has type `Employee`. This is dynamic dispatch, choosing the method from the actual object at run time, which you met in the lesson on interfaces.
+`new Shipper()` creates one single object that holds the parent's fields as well as the child's. `this` is always that object, so Java picks the `salary()` of `Shipper`. This is dynamic dispatch, which you met in the lesson on interfaces.
 
-If you misspell the method name in the child class, the parent's method still runs and no error appears, so the mistake is hard to find. With `@Override` the compiler catches it:
+If you misspell the method name in the child class, `@Override` lets the compiler catch it:
 
 ```java fails
 class Employee {
@@ -127,13 +132,18 @@ void main() {
 error: method does not override or implement a method from a supertype
 ```
 
-Remove the `@Override` line and this compiles: `salery()` becomes a new method that nobody calls, and the salary comes out as 5000000.
+Without `@Override` this compiles: `salery()` becomes a new method that nobody calls, and the salary comes out as 5000000.
 
-You will meet two more things when reading code. First, a class without `extends` has `Object` as its parent, the root class of Java, which is why every object has a `toString()` and an `equals()`. The second is the abstract class. If everyone in the company belongs to a specific kind of employee, people write `abstract class Employee` with a line `abstract int salary();` that has no body. You cannot create an object of an abstract class with `new`. Its child classes have to write `salary()` themselves and still share `payslip()`.
+You will meet two more things when reading code:
+
+- A class without `extends` has `Object` as its parent, so every object has a `toString()` and an `equals()`.
+- `abstract class Employee` is an abstract class: you cannot create an object of it with `new`. The line `abstract int salary();` has no body, and child classes have to write it.
 
 ## Use composition when the pay calculation can change
 
-Next month Minh stops delivering and takes an office job. Inheritance does not fit this, because an object created as a `Shipper` cannot change to another class. What changes here is the way pay is calculated, so make that a field of `Employee`, with an interface as its type:
+**Make the part that can change a field with an interface type, and assign another object when you need to.**
+
+Next month Minh takes an office job, but an object created as a `Shipper` cannot change to another class. So make the way pay is calculated a field of `Employee`:
 
 ```java run
 interface PayRule {
@@ -172,9 +182,14 @@ void main() {
 5000000
 ```
 
-When Minh changes jobs you assign another `rule`, and Minh is still the same object. (`FixedPay()` has empty parentheses because it carries no data.) Keeping another object in a field and calling its methods is called composition.
+When Minh changes jobs you assign another `rule`, and Minh is still the same object. Keeping another object in a field and calling its methods is called composition.
 
-To choose between the two, put the class names into the sentence "the child is a kind of the parent". "A shipper is a kind of employee" is true. "A shopping cart is a kind of product" is false. If the sentence is true and will stay true, use `extends`. When in doubt, use composition: a field with an interface type. The Spring Boot code in the web stage is mostly written this way too.
+To choose, try the sentence "the child is a kind of the parent":
+
+| The sentence is | Example | Use |
+| --- | --- | --- |
+| True, and will stay true | A shipper is a kind of employee | `extends` |
+| False, or you are in doubt | A shopping cart is a kind of product | Composition |
 
 ## Your turn
 

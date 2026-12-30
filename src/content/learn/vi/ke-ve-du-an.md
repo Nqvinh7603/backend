@@ -4,11 +4,13 @@ goal: Kể Sổ chi tiêu trong 60 tới 90 giây, rồi trả lời được nh
 minutes: 25
 ---
 
-"Em giới thiệu dự án gần đây đi." Câu này gần như buổi nào cũng gặp, và nhiều người trả lời: "Dạ dự án của em dùng Spring Boot, JPA, Flyway, Docker." Người phỏng vấn mới biết bạn dùng công nghệ nào, chưa biết dự án giúp ai và bạn đã quyết định những gì.
+"Em giới thiệu dự án gần đây đi." Nhiều người trả lời: "Dạ dự án của em dùng Spring Boot, JPA, Flyway, Docker." Người phỏng vấn mới biết bạn dùng công nghệ nào, chưa biết dự án giúp ai và bạn đã quyết định những gì.
 
 ## Mẫu giới thiệu dự án trong 80 giây
 
-Đọc đoạn này thành tiếng, mất khoảng 80 giây. Quyết định kỹ thuật và lỗi trong đó là ví dụ, bạn hãy thay bằng của mình.
+**Dành hơn nửa thời gian cho một quyết định kỹ thuật và một lỗi đã sửa, vì hai phần đó cho thấy cách bạn suy nghĩ.**
+
+Đọc thành tiếng mất khoảng 80 giây. Quyết định và lỗi trong đó là ví dụ, hãy thay bằng của bạn.
 
 > Em làm Sổ chi tiêu, một API để ghi khoản chi và xem mỗi tháng tiêu bao nhiêu cho từng nhóm. Em tự làm từ đầu tới cuối.
 >
@@ -20,29 +22,35 @@ minutes: 25
 >
 > Hiện giờ em chưa giới hạn số lần đăng nhập sai. Nếu làm tiếp, em sẽ làm phần đó trước.
 
-Đoạn này có năm phần theo thứ tự: vấn đề cần giải quyết, chức năng và nơi chạy, một quyết định kỹ thuật, một lỗi đã sửa, và điều còn thiếu. Quyết định và lỗi chiếm hơn nửa thời gian, mỗi phần từ 20 tới 25 giây, vì hai phần đó cho thấy cách bạn suy nghĩ. Công nghệ chỉ chiếm một câu.
+1. Vấn đề cần giải quyết.
+2. Chức năng và nơi chạy, công nghệ chỉ chiếm một câu.
+3. Một quyết định kỹ thuật, 20 tới 25 giây.
+4. Một lỗi đã sửa, 20 tới 25 giây: hiện tượng, tìm ở đâu, nguyên nhân, cách sửa, cách kiểm tra lại.
+5. Một điều còn thiếu thật, kèm việc bạn sẽ làm.
 
-Chỉ kể một quyết định và một lỗi, vì người phỏng vấn sẽ tự chọn chỗ muốn hỏi sâu.
-
-Kể lỗi theo thứ tự bạn đã làm: thấy hiện tượng gì, tìm ở đâu, nguyên nhân là gì, sửa thế nào, kiểm tra lại ra sao. Phần cuối nói thẳng một điều dự án còn thiếu thật, kèm việc bạn sẽ làm.
-
-Nếu bạn làm một mình thì nói "em", đừng nói "bọn em", kẻo người nghe không biết phần nào của bạn. Nếu bạn làm theo bài học hoặc có AI giúp thì cứ nói thật, rồi kể phần bạn tự quyết định.
+Làm một mình thì nói "em", đừng nói "bọn em", kẻo người nghe không biết phần nào của bạn. Làm theo bài học hoặc có AI giúp thì cứ nói thật, rồi kể phần bạn tự quyết định.
 
 ## Tìm lại lỗi đã sửa bằng git log
 
-Nếu không nhớ ra lỗi nào, hãy tìm trong lịch sử commit. Lệnh này liệt kê commit có chữ "fix" hoặc "sửa" trong lời nhắn:
+**Không nhớ ra lỗi nào thì tìm trong lịch sử commit, và chọn lỗi mà bạn đã phải đi tìm nguyên nhân.**
+
+Lệnh này liệt kê commit có chữ "fix" hoặc "sửa" trong lời nhắn:
 
 ```bash
 git log --oneline -i --grep=fix --grep=sửa
 ```
 
-Chọn lỗi mà bạn đã phải đi tìm nguyên nhân. Lỗi nhỏ mà kể rõ cách tìm vẫn hay hơn lỗi lớn kể mơ hồ.
+Lỗi nhỏ kể rõ cách tìm vẫn hay hơn lỗi lớn kể mơ hồ.
 
 ## Chuẩn bị câu hỏi phỏng vấn tiếp theo về dự án
 
-Người phỏng vấn thường hỏi tiếp về những điều bạn vừa nói, nên bạn chuẩn bị trước được. Với đoạn mẫu trên, có ba câu dễ gặp.
+**Người phỏng vấn thường hỏi tiếp về những điều bạn vừa nói, nên bạn chuẩn bị trước được.**
 
-Nếu họ hỏi server biết ai đang gọi bằng cách nào, hãy giải thích token: server tạo token lúc đăng nhập, client gửi kèm trong mỗi request, server kiểm tra token để biết người gọi. Nếu họ hỏi 2 câu SQL còn lại làm gì, hãy trả lời: một câu lấy các khoản chi của trang đang xem, một câu đếm tổng số dòng để phân trang. Nếu họ hỏi server hỏng thì sao, hãy kể bạn sao lưu database thế nào và đã thử khôi phục ra sao.
+| Câu dễ gặp | Ý trả lời |
+| --- | --- |
+| Server biết ai đang gọi bằng cách nào? | Server tạo token lúc đăng nhập, client gửi kèm mỗi request, server kiểm tra |
+| 2 câu SQL còn lại làm gì? | Một câu lấy trang đang xem, một câu đếm tổng số dòng để phân trang |
+| Server hỏng thì sao? | Cách sao lưu database và lần thử khôi phục của bạn |
 
 ## Tự làm
 

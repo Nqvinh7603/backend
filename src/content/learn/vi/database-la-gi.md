@@ -4,13 +4,13 @@ goal: Hiểu vì sao dữ liệu cần lưu trong database, và đọc được 
 minutes: 14
 ---
 
-Lan và An góp tiền ở chung, nên cùng ghi vào một file Sổ chi tiêu. Tối nọ hai người mở app gần như cùng lúc. App của Lan đọc file, app của An cũng đọc file. Lan thêm tiền gạo rồi ghi lại, vài giây sau An thêm tiền nước rồi cũng ghi lại. An ghi đè cả file, thế là khoản tiền gạo biến mất.
-
-Lưu bằng file còn hai nhược điểm nữa. Khi file có 100.000 dòng, muốn tìm một khoản thì chương trình phải đọc từ đầu tới cuối. Nếu mất điện giữa lúc ghi, file có thể chỉ còn một nửa.
+Lan và An ở chung, cùng ghi vào một file Sổ chi tiêu. Tối nọ app của hai người đọc file gần như cùng lúc, Lan thêm tiền gạo rồi ghi lại, vài giây sau An thêm tiền nước rồi cũng ghi lại. An ghi đè cả file, thế là khoản tiền gạo biến mất.
 
 ## PostgreSQL là chương trình quản lý database
 
-Cách giải quyết là không cho app nào tự mở file nữa. Một chương trình riêng giữ dữ liệu, app nào cần đọc hay ghi thì gửi yêu cầu cho nó. Dữ liệu được tổ chức và quản lý như vậy gọi là cơ sở dữ liệu (database). Chương trình quản lý nó gọi là hệ quản trị cơ sở dữ liệu, và trong khoá này bạn học PostgreSQL.
+**Một chương trình riêng giữ dữ liệu, app nào cần đọc hay ghi thì gửi yêu cầu cho chương trình đó.**
+
+Dữ liệu được tổ chức như vậy gọi là cơ sở dữ liệu (database). Chương trình quản lý nó là hệ quản trị cơ sở dữ liệu, trong khoá này là PostgreSQL.
 
 ```mermaid
 flowchart LR
@@ -19,13 +19,19 @@ flowchart LR
     P -->|"đọc, ghi"| D[("File trên đĩa")]
 ```
 
-PostgreSQL vẫn lưu mọi thứ vào file trên đĩa, nhưng chỉ mình nó được đọc và ghi các file đó. Vì mọi yêu cầu đều đi qua PostgreSQL, nó sắp xếp được các yêu cầu đến cùng lúc. Lan và An mỗi người gửi một yêu cầu thêm một dòng, PostgreSQL thêm cả hai dòng, không ai ghi đè ai.
+| Chuyện xảy ra | App tự ghi file | PostgreSQL |
+| --- | --- | --- |
+| Hai người ghi cùng lúc | Người sau ghi đè người trước | Sắp thứ tự, thêm cả hai dòng |
+| Tìm trong 100.000 dòng | Đọc từ đầu tới cuối | Tìm nhanh, học ở bài Index |
+| Mất điện giữa lúc ghi | File có thể chỉ còn một nửa | Dữ liệu không hỏng, học ở bài Transaction |
 
-PostgreSQL cũng có cách tìm nhanh trong bảng lớn và cách giữ dữ liệu không hỏng khi mất điện. Bạn sẽ học hai phần đó ở bài Index và bài Transaction.
+PostgreSQL vẫn lưu mọi thứ vào file trên đĩa, nhưng chỉ mình nó được đọc và ghi các file đó.
 
 ## SELECT lấy dữ liệu từ bảng
 
-Yêu cầu gửi cho PostgreSQL được viết bằng SQL, ngôn ngữ dùng để làm việc với database. Câu lệnh SQL để đọc dữ liệu là `SELECT`. Database mẫu của Sổ chi tiêu có bảng `category` chứa các nhóm chi. Câu sau lấy toàn bộ bảng đó:
+**`SELECT` ghi các cột muốn lấy, `FROM` ghi tên bảng.**
+
+Yêu cầu gửi cho PostgreSQL viết bằng SQL, ngôn ngữ để làm việc với database. Câu sau lấy toàn bộ bảng `category`, chứa các nhóm chi:
 
 ```sql run
 SELECT * FROM category;
@@ -41,9 +47,9 @@ SELECT * FROM category;
   5 | Sức khoẻ
 ```
 
-Dữ liệu nằm trong các bảng (table) như thế này, mỗi dòng (row) là một nhóm chi, mỗi cột (column) là một thông tin. Dấu `*` nghĩa là lấy mọi cột, `FROM` cho biết lấy từ bảng nào, dấu `;` kết thúc câu lệnh.
+Dữ liệu nằm trong các bảng (table). Ở đây mỗi dòng (row) là một nhóm chi, mỗi cột (column) là một thông tin.
 
-Bảng thứ hai là `expense`, giữ các khoản chi, giống một `List<Expense>` trong Java. Bảng này nhiều cột hơn, nên lần này chỉ lấy hai cột:
+Bảng `expense` giữ các khoản chi, giống một `List<Expense>` trong Java. Lần này chỉ lấy hai cột:
 
 ```sql run
 SELECT note AS item, amount
@@ -69,11 +75,15 @@ FROM expense;
  Quà Giáng sinh      |  150000
 ```
 
-`AS item` đổi cái tên hiện ra trong kết quả, còn cột trong bảng vẫn tên là `note`. Có một dòng trống ở cột `item`, vì khoản 45.000 đồng đó không ai ghi chú gì.
+| Trong câu lệnh | Nghĩa |
+| --- | --- |
+| `*` | Lấy mọi cột |
+| `AS item` | Đổi tên hiện trong kết quả, cột trong bảng vẫn là `note` |
+| `;` | Kết thúc câu lệnh |
 
-`SELECT` viết thường cũng chạy. Người ta viết hoa để dễ tách từ của SQL với tên cột, tên bảng.
+Cột `item` có một dòng trống vì khoản đó không ai ghi chú. `SELECT` viết thường cũng chạy, viết hoa để dễ tách với tên cột, tên bảng.
 
-Cột tên là `note`. Thử gõ dư chữ `s`:
+Thử gõ dư chữ `s` ở tên cột `note`:
 
 ```sql fails
 SELECT notes, amount
@@ -85,9 +95,9 @@ ERROR:  column "notes" does not exist
 HINT:  Perhaps you meant to reference the column "expense.note".
 ```
 
-Dòng `ERROR` báo không có cột này, dòng `HINT` gợi ý tên cột có thể bạn định gõ. Hãy đọc thông báo lỗi tới dòng cuối.
+`ERROR` báo không có cột này, `HINT` gợi ý tên có thể bạn định gõ. Hãy đọc thông báo lỗi tới dòng cuối.
 
-Lỗi sau khó thấy hơn, vì PostgreSQL không báo lỗi gì:
+Lỗi sau khó thấy hơn, vì PostgreSQL không báo gì:
 
 ```sql run
 SELECT 'name' AS category_name
@@ -104,18 +114,17 @@ FROM category;
  name
 ```
 
-Trong SQL, thứ nằm trong nháy đơn là một đoạn chữ, giống `"name"` trong Java. Câu trên yêu cầu trả về đoạn chữ đó cho mỗi dòng của bảng, bảng có năm dòng nên kết quả lặp lại năm lần. Muốn lấy giá trị của cột thì viết tên cột không có nháy: `SELECT name`.
+Trong SQL, thứ nằm trong nháy đơn là một đoạn chữ, giống `"name"` trong Java, nên nó lặp lại cho cả năm dòng. Muốn lấy giá trị của cột thì bỏ nháy: `SELECT name`.
 
 ## PostgreSQL xử lý câu SELECT qua bốn bước
 
-Trong câu `SELECT`, bạn chỉ ghi muốn lấy dữ liệu gì. PostgreSQL tự quyết định cách tìm và đọc dữ liệu đó. Khi nhận một câu `SELECT`, nó làm lần lượt:
+**Bạn chỉ ghi muốn lấy dữ liệu gì, PostgreSQL tự chọn cách tìm và đọc.**
 
-1. Kiểm tra câu viết đúng cú pháp, bảng và cột có thật. Chữ `notes` lúc nãy bị chặn ở đây, chưa dòng nào được đọc.
-2. Chọn cách đọc: đọc cả bảng, hay tra qua index. Index là cấu trúc giúp tìm nhanh các dòng cần lấy, giống mục lục của một cuốn sách.
-3. Đọc dữ liệu. Bảng được chia thành các trang 8 KB, mỗi lần đọc là đọc cả trang. Trang hay dùng được giữ lại trong bộ nhớ để khỏi đọc đĩa lần nữa.
-4. Gửi các dòng kết quả về.
+1. Kiểm tra cú pháp, bảng và cột có thật. Chữ `notes` lúc nãy bị chặn ở đây, chưa dòng nào được đọc.
+2. Chọn đọc cả bảng hay tra qua index, cấu trúc giúp tìm nhanh các dòng cần lấy, giống mục lục của một cuốn sách.
+3. Đọc dữ liệu, mỗi lần cả một trang 8 KB. Trang hay dùng được giữ trong bộ nhớ để khỏi đọc đĩa lần nữa.
+4. Gửi các dòng kết quả về, rồi chờ câu tiếp theo.
 
-Trả kết quả xong, PostgreSQL vẫn chạy và chờ câu tiếp theo.
 ## Tự làm
 
 Trang [Luyện SQL](https://steelreed.com/practice/sql/) chạy PostgreSQL ngay trong trình duyệt, bạn chưa cần cài gì. Database ở đó là của một cửa hàng: có `products`, `orders`, không có `expense`.

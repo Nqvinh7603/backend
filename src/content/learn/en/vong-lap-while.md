@@ -4,9 +4,11 @@ goal: Repeat until a condition is met, even when you cannot know how many rounds
 minutes: 12
 ---
 
-Nam puts 30 thousand đồng in a jar every day and needs at least 100 thousand for a pair of sandals. Nam wants to know how many days that will take. `for` suits a number of rounds you know in advance, but here that number is the answer you are looking for, so use `while`.
+Nam puts 30 thousand đồng in a jar every day, needs at least 100 thousand for a pair of sandals, and wants to know how many days that will take. `for` suits a number of rounds you know in advance. Here that number is the answer you are looking for, so use `while`.
 
 ## A while loop runs as long as its condition is true
+
+**A `while` checks its condition before each run of the body: if it is true the body runs, if it is false the loop ends.**
 
 ```java trace
 void main() {
@@ -24,15 +26,15 @@ void main() {
 4 days, saved 120 thousand
 ```
 
-A `while` has a single condition in its parentheses. If it is true, the computer runs the body and comes back to check again. If it is false, the computer leaves the loop. `saved` is the money in the jar, in thousands of đồng, so `saved < 100` means there is not enough yet.
+`saved` is the money in the jar, in thousands of đồng. After day three there is 90, still less than 100, so the body runs one more time and the result is 120. The condition is not checked partway through the body.
 
-Nam needed 100, but the result is 120. After day three there is 90 in the jar, still not enough, so the body runs one more time. The computer checks the condition only when it gets back to the `while` line, not partway through the body.
-
-When compiled, this loop becomes two jumps: if the condition is false, jump past the loop; at the end of the body, jump back to the check. A `for` is compiled the same way, so the two differ only in how you write them.
+Java compiles the loop into two jumps: if the condition is false, jump out; at the end of the body, jump back to the check. A `for` is the same, only written differently.
 
 ## Two while mistakes: it never runs, or it never stops
 
-Nam thinks of the plan as "save until I have 100". If you use "I have 100" as the condition of the `while`, you get this incorrect code:
+**After `while` comes the condition for going on, and the body needs a line that will eventually make it false.**
+
+Nam thinks "save until I have 100" and uses "I have 100" as the condition:
 
 ```java run
 void main() {
@@ -48,7 +50,7 @@ void main() {
 Saved: 0
 ```
 
-The result is 0. `while` means "repeat as long as the condition is true". At the start `0 >= 100` is already false, so the body never runs. A `while` takes the condition for going on, the opposite of the condition for stopping. To stop when `saved >= 100`, write `saved < 100`.
+At the start `0 >= 100` is already false, so the body never runs. To stop when `saved >= 100`, write the opposite: `saved < 100`.
 
 The next piece of code never stops, which is called an infinite loop:
 
@@ -60,11 +62,13 @@ while (saved < 100) {
 }
 ```
 
-The body increases `days` but adds no money to `saved`, so `saved` is always 0 and `0 < 100` is always true. After writing a `while`, look in the body for the line that will eventually make the condition false. Without it, the loop usually runs forever. If you run one by accident, this site stops the program when it takes too long.
+The body adds no money to `saved`, so `0 < 100` is always true. After writing a `while`, look for the line that makes the condition false. If you run one by accident, this site stops the program when it takes too long.
 
 ## Use while to ask again until the input is valid
 
-Here nobody can work out the number of rounds in advance: a restaurant asks customers to rate a dish from 1 to 5 stars, and some type 0 and some type 9.
+**Read the number once before the loop, then ask and read again as long as it is not valid.**
+
+A restaurant asks customers to rate a dish from 1 to 5 stars. This customer types 0, then 9, then 4:
 
 ```java run stdin="0\n9\n4"
 void main() {
@@ -85,11 +89,13 @@ Only 1 to 5, try again:
 Saved 4 stars
 ```
 
-This customer typed 0, then 9, then 4. The condition `stars < 1 || stars > 5` means less than 1 or greater than 5, so the number is not valid and the program asks again. The line in the body that reads a number has no `int` in front because it assigns the new number to the existing variable `stars`, and the next check uses that new number.
+`stars < 1 || stars > 5` means less than 1 or greater than 5. The line in the body that reads a number has no `int` in front because it assigns the new number to the existing variable `stars`, and the next check uses it.
 
 ## Use while (true) and break to leave in the middle of a loop
 
-Sometimes the program only finds out in the middle of the loop body that it should stop. For example, the expense tracker takes one amount after another, and the user types 0 when there are no more:
+**`break` leaves the loop immediately. Use it when you only find out in the middle of the body that you should stop.**
+
+The expense tracker takes one amount after another, and 0 means there are no more:
 
 ```java run stdin="35000\n20000\n0"
 void main() {
@@ -109,9 +115,9 @@ void main() {
 Total spent: 55000
 ```
 
-`break` leaves the loop immediately, and the remaining lines of the body do not run. The condition of `while (true)` is always true, so only `break` can end it. The computer leaves before the line that adds, so the 0 is not counted as an expense.
+The condition of `while (true)` is always true, so only `break` can end it. The computer leaves before the line that adds, so the 0 is not counted as an expense.
 
-This is convenient, but the reader has to search the body to find out when the loop ends. If a condition fits on the `while` line, put it there.
+If a condition fits on the `while` line, put it there, so the reader does not have to search the body.
 
 ## Your turn
 

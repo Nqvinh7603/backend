@@ -4,13 +4,13 @@ goal: Try an idea without breaking the version that works, then bring it back in
 minutes: 30
 ---
 
-You are adding a weekly report to your expense tracker, and it is half done, so the program does not run. Right then An writes: the version in use adds up money wrongly, please fix it today. But the version in use is now mixed up with your half-finished code.
-
-To avoid this, create a branch before you start the report. A branch is a separate series of commits that splits off from the main one. The report's commits go onto it, and the main branch, `main`, is still the version that works.
+Your weekly report for the expense tracker is half done, so the program does not run. Right then An writes: the version in use adds up money wrongly, please fix it now. But that version is now mixed up with your half-finished code.
 
 ## Create a branch with git switch -c
 
-Practise in a throwaway repo:
+**Create a branch before you start something new, so that `main` is still the version that works.**
+
+A branch is a separate series of commits. Practise in a throwaway repo:
 
 ```bash
 mkdir branch-practice
@@ -51,7 +51,7 @@ git switch -c bus-fare
 Switched to a new branch 'bus-fare'
 ```
 
-Edit the file to add the bus fare:
+Add the bus fare:
 
 ```java file="Main.java"
 void main() {
@@ -74,11 +74,11 @@ git switch main
 Switched to branch 'main'
 ```
 
-Open `Main.java` again and you no longer see the `bus` line. It is still in the commit on `bus-fare`. When you moved back to `main`, Git changed the files in the folder to match `main`.
+Open `Main.java` again and the `bus` line is gone. When you moved back to `main`, Git changed the files in the folder to match `main`. The line is still in the commit on `bus-fare`.
 
 ## Merge a branch into main with git merge
 
-Bringing one branch's changes into another is called merging. From the branch that receives the changes (`main`), run `git merge` with the name of the other branch, then delete that branch:
+**From the branch that receives the changes, run `git merge` with the name of the other branch.**
 
 ```bash
 git merge bus-fare
@@ -93,9 +93,13 @@ Fast-forward
 Deleted branch bus-fare (was 85124a2).
 ```
 
-`Fast-forward` says Git did not need to create another commit. `main` has had no new commits since you created the branch, so Git only moved the name `main` to the latest commit on `bus-fare`. You can delete the name `bus-fare`: its commits are now part of the history of `main`.
+`Fast-forward` means Git did not create another commit. `main` has had no new commits since the branch split off, so Git only moved the name `main` to the latest commit on `bus-fare`.
+
+The second command deletes the branch name. Its commits are still there, because they are now part of the history of `main`.
 
 ## Resolve a conflict when two branches change the same line
+
+**When two branches change the same line in different ways, Git stops and waits for you to choose.**
 
 The branch `today` rewords the printed line:
 
@@ -128,7 +132,7 @@ git switch main
 Switched to branch 'main'
 ```
 
-Meanwhile, somebody on `main` changes that very line in another way:
+Somebody on `main` changes that very line in another way:
 
 ```java file="Main.java"
 void main() {
@@ -153,7 +157,7 @@ CONFLICT (content): Merge conflict in Main.java
 Automatic merge failed; fix conflicts and then commit the result.
 ```
 
-This is a conflict. To merge, Git finds the nearest commit both sides share, here "Add the bus fare", and checks what each side has changed since. Where only one side changed something, it takes that side. This line was changed in two ways, and Git cannot know which version to keep, so it writes both into the file for you to choose:
+This is a conflict. Git compares each side with the nearest commit they share. Where only one side changed something, it takes that side. Both sides changed this line, so Git writes both versions into the file:
 
 ```text same="Main.java"
 <<<<<<< HEAD
@@ -163,7 +167,7 @@ This is a conflict. To merge, Git finds the nearest commit both sides share, her
 >>>>>>> today
 ```
 
-Above `=======` is the version from the branch you are on (`HEAD`), below it is the version from the branch being merged in. Rewrite it into what you want, here both changes together, and delete the three marker lines:
+Above `=======` is the version from the branch you are on (`HEAD`), below it the one from the branch being merged in. Rewrite it into what you want, here both changes together, and delete the three marker lines:
 
 ```java file="Main.java"
 void main() {
@@ -174,7 +178,7 @@ void main() {
 }
 ```
 
-Run the program before you commit. If you forget to delete the `<<<<<<<` markers, Git still commits them, and only the Java compiler reports an error. Once it runs properly, `git add` tells Git the conflict is resolved:
+Run the program before you commit: if you forget to delete the `<<<<<<<` markers, Git still commits them, and only the Java compiler reports an error. Once it runs properly, `git add` tells Git the conflict is resolved:
 
 ```bash
 git add Main.java
@@ -193,7 +197,7 @@ git log --oneline --graph
 * de9b02f Add up two expenses
 ```
 
-This time `main` had a commit of its own, so a fast-forward was not possible. Git created a merge commit. An ordinary commit has one parent, the commit before it; a merge commit has two:
+This time `main` had a commit of its own, so Git created a merge commit, which has two parents. An ordinary commit has one, the commit before it:
 
 ```mermaid
 flowchart RL
@@ -205,11 +209,12 @@ flowchart RL
     T(["today"]) -.-> H
 ```
 
-When a merge like this has no conflict, Git opens a text editor, usually Vim, to ask for a message. Type `:wq` and press `Enter` to accept the one already there. If you are not ready to resolve a conflict, `git merge --abort` undoes the merge.
+- When a merge like this has no conflict, Git opens a text editor, usually Vim, to ask for a message. Type `:wq` and press `Enter` to accept the one already there.
+- If you are not ready to resolve a conflict, `git merge --abort` puts the project back as it was.
 
 ## A Git branch is a name that points to a commit
 
-See what Git stores for `main` and `HEAD`:
+**A branch is only a name with the id of one commit, so creating one is fast and takes almost no space.**
 
 ```bash
 git rev-parse main
@@ -221,9 +226,9 @@ f1373e704494d3fa134bb4f13f437932afd3c364
 refs/heads/main
 ```
 
-A branch is only a name together with the id of one commit. When you commit, Git creates a commit whose parent is the current one, then points the branch name at the new commit. `HEAD` tells you which branch you are on.
+When you commit, Git creates the new commit and points the branch name at it. `HEAD` tells you which branch you are on.
 
-Creating a branch is fast and takes almost no space, so use one for every job. Just remember to commit before you switch. Add a line and try to switch without committing:
+Use a branch for every job, and commit before you switch. Add a line and try to switch without committing:
 
 ```java file="Main.java"
 void main() {
@@ -246,9 +251,9 @@ Please commit your changes or stash them before you switch branches.
 Aborting
 ```
 
-Git stops so that it does not overwrite changes you have not committed. (`stash` puts changes aside; you do not need it yet.) But if the file is the same on both branches, Git lets you switch, and your unfinished edits come with you. So look at `git status` before you switch.
+Git stops so that it does not overwrite changes you have not committed. But if the file is the same on both branches, Git lets you switch, and your unfinished edits come with you. Look at `git status` first. (`stash` puts changes aside; you do not need it yet.)
 
-In older guides you will see `git checkout`, which does the work of `git switch` (change branch) and `git restore` (discard changes in a file).
+Older guides use `git checkout` for both `git switch` (change branch) and `git restore` (discard changes in a file).
 
 ## Your turn
 

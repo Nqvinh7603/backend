@@ -4,13 +4,13 @@ goal: Pack your app into an image that runs on any machine with Docker, and know
 minutes: 35
 ---
 
-Somebody wants to try your app on their own machine. That means installing JDK 25, downloading your source code and waiting while Maven fetches every library. For PostgreSQL, you only had to type the name of an image.
-
-Your app can become an image too. The steps for making it are written in a file named `Dockerfile`, which Docker reads from top to bottom, running each instruction.
+To try your app, somebody has to install JDK 25, download your source code and wait while Maven fetches every library. Once the app is an image, all they need is Docker. The steps go in a file named `Dockerfile`, which Docker reads from top to bottom, running each instruction.
 
 ## .dockerignore keeps .env out of the image
 
-While making an image, Docker takes files from your project folder. Some of them must not end up in the image, above all `.env`, which holds passwords and secret keys. Create `.dockerignore` in the root folder, next to `pom.xml`:
+**`.dockerignore` keeps the `.env` file, which holds passwords, out of the image.**
+
+Create `.dockerignore` in the root folder, next to `pom.xml`:
 
 ```text file=".dockerignore"
 # Only pom.xml, the Maven wrapper and src are needed to build the image.
@@ -21,13 +21,15 @@ While making an image, Docker takes files from your project folder. Some of them
 !src
 ```
 
-The `*` ignores everything, and `!` marks a file to keep. `COPY` cannot see ignored files, so `.env` cannot get into the image.
+The `*` ignores everything, and `!` keeps a file. `COPY` cannot see ignored files.
 
-Do not write `ENV JWT_SECRET=...` in the Dockerfile either. Once a secret is in an image, anyone who downloads the image can read it, even if a later step deleted it. Secrets are passed in only when the container starts.
+Do not write `ENV JWT_SECRET=...` in the Dockerfile either. Anyone who downloads the image can read that key, even if a later step deleted it. Pass passwords and keys in when the container starts.
 
 ## A multi-stage Dockerfile separates building from running
 
-Packaging the app takes the JDK, Maven and the source code. Running it takes only Java and the app. So the Dockerfile below has two stages, each starting with a `FROM` line: the first one packages the app, the second one copies in only the packaged app. This is called a multi-stage build. Create a file named `Dockerfile`, with no extension:
+**The first stage packages the app with the JDK and Maven, and the second keeps only Java and the packaged app.**
+
+This is called a multi-stage build, and each stage starts with `FROM`. Create a file named `Dockerfile`, with no extension:
 
 ```dockerfile file="Dockerfile"
 # Stage 1: build the jar with the JDK. Nothing from this stage ends up in the final image unless we copy it.
@@ -65,25 +67,29 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
 | --- | --- |
 | `FROM … AS build` | Start from an existing image and call this stage `build` |
 | `WORKDIR` | The working folder inside the image |
-| `COPY` | Copy files in. With `--from=build`, copy from the earlier stage |
+| `COPY` | Copy files in. `--from=build` copies from the earlier stage |
 | `RUN` | Run a command while building |
-| `USER app` | From here on run as the user `app`, not as `root`, the user who may do anything |
-| `EXPOSE` | A note saying which port the app listens on. It does not open the port |
+| `USER app` | From here on run as `app`, not as `root`, the user who may do anything |
+| `EXPOSE` | A note saying which port the app listens on, does not open it |
 | `ENTRYPOINT` | The command to run when the container starts |
 
-In the first stage, `dependency:go-offline` downloads the libraries ahead of time and `package` turns the app into one jar file, which holds your compiled code together with the libraries. The tests are skipped here because you will soon have CI, a system that runs them every time you push code. `-Djarmode=tools … extract --layers` splits the jar into the libraries and your own code. The section on the layer cache below explains why.
+The three `RUN` lines in the first stage:
 
-The two stages use two different images: the `jdk` one includes the compiler, the `jre` one holds only what is needed to run Java.
+1. Download the libraries ahead of time.
+2. Put your compiled code and the libraries into one jar file. Tests are skipped because you will soon have CI, a system that runs them every time you push code.
+3. Split the jar into the libraries and your own code, for a reason explained in the layer cache section below.
 
 ## docker build creates the image from the Dockerfile
 
-`-t` gives the image a name, and the dot at the end means "take the files from this folder":
+**`docker build` creates an image that holds only the app and its libraries, with no source code or Maven.**
+
+`-t` gives the image a name, and the dot at the end means the files come from this folder:
 
 ```bash
 docker build --progress=plain -t expense-tracker:local .
 ```
 
-The first build takes a few minutes because it downloads a lot. When it is done, look at what the image contains; `--entrypoint` runs another command in place of `java`:
+The first build takes a few minutes because it downloads the libraries. Then look at what the image contains. `--entrypoint` runs another command in place of `java`:
 
 ```bash
 docker run --rm --entrypoint ls expense-tracker:local
@@ -96,11 +102,11 @@ lib
 uid=999(app) gid=999(app) groups=999(app)
 ```
 
-The image has no source code and no Maven, and the app runs as the user `app`.
-
 ## The layer cache makes Docker rebuild faster
 
-The second build is much faster. Every instruction that changes files, such as `COPY` and `RUN`, produces a layer holding those changes, and Docker keeps the layers. Before each step it checks whether this step and every step before it are the same as last time; for `COPY` it compares the contents of the files too. If they are the same, it reuses the old layer. This is called the layer cache. The program below imitates that rule:
+**Docker reuses the steps that match the last build, and runs everything again from the first changed step on.**
+
+Every instruction that changes files, such as `COPY` and `RUN`, produces a layer that is kept, which is called the layer cache. For `COPY`, Docker compares file contents too. This program imitates the rule:
 
 ```java run
 import java.util.HashSet;
@@ -139,9 +145,9 @@ RUN    copy src version 2
 RUN    package
 ```
 
-The "package" step did not change at all, and still it runs again, because the step right before it changed. So things that rarely change belong at the top. If you swap them and copy `src` before downloading the libraries, the image is still correct, but changing one letter downloads everything again. In one test run, that download step alone took 354 seconds.
+The "package" step runs again because the step right before it changed. So put things that rarely change at the top. If you copy `src` first, every code change downloads all the libraries again, which took 354 seconds in one test run.
 
-The jar is split for the same reason. `docker history expense-tracker:local` shows 55.3 MB for the layer with the libraries and 43.6 kB for the layer with your code. After a code change, only the small layer has to be sent to the server.
+The jar is split for the same reason. `docker history expense-tracker:local` shows 55.3 MB for the library layer and 43.6 kB for your code. After a code change, only the small layer goes to the server.
 
 ## Your turn
 

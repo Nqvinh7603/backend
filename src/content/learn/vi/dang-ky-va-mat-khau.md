@@ -4,17 +4,15 @@ goal: Cho người dùng tạo tài khoản mà database không giữ mật kh�
 minutes: 35
 ---
 
-Muốn mỗi người có cuốn sổ riêng thì phải có tài khoản, và bảng tài khoản có một cột mật khẩu. Giả sử một ngày bản sao lưu database bị để quên ở chỗ ai cũng tải được. Lan dùng một mật khẩu cho mọi nơi, nên người tải được file đó đăng nhập được cả email của Lan.
-
-Bạn không thể bảo đảm bảng này không bao giờ bị lộ. Nhưng bạn có thể lưu sao cho người lấy được bảng vẫn không đọc được mật khẩu.
+Một ngày, bản sao lưu database bị để quên ở chỗ ai cũng tải được. Lan dùng một mật khẩu cho mọi nơi, nên người tải được file đó vào được cả email của Lan. Bạn không chắc bảng tài khoản không bao giờ lộ, nhưng có thể làm cho người lấy được nó không đọc được mật khẩu.
 
 ## Lưu mật khẩu bằng hash BCrypt có salt
 
-Có những phép tính chỉ làm được một chiều, gọi là hàm băm (hash function). Từ mật khẩu tính ra kết quả thì nhanh, còn từ kết quả muốn tìm lại mật khẩu thì chỉ có cách đoán rồi thử. Kết quả đó gọi là hash. Ta lưu hash, và lúc đăng nhập thì tính hash của mật khẩu vừa gõ rồi so.
+**Chỉ lưu hash của mật khẩu, mỗi người một salt riêng, bằng BCrypt vì nó cố ý chạy chậm.**
 
-Hash không giống mã hoá. Dữ liệu mã hoá giải được bằng khoá, còn hash thì không ai giải ngược được, kể cả bạn. Trang nào gửi lại được mật khẩu cũ cho bạn là trang đó đang lưu mật khẩu.
+Hàm băm (hash function) là phép tính một chiều, kết quả gọi là hash. Lúc đăng nhập, ta tính hash của mật khẩu vừa gõ rồi so.
 
-Phép hash quen thuộc là SHA-256. Thử với Lan và Minh, hai người tình cờ chọn cùng mật khẩu:
+Hash khác mã hoá: dữ liệu mã hoá giải được bằng khoá, còn từ hash thì ai cũng chỉ có cách đoán rồi thử, kể cả bạn. Thử SHA-256 với Lan và Minh, hai người chọn cùng mật khẩu:
 
 ```java run
 import java.security.MessageDigest;
@@ -42,21 +40,29 @@ Lan có salt:  25882238b631a01e
 Minh có salt: 13c048256bcac499
 ```
 
-Hai dòng đầu giống hệt nhau. Kẻ tấn công chỉ cần tính sẵn hash của các mật khẩu phổ biến rồi so với mọi dòng trong bảng. Hai dòng sau có trộn thêm một chuỗi ngẫu nhiên riêng cho mỗi người, gọi là salt, nên danh sách tính sẵn không còn dùng được.
+- Hai dòng đầu giống nhau, nên kẻ tấn công tính sẵn hash của mật khẩu phổ biến rồi so với cả bảng.
+- Hai dòng sau trộn thêm một chuỗi ngẫu nhiên riêng cho mỗi người, gọi là salt, nên danh sách tính sẵn vô dụng.
 
-SHA-256 còn một nhược điểm khi dùng cho mật khẩu: nó chạy rất nhanh, nên đoán thử hàng loạt cũng nhanh. BCrypt là thuật toán hash dành cho mật khẩu, cố ý chạy chậm và tự tạo salt. Một giá trị thật:
+SHA-256 chạy rất nhanh, nên đoán hàng loạt cũng nhanh. BCrypt dành cho mật khẩu, chạy chậm và tự tạo salt:
 
 ```text
 {bcrypt}$2a$10$nc34ra.V6gvAOFX/J.wLkOccvcZ4GfhxDeqZN1PruX2lAKLYi.I5S
 ```
 
-`{bcrypt}` là tên thuật toán, nhờ đó sau này đổi thuật toán thì hash cũ vẫn kiểm tra được. `$2a$` là phiên bản. `10` là độ chậm, tức 2^10 = 1.024 vòng, thêm 1 là chậm gấp đôi. Sau đó 22 ký tự là salt, 31 ký tự cuối là hash.
+| Phần | Nghĩa |
+| --- | --- |
+| `{bcrypt}` | Tên thuật toán, để sau này đổi thuật toán vẫn kiểm tra được hash cũ |
+| `$2a$` | Phiên bản |
+| `10` | 2^10 = 1.024 vòng, thêm 1 là chậm gấp đôi |
+| 22 ký tự, rồi 31 ký tự | Salt, rồi hash |
 
-BCrypt không bảo vệ được mật khẩu dễ đoán như `12345678`, và không che mật khẩu trên đường tới server. HTTPS che mật khẩu trên đường đi bằng cách mã hoá dữ liệu.
+BCrypt không bảo vệ được mật khẩu dễ đoán như `12345678`. Che mật khẩu trên đường tới server là việc của HTTPS, bằng cách mã hoá dữ liệu.
 
 ## Tạo bảng app_user và thêm Spring Security
 
-Spring Security là thư viện lo đăng nhập và phân quyền, có sẵn BCrypt. Thêm vào `pom.xml`:
+**Spring Security mặc định chặn mọi đường dẫn, nên phải khai báo đường dẫn nào được mở.**
+
+Spring Security là thư viện lo đăng nhập và phân quyền, có sẵn BCrypt:
 
 ```xml file="pom.xml"
 <dependency>
@@ -75,7 +81,7 @@ create table app_user (
 );
 ```
 
-Chạy lại app lúc này thì mọi request trong `requests.http` nhận 401 (chưa đăng nhập), vì mặc định Spring Security chặn mọi đường dẫn. Tạo `SecurityConfig` trong package `auth` mới để mở tạm:
+Chạy lại app lúc này thì mọi request nhận 401 (chưa đăng nhập). Tạo `SecurityConfig` trong package `auth` mới để mở tạm:
 
 ```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
 package com.example.expenses.auth;
@@ -101,11 +107,13 @@ public class SecurityConfig {
 }
 ```
 
-Hàm đầu quy định đường dẫn nào cần đăng nhập, bài sau sẽ chặn lại và giải thích dòng `csrf`. Hàm sau tạo `PasswordEncoder`, object tính và kiểm tra hash, mặc định dùng BCrypt.
+Bài sau sẽ chặn lại và giải thích dòng `csrf`. `PasswordEncoder` là object tính và kiểm tra hash, mặc định dùng BCrypt.
 
 ## Viết API đăng ký tài khoản POST /api/auth/register
 
-Trong `auth`, viết `AppUser` giống `Category`, với ba trường `id`, `email`, `passwordHash`, các hàm đọc, và constructor `AppUser(String email, String passwordHash)`. Rồi tới repository:
+**API đăng ký chỉ lưu hash, và không để mật khẩu lọt vào log hay response.**
+
+Trong `auth`, viết `AppUser` giống `Category`: ba trường `id`, `email`, `passwordHash`, các hàm đọc, và constructor `AppUser(String email, String passwordHash)`. Rồi tới repository:
 
 ```java file="src/main/java/com/example/expenses/auth/AppUserRepository.java"
 package com.example.expenses.auth;
@@ -119,8 +127,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByEmail(String email);
 }
 ```
-
-Dữ liệu nhận vào và trả ra:
 
 ```java file="src/main/java/com/example/expenses/auth/RegisterRequest.java"
 package com.example.expenses.auth;
@@ -148,9 +154,9 @@ public record UserResponse(Long id, String email) {
 }
 ```
 
-Khi ghi ra log, record in giá trị của mọi trường, nên một dòng `log.info("{}", request)` là mật khẩu nằm trong file log. Hàm `toString` viết lại ở trên chỉ in email. `@Email` chỉ xem chuỗi có dạng email không, nó không biết hộp thư đó có thật.
+Record in giá trị của mọi trường, nên `toString` được viết lại để `log.info("{}", request)` không ghi mật khẩu vào log.
 
-`AuthService` có annotation `@Service`, constructor nhận `AppUserRepository users` và `PasswordEncoder passwordEncoder`, `log` khai báo như ở `CategoryService`:
+`AuthService` có `@Service`, constructor nhận `AppUserRepository users` và `PasswordEncoder passwordEncoder`, `log` khai báo như ở `CategoryService`:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthService.java"
 // BCrypt works on at most 72 bytes, and one Vietnamese letter can take 3 bytes.
@@ -176,9 +182,11 @@ private String normalize(String email) {
 }
 ```
 
-`Locale.ROOT` giúp `toLowerCase` cho kết quả không phụ thuộc ngôn ngữ của máy. Hai request cùng email tới cùng lúc đều có thể qua được `existsByEmail`, lúc đó ràng buộc `unique` trong bảng chặn request đến sau.
+- `@Email` chỉ xem chuỗi có dạng email, không biết hộp thư có thật.
+- `Locale.ROOT` giúp `toLowerCase` không phụ thuộc ngôn ngữ của máy.
+- Hai request cùng email tới cùng lúc đều có thể qua `existsByEmail`. Ràng buộc `unique` trong bảng chặn request đến sau.
 
-Cuối cùng là `AuthController`, có `@RestController`, `@RequestMapping("/api/auth")` và nhận `AuthService` qua constructor:
+`AuthController` có `@RestController`, `@RequestMapping("/api/auth")` và nhận `AuthService` qua constructor:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthController.java"
 @PostMapping("/register")

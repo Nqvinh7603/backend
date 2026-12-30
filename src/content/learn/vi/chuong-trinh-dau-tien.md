@@ -4,13 +4,11 @@ goal: Cho máy in vài dòng chữ ra màn hình, và biết code đi qua nhữn
 minutes: 12
 ---
 
-Quán cà phê Mây mới lắp một cái màn hình ở cửa, muốn nó hiện lời chào và giờ đóng cửa. Màn hình không tự biết phải hiện gì. Có người phải viết ra từng dòng cho nó, và hôm nay người đó là bạn.
-
-Bạn chưa cần cài gì cả, code được viết ngay trên trang này.
+Quán cà phê Mây mới lắp một màn hình ở cửa, muốn nó hiện lời chào và giờ đóng cửa. Phải có người viết ra từng dòng cho màn hình đó, và hôm nay là bạn. Bạn chưa cần cài gì, code được viết ngay trên trang này.
 
 ## In chữ ra màn hình bằng IO.println
 
-Bấm chạy đoạn này xem nó in ra gì:
+**Mỗi lệnh `IO.println(…)` in thứ nằm trong ngoặc ra màn hình rồi xuống dòng.**
 
 ```java run
 void main() {
@@ -29,17 +27,21 @@ Hôm nay mở tới 22 giờ
 22
 ```
 
-Bạn vừa chạy một chương trình (program), tức là một danh sách việc viết sẵn để máy làm theo. Phần chữ bạn viết gọi là code, và ngôn ngữ lập trình dùng ở đây là Java.
+Bạn vừa chạy một chương trình (program), tức là danh sách việc viết sẵn để máy làm theo. Phần chữ bạn viết gọi là code, ngôn ngữ lập trình ở đây là Java.
 
-Mỗi dòng `IO.println(…)` bảo máy in thứ nằm trong ngoặc ra màn hình rồi xuống dòng. Dấu `;` ở cuối là hết một lệnh, như dấu chấm hết câu. Dòng bắt đầu bằng `//` là lời ghi chú cho người đọc code, máy bỏ qua nó.
-
-Còn `void main()` cùng hai dấu `{` `}` là chỗ chương trình bắt đầu và kết thúc. Bài về hàm sẽ giải thích từng chữ, giờ bạn cứ chép y nguyên.
-
-Giờ nhìn kỹ hai dòng cuối của kết quả. Cùng là `20 + 2` mà một dòng in y nguyên, một dòng ra 22. Khác nhau ở cặp ngoặc kép: có ngoặc kép thì đó là chữ, máy giữ nguyên. Không có thì đó là phép tính, máy tính xong mới in.
+| Trong code | Nghĩa |
+| --- | --- |
+| `;` | Hết một lệnh, như dấu chấm hết câu |
+| `//` ở đầu dòng | Ghi chú cho người đọc, máy bỏ qua |
+| `"20 + 2"` | Có ngoặc kép là chữ, in y nguyên |
+| `20 + 2` | Không có ngoặc kép là phép tính, tính xong mới in |
+| `void main()` và `{` `}` | Chỗ chương trình bắt đầu và kết thúc. Cứ chép y nguyên, bài về hàm sẽ giải thích |
 
 ## Lỗi ';' expected khi thiếu dấu chấm phẩy
 
-Người mới viết Java rất hay quên dấu `;`. Đoạn dưới đây cố ý thiếu một dấu để bạn xem Java báo lỗi thế nào:
+**Thiếu một dấu `;` thì Java chỉ ra chỗ cần thêm, và không dòng nào được chạy.**
+
+Người mới rất hay quên dấu này. Đoạn dưới đây cố ý thiếu một dấu:
 
 ```java fails
 void main() {
@@ -54,13 +56,11 @@ Main.java:2: error: ';' expected
                                    ^
 ```
 
-Thông báo này cho biết lỗi nằm ở đâu. Trong file `Main.java`, dòng 2, Java cần một dấu `;` mà không thấy, và dấu `^` chỉ đúng chỗ cần thêm.
-
-Không có dòng nào được in ra, kể cả dòng dưới vốn viết đúng. Muốn hiểu vì sao thì phải biết Java xử lý code qua những bước nào trước khi chạy.
+Thông báo cho biết: trong file `Main.java`, dòng 2, Java cần một dấu `;` mà không thấy. Dấu `^` chỉ đúng chỗ cần thêm. Dòng dưới viết đúng cũng không được in ra.
 
 ## Java biên dịch code ra bytecode rồi JVM chạy
 
-Bộ phận tính toán của máy là CPU, và nó không đọc được `IO.println`. Nó chỉ hiểu mã máy, là những dãy số mà mỗi dãy là một việc rất nhỏ. Vì vậy code Java phải được dịch qua vài bước:
+**Java kiểm tra và dịch cả file trước, không có lỗi nào thì mới chạy.**
 
 ```mermaid
 flowchart LR
@@ -70,15 +70,17 @@ flowchart LR
     D --> E["Màn hình"]
 ```
 
-Bước đầu tiên do trình biên dịch (compiler) làm. Đây là chương trình đọc hết file, kiểm tra code có đúng cú pháp Java không, rồi dịch sang dạng khác. Chỉ cần sai một chỗ là nó báo lỗi và không dịch nữa. Vì vậy thiếu một dấu `;` thì chưa dòng nào được chạy.
+1. Trình biên dịch (compiler) là chương trình đọc hết file và kiểm tra cú pháp. Sai một chỗ là nó báo lỗi và dừng.
+2. Không có lỗi thì trình biên dịch dịch code sang bytecode, là các lệnh ngắn cho JVM đọc.
+3. JVM (Java Virtual Machine, máy ảo Java) là một chương trình khác, đọc bytecode, cho CPU chạy từng lệnh và đưa chữ ra màn hình.
 
-Nếu không có lỗi, nó dịch code sang bytecode, là các lệnh ngắn dành cho JVM đọc. JVM (Java Virtual Machine, máy ảo Java) là một chương trình khác, nó đọc bytecode, cho CPU chạy từng lệnh và đưa chữ ra màn hình.
+CPU, bộ phận tính toán của máy, chỉ hiểu mã máy: những dãy số, mỗi dãy là một việc rất nhỏ. Mỗi loại CPU có mã máy riêng, nên Java chỉ dịch ra bytecode một lần, rồi JVM trên từng máy chuyển bytecode thành lệnh máy đó hiểu.
 
-Java không dịch thẳng ra mã máy vì mỗi loại CPU có mã máy riêng, và Windows với Linux cũng chạy chương trình theo cách khác nhau. Trình biên dịch chỉ tạo bytecode một lần, còn JVM trên từng máy sẽ chuyển bytecode thành lệnh mà máy đó hiểu. Trên SteelReed, các bước này chạy ở một máy chủ ở xa rồi kết quả được gửi về trình duyệt của bạn.
+Trên SteelReed, các bước này chạy ở một máy chủ ở xa rồi gửi kết quả về trình duyệt của bạn.
 
 ## Lỗi cannot find symbol khi viết sai chữ hoa, chữ thường
 
-Một lỗi nữa người mới hay gặp là viết sai chữ hoa, chữ thường trong một cái tên:
+**Với Java, `IO` và `io` là hai tên khác nhau, nên viết sai chữ hoa, chữ thường là gặp lỗi.**
 
 ```java fails
 void main() {
@@ -91,7 +93,7 @@ error: cannot find symbol
 symbol:   variable io
 ```
 
-`cannot find symbol` là "không tìm thấy cái tên này". Với Java, `IO` và `io` là hai tên khác nhau. Khi gặp lỗi này, việc đầu tiên là kiểm tra lại chính tả của cái tên.
+`cannot find symbol` là "không tìm thấy cái tên này". Gặp lỗi này thì kiểm tra chính tả của cái tên trước.
 
 ## Tự làm
 

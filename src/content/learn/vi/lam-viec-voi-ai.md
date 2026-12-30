@@ -4,7 +4,7 @@ goal: Giao một việc cho AI agent sao cho kiểm được, và biết tìm l�
 minutes: 40
 ---
 
-Bạn gõ vào khung chat: "thêm chức năng xoá nhóm chi giúp tôi". Vài phút sau có endpoint, và phần chính của nó là hàm này:
+Bạn gõ vào khung chat: "thêm chức năng xoá nhóm chi giúp tôi". Vài phút sau có endpoint, phần chính là hàm này:
 
 ```java
 public void delete(Long ownerId, Long id) {
@@ -12,11 +12,13 @@ public void delete(Long ownerId, Long id) {
 }
 ```
 
-Nó biên dịch được. Bạn thử xoá một nhóm rỗng, xoá được. Thử một nhóm còn khoản chi, nhận mã lỗi 409, dữ liệu còn nguyên. Hàm ngắn và viết giống các hàm bên cạnh. Nhưng code này chưa merge được.
+Xoá nhóm rỗng thì được, xoá nhóm còn khoản chi thì nhận mã lỗi 409, dữ liệu còn nguyên. Nhưng code này chưa merge được.
 
 ## Lỗi thiếu kiểm tra quyền trong code AI viết
 
-Nhìn lại tham số đầu tiên. Hàm nhận `ownerId` nhưng không dùng tới, nên ai đăng nhập cũng xoá được nhóm của người khác. Thử bằng một tài khoản thì không thấy lỗi. Một test có hai người dùng thì thấy ngay:
+**Code AI viết sai vẫn gọn và đúng phong cách, nên phải kiểm tra những luật bạn chưa nói với nó.**
+
+Hàm nhận `ownerId` nhưng không dùng tới, nên ai đăng nhập cũng xoá được nhóm của người khác. Thử bằng một tài khoản thì không thấy lỗi, test có hai người dùng thì thấy ngay:
 
 ```text
 CategoryDeleteTest.refusesToDeleteTheCategoryOfSomebodyElse
@@ -24,11 +26,15 @@ expected: 404
  but was: 204
 ```
 
-Sửa thành `categories.delete(find(ownerId, id));` là hết lỗi, vì `find` chỉ tìm trong các nhóm của `ownerId`. Mô hình ngôn ngữ (language model) viết tiếp đoạn chữ sao cho hợp lý nhất, dựa trên rất nhiều chữ nó đã học. Vì thế code sai của nó cũng gọn và đúng phong cách. Còn luật "chỉ chủ mới được xoá" thì bạn chưa hề nói với nó.
+Sửa thành `categories.delete(find(ownerId, id));`, vì `find` chỉ tìm trong các nhóm của `ownerId`.
+
+Mô hình ngôn ngữ (language model) viết tiếp đoạn chữ sao cho hợp lý nhất, dựa trên rất nhiều chữ nó đã học. Bạn chưa hề nói với nó luật "chỉ chủ mới được xoá".
 
 ## Cách AI agent hoạt động: vòng lặp gọi công cụ
 
-AI agent là mô hình đó cộng với quyền dùng công cụ: đọc file, sửa file, chạy lệnh. Bên trong là một vòng lặp: mô hình chọn hành động, công cụ chạy, kết quả được gửi lại cho mô hình. Chương trình dưới đây mô phỏng vòng lặp ấy, câu trả lời của mô hình được viết sẵn:
+**AI agent là mô hình ngôn ngữ được dùng công cụ: đọc file, sửa file, chạy lệnh.**
+
+Nó chạy theo vòng lặp: mô hình chọn hành động, công cụ chạy, kết quả được gửi lại cho mô hình. Chương trình này mô phỏng vòng lặp ấy, câu trả lời của mô hình được viết sẵn:
 
 ```java run
 import java.util.ArrayList;
@@ -84,11 +90,13 @@ public class Main {
 5. xong
 ```
 
-Mô hình chỉ biết những gì nằm trong `history`. Luật bạn không viết, file nó không mở, thì với nó không tồn tại. Ở lượt 3 nó biết phải sửa tiếp là nhờ kết quả test đỏ, tức là test thất bại. Không có test, nó dừng khi thấy code trông đã xong.
+Mô hình chỉ biết những gì nằm trong `history`, không biết luật bạn không viết hay file nó không mở. Ở lượt 3 nó sửa tiếp là nhờ test đỏ, tức là test thất bại. Không có test, nó dừng khi thấy code trông đã xong.
 
 ## Cách viết prompt có luật, giới hạn và test
 
-Yêu cầu bạn gửi cho AI gọi là prompt. Agent chưa biết gì về dự án, nên prompt phải ghi đủ những điều nó cần. Giao lại việc xoá nhóm như sau:
+**Prompt phải ghi đủ luật, code mẫu, giới hạn và cách kiểm tra, vì agent chưa biết gì về dự án.**
+
+Prompt là yêu cầu bạn gửi cho AI. Giao lại việc xoá nhóm như sau:
 
 ```text
 Việc: thêm DELETE /api/categories/{id}.
@@ -106,26 +114,33 @@ Kiểm tra: viết CategoryDeleteTest cho cả ba luật, theo mẫu ExpenseFlow
 Chạy ./mvnw verify và cho tôi xem kết quả.
 ```
 
-Phần luật ghi những điều kiểm tra được: mã trả về là gì, dữ liệu còn hay mất. "Xem trước" chỉ cho nó code mẫu để làm theo. "Không làm" giữ cho thay đổi đủ nhỏ để bạn đọc hết được. Phần kiểm tra giúp nó tự phát hiện lỗi và sửa trước khi bạn đọc code.
+| Phần | Để làm gì |
+| --- | --- |
+| Luật | Ghi điều kiểm tra được |
+| Xem trước | Chỉ code mẫu để làm theo |
+| Không làm | Giữ thay đổi đủ nhỏ để bạn đọc hết |
+| Kiểm tra | Agent tự thấy lỗi và sửa trước khi bạn đọc |
 
-Luật mà việc nào cũng cần, như "tiền là số nguyên đồng", thì ghi vào một file ở thư mục gốc. Nhiều agent tự đọc `AGENTS.md` hoặc `CLAUDE.md` khi bắt đầu.
+Luật mà việc nào cũng cần thì ghi vào `AGENTS.md` hoặc `CLAUDE.md` ở thư mục gốc. Nhiều agent tự đọc file này khi bắt đầu.
 
-Có những thứ không nên giao cho agent. Đừng dán `.env`, token hay dữ liệu người dùng vào khung chat, đừng cho agent SSH vào server thật, và lệnh xoá dữ liệu thì bạn tự gõ.
+Đừng dán `.env`, token hay dữ liệu người dùng vào khung chat, đừng cho agent SSH vào server thật, và lệnh xoá dữ liệu thì bạn tự gõ.
 
 ## Cách review code AI viết trước khi merge
 
-Cho agent làm trên nhánh riêng. Khi nó báo xong, xem các thay đổi so với `main`:
+**Đọc phần test trước, rồi mới đọc code, và chỉ merge khi đã đọc hết.**
+
+Cho agent làm trên nhánh riêng, rồi xem các thay đổi so với `main`:
 
 ```bash
 git status
 git diff main
 ```
 
-Đọc phần test trước. Test bị xoá, bị nới lỏng, hay chỉ so với giá trị do mock (object giả trong test) trả về thì test xanh không chứng minh được gì. Sau đó mới đọc code, xem kỹ nhất bốn chỗ: ai được làm việc này, tiền, migration, và chuyện gì xảy ra khi lỗi giữa chừng.
+1. Đọc test. Test bị xoá, bị nới lỏng, hay chỉ so với giá trị do mock (object giả trong test) trả về thì test xanh không chứng minh được gì.
+2. Đọc code, xem kỹ nhất: ai được làm việc này, tiền, migration, và chuyện gì xảy ra khi lỗi giữa chừng.
+3. Tra tên hàm và số phiên bản ở tài liệu chính thức. AI hay viết tên cũ như `@MockBean`, `spring-boot-starter-web`. Với Spring Boot 4 là `@MockitoBean`, `spring-boot-starter-webmvc`.
 
-Mô hình học từ nhiều code cũ nên hay viết các tên cũ như `@MockBean` hay `spring-boot-starter-web`. Với Spring Boot 4, bạn dùng `@MockitoBean` và `spring-boot-starter-webmvc`. Tên hàm và số phiên bản thì tra lại ở tài liệu chính thức.
-
-Đọc như vậy mất thời gian, có khi lâu hơn lúc agent viết. Nhưng khi app lỗi, người phải sửa là bạn.
+Đọc như vậy có khi lâu hơn lúc agent viết. Nhưng khi app lỗi, người phải sửa là bạn.
 
 ## Tự làm
 

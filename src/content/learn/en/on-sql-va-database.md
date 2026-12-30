@@ -4,11 +4,11 @@ goal: Answer eight common SQL and database questions from four ideas you have al
 minutes: 30
 ---
 
-The interviewer asks you to write a SQL query: "Since 10 December, which categories have fewer than two expenses, and how much was spent? Include the ones with nothing at all."
-
-You have written harder queries than that. The hard part in an interview is explaining why while you write.
+The interviewer asks you to write a SQL query: "Since 10 December, which categories have fewer than two expenses, and how much was spent? Include the ones with nothing at all." The hard part is explaining why while you write.
 
 ## A query with LEFT JOIN, GROUP BY and HAVING
+
+**`LEFT JOIN` keeps categories with no expenses as long as the date condition is in `ON`. Filtering by count needs `HAVING`.**
 
 ```sql run
 SELECT c.name, count(e.id) AS times, coalesce(sum(e.amount), 0) AS total
@@ -29,33 +29,48 @@ ORDER BY total DESC, c.name;
 
 The three names are entertainment, housing and health. Cover the text below and explain each line yourself first.
 
-`LEFT JOIN` keeps the categories that have no expense at all. The date condition sits in `ON`. Move it down to `WHERE` and the empty categories are removed, because their date is NULL (no value). The number of expenses exists only after grouping, so it has to be filtered in `HAVING`. `count(e.id)` counts only rows that have an expense, while `count(*)` counts every row and gives an empty category 1. `coalesce` turns a NULL total into 0.
+- Move the date condition down to `WHERE` and the empty categories are removed, because their date is NULL (no value).
+- `count(e.id)` counts only rows that have an expense. `count(*)` counts every row and gives an empty category 1.
+- `coalesce` turns a NULL total into 0.
 
-Two very common questions are "How does `WHERE` differ from `HAVING`?" and "does it matter whether a condition is in `ON` or `WHERE`?" Both depend on the order in which a `SELECT` is processed:
+Interviewers also like to ask how `WHERE` differs from `HAVING` and from `ON`. The answer is in the processing order:
 
 ```text
 FROM, JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT
 ```
 
-`ON` is checked while joining, `WHERE` filters rows after the join, and `HAVING` filters groups after the grouping. ([GROUP BY](https://steelreed.com/en/learn/gom-nhom-group-by/), [LEFT JOIN and NULL](https://steelreed.com/en/learn/left-join-va-null/))
+`ON` is checked while joining, `WHERE` filters rows after the join, `HAVING` filters groups after the grouping. To review: [GROUP BY](https://steelreed.com/en/learn/gom-nhom-group-by/), [LEFT JOIN and NULL](https://steelreed.com/en/learn/left-join-va-null/).
 
 ## Questions on table design, foreign keys and indexes
 
-Why are categories in a table of their own? So that each category name is stored in one place, and renaming a category changes one row. ([Designing tables](https://steelreed.com/en/learn/thiet-ke-bang/))
+**A constraint in the database is always checked, while an index speeds up reading but adds work to every write.**
 
-Java already checks the data, so why are foreign keys and `UNIQUE` still needed? Another request may write between Java's check and your write. Every write goes through the database, so a constraint there is always checked. ([Creating tables](https://steelreed.com/en/learn/tao-bang/))
+| Question | Answer |
+| --- | --- |
+| Why are categories in a table of their own? | Each name is stored in one place, and renaming changes one row. ([Designing tables](https://steelreed.com/en/learn/thiet-ke-bang/)) |
+| Java already checks, so why foreign keys and `UNIQUE`? | Another request may write between Java's check and your write. ([Creating tables](https://steelreed.com/en/learn/tao-bang/)) |
+| How does an index make a query faster? | The values are sorted in a tree (a B-tree), so only a few blocks of data are read. In return, the index takes disk space. ([Indexes](https://steelreed.com/en/learn/index/)) |
+| There is an index, so why read the whole table? | The table may be small, the query may want too many rows, or the column may be wrapped in a function such as `lower(note)`. Run `EXPLAIN` to find out. |
 
-How does an index make a query faster? It stores the values sorted in a tree (a B-tree), so the database reads only a few blocks of data to find the row. In return, every write has to update the index too, and it takes disk space. ([Indexes](https://steelreed.com/en/learn/index/))
-
-Why might the database still read the whole table when there is an index? The table may be small, the query may want too many rows, or the column may be wrapped in a function such as `lower(note)`. Run `EXPLAIN` to see how PostgreSQL runs the query. When you hear "this page is slow", do not answer "add an index" straight away: if the page runs 100 small queries, an index will not solve it.
+When you hear "this page is slow", do not answer "add an index" straight away. If the page runs 100 small queries, an index will not solve it.
 
 ## Questions on transactions and two users updating one row
 
-Give the definition first: a transaction groups several statements into one action, and either all of them succeed or none takes effect. ACID is Atomicity (all or nothing), Consistency (the declared constraints hold), Isolation (transactions do not see each other's unfinished work) and Durability (what is committed is not lost). ([Transactions](https://steelreed.com/en/learn/transaction/))
+**A transaction does everything or nothing, but on its own it does not stop two people from overwriting each other's balance.**
 
-The next question is often what happens when two people take money from one wallet at the same time. Many answer "put it in a transaction", which is not enough. At PostgreSQL's default level (Read Committed), both transactions can still read the old balance. If Java reads the balance, calculates and writes it back, one withdrawal can be overwritten, which is called a lost update.
+| ACID | Meaning |
+| --- | --- |
+| Atomicity | All or nothing |
+| Consistency | The declared constraints hold |
+| Isolation | Transactions do not see each other's unfinished work |
+| Durability | What is committed is not lost |
 
-The fix is to let the database calculate in one statement: `UPDATE … SET balance = balance - 200000 WHERE … AND balance >= 200000`. The later transaction waits, then its `WHERE` is checked again with the new balance. Another way is to lock the row when you read it, with `SELECT … FOR UPDATE`.
+What if two people take money from one wallet at once? At PostgreSQL's default level (Read Committed), both transactions can still read the old balance. If Java calculates and writes it back, one withdrawal can be overwritten, which is called a lost update.
+
+- The fix: let the database calculate in one statement, `UPDATE … SET balance = balance - 200000 WHERE … AND balance >= 200000`. The later transaction waits, then its `WHERE` is checked again with the new balance.
+- Another way: lock the row when you read it, with `SELECT … FOR UPDATE`.
+
+To review: [Transactions](https://steelreed.com/en/learn/transaction/).
 
 ## Your turn
 

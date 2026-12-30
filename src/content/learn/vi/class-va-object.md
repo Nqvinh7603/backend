@@ -4,13 +4,11 @@ goal: Gom dữ liệu đi cùng nhau, và các hàm dùng dữ liệu đó, vào
 minutes: 15
 ---
 
-Sổ chi tiêu của bạn có ba mảng: nội dung, nhóm chi và số tiền. Ô số 2 của cả ba phải nói về cùng một khoản. Tối nay bạn xếp mảng số tiền từ lớn tới nhỏ và quên hai mảng kia. Mở sổ ra, ly cà phê giá 3.500.000 đồng, còn tiền nhà thì 35.000.
-
-Máy không báo gì, vì với nó đây là ba mảng chẳng liên quan tới nhau. Bạn cần một cách để lưu nội dung và số tiền của một khoản chi chung một chỗ.
+Sổ chi tiêu của bạn có ba mảng: nội dung, nhóm chi và số tiền. Tối nay bạn xếp mảng số tiền từ lớn tới nhỏ và quên hai mảng kia, nên ly cà phê thành 3.500.000 đồng, còn tiền nhà thành 35.000. Bạn cần một cách để lưu nội dung và số tiền của một khoản chi chung một chỗ.
 
 ## Khai báo class và tạo object bằng new
 
-Hãy nghĩ tới mẫu phiếu chi in sẵn ở quán ăn: mẫu có ô "nội dung" và ô "số tiền", mỗi lần chi thì điền một tờ. Trong Java, bạn viết một mẫu như vậy rồi tạo từng khoản chi từ mẫu đó:
+**Class mô tả một khoản chi gồm những gì. Mỗi lần chạy `new` mới tạo ra một khoản chi cụ thể.**
 
 ```java run
 class Expense {
@@ -41,19 +39,22 @@ Cà phê: 35000 đồng
 Sách Java: 120000 đồng
 ```
 
-Đoạn `class Expense { … }` là một class (lớp), tương ứng với mẫu phiếu. Class mô tả một khoản chi gồm những dữ liệu gì, còn bản thân nó chưa tạo ra khoản chi nào.
+| Tên gọi | Trong code | Nghĩa |
+| --- | --- | --- |
+| Class (lớp) | `class Expense { … }` | Bản mô tả, tự nó chưa tạo ra khoản chi nào |
+| Object (đối tượng) | `new Expense()` | Một khoản chi cụ thể. Có hai chữ `new` nên có hai object |
+| Trường (field) | `coffee.amount` | Biến nằm trong object, đọc là "amount của coffee" |
+| Hàm trong class | `coffee.describe()` | Gọi bằng dấu chấm, trả về dòng mô tả của khoản cà phê |
 
-Khi chạy `new Expense()`, máy mới tạo ra một khoản chi cụ thể theo mẫu đó. Khoản chi này gọi là object (đối tượng), tương ứng với một tờ phiếu. Chương trình trên có hai chữ `new` nên có hai object, một cho cà phê, một cho sách.
-
-`note` và `amount` là hai trường (field), tức là các biến nằm trong mỗi object. Muốn đọc hoặc gán một trường thì viết tên biến giữ object, dấu chấm, rồi tên trường. `coffee.amount` đọc là "amount của coffee". Hàm viết trong class cũng gọi bằng dấu chấm như thế: `coffee.describe()` trả về dòng mô tả của khoản cà phê.
-
-Từ giờ `Expense` là một kiểu dữ liệu như `int` hay `String`, nên bạn làm được mảng `Expense[] expenses = {coffee, book};`. Khi bạn sắp xếp mảng này, nội dung và số tiền của một khoản luôn đi cùng nhau, nên ly cà phê không còn bị ghi nhầm giá của tiền nhà.
+`Expense` giờ là một kiểu dữ liệu như `int` hay `String`, nên bạn làm được mảng `Expense[] expenses = {coffee, book};`. Khi sắp xếp mảng này, nội dung và số tiền của một khoản luôn đi cùng nhau.
 
 Ở đây class nằm chung file với `main` cho gọn. Dự án thật thường để mỗi class một file trùng tên.
 
 ## Trường chưa gán có giá trị mặc định 0, false hoặc null
 
-Đoạn dưới đây tạo một khoản chi nhưng quên gán `note`. Chương trình vẫn chạy:
+**Quên gán một trường thì chương trình vẫn chạy, và trường đó mang giá trị mặc định.**
+
+Đoạn này quên gán `note`:
 
 ```java run
 class Expense {
@@ -72,11 +73,19 @@ void main() {
 null: 35000 đồng
 ```
 
-Lúc `new` chạy, máy dành một chỗ trong bộ nhớ đủ cho mọi trường và điền sẵn giá trị ban đầu: số là 0, `boolean` là `false`, chuỗi là `null`, tức là chưa có chuỗi nào. Vì vậy khi thấy chữ `null` trên màn hình, hãy tìm xem trường nào chưa được gán. Bài sau dạy cách bắt buộc truyền đủ giá trị ngay lúc tạo object.
+| Kiểu của trường | Giá trị lúc `new` vừa chạy xong |
+| --- | --- |
+| Số | 0 |
+| `boolean` | `false` |
+| Chuỗi | `null`, tức là chưa có chuỗi nào |
+
+Khi thấy chữ `null` trên màn hình, hãy tìm xem trường nào chưa được gán. Bài sau dạy cách bắt buộc truyền đủ giá trị ngay lúc tạo object.
 
 ## Từ khoá this chỉ object đang được gọi hàm
 
-Bữa trưa 50.000, chuyến taxi 80.000 và bạn boa thêm 10.000 cho bác tài. Hàm `addTip` chỉ viết một lần trong class, nên lúc chạy máy phải biết cộng vào khoản chi nào. Bấm từng dòng để xem. `#1`, `#2` là số mà khung này đặt cho từng object, để bạn thấy biến nào đang giữ object nào.
+**`this` là object đứng trước dấu chấm lúc gọi hàm. Nhờ nó, máy biết phải sửa trường của object nào.**
+
+Bữa trưa 50.000, chuyến taxi 80.000, bạn boa thêm 10.000 cho bác tài. Bấm từng dòng để xem. `#1`, `#2` là số mà khung này đặt cho từng object.
 
 ```java trace
 class Expense {
@@ -104,7 +113,7 @@ void main() {
 90000
 ```
 
-Khi `taxi.addTip(10000)` chạy, trong khung hiện thêm một dòng tên `this`. Đó là object đứng trước dấu chấm, ở đây là `taxi`. Code của `addTip` chỉ có một bản, còn mỗi object giữ `amount` riêng, nên nhờ `this` máy mới biết cộng vào `amount` của object nào. Bữa trưa vẫn là 50.000.
+Code của `addTip` chỉ có một bản, còn mỗi object giữ `amount` riêng. Khi `taxi.addTip(10000)` chạy, `this` là `taxi`, nên chỉ `amount` của `taxi` tăng, bữa trưa vẫn là 50.000.
 
 Vì mỗi object có trường riêng nên bạn không gán trường qua tên class được:
 
@@ -124,7 +133,7 @@ void main() {
 error: non-static variable amount cannot be referenced from a static context
 ```
 
-`Expense` là tên class, nên máy không biết bạn muốn gán cho object nào. `non-static variable` ở đây nghĩa là "trường thuộc về từng object". Sửa thành `coffee.amount = 35000` thì chương trình chạy được. Chữ `static` có bài riêng ở phía sau.
+`Expense` là tên class, máy không biết bạn muốn gán cho object nào. `non-static variable` ở đây nghĩa là "trường thuộc về từng object". Sửa thành `coffee.amount = 35000` thì chạy được. Chữ `static` có bài riêng ở phía sau.
 
 ## Tự làm
 

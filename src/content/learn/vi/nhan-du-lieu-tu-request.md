@@ -6,11 +6,17 @@ minutes: 35
 
 `/hello` lúc nào cũng trả về cùng một câu. API Sổ chi tiêu thì phải trả lời theo yêu cầu của client (phía gửi request): xem khoản chi số 1, chỉ lấy các khoản từ 20.000 đồng, hay ghi thêm một tô phở.
 
-Dữ liệu của ba yêu cầu đó nằm ở ba chỗ khác nhau trong request. Số 1 nằm ngay trong đường dẫn, `/api/expenses/1`. Mức 20.000 nằm ở query, `?minAmount=20000`. Còn cả khoản chi thì nằm trong body, viết bằng JSON. Spring có một annotation (nhãn bắt đầu bằng `@`) cho mỗi chỗ, viết trước tham số của hàm.
-
 ## Viết API với @PathVariable, @RequestParam, @RequestBody
 
-Làm tiếp trên project `expenses`. Xoá `HelloController`, rồi tạo package `com.example.expenses.expense` với hai class. Class đầu là `Expense.java`:
+**Dữ liệu nằm ở ba chỗ trong request, và Spring có một annotation (nhãn bắt đầu bằng `@`) cho mỗi chỗ.**
+
+| Chỗ | Ví dụ | Viết trước tham số |
+| --- | --- | --- |
+| Đường dẫn | `/api/expenses/1` | `@PathVariable` |
+| Query | `?minAmount=20000` | `@RequestParam` |
+| Body | Cả khoản chi, viết bằng JSON | `@RequestBody` |
+
+Làm tiếp trên project `expenses`. Xoá `HelloController`, rồi tạo package `com.example.expenses.expense` với `Expense.java`. `Long` là dạng object của `long`, nên có thể là `null`: khoản mới gửi lên chưa có id.
 
 ```java
 package com.example.expenses.expense;
@@ -21,9 +27,7 @@ public record Expense(Long id, LocalDate spentOn, String note, long amount) {
 }
 ```
 
-`Long` là dạng object của `long`, nên có thể là `null`: khoản mới gửi lên chưa có id.
-
-Class sau là `ExpenseController.java`. IntelliJ tự thêm các dòng `import`, thiếu dòng nào thì bấm `Alt + Enter` (macOS: `Option + Enter`):
+Class sau là `ExpenseController.java`. Thiếu dòng `import` nào thì bấm `Alt + Enter` (macOS: `Option + Enter`):
 
 ```java
 package com.example.expenses.expense;
@@ -69,13 +73,19 @@ public class ExpenseController {
 }
 ```
 
-`@RequestMapping("/api/expenses")` là phần đầu chung của đường dẫn, phần ghi ở từng hàm được nối vào sau nó. `{id}` khớp với bất kỳ chữ gì ở vị trí đó, và tên trong ngoặc phải trùng với tên tham số `id`. Khi request không gửi `minAmount`, `defaultValue` cho nó giá trị 0. Nếu bỏ `defaultValue`, request thiếu `minAmount` sẽ nhận lỗi 400.
+- `@RequestMapping` là phần đầu chung, phần ghi ở từng hàm được nối vào sau.
+- `{id}` khớp với bất kỳ chữ gì, và phải trùng với tên tham số `id`.
+- Request không gửi `minAmount` thì `defaultValue` cho nó giá trị 0. Bỏ `defaultValue` thì request đó nhận lỗi 400.
 
-Tạm thời dữ liệu nằm trong một `Map`. Không dùng `HashMap` được, vì Tomcat, web server nằm trong ứng dụng Spring Boot, xử lý nhiều request cùng lúc, mỗi request trên một luồng (thread), tức là một dòng công việc chạy song song với các dòng khác. Hai luồng cùng ghi vào `HashMap` có thể làm mất dữ liệu. `ConcurrentHashMap` và `AtomicLong` là `Map` và bộ đếm dùng an toàn khi nhiều luồng cùng ghi. `incrementAndGet()` cộng 1 rồi trả ra số mới.
+Tomcat, web server trong ứng dụng, xử lý nhiều request cùng lúc, mỗi request trên một luồng (thread), tức một dòng công việc chạy song song. Hai luồng cùng ghi vào `HashMap` có thể làm mất dữ liệu.
+
+`ConcurrentHashMap` và bộ đếm `AtomicLong` an toàn khi nhiều luồng cùng ghi. `incrementAndGet()` cộng 1 rồi trả ra số mới.
 
 ## Gửi request POST bằng file .http hoặc curl
 
-Thanh địa chỉ của trình duyệt chỉ gửi được `GET`. Tạo file `requests.http` ở thư mục gốc, ngang hàng `pom.xml`:
+**Thanh địa chỉ của trình duyệt chỉ gửi được `GET`. Muốn gửi `POST` hay `DELETE` thì dùng file `.http` hoặc `curl`.**
+
+Tạo file `requests.http` ở thư mục gốc, ngang hàng `pom.xml`, `###` ngăn cách các request:
 
 ```http
 ### Ghi một khoản chi
@@ -94,15 +104,15 @@ GET http://localhost:8080/api/expenses/1
 DELETE http://localhost:8080/api/expenses/1
 ```
 
-Đây là dạng HTTP bạn đã học, `###` ngăn cách các request. Chạy ứng dụng, bấm tam giác xanh cạnh request đầu tiên:
+Chạy ứng dụng, bấm tam giác xanh cạnh request đầu tiên:
 
 ```json
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000}
 ```
 
-Nút chạy file `.http` này thuộc gói Ultimate (trả phí) của IntelliJ. Hết hạn dùng thử thì mở file đó bằng [VS Code](https://code.visualstudio.com), cài tiện ích **REST Client** (miễn phí), rồi bấm **Send Request**.
+Nút này thuộc gói Ultimate (trả phí) của IntelliJ. Hết hạn dùng thử thì mở file bằng [VS Code](https://code.visualstudio.com), cài tiện ích **REST Client** (miễn phí), rồi bấm **Send Request**.
 
-Nếu quen dòng lệnh, bạn dùng `curl` (Windows: `curl.exe`). Lưu JSON vào file `expense.json` ở thư mục gốc, vì gõ thẳng trong PowerShell hay bị lỗi dấu ngoặc kép:
+Với `curl` (Windows: `curl.exe`), lưu JSON vào file `expense.json` ở thư mục gốc, vì gõ thẳng trong PowerShell hay bị lỗi dấu ngoặc kép:
 
 ```bash
 curl -i http://localhost:8080/api/expenses -H "Content-Type: application/json" -d "@expense.json"
@@ -110,7 +120,7 @@ curl -i http://localhost:8080/api/expenses -H "Content-Type: application/json" -
 
 ## Hiểu cách Jackson đổi JSON thành object, lỗi 400 và 415
 
-Bạn gửi JSON, tức là chữ, còn hàm `create` nhận được một object `Expense`. Spring đã đổi giúp ở giữa:
+**Spring đổi JSON thành object trước khi gọi hàm của bạn. Đổi không được thì hàm không chạy.**
 
 ```mermaid
 flowchart LR
@@ -121,19 +131,24 @@ flowchart LR
     C -->|"không đổi được"| F["400"]
 ```
 
-DispatcherServlet là phần của Spring nhận mọi request và tìm hàm khớp cả method lẫn đường dẫn. Đúng đường dẫn mà sai method thì nó trả 405. Sau đó Spring thấy `@RequestBody` trên tham số nên đưa body cho Jackson, thư viện đọc và viết JSON. Jackson lấy giá trị theo tên trường, đổi `"2026-12-20"` thành `LocalDate` rồi gọi constructor của `Expense`. Hàm của bạn trả về object nào thì Jackson lại viết object đó thành JSON.
+1. DispatcherServlet, phần của Spring nhận mọi request, tìm hàm khớp cả method lẫn đường dẫn.
+2. Thấy `@RequestBody`, Spring đưa body cho Jackson, thư viện đọc và viết JSON.
+3. Jackson lấy giá trị theo tên trường rồi gọi constructor của `Expense`.
+4. Object hàm trả về được Jackson viết lại thành JSON.
 
-Việc đổi này diễn ra trước khi hàm của bạn chạy, nên đổi không được thì hàm không được gọi. Có hai lỗi hay gặp ở bước này.
+| Lỗi | Nguyên nhân |
+| --- | --- |
+| 405 | Đúng đường dẫn mà sai method |
+| 415 | Quên `Content-Type`, Spring không biết body viết theo định dạng nào |
+| 400 | Đổi không được, ví dụ thiếu `amount` |
 
-Nếu quên `Content-Type`, Spring không biết body viết theo định dạng nào và trả 415. Trong `requests.http`, dòng đó nằm ngay dưới dòng `POST`, rồi một dòng trống, rồi mới tới JSON.
-
-Nếu gửi thiếu `amount`, bạn nhận 400, và response không nói vì sao. Lý do nằm trong log của ứng dụng:
+Response 400 không nói vì sao, lý do nằm trong log của ứng dụng:
 
 ```text
 JSON parse error: Cannot map `null` into type `long`
 ```
 
-`long` không chứa được `null` nên bị từ chối. Nhưng request thiếu `spentOn` vẫn được nhận, vì biến kiểu `LocalDate` chứa được `null`. Bài DTO và kiểm tra dữ liệu vào sẽ dạy cách chặn.
+`long` không chứa được `null` nên bị từ chối. Request thiếu `spentOn` vẫn được nhận, vì `LocalDate` chứa được `null`. Bài DTO sẽ dạy cách chặn.
 
 ## Tự làm
 

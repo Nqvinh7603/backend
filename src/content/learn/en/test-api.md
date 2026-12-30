@@ -4,15 +4,19 @@ goal: Check the status codes, the JSON and the login rules of a controller autom
 minutes: 40
 ---
 
-Open `ExpenseController`, delete the `@Valid` in front of `ExpenseRequest`, and run `ExpenseServiceTest`. It is still green. But from now on the API accepts an amount of -5, and no test has noticed.
-
-A unit test calls `service.create(...)` directly, while `@Valid` sits in the controller and has an effect only when Spring handles a request. The same goes for status codes, JSON and the login rules. Put `@Valid` back first, then write tests for this part.
+Delete the `@Valid` in `ExpenseController` and run `ExpenseServiceTest`. It is still green, although the API now accepts an amount of -5. A unit test calls `service.create(...)` directly, while `@Valid`, status codes, JSON and login rules only take effect when Spring handles a request. Put `@Valid` back, then write tests for this part.
 
 ## Use @WebMvcTest to start only the web layer
 
-Starting the whole app would need a database. Spring lets you start one part, or slice, of the app, and a test like that is called a slice test. `@WebMvcTest(ExpenseController.class)` starts only the web layer: that controller, `ApiExceptionHandler`, the reading and writing of JSON, and `@Valid` are all real code. Services, repositories, the database and Tomcat are absent, so the service has to be a mock.
+**`@WebMvcTest` starts only the web layer of the app, so the test needs no database.**
 
-The fake requests in these tests have to carry the details of a logged-in user. Add this library to `pom.xml` and reload Maven:
+A test that starts just one part of the app like this is called a slice test.
+
+| Present, as real code | Absent |
+| --- | --- |
+| The controller, `ApiExceptionHandler`, reading and writing JSON, `@Valid` | The service (replaced by a mock), repositories, the database, Tomcat |
+
+The fake requests have to carry the details of a logged-in user. Add this library to `pom.xml` and reload Maven:
 
 ```xml
 <dependency>
@@ -22,9 +26,11 @@ The fake requests in these tests have to carry the details of a logged-in user. 
 </dependency>
 ```
 
-The `scope` says `test`: the library is there only while tests run and is not packaged into the app.
+The `scope` is `test`: the library is there only while tests run and is not packaged into the app.
 
 ## Write controller tests with MockMvcTester
+
+**Each test sends a fake request with `MockMvcTester`, then compares the status code, the headers and the JSON.**
 
 Create `ExpenseControllerTest.java` next to `ExpenseServiceTest`:
 
@@ -100,24 +106,29 @@ class ExpenseControllerTest {
 }
 ```
 
-Four annotations tell Spring what to prepare:
+| Code | What it does |
+| --- | --- |
+| `@WebMvcTest` | Creates the beans of the web layer |
+| `@Import(SecurityConfig.class)` | Adds your own login rules |
+| `@Autowired` | Puts the bean of this type into the field |
+| `@MockitoBean` | Creates a mock as a bean, in place of the real service |
+| `eq(1L)`, `any()` | Exactly 1, any value |
+| `with(user(1))` | A request from the user with id 1 |
+| `isLenientlyEqualTo` | Compares only the fields you write down |
+| `$.errors[*].field` | The `field` of every element in the `errors` array |
+| `verifyNoInteractions` | Checks that the mock was never called |
 
-- `@WebMvcTest` creates the beans of the web layer.
-- `@Import(SecurityConfig.class)` adds your own login rules to it. Later you will try without this line.
-- `@Autowired` puts the bean of this type into the field. `MockMvcTester` is the tool that sends fake requests.
-- `@MockitoBean` creates a mock and registers it as a bean, so Spring gives it to the controller in place of the real service.
-
-Inside the methods, `eq(1L)` means exactly 1 and `any()` means any value. `with(user(1))` says this request comes from the user with id 1. `isLenientlyEqualTo` compares only the fields you write down. `$.errors[*].field` takes the `field` of every element in the `errors` array. `verifyNoInteractions` checks that the mock was never called.
-
-Leave out `@MockitoBean` and every test is red, with a very long message. Search it for `No qualifying bean`:
+Leave out `@MockitoBean` and the controller has no `ExpenseService`, so every test is red with a very long message. Search it for `No qualifying bean`:
 
 ```text
 No qualifying bean of type 'com.example.expenses.expense.ExpenseService' available
 ```
 
-The controller needs an `ExpenseService` that the web layer does not have. Older code on the web says `@MockBean`; Spring Boot 4 removed that annotation.
+Older code on the web says `@MockBean`; Spring Boot 4 removed that annotation.
 
 ## MockMvcTester calls the filters and DispatcherServlet directly
+
+**The fake request goes through the same security filters and `DispatcherServlet` as the real app; only Tomcat and the network are missing.**
 
 ```mermaid
 flowchart LR
@@ -129,19 +140,20 @@ flowchart LR
     C -->|"400"| A
 ```
 
-`MockMvcTester` opens no port. It creates a request object in memory and directly calls the security filters and the `DispatcherServlet`, the same parts that run in the real app. So annotations, JSON and error answers are really tested, and only Tomcat and the network are missing.
-
-One more part differs from the real app: `jwt()` puts the user into the request directly and skips the signature and the expiry of the token.
-
-The beans are created once and shared by the whole class. After each test, Spring clears whatever you set up with `when(...)` on the `@MockitoBean` mocks.
+- `MockMvcTester` opens no port. It creates a request object in memory.
+- One difference from the real app: `jwt()` puts the user into the request and skips the token's signature and expiry.
+- The beans are shared by the whole class. After each test, Spring clears what you set up with `when(...)` on `@MockitoBean` mocks.
 
 ## @Import SecurityConfig to test your own login rules
 
-Delete the line `@Import(SecurityConfig.class)` and run. Every test is still green, `answers401WithoutAToken` included, so the line looks unnecessary.
+**Without `@Import(SecurityConfig.class)`, the test runs with Spring Boot's default rules and yours are never checked.**
 
-In fact `@WebMvcTest` does not load your `@Configuration` classes. When Spring Boot finds the security library and no rules, it turns on default ones, and those also ask for a login on every path. The 401 test is green because of Spring Boot's rules. Yours never ran.
+`@WebMvcTest` does not load your `@Configuration` classes. Finding no rules, Spring Boot turns on default ones, and those also ask for a login on every path. So if you delete the `@Import` line, the 401 test stays green.
 
-To see it for yourself, let everybody in without a login for a moment: in `SecurityConfig`, change `.anyRequest().authenticated()` to `.anyRequest().permitAll()`. Without `@Import`, the 401 test stays green and nobody knows the API is open to all. With `@Import`, it is red:
+To see it for yourself, in `SecurityConfig`, change `.anyRequest().authenticated()` to `.anyRequest().permitAll()` for a moment:
+
+- Without `@Import`: the 401 test stays green, and nobody knows the API is open to all.
+- With `@Import`: it is red.
 
 ```text
 [HTTP status code]
@@ -149,7 +161,7 @@ expected: 401
  but was: 500
 ```
 
-It is a 500 because the request reached the controller, and the controller has no user details to read.
+It is a 500 because the request reached the controller, which has no user details to read.
 
 ## Your turn
 

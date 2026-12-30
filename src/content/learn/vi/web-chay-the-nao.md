@@ -4,17 +4,19 @@ goal: Đọc được một request và một response, và biết chuyện gì 
 minutes: 25
 ---
 
-Bạn vừa ăn tô phở ngoài đường, muốn ghi 45.000 đồng vào Sổ chi tiêu bằng điện thoại. Chương trình Sổ chi tiêu lại chạy trên máy tính ở nhà. Điện thoại phải gửi được khoản chi tới máy đó, và máy đó phải hiểu điện thoại yêu cầu việc gì. Trình duyệt và trang web cũng trao đổi theo cách này, nên ta xem chúng gửi gì cho nhau trước.
+Bạn vừa ăn tô phở ngoài đường, muốn ghi 45.000 đồng vào Sổ chi tiêu bằng điện thoại, mà chương trình lại chạy trên máy tính ở nhà. Hai máy phải trao đổi được với nhau, giống như trình duyệt và trang web.
 
 ## Cấu trúc của HTTP request và response
 
-`curl` là chương trình gửi yêu cầu tới trang web từ dòng lệnh. Windows và macOS có sẵn, Ubuntu thì `sudo apt install curl`. Windows gõ `curl.exe`, vì ở PowerShell cũ `curl` là lệnh khác. `-v` in cả những phần thường không hiện:
+**Client (bên hỏi) gửi request, server (bên trả lời) gửi response, và cả hai viết theo một mẫu do HTTP quy định.**
+
+`curl` gửi request từ dòng lệnh. Windows và macOS có sẵn, Ubuntu thì `sudo apt install curl`. Windows gõ `curl.exe`, vì ở PowerShell cũ `curl` là lệnh khác. `-v` in cả những phần thường không hiện:
 
 ```bash
 curl -v http://example.com/
 ```
 
-Kết quả đã rút gọn, dấu `>` là phần gửi đi, dấu `<` là phần nhận về:
+Kết quả rút gọn, `>` là phần gửi đi, `<` là phần nhận về:
 
 ```text
 > GET / HTTP/1.1
@@ -27,7 +29,7 @@ Kết quả đã rút gọn, dấu `>` là phần gửi đi, dấu `<` là phầ
 <!doctype html><html lang=en>...
 ```
 
-Bên gửi yêu cầu gọi là client, như `curl`, trình duyệt hay app điện thoại. Bên trả lời là server, một chương trình đang chạy và chờ sẵn. Yêu cầu gọi là request, câu trả lời gọi là response, và HTTP là bộ quy tắc về cách viết chúng. Cả hai cùng một mẫu:
+Client có thể là `curl`, trình duyệt hay app điện thoại. Server là chương trình đang chạy và chờ sẵn. Mẫu chung:
 
 1. Dòng đầu. Request ghi việc cần làm (`GET`) và đường dẫn (`/`), response ghi kết quả (`200`).
 2. Các header, là thông tin kèm theo, mỗi dòng một `Tên: giá trị`.
@@ -45,11 +47,19 @@ Chữ đứng đầu request gọi là method. `GET` là xem, `POST` là gửi d
 
 ## URL, cổng và DNS giúp client tìm đúng server
 
-Sau này API của bạn sẽ có địa chỉ (URL) kiểu này: `http://localhost:8080/api/expenses?minAmount=20000`.
+**URL ghi máy nào, chương trình nào và dữ liệu nào. DNS đổi tên miền thành địa chỉ IP để tìm ra máy đó.**
 
-Đọc từ trái sang. `http` cho biết hai bên trao đổi bằng HTTP, còn `https` là HTTP có mã hoá. `localhost` là máy nhận request, ở đây là chính máy đang gửi. `8080` là cổng (port), con số chỉ ra chương trình nào trên máy đó. `/api/expenses` là đường dẫn, cho biết cần dữ liệu nào. Phần sau dấu `?` là điều kiện thêm, gọi là query.
+Đọc `http://localhost:8080/api/expenses?minAmount=20000` từ trái sang:
 
-Địa chỉ `http://example.com/` không ghi cổng, khi đó `http` dùng cổng 80 và `https` dùng 443. Còn `example.com` là tên miền. Mạng tìm máy theo địa chỉ IP, là một dãy số, nên client phải hỏi địa chỉ đó trước:
+| Phần | Nghĩa |
+| --- | --- |
+| `http` | Trao đổi bằng HTTP. `https` là HTTP có mã hoá |
+| `localhost` | Máy nhận request, ở đây là chính máy đang gửi |
+| `8080` | Cổng (port), chỉ ra chương trình nào trên máy đó |
+| `/api/expenses` | Đường dẫn, cho biết cần dữ liệu nào |
+| `minAmount=20000` | Điều kiện thêm, gọi là query |
+
+Không ghi cổng thì `http` dùng 80, `https` dùng 443. Còn `example.com` trong `http://example.com/` là tên miền. Mạng tìm máy theo địa chỉ IP, là một dãy số như `172.66.147.243`, nên client phải hỏi DNS trước:
 
 ```mermaid
 flowchart LR
@@ -59,11 +69,13 @@ flowchart LR
     C -->|"4. response"| A
 ```
 
-DNS là hệ thống đổi tên miền thành địa chỉ IP như `172.66.147.243`. Có địa chỉ rồi, client mở kết nối tới đúng cổng trên máy đó. Client gửi request qua kết nối, server gửi response về cũng qua đó.
+Có địa chỉ rồi, client mở kết nối tới đúng cổng. Request và response cùng đi qua kết nối này.
 
 ## Tự viết HTTP client và server bằng Socket trong Java
 
-Request và response ở trên chỉ là các dòng chữ, nên ta tự gửi bằng Java được. Chương trình này vừa là client vừa là server. `Socket` là một đầu của kết nối, còn `ServerSocket` chờ client kết nối tới:
+**Request và response chỉ là các dòng chữ, nên chương trình Java tự gửi và tự đọc được.**
+
+Chương trình này đóng cả hai vai. `Socket` là một đầu của kết nối, `ServerSocket` chờ client kết nối tới:
 
 ```java run
 import java.io.BufferedReader;
@@ -107,11 +119,15 @@ Server đọc: Host: localhost
 Client đọc: HTTP/1.1 200 OK
 ```
 
-`try` mở ba object, cách nhau bằng `;`, và tự đóng cả ba khi xong. Số 0 nghĩa là để hệ điều hành chọn một cổng trống. `accept()` nhận kết nối vừa tới, còn `\r\n` là cặp ký tự xuống dòng mà HTTP quy định. Server dừng đọc ở dòng trống, vì header hết ở đó.
+- `try` mở ba object và tự đóng cả ba khi xong.
+- `new ServerSocket(0)`: số 0 để hệ điều hành chọn một cổng trống.
+- `accept()` nhận kết nối vừa tới. `\r\n` là cặp ký tự xuống dòng mà HTTP quy định. Server dừng đọc ở dòng trống, vì header hết ở đó.
 
-HTTP/2 và HTTP/3 gửi đúng những phần này ở dạng nhị phân thay cho dòng chữ để nhanh hơn. Khi dùng HTTPS, người theo dõi đường mạng biết bạn kết nối tới máy nào nhưng không đọc được nội dung.
+HTTP/2 và HTTP/3 gửi đúng những phần này ở dạng nhị phân để nhanh hơn. Khi dùng HTTPS, người theo dõi đường mạng biết bạn kết nối tới máy nào nhưng không đọc được nội dung.
 
 ## Lỗi Failed to connect khi cổng không có server
+
+**`Failed to connect` nghĩa là không có server nào nhận request, nên cũng không có mã trạng thái.**
 
 Thử gửi request tới một cổng không có chương trình nào đang chờ:
 
@@ -123,7 +139,7 @@ curl http://localhost:8080/
 curl: (7) Failed to connect to localhost port 8080 after 0 ms: Could not connect to server
 ```
 
-Không có mã trạng thái, vì không có server nào nhận request. Mã 404 thì khác, đó là câu trả lời của một server đang chạy.
+Mã 404 thì khác, đó là câu trả lời của một server đang chạy.
 
 Mở `localhost` trên điện thoại cũng không tới được máy tính của bạn, vì khi đó `localhost` là chính chiếc điện thoại.
 

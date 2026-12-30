@@ -4,11 +4,11 @@ goal: Save your project step by step, see what you changed, and get back when a 
 minutes: 30
 ---
 
-On Lan's computer there is `code`, `code-final`, `code-final-2`, then `code-final-2-works`. Before every big change Lan copies the whole folder. By the sixth copy Lan can no longer remember which one runs.
-
-Git keeps the old versions for you. It is a tool that records the history of a folder. Each version you save into that history is called a commit.
+On Lan's computer there is `code`, `code-final`, `code-final-2`, then `code-final-2-works`. By the sixth copy Lan can no longer remember which one runs. Git is a tool that records the history of a folder for you, and each version you save is called a commit.
 
 ## Install Git and set your name and email
+
+**You need Git 2.28 or later. Every commit records the name and email of whoever saved it, and anybody who can see the project can read them.**
 
 ```bash
 git --version
@@ -18,13 +18,11 @@ git --version
 git version 2.56.0
 ```
 
-You need 2.28 or later. If Git is missing, install it and open a new terminal window:
+If Git is missing, install it and open a new terminal window:
 
 - Windows: `winget install --id Git.Git -e --source winget`
 - macOS: `xcode-select --install`
 - Ubuntu, Debian: `sudo apt install git`
-
-Every commit records the name and email of whoever saved it, and anybody who can see the project can read them:
 
 ```bash
 git config --global user.name "Lan Nguyen"
@@ -35,6 +33,8 @@ git config --global init.defaultBranch main
 The last line names the first branch `main`. The next lesson explains what a branch is.
 
 ## Create a repo and a first commit with git add, git commit
+
+**Git never saves a file on its own. `git add` chooses the changes to save, and `git commit` saves them as one commit.**
 
 Practise in a throwaway folder:
 
@@ -48,7 +48,7 @@ git init
 Initialized empty Git repository in /Users/lan/git-practice/.git/
 ```
 
-Open it in IntelliJ with File, Open, then create `Main.java`:
+Open it in IntelliJ (File, Open), then create `Main.java`:
 
 ```java file="Main.java"
 void main() {
@@ -58,7 +58,7 @@ void main() {
 }
 ```
 
-Also create `.gitignore`, a list of things Git should leave out:
+Also create `.gitignore` so that Git leaves out IntelliJ's settings, two folders of bytecode, a file that often holds passwords and your real expenses:
 
 ```text file=".gitignore"
 .idea/
@@ -68,7 +68,7 @@ target/
 so-chi-tieu.csv
 ```
 
-Those are IntelliJ's settings, two folders of bytecode (you can always compile again), a file that often holds passwords, and the file with your real expenses. Run this to see which files Git finds:
+`Untracked` means Git is not following the file yet:
 
 ```bash
 git status
@@ -87,7 +87,7 @@ Untracked files:
 nothing added to commit but untracked files present (use "git add" to track)
 ```
 
-`Untracked` means Git is not following the file yet. Git never saves a file on its own; you have to choose. `git add` puts the contents of a file in the staging area, which holds the changes that will go into the next commit. `git commit` saves everything in the staging area as one commit, and `-m` is the message that describes it:
+Save those two files; `-m` is the message that describes the commit:
 
 ```bash
 git add Main.java .gitignore
@@ -101,11 +101,15 @@ git commit -m "Add up two expenses"
  create mode 100644 Main.java
 ```
 
-Because of the staging area you can edit five files and still commit just two of them. Commits are stored in the repository, repo for short, which lives in a hidden folder named `.git`. On Windows you may see `LF will be replaced by CRLF`. That only changes the line-ending characters, so carry on.
+`git add` puts a file in the staging area, which holds the changes for the next commit. Commits are stored in the repository, repo for short, in a hidden folder named `.git`.
+
+On Windows you may see `LF will be replaced by CRLF`. That only changes the line-ending characters, so carry on.
 
 ## See changes with git diff, undo a commit with git revert
 
-Suppose you want to add the bus fare. Edit `Main.java`:
+**To undo a saved commit, use `git revert`: it adds a commit that does the opposite, and the old one is still there.**
+
+Add the bus fare to `Main.java`:
 
 ```java file="Main.java"
 void main() {
@@ -116,7 +120,7 @@ void main() {
 }
 ```
 
-Before saving, look at what you changed:
+Look at what you changed; lines with `-` are old, lines with `+` are new:
 
 ```bash
 git diff
@@ -137,7 +141,7 @@ index e05b84f..bfa266e 100644
  }
 ```
 
-Lines with `-` are old, lines with `+` are new. If that is what you meant, save it:
+If that is what you meant, save it. The newest commit is at the top; when the history is long, press `q` to leave the list:
 
 ```bash
 git add Main.java
@@ -152,9 +156,7 @@ f27133d (HEAD -> main) Add the bus fare
 5288170 Add up two expenses
 ```
 
-The newest commit is at the top. Each line starts with a commit id, and yours will be different. When the history is long, press `q` to leave the list.
-
-Then you decide not to count the bus after all. To undo a commit that is already saved, use `git revert` with the commit id from your machine:
+Each line starts with a commit id, and yours will be different. Now drop the bus fare, using the id from your machine:
 
 ```bash
 git revert --no-edit f27133d
@@ -170,11 +172,14 @@ f27133d Add the bus fare
 5288170 Add up two expenses
 ```
 
-The old commit is still there; `revert` only adds a new commit that does the opposite.
+If you change your mind before committing:
 
-If you change your mind earlier, before committing, use `git restore`. After `git add`, `git restore --staged Main.java` takes the file out of the staging area and leaves its content alone. Before `git add`, `git restore Main.java` throws away what you just changed, and you cannot get it back.
+- Before `git add`: `git restore Main.java` throws away what you just changed, for good.
+- After `git add`: `git restore --staged Main.java` takes the file out of the staging area and leaves its content alone.
 
 ## The error no changes added to commit: git add was forgotten
+
+**If you edit a file but do not run `git add`, the staging area is empty and Git has nothing to commit.**
 
 Coffee got more expensive. You edit the file and commit straight away:
 
@@ -200,13 +205,14 @@ Changes not staged for commit:
 no changes added to commit (use "git add" and/or "git commit -a")
 ```
 
-The staging area is empty because you did not run `git add`, so Git has nothing to save. Run `git add Main.java` and commit again.
+Run `git add Main.java` and commit again. Two other common problems:
 
-Forget `-m` and Git opens a text editor for you to type the message, usually Vim. Press `Esc`, type `:q!`, then `Enter` to get out.
-
-And if `.gitignore` lists `.idea/` but Git keeps following that folder, you committed it earlier. Run `git rm -r --cached .idea` and commit. The files stay on your disk.
+- Forget `-m` and Git opens a text editor, usually Vim. Press `Esc`, type `:q!`, then `Enter` to get out.
+- If you committed `.idea/` earlier, `.gitignore` has no effect on it. Run `git rm -r --cached .idea` and commit; the files stay on your disk.
 
 ## A commit holds a tree, a parent, an author and a message
+
+**Every commit holds the id of the commit just before it, so changing an old commit changes the id of every commit after it.**
 
 ```bash
 git cat-file -p f27133d
@@ -221,7 +227,7 @@ committer Lan Nguyen <lan@example.com> 1798341000 +0700
 Add the bus fare
 ```
 
-`tree` is the id of a snapshot of every file Git tracks, meaning their contents at the time of the commit. `parent` is the id of the commit just before this one. When a file has not changed, both commits share one copy of it:
+`tree` is the id of a snapshot of the contents of every file Git tracks. `parent` is the id of the commit just before this one. When a file has not changed, both commits share one copy of it:
 
 ```mermaid
 flowchart RL
@@ -232,7 +238,7 @@ flowchart RL
     C2 --> G
 ```
 
-The commit id is a hash of the text above plus a short header. Hashing turns data into 40 characters, and one changed letter gives a completely different result. The parent's id is part of that text, so changing an old commit would change the id of every commit after it. That is why `revert` adds a new commit and leaves the old ones alone.
+The commit id is a hash of the text above plus a short header: 40 characters, completely different if one letter changes. That is why `revert` leaves the old commits alone.
 
 ## Your turn
 

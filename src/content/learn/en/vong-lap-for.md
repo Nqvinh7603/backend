@@ -4,9 +4,11 @@ goal: Make the computer repeat something exactly as many times as you want.
 minutes: 12
 ---
 
-To print a "drink some water" reminder for each of 5 working hours, you can copy the `IO.println` line five times and change the number in each. For a 40-hour week you copy it 40 times. Then you notice a typo in the message, and there are 40 lines to fix.
+To print a "drink some water" reminder for each of 5 working hours, you can copy the `IO.println` line five times. For a 40-hour week you copy it 40 times, and a typo in the message means 40 lines to fix.
 
 ## The for loop syntax has three parts in parentheses
+
+**`for` runs the code in `{ }` several times. The three parts in parentheses say where to start, when to stop and how much to add.**
 
 ```java run
 void main() {
@@ -26,11 +28,15 @@ Hour 5: drink a glass of water
 Done
 ```
 
-`for` tells the computer to run the code between the braces `{ }` several times. Running something over and over is called a loop, and the part that repeats is the loop body. For 40 hours, change the 5 to 40. If the message has a typo, there is now only one place to fix.
+Running something over and over like this is called a loop, and the part that repeats is the loop body.
 
-The parentheses hold three parts, separated by semicolons. The first, `int hour = 1`, creates the counter and gives it the value 1. It runs once, before the loop starts. The middle one, `hour <= 5`, is the condition. The computer checks it before every round: if it is true, the loop body runs; if it is false, the loop stops. The last one, `hour++`, runs after every round and adds 1 to the counter. It is short for `hour = hour + 1`.
+| Part | What it does | When it runs |
+| --- | --- | --- |
+| `int hour = 1` | Creates the counter, with the value 1 | Once, before the loop starts |
+| `hour <= 5` | The condition: if true, the body runs; if false, the loop stops | Before every round |
+| `hour++` | Adds 1 to the counter, short for `hour = hour + 1` | After every round |
 
-The comparison in the middle is easy to get wrong. This code should print 1 to 5 but uses `<` instead of `<=`:
+The comparison is easy to get wrong. This code should print 1 to 5 but uses `<` instead of `<=`. The name `i` is the usual one for a counter:
 
 ```java run
 void main() {
@@ -47,11 +53,13 @@ void main() {
 4
 ```
 
-The 5 is missing. When `i` is 5 the computer checks `5 < 5`, gets false, and stops before printing. When a loop runs one time too many or too few, put the last value of the counter into the condition like this to find the mistake. Programmers usually name the counter `i`, so you will see that name often.
+When `i` is 5, `5 < 5` is false, so the computer stops before printing. When a loop runs one time too many or too few, put the last value of the counter into the condition like this to find the mistake.
 
 ## The for counter grows each round and is gone after the loop
 
-The computer does not work out the number of rounds in advance. It checks the condition, runs the body, increases the counter, and goes back to check the condition again. This code adds 1 + 2 + 3. Step through it and watch `i` and `total`:
+**The computer checks the condition before every round and never works out the number of rounds in advance. The counter exists only inside the loop.**
+
+This code adds 1 + 2 + 3. Step through it and watch `i` and `total`:
 
 ```java trace
 void main() {
@@ -67,9 +75,9 @@ void main() {
 Total: 6
 ```
 
-The computer checks the condition on the `for` line four times, although the body runs only three times. On the fourth check `i` is 4 and `4 <= 3` is false, so the computer leaves the loop and runs the line below it. It needs this last check to know when to stop.
+The body runs three times, but the condition is checked four times. On the fourth check `i` is 4 and `4 <= 3` is false, which is how the computer knows to stop.
 
-One step later `i` disappears from the variables panel, while `total` is still there. A variable created in the parentheses of a `for` can be used only inside that loop. If you use it outside, the program does not compile:
+After that `i` disappears from the variables panel, while `total` is still there. If you use `i` outside the loop, the program does not compile:
 
 ```java fails
 void main() {
@@ -85,7 +93,7 @@ error: cannot find symbol
 symbol:   variable i
 ```
 
-The error `cannot find symbol` means that Java cannot find this name. In the first lesson you saw it because of a small letter where a capital belonged. This time the spelling is right, but the variable `i` no longer exists after the loop. If you need a value after the loop, create its variable before the `for`, as with `total`.
+`cannot find symbol` means that Java cannot find this name, here because `i` no longer exists. If you need a value after the loop, create its variable before the `for`, as with `total`.
 
 ## Your turn
 

@@ -4,11 +4,13 @@ goal: Change data with INSERT, UPDATE and DELETE without touching the whole tabl
 minutes: 14
 ---
 
-This morning's phở cost 50,000 đồng, but you dropped a zero and typed 5,000. Fixing it takes one statement. If you leave the `WHERE` part off the end of that statement, though, every expense in the table changes, and PostgreSQL will not ask whether you are sure.
+This morning's phở cost 50,000 đồng, but you dropped a zero and typed 5,000. Fixing it takes one statement. If that statement has no `WHERE` at the end, though, every expense in the table changes, and PostgreSQL will not ask whether you are sure.
 
 ## Add, change and delete rows with INSERT, UPDATE, DELETE
 
-First add that mistyped expense, along with a cinema ticket. One `INSERT` can add several rows:
+**`UPDATE` and `DELETE` touch only the rows that meet the `WHERE`. Without a `WHERE`, the statement applies to every row.**
+
+Add that mistyped expense, along with a cinema ticket:
 
 ```sql run
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -26,9 +28,7 @@ RETURNING id, note, amount;
 INSERT 0 2
 ```
 
-`RETURNING` gives back the rows just added, so you know at once that the phở has `id` 15. `INSERT 0 2` reports that 2 rows were added. The 0 in front is left over from very old versions of PostgreSQL, and you can ignore it.
-
-Now correct the price with `UPDATE`, and remove the cinema ticket with `DELETE`, since you never went:
+Now correct the price of the phở, and remove the cinema ticket, since you never went:
 
 ```sql run
 UPDATE expense
@@ -49,11 +49,13 @@ UPDATE 1
 DELETE 1
 ```
 
-`WHERE` works exactly as it does in `SELECT`: only the rows that meet the condition are changed or deleted. Without a `WHERE`, the statement applies to every row in the table.
+| Result | Meaning |
+| --- | --- |
+| The table from `RETURNING` | The rows just added or changed, which tells you that the phở has `id` 15 |
+| `INSERT 0 2` | 2 rows were added. The 0 is left over from very old versions of PostgreSQL, and you can ignore it |
+| `UPDATE 1`, `DELETE 1` | The number of rows changed and deleted |
 
-`UPDATE 1` and `DELETE 1` give the number of rows changed and deleted. You meant to change one row and PostgreSQL reports 1, so that is right.
-
-To change two columns at once, separate them with a comma. Many people write `AND` by mistake:
+To change two columns at once, separate them with a comma: `SET note = 'Phở gà', amount = 45000`. If you write `AND` by mistake, PostgreSQL tries to convert `'Phở gà'` to true or false:
 
 ```sql fails
 UPDATE expense
@@ -65,11 +67,11 @@ WHERE id = 15;
 ERROR:  invalid input syntax for type boolean: "Phở gà"
 ```
 
-`AND` joins two true-or-false conditions, so PostgreSQL tried to convert `'Phở gà'` to true or false and reported an error. Write `SET note = 'Phở gà', amount = 45000` instead.
-
 ## Run a SELECT with the same WHERE before an UPDATE
 
-The cinema put its prices up, and you want to add 5,000 đồng to every entertainment expense (category 4). This changes several rows, so run a `SELECT` with that same `WHERE` condition first and see whether they are the rows you mean. Then keep the `WHERE` and write the `UPDATE`:
+**Before you change several rows, run a `SELECT` with that same `WHERE` to see whether they are the rows you mean.**
+
+The cinema put its prices up, and you want to add 5,000 đồng to every entertainment expense (category 4):
 
 ```sql run
 SELECT id, note, amount FROM expense WHERE category_id = 4 ORDER BY id;
@@ -90,13 +92,13 @@ UPDATE 2
  12 | Hát karaoke | 255000
 ```
 
-The `SELECT` before the change showed two rows, and `UPDATE 2` confirms that exactly two were changed.
+The `SELECT` showed two rows, and `UPDATE 2` confirms that exactly two were changed.
 
-Each row got its own number, because the right-hand side of `SET` is worked out from that row's own old value: 95,000 became 100,000 and 250,000 became 255,000. The table's constraints, such as `amount > 0`, are checked after the calculation and before anything is written.
+The right-hand side of `SET` is worked out from that row's own old value, so each row got its own number. The table's constraints, such as `amount > 0`, are checked after the calculation and before anything is written.
 
 ## Forgetting WHERE makes UPDATE change the whole table
 
-Here is the price correction from the start of the lesson without its `WHERE`:
+**A statement without `WHERE` is still valid, so PostgreSQL gives no warning. When you mean one row, filter by `id`.**
 
 ```sql run
 UPDATE expense SET amount = 50000;
@@ -113,13 +115,11 @@ UPDATE 15
   3 | Phở bò              |  50000
 ```
 
-`UPDATE 15` means that all 15 rows were changed. The rent is now 50,000 đồng too. PostgreSQL gave no warning, because this is a perfectly valid statement. `DELETE FROM expense;` is the same: it deletes every row in the table.
+All 15 rows were changed, and the rent is now 50,000 đồng too. `DELETE FROM expense;` is the same: it deletes every row. Filtering by `note = 'Phở bò'` is not enough either, because there are two bowls of beef phở this month.
 
-When you mean one row, filter by `id`. You have had two bowls of beef phở this month, so `note = 'Phở bò'` would change both rows.
+PostgreSQL writes a new version of the row and marks the old one as expired, so a statement in the middle of reading does not have to wait. `DELETE` only marks rows too. A background job called `VACUUM` clears expired versions later.
 
-The old numbers do stay on disk for a while. PostgreSQL does not overwrite the old place; it writes a new version of the row and marks the old one as expired. A statement that is in the middle of reading carries on with the old version and does not have to wait for your change. `DELETE` only marks rows as expired too. A background job called `VACUUM` clears expired versions later so the space can be reused.
-
-But no SQL statement brings an old version back. Once the `UPDATE` has finished, restoring a backup is the only way. To be able to cancel a change before it is saved for good, you need a transaction, which comes a few lessons from now.
+But no SQL statement brings an old version back; restoring a backup is the only way. To be able to cancel a change before it is saved for good, you need a transaction, which comes a few lessons from now.
 
 ## Your turn
 

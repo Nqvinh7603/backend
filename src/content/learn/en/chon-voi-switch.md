@@ -4,11 +4,13 @@ goal: Pick a result based on one value in a few clear lines, and let the compile
 minutes: 12
 ---
 
-The expense tracker does not store the word "Food". It stores a short code: 1 is food, 2 is transport, 3 is electricity, 4 is water. When the month is printed for a person to read, each code has to become a name again. An `if` can do that, but a `switch` is shorter.
+The expense tracker stores short codes: 1 is food, 2 is transport, 3 is electricity, 4 is water. When the month is printed, each code has to become a name again. An `if` can do that, but a `switch` is shorter.
 
 ## Replace an if else chain with a switch expression
 
-First, the version with `if`. The user types the code `4`:
+**A `switch` puts each value next to its result, and the whole block produces one value you can store.**
+
+With `if`, `code ==` and `category =` are repeated four times:
 
 ```java run stdin="4"
 void main() {
@@ -31,8 +33,6 @@ void main() {
 Category: Bills
 ```
 
-It works. But `code ==` is repeated four times and so is `category =`, which makes it hard to see what matters: which code gives which name.
-
 With `switch`, only the pairs of code and name are left:
 
 ```java run stdin="4"
@@ -52,11 +52,15 @@ void main() {
 Category: Bills
 ```
 
-The value to compare goes in the parentheses. Each `case` is one branch, with the value to the left of the arrow and the result to the right: if `code` is 1, the result is `"Food"`. Codes that share a name go together, `case 3, 4`. `default` is the branch for every other code.
+- Each `case` is one branch: the value is left of the arrow, the result right of it.
+- `case 3, 4` means several codes share a name.
+- `default` is the branch for every other code.
 
-Everything from the word `switch` to the closing `}` produces one value, the way `2 + 3` produces 5, so you can store it straight in a variable. Used like this it is called a switch expression. A `switch` can also compare a `String`, for example `case "M" -> 5_000;`, and capital and small letters count as different.
+A `switch` that produces a value is called a switch expression. It can also compare a `String`, for example `case "M" -> 5_000;`, and capital and small letters count as different.
 
 ## Fix a missing default and a missing semicolon
+
+**A switch expression needs a result for every value, and ends with `;` like any assignment.**
 
 Take the `default` line away:
 
@@ -75,11 +79,9 @@ void main() {
 error: the switch expression does not cover all possible input values
 ```
 
-The message says this `switch` does not have a branch for every value it might get. `category` needs a value in every case, and code 5 matches no branch. An `int` has more than 4 billion possible values, far too many to list, so you need a `default`.
+Code 5 matches no branch. An `int` has more than 4 billion possible values, too many to list, so you need a `default`. Forget a case in a chain of `if`s and the program usually still runs and prints something wrong.
 
-This is where `switch` clearly beats a chain of `if`s. Forget a case in an `if` and the program usually still runs and prints something wrong. Forget one in this `switch` and the compiler reports an error before the program runs.
-
-The second common error is a missing semicolon:
+The second common error is a missing semicolon. The whole block is one assignment, so its closing `}` needs a `;`:
 
 ```java fails
 void main() {
@@ -96,11 +98,11 @@ void main() {
 Main.java:6: error: ';' expected
 ```
 
-The block covers many lines, but it is a single assignment that began at `String category =`. Every assignment ends with a `;`, so the closing `}` of the `switch` needs a `;` after it.
-
 ## Watch switch go straight to the matching branch
 
-A car park uses 1 for bicycles, 2 for motorbikes and 3 for cars. The vehicle coming in has code 3:
+**This `switch` goes straight to the matching branch, runs it, and leaves the block.**
+
+A car park uses 1 for bicycles, 2 for motorbikes and 3 for cars:
 
 ```java trace stdin="3"
 void main() {
@@ -119,17 +121,21 @@ void main() {
 Fee: 25000
 ```
 
-Step through it and you will see the computer go straight to branch 3 without comparing with 1 and 2 first. While compiling, Java prepared a table of which value leads to which branch, and the JVM (the program that runs Java code) only has to look it up. After running one branch, it leaves the `switch`.
+While compiling, Java prepared a table of which value leads to which branch. The JVM (the program that runs Java code) only looks it up, without comparing one by one.
 
-That sounds faster than `if`, but with a handful of branches the difference is too small to notice. The reasons to pick `switch` are still that it reads better and is harder to leave incomplete.
+With a handful of branches, the speed difference from `if` is too small to notice. Pick `switch` because it reads better and is harder to leave incomplete.
 
 ## Use if for ranges and read old-style switch
 
-"Aged 6 to 15" is a range. With `switch` you would have to list ten numbers, and for prices you could not list them all. When the condition is a range, use `if` with `>=` and `<=`.
+**Use `if` when the condition is a range. Use `switch` with arrows when you can list the values.**
 
-If each branch only has to do something, such as print, and produces no value, write `case 1 -> IO.println("Food");` and drop the assignment at the front.
+| What you have | How to write it |
+| --- | --- |
+| A range such as "aged 6 to 15", or prices | `if` with `>=` and `<=` |
+| Branches that do something but produce no value | `case 1 -> IO.println("Food");`, without the assignment |
+| `case 1:` in older code | Every branch has to end itself with `break` |
 
-In older code you will see `case 1:` with a colon. That style makes every branch end itself with `break`. Leave one `break` out and the computer goes on to run the branch below, even though the value does not match. In new code, use the arrow.
+In the old style, leave one `break` out and the computer runs the branch below too, even though the value does not match. In new code, use the arrow.
 
 ## Your turn
 

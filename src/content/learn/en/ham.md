@@ -4,11 +4,11 @@ goal: Give a piece of code a name, pass data in and get a result out.
 minutes: 15
 ---
 
-Mr Tu's car park runs on a small program. The rule for the parking fee sits in three places in it: where the price is quoted, where the ticket is printed and where the day's takings are added up. When the price went up, somebody changed two of them and missed the third. As a result, the price on the ticket is different from the price in the books.
+In the program of Mr Tu's car park, the fee rule sits in three places: where the price is quoted, where the ticket is printed and where the takings are added up. When the price went up, somebody missed the third one. As a result, the price on the ticket is different from the price in the books.
 
 ## Write a method with parameters and a return value
 
-The fix is to write the fee rule in one place only and give it a name:
+**A method is a named piece of code. Write the fee rule once, and call it by name wherever you need it.**
 
 ```java run
 int parkingFee(int hours) {
@@ -36,19 +36,24 @@ void main() {
 51-F1 678.90: 10000 đồng
 ```
 
-A named piece of code such as `parkingFee` is called a method. (Many other languages say function.) Wherever you need the fee, you write the method's name, which is known as calling the method. At the next price rise, there is one place to change in the whole program.
+Many other languages say function. Read `int parkingFee(int hours)` from the left:
 
-Read `int parkingFee(int hours)` from the left: this method returns an `int`, its name is `parkingFee`, and it needs to receive an `int` called `hours`. Data that a method needs to receive is called a parameter. When you call `parkingFee(4)`, `hours` is 4.
+| Part | Meaning |
+| --- | --- |
+| `int` | The method returns an `int` |
+| `parkingFee` | The method's name |
+| `int hours` | A parameter, data the method needs to receive. In `parkingFee(4)`, `hours` is 4 |
 
-`return` sends the result back to the place that called the method, and the method ends right there. For a one-hour stay, the method runs `return 5_000;` and stops. It never reaches the two `return`s below, so no `else` is needed.
+- `return` sends the result back to the caller, and the method ends right there, so no `else` is needed.
+- `printTicket` takes two parameters, separated by a comma. It has no result to return, so it says `void`.
 
-`printTicket` takes two parameters, separated by a comma. It only prints and has no result to return, so its return type is `void`, meaning "nothing".
-
-You can write methods before or after `main`. `void main()`, the line you have been copying since the first lesson, is a method too: it is called `main`, takes nothing and returns nothing. It is special only because Java calls it for you when the program starts.
+Methods can go before or after `main`. `void main()` is a method too, and Java calls it for you when the program starts.
 
 ## The missing return statement error in a method
 
-Suppose the fee method only handles stays of up to 2 hours:
+**A method that declares an `int` result has to reach a `return` in every case.**
+
+This method only handles stays of up to 2 hours:
 
 ```java fails
 int parkingFee(int hours) {
@@ -66,11 +71,13 @@ void main() {
 error: missing return statement
 ```
 
-The `int` at the front means the method must always return an `int`. With 4 hours, it would reach its last `}` without running any `return`. One such case is enough for the compiler to report an error, even though the program only ever calls `parkingFee(1)`.
+With 4 hours it would reach its last `}` without running any `return`. One such case is enough for the compiler to report an error, even though you only call `parkingFee(1)`.
 
 ## The stack and the scope of variables in a method
 
-A bill of 40,000 plus a 5,000 tip. Both `main` and `addTip` have a variable named `bill`. Step through and watch the `addTip()` box appear and disappear. That box is the memory set aside for the method `addTip`:
+**Each call gets its own area of memory, so variables with the same name in two methods do not affect each other.**
+
+A bill of 40,000 plus a 5,000 tip. Step through and watch the `addTip()` box appear and disappear:
 
 ```java trace
 int addTip(int bill) {
@@ -92,11 +99,13 @@ bill = 40000
 total = 45000
 ```
 
-Each time a method is called, the computer sets aside a separate area of memory, called a stack frame, for its parameters and variables. The number 40,000 is copied into the new frame, while `main` pauses on that line to wait for the result. The `bill` in `addTip` grows to 45,000 and the `bill` in `main` stays at 40,000, because they are two different places in memory that share a name. At `return`, the 45,000 goes back to `main` and the frame of `addTip` is removed, including the variable `tip`.
+1. When `addTip` is called, the computer sets aside an area of memory (a stack frame) for its parameters and variables. The number 40,000 is copied in, and `main` pauses to wait.
+2. The `bill` in `addTip` grows to 45,000, and the `bill` in `main` stays at 40,000.
+3. At `return`, the 45,000 goes back to `main`. The frame of `addTip` is removed, including the variable `tip`.
 
-The frames are stacked on top of each other, newest on top, so the memory that holds them is called the stack. The part of the code that can use a variable is that variable's scope. A variable created in a method can be used only there, so two methods can have variables with the same name without affecting each other.
+The frames are piled on top of each other, so this memory is called the stack. The code that can use a variable is the variable's scope: a variable created in a method can be used only there.
 
-Using what you have just learned, guess what this prints:
+Guess what this prints:
 
 ```java run
 int addTip(int bill) {
@@ -114,7 +123,7 @@ void main() {
 40000
 ```
 
-The method did work out 45,000, but the line `addTip(bill);` does not assign the result to a variable, so it is discarded. To keep it, write `int total = addTip(bill);`. Java reports no error when you forget, so when a value does not change as you expect, check the line that calls the method first.
+The line `addTip(bill);` does not assign the result to a variable, so the 45,000 is discarded, and Java reports no error. To keep it, write `int total = addTip(bill);`.
 
 ## Your turn
 

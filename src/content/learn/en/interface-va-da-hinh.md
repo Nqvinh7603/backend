@@ -4,13 +4,11 @@ goal: Add a new way of doing something without touching the code that uses it.
 minutes: 18
 ---
 
-The shop has two discounts: regulars get 10% off, new customers get a flat 20,000 đồng off. The checkout method has an `if` for each, and it works. Then a holiday brings a third kind, the next holiday a fourth, and every time you open the checkout method again. Once, while adding the newest discount, you break the one for regulars.
-
-The checkout method does not need to know which kind of discount applies. It only has to pass in a total and get back the amount to pay.
+The shop has two discounts: regulars get 10% off, new customers get a flat 20,000 đồng off. The checkout method has an `if` for each, so every new holiday discount means opening that method again. Once, while adding the newest discount, you break the one for regulars.
 
 ## Declare an interface and write classes that implement it
 
-In Java, an `interface` declares the methods a class must have. Here the interface is called `Discount`, and each kind of discount is a record that implements it:
+**Checkout only needs to know the interface `Discount`, so a new discount means a new class and no change to checkout.**
 
 ```java run
 interface Discount {
@@ -49,11 +47,14 @@ To pay: 270000
 To pay: 280000
 ```
 
-`Discount` declares a single method: every kind of discount must have a method `apply` that takes a total and returns an `int`. The line ends with `;` and has no body, because an interface only says which methods are required, and each class writes its own calculation.
+| In the code | Meaning |
+| --- | --- |
+| `interface Discount` | Declares the methods a class must have |
+| `int apply(int total);` | The required method. It ends with `;` and has no body, because each class writes its own calculation |
+| `implements Discount` | Commits to having every method of `Discount`. Records and ordinary classes do it the same way |
+| The parameter `Discount discount` | Accepts an object of any class that implements `Discount` |
 
-`PercentOff` and `AmountOff` write `implements Discount`, which commits them to having every method of `Discount`, and each has its own version of `apply`. These are records; an ordinary class does it the same way. The parameter of `checkout` has the type `Discount`, so you can pass in an object of any class that implements `Discount`. For the next holiday you write one more class and do not change `checkout`.
-
-If you write `implements Discount` and forget the method `apply`, the compiler reports an error:
+Forget the method `apply` and the compiler reports an error:
 
 ```java fails
 interface Discount {
@@ -72,9 +73,7 @@ void main() {
 error: AmountOff is not abstract and does not override abstract method apply(int) in Discount
 ```
 
-You only need the end of this message: `AmountOff` is missing the method `apply(int)`, which `Discount` requires.
-
-Writing the method without `public` is an error too:
+You only need the end of this message: `AmountOff` is missing the method `apply(int)`, which `Discount` requires. Leaving out `public` is an error too:
 
 ```java fails
 interface Discount {
@@ -96,11 +95,15 @@ void main() {
 attempting to assign weaker access privileges; was public
 ```
 
-A method declared this way in an interface is `public` even though you did not write it. The class that implements it may not give it narrower access, so it has to be `public int apply`. The line `@Override` above the method is optional, but you should write it. It tells the compiler that this method implements one declared in the interface, so a misspelled name is reported at once.
+A method declared this way in an interface is `public` by default, and the class may not give it narrower access, so it has to be `public int apply`.
+
+`@Override` is optional, but you should write it. It says that this method implements one declared in the interface, so a misspelled name is reported at once.
 
 ## Polymorphism: Java picks the method from the object at run time
 
-`checkout` contains a single `discount.apply(total)`, yet the program has two `apply` methods. The code below shows which one Java picks. Step through and check what kind of object `this` is each time you enter `apply()`.
+**At run time, Java checks which class the actual object belongs to and calls the `apply` of that class.**
+
+Step through and check what kind of object `this` is each time you enter `apply()`.
 
 ```java trace
 interface Discount {
@@ -135,13 +138,20 @@ void main() {
 280000
 ```
 
-At compile time all that is known is that the variable has type `Discount`. The compiler checks that `Discount` declares an `apply` method and accepts the call. Only at run time does Java look at the actual object. Every object in memory records which class it belongs to, and Java uses that to call the `apply` of that class.
+| When | What Java knows | What Java does |
+| --- | --- | --- |
+| Compile time | The variable has type `Discount` | Checks that `Discount` declares `apply` |
+| Run time | The actual object, because every object records its class | Calls the `apply` of that class |
 
-Java cannot choose at compile time, because the same line meets a `PercentOff` in the first pass of the loop and an `AmountOff` in the second. In a real app it also depends on the voucher code a customer types. Choosing the method at run time is called dynamic dispatch. When the same call is carried out differently by each kind of object, that is called polymorphism.
+Java cannot choose at compile time, because the same line meets a `PercentOff` in the first pass of the loop and an `AmountOff` in the second.
+
+Choosing the method at run time is called dynamic dispatch. When the same call is carried out differently by each kind of object, that is called polymorphism.
 
 ## When to create an interface
 
-You do not need an interface for every class. While the shop has a single kind of discount, one class is enough, and an interface would only make readers open two files to understand one thing. Create the interface when the second kind appears. By then you will also know which methods the two have in common.
+**Create the interface when the second kind appears. While there is only one kind, one class is enough.**
+
+An interface made too early makes readers open two files to understand one thing. Once the second kind exists, you also know which methods the two have in common.
 
 ## Your turn
 

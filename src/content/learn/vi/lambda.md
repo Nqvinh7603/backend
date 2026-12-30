@@ -4,11 +4,11 @@ goal: Truyền một đoạn code vào hàm khác như truyền một giá trị
 minutes: 16
 ---
 
-Trong code của Sổ chi tiêu có ba hàm nằm cạnh nhau: một hàm lọc khoản trên 50.000 đồng, một hàm lọc khoản ăn uống, một hàm lọc khoản chưa ghi chú. Ba hàm giống hệt nhau, chỉ khác điều kiện trong dòng `if`.
-
-Số tiền hay tên nhóm thì đưa vào qua tham số được. Phần khác nhau ở đây là cả một điều kiện, và Java cũng cho truyền điều kiện vào hàm qua tham số. Nhờ vậy ba hàm gộp được thành một.
+Trong code của Sổ chi tiêu có ba hàm giống hệt nhau, chỉ khác điều kiện trong dòng `if`: lọc khoản trên 50.000 đồng, lọc khoản ăn uống, lọc khoản chưa ghi chú. Java cho truyền cả một điều kiện vào hàm qua tham số, nhờ vậy ba hàm gộp được thành một.
 
 ## Lambda truyền điều kiện lọc vào hàm qua Predicate
+
+**Hàm `filter` nhận điều kiện qua tham số `rule`, còn điều kiện cụ thể được viết ở nơi gọi bằng một lambda.**
 
 ```java run
 record Expense(String category, String note, int amount) {}
@@ -44,11 +44,21 @@ void main() {
 Lẩu
 ```
 
-Hàm `filter` không chứa điều kiện lọc cụ thể. Nó nhận điều kiện qua tham số `rule`, rồi gọi `rule.test(expense)` với từng khoản để biết có giữ khoản đó không. Điều kiện được viết ở nơi gọi `filter`, ví dụ `e -> e.amount() > 50000`. Đọc thành lời: nhận `e`, trả về kết quả của `e.amount() > 50000`. Cách viết gọn một hàm không tên như vậy gọi là lambda.
+`e -> e.amount() > 50000` đọc là: nhận `e`, trả về kết quả của `e.amount() > 50000`. Cách viết gọn một hàm không tên như vậy gọi là lambda. Dòng tạo `isBig` chưa lọc gì, điều kiện chỉ được tính khi `filter` gọi `rule.test(expense)`.
 
-Dòng tạo `isBig` chưa lọc khoản nào. Điều kiện trong lambda chỉ được tính khi `filter` gọi `rule.test(expense)`, mỗi khoản một lần.
+Muốn gán lambda vào biến thì biến phải có kiểu. Java có sẵn vài kiểu:
 
-Bên phải mũi tên chỉ có một biểu thức thì không cần `return`. Nếu dùng ngoặc nhọn, bên trong là các câu lệnh như thân hàm bình thường, và quên `return` thì code không biên dịch được:
+| Kiểu | Nhận | Trả ra | Gọi bằng |
+| --- | --- | --- | --- |
+| `Predicate<T>` | Một `T` | Đúng hoặc sai | `test` |
+| `Function<T, R>` | Một `T` | Một thứ kiểu `R` | `apply` |
+
+- `Comparator<T>` so hai `T`: ra số âm nếu cái thứ nhất đứng trước, số dương nếu đứng sau, 0 nếu ngang nhau.
+- `Expense::amount` là cách viết gọn hơn của `e -> e.amount()`, tên là tham chiếu hàm (method reference).
+- `Comparator.comparing(Expense::amount)` so số tiền từ nhỏ tới lớn, `.reversed()` đảo lại.
+- `all.sort(…)` xếp lại chính danh sách `all`, không tạo danh sách mới.
+
+Bên phải mũi tên chỉ có một biểu thức thì không cần `return`. Nếu dùng ngoặc nhọn thì bên trong là các câu lệnh, và quên `return` thì code không biên dịch được:
 
 ```java fails
 void main() {
@@ -60,17 +70,13 @@ void main() {
 error: not a statement
 ```
 
-Sửa thành `{ return amount > 50000; }`, hoặc bỏ luôn cặp ngoặc cho gọn.
-
-Muốn gán lambda vào biến thì biến phải có kiểu, và Java có sẵn vài kiểu cho việc này. `Predicate<T>` nhận một `T`, trả ra đúng hoặc sai, gọi bằng `test`. `Function<T, R>` nhận `T`, trả ra một thứ kiểu `R`, gọi bằng `apply`. `Comparator<T>` thì so hai `T`: ra số âm nếu cái thứ nhất đứng trước, số dương nếu đứng sau, 0 nếu ngang nhau.
-
-Hai dòng cuối của ví dụ dùng `Comparator`. `Expense::amount` là cách viết còn gọn hơn của `e -> e.amount()`, tên là tham chiếu hàm (method reference). `Comparator.comparing(Expense::amount)` so theo số tiền từ nhỏ tới lớn, `.reversed()` đảo lại. Để ý `all.sort(…)` xếp lại chính danh sách `all`, không tạo ra danh sách mới.
+Sửa thành `{ return amount > 50000; }`, hoặc bỏ luôn cặp ngoặc.
 
 ## Lambda là object của một functional interface
 
-Java không thêm một loại giá trị mới cho lambda. `Predicate` là interface, giống `Discount` bạn từng viết, và chỉ có đúng một hàm chưa có thân, gọi là hàm trừu tượng (abstract method). Khi bạn viết lambda, Java đưa cho bạn một object thực hiện interface đó, thân hàm chính là phần bên phải mũi tên. Interface có đúng một hàm trừu tượng như vậy gọi là functional interface. Các hàm có thân sẵn, như `reversed` của `Comparator`, thì không tính.
+**Lambda là object thực hiện một interface có đúng một hàm chưa có thân, và lambda chính là thân của hàm đó.**
 
-Ví dụ dưới đây tự viết một functional interface tên `Rule`. Bấm từng dòng và để ý dòng tạo `isBig`: lúc đó thân lambda chưa chạy, nó chỉ chạy khi `rule.test(…)` được gọi.
+Bấm từng dòng và để ý dòng tạo `isBig`: thân lambda chưa chạy, nó chỉ chạy khi `rule.test(…)` được gọi.
 
 ```java trace
 interface Rule {
@@ -99,9 +105,11 @@ void main() {
 1
 ```
 
+Hàm chưa có thân gọi là hàm trừu tượng (abstract method). Interface có đúng một hàm như vậy gọi là functional interface, ví dụ `Predicate` hay `Rule` ở trên. Các hàm có thân sẵn, như `reversed` của `Comparator`, thì không tính.
+
 ## Lambda chỉ dùng được biến final hoặc effectively final
 
-Trong ví dụ trên, lambda dùng cả `limit`, một biến cục bộ khai báo bên ngoài lambda. Lúc lambda được tạo, Java chép giá trị của `limit` vào object lambda. Giờ thử đổi `limit` sau đó:
+**Biến cục bộ mà lambda dùng chỉ được gán đúng một lần, gán lại thì code không biên dịch.**
 
 ```java fails
 void main() {
@@ -116,7 +124,9 @@ void main() {
 error: local variables referenced from a lambda expression must be final or effectively final
 ```
 
-Nếu Java cho phép thì `limit` là 100.000 mà bản chép vẫn là 50.000, người đọc code không biết lambda đang so với số nào. Vì vậy Java không cho biên dịch. Biến cục bộ mà lambda dùng phải là `final`, hoặc không ghi `final` nhưng chỉ được gán đúng một lần, tiếng Anh gọi là effectively final. Cần mức khác thì tạo biến khác.
+Lúc lambda được tạo, Java chép giá trị của `limit` vào object lambda. Nếu cho đổi `limit` thành 100.000 thì bản chép vẫn là 50.000, người đọc code không biết lambda đang so với số nào.
+
+Biến đó phải là `final`, hoặc không ghi `final` nhưng chỉ được gán một lần, tiếng Anh gọi là effectively final. Cần mức khác thì tạo biến khác.
 
 ## Tự làm
 

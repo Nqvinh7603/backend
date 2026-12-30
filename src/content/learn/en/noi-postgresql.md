@@ -4,20 +4,19 @@ goal: Keep your expenses in PostgreSQL, so they survive a restart of the app.
 minutes: 35
 ---
 
-Record a few expenses, stop the app, start it again and call `GET /api/expenses`: you get `[]`, an empty list. `ExpenseRepository` keeps everything in a `Map` in memory, so when the app stops the data is lost.
-
-In stage 3 you already used PostgreSQL to store data. It is a separate program, and the app sends it SQL over a network connection even when both run on one machine. This lesson connects the app to PostgreSQL.
+Record a few expenses, stop the app, start it again and call `GET /api/expenses`: you get an empty list, `[]`, because `ExpenseRepository` keeps everything in a `Map` in memory. This lesson stores it in PostgreSQL, a separate program that receives SQL over a network connection even when both run on one machine.
 
 ## Start PostgreSQL with Docker
 
-Docker runs a piece of software in a separate environment called a container, with everything that software needs already inside, so you do not have to install PostgreSQL by hand. Stage 6 explains it properly; for now a few commands will do.
+**Docker runs PostgreSQL in a container, and the data lives outside it, so it stays when the container is removed.**
+
+A container is a separate environment with everything the software needs already inside. Stage 6 explains Docker properly.
 
 - Windows, macOS: install [Docker Desktop](https://docs.docker.com/desktop/) and open it. If Windows says WSL is missing, run `wsl --install` in PowerShell as administrator and restart.
 - Ubuntu: install [Docker Engine](https://docs.docker.com/engine/install/ubuntu/), and put `sudo` before the `docker` commands below.
+- Cannot run Docker: install [PostgreSQL 19](https://www.postgresql.org/download/), open `psql` as the user `postgres`, run `create user expenses password 'expenses';` and `create database expenses owner expenses;`, then go on to the section about creating the table.
 
-Type `docker compose version`. If you see a version number, you are ready. If your machine cannot run Docker, install [PostgreSQL 19](https://www.postgresql.org/download/) directly, open `psql` as the user `postgres`, run `create user expenses password 'expenses';` and `create database expenses owner expenses;`, and go on to the section about creating the table.
-
-Create `compose.yaml` next to `pom.xml`. The spaces at the start of a line say which entry sits inside which, so keep them:
+Type `docker compose version`; a version number means you are ready. Create `compose.yaml` next to `pom.xml`, and keep the spaces at the start of each line, because they say which entry sits inside which:
 
 ```yaml file="compose.yaml"
 services:
@@ -43,7 +42,7 @@ volumes:
   db-data:
 ```
 
-`volumes` stores the data outside the container, so it stays when the container is removed. `healthcheck` checks every 5 seconds whether the database is ready. Start it with the command below; `-d` runs it in the background and `--wait` waits until it is ready:
+`volumes` stores the data, and `healthcheck` checks every 5 seconds whether the database is ready. Start it; `-d` runs it in the background, `--wait` waits until it is ready:
 
 ```bash
 docker compose up -d --wait
@@ -51,13 +50,15 @@ docker compose up -d --wait
 
 ## Create the expense table with psql
 
+**You create the `expense` table yourself, with one SQL statement pasted into `psql`.**
+
 Open `psql` (without Docker, drop the `docker compose exec db` part and add `-h localhost`):
 
 ```bash
 docker compose exec db psql -U expenses -d expenses
 ```
 
-Save this statement as `table.sql` and paste it into `psql`, which prints `CREATE TABLE` when the table has been created. Type `\q` to leave:
+Save this statement as `table.sql` and paste it into `psql`. When you see `CREATE TABLE`, it is done. Type `\q` to leave:
 
 ```sql file="table.sql"
 create table expense (
@@ -70,7 +71,9 @@ create table expense (
 
 ## Configure Spring Boot to connect to PostgreSQL
 
-Java ships with a set of interfaces for sending SQL, called JDBC. The code that implements them for PostgreSQL is in a separate library, the driver. Add Spring Boot's JDBC starter and the driver to `<dependencies>` and click Sync. `runtime` means the driver is needed only while the app runs; your code never calls it directly:
+**Spring Boot needs two libraries and three lines of configuration to connect to PostgreSQL.**
+
+JDBC is the set of interfaces Java ships with for sending SQL. The code that implements it for PostgreSQL is a separate library, the driver, needed only while the app runs (`runtime`). Add them to `<dependencies>` and click Sync:
 
 ```xml file="pom.xml"
         <dependency>
@@ -93,9 +96,11 @@ spring.datasource.username=expenses
 spring.datasource.password=expenses
 ```
 
-The password now sits in plain text in two files, and Git will carry it to GitHub. That is acceptable here because the port is open only to your own machine, the data is for practice, and the password is used nowhere else. With a real database, never do this. Stage 6 moves it out of the code.
+Git will carry this password to GitHub. That is acceptable here because the port is open only to your own machine, the data is for practice, and the password is used nowhere else. With a real database, never do this; stage 6 moves it out of the code.
 
 ## Rewrite ExpenseRepository with JdbcClient
+
+**A value passed with `.param` travels separately from the SQL, so text typed by a user does not run as a command.**
 
 Spring's `JdbcClient` sends SQL and reads the results. The methods keep their names, so `ExpenseService` does not change:
 
@@ -146,13 +151,20 @@ public class ExpenseRepository {
 }
 ```
 
-`"""` opens and closes a string of several lines. `.query(Expense.class)` turns each row into an `Expense`; the value of the column `spent_on` goes into the field `spentOn`. `returning` asks PostgreSQL to send back the row it just wrote, including the new `id`.
+| In the code | Meaning |
+| --- | --- |
+| `"""` | Opens and closes a string of several lines |
+| `:id` | A placeholder; `.param("id", id)` fills it in |
+| `.query(Expense.class)` | Turns each row into an `Expense`; the column `spent_on` goes into the field `spentOn` |
+| `returning` | Sends back the row just written, including the new `id` |
 
-`:id` is a placeholder, and `.param("id", id)` fills it in. The SQL and the values travel separately, so if somebody writes the note `'; drop table expense; --`, PostgreSQL still treats it as text. If you built the SQL by joining strings with `+`, that text could run as a real command and delete the table. That vulnerability is called SQL injection.
+If somebody writes the note `'; drop table expense; --`, PostgreSQL still treats it as text. Join the value into the SQL with `+`, and that text could really run and delete the table. That vulnerability is called SQL injection.
 
-Delete `ExpensesApplicationTests.java` in `src/test`. That generated test starts the whole app, so from the next lesson on it would fail without a database.
+Delete `ExpensesApplicationTests.java` in `src/test`. It starts the whole app, so from the next lesson on it would fail without a database.
 
 ## Use the HikariCP connection pool and read connection errors
+
+**HikariCP keeps a group of connections open for the SQL statements to reuse, because opening a new one is expensive.**
 
 ```mermaid
 flowchart LR
@@ -163,23 +175,22 @@ flowchart LR
     E -->|"rows"| C
 ```
 
-Opening a connection to PostgreSQL is expensive: a trip over the network, a password check, and a process that PostgreSQL creates just to serve it. A library called HikariCP keeps a group of connections open, 10 at most by default, and each statement here takes one, uses it and returns it for the next statement. This group of open connections is called a connection pool.
+A new one takes a trip over the network, a password check and a new process in PostgreSQL. The open group is called a connection pool, 10 at most by default. Each statement here borrows one and returns it.
 
-It opens connections only when the first statement runs. So if you forget to start the database, the app still starts, the first request that needs the database gets a 500, and the log says:
+The pool opens connections only when the first statement runs. If you forget to start the database, the app still starts, the first request that needs the database gets a 500, and the log says:
 
 ```text
 java.net.ConnectException: Connection refused
 ```
 
-With a wrong password, the log says:
+With a wrong password, the log says this. Compare `compose.yaml` and `application.properties`:
 
 ```text
 org.postgresql.util.PSQLException: FATAL: password authentication failed for user "expenses"
 ```
 
-Compare the user and password in `compose.yaml` and `application.properties`. Changing the password in `compose.yaml` later has no effect, because PostgreSQL reads it only when it creates the database for the first time.
-
-And if Docker says `port is already allocated` or `address already in use`, another program is using port 5432. Change the line to `"127.0.0.1:5433:5432"`, and use `5433` in `application.properties`.
+- Changing the password in `compose.yaml` later has no effect, because PostgreSQL reads it only when it creates the database for the first time.
+- If Docker says `port is already allocated` or `address already in use`, another program is using port 5432. Change the line to `"127.0.0.1:5433:5432"`, and use `5433` in `application.properties`.
 
 ## Your turn
 

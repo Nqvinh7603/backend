@@ -4,11 +4,11 @@ goal: Viết một class hay một hàm dùng được cho nhiều kiểu mà v�
 minutes: 13
 ---
 
-Bạn viết class `Box` để giữ một ghi chú, trường bên trong kiểu `String`. Hôm sau cần giữ một số tiền, bạn chép class ra và đổi `String` thành `Integer`. Hôm sau nữa cần giữ một ngày, bạn lại chép lần nữa. Ba class giống nhau từng dòng, chỉ khác tên kiểu, và khi tìm ra lỗi thì phải sửa cả ba.
+Bạn viết class `Box` để giữ một ghi chú kiểu `String`. Cần giữ số tiền, bạn chép class ra và đổi thành `Integer`. Cần giữ một ngày, bạn lại chép lần nữa. Ba class chỉ khác tên kiểu, và khi tìm ra lỗi thì phải sửa cả ba.
 
 ## Dùng trường kiểu Object và lỗi ClassCastException
 
-Mọi class đều kế thừa `Object`, trực tiếp hoặc qua class cha, nên một trường kiểu `Object` chứa được bất kỳ object nào. Vậy có thể chỉ viết một class `Box`:
+**Trường kiểu `Object` chứa được mọi object, nhưng lấy ra sai kiểu thì tới lúc chạy mới báo lỗi.**
 
 ```java fails
 class Box {
@@ -27,11 +27,13 @@ void main() {
 java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Integer
 ```
 
-Lỗi nằm ở `(Integer)`. Đó là phép ép kiểu (cast): bạn khẳng định với trình biên dịch rằng `value` là một `Integer`, và nó tin bạn. Tới lúc chạy, Java mới thấy giá trị thật là chuỗi `"45000"` và ném `ClassCastException`. Nếu dòng gán giá trị và dòng lấy ra nằm ở hai file khác nhau thì lỗi này khó tìm.
+Mọi class đều kế thừa `Object`, nên `value` nhận cả chuỗi `"45000"`. `(Integer)` là phép ép kiểu (cast): bạn khẳng định `value` là một `Integer`, và trình biên dịch tin bạn. Lúc chạy, Java mới thấy đó là chuỗi.
+
+Nếu dòng gán và dòng lấy ra nằm ở hai file khác nhau thì lỗi này khó tìm.
 
 ## Khai báo class và hàm generic với tham số kiểu T
 
-Generics (kiểu tổng quát) cho phép viết class mà chưa chọn kiểu cụ thể. Bạn đặt một cái tên, ở đây là `T`, vào chỗ của kiểu. Người dùng class sẽ ghi kiểu thật vào sau:
+**Generics (kiểu tổng quát) cho phép viết class một lần với tên kiểu `T`, người dùng class ghi kiểu thật vào sau.**
 
 ```java run
 class Box<T> {
@@ -67,11 +69,13 @@ Phở bò: 50000
 Sách
 ```
 
-`T` trong `class Box<T>` gọi là tham số kiểu (type parameter). Bên trong class, bạn dùng nó như một kiểu bình thường. Viết `Box<Integer>` là chọn `Integer` cho `T`, từ đó `get()` trả về `Integer` và bạn không phải ép kiểu nữa. Tên `T` chỉ là thói quen chung, lấy từ chữ "type".
+| Viết | Nghĩa là |
+| --- | --- |
+| `class Box<T>` | `T` là tham số kiểu (type parameter), dùng như một kiểu bình thường |
+| `Box<Integer>` | Chọn `Integer` cho `T`, nên `get()` trả về `Integer`, không cần ép kiểu |
+| `<T> T last(...)` | `<T>` khai báo tham số kiểu của riêng hàm này, `T` kế tiếp là kiểu trả về |
 
-Một hàm cũng có thể có tham số kiểu riêng, như `last`. Trong `<T> T last(List<T> items)`, chữ `<T>` đứng đầu khai báo tham số kiểu của hàm này, chữ `T` kế tiếp là kiểu trả về.
-
-`List<Expense>` bạn dùng mấy bài nay cũng là generics, với kiểu được chọn là `Expense`. Thêm vào danh sách một giá trị sai kiểu thì trình biên dịch báo lỗi ngay:
+`List<Expense>` bạn dùng mấy bài nay cũng là generics. Thêm một giá trị sai kiểu thì trình biên dịch báo ngay, trước khi chương trình chạy:
 
 ```java fails
 void main() {
@@ -84,11 +88,13 @@ void main() {
 error: incompatible types: String cannot be converted to Integer
 ```
 
-Đây cũng là lỗi nhầm chuỗi với số như ví dụ đầu, nhưng nó hiện ra lúc biên dịch, trước khi chương trình chạy. Đổi dữ liệu cho đúng kiểu là hết lỗi: `amounts.add(Integer.parseInt("45000"))`.
+Đổi dữ liệu cho đúng kiểu là hết lỗi: `amounts.add(Integer.parseInt("45000"))`.
 
 ## Type erasure: tham số kiểu bị xoá sau khi biên dịch
 
-Chỉ trình biên dịch dùng `<String>` và `<Integer>` để kiểm tra. Lúc chương trình chạy, hai object dưới đây thuộc cùng một class:
+**Tham số kiểu chỉ dùng để kiểm tra lúc biên dịch. Lúc chạy, `Box<String>` và `Box<Integer>` là cùng một class.**
+
+`getClass()` cho biết một object thuộc class nào:
 
 ```java trace
 class Box<T> {
@@ -108,11 +114,13 @@ void main() {
 true
 ```
 
-`getClass()` cho biết một object thuộc class nào, và cả hai object đều thuộc class `Box`. Sau khi kiểm tra mọi chỗ dùng, trình biên dịch xoá `T`, thay bằng `Object`, rồi tự chèn phép ép kiểu vào nơi bạn lấy giá trị ra. Việc này gọi là xoá kiểu (type erasure). Như vậy lúc chạy, `Box<T>` giống class `Box` dùng `Object` ở đầu bài. Khác ở chỗ phép ép kiểu do trình biên dịch viết, sau khi nó đã kiểm tra mọi giá trị được đưa vào.
+Trình biên dịch làm ba việc, gọi là xoá kiểu (type erasure):
 
-Java làm như vậy vì generics tới Java 5 mới có, và code viết từ trước đó phải chạy chung được với code mới.
+1. Kiểm tra mọi chỗ dùng.
+2. Xoá `T`, thay bằng `Object`.
+3. Tự chèn phép ép kiểu vào nơi bạn lấy giá trị ra.
 
-Type erasure cũng để lại một giới hạn bạn sẽ gặp:
+Java làm vậy để code viết trước Java 5, khi chưa có generics, vẫn chạy chung được với code mới. Cách này để lại một giới hạn:
 
 ```java fails
 void main() {
@@ -128,7 +136,7 @@ found:    int
 
 `T` bị thay bằng `Object`, mà `int` là kiểu nguyên thuỷ, không phải object. Hãy dùng `Integer` thay cho `int`, `Long` thay cho `long`.
 
-Cũng để chạy được code cũ, Java vẫn cho biên dịch `List amounts = new ArrayList();`, không ghi kiểu trong `< >`. Cách viết này gọi là raw type. Lúc đó trình biên dịch không kiểm tra kiểu phần tử nữa, và bạn lại có thể gặp `ClassCastException` lúc chạy. Thấy mình viết thiếu `< >` thì hãy thêm vào.
+Java vẫn cho viết thiếu `< >`, như `List amounts = new ArrayList();`, gọi là raw type. Khi đó kiểu phần tử không được kiểm tra, và `ClassCastException` lại có thể xảy ra. Hãy thêm `< >` vào.
 
 ## Tự làm
 

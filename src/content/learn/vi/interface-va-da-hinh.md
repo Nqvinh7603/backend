@@ -4,13 +4,11 @@ goal: Thêm một cách làm mới mà không phải sửa code đang dùng nó.
 minutes: 18
 ---
 
-Quán giảm giá theo hai kiểu: khách quen bớt 10%, khách mới bớt thẳng 20.000 đồng. Hàm tính tiền có một câu `if` cho mỗi kiểu, chạy tốt. Rồi tới 8/3 thêm một kiểu, Trung thu thêm kiểu nữa, và lần nào bạn cũng phải mở hàm tính tiền ra sửa. Có lần sửa kiểu Trung thu mà làm hỏng luôn kiểu khách quen.
-
-Hàm tính tiền không cần biết khách được giảm theo kiểu nào. Nó chỉ cần đưa tổng tiền vào và nhận lại số tiền phải trả.
+Quán giảm giá theo hai kiểu: khách quen bớt 10%, khách mới bớt thẳng 20.000 đồng. Hàm tính tiền có một câu `if` cho mỗi kiểu, nên cứ thêm kiểu cho 8/3 hay Trung thu là bạn phải mở hàm đó ra sửa. Có lần sửa kiểu Trung thu mà làm hỏng luôn kiểu khách quen.
 
 ## Khai báo interface và viết class implements
 
-Trong Java, `interface` là bản khai báo những hàm mà một class phải có. Ở đây interface tên là `Discount` (giảm giá), và mỗi kiểu giảm giá là một record thực hiện interface đó:
+**Hàm tính tiền chỉ cần biết interface `Discount`, nên thêm kiểu giảm giá mới thì viết class mới, không phải sửa hàm đó.**
 
 ```java run
 interface Discount {
@@ -49,11 +47,14 @@ Phải trả: 270000
 Phải trả: 280000
 ```
 
-`Discount` chỉ khai một hàm: kiểu giảm giá nào cũng phải có hàm `apply`, nhận tổng tiền và trả về một số `int`. Dòng đó kết thúc bằng dấu `;` và không có thân hàm, vì interface chỉ quy định phải có hàm gì, còn cách tính do từng class viết.
+| Trong code | Nghĩa |
+| --- | --- |
+| `interface Discount` | Bản khai báo những hàm một class phải có |
+| `int apply(int total);` | Hàm phải có. Kết thúc bằng `;`, không có thân, vì cách tính do từng class viết |
+| `implements Discount` | Cam kết có đủ các hàm của `Discount`. Record hay class thường đều viết như vậy |
+| Tham số `Discount discount` | Nhận object của class nào có `implements Discount` |
 
-`PercentOff` và `AmountOff` ghi `implements Discount`, nghĩa là cam kết có đủ các hàm của `Discount`, rồi mỗi bên viết `apply` theo cách tính của mình. Ở đây dùng record, class thường cũng viết y như vậy. Còn `checkout` nhận tham số kiểu `Discount`, nên truyền vào object của class nào có `implements Discount` cũng được. Tới Trung thu, bạn viết thêm một class mới và không phải sửa `checkout`.
-
-Nếu ghi `implements Discount` mà quên viết hàm `apply` thì trình biên dịch báo lỗi:
+Quên viết hàm `apply` thì trình biên dịch báo lỗi:
 
 ```java fails
 interface Discount {
@@ -72,9 +73,7 @@ void main() {
 error: AmountOff is not abstract and does not override abstract method apply(int) in Discount
 ```
 
-Chỉ cần đọc phần cuối của câu này: `AmountOff` còn thiếu hàm `apply(int)` mà `Discount` yêu cầu.
-
-Viết hàm rồi nhưng thiếu chữ `public` thì cũng bị báo lỗi:
+Chỉ cần đọc phần cuối: `AmountOff` còn thiếu hàm `apply(int)` mà `Discount` yêu cầu. Thiếu chữ `public` cũng bị báo lỗi:
 
 ```java fails
 interface Discount {
@@ -96,11 +95,15 @@ void main() {
 attempting to assign weaker access privileges; was public
 ```
 
-Hàm khai trong interface như trên mặc định là `public`, dù bạn không ghi ra. Class thực hiện interface không được đặt mức truy cập hẹp hơn, nên phải viết `public int apply`. Dòng `@Override` phía trên hàm không bắt buộc nhưng nên viết. Nó báo cho trình biên dịch rằng hàm này thực hiện một hàm đã khai trong interface, nên nếu gõ sai tên hàm, bạn thấy lỗi ngay.
+Hàm khai trong interface như trên mặc định là `public`, và class không được đặt mức truy cập hẹp hơn, nên phải viết `public int apply`.
+
+`@Override` không bắt buộc nhưng nên viết. Nó báo rằng hàm này thực hiện một hàm đã khai trong interface, nên gõ sai tên hàm là thấy lỗi ngay.
 
 ## Đa hình: Java chọn hàm theo object thật lúc chạy
 
-Trong `checkout` có đúng một dòng `discount.apply(total)`, mà chương trình có tới hai hàm `apply`. Đoạn sau cho thấy Java chọn hàm nào. Bấm từng dòng và để ý `this` mỗi lần vào `apply()` là object loại gì.
+**Lúc chạy, Java nhìn object thật thuộc class nào rồi gọi hàm `apply` của class đó.**
+
+Bấm từng dòng và để ý `this` mỗi lần vào `apply()` là object loại gì.
 
 ```java trace
 interface Discount {
@@ -135,13 +138,20 @@ void main() {
 280000
 ```
 
-Lúc biên dịch, Java chỉ biết biến có kiểu `Discount`. Trình biên dịch kiểm tra `Discount` có khai hàm `apply` không, có thì chấp nhận. Tới lúc chạy, Java mới xét object thật. Object nào trong bộ nhớ cũng ghi nó thuộc class nào, và Java dựa vào đó để gọi `apply` của đúng class ấy.
+| Lúc | Java biết gì | Java làm gì |
+| --- | --- | --- |
+| Biên dịch | Biến có kiểu `Discount` | Kiểm tra `Discount` có khai hàm `apply` không |
+| Chạy | Object thật, vì object nào cũng ghi nó thuộc class nào | Gọi `apply` của đúng class ấy |
 
-Java không chọn được từ lúc biên dịch, vì cùng một dòng code mà vòng lặp đầu gặp `PercentOff`, vòng sau gặp `AmountOff`. Trong app thật, object nào được dùng còn tuỳ mã giảm giá khách nhập. Cách chọn hàm lúc chạy này tên là dynamic dispatch. Còn việc cùng một lời gọi hàm mà mỗi loại object thực hiện theo cách riêng thì gọi là đa hình (polymorphism).
+Java không chọn được từ lúc biên dịch, vì cùng một dòng code mà vòng lặp đầu gặp `PercentOff`, vòng sau gặp `AmountOff`.
+
+Cách chọn hàm lúc chạy này tên là dynamic dispatch. Còn việc cùng một lời gọi mà mỗi loại object thực hiện theo cách riêng gọi là đa hình (polymorphism).
 
 ## Khi nào nên tạo interface
 
-Không cần tạo interface cho mọi class. Khi quán mới có một kiểu giảm giá thì một class là đủ. Thêm interface lúc này chỉ làm người đọc phải mở hai file để hiểu một việc. Khi có kiểu thứ hai thì hãy tạo interface, lúc đó bạn cũng biết rõ hai kiểu có chung những hàm nào.
+**Có kiểu thứ hai thì hãy tạo interface, lúc mới có một kiểu thì một class là đủ.**
+
+Tạo sớm thì người đọc phải mở hai file để hiểu một việc. Khi có kiểu thứ hai, bạn cũng biết rõ hai kiểu có chung những hàm nào.
 
 ## Tự làm
 

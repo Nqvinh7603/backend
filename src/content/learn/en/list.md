@@ -4,9 +4,11 @@ goal: Keep a sequence that grows by itself, and know what is fast and what is sl
 minutes: 16
 ---
 
-An array makes you fix the number of slots up front. But at the start of the month you do not know how many expenses you will have. With 100 slots, expense number 101 has nowhere to go. With 10,000 most of them sit empty, and you still have to remember which slot you had got to.
+An array makes you fix the number of slots up front, but at the start of the month you do not know how many expenses you will have. With 100 slots, expense number 101 has nowhere to go. With 10,000 most sit empty.
 
 ## ArrayList grows as you add elements
+
+**A `List` gets longer each time you call `add`. Until you have a reason to pick another class, use `ArrayList`.**
 
 ```java run
 record Expense(String note, int amount) {}
@@ -33,15 +35,17 @@ Pho: 45000
 Coffee: 29000
 ```
 
-`expenses` is a `List`. It gets one element longer each time you call `add`. `get(0)` reads the first element, counting from 0 like an array. `remove(1)` takes out the parking fee at position 1, and the coffee behind it moves up to position 1. `size()` says how many elements there are now.
+| Call | What it does |
+| --- | --- |
+| `get(0)` | Reads the first element, counting from 0 like an array |
+| `remove(1)` | Takes out the expense at position 1, and the one behind it moves up |
+| `size()` | Says how many elements there are now |
 
-The `Expense` in `List<Expense>` means this list holds only expenses, and putting in anything else does not compile. On the right the `<>` stays empty because Java takes the type from the left side.
+- A `List<Expense>` holds only expenses; putting in anything else does not compile.
+- `List` is an interface, so it only declares which methods exist. `ArrayList` is the class with the actual code.
+- A list holds only objects, so a list of numbers is a `List<Integer>`. An `Integer` is an object wrapped around an `int`, and Java converts between the two for you.
 
-`List` is an interface, so it only declares which methods a list has. The class that contains the actual code of those methods is `ArrayList`. A few other classes are `List`s too, but `ArrayList` is the one used most, and a good default until you have a reason to pick another.
-
-A list holds only objects, so a list of numbers is written `List<Integer>`. An `Integer` is an object wrapped around an `int`, and Java converts between the two for you.
-
-Both names live in the package `java.util`. A file that starts straight from `void main()` has it imported automatically, which is why you do not see it here. In a project, with a `public class` around the code, you write this at the top of the file:
+A file that starts straight from `void main()` has these imported automatically. In a project, with a `public class` around the code, write this at the top of the file:
 
 ```java
 import java.util.ArrayList;
@@ -50,7 +54,7 @@ import java.util.List;
 
 ## List.of creates a list you cannot change
 
-When you know all the elements beforehand, `List.of(…)` is much quicker to write. The list it makes cannot be changed, though:
+**`List.of(…)` is a quick way to make a list when you know all its elements, but you cannot add to it or remove from it.**
 
 ```java fails
 void main() {
@@ -63,11 +67,13 @@ void main() {
 java.lang.UnsupportedOperationException
 ```
 
-The code compiles, because the interface `List` does declare an `add` method. Only at run time does the list made by `List.of` throw an exception. If you need to add or remove, copy it into a new list: `new ArrayList<>(List.of("food", "transport"))`.
+The code compiles, because the interface `List` does declare an `add` method. The exception comes only at run time. If you need to add or remove, copy it into a new list: `new ArrayList<>(List.of("food", "transport"))`.
 
 ## Removing elements while looping over a List fails
 
-One expense in the tracker has an empty name. The obvious idea is to loop over the list with `for` and remove that expense when you reach it, but this fails:
+**Do not remove elements from a list while `for` is looping over it. Build a new list of the ones you want to keep.**
+
+This code removes the expense with an empty name when it gets there:
 
 ```java fails
 void main() {
@@ -88,13 +94,16 @@ void main() {
 java.util.ConcurrentModificationException
 ```
 
-The `for` loop remembers where it is reading and how many times the list has been added to or removed from. When you remove an element, the ones behind it move up one position, so the reading position is no longer right. When the loop fetches the next element, it sees that the count has changed and throws `ConcurrentModificationException`.
+1. When you remove an element, the ones behind it move up one position, so the reading position is no longer right.
+2. When the loop fetches the next element, it sees that the count of additions and removals has changed and throws the exception.
 
-Java does not detect every case, so do not rely on this exception to find the mistake. The safe way is to create a new list and `add` each element you want to keep.
+Java does not detect every case, so do not rely on this exception to find the mistake.
 
 ## ArrayList stores its elements in an array
 
-Arrays cannot grow, so when the array inside is full, `ArrayList` creates a bigger one and copies all the elements over. The class `NumberBag` below does the same in a simplified form, starting with 2 slots. Watch the third `add`, where `slots` switches to an array with a different `#`.
+**When the array inside is full, `ArrayList` creates a bigger one and copies all the elements over.**
+
+`NumberBag` does the same in a simplified form. Watch the third `add`, where `slots` switches to an array with a different `#`:
 
 ```java trace
 class NumberBag {
@@ -127,9 +136,13 @@ void main() {
 3 expenses, 4 slots
 ```
 
-The `ArrayList` in JDK 25 does the same, except that each time it runs out of room, the new array is about one and a half times the size of the old one instead of twice.
+The `ArrayList` in JDK 25 does the same, except that the new array is about one and a half times the size of the old one instead of twice.
 
-Once you know there is an array inside, you can guess what is fast. `get(i)` always is: the slots sit side by side and have the same width, so multiplying `i` by that width gives the place to read. `add(x)` at the end is usually fast too, and only copies the whole array when it is full. But `add(0, x)`, at the front, has to shift every element one slot to the right. In a list of 100,000 expenses, that is 100,000 moves for one new entry.
+| Call | Speed | Why |
+| --- | --- | --- |
+| `get(i)` | Always fast | The slots are side by side and equally wide, so the place to read is calculated at once |
+| `add(x)` at the end | Usually fast | The whole array is copied only when it is full |
+| `add(0, x)` at the front | Slow | Every element shifts one slot to the right: 100,000 expenses, 100,000 moves |
 
 ## Your turn
 

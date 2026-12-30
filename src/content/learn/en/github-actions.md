@@ -4,13 +4,13 @@ goal: On every push, another machine runs all your tests, and only a green resul
 minutes: 40
 ---
 
-It is ten to six. You fix one error message, decide it is too small to bother with the tests, and push. The next morning `main` is broken, and the person who finds out is somebody else who has just pulled the code.
-
-Everybody forgets sometimes, so teams let another machine run the tests automatically whenever there is new code. This is called CI (continuous integration), and GitHub has a service for it, GitHub Actions.
+It is ten to six. You fix one error message and push without running the tests. The next morning `main` is broken, and somebody else finds out. GitHub Actions runs the tests for you whenever there is new code, which is called CI (continuous integration).
 
 ## Write a GitHub Actions workflow that runs the tests
 
-Create a branch `add-ci`, then create the file below. The path matters, because GitHub looks only in `.github/workflows`:
+**With this YAML file in `.github/workflows`, GitHub runs all your tests on every pull request.**
+
+Create a branch `add-ci`, then create the file at exactly this path, because GitHub looks only there:
 
 ```yaml file=".github/workflows/ci.yml"
 name: CI
@@ -38,9 +38,14 @@ jobs:
       - run: ./mvnw -B verify
 ```
 
-The whole file is a workflow, an automated process that GitHub runs for you. `on` says when to run: for new commits on `main` and for pull requests. `permissions` lets the workflow only read the code.
-
-Under `jobs` there is one job called `test`, which runs its steps in order. A `uses` line runs a ready-made step that somebody else wrote, called an action: `checkout` downloads your code, `setup-java` installs JDK 25 and keeps the Maven libraries for next time. A `run` line is a command of your own. `verify` compiles, runs every test and packs the jar, and `-B` tells Maven not to stop and ask questions.
+| In the file | Meaning |
+| --- | --- |
+| The whole file | A workflow, an automated process |
+| `on` | Run for new commits on `main` and for pull requests |
+| `permissions` | The workflow may only read the code |
+| `jobs` | One job called `test`, made of steps that run in order |
+| `uses` | A ready-made step, called an action: download the code, install JDK 25, keep the Maven libraries for next time |
+| `run` | Your own command. `verify` compiles, runs every test, packs the jar, and `-B` tells Maven not to stop and ask questions |
 
 Push the branch and open a pull request:
 
@@ -52,9 +57,9 @@ gh pr create --fill
 gh pr checks --watch
 ```
 
-The last command waits for the workflow to finish and reports the result: green means it passed, red means something failed. To read the log of each step, open the page of the pull request and click `test`.
+The last command waits and reports the result: green means it passed, red means something failed. To read the log, open the pull request and click `test`.
 
-If you work on Windows, the first run often fails with `./mvnw: Permission denied`. Linux only runs files that have the execute permission, and Windows has no such permission, so Git has not recorded it. Set it once, then commit:
+On Windows you often get `./mvnw: Permission denied`. Linux only runs files that have the execute permission, and Windows has no such permission, so Git has not recorded it. Set it once, then commit:
 
 ```bash
 git update-index --chmod=+x mvnw
@@ -62,15 +67,19 @@ git update-index --chmod=+x mvnw
 
 ## A runner is a fresh virtual machine that checks exit codes
 
-The machine that runs a job is called a runner. Here it is a Linux virtual machine created for this job and deleted afterwards. It does not have your database, your `.env` or the file you forgot to commit. That is why tests that pass on the runner tell you more than tests that pass on your machine.
+**Every job runs on a new virtual machine, so a pass there tells you more than a pass on your own machine.**
 
-The runner does not read the log to learn that a test failed. It looks at the exit code: every command returns a number when it ends, and 0 means success. When a test fails, Maven returns a number other than 0, that step turns red, the later steps are skipped, and the job is red.
+That machine is called a runner, and it is deleted when the job ends. It does not have your database, your `.env` or the file you forgot to commit.
 
-If a test sometimes passes and sometimes fails although the code has not changed, do not keep re-running it until it is green. Usually the test has a real fault, such as depending on the time of day or on the order in which tests run.
+Every command returns a number when it ends, the exit code, and 0 means success. When a test fails, Maven returns another number, that step turns red, the later steps are skipped, and the job is red.
+
+If a test sometimes passes and sometimes fails although the code has not changed, do not re-run it until it is green. Usually it has a real fault, such as depending on the time of day or on the order of the tests.
 
 ## Build a Docker image and push it to GHCR after tests pass
 
-Add a second job that builds the image and sends it to GHCR, GitHub's registry (a store for images). YAML reads structure from indentation, so `image` must be indented exactly like `test`. If it is one space off, GitHub reports `Invalid workflow file` in the Actions tab.
+**With `needs: test`, the `image` job runs only after the tests pass, so code with failing tests never becomes an image.**
+
+The second job sends the image to GHCR, GitHub's registry (a store for images). Indent `image` exactly like `test`; one space off, and GitHub reports `Invalid workflow file` in the Actions tab.
 
 ```yaml file=".github/workflows/ci.yml"
   image:
@@ -107,8 +116,6 @@ Add a second job that builds the image and sends it to GHCR, GitHub's registry (
           cache-to: type=gha,mode=max
 ```
 
-The line that matters is `needs: test`: the `image` job runs only when the `test` job passes, so code with failing tests never becomes an image. The `if` adds another limit: only a push to `main` makes an image.
-
 ```mermaid
 flowchart LR
     A["git push"] --> B["GitHub reads ci.yml"]
@@ -118,11 +125,15 @@ flowchart LR
     D --> F["GHCR"]
 ```
 
-Two jobs are two machines, so `image` has to `checkout` the code again. A new runner keeps nothing from last time, so `cache-from` and `cache-to` store the layers (the pieces an image is made of) to make the next build faster.
+| In the `image` job | Meaning |
+| --- | --- |
+| `if` | Only a push to `main` makes an image |
+| `checkout` | Two jobs are two machines, so download the code again |
+| `cache-from`, `cache-to` | Store the layers (the pieces an image is made of) to make the next build faster |
+| `GITHUB_TOKEN` | A temporary password GitHub creates for each job and cancels when it ends |
+| `tags` | Two tags (version labels): `latest` always moves to the newest version, the commit id tells you which code the image came from |
 
-`GITHUB_TOKEN` is a temporary password that GitHub creates for each job and cancels when the job ends, so there is nothing for you to store. Every image gets two tags (version labels): `latest` and the id of the commit. `latest` always moves to the newest version, while the commit id tells you which code an image was built from.
-
-Public repositories use GitHub's standard runners for free. Private ones get a number of free minutes each month, and once they are used up, jobs stop running unless you pay for more.
+Public repositories use the standard runners for free. Private ones get a number of free minutes each month, and once they are used up, jobs stop running unless you pay for more.
 
 ## Your turn
 

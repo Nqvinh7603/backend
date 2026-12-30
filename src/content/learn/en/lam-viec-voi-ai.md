@@ -12,11 +12,13 @@ public void delete(Long ownerId, Long id) {
 }
 ```
 
-It compiles. You try deleting an empty category, and it works. You try one that still has expenses, get a 409, and nothing is lost. The method is short and looks like the ones around it. But it is not ready to merge.
+Deleting an empty category works. Deleting one that still has expenses gives a 409, and nothing is lost. But this code is not ready to merge.
 
 ## The missing permission check in AI-written code
 
-Look at the first parameter again. The method takes `ownerId` but never uses it, so anybody who is logged in can delete somebody else's category. With a single account you would never notice. A test with two users catches it at once:
+**Wrong code from an AI is still tidy and in the right style, so check the rules you never told it.**
+
+The method takes `ownerId` but never uses it, so anybody who is logged in can delete somebody else's category. With a single account you would never notice. A test with two users catches it at once:
 
 ```text
 CategoryDeleteTest.refusesToDeleteTheCategoryOfSomebodyElse
@@ -24,11 +26,15 @@ expected: 404
  but was: 204
 ```
 
-Changing it to `categories.delete(find(ownerId, id));` fixes it, because `find` only looks among the categories of `ownerId`. A language model continues a piece of text in the most plausible way, based on the enormous amount of text it was trained on. So even its wrong code is tidy and in the right style. And the rule "only the owner may delete" is something you never told it.
+Change it to `categories.delete(find(ownerId, id));`, because `find` only looks among the categories of `ownerId`.
+
+A language model continues a piece of text in the most plausible way, based on the enormous amount of text it was trained on. You never told it that only the owner may delete.
 
 ## How an AI agent works: a loop that calls tools
 
-An AI agent is such a model with permission to use tools: read files, change files, run commands. Inside, it is a loop: the model picks an action, a tool carries it out, and the result goes back to the model. The program below simulates that loop, with the model's answers written in advance:
+**An AI agent is a language model that may use tools: read files, change files, run commands.**
+
+It runs in a loop: the model picks an action, a tool carries it out, and the result goes back to the model. This program simulates that loop, with the model's answers written in advance:
 
 ```java run
 import java.util.ArrayList;
@@ -84,11 +90,13 @@ public class Main {
 5. done
 ```
 
-The model knows only what is in `history`. A rule you did not write or a file it did not open does not exist for it. In turn 3 it knew it had to keep fixing because of a red test, meaning a test that failed. Without tests, it stops when the code looks finished.
+The model knows only what is in `history`, not a rule you did not write or a file it did not open. In turn 3 it kept fixing because of a red test, meaning a test that failed. Without tests, it stops when the code looks finished.
 
 ## How to write a prompt with rules, limits and tests
 
-The request you send to an AI is called a prompt. The agent knows nothing about your project yet, so the prompt has to state everything it needs. Here is the same task again:
+**A prompt must state the rules, an example, the limits and the check, because the agent knows nothing about your project yet.**
+
+A prompt is the request you send to an AI. Here is the same task again:
 
 ```text
 Task: add DELETE /api/categories/{id}.
@@ -106,26 +114,33 @@ Check: write CategoryDeleteTest for all three rules, modelled on ExpenseFlowTest
 Run ./mvnw verify and show me the result.
 ```
 
-The rules state things you can check: which status code comes back, and whether the data is kept or gone. "Read first" points to an example to follow. "Do not" keeps the change small enough for you to read all of it. The check lets it find and fix its own mistakes before you read the code.
+| Part | What it is for |
+| --- | --- |
+| Rules | State what you can check |
+| Read first | Points to an example to follow |
+| Do not | Keeps the change small enough to read in full |
+| Check | The agent finds and fixes its own mistakes before you read |
 
-Rules that every task needs, such as "money is a whole number of đồng", go into a file in the root folder. Many agents read `AGENTS.md` or `CLAUDE.md` by themselves when they start.
+Rules that every task needs go into `AGENTS.md` or `CLAUDE.md` in the root folder. Many agents read that file by themselves when they start.
 
-Some things should not be handed to an agent. Do not paste `.env`, tokens or user data into a chat, do not let an agent SSH into the live server, and type commands that delete data yourself.
+Do not paste `.env`, tokens or user data into a chat, do not let an agent SSH into the live server, and type commands that delete data yourself.
 
 ## How to review AI-written code before merging
 
-Let the agent work on a branch of its own. When it says it is done, look at the changes against `main`:
+**Read the tests first, then the code, and merge only when you have read all of it.**
+
+Let the agent work on a branch of its own, then look at the changes against `main`:
 
 ```bash
 git status
 git diff main
 ```
 
-Read the tests first. If a test was deleted, loosened, or only compares with what a mock (a fake object in tests) returned, a green result proves nothing. Then read the code, and look hardest at four things: who may do this, money, migrations, and what happens if it fails halfway.
+1. Read the tests. If a test was deleted, loosened, or only compares with what a mock (a fake object in tests) returned, a green result proves nothing.
+2. Read the code, and look hardest at who may do this, money, migrations, and what happens if it fails halfway.
+3. Check method names and version numbers in the official documentation. AI often writes old names such as `@MockBean` and `spring-boot-starter-web`. In Spring Boot 4 they are `@MockitoBean` and `spring-boot-starter-webmvc`.
 
-The model learned from a lot of old code, so it often writes old names such as `@MockBean` or `spring-boot-starter-web`. With Spring Boot 4 you use `@MockitoBean` and `spring-boot-starter-webmvc`. Check method names and version numbers in the official documentation.
-
-Reading like this takes time, sometimes longer than the agent took to write. But when the app breaks, you are the one who has to fix it.
+Reading like this sometimes takes longer than the agent took to write. But when the app breaks, you are the one who has to fix it.
 
 ## Your turn
 

@@ -4,23 +4,26 @@ goal: Follow a process from the task to working code, and say what you are think
 minutes: 35
 ---
 
-At home you can write the code. With someone watching, you cannot think of anything, and you type and delete, type and delete. It happens to good programmers too. What helps is a fixed order of steps, practised until you no longer have to recall it.
-
-Today's task: "Given a list of amounts and a budget, find two expenses that add up to exactly the budget."
+At home you can write the code, but with someone watching you cannot think of anything. What helps is a fixed order of steps, practised until you know it by heart.
 
 ## Restate the task and work an example before writing code
 
-If you start typing at once, you may finish before finding out that you misread the task. First say it back in your own words, and ask about what it leaves out:
+**Say the task back, ask what it leaves out and work an example by hand, so you catch a misreading before coding.**
+
+Today's task: "Given a list of amounts and a budget, find two expenses that add up to exactly the budget."
 
 > So I return the positions of two different expenses? If several pairs work, is any of them fine? What do I return if there is none? How long can the list be?
 
-Suppose the answers are: yes, any pair is fine, an empty array if there is none, and the list may be very long.
+Suppose the answers are: yes, any pair is fine, an empty array if there is none, and the list may be very long. Work by hand with `120, 45, 80, 35` (thousands of đồng) and a budget of `125`:
 
-Then do a small example by hand. In thousands of đồng: `120, 45, 80, 35`, budget `125`. Adding 120 to each number after it gives 165, 200 and 155, and none of them is 125. Adding 45 and 80 gives 125. So the answer is positions 1 and 2 (counting from 0).
+1. 120 plus each number after it gives 165, 200 and 155, and none of them is 125.
+2. 45 plus 80 gives 125. The answer is positions 1 and 2 (counting from 0).
 
 ## Write the O(n²) solution with two loops first
 
-What you just did by hand is two nested loops. It is slow but correct, so write it first, talking as you go:
+**Write the slow but correct solution first, talking as you go, then work out how much time it takes.**
+
+What you just did by hand is two nested loops:
 
 ```java run
 import java.util.Arrays;
@@ -50,11 +53,13 @@ public class Main {
 
 `j` starts at `i + 1`, so no expense is paired with itself.
 
-Next, say how much time it takes. With no answer in the list you have to try every pair: 45 pairs for 10 expenses, but already 499,500 for 1,000. Make the list 10 times longer and the work grows about 100 times, written O(n²) for short. The task said the list may be very long, so you need another way.
+With no answer you have to try every pair: 45 pairs for 10 expenses, 499,500 for 1,000. A list 10 times longer means about 100 times the work, written O(n²), which is too slow for a very long list.
 
 ## Use a HashMap to bring the time down to O(n)
 
-When you look at 80, you need to find 45, because `125 - 80 = 45`. A `HashMap` tells you at once whether you have seen 45 and at which position, without searching the list again. So one pass through the list is enough, storing each number in the map as you go:
+**A `HashMap` tells you at once whether you have seen a number and where, so one pass through the list is enough.**
+
+When you look at 80, you need to find 45, because `125 - 80 = 45`. The map stores the numbers seen so far, amount as key, position as value:
 
 ```java trace
 import java.util.Arrays;
@@ -85,9 +90,13 @@ public class Main {
 [1, 2]
 ```
 
-The keys of `seen` are amounts and the values are positions. A list 10 times longer now means only 10 times the work, written O(n). In exchange it uses more memory, because the map may end up holding almost the whole list.
+A list 10 times longer now means only 10 times the work, written O(n). In exchange, the map may hold almost the whole list in memory.
 
-Passing the example is not the end. Look for hard cases yourself and say them aloud. With an empty list the loop never runs and the method returns an empty array. With two 50s and a budget of 100, the first is already in the map when you reach the second. The remaining case is a single 50. If you happen to put it into the map before looking, it gets paired with itself:
+Once the example passes, look for hard cases and say them aloud:
+
+- An empty list: the loop never runs and the method returns an empty array.
+- Two 50s and a budget of 100: the first is already in the map when you reach the second.
+- A single 50: if you put it into the map before looking, it gets paired with itself, as below.
 
 ```java run
 import java.util.HashMap;
@@ -117,9 +126,9 @@ So look in the map first, and put the number in afterwards.
 
 ## Say where you are stuck and follow the seven steps
 
-The interviewer wants to see how you work, and the code is only one part of that. If you stay silent, they do not know what you are thinking and cannot give you a hint. When you are stuck, say exactly where, for example: "I need to know whether I have seen this number, without searching again".
+**When you are stuck, say exactly where, because an interviewer cannot give a hint if you stay silent.**
 
-Here are the seven steps you just went through, for practice:
+For example: "I need to know whether I have seen this number, without searching again". Seven steps to practise:
 
 1. Say the task back.
 2. Ask about the input: can it be empty, how big is it, are there duplicates?

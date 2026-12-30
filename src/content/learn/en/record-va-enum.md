@@ -4,13 +4,11 @@ goal: Write short data types with records, and allow only a fixed list of choice
 minutes: 16
 ---
 
-The class `Expense` only has to carry three values, and still you write the fields, the constructor and a method to read each field. When all that is done you print one expense, and the screen says `Main$Expense@5e91993f`, which tells you nothing about its contents.
-
-At the end of the month you add up the money by category and find another problem. The category is a string. Some days you typed "Food", other days "food", and your spending on meals is split into two groups.
-
-Java has `record` for the first problem and `enum` for the second.
+The class `Expense` only holds three values, and still you write the fields, the constructor and a method to read each field. The category is a string, "Food" some days and "food" on others, so your spending on meals is split into two groups. Java has `record` for the first problem and `enum` for the second.
 
 ## Declare a record instead of a class that only holds data
+
+**A `record` is a kind of class made for holding data: you list the fields, and Java generates the rest.**
 
 ```java run
 enum Category {
@@ -37,16 +35,18 @@ true
 false
 ```
 
-`record Expense(String note, Category category, int amount)` declares a record, a kind of class made for holding data. You list the type and name of each field, and Java generates the rest:
+| Java generates | What it is for |
+| --- | --- |
+| `private final` fields and a constructor | Taking all three values |
+| `note()`, `category()`, `amount()` | Reading each field, with no `get` in the name |
+| `toString()` | Printing the object readably, not as `Main$Expense@5e91993f` |
+| `equals()` | Comparing field by field |
 
-- three `private final` fields and a constructor that takes all three values;
-- three methods for reading, `note()`, `category()` and `amount()`, named after the fields without `get`;
-- `toString()`, the method called when you print an object, so the output is now readable;
-- `equals()`, which compares field by field.
-
-The last two lines of the output show how `equals` differs from `==`. The two coffees have the same contents, so `equals` gives `true`. They are still two objects, so `==` gives `false`.
+The two coffees have the same contents, so `equals` gives `true`. They are still two objects, so `==` gives `false`.
 
 ## Create a new record to change a value
+
+**The fields of a record cannot be reassigned. For a different value, create a new record.**
 
 The coffee was 35,000 and you typed 53,000. Try to correct it:
 
@@ -64,7 +64,9 @@ void main() {
 error: cannot assign a value to final variable amount
 ```
 
-The fields of a record are `final`, so they cannot be reassigned once the record exists. (With the record in its own file, the message is `amount has private access in Expense`.) To get the right price, you create a new record. Step through to see object `#1` stay as it was while object `#2` has the right price. Calling `note()` jumps to the `record` line, because Java generated that method from it.
+The fields of a record are `final`, so they cannot be reassigned once it exists. (With the record in its own file, the error is `amount has private access in Expense`.)
+
+Step through to see object `#1` stay as it was while object `#2` has the right price. Calling `note()` jumps to the `record` line, because Java generated that method from it.
 
 ```java trace
 record Expense(String note, int amount) {
@@ -83,15 +85,15 @@ void main() {
 35000
 ```
 
-You have to create a new object, but in return you can pass this expense to any method without worrying that the method changes it, as happened to Lan's wallet in the lesson References and null. There is one exception: if a field holds an object that can be changed, such as an array, the contents of that object can still change.
-
-For an object whose values change many times under its own rules, like the wallet with `withdraw`, keep writing an ordinary class.
+- You can pass a record to any method without worrying that its data gets changed, as happened to Lan's wallet in the lesson References and null.
+- One exception: if a field holds an array, or another object that can be changed, its contents can still change.
+- For an object whose values change many times under its own rules, like the wallet with `withdraw`, keep using an ordinary class.
 
 ## Use an enum for a fixed list of values
 
-An `enum` is a type with a fixed list of values that you name, like a drop-down on a form. A `Category` variable can only be one of those three values, or `null`. Mistype it as `Category.FOD` and the code does not compile, so one category can no longer end up under two names.
+**An `enum` is a type with a fixed list of values, so a mistyped name does not compile.**
 
-Each value of an enum is one single object, created once when the enum is first used. That makes `==` the right way to compare enums. And being objects, they can carry data, such as a label to print:
+A `Category` variable can only be one of the listed values, or `null`. Each value is one single object, so comparing with `==` is right, and it can carry data such as a label:
 
 ```java run
 enum Category {
@@ -125,9 +127,13 @@ Getting around: 800000
 Books: 500000
 ```
 
-`FOOD("Food")` calls the enum's constructor with that label. The last value is followed by `;` because more code comes after it. `Category.values()` returns an array of all the values, in the order you wrote them.
+| Code | Meaning |
+| --- | --- |
+| `FOOD("Food")` | Calls the enum's constructor with that label |
+| `;` after the last value | Needed because more code comes after it |
+| `Category.values()` | An array of all the values, in the order you wrote them |
 
-The `switch` in `monthlyLimit` works without a `default`, because the compiler knows that `Category` has only three values. That helps when you add a category for gifts:
+The `switch` above needs no `default`, because the compiler knows that `Category` has only three values. Add a category for gifts, forget the `switch`, and it tells you at once:
 
 ```java fails
 enum Category {
@@ -151,7 +157,7 @@ void main() {
 error: the switch expression does not cover all possible input values
 ```
 
-The compiler points at the `switch` that is missing a `case`. Had you written `default -> 0` to be on the safe side, the code would compile and gifts would get a limit of 0 without any warning. When you can list every value, leave out `default`.
+Had you written `default -> 0`, the code would compile and gifts would get a limit of 0 without anyone knowing. When you can list every value, leave out `default`.
 
 ## Your turn
 

@@ -4,15 +4,13 @@ goal: Run tests on a real PostgreSQL to catch SQL mistakes, and try the whole ap
 minutes: 50
 ---
 
-Thanks to `@EntityGraph`, `search` loads a page of expenses with their category names in just 2 SQL statements. Next month somebody tidies up the code and deletes that line. A page with 3 categories now sends 5, the app gets slower, and the tests you have written are all still green.
-
-A mock only gives back the results you set up, so it has no idea which SQL is sent or which column has just been renamed. To check those things, you have to run the SQL on PostgreSQL. A test that runs several parts together like this is called an integration test.
+Thanks to `@EntityGraph`, `search` loads a page of expenses with their category names in just 2 SQL statements. Next month somebody deletes that line, a page with 3 categories now sends 5, and the tests are all still green. A mock only gives back the results you set up, so to check SQL you have to run it on PostgreSQL.
 
 ## Start a separate PostgreSQL for tests with Testcontainers
 
-The database in `compose.yaml` holds your own data, so keep the tests out of it. Testcontainers is a Java library that controls Docker: before the tests run it starts a new, empty PostgreSQL container, and afterwards it removes it.
+**Testcontainers starts a new, empty PostgreSQL before the tests and removes it afterwards, so your own data is never touched.**
 
-Add three libraries to `pom.xml`, each with `<scope>test</scope>`:
+A test that runs several parts together is called an integration test. Testcontainers is a Java library that controls Docker. Add three libraries to `pom.xml`, each with `<scope>test</scope>`:
 
 - `spring-boot-starter-data-jpa-test`, group `org.springframework.boot`, to test the database layer alone.
 - `spring-boot-testcontainers`, same group, to connect a container to Spring.
@@ -33,7 +31,7 @@ public class TestcontainersConfiguration {
 }
 ```
 
-`PostgreSQLContainer` comes from `org.testcontainers.postgresql`. `@TestConfiguration` is a `@Configuration` used only by the tests that `@Import` it. Because of `@ServiceConnection`, Spring Boot gets the address and password from the container at startup and uses them instead of the three `spring.datasource` lines.
+`PostgreSQLContainer` comes from `org.testcontainers.postgresql`. Tests that need this class `@Import` it. `@ServiceConnection` takes the address and password from the container, in place of the three `spring.datasource` lines.
 
 Open Docker before you run the tests. If you forget, the log says `Could not find a valid Docker environment`. When everything works, the log, shortened, looks like this:
 
@@ -43,13 +41,15 @@ Container is started (JDBC URL: jdbc:postgresql://localhost:32771/test?loggerLev
 Migrating schema "public" to version "1 - create expense"
 ```
 
-The port is a random number, so it does not clash with your port 5432. The last line is Flyway running your real migration files, which means that a broken migration turns every test in this lesson red.
+The port is a random number, so it does not clash with your port 5432. The last line is Flyway running your real migration files, so a broken migration turns every test in this lesson red.
 
-Many projects you find online use H2, a small database that runs inside the Java program. H2 starts faster, but it does not understand SQL exactly as PostgreSQL does, so a test that is green with H2 does not prove that the SQL works on the server.
+Many projects use H2, a small database that runs inside the Java program. H2 starts faster, but it does not understand SQL exactly as PostgreSQL does, so a green test does not prove that the SQL works on the server.
 
 ## Count SQL statements in @DataJpaTest to catch N+1
 
-Create `ExpenseRepositoryTest.java` next to `ExpenseServiceTest`:
+**The test requires Hibernate to send exactly 2 SQL statements, so it turns red if the N+1 problem comes back.**
+
+N+1 here means one more SQL statement for each category. Create `ExpenseRepositoryTest.java` next to `ExpenseServiceTest`:
 
 ```java
 // Only the database layer. Each test runs in a transaction that is rolled back at the end.
@@ -97,15 +97,20 @@ class ExpenseRepositoryTest {
 }
 ```
 
-`@DataJpaTest` creates only the beans of the database layer, wraps each test in a transaction and then does a `ROLLBACK`. The method with `@BeforeEach` runs before every test, here to write five expenses. `TestEntityManager` writes entities without going through the repository you are testing.
+| Part | Job |
+| --- | --- |
+| `@DataJpaTest` | Creates only the beans of the database layer, wraps each test in a transaction and then does a `ROLLBACK` |
+| `@BeforeEach` | Runs before every test, here to write five expenses |
+| `TestEntityManager` | Writes entities without going through the repository you are testing |
+| `Statistics` (`org.hibernate.stat`) | Counts the SQL statements Hibernate prepares for sending |
 
-`Statistics` (`org.hibernate.stat`) is where Hibernate counts the SQL statements it prepares for sending, and the test requires that number to be 2. If the N+1 problem comes back, with one more SQL statement for each category, the test turns red.
-
-The lines `flush` and `clear` look unnecessary, but they have to stay. Within one transaction, JPA keeps the entities it has just saved in memory. `flush` sends any waiting writes to the database, and `clear` removes the entities from that memory. Without `clear`, the categories are already in memory, JPA needs no SQL to load them, and the test cannot detect an N+1.
+The lines `flush` and `clear` look unnecessary, but they have to stay. `flush` sends any waiting writes to the database, and `clear` removes the entities JPA keeps in memory. Without `clear`, JPA takes the categories from memory and the test cannot detect an N+1.
 
 ## Test the whole app with @SpringBootTest and two users
 
-Now the whole app: Lan and Minh both register and log in, and Minh tries to look at Lan's expense. The app needs `JWT_SECRET`, so give the tests a key of their own in `src/test/resources/config/application.properties`:
+**`@SpringBootTest` runs the whole app without mocks, and nothing is rolled back, so each test uses its own email.**
+
+Lan and Minh both register and log in, then Minh tries to look at Lan's expense. The app needs `JWT_SECRET`, so give the tests a key of their own in `src/test/resources/config/application.properties`:
 
 ```properties
 # Added on top of src/main/resources/application.properties when tests run.
@@ -114,7 +119,7 @@ app.jwt.secret=only-for-tests-only-for-tests-only-for-tests
 
 Make sure the file is in the `config` folder. Placed directly in `src/test/resources`, it would hide the main settings file, because it has the same name.
 
-Create `ApiClient.java` next to `TestcontainersConfiguration`. This class calls the API on behalf of one signed-in user:
+Create `ApiClient.java` next to `TestcontainersConfiguration`, to call the API on behalf of one signed-in user:
 
 ```java
 /** Calls the API as one signed-in user, so that the tests read like a story. */
@@ -171,7 +176,7 @@ public class ApiClient {
 }
 ```
 
-With it, `ExpenseFlowTest.java` is short and contains only the steps of the situation being tested:
+Then create `ExpenseFlowTest.java`:
 
 ```java
 // The whole app with a real PostgreSQL. Only the network between client and server is missing.
@@ -198,9 +203,9 @@ class ExpenseFlowTest {
 }
 ```
 
-`@SpringBootTest` creates every bean, as when the app runs, and `@AutoConfigureMockMvc` adds the `MockMvcTester`. There are no mocks left here: tokens are really signed and really checked.
+`@AutoConfigureMockMvc` adds the `MockMvcTester`. Tokens are really signed and really checked.
 
-There is no `ROLLBACK` either. Every request commits by itself, as it does when the app really runs, and the rows stay until the container is removed. That is why each test uses its own email and checks only data it created. A check like "the whole table has exactly 3 rows" holds only when the test runs alone.
+Every request commits by itself, and the rows stay until the container is removed. That is why each test checks only data it created. A check like "the whole table has exactly 3 rows" holds only when the test runs alone.
 
 ## Your turn
 

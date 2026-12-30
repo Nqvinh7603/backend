@@ -4,9 +4,11 @@ goal: Tính tiền không lệch một đồng, và dùng đúng kiểu cho ngà
 minutes: 17
 ---
 
-Ngân hàng thu phí thẻ 1,5% trên 1.234.567 đồng. Bài Biến đã dặn đừng dùng `double` cho tiền, mà `long` chỉ chứa số nguyên nên không giữ được số 1,5. Java có kiểu `BigDecimal` cho việc này.
+Ngân hàng thu phí thẻ 1,5% trên 1.234.567 đồng. Bài Biến đã dặn đừng dùng `double` cho tiền, mà `long` thì không giữ được số 1,5. Java có kiểu `BigDecimal` cho việc này.
 
 ## Tính phí phần trăm bằng BigDecimal và RoundingMode
+
+**`BigDecimal` là kiểu số thập phân chính xác. Khi chia, luôn ghi rõ cách làm tròn.**
 
 ```java run
 void main() {
@@ -23,7 +25,7 @@ void main() {
 Phí: 18519
 ```
 
-`BigDecimal` là kiểu số thập phân chính xác. Nó là object nên không dùng được `+ - * /`, bạn gọi `add`, `subtract`, `multiply`, `divide`. Phí đúng là 18518,505. Hai tham số cuối của `divide` yêu cầu giữ 0 chữ số sau dấu phẩy và làm tròn lên khi phần lẻ từ 0,5 trở lên (`HALF_UP`), nên ra 18519.
+`BigDecimal` là object nên bạn gọi `add`, `subtract`, `multiply`, `divide` thay cho `+ - * /`. Phí đúng là 18518,505. Hai tham số cuối của `divide` yêu cầu giữ 0 chữ số sau dấu phẩy và làm tròn lên khi phần lẻ từ 0,5 trở lên (`HALF_UP`).
 
 Nếu bỏ hai tham số đó, phép chia hết vẫn chạy, còn phép chia không hết thì ném exception:
 
@@ -37,13 +39,13 @@ void main() {
 java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
 ```
 
-100.000 chia 3 ra 33333,333… dài vô tận, không có kết quả chính xác để trả về. Khi chia, luôn ghi rõ cách làm tròn.
+100.000 chia 3 ra 33333,333… dài vô tận, không có kết quả chính xác để trả về.
 
 Riêng tổng chi thì vẫn lưu bằng `long`, vì tiền Việt không có phần lẻ. Dùng `BigDecimal` khi có lãi suất, phần trăm hay đô la.
 
 ## Tạo BigDecimal từ chuỗi và so sánh bằng compareTo
 
-Ví dụ này cho thấy vì sao viết `"1.5"` trong ngoặc kép, không đưa thẳng `double` vào:
+**Tạo `BigDecimal` từ chuỗi để số không bị lệch, và so giá trị bằng `compareTo`, đừng dùng `equals`.**
 
 ```java run
 void main() {
@@ -59,9 +61,9 @@ void main() {
 0.3
 ```
 
-`double` lưu số theo hệ nhị phân (chỉ có 0 và 1), và 0,1 viết theo hệ đó thì dài vô tận, giống 1/3 trong hệ mười. `double` chỉ giữ số gần nhất. Ở dòng thứ hai, 0.1 là một `double` nên đã lệch trước khi thành `BigDecimal`. Tạo từ chuỗi thì không lệch, vì `BigDecimal` lưu đúng các chữ số bạn viết, kèm số chữ số đứng sau dấu phẩy, gọi là scale. Tạo từ `long` như `new BigDecimal(total)` cũng chính xác.
+`double` lưu số theo hệ nhị phân (chỉ có 0 và 1), 0,1 viết theo hệ đó dài vô tận nên chỉ giữ được số gần nhất. Ở dòng thứ hai, 0.1 đã lệch trước khi thành `BigDecimal`. Tạo từ chuỗi hoặc từ `long` thì chính xác.
 
-Vì `equals` so cả scale nên hai số bằng nhau vẫn có thể bị coi là khác:
+`BigDecimal` lưu kèm số chữ số đứng sau dấu phẩy, gọi là scale, và `equals` so cả scale:
 
 ```java run
 void main() {
@@ -77,11 +79,11 @@ false
 true
 ```
 
-2.5 có scale 1, 2.50 có scale 2, `equals` coi là khác. Muốn so giá trị thì dùng `compareTo`: 0 là bằng, số âm là nhỏ hơn, số dương là lớn hơn.
+2.5 có scale 1, 2.50 có scale 2. `compareTo` chỉ so giá trị: 0 là bằng, số âm là nhỏ hơn, số dương là lớn hơn.
 
 ## Cộng tháng, so sánh và định dạng ngày với LocalDate
 
-Nếu lưu ngày chi thành chuỗi `"31/1/2026"` thì Java không cộng thêm một tháng được. `LocalDate`, kiểu ngày không kèm giờ, thì cộng được:
+**`LocalDate` là kiểu ngày không kèm giờ, cộng tháng và so sánh được. Mỗi phép cộng trả về một ngày mới, bạn phải gán lại.**
 
 ```java run
 void main() {
@@ -101,7 +103,12 @@ true
 true
 ```
 
-`plusMonths` biết tháng 2 năm 2026 chỉ có 28 ngày nên trả về 28/2. `YearMonth` là một tháng của một năm, hợp để lọc báo cáo tháng. In ra theo kiểu Việt Nam thì đưa mẫu `dd/MM/yyyy`, nhớ `MM` viết hoa là tháng, `mm` viết thường là phút. `LocalDate.parse` đọc dạng năm-tháng-ngày, gặp ngày không có thật như `2026-02-30` thì ném `DateTimeParseException`.
+| Viết | Nghĩa |
+| --- | --- |
+| `plusMonths(1)` | Cộng một tháng. Tháng 2 năm 2026 chỉ có 28 ngày nên ra 28/2 |
+| `YearMonth` | Một tháng của một năm, hợp để lọc báo cáo tháng |
+| `dd/MM/yyyy` | Mẫu in ngày kiểu Việt Nam. `MM` là tháng, `mm` là phút |
+| `parse` | Đọc dạng năm-tháng-ngày. Ngày không có thật như `2026-02-30` thì ném `DateTimeParseException` |
 
 Dời ngày hẹn trả tiền thêm một tuần. Lần gọi `plusDays` đầu không làm ngày hẹn đổi:
 
@@ -120,11 +127,13 @@ void main() {
 2027-01-03
 ```
 
-Các kiểu ngày giờ và `BigDecimal` giống `String`: object đã tạo thì không thay đổi được (immutable). `plusDays` trả về một ngày mới, bạn phải gán kết quả đó vào biến.
+Các kiểu ngày giờ và `BigDecimal` giống `String`: object đã tạo thì không thay đổi được (immutable).
 
 ## Lưu thời điểm bằng Instant và đổi múi giờ bằng ZoneId
 
-Một đơn hàng tạo lúc 1 giờ 30 sáng ngày 27 ở Sài Gòn. Ở London lúc đó vẫn là ngày 26. Muốn ghi lúc một việc xảy ra để ở nước nào đọc cũng hiểu là cùng một thời điểm, dùng `Instant`:
+**Lưu lúc một việc xảy ra bằng `Instant`. Muốn biết đó là ngày nào thì phải chọn múi giờ bằng `atZone`.**
+
+Một đơn hàng tạo lúc 1 giờ 30 sáng ngày 27 ở Sài Gòn. Ở London lúc đó vẫn là ngày 26:
 
 ```java run
 void main() {
@@ -139,9 +148,9 @@ void main() {
 2026-12-26
 ```
 
-`Instant` đếm thời gian từ đầu năm 1970 theo UTC, giờ chuẩn quốc tế mà các múi giờ dựa vào, và không kèm múi giờ nào. Chữ `Z` trong chuỗi nghĩa là UTC, `T` ngăn ngày với giờ. Muốn biết đó là ngày nào, bạn phải chọn múi giờ bằng `atZone`.
+`Instant` đếm thời gian từ đầu năm 1970 theo UTC, giờ chuẩn quốc tế mà các múi giờ dựa vào. Trong chuỗi, `Z` nghĩa là UTC, `T` ngăn ngày với giờ.
 
-Còn một kiểu nữa là `LocalDateTime`, có ngày và giờ nhưng không cho biết ở múi giờ nào. Nó hợp với lịch hẹn "9 giờ sáng", không hợp để ghi lúc tạo đơn.
+`LocalDateTime` có ngày và giờ nhưng không cho biết múi giờ. Nó hợp với lịch hẹn "9 giờ sáng", không hợp để ghi lúc tạo đơn.
 
 ## Tự làm
 

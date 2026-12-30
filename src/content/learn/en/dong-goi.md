@@ -22,11 +22,11 @@ void main() {
 -400000
 ```
 
-A wallet's balance must not be negative, yet the program carries on without an error. One `if` that checks the balance would fix this line. But if 20 places in the code take money out, you have to remember to add the `if` to all 20.
+A balance must not be negative, yet the program carries on without an error. If 20 places in the code take money out, you have to remember to add an `if` that checks the balance to all 20.
 
 ## A private field makes all code withdraw through withdraw()
 
-A safer way is to stop outside code from changing `balance` directly. The class `Wallet` gets a method `withdraw`, which checks the balance before it subtracts. Every withdrawal has to call it, so the `if` is written only once:
+**With `balance` set to `private`, every withdrawal has to go through `withdraw`, so the `if` is written only once.**
 
 ```java run
 class Wallet {
@@ -59,17 +59,20 @@ true
 70000
 ```
 
-The withdrawal of 500,000 is refused: `withdraw` returns `false` and the balance stays as it was. The 30,000 goes through.
-
-The word `private` in front of `balance` means that only code inside the class `Wallet` may read or change the field. `public` in front of the two methods is the opposite, code anywhere may call them. `getBalance` lets others see the balance without changing it, and methods like it are called getters. The `= 100000` next to the field is what every new wallet starts with.
+| In the code | Meaning |
+| --- | --- |
+| `private` before `balance` | Only code inside the class `Wallet` may read or change the field |
+| `public` before the two methods | Code anywhere may call them |
+| `getBalance` | Shows the balance but cannot change it; called a getter |
+| `= 100000` | What every new wallet starts with |
 
 The object keeps its data `private`, and outside code has to call the object's methods to change it. This is called encapsulation.
 
-The code that calls `withdraw` has to check what it returns. If you write `wallet.withdraw(500000);` and print "Paid" on the next line, the message appears even though the wallet refused. Write `if (wallet.withdraw(500000)) { … }` instead. In a few lessons you will meet exceptions, a way to report a failure that is harder for the caller to miss.
+The caller has to check the returned value: `if (wallet.withdraw(500000)) { … }`. Otherwise a line that prints "Paid" right after it still runs, even though the wallet refused. In a few lessons you will meet exceptions, a way to report a failure that is harder to miss.
 
 ## The compiler rejects access to another class's private field
 
-The compiler checks the `private` rule. When code in another class reads or changes a `private` field, the compiler reports an error and stops, so the wrong program never gets to run:
+**Code in another class that reads or changes a `private` field does not compile, so the wrong program never runs.**
 
 ```java fails
 class Wallet {
@@ -88,13 +91,21 @@ class Main {
 error: balance has private access in Wallet
 ```
 
-Notice that `main` now sits in its own `class Main`. When a file has `void main()` with no class around it, Java wraps the whole file in one big class, and code inside the same big class can still use each other's `private` fields. Try `wallet.balance = -400000` in the earlier example and the program runs without an error. Real projects usually keep one class per file, and there `private` blocks exactly as shown here.
+| Written in front | Which code can use it |
+| --- | --- |
+| `private` | The same class |
+| Nothing | The same package |
+| `public` | Anywhere |
 
-With neither `private` nor `public`, only code in the same package has access. A package is a group of classes kept in one folder and named on the first line of the file, for example `package expensetracker;`. To be used from another package, a class must be `public` and be brought in with `import`. A one-file program does not need packages yet.
+Here `main` sits in its own `class Main`. If a file has a bare `void main()`, Java wraps the whole file in one big class, and code in there can still use each other's `private` fields. Real projects usually keep one class per file, so they do not run into this.
+
+A package is a group of classes kept in one folder and named on the first line of the file, for example `package expensetracker;`. To be used from another package, a class must be `public` and be brought in with `import`. A one-file program does not need packages yet.
 
 ## A setter without checks defeats private
 
-In the `Wallet` class above, only `withdraw` changes `balance`, and it never takes more than there is. Reading this one class is enough to be sure that the balance never drops below zero. Step through to see where the first withdrawal is stopped:
+**A setter that assigns a value without checking lets the balance go negative again, even though the field is still `private`.**
+
+While only `withdraw` changes `balance`, reading one class is enough to be sure it never drops below zero. Step through to see where the first withdrawal is stopped:
 
 ```java trace
 class Wallet {
@@ -121,7 +132,7 @@ void main() {
 false true
 ```
 
-Add one method like `setBalance` below, and the balance can be negative again:
+Add a method `setBalance`, and that is no longer true:
 
 ```java run
 class Wallet {
@@ -147,7 +158,7 @@ void main() {
 -400000
 ```
 
-`setBalance` is a setter, a method that assigns a new value to a field. It checks nothing, so code anywhere can set a negative balance even though `balance` is still `private`. Many tools will generate a getter and a setter for every field; do not add them out of habit. Name methods after what users really do, such as `withdraw` or `deposit`, and check the rule inside.
+`setBalance` is a setter, a method that assigns a new value to a field. Do not add one to every field out of habit. Name methods after what users really do, such as `withdraw` or `deposit`, and check the rule inside.
 
 ## Your turn
 

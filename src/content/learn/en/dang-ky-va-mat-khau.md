@@ -4,17 +4,15 @@ goal: Let people create an account without your database holding anybody's passw
 minutes: 35
 ---
 
-To give each person their own ledger you need accounts, and a table of accounts has a column for the password. Suppose a backup of the database is one day left where anyone can download it. Lan uses one password everywhere, so whoever downloads that file can log in to Lan's email as well.
-
-You cannot guarantee that this table will never leak. But you can store the passwords in a form that someone who gets the table still cannot read.
+One day a backup of the database is left where anyone can download it. Lan uses one password everywhere, so whoever gets that file can log in to Lan's email too. You cannot guarantee that the accounts table will never leak, but you can make sure whoever gets it cannot read the passwords.
 
 ## Store passwords as BCrypt hashes with a salt
 
-Some calculations run only one way. They are called hash functions. Getting from the password to the result is quick; from the result back to the password, all anyone can do is guess and try. The result is called a hash. We store the hash, and at login we hash the password that was just typed and compare.
+**Store only a hash of each password, with a separate salt per person, using BCrypt because it is slow on purpose.**
 
-Hashing is different from encryption. Encrypted data can be opened again with a key; nobody can turn a hash back into the password, not even you. A website that can send you your old password is a website that stores it in a readable form.
+A hash function is a one-way calculation, and its result is called a hash. At login we hash the password just typed and compare.
 
-A well-known hash is SHA-256. Try it on Lan and Minh, who happen to have picked the same password:
+Hashing is different from encryption: encrypted data can be opened with a key, but from a hash all anyone can do is guess and try, even you. Try SHA-256 on Lan and Minh, who picked the same password:
 
 ```java run
 import java.security.MessageDigest;
@@ -42,21 +40,29 @@ Lan with a salt:  25882238b631a01e
 Minh with a salt: 13c048256bcac499
 ```
 
-The first two lines are identical. An attacker only has to work out the hashes of common passwords once, then compare them with every row in the table. In the last two lines a random string, different for each person, was mixed in. It is called a salt, and it makes the prepared list unusable.
+- The first two lines are identical, so an attacker can hash common passwords in advance and compare them with the whole table.
+- The last two mix in a random string per person, called a salt, so a prepared list is useless.
 
-SHA-256 has another drawback for passwords: it is very fast, so mass guessing is fast too. BCrypt is a hash algorithm made for passwords: it is slow on purpose and creates the salt itself. A real value:
+SHA-256 is very fast, so mass guessing is fast too. BCrypt is made for passwords: it is slow and creates the salt itself:
 
 ```text
 {bcrypt}$2a$10$nc34ra.V6gvAOFX/J.wLkOccvcZ4GfhxDeqZN1PruX2lAKLYi.I5S
 ```
 
-`{bcrypt}` names the algorithm, so old hashes can still be checked after you switch to another. `$2a$` is the version. `10` is how slow it is: 2^10 = 1,024 rounds, and adding 1 doubles that. The next 22 characters are the salt and the last 31 are the hash.
+| Part | Meaning |
+| --- | --- |
+| `{bcrypt}` | The algorithm, so old hashes can still be checked after a switch |
+| `$2a$` | The version |
+| `10` | 2^10 = 1,024 rounds, and adding 1 doubles that |
+| 22 characters, then 31 | The salt, then the hash |
 
-BCrypt cannot protect a password as easy to guess as `12345678`. It also does not hide the password on its way to the server. HTTPS does that, by encrypting the data sent.
+BCrypt cannot protect a password as easy to guess as `12345678`. Hiding the password on its way to the server is the job of HTTPS, which encrypts the data.
 
 ## Create the app_user table and add Spring Security
 
-Spring Security is the library for login and access rules, with BCrypt included. Add it to `pom.xml`:
+**Spring Security blocks every path by default, so you have to say which paths are open.**
+
+Spring Security is the library for login and access rules, with BCrypt included:
 
 ```xml file="pom.xml"
 <dependency>
@@ -75,7 +81,7 @@ create table app_user (
 );
 ```
 
-If you restart the app now, every request in `requests.http` gets a 401 (not logged in), because Spring Security blocks every path by default. Create `SecurityConfig` in a new package `auth` to open it for the time being:
+If you restart the app now, every request gets a 401 (not logged in). Create `SecurityConfig` in a new package `auth` to open it for the time being:
 
 ```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
 package com.example.expenses.auth;
@@ -101,11 +107,13 @@ public class SecurityConfig {
 }
 ```
 
-The first method decides which paths require a login. The next lesson closes them and explains the `csrf` line. The second creates the `PasswordEncoder`, the object that computes and checks hashes, using BCrypt by default.
+The next lesson closes the paths and explains the `csrf` line. The `PasswordEncoder` is the object that computes and checks hashes, using BCrypt by default.
 
 ## Write the sign-up API POST /api/auth/register
 
-In `auth`, write `AppUser` the way you wrote `Category`, with three fields `id`, `email`, `passwordHash`, a getter for each, and the constructor `AppUser(String email, String passwordHash)`. Then the repository:
+**The sign-up API stores only the hash, and keeps the password out of the log and the response.**
+
+In `auth`, write `AppUser` the way you wrote `Category`: three fields `id`, `email`, `passwordHash`, a getter for each, and the constructor `AppUser(String email, String passwordHash)`. Then the repository:
 
 ```java file="src/main/java/com/example/expenses/auth/AppUserRepository.java"
 package com.example.expenses.auth;
@@ -119,8 +127,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByEmail(String email);
 }
 ```
-
-The data that comes in and goes out:
 
 ```java file="src/main/java/com/example/expenses/auth/RegisterRequest.java"
 package com.example.expenses.auth;
@@ -148,9 +154,9 @@ public record UserResponse(Long id, String email) {
 }
 ```
 
-When a record is written to the log, Java prints the value of every field, so a single `log.info("{}", request)` puts the password in the log file. The `toString` above is rewritten to print only the email. `@Email` only checks that the text looks like an email address; it cannot tell whether that mailbox exists.
+A record prints the value of every field, so `toString` is rewritten to keep `log.info("{}", request)` from putting the password in the log.
 
-`AuthService` is marked with `@Service`, its constructor takes `AppUserRepository users` and `PasswordEncoder passwordEncoder`, and `log` is declared as in `CategoryService`:
+`AuthService` has `@Service`, its constructor takes `AppUserRepository users` and `PasswordEncoder passwordEncoder`, and `log` is declared as in `CategoryService`:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthService.java"
 // BCrypt works on at most 72 bytes, and one Vietnamese letter can take 3 bytes.
@@ -176,9 +182,11 @@ private String normalize(String email) {
 }
 ```
 
-`Locale.ROOT` makes `toLowerCase` give the same result on every machine, whatever language it is set to. Two requests with the same email arriving together may both get past `existsByEmail`; the `unique` constraint in the table then stops the second one.
+- `@Email` only checks that the text looks like an email, not that the mailbox exists.
+- `Locale.ROOT` keeps `toLowerCase` independent of the machine's language.
+- Two requests with the same email arriving together may both pass `existsByEmail`. The `unique` constraint in the table stops the second one.
 
-Last comes `AuthController`, with `@RestController`, `@RequestMapping("/api/auth")` and an `AuthService` from the constructor:
+`AuthController` has `@RestController`, `@RequestMapping("/api/auth")` and gets an `AuthService` through its constructor:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthController.java"
 @PostMapping("/register")

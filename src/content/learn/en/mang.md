@@ -4,9 +4,11 @@ goal: Keep many values of one type under a single name and go through them with 
 minutes: 14
 ---
 
-Seven variables, `day1`, `day2` and so on to `day7`, hold a week of spending. Adding them up means typing all seven names. A month would need thirty, and a loop is no help, because Java does not let you build a variable name from the word `day` and a number.
+Seven variables, `day1`, `day2` and so on to `day7`, hold a week of spending. Adding them up means typing all seven names, and a month would need thirty. A loop is no help, because Java does not let you build a variable name from the word `day` and a number.
 
 ## Declare an array and access each box by its index
+
+**An array keeps many values of one type under one name. The first box is number 0, so an array of 3 boxes ends at number 2.**
 
 ```java run
 void main() {
@@ -30,13 +32,16 @@ Days: 3
 Total: 200000
 ```
 
-`spending` is an array: a row of boxes of the same type that share one name. Its type is written `int[]`, read "array of whole numbers". The braces create the array with three values already in it.
+| You write | Meaning |
+| --- | --- |
+| `int[] spending = {…}` | Creates an array of whole numbers with the values in the braces already in it |
+| `spending[0]` | The first box. The number in square brackets is called the index |
+| `spending[1] = 35_000` | Changes the second box |
+| `spending.length` | How many boxes the array has |
 
-To read or change one box, write the array's name followed by the box number in square brackets. That number is the index, and the first box is number 0. So `spending[1] = 35_000` changes the second day. `spending.length` tells you how many boxes there are.
+In the loop, `i` goes 0, 1, 2, so `spending[i]` is each day's amount in turn. Whether the array has 7 days or 30, the loop stays the same.
 
-Now a loop can do the adding. `i` goes 0, 1, 2 and `spending[i]` is each day's amount in turn. Whether the array has 7 days or 30, the loop stays the same.
-
-Counting from 0 means an array of 3 boxes ends at number 2. There is no box 3. If you write `<=` in the condition, the loop asks for it anyway:
+If you write `<=` in the condition, the loop asks for box 3, which does not exist:
 
 ```java fails
 void main() {
@@ -51,21 +56,21 @@ void main() {
 java.lang.ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3
 ```
 
-`Index 3 out of bounds for length 3`: you asked for box 3, and the array has only 3 boxes. The first three are printed as usual before the program stops with the error. The compiler gives no warning, because it does not check what `i` will be when the program runs.
+The first three boxes are printed before the program stops. The compiler gives no warning, because it does not check what `i` will be when the program runs.
 
 ## How an array sits in memory and why indexes start at 0
 
-The boxes of an array sit right next to each other in memory, all equally wide. An `int` box is 4 bytes wide, and a byte is 8 bits. The computer only needs to know where the array starts, and calculates the position of each box:
+**The boxes sit next to each other and are equally wide, so the computer finds any box with one calculation.**
+
+An `int` box is 4 bytes wide, and a byte is 8 bits:
 
 ```text
 position of box i = start + i × 4
 ```
 
-That makes the index a distance from the first box, and the first box is 0 boxes away from itself. Reaching box one million takes one calculation, just like reaching the first.
+The index says how many boxes away from the first one a box is, so the first is number 0. The drawback is that the number of boxes is fixed at creation. The memory right after the array may already hold something else, so an array cannot grow.
 
-This layout has a drawback. The memory right after the array may already hold something else, so an array cannot grow. The number of boxes is fixed when you create it, and you can neither add nor remove one later.
-
-If you do not know the values yet, just say how many boxes you want. This creates 3 to record the glasses of water drunk each day:
+If you do not know the values yet, just say how many boxes you want. This records the glasses of water drunk each day:
 
 ```java trace
 void main() {
@@ -84,13 +89,13 @@ void main() {
 14 glasses of water
 ```
 
-Right after `new`, all three boxes are 0. Nobody filled in day two, so it stays 0 and the total is 14.
+Right after `new`, all three boxes are 0. Nobody filled in day two, so it stays 0.
 
-In the step-by-step panel, `cups` shows `#1` rather than the numbers. The array lives in another area of memory called the heap, and the variable `cups` only holds where to find it. The lesson [References and null](https://steelreed.com/en/learn/tham-chieu-va-null/) covers this properly.
+The step-by-step panel shows `cups` as `#1`, because the array lives in another area of memory called the heap, and the variable only holds where to find it. The lesson [References and null](https://steelreed.com/en/learn/tham-chieu-va-null/) covers this properly.
 
 ## Go through an array with a for-each loop
 
-To count the days above 100 thousand, you need only the value in each box, not its number. Java has a shorter form for that, called for-each:
+**To read the values, use for-each. When you need the index or want to change a box, use the ordinary `for`.**
 
 ```java run
 void main() {
@@ -109,7 +114,7 @@ void main() {
 Days above 100 thousand: 1
 ```
 
-Read it as "for each `amount` in `spending`". There is no `i`, so you cannot use an index past the last box by mistake. Prefer this form, and use the ordinary `for` when you need the index.
+Read it as "for each `amount` in `spending`". There is no `i`, so you cannot use an index past the last box by mistake.
 
 A for-each loop cannot change the numbers in the array:
 
@@ -127,7 +132,7 @@ void main() {
 6
 ```
 
-In each round the value in the box is copied into the variable `cup`. `cup = 0` changes the copy, and the box still holds 6. To change the array itself, use a `for` with an index and write `cups[i] = 0`.
+In each round the value in the box is copied into the variable `cup`, so `cup = 0` changes only the copy. To change the array itself, use a `for` with an index and write `cups[i] = 0`.
 
 ## Your turn
 

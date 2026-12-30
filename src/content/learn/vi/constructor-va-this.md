@@ -4,11 +4,11 @@ goal: Tạo object có đủ dữ liệu ngay từ đầu, và hiểu this chỉ
 minutes: 12
 ---
 
-Trong sổ có một dòng `null: 35000 đồng`. Ai đó đã tạo một khoản chi rồi quên gán `note`, và Java không báo lỗi gì. Nếu tháng này có 40 khoản, mỗi khoản phải viết hai ba dòng gán, thì sớm muộn cũng quên thêm.
-
-Tốt hơn là không cho tạo object khi còn thiếu dữ liệu. Thư viện cũng làm vậy khi cấp thẻ: bạn phải khai họ tên và năm sinh thì thủ thư mới in thẻ, nên không có tấm thẻ nào để trống tên. Trong Java, constructor làm việc này.
+Trong sổ có một dòng `null: 35000 đồng`, vì ai đó tạo khoản chi rồi quên gán `note`. Java không báo lỗi gì, nên tháng có 40 khoản thì sớm muộn cũng quên thêm.
 
 ## Viết constructor để bắt buộc truyền đủ dữ liệu
+
+**Constructor đòi đủ dữ liệu ngay khi tạo object. Thiếu một giá trị thì code không biên dịch được.**
 
 ```java run
 class Expense {
@@ -34,11 +34,13 @@ Cà phê: 35000
 Sách Java: 120000
 ```
 
-Đoạn `Expense(String note, int amount) { … }` là constructor (hàm tạo). Máy tự chạy nó mỗi khi có `new Expense(…)`. Trông nó giống một hàm, nhưng tên phải trùng tên class và phía trước không có kiểu trả về, kể cả `void`.
+| Phần trong code | Nghĩa |
+| --- | --- |
+| `Expense(String note, int amount) { … }` | Constructor (hàm tạo), máy tự chạy mỗi khi có `new Expense(…)`. Tên phải trùng tên class, phía trước không có kiểu trả về, kể cả `void` |
+| `this` | "Chính object này", tức object đang được tạo |
+| `this.note = note` | Cất tham số `note` vào trường `note` của object |
 
-Hai giá trị trong ngoặc của `new` đi vào hai tham số theo đúng thứ tự. Rồi `this.note = note` lấy tham số `note` ở bên phải, cất vào trường `note` của object ở bên trái. `this` là "chính object này", tức object đang được tạo.
-
-Mỗi khoản chi giờ chỉ cần một dòng. Nếu ai đó vẫn viết `new Expense()` như bài trước:
+Hai giá trị sau `new` đi vào hai tham số theo đúng thứ tự. Nếu ai đó vẫn viết `new Expense()` như bài trước:
 
 ```java fails
 class Expense {
@@ -62,13 +64,15 @@ required: String,int
 found:    no arguments
 ```
 
-Trình biên dịch báo lỗi trước khi chương trình chạy, đúng điều ta muốn. Hai dòng cuối cho biết lý do: `required` là constructor cần một chuỗi và một số, `found` là bạn chưa truyền gì. Còn `Main.Expense` vẫn là class `Expense` của bạn, chữ `Main` lấy từ tên file `Main.java`.
+`required` là thứ constructor cần, `found` là thứ bạn đã truyền. `Main.Expense` vẫn là class `Expense`, chữ `Main` lấy từ tên file `Main.java`.
 
-Bài trước viết `new Expense()` được vì khi class chưa có constructor nào, Java tự thêm một constructor rỗng, không tham số. Khi bạn đã tự viết constructor thì Java không thêm nữa.
+Bài trước viết `new Expense()` được vì class chưa có constructor nào thì Java tự thêm một constructor rỗng. Bạn đã tự viết constructor thì Java không thêm nữa.
 
 ## Lệnh new cấp bộ nhớ, chạy constructor rồi trả về object
 
-Bấm từng dòng và để ý object `#1`. Lúc mới xuất hiện nó còn trống, rồi từng trường được điền.
+**`new` tạo object trống trước, rồi constructor mới điền từng trường.**
+
+Bấm từng dòng và để ý object `#1`.
 
 ```java trace
 class Expense {
@@ -91,15 +95,15 @@ void main() {
 Cà phê: 35000
 ```
 
-Chỉ một dòng `new Expense("Cà phê", 35000)` mà máy làm lần lượt:
+Với một dòng `new Expense("Cà phê", 35000)`, máy làm lần lượt:
 
-1. Dành một chỗ trong bộ nhớ cho object, các trường mang giá trị ban đầu là `null` và 0.
+1. Dành chỗ trong bộ nhớ cho object, các trường ban đầu là `null` và 0.
 2. Chạy constructor, với `this` là object ở bước 1.
-3. Gán object đã có đủ dữ liệu cho biến ở bên trái dấu `=`.
+3. Gán object đã đủ dữ liệu cho biến bên trái dấu `=`.
 
 ## Quên this trong constructor làm trường không được gán
 
-Đoạn dưới đây bỏ `this.` trong constructor để xem chuyện gì xảy ra:
+**Quên `this.` thì tham số được gán cho chính nó, còn trường giữ giá trị ban đầu. Máy không báo lỗi.**
 
 ```java run
 class Expense {
@@ -122,9 +126,9 @@ void main() {
 null: 0
 ```
 
-Chương trình không báo lỗi, nhưng khoản chi không có dữ liệu. Trong constructor đang có hai thứ cùng tên `note`, là tham số và trường. Khi bạn viết `note` mà không có `this.`, Java hiểu đó là tham số, vì tham số che mất trường trùng tên. Vì vậy `note = note` gán tham số cho chính nó, còn trường vẫn giữ giá trị ban đầu.
+Trong constructor có hai thứ cùng tên `note`. Viết `note` thì Java hiểu là tham số, vì tham số che mất trường trùng tên. Viết `this.note` mới là trường.
 
-Hàm `describe()` ở bài trước không cần `this.` vì trong đó chỉ có một thứ tên `note`. Trong constructor, tham số thường được đặt trùng tên với trường cho dễ đọc, nên bạn sẽ gõ `this.` ở đây rất nhiều.
+Hàm `describe()` ở bài trước không cần `this.` vì trong đó chỉ có một thứ tên `note`.
 
 ## Tự làm
 

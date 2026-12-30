@@ -4,11 +4,11 @@ goal: Chạy một server web trên máy, gọi nó từ trình duyệt, và bi�
 minutes: 30
 ---
 
-Ở bài Web chạy thế nào, bạn viết một server trả lời đúng một request rồi thoát. Server thật phải phục vụ nhiều người cùng lúc, đọc đủ kiểu header, đổi JSON, báo lỗi cho đúng. Ứng dụng web nào cũng cần những phần đó, nên lập trình viên Java thường dùng Spring, một framework (bộ code viết sẵn làm khung cho ứng dụng).
-
-Spring Boot được xây trên Spring. Nó chọn và cấu hình sẵn các thư viện hợp nhau, kèm luôn server web, nên tạo project xong là chạy được ngay.
+Ở bài Web chạy thế nào, bạn viết một server trả lời đúng một request rồi thoát. Server thật phải phục vụ nhiều người cùng lúc, đọc đủ kiểu header, đổi JSON, báo lỗi cho đúng. Lập trình viên Java thường dùng Spring cho những phần đó, một framework (bộ code viết sẵn làm khung cho ứng dụng).
 
 ## Tạo project Spring Boot và chạy endpoint /hello
+
+**Spring Boot xây trên Spring, cấu hình sẵn các thư viện hợp nhau và kèm luôn server web, nên tạo project xong là chạy được ngay.**
 
 Mở [start.spring.io](https://start.spring.io) và chọn như sau, mục khác giữ nguyên:
 
@@ -18,7 +18,14 @@ Mở [start.spring.io](https://start.spring.io) và chọn như sau, mục khác
 - Java: **25** (trang chọn sẵn 17, nhớ đổi)
 - Dependencies: **Spring Web**
 
-Bấm **Generate**, giải nén, mở thư mục `expenses` bằng IntelliJ rồi chờ Maven tải xong. File `pom.xml` khai báo thư viện, như ở bài Maven. Hàm `main` nằm ở `ExpensesApplication.java`, cài đặt của ứng dụng nằm ở `application.properties`. Hai file `mvnw`, `mvnw.cmd` giúp chạy Maven mà không cần cài, lần đầu chúng tự tải Maven về.
+Bấm **Generate**, giải nén, mở thư mục `expenses` bằng IntelliJ rồi chờ Maven tải xong.
+
+| File | Để làm gì |
+| --- | --- |
+| `pom.xml` | Khai báo thư viện |
+| `ExpensesApplication.java` | Chứa hàm `main` |
+| `application.properties` | Cài đặt của ứng dụng |
+| `mvnw`, `mvnw.cmd` | Chạy Maven mà không cần cài, lần đầu tự tải Maven về |
 
 Tạo class `HelloController` cùng package với `ExpensesApplication`. Nó có một endpoint (đường dẫn nhận request) là `/hello`:
 
@@ -38,7 +45,7 @@ public class HelloController {
 }
 ```
 
-Bấm tam giác xanh trong `ExpensesApplication`, hoặc gõ `./mvnw spring-boot:run` ở thư mục project (Windows: `.\mvnw.cmd spring-boot:run`). Trong log có hai dòng này, với Tomcat là tên của server web đi kèm:
+Bấm tam giác xanh trong `ExpensesApplication`, hoặc gõ `./mvnw spring-boot:run` ở thư mục project (Windows: `.\mvnw.cmd spring-boot:run`). Trong log có hai dòng này, Tomcat là server web đi kèm:
 
 ```text
 Tomcat started on port 8080 (http) with context path '/'
@@ -51,25 +58,27 @@ Mở `http://localhost:8080/hello` trong trình duyệt:
 Hello from the expense tracker
 ```
 
-Chương trình không thoát, vì nó đang chờ request tiếp theo. Muốn dừng thì bấm ô vuông đỏ hay `Ctrl + C` trong Terminal. Quên dừng mà bấm chạy lần nữa, bản mới không mở được cổng vì bản cũ đang dùng:
+Chương trình không thoát, vì nó đang chờ request tiếp theo. Muốn dừng thì bấm ô vuông đỏ hay `Ctrl + C` trong Terminal. Quên dừng mà chạy lần nữa thì cổng đang bị bản cũ dùng, hãy dừng bản cũ rồi chạy lại:
 
 ```text
 Web server failed to start. Port 8080 was already in use.
 ```
 
-Tìm bản cũ đang chạy, dừng nó, rồi chạy lại.
-
 ## Spring tìm và gọi hàm của bạn nhờ annotation
 
-Không chỗ nào trong code của bạn có `new HelloController()` hay `hello()`. Trước giờ code của bạn gọi thư viện, còn ở đây Spring gọi ngược lại code của bạn. Nó tìm ra hàm nhờ các chữ bắt đầu bằng `@`.
+**Bạn không tự gọi `hello()`. Lúc khởi động, Spring đọc các annotation để biết request nào thì gọi hàm nào.**
 
-Chữ đó gọi là annotation, tức thông tin ghi thêm vào class hoặc hàm. Annotation không tự chạy gì, phải có chương trình đọc nó, như trình biên dịch đọc `@Override`. Ở đây Spring đọc các annotation lúc ứng dụng khởi động.
+Annotation là chữ bắt đầu bằng `@`, thông tin ghi thêm vào class hoặc hàm. Nó không tự chạy gì, phải có chương trình đọc nó.
 
-Spring bắt đầu từ `@SpringBootApplication` trên `ExpensesApplication`, và tìm các class có annotation trong package đó và các package con. Gặp `@RestController` thì nó tạo một object của class, và sẽ ghi kết quả các hàm trả về vào body của response. Gặp `@GetMapping("/hello")` thì nó thêm một dòng vào bảng đường dẫn: có request `GET /hello` thì gọi hàm này.
+| Annotation | Spring làm gì |
+| --- | --- |
+| `@SpringBootApplication` | Tìm class có annotation trong package của `ExpensesApplication` và các package con |
+| `@RestController` | Tạo một object của class, ghi kết quả các hàm trả về vào body của response |
+| `@GetMapping("/hello")` | Thêm vào bảng đường dẫn: có request `GET /hello` thì gọi hàm này |
 
-Vì vậy, nếu đặt controller ở `com.example.web`, nằm ngoài `com.example.expenses`, thì Spring không tìm thấy nó. Ứng dụng vẫn chạy, không báo lỗi gì, nhưng gọi `/hello` thì nhận 404.
+Đặt controller ở `com.example.web`, nằm ngoài `com.example.expenses`, thì Spring không tìm thấy nó. Ứng dụng vẫn chạy, không báo lỗi gì, nhưng gọi `/hello` thì nhận 404.
 
-`@SpringBootApplication` còn bật phần tự cấu hình (auto-configuration). Spring Boot xem classpath (các class và thư viện chương trình dùng được), thấy có Tomcat và Spring MVC (phần web của Spring) nên tự bật một server ở cổng 8080. Hai thứ đó vào project qua đoạn này trong `pom.xml`:
+`@SpringBootApplication` còn bật phần tự cấu hình (auto-configuration): thấy trong classpath (các class và thư viện chương trình dùng được) có Tomcat và Spring MVC, phần web của Spring, thì bật server ở cổng 8080. Hai thứ đó đến từ `pom.xml`:
 
 ```xml
 <dependency>
@@ -78,9 +87,11 @@ Vì vậy, nếu đặt controller ở `com.example.web`, nằm ngoài `com.exam
 </dependency>
 ```
 
-Đây là một starter, tức thư viện dùng để kéo theo một nhóm thư viện hợp nhau. Nó không cần `version`, vì khối `<parent>` ở đầu file đã chọn sẵn phiên bản.
+Đây là một starter, tức thư viện kéo theo một nhóm thư viện hợp nhau. Nó không cần `version`, vì khối `<parent>` ở đầu file đã chọn sẵn phiên bản.
 
 ## DispatcherServlet chuyển request tới đúng controller
+
+**DispatcherServlet là object của Spring nhận mọi request, tra bảng đường dẫn rồi gọi đúng hàm.**
 
 ```mermaid
 flowchart LR
@@ -90,7 +101,7 @@ flowchart LR
     D -->|"chuỗi trả về"| C
 ```
 
-Tomcat đọc byte từ mạng thành request. DispatcherServlet là một object của Spring nhận mọi request, tra bảng đường dẫn rồi gọi đúng hàm. Đoạn code dưới đây mô phỏng việc tra bảng bằng `Map`, với `() -> …` là lambda không nhận tham số nào:
+Tomcat đọc byte từ mạng thành request. Đoạn dưới mô phỏng việc tra bảng bằng `Map`, `() -> …` là lambda không nhận tham số nào:
 
 ```java run
 import java.util.HashMap;

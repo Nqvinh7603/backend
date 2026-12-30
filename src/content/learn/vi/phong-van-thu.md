@@ -4,20 +4,22 @@ goal: Tự tổ chức một buổi phỏng vấn thử, tự chấm điểm, v�
 minutes: 40
 ---
 
-Đọc lại các câu trả lời ở mấy bài trước, bạn thấy mình hiểu hết. Thử gấp máy lại và nói thành tiếng "index là gì" xem. Rất có thể bạn vấp ngay câu đầu. Đọc hiểu và nói ra là hai kỹ năng khác nhau, mà buổi phỏng vấn chỉ nghe được cái thứ hai.
+Đọc lại các câu trả lời ở mấy bài trước, bạn thấy mình hiểu hết. Nhưng gấp máy lại và nói thành tiếng "index là gì", rất có thể bạn vấp ngay câu đầu. Đọc hiểu và nói ra là hai kỹ năng khác nhau, buổi phỏng vấn chỉ nghe được cái thứ hai.
 
 ## Tự phỏng vấn thử 25 phút với điện thoại ghi âm
 
-Phỏng vấn thử (mock interview) là tập trả lời trong điều kiện gần giống buổi thật: câu hỏi không biết trước, có giới hạn thời gian, phải nói thành tiếng. Bạn tập một mình được.
+**Tập nói thành tiếng, có giới hạn thời gian, rồi nghe lại bản ghi âm để chấm điểm từng câu.**
 
-1. Chọn năm câu: một câu kể dự án, một câu "vì sao", một câu Java, một câu SQL, một câu Spring. Bốc thăm hoặc nhờ người khác chọn, để khỏi chỉ tập câu mình thích.
-2. Bật ghi âm trên điện thoại. Đọc câu hỏi thành tiếng.
+Tập như vậy gọi là phỏng vấn thử (mock interview), bạn làm một mình được.
+
+1. Chọn năm câu: kể dự án, "vì sao", Java, SQL, Spring. Bốc thăm hoặc nhờ người khác chọn, để khỏi chỉ tập câu mình thích.
+2. Bật ghi âm trên điện thoại, đọc câu hỏi thành tiếng.
 3. Nghĩ tối đa 15 giây, trả lời trong 2 phút, rồi dừng.
 4. Làm hết năm câu rồi mới nghe lại.
 
-Trang [Phỏng vấn thử](https://steelreed.com/interview/mock/) có sẵn câu hỏi, đồng hồ 2 phút và chỗ tự chấm. Trang đó chưa mở với tài khoản của bạn thì viết câu hỏi ra giấy cũng được.
+Trang [Phỏng vấn thử](https://steelreed.com/interview/mock/) có sẵn câu hỏi, đồng hồ và chỗ tự chấm. Trang chưa mở với tài khoản của bạn thì viết câu hỏi ra giấy cũng được.
 
-Nghe lại giọng mình thì ngại, nhưng phải nghe mới biết mình nói thiếu hay lan man chỗ nào. Nếu chỉ chấm theo cảm giác, bạn dễ cho rằng câu nào cũng ổn. Chấm mỗi câu theo ba mục, mỗi mục từ 0 tới 2 điểm, tối đa 6:
+Chấm theo cảm giác thì câu nào cũng thấy ổn, nên hãy chấm theo bảng này, tối đa 6 điểm một câu:
 
 | Mục | 0 | 1 | 2 |
 | --- | --- | --- | --- |
@@ -25,21 +27,33 @@ Nghe lại giọng mình thì ngại, nhưng phải nghe mới biết mình nói
 | Rõ | Người ngoài không hiểu | Phải nghe hai lần | Câu đầu đã trả lời thẳng |
 | Thật | Đoán mà nói như chắc chắn | Chung chung | Có ví dụ từ dự án, chỗ chưa biết thì nói |
 
-Câu nào dưới 4 điểm thì mở lại bài học, sửa, và nói lại ngay hôm đó. Tập một mình vài buổi rồi hãy nhờ người hỏi. Người đó không biết code cũng được, họ chỉ cần đọc câu hỏi và lâu lâu chen vào "nghĩa là sao?".
+Câu nào dưới 4 điểm thì mở lại bài học, sửa, và nói lại ngay hôm đó. Sau vài buổi, nhờ một người đọc câu hỏi và lâu lâu hỏi "nghĩa là sao?". Họ không biết code cũng được.
 
 ## Chuẩn bị trước, trong và sau buổi phỏng vấn thật
 
-Hôm trước, đọc lại tin tuyển dụng, ghi ra ba điều họ cần và chỗ nào trong dự án cho thấy điều đó. Mở link dự án xem còn chạy không. Thử micro, camera, mạng, hoặc xem đường đi. Đừng học thêm gì mới, đi ngủ sớm.
+**Trong buổi phỏng vấn, trả lời thẳng trước, giải thích sau, rồi dừng.**
 
-Trong buổi phỏng vấn, nghe hết câu hỏi, chưa rõ thì hỏi lại. "Cho em nghĩ một chút" là câu được phép nói. Trả lời thẳng trước, giải thích sau, rồi dừng. Gặp câu không biết thì làm như bài trước: nói phần em biết, phần em chưa biết, và em sẽ tìm ra thế nào.
+| Lúc | Việc cần làm |
+| --- | --- |
+| Hôm trước | Ghi ba điều tin tuyển dụng cần và chỗ nào trong dự án cho thấy điều đó. Thử link dự án, micro, camera, mạng, hoặc xem đường đi. Đừng học gì mới, đi ngủ sớm |
+| Trong buổi | Nghe hết câu hỏi, chưa rõ thì hỏi lại. Được phép nói "Cho em nghĩ một chút" |
+| Một giờ đầu sau khi về nhà | Viết lại mọi câu đã được hỏi, đánh dấu câu chưa tốt để ôn cho lần sau |
 
-Về tới nhà, trong một giờ đầu, viết lại mọi câu đã được hỏi khi còn nhớ, đánh dấu câu nào chưa tốt. Đó là danh sách ôn sát thực tế nhất cho lần phỏng vấn sau.
+Gặp câu không biết thì nói phần em biết, phần em chưa biết, và em sẽ tìm ra thế nào.
 
 ## Rút kinh nghiệm sau khi bị từ chối phỏng vấn
 
-Sẽ có lúc bạn nhận thư từ chối. Thư đó chỉ cho biết lần này bạn chưa được chọn. Có những lý do bạn không được biết, ví dụ công ty đổi kế hoạch tuyển người. Một lần bị từ chối chưa đủ để kết luận bạn có làm nghề này được hay không.
+**Thư từ chối chỉ cho biết lần này bạn chưa được chọn, hãy tìm trong đó điều sửa được.**
 
-Lấy giấy chia hai cột. Một cột ghi điều sửa được, như "chưa giải thích được index". Cột kia ghi điều không sửa được, như "họ cần người có ba năm kinh nghiệm". Chỉ làm việc với cột đầu. Bạn cũng có thể xin góp ý, dù không phải nơi nào cũng trả lời.
+Có những lý do bạn không được biết, ví dụ công ty đổi kế hoạch tuyển người. Một lần bị từ chối chưa đủ để kết luận bạn có làm nghề này được hay không.
+
+Lấy giấy chia hai cột, rồi chỉ làm việc với cột đầu:
+
+| Sửa được | Không sửa được |
+| --- | --- |
+| "Chưa giải thích được index" | "Họ cần người có ba năm kinh nghiệm" |
+
+Bạn cũng có thể xin góp ý, dù không phải nơi nào cũng trả lời.
 
 ## Tự làm
 

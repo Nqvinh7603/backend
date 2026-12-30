@@ -4,9 +4,11 @@ goal: Lặp tới khi đạt điều kiện, dù không biết trước phải l
 minutes: 12
 ---
 
-Nam bỏ vào ống tiết kiệm mỗi ngày 30 nghìn, muốn có ít nhất 100 nghìn để mua đôi dép, và muốn biết mất mấy ngày. `for` hợp khi biết trước số lần lặp, còn ở đây số lần lặp là đáp án cần tìm, nên ta dùng `while`.
+Nam bỏ vào ống tiết kiệm mỗi ngày 30 nghìn, muốn có ít nhất 100 nghìn để mua đôi dép, và muốn biết mất mấy ngày. `for` hợp khi biết trước số lần lặp. Ở đây số lần lặp là đáp án cần tìm, nên ta dùng `while`.
 
 ## Vòng lặp while chạy khi điều kiện còn đúng
+
+**`while` kiểm tra điều kiện trước mỗi lần chạy thân: đúng thì chạy, sai thì thoát vòng lặp.**
 
 ```java trace
 void main() {
@@ -24,15 +26,15 @@ void main() {
 4 ngày, được 120 nghìn
 ```
 
-`while` chỉ có một điều kiện trong ngoặc. Điều kiện đúng thì máy chạy thân rồi quay lại kiểm tra, sai thì máy thoát vòng lặp. `saved` là số tiền trong ống, tính bằng nghìn đồng, nên `saved < 100` nghĩa là chưa đủ tiền.
+`saved` là số tiền trong ống, tính bằng nghìn đồng. Hết ngày thứ ba có 90, vẫn chưa đủ 100, nên thân chạy thêm một lần và kết quả là 120. Máy không kiểm tra điều kiện ở giữa thân.
 
-Nam cần 100 nhưng kết quả là 120. Hết ngày thứ ba trong ống có 90, vẫn chưa đủ, nên thân chạy thêm một lần. Máy chỉ kiểm tra điều kiện khi quay về dòng `while`, không kiểm tra ở giữa thân.
-
-Khi biên dịch, Java đổi vòng lặp này thành hai lệnh nhảy: điều kiện sai thì nhảy ra sau vòng lặp, chạy hết thân thì nhảy về chỗ kiểm tra điều kiện. `for` cũng được dịch như vậy, nên hai loại chỉ khác ở cách viết.
+Java dịch vòng lặp thành hai lệnh nhảy: điều kiện sai thì nhảy ra ngoài, hết thân thì nhảy về chỗ kiểm tra. `for` cũng vậy, chỉ khác cách viết.
 
 ## Lỗi while không chạy lần nào và lỗi while lặp vô hạn
 
-Nam định "bỏ ống tới khi đủ 100". Nếu lấy "đủ 100" làm điều kiện của `while` thì code sai:
+**Sau `while` là điều kiện để lặp tiếp, và trong thân phải có dòng làm cho nó có lúc thành sai.**
+
+Nam định "bỏ ống tới khi đủ 100" và lấy luôn "đủ 100" làm điều kiện:
 
 ```java run
 void main() {
@@ -48,7 +50,7 @@ void main() {
 Để dành được: 0
 ```
 
-Kết quả là 0. `while` có nghĩa là "trong khi điều kiện còn đúng thì lặp". Lúc đầu `0 >= 100` đã sai nên thân không chạy lần nào. Điều kiện của `while` là điều kiện để lặp tiếp, ngược với điều kiện để dừng. Muốn dừng khi `saved >= 100` thì viết `saved < 100`.
+Lúc đầu `0 >= 100` đã sai nên thân không chạy lần nào. Muốn dừng khi `saved >= 100` thì viết ngược lại: `saved < 100`.
 
 Đoạn dưới đây chạy mãi không dừng, gọi là lặp vô hạn (infinite loop):
 
@@ -60,11 +62,13 @@ while (saved < 100) {
 }
 ```
 
-Thân vòng lặp tăng `days` nhưng không cộng tiền vào `saved`, nên `saved` luôn bằng 0 và `0 < 100` luôn đúng. Viết xong một `while`, bạn nên tìm trong thân dòng làm cho điều kiện có lúc thành sai. Thiếu dòng đó thì vòng lặp thường chạy mãi. Nếu bạn lỡ chạy, trang này tự dừng chương trình khi quá thời gian.
+Thân không cộng tiền vào `saved`, nên `0 < 100` luôn đúng. Viết xong một `while`, hãy tìm dòng làm điều kiện thành sai. Lỡ chạy thì trang này tự dừng chương trình khi quá thời gian.
 
 ## Dùng while bắt người dùng nhập lại tới khi hợp lệ
 
-Ví dụ này không thể tính trước số lần lặp: quán mời khách chấm món từ 1 đến 5 sao, và có người gõ 0, có người gõ 9.
+**Đọc số một lần trước vòng lặp, rồi chừng nào số chưa hợp lệ thì hỏi và đọc lại.**
+
+Quán mời khách chấm món từ 1 đến 5 sao. Khách này gõ 0, rồi 9, rồi 4:
 
 ```java run stdin="0\n9\n4"
 void main() {
@@ -85,11 +89,13 @@ Chỉ nhận từ 1 đến 5, nhập lại:
 Đã ghi 4 sao
 ```
 
-Khách này gõ 0, rồi 9, rồi 4. Điều kiện `stars < 1 || stars > 5` nghĩa là nhỏ hơn 1 hoặc lớn hơn 5, tức là số chưa hợp lệ, nên chương trình hỏi lại. Dòng đọc số trong thân không có `int` ở đầu vì nó gán số mới cho biến `stars` đã có, và lần kiểm tra sau dùng số mới đó.
+`stars < 1 || stars > 5` nghĩa là nhỏ hơn 1 hoặc lớn hơn 5. Dòng đọc số trong thân không có `int` ở đầu vì nó gán số mới cho biến `stars` đã có, và lần kiểm tra sau dùng số đó.
 
 ## Dùng while (true) và break để thoát giữa vòng lặp
 
-Có khi chương trình chạy tới giữa thân mới biết cần dừng. Ví dụ, Sổ chi tiêu nhận từng khoản một, gõ 0 nghĩa là đã nhập hết:
+**`break` thoát khỏi vòng lặp ngay lập tức, dùng khi tới giữa thân mới biết cần dừng.**
+
+Sổ chi tiêu nhận từng khoản một, gõ 0 nghĩa là đã nhập hết:
 
 ```java run stdin="35000\n20000\n0"
 void main() {
@@ -109,9 +115,9 @@ void main() {
 Tổng chi: 55000
 ```
 
-`break` là lệnh thoát khỏi vòng lặp ngay lập tức. `while (true)` có điều kiện luôn đúng nên chỉ `break` mới dừng được nó. Vì máy thoát trước dòng cộng, số 0 không bị tính là một khoản chi.
+`while (true)` có điều kiện luôn đúng nên chỉ `break` mới dừng được nó. Máy thoát trước dòng cộng, nên số 0 không bị tính là một khoản chi.
 
-Cách viết này tiện, nhưng người đọc phải tìm trong thân vòng lặp mới biết khi nào nó dừng. Nếu điều kiện viết được ngay trên dòng `while` thì nên viết ở đó.
+Điều kiện viết được ngay trên dòng `while` thì nên viết ở đó, để người đọc khỏi phải tìm trong thân.
 
 ## Tự làm
 

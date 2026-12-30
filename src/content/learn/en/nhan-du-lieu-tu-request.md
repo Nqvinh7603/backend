@@ -6,11 +6,17 @@ minutes: 35
 
 `/hello` always says the same sentence. The expense tracker API has to answer what the client (the side that sends the request) asks for: show expense 1, list only those from 20,000 đồng up, or add a bowl of pho.
 
-The data for those three requests sits in three different places. The 1 is in the path, `/api/expenses/1`. The 20,000 is in the query, `?minAmount=20000`. The whole expense is in the body, written as JSON. For each place Spring has an annotation, a label starting with `@`, that you write before a parameter of your method.
-
 ## Write an API with @PathVariable, @RequestParam, @RequestBody
 
-Continue in the project `expenses`. Delete `HelloController`, then create the package `com.example.expenses.expense` with two classes. The first is `Expense.java`:
+**The data sits in three places in a request, and Spring has an annotation (a label starting with `@`) for each.**
+
+| Place | Example | Written before the parameter |
+| --- | --- | --- |
+| Path | `/api/expenses/1` | `@PathVariable` |
+| Query | `?minAmount=20000` | `@RequestParam` |
+| Body | A whole expense, written as JSON | `@RequestBody` |
+
+Continue in the project `expenses`. Delete `HelloController`, then create the package `com.example.expenses.expense` with `Expense.java`. `Long` is the object form of `long`, so it can be `null`: a new expense has no id yet.
 
 ```java
 package com.example.expenses.expense;
@@ -21,9 +27,7 @@ public record Expense(Long id, LocalDate spentOn, String note, long amount) {
 }
 ```
 
-`Long` is the object form of `long`, so it can be `null`: a new expense sent by a client has no id yet.
-
-The second is `ExpenseController.java`. IntelliJ adds the `import` lines as you type; if one is missing, press `Alt + Enter` (macOS: `Option + Enter`):
+The second class is `ExpenseController.java`. If an `import` line is missing, press `Alt + Enter` (macOS: `Option + Enter`):
 
 ```java
 package com.example.expenses.expense;
@@ -69,13 +73,19 @@ public class ExpenseController {
 }
 ```
 
-`@RequestMapping("/api/expenses")` is the shared beginning of the path, and the paths on the methods are added after it. `{id}` matches any text in that position, and the name in braces has to equal the parameter name `id`. When a request has no `minAmount`, `defaultValue` makes it 0; without that part, a missing `minAmount` is a 400.
+- `@RequestMapping` is the shared beginning, and the paths on the methods are added after it.
+- `{id}` matches any text, and has to equal the parameter name `id`.
+- When a request has no `minAmount`, `defaultValue` makes it 0. Without `defaultValue`, that request gets a 400.
 
-For now the data lives in a `Map`. A plain `HashMap` will not do, because Tomcat, the web server inside a Spring Boot app, handles many requests at once, each on its own thread, a line of work that runs alongside the others. Two threads writing to one `HashMap` can lose data. `ConcurrentHashMap` and `AtomicLong` are a `Map` and a counter that are safe when several threads write at once. `incrementAndGet()` adds 1 and returns the new number.
+Tomcat, the web server inside the app, handles many requests at once, each on its own thread, a line of work running alongside the others. Two threads writing to one `HashMap` can lose data.
+
+`ConcurrentHashMap` and the counter `AtomicLong` are safe when several threads write. `incrementAndGet()` adds 1 and returns the new number.
 
 ## Send a POST request with an .http file or curl
 
-The address bar of a browser can only send `GET`. Create a file `requests.http` in the root folder, next to `pom.xml`:
+**The address bar of a browser can only send `GET`. To send `POST` or `DELETE`, use an `.http` file or `curl`.**
+
+Create `requests.http` in the root folder, next to `pom.xml`, with a `###` line between requests:
 
 ```http
 ### Add an expense
@@ -94,15 +104,15 @@ GET http://localhost:8080/api/expenses/1
 DELETE http://localhost:8080/api/expenses/1
 ```
 
-Each request follows the HTTP layout you already know, and a `###` line separates the requests. Start the application, then press the green triangle next to the first one:
+Start the application, then press the green triangle next to the first request:
 
 ```json
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000}
 ```
 
-Running `.http` files is part of the paid Ultimate subscription of IntelliJ. Once your trial is over, open the same file in [VS Code](https://code.visualstudio.com), install the extension **REST Client** (free), and press **Send Request**.
+That button is part of the paid Ultimate subscription of IntelliJ. Once your trial is over, open the file in [VS Code](https://code.visualstudio.com), install the extension **REST Client** (free), and press **Send Request**.
 
-If you prefer the command line, use `curl` (Windows: `curl.exe`). Keep the JSON in a file `expense.json` in the root folder, because JSON typed directly in PowerShell often breaks on the double quotes:
+With `curl` (Windows: `curl.exe`), keep the JSON in a file `expense.json` in the root folder, because JSON typed directly in PowerShell often breaks on the double quotes:
 
 ```bash
 curl -i http://localhost:8080/api/expenses -H "Content-Type: application/json" -d "@expense.json"
@@ -110,7 +120,7 @@ curl -i http://localhost:8080/api/expenses -H "Content-Type: application/json" -
 
 ## How Jackson turns JSON into an object, errors 400 and 415
 
-You sent JSON, which is text, and `create` received an `Expense` object. Spring and the Jackson library did the conversion in between:
+**Spring turns the JSON into an object before it calls your method. If that fails, your method never runs.**
 
 ```mermaid
 flowchart LR
@@ -121,19 +131,24 @@ flowchart LR
     C -->|"cannot convert"| F["400"]
 ```
 
-DispatcherServlet is the part of Spring that receives every request and chooses the method to handle it. It looks for the Java method that matches both the HTTP method and the path. The right path with the wrong HTTP method gives 405. Once the method is found, Spring sees `@RequestBody` on the parameter and hands the body to Jackson, the library that reads and writes JSON. Jackson picks the values by field name, turns `"2026-12-20"` into a `LocalDate` and calls the constructor of `Expense`. Whatever object your method returns, Jackson writes it back out as JSON.
+1. DispatcherServlet, the part of Spring that receives every request, looks for the method that matches both the HTTP method and the path.
+2. Spring sees `@RequestBody` and hands the body to Jackson, the library that reads and writes JSON.
+3. Jackson picks the values by field name and calls the constructor of `Expense`.
+4. Jackson writes the object your method returns back out as JSON.
 
-The conversion from JSON happens before your method runs, so if it fails, your method is never called. Two errors are common here.
+| Error | Cause |
+| --- | --- |
+| 405 | The right path with the wrong HTTP method |
+| 415 | `Content-Type` is missing, so Spring does not know how the body is written |
+| 400 | The conversion failed, for example because `amount` is missing |
 
-Forget `Content-Type` and Spring does not know how the body is written, so it answers 415. In `requests.http` that line goes right under the `POST` line, then an empty line, then the JSON.
-
-Leave out `amount` and you get a 400 that does not say why. The reason is in the application's log:
+The 400 response does not say why. The reason is in the application's log:
 
 ```text
 JSON parse error: Cannot map `null` into type `long`
 ```
 
-`long` cannot hold `null`, so the request is refused. A request without `spentOn` is still accepted, because a `LocalDate` variable can be `null`. The lesson on DTOs and validating input shows how to refuse it.
+`long` cannot hold `null`, so the request is refused. A request without `spentOn` is still accepted, because a `LocalDate` can be `null`. The lesson on DTOs shows how to refuse it.
 
 ## Your turn
 

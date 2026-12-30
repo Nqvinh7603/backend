@@ -4,41 +4,47 @@ goal: Know what order to learn in, which problem leads to which technology, and 
 minutes: 20
 ---
 
-Many Java backend job ads list Redis, Kafka, Kubernetes and microservices. Trying to learn the whole list at once is discouraging.
-
-Learn by problem instead: when your own project runs into a problem, learn the technology that solves it. It is easier to understand, and you have a real example to talk about in interviews.
+Many Java backend job ads list Redis, Kafka, Kubernetes and microservices. Trying to learn them all at once is discouraging. Learn by problem instead: when your project runs into one, learn the technology that solves it, and you also get a real example to talk about in interviews.
 
 ## Learn concurrency first: send 20 requests at once
 
-Start right away with the expense tracker. Add a "never spend more than the budget" rule: the code reads how much is left and allows the expense if there is enough. Then write some code that sends 20 requests at the same moment, and add up the expenses that were saved.
+**Learn concurrency (handling several things at the same time) first, because any API can receive many requests at once.**
 
-Quite likely the total goes over the budget. Two requests both read that 100,000 is left, and then both approve 80,000. This bug is called a race condition: the result is wrong because the steps of several requests are mixed together. Any API can receive many requests at once, so learn concurrency (handling several things at the same time) first. Read [Threads in Java](https://steelreed.com/en/posts/thread-va-concurrency-co-ban/), then [Race conditions](https://steelreed.com/en/posts/race-condition-volatile-deadlock/).
+1. Add a "never spend more than the budget" rule to the expense tracker: the code reads how much is left and allows the expense if there is enough.
+2. Write some code that sends 20 requests at the same moment.
+3. Add up the expenses that were saved. Quite likely the total goes over the budget.
+
+Two requests both read that 100,000 is left, and then both approve 80,000. This bug is called a race condition: the result is wrong because the steps of several requests are mixed together.
+
+Read [Threads in Java](https://steelreed.com/en/posts/thread-va-concurrency-co-ban/), then [Race conditions](https://steelreed.com/en/posts/race-condition-volatile-deadlock/).
 
 ## Then learn observability, caching, message queues, system design
 
-A user writes "it was so slow yesterday", but your log does not say how long each request took, so you cannot tell which path was slow. Before you make anything faster, learn observability: collecting logs and measurements to know how the system is running. Read [Choosing monitoring tools](https://steelreed.com/en/posts/observability-stack-prometheus-grafana-loki-tempo-hay-efk/).
+**Be able to measure the system first, then look for ways to speed it up. Add only one technology at a time to the expense tracker.**
 
-Once you can measure, you may find the same monthly report being calculated thousands of times although the data has not changed. That is when a cache helps: it stores a result to use again, often in Redis, which keeps data in memory for several servers to share. The downside is that a cached copy can be out of date. If adding an index already makes it fast enough, you do not need a cache yet. Read [Cache-aside](https://steelreed.com/en/posts/cache-aside-va-invalidation/).
+| Problem | What to learn | Article |
+| --- | --- | --- |
+| A user says it is slow, and your log does not say how long each request took | Observability: collecting logs and measurements to know how the system is running | [Choosing monitoring tools](https://steelreed.com/en/posts/observability-stack-prometheus-grafana-loki-tempo-hay-efk/) |
+| A monthly report is calculated thousands of times although the data has not changed | Caching: storing a result to use again, often in Redis, which keeps data in memory for several servers to share | [Cache-aside](https://steelreed.com/en/posts/cache-aside-va-invalidation/) |
+| You send email at sign-up, and the mail server may take 10 seconds or be down | A message queue: put the job in a queue for another program to handle later | [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/) |
+| One server cannot handle all the requests, or it breaks and the whole service stops | System design: combining the technologies above and weighing their downsides | [The four-step process](https://steelreed.com/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau/) |
 
-The next problem is sending email after sign-up, when the mail server may take 10 seconds or be down. With a message queue, you put that job in the queue for another program to handle later. A message may be delivered twice, so your code must avoid sending a duplicate email. Read [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+- A cached copy can be out of date. If adding an index already makes it fast enough, you do not need a cache yet.
+- A message may be delivered twice, so your code must avoid sending a duplicate email.
 
-The last problem appears when one server cannot handle all the requests, or when it breaks and the whole service stops. Now you have to combine the technologies above, choose an approach and know its downsides. This is called system design. Read [The four-step process](https://steelreed.com/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau/).
-
-Stages 8 to 13 of [the path](https://steelreed.com/en/roadmap/#nhieu-nguoi-cung-luc) follow this same order, with articles and exercises in each.
-
-Add one technology at a time to the expense tracker. If you add Kafka to an app with one user, an interviewer is likely to ask why. If it is already there, be honest: "I added it to learn; a project this size does not need it".
+Stages 8 to 13 of [the path](https://steelreed.com/en/roadmap/#nhieu-nguoi-cung-luc) follow this same order. If you add Kafka to an app with one user, an interviewer is likely to ask why, so be honest: "I added it to learn; a project this size does not need it".
 
 ## Spaced review and reading AI-written code to remember more
 
-If you read something once and never review it, you forget most of it within a few weeks. The fix is to ask yourself again after 1 day, 2 days, 4 days, then less and less often, each time trying to remember before you look at the answer. This is called spaced review. The [Review](https://steelreed.com/en/interview/review/) page keeps the schedule for you, and questions on the five topics above are in the [interview roadmap](https://steelreed.com/en/roadmap/interview/).
+**Read something once without reviewing it and you forget most of it within weeks. Ask yourself again after 1 day, 2 days, 4 days, then less and less often.**
 
-Another way to review is to read the code AI writes for you. On top of what you learned in [Working with an AI agent](https://steelreed.com/en/learn/lam-viec-voi-ai/), ask three more questions about each piece of code:
+This is called spaced review; each time, try to remember before you look at the answer. The [Review](https://steelreed.com/en/interview/review/) page keeps the schedule for you, and questions on the five topics above are in the [interview roadmap](https://steelreed.com/en/roadmap/interview/).
+
+Reading the code AI writes for you is review too. On top of what you learned in [Working with an AI agent](https://steelreed.com/en/learn/lam-viec-voi-ai/), ask three more questions; [3 questions to ask when reviewing AI-written code](https://steelreed.com/en/posts/ba-cau-tu-hoi-khi-review-code-ai/) has examples:
 
 1. If two people call it at the same time, is the result correct?
 2. If the same request is sent twice, does it cause an error?
 3. If it fails halfway, which data has been saved?
-
-[3 questions to ask when reviewing AI-written code](https://steelreed.com/en/posts/ba-cau-tu-hoi-khi-review-code-ai/) has an example for each.
 
 ## Your turn
 

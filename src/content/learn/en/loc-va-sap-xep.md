@@ -4,13 +4,11 @@ goal: Get exactly the rows you need, in the right order, with WHERE, ORDER BY an
 minutes: 15
 ---
 
-December is nearly over and you want to know which three expenses were the largest. With 14 rows you can find them by eye, with 14,000 you cannot. You could load everything into Java and filter with a stream, but then the database sends 14,000 rows when you only need three.
-
-It is better to put the conditions in the SQL query, so that the database sends back only those three rows.
+December is nearly over and you want to know which three expenses were the largest. If the table has 14,000 rows and you load everything into Java to filter with a stream, the database sends all 14,000 when you only need three. Put the conditions in the SQL query, and it sends back only those three rows.
 
 ## Get the top three with WHERE, ORDER BY and LIMIT
 
-This query gets the three largest expenses from 5 December on:
+**`WHERE` keeps the rows that meet a condition, `ORDER BY` sorts them, and `LIMIT` keeps the first few.**
 
 ```sql run
 SELECT spent_on, note, amount
@@ -28,27 +26,23 @@ LIMIT 3;
  2026-12-05 | Đi chợ cuối tuần | 320000
 ```
 
-They are a wedding gift, the electricity bill and a weekend trip to the market.
+They are a wedding gift, the electricity bill and a weekend trip to the market. You can think of PostgreSQL as processing the query in this order:
 
-The new lines come after `FROM`. `WHERE` sets a condition and keeps the rows that meet it, like `filter` on a stream. `ORDER BY` sorts, from high to low when you write `DESC` and from low to high when you do not. `LIMIT 3` keeps the first three.
+1. `FROM`: take the rows of the table.
+2. `WHERE`: test each row and keep it if the condition is true, like `filter` on a stream.
+3. `SELECT`: pick out the columns you asked for.
+4. `ORDER BY`: sort what is left, from high to low with `DESC`, from low to high without it.
+5. `LIMIT`: cut after the sorting, so you get the three largest.
 
-The `id` after the comma is for ties: when two amounts are equal, the smaller `id` comes first. You can sort by a column even if it is not in the `SELECT`.
+When two amounts are equal, the smaller `id` comes first. A column you sort by does not have to be in the `SELECT`.
 
 Dates are written year-month-day, in single quotes. Comparisons look much like Java: `<`, `<=`, `>`, `>=`. Equality, though, is a single `=`, and "not equal" is `<>`.
 
-You write `SELECT` first, but you can think of PostgreSQL as processing the query in another order:
-
-1. `FROM`: take the rows of the table.
-2. `WHERE`: test each row and keep it if the condition is true.
-3. `SELECT`: pick out the columns you asked for.
-4. `ORDER BY`: sort what is left.
-5. `LIMIT`: keep the first few.
-
-`LIMIT` comes last, so it cuts after the sorting. That is how you get the three biggest expenses. If it cut before sorting, you would get any three expenses.
-
 ## Without ORDER BY the row order is not fixed
 
-Run a query without `ORDER BY`, see the rows come out neatly by `id`, and it is tempting to think they always will. Change one row in the middle and run the `SELECT` again. The `UPDATE` below turns the beef phở into chicken phở; the lesson on adding, changing and deleting explains it properly:
+**If you need an order, state it with `ORDER BY`. Without it, even changing one row can change the order.**
+
+The `UPDATE` below turns the beef phở into chicken phở; the lesson on adding, changing and deleting explains it properly:
 
 ```sql run
 SELECT id, note FROM expense WHERE spent_on <= '2026-12-05';
@@ -75,11 +69,15 @@ UPDATE 1
   3 | Phở gà
 ```
 
-Expense number 3 jumped to the end. PostgreSQL did not sort anything either time. It stores rows in pages, which are blocks of data on disk, and returns rows in the order it reads them. When you change a row, the new version is written into free space, so its position moves. The order can also change when the table grows or PostgreSQL picks another way to read it. If you need an order, state it with `ORDER BY`.
+Expense number 3 jumped to the end. PostgreSQL stores rows in pages, which are blocks of data on disk, and returns rows in the order it reads them. The new version of a changed row is written into free space, so its position moves.
+
+The order can also change when the table grows or PostgreSQL picks another way to read it.
 
 ## Search text with LIKE and ILIKE
 
-You want to see this month's coffee expenses. The notes do not follow one pattern, so look for "cà phê" (coffee) anywhere in them:
+**`LIKE` and `ILIKE` search text by pattern, and `%` stands for any run of characters, including none at all.**
+
+This finds "cà phê" (coffee) anywhere in a note:
 
 ```sql run
 SELECT note, amount
@@ -95,9 +93,12 @@ ORDER BY id;
  Mua cà phê hạt | 180000
 ```
 
-`%` stands for any run of characters, including none at all. `ILIKE` ignores upper and lower case. `LIKE` matches patterns in the same way but is case-sensitive, so with `LIKE` you would lose the row `Cà phê sáng` because of its capital `C`. `ILIKE` exists only in PostgreSQL and a few other databases, so it may not work if you switch to another one.
+| | Case-sensitive | In the query above |
+| --- | --- | --- |
+| `LIKE` | Yes | Loses the row `Cà phê sáng` because of its capital `C` |
+| `ILIKE` | No. Exists only in PostgreSQL and a few other databases | Finds both rows |
 
-If you are used to Java, it is easy to put a string in double quotes:
+Strings in SQL always take single quotes. Double quotes wrap the names of columns and tables, so if you write a string as in Java, PostgreSQL looks for a column called `Tiền điện`:
 
 ```sql fails
 SELECT note, amount
@@ -109,11 +110,11 @@ WHERE note = "Tiền điện";
 ERROR:  column "Tiền điện" does not exist
 ```
 
-The message says there is no column `Tiền điện`. PostgreSQL reads it as a column name, because in SQL double quotes wrap the names of columns and tables. Strings always take single quotes.
-
 ## Use parentheses when WHERE has both AND and OR
 
-Each expense keeps the number of its category in `category_id`: 1 is food and drink, 2 is transport. You want the expenses in these two, from 100,000 đồng up:
+**PostgreSQL evaluates `AND` before `OR`, so whenever a condition has both, write the parentheses, even where they are optional.**
+
+`category_id` keeps the number of the category: 1 is food and drink, 2 is transport. You want the expenses in these two, from 100,000 đồng up:
 
 ```sql run
 SELECT category_id, note, amount
@@ -134,7 +135,7 @@ ORDER BY amount;
            1 | Đi chợ cuối tuần | 320000
 ```
 
-The 35,000 đồng coffee is still in the result. PostgreSQL evaluates `AND` before `OR`, just as multiplication comes before addition, so it read the condition as "category 1 at any price, or category 2 from 100,000". Add a pair of parentheses so that `OR` is evaluated first:
+The 35,000 đồng coffee is still there, because the condition was read as "category 1 at any price, or category 2 from 100,000". Add parentheses so that `OR` is evaluated first:
 
 ```sql run
 SELECT category_id, note, amount
@@ -151,8 +152,6 @@ ORDER BY amount;
            2 | Vé xe về quê     | 280000
            1 | Đi chợ cuối tuần | 320000
 ```
-
-Whenever a condition has both `AND` and `OR`, write the parentheses, even where they are optional. The next reader will not have to remember which goes first.
 
 ## Your turn
 

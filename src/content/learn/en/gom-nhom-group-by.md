@@ -4,9 +4,11 @@ goal: Work out totals and counts per group, and understand why grouping limits w
 minutes: 16
 ---
 
-"How much did each category cost this month?" is a common question when you use an expense tracker. In Java you went through the list and added amounts into a `Map`. In SQL you write one query; PostgreSQL works out the totals and sends back a few rows.
+"How much did each category cost this month?" In Java you went through the list and added amounts into a `Map`. In SQL you write one query; PostgreSQL works out the totals and sends back a few rows.
 
 ## Totals and counts per group with SUM, COUNT and GROUP BY
+
+**`GROUP BY` puts rows with the same value into one group, and every group gives exactly one result row.**
 
 Start with figures for the whole table:
 
@@ -21,9 +23,7 @@ FROM expense;
     14 | 5717000 | 3200000
 ```
 
-`COUNT` counts, `SUM` adds, `MAX` picks the largest. There are also `MIN` for the smallest and `AVG` for the average. They take many rows and return one value, which is why they are called aggregate functions.
-
-To get figures for each category, add `GROUP BY`. It puts rows with the same value in a column into one group, much like sorting receipts into piles by kind and adding up each pile. The aggregate functions work on each group, and every group gives exactly one result row:
+`COUNT` counts, `SUM` adds, `MAX` and `MIN` pick the largest and the smallest, `AVG` gives the average. They take many rows and return one value, so they are called aggregate functions. Add `GROUP BY` to get figures for each category:
 
 ```sql run
 SELECT c.name, COUNT(*) AS items, SUM(e.amount) AS total
@@ -42,11 +42,14 @@ ORDER BY total DESC;
  Đi lại  |     3 |  480000
 ```
 
-From top to bottom: housing, food and drink, transport. `HAVING` drops groups whose total is under 400,000. Entertainment came to only 345,000, so it is not in the result. The two expenses without a category are missing too, but for another reason: the plain `JOIN` had already dropped them. With a `LEFT JOIN`, both would be put into one group whose name is NULL.
+| Not in the result | Why |
+| --- | --- |
+| Entertainment (Giải trí) | Its total is 345,000, and `HAVING` drops groups under 400,000 |
+| Two expenses without a category | `JOIN` had already dropped them. With `LEFT JOIN`, they form one group named NULL |
 
-PostgreSQL can group the way you did with a `Map`: it builds a hash table with the category name as the key and the total so far as the value, and adds each row it reads under that row's key. Sometimes it sorts the rows first, so that rows of the same group are next to each other, and then adds them up.
+PostgreSQL can add into a hash table, the way you did with a `Map`, or sort rows of the same group next to each other first and then add.
 
-Because each group gives only one result row, `SELECT` cannot return every column. Try to get the note as well:
+Try to get the note as well:
 
 ```sql fails
 SELECT category_id, note, SUM(amount)
@@ -58,11 +61,15 @@ GROUP BY category_id;
 ERROR:  column "expense.note" must appear in the GROUP BY clause or be used in an aggregate function
 ```
 
-Category 1 has five expenses, so five notes, but the group gives only one result row. PostgreSQL cannot know which note to return, so it reports an error. There are three ways to fix it: remove `note` from `SELECT`, put `note` into `GROUP BY` to make smaller groups, or use an aggregate function such as `MAX(note)`.
+Category 1 has five notes but only one result row, so PostgreSQL cannot know which note to return. There are three ways to fix it:
+
+- Remove `note` from `SELECT`.
+- Put `note` into `GROUP BY` to make smaller groups.
+- Use an aggregate function such as `MAX(note)`.
 
 ## The order in which WHERE, GROUP BY and HAVING run
 
-`WHERE` and `HAVING` both filter, but they run at different times. This is the order from the lesson on filtering and sorting, now with two more steps, `GROUP BY` and `HAVING`:
+**`WHERE` filters rows before grouping, `HAVING` filters groups once the totals are known.**
 
 1. `FROM`, `JOIN`: take the rows and pair them.
 2. `WHERE`: drop some rows.
@@ -72,13 +79,19 @@ Category 1 has five expenses, so five notes, but the group gives only one result
 6. `ORDER BY`: sort.
 7. `LIMIT`: keep the first few.
 
-At step 2 no totals have been worked out yet, so `WHERE SUM(amount) > 400000` gives an error. `WHERE total > 400000` gives one too, because the name `total` is not given until step 5. `ORDER BY total` works because it comes later.
+| Code | Result |
+| --- | --- |
+| `WHERE SUM(amount) > 400000` | Error, there is no total yet at step 2 |
+| `WHERE total > 400000` | Error, the name `total` only exists from step 5 |
+| `ORDER BY total` | Works |
 
-If a condition can go in `WHERE`, put it there. PostgreSQL does not have to group or add up a row that was dropped early.
+If a condition can go in `WHERE`, put it there, because a row dropped early does not have to be grouped.
 
 ## COUNT(*) with LEFT JOIN counts an empty group as 1
 
-Lan wants to count the expenses of all five categories, empty ones included, so the query uses `LEFT JOIN`:
+**With `LEFT JOIN`, `COUNT(*)` counts the empty row too. To get 0 for an empty group, use `COUNT(e.id)`.**
+
+Lan wants to count the expenses of all five categories, empty ones included:
 
 ```sql run
 SELECT c.name, COUNT(*) AS row_count, COUNT(e.id) AS expense_count
@@ -98,9 +111,14 @@ ORDER BY c.id;
  Sức khoẻ |         1 |             0
 ```
 
-Health, "Sức khoẻ", has no expenses, yet `COUNT(*)` says 1. `COUNT(*)` counts rows, and the `LEFT JOIN` still keeps one row for health, with every expense column NULL. `COUNT(e.id)` counts only the rows where `e.id` is not NULL, so it says 0. The query also groups by `c.id`, so that two categories that happened to share a name would not be merged.
+| Function | What it counts | Health ("Sức khoẻ") |
+| --- | --- | --- |
+| `COUNT(*)` | Every row, including one that `LEFT JOIN` keeps with all expense columns NULL | 1 |
+| `COUNT(e.id)` | Rows where `e.id` is not NULL | 0 |
 
-`SUM` and `AVG` skip NULL as well. However, if a group has nothing but NULLs, `SUM` returns NULL, not 0. To show 0, write `COALESCE(SUM(e.amount), 0)`.
+The query also groups by `c.id`, so that two categories with the same name are not merged.
+
+`SUM` and `AVG` skip NULL as well. If a group has nothing but NULLs, `SUM` returns NULL. To show 0, write `COALESCE(SUM(e.amount), 0)`.
 
 ## Your turn
 

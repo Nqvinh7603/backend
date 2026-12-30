@@ -4,11 +4,11 @@ goal: Lưu từng mốc của project, xem mình đã sửa gì, và quay lại 
 minutes: 30
 ---
 
-Trong máy Lan có `code`, `code-final`, `code-final-2`, rồi `code-final-2-chay-duoc`. Mỗi lần sắp sửa lớn, Lan lại chép cả thư mục. Tới bản thứ sáu thì Lan không nhớ nổi bản nào chạy được.
-
-Git là công cụ giữ các bản cũ đó thay bạn. Nó ghi lại lịch sử của một thư mục, mỗi phiên bản bạn lưu gọi là một commit.
+Trong máy Lan có `code`, `code-final`, `code-final-2`, rồi `code-final-2-chay-duoc`. Tới bản chép thứ sáu thì Lan không nhớ nổi bản nào chạy được. Git là công cụ ghi lại lịch sử của một thư mục thay bạn, mỗi phiên bản bạn lưu gọi là một commit.
 
 ## Cài Git và khai báo tên, email
+
+**Cần Git bản 2.28 trở lên. Mỗi commit ghi tên và email người lưu, ai xem được project cũng đọc được.**
 
 ```bash
 git --version
@@ -18,13 +18,11 @@ git --version
 git version 2.56.0
 ```
 
-Cần bản 2.28 trở lên. Chưa có thì cài rồi mở cửa sổ mới:
+Chưa có thì cài rồi mở cửa sổ mới:
 
 - Windows: `winget install --id Git.Git -e --source winget`
 - macOS: `xcode-select --install`
 - Ubuntu, Debian: `sudo apt install git`
-
-Mỗi commit ghi tên và email người lưu, ai xem được project cũng đọc được:
 
 ```bash
 git config --global user.name "Lan Nguyen"
@@ -35,6 +33,8 @@ git config --global init.defaultBranch main
 Dòng cuối đặt tên `main` cho nhánh (branch) đầu tiên, bài sau sẽ giải thích nhánh là gì.
 
 ## Tạo repo và commit đầu tiên với git add, git commit
+
+**Git không tự lưu file nào cả. `git add` chọn thay đổi muốn lưu, `git commit` lưu chúng thành một commit.**
 
 Tập trong một thư mục nháp:
 
@@ -58,7 +58,7 @@ void main() {
 }
 ```
 
-Tạo thêm `.gitignore`, liệt kê những thứ Git phải bỏ qua:
+Tạo thêm `.gitignore` để Git bỏ qua cài đặt của IntelliJ, hai thư mục bytecode, file thường chứa mật khẩu và file ghi khoản chi thật:
 
 ```text file=".gitignore"
 .idea/
@@ -68,7 +68,7 @@ target/
 so-chi-tieu.csv
 ```
 
-Đó là cài đặt của IntelliJ, hai thư mục chứa bytecode (dịch lại là có), file thường chứa mật khẩu, và file ghi khoản chi thật của bạn. Xem Git thấy những file nào:
+`Untracked` nghĩa là chưa được theo dõi:
 
 ```bash
 git status
@@ -87,7 +87,7 @@ Untracked files:
 nothing added to commit but untracked files present (use "git add" to track)
 ```
 
-`Untracked` nghĩa là chưa được theo dõi. Git không tự lưu file nào cả, bạn phải chọn. `git add` đưa file vào vùng chờ (staging area), nơi giữ những thay đổi sẽ có trong commit tới. `git commit` lưu vùng chờ thành một commit, `-m` là lời ghi mô tả commit đó:
+Lưu hai file đó, `-m` là lời ghi mô tả commit:
 
 ```bash
 git add Main.java .gitignore
@@ -101,9 +101,13 @@ git commit -m "Tính tổng hai khoản chi"
  create mode 100644 Main.java
 ```
 
-Nhờ có vùng chờ, bạn sửa năm file mà vẫn commit riêng được hai file. Commit được cất vào kho chứa (repository, gọi tắt là repo), nằm trong thư mục ẩn `.git`. Trên Windows có thể hiện `LF will be replaced by CRLF`, chỉ là đổi ký tự xuống dòng, cứ làm tiếp.
+`git add` đưa file vào vùng chờ (staging area), nơi giữ những thay đổi sẽ có trong commit tới. Commit nằm trong kho chứa (repository, gọi tắt là repo), ở thư mục ẩn `.git`.
+
+Windows có thể hiện `LF will be replaced by CRLF`, chỉ là đổi ký tự xuống dòng, cứ làm tiếp.
 
 ## Xem thay đổi bằng git diff, hoàn tác bằng git revert
+
+**Muốn bỏ một commit đã lưu, dùng `git revert`: nó thêm một commit làm ngược lại, commit cũ vẫn còn.**
 
 Cộng thêm tiền xe buýt vào `Main.java`:
 
@@ -116,7 +120,7 @@ void main() {
 }
 ```
 
-Xem mình vừa đổi gì:
+Xem mình vừa đổi gì, dấu `-` là dòng cũ, dấu `+` là dòng mới:
 
 ```bash
 git diff
@@ -137,7 +141,7 @@ index c601d26..b49efd4 100644
  }
 ```
 
-Dòng có dấu `-` là dòng cũ, dấu `+` là dòng mới. Nếu đúng ý thì lưu:
+Đúng ý thì lưu. Commit mới nhất nằm trên cùng, lịch sử dài thì bấm `q` để thoát:
 
 ```bash
 git add Main.java
@@ -152,9 +156,7 @@ git log --oneline
 de212b5 Tính tổng hai khoản chi
 ```
 
-Commit mới nhất nằm trên cùng. Đầu dòng là mã commit, máy bạn ra mã khác. Lịch sử dài thì bấm `q` để thoát.
-
-Rồi bạn quyết định không tính tiền xe buýt nữa. Để hoàn tác một commit đã lưu, dùng `git revert` kèm mã commit trên máy bạn:
+Đầu dòng là mã commit, máy bạn ra mã khác. Giờ bỏ tiền xe buýt, dùng mã trên máy bạn:
 
 ```bash
 git revert --no-edit 0a15234
@@ -170,11 +172,14 @@ a89cf71 (HEAD -> main) Revert "Thêm tiền xe buýt"
 de212b5 Tính tổng hai khoản chi
 ```
 
-Commit cũ vẫn còn đó, `revert` chỉ thêm một commit làm ngược lại.
+Nếu đổi ý lúc chưa commit:
 
-Nếu đổi ý sớm hơn, lúc chưa commit, thì dùng `git restore`. Đã `git add` thì `git restore --staged Main.java` rút file khỏi vùng chờ, nội dung giữ nguyên. Chưa `git add` thì `git restore Main.java` bỏ phần vừa sửa, và phần đó mất hẳn.
+- Chưa `git add`: `git restore Main.java` bỏ phần vừa sửa, phần đó mất hẳn.
+- Đã `git add`: `git restore --staged Main.java` rút file khỏi vùng chờ, nội dung giữ nguyên.
 
 ## Lỗi no changes added to commit vì quên git add
+
+**Sửa file rồi mà chưa `git add` thì vùng chờ trống, nên Git không có gì để commit.**
 
 Giá cà phê tăng, bạn sửa file rồi commit luôn:
 
@@ -200,13 +205,14 @@ Changes not staged for commit:
 no changes added to commit (use "git add" and/or "git commit -a")
 ```
 
-Vùng chờ đang trống vì bạn chưa `git add`. Chạy `git add Main.java` rồi commit lại.
+Chạy `git add Main.java` rồi commit lại. Hai lỗi khác hay gặp:
 
-Nếu quên `-m`, Git mở một trình soạn thảo, thường là Vim. Bấm `Esc`, gõ `:q!`, `Enter` để thoát.
-
-Nếu đã ghi `.idea/` vào `.gitignore` mà Git vẫn theo dõi thư mục đó, là do bạn đã commit nó từ trước. Chạy `git rm -r --cached .idea` rồi commit. Các file vẫn còn trên máy bạn.
+- Quên `-m` thì Git mở trình soạn thảo, thường là Vim. Bấm `Esc`, gõ `:q!`, `Enter` để thoát.
+- Đã commit `.idea/` từ trước thì `.gitignore` không có tác dụng với nó. Chạy `git rm -r --cached .idea` rồi commit, file vẫn còn trên máy.
 
 ## Commit gồm tree, commit cha, tác giả và lời ghi
+
+**Mỗi commit giữ mã của commit ngay trước, nên sửa một commit cũ thì mọi commit sau nó đều đổi mã.**
 
 ```bash
 git cat-file -p 0a15234
@@ -232,7 +238,7 @@ flowchart RL
     C2 --> G
 ```
 
-Mã commit được băm (hash) từ những dòng trên kèm một đoạn đầu ngắn. Phép băm biến dữ liệu thành 40 ký tự, khác một chữ là ra mã khác hẳn. Trong dữ liệu đó có mã của commit cha, nên sửa một commit cũ thì mọi commit sau nó đều đổi mã. Vì vậy `revert` thêm commit mới và để yên các commit cũ.
+Mã commit được băm (hash) từ những dòng trên kèm một đoạn đầu ngắn: 40 ký tự, khác một chữ là ra mã khác hẳn. Vì vậy `revert` để yên các commit cũ.
 
 ## Tự làm
 
