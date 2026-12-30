@@ -4,11 +4,11 @@ goal: Cắt, tìm, so sánh và ghép chữ mà không mắc bẫy của dấu =
 minutes: 16
 ---
 
-Sổ chi tiêu có nhóm "Ăn uống". Một người gõ `"  Ăn uống "` rồi nhấn Enter, chương trình trả lời không có nhóm này. Họ nhìn màn hình, đọc lại từng chữ, thấy đúng hết. Chỗ sai là mấy dấu cách ở hai đầu, và dấu cách thì không hiện ra trên màn hình.
+Sổ chi tiêu có nhóm "Ăn uống". Một người gõ `"  Ăn uống "` rồi nhấn Enter, chương trình trả lời không có nhóm này. Chỗ sai là mấy dấu cách ở hai đầu, chúng không hiện ra trên màn hình.
 
 ## Xử lý chuỗi với strip, charAt và substring
 
-Hàm `strip()` bỏ các dấu cách ở hai đầu. Đoạn dưới dùng nó cùng vài hàm khác của chuỗi:
+**Chuỗi (`String`) là dãy ký tự có chỉ số đếm từ 0. Muốn gọi hàm của chuỗi, viết tên biến, dấu chấm, rồi tên hàm.**
 
 ```java run
 void main() {
@@ -32,10 +32,6 @@ CÀ PHÊ SỮA
 true
 ```
 
-Chuỗi (`String`) là một dãy ký tự nối tiếp nhau. Mỗi ký tự có chỉ số đếm từ 0 như ô của mảng, và dấu cách cũng là một ký tự. Một ký tự đứng riêng có kiểu `char`, viết trong nháy đơn: `'a'`.
-
-Java có sẵn nhiều hàm cho chuỗi. Muốn gọi thì viết tên biến, dấu chấm, rồi tên hàm. Đoạn trên dùng sáu hàm hay gặp:
-
 | Hàm | Trả ra |
 | --- | --- |
 | `strip()` | Chuỗi đã bỏ khoảng trắng ở hai đầu |
@@ -45,7 +41,7 @@ Java có sẵn nhiều hàm cho chuỗi. Muốn gọi thì viết tên biến, d
 | `toUpperCase()` | Chuỗi viết hoa |
 | `contains("sữa")` | `true` nếu bên trong có đoạn đó |
 
-Ký tự cuối nằm ở `length() - 1`. Lấy ký tự ở chỉ số lớn hơn thì chương trình dừng vì lỗi, giống như khi đọc quá ô cuối của mảng:
+Dấu cách cũng là một ký tự. Một ký tự đứng riêng có kiểu `char`, viết trong nháy đơn: `'a'`. Ký tự cuối nằm ở `length() - 1`, lấy ở chỉ số lớn hơn thì gặp lỗi:
 
 ```java fails
 void main() {
@@ -58,11 +54,11 @@ void main() {
 java.lang.StringIndexOutOfBoundsException
 ```
 
-Có người chỉ nhấn Enter mà không gõ gì. Lúc đó bạn nhận chuỗi rỗng `""`, dài 0, và ngay cả `charAt(0)` cũng gây lỗi này. Kiểm tra độ dài trước khi lấy ký tự.
+Người dùng chỉ nhấn Enter thì bạn nhận chuỗi rỗng `""`, dài 0, và `charAt(0)` cũng gây lỗi này. Kiểm tra độ dài trước khi lấy ký tự.
 
 ## Tách chuỗi theo dấu phẩy với split
 
-Dữ liệu hay được ghi gọn trên một dòng, ngăn nhau bằng dấu phẩy. `split` cắt dòng đó ra thành một mảng chuỗi:
+**`split` cắt một dòng chữ thành mảng chuỗi, tại mỗi chỗ có dấu ngăn cách.**
 
 ```java run
 void main() {
@@ -77,9 +73,12 @@ void main() {
 phở bò hết 45000 đồng
 ```
 
-`parts[2]` là chữ `"45000"`, muốn tính toán thì vẫn phải qua `parseInt`. Vài dấu như `.` và `|` có nghĩa đặc biệt với `split`, muốn cắt theo chúng phải viết `"\\."` và `"\\|"`.
+- `parts[2]` là chữ `"45000"`, muốn tính toán phải qua `parseInt`.
+- `.` và `|` có nghĩa đặc biệt với `split`, muốn cắt theo chúng phải viết `"\\."` và `"\\|"`.
 
 ## Lưu kết quả của toUpperCase vì String là immutable
+
+**Chuỗi trong Java tạo xong thì không bao giờ đổi (immutable), nên phải gán kết quả của hàm vào một biến.**
 
 ```java trace
 void main() {
@@ -96,9 +95,9 @@ lan
 LAN
 ```
 
-Dòng 3 có gọi `toUpperCase()` mà in ra vẫn là `lan`. Chuỗi trong Java tạo xong thì không bao giờ đổi, tiếng Anh gọi là immutable. Các hàm như `toUpperCase()` hay `strip()` giữ nguyên chuỗi cũ và trả kết quả ra riêng. Dòng 3 tạo ra `"LAN"` nhưng không lưu vào biến nào. Dòng 5 gán chuỗi mới vào `name`, nên lần này in ra `LAN`.
+Dòng 3 tạo ra `"LAN"` nhưng không lưu vào biến nào. Dòng 5 gán chuỗi mới vào `name`, nên lần này in ra `LAN`.
 
-Nhờ không đổi được, một chuỗi có thể dùng chung ở nhiều nơi mà không lo nơi này sửa làm nơi kia sai. Bù lại, ghép chuỗi bằng `+` trong một vòng lặp dài sẽ chậm, vì mỗi vòng phải chép lại toàn bộ chữ cũ sang chuỗi mới. Khi đó dùng `StringBuilder`, nó cho nối thêm chữ vào cuối mà không phải chép lại toàn bộ ở mỗi vòng:
+Ghép bằng `+` trong một vòng lặp dài sẽ chậm, vì mỗi vòng chép lại toàn bộ chữ cũ sang chuỗi mới. Khi đó dùng `StringBuilder`: `append` nối thêm vào cuối, `toString()` trả ra chuỗi hoàn chỉnh. Ghép vài chuỗi thì cứ dùng `+`.
 
 ```java run
 void main() {
@@ -115,11 +114,11 @@ void main() {
 *****
 ```
 
-`append` nối thêm vào cuối, `toString()` trả ra chuỗi hoàn chỉnh. Nếu chỉ ghép vài chuỗi thì dùng `+` cho dễ đọc.
-
 ## So sánh chuỗi bằng equals, không dùng ==
 
-Chương trình hỏi "có ghi khoản này không" rồi so câu trả lời với `"co"`. Người dùng gõ đúng chữ `co`, đoạn dưới so sánh bằng hai cách:
+**Khi so nội dung hai chuỗi, luôn dùng `equals`. Dấu `==` có thể ra `false` dù hai chuỗi giống hệt nhau.**
+
+Người dùng gõ đúng chữ `co`:
 
 ```java run stdin="co"
 void main() {
@@ -134,11 +133,13 @@ false
 true
 ```
 
-Giống như với mảng, biến kiểu `String` chỉ giữ tham chiếu (reference), cho biết chuỗi nằm ở đâu trong bộ nhớ. `==` xem hai tham chiếu có trỏ tới cùng một chỗ không. Chuỗi vừa gõ vào và chuỗi viết trong code nằm ở hai chỗ khác nhau, nên kết quả là `false`. `equals` so từng ký tự của hai chuỗi, nên kết quả là `true`. Khi so nội dung chuỗi, luôn dùng `equals`.
+| Cách so | So cái gì |
+| --- | --- |
+| `==` | Hai tham chiếu (reference) có trỏ tới cùng một chỗ trong bộ nhớ không |
+| `equals` | Từng ký tự, `"Co"` và `"co"` là khác nhau |
+| `equalsIgnoreCase` | Từng ký tự, không phân biệt hoa thường |
 
-Lỗi này khó phát hiện vì đôi lúc `==` vẫn ra `true`. Hai chuỗi giống nhau viết thẳng trong code được Java dùng chung một object, nên bạn thử bằng chuỗi viết sẵn thì đúng, tới lúc người dùng gõ vào mới sai.
-
-`equals` coi `"Co"` và `"co"` là khác nhau. Không muốn phân biệt hoa thường thì có `equalsIgnoreCase`.
+Đôi lúc `==` vẫn ra `true`, vì các chuỗi giống nhau viết thẳng trong code dùng chung một object. Bạn thử thì đúng, tới lúc người dùng gõ vào mới sai.
 
 ## Tự làm
 

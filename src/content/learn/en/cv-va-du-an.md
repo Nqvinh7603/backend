@@ -4,20 +4,20 @@ goal: Write a one-page CV where you can explain every line, with a repo that mak
 minutes: 25
 ---
 
-The person hiring reads your CV along with many others. Your API runs on a real server, with tests and a login, and they know nothing about any of it. All they have is a one-page CV and a link to your repo, the place on GitHub that holds the project's code.
+The person hiring reads your CV along with many others. Your API is live, with tests and a login, but they do not know that. All they have is a one-page CV and a link to your repo, the place on GitHub that holds the project's code.
 
 ## How to write a CV and project section without work experience
 
-A CV helps an employer decide whether to invite you to an interview. In the interview, they base their questions on that same page. If you write "JWT", they will ask about JWT. So write only what you really did and can explain for two minutes.
+**Write only what you really did and can explain for two minutes, because their questions come from this same page.**
 
-Without work experience, your project is the main evidence, so put it near the top. Arrange the page like this:
+Without work experience, your project is the main evidence, so put it near the top:
 
 1. Name, the job you want, email, phone, GitHub link.
 2. The project.
 3. Skills: only what you used in the project.
 4. Education, then any jobs you have had, including ones that have nothing to do with code.
 
-The project section can look like this. The name, the links and every number must be replaced with yours:
+A sample project section. Replace the name, the links and every number with yours:
 
 ```text
 Expense tracker: an API to record expenses and see monthly totals by category
@@ -31,13 +31,19 @@ Live: https://...      Code: https://github.com/...
 - Nightly database backups, restored once into an empty database to prove they work.
 ```
 
-A reader knows at once what it is, where to see it, which part you did and what you measured. The N+1 problem mentioned above means loading a list, then running one more SQL query for each row in it. Every number can be checked: Maven prints the number of tests on its `Tests run` line, and the SQL queries can be counted in the log. If you cannot prove a number, leave it out.
+An N+1 problem means running one more SQL query for each row of a list. Leave out any number you cannot prove: Maven prints the test count on its `Tests run` line, and SQL queries can be counted in the log.
 
-Compare that with "Proficient in Java, Spring, Docker, Kafka". It comes with no evidence, and if you never used Kafka, one more question is enough for the interviewer to notice, and then they doubt the true lines as well. "Java 90%" should go too, since nobody knows what 100% is. And turn "Highly secure system" into something that can be checked: users see only their own expenses, with a test.
+| Do not write | Why |
+| --- | --- |
+| "Proficient in Java, Spring, Docker, Kafka" | There is no evidence. If it turns out you never used Kafka, they doubt the true lines too |
+| "Java 90%" | Nobody knows what 100% is |
+| "Highly secure system" | Write something that can be checked: users see only their own expenses, with a test |
 
 ## How to write the README of your GitHub project
 
-Behind the GitHub link, a reader sees the name and short description, the file list with the latest commit and its CI mark (which shows whether the last automatic test run passed), then the README, the file that introduces the project. Somebody short of time reads no further. Let the README answer in the order they would ask:
+**A README answers the reader's questions in the order they would ask them, starting with what the project does.**
+
+The README is the file that introduces the project. Somebody short of time reads no further.
 
 1. What it does, and the live link.
 2. The commands to run it on another machine: `docker compose up -d --wait` starts the database, set `JWT_SECRET`, then `./mvnw spring-boot:run`.
@@ -47,11 +53,12 @@ Behind the GitHub link, a reader sees the name and short description, the file l
 
 ## How to check links, passwords and code before you apply
 
-Open every link in a private browser window. You are not logged in there, so you see what your reader sees. Also check when your server rental ends, so that the link still works while you are applying.
+**Before you apply, look at everything as a stranger would: the links, passwords in the repo, then the code.**
 
-Look for passwords in the repo. Deleting the file in a new commit leaves it in the old ones, so if you find one, change the password first, then remove it from the repo.
-
-Finally, reread your code. If AI wrote a part you cannot explain yet, learn it or take it out.
+1. Open every link in a private browser window, where you are not logged in and see what your reader sees.
+2. Check when your server rental ends, so that the link still works when they open it.
+3. Look for passwords in the repo. If you find one, change it first and then remove it, because old commits still have it.
+4. Reread your code. If AI wrote a part you cannot explain yet, learn it or take it out.
 
 ## Your turn
 

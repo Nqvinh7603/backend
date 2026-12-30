@@ -4,11 +4,13 @@ goal: Đọc thứ người dùng gõ vào, đổi thành số, rồi tính ra k
 minutes: 15
 ---
 
-An bán trà đào, 25.000 một ly. Khách đầu mua 3 ly, An viết chương trình có sẵn số 25.000 và số 3, chạy ra 75.000. Khách sau mua 5 ly, An lại mở code ra sửa số 3 thành số 5. Tới khách thứ mười, An muốn chương trình tự hỏi giá và số ly để khỏi phải sửa code.
+An bán trà đào, 25.000 một ly. Khách đầu mua 3 ly, khách sau mua 5 ly, mỗi lần An lại mở code ra sửa số. Tới khách thứ mười, An muốn chương trình tự hỏi giá và số ly.
 
 ## Đọc dữ liệu với IO.readln và Integer.parseInt
 
-Ở lần chạy này An gõ `Trà đào`, `25000` và `3`. Khung kết quả chỉ hiện phần chương trình in ra, không hiện chữ An gõ.
+**`IO.readln()` luôn trả về chữ, kể cả khi người dùng gõ toàn chữ số. Muốn tính toán, đổi chữ thành số bằng `Integer.parseInt`.**
+
+An gõ `Trà đào`, `25000` và `3`. Khung kết quả không hiện chữ An gõ.
 
 ```java run stdin="Trà đào\n25000\n3"
 void main() {
@@ -31,11 +33,15 @@ Mấy ly?
 Trà đào: 75000 đồng
 ```
 
-Khi chạy tới `IO.readln()`, chương trình dừng lại chờ. An gõ một dòng, nhấn Enter, và chương trình nhận dòng đó. Những gì chương trình nhận từ bên ngoài gọi là đầu vào (input).
+| Đoạn code | Việc máy làm |
+| --- | --- |
+| `IO.readln()` | Dừng lại chờ, An gõ một dòng rồi nhấn Enter thì nhận dòng đó. Thứ nhận từ bên ngoài gọi là đầu vào (input) |
+| `Integer.parseInt(…)` | Nhận chuỗi `"25000"`, trả về số `int`. Cần số `long` thì có `Long.parseLong(…)` |
+| `price * quantity` | Nhân hai số |
 
-Đầu vào lúc nào cũng là chữ, kể cả khi An gõ toàn chữ số. Chuỗi `"25000"` vừa gõ vào là năm ký tự đứng cạnh nhau, chưa nhân chia được. `Integer.parseInt(…)` nhận chuỗi đó và trả về một số `int`. Trong dòng `Integer.parseInt(IO.readln())`, máy làm phần nằm trong ngoặc trước, tức là đọc xong một dòng rồi mới đổi. Cần số `long` thì có `Long.parseLong(…)`.
+Phần trong ngoặc chạy trước, nên `Integer.parseInt(IO.readln())` đọc xong một dòng rồi mới đổi.
 
-Dấu `*` là nhân. Dấu `+` ở dòng cuối thì không làm phép cộng. Khi một bên là `String` (kiểu chữ), `+` nối hai bên lại thành một chuỗi. Vì vậy người mới hay in ra tổng sai:
+Khi một bên là `String` (kiểu chữ), dấu `+` nối hai bên thành một chuỗi. Java tính từ trái sang phải, nên muốn cộng trước thì thêm ngoặc tròn:
 
 ```java run
 void main() {
@@ -49,9 +55,9 @@ Tổng: 23
 Tổng: 5
 ```
 
-Java tính từ trái sang phải. Ở dòng đầu, `"Tổng: "` nối với 2 thành chữ, chữ đó lại nối với 3. Thêm ngoặc tròn thì phép cộng được làm trước.
-
 ## Gặp lỗi NumberFormatException khi nhập sai dạng số
+
+**`parseInt` chỉ nhận các chữ số liền nhau. Có dấu chấm hay dấu cách thì chương trình dừng vì `NumberFormatException`.**
 
 An chép giá từ bảng hiệu vào, có cả dấu chấm:
 
@@ -66,13 +72,13 @@ void main() {
 java.lang.NumberFormatException: For input string: "45.000"
 ```
 
-Chương trình dừng ngay ở dòng đó. `NumberFormatException` nghĩa là chữ này không đúng dạng một con số, và câu báo ghi lại đúng thứ An đã gõ. `parseInt` không nhận dấu chấm, cũng không nhận dấu cách.
-
-Lần này trình biên dịch không báo lỗi, vì nó không biết trước An sẽ gõ gì. Lỗi chỉ xuất hiện khi chương trình đang chạy. Chặng 2 sẽ dạy cách xử lý những lỗi như vậy. Còn bây giờ, bạn hãy gõ các chữ số liền nhau.
+Câu báo ghi lại đúng thứ An đã gõ. Trình biên dịch không báo trước được, vì nó không biết An sẽ gõ gì. Lỗi chỉ xuất hiện khi chương trình đang chạy, chặng 2 sẽ dạy cách xử lý.
 
 ## Chia số nguyên và lấy phần dư với %
 
-Chương trình này chia đều 100.000 đồng cho ba người. Bấm từng dòng, để ý giá trị của `text` có ngoặc kép còn `total` thì không:
+**Chia hai số nguyên thì Java bỏ hẳn phần sau dấu phẩy, không làm tròn. Dấu `%` cho phần dư.**
+
+Chia đều 100.000 đồng cho ba người. Bấm từng dòng, để ý giá trị của `text` có ngoặc kép còn `total` thì không:
 
 ```java trace stdin="100000"
 void main() {
@@ -89,13 +95,19 @@ void main() {
 Mỗi người 33333, còn dư 1
 ```
 
-`text` là sáu ký tự, mỗi ký tự nằm trong bộ nhớ dưới một mã số riêng. Ký tự `1` chẳng hạn mang mã 49. `parseInt` đi qua từng chữ số rồi tính ra con số thật.
+| Phép tính | Kết quả trong Java |
+| --- | --- |
+| `100000 / 3` | 33333, dù kết quả đúng là 33.333,33… |
+| `100000 % 3` | 1, vì 33333 × 3 là 99999 |
+| `7 / 2` | 3, dù kết quả đúng là 3,5 |
 
-100.000 chia 3 là 33.333,33… nhưng `each` chỉ có 33333. Chia hai số nguyên thì Java bỏ hẳn phần sau dấu phẩy, không làm tròn. `7 / 2` ra 3 dù kết quả đúng là 3,5. Số tiền còn dư tính bằng dấu `%`, đọc là "chia lấy dư": 33333 × 3 là 99999, so với 100000 còn dư 1.
+`text` là sáu ký tự, mỗi ký tự nằm trong bộ nhớ dưới một mã số, như `1` mang mã 49. `parseInt` đi qua từng chữ số rồi tính ra con số thật.
 
-Khi một dòng có nhiều phép tính, nhân, chia và `%` làm trước, cộng trừ làm sau, các phép cùng mức ưu tiên thì tính từ trái sang. Muốn đổi thứ tự thì dùng ngoặc tròn, giống trong toán ở trường.
+Nhân, chia và `%` làm trước, cộng trừ làm sau, cùng mức thì tính từ trái sang. Muốn đổi thứ tự thì dùng ngoặc tròn.
 
 ## Tránh tràn số int bằng kiểu long
+
+**`int` chỉ chứa được tới khoảng 2,1 tỷ. Số nào có thể lớn, như tiền, thì khai báo `long` ngay từ đầu.**
 
 Một căn hộ giá 1,5 tỷ đồng. Chương trình này tính tiền mua hai căn:
 
@@ -110,9 +122,7 @@ void main() {
 -1294967296
 ```
 
-Đáp án đúng là 3 tỷ, nhưng `int` chỉ chứa được tới khoảng 2,1 tỷ. Khi kết quả vượt quá số lớn nhất, `int` quay về số âm nhỏ nhất rồi đếm tiếp từ đó, nên ở đây ra số âm. Hiện tượng này gọi là tràn số (overflow).
-
-Java không báo lỗi khi tràn số, chương trình vẫn chạy tiếp với con số sai. Vì vậy số nào có thể lớn, như tiền, thì khai báo `long` ngay từ đầu.
+Đáp án đúng là 3 tỷ. Khi vượt quá số lớn nhất, `int` quay về số âm nhỏ nhất rồi đếm tiếp từ đó, gọi là tràn số (overflow). Java không báo lỗi, chương trình vẫn chạy tiếp với con số sai.
 
 ## Tự làm
 

@@ -4,7 +4,7 @@ goal: Chặn người đã đăng nhập đọc và sửa dữ liệu của ngư
 minutes: 40
 ---
 
-API đã bắt đăng nhập, và Minh có một tài khoản hợp lệ. Trong bài này bạn đóng vai Minh để thử đọc dữ liệu của Lan. Đặt dòng `@minh` ở đầu `requests.http`, cạnh `@lan`, hai request ở cuối. Đăng nhập bằng Minh rồi dán token vào:
+Bạn đóng vai Minh, một người có tài khoản hợp lệ, để thử đọc dữ liệu của Lan. Đặt dòng `@minh` ở đầu `requests.http`, hai request ở cuối, rồi đăng nhập và dán token vào:
 
 ```http file="requests.http"
 @minh = dán-token-vào-đây
@@ -20,23 +20,28 @@ GET http://localhost:8080/api/expenses/1
 Authorization: Bearer {{minh}}
 ```
 
-Request thứ hai trả về:
+Request thứ hai trả về khoản chi của Lan:
 
 ```json
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000,"category":{"id":1,"name":"Food"}}
 ```
 
-Đó là khoản chi của Lan. Minh chỉ cần đổi số cuối đường dẫn thành 2, 3, 4 là đọc được mọi khoản chi của Lan. Gửi `PUT` hay `DELETE` thì sửa và xoá được luôn.
+Đổi số cuối đường dẫn là Minh đọc được mọi khoản chi của Lan, gửi `PUT` hay `DELETE` thì sửa và xoá được luôn.
 
 ## Phân biệt authentication, authorization và lỗ hổng IDOR
 
-Token cho server biết người gọi là ai, việc này gọi là xác thực (authentication). Server còn phải kiểm tra người đó có được đọc hay sửa đúng khoản chi này không, gọi là phân quyền (authorization). Code của ta chưa có dòng nào làm việc thứ hai.
+**Server biết người gọi là ai, nhưng chưa kiểm tra người đó có quyền với đúng khoản chi này không.**
 
-Lỗ hổng này phổ biến tới mức có tên riêng là IDOR (insecure direct object reference): người dùng đổi id trong request là lấy được dữ liệu không thuộc về mình. Để sửa, mỗi khoản chi phải ghi chủ là ai, và mỗi câu truy vấn phải lọc theo chủ.
+- Xác thực (authentication): biết người gọi là ai. Token đã lo việc này.
+- Phân quyền (authorization): kiểm tra người đó được làm gì. Code của ta chưa có dòng nào.
+
+Đổi id trong request mà lấy được dữ liệu của người khác là lỗ hổng IDOR (insecure direct object reference). Để sửa, mỗi khoản chi phải ghi chủ là ai, và mỗi câu truy vấn phải lọc theo chủ.
 
 ## Thêm cột owner_id và lọc mọi truy vấn theo chủ
 
-Tạo `V4__add_owner.sql`:
+**Mỗi dòng dữ liệu ghi id của chủ, và mọi câu truy vấn đều có điều kiện về chủ.**
+
+Tạo `V4__add_owner.sql`. Các dòng cũ được gán cho người dùng đầu tiên. Có khoản chi mà chưa có tài khoản nào thì file này chạy lỗi, nên hãy đăng ký cho Lan trước:
 
 ```sql file="src/main/resources/db/migration/V4__add_owner.sql"
 alter table category add column owner_id bigint references app_user (id);
@@ -56,16 +61,14 @@ alter table category add constraint category_owner_name_key unique (owner_id, na
 create index expense_owner_spent_on_idx on expense (owner_id, spent_on desc, id desc);
 ```
 
-Các dòng cũ được gán cho người dùng đầu tiên. Nếu đã có khoản chi mà chưa có tài khoản nào thì file này chạy lỗi, nên hãy đăng ký tài khoản cho Lan trước.
-
-Trong `Expense` và `Category`, thêm trường dưới đây, hàm `getOwner()`, và `AppUser owner` làm tham số đầu của constructor. `optional = false` nghĩa là lúc nào cũng phải có chủ:
+Trong `Expense` và `Category`, thêm trường này, hàm `getOwner()`, và `AppUser owner` làm tham số đầu của constructor. `optional = false` nghĩa là luôn phải có chủ:
 
 ```java
 @ManyToOne(fetch = FetchType.LAZY, optional = false)
 private AppUser owner;
 ```
 
-Rồi thêm điều kiện về chủ vào `ExpenseRepository`, trong `search` và trong `findByIdAndOwnerId`, hàm dùng thay cho `findById`:
+`ExpenseRepository` có thêm điều kiện trong `search`, và `findByIdAndOwnerId` thay cho `findById`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 @EntityGraph(attributePaths = "category")
@@ -82,7 +85,7 @@ Page<Expense> search(Long ownerId, LocalDate from, LocalDate to, Long categoryId
 Optional<Expense> findByIdAndOwnerId(Long id, Long ownerId);
 ```
 
-`CategoryRepository` cũng lọc theo chủ:
+`CategoryRepository` cũng vậy:
 
 ```java file="src/main/java/com/example/expenses/category/CategoryRepository.java"
 List<Category> findByOwnerIdOrderByName(Long ownerId);
@@ -142,9 +145,8 @@ private Category findCategory(Long ownerId, Long categoryId) {
 }
 ```
 
-`getReferenceById` trả về một proxy, tức là object đại diện chỉ mang id, và không chạy `SELECT`. Như vậy là đủ, vì ghi cột `owner_id` thì chỉ cần id.
-
-Hàm `findCategory` cũng cần `ownerId`, dù ta đang làm với khoản chi. Nếu thiếu, Minh có thể tạo khoản chi của mình với `"categoryId": 1`, và tên nhóm của Lan hiện ra trong câu trả lời. Id nào có trong request cũng phải được kiểm tra chủ.
+- `getReferenceById` trả về một proxy, tức là object đại diện chỉ mang id, và không chạy `SELECT`. Ghi cột `owner_id` thì chỉ cần id.
+- Id nào trong request cũng phải kiểm tra chủ. Nếu `findCategory` thiếu `ownerId`, Minh tạo khoản chi với `"categoryId": 1` là thấy tên nhóm của Lan.
 
 Constructor của `CategoryService` cũng nhận thêm `AppUserRepository users`:
 
@@ -180,7 +182,9 @@ private Category find(Long ownerId, Long id) {
 
 ## Lấy id người dùng từ JWT và trả 404 khi sai chủ
 
-Đừng nhận id người gọi qua tham số như `GET /api/expenses?ownerId=1`, vì ai cũng gõ được số 1. Chỉ lấy id đó từ token, vì token có chữ ký nên người dùng không sửa được. Tạo class này trong package `auth`:
+**Chỉ lấy id người gọi từ token, và trả 404 khi khoản chi không thuộc về người đó.**
+
+Đừng nhận id qua tham số như `GET /api/expenses?ownerId=1`, vì ai cũng gõ được số 1. Token có chữ ký nên người dùng không sửa được. Tạo class `CurrentUser` để đọc id đó:
 
 ```java file="src/main/java/com/example/expenses/auth/CurrentUser.java"
 package com.example.expenses.auth;
@@ -199,7 +203,7 @@ public final class CurrentUser {
 }
 ```
 
-Trong hai controller, hàm nào cũng nhận thêm `jwt` và truyền id người gọi cho service ở tham số đầu. `@AuthenticationPrincipal` bảo Spring lấy người đang gọi từ `SecurityContextHolder` và truyền vào tham số này. Ví dụ một hàm:
+Trong hai controller, hàm nào cũng nhận thêm `jwt` và truyền id người gọi cho service ở tham số đầu. `@AuthenticationPrincipal` bảo Spring lấy người đang gọi từ `SecurityContextHolder`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
 @GetMapping("/{id}")
@@ -208,7 +212,7 @@ public ExpenseResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable Long 
 }
 ```
 
-Câu truy vấn giờ dùng hai con số. Id khoản chi lấy từ đường dẫn, do người gọi viết. Id của chủ lấy từ token, Minh không đổi được:
+Câu truy vấn dùng id khoản chi từ đường dẫn và id của chủ từ token:
 
 ```mermaid
 flowchart LR
@@ -218,17 +222,15 @@ flowchart LR
     D -->|"0 dòng"| E["404"]
 ```
 
-Câu SQL thật, bỏ bớt cột:
+Điều kiện về chủ nằm ngay trong câu SQL (đã bỏ bớt cột), nên database không trả dữ liệu của Lan về cho app:
 
 ```text
 select ... from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.id=? and e1_0.owner_id=?
 ```
 
-Điều kiện về chủ nằm ngay trong câu SQL, nên database không trả dữ liệu của Lan về cho app.
+Mã 403 xác nhận khoản số 1 có tồn tại và thuộc về người khác. Với 404, Minh không biết được điều đó.
 
-Ta trả 404, không trả 403, vì 403 xác nhận khoản số 1 có tồn tại và thuộc về người khác. Với 404, Minh không biết được khoản đó của người khác hay không tồn tại.
-
-Có người đổi id thành chuỗi dài ngẫu nhiên cho khó đoán. Nhưng id vẫn có thể lộ qua link được chia sẻ hay file log, nên dù làm thêm cách này, bạn vẫn phải kiểm tra chủ.
+Id là chuỗi dài ngẫu nhiên thì khó đoán hơn, nhưng vẫn có thể lộ qua link được chia sẻ hay file log. Dùng thêm cách này, bạn vẫn phải kiểm tra chủ.
 
 ## Tự làm
 

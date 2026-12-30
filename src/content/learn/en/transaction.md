@@ -4,13 +4,13 @@ goal: Turn several statements into one action that either finishes completely or
 minutes: 17
 ---
 
-You move 200,000 đồng from your cash wallet to your bank account. To the database that is two `UPDATE`s, one that subtracts and one that adds. The first has just finished when the power goes out. You turn the machine back on: the cash wallet is 200,000 short and the bank has received nothing.
-
-You need to tell the database to treat these two as one action: either both take effect, or neither does.
+You move 200,000 đồng from your cash wallet to your bank account. To the database that is two `UPDATE`s, one that subtracts and one that adds. The first has just finished when the power goes out: the cash wallet is 200,000 short and the bank has received nothing.
 
 ## Group statements with BEGIN and COMMIT
 
-Create two wallets, cash and bank, then move the money:
+**The statements between `BEGIN` and `COMMIT` are one transaction: either all of them happen, or they count as never having run.**
+
+The two wallets below are cash and bank:
 
 ```sql run
 CREATE TABLE wallet (
@@ -42,13 +42,15 @@ COMMIT
   2 | Ngân hàng | 1200000
 ```
 
-The group of statements between `BEGIN` and `COMMIT` is called a transaction. `BEGIN` starts it and `COMMIT` saves its changes for good. Everything in between either happens completely or counts as never having run.
+`BEGIN` starts the transaction and `COMMIT` saves its changes for good.
 
 Without `BEGIN`, each statement is a transaction of its own and is committed as soon as it finishes. In the power cut above, the subtraction had already been saved and the addition had not run.
 
 ## Undo changes with ROLLBACK
 
-Until you `COMMIT`, you can undo every change in the transaction with `ROLLBACK`. Here is an `UPDATE` where somebody forgot the `WHERE`:
+**Until you `COMMIT`, `ROLLBACK` undoes every change in the transaction.**
+
+Here is an `UPDATE` where somebody forgot the `WHERE`:
 
 ```sql run
 BEGIN;
@@ -74,11 +76,17 @@ ROLLBACK
   2 | Ngân hàng | 1200000
 ```
 
-After the `UPDATE` both wallets were at 0, and after `ROLLBACK` the old balances were back. That is why many people who have to fix important data by hand type `BEGIN` first, make the change, look at it with a `SELECT`, and only then `COMMIT`.
+Many people who have to fix important data by hand work in this order:
+
+1. Type `BEGIN`.
+2. Make the change, then check it with a `SELECT`.
+3. `COMMIT` only when it looks right.
 
 ## One failed statement cancels the whole transaction
 
-Now move 600,000 when the wallet holds only 300,000. I add first and subtract second on purpose:
+**Once a statement fails, PostgreSQL refuses everything after it until the transaction ends, and even `COMMIT` becomes a `ROLLBACK`.**
+
+Move 600,000 when the wallet holds only 300,000. I add first and subtract second on purpose:
 
 ```sql fails
 BEGIN;
@@ -91,7 +99,7 @@ ERROR:  new row for relation "wallet" violates check constraint "wallet_balance_
 DETAIL:  Failing row contains (1, Tiền mặt, -300000).
 ```
 
-The addition ran, the subtraction was refused because a balance may not go below zero. So did the bank receive 600,000? Try to read the table:
+The addition ran, and the subtraction was refused because a balance may not go below zero. Try to read the table, and the `SELECT` is refused too:
 
 ```sql fails
 SELECT * FROM wallet;
@@ -101,7 +109,7 @@ SELECT * FROM wallet;
 ERROR:  current transaction is aborted, commands ignored until end of transaction block
 ```
 
-The `SELECT` is refused too. Once a statement in a transaction fails, PostgreSQL refuses everything after it until you end the transaction. Even if you type `COMMIT`, PostgreSQL does a `ROLLBACK`:
+End the transaction and look again. The 600,000 added to the bank was undone too:
 
 ```sql run
 COMMIT;
@@ -116,30 +124,34 @@ ROLLBACK
   2 | Ngân hàng | 1200000
 ```
 
-The 600,000 added to the bank was undone too, and the balances are as before.
-
 ## The write-ahead log keeps committed data after a power cut
 
-A power cut wipes everything in memory (RAM). When the machine starts again, PostgreSQL still has to know which transactions were committed.
+**PostgreSQL writes every change to a journal on disk first, so a committed transaction is still there after a power cut.**
 
-It keeps a journal on disk, called the write-ahead log (WAL). Every change goes into the journal first and into the data files afterwards, and `COMMIT` reports success only once the "committed" record is safely on disk. When the machine comes back, PostgreSQL reads the journal and redoes whatever was committed but had not reached the data files. A transaction without a "committed" record is dropped.
+That journal is called the write-ahead log (WAL):
+
+1. A change goes into the journal first and into the data files afterwards.
+2. `COMMIT` reports success only once the "committed" record is on disk.
+3. When the machine comes back, PostgreSQL reads the journal and redoes whatever was committed but had not reached the data files. A transaction without a "committed" record is dropped.
 
 ## UPDATE locks the row when two transactions change one wallet
 
-The cash wallet holds 300,000. An and Bình both want to take 200,000, at the same moment. Each runs this in a transaction of their own:
+**Let the database subtract inside the `UPDATE`: the row being changed is locked, and whoever comes second waits and works from the new balance.**
+
+The cash wallet holds 300,000. An and Bình both want to take 200,000, at the same moment, and each runs this in a transaction of their own:
 
 ```sql
 UPDATE wallet SET balance = balance - 200000
 WHERE id = 1 AND balance >= 200000;
 ```
 
-An is slightly faster. From the moment An's `UPDATE` runs, row 1 is locked until An commits, and Bình's statement waits. When An commits, Bình's statement continues, and PostgreSQL checks the condition again on the new balance, 100,000. That is not enough, so Bình gets `UPDATE 0`: no row was changed.
+1. An's `UPDATE` runs first, and row 1 is locked until An commits. Bình's statement waits, while a plain `SELECT` does not wait and still sees the old balance.
+2. An commits. PostgreSQL checks Bình's condition again on the new balance, 100,000.
+3. That is not enough, so Bình gets `UPDATE 0`: no row was changed.
 
-A plain `SELECT` does not wait. Until An commits, readers still see the old balance.
+If the Java programs read the balance, did the maths themselves and ran `SET balance = 100000`, the two would take 400,000 and the wallet would drop by 200,000. This bug is called a lost update. Just adding `BEGIN` and `COMMIT` does not help, because the number came from old data.
 
-Suppose the Java programs of An and Bình read the balance, did the maths themselves and ran `SET balance = 100000`. Both would read 300,000 and both would write 100,000. They take 400,000 and the wallet drops by 200,000. This bug is called a lost update. Just adding `BEGIN` and `COMMIT` does not help, because the number came from old data. Let the database subtract, as above.
-
-An open transaction keeps its locks and others keep waiting, so keep transactions short. Do slow work, such as sending an email or waiting for a button press, before `BEGIN` or after `COMMIT`.
+While a transaction is open, others keep waiting, so keep it short. Do slow work, such as sending an email or waiting for a button press, before `BEGIN` or after `COMMIT`.
 
 ## Your turn
 

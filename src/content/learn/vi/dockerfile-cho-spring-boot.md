@@ -4,13 +4,13 @@ goal: Đóng app của bạn thành một image chạy được trên mọi máy
 minutes: 35
 ---
 
-Có người muốn chạy thử app của bạn trên máy họ. Họ phải cài đúng JDK 25, tải source code về, rồi đợi Maven kéo hết thư viện. Còn PostgreSQL thì chỉ gõ một cái tên image là có.
-
-App của bạn cũng đóng thành image được. Các bước tạo image được ghi trong một file tên `Dockerfile`, Docker đọc file này từ trên xuống và chạy từng lệnh.
+Muốn chạy thử app của bạn, người khác phải cài đúng JDK 25, tải source code về, rồi đợi Maven kéo hết thư viện. Đóng app thành image thì họ chỉ cần Docker. Các bước ghi trong file `Dockerfile`, Docker đọc từ trên xuống và chạy từng lệnh.
 
 ## File .dockerignore giữ .env ngoài image
 
-Lúc tạo image, Docker lấy file từ thư mục dự án. File `.env` chứa mật khẩu và khoá bí mật nên không được đưa vào image. Tạo `.dockerignore` ở thư mục gốc, cạnh `pom.xml`:
+**`.dockerignore` chặn file `.env` chứa mật khẩu, không cho lọt vào image.**
+
+Tạo `.dockerignore` ở thư mục gốc, cạnh `pom.xml`:
 
 ```text file=".dockerignore"
 # Only pom.xml, the Maven wrapper and src are needed to build the image.
@@ -21,13 +21,15 @@ Lúc tạo image, Docker lấy file từ thư mục dự án. File `.env` chứa
 !src
 ```
 
-Dòng `*` bỏ qua tất cả, dấu `!` đánh dấu file được giữ lại. Lệnh `COPY` không thấy những file bị bỏ qua, nên `.env` không thể lọt vào image.
+Dòng `*` bỏ qua tất cả, dấu `!` giữ lại một file. Lệnh `COPY` không thấy những file bị bỏ qua.
 
-Cũng đừng viết `ENV JWT_SECRET=...` trong Dockerfile. Mật khẩu hay khoá đã nằm trong image thì ai tải image về cũng đọc được, kể cả khi một bước sau đã xoá nó. Hãy truyền chúng vào lúc bật container.
+Cũng đừng viết `ENV JWT_SECRET=...` trong Dockerfile. Ai tải image về cũng đọc được khoá đó, kể cả khi một bước sau đã xoá nó. Hãy truyền mật khẩu và khoá vào lúc bật container.
 
 ## Dockerfile multi-stage tách bước build và bước chạy
 
-Để đóng gói app thì cần JDK, Maven và source code. Để chạy thì chỉ cần Java và app. Vì vậy Dockerfile dưới đây có hai chặng, mỗi chặng bắt đầu bằng một dòng `FROM`: chặng đầu đóng gói app, chặng sau chỉ chép app đã đóng gói sang. Cách này gọi là multi-stage build. Tạo file tên `Dockerfile`, không có đuôi:
+**Chặng đầu dùng JDK và Maven để đóng gói app, chặng sau chỉ giữ Java và app đã đóng gói.**
+
+Cách này gọi là multi-stage build, mỗi chặng bắt đầu bằng `FROM`. Tạo file tên `Dockerfile`, không có đuôi:
 
 ```dockerfile file="Dockerfile"
 # Stage 1: build the jar with the JDK. Nothing from this stage ends up in the final image unless we copy it.
@@ -65,25 +67,29 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
 | --- | --- |
 | `FROM … AS build` | Bắt đầu từ image có sẵn, đặt tên chặng là `build` |
 | `WORKDIR` | Thư mục làm việc trong image |
-| `COPY` | Chép file vào. Có `--from=build` thì chép từ chặng trước |
+| `COPY` | Chép file vào. `--from=build` là chép từ chặng trước |
 | `RUN` | Chạy một lệnh lúc build |
-| `USER app` | Từ đây chạy bằng user `app`, không phải `root` (user có mọi quyền) |
-| `EXPOSE` | Ghi chú app nghe ở cổng nào. Nó không mở cổng |
+| `USER app` | Từ đây chạy bằng `app`, không phải `root` (user có mọi quyền) |
+| `EXPOSE` | Ghi chú app nghe ở cổng nào, không mở cổng |
 | `ENTRYPOINT` | Lệnh chạy lúc bật container |
 
-Trong chặng đầu, `dependency:go-offline` tải thư viện về trước, `package` đóng app thành một file jar, tức là một file chứa code đã biên dịch cùng các thư viện. Test được bỏ qua vì sắp tới có CI, hệ thống tự chạy test mỗi khi bạn đẩy code lên. `-Djarmode=tools … extract --layers` tách file jar thành phần thư viện và phần code của bạn. Mục về layer cache bên dưới giải thích lý do.
+Ba lệnh `RUN` ở chặng đầu:
 
-Image `jdk` ở chặng đầu có trình biên dịch, image `jre` ở chặng sau chỉ có phần cần để chạy Java.
+1. Tải thư viện về trước.
+2. Đóng code đã biên dịch và thư viện thành một file jar. Bỏ qua test vì sắp tới có CI, hệ thống tự chạy test mỗi khi bạn đẩy code lên.
+3. Tách file jar thành phần thư viện và phần code của bạn, lý do ở mục layer cache bên dưới.
 
 ## Lệnh docker build tạo image từ Dockerfile
 
-`-t` đặt tên cho image, dấu chấm ở cuối bảo Docker lấy file từ thư mục hiện tại:
+**`docker build` tạo ra image chỉ có app và thư viện, không có source code hay Maven.**
+
+`-t` đặt tên cho image, dấu chấm ở cuối là lấy file từ thư mục hiện tại:
 
 ```bash
 docker build --progress=plain -t expense-tracker:local .
 ```
 
-Lần đầu mất vài phút vì phải tải thư viện. Build xong, hãy xem trong image có gì. `--entrypoint` cho phép chạy một lệnh khác thay cho `java`:
+Lần đầu mất vài phút vì phải tải thư viện. Build xong, xem trong image có gì. `--entrypoint` chạy một lệnh khác thay cho `java`:
 
 ```bash
 docker run --rm --entrypoint ls expense-tracker:local
@@ -96,11 +102,11 @@ lib
 uid=999(app) gid=999(app) groups=999(app)
 ```
 
-Trong image không có source code, không có Maven, và app chạy bằng user `app`.
-
 ## Layer cache giúp Docker build lại nhanh hơn
 
-Lần build thứ hai nhanh hơn hẳn. Mỗi lệnh làm thay đổi file, như `COPY` và `RUN`, tạo ra một layer (lớp) chứa thay đổi đó, và Docker lưu các lớp lại. Trước khi chạy một bước, Docker kiểm tra bước này và mọi bước trước nó có giống hệt lần build trước không, với `COPY` thì so cả nội dung file. Nếu giống, Docker dùng lại lớp cũ, gọi là layer cache. Chương trình dưới đây mô phỏng quy tắc đó:
+**Docker dùng lại các bước giống hệt lần build trước, từ bước đầu tiên bị đổi trở đi thì làm lại.**
+
+Mỗi lệnh làm thay đổi file, như `COPY` và `RUN`, tạo ra một layer (lớp) được lưu lại, gọi là layer cache. Với `COPY`, Docker so cả nội dung file. Chương trình này mô phỏng quy tắc đó:
 
 ```java run
 import java.util.HashSet;
@@ -139,9 +145,9 @@ LÀM      chép src bản 2
 LÀM      đóng gói
 ```
 
-Bước "đóng gói" không đổi chữ nào mà vẫn phải làm lại, vì bước ngay trước nó đã đổi. Vì vậy thứ ít thay đổi nên đặt ở trên. Nếu chép `src` trước khi tải thư viện, mỗi lần sửa code Docker phải tải lại toàn bộ thư viện. Trong một lần chạy thử, riêng bước tải mất 354 giây.
+Bước "đóng gói" phải làm lại vì bước ngay trước nó đã đổi. Vì vậy hãy đặt thứ ít thay đổi ở trên. Chép `src` trước thì mỗi lần sửa code phải tải lại mọi thư viện, một lần chạy thử mất 354 giây.
 
-File jar được tách ra cũng vì lý do này. `docker history expense-tracker:local` cho thấy lớp thư viện nặng 55,3 MB, lớp code của bạn 43,6 kB. Sửa code rồi đưa lên server thì chỉ lớp nhỏ phải gửi đi.
+File jar được tách cũng vì vậy. `docker history expense-tracker:local` cho thấy lớp thư viện nặng 55,3 MB, lớp code 43,6 kB. Sửa code thì chỉ lớp nhỏ phải gửi lên server.
 
 ## Tự làm
 

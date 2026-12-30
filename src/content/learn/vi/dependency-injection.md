@@ -4,13 +4,13 @@ goal: Tách phần cất dữ liệu ra một class riêng, và để Spring đ�
 minutes: 25
 ---
 
-Mai bạn viết thêm trang báo cáo, và nó cần các khoản chi. Nhưng `Map` chứa các khoản chi là trường `private` của `ExpenseController`, class khác không đọc được. Nếu trang báo cáo tự `new` một `Map` riêng thì `Map` đó trống, và khoản chi lưu ở controller không bao giờ có trong đó.
-
-Cách giải quyết là tách phần lưu dữ liệu ra một class riêng, rồi cho controller và trang báo cáo dùng chung một object của class đó.
+Mai bạn viết thêm trang báo cáo, và nó cần các khoản chi. Nhưng `Map` chứa các khoản chi là trường `private` của `ExpenseController`, class khác không đọc được. Nếu trang báo cáo tự `new` một `Map` riêng thì `Map` đó trống.
 
 ## Class @Repository giữ dữ liệu thay cho controller
 
-Tạo `ExpenseRepository` trong package `expense`. Repository là tên thường dùng cho class chuyên lưu và lấy dữ liệu. Code bên trong chuyển nguyên từ controller sang:
+**Tách phần lưu dữ liệu ra `ExpenseRepository`, rồi để controller nhận nó qua constructor.**
+
+Repository là tên thường dùng cho class chuyên lưu và lấy dữ liệu. Tạo class này trong package `expense`, code bên trong chuyển nguyên từ controller sang:
 
 ```java
 package com.example.expenses.expense;
@@ -84,15 +84,13 @@ public class ExpenseController {
 }
 ```
 
-Chạy lại và gửi các request trong `requests.http`. Kết quả y như trước, client không biết bên trong đã đổi.
-
-Object mà một class cần để làm việc gọi là dependency của nó. `ExpenseController` cần `ExpenseRepository`, nhưng giờ không tự tạo nó nữa. Controller khai báo tham số đó ở constructor, và code bên ngoài tạo object rồi truyền vào. Cách làm này tên là dependency injection, viết tắt DI.
+Object mà một class cần để làm việc gọi là dependency của nó. Controller chỉ khai báo dependency ở constructor, code bên ngoài tạo object rồi truyền vào. Cách làm này tên là dependency injection, viết tắt DI.
 
 ## Spring tạo bean và truyền vào constructor
 
-Bạn không viết `new ExpenseController(…)` ở đâu cả. Spring gọi constructor đó thay bạn, và nó biết phải truyền gì vào nhờ reflection. Reflection là tính năng của Java cho phép chương trình đọc thông tin về class lúc đang chạy, ví dụ constructor nhận tham số kiểu gì.
+**Lúc khởi động, Spring đọc constructor, tạo trước object mà constructor cần, rồi truyền vào.**
 
-Dòng đầu của `main` dưới đây in ra constructor của `ExpenseController`. Những dòng sau tự làm bằng tay những việc Spring làm thay bạn. Bấm từng dòng, để ý số `#` của repository:
+Đoạn `main` dưới đây tự làm bằng tay việc của Spring. Bấm từng dòng, để ý số `#` của repository:
 
 ```java trace
 class ExpenseRepository {
@@ -132,27 +130,29 @@ public ExpenseController(ExpenseRepository)
 1
 ```
 
-Code gán `saved` bằng 1 qua controller, rồi đọc qua trang báo cáo cũng ra 1, vì hai bên giữ tham chiếu tới cùng một repository.
+Gán `saved` qua controller, đọc qua trang báo cáo cũng ra 1, vì hai bên giữ tham chiếu tới cùng một repository. Spring làm đúng như vậy:
 
-Lúc khởi động, Spring làm đúng như vậy. Nó tìm các class có nhãn (annotation) `@RestController`, `@Repository`. Trước khi tạo `ExpenseController`, nó đọc constructor, thấy cần `ExpenseRepository`, nên tạo repository trước rồi truyền vào. Sau đó Spring giữ cả hai object tới khi ứng dụng dừng. Phần của Spring tạo và giữ các object này gọi là container, và mỗi object trong đó gọi là một bean.
+1. Tìm các class có nhãn (annotation) `@RestController`, `@Repository`.
+2. Đọc constructor của `ExpenseController`, thấy cần `ExpenseRepository`. Việc đọc này nhờ reflection, tính năng của Java cho chương trình xem thông tin về class lúc đang chạy.
+3. Tạo repository trước, truyền vào constructor, rồi giữ cả hai object tới khi ứng dụng dừng.
 
-Nếu quên nhãn `@Repository`, code vẫn biên dịch nhưng ứng dụng không khởi động được:
+Phần của Spring tạo và giữ các object này gọi là container, mỗi object trong đó gọi là một bean. Quên nhãn `@Repository` thì code vẫn biên dịch nhưng ứng dụng không khởi động được:
 
 ```text
 Parameter 0 of constructor in com.example.expenses.expense.ExpenseController required a bean of type 'com.example.expenses.expense.ExpenseRepository' that could not be found.
 ```
 
-Thông báo này nghĩa là tham số đầu tiên (đếm từ 0) của constructor cần một bean kiểu `ExpenseRepository`, nhưng container không có. Hãy kiểm tra class đó đã có nhãn chưa, và có nằm trong package gốc hoặc package con của nó không.
+Tham số đầu tiên (đếm từ 0) cần một bean mà container không có. Kiểm tra class đó đã có nhãn chưa, và có nằm trong package gốc hoặc package con của nó không.
 
-Một lỗi khó phát hiện hơn là tự viết `new ExpenseRepository()` trong controller. Ứng dụng vẫn chạy, nhưng có hai repository, mỗi cái giữ một `Map` riêng, nên khoản chi lưu ở controller không hiện ở trang báo cáo.
+Tự viết `new ExpenseRepository()` trong controller thì khó phát hiện hơn: app vẫn chạy, nhưng có hai repository, nên khoản chi lưu ở controller không hiện ở trang báo cáo.
 
 ## Bean mặc định là singleton, mọi request dùng chung
 
-Mặc định Spring chỉ tạo một object cho mỗi bean, gọi là singleton. Một nghìn người gửi request thì tất cả vẫn dùng chung một controller và một repository. Nhờ vậy mọi request đều thấy cùng một danh sách khoản chi.
+**Mặc định mỗi bean chỉ có một object, nên đừng lưu dữ liệu riêng của một request vào trường của controller.**
 
-Vì object được dùng chung, đừng lưu dữ liệu riêng của một request, ví dụ tên người đang gọi, vào trường của controller. Request khác chạy cùng lúc sẽ ghi đè lên.
+Bean như vậy gọi là singleton. Một nghìn người gửi request vẫn dùng chung một controller và một repository, nên ai cũng thấy cùng một danh sách. Nếu bạn lưu tên người đang gọi vào trường, request khác chạy cùng lúc sẽ ghi đè lên.
 
-Spring còn vài cách đưa dependency vào, bạn sẽ thấy trong code cũ. Khoá học này dùng constructor vì trường khai báo `final` được, và quên truyền repository thì code không biên dịch.
+Code cũ còn vài cách đưa dependency vào. Khoá học này dùng constructor vì trường khai báo `final` được, và quên truyền repository thì code không biên dịch.
 
 ## Tự làm
 

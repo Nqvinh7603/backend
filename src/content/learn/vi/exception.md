@@ -4,13 +4,11 @@ goal: Báo lỗi rõ ràng, và cho chương trình chạy tiếp khi có chuy�
 minutes: 18
 ---
 
-Chương trình ghi chi tiêu hỏi "Bao nhiêu tiền?", người dùng gõ `30k`. `Integer.parseInt` không đổi được chữ `k` thành số nên báo lỗi, và cả chương trình dừng theo. Mười hai khoản vừa nhập trước đó mất hết.
-
-Người dùng gõ nhầm là chuyện thường. Chương trình cần báo cho họ biết đã gõ sai, rồi hỏi tiếp.
+Chương trình ghi chi tiêu hỏi "Bao nhiêu tiền?", người dùng gõ `30k`. `Integer.parseInt` không đổi được chữ `k` thành số nên cả chương trình dừng, mười hai khoản vừa nhập mất hết. Chương trình cần báo cho họ biết đã gõ sai, rồi hỏi tiếp.
 
 ## Ném exception bằng throw và bắt bằng try catch
 
-Khi gặp dữ liệu sai, hàm không nên trả về một kết quả bịa. Nó cần báo lỗi, và nơi gọi nó quyết định làm gì tiếp. Java làm việc này bằng `throw`, `try` và `catch`:
+**Hàm gặp dữ liệu sai thì `throw` một exception, và nơi gọi dùng `catch` để quyết định làm gì tiếp.**
 
 ```java run
 int readAmount(String text) {
@@ -43,13 +41,15 @@ Số tiền phải lớn hơn 0, đang là -5
 Vẫn chạy tới cuối
 ```
 
-Khi không làm được việc được giao, hàm ném ra (throw) một exception, tiếng Việt là ngoại lệ. Đó là một object mô tả lỗi vừa xảy ra. Hàm dừng ngay tại dòng ném và không trả về gì. `parseInt` tự ném khi gặp `30k`, còn số âm thì `readAmount` tự kiểm tra rồi `throw`. Câu trong ngoặc nên ghi rõ sai gì và giá trị đang là bao nhiêu, vì người đọc nó lúc tìm lỗi thường là chính bạn.
+1. Hàm không làm được việc thì ném ra (throw) một exception (ngoại lệ), tức là một object mô tả lỗi. Hàm dừng ngay tại dòng đó, không trả về gì. `parseInt` tự ném khi gặp `30k`, số âm thì `readAmount` ném.
+2. Máy rời khối `try`, nhảy xuống `catch` đầu tiên có kiểu phù hợp, tính từ trên xuống.
+3. `e` là object vừa bị ném, `e.getMessage()` lấy ra câu mô tả. Câu đó nên ghi rõ sai gì và giá trị đang là bao nhiêu.
 
-Nơi gọi đặt đoạn code có thể lỗi vào `try { }`. Khi có exception, máy nhảy xuống khối `catch` đầu tiên có kiểu phù hợp, tính từ trên xuống. `e` là object vừa bị ném, `e.getMessage()` lấy ra câu mô tả. `NumberFormatException` là class con của `IllegalArgumentException` nên phải đứng trước. Đặt sau thì trình biên dịch báo lỗi, vì khối trên đã bắt hết.
+`NumberFormatException` là class con của `IllegalArgumentException` nên phải đứng trước. Đặt sau thì trình biên dịch báo lỗi, vì khối trên đã bắt hết.
 
 ## Khối catch trống làm mất dấu lỗi
 
-Để `catch` trống thì chương trình không dừng nữa, nhưng lỗi cũng bị giấu đi:
+**Để `catch` trống thì chương trình không dừng, nhưng kết quả sai mà không ai biết.**
 
 ```java run
 void main() {
@@ -69,11 +69,11 @@ void main() {
 Tổng: 60000
 ```
 
-45.000 cộng 30.000 cộng 15.000 phải là 90.000. Khoản `30k` bị bỏ qua mà không ai biết, và một con số sai khó phát hiện hơn nhiều so với một chương trình dừng giữa chừng. Trong `catch`, ít nhất hãy báo cho người dùng. Nếu hàm này chưa biết xử lý lỗi thế nào thì đừng bắt, exception sẽ được chuyển lên hàm đã gọi nó.
+Tổng đúng là 90.000, khoản `30k` đã bị bỏ qua. Trong `catch`, ít nhất hãy báo cho người dùng. Nếu hàm này chưa biết xử lý lỗi thế nào thì đừng bắt, exception sẽ được chuyển lên hàm đã gọi nó.
 
 ## Kiểm tra dữ liệu trong compact constructor của record
 
-Thay vì kiểm tra ở từng nơi nhập, bạn có thể kiểm tra ngay lúc tạo object, để không ai tạo được khoản chi âm:
+**Kiểm tra ngay lúc tạo object thì không ai tạo được khoản chi âm.**
 
 ```java run
 record Expense(String note, int amount) {
@@ -101,7 +101,9 @@ Số tiền phải lớn hơn 0, đang là -5
 
 ## Exception truyền ngược lên các hàm gọi trong stack
 
-Khi hàm này gọi hàm kia, Java giữ cho mỗi hàm một ngăn nhớ (stack frame), xếp chồng lên nhau trong stack. Exception không được bắt được chuyển cho hàm đã gọi hàm này, rồi tới hàm gọi tiếp theo, cho đến khi có nơi bắt. Bấm từng dòng và nhìn stack lúc `parseInt` lỗi:
+**Exception không được bắt thì chuyển ngược lên từng hàm đã gọi, cho đến khi có nơi bắt.**
+
+Mỗi hàm đang chạy có một ngăn nhớ (stack frame), xếp chồng lên nhau trong stack. Bấm từng dòng và nhìn stack lúc `parseInt` lỗi:
 
 ```java trace
 int parse(String text) {
@@ -131,13 +133,21 @@ Bắt được: For input string: "30k"
 Mời nhập khoản khác
 ```
 
-`parseInt` không có `catch` nên nó kết thúc, ngăn của nó bị bỏ. Exception tới `parse`, hàm này cũng không có `catch`, nên dòng `return` ở đó không chạy. `add` cũng vậy. `main` thì có `catch`, nên máy chạy khối đó rồi chạy tiếp từ đấy, dòng `Xong` bị bỏ qua. Khối `finally` luôn chạy dù có lỗi hay không, nên hợp cho việc dọn dẹp như đóng file.
+| Hàm | Có `catch` | Chuyện xảy ra |
+| --- | --- | --- |
+| `parseInt` | Không | Kết thúc, ngăn nhớ bị bỏ |
+| `parse`, `add` | Không | Kết thúc, các dòng còn lại không chạy |
+| `main` | Có | Chạy khối `catch` rồi đi tiếp từ đó, dòng `Xong` bị bỏ qua |
+
+Khối `finally` luôn chạy dù có lỗi hay không, nên hợp cho việc dọn dẹp như đóng file.
 
 Nếu `main` cũng không bắt, chương trình dừng và in stack trace, tức là danh sách các hàm đang gọi nhau lúc exception được tạo.
 
 ## Checked exception và unchecked exception
 
-Bạn tạo kiểu exception riêng bằng kế thừa. Class kế thừa `Exception` là một checked exception, loại mà trình biên dịch bắt bạn phải xử lý. Ai gọi hàm có thể ném nó thì phải `catch`, hoặc ghi `throws` ở đầu hàm của mình để chuyển nó lên hàm gọi tiếp theo:
+**Với checked exception, trình biên dịch bắt nơi gọi phải `catch` hoặc ghi `throws`. Với unchecked thì không.**
+
+Bạn tạo kiểu exception riêng bằng kế thừa:
 
 ```java fails
 class OverBudgetException extends Exception {
@@ -161,7 +171,12 @@ void main() {
 error: unreported exception Main.OverBudgetException; must be caught or declared to be thrown
 ```
 
-Đổi sang `extends RuntimeException` thì class đó thành unchecked exception, trình biên dịch không bắt xử lý nữa. `NumberFormatException` và `NullPointerException` thuộc loại này. Cả hai loại đều chỉ bị ném lúc chương trình chạy, khác nhau ở chỗ trình biên dịch có bắt bạn xử lý hay không.
+| Loại | Kế thừa | Nơi gọi |
+| --- | --- | --- |
+| Checked | `Exception` | Phải `catch`, hoặc ghi `throws` ở đầu hàm của mình để chuyển lên hàm gọi tiếp theo |
+| Unchecked | `RuntimeException`, như `NumberFormatException`, `NullPointerException` | Không bắt buộc xử lý |
+
+Cả hai loại đều chỉ bị ném lúc chương trình chạy.
 
 ## Tự làm
 

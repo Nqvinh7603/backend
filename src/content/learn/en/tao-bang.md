@@ -4,13 +4,13 @@ goal: Create a table with clear types and rules, so the database refuses bad dat
 minutes: 16
 ---
 
-Your Java code refuses negative balances. Next month a phone app starts using the same data, its author forgets the check, and a wallet holding minus 200,000 đồng shows up in the table. A check written inside one program has no effect on another.
-
-For every program to follow a rule, the rule has to sit where every write passes through, which is in the table itself.
+Your Java code refuses negative balances. Next month a phone app starts using the same data, its author forgets the check, and a wallet holding minus 200,000 đồng shows up in the table.
 
 ## Declare data types and constraints in CREATE TABLE
 
-`CREATE TABLE` makes a new table. Here is one for wallets, followed by two `INSERT`s that add wallets called "cash" and "bank":
+**Put the rules in the table itself and every program has to follow them. PostgreSQL refuses to write a row that breaks one.**
+
+`CREATE TABLE` makes a new table. Every column declares a data type, then its constraints, the rules a value has to follow. The two wallets added here are called "cash" and "bank":
 
 ```sql run
 CREATE TABLE wallet (
@@ -39,21 +39,23 @@ INSERT 0 1
   2 | Ngân hàng |       0 | 2026-12-02
 ```
 
-Every column declares a data type, then its constraints, the rules a value has to follow. PostgreSQL refuses to write a row that breaks one, whichever program sent the statement.
-
-The type of `id` is `bigint`, a large whole number. `GENERATED ALWAYS AS IDENTITY` tells PostgreSQL to generate increasing numbers, which is why each wallet has an `id` you never wrote. `PRIMARY KEY` makes the column the primary key: the value that identifies exactly one row, never repeated and never empty.
-
-`name` is `text`. `NOT NULL` means a value is required, NULL being how SQL marks a cell with no value. `UNIQUE` means no other wallet may have the same name.
-
-`balance` has `DEFAULT 0`, so the bank wallet, which was given no balance, got 0. `CHECK (balance >= 0)` is a condition of your own, and a row that fails it is refused. Last, `opened_on` is a `date`.
+| Code | Meaning |
+| --- | --- |
+| `bigint`, `text`, `date` | A large whole number, text, a date |
+| `GENERATED ALWAYS AS IDENTITY` | PostgreSQL generates increasing numbers |
+| `PRIMARY KEY` | The primary key: identifies exactly one row, never repeated and never empty |
+| `NOT NULL` | A value is required. NULL is a cell with no value |
+| `UNIQUE` | No other row may have the same value |
+| `DEFAULT 0` | Leave it out and you get 0, as for the bank wallet |
+| `CHECK (balance >= 0)` | A condition of your own |
 
 You will also meet `boolean` for true and false, `numeric` for exact decimals, and `timestamptz` for a moment with both a date and a time.
 
 ## Use bigint or numeric for money, avoid real
 
-The money above is a `bigint` that counts đồng. Amounts in đồng have no decimals, and whole numbers always add up exactly. The smaller whole-number type, `integer`, stops at about 2.1 billion, and a house can cost more than that.
+**Use `bigint` for money without decimals and `numeric` for money with them. `real` keeps only approximate numbers, so amounts drift.**
 
-`real` is a type with a decimal part. Try converting 20,000,001 đồng to it; `CAST` changes the type of a value:
+Try converting 20,000,001 đồng to `real`; `CAST` changes the type of a value:
 
 ```sql run
 SELECT CAST(20000001 AS real) AS balance;
@@ -65,11 +67,15 @@ SELECT CAST(20000001 AS real) AS balance;
    2e+07
 ```
 
-`2e+07` is 20,000,000. One đồng is lost and no error is reported. `real` keeps only approximate numbers, like `double` in Java but with even fewer digits. For money with decimals, use `numeric`.
+`2e+07` is 20,000,000: one đồng is lost and no error is reported. `real` is like `double` in Java but with even fewer digits.
+
+Amounts in đồng have no decimals, so `bigint` suits them. The smaller type, `integer`, stops at about 2.1 billion, and a house can cost more than that.
 
 ## UNIQUE refuses a duplicate name and leaves a gap in id
 
-The table already has "Tiền mặt". Add another one with that name:
+**`UNIQUE` stops a duplicate name, but the refused write still uses up an `id`. So do not use `id` to count wallets.**
+
+Add another wallet called "Tiền mặt":
 
 ```sql fails
 INSERT INTO wallet (name, opened_on)
@@ -81,7 +87,7 @@ ERROR:  duplicate key value violates unique constraint "wallet_name_key"
 DETAIL:  Key (name)=(Tiền mặt) already exists.
 ```
 
-PostgreSQL refuses it because the name already exists. Now add a valid wallet, "savings", and look at the `id` column:
+Now add a valid wallet, "savings", and look at the `id` column:
 
 ```sql run
 INSERT INTO wallet (name, opened_on)
@@ -99,16 +105,18 @@ INSERT 0 1
   4 | Tiết kiệm
 ```
 
-The new wallet is number 4, and there is no number 3 in the table. To see why, look at what PostgreSQL does when an `INSERT` arrives:
+There is no number 3 in the table. When an `INSERT` arrives, PostgreSQL does this, in order:
 
 1. Convert each value to the column's type. The text `abc` cannot become a `bigint`, so it would stop here.
 2. Fill in `DEFAULT` values and take the next number for `id`.
 3. Check `NOT NULL` and `CHECK`.
-4. Check for duplicates in `PRIMARY KEY` and `UNIQUE` columns. Each of these constraints has an index, extra data that makes a value quick to find, so the table is not searched row by row.
+4. Check for duplicates in `PRIMARY KEY` and `UNIQUE` columns, using an index (extra data that makes a value quick to find).
 
-The duplicate took number 3 at step 2 and was only stopped at step 4. The table is unchanged, but PostgreSQL does not take back a number it has given out. If it did, statements that are adding rows would have to wait for each other. So do not use `id` to work out how many wallets there are.
+The duplicate took number 3 at step 2 and was only stopped at step 4. PostgreSQL does not take back a number it has given out, because then statements that are adding rows would have to wait for each other.
 
 ## CHECK refuses a negative balance from any program
+
+**Check in Java so the user gets a clear message. Only a constraint in the table stops every program.**
 
 Now the phone app from the start of the lesson sends its negative wallet:
 
@@ -122,9 +130,9 @@ ERROR:  new row for relation "wallet" violates check constraint "wallet_balance_
 DETAIL:  Failing row contains (5, Ví điện tử, -200000, 2026-12-04).
 ```
 
-`wallet_balance_check` is the name PostgreSQL gave to the `CHECK` constraint on `balance`, so the message tells you which rule was broken. Without the `CHECK`, this wallet would have been written with no error. In the same way, a column without `NOT NULL` may be left empty.
+`wallet_balance_check` is the name PostgreSQL gave to the `CHECK` on `balance`. Without the `CHECK`, this wallet would have been written with no error.
 
-Java should still check first, so the user gets a clear message, but a check in Java alone is not enough. Say Lan and An both create a wallet called "Travel" at the same moment: both programs ask the database whether the name exists, both are told it does not, and both insert. The Java code is not wrong on either side. Only the `UNIQUE` constraint in the table can detect that the second write is a duplicate.
+A check in Java alone does not stop duplicates either. Lan and An create a wallet called "Travel" at the same moment: both programs ask the database, both are told the name does not exist, and both insert. Only `UNIQUE` can detect that the second write is a duplicate.
 
 ## Your turn
 

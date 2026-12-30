@@ -6,11 +6,11 @@ minutes: 35
 
 Ever since the lesson about PostgreSQL you have been typing `docker compose up -d --wait`. You never installed PostgreSQL on your machine, yet it is running and storing your expenses. Docker downloaded it and runs it in a container.
 
-Your own app will soon run the same way, so this lesson explains images, containers, volumes and ports.
-
 ## An image is a package, a container is a running copy of it
 
-Open a terminal in the project folder (Ubuntu: add `sudo` as before):
+**An image is a read-only package of files with a program and everything it needs. A container is one running copy of that image.**
+
+Open a terminal in the project folder (Ubuntu: add `sudo` as before). If you see `failed to connect to the docker API` or `Cannot connect to the Docker daemon`, Docker is not running, so open Docker Desktop.
 
 ```bash
 docker compose up -d --wait
@@ -22,11 +22,10 @@ NAME            IMAGE         COMMAND                  SERVICE   CREATED        
 expenses-db-1   postgres:19   "docker-entrypoint.s…"   db        5 seconds ago   Up 5 seconds (healthy)   127.0.0.1:5432->5432/tcp
 ```
 
-If every command answers `failed to connect to the docker API` or `Cannot connect to the Docker daemon`, Docker is not running. Open Docker Desktop.
+- `postgres:19` is the image. The first time, Docker downloaded it from Docker Hub, a registry, which means an online store of images.
+- `expenses-db-1` is the container running from that image.
 
-The `IMAGE` column says `postgres:19`. An image is a read-only package of files with the PostgreSQL program and everything it needs. The first time you typed the command, Docker downloaded this package from Docker Hub, a registry, which means an online store of images. Because everything is in the package, it runs the same way on any machine with Docker.
-
-One running copy of an image is a container, and this one is called `expenses-db-1`. An image is to a container what a class is to an object: one image can produce many containers. Create another one just to print the version number; `--rm` removes it as soon as it finishes:
+An image is to a container what a class is to an object: one image can produce many containers. Create another one just to print the version number; `--rm` removes it as soon as it finishes:
 
 ```bash
 docker run --rm postgres:19 postgres --version
@@ -38,7 +37,9 @@ postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
 
 ## A container is an isolated Linux process
 
-A process is a program that is running. `exec` runs one more command in a container, here `ps`, which lists the processes:
+**A container is a process, meaning a running program, that Linux keeps isolated. There is no virtual machine inside.**
+
+`exec` runs the command `ps` in the container to list the processes (the list is shortened):
 
 ```bash
 docker compose exec db ps -ef
@@ -50,7 +51,7 @@ postgres       1       0  0 14:44 ?        00:00:00 postgres
 postgres      70       1  0 14:44 ?        00:00:00 postgres: checkpointer
 ```
 
-The list above is shortened, but the full one also contains only PostgreSQL and the `ps` you just typed. Now look from outside the container:
+Now look from outside. The same PostgreSQL process has the number (`PID`) 1 inside and 8973 outside:
 
 ```bash
 docker compose top
@@ -62,15 +63,20 @@ db       1   dnsmasq  8973  8949  0   21:44  ?    00:00:00  postgres
 db       1   dnsmasq  9189  8973  0   21:44  ?    00:00:00  postgres: checkpointer
 ```
 
-The `PID` column is the number of the process. The same PostgreSQL process is number 1 inside the container and number 8973 outside. A container is really an ordinary Linux process, with no virtual machine inside.
+The Linux kernel, the core of the operating system, isolates the process with two mechanisms:
 
-The Linux kernel, the core of the operating system, isolates the process with two mechanisms. Namespaces let a process see only the files, network and process list of its own container. Cgroups limit how much CPU and memory the container may use. Starting a container only means starting a process, so it is very quick.
+| Mechanism | What it does |
+| --- | --- |
+| Namespaces | The process sees only the files, network and process list of its own container |
+| Cgroups | Limit how much CPU and memory the container may use |
 
-Windows and macOS have no Linux kernel. So Docker Desktop runs a Linux virtual machine in the background, a computer simulated in software with a kernel of its own. All containers run inside that virtual machine. Type `docker compose exec db uname -s`, which asks for the name of the kernel, and every computer answers `Linux`.
+Starting a container only means starting a process, so it is very quick. Windows and macOS have no Linux kernel, so Docker Desktop runs a Linux virtual machine in the background, a computer simulated in software with its own kernel. All containers run inside it.
 
 ## A volume keeps data when the container is deleted
 
-All containers started from `postgres:19` read the same image. When they write, each one writes to a layer of its own, so they do not break each other's files. The Java code below imitates this; each "Box" is a container:
+**When you delete a container, the files in its own layer go with it. Data you want to keep has to be in a volume.**
+
+Containers started from one image all read that image, but each one writes files to a layer of its own. The Java code below imitates this; each "Box" is a container:
 
 ```java run
 import java.util.HashMap;
@@ -110,7 +116,7 @@ Box 1: PostgreSQL 19, hello
 Box 2: PostgreSQL 19, null
 ```
 
-When you delete a container, Docker deletes that layer too. If your expenses had been written there, they would have been lost with your first `docker compose down`. They are still here because `compose.yaml` attaches a volume called `db-data` to the container. A volume is a folder that Docker manages and keeps outside the container:
+A volume is a folder that Docker manages and keeps outside the container. `compose.yaml` attaches the volume `db-data` to the container to hold your expenses:
 
 ```mermaid
 flowchart LR
@@ -120,13 +126,23 @@ flowchart LR
     C -->|"writes data"| V["Volume db-data"]
 ```
 
-Be careful with the option `-v`: `docker compose down` deletes the container and keeps the volume, while `docker compose down -v` deletes the volume too. The data is gone for good, and Docker does not ask.
+| Command | Container | Volume |
+| --- | --- | --- |
+| `docker compose down` | Deleted | Kept |
+| `docker compose down -v` | Deleted | Deleted for good, and Docker does not ask |
 
 ## The ports entry opens a port into the container
 
-A port is a number that says which program on a machine a connection should go to. Your app runs outside the container and can still connect to the database because of the `ports` entry in `compose.yaml`. In the first table it appears as `127.0.0.1:5432->5432/tcp`, which means that a connection to port 5432 on your machine is forwarded to port 5432 of the container.
+**The `ports` entry in `compose.yaml` forwards connections from a port on your machine to a port of the container.**
 
-The `127.0.0.1` part means that only connections from this machine are accepted. If you shorten it to `"5432:5432"`, the port is open on every network address of your machine, and other machines on the same Wi-Fi may be able to connect. On a Linux server it is worse: Docker adds its own network rules, so the firewall `ufw` does not block that port.
+A port is a number that says which program on a machine a connection should go to. Thanks to `ports`, your app can run outside the container and still reach the database on port 5432.
+
+| Address | Who can connect |
+| --- | --- |
+| `127.0.0.1:5432->5432/tcp` (in the first output) | Only this machine |
+| Shortened to `"5432:5432"` | The port is open on every network address, and other machines on the same Wi-Fi may be able to connect |
+
+On a Linux server the short form is even more dangerous: Docker adds its own network rules, so the firewall `ufw` does not block that port.
 
 ## Your turn
 

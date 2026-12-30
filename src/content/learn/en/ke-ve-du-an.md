@@ -4,11 +4,13 @@ goal: Present the expense tracker in 60 to 90 seconds, then handle the questions
 minutes: 25
 ---
 
-"Tell me about a recent project." It comes up in nearly every interview, and many people answer: "My project uses Spring Boot, JPA, Flyway and Docker." That answer only tells the interviewer which technologies you used. They still do not know whom the project helps or what you decided while building it.
+"Tell me about a recent project." Many people answer: "My project uses Spring Boot, JPA, Flyway and Docker." That only tells the interviewer which technologies you used. They still do not know whom the project helps or what you decided.
 
 ## A sample 80-second project introduction
 
-Read this aloud; it takes about 80 seconds. The technical decision and the bug are examples; replace them with your own.
+**Spend more than half the time on one technical decision and one bug you fixed, because those two parts show how you think.**
+
+Read aloud, this takes about 80 seconds. The decision and the bug are examples; replace them with your own.
 
 > I built an expense tracker, an API for recording what you spend and seeing how much goes to each category every month. I built all of it myself.
 >
@@ -20,29 +22,35 @@ Read this aloud; it takes about 80 seconds. The technical decision and the bug a
 >
 > Failed logins are not limited yet. If I continue, that comes first.
 
-It has five parts in this order: the problem, what the project does and where it runs, one technical decision, one bug you fixed, and what is still missing. The decision and the bug take more than half the time, 20 to 25 seconds each, because those two parts show the listener how you think. Technology gets one sentence.
-
-Tell only one decision and one bug. This introduction helps the interviewer choose what to ask about in depth, so you do not have to cover everything.
-
-Tell the bug in the order you worked on it: what you saw, where you looked, what the cause was, how you fixed it and how you checked the fix. The last part names something the project really lacks, together with what you would do about it.
+1. The problem.
+2. What the project does and where it runs, with one sentence on technology.
+3. One technical decision, 20 to 25 seconds.
+4. One bug you fixed, 20 to 25 seconds: what you saw, where you looked, the cause, the fix, how you checked it.
+5. One thing it really lacks, together with what you would do about it.
 
 If you worked alone, say "I" and not "we", or the listener cannot tell which part is yours. If you followed lessons or had help from AI, say so, then talk about the parts you decided yourself.
 
 ## Find bugs you fixed with git log
 
-If you cannot remember a bug worth telling, look in your Git history. This command lists commits whose message contains "fix" or "sửa" (Vietnamese for "fix"):
+**If you cannot remember a bug, look in your Git history, and choose one whose cause you had to look for.**
+
+This command lists commits whose message contains "fix" or "sửa" (Vietnamese for "fix"):
 
 ```bash
 git log --oneline -i --grep=fix --grep=sửa
 ```
 
-Choose a bug whose cause you had to look for. A small bug with a clear account of how you found it is better than a big one told vaguely.
+A small bug with a clear account of how you found it is better than a big one told vaguely.
 
 ## Prepare for follow-up interview questions about your project
 
-Interviewers usually ask about the things you have just said, so you can prepare. For the sample above, three questions are likely.
+**Interviewers usually ask about the things you have just said, so you can prepare.**
 
-If you say that your query filters by the logged-in user, they may ask how the server knows who is calling. Be ready to explain the token: the server creates it at login, the client sends it with every request, and the server checks it to find out who the caller is. If you say that 5 SQL queries became 2, they may ask what the two do: one fetches the expenses on the current page, the other counts all the rows for pagination. If you say that the app runs on a server, they may ask what happens if that server fails. Describe how you back up the database and how you tested restoring from a backup.
+| Likely question | What to answer |
+| --- | --- |
+| How does the server know who is calling? | The server creates a token at login, the client sends it with every request, the server checks it |
+| What do the remaining 2 SQL queries do? | One fetches the current page, the other counts all the rows for pagination |
+| What happens if the server fails? | How you back up the database and how you tested a restore |
 
 ## Your turn
 

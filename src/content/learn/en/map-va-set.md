@@ -4,13 +4,13 @@ goal: Look things up by key, and understand why something you put in may not be 
 minutes: 18
 ---
 
-At the end of the month you want to know how much went on food and how much on transport. The first idea is one variable per category: `foodTotal`, `transportTotal`. Two days later there is a category "pets", and you have to open the code to add a third variable.
-
-The contacts on your phone do not have that problem. You look up a name and get a number, and a new person is just one more line of data.
+To know how much went on food and on transport, you create one variable per category: `foodTotal`, `transportTotal`. Two days later there is a category "pets", and you have to open the code to add a third. In the contacts on your phone, a new person is just one more line.
 
 ## Map stores keys and values, Set drops duplicates
 
-In Java, the type that looks things up this way is `Map`. It keeps pairs, each with a key to look up and the value you get back. Here the key is the category name and the value is the total. `HashMap` is the most common kind of `Map`. Step through to see the two food expenses added under the same key:
+**A `Map` keeps pairs, each with a key to look up and the value you get back. A `Set` holds elements without duplicates.**
+
+Here the key is the category name and the value is the total. `HashMap` is the most common kind of `Map`. Step through to see the two food expenses added under the same key:
 
 ```java trace
 void main() {
@@ -37,25 +37,24 @@ true
 false
 ```
 
-Each key appears once, and a `put` on an existing key replaces the old value. That is why the loop first reads the old number and then adds to it. These are the methods you will use a lot:
-
 | Code | Meaning |
 | --- | --- |
-| `put(k, v)` | Set the value for a key |
+| `put(k, v)` | Set the value for a key, replacing the old one if there is one |
 | `get(k)` | Read the value; `null` if the key is missing |
 | `getOrDefault(k, 0)` | Like `get`, but gives 0 if the key is missing |
 | `containsKey(k)` | Is this key there? |
 | `keySet()` | All the keys, for looping: `for (String key : totals.keySet())` |
+| `add` on a `Set` | Gives `true` when the element is new, `false` when it was already there |
 
-The two lines in the loop are often shortened to `totals.merge(categories[i], amounts[i], Integer::sum)`: set the value if the key is new, otherwise add to it. `Integer::sum` hands the adding method to `merge`, and the lesson on lambdas explains the notation.
+The two lines in the loop are often shortened to `totals.merge(categories[i], amounts[i], Integer::sum)`. `Integer::sum` hands the adding method to `merge`; the lesson on lambdas explains the notation.
 
 When you loop over a `HashMap`, do not count on any order. `LinkedHashMap` keeps the order in which keys were added, and `TreeMap` sorts by key.
 
-The end of the example also uses a `Set`, which is like a map with only keys: it holds elements without duplicates. `add` returns `true` when the element is new and `false` when it was already there.
-
 ## HashMap finds a key with hashCode and equals
 
-Strings work fine as keys. Now try a class of your own as the key:
+**`HashMap` finds a key with `hashCode` and `equals`. If a class has neither, looking up with a new object finds nothing.**
+
+Try a class of your own and a record as keys:
 
 ```java run
 class Category {
@@ -84,9 +83,12 @@ null
 45000
 ```
 
-You have only just called `put`, and yet with the class `get` gives `null`, while the record gives the right answer. To see why, look at how a `HashMap` finds a key.
+Inside a `HashMap` is an array, and each slot is called a bucket and holds pairs. It finds a key in two steps:
 
-It does not go through the pairs one by one. Inside a `HashMap` is an array, and each slot of that array is called a bucket and holds pairs. The map first calls the key's `hashCode()` to get an `int`, and from that number it works out which bucket the key belongs in. A bucket may hold several different keys, so next it calls `equals()` to find the right one. The class below replaces those two methods and prints a line each time one of them is called. The part `other instanceof Category that` means: if `other` is a `Category`, call it `that`.
+1. Call the key's `hashCode()` to get an `int`, and work out the bucket from it.
+2. Call `equals()` to find the right key, because a bucket may hold several different ones.
+
+The class below replaces those two methods and prints a line each time one is called. `other instanceof Category that` means: if `other` is a `Category`, call it `that`.
 
 ```java run
 class Category {
@@ -127,15 +129,16 @@ get
 45000
 ```
 
-The key used in `get` is a different object and the value is still found. The same `hashCode` leads the map to the right bucket, and `equals` confirms the match.
+| Key | Why it is found or not |
+| --- | --- |
+| A class with neither method | Not found. Two objects usually have different `hashCode`s, so the map looks in the wrong bucket, and `equals` is true only when both variables point to one object |
+| A class with both methods, or a record | Found. Both methods are computed from the fields, and a record comes with them |
 
-The class in the previous example has neither method. By default `equals` is true only when both variables point to one object, and two objects usually have different `hashCode`s, so the map looks in the wrong bucket and does not find the key. A record comes with both methods, computed from its fields.
-
-This gives you a hard rule when you write them yourself: two objects that are `equals` must have the same `hashCode`. The reverse is not required, and two different keys may have the same `hashCode`. The simplest choice is a `record`, a `String` or an `enum` as the key, because they already have both methods right.
+When you write them yourself, two objects that are `equals` must have the same `hashCode`. Two different keys may share a `hashCode`. The simplest choice is a `record`, a `String` or an `enum` as the key.
 
 ## HashMap cannot find a key that changed after put
 
-A lookup also fails when the key is an object that can change, and you change it after `put`:
+**Choose keys that cannot change. If you change a key after `put`, `get` no longer finds its data.**
 
 ```java run
 void main() {
@@ -154,7 +157,7 @@ null
 Keys: 1
 ```
 
-On `put`, the map files the key in a bucket according to its `hashCode` at that moment. You add an element to `key`, its `hashCode` changes, and the map has no way of knowing that it should file it again. The 45,000 is still in the map, but `get` cannot find it. So choose keys that cannot change after they are created.
+On `put`, the map files the key in a bucket according to its `hashCode` at that moment. You add an element to `key`, its `hashCode` changes, and the map does not know to file it again. The 45,000 is still in the map but cannot be looked up.
 
 ## Your turn
 

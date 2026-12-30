@@ -4,13 +4,13 @@ goal: Let the app create and change its tables from numbered SQL files that live
 minutes: 25
 ---
 
-An downloads your project, starts the database, runs the app, sends a first request and gets `relation "expense" does not exist`, meaning there is no table `expense`. The table exists only on your machine, because you pasted its SQL into `psql` yourself. An does not know that, and nothing in the code records it.
-
-Sending An the SQL file solves it for today. But next week you add a column, the week after you change one, and somebody has to remember which files each machine has already run.
+An downloads your project, runs the app and gets `relation "expense" does not exist`, meaning there is no table `expense`. The table exists only on your machine, because you pasted its SQL into `psql` yourself.
 
 ## Add Flyway and write the first migration file
 
-Flyway is a library that remembers this for you. You number your SQL files and it runs them in order, each exactly once. Add these two libraries to `pom.xml` and click Sync. The second one lets Flyway work with PostgreSQL:
+**Flyway runs your numbered SQL files in order, each exactly once, so An only has to download the code and start the app.**
+
+Add these two libraries to `pom.xml` and click Sync. The second one lets Flyway work with PostgreSQL:
 
 ```xml file="pom.xml"
         <dependency>
@@ -34,7 +34,7 @@ create table expense (
 );
 ```
 
-The name follows a rule: `V` and a number, two underscores, then a description for people. With one underscore missing, as in `V2_add_place.sql`, Flyway skips the file without any message. The app still runs, but the new column is never created.
+A file like this is called a migration, one step in changing a database. Its name is `V` and a number, two underscores, then a description. With one underscore missing, as in `V2_add_place.sql`, Flyway skips the file without any message: the app runs, but the new column is missing.
 
 Delete `table.sql`; this file replaces it. Start the app:
 
@@ -42,9 +42,9 @@ Delete `table.sql`; this file replaces it. Start the app:
 Found non-empty schema(s) "public" but no schema history table.
 ```
 
-The app does not start. A `schema` is a group of tables in the database, and the default one is called `public`. Flyway found a table in this schema but no history table of its own, so it cannot know which files have run, and it stops.
+The app does not start. A `schema` is a group of tables, and the default one is called `public`. Flyway found a table but no history table of its own, so it cannot know which files have run.
 
-Your data is only for practice, so the simplest way out is to delete everything and start again. `-v` deletes the data as well: never type it against a real database (without Docker, run `drop table expense;` in `psql`):
+Your data is only for practice, so delete everything and start again. `-v` deletes the data as well: never type it against a real database (without Docker, run `drop table expense;` in `psql`):
 
 ```bash
 docker compose down -v
@@ -58,11 +58,9 @@ Migrating schema "public" to version "1 - create expense"
 Successfully applied 1 migration to schema "public", now at version v1
 ```
 
-A SQL file like this is called a migration, one step in changing a database. An only has to download the code and start the app to get all the tables.
-
 ## The flyway_schema_history table records applied migrations
 
-Flyway knows which files have run from a history table it creates for itself:
+**Flyway records each file it has run in the table `flyway_schema_history`, so every start runs only the missing ones.**
 
 ```sql
 select version, description, success from flyway_schema_history;
@@ -74,7 +72,7 @@ select version, description, success from flyway_schema_history;
  1       | create expense | t
 ```
 
-A `t` (true) in the `success` column means the file ran successfully. Every time the app starts, before it accepts a request, Flyway reads this table and runs only the files that are missing. The "record" in the diagram is the `flyway_schema_history` table:
+A `t` (true) means the file ran successfully. The "record" in the diagram is this table:
 
 ```mermaid
 flowchart TD
@@ -86,9 +84,11 @@ flowchart TD
     E --> F["App accepts requests"]
 ```
 
-Each file runs in a transaction, so either every statement in it takes effect or none does. PostgreSQL can roll back even a `create table`, so a file that fails halfway does not leave a half-finished table behind.
+Each file runs in a transaction: either every statement takes effect or none does. PostgreSQL can roll back even a `create table`, so a file that fails halfway leaves no half-finished table behind.
 
 ## Editing an applied migration causes a checksum mismatch
+
+**Never edit a migration that has run. Put it back as it was and write the change in a file with the next number.**
 
 You decide that 200 characters is a bit short for a note, open `V1` and change it to 500. The app no longer starts:
 
@@ -98,9 +98,9 @@ Migration checksum mismatch for migration version 1
 -> Resolved locally    : 1995812414
 ```
 
-The history table also keeps a `checksum`, a number calculated from the contents of the file. Change the contents and the number changes, which is how Flyway knows the file was edited. If Flyway let it pass, old databases would keep the limit of 200, new ones would have 500, and nobody would know.
+The `checksum` is a number calculated from the contents of the file and kept in the history table. If Flyway let this pass, old databases would keep the limit of 200, new ones would have 500, and nobody would know.
 
-Put `V1` back as it was and write the change in a file with the next number. The drawback is that after a few years you may have a hundred files. By then, to see which columns a table has, it is best to look in the database itself.
+The drawback is that after a few years you may have a hundred files. To see which columns a table has, look in the database itself.
 
 ## Your turn
 

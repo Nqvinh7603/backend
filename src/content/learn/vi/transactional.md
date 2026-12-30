@@ -4,7 +4,7 @@ goal: Gộp nhiều thao tác với database trong một hàm Java thành một 
 minutes: 30
 ---
 
-Bạn có hai nhóm Coffee và Food, giờ muốn gộp Coffee vào Food. Việc này có hai bước: chuyển hết khoản chi sang Food, rồi xoá Coffee. Cách dễ nghĩ ra nhất là một vòng lặp. Đoạn dưới đây cố ý ném lỗi giữa hai bước để giả lập mất điện:
+Gộp nhóm Coffee vào Food có hai bước: chuyển hết khoản chi sang Food, rồi xoá Coffee. Đoạn dưới đây cố ý ném lỗi giữa hai bước để giả lập mất điện:
 
 ```java
 for (Expense expense : expenses.findByCategory(source)) {
@@ -18,9 +18,11 @@ if (moved > 0) {
 categories.delete(source);
 ```
 
-Chạy thật thì các khoản chi đã chuyển sang Food, còn nhóm Coffee rỗng chưa bị xoá, vì mỗi lần gọi `save` hay `delete` của repository là một transaction riêng, `COMMIT` ngay khi chạy xong. Ở bài [Transaction](https://steelreed.com/learn/transaction/) bạn đã gộp nhiều câu SQL bằng `BEGIN` và `COMMIT`. Trong Java, Spring gửi hai lệnh đó khi hàm có annotation `@Transactional`.
+Chạy thật thì các khoản chi đã sang Food, còn nhóm Coffee rỗng chưa bị xoá. Lý do là mỗi lần gọi `save` hay `delete` là một transaction riêng, `COMMIT` ngay khi chạy xong. Ở bài [Transaction](https://steelreed.com/learn/transaction/) bạn đã tự viết `BEGIN` và `COMMIT`, trong Java thì Spring gửi hai lệnh đó.
 
 ## Dùng @Transactional để gộp hai bước vào một transaction
+
+**Gắn `@Transactional` lên hàm thì mọi thao tác với database trong hàm cùng được ghi, hoặc cùng bị huỷ khi hàm ném `RuntimeException`.**
 
 Tạo `MergeResponse.java` trong package `category`:
 
@@ -33,7 +35,7 @@ public record MergeResponse(CategoryResponse category, int movedExpenses) {
 }
 ```
 
-Thay vì chuyển từng khoản, ta viết một câu chuyển hết, đặt trong `ExpenseRepository`:
+Trong `ExpenseRepository`, viết một câu chuyển hết các khoản chi:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 @Modifying
@@ -41,7 +43,7 @@ Thay vì chuyển từng khoản, ta viết một câu chuyển hết, đặt tr
 int moveToCategory(Category source, Category target);
 ```
 
-Câu trong `@Query` là JPQL, giống SQL nhưng viết theo tên class và tên trường Java, và `:source` nhận giá trị của tham số cùng tên. `@Modifying` báo rằng câu này sửa dữ liệu, kết quả là số dòng đã sửa.
+Câu trong `@Query` là JPQL, giống SQL nhưng viết theo tên class và tên trường Java, `:source` nhận giá trị của tham số cùng tên. `@Modifying` báo rằng câu này sửa dữ liệu, kết quả là số dòng đã sửa.
 
 `CategoryService` nhận thêm `ExpenseRepository` qua constructor. Khi import, chọn `org.springframework.transaction.annotation.Transactional`, còn `Logger` và `LoggerFactory` lấy từ `org.slf4j`:
 
@@ -78,7 +80,13 @@ private Category find(Long id) {
 }
 ```
 
-`@Transactional` yêu cầu Spring mở transaction trước khi hàm chạy, `COMMIT` khi hàm chạy xong, `ROLLBACK` khi hàm ném lỗi. Hai repository dùng chung được một transaction, vì Spring gắn kết nối database vào luồng (thread) đang xử lý request.
+| Khi | Spring gửi |
+| --- | --- |
+| Trước khi hàm chạy | `BEGIN` |
+| Hàm chạy xong | `COMMIT` |
+| Hàm ném lỗi | `ROLLBACK` |
+
+Hai repository dùng chung được một transaction, vì Spring gắn kết nối database vào luồng (thread) đang xử lý request.
 
 Thêm đường dẫn vào `CategoryController`:
 
@@ -91,7 +99,9 @@ public MergeResponse merge(@PathVariable Long id, @PathVariable Long otherId) {
 
 ## @Transactional chạy qua proxy nên gọi nội bộ không có tác dụng
 
-Annotation không tự mở được transaction. Lúc khởi động, Spring thấy `CategoryService` có hàm mang `@Transactional` nên tạo thêm một object bọc ngoài object thật, gọi là proxy, rồi đưa proxy cho controller. Nếu tự viết, proxy có dạng như sau:
+**Gọi hàm `@Transactional` từ một hàm khác trong cùng class thì không có transaction nào.**
+
+Lúc khởi động, Spring tạo thêm một object bọc ngoài `CategoryService` thật, gọi là proxy, rồi đưa proxy cho controller. Chính proxy mở transaction. Nếu tự viết, proxy có dạng như sau:
 
 ```java run
 class CategoryService {
@@ -156,19 +166,27 @@ Controller nhận lỗi: mất điện
   xoá nhóm rỗng
 ```
 
-Hai dòng cuối là kết quả của `mergeAll`, và không có `BEGIN` nào. Proxy chuyển lời gọi sang object thật, rồi `mergeAll` gọi `merge` của chính object đó, nên lần gọi `merge` này không đi qua proxy.
+Hai dòng cuối là kết quả của `mergeAll`, không có `BEGIN`. Trong object thật, `mergeAll` gọi `merge` của chính object đó nên không đi qua proxy.
 
-Đây là trường hợp `@Transactional` mất tác dụng hay gặp nhất, và Spring không báo lỗi. Cách sửa là đặt annotation lên hàm được class khác gọi (ở đây là `mergeAll`), hoặc chuyển `merge` sang class khác.
+Đây là trường hợp mất tác dụng hay gặp nhất, và Spring không báo lỗi. Hãy đặt annotation lên hàm được class khác gọi (ở đây là `mergeAll`), hoặc chuyển `merge` sang class khác.
 
 ## @Transactional rollback với RuntimeException và Error
 
-Trong code trên, proxy chỉ bắt `RuntimeException`. Spring thật cũng gần như vậy: mặc định nó rollback với `RuntimeException` và `Error`. Với checked exception (loại lỗi Java bắt bạn phải `catch` hoặc khai báo `throws`) như `IOException`, nó vẫn `COMMIT`. Muốn rollback với cả loại này thì ghi `@Transactional(rollbackFor = Exception.class)`.
+**Mặc định Spring chỉ rollback với `RuntimeException` và `Error`, còn checked exception thì vẫn `COMMIT`.**
 
-Còn nếu bạn tự `catch` trong hàm rồi bỏ qua, proxy không thấy lỗi nào nên cũng `COMMIT`.
+| Lỗi trong hàm | Spring làm gì |
+| --- | --- |
+| `RuntimeException`, `Error` | `ROLLBACK` |
+| Checked exception (loại Java bắt phải `catch` hoặc khai báo `throws`) như `IOException` | `COMMIT` |
+| Lỗi bạn tự `catch` rồi bỏ qua | `COMMIT`, vì proxy không thấy lỗi nào |
+
+Muốn rollback với cả checked exception thì ghi `@Transactional(rollbackFor = Exception.class)`.
 
 ## Hibernate tự UPDATE entity đã sửa nhờ dirty checking
 
-Dưới đây là log của một lần gộp thật, đã rút gọn. Muốn xem trên máy mình thì thêm `logging.level.org.springframework.orm.jpa=debug` vào `application.properties`:
+**Trong transaction, sửa trường của entity đã đọc là đủ, Hibernate tự gửi `UPDATE` trước khi `COMMIT`.**
+
+Log của một lần gộp thật, đã rút gọn. Muốn xem trên máy mình thì thêm `logging.level.org.springframework.orm.jpa=debug` vào `application.properties`:
 
 ```text
 Creating new transaction with name [com.example.expenses.category.CategoryService.merge]
@@ -179,9 +197,9 @@ Initiating transaction commit
 delete from category where id=?
 ```
 
-Câu `delete` đi sau dòng "Initiating transaction commit", dù trong code nó được gọi trước đó. Hibernate, thư viện chạy bên dưới repository, gom các lần sửa và xoá entity lại, thường tới ngay trước `COMMIT` mới gửi. Cũng lúc đó, nó so từng entity đã đọc với bản sao giữ từ lúc đọc. Entity nào bị đổi thì nó gửi `UPDATE`. Cơ chế này gọi là dirty checking.
+Hibernate, thư viện chạy bên dưới repository, gom các lần sửa và xoá entity, thường tới ngay trước `COMMIT` mới gửi. Vì vậy câu `delete` đi sau dòng "Initiating transaction commit".
 
-Nhờ vậy hàm sửa khoản chi trong `ExpenseService` bỏ được dòng `save`:
+Lúc đó nó cũng so từng entity đã đọc với bản sao giữ từ lúc đọc, entity nào bị đổi thì gửi `UPDATE`. Cơ chế này gọi là dirty checking. Nhờ vậy hàm sửa khoản chi bỏ được dòng `save`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
 // No save() here: inside a transaction, JPA notices the changed fields and writes them when it commits.
@@ -195,7 +213,7 @@ public ExpenseResponse update(Long id, ExpenseRequest request) {
 }
 ```
 
-Code ngắn hơn, nhưng người đọc lần đầu dễ tưởng bạn quên gọi `save`, nên dự án có dòng chú thích ở trên cùng.
+Dòng chú thích ở trên cùng để người đọc khỏi tưởng bạn quên gọi `save`.
 
 ## Tự làm
 

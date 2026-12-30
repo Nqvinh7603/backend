@@ -4,11 +4,11 @@ goal: Read a Java error message and track down the line that causes it.
 minutes: 16
 ---
 
-Khoa runs a program that works out average daily spending and gets three lines of red text. Khoa does not read them, changes something at random and runs it again. The program still fails. After one more change it fails with a different error. Yet the first three lines already gave the file name, the line number and the reason.
+Khoa runs a program that works out average daily spending and gets three lines of red text. Khoa does not read them, changes something at random, runs it again and still gets an error. Yet those three lines already gave the file name, the line number and the reason.
 
 ## Read a compile error
 
-A compile error is reported before the program runs. The compiler checks the whole file, and if the code is wrong it reports the error and no line is executed:
+**A compile error is reported before the program runs, with the file name, the line number and the reason.**
 
 ```java fails
 void main() {
@@ -26,9 +26,14 @@ Main.java:3: error: cannot find symbol
 1 error
 ```
 
-Read it from the start: the file `Main.java`, line 3, a name it cannot find. The `^` points at the spot, and `symbol` spells out the unknown name, the variable `totl`. Compare it with the line that creates the variable `total` and you see that the letter `a` is missing.
+| Message | Meaning |
+| --- | --- |
+| `Main.java:3` | The file `Main.java`, line 3 |
+| `cannot find symbol` | It cannot find this name |
+| The `^` | The spot with the problem |
+| `variable totl` | The unknown name is the variable `totl`, with an `a` missing |
 
-The line number is where the compiler noticed the problem, which can be after the place where you made it. Here line 3 opens a `{` that has no closing `}`:
+The line number is where the compiler noticed the problem, which can be after the place where you made it. Here line 3 opens a `{` that is never closed:
 
 ```java fails
 void main() {
@@ -42,13 +47,16 @@ void main() {
 Main.java:5: error: reached end of file while parsing
 ```
 
-The compiler uses the `}` on line 5 to close the `if`, then reaches the end of the file with `main` still open. When the reported line looks fine, check the lines above it.
+The `}` on line 5 closes the `if`, so `main` is still open when the file ends.
 
-One missing character can make the compiler report ten errors. Fix only the first one and compile again; many of the others will be gone.
+- When the reported line looks fine, check the lines above it.
+- One missing character can cause ten errors. Fix the first one and compile again; many of the others will be gone.
 
 ## Read a stack trace when an exception stops the program
 
-The second kind of error happens while the program is running and is called an exception. This is Khoa's program. No days have been recorded yet, so 90,000 đồng gets divided by 0:
+**A stack trace tells you what went wrong and on which line. Find the first line with the name of your file.**
+
+An error that happens while the program is running is called an exception. Khoa has recorded no days yet, so 90,000 đồng gets divided by 0:
 
 ```java fails
 int average(int total, int days) {
@@ -68,13 +76,17 @@ Exception in thread "main" java.lang.ArithmeticException: / by zero
 	at Main.main(Main.java:8)
 ```
 
-The first line says what happened: `ArithmeticException` is an error in a calculation, `/ by zero` is division by 0. The `at` lines say where. The error happened in the method `average`, on line 2, and that method was called from `main`, on line 8.
+| Line | Meaning |
+| --- | --- |
+| `ArithmeticException: / by zero` | An error in a calculation: division by 0 |
+| `at Main.average(Main.java:2)` | It happened in the method `average`, line 2 |
+| `at Main.main(Main.java:8)` | `main` called that method on line 8 |
 
-This list is called a stack trace. It shows the methods that were still running when the error happened, in the order of the stack you met in the lesson [Methods](https://steelreed.com/en/learn/ham/): the most recently called method at the top, `main` at the bottom. Dividing a whole number by 0 has no result to return, so Java stops `average`, then `main`, prints the stack trace and ends the program.
+A stack trace lists the methods still running when the error happened, the most recently called at the top, like the stack in the lesson [Methods](https://steelreed.com/en/learn/ham/). After printing it, the program ends.
 
-Open line 2 and the formula is fine. The 0 was passed in by `main`. So after the top `at` line, read the lines below it to find where the bad value was passed in.
+The formula on line 2 is fine; the 0 was passed in by `main`. So read on through the `at` lines below to find where the bad value came from.
 
-Sometimes a stack trace opens with names you have never seen:
+Sometimes a stack trace opens with names you do not know:
 
 ```java fails
 void main() {
@@ -91,13 +103,13 @@ Exception in thread "main" java.lang.NumberFormatException: For input string: "3
 	at Main.main(Main.java:2)
 ```
 
-The three lines in the middle are Java's own code. Skip them and go down to the first line with the name of your file, here `Main.java:2`. The text `"35.000"` contains a dot, so it cannot become a whole number.
+The three lines in the middle are Java's own code, so skip them. Your line is `Main.java:2`: the text `"35.000"` contains a dot, so it cannot become a whole number.
 
 ## Debug a program that gives a wrong result without an error
 
-Spending this month is 1200 thousand đồng, 300 thousand of it on food, which makes 25%. The program reports no error but prints 0%. There is no stack trace, because every instruction ran; the formula you wrote just calculates something other than what you wanted.
+**When the result is wrong but there is no error, print a variable halfway through to see where it goes wrong.**
 
-The simplest way to find the mistake is to print the value of a variable in the middle of the program:
+Spending this month is 1200 thousand đồng, 300 thousand of it on food, which makes 25%. The program prints 0%. There is no stack trace, because every instruction ran; only the formula is wrong.
 
 ```java run
 void main() {
@@ -115,9 +127,12 @@ DEBUG ratio = 0
 Food is 0%
 ```
 
-`ratio` is already 0 before the multiplication, so the mistake is in the division above it. When Java divides two whole numbers it drops the fraction, and 300 / 1200 gives 0. Multiply first and then divide, `food * 100 / total`, and you get 25. Remove the `DEBUG` line when you are done.
+1. `ratio` is already 0 before the multiplication, so the mistake is in the division above it.
+2. When Java divides two whole numbers it drops the fraction: 300 / 1200 gives 0.
+3. Multiply first and then divide, `food * 100 / total`, and you get 25.
+4. Remove the `DEBUG` line when you are done.
 
-Finding and fixing mistakes like this is called debugging. Code editors have a tool for it, the debugger. You mark a line, which is called setting a breakpoint. The program pauses there so you can see the values of the variables, and runs one more line each time you click. The step-by-step panels in earlier lessons work the same way. After the next lesson, where you set up your computer, you will try a real debugger.
+Finding and fixing mistakes like this is called debugging. Code editors have a tool for it, the debugger: the program pauses at a line you mark (a breakpoint) so you can see the variables, then runs on line by line. You will try one after the next lesson.
 
 ## Your turn
 

@@ -5,9 +5,11 @@ minutes: 45
 kind: project
 ---
 
-You have learned variables, `if`, loops and methods, and you have Java installed. That is enough to write a game: the computer picks a secret number from 1 to 100, the player guesses, the computer answers too high or too low, and there are at most 7 turns.
+Variables, `if`, loops and methods are enough to write a game. The computer picks a secret number from 1 to 100, the player guesses, and the computer answers too high or too low.
 
 ## The rules and an example guessing game
+
+**The player has at most 7 turns. A number outside 1 to 100 only gets a reminder and does not count.**
 
 Lines starting with `>` are typed by the player:
 
@@ -22,11 +24,9 @@ Only 1 to 100
 Correct, 3 turns
 ```
 
-200 is out of range, so the computer only gives a reminder and does not count it as a turn.
-
 ## Split the guessing game into five steps
 
-If you write everything before running it, it is hard to tell where it went wrong. Each step below is a program that runs and adds one small part to the one before:
+**Each step is a program that runs, so when something breaks you know it is in the part you just added.**
 
 1. One guess, one answer.
 2. Keep guessing until correct, and count the turns.
@@ -34,9 +34,11 @@ If you write everything before running it, it is hard to tell where it went wron
 4. Add the limit of 7 turns and reject numbers out of range.
 5. Let the computer pick the secret number.
 
-Until the end of step 4 the secret number is typed in on the first line. That way every run gives the same result, so you can check your work and the judge (the system that grades submissions automatically) can grade it.
+Until the end of step 4 the secret number is typed in on the first line. Every run then gives the same result, so the judge (the system that grades submissions automatically) can grade it.
 
 ## Step 1: compare the guess with if else
+
+**Comparing the guess with the secret number has three results, and each one is a branch of the `if`.**
 
 ```java run stdin="63\n50"
 void main() {
@@ -56,11 +58,11 @@ void main() {
 Too low
 ```
 
-`IO.readln()` reads a line typed by the player, and `Integer.parseInt` turns that text into a number. Run the program three times, once for each branch of the `if`: guess 50, guess 80, guess 63. Move on when all three are right.
+Run it three times, guessing 50, 80 and 63. Move on when all three are right.
 
 ## Step 2: keep guessing with a while loop
 
-Nobody knows how many guesses the player will need, so this step uses `while`. The variable `turns` counts them, and it is created outside the loop so that it is not reset to 0 in every round.
+**When you do not know how many guesses it will take, use `while`, and leave with `break` on a correct guess.**
 
 ```java run stdin="63\n50\n75\n63"
 void main() {
@@ -88,11 +90,12 @@ Too high
 Correct, 3 turns
 ```
 
-On a correct guess, `break` ends the loop at once. That leaves just two possibilities for the `if` below, too low or too high.
+- `turns` counts the turns. It is created outside the loop so that it is not reset to 0 in every round.
+- After the `break`, the `if` below has just two possibilities, too low or too high.
 
 ## Step 3: move the hint into a hint method
 
-The loop body now runs the game and also picks the hint. The next step adds two more rules to it, so move the part that picks the hint into its own method now:
+**Move the part that picks the hint into its own method, so the loop only runs the game.**
 
 ```java run stdin="63\n50\n75\n63"
 String hint(int secret, int guess) {
@@ -123,17 +126,22 @@ Too high
 Correct, 3 turns
 ```
 
-The output is identical to step 2, as it should be. Changing how code is written without changing what it does is called refactoring. Afterwards, run the old input again to make sure nothing broke.
+The output has to be identical to step 2. Changing how code is written without changing what it does is called refactoring. After every refactoring, run the old input again.
 
 ## Step 4: limit the game to 7 turns and check the range
 
-You write this step yourself and submit it to the judge. Add one rule at a time and run the program after each. The judged version prints its messages in Vietnamese; the exercise gives you the exact text to copy.
+**Check the range before `turns++`, and stop the game after the seventh wrong turn.**
 
-The first rule: for a number outside 1 to 100, print the reminder and do not count a turn. For the turn not to count, the check has to come before `turns++`.
+You write this step yourself and submit it to the judge. Add one rule at a time and run the program after each. The judged version prints in Vietnamese; the exercise gives you the exact text to copy.
 
-The second rule: at most 7 turns. A wrong seventh guess still gets its hint, then the game says the turns are used up, shows the secret number and stops. You can change the condition of the `while` or add a second `break`. Either way, the code after the loop has to know whether the player won or lost, so that it prints the right message.
+1. A number outside 1 to 100: print the reminder and do not count a turn.
+2. A wrong seventh guess: still print the hint, then say the turns are used up, show the secret number and stop.
+
+Change the condition of the `while` or add a `break`. The code after the loop has to know whether the player won or lost, to print the right message.
 
 ## Step 5: pick the secret number with Random
+
+**`random.nextInt(1, 101)` returns a whole number from 1 to 100, never 101.**
 
 In the version on your own computer, replace the line that reads `secret` with these two:
 
@@ -142,11 +150,11 @@ Random random = new Random();
 int secret = random.nextInt(1, 101);
 ```
 
-`new Random()` creates a random number generator. `nextInt(1, 101)` returns a whole number from 1 to 100, never 101. It follows the same rule as `substring`: the left number is included, the right number is not.
+`new Random()` creates a random number generator. The range works as in `substring`: the right number is not included.
 
-A compact file, one with just `void main()`, can use `Random` straight away. In the `public class Main` form, add `import java.util.Random;` at the top of the file so that Java knows where to find `Random`.
-
-The player no longer sees the secret number, so print a line at the start inviting them to guess. In the version you submit, keep reading the number from the first line and print nothing extra.
+- A file with just `void main()` can use `Random` straight away. In the `public class Main` form, add `import java.util.Random;` at the top.
+- The player no longer sees the secret number, so print a line at the start inviting them to guess.
+- In the version you submit, keep reading the number from the first line and print nothing extra.
 
 ## Check yourself
 
@@ -171,7 +179,7 @@ The judge compares your output with a fixed answer, and a random number would gi
 
 ## Extra features for the guessing game
 
-Pick a feature you like and build it on your own computer:
+**Pick a feature you like and build it on your own computer.**
 
 - After a game, ask whether to play again. If the player types `yes`, start a new one. Remember to compare strings with `equals`.
 - Store the guesses in an array of 7 elements and print them at the end.

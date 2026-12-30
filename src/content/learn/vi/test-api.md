@@ -4,15 +4,19 @@ goal: Tự động kiểm tra mã trả về, JSON và luật đăng nhập củ
 minutes: 40
 ---
 
-Mở `ExpenseController`, xoá chữ `@Valid` trước `ExpenseRequest`, rồi chạy `ExpenseServiceTest`. Test vẫn xanh. Nhưng từ giờ API nhận cả số tiền -5, và không test nào phát hiện ra.
-
-Unit test gọi thẳng `service.create(...)`, còn `@Valid` nằm ở controller và chỉ có tác dụng khi Spring xử lý request. Mã trả về, JSON, luật đăng nhập cũng vậy. Bạn hãy thêm lại `@Valid`, rồi viết test cho phần này.
+Xoá chữ `@Valid` trong `ExpenseController` rồi chạy `ExpenseServiceTest`. Test vẫn xanh, dù từ giờ API nhận cả số tiền -5. Unit test gọi thẳng `service.create(...)`, còn `@Valid`, mã trả về, JSON và luật đăng nhập chỉ có tác dụng khi Spring xử lý request. Hãy thêm lại `@Valid`, rồi viết test cho phần này.
 
 ## Dùng @WebMvcTest để chỉ khởi động phần web
 
-Khởi động cả app thì phải có database. Spring cho bạn khởi động riêng một phần của app, test kiểu này gọi là slice test. `@WebMvcTest(ExpenseController.class)` chỉ khởi động phần web: controller đó, `ApiExceptionHandler`, phần đọc ghi JSON và `@Valid` đều là code thật. Service, repository, database và Tomcat thì không có, nên service phải thay bằng mock.
+**`@WebMvcTest` chỉ khởi động phần web của app, nên test không cần database.**
 
-Request giả trong test phải mang thông tin của một người đã đăng nhập. Thêm thư viện này vào `pom.xml` rồi tải lại Maven:
+Test khởi động riêng một phần của app như vậy gọi là slice test.
+
+| Có, là code thật | Không có |
+| --- | --- |
+| Controller, `ApiExceptionHandler`, phần đọc ghi JSON, `@Valid` | Service (thay bằng mock), repository, database, Tomcat |
+
+Request giả phải mang thông tin của một người đã đăng nhập. Thêm thư viện này vào `pom.xml` rồi tải lại Maven:
 
 ```xml
 <dependency>
@@ -22,9 +26,11 @@ Request giả trong test phải mang thông tin của một người đã đăng
 </dependency>
 ```
 
-Dòng `scope` ghi `test`, nghĩa là thư viện chỉ có mặt lúc chạy test, không đi vào app.
+`scope` là `test`: thư viện chỉ có mặt lúc chạy test, không đi vào app.
 
 ## Viết test cho controller bằng MockMvcTester
+
+**Mỗi test gửi một request giả bằng `MockMvcTester`, rồi so mã trả về, header và JSON.**
 
 Tạo `ExpenseControllerTest.java` cạnh `ExpenseServiceTest`:
 
@@ -100,24 +106,29 @@ class ExpenseControllerTest {
 }
 ```
 
-Bốn annotation cho Spring biết cần chuẩn bị gì:
+| Viết | Việc |
+| --- | --- |
+| `@WebMvcTest` | Tạo các bean của phần web |
+| `@Import(SecurityConfig.class)` | Thêm luật đăng nhập của bạn |
+| `@Autowired` | Đặt bean có kiểu này vào trường |
+| `@MockitoBean` | Tạo mock làm bean, thay cho service thật |
+| `eq(1L)`, `any()` | Đúng số 1, giá trị nào cũng được |
+| `with(user(1))` | Request của người dùng có id 1 |
+| `isLenientlyEqualTo` | Chỉ so các trường bạn ghi ra |
+| `$.errors[*].field` | `field` của mọi phần tử trong mảng `errors` |
+| `verifyNoInteractions` | Kiểm tra mock không bị gọi lần nào |
 
-- `@WebMvcTest` tạo các bean của phần web.
-- `@Import(SecurityConfig.class)` thêm luật đăng nhập của bạn vào phần đó. Lát nữa bạn sẽ thử bỏ dòng này.
-- `@Autowired` đặt bean có kiểu này vào trường. `MockMvcTester` là công cụ gửi request giả.
-- `@MockitoBean` tạo mock và đăng ký nó làm bean, để controller dùng thay cho service thật.
-
-Trong các hàm, `eq(1L)` là đúng số 1, `any()` là giá trị nào cũng được. `with(user(1))` cho biết request này của người dùng có id 1. `isLenientlyEqualTo` chỉ so các trường bạn ghi ra. `$.errors[*].field` lấy `field` của mọi phần tử trong mảng `errors`. `verifyNoInteractions` kiểm tra rằng mock không bị gọi lần nào.
-
-Nếu quên `@MockitoBean` thì mọi test đỏ với một thông báo rất dài. Tìm chữ `No qualifying bean` trong đó:
+Quên `@MockitoBean` thì controller thiếu `ExpenseService`, mọi test đỏ với một thông báo rất dài. Tìm trong đó chữ `No qualifying bean`:
 
 ```text
 No qualifying bean of type 'com.example.expenses.expense.ExpenseService' available
 ```
 
-Controller cần một `ExpenseService` mà phần web không có. Code cũ trên mạng ghi `@MockBean`, annotation đó đã bị bỏ từ Spring Boot 4.
+Code cũ trên mạng ghi `@MockBean`, annotation đó đã bị bỏ từ Spring Boot 4.
 
 ## MockMvcTester gọi thẳng filter và DispatcherServlet
+
+**Request giả đi qua đúng các filter bảo mật và `DispatcherServlet` của app thật, chỉ thiếu Tomcat và mạng.**
 
 ```mermaid
 flowchart LR
@@ -129,19 +140,20 @@ flowchart LR
     C -->|"400"| A
 ```
 
-`MockMvcTester` không mở cổng nào. Nó tạo object request trong bộ nhớ rồi gọi thẳng các filter bảo mật và `DispatcherServlet`, đúng những phần chạy trong app thật. Vì vậy annotation, JSON và cách trả lỗi được kiểm tra thật, chỉ thiếu Tomcat và mạng.
-
-Còn một chỗ khác app thật: `jwt()` đặt sẵn người dùng vào request, bỏ qua chữ ký và hạn của token.
-
-Các bean được tạo một lần, dùng chung cho cả class. Sau mỗi test, Spring xoá những gì bạn đã cài bằng `when(...)` cho các mock `@MockitoBean`.
+- `MockMvcTester` không mở cổng nào, nó tạo object request trong bộ nhớ.
+- Khác app thật: `jwt()` đặt sẵn người dùng vào request, bỏ qua chữ ký và hạn của token.
+- Các bean dùng chung cho cả class. Sau mỗi test, Spring xoá những gì bạn cài bằng `when(...)` cho mock `@MockitoBean`.
 
 ## @Import SecurityConfig để test đúng luật đăng nhập của app
 
-Xoá dòng `@Import(SecurityConfig.class)` rồi chạy. Mọi test vẫn xanh, kể cả `answers401WithoutAToken`, nên dòng đó trông như thừa.
+**Thiếu `@Import(SecurityConfig.class)` thì test chạy với luật mặc định của Spring Boot, luật của bạn không được kiểm tra.**
 
-Thật ra `@WebMvcTest` không tự nạp các class `@Configuration` của bạn. Khi thấy thư viện bảo mật mà không thấy luật nào, Spring Boot bật luật mặc định, và luật đó cũng đòi đăng nhập ở mọi đường dẫn. Test 401 xanh nhờ luật của Spring Boot, còn luật của bạn chưa hề được chạy.
+`@WebMvcTest` không tự nạp class `@Configuration` của bạn. Không thấy luật nào, Spring Boot bật luật mặc định, và luật đó cũng đòi đăng nhập ở mọi đường dẫn. Vì vậy xoá dòng `@Import`, test 401 vẫn xanh.
 
-Để kiểm chứng, hãy tạm bỏ yêu cầu đăng nhập: trong `SecurityConfig`, đổi `.anyRequest().authenticated()` thành `.anyRequest().permitAll()`. Không có `@Import`, test 401 vẫn xanh và không ai biết API đang mở cho tất cả. Có `@Import`, nó đỏ:
+Để kiểm chứng, trong `SecurityConfig`, tạm đổi `.anyRequest().authenticated()` thành `.anyRequest().permitAll()`:
+
+- Không có `@Import`: test 401 vẫn xanh, không ai biết API đang mở cho tất cả.
+- Có `@Import`: test đỏ.
 
 ```text
 [HTTP status code]
@@ -149,7 +161,7 @@ expected: 401
  but was: 500
 ```
 
-Mã là 500 vì request đã tới controller, mà controller không có người dùng nào để đọc.
+Mã là 500 vì request đã tới controller mà không có người dùng nào để đọc.
 
 ## Tự làm
 

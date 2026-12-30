@@ -4,13 +4,13 @@ goal: Run the same build of the app in different places without changing code, a
 minutes: 35
 ---
 
-`application.properties` says the database is at `localhost` and the password is `expenses`. On a server the address is different, and the password must be too. You could edit the file and rebuild for each place, but forgetting to change it back just once causes a serious problem: either the app on your machine writes to the real database, or the real password is on GitHub.
-
-Values that change with the place are called configuration. It is better to have one build of the app and let each place pass in its own configuration.
+`application.properties` says the database is at `localhost` with the password `expenses`. On a server both must be different. If you edit the file and rebuild for each place, one day you forget to change it back: your machine writes to the real database, or the real password is on GitHub.
 
 ## Read environment variables in application.properties
 
-You have passed a value into the app from outside before, with `JWT_SECRET`. That is an environment variable: a name and a value that a program receives when it is started. Do the same for the three `spring.datasource` lines:
+**Build the app once and let each place pass in its own configuration through environment variables.**
+
+Configuration means the values that change with the place. An environment variable is a name and a value that a program receives when it starts, like the `JWT_SECRET` you already use.
 
 ```properties
 # The defaults match compose.yaml, so the app runs on your machine without any setup.
@@ -20,9 +20,9 @@ spring.datasource.username=${DB_USER:expenses}
 spring.datasource.password=${DB_PASSWORD:expenses}
 ```
 
-`${DB_URL:...}` means: use the variable `DB_URL` if it exists, otherwise use the default value written after the first colon. You will create the `compose.prod.yaml` mentioned in the comment in the Docker Compose lesson.
+`${DB_URL:...}` uses the variable `DB_URL` if it exists, otherwise the default after the first colon. You will create `compose.prod.yaml` in the Docker Compose lesson.
 
-To make sure the app reads the environment variable, pass in a wrong password. On macOS, Linux:
+Try passing in a wrong password. On macOS, Linux:
 
 ```bash
 DB_PASSWORD=wrong ./mvnw spring-boot:run
@@ -36,19 +36,25 @@ $env:DB_PASSWORD='wrong'
 Remove-Item Env:DB_PASSWORD
 ```
 
-The app stops, and the last `Caused by` is:
+The app ignores the default, uses the wrong password and stops:
 
 ```text
 org.postgresql.util.PSQLException: FATAL: password authentication failed for user "expenses"
 ```
 
-It used your password `wrong` and ignored the default. Keep in mind that a variable set in one terminal window does not reach IntelliJ or another window.
+A variable only works in the terminal window where you set it. IntelliJ does not see it.
 
 ## Keep secrets out of Git with .env and .gitignore
 
-The password `expenses` may stay in the file, because the database port is open only to your machine and the data is for practice. The password on the server and `JWT_SECRET` must never go into Git. Anyone with the password may get into the database, and anyone with `JWT_SECRET` can create login tokens. A value that has to be kept private like this is called a secret.
+**Secrets, such as the server password and `JWT_SECRET`, must never go into Git.**
 
-On the server, the secrets will live in a file called `.env`. Whoever sets up the server has to know what to fill in, so Git keeps a sample with only the names. Create `.env.example` in the root folder:
+| Value | In Git? | Why |
+| --- | --- | --- |
+| The password `expenses` | Yes | The database is open only to your machine and holds practice data |
+| The server password | No | Whoever has it may get into the database |
+| `JWT_SECRET` | No | Whoever has it can create login tokens |
+
+On the server, secrets live in a file called `.env`. Git holds only a sample with the names, `.env.example`, in the root folder:
 
 ```text
 # Copy this file to .env on the server and fill in real values. Never commit .env.
@@ -60,36 +66,40 @@ DB_PASSWORD=replace-me
 JWT_SECRET=replace-me
 ```
 
-Then check that `.gitignore` has these two lines. The first tells Git to ignore `.env`, and the `!` in the second means "except this one":
+Check that `.gitignore` has these two lines. The `!` means "except this one":
 
 ```text
 .env
 !.env.example
 ```
 
-It is Docker Compose that reads `.env`. Spring Boot does not, so putting one in the project folder and running `./mvnw` changes nothing.
-
-If you ever commit a secret, change the secret at once. Deleting it in a later commit is not enough, because Git history still has it. A new `JWT_SECRET` makes every token issued so far invalid and everybody has to log in again.
+- Docker Compose reads `.env`. Spring Boot does not, so `./mvnw` never sees those variables.
+- If you commit a secret, change it at once. Deleting it in a later commit is not enough, because Git history still has it.
+- A new `JWT_SECRET` makes every token issued so far invalid, and everybody has to log in again.
 
 ## Override Spring settings by order of precedence
 
-At startup, Spring collects settings from many sources. If several sources set the same value, Spring uses the one with the higher precedence. The three you will meet most, highest first:
+**When several sources set the same value, Spring uses the one with the higher precedence.**
+
+The three you will meet most, highest first:
 
 1. A command-line argument: `--server.port=8082`
 2. An environment variable: `SERVER_PORT=8081`
 3. `application.properties` inside the app
 
-Set both the command-line argument and the environment variable, and the app uses port 8082 from the command line:
+With the first two set together:
 
 ```text
 Tomcat started on port 8082 (http) with context path '/'
 ```
 
-Environment variable names have no dots, so `app.jwt.lifetime` is written `APP_JWT_LIFETIME`. Any line in `application.properties` can be overridden by an environment variable this way.
+An environment variable can override any line in `application.properties`. Its name has no dots, so `app.jwt.lifetime` becomes `APP_JWT_LIFETIME`.
 
 ## Check for a missing JWT_SECRET at startup
 
-Once everything is collected, Spring replaces the `${...}` parts with real values. The Java code below imitates that step:
+**If the variable is missing, the settings record receives the text `${JWT_SECRET}` itself, so check the value at startup.**
+
+This Java code imitates how Spring replaces `${...}` with real values:
 
 ```java run
 import java.util.Map;
@@ -120,7 +130,7 @@ expenses
 ${JWT_SECRET}
 ```
 
-The last line shows what Spring Boot really does. When it fills a record such as `JwtProperties` and a variable has no value, it leaves the text `${JWT_SECRET}` as it is. With the variable missing, your app refuses to start only because of the `@Size(min = 32)` you wrote in that record:
+The app refuses to start only because of `@Size(min = 32)` in the record `JwtProperties`:
 
 ```text
 Property: app.jwt.secret
@@ -128,9 +138,13 @@ Value: "${JWT_SECRET}"
 Reason: size must be between 32 and 2147483647
 ```
 
-With only `@NotNull` the app would still start, because the text `${JWT_SECRET}` is not `null`. And `@Size` catches it partly by luck: `${JWT_SECRET}` is just 13 characters long. Name the variable `EXPENSE_TRACKER_JWT_SIGNING_SECRET` and the text is 37 characters long. The app then starts normally, with a key that everybody who reads the code knows.
+| Checked with | When the variable is missing |
+| --- | --- |
+| `@NotNull` | The app still starts, because the text is not `null` |
+| `@Size`, variable named `JWT_SECRET` | The app stops, because the text is only 13 characters long |
+| `@Size`, variable named `EXPENSE_TRACKER_JWT_SIGNING_SECRET` | The app still starts, because the text is 37 characters long. Everybody who reads the code knows the key |
 
-An environment variable keeps the secret out of Git and out of the app file, but anyone who administers the server, or may use Docker on it, can still read it.
+Anyone who administers the server, or may use Docker on it, can still read an environment variable.
 
 ## Your turn
 

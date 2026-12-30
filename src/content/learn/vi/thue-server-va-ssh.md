@@ -4,27 +4,30 @@ goal: Có một máy Linux trên mạng, chỉ khoá của bạn mở được, 
 minutes: 50
 ---
 
-App đang chạy trên laptop của bạn. Tối bạn gập máy đi ngủ, Lan mở điện thoại ghi tiền ăn khuya thì không vào được. Bạn cần thuê một máy luôn bật, có địa chỉ cố định.
-
-Máy ảo thuê theo tháng, đặt trong trung tâm dữ liệu, gọi là VPS (virtual private server). Bạn gõ lệnh trên máy đó từ xa bằng SSH (secure shell), một cách kết nối có mã hoá.
+App đang chạy trên laptop, nên tối bạn gập máy đi ngủ thì Lan không ghi được tiền ăn khuya. Bạn cần thuê một máy ảo luôn bật, có địa chỉ cố định, gọi là VPS (virtual private server). Bạn gõ lệnh trên máy đó từ xa bằng SSH (secure shell), một cách kết nối có mã hoá.
 
 ## Tạo cặp khoá SSH bằng ssh-keygen
 
-Server vừa lên mạng là có chương trình tự động dò mật khẩu. Mật khẩu có thể bị đoán trúng, còn cặp khoá SSH thì trên thực tế là không, nên ta đăng nhập bằng khoá. Tạo cặp khoá trên máy bạn (Windows: trong PowerShell):
+**Đăng nhập bằng cặp khoá: khoá công khai đặt trên server, khoá riêng chỉ nằm trên máy bạn.**
+
+Server vừa lên mạng là có chương trình tự động dò mật khẩu. Mật khẩu có thể bị đoán trúng, còn cặp khoá SSH thì trên thực tế là không. Tạo cặp khoá trên máy bạn (Windows: trong PowerShell):
 
 ```bash
 ssh-keygen -t ed25519
 ```
 
-Nhấn Enter để lưu khoá ở thư mục mặc định. Nếu được hỏi có ghi đè (overwrite) không, trả lời `n` và dùng khoá đã có. Đặt một mật khẩu cho khoá (passphrase), để người lấy được laptop chưa dùng được khoá.
+- Nhấn Enter để lưu ở thư mục mặc định. Nếu được hỏi có ghi đè (overwrite) không, trả lời `n` và dùng khoá đã có.
+- Đặt một mật khẩu cho khoá (passphrase), để người lấy được laptop chưa dùng được khoá.
 
-Lệnh đó tạo ra hai file. File có đuôi `.pub` là khoá công khai, sẽ đặt trên server, ai thấy cũng không sao. File kia là khoá riêng, chỉ để trên máy bạn, không gửi cho ai. In khoá công khai ra, lát nữa cần dán:
+Lệnh đó tạo ra hai file. File đuôi `.pub` là khoá công khai, ai thấy cũng không sao. File kia là khoá riêng, không gửi cho ai.
+
+In khoá công khai ra, lát nữa cần dán:
 
 ```bash
 cat ~/.ssh/id_ed25519.pub
 ```
 
-Khoá riêng cũng không đi qua mạng lúc đăng nhập. Máy bạn dùng nó ký lên một đoạn dữ liệu chỉ có ở lần kết nối này, server kiểm tra chữ ký bằng khoá công khai:
+Khoá riêng không đi qua mạng lúc đăng nhập. Máy bạn dùng nó ký lên một đoạn dữ liệu chỉ có ở lần kết nối này, server kiểm tra bằng khoá công khai:
 
 ```java run
 import java.security.KeyPair;
@@ -60,9 +63,11 @@ Phiên này: true
 Dùng lại cho phiên khác: false
 ```
 
-Khoá ở bài JWT vừa ký vừa kiểm tra được. Ở đây server chỉ có khoá công khai nên kiểm tra được chữ ký mà không ký thay bạn được. Chữ ký bị chép trộm cũng không dùng được cho lần kết nối khác.
+Server chỉ có khoá công khai nên không ký thay bạn được. Chữ ký bị chép trộm cũng không dùng được cho lần kết nối khác.
 
 ## Thuê VPS, đăng nhập SSH và tạo user deploy
+
+**`root` có mọi quyền, gõ nhầm một lệnh có thể hỏng cả máy, nên hãy tạo user `deploy` và dùng nó.**
 
 Ở trang của nhà cung cấp, chọn:
 
@@ -70,15 +75,15 @@ Khoá ở bài JWT vừa ký vừa kiểm tra được. Ở đây server chỉ c
 - 2 GB RAM, ở nơi gần người dùng.
 - Mục SSH key: dán dòng vừa in, bắt đầu bằng `ssh-ed25519`.
 
-Xem giá trước khi bấm. Tắt máy thường vẫn bị tính tiền, phải xoá máy thì mới thôi tính. Dưới đây địa chỉ máy là `203.0.113.10`, hãy thay bằng của bạn.
+Xem giá trước khi bấm. Tắt máy thường vẫn bị tính tiền, phải xoá máy mới thôi tính. Hãy thay `203.0.113.10` bằng địa chỉ máy của bạn:
 
 ```bash
 ssh root@203.0.113.10
 ```
 
-Lần đầu, SSH in fingerprint, chuỗi ngắn để nhận ra đúng server đó, và hỏi bạn có tin không. So với chuỗi trên trang của nhà cung cấp nếu có, rồi gõ `yes`. Nếu báo `Permission denied (publickey)` thì server không nhận khoá nào của bạn, thường do sai tên user hoặc dán thiếu khoá.
+Lần đầu, SSH in fingerprint, chuỗi ngắn để nhận ra đúng server. So với chuỗi trên trang của nhà cung cấp nếu có, rồi gõ `yes`. Báo `Permission denied (publickey)` thì thường do sai tên user hoặc dán thiếu khoá.
 
-Bạn đang là `root`, user có mọi quyền, gõ nhầm một lệnh có thể hỏng cả máy. Vì vậy hãy tạo một user thường tên `deploy` và dùng nó từ đây. Nếu nhà cung cấp tạo sẵn user `ubuntu` thì đăng nhập bằng tên đó, bỏ qua các lệnh dưới đây, và dùng `ubuntu` thay cho `deploy`.
+Nếu có sẵn user `ubuntu` thì đăng nhập bằng tên đó, bỏ qua các lệnh dưới đây, và dùng `ubuntu` thay cho `deploy`.
 
 ```bash
 adduser deploy
@@ -87,11 +92,13 @@ install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
 install -m 600 -o deploy -g deploy ~/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
 ```
 
-`adduser` hỏi mật khẩu mới, dùng cho `sudo`, lệnh chạy một việc bằng quyền `root`. Hai dòng `install` chép khoá công khai sang cho `deploy`.
+Mật khẩu mà `adduser` hỏi dùng cho `sudo`, lệnh chạy một việc bằng quyền `root`. Hai dòng `install` chép khoá công khai sang cho `deploy`.
 
 ## Tắt đăng nhập bằng mật khẩu, bật tường lửa ufw và cài Docker
 
-Giữ cửa sổ dòng lệnh này mở. Mở cửa sổ thứ hai, đăng nhập bằng `ssh deploy@203.0.113.10`. Đăng nhập được rồi mới làm tiếp, ở cửa sổ thứ hai. Nếu đóng cửa sổ cũ sớm mà cấu hình sai thì chỉ còn cách vào bằng console, màn hình điều khiển máy trên trang của nhà cung cấp.
+**Chỉ cho vào bằng khoá, chỉ mở SSH và hai cổng web, và luôn thử đăng nhập ở cửa sổ thứ hai trước.**
+
+Giữ cửa sổ dòng lệnh này mở. Mở cửa sổ thứ hai, vào được bằng `ssh deploy@203.0.113.10` rồi mới làm tiếp ở đó. Đóng cửa sổ cũ sớm mà cấu hình sai thì chỉ còn cách vào bằng console, màn hình điều khiển máy trên trang của nhà cung cấp.
 
 Tắt đăng nhập SSH bằng mật khẩu và bằng `root`: gõ `sudo nano /etc/ssh/sshd_config.d/00-hardening.conf`, ghi ba dòng, lưu bằng Ctrl+O và Enter, thoát bằng Ctrl+X.
 
@@ -107,7 +114,7 @@ Kiểm tra cú pháp, nếu đúng thì cho SSH đọc lại cấu hình:
 sudo sshd -t && sudo systemctl reload ssh
 ```
 
-Rồi bật tường lửa (firewall), chương trình chặn kết nối vào các cổng không được phép, và chỉ mở SSH với hai cổng web. Dòng đầu phải chạy trước `enable`, nếu không tường lửa chặn luôn SSH:
+Bật tường lửa (firewall), chương trình chặn kết nối vào các cổng không được phép. Dòng đầu phải chạy trước `enable`, nếu không tường lửa chặn luôn SSH:
 
 ```bash
 sudo ufw allow OpenSSH
@@ -125,7 +132,7 @@ sudo apt install docker.io docker-compose-v2
 sudo usermod -aG docker deploy
 ```
 
-Dòng cuối cho `deploy` gõ `docker` không cần `sudo`. Ai dùng được Docker thì có thể lấy được quyền `root`, nên hãy giữ khoá của `deploy` cẩn thận như khoá của `root`. Gõ `exit` rồi vào lại để quyền mới có hiệu lực.
+Dòng cuối cho `deploy` gõ `docker` không cần `sudo`, gõ `exit` rồi vào lại mới có hiệu lực. Ai dùng được Docker thì có thể lấy được quyền `root`, nên hãy giữ khoá của `deploy` cẩn thận như khoá của `root`.
 
 ## Tự làm
 

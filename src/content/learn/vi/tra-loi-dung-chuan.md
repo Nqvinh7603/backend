@@ -4,11 +4,11 @@ goal: Mỗi tình huống có đúng status code, và lỗi nào cũng có cùng
 minutes: 35
 ---
 
-Một người bạn viết app điện thoại gọi vào API này, và báo lại ba lỗi. Hỏi khoản chi số 99, vốn không có, thì nhận `200` với phần thân rỗng, app tưởng thành công rồi lỗi ở bước sau. Ghi nhầm năm 2099 thì nhận `500`, họ tưởng server hỏng nên chờ bạn sửa. Gửi số tiền âm thì nhận `400`, nhưng không biết trường nào sai để tô đỏ.
-
-App không tự đoán được chuyện gì đã xảy ra. Nó đọc mã trạng thái (status code) trước rồi mới đọc phần thân (body), nên cả hai phải đúng với kết quả thật.
+Một người bạn viết app điện thoại gọi vào API này. Hỏi khoản chi số 99, vốn không có, thì nhận `200` với phần thân rỗng, app tưởng thành công rồi lỗi ở bước sau. Ghi nhầm năm 2099 thì nhận `500`, họ tưởng server hỏng nên chờ bạn sửa.
 
 ## Chọn HTTP status code cho từng tình huống
+
+**App đọc mã trạng thái (status code) trước rồi mới đọc phần thân (body), nên cả hai phải đúng với kết quả thật.**
 
 | Tình huống | Mã |
 | --- | --- |
@@ -23,7 +23,9 @@ Phần thân của lỗi cũng có chuẩn chung (RFC 9457): một JSON có các
 
 ## Xử lý exception tập trung bằng @RestControllerAdvice
 
-Service chỉ chứa luật của app, không xử lý HTTP. Khi có lỗi, nó ném một exception có tên nói rõ lỗi đó, như `NotFoundException`. Tạo ba file trong package `common`:
+**Service ném exception có tên nói rõ lỗi, và một class duy nhất đổi exception thành response gửi về client.**
+
+Service chỉ chứa luật của app, không xử lý HTTP. Tạo ba file trong package `common`:
 
 ```java file="src/main/java/com/example/expenses/common/NotFoundException.java"
 package com.example.expenses.common;
@@ -62,7 +64,7 @@ public record FieldMessage(String field, String message) {
 }
 ```
 
-Rồi viết một class duy nhất đổi exception thành response, tức câu trả lời gửi về client. Khi IDE hỏi import `Logger` nào, chọn `org.slf4j`:
+Rồi viết class đổi exception thành response. Khi IDE hỏi import `Logger` nào, chọn `org.slf4j`:
 
 ```java file="src/main/java/com/example/expenses/common/ApiExceptionHandler.java"
 package com.example.expenses.common;
@@ -111,7 +113,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 }
 ```
 
-Spring thấy `@RestControllerAdvice` lúc khởi động nên nhớ đây là nơi xử lý lỗi cho mọi controller. Có exception thì nó tìm hàm `@ExceptionHandler` có kiểu tham số khớp, và lấy mã từ `ProblemDetail` hàm đó trả về. Class cha `ResponseEntityExceptionHandler` đã xử lý sẵn các lỗi của Spring, như JSON viết sai hay `minAmount=abc`. Ta chỉ viết lại (override) một hàm của nó để thêm tên trường bị sai.
+- `@RestControllerAdvice`: đây là nơi xử lý lỗi cho mọi controller.
+- `@ExceptionHandler`: có exception thì Spring gọi hàm có kiểu tham số khớp, và lấy mã từ `ProblemDetail` hàm đó trả về.
+- `ResponseEntityExceptionHandler`: class cha đã xử lý sẵn lỗi của Spring, như JSON viết sai. Ta chỉ viết lại (override) một hàm để thêm tên trường bị sai.
 
 Giờ sửa service để ném các exception này. Thêm hàm `update` vào `Expense`:
 
@@ -159,7 +163,7 @@ Trong `ExpenseService`, giữ `list` và thay các hàm còn lại. `expense.upd
     }
 ```
 
-Còn `ExpenseController` trả ba mã khi thành công là 200, 201 và 204:
+`ExpenseController` trả ba mã khi thành công:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
     @PostMapping
@@ -180,11 +184,15 @@ Còn `ExpenseController` trả ba mã khi thành công là 200, 201 và 204:
     }
 ```
 
-`ResponseEntity` là một response đầy đủ gồm mã trạng thái, header (thông tin kèm theo) và phần thân. `created(…)` đặt mã 201 và header `Location` chứa địa chỉ của khoản chi mới. Hàm có `@ResponseStatus` chạy xong không lỗi thì Spring dùng mã ghi ở đó. `@PutMapping` nhận request `PUT`, tức là thay toàn bộ nội dung của một khoản chi.
+- `ResponseEntity` là một response đầy đủ. `created(…)` đặt mã 201 và header (thông tin kèm theo) `Location`, địa chỉ của khoản chi mới.
+- `@ResponseStatus`: hàm chạy xong không lỗi thì Spring dùng mã ghi ở đó.
+- `@PutMapping` nhận request `PUT`, tức là thay toàn bộ nội dung của một khoản chi.
 
 ## Spring chọn hàm @ExceptionHandler theo class của exception
 
-Exception không được bắt thì chuyển lên hàm đã gọi. Service không bắt, controller cũng không, nên nó lên tới DispatcherServlet, class của Spring nhận mọi request:
+**Spring tìm hàm nhận đúng class của exception trước, không có thì mới tìm theo class cha.**
+
+Exception không được bắt thì chuyển lên hàm đã gọi, cuối cùng tới DispatcherServlet, class của Spring nhận mọi request:
 
 ```mermaid
 flowchart TD
@@ -195,7 +203,7 @@ flowchart TD
     C -->|"chỉ khớp Exception"| F["500, chi tiết vào log"]
 ```
 
-`NotFoundException` cũng là một `Exception`, vậy sao Spring không gọi `handleUnexpected`? Spring tìm hàm nhận đúng class của exception trước, không có thì mới tìm theo class cha. Đoạn code sau mô phỏng cách tìm đó bằng một `Map`:
+`NotFoundException` có hàm riêng nên Spring không gọi `handleUnexpected`. Mô phỏng cách tìm đó bằng một `Map`:
 
 ```java run
 import java.util.Map;
@@ -233,11 +241,13 @@ public class Main {
 
 ## Ghi chi tiết lỗi 500 vào log, không gửi cho client
 
-Với `NotFoundException` ta gửi luôn `e.getMessage()` ra ngoài, vì câu đó do mình viết. Với lỗi không lường trước thì không gửi. Thông báo gốc có thể chứa tên bảng, câu SQL hay đường dẫn file, có ích cho người đang dò lỗ hổng. Client chỉ nhận một câu chung chung.
+**Lỗi không lường trước thì client chỉ nhận một câu chung, còn chi tiết phải nằm trong log.**
 
-Chi tiết phải nằm trong log. Bỏ dòng `log.error("Unexpected error", e)` thì client vẫn nhận 500 như cũ, còn bạn không có gì để tìm nguyên nhân.
+Với `NotFoundException` ta gửi luôn `e.getMessage()`, vì câu đó do mình viết. Thông báo gốc của lỗi bất ngờ có thể chứa tên bảng, câu SQL hay đường dẫn file, có ích cho người đang dò lỗ hổng.
 
-Bạn sẽ gặp những API trả `200` kèm `{"success": false}`. Đừng làm theo. Công cụ giám sát và thư viện gọi API dựa vào mã trạng thái, thấy 200 là tính thành công.
+Bỏ dòng `log.error("Unexpected error", e)` thì client vẫn nhận 500 như cũ, còn bạn không có gì để tìm nguyên nhân.
+
+Bạn sẽ gặp những API trả `200` kèm `{"success": false}`. Đừng làm theo. Công cụ giám sát và thư viện gọi API thấy 200 là tính thành công.
 
 ## Tự làm
 

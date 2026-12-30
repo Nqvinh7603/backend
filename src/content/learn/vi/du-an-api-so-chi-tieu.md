@@ -5,9 +5,11 @@ minutes: 120
 kind: project
 ---
 
-Cuối tháng Lan mở Sổ chi tiêu và muốn biết tháng này đã chi bao nhiêu cho từng nhóm. API của bạn có đủ dữ liệu, nhưng chưa có đường dẫn nào trả về báo cáo đó. Đây là chức năng cuối cùng của API sau mười tám bài vừa rồi. Viết xong, bạn chạy thử cả API như một người dùng thật, kể cả những request cố tình gửi sai.
+Cuối tháng Lan muốn biết đã chi bao nhiêu cho từng nhóm. API của bạn có đủ dữ liệu nhưng chưa có đường dẫn nào trả về báo cáo đó. Viết xong chức năng cuối này, bạn chạy thử cả API, kể cả những request cố tình gửi sai.
 
 ## Kết quả cần đạt: API báo cáo tháng và 22 request kiểm tra
+
+**Dự án xong khi API trả được báo cáo tháng và cả 22 request trong `requests.http` cho đúng kết quả.**
 
 Gọi `GET /api/reports/monthly?month=2026-12` và API trả lời:
 
@@ -15,9 +17,7 @@ Gọi `GET /api/reports/monthly?month=2026-12` và API trả lời:
 {"month":"2026-12","total":94000,"categories":[{"categoryId":1,"name":"Food","total":60000},{"categoryId":2,"name":"Coffee","total":29000},{"categoryId":null,"name":null,"total":5000}]}
 ```
 
-Đi kèm là file `requests.http` có 22 request. Chạy hết và so kết quả thì biết API còn đúng hay không.
-
-Trước khi viết, hãy tự giải thích một request đi qua các phần dưới đây ra sao. Phần nào chưa rõ thì mở lại bài:
+Hãy tự giải thích một request đi qua các phần này ra sao. Phần nào chưa rõ thì mở lại bài:
 
 | Phần | Việc | Bài |
 | --- | --- | --- |
@@ -27,11 +27,11 @@ Trước khi viết, hãy tự giải thích một request đi qua các phần d
 | Repository | Gửi SQL, luôn lọc theo chủ của dữ liệu | [Dữ liệu của ai người nấy xem](https://steelreed.com/learn/du-lieu-cua-ai-nguoi-nay-xem/) |
 | Lỗi | Đổi exception thành 4xx | [Trả lời đúng chuẩn](https://steelreed.com/learn/tra-loi-dung-chuan/) |
 
-Dự án có bốn bước: viết báo cáo, tạo lại database trống, chạy file request rồi so kết quả, đưa lên GitHub.
-
 ## Bước 1: viết API báo cáo chi tiêu theo tháng
 
-Tạo package `report`. Hai record dưới đây mô tả JSON mà API trả về:
+**Để database cộng tiền theo nhóm, app không phải đọc mọi khoản chi về Java.**
+
+Tạo package `report`. Hai record mô tả JSON trả về:
 
 ```java file="src/main/java/com/example/expenses/report/CategoryTotal.java"
 package com.example.expenses.report;
@@ -52,7 +52,7 @@ public record MonthlyReport(YearMonth month, long total, List<CategoryTotal> cat
 }
 ```
 
-Database làm phần cộng tiền, nên app không phải đọc mọi khoản chi về Java:
+Repository gửi câu truy vấn:
 
 ```java file="src/main/java/com/example/expenses/report/ReportRepository.java"
 package com.example.expenses.report;
@@ -72,17 +72,20 @@ public interface ReportRepository extends Repository<Expense, Long> {
 }
 ```
 
-Câu này viết bằng JPQL, giống SQL nhưng dùng tên class và tên trường. `new …CategoryTotal(…)` biến mỗi dòng kết quả thành một record, và phải ghi đủ tên package. Chữ `left` trước `join` giữ lại các khoản chưa có nhóm. Dùng `join` thường thì khoản gửi xe 5.000 đồng bị thiếu trong báo cáo mà không có lỗi nào.
+| Trong code | Để làm gì |
+| --- | --- |
+| `@Query` | Câu bên trong là JPQL, giống SQL nhưng dùng tên class và tên trường |
+| `new …CategoryTotal(…)` | Biến mỗi dòng thành một record, phải ghi đủ tên package |
+| `left join` | Giữ khoản chưa có nhóm. Dùng `join` thường thì thiếu 5.000 đồng gửi xe mà không báo lỗi |
+| `Repository` | Kiểu cha không có sẵn hàm nào, vì báo cáo chỉ đọc |
 
-Interface này kế thừa `Repository`, kiểu cha không có sẵn hàm nào, vì báo cáo chỉ đọc nên không cần `save` hay `delete`. Khi import, chọn `org.springframework.data.repository.Repository`, đừng nhầm với annotation trùng tên.
-
-SQL thật mà Hibernate gửi đi gần như câu bạn viết ở chặng 3:
+Khi import, chọn `org.springframework.data.repository.Repository`, đừng nhầm với annotation trùng tên. SQL mà Hibernate gửi đi gần như câu bạn viết ở chặng 3:
 
 ```text
 select c1_0.id,c1_0.name,sum(e1_0.amount) from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.owner_id=? and e1_0.spent_on>=? and e1_0.spent_on<? group by c1_0.id,c1_0.name order by sum(e1_0.amount) desc
 ```
 
-Service đổi tháng thành khoảng ngày và cộng tổng. Tháng không có khoản nào thì `sum()` của stream trả 0:
+Service đổi tháng thành khoảng ngày và cộng tổng. Tháng không có khoản nào thì `sum()` trả 0:
 
 ```java file="src/main/java/com/example/expenses/report/ReportService.java"
 package com.example.expenses.report;
@@ -133,7 +136,9 @@ public class ReportController {
 
 ## Bước 2: tạo lại database trống
 
-Lệnh đầu dưới đây xoá hết dữ liệu trong database trên máy bạn. Nhờ vậy id bắt đầu lại từ 1 và khớp với bảng ở bước 3. Không dùng Docker thì chạy `drop table expense, category, app_user, flyway_schema_history;` trong `psql`:
+**Xoá database trên máy bạn rồi tạo lại, để id bắt đầu từ 1 và khớp với bảng ở bước 3.**
+
+Lệnh đầu xoá hết dữ liệu. Không dùng Docker thì chạy `drop table expense, category, app_user, flyway_schema_history;` trong `psql`:
 
 ```bash
 docker compose down -v
@@ -143,6 +148,8 @@ docker compose up -d --wait
 Chạy app. Trong log, Flyway (công cụ chạy lần lượt các file SQL tạo bảng) phải chạy đủ bốn file, từ V1 tới V4.
 
 ## Bước 3: kiểm tra API bằng file requests.http
+
+**Gửi request theo thứ tự và dừng lại sửa ở kết quả sai đầu tiên, vì request sau dựa vào request trước.**
 
 Thay nội dung `requests.http` bằng đoạn này. Sau request số 2 và số 20, dán token vào `@lan` và `@minh`:
 
@@ -270,8 +277,6 @@ GET http://localhost:8080/api/reports/monthly?month=2026-12
 Authorization: Bearer {{minh}}
 ```
 
-So từng kết quả:
-
 | Request | Mã | Phải thấy |
 | --- | --- | --- |
 | 1, 19 | 201 | `id` và `email`, không có mật khẩu |
@@ -290,13 +295,17 @@ So từng kết quả:
 | 21 | 404 | `Expense 1 not found` |
 | 22 | 200 | `"total":0`, vì Minh chưa chi gì |
 
-Gặp kết quả sai đầu tiên thì dừng lại sửa, vì request sau dựa vào kết quả của request trước. Nếu nhận mã 500, đọc log của app và tìm dòng `Caused by` cuối cùng. Nếu nhận mã 401 ở request khác số 3, xem token đã quá một giờ chưa.
+- Mã 500: tìm dòng `Caused by` cuối cùng trong log của app.
+- Mã 401 ở request khác số 3: xem token đã quá một giờ chưa.
 
 ## Bước 4: đưa dự án lên GitHub
 
-Xoá hai token khỏi `requests.http`. Tìm chữ `JWT_SECRET` trong dự án: chỉ được thấy `${JWT_SECRET}`, không được thấy khoá thật. `.idea` phải nằm trong `.gitignore`, vì IntelliJ có thể cất biến môi trường ở đó.
+**Xoá token và chắc chắn không còn khoá thật trong dự án, rồi mới đẩy code lên.**
 
-Project này chưa có repo trên GitHub, nên tạo nó trước, như ở bài [GitHub và pull request](https://steelreed.com/learn/github-va-pull-request/). Không muốn người khác xem thì thay `--public` bằng `--private`:
+1. Xoá hai token khỏi `requests.http`.
+2. Tìm chữ `JWT_SECRET`: chỉ được thấy `${JWT_SECRET}`, không được thấy khoá thật.
+3. Kiểm tra `.idea` nằm trong `.gitignore`, vì IntelliJ có thể cất biến môi trường ở đó.
+4. Tạo repo như ở bài [GitHub và pull request](https://steelreed.com/learn/github-va-pull-request/). Không muốn người khác xem thì thay `--public` bằng `--private`:
 
 ```bash
 git status
@@ -329,8 +338,8 @@ Kết quả giống nhau, nhưng mọi dòng phải đi qua mạng và nằm tro
 
 ## Tính năng làm thêm cho API Sổ chi tiêu
 
+**Gửi tay 22 request sau mỗi lần sửa code rất mất công, nên ở chặng sau bạn viết test tự động để máy làm việc này.**
+
 - `GET /api/reports/yearly?year=2026`: mười hai tổng tháng.
 - `DELETE /api/categories/{id}`: nhóm còn khoản chi thì trả 409.
 - Tìm khoản chi theo chữ trong ghi chú, vẫn có phân trang.
-
-Gửi tay 22 request sau mỗi lần sửa code rất mất công, nên sớm muộn bạn cũng bỏ qua. Ở chặng sau, bạn viết test tự động để máy làm việc này.

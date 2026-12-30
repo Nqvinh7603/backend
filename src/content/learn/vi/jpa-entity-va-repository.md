@@ -4,11 +4,11 @@ goal: Để Hibernate viết SQL thay bạn, và biết chính xác nó gửi c�
 minutes: 35
 ---
 
-Nhìn lại `ExpenseRepository`: bốn hàm, mỗi hàm một câu SQL viết tay. Thêm một cột `place` là phải sửa ba câu. Sắp tới có bảng nhóm chi, rồi bảng người dùng, mỗi bảng lại cần những câu SQL gần giống như vậy.
-
-Những câu đó suy ra được từ class `Expense`: tên bảng theo tên class, tên cột theo tên trường. Thư viện Hibernate đọc class rồi sinh ra SQL.
+`ExpenseRepository` có bốn hàm SQL viết tay, thêm một cột `place` là phải sửa ba câu. Những câu đó suy ra được từ class `Expense`, nên thư viện Hibernate đọc class rồi sinh ra SQL.
 
 ## Biến class Expense thành entity bằng @Entity
+
+**Entity là class được ghép với một bảng. Thêm trường vào class thì phải thêm file migration để tạo cột.**
 
 Trong `pom.xml`, đổi `spring-boot-starter-jdbc` thành thư viện dưới đây (nó đã gồm phần JDBC) rồi bấm Sync:
 
@@ -28,9 +28,13 @@ spring.jpa.open-in-view=false
 logging.level.org.hibernate.SQL=debug
 ```
 
-`validate` bảo Hibernate so class với bảng lúc khởi động, nếu không khớp thì app dừng. Đừng dùng `create` với dữ liệu thật, nó xoá bảng rồi tạo lại. `open-in-view=false` nghĩa là việc đọc database phải xong trong service, bài Quan hệ và N+1 giải thích vì sao. Dòng cuối in mọi câu SQL ra log, cứ để vậy trong lúc học.
+| Dòng | Tác dụng |
+| --- | --- |
+| `validate` | So class với bảng lúc khởi động, không khớp thì app dừng. Đừng dùng `create` với dữ liệu thật, nó xoá bảng rồi tạo lại |
+| `open-in-view=false` | Đọc database phải xong trong service, bài Quan hệ và N+1 giải thích vì sao |
+| `SQL=debug` | In mọi câu SQL ra log |
 
-Giờ sửa `Expense`. Nó phải đổi từ record sang class thường, vì Hibernate tạo object rỗng trước rồi mới điền từng trường, còn trường của record thì không gán lại được sau khi tạo. Khi IntelliJ gợi ý `import`, chọn tên bắt đầu bằng `jakarta.persistence`:
+Đổi `Expense` từ record sang class thường, vì Hibernate tạo object rỗng trước rồi mới điền từng trường, mà trường của record thì không gán lại được. Với `import`, chọn tên bắt đầu bằng `jakarta.persistence`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
 package com.example.expenses.expense;
@@ -79,9 +83,13 @@ public class Expense {
 }
 ```
 
-Class được ghép với một bảng như thế này gọi là entity, và việc ghép object với bảng gọi là ORM (object-relational mapping). `@Entity` ghép class với bảng `expense`, trường `spentOn` với cột `spent_on`. `@Id` đánh dấu khoá chính. `@GeneratedValue` với `IDENTITY` là để database tự sinh `id`, rồi Hibernate chép số đó về object.
+| Annotation | Việc |
+| --- | --- |
+| `@Entity` | Ghép class với bảng `expense`, trường `spentOn` với cột `spent_on` |
+| `@Id` | Đánh dấu khoá chính |
+| `@GeneratedValue`, `IDENTITY` | Database tự sinh `id`, Hibernate chép số đó về object |
 
-Sau này thêm trường vào class thì nhớ thêm file migration để tạo cột. Nếu quên, `validate` làm app dừng ngay lúc khởi động. Ví dụ khi bảng thiếu cột `note`:
+Ghép object với bảng như vậy gọi là ORM (object-relational mapping). Nếu bảng thiếu cột `note`, `validate` làm app dừng lúc khởi động:
 
 ```text
 Schema validation: missing column [note] in table [expense]
@@ -89,7 +97,9 @@ Schema validation: missing column [note] in table [expense]
 
 ## Tạo repository bằng JpaRepository, không viết SQL
 
-Xoá hết nội dung class `ExpenseRepository`, thay bằng một interface. `<Expense, Long>` là kiểu của entity và kiểu của khoá chính:
+**Bạn chỉ khai một interface. Hàm cơ bản có sẵn trong `JpaRepository`, hàm khác thì Spring Data đọc tên hàm để tạo câu truy vấn.**
+
+Thay class `ExpenseRepository` bằng interface này. `<Expense, Long>` là kiểu của entity và kiểu của khoá chính:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 package com.example.expenses.expense;
@@ -104,7 +114,7 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 }
 ```
 
-`save`, `findById`, `deleteById` có sẵn trong `JpaRepository`. Với hàm còn lại, Spring Data đọc tên hàm để tạo câu truy vấn: lọc `amount >= ?`, rồi sắp xếp theo `spentOn` và `id`, đều giảm dần. Trong `ExpenseService`, sửa ba hàm:
+`save`, `findById`, `deleteById` có sẵn. Tên hàm dài được đọc thành: lọc `amount >= ?`, rồi sắp xếp theo `spentOn` và `id`, đều giảm dần. Trong `ExpenseService`, sửa ba hàm:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
     public List<Expense> list(long minAmount) {
@@ -127,7 +137,9 @@ Trước đây `list` lấy cả bảng về rồi lọc bằng Java. Giờ Post
 
 ## Xem câu SQL do Hibernate sinh ra trong log
 
-Dưới đây là SQL thật lấy từ log, mỗi câu đặt dưới lời gọi hàm sinh ra nó:
+**`save` thêm dòng mới khi object chưa có `id`. Object đã có `id` thì `save` tìm dòng đó rồi sửa.**
+
+Đây là SQL thật lấy từ log, dưới lời gọi hàm sinh ra nó:
 
 ```text
 save(expense), id == null
@@ -149,11 +161,13 @@ save(expense), id == 1
     update expense set amount=?,note=?,spent_on=? where id=?
 ```
 
-`e1_0` là tên tắt Hibernate đặt cho bảng, `?` là chỗ dành cho giá trị được gửi riêng. Hai lần gọi `save` làm hai việc khác nhau. Object chưa có `id` thì `save` thêm dòng mới, đã có `id` thì nó tìm dòng đó rồi sửa. Hãy nhớ chi tiết này, vì nó gây ra một lỗi ở đầu bài sau.
+`e1_0` là tên tắt Hibernate đặt cho bảng, `?` là chỗ dành cho giá trị được gửi riêng. Hãy nhớ cách `save` hoạt động, nó gây ra một lỗi ở đầu bài sau.
 
 ## Spring Data tạo object cho repository bằng Proxy
 
-Bạn chỉ khai một interface mà vẫn gọi được, vì lúc khởi động Spring Data tạo một object thực hiện interface đó. Mọi lời gọi được chuyển tới một hàm chung, hàm này dựa vào tên hàm được gọi để biết phải làm gì. Java có sẵn công cụ cho việc đó, tên là `Proxy`. Đây là bản đơn giản:
+**Lúc khởi động, Spring Data tạo một object thực hiện interface của bạn, và chuyển mọi lời gọi tới một hàm chung.**
+
+Hàm chung dựa vào tên hàm được gọi để biết phải làm gì. Java có sẵn công cụ cho việc đó, tên là `Proxy`:
 
 ```java run
 import java.lang.reflect.Proxy;
@@ -183,15 +197,19 @@ where amount = ?   giá trị: 45000
 where note = ?   giá trị: Pho bo
 ```
 
-`newProxyInstance` nhận bộ nạp class của Java, các interface cần thực hiện, và hàm chung, ở đây là một lambda. Lambda nhận object, hàm được gọi và các giá trị truyền vào. `Class<?>` nghĩa là class thuộc kiểu nào cũng được.
+`newProxyInstance` nhận bộ nạp class của Java, các interface cần thực hiện, và hàm chung. Hàm chung ở đây là một lambda, nhận object, hàm được gọi và các giá trị truyền vào. `Class<?>` là class thuộc kiểu nào cũng được.
 
-Spring Data làm nhiều hơn đoạn code này. Nó đọc các tên hàm ngay lúc khởi động và so với các trường của entity. Gõ sai thành `findByAmout…` thì code vẫn biên dịch được nhưng app không khởi động:
+Spring Data còn so tên hàm với các trường của entity lúc khởi động. Gõ sai thành `findByAmout…` thì code vẫn biên dịch được nhưng app không khởi động:
 
 ```text
 No property 'amout' found for type 'Expense'; Did you mean 'amount'
 ```
 
-Có ba tên hay bị dùng lẫn. JPA là bản đặc tả (specification) của Java, quy định các annotation như `@Entity` và cách chúng hoạt động. Hibernate là thư viện làm theo đặc tả đó và sinh SQL. Spring Data JPA dùng Hibernate ở bên dưới và tạo sẵn repository cho bạn.
+| Tên hay bị nhầm | Là gì |
+| --- | --- |
+| JPA | Bản đặc tả (specification) của Java, quy định các annotation như `@Entity` |
+| Hibernate | Thư viện làm theo đặc tả đó và sinh SQL |
+| Spring Data JPA | Dùng Hibernate ở bên dưới, tạo sẵn repository |
 
 ## Tự làm
 

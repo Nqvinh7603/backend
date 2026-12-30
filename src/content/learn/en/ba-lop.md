@@ -4,13 +4,13 @@ goal: Know whether a line of code belongs in the controller, the service or the 
 minutes: 25
 ---
 
-A new rule: nobody may record tomorrow's expenses. Where does that `if` go?
-
-In `ExpenseController` it works. Next month you add an import from a CSV file (a text file with one expense per line and commas between the columns). The import does not go through the controller, so that `if` never runs, and an expense from 2099 is saved anyway.
+A new rule: nobody may record tomorrow's expenses, and you put the `if` in `ExpenseController`. Next month you add an import from a CSV file (one expense per line, commas between the columns). The import does not go through the controller, so an expense from 2099 is saved anyway.
 
 ## Put business rules in the service
 
-A requirement such as "no expenses dated tomorrow" is called a business rule, or just a rule in this lesson. It has to live in code that every feature that records an expense must call. So we add a layer between the controller and the repository, called a service. Create `ExpenseService` in the package `expense`:
+**Put rules in the service, the layer that every feature recording an expense has to call.**
+
+A requirement like this is called a business rule, or just a rule here. The service sits between the controller and the repository. Create `ExpenseService` in the package `expense`:
 
 ```java
 package com.example.expenses.expense;
@@ -52,8 +52,6 @@ public class ExpenseService {
 }
 ```
 
-Spring treats `@Service` just like `@Repository` in the last lesson: it sees the label at startup, creates one object and keeps it. The different name tells people that this class holds the rules.
-
 `ExpenseController` now only reads data from the request and calls the service:
 
 ```java
@@ -89,7 +87,7 @@ public class ExpenseController {
 }
 ```
 
-The `Clock` in the service's constructor is a class that comes with Java. You cannot edit Java's own code to add a label such as `@Service`, so its bean (an object that Spring creates and keeps) is made another way. Add `TimeConfig` in a new package `com.example.expenses.common`:
+`Clock` comes with Java, so you cannot add `@Service` to it. Create a bean for it (an object that Spring creates and keeps) in a new package `com.example.expenses.common`:
 
 ```java
 package com.example.expenses.common;
@@ -107,9 +105,15 @@ public class TimeConfig {
 }
 ```
 
-`@Configuration` tells Spring that this class has methods that create beans. At startup it calls the method labelled `@Bean` once, keeps the result, and passes it to the constructor of any class that needs a `Clock`.
+| Label | At startup, Spring |
+| --- | --- |
+| `@Service` | Creates one object and keeps it, like `@Repository`. The different name tells people the class holds rules |
+| `@Configuration` | Learns that this class has methods that create beans |
+| `@Bean` | Calls the method once, keeps the result, and passes it to any constructor that needs a `Clock` |
 
 ## Split work between controller, service and repository
+
+**The controller calls the service and the service calls the repository, never the other way round.**
 
 ```mermaid
 flowchart LR
@@ -119,17 +123,23 @@ flowchart LR
     C -->|"not allowed"| E["Throws an exception"]
 ```
 
-Calls go one way only: the controller calls the service, and the service calls the repository. The controller handles HTTP: it reads the request and sends the response. The service checks the rules, and its code contains nothing about HTTP, JSON or SQL. The repository only stores and fetches data. With this split, changing an API URL means editing only the controller.
+| Layer | Job | You edit it when |
+| --- | --- | --- |
+| Controller | Reads the request, sends the response | An API URL changes |
+| Service | Checks the rules, knows nothing about HTTP, JSON or SQL | A rule changes |
+| Repository | Stores and fetches data | PostgreSQL replaces the `Map` in the next lesson |
 
-Java does not force this split on you. To the machine these are three objects holding references to each other, and a request is a chain of method calls on one thread. The benefit shows when you have to change the code. In the next lesson you replace the `Map` with PostgreSQL, and of the three layers only the repository has to change.
+Java does not force this split on you. To the machine these are three objects calling each other's methods on one thread.
 
-There will be days when you want the controller to call the repository directly, to save time, especially when the service method is one line long. That request then skips the service, and any rule you add to the service later will not be checked.
+Do not let the controller call the repository directly, even when the service method is one line long. Any rule you add to the service later would not be checked.
 
 ## Get today's date in Vietnam time with Clock
 
-The service calls `LocalDate.now(clock)`, not `LocalDate.now()` with no argument. Without an argument, Java uses the clock and time zone of the machine it runs on, and servers are usually set to UTC (the international standard time), 7 hours behind Vietnam.
+**Pass `clock` to `LocalDate.now` so that "today" is the day in Vietnam, whatever time zone the server uses.**
 
-Say it is 1:30 in the morning on the 21st in Vietnam, and somebody records the late bowl of pho they have just had. In UTC it is still the 20th. `Clock.fixed` is a clock stopped at one moment:
+Without `clock`, Java uses the time zone of the machine it runs on. Servers are usually set to UTC (the international standard time), 7 hours behind Vietnam.
+
+At 1:30 in the morning on the 21st in Vietnam, it is still the 20th in UTC. `Clock.fixed` is a clock stopped at one moment:
 
 ```java run
 import java.time.Clock;
@@ -157,9 +167,11 @@ Today is 2026-12-20, refused: true
 Today is 2026-12-21, refused: false
 ```
 
-The same moment, the same expense, but going by UTC a valid expense is refused. The `Clock` bean above names the Vietnamese time zone to prevent this.
+The same valid expense is refused when you go by UTC.
 
 ## Read the 500 error caused by a service exception
+
+**You get 500 because Spring has not been told which HTTP status the service's exception should become.**
 
 Send an expense with a `spentOn` in 2099 and you get:
 
@@ -167,9 +179,9 @@ Send an expense with a `spentOn` in 2099 and you get:
 {"timestamp":"2026-12-27T14:13:55.780Z","status":500,"error":"Internal Server Error","path":"/api/expenses"}
 ```
 
-The expense was stopped, as we wanted. But 500 means that the server failed, while here the sender entered a wrong date. The service throws an exception, and we have not told Spring which HTTP status it should become, so the result is 500.
+The expense was stopped, as we wanted. But 500 means that the server failed, while here the sender entered a wrong date.
 
-Do not fix this by letting the service `return "404"` or any other code. The file import calls this service too, and there is no HTTP there. Turning exceptions into status codes is a job for the web layer, and the lesson on proper responses does it.
+Do not let the service `return "404"` or any other code: the file import calls it too, and there is no HTTP there. Turning exceptions into status codes is the web layer's job, in the lesson on proper responses.
 
 ## Your turn
 

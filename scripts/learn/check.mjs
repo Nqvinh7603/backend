@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { keyLineProblems } from "../key-line.mjs";
 import { blocksOf, CLOSING, frontmatterOf, TEMPLATE, traceKey, wordsOf } from "./lesson.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -19,6 +20,7 @@ const TRACES = join(ROOT, "traces");
 const SAMPLE_SQL = join(ROOT, "so-chi-tieu.sql");
 const PGLITE = "../../apps/web/node_modules/@electric-sql/pglite/dist/index.js";
 const MAX_STEPS = 40;
+const PROJECT_CLOSING = { vi: ["Làm thêm"], en: ["Go further", "Going further"] };
 // OID của int8, int2, int4, oid, float4, float8, money, numeric.
 const RIGHT_ALIGNED = new Set([20, 21, 23, 26, 700, 701, 790, 1700]);
 const args = process.argv.slice(2);
@@ -49,9 +51,7 @@ for (const slug of slugs) {
     const isProject = data.kind === "project" || data.kind === "sheet";
     const template = TEMPLATE[locale].filter((heading) => headings.includes(heading));
     if (template.length) problems.push(`${name}: đề mục khuôn cũ: ${template.join(" | ")}`);
-    const prose = body.replace(/^```[\s\S]*?^```/gm, "").replace(/^:::interview[\s\S]*?^:::$/gm, "");
-    const bold = (prose.match(/^(?:- |\d+\. )?\*\*/gm) ?? []).length;
-    if (bold > 1) problems.push(`${name}: ${bold} đoạn mở bằng chữ in đậm`);
+    if (data.kind !== "sheet") for (const problem of keyLineProblems(body, CLOSING[locale].concat(PROJECT_CLOSING[locale]))) problems.push(`${name}: ${problem}`);
     if (!isProject) {
       const closing = CLOSING[locale].filter((heading) => headings.includes(heading));
       if (headings.slice(-closing.length).join("|") !== closing.join("|") || !closing.includes(CLOSING[locale][0])) problems.push(`${name}: ba mục cuối phải là ${CLOSING[locale].join(" | ")}`);

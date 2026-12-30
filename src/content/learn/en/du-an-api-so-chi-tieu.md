@@ -5,9 +5,11 @@ minutes: 120
 kind: project
 ---
 
-At the end of the month Lan opens the expense tracker to see how much money went to each category this month. Your API has all the data, but no path that returns such a report. It is the last feature of the API after eighteen lessons. Once it is written, you will try the whole API the way a real person would, including requests that are wrong on purpose.
+At the end of the month Lan wants to know how much went to each category. Your API has all the data but no path that returns such a report. Once this last feature is written, you will try the whole API, including requests that are wrong on purpose.
 
 ## The goal: a monthly report API and 22 test requests
+
+**The project is finished when the API returns the monthly report and all 22 requests in `requests.http` give the right answer.**
 
 Call `GET /api/reports/monthly?month=2026-12` and the API answers:
 
@@ -15,9 +17,7 @@ Call `GET /api/reports/monthly?month=2026-12` and the API answers:
 {"month":"2026-12","total":94000,"categories":[{"categoryId":1,"name":"Food","total":60000},{"categoryId":2,"name":"Coffee","total":29000},{"categoryId":null,"name":null,"total":5000}]}
 ```
 
-With it comes a file `requests.http` holding 22 requests. Run them all and compare the answers, and you know whether the API still works.
-
-Before you write anything, try to explain how one request passes through the parts below. If you cannot explain one of them, open that lesson again:
+Try to explain how one request passes through these parts. If one is unclear, open that lesson again:
 
 | Part | Job | Lesson |
 | --- | --- | --- |
@@ -27,11 +27,11 @@ Before you write anything, try to explain how one request passes through the par
 | Repository | Sends SQL, always filtered by the owner of the data | [Everyone sees only their own data](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/) |
 | Errors | Turns exceptions into 4xx | [Proper responses](https://steelreed.com/en/learn/tra-loi-dung-chuan/) |
 
-The project has four steps: write the report, recreate an empty database, run the request file and compare the answers, push it to GitHub.
-
 ## Step 1: write the monthly report API
 
-Create a package `report`. The two records below describe the JSON that the API returns:
+**Let the database add up the amounts per category, so the app does not have to read every expense into Java.**
+
+Create a package `report`. Two records describe the JSON that comes back:
 
 ```java file="src/main/java/com/example/expenses/report/CategoryTotal.java"
 package com.example.expenses.report;
@@ -52,7 +52,7 @@ public record MonthlyReport(YearMonth month, long total, List<CategoryTotal> cat
 }
 ```
 
-The database adds up the amounts, so the app does not have to read every expense into Java:
+The repository sends the query:
 
 ```java file="src/main/java/com/example/expenses/report/ReportRepository.java"
 package com.example.expenses.report;
@@ -72,17 +72,20 @@ public interface ReportRepository extends Repository<Expense, Long> {
 }
 ```
 
-This query is written in JPQL, a language like SQL that uses class and field names in place of table and column names. `new …CategoryTotal(…)` turns each row of the result into a record, and you have to write the full package name. The word `left` in front of `join` keeps the expenses without a category. With a plain `join`, the 5,000 đồng for parking would be missing from the report, with no error to tell you.
+| In the code | What it is for |
+| --- | --- |
+| `@Query` | The query inside is JPQL, like SQL but with class and field names |
+| `new …CategoryTotal(…)` | Turns each row into a record, and needs the full package name |
+| `left join` | Keeps expenses without a category. A plain `join` would miss the 5,000 đồng for parking, with no error |
+| `Repository` | A parent type with no methods at all, because a report only reads |
 
-This interface extends `Repository`, a parent type with no methods at all, because a report only reads and needs no `save` or `delete`. Import `org.springframework.data.repository.Repository`, not the annotation of the same name.
-
-The real SQL that Hibernate sends is close to what you wrote in stage 3:
+Import `org.springframework.data.repository.Repository`, not the annotation of the same name. The SQL that Hibernate sends is close to what you wrote in stage 3:
 
 ```text
 select c1_0.id,c1_0.name,sum(e1_0.amount) from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.owner_id=? and e1_0.spent_on>=? and e1_0.spent_on<? group by c1_0.id,c1_0.name order by sum(e1_0.amount) desc
 ```
 
-The service turns the month into a range of days and adds up the total. For a month without expenses, `sum()` of a stream gives 0:
+The service turns the month into a range of days and adds up the total. For a month without expenses, `sum()` gives 0:
 
 ```java file="src/main/java/com/example/expenses/report/ReportService.java"
 package com.example.expenses.report;
@@ -133,7 +136,9 @@ public class ReportController {
 
 ## Step 2: recreate an empty database
 
-The first command below deletes all the data in the database on your machine. That way ids start from 1 again and match the table in step 3. Without Docker, run `drop table expense, category, app_user, flyway_schema_history;` in `psql`:
+**Delete the database on your machine and create it again, so that ids start from 1 and match the table in step 3.**
+
+The first command deletes all the data. Without Docker, run `drop table expense, category, app_user, flyway_schema_history;` in `psql`:
 
 ```bash
 docker compose down -v
@@ -143,6 +148,8 @@ docker compose up -d --wait
 Start the app. In the log, Flyway (the tool that runs the SQL files creating your tables, in order) must run all four files, V1 to V4.
 
 ## Step 3: check the API with requests.http
+
+**Send the requests in order and stop to fix the first wrong answer, because later requests build on earlier ones.**
 
 Replace the contents of `requests.http` with this. After requests 2 and 20, paste the tokens after `@lan` and `@minh`:
 
@@ -270,8 +277,6 @@ GET http://localhost:8080/api/reports/monthly?month=2026-12
 Authorization: Bearer {{minh}}
 ```
 
-Compare each answer:
-
 | Request | Status | What you must see |
 | --- | --- | --- |
 | 1, 19 | 201 | `id` and `email`, no password |
@@ -290,13 +295,17 @@ Compare each answer:
 | 21 | 404 | `Expense 1 not found` |
 | 22 | 200 | `"total":0`, because Minh has spent nothing |
 
-Stop and fix the first one that is wrong, because later requests build on earlier ones. For a 500, read the app's log and find the last `Caused by` line. For a 401 on any request other than number 3, check whether your token is more than an hour old.
+- A 500: find the last `Caused by` line in the app's log.
+- A 401 on any request other than number 3: check whether your token is more than an hour old.
 
 ## Step 4: push the project to GitHub
 
-Remove both tokens from `requests.http`. Search the project for `JWT_SECRET`: you may only find `${JWT_SECRET}`, never the real key. `.idea` must be listed in `.gitignore`, because IntelliJ may keep environment variables there.
+**Remove the tokens and make sure no real key is left in the project before you push.**
 
-This project has no repository on GitHub yet, so create one first, as in [GitHub and pull requests](https://steelreed.com/en/learn/github-va-pull-request/). If you do not want others to see it, replace `--public` with `--private`:
+1. Remove both tokens from `requests.http`.
+2. Search for `JWT_SECRET`: you may only find `${JWT_SECRET}`, never the real key.
+3. Check that `.idea` is listed in `.gitignore`, because IntelliJ may keep environment variables there.
+4. Create a repository as in [GitHub and pull requests](https://steelreed.com/en/learn/github-va-pull-request/). If you do not want others to see it, replace `--public` with `--private`:
 
 ```bash
 git status
@@ -329,8 +338,8 @@ The result is the same, but every row has to cross the network and sit in the ap
 
 ## Extra features for the expense tracker API
 
+**Sending 22 requests by hand after every change is slow, so in the next stage you write automated tests that do it for you.**
+
 - `GET /api/reports/yearly?year=2026`: twelve monthly totals.
 - `DELETE /api/categories/{id}`: answer 409 if the category still has expenses.
 - Search expenses by a word in the note, still with pages.
-
-Sending 22 requests by hand after every change is slow, so sooner or later you will skip it. The next stage starts with automated tests, where the computer sends the requests and compares the answers.

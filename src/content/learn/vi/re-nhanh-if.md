@@ -4,9 +4,11 @@ goal: Cho chương trình chọn làm việc này hay việc kia, tuỳ vào d�
 minutes: 15
 ---
 
-Tới giờ, chương trình nào bạn viết cũng chạy hết mọi dòng, từ trên xuống dưới. Thêm vào sổ chi tiêu một dòng in ra "Hôm nay tiêu quá mức" thì ngày nào nó cũng hiện, kể cả hôm bạn chỉ mua một ly trà đá. Câu lệnh `if` cho chương trình bỏ qua dòng đó khi bạn chưa tiêu quá mức.
+Tới giờ, chương trình nào bạn viết cũng chạy hết mọi dòng. Thêm vào sổ chi tiêu một dòng in ra "Hôm nay tiêu quá mức" thì ngày nào nó cũng hiện, kể cả hôm bạn chỉ mua một ly trà đá.
 
 ## Viết điều kiện với if và else
+
+**Điều kiện sau `if` ra `true` thì máy chạy đoạn trong `{ }` đầu tiên, ra `false` thì máy chạy đoạn của `else`.**
 
 Mức chi tối đa mỗi ngày là 200.000 đồng, hôm nay người dùng gõ `250000`:
 
@@ -29,11 +31,16 @@ Vượt mức 50000 đồng
 Đã ghi sổ
 ```
 
-Trong ngoặc tròn sau `if` là điều kiện (condition), một phép tính cho kết quả đúng hoặc sai. Tính `spent > limit` cũng giống tính `2 + 3`, chỉ khác là kết quả thuộc kiểu `boolean`. Ra `true` thì máy chạy đoạn trong cặp `{ }` đầu tiên. Ra `false` thì nó nhảy qua đoạn đó và chạy đoạn của `else`, nghĩa là "nếu không thì". Nếu không cần làm gì khi điều kiện sai thì không cần viết `else`.
+Điều kiện (condition) là phép tính cho kết quả kiểu `boolean`. Không cần làm gì khi điều kiện sai thì không cần viết `else`. Dòng "Đã ghi sổ" nằm ngoài cả hai cặp ngoặc, nên ngày nào cũng hiện.
 
-Dòng "Đã ghi sổ" nằm ngoài cả hai cặp ngoặc, nên ngày nào cũng hiện.
+| Dấu | Nghĩa |
+| --- | --- |
+| `<`, `>` | Nhỏ hơn, lớn hơn |
+| `<=`, `>=` | Nhỏ hơn hoặc bằng, lớn hơn hoặc bằng |
+| `!=` | Khác nhau |
+| `==` | Bằng nhau, viết hai dấu vì một dấu `=` đã dùng để gán |
 
-Các phép so sánh khác: nhỏ hơn là `<`, lớn hơn hoặc bằng là `>=`, nhỏ hơn hoặc bằng là `<=`, khác nhau là `!=`. So sánh bằng phải viết hai dấu, `==`, vì một dấu `=` đã dùng để gán giá trị. Viết thiếu một dấu thì trình biên dịch báo lỗi ngay:
+Viết thiếu một dấu `=` thì trình biên dịch báo lỗi ngay:
 
 ```java fails
 void main() {
@@ -48,11 +55,11 @@ void main() {
 error: incompatible types: int cannot be converted to boolean
 ```
 
-`age = 18` cất số 18 vào `age`, và thứ đưa cho `if` là số 18 chứ không còn là đúng hay sai. Ở bài này bạn dùng các dấu trên cho số. So sánh hai `String` phải làm cách khác, bài về chuỗi sẽ nói.
+`age = 18` cất 18 vào `age`, nên `if` nhận số 18 trong khi nó cần đúng hoặc sai. Các dấu trên dùng cho số. So sánh hai `String` phải làm cách khác, bài về chuỗi sẽ nói.
 
 ## Tránh dấu chấm phẩy ngay sau if
 
-Lỗi trước được trình biên dịch báo, còn lỗi này thì không:
+**Dấu `;` ngay sau ngoặc tròn kết thúc luôn câu lệnh `if`, nên đoạn trong ngoặc nhọn lúc nào cũng chạy.**
 
 ```java run
 void main() {
@@ -67,11 +74,13 @@ void main() {
 Vượt mức
 ```
 
-50.000 chưa quá mức mà vẫn bị báo. Nguyên nhân là dấu `;` sau ngoặc tròn. Nó kết thúc câu lệnh `if` ngay tại đó, nên `if` này nghĩa là "nếu vượt mức thì không làm gì". Đoạn trong ngoặc nhọn không còn thuộc về `if` nên lúc nào cũng chạy. Tập thói quen viết `{` liền sau `)` để tránh lỗi này.
+50.000 chưa quá mức mà vẫn bị báo, và trình biên dịch không nhắc gì. Tập thói quen viết `{` liền sau `)` để tránh lỗi này.
 
 ## Xét nhiều trường hợp với else if
 
-Bãi xe thu 5.000 nếu gửi tới 2 giờ, 10.000 nếu tới 6 giờ, lâu hơn thì 20.000. Có ba trường hợp thì viết thêm `else if`. Khách này gửi 5 giờ, bấm chạy từng dòng để xem máy chạy qua những dòng nào:
+**Máy xét điều kiện từ trên xuống và dừng ở điều kiện đúng đầu tiên. Khi các điều kiện chồng nhau, đặt điều kiện khó đạt hơn lên trước.**
+
+Bãi xe thu 5.000 nếu gửi tới 2 giờ, 10.000 nếu tới 6 giờ, lâu hơn thì 20.000. Khách này gửi 5 giờ, bấm chạy từng dòng để xem máy chạy qua những dòng nào:
 
 ```java trace stdin="5"
 void main() {
@@ -92,11 +101,9 @@ void main() {
 Phí: 10000
 ```
 
-Máy xét các điều kiện từ trên xuống và dừng ở điều kiện đúng đầu tiên. Điều kiện thứ hai chỉ cần `hours <= 6`, vì máy chỉ xét tới đó khi điều kiện đầu đã sai, tức là gửi hơn 2 giờ.
+Điều kiện thứ hai chỉ cần `hours <= 6`, vì máy xét tới đó thì chắc chắn đã gửi hơn 2 giờ. `int fee;` tạo biến chưa có giá trị. Phải tạo nó ở ngoài, vì biến tạo trong một cặp `{ }` chỉ dùng được bên trong cặp đó.
 
-`int fee;` tạo biến `fee` mà chưa cho giá trị. Phải tạo nó ở ngoài, vì biến tạo trong một cặp `{ }` chỉ dùng được bên trong cặp đó.
-
-Vì máy dừng ở điều kiện đúng đầu tiên, xếp sai thứ tự sẽ cho kết quả sai. Điểm 9 đáng lẽ phải là "Giỏi":
+Xếp sai thứ tự sẽ cho kết quả sai. Điểm 9 đáng lẽ phải là "Giỏi":
 
 ```java run
 void main() {
@@ -113,15 +120,21 @@ void main() {
 Đạt
 ```
 
-9 lớn hơn 5 nên máy dừng luôn ở điều kiện đầu, không xét tới `score >= 8`. Điều kiện nào khó đạt hơn thì đặt lên trước.
+9 lớn hơn 5 nên máy dừng ở điều kiện đầu, không xét tới `score >= 8`.
 
 ## Kết hợp điều kiện bằng `&&`, `||` và `!`
 
-Quán tuyển người từ 18 tới 60 tuổi. Toán viết 18 ≤ tuổi ≤ 60, còn Java phải viết hai phép so sánh rồi nối lại: `age >= 18 && age <= 60`. Dấu `&&` đọc là "và", hai bên cùng đúng thì cả điều kiện mới đúng.
+**`&&` đòi cả hai bên cùng đúng, `||` chỉ cần một bên đúng, còn `!` đổi đúng thành sai và sai thành đúng.**
 
-`||` đọc là "hoặc", một bên đúng là đủ: `age < 6 || age >= 60`. Dấu `!` đổi đúng thành sai và sai thành đúng, nên `!paidInCash` đúng khi `paidInCash` là `false`. Máy làm phép tính số trước, rồi so sánh, sau đó tới `&&`, cuối cùng là `||`. Dùng cả `&&` và `||` trong một điều kiện thì nên thêm ngoặc tròn để người đọc thấy rõ thứ tự.
+| Ví dụ | Đọc là |
+| --- | --- |
+| `age >= 18 && age <= 60` | Từ 18 tuổi và tới 60 tuổi. Java không viết được 18 ≤ tuổi ≤ 60 |
+| `age < 6 \|\| age >= 60` | Dưới 6 tuổi hoặc từ 60 tuổi |
+| `!paidInCash` | Đúng khi `paidInCash` là `false` |
 
-Với `&&`, khi bên trái đã sai thì máy không tính bên phải nữa. Nhờ vậy `people != 0 && total / people > 100_000` không bao giờ chia cho 0, lỗi đã làm chương trình dừng ở bài trước.
+Máy làm phép tính số trước, rồi so sánh, sau đó `&&`, cuối cùng `||`. Dùng cả `&&` và `||` thì nên thêm ngoặc tròn cho rõ thứ tự.
+
+Khi bên trái `&&` đã sai, máy không tính bên phải nữa. Nhờ vậy `people != 0 && total / people > 100_000` không bao giờ chia cho 0, lỗi đã làm chương trình dừng ở bài trước.
 
 ## Tự làm
 

@@ -4,7 +4,7 @@ goal: Turn several database operations in one Java method into a single action, 
 minutes: 30
 ---
 
-You have two categories, Coffee and Food, and want to merge Coffee into Food. That takes two steps: move every expense to Food, then delete Coffee. The most obvious way to write it is a loop. The code below throws between the two steps on purpose, to simulate the server losing power halfway:
+Merging the category Coffee into Food takes two steps: move every expense to Food, then delete Coffee. The code below throws between the two steps on purpose, to simulate a power cut:
 
 ```java
 for (Expense expense : expenses.findByCategory(source)) {
@@ -18,9 +18,11 @@ if (moved > 0) {
 categories.delete(source);
 ```
 
-In a real run the expenses had moved to Food, but the empty category Coffee had not been deleted. The reason is that every call to a repository's `save` or `delete` is a transaction of its own, committed as soon as it is done. In the [Transactions](https://steelreed.com/en/learn/transaction/) lesson you grouped several SQL statements with `BEGIN` and `COMMIT`. In Java, Spring sends those two commands for you when a method has the `@Transactional` annotation.
+In a real run the expenses had moved to Food, but the empty category Coffee had not been deleted. That is because every call to `save` or `delete` is a transaction of its own, committed as soon as it is done. In the [Transactions](https://steelreed.com/en/learn/transaction/) lesson you wrote `BEGIN` and `COMMIT` yourself; in Java, Spring sends them.
 
 ## Using @Transactional to put both steps in one transaction
+
+**Put `@Transactional` on a method and everything it does to the database is saved together, or undone together when it throws a `RuntimeException`.**
 
 Create `MergeResponse.java` in the package `category`:
 
@@ -33,7 +35,7 @@ public record MergeResponse(CategoryResponse category, int movedExpenses) {
 }
 ```
 
-Rather than move expenses one at a time, write one statement that moves them all, in `ExpenseRepository`:
+In `ExpenseRepository`, write one statement that moves all the expenses:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 @Modifying
@@ -41,7 +43,7 @@ Rather than move expenses one at a time, write one statement that moves them all
 int moveToCategory(Category source, Category target);
 ```
 
-The text in `@Query` is JPQL, which looks like SQL but uses the names of your Java classes and fields; `:source` takes the value of the parameter with that name. `@Modifying` says that the statement changes data, and the result is the number of rows changed.
+The text in `@Query` is JPQL, which looks like SQL but uses the names of your Java classes and fields; `:source` takes the value of the parameter with that name. `@Modifying` says that it changes data, and the result is the number of rows changed.
 
 `CategoryService` takes an `ExpenseRepository` in its constructor too. For the imports, pick `org.springframework.transaction.annotation.Transactional`, and take `Logger` and `LoggerFactory` from `org.slf4j`:
 
@@ -78,7 +80,13 @@ private Category find(Long id) {
 }
 ```
 
-`@Transactional` tells Spring to open a transaction before the method runs, `COMMIT` when it finishes and `ROLLBACK` when it throws. Both repositories can share one transaction, because Spring ties the database connection to the thread that is handling the request.
+| When | Spring sends |
+| --- | --- |
+| Before the method runs | `BEGIN` |
+| The method finishes | `COMMIT` |
+| The method throws | `ROLLBACK` |
+
+Both repositories can share one transaction, because Spring ties the database connection to the thread that is handling the request.
 
 Add the path to `CategoryController`:
 
@@ -91,7 +99,9 @@ public MergeResponse merge(@PathVariable Long id, @PathVariable Long otherId) {
 
 ## @Transactional works through a proxy, so internal calls skip it
 
-An annotation is only a marker and cannot open a transaction by itself. At startup, Spring sees that `CategoryService` has a method marked `@Transactional`, so it creates one more object that wraps the real one, called a proxy, and gives the proxy to the controller. Written by hand, a proxy would look like this:
+**Call a `@Transactional` method from another method of the same class and you get no transaction.**
+
+At startup, Spring creates one more object that wraps the real `CategoryService`, called a proxy, and gives the proxy to the controller. It is the proxy that opens the transaction. Written by hand, it would look like this:
 
 ```java run
 class CategoryService {
@@ -156,19 +166,27 @@ The controller gets the error: power cut
   delete the empty category
 ```
 
-The last two lines come from `mergeAll`, and there is no `BEGIN`. The proxy forwards the call to the real object, and there `mergeAll` calls `merge` on that same object, so this call to `merge` does not go through the proxy.
+The last two lines come from `mergeAll`, and there is no `BEGIN`. Inside the real object, `mergeAll` calls `merge` on that same object, so the call does not go through the proxy.
 
-This is the most common case where `@Transactional` has no effect, and Spring reports no error. To fix it, put `@Transactional` on the method that other classes call (here `mergeAll`), or move `merge` to a different class.
+This is the most common case where the annotation has no effect, and Spring reports no error. Put it on the method that other classes call (here `mergeAll`), or move `merge` to a different class.
 
 ## @Transactional rolls back on RuntimeException and Error
 
-In the code above the proxy catches only `RuntimeException`. The real Spring is close to that: by default it rolls back for `RuntimeException` and `Error`. For a checked exception (the kind Java forces you to `catch` or declare with `throws`) such as `IOException`, it still does a `COMMIT`. To roll back on those too, write `@Transactional(rollbackFor = Exception.class)`.
+**By default Spring rolls back only for `RuntimeException` and `Error`; for a checked exception it still does a `COMMIT`.**
 
-And if you `catch` an error inside the method and ignore it, the proxy sees nothing wrong and commits as well.
+| Error in the method | What Spring does |
+| --- | --- |
+| `RuntimeException`, `Error` | `ROLLBACK` |
+| A checked exception (the kind Java forces you to `catch` or declare with `throws`) such as `IOException` | `COMMIT` |
+| An error you `catch` and ignore | `COMMIT`, because the proxy sees nothing wrong |
+
+To roll back on checked exceptions too, write `@Transactional(rollbackFor = Exception.class)`.
 
 ## Hibernate updates changed entities through dirty checking
 
-Here is the log of one real merge, shortened. To see it on your machine, add `logging.level.org.springframework.orm.jpa=debug` to `application.properties`:
+**Inside a transaction, changing a loaded entity's fields is enough: Hibernate sends the `UPDATE` before the `COMMIT`.**
+
+This is the log of one real merge, shortened. To see it on your machine, add `logging.level.org.springframework.orm.jpa=debug` to `application.properties`:
 
 ```text
 Creating new transaction with name [com.example.expenses.category.CategoryService.merge]
@@ -179,9 +197,9 @@ Initiating transaction commit
 delete from category where id=?
 ```
 
-The `delete` goes out after the line "Initiating transaction commit", although the code called it earlier. Hibernate, the library underneath your repositories, collects changes and deletions of entities and usually sends them to the database just before `COMMIT`. At that moment it also compares every entity loaded in the transaction with the copy it kept when loading. If a field of an entity has changed, Hibernate sends an `UPDATE` for that entity. This mechanism is called dirty checking.
+Hibernate, the library underneath your repositories, collects changes and deletions of entities and usually sends them just before `COMMIT`. That is why the `delete` comes after the line "Initiating transaction commit".
 
-So the method that edits an expense in `ExpenseService` can drop its `save`:
+At that moment it also compares every loaded entity with the copy it kept when loading, and sends an `UPDATE` for each one that changed. This is called dirty checking. So the method that edits an expense can drop its `save`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
 // No save() here: inside a transaction, JPA notices the changed fields and writes them when it commits.
@@ -195,7 +213,7 @@ public ExpenseResponse update(Long id, ExpenseRequest request) {
 }
 ```
 
-The code is shorter, but somebody reading it for the first time may think you forgot to call `save`, so the project keeps a comment at the top to explain.
+The comment at the top is there so that nobody thinks you forgot to call `save`.
 
 ## Your turn
 

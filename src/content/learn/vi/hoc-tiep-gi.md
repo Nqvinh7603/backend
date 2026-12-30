@@ -4,41 +4,47 @@ goal: Biết thứ tự học tiếp, vấn đề nào dẫn tới công nghệ 
 minutes: 20
 ---
 
-Nhiều tin tuyển dụng Java backend ghi Redis, Kafka, Kubernetes, microservices. Học hết cùng lúc thì rất dễ nản.
-
-Bạn nên học theo vấn đề: dự án gặp vấn đề gì thì học công nghệ giải quyết nó. Cách này dễ hiểu hơn, và có ví dụ thật để nói khi phỏng vấn.
+Nhiều tin tuyển dụng Java backend ghi Redis, Kafka, Kubernetes, microservices. Học hết cùng lúc thì rất dễ nản. Dự án gặp vấn đề gì thì hãy học công nghệ giải quyết nó, bạn sẽ có luôn ví dụ thật để nói khi phỏng vấn.
 
 ## Học concurrency trước: thử gửi 20 request cùng lúc
 
-Bắt đầu ngay với Sổ chi tiêu. Thêm quy định "không chi quá ngân sách": code đọc số tiền còn lại, nếu đủ thì cho ghi khoản chi. Sau đó viết một đoạn code gửi 20 request cùng lúc và cộng tổng các khoản đã ghi.
+**Học concurrency (xử lý nhiều việc cùng lúc) đầu tiên, vì API nào cũng nhận nhiều request cùng lúc.**
 
-Rất có thể tổng vượt ngân sách. Hai request cùng đọc thấy còn 100.000, rồi cùng cho chi 80.000. Lỗi này gọi là race condition: kết quả sai vì nhiều request chạy xen vào nhau. API nào cũng nhận nhiều request cùng lúc, nên hãy học concurrency (xử lý nhiều việc cùng lúc) đầu tiên. Đọc [Thread trong Java](https://steelreed.com/posts/thread-va-concurrency-co-ban/), rồi [Race condition](https://steelreed.com/posts/race-condition-volatile-deadlock/).
+1. Thêm quy định "không chi quá ngân sách" vào Sổ chi tiêu: code đọc số tiền còn lại, đủ thì cho ghi khoản chi.
+2. Viết một đoạn code gửi 20 request cùng lúc.
+3. Cộng tổng các khoản đã ghi. Rất có thể tổng vượt ngân sách.
+
+Hai request cùng đọc thấy còn 100.000, rồi cùng cho chi 80.000. Lỗi này gọi là race condition: kết quả sai vì nhiều request chạy xen vào nhau.
+
+Đọc [Thread trong Java](https://steelreed.com/posts/thread-va-concurrency-co-ban/), rồi [Race condition](https://steelreed.com/posts/race-condition-volatile-deadlock/).
 
 ## Học tiếp observability, cache, message queue, system design
 
-Có người dùng nhắn "hôm qua chậm lắm", nhưng log của bạn không ghi mỗi request mất bao lâu nên không biết đường dẫn nào chậm. Trước khi tìm cách tăng tốc, hãy học observability, tức là thu thập log và số đo để biết hệ thống đang chạy thế nào. Đọc [Chọn bộ công cụ giám sát](https://steelreed.com/posts/observability-stack-prometheus-grafana-loki-tempo-hay-efk/).
+**Đo được hệ thống trước, rồi mới tìm cách tăng tốc. Mỗi lần chỉ thêm một công nghệ vào Sổ chi tiêu.**
 
-Đo được rồi, bạn có thể thấy một báo cáo tháng bị tính lại hàng nghìn lần dù dữ liệu không đổi. Lúc đó nên dùng cache, tức là lưu tạm kết quả để dùng lại, thường bằng Redis, nơi giữ dữ liệu trong RAM cho nhiều server dùng chung. Nhược điểm là bản lưu tạm có thể đã cũ. Nếu thêm index đã đủ nhanh thì chưa cần cache. Đọc [Cache-aside](https://steelreed.com/posts/cache-aside-va-invalidation/).
+| Vấn đề | Học gì | Bài đọc |
+| --- | --- | --- |
+| Người dùng báo chậm, log không ghi mỗi request mất bao lâu | Observability: thu thập log và số đo để biết hệ thống đang chạy thế nào | [Chọn bộ công cụ giám sát](https://steelreed.com/posts/observability-stack-prometheus-grafana-loki-tempo-hay-efk/) |
+| Báo cáo tháng bị tính lại hàng nghìn lần dù dữ liệu không đổi | Cache: lưu tạm kết quả để dùng lại, thường bằng Redis, nơi giữ dữ liệu trong RAM cho nhiều server dùng chung | [Cache-aside](https://steelreed.com/posts/cache-aside-va-invalidation/) |
+| Gửi email khi đăng ký, mà máy chủ email có thể mất 10 giây hoặc đang hỏng | Message queue (hàng đợi tin nhắn): đưa việc vào hàng đợi để chương trình khác xử lý sau | [Kafka hay RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) |
+| Một server không xử lý hết request, hoặc nó hỏng thì cả dịch vụ dừng | System design (thiết kế hệ thống): kết hợp các công nghệ trên và cân nhắc nhược điểm | [Quy trình bốn bước](https://steelreed.com/posts/phong-van-system-design-quy-trinh-va-yeu-cau/) |
 
-Vấn đề tiếp theo là gửi email khi có người đăng ký, mà máy chủ email có thể mất 10 giây hoặc đang hỏng. Với hàng đợi tin nhắn (message queue), bạn đưa việc gửi thư vào hàng đợi để chương trình khác xử lý sau. Một tin nhắn có thể được giao hai lần, nên code phải tránh gửi thư trùng. Đọc [Kafka hay RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+- Bản lưu tạm trong cache có thể đã cũ. Thêm index đã đủ nhanh thì chưa cần cache.
+- Một tin nhắn có thể được giao hai lần, nên code phải tránh gửi thư trùng.
 
-Vấn đề cuối là một server không xử lý hết request, hoặc nó hỏng thì cả dịch vụ dừng. Lúc này phải kết hợp các công nghệ trên và cân nhắc nhược điểm của chúng, gọi là thiết kế hệ thống (system design). Đọc [Quy trình bốn bước](https://steelreed.com/posts/phong-van-system-design-quy-trinh-va-yeu-cau/).
-
-Chặng 8 tới 13 của [lộ trình](https://steelreed.com/roadmap/#nhieu-nguoi-cung-luc) đi đúng thứ tự này, mỗi chặng có bài đọc và bài tập.
-
-Mỗi lần chỉ thêm một công nghệ vào Sổ chi tiêu. Thêm Kafka vào ứng dụng một người dùng thì dễ bị hỏi vì sao. Đã thêm rồi thì nói thật: "Em thêm vào để học, dự án cỡ này chưa cần".
+Chặng 8 tới 13 của [lộ trình](https://steelreed.com/roadmap/#nhieu-nguoi-cung-luc) đi đúng thứ tự này. Thêm Kafka vào ứng dụng một người dùng thì dễ bị hỏi vì sao, hãy nói thật: "Em thêm vào để học, dự án cỡ này chưa cần".
 
 ## Ôn ngắt quãng và đọc code AI viết để nhớ lâu
 
-Đọc một lần mà không ôn thì vài tuần sau bạn quên phần lớn. Hãy tự hỏi lại sau 1 ngày, 2 ngày, 4 ngày, rồi giãn dần, mỗi lần cố tự nhớ trước khi xem đáp án. Cách này gọi là ôn ngắt quãng (spaced review). Trang [Ôn lại](https://steelreed.com/interview/review/) xếp lịch giúp bạn, còn câu hỏi cho năm chủ đề trên nằm ở [lộ trình ôn phỏng vấn](https://steelreed.com/roadmap/interview/).
+**Đọc một lần mà không ôn thì vài tuần sau quên phần lớn. Hãy tự hỏi lại sau 1 ngày, 2 ngày, 4 ngày, rồi giãn dần.**
 
-Một cách ôn nữa là đọc code AI viết cho bạn. Ngoài những gì đã học ở bài [Làm việc với AI agent](https://steelreed.com/learn/lam-viec-voi-ai/), với mỗi đoạn hỏi thêm ba câu:
+Cách này gọi là ôn ngắt quãng (spaced review), mỗi lần cố tự nhớ trước khi xem đáp án. Trang [Ôn lại](https://steelreed.com/interview/review/) xếp lịch giúp bạn, câu hỏi cho năm chủ đề trên nằm ở [lộ trình ôn phỏng vấn](https://steelreed.com/roadmap/interview/).
+
+Đọc code AI viết cho bạn cũng là ôn. Ngoài những gì đã học ở bài [Làm việc với AI agent](https://steelreed.com/learn/lam-viec-voi-ai/), hỏi thêm ba câu, ví dụ nằm ở bài [3 câu tự hỏi khi review code AI viết](https://steelreed.com/posts/ba-cau-tu-hoi-khi-review-code-ai/):
 
 1. Hai người gọi cùng lúc thì kết quả có đúng không?
 2. Cùng một request gửi lại lần hai thì có gây lỗi không?
 3. Nếu lỗi giữa chừng thì dữ liệu nào đã được ghi?
-
-Bài [3 câu tự hỏi khi review code AI viết](https://steelreed.com/posts/ba-cau-tu-hoi-khi-review-code-ai/) có ví dụ cho từng câu.
 
 ## Tự làm
 

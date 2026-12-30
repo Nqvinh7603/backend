@@ -4,13 +4,11 @@ goal: Lấy đúng những dòng cần xem, theo đúng thứ tự, bằng WHERE
 minutes: 15
 ---
 
-Tháng 12 sắp hết, bạn muốn biết ba khoản chi nào lớn nhất. Bảng có 14 dòng thì nhìn bằng mắt cũng tìm được, có 14.000 dòng thì không. Tải hết về Java rồi lọc bằng stream cũng được, nhưng database phải gửi 14.000 dòng trong khi bạn chỉ cần ba.
-
-Tốt hơn là ghi điều kiện ngay trong câu SQL, để database chỉ gửi về ba dòng đó.
+Tháng 12 sắp hết, bạn muốn biết ba khoản chi nào lớn nhất. Bảng có 14.000 dòng mà tải hết về Java rồi lọc bằng stream thì database phải gửi cả 14.000 dòng, trong khi bạn chỉ cần ba. Ghi điều kiện ngay trong câu SQL thì database chỉ gửi về ba dòng đó.
 
 ## Lấy ba khoản lớn nhất bằng WHERE, ORDER BY và LIMIT
 
-Câu này lấy ba khoản chi lớn nhất tính từ ngày 5/12:
+**`WHERE` giữ dòng thoả điều kiện, `ORDER BY` xếp thứ tự, `LIMIT` cắt lấy phần đầu.**
 
 ```sql run
 SELECT spent_on, note, amount
@@ -28,25 +26,23 @@ LIMIT 3;
  2026-12-05 | Đi chợ cuối tuần | 320000
 ```
 
-Ba dòng mới nằm sau `FROM`. `WHERE` đặt điều kiện, dòng nào thoả thì giữ, giống `filter` của stream. `ORDER BY` xếp thứ tự, có chữ `DESC` là từ cao xuống thấp, không ghi thì từ thấp lên cao. `LIMIT 3` cắt lấy ba dòng đầu.
-
-Cột `id` đứng sau dấu phẩy dùng khi hai khoản bằng tiền nhau: khoản có `id` nhỏ đứng trước. Bạn không lấy `id` ra trong `SELECT` mà vẫn dùng nó để xếp được.
-
-Ngày viết theo dạng năm-tháng-ngày và đặt trong nháy đơn. Các phép so sánh gần giống Java: `<`, `<=`, `>`, `>=`. Riêng so bằng chỉ có một dấu `=`, còn khác thì viết `<>`.
-
-Bạn viết `SELECT` đầu tiên, nhưng có thể hiểu là PostgreSQL xử lý câu này theo thứ tự khác:
+Bạn có thể hiểu là PostgreSQL xử lý câu này theo thứ tự sau:
 
 1. `FROM`: lấy các dòng của bảng.
-2. `WHERE`: kiểm tra từng dòng, điều kiện đúng thì giữ.
+2. `WHERE`: kiểm tra từng dòng, điều kiện đúng thì giữ, giống `filter` của stream.
 3. `SELECT`: lấy ra các cột bạn cần.
-4. `ORDER BY`: xếp những dòng còn lại.
-5. `LIMIT`: cắt lấy phần đầu.
+4. `ORDER BY`: xếp những dòng còn lại. Có `DESC` là từ cao xuống thấp, không ghi thì từ thấp lên cao.
+5. `LIMIT`: cắt sau khi đã xếp, nên được ba khoản lớn nhất.
 
-`LIMIT` đứng cuối nên nó cắt sau khi đã xếp. Nhờ vậy bạn được ba khoản lớn nhất. Nếu cắt trước khi xếp, bạn chỉ nhận được ba khoản bất kỳ.
+Hai khoản bằng tiền nhau thì khoản có `id` nhỏ đứng trước. Cột dùng để xếp không cần có trong `SELECT`.
+
+Ngày viết theo dạng năm-tháng-ngày, trong nháy đơn. So sánh gần giống Java: `<`, `<=`, `>`, `>=`. Riêng so bằng chỉ có một dấu `=`, còn khác thì viết `<>`.
 
 ## Thiếu ORDER BY thì thứ tự dòng không cố định
 
-Chạy một câu không có `ORDER BY`, thấy các dòng ra đúng thứ tự `id`, nhiều người tưởng lúc nào cũng vậy. Thử sửa một dòng ở giữa rồi chạy lại câu `SELECT`. Câu `UPDATE` bên dưới đổi phở bò thành phở gà, bài Thêm, sửa, xoá sẽ dạy kỹ:
+**Cần thứ tự nào thì phải ghi rõ bằng `ORDER BY`. Không ghi thì chỉ sửa một dòng, thứ tự cũng có thể đổi.**
+
+Câu `UPDATE` dưới đây đổi phở bò thành phở gà, bài Thêm, sửa, xoá sẽ dạy kỹ:
 
 ```sql run
 SELECT id, note FROM expense WHERE spent_on <= '2026-12-05';
@@ -73,11 +69,13 @@ UPDATE 1
   3 | Phở gà
 ```
 
-Khoản số 3 nhảy xuống cuối. PostgreSQL không hề sắp xếp ở cả hai lần. Nó lưu dòng trong các trang (page), mỗi trang là một khối dữ liệu trên đĩa, và khi đọc thì gặp dòng nào trước trả dòng đó trước. Khi bạn sửa một dòng, nó ghi bản mới vào chỗ còn trống, nên vị trí đổi. Bảng lớn lên hay PostgreSQL chọn cách đọc khác thì thứ tự cũng có thể đổi. Cần thứ tự nào, bạn phải ghi rõ bằng `ORDER BY`.
+Khoản số 3 nhảy xuống cuối. PostgreSQL lưu dòng trong các trang (page), mỗi trang là một khối dữ liệu trên đĩa, và gặp dòng nào trước thì trả dòng đó trước. Dòng bị sửa được ghi bản mới vào chỗ còn trống, nên vị trí đổi.
+
+Bảng lớn lên hay PostgreSQL chọn cách đọc khác thì thứ tự cũng có thể đổi.
 
 ## Tìm theo chữ bằng LIKE và ILIKE
 
-Bạn muốn xem các khoản chi cho cà phê trong tháng. Ghi chú không viết theo một mẫu chung, nên tìm mọi dòng có chữ "cà phê" ở bất kỳ đâu:
+**`LIKE` và `ILIKE` tìm chữ theo mẫu, dấu `%` thay cho một đoạn chữ bất kỳ, kể cả không có gì.**
 
 ```sql run
 SELECT note, amount
@@ -93,9 +91,12 @@ ORDER BY id;
  Mua cà phê hạt | 180000
 ```
 
-Dấu `%` thay cho một đoạn chữ bất kỳ, kể cả không có gì. `ILIKE` không phân biệt hoa thường. `LIKE` cũng tìm theo mẫu như vậy nhưng có phân biệt hoa thường, nên dùng `LIKE` ở đây sẽ mất dòng `Cà phê sáng` vì chữ `C` viết hoa. `ILIKE` chỉ có ở PostgreSQL và vài database khác, nên đổi sang database khác có thể không dùng được.
+| | Phân biệt hoa thường | Ở câu trên |
+| --- | --- | --- |
+| `LIKE` | Có | Mất dòng `Cà phê sáng` vì chữ `C` viết hoa |
+| `ILIKE` | Không. Chỉ có ở PostgreSQL và vài database khác | Tìm được cả hai dòng |
 
-Quen viết Java, bạn dễ đặt chuỗi trong nháy kép:
+Chuỗi trong SQL luôn đặt trong nháy đơn. Nháy kép dùng để bọc tên cột, tên bảng, nên viết như Java thì PostgreSQL đi tìm một cột tên `Tiền điện`:
 
 ```sql fails
 SELECT note, amount
@@ -107,11 +108,11 @@ WHERE note = "Tiền điện";
 ERROR:  column "Tiền điện" does not exist
 ```
 
-PostgreSQL báo không có cột `Tiền điện`. Nó hiểu đây là tên cột, vì trong SQL nháy kép dùng để bọc tên cột, tên bảng. Chuỗi thì luôn đặt trong nháy đơn.
-
 ## Dùng dấu ngoặc khi WHERE có cả AND và OR
 
-Mỗi khoản chi giữ số của nhóm chi ở cột `category_id`: 1 là ăn uống, 2 là đi lại. Bạn muốn xem các khoản của hai nhóm này, từ 100.000 đồng trở lên:
+**PostgreSQL tính `AND` trước `OR`, nên câu nào có cả hai thì cứ viết ngoặc, kể cả khi không bắt buộc.**
+
+Cột `category_id` giữ số của nhóm chi: 1 là ăn uống, 2 là đi lại. Bạn muốn xem các khoản của hai nhóm này, từ 100.000 đồng trở lên:
 
 ```sql run
 SELECT category_id, note, amount
@@ -132,7 +133,7 @@ ORDER BY amount;
            1 | Đi chợ cuối tuần | 320000
 ```
 
-Khoản cà phê 35.000 đồng vẫn có trong kết quả. PostgreSQL tính `AND` trước `OR`, giống như nhân trước cộng sau, nên nó hiểu điều kiện là "nhóm 1 bao nhiêu tiền cũng được, hoặc nhóm 2 từ 100.000". Thêm một cặp ngoặc để `OR` được tính trước:
+Khoản cà phê 35.000 đồng vẫn có, vì điều kiện được hiểu là "nhóm 1 bao nhiêu tiền cũng được, hoặc nhóm 2 từ 100.000". Thêm ngoặc để `OR` được tính trước:
 
 ```sql run
 SELECT category_id, note, amount
@@ -149,8 +150,6 @@ ORDER BY amount;
            2 | Vé xe về quê     | 280000
            1 | Đi chợ cuối tuần | 320000
 ```
-
-Câu nào có cả `AND` lẫn `OR` thì cứ viết ngoặc, kể cả khi không bắt buộc. Người đọc sau bạn khỏi phải nhớ cái nào tính trước.
 
 ## Tự làm
 

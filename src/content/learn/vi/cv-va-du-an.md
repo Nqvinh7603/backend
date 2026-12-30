@@ -4,20 +4,20 @@ goal: Viết một trang CV mà dòng nào bạn cũng giải thích được, k
 minutes: 25
 ---
 
-Người tuyển dụng đọc CV của bạn cùng lúc với nhiều CV khác. API của bạn đang chạy trên server thật, có test, có đăng nhập, nhưng họ chưa biết gì về những thứ đó. Họ chỉ có một trang CV và đường link tới repo, nơi chứa code của dự án trên GitHub.
+Người tuyển dụng đọc CV của bạn cùng lúc với nhiều CV khác. API của bạn đang chạy thật, có test, có đăng nhập, nhưng họ chưa biết. Họ chỉ có một trang CV và link tới repo, nơi chứa code của dự án trên GitHub.
 
 ## Cách viết CV và phần dự án khi chưa đi làm
 
-CV giúp nhà tuyển dụng quyết định có mời bạn phỏng vấn không. Trong buổi phỏng vấn, họ dựa vào chính CV đó để đặt câu hỏi. Bạn ghi "JWT" thì họ sẽ hỏi về JWT. Vì vậy chỉ ghi điều bạn làm thật và giải thích được trong hai phút.
+**Chỉ ghi vào CV điều bạn làm thật và giải thích được trong hai phút, vì họ sẽ hỏi từ chính CV đó.**
 
-Chưa đi làm thì dự án là bằng chứng chính, nên đặt nó gần đầu trang. Cả trang xếp như sau:
+Chưa đi làm thì dự án là bằng chứng chính, nên đặt nó gần đầu trang:
 
 1. Tên, vị trí muốn làm, email, số điện thoại, link GitHub.
 2. Dự án.
 3. Kỹ năng: chỉ những thứ đã dùng trong dự án.
 4. Học vấn, rồi việc từng làm, kể cả việc không liên quan tới code.
 
-Phần dự án có thể trông thế này. Tên, link và mọi con số phải thay bằng của bạn:
+Phần dự án mẫu. Tên, link và mọi con số phải thay bằng của bạn:
 
 ```text
 Sổ chi tiêu: API ghi khoản chi và xem tổng theo nhóm mỗi tháng
@@ -31,13 +31,19 @@ Chạy thật: https://...      Code: https://github.com/...
 - Sao lưu database mỗi đêm, đã thử khôi phục sang một database trống.
 ```
 
-Đọc xong, nhà tuyển dụng biết dự án làm gì, xem ở đâu, bạn làm phần nào và đo được kết quả gì. (Lỗi N+1 là chạy thêm một câu SQL cho từng dòng của danh sách.) Con số nào cũng có chỗ để kiểm tra: số test nằm ở dòng `Tests run` Maven in ra, số câu SQL đếm trong log. Con số nào bạn không chứng minh được thì đừng viết.
+Lỗi N+1 là chạy thêm một câu SQL cho từng dòng của danh sách. Đừng viết con số bạn không chứng minh được: số test nằm ở dòng `Tests run` của Maven, số câu SQL đếm trong log.
 
-Thử so với "Thành thạo Java, Spring, Docker, Kafka". Câu này không kèm bằng chứng, và nếu bạn chưa dùng Kafka thì người phỏng vấn hỏi thêm một câu là biết, rồi nghi ngờ cả những dòng đúng. "Java 90%" cũng nên bỏ, vì không ai biết 100% là gì. Còn "Hệ thống bảo mật cao" thì đổi thành điều kiểm tra được: mỗi người chỉ thấy khoản chi của mình, có test.
+| Đừng viết | Vì sao |
+| --- | --- |
+| "Thành thạo Java, Spring, Docker, Kafka" | Không có bằng chứng. Lộ ra chưa dùng Kafka thì họ nghi ngờ cả dòng đúng |
+| "Java 90%" | Không ai biết 100% là gì |
+| "Hệ thống bảo mật cao" | Hãy ghi điều kiểm tra được: mỗi người chỉ thấy khoản chi của mình, có test |
 
 ## Cách viết README cho dự án trên GitHub
 
-Bấm vào link GitHub, người đọc thấy tên và mô tả ngắn, danh sách file kèm commit mới nhất và dấu CI (cho biết test tự động có đạt không), rồi tới README, file giới thiệu dự án. Người ít thời gian chỉ xem tới đó. README nên trả lời theo thứ tự họ sẽ hỏi:
+**README trả lời lần lượt những câu người đọc sẽ hỏi, bắt đầu từ dự án làm gì.**
+
+README là file giới thiệu dự án. Người ít thời gian chỉ xem tới đó.
 
 1. Nó làm gì, và link đang chạy.
 2. Các lệnh để chạy trên máy khác: `docker compose up -d --wait` bật database, đặt `JWT_SECRET`, rồi `./mvnw spring-boot:run`.
@@ -47,11 +53,12 @@ Bấm vào link GitHub, người đọc thấy tên và mô tả ngắn, danh s�
 
 ## Cách kiểm tra link, mật khẩu và code trước khi gửi CV
 
-Mở từng link trong cửa sổ ẩn danh của trình duyệt. Ở đó bạn chưa đăng nhập, nên thấy đúng những gì người đọc thấy. Kiểm tra cả hạn thuê server, để link vẫn chạy khi họ mở.
+**Trước khi gửi CV, xem lại mọi thứ như một người lạ: link, mật khẩu trong repo, rồi code.**
 
-Tìm xem repo có mật khẩu không. Xoá file ở commit mới thì commit cũ vẫn giữ nó, nên nếu có thì đổi mật khẩu trước, rồi mới xoá nó khỏi repo.
-
-Cuối cùng, đọc lại code. Đoạn nào do AI viết mà bạn chưa giải thích được thì học cho hiểu, hoặc bỏ đi.
+1. Mở từng link trong cửa sổ ẩn danh, nơi bạn chưa đăng nhập nên thấy đúng những gì người đọc thấy.
+2. Kiểm tra hạn thuê server, để link vẫn chạy khi họ mở.
+3. Tìm mật khẩu trong repo. Có thì đổi mật khẩu trước rồi mới xoá, vì commit cũ vẫn giữ nó.
+4. Đọc lại code. Đoạn AI viết mà bạn chưa giải thích được thì học cho hiểu, hoặc bỏ đi.
 
 ## Tự làm
 

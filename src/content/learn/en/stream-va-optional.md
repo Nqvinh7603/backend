@@ -4,9 +4,11 @@ goal: Filter, sort and add up data in a chain of steps that reads from top to bo
 minutes: 18
 ---
 
-"What were the two most expensive food items this month?" The question fits on one line. With loops you filter into a list, sort it, cut it to two, then collect the notes. That is over a dozen lines, and the reader has to go through all of them to see which question they answer.
+"What were the two most expensive food items this month?" With loops you filter into a list, sort it, cut it to two, then collect the notes. That is over a dozen lines, and the reader has to go through all of them to see which question they answer.
 
 ## Filter, sort, group and add up data with a stream
+
+**A stream is a chain of steps that handles elements one at a time, and it reads almost like the question itself.**
 
 ```java run
 record Expense(String category, String note, int amount) {}
@@ -45,19 +47,23 @@ Food: 345000
 Nothing spent on fun yet
 ```
 
-Read the part that creates `top` line by line: from all the expenses, keep the food ones, sort them from most to least expensive, take the first 2, turn each into its note, gather them in a list. The lines of code follow almost the same order as the question.
+| Step | What it does |
+| --- | --- |
+| `.filter(…)` | Keeps the food expenses |
+| `.sorted(…)` | Sorts from most to least expensive |
+| `.limit(2)` | Takes the first 2 |
+| `.map(…)` | Turns each expense into its note |
+| `.toList()` | Gathers them in a list, which cannot be changed |
+| `mapToLong(…).sum()` | Turns each expense into a `long` and adds them up, because the sum of many `int`s can pass about 2.1 billion |
+| `collect(Collectors.groupingBy(…))` | Returns a `Map`: the first argument says where to get the key, the second what to calculate for each group |
 
-A stream is a chain of processing steps that takes elements one at a time from a source, here the list `all`. Every call to `.stream()` creates a new stream. The stream holds no data, and the list `all` is the same after it has run. The list that `toList` returns cannot be changed.
-
-For the total, `mapToLong` turns each expense into a `long` and `sum` adds them up. It is `long` because the sum of many `int`s can go past the limit of an `int` (about 2.1 billion).
-
-The longest piece is `collect(Collectors.groupingBy(…))`. It does what you wrote yourself in the lesson on maps: split the expenses by category, add up each category, return a `Map`. The first argument says where to get the key, the second what to calculate for each group.
+Every call to `.stream()` creates a new stream. The stream holds no data, and the list `all` is the same after it has run.
 
 ## Optional and the NoSuchElementException from get()
 
-The last line asks for the first expense on fun, and this month there is none. When nothing is found, `findFirst` does not return `null`. It always returns an `Optional`, an object that either holds exactly one value or is empty. The return type alone tells you there may be no result.
+**An `Optional` holds exactly one value or is empty, and calling `get()` on an empty one makes the program fail.**
 
-`map` changes the value inside the `Optional`, if there is one. `orElse` takes the value out, or returns the fallback you give when the `Optional` is empty. If you call `get()` without checking first, the program fails when the `Optional` is empty:
+The last line of the example above looks for an expense on fun, and this month there is none. `findFirst` then returns an empty `Optional`, not `null`, so the return type alone tells you there may be no result.
 
 ```java fails
 void main() {
@@ -70,11 +76,17 @@ void main() {
 java.util.NoSuchElementException: No value present
 ```
 
-No expense is above 100,000, so the `Optional` is empty. Use `orElse(0)` when a fallback makes sense, and `ifPresent(a -> …)` when you only want to act if there is a value.
+| You want to | Use |
+| --- | --- |
+| Change the value inside, if there is one | `map` |
+| Take the value out, with a fallback when empty | `orElse(0)` |
+| Act only if there is a value | `ifPresent(a -> …)` |
 
 ## Streams are lazy: middle steps run only with a final step
 
-From the code it looks as if `filter` goes through the whole list before `map` begins. Let each step print a line and see:
+**The middle steps do nothing until there is a final step. Then each element goes through all the steps in turn.**
+
+Let each step print a line and see:
 
 ```java trace
 void main() {
@@ -103,13 +115,15 @@ filter 90000
 [45k, 90k]
 ```
 
-45000 goes through both steps before 12000 is even taken out. And 70000 is never processed, because there are already 2 results. Middle steps such as `filter`, `map` and `limit` are called intermediate operations: when you call them, the stream only records them. A final step such as `toList` is called a terminal operation: only then does the stream run and send the elements through the steps one by one. This is called being lazy. It lets the stream stop early, and no temporary lists are needed in between.
+45000 goes through both steps before 12000 is even taken out. And 70000 is never processed, because there are already 2 results.
 
-`sorted` is an exception. To know which expense comes first it has to see them all, so it gathers every element it receives, sorts them, and only then passes them to the next step.
+Middle steps (intermediate operations) such as `filter`, `map` and `limit` are only recorded when you call them. The stream runs once it reaches a final step (terminal operation) such as `toList`. This is called being lazy. It lets the stream stop early, and no temporary lists are needed.
+
+`sorted` is an exception: it has to gather every element it receives and sort them before passing them on.
 
 ## A stream can be used only once
 
-Keep a stream in a variable to use it twice, and the second use fails:
+**Once a stream has run its final step, it cannot be used again. For two results, call `.stream()` twice.**
 
 ```java fails
 void main() {
@@ -123,7 +137,7 @@ void main() {
 java.lang.IllegalStateException: stream has already been operated upon or closed
 ```
 
-`count()` counts the elements, and it is a final step as well. Once a stream has run its final step, it cannot be used again. If you need two results, call `.stream()` on the original list twice, since the list is what holds the data.
+`count()` counts the elements and is a final step as well, so the `toList()` after it fails. The data is still in the original list.
 
 ## Your turn
 

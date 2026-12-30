@@ -4,13 +4,13 @@ goal: Thử một ý mới mà không làm hỏng bản đang chạy, rồi gộ
 minutes: 30
 ---
 
-Bạn đang thêm báo cáo theo tuần cho Sổ chi tiêu, mới được một nửa nên chương trình chưa chạy được. Đúng lúc đó An nhắn: bản đang dùng cộng sai tiền, sửa ngay giúp. Nhưng code bản đó giờ đã lẫn với phần báo cáo viết dở.
-
-Để tránh chuyện này, hãy tạo một nhánh (branch), tức là một chuỗi commit tách riêng, trước khi làm báo cáo. Commit của báo cáo nằm trên nhánh đó, còn nhánh chính `main` vẫn là bản chạy được.
+Bạn đang viết dở báo cáo theo tuần cho Sổ chi tiêu, chương trình chưa chạy được. Đúng lúc đó An nhắn: bản đang dùng cộng sai tiền, sửa ngay giúp. Nhưng code bản đó giờ đã lẫn với phần báo cáo viết dở.
 
 ## Tạo nhánh mới bằng git switch -c
 
-Tập trong một repo nháp:
+**Tạo nhánh trước khi làm việc mới, để `main` vẫn là bản chạy được.**
+
+Nhánh (branch) là một chuỗi commit tách riêng. Tập trong một repo nháp:
 
 ```bash
 mkdir nhap-nhanh
@@ -51,7 +51,7 @@ git switch -c xe-buyt
 Switched to a new branch 'xe-buyt'
 ```
 
-Sửa file để thêm tiền xe buýt:
+Thêm tiền xe buýt:
 
 ```java file="Main.java"
 void main() {
@@ -74,11 +74,11 @@ git switch main
 Switched to branch 'main'
 ```
 
-Mở lại `Main.java`, bạn không còn thấy dòng `bus`. Nó vẫn nằm trong commit ở nhánh `xe-buyt`. Khi bạn chuyển về `main`, Git thay file trong thư mục cho khớp với `main`.
+Mở lại `Main.java`, dòng `bus` không còn. Khi bạn chuyển về `main`, Git thay file trong thư mục cho khớp với `main`. Dòng đó vẫn nằm trong commit ở nhánh `xe-buyt`.
 
 ## Gộp nhánh vào main bằng git merge
 
-Gộp một nhánh vào nhánh khác gọi là merge. Khi đang ở nhánh nhận thay đổi (`main`), chạy `git merge` kèm tên nhánh cần gộp, rồi xoá nhánh đó:
+**Đứng ở nhánh nhận thay đổi, chạy `git merge` kèm tên nhánh cần gộp.**
 
 ```bash
 git merge xe-buyt
@@ -93,9 +93,13 @@ Fast-forward
 Deleted branch xe-buyt (was c222ad3).
 ```
 
-Chữ `Fast-forward` cho biết Git không phải tạo thêm commit nào. Từ lúc bạn tách nhánh, `main` chưa có commit mới, nên Git chỉ chuyển tên `main` sang commit mới nhất của `xe-buyt`. Xoá tên nhánh `xe-buyt` thì các commit vẫn còn, vì giờ chúng nằm trong lịch sử của `main`.
+`Fast-forward` nghĩa là Git không tạo thêm commit. `main` chưa có commit mới từ lúc tách nhánh, nên Git chỉ chuyển tên `main` sang commit mới nhất của `xe-buyt`.
+
+Lệnh thứ hai xoá tên nhánh. Các commit vẫn còn, vì giờ chúng nằm trong lịch sử của `main`.
 
 ## Gỡ conflict khi hai nhánh sửa cùng một dòng
+
+**Hai nhánh sửa cùng một dòng theo hai cách thì Git dừng lại chờ bạn chọn.**
 
 Nhánh `hom-nay` đổi câu chữ của dòng in:
 
@@ -128,7 +132,7 @@ git switch main
 Switched to branch 'main'
 ```
 
-Trong lúc đó, trên `main` có người sửa đúng dòng này theo cách khác:
+Trên `main` có người sửa đúng dòng này theo cách khác:
 
 ```java file="Main.java"
 void main() {
@@ -153,7 +157,7 @@ CONFLICT (content): Merge conflict in Main.java
 Automatic merge failed; fix conflicts and then commit the result.
 ```
 
-Đây là conflict (xung đột). Để gộp, Git tìm commit chung gần nhất, ở đây là "Thêm tiền xe buýt", rồi xem mỗi bên đã đổi gì so với nó. Chỗ nào chỉ một bên đổi thì lấy bên đó. Còn dòng này hai bên đổi theo hai cách, Git không biết nên lấy bản nào nên ghi cả hai vào file và chờ bạn chọn:
+Đây là conflict (xung đột). Git so mỗi bên với commit chung gần nhất. Chỗ nào chỉ một bên đổi thì lấy bên đó. Dòng này cả hai bên đều đổi, nên Git ghi cả hai vào file:
 
 ```text same="Main.java"
 <<<<<<< HEAD
@@ -163,7 +167,7 @@ Automatic merge failed; fix conflicts and then commit the result.
 >>>>>>> hom-nay
 ```
 
-Phía trên `=======` là bản của nhánh hiện tại (`HEAD`), phía dưới là của nhánh được gộp vào. Viết lại thành bản bạn muốn, ở đây là giữ cả hai thay đổi, và xoá ba dòng đánh dấu:
+Trên `=======` là bản của nhánh hiện tại (`HEAD`), dưới là của nhánh được gộp vào. Viết lại thành bản bạn muốn, ở đây là giữ cả hai thay đổi, và xoá ba dòng đánh dấu:
 
 ```java file="Main.java"
 void main() {
@@ -174,7 +178,7 @@ void main() {
 }
 ```
 
-Chạy thử trước khi commit. Nếu bạn quên xoá dấu `<<<<<<<`, Git vẫn cho commit, tới lúc biên dịch Java mới báo lỗi. Chạy đúng rồi thì `git add` để báo đã gỡ xong conflict:
+Chạy thử trước khi commit, vì quên xoá dấu `<<<<<<<` thì Git vẫn cho commit, tới lúc biên dịch Java mới báo lỗi. Chạy đúng rồi thì `git add` để báo đã gỡ xong:
 
 ```bash
 git add Main.java
@@ -193,7 +197,7 @@ git log --oneline --graph
 * 1e69496 Tính tổng hai khoản chi
 ```
 
-Lần này `main` có commit riêng nên không fast-forward được. Git tạo một commit gộp (merge commit). Commit thường có một cha là commit ngay trước nó, còn commit gộp có hai cha:
+Lần này `main` có commit riêng nên Git tạo một commit gộp (merge commit), có hai cha. Commit thường có một cha là commit ngay trước nó:
 
 ```mermaid
 flowchart RL
@@ -205,11 +209,12 @@ flowchart RL
     T(["hom-nay"]) -.-> H
 ```
 
-Nếu merge kiểu này không có conflict, Git mở trình soạn thảo, thường là Vim, để hỏi lời ghi. Gõ `:wq` rồi `Enter` để dùng câu có sẵn. Chưa muốn gỡ conflict thì chạy `git merge --abort`, project trở về như trước.
+- Merge kiểu này mà không có conflict thì Git mở trình soạn thảo, thường là Vim, để hỏi lời ghi. Gõ `:wq` rồi `Enter` để dùng câu có sẵn.
+- Chưa muốn gỡ conflict thì chạy `git merge --abort`, project trở về như trước.
 
 ## Nhánh trong Git là một cái tên trỏ tới commit
 
-Xem Git lưu gì cho nhánh `main` và `HEAD`:
+**Một nhánh chỉ là một cái tên đi kèm mã của một commit, nên tạo rất nhanh và gần như không tốn chỗ.**
 
 ```bash
 git rev-parse main
@@ -221,9 +226,9 @@ git symbolic-ref HEAD
 refs/heads/main
 ```
 
-Một nhánh chỉ là một cái tên đi kèm mã của một commit. Khi bạn commit, Git tạo commit mới có cha là commit hiện tại, rồi cho tên nhánh trỏ sang đó. `HEAD` cho biết bạn đang ở nhánh nào.
+Khi bạn commit, Git tạo commit mới rồi cho tên nhánh trỏ sang đó. `HEAD` cho biết bạn đang ở nhánh nào.
 
-Tạo nhánh rất nhanh và gần như không tốn chỗ, nên mỗi việc cứ tạo một nhánh. Nhớ commit trước khi chuyển nhánh. Thử thêm một dòng rồi chuyển mà không commit:
+Mỗi việc cứ tạo một nhánh, và commit trước khi chuyển nhánh. Thử thêm một dòng rồi chuyển mà không commit:
 
 ```java file="Main.java"
 void main() {
@@ -246,9 +251,9 @@ Please commit your changes or stash them before you switch branches.
 Aborting
 ```
 
-Git dừng lại để khỏi ghi đè lên phần chưa commit. (`stash` là cất tạm, bạn chưa cần.) Nhưng nếu file đó giống nhau ở hai nhánh thì Git vẫn cho chuyển, và phần sửa dở đi theo sang nhánh kia. Nên xem `git status` trước khi chuyển.
+Git dừng lại để khỏi ghi đè lên phần chưa commit. Nhưng nếu file đó giống nhau ở hai nhánh thì Git vẫn cho chuyển, và phần sửa dở đi theo. Nên xem `git status` trước. (`stash` là cất tạm, bạn chưa cần.)
 
-Tài liệu cũ dùng `git checkout` cho cả hai việc: chuyển nhánh (`git switch`) và bỏ thay đổi trong file (`git restore`).
+Tài liệu cũ dùng `git checkout` cho cả `git switch` (chuyển nhánh) và `git restore` (bỏ thay đổi trong file).
 
 ## Tự làm
 

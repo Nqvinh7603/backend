@@ -4,13 +4,11 @@ goal: Tell when two variables point to one object, and why NullPointerException 
 minutes: 15
 ---
 
-Lan's wallet holds 100 thousand, and Lan wants to know how much would be left after a 30 thousand bubble tea. It is only a trial, so you assign the wallet to another variable and subtract from that one. Then you look at the real wallet: it has lost 30 thousand too.
-
-No line reported an error. To understand why, you have to know what a variable really contains.
+Lan has 100 thousand in a wallet. You assign that wallet to another variable to try out buying a 30 thousand bubble tea. Afterwards Lan's real wallet has lost 30 thousand too, and no line reported an error.
 
 ## Assigning an int copies the value, an object the reference
 
-Here are both assignments side by side, one with an `int` and one with a `Wallet`:
+**An `int` variable contains the number itself. An object variable contains only the address of the object.**
 
 ```java run
 class Wallet {
@@ -38,15 +36,20 @@ a = 100, b = 70
 lan = 70, copy = 70
 ```
 
-`int b = a` copies the number 100, and from then on `a` and `b` are independent. For `int`, `long`, `double`, `boolean` and `char` the variable contains the value itself. These are called primitive types.
+| Statement | What is copied | If you change the new variable, the old one |
+| --- | --- | --- |
+| `int b = a` | The number 100 | Stays the same |
+| `Wallet copy = lan` | The reference, meaning the address of the object | Changes too |
 
-A variable of an object type contains only a reference: information that says where the object sits in memory, much like an address. `Wallet copy = lan` copies that reference into `copy`, and there is still only one `Wallet` object. Both variables point to it, so after you change `balance` through `copy`, reading it through `lan` gives the new number.
+`new Wallet()` runs only once, so there is only one wallet. To try out a payment without touching the real wallet, create a second one with `new` and copy each field across.
 
-To know how many `Wallet` objects there are, count how many times `new Wallet()` runs. Here it runs once. So to try out a payment without changing the real wallet, you have to create a second one with `new` and copy the fields across.
+`int`, `long`, `double`, `boolean` and `char` contain the value directly. They are called primitive types.
 
 ## Passing an object to a method passes a copy of the reference
 
-The lesson on methods said that Java copies a value into the parameter, so a method cannot change your variable. Does that still hold for an object? Step through and watch the `#` numbers. Two variables with the same number point to one object.
+**A method receives a copy of the address, so it can still change the original object.**
+
+Step through and watch the `#` numbers. Two variables with the same number point to one object.
 
 ```java trace
 class Wallet {
@@ -70,13 +73,14 @@ void main() {
 70
 ```
 
-Java still copies the value into the parameter. But the value in `copy` is a reference, so the method's variable `wallet` receives a copy of that reference and points to the same object. That is how the method can change the `balance` inside the wallet.
-
-The variables and the objects in the viewer live in two areas of memory. Variables are on the stack, where each running method has its own section that is discarded when the method ends. Objects are on the heap, and they are kept as long as the program can still reach them from a variable in use. When `spend` ends, its variable `wallet` disappears and the wallet object stays.
+| Memory area | What it contains | When the method `spend` ends |
+| --- | --- | --- |
+| Stack | The variables of each method | The variable `wallet` is gone |
+| Heap | Objects | The wallet object is still there, because `lan` points to it |
 
 ## The == operator compares the references of two objects
 
-Create two wallets that both hold 0 and compare them with `==`:
+**`==` asks "is this the same object?" and does not compare the fields inside.**
 
 ```java run
 class Wallet {
@@ -97,11 +101,11 @@ false
 true
 ```
 
-`==` checks whether two variables point to the same object. It does not compare the fields inside. `first` and `second` come from two separate `new`s, so they are different objects even though their balances are equal. `String` is an object too, which is why you learned to compare strings with `equals`.
+`first` and `second` come from two separate `new`s, so they are different even though both balances are 0. `String` is an object too, so strings have to be compared with `equals`.
 
 ## Null variables and NullPointerException
 
-A variable of an object type may point to no object at all. That value is written `null`. Read a field or call a method through a variable that is `null` and you get this error, which people with years of experience still run into:
+**`null` means the variable does not point to any object yet. Read a field through it and the program stops.**
 
 ```java fails
 class Wallet {
@@ -119,7 +123,9 @@ java.lang.NullPointerException
 Cannot read field "balance"
 ```
 
-The message says the program was about to read `balance` and there was no object to read it from. Look at the variable before the dot, then work backwards to where it should have been set. A common reaction is to add `if (wallet != null)` until the error goes away. The error no longer shows, but the place that forgot to set the variable is still not fixed.
+1. Look at the variable before the dot, here `wallet`.
+2. Work backwards to where it should have been set.
+3. Fix the place that forgot to set it. Adding `if (wallet != null)` only stops the error from showing.
 
 ## Your turn
 

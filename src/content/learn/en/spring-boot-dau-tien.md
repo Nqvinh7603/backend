@@ -4,11 +4,11 @@ goal: Run a web server on your machine, call it from a browser, and know who cal
 minutes: 30
 ---
 
-In How the web works you wrote a server that answers one request and exits. A real one serves many people at once, reads all sorts of headers, converts JSON and reports errors properly. Every web application needs those parts, so Java developers usually use Spring, a framework (ready-made code that gives an application its structure).
-
-Spring Boot is built on top of Spring. It picks libraries that work together, configures them and includes a web server, so a new project runs right away.
+In How the web works you wrote a server that answers one request and exits. A real one serves many people at once, reads all sorts of headers, converts JSON and reports errors properly. For those parts Java developers usually use Spring, a framework (ready-made code that gives an application its structure).
 
 ## Create a Spring Boot project and run a /hello endpoint
+
+**Spring Boot is built on Spring, configures libraries that work together and includes a web server, so a new project runs right away.**
 
 Open [start.spring.io](https://start.spring.io), choose the following and leave the rest alone:
 
@@ -18,7 +18,14 @@ Open [start.spring.io](https://start.spring.io), choose the following and leave 
 - Java: **25** (the page starts at 17, so change it)
 - Dependencies: **Spring Web**
 
-Press **Generate**, unzip the file, open the folder `expenses` in IntelliJ and wait for Maven to finish downloading. The file `pom.xml` lists the libraries, as in the Maven lesson. The `main` method is in `ExpensesApplication.java`, and the settings of the application are in `application.properties`. The files `mvnw` and `mvnw.cmd` run Maven without installing it; the first time, they download it for you.
+Press **Generate**, unzip the file, open the folder `expenses` in IntelliJ and wait for Maven to finish downloading.
+
+| File | What it is for |
+| --- | --- |
+| `pom.xml` | Lists the libraries |
+| `ExpensesApplication.java` | Contains the `main` method |
+| `application.properties` | The settings of the application |
+| `mvnw`, `mvnw.cmd` | Run Maven without installing it; the first time, they download it |
 
 Create a class `HelloController` in the same package as `ExpensesApplication`. It has one endpoint (a path that accepts requests), `/hello`:
 
@@ -38,7 +45,7 @@ public class HelloController {
 }
 ```
 
-Press the green triangle in `ExpensesApplication`, or type `./mvnw spring-boot:run` in the project folder (Windows: `.\mvnw.cmd spring-boot:run`). The log contains these two lines; Tomcat is the web server that Spring Boot includes:
+Press the green triangle in `ExpensesApplication`, or type `./mvnw spring-boot:run` in the project folder (Windows: `.\mvnw.cmd spring-boot:run`). The log contains these two lines; Tomcat is the included web server:
 
 ```text
 Tomcat started on port 8080 (http) with context path '/'
@@ -51,25 +58,27 @@ Open `http://localhost:8080/hello` in your browser:
 Hello from the expense tracker
 ```
 
-The program does not exit, because it is waiting for the next request. To stop it, press the red square, or `Ctrl + C` in the terminal. If you forget and start it a second time, the new one cannot open port 8080, because the old one is using it:
+The program does not exit, because it is waiting for the next request. To stop it, press the red square, or `Ctrl + C` in the terminal. If you forget and start it again, the old one is still using the port, so stop the old one first:
 
 ```text
 Web server failed to start. Port 8080 was already in use.
 ```
 
-Find the old one, stop it and start again.
-
 ## Spring finds and calls your method through annotations
 
-Nowhere in your code is there a `new HelloController()` or a call to `hello()`. Until now your code called libraries; here Spring calls your code. It finds your method through the words that start with `@`.
+**You never call `hello()` yourself. At startup, Spring reads the annotations to know which method to call for which request.**
 
-Such a word is an annotation, extra information attached to a class or a method. An annotation runs nothing by itself. A program has to read it and act on it, as the compiler does with `@Override`. Here Spring reads the annotations while the application starts.
+An annotation is a word that starts with `@`, extra information attached to a class or a method. It runs nothing by itself; a program has to read it.
 
-Spring begins at `@SpringBootApplication` on `ExpensesApplication` and looks for annotated classes in that package and its subpackages. When it meets `@RestController`, it creates one object of the class and will write what its methods return into the body of the response. When it meets `@GetMapping("/hello")`, it adds a row to a table of paths: for a request `GET /hello`, call this method.
+| Annotation | What Spring does |
+| --- | --- |
+| `@SpringBootApplication` | Looks for annotated classes in the package of `ExpensesApplication` and its subpackages |
+| `@RestController` | Creates one object of the class, and writes what its methods return into the body of the response |
+| `@GetMapping("/hello")` | Adds to a table of paths: for a request `GET /hello`, call this method |
 
-So if you put a controller in `com.example.web`, outside `com.example.expenses`, Spring does not find it. The application still starts and reports no error, but calling `/hello` gives 404.
+If you put a controller in `com.example.web`, outside `com.example.expenses`, Spring does not find it. The application still starts and reports no error, but calling `/hello` gives 404.
 
-`@SpringBootApplication` also turns on auto-configuration. Spring Boot looks at the classpath, the list of classes and libraries the program can use. It finds Tomcat and Spring MVC (the web part of Spring), so it starts a server on port 8080. Both came into the project through this entry in `pom.xml`:
+`@SpringBootApplication` also turns on auto-configuration: when the classpath (the classes and libraries the program can use) contains Tomcat and Spring MVC, the web part of Spring, it starts a server on port 8080. Both come from `pom.xml`:
 
 ```xml
 <dependency>
@@ -82,6 +91,8 @@ This is a starter, a library that brings in a group of libraries that work toget
 
 ## DispatcherServlet sends a request to the right controller
 
+**The DispatcherServlet is a Spring object that receives every request, looks in the table of paths and calls the right method.**
+
 ```mermaid
 flowchart LR
     A["Browser"] -->|"GET /hello"| B["Tomcat, port 8080"]
@@ -90,7 +101,7 @@ flowchart LR
     D -->|"returned string"| C
 ```
 
-Tomcat reads bytes from the network and turns them into a request. The DispatcherServlet is a Spring object that receives every request, looks in the table of paths and calls the right method. The code below imitates that lookup with a `Map`; `() -> …` is a lambda that takes no parameters:
+Tomcat reads bytes from the network and turns them into a request. The code below imitates the lookup with a `Map`; `() -> …` is a lambda that takes no parameters:
 
 ```java run
 import java.util.HashMap;

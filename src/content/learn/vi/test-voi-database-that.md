@@ -4,15 +4,13 @@ goal: Chạy test trên PostgreSQL thật để bắt lỗi SQL, và thử cả 
 minutes: 50
 ---
 
-Nhờ `@EntityGraph`, hàm `search` lấy một trang khoản chi kèm tên nhóm chỉ bằng 2 câu SQL. Tháng sau có người dọn code và xoá mất dòng đó. Trang có 3 nhóm giờ gửi 5 câu, app chậm dần, còn các test bạn đã viết thì vẫn xanh.
-
-Mock chỉ trả lại kết quả bạn định trước, nên nó không biết câu SQL nào được gửi, cũng không biết cột nào vừa đổi tên. Muốn kiểm tra thì phải chạy SQL trên PostgreSQL. Test cho nhiều phần chạy cùng nhau như vậy gọi là test tích hợp (integration test).
+Nhờ `@EntityGraph`, hàm `search` lấy một trang khoản chi kèm tên nhóm chỉ bằng 2 câu SQL. Tháng sau có người xoá mất dòng đó, trang có 3 nhóm giờ gửi 5 câu, mà các test vẫn xanh. Mock chỉ trả lại kết quả bạn định trước, nên muốn kiểm tra SQL thì phải chạy nó trên PostgreSQL.
 
 ## Bật PostgreSQL riêng cho test bằng Testcontainers
 
-Database ở `compose.yaml` đang có dữ liệu của bạn, đừng cho test ghi vào đó. Testcontainers là thư viện Java điều khiển Docker: trước khi test chạy, nó bật một container PostgreSQL mới và trống, test xong thì xoá.
+**Testcontainers bật một PostgreSQL mới và trống trước khi test chạy, test xong thì xoá, nên không đụng tới dữ liệu của bạn.**
 
-Thêm vào `pom.xml` ba thư viện, cái nào cũng có `<scope>test</scope>`:
+Test cho nhiều phần chạy cùng nhau gọi là test tích hợp (integration test). Testcontainers là thư viện Java điều khiển Docker. Thêm vào `pom.xml` ba thư viện, đều có `<scope>test</scope>`:
 
 - `spring-boot-starter-data-jpa-test`, nhóm `org.springframework.boot`, để test riêng phần database.
 - `spring-boot-testcontainers`, cùng nhóm, để nối container với Spring.
@@ -33,9 +31,9 @@ public class TestcontainersConfiguration {
 }
 ```
 
-`PostgreSQLContainer` lấy từ `org.testcontainers.postgresql`. `@TestConfiguration` là `@Configuration` chỉ dùng cho những test có `@Import` nó. Nhờ `@ServiceConnection`, lúc khởi động Spring Boot lấy địa chỉ và mật khẩu từ container, rồi dùng chúng thay ba dòng `spring.datasource`.
+`PostgreSQLContainer` lấy từ `org.testcontainers.postgresql`. Test nào cần thì `@Import` class này. `@ServiceConnection` lấy địa chỉ và mật khẩu từ container, thay cho ba dòng `spring.datasource`.
 
-Mở Docker trước khi chạy test. Nếu quên, log có câu `Could not find a valid Docker environment`. Khi mọi thứ chạy đúng, log rút gọn là:
+Mở Docker trước khi chạy test. Nếu quên, log có câu `Could not find a valid Docker environment`. Khi chạy đúng, log rút gọn là:
 
 ```text
 Creating container for image: postgres:19
@@ -43,13 +41,15 @@ Container is started (JDBC URL: jdbc:postgresql://localhost:32771/test?loggerLev
 Migrating schema "public" to version "1 - create expense"
 ```
 
-Cổng là số ngẫu nhiên nên không trùng với cổng 5432 của bạn. Dòng cuối là Flyway chạy các file migration thật, vì vậy migration hỏng thì mọi test ở bài này đều đỏ.
+Cổng ngẫu nhiên nên không trùng với cổng 5432 của bạn. Dòng cuối là Flyway chạy các file migration thật, nên migration hỏng thì mọi test ở bài này đều đỏ.
 
-Trên mạng nhiều dự án dùng H2, một database nhỏ chạy ngay trong chương trình Java. H2 khởi động nhanh hơn, nhưng không hiểu SQL giống hệt PostgreSQL, nên test xanh với H2 chưa chắc chạy được trên server.
+Nhiều dự án dùng H2, một database nhỏ chạy ngay trong chương trình Java. H2 khởi động nhanh hơn, nhưng không hiểu SQL giống hệt PostgreSQL, nên test xanh chưa chắc chạy được trên server.
 
 ## Đếm số câu SQL trong @DataJpaTest để phát hiện N+1
 
-Tạo `ExpenseRepositoryTest.java` cạnh `ExpenseServiceTest`:
+**Test yêu cầu Hibernate chỉ gửi đúng 2 câu SQL, nên lỗi N+1 quay lại là test đỏ.**
+
+Lỗi N+1 ở đây là mỗi nhóm chi lại tốn thêm một câu SQL. Tạo `ExpenseRepositoryTest.java` cạnh `ExpenseServiceTest`:
 
 ```java
 // Only the database layer. Each test runs in a transaction that is rolled back at the end.
@@ -97,15 +97,20 @@ class ExpenseRepositoryTest {
 }
 ```
 
-`@DataJpaTest` chỉ tạo bean của phần database, bọc mỗi test trong một transaction rồi `ROLLBACK`. Hàm có `@BeforeEach` chạy trước mỗi test, ở đây là để ghi sẵn năm khoản chi. `TestEntityManager` ghi entity mà không qua repository đang được kiểm tra.
+| Phần | Việc |
+| --- | --- |
+| `@DataJpaTest` | Chỉ tạo bean của phần database, bọc mỗi test trong một transaction rồi `ROLLBACK` |
+| `@BeforeEach` | Chạy trước mỗi test, ở đây để ghi sẵn năm khoản chi |
+| `TestEntityManager` | Ghi entity không qua repository đang kiểm tra |
+| `Statistics` (`org.hibernate.stat`) | Đếm số câu SQL Hibernate đã chuẩn bị để gửi |
 
-`Statistics` (`org.hibernate.stat`) là nơi Hibernate đếm số câu SQL đã chuẩn bị để gửi, và test yêu cầu con số đó bằng 2. Nếu lỗi N+1 quay lại, tức là mỗi nhóm chi lại tốn thêm một câu SQL, test sẽ đỏ.
-
-Hai dòng `flush` và `clear` trông thừa nhưng phải có. Trong một transaction, JPA giữ các entity vừa lưu trong bộ nhớ. `flush` gửi các câu lệnh ghi còn chờ xuống database, `clear` xoá các entity khỏi bộ nhớ đó. Thiếu `clear` thì JPA lấy nhóm chi từ bộ nhớ, không gửi câu SQL nào, và test không phát hiện được N+1.
+Hai dòng `flush` và `clear` trông thừa nhưng phải có. `flush` gửi các câu lệnh ghi còn chờ xuống database, `clear` xoá các entity JPA đang giữ trong bộ nhớ. Thiếu `clear` thì JPA lấy nhóm chi từ bộ nhớ, và test không phát hiện được N+1.
 
 ## Test cả app với @SpringBootTest và hai người dùng
 
-Giờ tới cả app: Lan và Minh cùng đăng ký, đăng nhập, rồi Minh thử xem khoản chi của Lan. App cần `JWT_SECRET`, nên cho test một khoá riêng trong `src/test/resources/config/application.properties`:
+**`@SpringBootTest` chạy cả app không có mock, và dữ liệu không được `ROLLBACK`, nên mỗi test dùng email riêng.**
+
+Lan và Minh cùng đăng ký, đăng nhập, rồi Minh thử xem khoản chi của Lan. App cần `JWT_SECRET`, nên cho test một khoá riêng trong `src/test/resources/config/application.properties`:
 
 ```properties
 # Added on top of src/main/resources/application.properties when tests run.
@@ -114,7 +119,7 @@ app.jwt.secret=only-for-tests-only-for-tests-only-for-tests
 
 Nhớ đặt file trong thư mục `config`. Nếu đặt thẳng ở `src/test/resources`, file này che mất file cấu hình chính, vì trùng tên.
 
-Tạo `ApiClient.java` cạnh `TestcontainersConfiguration`. Class này gọi API thay cho một người đã đăng nhập:
+Tạo `ApiClient.java` cạnh `TestcontainersConfiguration`, để gọi API thay cho một người đã đăng nhập:
 
 ```java
 /** Calls the API as one signed-in user, so that the tests read like a story. */
@@ -171,7 +176,7 @@ public class ApiClient {
 }
 ```
 
-Nhờ nó, `ExpenseFlowTest.java` ngắn và chỉ còn các bước của tình huống cần kiểm tra:
+Rồi tạo `ExpenseFlowTest.java`:
 
 ```java
 // The whole app with a real PostgreSQL. Only the network between client and server is missing.
@@ -198,9 +203,9 @@ class ExpenseFlowTest {
 }
 ```
 
-`@SpringBootTest` tạo mọi bean như khi chạy app, `@AutoConfigureMockMvc` thêm `MockMvcTester`. Ở đây không còn mock nào, token được ký và kiểm tra thật.
+`@AutoConfigureMockMvc` thêm `MockMvcTester`. Token được ký và kiểm tra thật.
 
-Test này cũng không có `ROLLBACK`: mỗi request tự `COMMIT` như khi app chạy thật, dữ liệu nằm lại cho tới khi container bị xoá. Vì vậy mỗi test dùng email riêng, và chỉ kiểm tra dữ liệu do chính nó tạo ra. Một câu như "cả bảng có đúng 3 dòng" chỉ đúng khi test chạy một mình.
+Mỗi request tự `COMMIT`, dữ liệu nằm lại tới khi container bị xoá. Vì vậy mỗi test chỉ kiểm tra dữ liệu do chính nó tạo ra. Câu "cả bảng có đúng 3 dòng" chỉ đúng khi test chạy một mình.
 
 ## Tự làm
 

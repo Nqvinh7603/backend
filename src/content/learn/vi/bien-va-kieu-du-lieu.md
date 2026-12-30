@@ -4,11 +4,13 @@ goal: Cho máy nhớ một giá trị, thay đổi nó, và chọn đúng kiểu
 minutes: 15
 ---
 
-Sáng nay trong ví Lan có 200.000 đồng. Bữa trưa hết 45.000, ly cà phê sau đó 30.000. Lan muốn biết ăn trưa xong còn bao nhiêu, uống cà phê xong còn bao nhiêu. Muốn trừ tiếp lần thứ hai, máy phải nhớ kết quả của lần thứ nhất, mà `IO.println` chỉ in ra màn hình chứ không lưu lại.
+Sáng nay trong ví Lan có 200.000 đồng. Bữa trưa hết 45.000, ly cà phê sau đó 30.000. Muốn trừ tiếp lần thứ hai, máy phải nhớ kết quả của lần thứ nhất, mà `IO.println` chỉ in ra màn hình chứ không lưu lại.
 
 ## Khai báo biến và gán giá trị
 
-Chương trình dưới đây lưu số tiền còn lại sau mỗi lần trừ. Bấm chạy từng dòng và nhìn các con số bên cạnh đổi theo:
+**Biến là một chỗ nhớ có tên. Dấu `=` tính xong vế phải rồi lưu kết quả vào biến ở vế trái.**
+
+Bấm chạy từng dòng và nhìn các con số bên cạnh đổi theo:
 
 ```java trace
 void main() {
@@ -26,15 +28,18 @@ void main() {
 155000
 ```
 
-`int balance = 200_000;` yêu cầu máy dành một chỗ trong bộ nhớ, đặt tên là `balance`, rồi lưu số 200.000 vào đó. Chỗ nhớ có tên như vậy gọi là biến (variable). Chữ `int` nói chỗ này dành cho số nguyên. Dấu gạch dưới trong `200_000` chỉ để người đọc dễ nhìn, máy bỏ qua.
+| Dòng | Máy làm gì |
+| --- | --- |
+| `int balance = 200_000` | Dành một chỗ nhớ cho số nguyên (`int`), đặt tên `balance`, lưu 200.000 vào đó |
+| `balance = balance - 45_000` | Tính ra 155.000, lưu vào đúng chỗ đó, số 200.000 bị thay mất |
+| `int afterLunch = balance` | Chép số 155.000 sang một biến mới |
+| `balance = balance - 30_000` | `balance` còn 125.000, `afterLunch` vẫn là 155.000 vì hai biến không nối với nhau |
 
-Dòng tiếp theo, `balance = balance - 45_000`, nếu đọc như phương trình toán thì vô lý. Trong Java, dấu `=` là một lệnh: tính xong vế phải, rồi lưu kết quả vào biến ở vế trái. Việc đó gọi là gán (assign). Máy lấy 200.000 trừ 45.000, lưu 155.000 vào đúng chỗ đó, và số 200.000 bị thay mất, vì mỗi biến chỉ giữ một giá trị. Dòng này không có `int` ở đầu, vì viết `int` nghĩa là tạo thêm một biến mới.
-
-Giờ xem `afterLunch`. Nó được gán bằng `balance` lúc `balance` đang là 155.000. Sau đó `balance` giảm xuống 125.000 mà `afterLunch` vẫn là 155.000, vì lệnh gán chỉ chép con số sang, hai biến không nối với nhau.
+Chỗ nhớ có tên gọi là biến (variable), lưu giá trị vào biến gọi là gán (assign). Dòng thứ hai không có `int` ở đầu, vì viết `int` là tạo thêm biến mới. Dấu gạch dưới trong `200_000` chỉ để dễ đọc, máy bỏ qua.
 
 ## Dùng String, int, double và boolean
 
-Sổ chi tiêu cần nhiều hơn một con số. Một khoản chi còn có tên món, có điểm chấm ngon dở, có trả tiền mặt hay không:
+**Từ đứng trước tên biến là kiểu dữ liệu (data type), nó cho biết biến giữ loại thông tin nào.**
 
 ```java run
 void main() {
@@ -57,13 +62,17 @@ Phở sáng
 true
 ```
 
-Từ đứng trước tên biến cho biết nó giữ loại thông tin nào, gọi là kiểu dữ liệu (data type). `String` là chữ, luôn nằm trong ngoặc kép. `double` là số thập phân. `boolean` chỉ có hai giá trị, `true` là đúng và `false` là sai.
+| Kiểu | Giữ gì |
+| --- | --- |
+| `String` | Chữ, luôn nằm trong ngoặc kép |
+| `int` | Số nguyên |
+| `double` | Số thập phân |
+| `boolean` | `true` là đúng, `false` là sai |
 
-Tên biến viết liền, chữ đầu viết thường, từ thứ hai trở đi viết hoa chữ cái đầu, như `paidInCash`. Các bài đặt tên bằng tiếng Anh, như phần lớn code ở công ty.
+- Tên biến viết liền, chữ đầu viết thường, mỗi từ sau viết hoa chữ cái đầu: `paidInCash`. Các bài đặt tên bằng tiếng Anh, như phần lớn code ở công ty.
+- `var amount = 45_000;`: trình biên dịch (chương trình dịch code Java cho máy chạy) nhìn vế phải để biết biến là `int`. Từ đó kiểu của biến không đổi được.
 
-Đọc code của người khác bạn sẽ gặp `var amount = 45_000;`. Khi thấy `var`, trình biên dịch (chương trình dịch code Java cho máy chạy) nhìn vế phải để biết biến này là `int`. Từ đó kiểu của biến cố định, không đổi được.
-
-Giá tiền mà viết như trên bảng giá, có dấu chấm, thì máy không nhận:
+Viết giá tiền có dấu chấm như trên bảng giá thì máy không nhận:
 
 ```java fails
 void main() {
@@ -75,15 +84,19 @@ void main() {
 error: incompatible types: possible lossy conversion from double to int
 ```
 
-Trong Java, dấu chấm mở đầu phần thập phân, nên `45.000` là bốn mươi lăm phẩy không, một số `double`. Đổi từ `double` sang `int` có thể mất phần sau dấu chấm, nên Java không tự đổi mà báo lỗi. Viết `45_000` hoặc `45000` là đúng.
+Trong Java, dấu chấm mở đầu phần thập phân, nên `45.000` là số `double` bốn mươi lăm phẩy không. Đổi sang `int` có thể mất phần sau dấu chấm nên Java báo lỗi. Hãy viết `45_000` hoặc `45000`.
 
 ## Chọn int, long hay double theo giới hạn của từng kiểu
 
-Bộ nhớ của máy chỉ gồm các bit, mỗi bit là 0 hoặc 1. Nhìn riêng một dãy bit thì không biết đó là con số hay mấy chữ cái. Kiểu dữ liệu cho máy biết phải lấy bao nhiêu bit và đọc chúng thế nào. Nhờ biết kiểu, trình biên dịch cũng báo lỗi được những phép tính vô nghĩa, như lấy hai `String` trừ nhau.
+**Số nguyên tới khoảng 2,1 tỷ dùng `int`, lớn hơn dùng `long`. Tiền đồng không dùng `double`.**
 
-Một `int` dùng 32 bit. 32 bit tạo được khoảng 4,3 tỷ dãy khác nhau, một nửa dành cho số âm, nên số lớn nhất của `int` là khoảng 2,1 tỷ. Số lớn hơn thì dùng `long`, 64 bit, và viết thêm chữ `L` ở cuối: `3_500_000_000L`.
+| Kiểu | Số bit | Giới hạn |
+| --- | --- | --- |
+| `int` | 32 | Lớn nhất khoảng 2,1 tỷ |
+| `long` | 64 | Dùng cho số `int` không chứa nổi, viết thêm `L` ở cuối: `3_500_000_000L` |
+| `double` | 64 | Nhiều số thập phân chỉ lưu được gần đúng |
 
-`double` cũng dùng 64 bit, nhưng nhiều số thập phân chỉ lưu được gần đúng. Cộng thử hai số nhỏ:
+Bộ nhớ chỉ gồm các bit, mỗi bit là 0 hoặc 1. Kiểu dữ liệu cho máy biết phải lấy bao nhiêu bit và đọc chúng thế nào. Nhờ biết kiểu, trình biên dịch cũng báo lỗi được những phép tính vô nghĩa, như lấy hai `String` trừ nhau.
 
 ```java run
 void main() {
@@ -95,7 +108,7 @@ void main() {
 0.30000000000000004
 ```
 
-Số 0.1 viết ở hệ nhị phân (chỉ dùng chữ số 0 và 1) thì dài vô tận, giống như 1/3 viết ra là 0,333… Máy phải cắt ở đâu đó và giữ số gần nhất. Với điểm chấm món ăn thì sai số này không đáng kể. Với tiền thì sai số nhỏ cộng dồn lại làm tổng bị sai, nên tiền đồng hãy dùng `int` hoặc `long`. Chặng 2 có hẳn một bài về tiền.
+Ở hệ nhị phân (chỉ dùng chữ số 0 và 1), số 0.1 dài vô tận, nên máy phải giữ số gần nhất. Sai số này không đáng kể với điểm chấm món ăn, nhưng cộng dồn thì làm sai tổng tiền. Chặng 2 có một bài riêng về tiền.
 
 ## Tự làm
 

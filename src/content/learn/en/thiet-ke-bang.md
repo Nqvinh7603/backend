@@ -4,19 +4,19 @@ goal: Turn "what do we need to store?" into tables and the links between them.
 minutes: 18
 ---
 
-Lan is going home for Tết, the Lunar New Year, and wants to know what the whole trip costs: bus tickets, presents, lucky money. Those expenses sit in different categories, so Lan needs a "Tết" tag on them. Some carry two tags, "Tết" and "Family".
-
-A `tag` column holds one tag per expense. With three columns `tag1`, `tag2`, `tag3` there is no room for a fourth tag. Put `'Tết, Gia đình'` (New Year, family) in one cell and a search with `LIKE '%Tết%'` also finds `Tết Trung thu`, the Mid-Autumn Festival, while renaming a tag means editing text row after row.
+Lan is going home for Tết, the Lunar New Year, and wants the cost of the whole trip, so expenses in different categories need a "Tết" tag. Some carry two tags, "Tết" and "Family". Three columns `tag1`, `tag2`, `tag3` leave no room for a fourth tag, and with all tags in one cell, `LIKE '%Tết%'` also finds `Tết Trung thu`, the Mid-Autumn Festival.
 
 ## Turn nouns into tables, link one-to-many with a foreign key
 
-Before creating tables, write down on paper what you need to store and underline the nouns:
+**Each noun you need to store separately becomes a table, and "one" and "many" tell you how to link them.**
+
+Write down on paper what you need to store and underline the nouns:
 
 > Each expense belongs to at most one category. An expense can have many tags, and a tag can be used on many expenses.
 
-A noun that you need to store separately becomes a table: expense, category, tag. Facts that describe it, such as a date or an amount, become columns of that table. The words "one" and "many" tell you how the tables are linked.
+That gives three tables: expense, category, tag. Facts that describe them, such as a date or an amount, become columns.
 
-Category and expense are one-to-many. An expense has a single category, so one cell holding that category's `id` is enough. A column like that is called a foreign key, and the `expense` table you have used all along declares it with `REFERENCES`:
+Category and expense are one-to-many. Each expense needs only one cell for its category's `id`. A column like that is called a foreign key, declared with `REFERENCES`:
 
 ```sql
 CREATE TABLE expense (
@@ -28,11 +28,13 @@ CREATE TABLE expense (
 );
 ```
 
-`category_id` has no `NOT NULL`, so it may be left empty. That is how you record an expense without a category.
+`category_id` has no `NOT NULL`, so it may be left empty for an expense without a category.
 
 ## Store many-to-many relationships in a join table
 
-An expense has many tags and a tag has many expenses, which is called many-to-many. A cell holds only one `id`, so a foreign key in either table is not enough. You need an extra table, called a join table, where each row records one tag on one expense:
+**A many-to-many relationship needs an extra table, where each row records one tag on one expense.**
+
+Expenses and tags are many-to-many. A cell holds only one `id`, so a foreign key in either table is not enough. The extra table is called a join table:
 
 ```sql run
 CREATE TABLE tag (
@@ -69,9 +71,9 @@ INSERT 0 3
  Quà Giáng sinh | Gia đình
 ```
 
-The two tags mean "Lunar New Year" and "family". The bus ticket home has both, so the join table has two rows for it, and a fourth or a tenth tag would only be more rows. The primary key here is made of both columns, so the same tag cannot go on the same expense twice.
+The bus ticket home has two tags ("Lunar New Year" and "family"), so the join table has two rows for it. The primary key is made of both columns, so the same tag cannot go on the same expense twice.
 
-Drawn out, it looks like this. The drawing is called an ERD (entity relationship diagram). The end with three prongs is the "many" side, `PK` is a primary key and `FK` a foreign key:
+A drawing of the tables is called an ERD (entity relationship diagram). The end with three prongs is the "many" side, `PK` is a primary key and `FK` a foreign key:
 
 ```mermaid
 erDiagram
@@ -101,7 +103,9 @@ erDiagram
 
 ## Foreign keys reject a category that does not exist
 
-A foreign key is also a constraint, a rule PostgreSQL checks whenever the data changes. Try to record an expense in category 99, which does not exist:
+**A foreign key is a rule PostgreSQL checks whenever the data changes, on inserts and on deletes.**
+
+A rule like this is called a constraint. Try to record an expense in category 99, which does not exist:
 
 ```sql fails
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -113,7 +117,7 @@ ERROR:  insert or update on table "expense" violates foreign key constraint "exp
 DETAIL:  Key (category_id)=(99) is not present in table "category".
 ```
 
-PostgreSQL looked for `id` 99 in `category`, did not find it and refused the row. It also checks when you delete from `category`. Delete the food and drink category while some expenses still belong to it, and:
+Delete the food and drink category while some expenses still belong to it:
 
 ```sql fails
 DELETE FROM category WHERE id = 1;
@@ -124,13 +128,19 @@ ERROR:  update or delete on table "category" violates foreign key constraint "ex
 DETAIL:  Key (id)=(1) is still referenced from table "expense".
 ```
 
-So the table never holds an expense whose category does not exist. If you want the tag links of an expense to be deleted together with the expense, declare `REFERENCES expense (id) ON DELETE CASCADE` in the join table.
+If you want the tag links of an expense to be deleted together with it, declare `REFERENCES expense (id) ON DELETE CASCADE` in the join table.
 
 ## Normalization, and when to store data twice
 
-Each fact should be written in one place, so that a change is made only once. That is why category names have their own table. Splitting tables this way is called normalization. But two columns with the same value are not always the same fact. A shop has a price column in its product table, and it still has to write the price at the time of purchase on every order line. Today the two numbers are equal. Next month the product costs more, and the old invoice must stay as it was.
+**Write each fact in one place only, unless you have measured that reading it is too slow.**
 
-People also repeat data on purpose to read it faster, such as a stored total per month. This is called denormalization. The cost is that every change to an expense has to change the total too, and forgetting once makes it wrong. Do it only after measuring that adding up directly is too slow.
+| Case | Write it in a second place? |
+| --- | --- |
+| The category name of each expense | No, it has its own table. Splitting tables this way is called normalization |
+| The price at the time of purchase on an order | Yes, it is not the same fact as the product's current price. If the price goes up next month, the old invoice must stay as it was |
+| The total per month | Only after measuring that adding up directly is too slow. This is repeating data on purpose, called denormalization |
+
+With a stored total, every change to an expense has to change the total too, and forgetting once makes it wrong.
 
 ## Your turn
 

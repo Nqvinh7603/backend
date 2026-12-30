@@ -4,32 +4,34 @@ goal: Mở được API của bạn ở tên miền riêng, có HTTPS, và mỗi
 minutes: 60
 ---
 
-Image đã nằm trên GHCR, server đã có Docker. Tới cuối bài này, người khác mở được API của bạn bằng một địa chỉ `https://`, và mỗi lần bạn merge vào `main` thì server tự chạy bản mới.
-
-Bạn làm bằng tay một lần để hiểu từng bước, sau đó để GitHub Actions làm tự động.
+Image đã nằm trên GHCR, server đã có Docker. Tới cuối bài này, người khác mở được API của bạn ở địa chỉ `https://`. Bạn làm bằng tay một lần để hiểu, rồi để GitHub Actions tự đưa bản mới lên mỗi lần bạn merge vào `main`.
 
 ## Trỏ tên miền về server bằng bản ghi DNS loại A
 
-Tên miền (domain) là tên như `example.com`, bạn thuê theo năm. DNS là hệ thống đổi tên miền thành địa chỉ IP. Để tên miền dẫn tới server, vào trang nơi bạn mua tên miền, thêm một bản ghi DNS: loại `A`, tên `expenses`, giá trị là IP của server. Đợi vài phút rồi hỏi:
+**Trỏ tên miền về IP của server trước khi bật app, vì có vậy mới xin được chứng chỉ HTTPS.**
+
+Tên miền (domain) như `example.com` được thuê theo năm. DNS là hệ thống đổi tên miền thành địa chỉ IP.
+
+1. Ở trang bán tên miền, thêm bản ghi DNS: loại `A`, tên `expenses`, giá trị là IP của server.
+2. Nhà cung cấp có tường lửa riêng thì mở cổng 80 và 443 ở đó.
+3. Đợi vài phút rồi hỏi. Phải ra đúng IP của server (thay tên và IP trong bài bằng của bạn):
 
 ```bash
 nslookup expenses.example.com
 ```
 
-Phải ra đúng IP của server (thay tên và IP trong bài bằng của bạn). Nhà cung cấp có tường lửa riêng thì cũng mở cổng 80 và 443 ở đó.
-
-Làm việc này trước khi bật app, vì tên miền trỏ đúng thì mới xin được chứng chỉ HTTPS.
-
 ## Chạy Docker Compose trên server lần đầu
 
-Từ thư mục dự án, chép hai file lên server. `scp` là chép file qua SSH:
+**Server cần hai file cấu hình, một file `.env` tạo ngay tại đó và quyền tải image.**
+
+Từ thư mục dự án, chép hai file bằng `scp` (chép file qua SSH):
 
 ```bash
 ssh deploy@203.0.113.10 "mkdir -p expenses"
 scp compose.prod.yaml Caddyfile deploy@203.0.113.10:expenses/
 ```
 
-File `.env` thì tạo ngay trên server. Vào server, chạy hai lệnh `openssl` ghi trong `.env.example` để có hai giá trị mới, đừng dùng lại giá trị trên máy bạn. Rồi gõ `nano expenses/.env`:
+Trên server, chạy hai lệnh `openssl` ghi trong `.env.example` để có giá trị mới, đừng dùng lại giá trị trên máy bạn. Rồi gõ `nano expenses/.env`:
 
 ```text
 SITE_ADDRESS=expenses.example.com
@@ -38,16 +40,18 @@ DB_PASSWORD=giá-trị-thứ-nhất
 JWT_SECRET=giá-trị-thứ-hai
 ```
 
-Trong `APP_IMAGE`, phần sau `ghcr.io/` là tên bạn và tên repo, viết thường. Gõ `chmod 600 expenses/.env` để chỉ `deploy` đọc được.
+- Phần sau `ghcr.io/` là tên bạn và tên repo, viết thường.
+- Gõ `chmod 600 expenses/.env` để chỉ `deploy` đọc được.
+- Image đang Private trên GitHub thì vào Packages, Package settings, Change visibility, chọn Public. Trong image không có bí mật.
 
-Server còn phải tải được image. Mở trang image trong mục Packages trên GitHub, nếu ghi Private thì vào Package settings, Change visibility, chọn Public. Trong image không có bí mật nào. Rồi trên server:
+Rồi trên server:
 
 ```bash
 cd expenses
 docker compose -f compose.prod.yaml up -d --wait
 ```
 
-Từ máy bạn, gọi thử API, lần này không thêm `-k` (tuỳ chọn bỏ qua lỗi chứng chỉ):
+Từ máy bạn, gọi thử API, không thêm `-k` (tuỳ chọn bỏ qua lỗi chứng chỉ):
 
 ```bash
 curl https://expenses.example.com/actuator/health
@@ -55,7 +59,9 @@ curl https://expenses.example.com/actuator/health
 
 ## Lấy chứng chỉ HTTPS từ Let's Encrypt bằng Caddy
 
-HTTPS là HTTP được mã hoá bằng giao thức TLS, nên người quản lý Wi-Fi không đọc hay sửa được nội dung. Trình duyệt còn cần biết nó kết nối đúng `expenses.example.com`. Chứng chỉ (certificate) xác nhận điều đó, do một tổ chức mà trình duyệt tin tưởng ký.
+**Caddy tự xin và tự gia hạn chứng chỉ HTTPS, miễn là DNS trỏ đúng và cổng 80, 443 đã mở.**
+
+HTTPS là HTTP được mã hoá bằng TLS, nên người quản lý Wi-Fi không đọc hay sửa được. Chứng chỉ (certificate) xác nhận trình duyệt kết nối đúng tên miền, do một tổ chức mà trình duyệt tin tưởng ký.
 
 ```mermaid
 flowchart LR
@@ -65,13 +71,15 @@ flowchart LR
     L["Let's Encrypt"] -->|"kiểm tra tên miền"| C
 ```
 
-Caddy là web server nhận request HTTPS rồi chuyển vào `app`. Nó tự xin và tự gia hạn chứng chỉ từ Let's Encrypt, tổ chức cấp chứng chỉ miễn phí. Trước khi cấp, Let's Encrypt gửi cho Caddy một yêu cầu kiểm tra (challenge), tra DNS rồi gọi tới tên miền để lấy câu trả lời. Chỉ máy mà DNS trỏ tới mới trả lời được, vì vậy phải trỏ DNS và mở cổng trước.
+Caddy là web server nhận HTTPS rồi chuyển vào `app`. Let's Encrypt cấp chứng chỉ miễn phí, nhưng gọi thử tới tên miền trước (challenge). Chỉ máy mà DNS trỏ tới mới trả lời được.
 
-`curl` báo lỗi chứng chỉ thì xem `docker compose -f compose.prod.yaml logs caddy`. Hay gặp nhất là DNS trỏ sai, hoặc cổng 80, 443 bị chặn. Sửa xong nguyên nhân hãy thử lại, vì Let's Encrypt chỉ cho sai vài lần mỗi giờ.
+`curl` báo lỗi chứng chỉ thì xem `docker compose -f compose.prod.yaml logs caddy`. Thường là DNS trỏ sai hoặc cổng bị chặn. Sửa xong hãy thử lại, vì Let's Encrypt chỉ cho sai vài lần mỗi giờ.
 
 ## Deploy tự động bằng GitHub Actions qua SSH
 
-Đưa một bản mới lên server gọi là deploy. GitHub Actions cần một khoá SSH riêng để đăng nhập vào server. Tạo cặp khoá mới ở một thư mục ngoài dự án (Windows: Git Bash), không đặt mật khẩu vì job chạy tự động:
+**Sau mỗi lần merge vào `main`, job `deploy` vào server qua SSH, tải image mới và khởi động lại app.**
+
+Đưa bản mới lên server gọi là deploy. Tạo khoá SSH riêng cho GitHub Actions ở thư mục ngoài dự án (Windows: Git Bash), không đặt mật khẩu vì job chạy tự động:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -C "github-actions" -f deploy-key
@@ -79,7 +87,7 @@ cat deploy-key.pub | ssh deploy@203.0.113.10 "cat >> ~/.ssh/authorized_keys"
 ssh-keyscan 203.0.113.10 > known-hosts
 ```
 
-`ssh-keyscan` lấy khoá công khai của server, để GitHub Actions biết nó kết nối đúng server. Lưu các giá trị này vào GitHub Secrets, nơi giữ giá trị bí mật của repo (`SITE_URL` không bí mật nên lưu thành biến), rồi xoá file `deploy-key` trên máy bạn:
+`ssh-keyscan` lấy khoá công khai của server, để GitHub Actions biết nó kết nối đúng nơi. Lưu các giá trị vào GitHub Secrets, nơi giữ bí mật của repo, rồi xoá file `deploy-key` trên máy bạn. `SITE_URL` không bí mật nên lưu thành biến:
 
 ```bash
 gh secret set SSH_PRIVATE_KEY -R tenban/expense-tracker < deploy-key
@@ -126,11 +134,15 @@ Cuối `ci.yml`, thêm job `deploy`, ngang hàng với `image`:
         run: curl --fail --silent --show-error --retry 5 "$SITE_URL/actuator/health"
 ```
 
-`image` chỉ chạy khi push vào `main`, nên `deploy` cũng vậy. `up` thay container `app`, giữ nguyên database. `.env` không được chép đi đâu.
+`image` chỉ chạy khi push vào `main`, nên `deploy` cũng vậy. `up` thay container `app`, giữ nguyên database.
 
-Bản mới bị lỗi thì `--wait` làm job thất bại (đỏ), nhưng server đã chạy bản đó. Muốn quay lại bản cũ, vào `.env` trên server, đổi `latest` thành mã của commit tốt gần nhất rồi chạy lại `up -d --wait`. Sửa xong code nhớ đổi về `latest`, nếu không các lần deploy sau vẫn lấy bản cũ. Cách này không hoàn tác được migration đã chạy.
+Bản mới bị lỗi thì job đỏ, nhưng server đã chạy bản đó. Muốn quay lại:
 
-Sửa `Caddyfile` thì phải chạy thêm `docker compose -f compose.prod.yaml restart caddy`, vì Caddy không tự đọc lại file.
+1. Trong `.env` trên server, đổi `latest` thành mã của commit tốt gần nhất.
+2. Chạy lại `up -d --wait`. Migration đã chạy thì không hoàn tác được.
+3. Sửa xong code nhớ đổi về `latest`, nếu không lần sau vẫn lấy bản cũ.
+
+Sửa `Caddyfile` thì chạy thêm `docker compose -f compose.prod.yaml restart caddy`, vì Caddy không tự đọc lại.
 
 ## Tự làm
 

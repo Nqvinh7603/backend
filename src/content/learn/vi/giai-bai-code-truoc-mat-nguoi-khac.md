@@ -4,23 +4,26 @@ goal: Có một quy trình để đi từ đề bài tới code chạy đúng, v
 minutes: 35
 ---
 
-Ở nhà bạn viết được code. Khi có người ngồi nhìn, bạn không nghĩ ra gì, gõ rồi lại xoá. Chuyện này xảy ra với cả người giỏi. Cách khắc phục là làm theo các bước có thứ tự, và tập tới khi không cần nhớ lại từng bước.
-
-Đề hôm nay: "Cho danh sách số tiền đã chi và một ngân sách. Tìm hai khoản cộng lại đúng bằng ngân sách."
+Ở nhà bạn viết được code, còn khi có người ngồi nhìn thì không nghĩ ra gì. Cách khắc phục là làm theo các bước có thứ tự, và tập tới khi thuộc.
 
 ## Hỏi lại đề và làm tay một ví dụ trước khi viết code
 
-Nếu gõ code ngay, bạn dễ viết xong mới biết mình hiểu sai đề. Hãy nói lại đề bằng lời của bạn trước, và hỏi những gì đề chưa nói:
+**Nói lại đề, hỏi những gì đề chưa nói và làm tay một ví dụ, để không viết xong mới biết mình hiểu sai.**
+
+Đề hôm nay: "Cho danh sách số tiền đã chi và một ngân sách. Tìm hai khoản cộng lại đúng bằng ngân sách."
 
 > Em cần trả về vị trí của hai khoản khác nhau, đúng không ạ? Có nhiều cặp thì trả cặp nào cũng được? Không có cặp nào thì trả gì? Danh sách dài cỡ nào?
 
-Giả sử câu trả lời là: đúng, cặp nào cũng được, không có thì trả mảng rỗng, và danh sách có thể rất dài.
+Giả sử câu trả lời là: đúng, cặp nào cũng được, không có thì trả mảng rỗng, danh sách có thể rất dài. Làm tay với `120, 45, 80, 35` (nghìn đồng), ngân sách `125`:
 
-Rồi làm tay một ví dụ nhỏ. Tính bằng nghìn đồng: `120, 45, 80, 35`, ngân sách `125`. Cộng 120 với từng số sau nó ra 165, 200, 155, không có tổng nào bằng 125. Cộng 45 với 80 ra 125. Vậy đáp án là vị trí 1 và 2 (đếm từ 0).
+1. 120 cộng từng số sau nó ra 165, 200, 155, không có tổng nào bằng 125.
+2. 45 cộng 80 ra 125. Đáp án là vị trí 1 và 2 (đếm từ 0).
 
 ## Viết cách dùng hai vòng lặp O(n²) trước
 
-Việc vừa làm bằng tay chính là hai vòng lặp lồng nhau. Cách này chậm nhưng đúng, nên viết nó ra trước, vừa viết vừa nói:
+**Viết cách chậm nhưng đúng trước, vừa viết vừa nói, rồi tính nó tốn bao nhiêu thời gian.**
+
+Việc vừa làm bằng tay là hai vòng lặp lồng nhau:
 
 ```java run
 import java.util.Arrays;
@@ -50,11 +53,13 @@ public class Main {
 
 `j` bắt đầu từ `i + 1` nên không khoản nào bị ghép với chính nó.
 
-Tiếp theo, nói cách này tốn bao nhiêu thời gian. Nếu không có đáp án thì phải thử mọi cặp: 10 khoản là 45 cặp, 1.000 khoản đã là 499.500 cặp. Danh sách dài gấp 10 thì số việc tăng khoảng 100 lần, viết gọn là O(n²). Đề nói danh sách có thể rất dài, nên cần cách khác.
+Nếu không có đáp án thì phải thử mọi cặp: 10 khoản là 45 cặp, 1.000 khoản là 499.500 cặp. Danh sách dài gấp 10 thì số việc tăng khoảng 100 lần, viết là O(n²), quá chậm với danh sách rất dài.
 
 ## Dùng HashMap để giảm thời gian xuống O(n)
 
-Khi xét số 80, bạn cần tìm số 45, vì `125 - 80 = 45`. `HashMap` cho biết ngay đã gặp số 45 chưa và ở vị trí nào, không phải dò lại danh sách. Vậy chỉ cần đi qua danh sách một lần, gặp số nào thì lưu vào map:
+**`HashMap` cho biết ngay đã gặp một số chưa và ở đâu, nên chỉ cần đi qua danh sách một lần.**
+
+Khi xét số 80, bạn cần tìm số 45, vì `125 - 80 = 45`. Map lưu các số đã gặp, khoá là số tiền, giá trị là vị trí:
 
 ```java trace
 import java.util.Arrays;
@@ -85,9 +90,13 @@ public class Main {
 [1, 2]
 ```
 
-Khoá của `seen` là số tiền, giá trị là vị trí. Danh sách dài gấp 10 thì số việc cũng chỉ gấp 10, viết là O(n). Đổi lại là tốn thêm bộ nhớ, vì map có thể giữ gần hết danh sách.
+Danh sách dài gấp 10 thì số việc cũng chỉ gấp 10, viết là O(n). Đổi lại, map có thể giữ gần hết danh sách trong bộ nhớ.
 
-Chạy đúng ví dụ rồi vẫn chưa xong. Hãy tự tìm trường hợp khó và nói thành tiếng. Danh sách rỗng thì vòng lặp không chạy, hàm trả mảng rỗng. Có hai khoản 50 với ngân sách 100 thì khi xét khoản sau, map đã có khoản trước. Trường hợp còn lại là chỉ có một khoản 50. Nếu bạn lỡ ghi vào map trước khi tra, khoản đó bị ghép với chính nó:
+Chạy đúng rồi, hãy tự tìm trường hợp khó và nói thành tiếng:
+
+- Danh sách rỗng: vòng lặp không chạy, hàm trả mảng rỗng.
+- Hai khoản 50, ngân sách 100: khi xét khoản sau, map đã có khoản trước.
+- Chỉ một khoản 50: nếu ghi vào map trước khi tra, khoản đó bị ghép với chính nó, như đoạn dưới.
 
 ```java run
 import java.util.HashMap;
@@ -117,9 +126,9 @@ Vì vậy phải tra map trước, ghi vào map sau.
 
 ## Nói ra chỗ đang kẹt và làm theo bảy bước
 
-Người phỏng vấn muốn thấy cách bạn làm việc, code chỉ là một phần. Nếu bạn im lặng, họ không biết bạn đang nghĩ gì để gợi ý. Khi kẹt, hãy nói đúng chỗ kẹt, ví dụ: "Em cần biết số này đã gặp chưa mà không phải dò lại".
+**Khi kẹt, hãy nói đúng chỗ kẹt, vì bạn im lặng thì người phỏng vấn không biết đường gợi ý.**
 
-Đây là bảy bước vừa làm trong bài, để bạn tập theo:
+Ví dụ: "Em cần biết số này đã gặp chưa mà không phải dò lại". Bảy bước để tập theo:
 
 1. Nói lại đề.
 2. Hỏi về dữ liệu vào: có rỗng không, lớn cỡ nào, có trùng không.

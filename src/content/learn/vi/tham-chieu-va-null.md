@@ -4,13 +4,11 @@ goal: Biết lúc nào hai biến cùng chỉ một object, và vì sao có lỗ
 minutes: 15
 ---
 
-Lan có 100 nghìn trong ví và muốn biết mua xong ly trà sữa 30 nghìn thì còn bao nhiêu. Chỉ là tính thử, nên bạn gán ví của Lan sang một biến khác rồi trừ trên biến đó. Tính xong, nhìn lại ví thật: cũng mất 30 nghìn.
-
-Không dòng nào báo lỗi. Muốn hiểu vì sao, bạn cần biết một biến thật sự chứa gì.
+Lan có 100 nghìn trong ví. Bạn gán ví đó sang biến khác để tính thử mua ly trà sữa 30 nghìn. Tính xong, ví thật của Lan cũng mất 30 nghìn, và không dòng nào báo lỗi.
 
 ## Gán biến int chép giá trị, gán biến object chép tham chiếu
 
-Đặt hai lần gán cạnh nhau, một lần với `int`, một lần với `Wallet`:
+**Biến `int` chứa con số. Biến object chỉ chứa địa chỉ của object.**
 
 ```java run
 class Wallet {
@@ -38,15 +36,20 @@ a = 100, b = 70
 lan = 70, copy = 70
 ```
 
-`int b = a` chép con số 100, sau đó `a` và `b` độc lập với nhau. Với `int`, `long`, `double`, `boolean`, `char`, biến chứa luôn giá trị. Nhóm này gọi là kiểu nguyên thuỷ (primitive type).
+| Lệnh | Thứ được chép | Sửa biến mới thì biến cũ |
+| --- | --- | --- |
+| `int b = a` | Con số 100 | Giữ nguyên |
+| `Wallet copy = lan` | Tham chiếu (reference), tức địa chỉ của object | Đổi theo |
 
-Biến kiểu object thì chỉ chứa tham chiếu (reference), tức là thông tin cho biết object nằm ở đâu trong bộ nhớ, giống như một địa chỉ. `Wallet copy = lan` chép tham chiếu đó sang biến `copy`, còn object `Wallet` vẫn chỉ có một. Hai biến cùng chỉ tới object này, nên sửa `balance` qua `copy` thì đọc qua `lan` cũng thấy số mới.
+`new Wallet()` chỉ chạy một lần nên chỉ có một ví. Muốn tính thử mà không đụng ví thật, hãy `new` một ví thứ hai rồi chép từng trường sang.
 
-Muốn biết có mấy object `Wallet` thì đếm số lần `new Wallet()` chạy. Ở đây chạy đúng một lần. Vậy để tính thử mà không sửa ví thật, bạn phải dùng `new` tạo một ví thứ hai rồi chép từng trường sang.
+`int`, `long`, `double`, `boolean`, `char` chứa thẳng giá trị, gọi là kiểu nguyên thuỷ (primitive type).
 
 ## Truyền object vào hàm là truyền bản chép của tham chiếu
 
-Bài về hàm nói rằng Java chép giá trị vào tham số, nên hàm không sửa được biến của bạn. Thử với một object xem còn đúng không. Bấm từng dòng và nhìn số `#`, hai biến cùng số là đang chỉ tới một object.
+**Hàm nhận bản chép của địa chỉ, nên vẫn sửa được object gốc.**
+
+Bấm từng dòng và nhìn số `#`. Hai biến cùng số là đang chỉ tới một object.
 
 ```java trace
 class Wallet {
@@ -70,13 +73,14 @@ void main() {
 70
 ```
 
-Java vẫn chép giá trị vào tham số. Nhưng giá trị trong `copy` là một tham chiếu, nên biến `wallet` của hàm nhận bản chép của tham chiếu đó và chỉ tới cùng một object. Vì vậy hàm sửa được `balance` bên trong ví.
-
-Trong khung trên, các biến và object nằm ở hai vùng nhớ. Biến nằm ở stack: mỗi hàm đang chạy có một phần riêng trong đó, hàm chạy xong thì phần đó bị bỏ. Object nằm ở heap, và được giữ lại chừng nào chương trình còn tới được nó từ một biến đang dùng. Khi `spend` kết thúc, biến `wallet` mất, còn object ví thì vẫn còn.
+| Vùng nhớ | Chứa gì | Khi hàm `spend` chạy xong |
+| --- | --- | --- |
+| Stack | Biến của từng hàm | Biến `wallet` mất |
+| Heap | Object | Object ví vẫn còn, vì `lan` đang chỉ tới nó |
 
 ## Toán tử == so sánh tham chiếu của hai object
 
-Tạo hai ví đều có 0 đồng rồi so sánh bằng `==`:
+**`==` hỏi "có phải cùng một object không", nó không so các trường bên trong.**
 
 ```java run
 class Wallet {
@@ -97,11 +101,11 @@ false
 true
 ```
 
-`==` kiểm tra hai biến có chỉ tới cùng một object không, nó không so các trường bên trong. `first` và `second` tạo từ hai lần `new` nên là hai object khác nhau, dù số dư bằng nhau. `String` cũng là object, đó là lý do bạn đã học so chuỗi bằng `equals`.
+`first` và `second` tạo từ hai lần `new` nên khác nhau, dù số dư đều là 0. `String` cũng là object, vì vậy so chuỗi phải dùng `equals`.
 
 ## Biến mang giá trị null và lỗi NullPointerException
 
-Biến kiểu object có thể không chỉ tới object nào. Giá trị đó viết là `null`. Đọc một trường hay gọi một hàm qua biến đang là `null` thì gặp lỗi này, và người đi làm lâu năm vẫn gặp:
+**`null` là biến chưa chỉ tới object nào. Đọc trường qua nó thì chương trình dừng.**
 
 ```java fails
 class Wallet {
@@ -119,7 +123,9 @@ java.lang.NullPointerException
 Cannot read field "balance"
 ```
 
-Thông báo cho biết chương trình đang định đọc `balance` thì không có object nào để đọc. Nhìn biến đứng trước dấu chấm, rồi lần ngược lên xem đáng lẽ nó được gán ở đâu. Nhiều người chữa bằng cách thêm `if (wallet != null)` cho hết báo lỗi. Làm vậy thì lỗi không hiện nữa, nhưng chỗ quên gán vẫn chưa được sửa.
+1. Nhìn biến đứng trước dấu chấm, ở đây là `wallet`.
+2. Lần ngược lên xem đáng lẽ nó được gán ở đâu.
+3. Sửa ở chỗ quên gán. Thêm `if (wallet != null)` chỉ làm lỗi không hiện nữa.
 
 ## Tự làm
 

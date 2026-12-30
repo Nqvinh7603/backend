@@ -4,11 +4,11 @@ goal: Viết một khoản chi thành JSON, và đặt đường dẫn cho API m
 minutes: 20
 ---
 
-App điện thoại gửi lên server một dòng: `20/12, phở bò, 45`. Server phải đoán: 45 đồng hay 45 nghìn, đâu là ngày, năm nào? HTTP cho phép gửi dữ liệu trong body nhưng không quy định body phải viết theo định dạng nào, nên hai bên phải tự thống nhất.
+App điện thoại gửi lên server một dòng: `20/12, phở bò, 45`. Server phải đoán: 45 đồng hay 45 nghìn, đâu là ngày, năm nào? HTTP không quy định body viết theo định dạng nào, nên hai bên phải tự thống nhất.
 
 ## Cú pháp JSON
 
-Định dạng được dùng nhiều nhất hiện nay là JSON. Trong JSON, mỗi giá trị đi kèm tên của nó, nên bên nhận biết đâu là ngày, đâu là số tiền:
+**JSON ghi mỗi giá trị kèm tên của nó, nên bên nhận biết đâu là ngày, đâu là số tiền.**
 
 ```json
 {
@@ -19,9 +19,14 @@ App điện thoại gửi lên server một dòng: `20/12, phở bò, 45`. Serve
 }
 ```
 
-Cặp `{ }` là một object, gần giống record trong Java, và `[ ]` là một mảng, gần với `List`. Giá trị là chuỗi, số, `true`, `false`, `null`, một mảng hoặc một object khác. JSON không có kiểu ngày. Người ta viết ngày thành chuỗi theo thứ tự năm, tháng, ngày, đúng dạng `LocalDate.parse` đọc được.
+| Trong JSON | Là gì |
+| --- | --- |
+| `{ }` | Object, gần giống record trong Java |
+| `[ ]` | Mảng, gần với `List` |
+| Giá trị | Chuỗi, số, `true`, `false`, `null`, mảng hoặc object khác |
+| Ngày | Không có kiểu riêng, viết thành chuỗi năm-tháng-ngày mà `LocalDate.parse` đọc được |
 
-Hai dòng sau có lỗi cú pháp hay gặp:
+Hai lỗi cú pháp hay gặp:
 
 ```text
 {"note": "Pho bo", "amount": 45000,}
@@ -32,9 +37,9 @@ Dòng đầu thừa dấu phẩy cuối. Dòng sau dùng ngoặc đơn, mà JSON
 
 ## Chuyển object Java thành JSON với Jackson
 
-Khoản chi trong chương trình là một object nằm trong bộ nhớ, còn mạng chỉ truyền được byte. Bên gửi phải đổi object thành chữ (tiếng Anh gọi là serialize), bên nhận đổi chữ thành một object mới (deserialize).
+**Hãy để thư viện Jackson đổi object thành JSON và ngược lại, vì tự nối chuỗi dễ ra JSON sai.**
 
-Thử tự làm việc này bằng cách nối chuỗi. Trong code Java, `\"` là cách viết một dấu ngoặc kép nằm bên trong chuỗi:
+Mạng chỉ truyền được byte, nên bên gửi đổi object thành chữ (serialize), bên nhận đổi chữ thành object mới (deserialize). Thử tự nối chuỗi, với `\"` là một dấu ngoặc kép nằm trong chuỗi Java:
 
 ```java run
 public class Main {
@@ -57,13 +62,15 @@ public class Main {
 {"id":2,"note":"Quán "Bà Lan"","amount":30000}
 ```
 
-Dòng thứ hai là JSON sai. Bên nhận đọc tới `"Quán "` thì hiểu là chuỗi đã hết, rồi gặp chữ `Bà` nên báo lỗi cú pháp. JSON đúng phải là `"Quán \"Bà Lan\""`. Còn những ký tự khác cũng phải xử lý riêng, như dấu xuống dòng, nên dự án thật dùng thư viện. Spring Boot dùng Jackson, thư viện đổi được cả hai chiều.
+Dòng thứ hai là JSON sai: bên nhận đọc tới `"Quán "` thì tưởng chuỗi đã hết. Phải viết là `"Quán \"Bà Lan\""`. Dấu xuống dòng và vài ký tự khác cũng cần xử lý riêng, và Spring Boot dùng Jackson để làm việc đó.
 
-Bên nhận biết body viết bằng JSON nhờ một header: `Content-Type: application/json`.
+Header `Content-Type: application/json` cho bên nhận biết body là JSON.
 
 ## Đặt đường dẫn REST API theo resource
 
-Tiếp theo là chọn đường dẫn để gửi JSON tới. Nếu bạn đặt `/addExpense`, `/removeOne` thì người khác phải tra tài liệu cho từng đường dẫn. Phần lớn API chọn cách dễ đoán hơn: đường dẫn chỉ ra dữ liệu nào, còn method nói cần làm gì với nó.
+**Đường dẫn chỉ ra dữ liệu nào, method nói cần làm gì với nó.**
+
+Phần lớn API đặt đường dẫn như dưới đây để người khác đoán được, thay vì `/addExpense`, `/removeOne`.
 
 | Việc | Request | Thành công thì trả |
 | --- | --- | --- |
@@ -73,17 +80,21 @@ Tiếp theo là chọn đường dẫn để gửi JSON tới. Nếu bạn đặ
 | Thay khoản số 1 | `PUT /api/expenses/1`, body là JSON | 200 |
 | Xoá khoản số 1 | `DELETE /api/expenses/1` | 204: xong, không có body |
 
-Đường dẫn là danh từ số nhiều, thêm `/1` là chọn một phần tử. Nhờ vậy ai cũng đoán ra đường dẫn của nhóm chi: `/api/categories`. Dữ liệu mà đường dẫn chỉ tới gọi là resource (tài nguyên). REST là một bộ nguyên tắc thiết kế API, cách đặt đường dẫn này là phần hay dùng nhất.
+Đường dẫn là danh từ số nhiều, thêm `/1` là chọn một phần tử. Dữ liệu nó chỉ tới gọi là resource (tài nguyên). REST là bộ nguyên tắc thiết kế API, và đây là phần hay dùng nhất.
 
-Các mã lỗi hay gặp là 400 khi dữ liệu gửi lên sai, 404 khi không có khoản chi đó, 500 khi code của server ném exception mà không chỗ nào bắt.
+Mã lỗi hay gặp:
+
+- 400: dữ liệu gửi lên sai.
+- 404: không có khoản chi đó.
+- 500: code của server ném exception mà không chỗ nào bắt.
 
 ## Idempotent: request nào gửi lại được khi mất mạng
 
-Điện thoại vừa gửi request xong thì mất sóng. App không biết server đã xử lý request đó hay chưa.
+**`PUT` và `DELETE` gửi lại được khi mất mạng. `POST` gửi lại có thể tạo ra hai khoản chi giống nhau.**
 
-Nếu request đó là `DELETE /api/expenses/1` thì cứ gửi lại: xoá hai lần, dữ liệu vẫn như xoá một lần. `PUT` cũng thế. Gửi nhiều lần mà dữ liệu trên server vẫn như gửi một lần thì gọi là idempotent. `POST` không có tính chất này: gửi lại có thể tạo ra hai khoản chi giống nhau. Method nằm ngay đầu request, nên client biết request nào gửi lại được.
+Điện thoại vừa gửi request xong thì mất sóng, app không biết server đã xử lý hay chưa. Xoá hai lần thì dữ liệu vẫn như xoá một lần. Request có tính chất đó gọi là idempotent.
 
-Vì vậy đừng đặt động từ vào đường dẫn như `GET /api/deleteExpense?id=1`. Theo quy ước, `GET` chỉ đọc dữ liệu, nên trình duyệt có thể tự gửi trước để mở trang nhanh hơn, và khoản chi sẽ bị xoá ngoài ý muốn.
+Theo quy ước, `GET` chỉ đọc, nên trình duyệt có thể tự gửi trước để mở trang nhanh hơn. Vì vậy đừng đặt động từ vào đường dẫn như `GET /api/deleteExpense?id=1`: khoản chi sẽ bị xoá ngoài ý muốn.
 
 ## Tự làm
 

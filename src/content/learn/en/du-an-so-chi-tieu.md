@@ -5,11 +5,13 @@ minutes: 90
 kind: project
 ---
 
-In this stage you have written many pieces of the expense tracker, each in its own lesson: records in one, streams in another, files in a third. This project joins them into a complete program that you can open tonight to write down what lunch cost.
+In this stage, each lesson had you write a piece of code for the expense tracker. This project joins them into one program you can use to record what you spend every day.
 
 ## The add, list and report commands of the expense tracker
 
-`add` records an expense, `list` prints the expenses by date, and `report` prints the total of each category in one month. Lines with `>` are what you type, the rest is the program answering:
+**The program has three commands: `add` records an expense, `list` prints the expenses by date, and `report` prints each category's total for a month.**
+
+Lines with `>` are what you type:
 
 ```text
 > add 2026-12-03 TRANSPORT 90000 Petrol
@@ -29,7 +31,7 @@ The judged version prints its messages in Vietnamese: `Đã ghi` means "saved" a
 
 ## Split the expense tracker into six steps
 
-Run each step when you finish it. Later steps reuse the types from earlier ones:
+**Run each step as soon as you finish it, because later steps reuse the code from earlier ones.**
 
 1. Describe one expense and refuse a wrong amount.
 2. Keep many expenses, sorted by date.
@@ -39,6 +41,8 @@ Run each step when you finish it. Later steps reuse the types from earlier ones:
 6. Save to a file on your computer.
 
 ## Step 1: create the Expense record and check the amount
+
+**With the check inside the record, a 0 đồng expense cannot be created, whether the data comes from the keyboard or from a file.**
 
 ```java run
 enum Category {
@@ -68,11 +72,11 @@ Expense[date=2026-12-01, category=FOOD, amount=45000, note=Pho]
 Error: The amount must be above 0
 ```
 
-`Expense { … }` is the compact constructor from the lesson on exceptions, and it runs every time an expense is created. With the check here, a 0 đồng expense cannot be created, whether the data comes from the keyboard or from a file.
+`Expense { … }` is the compact constructor from the lesson on exceptions, and it runs every time an expense is created.
 
 ## Step 2: keep the expenses in a Ledger class
 
-The class `Ledger` (a book of accounts) keeps the list of expenses in a `private` field. Outside code that wants to add or view expenses has to call its two methods, `add` and `byDate`.
+**The class `Ledger` (a book of accounts) keeps the list in a `private` field. Outside code has to call `add` to add and `byDate` to view.**
 
 ```java run
 enum Category {
@@ -111,11 +115,13 @@ void main() {
 2026-12-03 90000 Petrol
 ```
 
-The petrol was entered first and printed second, because `byDate()` returns a new list sorted by date. The original list keeps the order of entry. Two expenses on the same day keep that order too.
+`byDate()` returns a new list sorted by date, and two expenses on the same day keep the order of entry. The original list does not change.
 
-To keep the code here short, steps 2, 3 and 6 leave out the check on the amount. Keep it in your own program.
+Steps 2, 3 and 6 leave out the check on the amount to stay short; your own program still needs it.
 
 ## Step 3: total each category for a month with streams
+
+**Filter by month, filter by category, then add up the amounts that are left.**
 
 ```java run
 enum Category {
@@ -158,11 +164,13 @@ TRANSPORT: 90000
 Total: 164000
 ```
 
-The expense from 30 November is not counted in the December report. `Category.values()` returns the categories in the order they are declared, so every report uses the same order. With a `HashMap`, the order would not be guaranteed.
+`Category.values()` returns the categories in the order they are declared, so every month prints in the same order. A `HashMap` does not guarantee any order.
 
 ## Step 4: read the add command and report typing errors
 
-The program below tries four `add` commands. The last three are wrong in three ways: a date that does not exist, a misspelled category, a missing last part.
+**`parse` only throws; `main` catches the error, tells the user and goes on with the loop.**
+
+The last three `add` commands are wrong in three ways: a date that does not exist, a misspelled category, a missing last part.
 
 ```java run stdin="add 2026-12-01 FOOD 45000 Pho\nadd 2026-02-30 FOOD 50000 Bun cha\nadd 2026-12-03 FOD 50000 Bun cha\nadd 2026-12-04 FOOD 50000\nexit"
 enum Category {
@@ -210,21 +218,23 @@ Could not save: No enum constant Main.Category.FOD
 Could not save: Need a date, category, amount and note
 ```
 
-In `main`, `startsWith("add ")` checks whether the line begins with `add `, and `substring(4)` takes everything from the fifth character on and passes it to `parse`.
-
-`split(" ", 4)` cuts into at most 4 parts. Because of that 4, the last part keeps its spaces and a note like `Iced coffee` stays whole. If something is missing, the array has fewer than 4 elements, so check its length before you read `parts[3]`. `Category.valueOf("FOOD")` turns text into the enum value, and throws `IllegalArgumentException` when there is no such name.
-
-`parse` only throws and prints nothing. `main` is the one that tells the user, and then lets the loop go on. The `|` in `catch` means either of the two types, and an amount that is not a number, or not above 0, is caught here too.
-
-The check `line != null` is there because `IO.readln()` returns `null` when the input has ended.
+- `startsWith("add ")` checks whether the line begins with `add `, and `substring(4)` takes everything from the fifth character on.
+- `split(" ", 4)` cuts into at most 4 parts; the last part keeps its spaces, as in `Iced coffee`. If something is missing, the array has fewer than 4 elements, so check its length first.
+- `Category.valueOf("FOOD")` turns text into the enum value, and throws `IllegalArgumentException` when there is no such name.
+- `|` in `catch` means either of the two types. A wrong amount is caught here too.
+- `IO.readln()` returns `null` when the input has ended, so `while` has to check for `null` first.
 
 ## Step 5: combine the add, list and report commands
 
-In this step you combine the parts yourself into the commands `add`, `list` and `report`. Finish one command and run it before you start the next. The version you submit to the judge only reads commands and prints results, with no files yet.
+**You combine the parts yourself into the commands `add`, `list` and `report`. Finish one command and run it before you start the next.**
+
+The version you submit to the judge does not need to save to a file yet.
 
 ## Step 6: save the expenses to a CSV file
 
-Do this step on your own computer. Each expense becomes one line, with its parts separated by commas. A file like this is called CSV. The note comes last, so `split(",", 4)` does not cut a note that contains a comma into several parts.
+**A CSV file stores each expense as one line, with its parts separated by commas.**
+
+Do this step on your own computer. The note comes last, so `split(",", 4)` does not cut at a comma inside the note.
 
 ```java run
 enum Category {
@@ -272,7 +282,7 @@ Expenses read back: 1
 Coffee, sandwich
 ```
 
-`Files.write` writes a list, one element per line. Copy your program from step 5 to your computer, then add the saving part as follows:
+Copy your program from step 5 to your computer, then:
 
 1. Put the four methods `toLine`, `fromLine`, `save` and `load` next to `main`.
 2. In `Ledger`, add the field `private final Path file = Path.of("expenses.csv");` and the method `void open() throws IOException { expenses.addAll(load(file)); }`. `addAll` adds every element of a list.
@@ -302,8 +312,10 @@ Whoever saves last overwrites the other. A file has no way of knowing, and that 
 
 ## Extra features for the expense tracker
 
+**Keep this project, because stage 3 and stage 5 continue from it.**
+
 - A command `delete 3` that removes the third expense in the list.
 - A command `top 2026-12` that prints the three largest expenses of the month.
 - A limit per category, with a warning when you go over it.
 
-Keep this project. In stage 3 its data moves into a database. In stage 5 it becomes an API: a program that answers requests from a browser or a phone over the network.
+In stage 3 the data moves into a database. In stage 5 the project becomes an API: a program that answers requests from a browser or a phone over the network.

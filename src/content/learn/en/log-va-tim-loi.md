@@ -4,30 +4,33 @@ goal: Read a log to find out why the app does not start or answers 500, and know
 minutes: 35
 ---
 
-Lan writes: "Last night at a quarter past nine I saved an expense and it broke." All Lan saw was "Something went wrong on our side". You try it this morning and it works. And on a server there is no IntelliJ to pause line by line.
-
-To find out what happened last night, you read the log: the lines of text an app writes while it runs.
+Lan writes: "Last night at a quarter past nine I saved an expense and it broke." You try it this morning and it works. To find out what happened, you read the log: the lines of text an app writes while it runs.
 
 ## Read one line of a Spring Boot log
 
-You already wrote a log line in `CategoryService`:
+**Each log line tells you when it was written, how serious it is, which class wrote it and what happened.**
+
+In the log line you already wrote in `CategoryService`, each `{}` is replaced by one value, in order:
 
 ```java
 log.info("Merged category {} into {}, moved {} expenses", sourceId, targetId, moved);
 ```
 
-Each `{}` is replaced by one value, in order. Merge two categories and look at the screen where the app is running:
+Merge two categories and look at the screen where the app is running:
 
 ```text
 2026-12-27T21:46:12.295+07:00  INFO 11647 --- [expenses] [nio-8080-exec-4] c.e.expenses.category.CategoryService    : Merged category 1 into 2, moved 1 expenses
 ```
 
-From left to right: the time, how serious it is, the number of the process (the running program), the name of the app, the thread that runs the request, the class that wrote the line (with its package names shortened), and then the message. For Lan's problem you would start around 21:15. When many requests run at once, their lines are mixed together. The thread name helps you tell them apart.
+From left to right: time, severity, number of the process (the running program), app name, thread running the request, class that wrote the line, message. For Lan's problem, look around 21:15. When requests mix their lines, the thread name tells them apart.
 
-Spring Boot prints the log to the screen and writes no file unless you ask, so closing the window loses it. On a server, Docker stores what the app prints and you read it with `docker compose logs`.
+By default Spring Boot only prints the log to the screen, so closing the window loses it. On a server, Docker stores it and you read it with `docker compose logs`.
+
 ## Read Caused by when a Spring Boot app does not start
 
-Stop the app, run `docker compose stop` to stop the database, then start the app again. The app reports an error and stops. With the lines starting with `at` left out, the log looks like this:
+**The root cause is in the last `Caused by` line.**
+
+Stop the app, stop the database with `docker compose stop`, then start the app again. It reports an error and stops. This is the log without the `at` lines:
 
 ```text
 Application run failed
@@ -39,17 +42,15 @@ Caused by: org.postgresql.util.PSQLException: Connection to localhost:5432 refus
 Caused by: java.net.ConnectException: Connection refused (connect failed)
 ```
 
-The root cause is the line at the very bottom. The driver, the library that lets Java talk to PostgreSQL, could not connect, so it threw a `PSQLException`. Flyway caught it, put it inside an exception of its own and threw that, and Spring did the same once more. Java prints the outermost exception first. Each `Caused by` line tells you which error caused the exception above it.
+The driver, the library that connects Java to PostgreSQL, threw a `PSQLException`. Flyway wrapped it in its own exception and threw that, and so did Spring. Java prints the outermost exception first, and each `Caused by` explains the exception above it.
 
-So read a long error like this in the following order:
+1. Look for the box `APPLICATION FAILED TO START`. If it is there, the reason is under `Description`.
+2. If not, find the last `Caused by`, then read upwards one or two lines. Here the app cannot connect to the database at `localhost:5432`.
+3. If the mistake is in your own code, open the file in the first line `at com.example.expenses...`.
 
-1. Look for the box `APPLICATION FAILED TO START`. If it is there, Spring has already written the reason under `Description`.
-2. If not, scroll to the last `Caused by` and read upwards one or two steps. Here the app cannot connect to `localhost:5432`, which is the database.
-3. For a mistake in your own code, find the first line `at com.example.expenses...` and open that file.
+When you are done, run `docker compose start` and start the app again.
 
-Run `docker compose start` and start the app again.
-
-This works because the log contains the whole exception. `log.error("Error: " + e.getMessage())` writes one sentence and does not say which line failed. Pass the whole exception as the last argument, without a `{}`:
+When you log an error yourself, pass the whole exception as the last argument, without a `{}`. With only `e.getMessage()` you cannot tell which line failed:
 
 ```java
 log.error("Unexpected error", e);
@@ -57,9 +58,16 @@ log.error("Unexpected error", e);
 
 ## Set the log level per package with logging.level
 
-The line you read earlier said `INFO`. That is its level. `ERROR` means something broke and a person must look, such as an unexpected 500. `WARN` is something unusual that the app could still handle, as when the database refuses a change. `INFO` is a normal event worth recording, such as a finished merge. `DEBUG` is detail for finding a bug, and `TRACE` is more detail still. By default Spring Boot prints `INFO` and above.
+**Set the log level for the package you need; `DEBUG` for the whole app makes the log far too long.**
 
-When you want to see the SQL, do not turn on `DEBUG` for the whole app, because the log would fill with unrelated lines. Logback, the logging library Spring Boot uses, lets you set a level for one package or one class. The object that writes the log is called a logger and usually carries the full name of its class. If it has no level of its own, Logback uses the level of its package, then of the package above, and finally the general level called `root`:
+| Level | Used for |
+| --- | --- |
+| `ERROR` | Something a person must look at, such as an unexpected 500 |
+| `WARN` | Something unusual the app could still handle |
+| `INFO` | A normal event worth recording |
+| `DEBUG`, `TRACE` | Detail for finding a bug, `TRACE` has more |
+
+By default Spring Boot prints `INFO` and above. A logger is the object that writes the log, usually named after its class in full. Without a level of its own, it uses the level of its package, then of the package above, and finally the general level `root`:
 
 ```java run
 import java.util.List;
@@ -101,7 +109,9 @@ Of the two `DEBUG` lines, only Hibernate's was printed. In the real app, add `lo
 
 ## Keep passwords and tokens out of the log
 
-Logs are kept for a long time and read by many people. If you print a whole login request, the user's password ends up in the log:
+**Logs are kept for a long time and read by many people, so keep passwords and tokens out of them.**
+
+Print a whole login request and the password ends up in the log:
 
 ```java run
 public class Main {
@@ -127,7 +137,9 @@ Login: Unsafe[email=lan@example.com, password=correct horse battery]
 Login: Safe[email=lan@example.com]
 ```
 
-Rewriting `toString` only helps when somebody prints the whole object. Writing `request.password()` to the log still leaks it. Keep the `Authorization` header out as well. It contains the login token, and whoever has the token can use that account until it expires. And before you paste a log into an AI chat, remove the passwords, tokens and emails.
+- Rewriting `toString` only helps when the whole object is printed. Writing `request.password()` directly still leaks it.
+- Do not log the `Authorization` header. Whoever has the token in it can use that account until the token expires.
+- Before you paste a log into an AI chat, remove the passwords, tokens and emails.
 
 ## Your turn
 

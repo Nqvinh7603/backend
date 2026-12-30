@@ -4,11 +4,11 @@ goal: Let Hibernate write the SQL for you, and know exactly which statements it 
 minutes: 35
 ---
 
-Look at `ExpenseRepository` again: four methods, each with SQL written by hand. Add one column, `place`, and you edit three statements. A table for categories is coming, then one for users, and each will have you typing nearly the same statements again.
-
-Those statements could be worked out from the class `Expense` itself: the table is named after the class, the columns after the fields. Hibernate is a library that does this: it reads the class and generates the SQL.
+`ExpenseRepository` has four methods with hand-written SQL, so adding one column, `place`, means editing three statements. Those statements could be worked out from the class `Expense`, so the library Hibernate reads the class and generates the SQL.
 
 ## Turn the Expense class into an entity with @Entity
+
+**An entity is a class matched with a table. When you add a field to the class, add a migration that creates the column.**
 
 In `pom.xml`, replace `spring-boot-starter-jdbc` with the library below (it already includes the JDBC part) and click Sync:
 
@@ -28,9 +28,13 @@ spring.jpa.open-in-view=false
 logging.level.org.hibernate.SQL=debug
 ```
 
-`validate` tells Hibernate to compare the classes with the tables at startup and stop if they differ. Never use `create` with real data: it drops the tables and creates them again. `open-in-view=false` means that all reading from the database has to finish in the service; the lesson on relationships and N+1 explains why. The last line prints every SQL statement to the log. Keep it while you are learning.
+| Line | Effect |
+| --- | --- |
+| `validate` | Compares classes with tables at startup and stops the app if they differ. Never use `create` with real data: it drops the tables and creates them again |
+| `open-in-view=false` | Reading from the database has to finish in the service; the lesson on relationships and N+1 explains why |
+| `SQL=debug` | Prints every SQL statement to the log |
 
-Now change `Expense`. It has to change from a record to an ordinary class, because Hibernate creates an empty object first and fills in the fields afterwards, and a record's fields cannot be assigned after it is created. When IntelliJ suggests an `import`, pick the name that starts with `jakarta.persistence`:
+Change `Expense` from a record to an ordinary class, because Hibernate creates an empty object first and fills in the fields afterwards, and a record's fields cannot be reassigned. For the `import`s, pick names that start with `jakarta.persistence`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
 package com.example.expenses.expense;
@@ -79,9 +83,13 @@ public class Expense {
 }
 ```
 
-A class matched with a table like this is called an entity, and matching objects with tables is called ORM (object-relational mapping). `@Entity` matches the class with the table `expense`, and `spentOn` with the column `spent_on`. `@Id` marks the primary key. `@GeneratedValue` with `IDENTITY` lets the database generate the `id`, and Hibernate copies the number back into the object.
+| Annotation | What it does |
+| --- | --- |
+| `@Entity` | Matches the class with the table `expense`, and `spentOn` with the column `spent_on` |
+| `@Id` | Marks the primary key |
+| `@GeneratedValue`, `IDENTITY` | The database generates the `id`, and Hibernate copies it back into the object |
 
-When you add a field to the class later, add a migration that creates the column too. If you forget, `validate` stops the app at startup. This is what you see when the table lacks the column `note`:
+Matching objects with tables like this is called ORM (object-relational mapping). If the table lacks the column `note`, `validate` stops the app at startup:
 
 ```text
 Schema validation: missing column [note] in table [expense]
@@ -89,7 +97,9 @@ Schema validation: missing column [note] in table [expense]
 
 ## Create a repository with JpaRepository, without writing SQL
 
-Delete everything in the class `ExpenseRepository` and write an interface instead. `<Expense, Long>` gives the type of the entity and the type of its primary key:
+**You only declare an interface. The basic methods come with `JpaRepository`, and Spring Data builds the other queries from the method names.**
+
+Replace the class `ExpenseRepository` with this interface. `<Expense, Long>` gives the type of the entity and of its primary key:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 package com.example.expenses.expense;
@@ -104,7 +114,7 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 }
 ```
 
-`save`, `findById` and `deleteById` come with `JpaRepository`. For the other method, Spring Data reads the name to build the query: `findByAmountGreaterThanEqual` filters by `amount >= ?`, and `OrderBySpentOnDescIdDesc` sorts by `spentOn` and then `id`, both descending. In `ExpenseService`, change three methods:
+`save`, `findById` and `deleteById` are built in. The long name is read as: filter by `amount >= ?`, then sort by `spentOn` and `id`, both descending. In `ExpenseService`, change three methods:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
     public List<Expense> list(long minAmount) {
@@ -126,6 +136,8 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 Until now, `list` fetched the whole table and filtered it in Java. Now PostgreSQL does the filtering and sends back only the rows you need.
 
 ## See the SQL that Hibernate generates in the log
+
+**`save` adds a row when the object has no `id` yet. When it has one, `save` looks that row up and changes it.**
 
 This is the real SQL from the log, under the call that produced it:
 
@@ -149,11 +161,13 @@ save(expense), id == 1
     update expense set amount=?,note=?,spent_on=? where id=?
 ```
 
-`e1_0` is a short name Hibernate gives the table, and each `?` is a placeholder whose value is sent separately. The two `save` calls do different things. If the object has no `id` yet, `save` adds a row; if it has one, `save` looks that row up and changes it. Remember this detail, because it causes a bug at the start of the next lesson.
+`e1_0` is a short name Hibernate gives the table, and each `?` is a placeholder whose value is sent separately. Remember how `save` behaves, because it causes a bug at the start of the next lesson.
 
 ## Spring Data creates the repository object with Proxy
 
-You declared only an interface and can still call it, because at startup Spring Data creates an object that implements it. Every call on that object is passed to one shared method, which uses the name of the method you called to decide what to do. Java has a built-in tool for creating such objects, called `Proxy`. The code below is a simplified version of the mechanism:
+**At startup, Spring Data creates an object that implements your interface and passes every call on it to one shared method.**
+
+The shared method uses the name of the method you called to decide what to do. Java has a built-in tool for this, called `Proxy`:
 
 ```java run
 import java.lang.reflect.Proxy;
@@ -183,15 +197,19 @@ where amount = ?   value: 45000
 where note = ?   value: Pho bo
 ```
 
-`newProxyInstance` takes a class loader (the part of Java that loads classes), the interfaces to implement, and the shared method, here a lambda. The lambda receives the object, the method that was called and the values passed to it. `Class<?>` means "a class of any type".
+`newProxyInstance` takes a class loader (the part of Java that loads classes), the interfaces to implement, and the shared method. Here that is a lambda, which receives the object, the method called and the values passed to it. `Class<?>` means "a class of any type".
 
-Spring Data does more than this. It reads the method names at startup and checks them against the fields of the entity, so the typo `findByAmout…` compiles but the app does not start:
+Spring Data also checks the method names against the entity's fields at startup. The typo `findByAmout…` compiles, but the app does not start:
 
 ```text
 No property 'amout' found for type 'Expense'; Did you mean 'amount'
 ```
 
-Three names are often mixed up. JPA is a Java specification: it defines annotations such as `@Entity` and how they behave. Hibernate is a library that implements the specification and generates the SQL. Spring Data JPA uses Hibernate underneath and creates the repositories for you.
+| Often mixed up | What it is |
+| --- | --- |
+| JPA | A Java specification that defines annotations such as `@Entity` |
+| Hibernate | A library that implements the specification and generates the SQL |
+| Spring Data JPA | Uses Hibernate underneath and creates the repositories for you |
 
 ## Your turn
 

@@ -4,13 +4,13 @@ goal: Dùng lại code của một class bằng extends, và biết lúc nào kh
 minutes: 16
 ---
 
-Công ty trả lương cho Lan ở văn phòng và Minh đi giao hàng. Cả hai có tên, có lương cơ bản, phiếu lương in cùng một mẫu. Khác duy nhất một chỗ là Minh được thêm 15.000 đồng mỗi chuyến.
-
-Nếu viết hai class riêng thì phần giống nhau bị chép hai lần. Khi kế toán đổi mẫu phiếu lương, bạn dễ sửa class này mà quên class kia.
+Công ty trả lương cho Lan ở văn phòng và Minh đi giao hàng. Phiếu lương của hai người giống nhau, chỉ khác là Minh được thêm 15.000 đồng mỗi chuyến. Nếu viết hai class riêng thì phần giống nhau bị chép hai lần, và khi đổi mẫu phiếu bạn dễ sửa class này mà quên class kia.
 
 ## Kế thừa class bằng extends và super
 
-Bạn có thể viết `Shipper` (người giao hàng) dựa trên `Employee` (nhân viên), dùng lại những gì đã có và chỉ thêm phần khác:
+**`extends` cho class con dùng lại trường và hàm của class cha, và chỉ viết thêm phần khác.**
+
+`Shipper` (người giao hàng) dựa trên `Employee` (nhân viên):
 
 ```java run
 class Employee {
@@ -58,15 +58,20 @@ Lan: 8000000 đồng
 Minh: 6800000 đồng
 ```
 
-`extends Employee` cho `Shipper` sẵn `name`, `baseSalary` và `payslip()`. Cách này gọi là kế thừa (inheritance), `Employee` là class cha, `Shipper` là class con.
+| Code | Nghĩa |
+| --- | --- |
+| `extends Employee` | Kế thừa (inheritance): `Employee` là class cha, `Shipper` là class con |
+| `super(name, baseSalary)` | Gọi constructor của cha để gán các trường của cha |
+| `salary()` trong `Shipper` | Ghi đè (override): thay cho hàm cùng tên của cha |
+| `super.salary()` | Gọi hàm của cha để lấy lương cơ bản |
 
-Constructor của con mở đầu bằng `super(name, baseSalary)`, tức là gọi constructor của cha để gán giá trị cho các trường của cha. Hàm `salary()` trong `Shipper` thay cho hàm cùng tên của cha, việc này gọi là ghi đè (override). Bên trong nó, `super.salary()` gọi hàm của cha để lấy lương cơ bản, rồi cộng thêm tiền các chuyến.
-
-Nếu cha có trường `private` thì trường đó vẫn nằm trong object con, nhưng code của con không đọc hay gán trực tiếp được. Muốn cho class con dùng thì khai là `protected`, khi đó code cùng package cũng dùng được.
+Trường `private` của cha vẫn nằm trong object con, nhưng code của con không đọc hay gán trực tiếp được. Muốn cho class con dùng thì khai là `protected`, khi đó code cùng package cũng dùng được.
 
 ## Ghi đè hàm với @Override và abstract class
 
-Hàm `payslip()` chỉ được viết ở `Employee`, và nó gọi `salary()`. Bấm từng dòng và nhìn `this` để biết với Minh, `salary()` của class nào chạy:
+**Hàm nào chạy là do object thật quyết định, dù dòng gọi nằm trong class cha.**
+
+`payslip()` chỉ có ở `Employee`, và nó gọi `salary()`. Bấm từng dòng và nhìn `this`:
 
 ```java trace
 class Employee {
@@ -100,9 +105,9 @@ void main() {
 Lương: 6800000
 ```
 
-`new Shipper()` tạo ra một object duy nhất, chứa cả trường của cha lẫn của con. Khi đi vào `payslip()`, `this` vẫn là object `Shipper` đó, nên Java chọn `salary()` của `Shipper`. Kết quả vẫn vậy dù dòng gọi nằm trong class cha và biến có kiểu `Employee`. Đây là dynamic dispatch (chọn hàm theo object thật lúc chạy) bạn đã gặp ở bài Interface.
+`new Shipper()` tạo một object duy nhất, chứa cả trường của cha lẫn của con. `this` luôn là object đó, nên Java chọn `salary()` của `Shipper`. Đây là dynamic dispatch bạn đã gặp ở bài Interface.
 
-Nếu gõ sai tên hàm ở class con thì hàm của cha vẫn chạy mà không báo lỗi, rất khó tìm. `@Override` giúp trình biên dịch phát hiện lỗi này:
+Nếu gõ sai tên hàm ở class con, `@Override` giúp trình biên dịch phát hiện:
 
 ```java fails
 class Employee {
@@ -127,13 +132,18 @@ void main() {
 error: method does not override or implement a method from a supertype
 ```
 
-Bỏ dòng `@Override` đi thì đoạn này biên dịch được, `salery()` thành một hàm mới không được gọi ở đâu, và lương in ra là 5000000.
+Bỏ `@Override` thì đoạn này biên dịch được, `salery()` thành một hàm mới không ai gọi, và lương in ra là 5000000.
 
-Khi đọc code, bạn sẽ gặp thêm hai điều. Thứ nhất, class không ghi `extends` thì có cha là `Object`, class gốc của Java, nên object nào cũng có `toString()` và `equals()`. Thứ hai, nếu ai cũng thuộc một loại nhân viên cụ thể, người ta viết `abstract class Employee` với dòng `abstract int salary();` không có thân hàm. Đây là class trừu tượng (abstract class), không tạo object bằng `new` được. Class con phải tự viết `salary()`, còn `payslip()` thì vẫn dùng chung.
+Khi đọc code, bạn sẽ gặp thêm hai điều:
+
+- Class không ghi `extends` thì có cha là `Object`, nên object nào cũng có `toString()` và `equals()`.
+- `abstract class Employee` là class trừu tượng, không tạo object bằng `new` được. Dòng `abstract int salary();` không có thân hàm, class con phải tự viết.
 
 ## Dùng composition khi cách tính lương thay đổi
 
-Tháng sau Minh thôi giao hàng và chuyển sang làm văn phòng. Kế thừa không hợp với việc này, vì object đã tạo là `Shipper` thì không đổi sang class khác được. Phần thay đổi ở đây là cách tính lương, nên hãy để nó thành một trường của `Employee`, có kiểu là interface:
+**Phần nào có thể thay đổi thì để thành một trường có kiểu interface, rồi gán cái khác khi cần.**
+
+Tháng sau Minh chuyển sang làm văn phòng, mà object đã tạo là `Shipper` thì không đổi sang class khác được. Vì vậy hãy để cách tính lương thành một trường của `Employee`:
 
 ```java run
 interface PayRule {
@@ -172,9 +182,14 @@ void main() {
 5000000
 ```
 
-Khi Minh đổi việc, chỉ cần gán `rule` khác, Minh vẫn là object cũ. (`FixedPay()` để ngoặc trống vì nó không cần mang dữ liệu nào.) Giữ object khác trong một trường rồi gọi hàm của nó là composition.
+Khi Minh đổi việc, chỉ cần gán `rule` khác, Minh vẫn là object cũ. Giữ object khác trong một trường rồi gọi hàm của nó là composition.
 
-Để chọn giữa hai cách, hãy thay tên hai class vào câu "class con là một loại class cha". "Người giao hàng là một loại nhân viên" thì đúng. "Giỏ hàng là một loại món hàng" thì sai. Nếu câu đó đúng và sau này vẫn đúng thì dùng `extends`. Nếu còn phân vân thì dùng composition: một trường có kiểu interface. Code Spring Boot ở chặng Web cũng chủ yếu viết theo cách này.
+Để chọn, hãy thử câu "class con là một loại class cha":
+
+| Câu đó | Ví dụ | Dùng |
+| --- | --- | --- |
+| Đúng, và sau này vẫn đúng | Người giao hàng là một loại nhân viên | `extends` |
+| Sai, hoặc còn phân vân | Giỏ hàng là một loại món hàng | Composition |
 
 ## Tự làm
 

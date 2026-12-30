@@ -4,7 +4,7 @@ goal: Quyết định client được gửi gì, và chặn dữ liệu sai trư
 minutes: 30
 ---
 
-Khoản chi số 1 đang là phở bò, 45.000 đồng. Hãy gửi thử một request thêm mới, nhưng ghi thêm trường `id`:
+Khoản chi số 1 đang là phở bò, 45.000 đồng. Hãy gửi một request thêm mới, nhưng ghi thêm trường `id`:
 
 ```http file="requests.http"
 ### Thêm mà lại thành sửa
@@ -14,13 +14,13 @@ Content-Type: application/json
 {"id": 1, "spentOn": "2026-12-20", "note": "Overwritten", "amount": 1}
 ```
 
-Server trả `200`, và khoản phở bò bị ghi đè. Bài trước đã nói vì sao: `save` gặp object có sẵn `id` thì sửa dòng có `id` đó. Hàm này viết ra để thêm, nhưng người gọi sửa được khoản cũ vì API nhận cả `id` họ gửi.
+Server trả `200`, và khoản phở bò bị ghi đè, vì `save` gặp object có sẵn `id` thì sửa dòng có `id` đó.
 
 ## DTO tách dữ liệu request và response khỏi entity
 
-Cách sửa là không nhận thẳng entity `Expense` (class ứng với một bảng trong database) từ client nữa. Bạn viết một class chỉ chứa những trường client được gửi, và một class chứa những trường API trả về. Class cho request không có trường `id` thì client không thể chọn `id`. Loại class chỉ dùng để chuyển dữ liệu như vậy gọi là DTO (data transfer object).
+**DTO (data transfer object) là class chỉ chứa những trường client được gửi hoặc được thấy. Không có trường `id` thì client không chọn được `id`.**
 
-DTO cũng là nơi ghi luật kiểm tra dữ liệu gửi lên (validation). Thêm thư viện validation vào `pom.xml` rồi bấm Sync:
+API không nhận thẳng entity `Expense` (class ứng với một bảng trong database) nữa. DTO cũng là nơi ghi luật kiểm tra dữ liệu (validation). Thêm thư viện vào `pom.xml` rồi bấm Sync:
 
 ```xml file="pom.xml"
         <dependency>
@@ -29,7 +29,7 @@ DTO cũng là nơi ghi luật kiểm tra dữ liệu gửi lên (validation). Th
         </dependency>
 ```
 
-Tạo hai record cạnh `Expense`. Với `import`, chọn tên bắt đầu bằng `jakarta.validation`:
+Tạo hai record cạnh `Expense`, một cho request, một cho response. Với `import`, chọn tên bắt đầu bằng `jakarta.validation`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRequest.java"
 package com.example.expenses.expense;
@@ -57,9 +57,16 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
 }
 ```
 
-Luật được ghi ngay trên từng trường. `@NotNull` đòi trường phải có giá trị. `@NotBlank` đòi ít nhất một ký tự khác khoảng trắng. `@Size(max = 200)` khớp với `varchar(200)` trong bảng, `@Positive` đòi số lớn hơn 0. `@Size` và `@Positive` bỏ qua `null`, nên `amount` cần thêm `@NotNull`.
+| Luật | Đòi hỏi |
+| --- | --- |
+| `@NotNull` | Trường phải có giá trị |
+| `@NotBlank` | Ít nhất một ký tự khác khoảng trắng |
+| `@Size(max = 200)` | Khớp với `varchar(200)` trong bảng |
+| `@Positive` | Số lớn hơn 0 |
 
-Controller nhận `ExpenseRequest` và trả về `ExpenseResponse`. Hàm `delete` giữ nguyên:
+`@Size` và `@Positive` bỏ qua `null`, nên `amount` cần thêm `@NotNull`.
+
+Sửa controller, hàm `delete` giữ nguyên:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
     @GetMapping
@@ -100,9 +107,11 @@ Controller nhận `ExpenseRequest` và trả về `ExpenseResponse`. Hàm `delet
     }
 ```
 
-`new Expense(…)` luôn tạo object chưa có `id`, nên `save` ở đây luôn là thêm mới. Người gọi có gửi `id` thì Jackson, thư viện đổi JSON thành object, cũng bỏ qua, vì `ExpenseRequest` không có trường đó.
+`new Expense(…)` luôn tạo object chưa có `id`, nên `save` ở đây luôn là thêm mới. Người gọi có gửi `id` thì Jackson, thư viện đổi JSON thành object, cũng bỏ qua.
 
 ## @Valid trả 400 trước khi controller chạy
+
+**Có `@Valid`, dữ liệu sai luật bị trả 400 và hàm `create` không chạy. Quên `@Valid` thì các luật không được kiểm tra.**
 
 ```mermaid
 flowchart LR
@@ -113,9 +122,9 @@ flowchart LR
     E --> F["Expense và database"]
 ```
 
-Khi tham số có `@Valid`, Spring đưa object vừa tạo cho thư viện Hibernate Validator kiểm tra. Thư viện này thuộc cùng dự án với Hibernate nhưng không làm việc với database. Nếu có luật nào bị vi phạm, Spring trả 400 và hàm `create` không được gọi.
+Spring nhờ thư viện Hibernate Validator kiểm tra object. Thư viện này cùng dự án với Hibernate nhưng không làm việc với database.
 
-Các annotation trên record không tự kiểm tra gì, chúng chỉ là thông tin để code khác đọc. Dưới đây là một bộ kiểm tra rất nhỏ, dùng reflection (cách để code đọc cấu trúc của một class lúc chạy). `getRecordComponents()` liệt kê các trường của record, `getAccessor().invoke(form)` lấy giá trị của một trường:
+Annotation chỉ là thông tin để code khác đọc. Bộ kiểm tra nhỏ này đọc chúng bằng reflection, cách để code xem cấu trúc của một class lúc chạy:
 
 ```java run
 import java.lang.annotation.Retention;
@@ -152,9 +161,10 @@ public class Main {
 amount: thiếu
 ```
 
-`@interface` tạo ra một annotation mới, `RUNTIME` giữ nó lại tới lúc chạy. Object sai vẫn được tạo bình thường, tới lúc `check` đi qua từng trường thì lỗi mới được phát hiện.
+- `@interface` tạo một annotation mới, `RUNTIME` giữ nó lại tới lúc chạy.
+- `getRecordComponents()` liệt kê các trường, `getAccessor().invoke(form)` lấy giá trị của một trường.
 
-Trong Spring, `@Valid` có vai trò như lời gọi `check` đó. Nếu bạn quên `@Valid`, các luật không được kiểm tra và cũng không có cảnh báo nào. Khi đó gửi ghi chú chỉ gồm một dấu cách, server vẫn nhận (`id` của bạn có thể khác):
+Object sai vẫn được tạo, tới lúc gọi `check` lỗi mới được phát hiện. `@Valid` có vai trò như lời gọi đó. Quên nó thì không có cảnh báo nào, server nhận cả ghi chú chỉ gồm một dấu cách (`id` của bạn có thể khác):
 
 ```json
 {"id":2,"spentOn":"2026-12-20","note":" ","amount":5}
@@ -164,9 +174,14 @@ Vì vậy viết luật xong, hãy gửi thử một request sai để chắc se
 
 ## Kiểm tra dữ liệu ở API và CHECK ở database đều cần
 
-Bảng đã có `check (amount > 0)` từ bài Flyway. Nếu chỉ dựa vào nó thì số tiền âm vẫn bị chặn, nhưng người gọi nhận 500 như thể server hỏng, trong khi họ mới là người gửi sai. Kiểm tra ở API báo lỗi sớm và trả đúng mã 400. Ràng buộc `check` ở database chặn được cả câu SQL gõ tay. Vì vậy nên giữ cả hai.
+**Giữ cả hai: API báo lỗi sớm với đúng mã, còn `check` ở database chặn được cả câu SQL gõ tay.**
 
-Dữ liệu trả về cũng cần DTO. Hiện giờ `Expense` chưa có gì bí mật, nhưng sau này bảng người dùng có cột mật khẩu đã băm (biến thành chuỗi không đọc ngược được), và trả thẳng entity là lộ cột đó. Với DTO, bạn chọn trường nào được trả về. Đổi lại, mỗi lần thêm trường bạn phải sửa thêm một hai chỗ.
+| Kiểm tra ở | Khi số tiền âm, người gọi nhận |
+| --- | --- |
+| API | 400, đúng là họ gửi sai |
+| Chỉ `check (amount > 0)` trong bảng | 500, như thể server hỏng |
+
+Dữ liệu trả về cũng cần DTO. Sau này bảng người dùng có cột mật khẩu đã băm (biến thành chuỗi không đọc ngược được), trả thẳng entity là lộ cột đó. Đổi lại, mỗi lần thêm trường bạn phải sửa thêm một hai chỗ.
 
 ## Tự làm
 

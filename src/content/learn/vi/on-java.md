@@ -4,11 +4,11 @@ goal: Trả lời được tám câu hỏi Java hay gặp, dựa vào những b�
 minutes: 30
 ---
 
-Danh sách "100 câu hỏi Java" trông rất dài, nhưng nhiều câu trong đó hỏi cùng một kiến thức theo các cách khác nhau. Bạn đã học chúng ở các bài trước, bài này gom lại thành tám câu hay gặp.
-
-Gặp câu nào trong ngoặc kép thì dừng, nói câu trả lời của bạn thành tiếng rồi mới đọc tiếp. Không trả lời được thì mở bài học có link ở cuối đoạn.
+Nhiều câu trong danh sách "100 câu hỏi Java" hỏi cùng một kiến thức, nên bài này gom lại thành tám câu hay gặp. Gặp câu nào trong ngoặc kép thì dừng, nói câu trả lời thành tiếng rồi mới đọc tiếp. Không trả lời được thì mở bài học có link ở cùng dòng.
 
 ## Chương trình ôn ==, equals và HashMap
+
+**Gán lại tham số không làm biến ở nơi gọi đổi theo. `==` so địa chỉ, còn `equals` của `record` so nội dung.**
 
 Viết ra giấy bốn dòng bạn nghĩ chương trình này sẽ in:
 
@@ -45,33 +45,38 @@ true
 45000
 ```
 
-Hàm `change` nhận bản sao của biến `first` và chỉ gán lại bản sao đó, nên dòng đầu vẫn là "ăn uống". Có hai lần `new` nên có hai object, `==` ra `false`. `record` so sánh theo nội dung nên `equals` ra `true`. Vì hai khoá bằng nhau, map tìm thấy 45.000 khi tra bằng `second`, dù lúc bỏ vào bạn dùng `first`.
-
-Năm câu hỏi đầu tiên đều liên quan tới chương trình này.
+| Dòng in ra | Vì sao |
+| --- | --- |
+| `ăn uống` | Hàm `change` chỉ gán lại bản sao của biến `first` |
+| `false` | Hai lần `new` nên có hai object |
+| `true` | `record` so sánh theo nội dung |
+| `45000` | Hai khoá bằng nhau, nên tra bằng `second` vẫn thấy |
 
 ## Câu hỏi về tham trị, equals, hashCode và String
 
-"Java truyền tham trị hay tham chiếu?" Luôn là tham trị (pass-by-value): hàm nhận bản sao của giá trị nằm trong biến. Với object, giá trị đó là địa chỉ của object. Vì vậy hàm sửa được nội dung object, nhưng không làm biến ở nơi gọi trỏ sang object khác được. ([Tham chiếu và null](https://steelreed.com/learn/tham-chieu-va-null/))
+**Java luôn truyền bản sao của giá trị trong biến. Class nào tự viết `equals` thì phải viết cả `hashCode`.**
 
-"`==` khác `equals` thế nào?" Với object, `==` hỏi hai biến có cùng địa chỉ không, còn `equals` hỏi nội dung có bằng nhau không, theo cách class đó định nghĩa. ([Chuỗi](https://steelreed.com/learn/chuoi/))
+| Câu hỏi | Trả lời |
+| --- | --- |
+| "Java truyền tham trị hay tham chiếu?" | Luôn là tham trị (pass-by-value). Với object, giá trị đó là địa chỉ, nên hàm sửa được nội dung object nhưng không làm biến ở nơi gọi trỏ sang object khác. [Tham chiếu và null](https://steelreed.com/learn/tham-chieu-va-null/) |
+| "`==` khác `equals` thế nào?" | Với object, `==` so địa chỉ, `equals` so nội dung theo cách class đó định nghĩa. [Chuỗi](https://steelreed.com/learn/chuoi/) |
+| "`HashMap` tìm một khoá thế nào?" | `hashCode` chọn ngăn (bucket), `equals` tìm đúng khoá trong ngăn. Trung bình là O(1), tức là không chậm đi khi có thêm phần tử. [Map và Set](https://steelreed.com/learn/map-va-set/) |
+| "Vì sao viết `equals` thì phải viết `hashCode`?" | Hai khoá bằng nhau mà khác `hashCode` thì map thường tìm nhầm ngăn. `record` viết sẵn cả hai. [Record và enum](https://steelreed.com/learn/record-va-enum/) |
+| "`String` không đổi được thì có lợi gì?" | Nhiều biến dùng chung một chuỗi mà không sợ bị sửa. `hashCode` cũng không đổi, nên hợp làm khoá của `HashMap`. [Chuỗi](https://steelreed.com/learn/chuoi/) |
 
-"`HashMap` tìm một khoá thế nào?" Nó dùng `hashCode` để chọn ngăn (bucket), rồi dùng `equals` để tìm đúng khoá trong ngăn. Trung bình là O(1), tức là không chậm đi khi có thêm phần tử. Nhưng đừng nói "luôn là O(1)", vì nhiều khoá rơi vào cùng một ngăn thì tìm chậm hơn. ([Map và Set](https://steelreed.com/learn/map-va-set/))
-
-"Vì sao viết `equals` thì phải viết `hashCode`?" Hai khoá bằng nhau mà khác `hashCode` thì map thường tìm nhầm ngăn, không thấy giá trị vừa bỏ vào. `record` viết sẵn cả hai. ([Record và enum](https://steelreed.com/learn/record-va-enum/))
-
-"`String` không đổi được thì có lợi gì?" Nhiều biến cùng trỏ tới một chuỗi mà không sợ chỗ này sửa làm chỗ kia sai. Nó cũng hợp làm khoá của `HashMap`: nội dung không đổi thì `hashCode` không đổi, map luôn tìm đúng ngăn. ([Chuỗi](https://steelreed.com/learn/chuoi/))
+Với `HashMap`, đừng nói "luôn là O(1)", vì nhiều khoá rơi vào cùng một ngăn thì tìm chậm hơn.
 
 ## Câu hỏi về interface, collection và exception
 
-Ba câu còn lại hỏi khi nào dùng loại nào.
+**Ba câu này hỏi khi nào dùng loại nào. Trả lời xong định nghĩa, hãy thêm một câu "trong dự án của em…".**
 
-"Interface khác abstract class ở đâu?" Interface nói object làm được việc gì, và một class nhận được nhiều interface. Abstract class cho các class con dùng chung cả trường lẫn code, nhưng mỗi class chỉ kế thừa được một class cha. ([Interface](https://steelreed.com/learn/interface-va-da-hinh/), [Kế thừa](https://steelreed.com/learn/ke-thua/))
+| Câu hỏi | Trả lời |
+| --- | --- |
+| "Interface khác abstract class ở đâu?" | Interface nói object làm được việc gì, một class nhận được nhiều interface. Abstract class cho các class con dùng chung trường và code, nhưng mỗi class chỉ có một class cha. [Interface](https://steelreed.com/learn/interface-va-da-hinh/), [Kế thừa](https://steelreed.com/learn/ke-thua/) |
+| "Khi nào dùng `List`, `Set`, `Map`?" | `List` khi cần thứ tự và cho phép trùng, `Set` khi cần không trùng, `Map` khi cần tra theo khoá. [List](https://steelreed.com/learn/list/) |
+| "Checked và unchecked exception khác nhau thế nào?" | Checked thì trình biên dịch bắt xử lý hoặc khai báo `throws`, thường là lỗi từ bên ngoài như `IOException`. Unchecked là `RuntimeException` và các class con, không bắt xử lý, thường do code viết sai như `NullPointerException`. [Exception](https://steelreed.com/learn/exception/) |
 
-"Khi nào dùng `List`, `Set`, `Map`?" Chọn theo cách bạn dùng dữ liệu. Cần thứ tự và cho phép trùng thì `List`, cần không trùng thì `Set`, cần tra theo khoá thì `Map`. ([List](https://steelreed.com/learn/list/))
-
-"Checked và unchecked exception khác nhau thế nào?" Checked thường dành cho lỗi đến từ bên ngoài, như `IOException` khi đọc file, và trình biên dịch bắt bạn xử lý hoặc khai báo `throws`. Unchecked là `RuntimeException` và các class con, trình biên dịch không bắt xử lý. Nó thường báo code viết sai, như `NullPointerException`, nên cần sửa code. ([Exception](https://steelreed.com/learn/exception/))
-
-Trả lời xong định nghĩa, hãy thêm một câu "trong dự án của em…" để người phỏng vấn biết bạn đã dùng nó thật.
+Câu thêm đó cho người phỏng vấn biết bạn đã dùng nó thật.
 
 ## Tự làm
 
