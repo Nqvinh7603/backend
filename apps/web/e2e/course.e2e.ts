@@ -5,8 +5,8 @@ import { PAID_TEXT } from "../scripts/lib/mock-course.mjs";
 // bố cục (không cuộn ngang, CLS < 0.05) ở 390 / 1243 / 1440 / 1920, sáng và tối. SHOTS=<thư mục> thì chụp ảnh.
 const SHOTS = process.env.SHOTS;
 const LANDING = "/courses/ewallet/";
-// Neo của phần cuối trong chương mẫu: khung mua và nút chương sau chỉ hiện ở phần này.
-const LAST_PART = "2-mục-mẫu-thứ-hai";
+// Phần cuối trong chương mẫu: khung mua và nút chương sau chỉ hiện ở phần này.
+const LAST_PART = "?part=2";
 const COURSE = { code: "COURSE_EWALLET", slug: "ewallet", name: "Khoá học mẫu", priceVnd: 99_000, listPriceVnd: 149_000 };
 const PLANS = [
   { code: "PRO_1M", name: "Pro 1 tháng", priceVnd: 49_000, months: 1, tier: "PRO" },
@@ -74,7 +74,7 @@ test("Given a guest or a member who has not bought, Then chapter 1 is readable a
 
 test("Given someone who finished the free chapter, Then the next chapters, the price and the buy button are right there, but not for a buyer", async ({ page, baseURL, context }) => {
   await as(page, baseURL!, "member");
-  await page.goto(`${LANDING}1/#${LAST_PART}`);
+  await page.goto(`${LANDING}1/${LAST_PART}`);
   const rest = page.getByRole("region", { name: "Các chương tiếp theo" });
   await expect(rest.getByRole("listitem")).toHaveCount(2);
   await rest.getByRole("button", { name: /Mua 99\.000/ }).click();
@@ -82,7 +82,7 @@ test("Given someone who finished the free chapter, Then the next chapters, the p
   await context.clearCookies();
   await page.unrouteAll();
   await as(page, baseURL!, "buyer");
-  await page.goto(`${LANDING}1/#${LAST_PART}`);
+  await page.goto(`${LANDING}1/${LAST_PART}`);
   await expect(page.getByRole("link", { name: /Chương tiếp theo: 2/ })).toBeVisible();
   await expect(rest).toHaveCount(0);
 });
@@ -124,8 +124,10 @@ test("Given a chapter, When the reader moves on, Then one part shows at a time a
   await expect(first).toBeHidden();
   await page.goBack();
   await expect(first).toBeVisible();
-  await page.goto(`${LANDING}2/#${LAST_PART}`);
+  await page.goto(`${LANDING}2/${LAST_PART}`);
   await page.reload();
+  await expect(second).toBeVisible();
+  await page.goto(`${LANDING}1/#2-mục-mẫu-thứ-hai`);
   await expect(second).toBeVisible();
 });
 
@@ -288,7 +290,7 @@ const VIEWS = [
   { name: "landing-buyer", role: "buyer", path: LANDING },
   { name: "landing-max-en", role: "max", path: "/en/courses/ewallet/" },
   { name: "chapter", role: "buyer", path: `${LANDING}2/` },
-  { name: "free-end", role: "member", path: `${LANDING}1/#${LAST_PART}` },
+  { name: "free-end", role: "member", path: `${LANDING}1/${LAST_PART}` },
   { name: "locked", role: "member", path: `${LANDING}2/` },
   { name: "checkout", role: "member", path: "/me/pro/?plan=COURSE_EWALLET" },
 ] as const;

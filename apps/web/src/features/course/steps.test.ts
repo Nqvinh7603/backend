@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { splitSteps, stepOfHash } from "./steps";
+import { splitSteps, stepOfHash, stepOfParam } from "./steps";
 
 const headings = [
   { id: "mot", text: "Một", depth: 2 as const },
@@ -23,4 +23,8 @@ test("a chapter that opens with an H2 or has none loses nothing", () => {
 test("an anchor opens the step that holds it", () => {
   const steps = splitSteps(html, headings);
   expect(["", "#hai", "#con", "#la", "#%"].map((hash) => stepOfHash(steps, hash))).toEqual([0, 1, 0, 0, 0]);
+});
+
+test("the part number in the address is read safely", () => {
+  expect([null, "", "1", "2", "3", "99", "0", "-4", "x"].map((value) => stepOfParam(value, 3))).toEqual([0, 0, 0, 1, 2, 2, 0, 0, 0]);
 });

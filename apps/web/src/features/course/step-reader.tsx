@@ -2,36 +2,41 @@
 
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, LockKeyhole } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { coursePath } from "./gate";
-import { stepOfHash, type ChapterStep } from "./steps";
+import { stepOfHash, stepOfParam, type ChapterStep } from "./steps";
 import { courseStrings } from "./strings";
 import type { CourseOutline } from "./types";
 
-function onHashChange(notify: () => void) {
-  window.addEventListener("hashchange", notify);
-  return () => window.removeEventListener("hashchange", notify);
-}
-
-// Đọc chương theo từng phần: mỗi lần hiện một mục, cuối mục có nút sang mục sau. Mục đang đọc nằm ở neo của địa chỉ nên nút Quay lại
-// của trình duyệt và link tới một mục vẫn chạy. Mục khác vẫn có trong trang (hidden), tìm trong trang bằng Ctrl F thấy được.
+// Đọc chương theo từng phần: mỗi lần hiện một mục, cuối mục có nút sang mục sau. Số phần nằm ở địa chỉ (?part=2):
+// máy chủ vẽ đúng phần đó ngay từ đầu, tải lại và nút Quay lại vẫn đúng chỗ. Neo cũ (#muc) được đổi sang số phần. Mục khác vẫn có trong
+// trang (hidden).
 export function StepReader({ locale, course, chapter, steps, header, files, end }: { locale: Locale; course: CourseOutline; chapter: number; steps: ChapterStep[]; header: ReactNode; files: ReactNode; end: ReactNode }) {
   const t = courseStrings(locale).reader;
-  const hash = useSyncExternalStore(onHashChange, () => window.location.hash, () => "");
-  const index = stepOfHash(steps, hash);
+  const index = stepOfParam(useSearchParams().get("part"), steps.length);
   const top = useRef<HTMLDivElement>(null);
-  const last = useRef("");
+  const shown = useRef(index);
+
+  // Đổi phần thì về đầu phần mới; lần mở trang đầu tiên giữ nguyên đầu trang.
+  useEffect(() => {
+    if (shown.current === index) return;
+    shown.current = index;
+    top.current?.scrollIntoView({ block: "start" });
+  }, [index]);
 
   useEffect(() => {
-    if (last.current === hash) return;
-    last.current = hash;
-    const id = decodeURIComponent(hash.slice(1));
-    const target = steps.some((step) => step.id === id) || !id ? top.current : document.getElementById(id);
-    target?.scrollIntoView({ block: "start" });
-  }, [hash, steps]);
+    const openAnchor = () => {
+      const at = stepOfHash(steps, window.location.hash);
+      if (at > 0) window.history.replaceState(null, "", partHref(at));
+    };
+    openAnchor();
+    window.addEventListener("hashchange", openAnchor);
+    return () => window.removeEventListener("hashchange", openAnchor);
+  }, [steps]);
 
   const isLast = index === steps.length - 1;
   const list = <StepList steps={steps} index={index} />;
@@ -69,7 +74,7 @@ export function StepReader({ locale, course, chapter, steps, header, files, end 
             <nav aria-label={t.stepNav} className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
               {index > 0 ? (
                 <Button asChild size="lg" variant="outline">
-                  <a href={`#${steps[index - 1].id}`}>
+                  <a href={partHref(index - 1)} onClick={(event) => openPart(event, index - 1)}>
                     <ArrowLeft aria-hidden="true" />
                     {t.back}
                   </a>
@@ -79,7 +84,7 @@ export function StepReader({ locale, course, chapter, steps, header, files, end 
               )}
               {!isLast && (
                 <Button asChild size="lg" className="max-w-full min-w-0">
-                  <a href={`#${steps[index + 1].id}`}>
+                  <a href={partHref(index + 1)} onClick={(event) => openPart(event, index + 1)}>
                     <span className="truncate">
                       {t.forward}: {steps[index + 1].title}
                     </span>
@@ -112,7 +117,7 @@ function StepList({ steps, index }: { steps: ChapterStep[]; index: number }) {
     <ol className="flex flex-col gap-0.5">
       {steps.map((step, at) => (
         <li key={step.id}>
-          <a href={`#${step.id}`} aria-current={at === index ? "step" : undefined} className={rowClass(at === index)}>
+          <a href={partHref(at)} onClick={(event) => openPart(event, at)} aria-current={at === index ? "step" : undefined} className={rowClass(at === index)}>
             <span className="w-5 shrink-0 text-right text-meta text-muted-foreground tabular-nums">{at + 1}</span>
             {/* Khoá ví đánh số sẵn trong đề mục ("2. Tên"): số đã ở cột trái. */}
             <span className="min-w-0 wrap-anywhere">{step.title.replace(/^\d+\.\s+/, "")}</span>
@@ -141,6 +146,15 @@ function ChapterList({ locale, course, chapter }: { locale: Locale; course: Cour
       </ol>
     </nav>
   );
+}
+
+const partHref = (index: number) => `?part=${index + 1}`;
+
+// Các phần đã có sẵn trong trang nên chỉ đổi địa chỉ, không gọi máy chủ. Mở tab mới (Ctrl, Cmd, Shift) thì để trình duyệt lo.
+function openPart(event: MouseEvent, index: number) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  window.history.pushState(null, "", partHref(index));
 }
 
 const rowClass = (isCurrent: boolean) =>

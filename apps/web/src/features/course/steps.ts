@@ -24,3 +24,9 @@ export function stepOfHash(steps: ChapterStep[], hash: string) {
   const own = steps.findIndex((step) => step.id === id);
   return Math.max(0, own >= 0 ? own : steps.findIndex((step) => step.html.includes(`id="${id}"`)));
 }
+
+// ?part=2 là phần thứ hai. Thiếu, không phải số hay ngoài khoảng thì phần đầu hoặc phần cuối gần nhất.
+export function stepOfParam(value: string | null, total: number) {
+  const part = Number.parseInt(value ?? "", 10);
+  return Number.isNaN(part) ? 0 : Math.min(Math.max(part, 1), total) - 1;
+}
