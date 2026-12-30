@@ -15,6 +15,9 @@ const strings = {
     createQr: "Thanh toán bằng mã QR",
     history: {
       title: "Lịch sử đơn",
+      pageTitle: "Lịch sử mua hàng",
+      pageLead: "Gói, sổ tay và khoá học bạn đã mua hoặc đang chờ chuyển khoản.",
+      seePlans: "Xem các gói",
       empty: "Bạn chưa có đơn nào.",
       loadFailed: "Chưa tải được lịch sử đơn.",
       columns: { code: "Mã", plan: "Gói", amount: "Số tiền", status: "Trạng thái", date: "Ngày" },
@@ -39,6 +42,9 @@ const strings = {
     createQr: "Pay by QR code",
     history: {
       title: "Order history",
+      pageTitle: "Purchase history",
+      pageLead: "Plans, notebooks and courses you bought, or that still wait for your transfer.",
+      seePlans: "See the plans",
       empty: "You have no orders yet.",
       loadFailed: "Could not load your orders.",
       columns: { code: "Code", plan: "Plan", amount: "Amount", status: "Status", date: "Date" },

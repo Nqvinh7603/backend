@@ -1,6 +1,6 @@
 "use client";
 
-import { Code2, Crown, Gift, LogOut, PawPrint, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
+import { Code2, Crown, Gift, LogOut, PawPrint, ReceiptText, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
@@ -31,6 +31,7 @@ const STRINGS = {
     ripe: (count: number) => `${count} cây chín`,
     leaderboard: "Bảng xếp hạng",
     pro: "Gói của tôi",
+    orders: "Lịch sử mua hàng",
     upgrade: "Nâng cấp",
     invite: "Mời bạn bè",
     inviteBonus: "+7 ngày Pro",
@@ -44,6 +45,7 @@ const STRINGS = {
     ripe: (count: number) => `${count} ripe`,
     leaderboard: "Leaderboard",
     pro: "My plan",
+    orders: "Purchase history",
     upgrade: "Upgrade",
     invite: "Invite friends",
     inviteBonus: "+7 days Pro",
@@ -116,6 +118,9 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
         <DropdownMenuGroup>
           <MenuLink href={localePath(locale, "/me/pro/")} icon={Crown} trailing={status.kind === "member" && <span className="text-xs font-semibold text-primary!">{t.upgrade}</span>}>
             {t.pro}
+          </MenuLink>
+          <MenuLink href={localePath(locale, "/me/orders/")} icon={ReceiptText}>
+            {t.orders}
           </MenuLink>
           <MenuLink href={localePath(locale, "/me/invite/")} icon={Gift} trailing={<span className="text-xs text-muted-foreground">{t.inviteBonus}</span>}>
             {t.invite}

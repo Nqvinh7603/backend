@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { api } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
-import type { Locale } from "@/lib/i18n";
+import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { orderStrings } from "./order-strings";
 import { formatVnd, type ProOrder } from "./types";
@@ -15,8 +16,9 @@ const formatTime = (locale: Locale, iso: string, withTime = false) =>
 
 // Lịch sử đơn trên /me/pro (09/12/2026, GET /api/pro/orders): đơn đã trả (xem biên nhận), đơn đang mở (thanh toán tiếp
 // ngay phía trên), đơn đã huỷ. Đơn bị thay khi đổi gói / mã và đơn hết hạn không hiện (API lọc). Chưa có đơn nào thì ẩn cả
-// mục, để người lần đầu vào trang không thấy một khối rỗng.
-export function OrderHistory({ locale }: { locale: Locale }) {
+// mục, để người lần đầu vào trang không thấy một khối rỗng. isOwnPage: ở /me/orders/ (menu tài khoản), nơi không có đơn thì nói rõ
+// và chỉ sang trang gói, còn "Thanh toán tiếp" mở trang thanh toán.
+export function OrderHistory({ locale, isOwnPage = false }: { locale: Locale; isOwnPage?: boolean }) {
   const t = orderStrings(locale).history;
   const [orders, setOrders] = useState<ProOrder[] | null>(null);
   const [error, setError] = useState(false);
@@ -42,11 +44,22 @@ export function OrderHistory({ locale }: { locale: Locale }) {
         </Button>
       </p>
     );
-  if (!orders || orders.length === 0) return null;
+  if (!orders) return isOwnPage ? <div aria-busy="true" className="mt-6 h-56 animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" /> : null;
+  if (orders.length === 0)
+    return isOwnPage ? (
+      <div className="mt-6 rounded-2xl border border-border bg-card p-6">
+        <p className="text-ui text-foreground">{t.empty}</p>
+        <Button asChild variant="outline" className="mt-4">
+          <Link href={localePath(locale, "/pro/")} prefetch={false}>
+            {t.seePlans}
+          </Link>
+        </Button>
+      </div>
+    ) : null;
 
   return (
-    <section aria-labelledby="pro-history" className="mt-4 border border-border bg-card">
-      <h2 id="pro-history" className="border-b border-border px-5 py-3 text-item text-foreground sm:px-6">
+    <section aria-labelledby="pro-history" className={cn("overflow-clip rounded-2xl border border-border bg-card", isOwnPage ? "mt-6" : "mt-4")}>
+      <h2 id="pro-history" className={isOwnPage ? "sr-only" : "border-b border-border px-5 py-3 text-item text-foreground sm:px-6"}>
         {t.title}
       </h2>
       <ul className="divide-y divide-border">
@@ -70,7 +83,7 @@ export function OrderHistory({ locale }: { locale: Locale }) {
                 </Button>
               ) : order.status === "PENDING" ? (
                 <Button size="sm" className="max-sm:w-full" asChild>
-                  <a href="#pro-pay">{t.payNow}</a>
+                  <a href={isOwnPage ? `${localePath(locale, "/me/pro/")}#pro-pay` : "#pro-pay"}>{t.payNow}</a>
                 </Button>
               ) : null}
             </div>

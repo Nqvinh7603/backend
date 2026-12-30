@@ -38,10 +38,20 @@ function directiveSource(node: { name: string; children?: RootContent[]; attribu
   return `${marker}${node.name}${label}${attributes.length ? `{${attributes.join(" ")}}` : ""}`;
 }
 
+// Câu chính của mục: đoạn ngay sau đề mục cấp 2 và chỉ có một câu in đậm. Đoạn có chữ khác ngoài phần đậm thì giữ nguyên.
+function markKeyLine(node: { type: string; children?: { type: string }[]; data?: object } | undefined) {
+  if (node?.type !== "paragraph" || node.children?.length !== 1 || node.children[0].type !== "strong") return;
+  node.data = { ...node.data, hProperties: { className: ["key-line"] } };
+}
+
 export function remarkBlocks() {
   return (tree: MdastRoot) => {
     visit(tree, (node, index, parent) => {
       if (!parent || index === undefined) return;
+      if (node.type === "heading" && node.depth === 2) {
+        markKeyLine(parent.children[index + 1]);
+        return;
+      }
       if (node.type === "textDirective") {
         parent.children[index] = { type: "text", value: directiveSource(node, ":") } as never;
         return;

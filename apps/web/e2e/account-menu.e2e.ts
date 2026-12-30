@@ -61,7 +61,7 @@ test("Given the owner, When opening the account menu, Then learning, plan, one r
   await expect(entry).toHaveAttribute("href", "/me/garden/");
 
   const menu = await openMenu(page);
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Tiến độ/, "Vườn linh thú3 cây chín", "Bảng xếp hạng", "Gói của tôi", /^Mời bạn bè/, "Plugin IntelliJ / VS Code", "Đăng xuất"]);
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Tiến độ/, "Vườn linh thú3 cây chín", "Bảng xếp hạng", "Gói của tôi", "Lịch sử mua hàng", /^Mời bạn bè/, "Plugin IntelliJ / VS Code", "Đăng xuất"]);
   const tops = await menu.getByRole("menuitemradio").evaluateAll((roles) => roles.map((role) => Math.round(role.getBoundingClientRect().top)));
   expect(tops).toHaveLength(4);
   expect(new Set(tops).size).toBe(1);
@@ -107,3 +107,31 @@ for (const width of [360, 390, 1243, 1440, 1920]) {
     }
   });
 }
+
+const ORDERS = [
+  { code: "SRPAID1", plan: "PRO_3M", planName: "Pro 3 tháng", months: 3, amountVnd: 109_000, regularPriceVnd: 149_000, status: "CONFIRMED", createdAt: "2026-12-20T03:00:00Z", confirmedAt: "2026-12-20T03:02:00Z" },
+  { code: "SRWAIT2", plan: "NB_ALL", planName: "Trọn bộ 7 cuốn sổ tay", months: 0, amountVnd: 99_000, regularPriceVnd: 99_000, status: "PENDING", createdAt: "2026-12-21T03:00:00Z" },
+];
+
+test("Given a member with orders, When opening purchase history from the menu, Then each order shows with its receipt or payment link", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "member");
+  await page.route("**/api/pro/orders?**", (route) => route.fulfill({ json: ORDERS }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/interview/");
+  await (await openMenu(page)).getByRole("menuitem", { name: "Lịch sử mua hàng" }).click();
+  await expect(page).toHaveURL(/\/me\/orders\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Lịch sử mua hàng" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "SRWAIT2" }).getByRole("link", { name: "Thanh toán tiếp" })).toHaveAttribute("href", "/me/pro/#pro-pay");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/orders-390.png` });
+  await page.getByRole("listitem").filter({ hasText: "SRPAID1" }).getByRole("button", { name: "Biên nhận" }).click();
+  await expect(page.getByRole("dialog")).toContainText("SRPAID1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("Given a member without orders, Then purchase history says so and leads to the plans", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "member");
+  await page.route("**/api/pro/orders?**", (route) => route.fulfill({ json: [] }));
+  await page.goto("/me/orders/");
+  await expect(page.getByText("Bạn chưa có đơn nào.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Xem các gói" })).toHaveAttribute("href", "/pro/");
+});

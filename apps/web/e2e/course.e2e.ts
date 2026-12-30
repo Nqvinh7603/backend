@@ -5,6 +5,8 @@ import { PAID_TEXT } from "../scripts/lib/mock-course.mjs";
 // bố cục (không cuộn ngang, CLS < 0.05) ở 390 / 1243 / 1440 / 1920, sáng và tối. SHOTS=<thư mục> thì chụp ảnh.
 const SHOTS = process.env.SHOTS;
 const LANDING = "/courses/ewallet/";
+// Phần cuối trong chương mẫu: khung mua và nút chương sau chỉ hiện ở phần này.
+const LAST_PART = "?part=2";
 const COURSE = { code: "COURSE_EWALLET", slug: "ewallet", name: "Khoá học mẫu", priceVnd: 99_000, listPriceVnd: 149_000 };
 const PLANS = [
   { code: "PRO_1M", name: "Pro 1 tháng", priceVnd: 49_000, months: 1, tier: "PRO" },
@@ -72,7 +74,7 @@ test("Given a guest or a member who has not bought, Then chapter 1 is readable a
 
 test("Given someone who finished the free chapter, Then the next chapters, the price and the buy button are right there, but not for a buyer", async ({ page, baseURL, context }) => {
   await as(page, baseURL!, "member");
-  await page.goto(`${LANDING}1/`);
+  await page.goto(`${LANDING}1/${LAST_PART}`);
   const rest = page.getByRole("region", { name: "Các chương tiếp theo" });
   await expect(rest.getByRole("listitem")).toHaveCount(2);
   await rest.getByRole("button", { name: /Mua 99\.000/ }).click();
@@ -80,7 +82,7 @@ test("Given someone who finished the free chapter, Then the next chapters, the p
   await context.clearCookies();
   await page.unrouteAll();
   await as(page, baseURL!, "buyer");
-  await page.goto(`${LANDING}1/`);
+  await page.goto(`${LANDING}1/${LAST_PART}`);
   await expect(page.getByRole("link", { name: /Chương tiếp theo: 2/ })).toBeVisible();
   await expect(rest).toHaveCount(0);
 });
@@ -90,7 +92,7 @@ for (const role of ["buyer", "max", "staff"] as const)
     await as(page, baseURL!, role);
     const response = await page.goto(`${LANDING}2/`);
     expect(response!.headers()["cache-control"]).toContain("no-store");
-    await expect(page.locator(".prose")).toContainText(PAID_TEXT);
+    await expect(page.locator(".prose:not([hidden])")).toContainText(PAID_TEXT);
     await expect(page.locator(".prose .diagram-scroll > svg").first()).toBeVisible();
     await expect(page.locator(".prose .code-window").first()).toBeVisible();
     // HTML thô trong chữ của chương hiện thành chữ, link javascript: bị bỏ.
@@ -111,9 +113,29 @@ test("Given a draft chapter, Then only staff see it", async ({ page, baseURL, co
   await expect(page.getByText("Chương nháp mẫu")).toBeVisible();
 });
 
+test("Given a chapter, When the reader moves on, Then one part shows at a time and Back returns to it", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "buyer");
+  await page.goto(`${LANDING}2/`);
+  const [first, second] = ["1. Mục mẫu", "2. Mục mẫu thứ hai"].map((name) => page.getByRole("heading", { level: 2, name, exact: true }));
+  await expect(page.getByText("Phần 1/2")).toBeVisible();
+  await expect(second).toBeHidden();
+  await page.getByRole("link", { name: "Tiếp: 2. Mục mẫu thứ hai" }).click();
+  await expect(second).toBeInViewport();
+  await expect(first).toBeHidden();
+  await page.goBack();
+  await expect(first).toBeVisible();
+  await page.goto(`${LANDING}2/${LAST_PART}`);
+  await page.reload();
+  await expect(second).toBeVisible();
+  await page.goto(`${LANDING}1/#2-mục-mẫu-thứ-hai`);
+  await expect(second).toBeVisible();
+});
+
 test("Given a reader, When they mark a chapter done, Then it is saved", async ({ page, baseURL }) => {
   const calls = await as(page, baseURL!, "buyer");
   await page.goto(`${LANDING}2/`);
+  await expect(page.getByRole("button", { name: "Đánh dấu đã xong" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Tiếp: 2. Mục mẫu thứ hai" }).click();
   await page.getByRole("button", { name: "Đánh dấu đã xong" }).click();
   await expect(page.getByRole("button", { name: "Đã xong, bấm để bỏ" })).toBeVisible();
   expect(calls.find((call) => call.path.endsWith("/chapters/2/done"))).toMatchObject({ method: "PUT", body: { done: true } });
@@ -225,7 +247,7 @@ test("Given the free course, Then joining is one press: a guest signs in first, 
   await page.unrouteAll();
   await as(page, baseURL!, "buyer");
   await page.goto("/courses/git/2/");
-  await expect(page.getByText("Đoạn mở đầu mẫu của chương 2.")).toBeVisible();
+  await expect(page.locator("#main").getByText("Đoạn mở đầu mẫu của chương 2.")).toBeVisible();
 });
 
 test("Given the list, Then every course, its price and the setup page are one click away", async ({ page, baseURL }) => {
@@ -268,7 +290,7 @@ const VIEWS = [
   { name: "landing-buyer", role: "buyer", path: LANDING },
   { name: "landing-max-en", role: "max", path: "/en/courses/ewallet/" },
   { name: "chapter", role: "buyer", path: `${LANDING}2/` },
-  { name: "free-end", role: "member", path: `${LANDING}1/` },
+  { name: "free-end", role: "member", path: `${LANDING}1/${LAST_PART}` },
   { name: "locked", role: "member", path: `${LANDING}2/` },
   { name: "checkout", role: "member", path: "/me/pro/?plan=COURSE_EWALLET" },
 ] as const;
