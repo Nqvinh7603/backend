@@ -36,7 +36,7 @@ Phần trên ba mục cuối có từ hai tới năm mục, tên và thứ tự 
 - **Tự kiểm tra** (Check yourself): đúng 3 khối `::::deep[Câu hỏi]` … `::::`, câu trả lời 1–3 câu. Hỏi "vì sao" và "chuyện gì xảy ra nếu", không hỏi thuộc lòng.
 - **Khi phỏng vấn hỏi** (When an interviewer asks): đúng một khối `:::interview[Câu hỏi]{level=junior}`, dòng đầu in đậm là câu trả lời, thêm 2–3 câu vì sao. Bài thuần thao tác (cài máy) được bỏ mục này.
 
-`check.mjs` báo lỗi khi bài dùng lại bộ đề mục cũ hoặc có từ hai đoạn mở bằng chữ in đậm.
+Mỗi mục trước ba mục cuối mở bằng một câu ý chính in đậm (xem "Dáng một mục" trong writing-voice). `check.mjs` báo lỗi khi thiếu câu này, khi có đoạn dài quá, hoặc khi bài dùng lại bộ đề mục cũ. Sổ ôn (`kind: sheet`) được miễn.
 
 Bài dự án cuối chặng dùng khuôn: mở bài, phần kể thứ sẽ làm ra, cách chia việc (tự đặt tên), các bước, `## Tự kiểm tra`, `## Làm thêm`.
 
