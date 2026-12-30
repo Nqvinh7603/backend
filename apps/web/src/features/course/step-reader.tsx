@@ -114,7 +114,8 @@ function StepList({ steps, index }: { steps: ChapterStep[]; index: number }) {
         <li key={step.id}>
           <a href={`#${step.id}`} aria-current={at === index ? "step" : undefined} className={rowClass(at === index)}>
             <span className="w-5 shrink-0 text-right text-meta text-muted-foreground tabular-nums">{at + 1}</span>
-            <span className="min-w-0 wrap-anywhere">{step.title}</span>
+            {/* Khoá ví đánh số sẵn trong đề mục ("2. Tên"): số đã ở cột trái. */}
+            <span className="min-w-0 wrap-anywhere">{step.title.replace(/^\d+\.\s+/, "")}</span>
           </a>
         </li>
       ))}
