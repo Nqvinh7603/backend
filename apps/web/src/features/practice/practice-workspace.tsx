@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, RotateCcw } from "lucide-react";
+import { Clock, RotateCcw, StepForward } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
@@ -17,6 +17,8 @@ import { useRunHistory } from "@/features/coderun/workspace/use-run-history";
 import { ExerciseWorkspace, type ConsoleTab, type PaneTab, type WorkspaceNav } from "@/features/coderun/workspace/workspace";
 import type { RunRecord } from "@/features/coderun/workspace/workspace-state";
 import { ProLockPanel } from "@/features/pro/lock-panel";
+import { handOff } from "@/features/trace/api";
+import { traceStrings } from "@/features/trace/strings";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import "@/features/coderun/coderun.css";
@@ -251,12 +253,12 @@ function ResultPane({ locale, bench, pending, proOnly, onLine }: { locale: Local
         </p>
       )}
       {!pending && !result && !bench.notice && <p className="text-ui text-muted-foreground">{ws.noRunYet}</p>}
-      {!pending && result && bench.run && <GradedResult key={bench.run.id} locale={locale} result={result} notes={bench.run.notes} mode={bench.run.mode} onLine={onLine} />}
+      {!pending && result && bench.run && <GradedResult key={bench.run.id} locale={locale} result={result} notes={bench.run.notes} mode={bench.run.mode} onLine={onLine} source={bench.source ?? ""} />}
     </div>
   );
 }
 
-function GradedResult({ locale, result, notes, mode, onLine }: { locale: Locale; result: GradedRun; notes?: TestNotes | null; mode: RunMode; onLine: (line: number) => void }) {
+function GradedResult({ locale, result, notes, mode, onLine, source }: { locale: Locale; result: GradedRun; notes?: TestNotes | null; mode: RunMode; onLine: (line: number) => void; source: string }) {
   const text = codeStrings(locale);
   const firstFailing = Math.max(
     0,
@@ -313,12 +315,13 @@ function GradedResult({ locale, result, notes, mode, onLine }: { locale: Locale;
           </button>
         ))}
       </div>
-      {test && <TestDetail locale={locale} test={test} note={notes?.[test.index]?.[locale]} />}
+      {test && <TestDetail locale={locale} test={test} note={notes?.[test.index]?.[locale]} source={source} />}
     </div>
   );
 }
 
-function TestDetail({ locale, test, note }: { locale: Locale; test: GradedTest; note?: string }) {
+// source: code vừa chạy. Ví dụ sai (không phải test ẩn) có lối sang "Chạy từng dòng" với đúng code và đầu vào đó, để xem sai từ dòng nào.
+function TestDetail({ locale, test, note, source }: { locale: Locale; test: GradedTest; note?: string; source: string }) {
   const text = codeStrings(locale);
   const passed = test.verdict === "PASSED";
   return (
@@ -344,6 +347,14 @@ function TestDetail({ locale, test, note }: { locale: Locale; test: GradedTest; 
         </>
       )}
       {test.stderr && <MonoBlock label={text.stderr} value={test.stderr} empty={text.empty} tone="error" />}
+      {!test.hidden && !passed && test.verdict !== "NOT_RUN" && source && (
+        <Button asChild variant="outline" size="sm">
+          <Link href={localePath(locale, "/practice/trace/")} onClick={() => handOff(source, test.input ?? "")}>
+            <StepForward />
+            {traceStrings(locale).fromExercise}
+          </Link>
+        </Button>
+      )}
     </div>
   );
 }

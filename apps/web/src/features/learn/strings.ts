@@ -95,6 +95,7 @@ const vi = {
   trace: {
     title: "Chạy từng dòng",
     about: "Số liệu lấy từ một lần chạy Java thật.",
+    own: "Sửa code này và chạy lại",
     step: (current: number, total: number) => `Bước ${current}/${total}`,
     next: "Bước sau",
     prev: "Bước trước",
@@ -206,6 +207,7 @@ const en: LearnStrings = {
   trace: {
     title: "Run it line by line",
     about: "Values recorded from a real Java run.",
+    own: "Edit this code and run it",
     step: (current, total) => `Step ${current} of ${total}`,
     next: "Next step",
     prev: "Previous step",

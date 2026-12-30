@@ -46,7 +46,7 @@ export function LessonView({ locale, lesson, parts, headings, lock, neighbors, p
               part.kind === "html" ? (
                 <div key={at} className="prose" dangerouslySetInnerHTML={{ __html: part.html }} />
               ) : part.kind === "trace" ? (
-                <TracePlayer key={at} locale={locale} lines={part.lines} steps={part.steps} stdin={part.stdin} />
+                <TracePlayer key={at} locale={locale} lines={part.lines} steps={part.steps} stdin={part.stdin} code={part.code} />
               ) : practice ? (
                 <PracticeCard key={at} locale={locale} practice={practice} />
               ) : null,

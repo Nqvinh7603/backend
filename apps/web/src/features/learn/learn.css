@@ -19,6 +19,8 @@
 .trace-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; border-bottom: 1px solid var(--border); padding: 12px 16px; }
 .trace-title { font-size: 16px; font-weight: 600; line-height: 24px; }
 .trace-about { font-size: 13px; line-height: 20px; color: var(--muted-foreground); }
+.trace-own { margin-left: auto; font-size: 13px; font-weight: 600; line-height: 20px; color: var(--primary); text-underline-offset: 4px; }
+@media (hover: hover) { .trace-own:hover { text-decoration: underline; } }
 .trace-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 .trace-code { position: relative; max-height: 26rem; overflow: auto; padding-block: 12px; outline-offset: -2px; }
 .trace-code pre { width: fit-content; min-width: 100%; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; line-height: 24px; white-space: pre; }

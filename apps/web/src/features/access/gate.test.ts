@@ -81,6 +81,7 @@ describe("guest previews of simulations and exercises", () => {
     ["/practice/sample/incident-labs", { kind: "list" }],
     ["/practice/sample/aws-labs", { kind: "list" }],
     ["/practice/sql", { kind: "list" }],
+    ["/practice/trace", { kind: "list" }],
     ["/architecture/kafka-consumer-group", { kind: "architecture", slug: "kafka-consumer-group" }],
     ["/project/exception-trong-java", { kind: "project", slug: "exception-trong-java" }],
     ["/practice/sua-ai-bigdecimal-equals", { kind: "practice", slug: "sua-ai-bigdecimal-equals" }],

@@ -1,6 +1,6 @@
 import type { PracticeSample } from "@/features/access/gate";
 
-export type HubRowKey = "simulations" | "sql" | "java" | "aws" | "review" | "miniwallet" | "incident";
+export type HubRowKey = "simulations" | "sql" | "java" | "trace" | "aws" | "review" | "miniwallet" | "incident";
 export type HubRow = {
   key: HubRowKey;
   // Một bài khách mở được ngay (bản xem trước của bài miễn phí, hoặc bài mẫu viết riêng).
@@ -26,6 +26,8 @@ export const HUB_GROUPS: { key: HubGroupKey; rows: HubRow[] }[] = [
     rows: [
       { key: "java", samplePath: "/practice/hoc-bang-cuu-chuong/", listPath: "/project/", isListOpen: true },
       { key: "sql", samplePath: "/practice/sql/wallet-count-per-user/", listPath: "/practice/sql/", isListOpen: true },
+      // Chạy từng dòng: một trang, khách xem được các ví dụ đã ghi sẵn.
+      { key: "trace", samplePath: "/practice/trace/", listPath: "/practice/trace/", isListOpen: true },
     ],
   },
   {

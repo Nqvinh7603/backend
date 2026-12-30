@@ -63,6 +63,8 @@ export function classifyGuestPreview(path: string): GuestPreview | null {
   if (parts.length === 1 && (parts[0] === "architecture" || parts[0] === "project")) return { kind: "list" };
   // Trang gom Luyện tập (/practice/) và các bài mẫu.
   if (parts[0] === "practice" && (parts.length === 1 || (parts.length === 3 && parts[1] === "sample" && (PRACTICE_SAMPLES as readonly string[]).includes(parts[2])))) return { kind: "list" };
+  // Chạy từng dòng (/practice/trace/): cùng một trang cho mọi người, ví dụ đã ghi sẵn; chạy code riêng thì API đòi đăng nhập.
+  if (parts[0] === "practice" && parts[1] === "trace") return parts.length === 2 ? { kind: "list" } : null;
   if (parts[0] === "practice" && parts[1] === "sql") {
     if (parts.length === 2) return { kind: "list" };
     if (parts.length === 3 && parts[2] !== "data" && parts[2] !== "solution" && SLUG.test(parts[2])) return { kind: "sql", slug: parts[2] };

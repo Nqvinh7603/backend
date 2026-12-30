@@ -31,7 +31,7 @@ describe("practice hub", () => {
   });
 
   it("Given the four groups, Then every kind appears once and beginners meet Java first", () => {
-    expect(HUB_GROUPS.map((group) => group.rows.map((row) => row.key))).toEqual([["java", "sql"], ["review", "incident"], ["miniwallet", "aws"], ["simulations"]]);
+    expect(HUB_GROUPS.map((group) => group.rows.map((row) => row.key))).toEqual([["java", "sql", "trace"], ["review", "incident"], ["miniwallet", "aws"], ["simulations"]]);
   });
 
   it("Given the exercises the API ships, Then the counts on the hub match", () => {

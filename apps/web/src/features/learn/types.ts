@@ -14,7 +14,7 @@ export type TraceFrame = { name: string; line: number; vars: [string, string][] 
 export type TraceObject = { id: number; type: string; fields?: [string, string][]; text?: string };
 export type TraceStep = { line: number; frames: TraceFrame[]; heap: TraceObject[]; out: string };
 
-export type LessonPart = { kind: "html"; html: string } | { kind: "trace"; lines: string[]; steps: TraceStep[]; stdin: string } | { kind: "practice" };
+export type LessonPart = { kind: "html"; html: string } | { kind: "trace"; lines: string[]; steps: TraceStep[]; stdin: string; code: string } | { kind: "practice" };
 
 export const lessonPath = (slug: string) => `/learn/${slug}/`;
 export const PATH_HOME = "/roadmap/";

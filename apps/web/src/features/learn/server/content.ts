@@ -91,5 +91,5 @@ async function readTrace(key: string, traces: ReturnType<typeof prepareLesson>["
   const block = traces.get(key)!;
   const { html } = await renderMarkdown(`\`\`\`java\n${block.code}\`\`\``);
   const steps = JSON.parse(await fs.readFile(path.join(/*turbopackIgnore: true*/ LEARN_DIR, "traces", `${key}.json`), "utf8")) as TraceStep[];
-  return { kind: "trace", lines: codeLines(html), steps, stdin: block.stdin };
+  return { kind: "trace", lines: codeLines(html), steps, stdin: block.stdin, code: block.code };
 }

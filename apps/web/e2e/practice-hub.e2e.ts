@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-// Luyện tập: bốn nhóm, bảy loại bài đều thấy ngay, một nút chính; khách bấm loại sau cổng thì tới bài mẫu, không tới trang đăng nhập.
+// Luyện tập: bốn nhóm, tám loại bài đều thấy ngay, một nút chính; khách bấm loại sau cổng thì tới bài mẫu, không tới trang đăng nhập.
 for (const width of [390, 1440]) {
   test(`bốn nhóm bài, khách mở được bài mẫu, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/practice/");
     await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Viết code", "Đọc và sửa code", "Dự án và hạ tầng", "Mô phỏng"]);
-    await expect(page.locator(".kind")).toHaveCount(7);
+    await expect(page.locator(".kind")).toHaveCount(8);
     await expect(page.locator(".ps-action:visible")).toHaveCount(1);
     await expect(page.locator(".ps-action:visible")).toBeInViewport();
     const review = page.locator("#hub-review");
