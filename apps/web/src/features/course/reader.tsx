@@ -2,7 +2,6 @@ import { ChevronLeft, Clock, Download, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { TableOfContents } from "@/features/posts/components/table-of-contents";
 import type { Heading } from "@/features/posts/server/markdown";
 import { localePath, type Locale } from "@/lib/i18n";
 import { BuyPanel } from "./buy-panel";
@@ -10,40 +9,43 @@ import { courseContent } from "./catalog";
 import { DoneButton } from "./done-button";
 import { coursePath, type CourseSlug } from "./gate";
 import { JoinPanel } from "./join-panel";
+import { StepReader } from "./step-reader";
+import { splitSteps } from "./steps";
 import { courseStrings } from "./strings";
 import { fileHref, formatSize, nextChapter, type ChapterInfo, type ChapterText, type CourseOutline } from "./types";
 
-// Trang đọc một chương: cột chữ như bài viết, mục lục bên phải từ xl, tải mã nguồn ở đầu, đánh dấu xong và chương sau ở cuối.
+// Trang đọc một chương, từng phần một (step-reader.tsx): tải mã nguồn ở phần đầu, đánh dấu xong và chương sau ở phần cuối.
 export function ChapterReader({ locale, course, chapter, html, headings }: { locale: Locale; course: CourseOutline; chapter: ChapterText; html: string; headings: Heading[] }) {
   const t = courseStrings(locale);
   const next = nextChapter(course.chapters, chapter.number);
   return (
-    <article className="px-4 py-8 sm:px-8 lg:py-10">
-      <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:gap-16">
-        <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
-          <ChapterHeader locale={locale} course={course} chapter={chapter} />
-          {chapter.files.length > 0 && (
-            <ul className="mt-5 flex flex-wrap gap-2">
-              {chapter.files.map((file) => (
-                <li key={file.kind} className="min-w-0">
-                  <Button asChild variant="outline">
-                    <a href={fileHref(course.slug, chapter.number, file.kind)} download={file.name}>
-                      <Download aria-hidden="true" />
-                      {courseContent(course.slug as CourseSlug, locale).files[file.kind]}
-                      <span className="font-normal text-muted-foreground tabular-nums">{formatSize(file.size)}</span>
-                    </a>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="mt-6 xl:hidden">
-            <TableOfContents headings={headings} title={t.reader.onThisPage} variant="inline" />
-          </div>
-          <div className="prose mt-8" lang="vi" data-reading dangerouslySetInnerHTML={{ __html: html }} />
-          <div className="mt-12 flex flex-wrap items-center gap-3 border-t border-border pt-6">
-            <DoneButton key={chapter.number} slug={course.slug} chapter={chapter.number} initial={chapter.done} locale={locale} />
-          </div>
+    <StepReader
+      key={chapter.number}
+      locale={locale}
+      course={course}
+      chapter={chapter.number}
+      steps={splitSteps(html, headings)}
+      header={<ChapterHeader locale={locale} course={course} chapter={chapter} />}
+      files={
+        chapter.files.length > 0 && (
+          <ul className="mt-5 flex flex-wrap gap-2">
+            {chapter.files.map((file) => (
+              <li key={file.kind} className="min-w-0">
+                <Button asChild variant="outline">
+                  <a href={fileHref(course.slug, chapter.number, file.kind)} download={file.name}>
+                    <Download aria-hidden="true" />
+                    {courseContent(course.slug as CourseSlug, locale).files[file.kind]}
+                    <span className="font-normal text-muted-foreground tabular-nums">{formatSize(file.size)}</span>
+                  </a>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+      end={
+        <div className="mt-6">
+          <DoneButton key={chapter.number} slug={course.slug} chapter={chapter.number} initial={chapter.done} locale={locale} />
           {!course.access.full && next ? (
             <RestOfCourse locale={locale} course={course} from={next.number} />
           ) : next ? (
@@ -56,13 +58,8 @@ export function ChapterReader({ locale, course, chapter, html, headings }: { loc
             </Link>
           )}
         </div>
-        <aside className="hidden xl:block">
-          <div className="scrollbar-clean sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto pb-6">
-            <TableOfContents headings={headings} title={t.reader.onThisPage} />
-          </div>
-        </aside>
-      </div>
-    </article>
+      }
+    />
   );
 }
 

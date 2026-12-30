@@ -98,6 +98,11 @@ const vi = {
   reader: {
     chapter: (n: number) => `Chương ${n}`,
     onThisPage: "Trong chương này",
+    chapterList: "Các chương của khoá",
+    step: (n: number, total: number) => `Phần ${n}/${total}`,
+    stepNav: "Chuyển phần",
+    back: "Phần trước",
+    forward: "Tiếp",
     markDone: "Đánh dấu đã xong",
     undoDone: "Đã xong, bấm để bỏ",
     signInToSave: "Đăng nhập để lưu tiến độ",
@@ -213,6 +218,11 @@ const en: Strings = {
   reader: {
     chapter: (n) => `Chapter ${n}`,
     onThisPage: "In this chapter",
+    chapterList: "Chapters",
+    step: (n, total) => `Part ${n} of ${total}`,
+    stepNav: "Change part",
+    back: "Back",
+    forward: "Next",
     markDone: "Mark as done",
     undoDone: "Done, press to undo",
     signInToSave: "Sign in to save progress",

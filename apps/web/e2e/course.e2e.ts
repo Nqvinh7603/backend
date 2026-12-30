@@ -111,9 +111,27 @@ test("Given a draft chapter, Then only staff see it", async ({ page, baseURL, co
   await expect(page.getByText("Chương nháp mẫu")).toBeVisible();
 });
 
+test("Given a chapter, When the reader moves on, Then one part shows at a time and Back returns to it", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "buyer");
+  await page.goto(`${LANDING}2/`);
+  const [first, second] = ["1. Mục mẫu", "2. Mục mẫu thứ hai"].map((name) => page.getByRole("heading", { level: 2, name, exact: true }));
+  await expect(page.getByText("Phần 1/2")).toBeVisible();
+  await expect(second).toBeHidden();
+  await page.getByRole("link", { name: "Tiếp: 2. Mục mẫu thứ hai" }).click();
+  await expect(second).toBeInViewport();
+  await expect(first).toBeHidden();
+  await page.goBack();
+  await expect(first).toBeVisible();
+  await page.goto(`${LANDING}2/#2-mục-mẫu-thứ-hai`);
+  await page.reload();
+  await expect(second).toBeVisible();
+});
+
 test("Given a reader, When they mark a chapter done, Then it is saved", async ({ page, baseURL }) => {
   const calls = await as(page, baseURL!, "buyer");
   await page.goto(`${LANDING}2/`);
+  await expect(page.getByRole("button", { name: "Đánh dấu đã xong" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Tiếp: 2. Mục mẫu thứ hai" }).click();
   await page.getByRole("button", { name: "Đánh dấu đã xong" }).click();
   await expect(page.getByRole("button", { name: "Đã xong, bấm để bỏ" })).toBeVisible();
   expect(calls.find((call) => call.path.endsWith("/chapters/2/done"))).toMatchObject({ method: "PUT", body: { done: true } });
