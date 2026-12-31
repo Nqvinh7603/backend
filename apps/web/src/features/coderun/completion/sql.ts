@@ -177,7 +177,13 @@ export const sqlCompletions = (tables: SqlTables, locale: Locale): CompletionSou
     const columns = scope.flatMap((source) => source.columns.map((item) => ((count.get(item.name) ?? 0) > 1 ? column(item, source.table === source.alias ? "" : source.table, 45, `${source.alias}.${item.name}`) : column(item, source.table, 50))));
     if (scope.length === 0) {
       const seen = new Set<string>();
-      for (const table of schema) if (table.isMain) for (const item of table.columns) if (!seen.has(item.name)) seen.add(item.name) && columns.push(column(item, table.name, 30));
+      for (const table of schema.filter((item) => item.isMain)) {
+        for (const item of table.columns) {
+          if (seen.has(item.name)) continue;
+          seen.add(item.name);
+          columns.push(column(item, table.name, 30));
+        }
+      }
     }
     const aliases = scope.filter((item) => item.alias !== item.table).map((item): Suggestion => ({ label: item.alias, type: "table", detail: item.table || undefined, boost: 40, isPlain: true }));
     return { from, options: [...columns, ...aliases, ...functions, ...keywords, ...tableItems(temporary, 10)] };
