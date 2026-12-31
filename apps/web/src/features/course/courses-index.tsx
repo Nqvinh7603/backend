@@ -19,7 +19,7 @@ export function CoursesIndex({ locale, courses }: { locale: Locale; courses: Cou
   return (
     <PageBody className="@container min-h-dvh">
       <PageHeader isHub title={t.index.title} lead={t.index.lead} />
-      <ul className="mt-8 grid gap-5 @min-[40rem]:grid-cols-2 @min-[60rem]:grid-cols-3">
+      <ul className="mt-8 grid gap-5 @min-[40rem]:grid-cols-2 @min-[54rem]:grid-cols-3">
         {ordered.map((course) => (
           <CourseCard key={course.slug} locale={locale} course={course} />
         ))}
@@ -72,8 +72,8 @@ function CourseCard({ locale, course }: { locale: Locale; course: CourseOutline 
               {hasEarlyPrice && <s className="ml-2 text-ui font-normal text-muted-foreground">{formatVnd(listPriceVnd)}</s>}
             </p>
             <div className="mt-4 flex gap-2">
-              {cartPlan && <BuyCourseButton plan={cartPlan} locale={locale} label={t.index.addToCart} className="relative z-10 min-w-0 flex-1" />}
-              <Button asChild size="lg" variant="outline" className={cartPlan ? "relative z-10" : "relative z-10 flex-1"}>
+              {cartPlan && <BuyCourseButton plan={cartPlan} locale={locale} label={t.index.addToCart} className="relative z-10 min-w-0 flex-1 px-3" />}
+              <Button asChild size="lg" variant="outline" className={cartPlan ? "relative z-10 px-3.5" : "relative z-10 flex-1"}>
                 <Link href={localePath(locale, coursePath(course.slug))} prefetch={false} aria-label={`${cartPlan ? t.index.details : t.index.open}: ${content.title}`}>
                   {cartPlan ? t.index.details : t.index.open}
                 </Link>
