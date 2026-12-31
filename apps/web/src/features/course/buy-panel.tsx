@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import { formatVnd } from "@/features/pro/types";
 import type { Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
+import { cn } from "@/lib/utils";
 import { BuyCourseButton } from "./buy-button";
 import { courseStrings } from "./strings";
 import type { CourseOutline } from "./types";
@@ -31,17 +32,17 @@ export function BuyPanel({ locale, course, includes, variant = "default" }: { lo
         </>
       )}
       {includes && course.chapters.length > 0 && (
-        <ul className="mt-4 grid gap-2 border-t border-border pt-4 text-ui text-foreground">
-          {includes.map((item) => (
+        <ul className="mt-5 grid gap-2.5 text-ui text-foreground">
+          {[...includes, t.buy.once].map((item) => (
             <li key={item} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2">
-              <Check className="mt-1 size-4 text-muted-foreground" aria-hidden="true" />
+              <Check className="mt-0.5 size-4 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 text-pretty tabular-nums">{item}</span>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-4 text-ui text-pretty text-muted-foreground">{t.buy.once}</p>
-      {!access.maxUntil && !access.maxFrom && <p className="mt-2 text-ui text-pretty text-muted-foreground">{t.buy.max}</p>}
+      {!includes && <p className="mt-4 text-ui text-pretty text-muted-foreground">{t.buy.once}</p>}
+      {!access.maxUntil && !access.maxFrom && <p className={cn("text-ui text-pretty text-muted-foreground", includes ? "mt-5 border-t border-border pt-4" : "mt-2")}>{t.buy.max}</p>}
     </div>
   );
 }

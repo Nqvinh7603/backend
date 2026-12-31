@@ -1,0 +1,24 @@
+/* Trang Khoá học: hình của khoá (một khung trắng trên nền ngả màu công nghệ), dùng ở thẻ trong danh sách và ở dải đầu trang khoá. */
+.course-mat { --band-panel: var(--card); display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: center; background: color-mix(in srgb, var(--tech) 8%, var(--card)); }
+.dark .course-mat { background: color-mix(in srgb, var(--tech) 12%, var(--card)); }
+.course-shot { width: 100%; max-width: 420px; min-width: 0; margin-inline: auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 14%, var(--border)); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--elevation-card); }
+
+/* Ô logo: nền trắng ở cả hai chế độ vì vài logo (Kafka) chỉ có nét đen. */
+.course-logo { display: grid; width: 36px; height: 36px; place-items: center; border-radius: var(--radius-lg); background: #fff; box-shadow: 0 0 0 1px var(--border-strong); }
+.course-logo img { width: 22px; height: 22px; object-fit: contain; }
+/* Hàng logo trên thẻ. */
+.course-logos { gap: 8px; }
+/* Tám logo vẫn nằm một hàng trên thẻ ở điện thoại. */
+@container (max-width: 30rem) { .course-logos { gap: 4px; } .course-logos > .course-logo { width: 32px; height: 32px; } }
+
+/* Ba bước học: số thứ tự nối nhau bằng một vạch, xếp dọc ở chỗ hẹp và xếp ngang khi đủ rộng. */
+.course-steps { display: grid; }
+.course-steps > li { position: relative; display: grid; min-width: 0; grid-template-columns: 32px minmax(0, 1fr); gap: 0 16px; padding-bottom: 24px; }
+.course-steps > li:last-child { padding-bottom: 0; }
+.course-steps > li:not(:last-child)::before { content: ""; position: absolute; top: 40px; bottom: 8px; left: 15.5px; width: 1px; background: var(--border-strong); }
+.course-step-number { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--border-strong); border-radius: 9999px; font-size: 14px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+@container (min-width: 40rem) {
+  .course-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .course-steps > li { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding-bottom: 0; }
+  .course-steps > li:not(:last-child)::before { top: 15.5px; right: -16px; bottom: auto; left: 40px; width: auto; height: 1px; }
+}

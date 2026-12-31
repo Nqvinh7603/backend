@@ -3,8 +3,8 @@ import { mockApi, users } from "./mock-api";
 
 // Quản trị › Khoá học với API giả: số người tham gia từng khoá, danh sách người học, lọc nằm trong URL, bảng rộng cuộn trong khung.
 const STATS = [
-  { course: "ewallet", title: "Spring Boot thực chiến: xây ví điện tử và deploy lên AWS", free: false, chapters: 14, joined: 3, joined7d: 3, bought: 2, max: 1, trial: 5, started: 4, finished: 0 },
-  { course: "git", title: "Git và GitHub thực chiến khi làm việc cùng AI agent", free: true, chapters: 10, joined: 41, joined7d: 41, bought: 0, max: 0, trial: 0, started: 12, finished: 1 },
+  { course: "ewallet", title: "Làm ví điện tử với Spring Boot, PostgreSQL và AWS", free: false, chapters: 14, joined: 3, joined7d: 3, bought: 2, max: 1, trial: 5, started: 4, finished: 0 },
+  { course: "git", title: "Git và GitHub khi đi làm", free: true, chapters: 10, joined: 41, joined7d: 41, bought: 0, max: 0, trial: 0, started: 12, finished: 1 },
 ];
 const LEARNERS = [
   { userId: 11, name: "Nguyễn Thị Phương Thảo Nguyên", email: "nguoi.hoc.co.email.rat.dai.de.kiem.tra@example.com", course: "git", via: "FREE", joinedAt: "2026-12-26T08:00:00Z", done: 3, chapters: 10, lastChapter: 4, lastReadAt: "2026-12-26T08:30:00Z" },
@@ -31,7 +31,7 @@ for (const { width, theme } of [{ width: 390, theme: "light" }, { width: 1243, t
     await expect(page.getByText("Chưa mở chương nào")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin-courses-${width}-${theme}.png` });
-    await page.getByRole("button", { name: "Xem người học Xây ví" }).click();
+    await page.getByRole("button", { name: "Xem người học Làm ví" }).click();
     await expect(page).toHaveURL(/course=ewallet/);
     await expect(page.getByText("b@example.com")).toBeVisible();
     await expect(page.getByText("Nguyễn Thị Phương Thảo Nguyên")).toHaveCount(0);
