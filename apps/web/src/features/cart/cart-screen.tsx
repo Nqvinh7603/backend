@@ -1,6 +1,6 @@
 "use client";
 
-import { BookMarked, Check, Crown, GraduationCap, Layers, Loader2, X, type LucideIcon } from "lucide-react";
+import { BookMarked, CalendarDays, Check, Clock, Crown, GraduationCap, Layers, Loader2, PackageCheck, QrCode, RotateCcw, Store, Tag, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -11,6 +11,7 @@ import { reportFunnel } from "@/features/activation/funnel";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { LEGAL_PATHS } from "@/features/legal/content";
+import { NotebookCover, type CoverId } from "@/features/notebook/notebook-cover";
 import { isOpenOrder, planDetail } from "@/features/pro/checkout-flow";
 import { createNotebookOrder, getNotebookCatalog, type NotebookId } from "@/features/pro/notebooks";
 import { policyPath } from "@/features/pro/policy";
@@ -55,7 +56,8 @@ function CartFromUrl({ locale, initial }: Props) {
     if (!incomingKey) return;
     saveCart(parseCart(incomingKey));
     reportFunnel("checkout_opened", "upsell");
-    window.history.replaceState(window.history.state, "", pathname);
+    // null chứ không phải history.state: có state của Next thì Next bỏ qua, useSearchParams vẫn trả query cũ và trang kẹt ở khung chờ.
+    window.history.replaceState(null, "", pathname);
   }, [incomingKey, pathname]);
   if (raw === undefined || incomingKey) return <CartSkeleton />;
   return <Cart locale={locale} initial={initial} raw={raw} />;
@@ -156,16 +158,18 @@ function Cart({ locale, initial, raw }: Props & { raw: string }) {
   }
   return (
     <>
-      <OrderView key={product.key} locale={locale} product={product} status={status} isGuest={!user && !isLoading} isReady={isReady} voucher={voucher} isPicking={isPicking} onTogglePicker={() => setPicking((value) => !value)} onStale={reload} />
-      {isPicking && (
-        <section id="cart-picker" aria-labelledby="cart-change" className="mt-10">
-          <h2 id="cart-change" className="text-heading text-foreground">
-            {t.changeTitle}
-          </h2>
-          <p className="mt-1 max-w-prose text-ui text-muted-foreground">{t.changeBody}</p>
-          <Picker locale={locale} products={products} current={product.key} onPick={pick} />
-        </section>
-      )}
+      <Steps labels={t.steps} title={t.stepsLabel} />
+      <OrderView key={product.key} locale={locale} product={product} status={status} isGuest={!user && !isLoading} isReady={isReady} voucher={voucher} isPicking={isPicking} onTogglePicker={() => setPicking((value) => !value)} onStale={reload}
+        picker={
+          isPicking && (
+            <div id="cart-picker" className="mt-5 border-t border-border pt-5">
+              <h3 className="text-item text-foreground">{t.changeTitle}</h3>
+              <p className="mt-1 max-w-prose text-ui text-muted-foreground">{t.changeBody}</p>
+              <Picker locale={locale} products={products} current={product.key} onPick={pick} />
+            </div>
+          )
+        }
+      />
     </>
   );
 }
@@ -194,7 +198,7 @@ function useVoucher(locale: Locale, isSignedIn: boolean, saved: string | undefin
   return { quote: mine?.quote, error: isAuto ? undefined : mine?.error, isChecking: isSignedIn && code !== null && !mine, isRejected: Boolean(mine?.error), isAuto, saved };
 }
 
-function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicking, onTogglePicker, onStale }: { locale: Locale; product: CartProduct; status: ProStatus | null; isGuest: boolean; isReady: boolean; voucher: Voucher; isPicking: boolean; onTogglePicker: () => void; onStale: () => void }) {
+function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicking, picker, onTogglePicker, onStale }: { locale: Locale; product: CartProduct; status: ProStatus | null; isGuest: boolean; isReady: boolean; voucher: Voucher; isPicking: boolean; picker: ReactNode; onTogglePicker: () => void; onStale: () => void }) {
   const t = cartStrings(locale);
   const router = useRouter();
   const [hasAgreed, setAgreed] = useState(() => readConsent() === product.key);
@@ -226,7 +230,6 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
   const percent = percentOff(product.price, product.regular);
   const usesCode = Boolean(product.voucher) && !voucher.isAuto;
   const isTimed = product.kind === "pro" || product.kind === "max" || product.kind === "combo";
-  const Icon = ICONS[product.kind];
   const canOrder = isGuest || (isReady && status?.paymentsEnabled !== false && open?.status !== "PAID_CLAIMED");
 
   async function order() {
@@ -255,65 +258,84 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
   }
 
   return (
-    <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+    <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 rounded-2xl border border-border bg-card shadow-card">
         <section aria-labelledby="cart-item" className="p-5 sm:p-6">
-          <div className="flex items-start gap-4">
-            <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
-              <Icon className="size-6" strokeWidth={1.75} />
-            </span>
+          <h2 id="cart-item" className="text-item text-foreground">
+            {t.item}
+          </h2>
+          <div className="mt-4 flex items-start gap-4 sm:gap-5">
+            <ItemArt product={product} />
             <div className="min-w-0 flex-1">
-              <h2 id="cart-item" className="text-heading text-pretty text-foreground">
-                {product.name}
-              </h2>
+              <h3 className="text-heading text-pretty text-foreground">{product.name}</h3>
               <p className="mt-1 text-ui text-muted-foreground">
                 {t.kinds[product.kind]}, {product.term.toLocaleLowerCase(locale === "vi" ? "vi-VN" : "en-US")}
               </p>
+              <p className="mt-4 text-ui font-medium text-foreground">{t.includes}</p>
+              <ul className="mt-1.5 grid gap-1.5">
+                {product.includes.map((line) => (
+                  <li key={line} className="flex gap-2 text-ui text-foreground">
+                    <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+                    <span className="min-w-0">{line}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <Price product={product} className="shrink-0 text-right max-sm:hidden" />
           </div>
-          <Price product={product} className="mt-4 sm:hidden" />
-          <h3 className="mt-5 text-ui font-semibold text-foreground">{t.includes}</h3>
-          <ul className="mt-2 grid gap-1.5">
-            {product.includes.map((line) => (
-              <li key={line} className="flex gap-2 text-ui text-foreground">
-                <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
-                <span className="min-w-0">{line}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" aria-expanded={isPicking} aria-controls="cart-picker" disabled={isBusy} onClick={onTogglePicker}>
+          <dl className="mt-5 grid grid-cols-3 gap-4 rounded-xl bg-muted px-4 py-3 text-ui tabular-nums">
+            <Cell label={t.price}>
+              {formatVnd(product.price)}
+              {percent > 0 && <s className="block text-meta font-normal text-muted-foreground">{formatVnd(product.regular)}</s>}
+            </Cell>
+            <Cell label={t.quantity}>1</Cell>
+            <Cell label={t.amount} className="text-right">
+              {formatVnd(product.price)}
+            </Cell>
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="outline" aria-expanded={isPicking} aria-controls="cart-picker" disabled={isBusy} onClick={onTogglePicker}>
               {isPicking ? t.keep : t.change}
             </Button>
-            <Button variant="ghost" size="sm" disabled={isBusy} onClick={() => saveCart(null)}>
+            <Button variant="ghost" disabled={isBusy} onClick={() => saveCart(null)}>
               <X />
               {t.remove}
             </Button>
           </div>
+          {picker}
         </section>
 
         <section aria-labelledby="cart-details" className="border-t border-border p-5 sm:p-6">
           <h2 id="cart-details" className="text-item text-foreground">
             {t.details}
           </h2>
-          <dl className="mt-3 divide-y divide-border">
-            <Fact label={t.seller}>
-              SteelReed ({SITE_HOST}).{" "}
-              <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
+          <dl className="mt-2 divide-y divide-border">
+            <Fact icon={PackageCheck} label={t.delivery} answer={t.deliveryHow}>
+              {t.deliveryBody}
+            </Fact>
+            <Fact icon={Clock} label={t.deliveryTime} answer={t.deliveryTimeHow}>
+              {t.deliveryTimeBody}
+            </Fact>
+            <Fact icon={CalendarDays} label={t.term} answer={product.term}>
+              {product.isForever ? t.termForever : t.termTimed}
+            </Fact>
+            <Fact icon={Tag} label={t.promo} answer={percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}>
+              {percent > 0 ? t.promoBody : product.takesVoucher ? t.promoNoneBody : t.noVoucher}
+            </Fact>
+            <Fact icon={QrCode} label={t.payment} answer={t.paymentHow}>
+              {t.paymentBody}
+            </Fact>
+            <Fact icon={RotateCcw} label={t.cancel} answer={t.cancelHow}>
+              {t.cancelBody}
               {isTimed && (
                 <>
-                  {", "}
+                  {" "}
                   <TextLink href={policyPath(locale)}>{proStrings(locale).checkout.policy}</TextLink>
                 </>
               )}
             </Fact>
-            <Fact label={t.delivery}>{t.deliveryBody}</Fact>
-            <Fact label={t.term}>{product.isForever ? t.termForever : t.termTimed(product.term)}</Fact>
-            <Fact label={t.promo}>{percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}</Fact>
-            <Fact label={t.payment}>{t.paymentBody}</Fact>
-            <Fact label={t.hold}>{t.holdBody}</Fact>
-            <Fact label={t.cancel}>{t.cancelBody}</Fact>
+            <Fact icon={Store} label={t.seller} answer={`SteelReed (${SITE_HOST})`}>
+              <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
+            </Fact>
           </dl>
         </section>
       </div>
@@ -329,12 +351,14 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
           <Line label={t.shipping} value={t.shippingFree} />
           <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-border pt-3">
             <dt className="font-semibold text-foreground">{t.total}</dt>
-            <dd data-cart-total className={cn("text-heading font-semibold text-foreground", !isReady && "opacity-60")}>
+            <dd data-cart-total className={cn("text-title font-semibold text-foreground", !isReady && "opacity-60")}>
               {formatVnd(product.price)}
             </dd>
           </div>
         </dl>
-        <p className="mt-1 text-meta text-muted-foreground">{t.bankFee}</p>
+        <p className="mt-1 text-meta text-muted-foreground">
+          {t.holdBody} {t.bankFee}
+        </p>
 
         {open && !isContinuing && (
           <p className="mt-4 rounded-lg bg-muted px-3 py-2 text-ui text-foreground">
@@ -344,7 +368,7 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
         )}
         {status?.paymentsEnabled === false && <p className="mt-4 rounded-lg bg-muted px-3 py-2 text-ui text-foreground">{t.closed}</p>}
 
-        <div className="mt-5 flex items-start gap-3">
+        <div className={cn("mt-5 flex items-start gap-3 rounded-xl border p-4 transition-colors", isAsked && !hasAgreed ? "border-destructive" : hasAgreed ? "border-primary bg-primary-light" : "border-input")}>
           <Checkbox
             id="cart-consent"
             className="mt-0.5"
@@ -495,11 +519,53 @@ function Price({ product, className, isSmall }: { product: CartProduct; classNam
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+// Ba bước mua, đang ở bước 2: người lần đầu vào thấy ngay sau trang này còn gì.
+function Steps({ labels, title }: { labels: string[]; title: string }) {
   return (
-    <div className="grid gap-x-6 gap-y-0.5 py-3 text-ui sm:grid-cols-[9rem_minmax(0,1fr)]">
-      <dt className="font-medium text-foreground">{label}</dt>
-      <dd className="min-w-0 text-muted-foreground">{children}</dd>
+    <ol aria-label={title} className="mt-6 flex items-start gap-2 text-ui sm:items-center sm:gap-3">
+      {labels.map((label, index) => (
+        <li key={label} aria-current={index === 1 ? "step" : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-none sm:flex-row sm:items-center sm:gap-2 sm:not-first:before:mr-1 sm:not-first:before:h-px sm:not-first:before:w-8 sm:not-first:before:bg-border">
+          <span aria-hidden="true" className={cn("flex size-7 shrink-0 items-center justify-center rounded-full border text-meta font-semibold tabular-nums", index === 1 ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground")}>
+            {index === 0 ? <Check className="size-4 text-success" /> : index + 1}
+          </span>
+          <span className={cn("min-w-0", index === 1 ? "font-semibold text-foreground" : "text-muted-foreground")}>{label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function ItemArt({ product }: { product: CartProduct }) {
+  const Icon = ICONS[product.kind];
+  if (product.notebook) return <NotebookCover id={product.notebook as CoverId} className="w-20 shrink-0 rounded-md sm:w-24" />;
+  return (
+    <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground sm:size-20">
+      <Icon className="size-7 sm:size-9" strokeWidth={1.5} />
+    </span>
+  );
+}
+
+function Cell({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("min-w-0", className)}>
+      <dt className="text-meta text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 font-semibold text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+// Mỗi dòng một câu hỏi của người mua: câu trả lời ngắn in đậm, giải thích nằm dưới.
+function Fact({ icon: Icon, label, answer, children }: { icon: LucideIcon; label: string; answer: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-6 gap-y-1 py-4 text-ui sm:grid-cols-[12rem_minmax(0,1fr)]">
+      <dt className="flex items-start gap-2.5 text-muted-foreground">
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
+        <span className="min-w-0">{label}</span>
+      </dt>
+      <dd className="min-w-0 max-sm:pl-6.5">
+        <p className="font-semibold text-foreground">{answer}</p>
+        <p className="mt-0.5 text-muted-foreground">{children}</p>
+      </dd>
     </div>
   );
 }

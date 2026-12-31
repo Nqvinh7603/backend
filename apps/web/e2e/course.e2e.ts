@@ -246,7 +246,7 @@ test("Given a paid chapter, When a guest opens it, Then they read its opening an
 test("Given the free course, Then joining is one press: a guest signs in first, a member who joined reads it, and nobody sees a price", async ({ page, baseURL, context }) => {
   await as(page, baseURL!, "guest");
   await page.goto("/courses/git/2/");
-  await expect(page.getByRole("link", { name: /^Mua/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Mua \d/ })).toHaveCount(0);
   await pressUntil(page, "Tham gia khoá học", new RegExp(`/login/\\?next=${encodeURIComponent("/courses/git/2/?join=1")}$`));
   await page.goto("/courses/git/");
   await page.getByRole("button", { name: "Nhận", exact: true }).click();

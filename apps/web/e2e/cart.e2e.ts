@@ -50,7 +50,7 @@ for (const [width, theme, lang] of [[390, "light", ""], [390, "dark", ""], [1243
     await page.goto(`${lang}/me/pro/?plan=PRO_3M`);
     await expect(page).toHaveURL(new RegExp(`${lang}/cart/$`));
     await expect(total(page)).toHaveText("49.000đ");
-    for (const label of lang ? ["Seller", "Delivery", "Duration", "Discount", "Payment", "Price hold"] : ["Người bán", "Cách nhận", "Thời hạn", "Khuyến mãi", "Cách thanh toán", "Giữ giá"]) await expect(page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) })).toBeVisible();
+    for (const label of lang ? ["Unit price", "Quantity", "Delivery method", "Delivery time", "Duration", "Payment method", "Change or cancel", "Seller"] : ["Đơn giá", "Số lượng", "Cách giao hàng", "Thời gian giao hàng", "Thời hạn sử dụng", "Khuyến mãi", "Cách thanh toán", "Đổi, huỷ đơn", "Người bán"]) await expect(page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).first()).toBeVisible();
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-${width}-${theme}${lang.replace("/", "-")}.png`, fullPage: true });
     const submit = page.getByRole("button", { name: lang ? "Sign in to place the order" : "Đăng nhập để đặt hàng" });
@@ -73,14 +73,14 @@ test("đổi món, bỏ món, icon trên thanh đầu trang theo giỏ", async (
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-empty.png`, fullPage: true });
   await page.goto("/cart/?plan=PRO_3M");
   await expect(page.getByRole("link", { name: "Giỏ hàng, có 1 món" })).toBeVisible();
-  await page.getByRole("button", { name: "Đổi món khác" }).click();
+  await page.getByRole("button", { name: "Sửa đơn, chọn món khác" }).click();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-change.png`, fullPage: true });
   await page.locator("#cart-picker").getByRole("button", { name: /Pro 12 tháng/ }).click();
   await expect(page.locator("#cart-picker")).toHaveCount(0);
   await expect(total(page)).toHaveText("199.000đ");
   await page.reload();
   await expect(total(page)).toHaveText("199.000đ");
-  await page.getByRole("button", { name: "Bỏ khỏi giỏ" }).click();
+  await page.getByRole("button", { name: "Xoá khỏi giỏ" }).click();
   await expect(page.getByRole("heading", { name: "Giỏ hàng đang trống" })).toBeVisible();
 });
 
@@ -98,7 +98,7 @@ test("đăng nhập xong: ô vẫn tích, mã được trừ, đặt hàng tạo
   const calls = await mock(page, { signedIn: true });
   await page.goto(next);
   await expect(total(page)).toHaveText("119.000đ");
-  await expect(page.getByText("Mã TET20 giảm 20%")).toBeVisible();
+  await expect(page.getByText("Mã TET20, giảm 20%")).toBeVisible();
   await expect(consent(page)).toBeChecked();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-member.png`, fullPage: true });
   await page.getByRole("button", { name: "Đặt hàng", exact: true }).click();
