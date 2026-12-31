@@ -20,7 +20,7 @@ export default async function CartPage({ params }: PageProps<"/[lang]/cart">) {
   if (!isLocale(lang)) notFound();
   const t = cartStrings(lang);
   return (
-    <PageBody className="max-w-[68rem]">
+    <PageBody className="max-w-[80rem]">
       <PageHeader title={t.title} lead={t.lead} />
       <CartScreen locale={lang} initial={await getCartCatalog(lang)} />
     </PageBody>

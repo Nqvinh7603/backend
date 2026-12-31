@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type Choice = { value: string; title: string; price?: string; was?: string; note?: string };
+export type Choice = { value: string; title: string; price?: string; was?: string; note?: string; art?: ReactNode };
 
 // Nhóm lựa chọn bày sẵn ra, bấm một lần là đổi. Radio thật của trình duyệt nên phím mũi tên và trình đọc màn hình chạy sẵn.
 export function ChoiceTiles({ name, legend, aside, value, choices, onChange, disabled, className }: { name: string; legend: string; aside?: ReactNode; value: string; choices: Choice[]; onChange: (value: string) => void; disabled?: boolean; className?: string }) {
@@ -24,7 +24,10 @@ export function ChoiceTiles({ name, legend, aside, value, choices, onChange, dis
             )}
           >
             <input type="radio" name={name} value={choice.value} checked={choice.value === value} onChange={() => onChange(choice.value)} className="absolute size-px appearance-none opacity-0" />
-            <span className="text-ui font-medium text-pretty text-foreground">{choice.title}</span>
+            <span className={cn("text-ui font-medium text-pretty text-foreground", choice.art && "flex min-h-14 items-center justify-between gap-3 text-item font-semibold")}>
+              {choice.title}
+              {choice.art}
+            </span>
             {choice.price && (
               <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
                 <span className="text-item font-semibold text-foreground">{choice.price}</span>
