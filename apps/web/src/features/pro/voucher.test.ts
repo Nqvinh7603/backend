@@ -86,6 +86,13 @@ describe("autoVoucher", () => {
     expect(autoVoucher(Date.parse("2026-12-28T00:00:00+07:00"))).toBeNull();
     expect(autoVoucher(Date.parse("2026-12-13T23:59:00+07:00"))).toBeNull();
   });
+
+  it("điền NAMMOI2027 từ 00:00 01/01 tới hết 23:59 10/01/2027 (giờ Việt Nam), ngoài khung thì không", () => {
+    expect(autoVoucher(Date.parse("2026-12-31T23:59:59+07:00"))).toBeNull();
+    expect(autoVoucher(Date.parse("2027-01-01T00:00:00+07:00"))).toBe("NAMMOI2027");
+    expect(autoVoucher(Date.parse("2027-01-10T23:59:00+07:00"))).toBe("NAMMOI2027");
+    expect(autoVoucher(Date.parse("2027-01-11T00:00:00+07:00"))).toBeNull();
+  });
 });
 
 describe("Given a code filled in for one plan", () => {
@@ -99,6 +106,29 @@ describe("Given a code filled in for one plan", () => {
   it("When the buyer picks another plan, Then the order goes without the code instead of being refused", () => {
     expect(voucherForPlan(quote, "MAX_3M")).toBeUndefined();
     expect(voucherForPlan(null, "MAX_3M")).toBeUndefined();
+  });
+});
+
+describe("Given a percentage code for several plans", () => {
+  const line = (plan: string, regularVnd: number, finalVnd: number) => ({ plan, regularVnd, promoVnd: null, voucherVnd: finalVnd, finalVnd, applied: "voucher" as const, error: null });
+  const newYear: VoucherQuote = {
+    code: "NAMMOI2027",
+    plans: [line("PRO_3M", 149_000, 119_000), line("MAX_1M", 149_000, 119_000), line("MAX_3M", 349_000, 279_000), line("MAX_12M", 899_000, 719_000), { ...line("PRO_12M", 349_000, 349_000), voucherVnd: null, applied: "none", error: "voucher_plan" }],
+  };
+
+  it.each(["PRO_3M", "MAX_1M", "MAX_3M", "MAX_12M"])("When %s is picked, Then the order carries the code and the page says 20%%", (code) => {
+    const plan = newYear.plans.find((item) => item.plan === code)!;
+    const shown = planPrice({ code, name: code, priceVnd: plan.regularVnd, months: 1, promo: null }, newYear);
+    expect(shown).toMatchObject({ price: plan.finalVnd, applied: "voucher" });
+    expect(percentOff(shown.price, shown.regular)).toBe(20);
+    expect(voucherForPlan(newYear, code)).toBe("NAMMOI2027");
+    expect(codeElsewhere(newYear, code)).toBeNull();
+  });
+
+  it("When Pro 12 months is picked, Then the order goes without the code at the list price", () => {
+    expect(voucherForPlan(newYear, "PRO_12M")).toBeUndefined();
+    expect(planPrice({ code: "PRO_12M", name: "", priceVnd: 349_000, months: 12, promo: null }, newYear).price).toBe(349_000);
+    expect(showsCodeError(newYear, "voucher_plan", Date.parse("2027-01-05T10:00:00+07:00"))).toBe(false);
   });
 });
 
