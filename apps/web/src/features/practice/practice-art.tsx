@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { CoverId } from "@/features/notebook/notebook-cover";
 import { TechMark } from "@/features/interview/tech-logo";
+import { cn } from "@/lib/utils";
 import type { HubRowKey } from "./practice-hub-model";
 import "@/features/notebook/book-colors.css";
 import "@/features/notebook/notebook.css";
@@ -84,7 +85,8 @@ const OWN: Partial<Record<HubRowKey, ReactNode>> = {
 const SHARED = { simulations: "distributed", sql: "database", java: "java" } as const;
 
 export function PracticeArt({ kind, className }: { kind: HubRowKey; className?: string }) {
-  if (kind in SHARED) return <TechMark art={SHARED[kind as keyof typeof SHARED]} className={className} />;
+  // Logo Kafka màu đen: nền tối thì đảo sang bản trắng, như bản trắng của chính hãng.
+  if (kind in SHARED) return <TechMark art={SHARED[kind as keyof typeof SHARED]} className={cn(className, kind === "simulations" && "dark:invert-[.9]")} />;
   return (
     <svg viewBox="0 0 200 160" className={className} aria-hidden="true" focusable="false">
       {OWN[kind]}

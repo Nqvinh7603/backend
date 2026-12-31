@@ -9,6 +9,8 @@
 /* Còi báo sự cố đi với màu cam của cảnh báo. */
 [data-art="incident"][data-nb-book] { --tech: #e58a00; }
 .kind-link { outline: none; }
+/* Tên ô không được là khung định vị, nếu không vùng bấm chỉ còn đúng dòng tên thay vì cả ô. */
+.kind .tt-title { position: static; }
 .kind-link::after { position: absolute; inset: 0; z-index: 2; border-radius: inherit; content: ""; }
 .kind:has(.kind-link:focus-visible) { outline: 2px solid var(--ring); }
 /* Hình vẽ (không phải logo) của loại bài đậm và gọn hơn hình chung, cho to bằng logo. */
