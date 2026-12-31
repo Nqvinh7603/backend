@@ -22,9 +22,9 @@ CHƯA ĐẠT bài 03: còn 5 trên 9 mục`;
 
 export const git: CourseEntry = {
   vi: {
-    metaTitle: "Khoá học Git và GitHub khi đi làm, miễn phí",
+    metaTitle: "Khoá học Git và GitHub thực chiến, miễn phí",
     metaDescription: "Khoá Git và GitHub miễn phí cho lập trình viên: đọc diff, xử lý conflict, khôi phục code, dùng worktree và cấu hình CI. Bài tập chấm tự động trên máy bạn, đã chạy trên macOS và Linux.",
-    title: "Git và GitHub khi đi làm",
+    title: "Git và GitHub thực chiến",
     lead: "Bạn học commit, đọc diff, xử lý conflict, khôi phục code và cấu hình CI. Bài tập làm ngay trên máy, với những lỗi do công cụ AI gây ra.",
     pitch: "Đọc diff, xử lý conflict, khôi phục code và cấu hình CI với GitHub Actions. Không cần biết Java.",
     tint: LOGOS.git.color,
@@ -59,9 +59,9 @@ export const git: CourseEntry = {
     files: { starter: "Bộ bài tập", solution: "Lời giải" },
   },
   en: {
-    metaTitle: "Free course: Git and GitHub at work",
+    metaTitle: "Free course: Git and GitHub in practice",
     metaDescription: "A free Git and GitHub course for developers: read diffs, resolve conflicts, recover code, use worktrees and set up CI. Exercises are graded on your machine and were run on macOS and Linux.",
-    title: "Git and GitHub at work",
+    title: "Git and GitHub in practice",
     lead: "You learn to commit, read diffs, resolve conflicts, recover code and set up CI. The exercises run on your machine and use mistakes made by AI tools.",
     pitch: "Read diffs, resolve conflicts, recover code and set up CI with GitHub Actions. No Java needed.",
     tint: LOGOS.git.color,

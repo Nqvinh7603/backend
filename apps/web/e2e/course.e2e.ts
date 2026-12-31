@@ -214,14 +214,14 @@ test("Given a course without a published chapter, Then it shows the not-found pa
   // Khung trang gửi đi trước khi API trả lời nên mã vẫn là 200; máy tìm kiếm được báo noindex.
   await page.goto("/courses/enterprise/");
   await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
-  await expect(page.getByRole("heading", { name: /Làm dự án công ty/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Spring Boot thực chiến/ })).toHaveCount(0);
   await page.goto("/courses/");
   await expect(page.getByRole("article")).toHaveCount(3);
   await page.context().addCookies([{ name: "SESSION", value: "valid-course-next-1", url: baseURL! }]);
   await page.goto("/courses/");
   await expect(page.getByRole("article")).toHaveCount(4);
-  await page.getByRole("link", { name: "Xem khoá học: Làm dự án công ty với Spring Boot" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Làm dự án công ty/);
+  await page.getByRole("link", { name: "Xem khoá học: Spring Boot thực chiến" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Spring Boot thực chiến/);
   await page.getByRole("button", { name: "Yêu cầu sửa" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Đúng. Bản cũ vẫn ghi vào cột customer." })).toBeVisible();
 });

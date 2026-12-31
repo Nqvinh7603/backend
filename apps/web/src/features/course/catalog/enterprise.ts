@@ -10,9 +10,9 @@ const LOGOS = {
 // Số trong bảng lấy từ kết quả chạy từng chương của khoá, ngày 31/12/2026 (PostgreSQL 19, Spring Boot 4.2.1, Java 25).
 export const enterprise: CourseEntry = {
   vi: {
-    metaTitle: "Khoá học làm dự án công ty với Spring Boot",
+    metaTitle: "Khoá học Spring Boot thực chiến",
     metaDescription: "Chín ticket trên một dịch vụ đơn hàng Spring Boot và PostgreSQL có sẵn code, test và dữ liệu cũ: lệch múi giờ, đổi bảng, đổi API, N+1 query, feature flag. Chương 1 miễn phí.",
-    title: "Làm dự án công ty với Spring Boot",
+    title: "Spring Boot thực chiến",
     lead: "Bạn nhận chín ticket trên một dịch vụ đơn hàng đã có sẵn code, test và dữ liệu cũ. Mỗi ticket có một bản sửa làm dở để bạn kiểm lại rồi sửa cho đúng.",
     pitch: "Nhận ticket trong một dự án có sẵn: sửa lỗi, đổi bảng và API khi bản cũ còn chạy, tìm truy vấn chậm, mở tính năng cho 10% khách.",
     tint: LOGOS.postgres.color,
@@ -63,9 +63,9 @@ export const enterprise: CourseEntry = {
     files: { starter: "Code của chương", solution: "Lời giải" },
   },
   en: {
-    metaTitle: "Course: Spring Boot on a company project",
+    metaTitle: "Course: Spring Boot in practice",
     metaDescription: "Nine tickets on a Spring Boot and PostgreSQL order service that already has code, tests and old data: time zones, table changes, API changes, N+1 queries, feature flags. Chapter 1 is free.",
-    title: "Spring Boot on a company project",
+    title: "Spring Boot in practice",
     lead: "You take nine tickets on an order service that already has code, tests and old data. Each ticket comes with an unfinished fix for you to check and correct.",
     pitch: "Take tickets in an existing project: fix bugs, change tables and APIs while the old version runs, find slow queries, open a feature to 10% of customers.",
     tint: LOGOS.postgres.color,

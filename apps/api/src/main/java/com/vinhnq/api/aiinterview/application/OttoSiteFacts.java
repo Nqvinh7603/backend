@@ -135,8 +135,8 @@ public class OttoSiteFacts {
 							: ", mua một lần giữ mãi, chương 1 miễn phí. Không nằm trong gói Pro nào, kể cả Pro trọn đời. Mọi "
 									+ "gói Pro Max (1, 3 và 12 tháng) đã gồm khoá này trong lúc gói còn hạn.\n");
 			}
-			b.append(en ? "- Course \"Git and GitHub at work\" (" + p + "/courses/git/): free for members\n"
-					: "- Khoá học Git và GitHub khi đi làm (/courses/git/): miễn phí cho thành viên\n");
+			b.append(en ? "- Course \"Git and GitHub in practice\" (" + p + "/courses/git/): free for members\n"
+					: "- Khoá học Git và GitHub thực chiến (/courses/git/): miễn phí cho thành viên\n");
 			b.append(en ? "- Course \"Spring Boot code review\" (" + p + "/courses/review/): free for members\n"
 					: "- Khoá học Review code Spring Boot (/courses/review/): miễn phí cho thành viên\n");
 		}

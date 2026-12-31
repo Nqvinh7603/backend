@@ -28,7 +28,7 @@ const vi = {
   },
   index: {
     metaTitle: "Khoá học backend: Spring Boot, Git và review code",
-    metaDescription: "Các khoá học của SteelReed: làm ví điện tử với Spring Boot rồi deploy lên AWS, Git và GitHub khi đi làm, review code Spring Boot. Bài chấm tự động ngay trên máy bạn.",
+    metaDescription: "Các khoá học của SteelReed: làm ví điện tử với Spring Boot rồi deploy lên AWS, Git và GitHub thực chiến, review code Spring Boot. Bài chấm tự động ngay trên máy bạn.",
     title: "Khoá học",
     lead: "Mỗi chương có một bài thực hành trên máy của bạn. Chương 1 đọc miễn phí, không cần tài khoản.",
     open: "Xem khoá học",
@@ -148,7 +148,7 @@ const en: Strings = {
   },
   index: {
     metaTitle: "Backend courses: Spring Boot, Git and code review",
-    metaDescription: "SteelReed courses: build an e-wallet with Spring Boot and deploy it to AWS, Git and GitHub at work, Spring Boot code review. Exercises are graded automatically on your machine.",
+    metaDescription: "SteelReed courses: build an e-wallet with Spring Boot and deploy it to AWS, Git and GitHub in practice, Spring Boot code review. Exercises are graded automatically on your machine.",
     title: "Courses",
     lead: "Every chapter has an exercise to do on your machine. Chapter 1 is free, no account needed.",
     open: "See the course",
