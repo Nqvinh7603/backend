@@ -36,6 +36,9 @@ async function as(page: Page, baseURL: string, role: Role, shop: Shop = { order:
     if (path === "/api/pro/status") return route.fulfill({ json: { tier: "MEMBER", bypass: false, entitlement: shop.entitlement ?? null, lifetime: shop.lifetime, request: null, paymentsEnabled: true, autoConfirm: true, plans: PLANS, order: shop.order, course: shop.owned ? null : COURSE } });
     // Ưu đãi đang chạy tự áp mã của nó; API thật luôn trả danh sách gói.
     if (path.startsWith("/api/pro/vouchers/")) return route.fulfill({ json: { code: path.split("/").pop(), plans: [] } });
+    if (path === "/api/pro/plans") return route.fulfill({ json: { plans: PLANS, combo: null, deals: [] } });
+    // Giỏ hàng đọc khoá đang bán (HTML dựng lúc build không có giá).
+    if (path === "/api/courses/ewallet") return route.fulfill({ json: { slug: "ewallet", title: COURSE.name, plan: COURSE.code, priceVnd: COURSE.priceVnd, listPriceVnd: COURSE.priceVnd } });
     if (path.endsWith("/done")) return route.fulfill({ status: 204 });
     return route.fulfill({ json: path.includes("/pro/orders") ? [] : {} });
   });

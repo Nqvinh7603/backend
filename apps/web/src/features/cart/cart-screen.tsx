@@ -32,6 +32,8 @@ const KINDS: CartKind[] = ["pro", "max", "combo", "course", "notebook"];
 // Khách tích đồng ý rồi mới đi đăng nhập: quay lại thì ô vẫn tích, đúng món đó. Chỉ trong tab này.
 const CONSENT_KEY = "sr_cart_ok";
 
+const NO_CATALOG: CartCatalog = { plans: [], deals: [], combo: null, courses: [], notebooks: [] };
+
 type Props = { locale: Locale; initial: CartCatalog | null };
 
 export function CartScreen(props: Props) {
@@ -72,7 +74,7 @@ function Cart({ locale, initial, raw }: Props & { raw: string }) {
   const t = cartStrings(locale);
   const { user, isLoading } = useCurrentUser();
   const { status, readAt, error: statusError, reload } = useProStatus(locale, Boolean(user));
-  const [catalog, setCatalog] = useState(initial);
+  const [loaded, setCatalog] = useState(initial);
   const [loadFailed, setLoadFailed] = useState(false);
   const [myBooks, setMyBooks] = useState<CartNotebook[] | null>(null);
   const [isPicking, setPicking] = useState(false);
@@ -94,7 +96,7 @@ function Cart({ locale, initial, raw }: Props & { raw: string }) {
     if (userId === null) return;
     let isLive = true;
     getNotebookCatalog(locale)
-      .then((mine) => isLive && setMyBooks([...(mine.combo ? [mine.combo] : []), ...mine.notebooks]))
+      .then((mine) => isLive && setMyBooks([...(mine.combo ? [mine.combo] : []), ...(mine.notebooks ?? [])]))
       .catch(() => undefined);
     return () => {
       isLive = false;
@@ -106,6 +108,8 @@ function Cart({ locale, initial, raw }: Props & { raw: string }) {
   // Đã biết ai đang xem và giá của riêng họ chưa. Khách: giá chung là đủ.
   const isReady = !isLoading && (!user || status !== null || statusError !== null) && !voucher.isChecking;
 
+  // Giá chung không tải được nhưng đã có giá của thành viên thì vẫn đặt được gói.
+  const catalog = loaded ?? (loadFailed && status ? NO_CATALOG : null);
   if (!catalog) {
     if (!loadFailed) return <CartSkeleton />;
     return (

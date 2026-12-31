@@ -14,11 +14,12 @@ export async function loadCatalog(locale: Locale): Promise<CartCatalog> {
     getNotebookCatalog(locale).catch(() => null),
     ...COURSE_SLUGS.map((slug) => api<CourseOutline>(`/courses/${slug}`).catch(() => null)),
   ]);
+  if (!Array.isArray(pricing.plans)) throw new Error("no plans");
   return {
     plans: pricing.plans,
     deals: parseDeals(pricing.deals),
     combo: pricing.combo ?? null,
     courses: outlines.flatMap((item) => (item?.plan && item.priceVnd ? [{ slug: item.slug, plan: item.plan, name: item.title, priceVnd: item.priceVnd, listPriceVnd: item.listPriceVnd ?? item.priceVnd }] : [])),
-    notebooks: books ? [...(books.combo ? [books.combo] : []), ...books.notebooks] : [],
+    notebooks: [...(books?.combo ? [books.combo] : []), ...(books?.notebooks ?? [])],
   };
 }

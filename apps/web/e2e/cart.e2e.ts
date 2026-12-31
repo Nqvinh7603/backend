@@ -8,6 +8,8 @@ const plans = [
   { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 149_000, months: 3, tier: "PRO" },
   { code: "MAX_3M", name: "Max 3 tháng", priceVnd: 349_000, months: 3, tier: "MAX" },
 ];
+// Bảng giá công khai: đúng số của scripts/mock-session-api.mjs, vì HTML có thể đã mang giá từ đó.
+const publicPlans = [{ code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79_000, months: 3, promo: { priceVnd: 49_000, remaining: 100, endsAt: null } }, { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199_000, months: 12, promo: null }, { code: "MAX_1M", name: "Pro Max 1 tháng", priceVnd: 99_000, months: 1, promo: null, tier: "MAX" }];
 const books = [{ id: "all", plan: "NB_ALL", name: "Trọn bộ 7 sổ tay", priceVnd: 99_000 }, { id: "java-core", plan: "NB_JAVA_CORE", name: "Sổ tay Java Core", priceVnd: 29_000 }];
 const total = (page: Page) => page.locator("[data-cart-total]");
 const consent = (page: Page) => page.getByRole("checkbox", { name: /đồng ý|agree/ });
@@ -20,12 +22,12 @@ async function mock(page: Page, { signedIn = false, status = {} as object } = {}
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/me") return signedIn ? route.fulfill({ json: { id: 9, email: "member@example.com", name: "Thành viên", role: { key: "MEMBER", name: "Member", rank: 10 }, permissions: [], tier: "MEMBER", features: {} } }) : route.fulfill({ status: 401, json: {} });
-    if (path === "/api/pro/plans") return route.fulfill({ json: { plans, combo: null, deals: [] } });
+    if (path === "/api/pro/plans") return route.fulfill({ json: { plans: publicPlans, combo: null, deals: [] } });
     if (path === "/api/notebooks/catalog") return route.fulfill({ json: { notebooks: [books[1]], combo: books[0], paymentsEnabled: true } });
     if (path === "/api/pro/status") return route.fulfill({ json: { tier: "MEMBER", bypass: false, entitlement: null, request: null, paymentsEnabled: true, autoConfirm: true, plans, order, ...status } });
     if (path.startsWith("/api/pro/vouchers/")) {
       const code = path.split("/").pop();
-      if (code !== "TET20") return route.fulfill({ status: 404, json: { code: "voucher_invalid" } });
+      if (code !== "TET20") return route.fulfill({ status: 404, json: { error: "voucher_invalid" } });
       return route.fulfill({ json: { code, plans: plans.map((plan) => ({ plan: plan.code, regularVnd: plan.priceVnd, promoVnd: null, voucherVnd: plan.code === "PRO_3M" ? 119_000 : null, finalVnd: plan.code === "PRO_3M" ? 119_000 : plan.priceVnd, applied: plan.code === "PRO_3M" ? "voucher" : "none", error: plan.code === "PRO_3M" ? null : "voucher_plan" })) } });
     }
     if (request.method() === "POST" && path.endsWith("/orders")) {
@@ -45,9 +47,9 @@ for (const [width, theme, lang] of [[390, "light", ""], [390, "dark", ""], [1243
     await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
     await page.setViewportSize({ width, height: 900 });
     const calls = await mock(page);
-    await page.goto(`${lang}/me/pro/?plan=PRO_7D`);
+    await page.goto(`${lang}/me/pro/?plan=PRO_3M`);
     await expect(page).toHaveURL(new RegExp(`${lang}/cart/$`));
-    await expect(total(page)).toHaveText("19.000đ");
+    await expect(total(page)).toHaveText("49.000đ");
     for (const label of lang ? ["Seller", "Delivery", "Duration", "Discount", "Payment", "Price hold"] : ["Người bán", "Cách nhận", "Thời hạn", "Khuyến mãi", "Cách thanh toán", "Giữ giá"]) await expect(page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) })).toBeVisible();
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-${width}-${theme}${lang.replace("/", "-")}.png`, fullPage: true });
@@ -57,7 +59,7 @@ for (const [width, theme, lang] of [[390, "light", ""], [390, "dark", ""], [1243
     await expect(page).toHaveURL(/\/cart\/$/);
     await consent(page).click();
     await submit.click();
-    await expect(page).toHaveURL(new RegExp(`${lang}/login/\\?next=${encodeURIComponent(`${lang}/cart/?plan=PRO_7D`)}$`));
+    await expect(page).toHaveURL(new RegExp(`${lang}/login/\\?next=${encodeURIComponent(`${lang}/cart/?plan=PRO_3M`)}$`));
     expect(calls).toEqual([]);
   });
 }
@@ -69,15 +71,15 @@ test("đổi món, bỏ món, icon trên thanh đầu trang theo giỏ", async (
   await expect(page.getByRole("heading", { name: "Giỏ hàng đang trống" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Giỏ hàng", exact: true })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-empty.png`, fullPage: true });
-  await page.goto("/cart/?plan=PRO_7D");
+  await page.goto("/cart/?plan=PRO_3M");
   await expect(page.getByRole("link", { name: "Giỏ hàng, có 1 món" })).toBeVisible();
   await page.getByRole("button", { name: "Đổi món khác" }).click();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-change.png`, fullPage: true });
-  await page.locator("#cart-picker").getByRole("button", { name: /3 tháng/ }).last().click();
+  await page.locator("#cart-picker").getByRole("button", { name: /Pro 12 tháng/ }).click();
   await expect(page.locator("#cart-picker")).toHaveCount(0);
-  await expect(total(page)).not.toHaveText("19.000đ");
+  await expect(total(page)).toHaveText("199.000đ");
   await page.reload();
-  await expect(total(page)).not.toHaveText("19.000đ");
+  await expect(total(page)).toHaveText("199.000đ");
   await page.getByRole("button", { name: "Bỏ khỏi giỏ" }).click();
   await expect(page.getByRole("heading", { name: "Giỏ hàng đang trống" })).toBeVisible();
 });
