@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { plain } from "./parts";
 import { objectSlots, show } from "./replay";
 import type { TraceStrings } from "./strings";
 import type { Snapshot, WireObject, WireValue } from "./types";
@@ -19,7 +20,7 @@ export function Memory({ text, step, changed }: { text: TraceStrings; step: Snap
           {text.stack} <span>{step.thread === "main" ? text.stackNote : text.thread(step.thread)}</span>
         </p>
         {step.frames.length === 0 ? (
-          <p className="tm-none">{text.say.end}</p>
+          <p className="tm-none">{plain(text.say.end)}</p>
         ) : (
           <ol className="tm-list">
             {step.frames.map((frame, at) => (
@@ -31,7 +32,7 @@ export function Memory({ text, step, changed }: { text: TraceStrings; step: Snap
                 {frame.vars.length === 0 ? (
                   <p className="tm-none">{text.noVars}</p>
                 ) : (
-                  <dl>
+                  <dl className="tm-vars">
                     {frame.vars.map(([name, item]) => (
                       <div key={name} className="tm-row">
                         <dt>{name}</dt>
@@ -48,7 +49,7 @@ export function Memory({ text, step, changed }: { text: TraceStrings; step: Snap
       {step.statics.length > 0 && (
         <section aria-label={text.statics}>
           <p className="tm-label">{text.statics}</p>
-          <dl className="tm-box">
+          <dl className="tm-box tm-vars">
             {step.statics.map(([name, item]) => (
               <div key={name} className="tm-row">
                 <dt>{name}</dt>
@@ -63,7 +64,7 @@ export function Memory({ text, step, changed }: { text: TraceStrings; step: Snap
           <p className="tm-label">
             {text.heap} <span>{text.heapNote}</span>
           </p>
-          <ul className="tm-list">
+          <ul className="tm-list tm-heap">
             {step.heap.map((object) => (
               <li key={object.i} className="tm-box" data-hot={hot === object.i || undefined} data-changed={changed.has(`o:${object.i}`) || undefined}>
                 <p className="tm-name">
@@ -103,7 +104,7 @@ function Body({ text, object, changed, render }: { text: TraceStrings; object: W
   }
   return (
     <>
-      <dl>
+      <dl className="tm-vars">
         {slots.map(([slot, item], index) => (
           <div key={index} className="tm-row">
             <dt>{slot}</dt>

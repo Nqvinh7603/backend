@@ -22,7 +22,9 @@ import org.springframework.stereotype.Component;
  * The {@code Main.java} a trace job sends to the sandbox. The sandbox only accepts one source file and has no
  * libraries, so the tracer ({@code com.vinhnq.tracer}, compiled with this application) travels inside it: its class
  * files are deflated, Base64-encoded into string constants, and defined by a small class loader when the job starts.
- * Built once; the learner's code is not part of it (that goes in as stdin).
+ * Built once, on first use (a tracer that outgrew the sandbox's source limit must fail trace requests, not the whole
+ * application at start-up; TraceBundleTest fails the build long before that). The learner's code is not part of it
+ * (that goes in as stdin).
  */
 @Component
 public class TraceBundle {
@@ -31,14 +33,20 @@ public class TraceBundle {
 
 	private static final int CHUNK = 12_000;
 
-	private final String source;
-
-	public TraceBundle() {
-		this.source = build();
-	}
+	private volatile String source;
 
 	public String source() {
-		return source;
+		String built = source;
+		if (built == null) {
+			synchronized (this) {
+				built = source;
+				if (built == null) {
+					built = build();
+					source = built;
+				}
+			}
+		}
+		return built;
 	}
 
 	private static String build() {

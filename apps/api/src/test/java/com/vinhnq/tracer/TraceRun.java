@@ -53,21 +53,50 @@ public final class TraceRun {
 	}
 
 	static JsonNode run(String source, String stdin, long budgetMs) throws Exception {
+		JsonNode trace = JSON.readTree(raw(source, stdin, budgetMs));
+		// Mọi chương trình trong test đều phải chèn được đầy đủ; "partial" nghĩa là đã phải lùi về mức thấp hơn.
+		if (trace.has("partial")) {
+			throw new AssertionError("tracer fell back to a lower instrumentation level");
+		}
+		return trace;
+	}
+
+	/** Đúng những byte tracer in ra stdout. */
+	static String raw(String source, String stdin, long budgetMs) throws Exception {
 		List<String> command = new ArrayList<>(sandboxJvm());
 		command.add("-Dtrace.budgetMs=" + budgetMs);
 		command.add("-cp");
 		command.add(new File(Tracer.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getPath());
 		command.add(Tracer.class.getName());
-		return JSON.readTree(exec(command, stdin(source, stdin)));
+		return exec(command, stdin(source, stdin));
 	}
 
-	/** Giá trị cuối cùng đã ghi cho biến {@code name} (chữ như trình duyệt hiện), hoặc null. */
+	private static String text(JsonNode value) {
+		return value.isNull() ? "null" : value.isNumber() ? "#" + value.asInt() : value.asString();
+	}
+
+	/** Giá trị cuối cùng đã ghi cho biến {@code name} (chữ như trình duyệt hiện; object là {@code #id}), hoặc null. */
 	static String last(JsonNode trace, String name) {
 		String value = null;
 		for (JsonNode step : trace.get("steps")) {
-			for (JsonNode pair : step.path("v")) {
+			for (String list : List.of("v", "u")) {
+				for (JsonNode pair : step.path(list)) {
+					if (pair.get(0).asString().equals(name)) {
+						value = text(pair.get(1));
+					}
+				}
+			}
+		}
+		return value;
+	}
+
+	/** Giá trị cuối cùng của biến static (hoặc biến ngoài hàm của file chỉ có hàm) {@code name}. */
+	static String lastStatic(JsonNode trace, String name) {
+		String value = null;
+		for (JsonNode step : trace.get("steps")) {
+			for (JsonNode pair : step.path("s")) {
 				if (pair.get(0).asString().equals(name)) {
-					value = pair.get(1).isNull() ? "null" : pair.get(1).isNumber() ? "#" + pair.get(1).asInt() : pair.get(1).asString();
+					value = text(pair.get(1));
 				}
 			}
 		}
@@ -88,6 +117,17 @@ public final class TraceRun {
 			lines.add(step.get("l").asInt());
 		}
 		return lines;
+	}
+
+	/** Các bước mở một ngăn mới của hàm {@code method} (tên như bài học viết: {@code tong()}). */
+	static List<JsonNode> calls(JsonNode trace, String method) {
+		List<JsonNode> calls = new ArrayList<>();
+		for (JsonNode step : trace.get("steps")) {
+			if (step.path("m").asString("").equals(method)) {
+				calls.add(step);
+			}
+		}
+		return calls;
 	}
 
 	/** Trạng thái mới nhất của object {@code id} trong heap, dạng JSON. */

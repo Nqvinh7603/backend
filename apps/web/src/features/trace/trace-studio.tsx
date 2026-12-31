@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Clock, LoaderCircle, Pause, Play, RotateCcw,
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { StageTitle } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,6 +19,7 @@ import { DRAFT, fetchQuota, fetchTrace, isSettled, startTrace, takeHandoff, type
 import { Memory } from "./memory";
 import { changedKeys, changes, parseTrace, replay } from "./replay";
 import { samplesFor } from "./samples";
+import type { Part } from "./parts";
 import { sentence } from "./sentence";
 import { traceStrings } from "./strings";
 import type { WireTrace } from "./types";
@@ -28,15 +29,17 @@ import "./trace.css";
 const JavaEditor = dynamic(() => import("@/features/coderun/java-editor").then((module) => module.JavaEditor), { ssr: false, loading: () => <div className="h-full bg-card" aria-hidden="true" /> });
 
 const MAX_SOURCE_BYTES = 20_000;
+const MAX_STEPS = 1000;
 const PLAY_MS = 900;
-const STARTER = { vi: 'void main() {\n  int tong = 0;\n  for (int i = 1; i <= 3; i++) {\n    tong += i;\n  }\n  IO.println(tong);\n}\n', en: 'void main() {\n  int sum = 0;\n  for (int i = 1; i <= 3; i++) {\n    sum += i;\n  }\n  IO.println(sum);\n}\n' };
+const STARTER = { vi: "void main() {\n  int tong = 0;\n  for (int i = 1; i <= 3; i++) {\n    tong += i;\n  }\n  IO.println(tong);\n}\n", en: "void main() {\n  int sum = 0;\n  for (int i = 1; i <= 3; i++) {\n    sum += i;\n  }\n  IO.println(sum);\n}\n" };
 
 type Shown = { trace: WireTrace; code: string };
 type Block = "guest" | "quota" | null;
 
 // Trang /practice/trace/. Mở ra với một ví dụ đã ghi sẵn, nên có thứ để bấm ngay (khách cũng vậy). Chạy code tự viết đi qua
 // /api/trace: cần đăng nhập, tài khoản miễn phí có số lượt theo ngày. Dấu vết luôn thuộc về đúng đoạn code đã chạy: sửa code
-// thì bảng bước tắt cho tới khi chạy lại.
+// thì bảng bước tắt cho tới khi chạy lại. Thanh điều khiển nằm trên cùng của bảng bước: sát code trên điện thoại, và không bị
+// các nút nổi ở góc dưới màn hình che.
 export function TraceStudio({ locale }: { locale: Locale }) {
   const text = traceStrings(locale);
   const samples = useMemo(() => samplesFor(locale), [locale]);
@@ -87,7 +90,9 @@ export function TraceStudio({ locale }: { locale: Locale }) {
   useEffect(() => {
     if (!user) return;
     let on = true;
-    fetchQuota().then((value) => on && setQuota(value)).catch(() => undefined);
+    fetchQuota()
+      .then((value) => on && setQuota(value))
+      .catch(() => undefined);
     return () => {
       on = false;
     };
@@ -97,9 +102,11 @@ export function TraceStudio({ locale }: { locale: Locale }) {
   const isStale = shown !== null && shown.code !== code;
   const active = shown && !isStale ? shown.trace : null;
   const steps = useMemo(() => (active && active.status !== "compile" ? replay(active) : []), [active]);
-  const step = steps[Math.min(index, steps.length - 1)];
-  const before = steps[Math.min(index, steps.length - 1) - 1];
-  const isLast = index >= steps.length - 1;
+  const lines = useMemo(() => (shown ? shown.code.split("\n") : []), [shown]);
+  const at = Math.min(index, steps.length - 1);
+  const step = steps[at];
+  const before = steps[at - 1];
+  const isLast = at >= steps.length - 1;
   const changed = useMemo(() => (step ? changedKeys(changes(before, step)) : new Set<string>()), [before, step]);
   const diagnostics = useMemo<Diagnostic[]>(() => (active?.status === "compile" ? (active.errors ?? []).filter((item) => item.line > 0).map((item) => ({ line: item.line, severity: "error", message: item.message })) : []), [active]);
 
@@ -117,7 +124,9 @@ export function TraceStudio({ locale }: { locale: Locale }) {
   }, [code, stdin, sample]);
 
   useEffect(() => {
-    editor.current?.markLines(step && step.line > 0 ? step.line : null, before && before.line > 0 && before.kind !== "return" ? before.line : null);
+    const current = step && step.line > 0 ? step.line : null;
+    const done = before && before.line > 0 && before.kind === "line" ? before.line : null;
+    editor.current?.markLines(current, done, current && step.kind === "line" ? (step.columns ?? null) : null);
   }, [step, before, ready]);
 
   useEffect(() => {
@@ -152,6 +161,12 @@ export function TraceStudio({ locale }: { locale: Locale }) {
     if (busy || isLoading || !code.trim()) return;
     setPlaying(false);
     setNotice(null);
+    // Ví dụ có sẵn chưa sửa: dấu vết đã ghi là kết quả của đúng đoạn code này, không cần chạy lại trên máy chủ.
+    if (sample && stdin === sample.stdin) {
+      setShown({ trace: sample.trace, code });
+      setBlock(null);
+      return setIndex(0);
+    }
     if (!user) return setBlock("guest");
     if (new TextEncoder().encode(code).length > MAX_SOURCE_BYTES) return setNotice(text.tooLong);
     setBlock(null);
@@ -188,9 +203,25 @@ export function TraceStudio({ locale }: { locale: Locale }) {
 
   const hasSteps = steps.length > 0 && !busy;
   const end = active && step?.kind === "end" ? active : null;
-  const endNote = end ? (end.status === "error" && end.error ? text.notes.error(end.error.type, end.error.message, end.error.line) : end.status === "limit" ? text.notes.limit : end.status === "time" ? text.notes.time : end.status === "exit" ? text.notes.exit : null) : null;
-  const said = busy ? null : notice ? notice : isStale ? text.stale : active?.status === "compile" ? text.compile : active?.status === "nomain" ? text.notes.nomain : endNote ? endNote : step ? sentence(before, step, text.say) : null;
-  const tone = notice || active?.status === "compile" || end?.status === "error" ? "error" : isStale || active?.status === "nomain" || endNote ? "note" : undefined;
+  // Ghi chú thay cho câu mô tả: chương trình bị dừng, không có main, hoặc máy không ghi được bước nào.
+  const endNote = !end
+    ? null
+    : end.status === "error" && end.error
+      ? text.notes.error(end.error.type, end.error.message, end.error.line)
+      : end.status === "limit"
+        ? steps.length > MAX_STEPS
+          ? text.notes.limit
+          : text.notes.size
+        : end.status === "time"
+          ? text.notes.time
+          : end.status === "exit"
+            ? text.notes.exit
+            : end.partial && steps.length === 1
+              ? text.notes.partial
+              : null;
+  const note = notice ?? (isStale ? text.stale : active?.status === "compile" ? text.compile : active?.status === "nomain" ? text.notes.nomain : endNote);
+  const said: ReactNode = busy ? null : note ? note : step ? <Sentence parts={sentence(before, step, text.say, lines)} /> : null;
+  const tone = notice || active?.status === "compile" || end?.status === "error" ? "error" : note ? "note" : undefined;
   const pending = busy && busy !== "starting" ? busy : null;
 
   return (
@@ -209,36 +240,62 @@ export function TraceStudio({ locale }: { locale: Locale }) {
           </button>
         </div>
         <div className="ts-grid">
-          <div className="ts-card">
-            <div className="ts-head">
-              <span className="ts-file">{active?.file ?? text.file}</span>
-              <span className="flex-1" />
-              <Button type="button" variant={hasSteps ? "outline" : "default"} onClick={() => void run()} disabled={busy !== null || !code.trim()} aria-busy={busy !== null}>
-                {busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <StepForward />}
-                {shown && !isStale ? text.rerun : text.run}
-              </Button>
+          <div className="ts-left">
+            <div className="ts-card ts-code">
+              <div className="ts-head">
+                <span className="ts-file">{active?.file ?? text.file}</span>
+                <span className="flex-1" />
+                <Button type="button" variant={hasSteps ? "outline" : "default"} onClick={() => void run()} disabled={busy !== null || !code.trim()} aria-busy={busy !== null}>
+                  {busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <StepForward />}
+                  {shown && !isStale ? text.rerun : text.run}
+                </Button>
+              </div>
+              <div className="ts-editor">
+                <JavaEditor key={editorKey} ref={editor} fill initialValue={code} onChange={setCode} onRun={() => void run()} diagnostics={diagnostics} label={text.editorLabel} indent={2} onReady={() => setReady((value) => value + 1)} />
+              </div>
+              <p className="ts-legend">
+                <span>
+                  <i data-kind="next" aria-hidden="true" />
+                  {text.legendNext}
+                </span>
+                <span>
+                  <i data-kind="done" aria-hidden="true" />
+                  {text.legendDone}
+                </span>
+              </p>
             </div>
-            <div className="ts-editor">
-              <JavaEditor key={editorKey} ref={editor} fill initialValue={code} onChange={setCode} onRun={() => void run()} diagnostics={diagnostics} label={text.editorLabel} indent={2} onReady={() => setReady((value) => value + 1)} />
-            </div>
-            <div className="ts-stdin">
+            <div className="ts-card ts-extra">
               <label htmlFor="trace-stdin">{text.stdin}</label>
               <p>{text.stdinHint}</p>
               <Textarea id="trace-stdin" value={stdin} onChange={(event) => setStdin(event.target.value)} placeholder={text.stdinPlaceholder} spellCheck={false} maxLength={4000} />
+              <p>
+                {text.plainJava}
+                {quota && quota.limit > 0 && <strong> {text.quota(quota.remaining)}.</strong>}
+              </p>
             </div>
-            <p className="ts-foot">
-              {text.plainJava}
-              {quota && quota.limit > 0 && <strong> {text.quota(quota.remaining)}.</strong>}
-            </p>
           </div>
           <div
             className="ts-card ts-panel"
             onKeyDown={(event) => {
               if (!hasSteps || (event.key !== "ArrowRight" && event.key !== "ArrowLeft") || (event.target as HTMLElement).tagName === "INPUT") return;
               event.preventDefault();
-              go(index + (event.key === "ArrowRight" ? 1 : -1));
+              go(at + (event.key === "ArrowRight" ? 1 : -1));
             }}
           >
+            <div className="ts-bar">
+              <Button type="button" variant="ghost" size="icon" onClick={() => go(at - 1)} disabled={!hasSteps || at === 0} aria-label={text.prev}>
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+              <Button type="button" variant={hasSteps ? "default" : "outline"} onClick={() => (isLast ? go(0) : go(at + 1))} disabled={!hasSteps} className="ts-next">
+                {isLast && hasSteps ? text.restart : text.next}
+                {isLast && hasSteps ? <RotateCcw aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+              </Button>
+              <Button type="button" variant="ghost" size="icon" onClick={() => (isPlaying ? setPlaying(false) : (isLast && setIndex(0), setPlaying(true)))} disabled={!hasSteps || steps.length < 2} aria-label={isPlaying ? text.pause : text.play} aria-pressed={isPlaying}>
+                {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+              </Button>
+              <input type="range" className="ts-range" min={0} max={Math.max(1, steps.length - 1)} value={hasSteps ? at : 0} disabled={!hasSteps} onChange={(event) => go(Number(event.target.value))} aria-label={text.slider} aria-valuetext={text.step(at + 1, steps.length)} style={{ "--at": `${hasSteps && steps.length > 1 ? (at / (steps.length - 1)) * 100 : 0}%` } as CSSProperties} />
+              <p className="ts-count">{hasSteps ? text.step(at + 1, steps.length) : text.step(0, 0)}</p>
+            </div>
             <p className="ts-say" data-tone={tone} aria-live="polite">
               {pending ? (
                 <span className="inline-flex items-center gap-2 text-muted-foreground">
@@ -248,7 +305,7 @@ export function TraceStudio({ locale }: { locale: Locale }) {
               ) : busy ? (
                 <span className="text-muted-foreground">{text.running}</span>
               ) : (
-                (said ?? <span className="text-muted-foreground">{text.idle}</span>)
+                <span>{said ?? <span className="text-muted-foreground">{text.idle}</span>}</span>
               )}
             </p>
             <div className="ts-memory" tabIndex={0} role="group" aria-label={`${text.stack}, ${text.heap}`}>
@@ -280,8 +337,8 @@ export function TraceStudio({ locale }: { locale: Locale }) {
                 </div>
               ) : active?.status === "compile" ? (
                 <ul className="ts-errors">
-                  {(active.errors ?? []).map((item, at) => (
-                    <li key={at}>
+                  {(active.errors ?? []).map((item, order) => (
+                    <li key={order}>
                       <button type="button" onClick={() => editor.current?.focusLine(item.line)}>
                         <span>{text.line(item.line)}</span>
                         <span>{item.message}</span>
@@ -297,23 +354,14 @@ export function TraceStudio({ locale }: { locale: Locale }) {
               <p>{text.output}</p>
               <pre>{step?.out ? step.out.trimEnd() : text.nothing}</pre>
             </div>
-            <div className="ts-bar">
-              <Button type="button" variant="outline" size="icon" onClick={() => go(index - 1)} disabled={!hasSteps || index === 0} aria-label={text.prev}>
-                <ChevronLeft aria-hidden="true" />
-              </Button>
-              <Button type="button" variant={hasSteps ? "default" : "outline"} onClick={() => (isLast ? go(0) : go(index + 1))} disabled={!hasSteps} className="ts-next">
-                {isLast && hasSteps ? text.restart : text.next}
-                {isLast && hasSteps ? <RotateCcw aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-              </Button>
-              <Button type="button" variant="outline" size="icon" onClick={() => (isPlaying ? setPlaying(false) : (isLast && setIndex(0), setPlaying(true)))} disabled={!hasSteps || steps.length < 2} aria-label={isPlaying ? text.pause : text.play} aria-pressed={isPlaying}>
-                {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-              </Button>
-              <input type="range" className="ts-range" min={0} max={Math.max(1, steps.length - 1)} value={hasSteps ? index : 0} disabled={!hasSteps} onChange={(event) => go(Number(event.target.value))} aria-label={text.slider} aria-valuetext={text.step(index + 1, steps.length)} style={{ "--at": `${hasSteps && steps.length > 1 ? (index / (steps.length - 1)) * 100 : 0}%` } as CSSProperties} />
-              <p className="ts-count">{hasSteps ? text.step(Math.min(index, steps.length - 1) + 1, steps.length) : text.step(0, 0)}</p>
-            </div>
           </div>
         </div>
       </div>
     </section>
   );
+}
+
+// Câu mô tả một bước: mẩu code (tên biến, giá trị, đoạn lệnh) vẽ bằng font code, chỉ là chữ.
+function Sentence({ parts }: { parts: Part[] }) {
+  return <>{parts.map((part, order) => (typeof part === "string" ? part : <code key={order}>{part.code}</code>))}</>;
 }

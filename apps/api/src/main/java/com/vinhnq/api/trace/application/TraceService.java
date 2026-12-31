@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -22,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * per-member run limits are the code runner's. On top of those, members without Pro get {@value #FREE_PER_DAY} traces
  * per rolling 24 hours.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TraceService {
@@ -109,8 +111,16 @@ public class TraceService {
 		if (trace != null) {
 			return new Run(id, RunStatus.DONE, 0, null, trace);
 		}
-		// The tracer normally stops itself first; this is the sandbox killing it (time, memory) before it could print.
-		return new Run(id, RunStatus.FAILED, 0, test.timedOut() ? "time" : test.outputExceeded() ? "output" : "unreadable", null);
+		// The tracer normally stops itself first; this is the sandbox killing it (time, memory) before it could print, or
+		// the tracer itself failing. Its stderr says which (the learner's own output never goes there).
+		String reason = test.timedOut() ? "time" : test.outputExceeded() ? "output" : "unreadable";
+		log.warn("Trace {} has no readable output ({}, exit {}): {}", id, reason, test.exit(), brief(test.stderr()));
+		return new Run(id, RunStatus.FAILED, 0, reason, null);
+	}
+
+	private static String brief(String text) {
+		String clean = text == null ? "" : text.strip().replaceAll("\\s+", " ");
+		return clean.length() <= 400 ? clean : clean.substring(0, 400) + "…";
 	}
 
 	private String readable(String stdout) {

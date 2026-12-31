@@ -9,6 +9,7 @@ import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,14 +24,18 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Điểm ghi của "Chạy từng dòng". Code của người học sau khi chèn bytecode gọi các hàm static ở đây trước mỗi câu lệnh;
  * mỗi lần gọi ghi một bước (dòng sắp chạy, biến của hàm đang chạy, các object đổi, chữ vừa in). Chỉ ghi phần đổi so với
- * bước trước, trình duyệt dựng lại trạng thái đầy đủ. Lớp này chạy trong sandbox, không thuộc ứng dụng Spring.
+ * bước trước, trình duyệt dựng lại trạng thái đầy đủ (apps/web/src/features/trace/replay.ts). Lớp này chạy trong sandbox,
+ * không thuộc ứng dụng Spring.
  */
 public final class Probe {
 
 	static final int MAX_STEPS = 1000;
 
-	/** Tính theo byte UTF-8: stdout của sandbox bị cắt ở 256 KB. */
-	static final int MAX_CHARS = 200_000;
+	/** Byte UTF-8 của mọi bước cộng lại. Stdout của sandbox bị cắt ở 256 KB, nên dừng sớm hơn hẳn mức đó. */
+	static final int MAX_BYTES = 160_000;
+
+	/** Phần heap của một bước; object chưa kịp ghi sẽ ghi ở bước sau. */
+	static final int MAX_STEP_HEAP = 30_000;
 
 	static final int MAX_TEXT = 60;
 
@@ -40,12 +45,19 @@ public final class Probe {
 
 	static final int MAX_OUTPUT = 16_000;
 
-	record Site(int line, String method, String owner, String[] names) {
+	/** Người học bắt cả Error trong vòng lặp thì lệnh dừng bị nuốt mãi: sau chừng này lần thì in kết quả và tắt máy ảo. */
+	static final int MAX_STOPS = 200;
+
+	/** {@code from}, {@code to}: cột (từ 1, {@code to} không tính) của câu lệnh sắp chạy trên dòng {@code line}; 0 = cả dòng. */
+	record Site(int line, int from, int to, String method, String owner, String[] names) {
 	}
 
 	static final class Frame {
 
 		final String method;
+
+		/** Số frame của người học trên stack thật lúc hàm này bắt đầu: nhận ra frame cũ dù ở giữa có hàm không được chèn. */
+		final int depth;
 
 		String[] names = new String[0];
 
@@ -53,12 +65,23 @@ public final class Probe {
 
 		int shownLine = -1;
 
-		String shownVars;
+		int shownColumn;
+
+		/** Tên và giá trị (đã thành JSON) của các biến ở bước gần nhất đã ghi, để bước sau chỉ ghi biến đổi. */
+		String[] shownNames = new String[0];
+
+		String[] shownTokens = new String[0];
 
 		boolean fresh = true;
 
-		Frame(String method) {
+		/** {@code method} null: hàm javac tự sinh (bridge, constructor mặc định…), có trên stack thật nhưng không hiện. */
+		Frame(String method, int depth) {
 			this.method = method;
+			this.depth = depth;
+		}
+
+		boolean hidden() {
+			return method == null;
 		}
 
 	}
@@ -86,6 +109,8 @@ public final class Probe {
 
 	static final ReentrantLock LOCK = new ReentrantLock();
 
+	static final Object PRINT = new Object();
+
 	static final List<Site> SITES = new ArrayList<>();
 
 	static final List<String> STEPS = new ArrayList<>();
@@ -108,17 +133,34 @@ public final class Probe {
 
 	static volatile String status;
 
+	static PrintStream real;
+
+	static String file = "Main.java";
+
 	static String mainClass = "";
+
+	/**
+	 * Object của lớp ngầm (file chỉ có hàm, JEP 512) mà {@code main()} đang chạy trên đó. Biến người học khai báo ngoài hàm
+	 * là field của object này; chúng được ghi chung với biến static, vì với người học đó là "biến dùng chung của file".
+	 */
+	static Object receiver;
+
+	/** Có lớp không chèn được đầy đủ (không đọc được biến, hoặc không có bước nào). */
+	static boolean partial;
 
 	static String shownStatics = "[]";
 
-	static int chars;
+	static int bytes;
+
+	static int stops;
+
+	static boolean printed;
 
 	private Probe() {
 	}
 
-	static synchronized int site(int line, String method, String owner, String[] names) {
-		SITES.add(new Site(line, method, owner, names));
+	static synchronized int site(int line, int from, int to, String method, String owner, String[] names) {
+		SITES.add(new Site(line, from, to, method, owner, names));
 		return SITES.size() - 1;
 	}
 
@@ -128,6 +170,31 @@ public final class Probe {
 
 	public static void at(int site, Object[] values) {
 		hit(site, values, false);
+	}
+
+	/**
+	 * Đầu các hàm javac tự sinh. Chúng không thành bước, nhưng vẫn phải có mặt trong stack ghi lại: frame cũ được nhận ra
+	 * bằng cách so độ sâu với stack thật, nên stack ghi lại phải có đủ mọi frame của người học.
+	 */
+	public static void hidden() {
+		Threaded thread = STATE.get();
+		if (thread.busy || status != null) {
+			return;
+		}
+		thread.busy = true;
+		LOCK.lock();
+		try {
+			int depth = depth();
+			ArrayList<Frame> stack = thread.stack;
+			while (!stack.isEmpty() && stack.getLast().depth >= depth) {
+				stack.removeLast();
+			}
+			stack.add(new Frame(null, depth));
+		}
+		finally {
+			LOCK.unlock();
+			thread.busy = false;
+		}
 	}
 
 	public static void ret(boolean value) {
@@ -190,22 +257,22 @@ public final class Probe {
 			return;
 		}
 		if (status != null) {
-			throw new Stop();
+			stop();
 		}
 		thread.busy = true;
 		LOCK.lock();
 		try {
 			if (status != null) {
-				throw new Stop();
+				stop();
 			}
 			Site site = SITES.get(id);
 			int depth = depth();
 			ArrayList<Frame> stack = thread.stack;
 			if (enter) {
-				while (stack.size() >= depth && !stack.isEmpty()) {
+				while (!stack.isEmpty() && stack.getLast().depth >= depth) {
 					stack.removeLast();
 				}
-				Frame frame = new Frame(site.method());
+				Frame frame = new Frame(site.method(), depth);
 				frame.names = site.names();
 				frame.values = values;
 				stack.add(frame);
@@ -215,7 +282,7 @@ public final class Probe {
 			Frame frame = top(stack, depth, site.method());
 			frame.names = site.names();
 			frame.values = values;
-			step(thread, frame, site.line(), null);
+			step(thread, frame, site.line(), site.from(), site.to(), null);
 		}
 		finally {
 			LOCK.unlock();
@@ -235,7 +302,7 @@ public final class Probe {
 				return;
 			}
 			Frame frame = top(thread.stack, depth(), "?");
-			step(thread, frame, Math.max(frame.shownLine, 0), new Object[] { value });
+			step(thread, frame, Math.max(frame.shownLine, 0), 0, 0, new Object[] { value });
 		}
 		finally {
 			LOCK.unlock();
@@ -243,12 +310,21 @@ public final class Probe {
 		}
 	}
 
+	private static void stop() {
+		if (++stops > MAX_STOPS) {
+			finish(status, null);
+			Runtime.getRuntime().halt(0);
+		}
+		throw new Stop();
+	}
+
+	/** Frame đang chạy: bỏ các frame đã thoát (kể cả thoát vì exception, khi đó không có lệnh nào báo). */
 	private static Frame top(ArrayList<Frame> stack, int depth, String method) {
-		while (stack.size() > depth && stack.size() > 1) {
+		while (!stack.isEmpty() && stack.getLast().depth > depth) {
 			stack.removeLast();
 		}
-		if (stack.isEmpty()) {
-			stack.add(new Frame(method));
+		if (stack.isEmpty() || stack.getLast().depth < depth) {
+			stack.add(new Frame(method, depth));
 		}
 		return stack.getLast();
 	}
@@ -259,35 +335,64 @@ public final class Probe {
 	}
 
 	/** Ghi một bước. {@code returned} khác null khi hàm sắp trả về giá trị {@code returned[0]}. */
-	private static void step(Threaded thread, Frame frame, int line, Object[] returned) {
+	private static void step(Threaded thread, Frame frame, int line, int from, int to, Object[] returned) {
 		ArrayDeque<Object> queue = new ArrayDeque<>();
 		Set<Integer> seen = new HashSet<>();
-		String vars = pairs(frame.names, frame.values, queue, seen);
-		for (Frame caller : thread.stack) {
-			if (caller != frame) {
-				pairs(caller.names, caller.values, queue, seen);
+		String[] names = frame.names;
+		String[] tokens = new String[Math.min(names.length, frame.values.length)];
+		for (int i = 0; i < tokens.length; i++) {
+			tokens[i] = value(frame.values[i], queue, seen);
+		}
+		int visible = 0;
+		for (Frame other : thread.stack) {
+			visible += other.hidden() ? 0 : 1;
+			for (int i = 0; other != frame && i < other.values.length; i++) {
+				value(other.values[i], queue, seen);
+			}
+		}
+		// Biến: ngăn mới thì ghi đủ ("v"); ngăn cũ chỉ ghi danh sách tên khi nó đổi ("n") và các biến mới hoặc đổi giá trị ("u").
+		boolean renamed = !frame.fresh && !sameNames(names, tokens.length, frame.shownNames);
+		StringBuilder updates = new StringBuilder();
+		for (int i = 0; i < tokens.length; i++) {
+			if (frame.fresh || !tokens[i].equals(shown(frame, names[i]))) {
+				updates.append(updates.length() > 0 ? "," : "").append('[').append(quote(names[i])).append(',').append(tokens[i]).append(']');
 			}
 		}
 		String result = returned == null ? null : value(returned[0], queue, seen);
 		String statics = statics(queue, seen);
 		String heap = heap(queue, seen);
-		String printed = OUT.take();
-		boolean sameVars = vars.equals(frame.shownVars);
-		if (returned == null && !frame.fresh && line == frame.shownLine && sameVars && heap.isEmpty() && printed.isEmpty()
+		String printedNow = OUT.take();
+		boolean sameVars = !renamed && updates.length() == 0;
+		// Cùng chỗ và không có gì đổi thì không thành bước. Điểm ghi không có cột (giữa một biểu thức nhiều dòng) không tính là chỗ mới.
+		boolean samePlace = line == frame.shownLine && (from == 0 || from == frame.shownColumn);
+		if (returned == null && !frame.fresh && samePlace && sameVars && heap.isEmpty() && printedNow.isEmpty()
 				&& statics.equals(shownStatics) && thread.caught == null) {
 			return;
 		}
 		StringBuilder json = new StringBuilder(128);
-		json.append("{\"l\":").append(line).append(",\"d\":").append(thread.stack.size());
+		json.append("{\"l\":").append(line);
+		if (from > 0 && to > from) {
+			json.append(",\"c\":[").append(from).append(',').append(to).append(']');
+		}
+		json.append(",\"d\":").append(visible);
 		if (frame.fresh) {
-			json.append(",\"m\":").append(quote(frame.method));
+			json.append(",\"m\":").append(quote(frame.method)).append(",\"v\":[").append(updates).append(']');
 		}
-		String name = Thread.currentThread().getName();
-		if (!"main".equals(name)) {
-			json.append(",\"t\":").append(quote(cut(name, 40)));
+		else {
+			if (renamed) {
+				json.append(",\"n\":[");
+				for (int i = 0; i < tokens.length; i++) {
+					json.append(i > 0 ? "," : "").append(quote(names[i]));
+				}
+				json.append(']');
+			}
+			if (updates.length() > 0) {
+				json.append(",\"u\":[").append(updates).append(']');
+			}
 		}
-		if (frame.fresh || !sameVars) {
-			json.append(",\"v\":").append(vars);
+		Thread current = Thread.currentThread();
+		if (!"main".equals(current.getName())) {
+			json.append(",\"t\":").append(quote(current.getName().isEmpty() ? "thread-" + current.threadId() : cut(current.getName(), 40)));
 		}
 		if (!statics.equals(shownStatics)) {
 			json.append(",\"s\":").append(statics);
@@ -295,8 +400,8 @@ public final class Probe {
 		if (!heap.isEmpty()) {
 			json.append(",\"h\":[").append(heap).append(']');
 		}
-		if (!printed.isEmpty()) {
-			json.append(",\"o\":").append(quote(printed));
+		if (!printedNow.isEmpty()) {
+			json.append(",\"o\":").append(quote(printedNow));
 		}
 		if (result != null) {
 			json.append(",\"k\":\"r\",\"r\":").append(result);
@@ -308,25 +413,39 @@ public final class Probe {
 		json.append('}');
 		frame.fresh = false;
 		frame.shownLine = line;
-		frame.shownVars = vars;
+		frame.shownColumn = from;
+		frame.shownNames = tokens.length == names.length ? names : Arrays.copyOf(names, tokens.length);
+		frame.shownTokens = tokens;
 		shownStatics = statics;
-		STEPS.add(json.toString());
-		chars += json.toString().getBytes(StandardCharsets.UTF_8).length;
-		if (STEPS.size() >= MAX_STEPS || chars >= MAX_CHARS) {
+		String text = json.toString();
+		STEPS.add(text);
+		bytes += text.getBytes(StandardCharsets.UTF_8).length + 1;
+		if (STEPS.size() >= MAX_STEPS || bytes >= MAX_BYTES) {
 			status = "limit";
 			throw new Stop();
 		}
 	}
 
-	private static String pairs(String[] names, Object[] values, ArrayDeque<Object> queue, Set<Integer> seen) {
-		StringBuilder json = new StringBuilder("[");
-		for (int i = 0; i < names.length && i < values.length; i++) {
-			if (i > 0) {
-				json.append(',');
-			}
-			json.append('[').append(quote(names[i])).append(',').append(value(values[i], queue, seen)).append(']');
+	private static boolean sameNames(String[] names, int count, String[] shown) {
+		if (shown.length != count) {
+			return false;
 		}
-		return json.append(']').toString();
+		for (int i = 0; i < count; i++) {
+			if (!names[i].equals(shown[i])) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Giá trị đã ghi của biến {@code name} ở bước trước, hoặc null nếu khi đó chưa có biến này. */
+	private static String shown(Frame frame, String name) {
+		for (int i = 0; i < frame.shownNames.length; i++) {
+			if (frame.shownNames[i].equals(name)) {
+				return frame.shownTokens[i];
+			}
+		}
+		return null;
 	}
 
 	/** Giá trị nguyên thuỷ, chuỗi, enum in thẳng thành chữ; object khác thành số id và được đưa vào hàng chờ vẽ heap. */
@@ -335,16 +454,13 @@ public final class Probe {
 			return "null";
 		}
 		if (value instanceof String text) {
-			return quote('"' + cut(text, MAX_TEXT) + '"');
+			return quote('"' + visible(cut(text, MAX_TEXT)) + '"');
 		}
 		if (value instanceof Character character) {
-			return quote("'" + character + "'");
+			return quote("'" + visible(String.valueOf(character)) + "'");
 		}
-		if (value instanceof Number || value instanceof Boolean) {
-			Class<?> type = value.getClass();
-			if (type.getName().startsWith("java.lang.")) {
-				return quote(String.valueOf(value));
-			}
+		if ((value instanceof Number || value instanceof Boolean) && value.getClass().getName().startsWith("java.lang.")) {
+			return quote(String.valueOf(value));
 		}
 		if (value instanceof Enum<?> constant) {
 			return quote(constant.name());
@@ -361,6 +477,14 @@ public final class Probe {
 			queue.add(value);
 		}
 		return String.valueOf(id);
+	}
+
+	/** Xuống dòng và tab trong một chuỗi hiện thành \n, \t như trong code, để giá trị nằm gọn trên một dòng. */
+	private static String visible(String text) {
+		if (text.indexOf('\n') < 0 && text.indexOf('\t') < 0 && text.indexOf('\r') < 0) {
+			return text;
+		}
+		return text.replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r");
 	}
 
 	private static String heap(ArrayDeque<Object> queue, Set<Integer> seen) {
@@ -384,6 +508,9 @@ public final class Probe {
 					changed.append(',');
 				}
 				changed.append(json);
+				if (changed.length() > MAX_STEP_HEAP) {
+					queue.clear();
+				}
 			}
 		}
 		return changed.toString();
@@ -442,7 +569,7 @@ public final class Probe {
 			else {
 				text = "";
 			}
-			return json.append(",\"k\":\"x\",\"x\":").append(quote(cut(text, 80))).append('}').toString();
+			return json.append(",\"k\":\"x\",\"x\":").append(quote(visible(cut(text, 80)))).append('}').toString();
 		}
 		json.append(",\"k\":\"o\",\"f\":[");
 		int count = 0;
@@ -459,10 +586,28 @@ public final class Probe {
 		return json.append("]}").toString();
 	}
 
-	/** Biến static của các lớp đã chạy, trừ hằng số (static final kiểu nguyên thuỷ hoặc String). */
+	/** Biến static của các lớp đã chạy, trừ hằng số (static final kiểu nguyên thuỷ hoặc String) và hằng của enum. */
 	private static String statics(ArrayDeque<Object> queue, Set<Integer> seen) {
 		StringBuilder json = new StringBuilder("[");
 		int count = 0;
+		Object shared = receiver;
+		if (shared != null) {
+			try {
+				for (Field field : shared.getClass().getDeclaredFields()) {
+					if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic() || count >= MAX_ITEMS) {
+						continue;
+					}
+					field.setAccessible(true);
+					json.append(count++ > 0 ? "," : "").append('[').append(quote(field.getName())).append(',')
+						.append(value(field.get(shared), queue, seen)).append(']');
+				}
+			}
+			catch (Throwable error) {
+				if (error instanceof Stop stop) {
+					throw stop;
+				}
+			}
+		}
 		for (String owner : OWNERS) {
 			try {
 				Class<?> type = CLASSES.get(owner);
@@ -499,13 +644,16 @@ public final class Probe {
 				|| name.equals("java.util.UUID") || name.equals("java.lang.Object");
 	}
 
+	/** Tên kiểu như người học viết. Lambda và lớp ẩn danh không có tên: lấy tên interface (hoặc lớp cha) mà nó cài đặt. */
 	private static String typeName(Class<?> type) {
 		if (type.isArray()) {
 			return typeName(type.getComponentType()) + "[]";
 		}
 		String simple = type.getSimpleName();
 		if (type.isHidden() || simple.isEmpty()) {
-			return "lambda";
+			Class<?>[] interfaces = type.getInterfaces();
+			Class<?> base = interfaces.length > 0 ? interfaces[0] : type.getSuperclass();
+			return base == null || base == Object.class ? "lambda" : base.getSimpleName();
 		}
 		return simple;
 	}
@@ -546,10 +694,11 @@ public final class Probe {
 	}
 
 	/**
-	 * Kết thúc: in toàn bộ dấu vết ra stdout thật, một lần. Watchdog có thể gọi khi một luồng của người học còn giữ khoá,
-	 * nên chỉ chờ khoá một lúc rồi in phần đã có.
+	 * Kết thúc: in toàn bộ dấu vết ra stdout thật, đúng một lần dù được gọi từ nhiều nơi (chương trình chạy xong, hết giờ,
+	 * System.exit). Người gọi sau chờ người gọi trước in xong rồi mới về, nên tắt máy ảo ngay sau lời gọi này là an toàn.
+	 * Watchdog có thể gọi khi một luồng của người học còn giữ khoá ghi, nên chỉ chờ khoá đó một lúc.
 	 */
-	static void finish(PrintStream real, String finalStatus, String file, String error) {
+	static void finish(String finalStatus, String error) {
 		boolean locked = false;
 		try {
 			locked = LOCK.tryLock(400, TimeUnit.MILLISECONDS);
@@ -558,26 +707,39 @@ public final class Probe {
 			Thread.currentThread().interrupt();
 		}
 		try {
-			String ended = status == null ? finalStatus : status;
-			status = ended;
-			StringBuilder json = new StringBuilder(chars + 512);
-			json.append("{\"trace\":1,\"status\":").append(quote(ended)).append(",\"file\":").append(quote(file));
-			if (error != null) {
-				json.append(",\"error\":").append(error);
+			synchronized (PRINT) {
+				if (printed) {
+					return;
+				}
+				printed = true;
+				String ended = status == null ? finalStatus : status;
+				status = ended;
+				StringBuilder json = new StringBuilder(bytes + 512);
+				json.append("{\"trace\":1,\"status\":").append(quote(ended)).append(",\"file\":").append(quote(file));
+				if (partial) {
+					json.append(",\"partial\":true");
+				}
+				if (error != null) {
+					json.append(",\"error\":").append(error);
+				}
+				json.append(",\"steps\":[");
+				List<String> steps = new ArrayList<>(STEPS);
+				for (int i = 0; i < steps.size(); i++) {
+					json.append(i > 0 ? "," : "").append(steps.get(i));
+				}
+				String rest = OUT.take();
+				String shown = quote(rest);
+				if (shown.length() > 24_000) {
+					shown = quote(cut(rest, 2_000));
+				}
+				json.append(steps.isEmpty() ? "" : ",").append("{\"l\":0,\"d\":0,\"k\":\"e\"");
+				if (!rest.isEmpty()) {
+					json.append(",\"o\":").append(shown);
+				}
+				json.append("}]}");
+				real.write(json.toString().getBytes(StandardCharsets.UTF_8));
+				real.flush();
 			}
-			json.append(",\"steps\":[");
-			List<String> steps = new ArrayList<>(STEPS);
-			for (int i = 0; i < steps.size(); i++) {
-				json.append(i > 0 ? "," : "").append(steps.get(i));
-			}
-			String printed = OUT.take();
-			json.append(steps.isEmpty() ? "" : ",").append("{\"l\":0,\"d\":0,\"k\":\"e\"");
-			if (!printed.isEmpty()) {
-				json.append(",\"o\":").append(quote(printed));
-			}
-			json.append("}]}");
-			real.write(json.toString().getBytes(StandardCharsets.UTF_8));
-			real.flush();
 		}
 		catch (Throwable ignored) {
 			// Không còn gì làm được: API sẽ báo "không đọc được dấu vết".
@@ -604,10 +766,10 @@ public final class Probe {
 		}
 
 		@Override
-		public synchronized void write(byte[] bytes, int offset, int length) {
+		public synchronized void write(byte[] source, int offset, int length) {
 			int room = Math.max(0, Math.min(length, MAX_OUTPUT - total));
 			total += length;
-			buffer.write(bytes, offset, room);
+			buffer.write(source, offset, room);
 		}
 
 		synchronized String take() {
