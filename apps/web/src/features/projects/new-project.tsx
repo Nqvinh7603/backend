@@ -1,10 +1,9 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { BackLink } from "@/components/back-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -81,10 +80,7 @@ export function NewProject({ locale }: { locale: Locale }) {
   return (
     <div className="grid gap-8">
       <div className="grid gap-2">
-        <Link href={localePath(locale, "/me/projects/")} className="inline-flex min-h-6 items-center gap-1.5 justify-self-start text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          {t.crumb}
-        </Link>
+        <BackLink href={localePath(locale, "/me/projects/")} className="mb-0" label={t.crumb} />
         <h1 className="text-title-sm text-foreground sm:text-title">{t.newTitle}</h1>
         <p className="text-lead text-muted-foreground">{t.newLead}</p>
       </div>

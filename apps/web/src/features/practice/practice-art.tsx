@@ -7,7 +7,7 @@ import "@/features/notebook/notebook.css";
 
 // Màu và hình của bảy loại bài (23/12/2026): mỗi loại một bìa Sổ tay, không loại nào trùng. Ba loại dùng logo thật của công nghệ; bốn loại vẽ
 // riêng, cùng khung 200×160 và cùng kiểu mảng phẳng.
-export const KIND_COVER: Record<HubRowKey, CoverId> = { simulations: "system-design", sql: "database", java: "java-core", trace: "java-core", aws: "docker-devops", review: "java-concurrency", miniwallet: "spring", incident: "automation-testing" };
+export const KIND_COVER: Record<HubRowKey, CoverId> = { simulations: "system-design", sql: "database", java: "java-core", trace: "java-concurrency", aws: "docker-devops", review: "all", miniwallet: "spring", incident: "automation-testing" };
 
 const OWN: Partial<Record<HubRowKey, ReactNode>> = {
   // Chạy từng dòng: tờ code có một dòng đang sáng, nối sang ba ô nhớ.

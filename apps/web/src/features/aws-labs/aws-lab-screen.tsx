@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowLeft, Check, ChevronDown, Circle, CircleAlert, LoaderCircle, Lock, Play, RotateCcw, X } from "lucide-react";
+import { Check, ChevronDown, Circle, CircleAlert, LoaderCircle, Lock, Play, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useReducer, useRef, useState } from "react";
+import { BackLink } from "@/components/back-link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/features/api/client";
@@ -67,10 +68,7 @@ export function AwsLabScreen({ slug, locale }: { slug: string; locale: Locale })
 function Frame({ t, locale, children }: { t: AwsStrings; locale: Locale; children: React.ReactNode }) {
   return (
     <div className="mx-0 w-full max-w-[104rem] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-      <Link href={awsLabsListHref(locale)} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t.backToList}
-      </Link>
+      <BackLink href={awsLabsListHref(locale)} label={t.backToList} />
       {children}
     </div>
   );
@@ -126,7 +124,7 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
   const busy = isBusy(state);
   return (
     <Frame t={t} locale={locale}>
-      <header className="mt-4 max-w-[60rem]">
+      <header className="max-w-[60rem]">
         <h1 className="text-title-sm text-balance text-foreground wrap-anywhere sm:text-title">{pick(lab.title, locale)}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
           <span className="tabular-nums">AWS lab {lab.order}</span>

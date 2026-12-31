@@ -69,7 +69,7 @@ for (const size of SIZES) {
     for (const slug of OTHER_TABLES) {
       test(`Given ${slug}, When submitting a known mistake then the solution, Then both are graded on the page's own data`, async ({ page, baseURL }) => {
         test.setTimeout(90_000);
-        await page.context().addCookies([{ name: "SESSION", value: "e2e", url: baseURL! }]);
+        await page.context().addCookies([{ name: "SESSION", value: "valid-pro-e2e", url: baseURL! }]);
         await page.goto(`/practice/sql/${slug}/`);
         await shoot(page, slug);
         const { solution, mistakes } = read(slug);

@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowLeft, Bot, GitCommitHorizontal, GitPullRequest, RotateCcw } from "lucide-react";
+import { Bot, GitCommitHorizontal, GitPullRequest, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { BackLink } from "@/components/back-link";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -317,11 +318,8 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
   return (
     <PageBody className="max-w-[1440px] pb-28 lg:pb-0">
       <div id="review-top" className="scroll-mt-20" />
-      <Link href={reviewPrListHref(locale)} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t.back}
-      </Link>
-      <h1 className="mt-3 max-w-4xl text-title-sm text-balance text-foreground sm:text-title">
+      <BackLink href={reviewPrListHref(locale)} label={t.back} />
+      <h1 className="max-w-4xl text-title-sm text-balance text-foreground sm:text-title">
         {load.exercise.title[locale]} <span className="font-normal text-muted-foreground">#{pr.number}</span>
       </h1>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">

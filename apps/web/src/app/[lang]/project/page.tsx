@@ -151,8 +151,7 @@ async function hubData(lang: Locale, exercises: PracticeSummary[], sql: SqlExerc
   return {
     java: exercises.map(({ slug, title, access, difficulty, minutes }) => ({ slug, title, access, difficulty, minutes })),
     sql: sql.map(({ slug, title, access, difficulty, minutes }) => ({ slug, title, access, difficulty, minutes })),
-    labs: phases.flatMap((phase) => phase.labs.map((lab) => ({ slug: lab.slug, title: lab.title, access: labAccess(lab.slug), total: lab.steps.length, phase: phase.number, task: labAccess(lab.slug) === "pro_only" ? oneLine(lab.task) : lab.task }))),
-    phases: phases.map(({ id, number, title }) => ({ id, number, title })),
+    labs: phases.flatMap((phase) => phase.labs.map((lab) => ({ slug: lab.slug, title: lab.title, access: labAccess(lab.slug), total: lab.steps.length, task: labAccess(lab.slug) === "pro_only" ? oneLine(lab.task) : lab.task }))),
     previews,
   };
 }

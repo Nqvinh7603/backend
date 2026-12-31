@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeft, Ellipsis, LockKeyhole, Pencil, RefreshCw, Trash2, Type } from "lucide-react";
+import { Ellipsis, LockKeyhole, Pencil, RefreshCw, Trash2, Type } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { BackLink } from "@/components/back-link";
 import { LinkTabs } from "@/components/link-tabs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -80,10 +81,7 @@ function DossierHead({ locale, t }: { locale: Locale; t: ProjectStrings }) {
 
   return (
     <div className="grid gap-3">
-      <Link href={localePath(locale, "/me/projects/")} className="inline-flex min-h-6 items-center gap-1.5 justify-self-start text-ui font-semibold text-primary underline-offset-4 hover:underline">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t.crumb}
-      </Link>
+      <BackLink href={localePath(locale, "/me/projects/")} className="mb-0" label={t.crumb} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <h1 className="min-w-0 text-title-sm break-words text-foreground sm:text-title">{title}</h1>
         {!readOnly && (

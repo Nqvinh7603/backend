@@ -27,6 +27,7 @@ import { SampleGrid } from "./sql-task";
 import { sqlStrings } from "./strings";
 import { whyDiagnosis, whySqlError } from "./why";
 import type { SqlCheck, SqlExerciseView, SqlSample, SqlSolution, SqlTable } from "./types";
+import type { SqlTables } from "@/features/coderun/completion/sql";
 import "@/features/coderun/coderun.css";
 
 // Cùng editor CodeMirror với bài Java, chế độ SQL của PostgreSQL; tải lười cùng lang-sql sau khi khung đã hiện.
@@ -60,6 +61,7 @@ export function SqlWorkbench({
   task,
   schema,
   inputTables,
+  suggestTables,
 }: {
   locale: Locale;
   exercise: SqlExerciseView;
@@ -67,6 +69,8 @@ export function SqlWorkbench({
   task: ReactNode;
   schema: ReactNode;
   inputTables: { table: SqlTable; sample: SqlSample }[];
+  /** Tên bảng và cột cho gợi ý khi gõ. */
+  suggestTables: SqlTables;
 }) {
   const text = sqlStrings(locale);
   const ws = workspaceStrings(locale);
@@ -361,7 +365,7 @@ export function SqlWorkbench({
         source === null ? (
           <div className="h-full bg-card" aria-hidden="true" />
         ) : (
-          <CodeEditor ref={editor} fill initialValue={source} onChange={setSource} onRun={() => void execute("run")} diagnostics={diagnostics} label={text.editorLabel(exercise.title)} />
+          <CodeEditor ref={editor} fill initialValue={source} onChange={setSource} onRun={() => void execute("run")} diagnostics={diagnostics} label={text.editorLabel(exercise.title)} tables={suggestTables} />
         )
       }
       consoleTab={consoleTab}

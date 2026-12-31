@@ -231,10 +231,6 @@
      --pro-ink (khoá Pro) ≥ 5.0:1 trên nền ngả của nó. Bản tối ở .dark: ≥ 5.5:1 trên thẻ tối. */
   /* Khung nằm trong đầu trang (.hub-band). */
   --band-panel: #ffffff;
-  --kind-code: #1d4ed8;
-  --kind-review: #0f766e;
-  --kind-incident: #b45309;
-  --kind-aws: #0369a1;
   --kind-project: #4338ca;
   --pro-ink: #8a5a00;
   /* Thẻ nằm yên chỉ có viền mảnh và một bóng rất nhẹ; rê vào thì bóng sâu hơn. Bóng pha xanh của chữ, không đen. */
@@ -304,10 +300,6 @@
   --tok-type: #5eead4;
   --terminal: #070a12;
   --band-panel: #10182b;
-  --kind-code: #60a5fa;
-  --kind-review: #2dd4bf;
-  --kind-incident: #f5b866;
-  --kind-aws: #7dd3fc;
   --kind-project: #a5b4fc;
   --pro-ink: #facc15;
   --elevation-card: none;
@@ -562,9 +554,6 @@ body:has([data-focus-reader]) .companion[data-ai-nudge] { bottom: calc(4rem + en
 /* Đầu trang nằm thẳng trên nền trắng của trang (24/12/2026, bỏ lớp xanh nhạt: nền ám màu làm thẻ của từng công nghệ chỏi nhau). Màu chỉ ở
    thẻ, logo và nút. */
 .hub-band { background: var(--background); color: var(--foreground); }
-/* Thẻ loại bài: --kind do thẻ đặt (style), viền ngả màu loại khi rê, đủ màu khi đang chọn. */
-.lift.kind-card:hover { border-color: color-mix(in srgb, var(--kind) 55%, var(--border)); }
-.kind-card[data-active] { border-color: var(--kind); }
 /* Màu nhấn lấy từ dữ liệu (màu chặng của nhóm phỏng vấn…): đặt --tone qua style, thẻ đọc --kind. Màu chặng là màu nền đậm,
    nên ở chế độ tối pha sáng để icon và thanh cấp độ còn đọc được trên nền thẻ tối. */
 .tone { --kind: var(--tone); }

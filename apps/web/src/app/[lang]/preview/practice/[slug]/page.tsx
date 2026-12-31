@@ -1,7 +1,7 @@
-import { ArrowLeft, Bot, LockKeyhole } from "lucide-react";
+import { Bot, LockKeyhole } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import { JsonLd } from "@/components/json-ld";
 import { StatementView } from "@/features/coderun/statement-view";
 import { labStrings } from "@/features/labs/strings";
@@ -58,11 +58,8 @@ export default async function CodePreviewPage({ params }: PageProps<"/[lang]/pre
         ]}
       />
       <article className="mx-auto max-w-[48rem]">
-        <Link href={lesson?.listHref ?? `${localePath(lang, "/project/")}#practice`} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          <ArrowLeft className="size-4" />
-          {lesson ? `${lesson.listLabel}: ${lesson.position}` : practice.sectionTitle}
-        </Link>
-        <h1 className="mt-3 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
+        <BackLink href={lesson?.listHref ?? `${localePath(lang, "/project/")}#practice`} label={lesson ? `${lesson.listLabel}: ${lesson.position}` : practice.sectionTitle} />
+        <h1 className="text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
           <DifficultyMeter difficulty={preview.difficulty} label={practice.difficulty[preview.difficulty]} className="text-meta" />
           <span className="inline-flex items-center gap-1.5 text-foreground">

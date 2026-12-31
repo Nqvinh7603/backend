@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ArchFlow } from "@shared/data/architecture";
+import { BackLink } from "@/components/back-link";
 import { FlowDiagram } from "@/features/previews/flow-diagram";
-import { localePath, type Locale } from "@/lib/i18n";
+import { getStrings, localePath, type Locale } from "@/lib/i18n";
 import { ResumeAction, HeroPacket, type HeroHop } from "./index-client";
 import { edgeKey, flowDiagram, orderedFlows, placeFlow, toneOf, TONE_COLOR } from "./layout";
 import { simulationStrings } from "./strings";
@@ -32,6 +33,7 @@ export function SimulationsHero({ locale, flows }: { locale: Locale; flows: Arch
     <header className="ps-stage">
       <div className="ps-in" data-split>
         <div className="ps-lead">
+          <BackLink href={localePath(locale, "/practice/")} label={getStrings(locale).web.menu.practice} />
           <h1 className="ps-title">{text.title}</h1>
           <p className="ps-text">{text.body}</p>
           <p className="mt-4 text-desc text-foreground tabular-nums">{text.summary(flows.length, steps, groups)}</p>

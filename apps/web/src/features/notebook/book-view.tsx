@@ -1,5 +1,6 @@
+import { BackLink } from "@/components/back-link";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import type { NotebookId } from "@/features/pro/notebooks";
 import { BuyNotebookButton } from "./buy-button";
@@ -77,11 +78,8 @@ export function BookView({ notebook }: { notebook: LocalNotebook }) {
   );
   return (
     <div className={cn("nb-view", handFont.variable)} data-nb-book={notebook.id}>
-      <Link href={notebookHref(notebook.locale)} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-        <ArrowLeft className="size-4" />
-        {text.back}
-      </Link>
-      <header className="nb-head-panel mt-3 flex items-start gap-5 p-4 sm:p-6">
+      <BackLink href={notebookHref(notebook.locale)} label={text.back} />
+      <header className="nb-head-panel flex items-start gap-5 p-4 sm:p-6">
         <NotebookCover id={notebook.id as CoverId} className="nb-cover-lift h-28 w-auto shrink-0 sm:h-36" />
         <div className="min-w-0">
           <h1 className="nb-tint text-title-sm sm:text-title">{notebook.title}</h1>

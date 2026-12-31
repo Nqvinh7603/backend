@@ -12,12 +12,12 @@ const strings = {
       "aws-labs": { title: "AWS lab", lead: "AWS CLI và Terraform, chấm trên AWS giả lập" },
       project: { title: "Bài tập MiniWallet", lead: "Mỗi bài luyện một chủ đề trên cùng dự án ví" },
     } satisfies Record<KindKey, { title: string; lead: string }>,
-    count: (n: number) => `${n} bài`,
-    progress: (done: number, total: number) => `${done}/${total}`,
+    unit: "bài",
+    done: (done: number, total: number) => `Đã xong ${done}/${total}`,
     progressLabel: (done: number, total: number) => `Đã xong ${done} trên ${total} bài`,
     allDone: "Đã xong hết",
     action: { start: "Bắt đầu", continue: "Làm tiếp", review: "Xem lại", unlock: "Mở bằng Pro" } satisfies Record<KindAction, string>,
-    tier: { free: "Miễn phí", pro: "Pro", mixed: (n: number) => `${n} bài miễn phí` },
+    tier: { free: "Miễn phí", pro: "Mở bằng Pro", mixed: (n: number) => `${n} bài miễn phí` },
     loadError: "Chưa tải được",
     hero: {
       label: "Bài tiếp theo",
@@ -46,11 +46,6 @@ const strings = {
     tracks: { java: "Java", sql: "SQL", lab: "MiniWallet", "review-pr": "Review PR", "incident-labs": "Sự cố", "aws-labs": "AWS" } as Record<string, string>,
     minutes: (n: number) => `${n} phút`,
     grading: "Cách chấm bài",
-    visual: {
-      run: "$ java Main.java",
-      tests: "Test ẩn  8/8 qua",
-      alert: "p99 2.4s > 800ms trong 5 phút",
-    },
   },
   en: {
     kindsLabel: "Exercise type",
@@ -61,12 +56,12 @@ const strings = {
       "aws-labs": { title: "AWS lab", lead: "AWS CLI and Terraform, graded on an AWS emulator" },
       project: { title: "MiniWallet labs", lead: "One topic per lab, on the same wallet project" },
     } satisfies Record<KindKey, { title: string; lead: string }>,
-    count: (n: number) => `${n} exercises`,
-    progress: (done: number, total: number) => `${done}/${total}`,
+    unit: "exercises",
+    done: (done: number, total: number) => `${done}/${total} done`,
     progressLabel: (done: number, total: number) => `${done} of ${total} done`,
     allDone: "All done",
     action: { start: "Start", continue: "Continue", review: "Review", unlock: "Unlock with Pro" } satisfies Record<KindAction, string>,
-    tier: { free: "Free", pro: "Pro", mixed: (n: number) => `${n} free` },
+    tier: { free: "Free", pro: "With Pro", mixed: (n: number) => `${n} free` },
     loadError: "Could not load",
     hero: {
       label: "Up next",
@@ -94,11 +89,6 @@ const strings = {
     tracks: { java: "Java", sql: "SQL", lab: "MiniWallet", "review-pr": "Review PR", "incident-labs": "Incident", "aws-labs": "AWS" } as Record<string, string>,
     minutes: (n: number) => `${n} min`,
     grading: "How grading works",
-    visual: {
-      run: "$ java Main.java",
-      tests: "Hidden tests  8/8 passed",
-      alert: "p99 2.4s > 800ms for 5 min",
-    },
   },
 };
 

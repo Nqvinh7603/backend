@@ -2,7 +2,8 @@
 
 import { LockKeyhole } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { BackLink } from "@/components/back-link";
 import { Button } from "@/components/ui/button";
 import { CheckDraw } from "@/components/ui/check-draw";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
@@ -19,12 +20,14 @@ import type { ReviewListItem } from "@/features/review-pr/types";
 import { formatThousands } from "@/features/pro/types";
 import { progressKey } from "@/features/sql-practice/attempts";
 import { loadShared, readCached } from "@/lib/cached-resource";
-import { localePath, type Locale } from "@/lib/i18n";
+import { getStrings, localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { exerciseTabHref, type ExerciseTab, type ExerciseTabAccess } from "./exercise-tabs";
 import { heroNext, kindCard, lockedByKind, lockedCount, overall, PRO_REF_PATH, type EntryPrice, type HubAccess, type HubItem, type HubPreview, type KindCard, type KindInput, type KindKey, type Viewer } from "./hub-model";
 import { hubStrings, type HubStrings } from "./hub-strings";
+import { KindTile } from "./kind-tile";
 import { DifficultyChip } from "./list-ui";
+import type { HubRowKey } from "./practice-hub-model";
 import { usePracticeStatus } from "./practice-status";
 import { practiceStrings } from "./strings";
 import type { Difficulty } from "./types";
@@ -35,11 +38,10 @@ import type { Difficulty } from "./types";
 // hay sau khi tải danh sách đều giữ sẵn chỗ (CLS 0): chỉ chữ trong ô đổi, ô không đổi cỡ.
 
 export type HubCodeItem = { slug: string; title: string; access: HubAccess; difficulty: Difficulty; minutes: number };
-export type HubLab = { slug: string; title: string; access: HubAccess; total: number; phase: number; task: string };
-export type HubPhase = { id: string; number: number; title: string };
+export type HubLab = { slug: string; title: string; access: HubAccess; total: number; task: string };
 // previews: "java:<slug>" / "sql:<slug>" → các dòng đầu của code mẫu (server đã bỏ bài pro_only).
 // entry: giá vào cửa của Pro (gói theo ngày) cho dải mời; null khi API giá chưa trả lời (dải vẫn hiện, không ghi giá).
-export type HubData = { java: HubCodeItem[]; sql: HubCodeItem[]; labs: HubLab[]; phases: HubPhase[]; previews: Record<string, string[]>; entry?: EntryPrice | null };
+export type HubData = { java: HubCodeItem[]; sql: HubCodeItem[]; labs: HubLab[]; previews: Record<string, string[]>; entry?: EntryPrice | null };
 
 const LEVEL_DIFFICULTY: Record<string, Difficulty> = { JUNIOR: "easy", MID: "medium", SENIOR: "hard", junior: "easy", mid: "medium", senior: "hard" };
 
@@ -115,13 +117,7 @@ export function useHubModel(locale: Locale, data: HubData, access: ExerciseTabAc
       });
     inputs.push({ key: "project", items: project });
     const cards = viewer ? inputs.map((input) => kindCard(input, viewer)) : inputs.map((input) => kindCard({ key: input.key, items: null }, "guest"));
-    const phases = data.phases
-      .map((item) => {
-        const labs = data.labs.filter((lab) => lab.phase === item.number);
-        return { ...item, total: labs.length, done: labs.filter((lab) => lab.total > 0 && labDone(lab) >= lab.total).length };
-      })
-      .filter((item) => item.total > 0);
-    return { viewer, cards, phases, locked: viewer ? lockedCount(inputs, viewer) : 0, lockedKinds: viewer ? lockedByKind(inputs, viewer) : [], entry: data.entry ?? null };
+    return { viewer, cards, locked: viewer ? lockedCount(inputs, viewer) : 0, lockedKinds: viewer ? lockedByKind(inputs, viewer) : [], entry: data.entry ?? null };
   }, [viewer, phase, isHydrated, data, locale, statusOf, store.solved, store.labs, access, reviews, incidents, aws]);
 }
 
@@ -145,6 +141,7 @@ export function HubHero({ locale, model, title, lead }: { locale: Locale; model:
     <section aria-labelledby="hub-title" className="hub-band">
       <div className="mx-auto grid max-w-[104rem] gap-6 px-4 py-6 @min-[40rem]:px-8 @min-[40rem]:py-8 @min-[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] @min-[64rem]:gap-12">
         <div className="flex min-w-0 flex-col">
+          <BackLink href={localePath(locale, "/practice/")} label={getStrings(locale).web.menu.practice} />
           <h1 id="hub-title" className="text-title-sm text-balance text-foreground sm:text-title">
             {title}
           </h1>
@@ -273,23 +270,21 @@ function CodePane({ label, preview, isLoading }: { label: string; preview?: HubP
   );
 }
 
-// ——— Thẻ loại bài (hàng tab) ———
-// 14/12/2026 (prod, 1288×816): lưới thẻ 2×3 cao ~900px đẩy danh sách xuống dưới màn hình, bấm thẻ mà không thấy gì đổi. Giờ
-// là một hàng thẻ gọn (~84px): tên, số bài, khoá Pro, vạch tiến độ; thẻ đang chọn nền ngả màu loại + viền dày màu loại.
-// Hẹp hơn 48rem: hàng cuộn ngang (snap), không xuống dòng. Phần giàu (mẩu "vật liệu", câu dẫn, nút làm tiếp) nằm ở KindPanel
-// ngay trên danh sách của loại đang chọn.
+// ——— Ô loại bài (hàng tab) ———
+// Cùng ô với trang Luyện tập và Phỏng vấn (kind-tile.tsx), bản thấp 128px để danh sách còn trong màn hình (14/12/2026: lưới
+// cao đẩy danh sách xuống dưới, bấm ô mà không thấy gì đổi). Hẹp hơn 48rem: hàng cuộn ngang (snap). Câu dẫn và nút làm tiếp
+// của loại đang chọn nằm ở KindPanel ngay trên danh sách.
 
 const TAB_OF: Record<KindKey, ExerciseTab> = { code: "code", "review-pr": "review-pr", "incident-labs": "incident-labs", "aws-labs": "aws-labs", project: "project" };
 
-// Mỗi loại bài một màu nhấn (token --kind-*, globals.css); thẻ đặt --kind, mọi chỗ màu của thẻ đọc từ đó.
-const KIND_COLOR: Record<KindKey, string> = { code: "var(--kind-code)", "review-pr": "var(--kind-review)", "incident-labs": "var(--kind-incident)", "aws-labs": "var(--kind-aws)", project: "var(--kind-project)" };
-const kindStyle = (key: KindKey) => ({ "--kind": KIND_COLOR[key] }) as CSSProperties;
+// Ô của loại bài này trông như ô nào ở trang Luyện tập.
+const TILE_OF: Record<KindKey, HubRowKey> = { code: "java", "review-pr": "review", "incident-labs": "incident", "aws-labs": "aws", project: "miniwallet" };
 
 export function KindCards({ locale, model, tab, onPick }: { locale: Locale; model: HubModel; tab: ExerciseTab | null; onPick?: (tab: ExerciseTab) => void }) {
   const t = hubStrings(locale);
   return (
     <nav aria-label={t.kindsLabel}>
-      <ol className="scrollbar-clean flex snap-x snap-mandatory gap-3 overflow-x-auto @min-[48rem]:grid @min-[48rem]:auto-cols-fr @min-[48rem]:grid-flow-col @min-[48rem]:overflow-visible">
+      <ol className="kind-row scrollbar-clean">
         {model.cards.map((card) => (
           <KindCardView
             key={card.key}
@@ -310,191 +305,69 @@ export function KindCardView({ locale, card, href, isActive, onPick }: { locale:
   const kind = t.kinds[card.key];
   const isDone = card.total !== null && card.total > 0 && card.done === card.total;
   return (
-    <li
-      data-kind={card.key}
-      data-active={isActive || undefined}
-      style={kindStyle(card.key)}
-      className={cn(
-        "kind-card lift relative flex w-[13.5rem] min-w-0 shrink-0 snap-start flex-col rounded-2xl border @min-[48rem]:w-auto",
-        isActive ? "bg-[color-mix(in_srgb,var(--kind)_10%,var(--card))] ring-1 ring-(--kind) ring-inset" : "border-border bg-card",
-      )}
-    >
-      <div className="flex flex-1 flex-col gap-2 p-3.5">
-        <h3 className="min-w-0 truncate text-ui font-semibold text-foreground" title={kind.lead}>
-          <Link href={href} scroll={href.startsWith("#") ? undefined : false} onClick={onPick} aria-current={isActive ? "page" : undefined} className="outline-none after:absolute after:inset-0 after:rounded-2xl hover:text-(--kind) focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-ring">
-            {kind.title}
-          </Link>
-        </h3>
-        <p className="flex h-5 items-center justify-between gap-2 text-meta text-muted-foreground">
-          {card.total === null ? (
-            <Pulse className="h-3.5 w-20" />
-          ) : card.failed ? (
-            <span className="truncate">{t.loadError}</span>
-          ) : (
-            <span className="flex min-w-0 items-center gap-2.5">
-              <span className="shrink-0 tabular-nums">{t.count(card.total)}</span>
-              {card.tier?.kind === "free" && <span className="truncate text-success">{t.tier.free}</span>}
-              {card.tier && card.tier.kind !== "free" && <ProChip label={t.tier.pro} />}
-            </span>
-          )}
-          {isDone ? (
-            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-success">
-              <CheckDraw className="size-3.5" />
-              <span className="sr-only">{t.allDone}</span>
-            </span>
-          ) : (
-            card.done !== null && card.total !== null && <span className="shrink-0 font-medium text-foreground tabular-nums" aria-label={t.progressLabel(card.done, card.total)}>{t.progress(card.done, card.total)}</span>
-          )}
+    <KindTile kind={TILE_OF[card.key]} data-kind={card.key} data-active={isActive || undefined}>
+      <h3 className="tt-title" title={kind.title}>
+        <Link href={href} scroll={href.startsWith("#") ? undefined : false} onClick={onPick} aria-current={isActive ? "page" : undefined} className="kind-link">
+          {kind.title}
+        </Link>
+      </h3>
+      {card.total === null ? (
+        <p className="tt-count">
+          <Pulse className="mt-2 h-6 w-16" />
         </p>
-        <Bar done={card.done ?? 0} total={card.done === null ? 0 : (card.total ?? 0)} />
-      </div>
-    </li>
-  );
-}
-
-// Đầu danh sách của loại đang chọn: câu dẫn, số bài / miễn phí / Pro, tiến độ, nút làm tiếp (hay mở bằng Pro) và mẩu "vật liệu"
-// của loại (dòng lệnh, diff, alert, lệnh AWS, bản đồ chặng). Cao cố định theo bề ngang, không đổi cỡ khi số về.
-export function KindPanel({ locale, card, viewer, phases }: { locale: Locale; card: KindCard; viewer: Viewer | null; phases: HubModel["phases"] }) {
-  const t = hubStrings(locale);
-  const kind = t.kinds[card.key];
-  const isDone = card.total !== null && card.total > 0 && card.done === card.total;
-  const actionHref = card.action === "unlock" ? localePath(locale, PRO_REF_PATH) : (card.next?.href ?? "#");
-  return (
-    <div data-kind-panel={card.key} style={kindStyle(card.key)} className="grid overflow-clip rounded-2xl border border-border bg-card shadow-card @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
-      <div className="flex min-w-0 flex-col p-5">
-        <p className="text-item text-foreground">{kind.title}</p>
-        <p className="mt-1 line-clamp-2 text-desc text-muted-foreground">{kind.lead}</p>
-        <p className="mt-3 flex h-5 items-center justify-between gap-3 text-meta text-muted-foreground">
-          {card.total === null ? (
-            <Pulse className="h-3.5 w-24" />
-          ) : card.failed ? (
-            <span>{t.loadError}</span>
-          ) : (
-            <span className="flex min-w-0 items-center gap-3 truncate">
-              <span className="tabular-nums">{t.count(card.total)}</span>
-              {card.tier && <TierMark tier={card.tier} t={t} />}
-            </span>
-          )}
-          {isDone ? (
-            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-success">
-              <CheckDraw className="size-3.5" />
-              {t.allDone}
-            </span>
-          ) : (
-            card.done !== null && card.total !== null && <span className="shrink-0 font-medium text-foreground tabular-nums" aria-label={t.progressLabel(card.done, card.total)}>{t.progress(card.done, card.total)}</span>
-          )}
+      ) : card.failed ? (
+        <p className="tt-count">
+          <span className="tt-unit">{t.loadError}</span>
         </p>
-        <Bar done={card.done ?? 0} total={card.done === null ? 0 : (card.total ?? 0)} className="mt-2" />
-        <div className="mt-3 h-9">
-          {viewer !== null && card.total !== null && (card.next || card.action === "unlock") && (
-            <Button asChild variant="outline" size="sm" className={cn("press", card.action === "unlock" && "text-(--pro-ink)")}>
-              <Link href={actionHref} prefetch={false} aria-label={`${t.action[card.action]}: ${card.next?.title ?? kind.title}`}>
-                {card.action === "unlock" && <LockKeyhole aria-hidden="true" />}
-                {t.action[card.action]}
-              </Link>
-            </Button>
-          )}
-        </div>
-      </div>
-      <KindVisual kind={card.key} t={t} phases={phases} />
-    </div>
-  );
-}
-
-// Nhãn khoá Pro: ổ khoá + chữ màu hổ phách (--pro-ink), không nền, cùng kiểu ở thẻ và đầu danh sách.
-function ProChip({ label }: { label: string }) {
-  return (
-    <span className="inline-flex h-5 shrink-0 items-center gap-1 font-medium text-(--pro-ink)">
-      <LockKeyhole className="size-3" aria-hidden="true" />
-      {label}
-    </span>
-  );
-}
-
-function TierMark({ tier, t }: { tier: NonNullable<KindCard["tier"]>; t: HubStrings }) {
-  if (tier.kind === "free") return <span className="text-success">{t.tier.free}</span>;
-  if (tier.kind === "pro") return <ProChip label={t.tier.pro} />;
-  return (
-    <>
-      <span className="truncate">{t.tier.mixed(tier.free)}</span>
-      <ProChip label={t.tier.pro} />
-    </>
-  );
-}
-
-// Vạch tiến độ màu của loại bài: một đoạn cho mỗi bài khi ít bài (thấy rõ từng bài đã xong), quá 40 bài thì một thanh liền.
-function Bar({ done, total, className }: { done: number; total: number; className?: string }) {
-  if (total > 0 && total <= 40)
-    return (
-      <span className={cn("flex h-1.5 gap-[2px]", className)} aria-hidden="true">
-        {Array.from({ length: total }, (_, index) => (
-          <span key={index} className={cn("flex-1 transition-colors duration-300 first:rounded-l-full last:rounded-r-full motion-reduce:transition-none", index < done ? "bg-(--kind)" : "bg-muted")} />
-        ))}
-      </span>
-    );
-  return (
-    <span className={cn("block h-1.5 overflow-hidden rounded-full bg-muted", className)} aria-hidden="true">
-      {total > 0 && <span className="bar-grow block h-full bg-(--kind)" style={{ width: `${(done / total) * 100}%` }} />}
-    </span>
-  );
-}
-
-// Mỗi loại bài một mẩu "vật liệu" của chính nó trên nền ngả màu loại (cột phải của KindPanel): dòng lệnh chạy test, một
-// đoạn diff, một dòng alert, một lệnh AWS, bản đồ chặng MiniWallet (tô theo tiến độ). Cao cố định, chữ mono 12px.
-function KindVisual({ kind, t, phases }: { kind: KindKey; t: HubStrings; phases: HubModel["phases"] }) {
-  const lines: Record<Exclude<KindKey, "project">, ReactNode> = {
-    code: (
-      <>
-        <span className="block text-foreground/80">{t.visual.run}</span>
-        <span className="block text-success">{t.visual.tests}</span>
-      </>
-    ),
-    "review-pr": (
-      <>
-        <span className="block text-muted-foreground">@@ TransferService.java</span>
-        <span className="block bg-(--diff-del) text-(--diff-del-fg)">- if (balance &gt; amount)</span>
-        <span className="block bg-(--diff-add) text-(--diff-add-fg)">+ if (balance &gt;= amount)</span>
-      </>
-    ),
-    "incident-labs": (
-      <>
-        <span className="block">
-          <span className="rounded-sm bg-(--kind) px-1 font-semibold text-card">SEV2</span> <span className="text-foreground/80">payment-api</span>
-        </span>
-        <span className="mt-0.5 block text-muted-foreground">{t.visual.alert}</span>
-      </>
-    ),
-    "aws-labs": (
-      <>
-        <span className="block text-foreground/80">
-          <span className="text-(--kind)">$</span> aws s3 mb s3://wallet-receipts
-        </span>
-        <span className="block text-muted-foreground">make_bucket: wallet-receipts</span>
-      </>
-    ),
-  };
-  return (
-    <div aria-hidden="true" className="flex h-[5.5rem] min-w-0 flex-col justify-center overflow-hidden border-t border-border bg-[color-mix(in_srgb,var(--kind)_7%,var(--card))] px-4 font-mono text-meta whitespace-nowrap @min-[48rem]:h-auto @min-[48rem]:border-t-0 @min-[48rem]:border-l">
-      {kind === "project" ? (
+      ) : (
         <>
-          <span className="flex h-2 gap-1">
-            {phases.map((phase) => (
-              <span key={phase.id} className="relative overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--kind)_16%,transparent)]" style={{ flexGrow: phase.total, flexBasis: 0 }}>
-                <span className="absolute inset-y-0 left-0 bg-(--kind)" style={{ width: `${(phase.done / phase.total) * 100}%` }} />
-              </span>
-            ))}
-          </span>
-          <span className="mt-2 flex gap-1 text-muted-foreground">
-            {phases.map((phase) => (
-              <span key={phase.id} className="truncate" style={{ flexGrow: phase.total, flexBasis: 0 }}>
-                {phase.number}
-              </span>
-            ))}
+          <p className="tt-count">
+            <span>
+              <span className="tt-number">{card.total}</span> <span className="tt-unit">{t.unit}</span>
+            </span>
+          </p>
+          {isDone ? (
+            <p className="hub-learned">{t.allDone}</p>
+          ) : card.done !== null ? (
+            <p className="hub-learned" aria-label={t.progressLabel(card.done, card.total)}>
+              {t.done(card.done, card.total)}
+            </p>
+          ) : (
+            <p className="hub-learned">{card.tier && tierText(card.tier, t)}</p>
+          )}
+          <span className="hub-progress" data-empty={!card.done || undefined} aria-hidden="true">
+            <span style={{ width: `${((card.done ?? 0) / Math.max(1, card.total)) * 100}%` }} />
           </span>
         </>
-      ) : (
-        lines[kind]
       )}
+    </KindTile>
+  );
+}
+
+const tierText = (tier: NonNullable<KindCard["tier"]>, t: HubStrings) => (tier.kind === "free" ? t.tier.free : tier.kind === "pro" ? t.tier.pro : t.tier.mixed(tier.free));
+
+// Đầu danh sách của loại đang chọn: tên, một câu dẫn, nút làm tiếp (hay mở bằng Pro). Số bài và tiến độ đã ở ô phía trên.
+// hasAction = false khi bài tiếp theo của loại này đã là nút chính ở đầu trang. Ô nút giữ sẵn chỗ.
+export function KindPanel({ locale, card, viewer, hasAction = true }: { locale: Locale; card: KindCard; viewer: Viewer | null; hasAction?: boolean }) {
+  const t = hubStrings(locale);
+  const kind = t.kinds[card.key];
+  const actionHref = card.action === "unlock" ? localePath(locale, PRO_REF_PATH) : (card.next?.href ?? "#");
+  return (
+    <div data-kind-panel={card.key} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+      <div className="min-w-0">
+        <h2 className="text-subhead text-foreground">{kind.title}</h2>
+        <p className="mt-0.5 text-desc text-muted-foreground">{kind.lead}</p>
+      </div>
+      <div className="h-10">
+        {hasAction && viewer !== null && card.total !== null && (card.next || card.action === "unlock") && (
+          <Button asChild variant="outline" className={cn("press", card.action === "unlock" && "text-(--pro-ink)")}>
+            <Link href={actionHref} prefetch={false} aria-label={`${t.action[card.action]}: ${card.next?.title ?? kind.title}`}>
+              {card.action === "unlock" && <LockKeyhole aria-hidden="true" />}
+              {t.action[card.action]}
+            </Link>
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

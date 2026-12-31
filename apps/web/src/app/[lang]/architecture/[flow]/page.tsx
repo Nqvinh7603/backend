@@ -1,8 +1,8 @@
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { archCategories } from "@shared/data/architecture";
+import { BackLink } from "@/components/back-link";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { getPosts } from "@/features/posts/server/content";
 import { orderedFlows } from "@/features/simulations/layout";
@@ -35,11 +35,8 @@ export default async function FlowPage({ params }: PageProps<"/[lang]/architectu
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
       <div className="mx-auto max-w-[1180px]">
-        <Link href={localePath(lang, "/architecture/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          <ArrowLeft className="size-4" />
-          {text.all}
-        </Link>
-        <h1 className="mt-4 text-title-sm sm:text-title text-balance text-foreground">{flow.title[lang]}</h1>
+        <BackLink href={localePath(lang, "/architecture/")} label={text.all} />
+        <h1 className="text-title-sm sm:text-title text-balance text-foreground">{flow.title[lang]}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{text.flowOf(index + 1, orderedFlows.length)}</span>
           <LevelMeter level={flow.level} label={text.level[flow.level]} className="text-ui" />
