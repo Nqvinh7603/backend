@@ -55,3 +55,34 @@ CREATE TABLE order_items (
   quantity   int NOT NULL,
   unit_price numeric(12, 2) NOT NULL                 -- price at the time of the order
 );
+
+CREATE TABLE bank_lines (
+  id         int PRIMARY KEY,
+  order_ref  int NOT NULL,                            -- order id typed by the customer: no foreign key, it can be wrong
+  amount     numeric(12, 2) NOT NULL,
+  paid_at    timestamptz NOT NULL
+);
+
+CREATE TABLE shipments (
+  id           int PRIMARY KEY,
+  order_id     int NOT NULL REFERENCES orders (id),
+  carrier      text NOT NULL,                         -- FastShip | EcoPost | CityBike
+  shipped_at   timestamptz NOT NULL,
+  delivered_at timestamptz                            -- NULL = still on the way
+);
+
+CREATE TABLE stock_moves (
+  id         int PRIMARY KEY,
+  product_id int NOT NULL REFERENCES products (id),
+  quantity   int NOT NULL,                            -- positive = into the warehouse, negative = out
+  reason     text NOT NULL,                           -- purchase | sale | return | broken
+  created_at timestamptz NOT NULL
+);
+
+CREATE TABLE bookings (
+  id        int PRIMARY KEY,
+  room      text NOT NULL,
+  user_id   int NOT NULL REFERENCES users (id),
+  starts_at timestamptz NOT NULL,
+  ends_at   timestamptz NOT NULL                      -- the room is free again from this moment
+);

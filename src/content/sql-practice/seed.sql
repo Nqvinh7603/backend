@@ -149,3 +149,70 @@ FROM orders o
 CROSS JOIN generate_series(1, 3) AS k
 JOIN products p ON p.id = 1 + (o.id * 7 + k * 5) % 25
 WHERE k <= 1 + o.id % 3;
+
+-- Bank statement for October and November: one line per paid order, two hours after the order...
+INSERT INTO bank_lines (id, order_ref, amount, paid_at)
+SELECT row_number() OVER (ORDER BY o.id), o.id, sum(i.quantity * i.unit_price), o.created_at + interval '2 hours'
+FROM orders o
+JOIN order_items i ON i.order_id = o.id
+WHERE o.status = 'paid' AND o.created_at >= '2026-10-01 00:00+00'
+GROUP BY o.id, o.created_at;
+-- ...except: orders 53 and 66 never got their money, order 55 is 10.00 short, order 61 was transferred twice in full,
+-- order 65 came in two parts that add up, 58 was deleted, and 63 was cancelled after the customer paid.
+DELETE FROM bank_lines WHERE order_ref IN (53, 66);
+UPDATE bank_lines SET amount = amount - 10.00 WHERE order_ref = 55;
+UPDATE bank_lines SET amount = amount - 20.00 WHERE order_ref = 65;
+INSERT INTO bank_lines (id, order_ref, amount, paid_at)
+SELECT 101, order_ref, amount, paid_at + interval '3 minutes' FROM bank_lines WHERE order_ref = 61;
+INSERT INTO bank_lines (id, order_ref, amount, paid_at) VALUES
+  (102, 65, 20.00, '2026-10-29 09:00+00'),
+  (103, 58, 45.00, '2026-10-20 10:00+00'),
+  (104, 63, 99.00, '2026-10-24 10:00+00');
+
+-- One shipment per paid order; delivery takes 1 to 6 days, exactly 3 days happens, and a few are still on the way.
+INSERT INTO shipments (id, order_id, carrier, shipped_at, delivered_at)
+SELECT row_number() OVER (ORDER BY id), id,
+       (ARRAY['FastShip', 'EcoPost', 'CityBike'])[1 + (id * 5 + id / 4) % 3],
+       created_at + interval '1 day',
+       CASE WHEN id % 11 IN (1, 5) THEN NULL ELSE created_at + interval '1 day' + (1 + (id * 5) % 6) * interval '1 day' END
+FROM orders WHERE status = 'paid';
+
+-- Stock moves. Kettle (14) dips below zero twice, Rice cooker (13) reaches exactly 0 and never goes below, Power bank (12)
+-- goes below zero at a moment shared by two rows, Desk lamp (17) is sold before its first purchase is entered.
+INSERT INTO stock_moves (id, product_id, quantity, reason, created_at) VALUES
+  (1, 12, 20, 'purchase', '2026-11-02 08:00+00'),
+  (2, 13, 10, 'purchase', '2026-11-02 08:00+00'),
+  (3, 14, 6, 'purchase', '2026-11-02 08:00+00'),
+  (4, 14, -4, 'sale', '2026-11-03 09:15+00'),
+  (5, 13, -7, 'sale', '2026-11-03 10:00+00'),
+  (6, 17, -2, 'sale', '2026-11-04 07:30+00'),
+  (7, 14, -3, 'sale', '2026-11-04 11:20+00'),
+  (8, 17, 15, 'purchase', '2026-11-04 16:00+00'),
+  (9, 12, -12, 'sale', '2026-11-05 09:00+00'),
+  (10, 14, 1, 'return', '2026-11-05 13:00+00'),
+  (11, 13, -3, 'sale', '2026-11-06 08:45+00'),
+  (12, 12, -8, 'sale', '2026-11-07 10:00+00'),
+  (13, 12, -1, 'broken', '2026-11-07 10:00+00'),
+  (14, 14, 10, 'purchase', '2026-11-08 08:00+00'),
+  (15, 13, 5, 'purchase', '2026-11-09 08:00+00'),
+  (16, 14, -12, 'sale', '2026-11-10 14:10+00'),
+  (17, 12, 30, 'purchase', '2026-11-11 08:00+00'),
+  (18, 14, 20, 'purchase', '2026-11-12 08:00+00'),
+  (19, 17, -5, 'sale', '2026-11-12 09:40+00');
+
+-- Meeting room bookings: back-to-back ones, one inside another, and the same hour in two rooms.
+INSERT INTO bookings (id, room, user_id, starts_at, ends_at) VALUES
+  (1, 'A', 1, '2026-11-16 02:00+00', '2026-11-16 03:00+00'),
+  (2, 'A', 3, '2026-11-16 03:00+00', '2026-11-16 04:30+00'),
+  (3, 'B', 5, '2026-11-16 02:30+00', '2026-11-16 05:00+00'),
+  (4, 'A', 9, '2026-11-16 04:00+00', '2026-11-16 05:00+00'),
+  (5, 'C', 11, '2026-11-16 05:00+00', '2026-11-16 06:00+00'),
+  (6, 'B', 2, '2026-11-17 01:00+00', '2026-11-17 06:00+00'),
+  (7, 'B', 7, '2026-11-17 02:00+00', '2026-11-17 03:00+00'),
+  (8, 'A', 15, '2026-11-17 02:00+00', '2026-11-17 04:00+00'),
+  (9, 'C', 16, '2026-11-17 02:30+00', '2026-11-17 03:30+00'),
+  (10, 'C', 19, '2026-11-17 03:30+00', '2026-11-17 04:00+00'),
+  (11, 'A', 21, '2026-11-18 07:00+00', '2026-11-18 08:00+00'),
+  (12, 'A', 23, '2026-11-18 08:00+00', '2026-11-18 09:00+00'),
+  (13, 'A', 25, '2026-11-18 07:00+00', '2026-11-18 08:00+00'),
+  (14, 'B', 27, '2026-11-18 09:00+00', '2026-11-18 10:00+00');
