@@ -21,6 +21,7 @@ import { CompanionWidget } from "@/features/companion/companion-widget";
 import { PetCompanion } from "@/features/pet/pet-companion";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { PresenceHeartbeat } from "@/features/presence/presence-heartbeat";
+import { CartButton } from "@/features/cart/cart-button";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { LiveEvents } from "@/features/realtime/live-events";
 import { useProgressSync } from "@/features/progress/use-progress";
@@ -158,6 +159,7 @@ function Shell({ locale, labels, searchUrls, owner, banner, children }: Props) {
           <div className="ml-auto flex items-center gap-1">
             <LanguageSwitch locale={locale} label={labels.nav.language} />
             <ThemeToggle label={labels.nav.theme} />
+            <CartButton locale={locale} />
             <NotificationBell locale={locale} />
             <UserMenu locale={locale} labels={labels.user} />
           </div>

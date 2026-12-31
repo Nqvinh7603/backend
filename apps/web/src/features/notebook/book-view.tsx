@@ -11,9 +11,8 @@ import { RecallMode } from "./recall-mode";
 import { notebookStrings, type NotebookStrings } from "./strings";
 import type { LocalNotebook, LocalPage } from "./types";
 
-// Bảng mua (bản xem trước): mua cuốn này hoặc trọn bộ. Nút tạo đơn ở API rồi sang trang thanh toán Pro sẵn có (buy-button.tsx).
+// Bảng mua (bản xem trước): mua cuốn này hoặc trọn bộ. Nút tới giỏ hàng (buy-button.tsx).
 export function BuyPanel({ notebook, text }: { notebook: LocalNotebook; text: NotebookStrings }) {
-  const labels = { owned: text.ownedToast, failed: text.orderFailed };
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6" aria-labelledby={`${notebook.id}-buy`}>
       <h2 id={`${notebook.id}-buy`} className="text-subhead text-foreground">
@@ -21,8 +20,8 @@ export function BuyPanel({ notebook, text }: { notebook: LocalNotebook; text: No
       </h2>
       <p className="mt-1 max-w-prose text-desc text-muted-foreground">{text.buyLead}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <BuyNotebookButton id={notebook.id as NotebookId} locale={notebook.locale} label={text.buy(formatVnd(notebook.priceVnd, notebook.locale))} labels={labels} />
-        <BuyNotebookButton id="all" variant="outline" locale={notebook.locale} label={text.combo(formatVnd(NOTEBOOK_COMBO.priceVnd, notebook.locale))} labels={labels} />
+        <BuyNotebookButton id={notebook.id as NotebookId} locale={notebook.locale} label={text.buy(formatVnd(notebook.priceVnd, notebook.locale))} />
+        <BuyNotebookButton id="all" variant="outline" locale={notebook.locale} label={text.combo(formatVnd(NOTEBOOK_COMBO.priceVnd, notebook.locale))} />
       </div>
       <p className="mt-3 text-meta text-muted-foreground">{text.lifetime}</p>
     </section>

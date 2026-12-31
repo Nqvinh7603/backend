@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Đơn chỉ có khi người mua bấm mua (29/12/2026): mở trang và đổi gói không tạo đơn; bấm "Thanh toán bằng mã QR" thì một đơn, mã QR
+// Đơn chỉ có khi người mua bấm "Đặt hàng" ở giỏ hàng (31/12/2026): mở trang và đổi gói không tạo đơn; đặt hàng thì một đơn, mã QR
 // vào tầm mắt; xem gói khác thì đơn cũ còn nguyên; trả xong hay tải lại trang không sinh thêm đơn. SHOTS=<thư mục> thì chụp ảnh.
 const SHOTS = process.env.SHOTS;
 const plans = [
@@ -45,10 +45,15 @@ async function expectReachable(page: Page) {
     return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
   })).toBe(true);
 }
-const payButton = (page: Page) => page.getByRole("button", { name: "Thanh toán bằng mã QR" });
+const payButton = (page: Page) => page.getByRole("button", { name: "Xem lại đơn và đặt hàng" });
+// Giỏ hàng: tích đồng ý rồi đặt.
+async function placeOrder(page: Page) {
+  await page.getByRole("checkbox", { name: /đồng ý/ }).click();
+  await page.getByRole("button", { name: "Đặt hàng", exact: true }).click();
+}
 
 for (const width of [390, 1243, 1440, 1920]) {
-  test(`${width}px: xem và đổi gói không tạo đơn, bấm thanh toán mới có một đơn`, async ({ page, baseURL }) => {
+  test(`${width}px: xem và đổi gói không tạo đơn, đặt hàng ở giỏ mới có một đơn`, async ({ page, baseURL }) => {
     await page.emulateMedia({ colorScheme: width === 1440 ? "dark" : "light", reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 844 });
     const state = await open(page, baseURL!, "/me/pro/");
@@ -62,6 +67,10 @@ for (const width of [390, 1243, 1440, 1920]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/order-pick-${width}.png` });
     await payButton(page).click();
+    await expect(page).toHaveURL(/\/cart\/$/);
+    await expect(page.getByRole("heading", { name: "Pro 1 tháng" })).toBeVisible();
+    expect(state.created).toEqual([]);
+    await placeOrder(page);
     await expect(qr(page)).toBeInViewport();
     expect(state.created).toEqual(["PRO_1M"]);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/order-qr-${width}.png` });
@@ -75,22 +84,24 @@ for (const width of [390, 1243, 1440, 1920]) {
   });
 }
 
-test("đến từ nút mua (?plan=): một đơn và QR ngay; trả xong hay tải lại trang không sinh đơn mới", async ({ page, baseURL }) => {
+test("đến từ nút mua (?plan=): qua giỏ hàng, một đơn; trả xong hay tải lại trang không sinh đơn mới", async ({ page, baseURL }) => {
   const state = await open(page, baseURL!, "/me/pro/?plan=PRO_LIFE");
+  await placeOrder(page);
   await expect(qr(page)).toBeVisible();
   expect(state.created).toEqual(["PRO_LIFE"]);
-  await expect(page).toHaveURL(/\/me\/pro\/$/);
   state.order = null;
   state.isLifetime = true;
   await page.reload();
   await expect(page.locator("#pro-plans")).toBeVisible();
-  await expect(payButton(page)).toBeVisible();
+  await expect(qr(page)).toHaveCount(0);
   expect(state.created).toEqual(["PRO_LIFE"]);
 });
 
 test("mở lại trang khi đơn đang chờ rồi tiền về: màn đã trả, không có đơn thứ hai", async ({ page, baseURL }) => {
   const state = await open(page, baseURL!, "/me/pro/?plan=PRO_LIFE");
+  await placeOrder(page);
   await expect(qr(page)).toBeVisible();
+  // Bấm lại link mua khi đơn còn mở: tới thẳng mã QR, không đặt lại.
   await page.goto("/me/pro/?plan=PRO_LIFE");
   await expect(qr(page)).toBeVisible();
   state.order = null;

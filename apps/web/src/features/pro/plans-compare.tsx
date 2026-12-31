@@ -19,6 +19,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { LESSON_COUNTS } from "@shared/data/learn";
 import { parseDeals, runningDeals, withDeals, type AutoDeal, type DealPlan } from "./auto-deal";
+import { cartHref } from "@/features/cart/href";
 import { bannerAudienceOf } from "@/features/banner/banner";
 import { offerDeal, offerFor, type BannerOffer } from "./banner-offer";
 import { paidThisWeekLine } from "./checkout-hints";
@@ -380,13 +381,13 @@ function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: De
 
 // Link thanh toán mở sẵn một gói, kèm mã khi giá đang ghi cần mã.
 function planHref(locale: Locale, plan: DealPlan) {
-  return `${localePath(locale, CHECKOUT)}?plan=${plan.code}${plan.deal?.code ? `&voucher=${plan.deal.code}` : ""}`;
+  return cartHref(locale, plan.code, plan.deal?.code);
 }
 
 // Gói Max mà nút của cột Max mở: gói đang có ưu đãi (tự áp hay theo mã), không thì gói 3 tháng, không nữa thì gói đầu tiên. Trước
 // 24/12/2026 chỉ nhận ưu đãi theo mã, nên lúc Max 1 tháng tự giảm còn 49.000đ nút vẫn mở Max 3 tháng 249.000đ.
 export function maxPlanToOpen(plans: DealPlan[]): DealPlan | undefined {
-  return plans.find((plan) => plan.deal) ?? plans.find((plan) => plan.months === 3) ?? plans[0];
+  return plans.find((plan) => plan.deal && plan.months === 3) ?? plans.find((plan) => plan.deal) ?? plans.find((plan) => plan.months === 3) ?? plans[0];
 }
 
 const dealUntil = (locale: Locale, endsAt: string) => (locale === "vi" ? `Giá ưu đãi tới ${formatDeadline(locale, endsAt)}` : `Deal price until ${formatDeadline(locale, endsAt)}`);

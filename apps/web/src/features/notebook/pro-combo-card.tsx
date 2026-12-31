@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { cartHref } from "@/features/cart/href";
 import { apartLine, comboDeal } from "@/features/pro/combo";
 import { getNotebookCatalog } from "@/features/pro/notebooks";
 import { formatThousands, type ProCombo } from "@/features/pro/types";
-import { localePath, type Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { formatVnd } from "./catalog";
 import { useOwnsNotebook } from "./owned-badge";
@@ -15,7 +16,7 @@ import { notebookStrings } from "./strings";
 
 // Combo Pro 3 tháng + trọn bộ sổ tay (11/12/2026) dưới lưới mục lục. Trang tĩnh: giá và phần tiết kiệm lấy từ
 // GET /api/notebooks/catalog (proCombo), không có (chưa tới ngày bán, đã có đủ bộ, Pro trọn đời) thì không vẽ gì.
-// Mua: sang trang thanh toán Pro với ?plan=<mã combo> (trang đó tự tạo đơn và hiện QR); khách đăng nhập trước.
+// Mua: tới giỏ hàng với mã combo, khách cũng xem được đơn trước khi đăng nhập.
 export function ProComboCard({ locale }: { locale: Locale }) {
   const text = notebookStrings(locale);
   const { user } = useCurrentUser();
@@ -36,8 +37,7 @@ export function ProComboCard({ locale }: { locale: Locale }) {
   const deal = comboDeal(combo);
   const isCheaper = deal !== null && deal.savingVnd > 0;
   const apart = apartLine(deal, locale);
-  const checkout = `${localePath(locale, "/me/pro/")}?plan=${combo.code}`;
-  const href = user ? checkout : `${localePath(locale, "/login/")}?next=${encodeURIComponent(checkout)}`;
+  const href = cartHref(locale, combo.code);
   return (
     <section aria-labelledby="pro-combo" className="mt-12 flex flex-col gap-5 rounded-3xl border border-primary/15 bg-primary-light p-5 sm:flex-row sm:items-center sm:justify-between sm:p-8">
       <div className="min-w-0">

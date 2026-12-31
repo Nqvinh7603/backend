@@ -21,31 +21,21 @@ export function isPaidNow(sawOpenOrder: boolean, status: Pick<ProStatus, "order"
   return sawOpenOrder && !isOpenOrder(status.order) && !!status.entitlement;
 }
 
-// Đơn chỉ có khi người mua bấm mua (29/12/2026, chủ dự án: "mấy đơn rác"). Từ 15/12 có 94 đơn mà 13 đơn trả: mở trang là có đơn, mỗi
-// lần đổi gói lại thêm một đơn. Giờ: đến bằng nút mua của trang khác (?plan=) thì tạo đơn và hiện QR luôn, vì đã bấm một lần;
-// mở trang kiểu khác thì chọn gói trước, bấm "Thanh toán" mới có đơn. API giữ một đơn mở mỗi người, cùng gói thì trả lại đơn cũ.
-// Có mã giảm giá trên link (?voucher=) thì chờ kiểm mã xong để đơn đầu tiên mang mã luôn.
-// Pro trọn đời: chỉ tự tạo cho gói Max hoặc khoá học.
+// Đơn chỉ có khi người mua bấm "Đặt hàng" ở giỏ hàng (/cart/, 31/12/2026), sau khi xem lại đơn và đồng ý điều khoản. Trang thanh toán
+// chỉ hiện mã QR của đơn đang mở; chọn gói ở đây thì sang giỏ hàng. API giữ một đơn mở mỗi người, cùng gói thì trả lại đơn cũ.
 export function hasActivePro(entitlement: ProStatus["entitlement"], now = Date.now()) {
   return !!entitlement && (!entitlement.expiresAt || Date.parse(entitlement.expiresAt) > now);
 }
 
-// Khối "Quét mã và chuyển khoản" vẽ gì. loading chỉ khi trang đang (hoặc sắp) tự tạo đơn; mọi trường hợp khác không có đơn mở
-// (gia hạn bấm tay, tạo đơn lỗi, đơn vừa huỷ) là ready: gói, giá, hạn mới và nút tạo mã, không bao giờ kẹt ở khung chờ.
-export type PayView = "qr" | "expired" | "loading" | "ready";
+// Khối "Quét mã và chuyển khoản" vẽ gì: mã QR của đơn đang mở, đơn hết hạn, hoặc gói đang chọn kèm nút sang giỏ hàng.
+export type PayView = "qr" | "expired" | "ready";
 
-export function payView({ hasOpenOrder, isExpired, willAutoCreate, hasTried, isBusy, hasError }: { hasOpenOrder: boolean; isExpired: boolean; willAutoCreate: boolean; hasTried: boolean; isBusy: boolean; hasError: boolean }): PayView {
-  if (hasOpenOrder) return isExpired ? "expired" : "qr";
-  return willAutoCreate && !hasError && (isBusy || !hasTried) ? "loading" : "ready";
+export function payView({ hasOpenOrder, isExpired }: { hasOpenOrder: boolean; isExpired: boolean }): PayView {
+  if (!hasOpenOrder) return "ready";
+  return isExpired ? "expired" : "qr";
 }
 
-export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans">, plan: string | undefined, { requested, isVoucherPending = false }: { requested: boolean; isVoucherPending?: boolean }) {
-  const picked = status.plans.find((item) => item.code === plan);
-  return requested && !isVoucherPending && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX" || !!picked?.course) && !isOpenOrder(status.order) && !!picked;
-}
-
-// Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì không tạo ở đây: lần tạo tự động
-// (hoặc nút Tạo lại / Tạo mã) mang luôn mã, nên không có đơn giá thường bị thay ngay sau đó.
+// Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì mã đi theo sang giỏ hàng.
 export const shouldRepriceForVoucher = (order?: ProOrder | null) => isOpenOrder(order) && order.status === "PENDING";
 
 // Chi tiết sự kiện phễu chỉ nhận [a-z0-9_-]: mã gói viết thường (PRO_3M → pro_3m).

@@ -27,7 +27,7 @@ export type PageInfo = { notebook: string; page: string; priceLabel: string };
 // Gói mời ở lộ trình có câu khoá: Pro 3 tháng, giá đang bán lấy từ API (tới 23/12/2026 mọi người mua đều chọn gói này, chưa ai mua
 // Pro 7 ngày). Pro 7 ngày là link phụ.
 const PRO_PLAN = "PRO_3M";
-const PRO_WEEK_HREF = "/me/pro/?plan=PRO_7D";
+const PRO_WEEK_HREF = "/cart/?plan=PRO_7D";
 
 type Props = {
   locale: Locale;
@@ -190,7 +190,7 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
                 <p className="mt-2 min-h-6 text-lead font-semibold text-foreground tabular-nums">{offer && t.proPrice(formatVnd(offer.price), offerEnd(offer))}</p>
                 <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
                   <Button asChild>
-                    <Link href={localePath(locale, `/me/pro/?plan=${PRO_PLAN}`)}>
+                    <Link href={localePath(locale, `/cart/?plan=${PRO_PLAN}`)}>
                       {t.proCta(plan.plan.reduce((sum, day) => sum + day.items.filter((item) => item.kind === "question").length, 0))}
                     </Link>
                   </Button>

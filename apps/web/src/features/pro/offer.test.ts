@@ -56,8 +56,8 @@ describe("Pro offer card", () => {
     const copy = giftedCopy("vi", offer, "08/01");
     expect(copy.title).toBe("Pro được tặng của bạn dùng tới 08/01");
     expect(copy.body).toBe("Giữ tiếp 3 tháng Pro với 59.000đ (giá thường 109.000đ), còn 5 ngày. Mua bây giờ thì thời gian trả phí được cộng nối sau phần Pro tặng, không mất ngày nào.");
-    expect(copy.href).toBe("/me/pro/?plan=PRO_3M&voucher=PRO59K");
-    expect(giftedCopy("en", { ...offer, code: null, daysLeft: null }, "01/08")).toMatchObject({ title: "Your gifted Pro runs until 01/08", href: "/me/pro/?plan=PRO_3M" });
+    expect(copy.href).toBe("/cart/?plan=PRO_3M&voucher=PRO59K");
+    expect(giftedCopy("en", { ...offer, code: null, daysLeft: null }, "01/08")).toMatchObject({ title: "Your gifted Pro runs until 01/08", href: "/cart/?plan=PRO_3M" });
     expect(parseOffer({ ...body, stage: "VIP" })?.stage).toBeNull();
   });
 });

@@ -50,7 +50,7 @@ describe("preferredPlan", () => {
 
   it("Given a promo with seats left, Then preselect that plan", () => {
     expect(preferredPlan([plan12, plan3])?.code).toBe("PRO_3M");
-    expect(checkoutHref(plan3)).toBe("/me/pro/?plan=PRO_3M");
+    expect(checkoutHref(plan3)).toBe("/cart/?plan=PRO_3M");
   });
 
   it("Given no promo, Then the cheapest per month", () => {

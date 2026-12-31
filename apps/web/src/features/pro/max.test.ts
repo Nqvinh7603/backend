@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { shouldAutoCreate } from "./checkout-flow";
 import { accessLink, accessNote, canWork, featureAccessPath, guestTrialNote, spendsTrial, type FeatureAccess } from "./entitlements";
 import { defaultPlan, discountLine, keepLine, maxPlansOnly, maxStatusLines, oldCreditLine } from "./max";
 import { cheapestPlan, effectivePrice, proPlansOnly, type ProPlan, type ProStatus } from "./types";
@@ -58,12 +57,8 @@ describe("Pro kept while Max runs", () => {
 
 describe("checkout for lifetime Pro members", () => {
   const status = { paymentsEnabled: true, bypass: false, lifetime: true, order: null, plans: [pro3, max1, max3] } as Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans">;
-  it("given lifetime Pro, then the default plan is Max and a Max order is created by itself", () => {
+  it("given lifetime Pro, then the default plan is Max", () => {
     expect(defaultPlan(status.plans, "PRO_3M", true)).toBe("MAX_1M");
-    expect(shouldAutoCreate(status, "MAX_1M", { requested: true })).toBe(true);
-  });
-  it("given lifetime Pro, then a Pro plan is still never ordered", () => {
-    expect(shouldAutoCreate(status, "PRO_3M", { requested: true })).toBe(false);
   });
   it("given a regular member, then the popular Pro plan stays the default", () => {
     expect(defaultPlan(status.plans, "PRO_3M", false)).toBe("PRO_3M");

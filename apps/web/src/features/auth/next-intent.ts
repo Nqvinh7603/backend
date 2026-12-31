@@ -43,7 +43,7 @@ export function nextIntent(next: string | string[] | undefined): NextIntent | nu
     const kind = EXERCISE_TABS[searchParams.get("tab") ?? ""];
     return kind ? { kind } : null;
   }
-  if (path === "/me/pro") {
+  if (path === "/me/pro" || path === "/cart") {
     const plan = searchParams.get("plan") ?? "";
     return PLAN.test(plan) ? { kind: "checkout", plan, hasVoucher: searchParams.has("voucher") } : null;
   }

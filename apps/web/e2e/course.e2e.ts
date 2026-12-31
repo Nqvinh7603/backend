@@ -58,6 +58,12 @@ test("Given a visible course, Then unknown course URLs and file variants are 404
   for (const path of ["/courses/other/", "/courses/setup/1/", `${LANDING}0/`, `${LANDING}01/`, `${LANDING}2/index.html`, `${LANDING}2/x/`]) expect((await page.request.get(path)).status(), path).toBe(404);
 });
 
+const agree = (page: Page) => page.getByRole("checkbox", { name: /đồng ý/ }).click();
+async function placeOrder(page: Page) {
+  await agree(page);
+  await page.getByRole("button", { name: "Đặt hàng", exact: true }).click();
+}
+
 test("Given a guest or a member who has not bought, Then chapter 1 is readable and paid text is nowhere in the response", async ({ page, baseURL, context }) => {
   for (const role of ["guest", "member"] as const) {
     await context.clearCookies();
@@ -77,8 +83,8 @@ test("Given someone who finished the free chapter, Then the next chapters, the p
   await page.goto(`${LANDING}1/${LAST_PART}`);
   const rest = page.getByRole("region", { name: "Các chương tiếp theo" });
   await expect(rest.getByRole("listitem")).toHaveCount(2);
-  await rest.getByRole("button", { name: /Mua 99\.000/ }).click();
-  await expect(page).toHaveURL(/\/me\/pro\/\?plan=COURSE_EWALLET/);
+  await rest.getByRole("link", { name: /Mua 99\.000/ }).click();
+  await expect(page).toHaveURL(/\/cart\//);
   await context.clearCookies();
   await page.unrouteAll();
   await as(page, baseURL!, "buyer");
@@ -155,17 +161,22 @@ test("Given the wallet in the page, When a request is resent, Then only the miss
   await expect(status).toContainText("100.000đ cho một lần chuyển");
 });
 
-test("Given a guest, When they press buy, Then they sign in first and come back", async ({ page, baseURL }) => {
+test("Given a guest, When they press buy, Then they see the whole order and only sign in to place it", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
   await page.goto(LANDING);
-  await pressUntil(page, "Mua 99.000đ", /\/login\/\?next=%2Fcourses%2Fewallet%2F$/);
+  await page.getByRole("link", { name: "Mua 99.000đ" }).first().click();
+  await expect(page.locator("[data-cart-total]")).toHaveText("99.000đ");
+  await agree(page);
+  await page.getByRole("button", { name: "Đăng nhập để đặt hàng" }).click();
+  await expect(page).toHaveURL(/\/login\/\?next=%2Fcart%2F%3Fplan%3DCOURSE_EWALLET$/);
 });
 
 test("Given a member, When they buy, Then checkout shows the course order without a voucher, and opens the course once paid", async ({ page, baseURL }) => {
   const shop: Shop = { order: null, owned: false };
   const calls = await as(page, baseURL!, "member", shop);
   await page.goto(LANDING);
-  await pressUntil(page, "Mua 99.000đ", /\/me\/pro\//);
+  await page.getByRole("link", { name: "Mua 99.000đ" }).first().click();
+  await placeOrder(page);
   await expect(page.getByRole("radio", { name: /Khoá học mẫu/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("Khoá học tự mở sau khoảng 10 giây khi tiền về.")).toBeVisible();
   const orders = calls.filter((call) => call.path === "/api/pro/orders");
@@ -180,6 +191,7 @@ test("Given a lifetime Pro member, When they open the course link, Then they can
   const shop: Shop = { order: null, owned: false, lifetime: true, entitlement: { source: "PAYMENT", expiresAt: null } };
   const calls = await as(page, baseURL!, "member", shop);
   await page.goto("/me/pro/?plan=COURSE_EWALLET");
+  await placeOrder(page);
   await expect(page.getByText("SRMAU01").first()).toBeVisible();
   expect(calls.filter((call) => call.path === "/api/pro/orders")).toHaveLength(1);
 });
@@ -187,6 +199,7 @@ test("Given a lifetime Pro member, When they open the course link, Then they can
 test("Given a member who came to buy the course, Then the QR block comes before the other plans", async ({ page, baseURL }) => {
   await as(page, baseURL!, "member", { order: null, owned: false });
   await page.goto("/me/pro/?plan=COURSE_EWALLET");
+  await placeOrder(page);
   await expect(page.getByRole("heading", { level: 1, name: "Thanh toán khoá học" })).toBeVisible();
   const pay = await page.getByRole("heading", { name: "Quét mã và chuyển khoản" }).boundingBox();
   const others = await page.getByRole("heading", { name: "Hoặc chọn gói khác" }).boundingBox();
@@ -198,8 +211,9 @@ test("Given a member who came to buy the course, Then the QR block comes before 
 test("Given the course was bought in another tab, When they press buy, Then they are told, not charged", async ({ page, baseURL }) => {
   await as(page, baseURL!, "member", { order: null, owned: true });
   await page.goto(LANDING);
-  await page.getByRole("button", { name: "Mua 99.000đ" }).click();
-  await expect(page.getByText("Bạn đã có khoá học này. Tải lại trang để đọc.")).toBeVisible();
+  await page.getByRole("link", { name: "Mua 99.000đ" }).first().click();
+  await placeOrder(page);
+  await expect(page.getByText("Bạn đã có món này rồi.")).toBeVisible();
 });
 
 test("Given the curriculum, When a guest opens a paid chapter, Then they see its lessons and a way to buy, not its text", async ({ page, baseURL }) => {
@@ -223,13 +237,13 @@ test("Given a paid chapter, When a guest opens it, Then they read its opening an
   await page.goto(`${LANDING}2/`);
   await expect(page.getByText("Phần đọc thử mẫu của chương 2.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "1. Câu phỏng vấn mẫu?" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mua 99.000" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Mua 99.000" })).toBeVisible();
 });
 
 test("Given the free course, Then joining is one press: a guest signs in first, a member who joined reads it, and nobody sees a price", async ({ page, baseURL, context }) => {
   await as(page, baseURL!, "guest");
   await page.goto("/courses/git/2/");
-  await expect(page.getByRole("button", { name: /^Mua/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Mua/ })).toHaveCount(0);
   await pressUntil(page, "Tham gia khoá học", new RegExp(`/login/\\?next=${encodeURIComponent("/courses/git/2/?join=1")}$`));
   await page.goto("/courses/git/");
   await page.getByRole("button", { name: "Nhận", exact: true }).click();

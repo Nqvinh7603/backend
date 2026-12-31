@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, proEndAfter, isPaidNow, payView } from "./checkout-flow";
-import type { ProOrder, ProStatus } from "./types";
+import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldRepriceForVoucher, waitSeconds, proEndAfter, isPaidNow, payView } from "./checkout-flow";
+import type { ProOrder } from "./types";
 
 describe("isPaidNow (màn Pro đã mở)", () => {
   const pending = { code: "SRABCDE", plan: "PRO_3M", amountVnd: 79000, months: 3, status: "PENDING", createdAt: "", expiresAt: "" } as ProOrder;
@@ -32,61 +32,19 @@ describe("proEndAfter (Pro hiện tới X → sau khi mua tới Y)", () => {
   });
 });
 
-const plans = [{ code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3 }];
-const base: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> = { paymentsEnabled: true, bypass: false, order: null, plans };
 const order = (status: ProOrder["status"]) => ({ code: "SRABCDE", plan: "PRO_3M", amountVnd: 79000, months: 3, status, createdAt: "", expiresAt: "" }) as ProOrder;
 
-describe("shouldAutoCreate (đơn chỉ có khi người mua đã bấm mua)", () => {
-  const bought = { requested: true };
-  it("Given người mở trang mà chưa bấm mua (menu, link quà, còn Pro, hết Pro), When trang tải, Then không có đơn nào", () => {
-    expect(shouldAutoCreate(base, "PRO_3M", { requested: false })).toBe(false);
-    expect(shouldAutoCreate({ ...base, order: order("EXPIRED") }, "PRO_3M", { requested: false })).toBe(false);
-    expect(shouldAutoCreate({ ...base, lifetime: true, plans: [...plans, { ...plans[0], code: "MAX_1M", tier: "MAX" as const }] }, "MAX_1M", { requested: false })).toBe(false);
-  });
-  it("Given đến bằng nút mua của trang khác (?plan=), When trang tải, Then tạo đơn luôn", () => {
-    expect(shouldAutoCreate(base, "PRO_3M", bought)).toBe(true);
-    expect(shouldAutoCreate({ ...base, order: order("EXPIRED") }, "PRO_3M", bought)).toBe(true);
-  });
-  it("given an open or claimed order, then it is reused, not created again", () => {
-    expect(shouldAutoCreate({ ...base, order: order("PENDING") }, "PRO_3M", bought)).toBe(false);
-    expect(shouldAutoCreate({ ...base, order: order("PAID_CLAIMED") }, "PRO_3M", bought)).toBe(false);
-  });
-  it("given payments closed, an admin, lifetime Pro or an unknown plan, then nothing is created", () => {
-    expect(shouldAutoCreate({ ...base, paymentsEnabled: false }, "PRO_3M", bought)).toBe(false);
-    expect(shouldAutoCreate({ ...base, bypass: true }, "PRO_3M", bought)).toBe(false);
-    expect(shouldAutoCreate({ ...base, lifetime: true }, "PRO_3M", bought)).toBe(false);
-    expect(shouldAutoCreate(base, "PRO_99M", bought)).toBe(false);
-    expect(shouldAutoCreate(base, undefined, bought)).toBe(false);
-  });
-});
-
-describe("payView (never a skeleton that cannot finish)", () => {
-  const view = (patch: Partial<Parameters<typeof payView>[0]>) => payView({ hasOpenOrder: false, isExpired: false, willAutoCreate: true, hasTried: false, isBusy: false, hasError: false, ...patch });
-  it("Given an active-Pro member without ?plan=, Then the ready panel shows, also while their click creates the order", () => {
-    expect(view({ willAutoCreate: false })).toBe("ready");
-    expect(view({ willAutoCreate: false, hasTried: true, isBusy: true })).toBe("ready");
-  });
-  it("Given an order about to be created or being created by the page, Then the skeleton shows", () => {
-    expect(view({})).toBe("loading");
-    expect(view({ hasTried: true, isBusy: true })).toBe("loading");
-  });
-  it("Given order creation failed or its order was cancelled, Then the ready panel with a button, never the skeleton", () => {
-    expect(view({ hasTried: true, hasError: true })).toBe("ready");
-    expect(view({ hasTried: true })).toBe("ready");
+describe("payView", () => {
+  it("Given no open order, Then the picked plan with a way to the cart", () => {
+    expect(payView({ hasOpenOrder: false, isExpired: false })).toBe("ready");
   });
   it("Given an open order, Then the QR, or the expired panel once its time is up", () => {
-    expect(view({ hasOpenOrder: true })).toBe("qr");
-    expect(view({ hasOpenOrder: true, isExpired: true })).toBe("expired");
+    expect(payView({ hasOpenOrder: true, isExpired: false })).toBe("qr");
+    expect(payView({ hasOpenOrder: true, isExpired: true })).toBe("expired");
   });
 });
 
 describe("opening /me/pro?voucher=CODE (no throwaway order)", () => {
-  it("given a voucher in the link still being checked, when the status loads, then no order is created yet", () => {
-    expect(shouldAutoCreate(base, "PRO_3M", { requested: true, isVoucherPending: true })).toBe(false);
-  });
-  it("given the voucher check finished, then exactly one order is created (carrying the voucher if valid)", () => {
-    expect(shouldAutoCreate(base, "PRO_3M", { requested: true, isVoucherPending: false })).toBe(true);
-  });
   it("given no open order, when the voucher is valid, then the voucher check does not create one itself", () => {
     expect(shouldRepriceForVoucher(null)).toBe(false);
     expect(shouldRepriceForVoucher(order("EXPIRED"))).toBe(false);

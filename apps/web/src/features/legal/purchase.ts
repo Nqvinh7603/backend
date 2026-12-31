@@ -21,9 +21,10 @@ SteelReed chỉ bán quyền dùng nội dung trên site: Pro, Pro Max, combo, s
 
 ## Cách mua
 
-1. Đăng nhập rồi chọn gói ở trang [Gói Pro](/pro/).
-2. Xem lại tên gói, thời hạn và số tiền, nhập mã giảm giá nếu có.
-3. Quét mã VietQR bằng app ngân hàng hoặc MoMo. Số tiền và nội dung đã điền sẵn, bạn giữ nguyên.
+1. Chọn gói ở trang [Gói Pro](/pro/), khoá học hoặc sổ tay. Món bạn chọn nằm trong [Giỏ hàng](/cart/), chưa cần đăng nhập.
+2. Xem lại đơn trong giỏ: tên hàng, thời hạn, cách nhận, khuyến mãi, tổng tiền và cách thanh toán. Bạn đổi món, bỏ món hoặc nhập mã giảm giá ở đây.
+3. Tích ô đồng ý với Điều khoản, Chính sách mua hàng và Quyền riêng tư, đăng nhập rồi bấm **Đặt hàng**. Chưa bấm thì chưa có đơn nào.
+4. Quét mã VietQR bằng app ngân hàng hoặc MoMo. Số tiền và nội dung đã điền sẵn, bạn giữ nguyên.
 
 Bạn trả một lần cho cả kỳ. SteelReed không lưu thẻ và không tự gia hạn.
 
@@ -74,9 +75,10 @@ SteelReed only sells access to content on the site: Pro, Pro Max, the combo, not
 
 ## How to buy
 
-1. Sign in and choose a plan on the [Pro plans](/en/pro/) page.
-2. Check the plan, its length and the amount, and enter a discount code if you have one.
-3. Scan the VietQR code with your banking app or MoMo. The amount and memo are filled in; leave them as they are.
+1. Choose a plan on the [Pro plans](/en/pro/) page, a course or a notebook. It goes into your [cart](/en/cart/), no sign-in needed yet.
+2. Check the order in the cart: the item, its length, how it is delivered, any discount, the total and how you pay. You can change the item, remove it or enter a discount code there.
+3. Tick the box to agree to the Terms, the Purchase policy and the Privacy policy, sign in and press **Place order**. There is no order until you press it.
+4. Scan the VietQR code with your banking app or MoMo. The amount and memo are filled in; leave them as they are.
 
 You pay once for the whole period. SteelReed stores no card and never renews on its own.
 

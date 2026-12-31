@@ -9,7 +9,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // Gói Max mở sẵn ở trang thanh toán. Không gắn mã giảm giá ở đây: trang thanh toán tự áp mã đang chạy (AUTO_VOUCHERS).
-export const MAX_CHECKOUT_HREF = "/me/pro/?plan=MAX_1M";
+export const MAX_CHECKOUT_HREF = "/cart/?plan=MAX_1M";
 
 const STRINGS = {
   vi: {
