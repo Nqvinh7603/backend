@@ -97,12 +97,15 @@ export type ProStatus = {
   earlyBuyer?: boolean;
   proof?: SiteProof | null;
   // Khoá học mình mua được: null khi chưa mở cho mình hoặc đã mua (23/12/2026). Thiếu (API cũ) = không có.
+  // Các khoá học người này mua được. course: khoá đầu tiên, API bản cũ chỉ có trường này.
+  courses?: CourseOffer[];
   course?: CourseOffer | null;
 };
 
 // Khoá học bán ở trang thanh toán (API ProController.CourseBody): mua một lần, giữ mãi. listPriceVnd: giá thường.
 export type CourseOffer = { code: string; slug: string; name: string; priceVnd: number; listPriceVnd: number };
 
+export const coursesFor = (status: Pick<ProStatus, "courses" | "course"> | null) => status?.courses ?? (status?.course ? [status.course] : []);
 export const courseAsPlan = (course: CourseOffer): ProPlan => ({ code: course.code, name: course.name, priceVnd: course.priceVnd, months: 0, tier: "PRO", course: course.slug });
 
 // Số thật từ cơ sở dữ liệu (API SiteProof, cache 10 phút); mỗi số null khi dưới 20 để không trông yếu.

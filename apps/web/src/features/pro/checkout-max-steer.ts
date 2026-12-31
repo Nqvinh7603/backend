@@ -3,7 +3,7 @@ import { formatProLastDay } from "@/lib/pro-expiry";
 import { includesCourse } from "./course-offer";
 import { isOpenOrder, proEndAfter } from "./checkout-flow";
 import { pickMaxUpgrade, type MaxUpgrade } from "./max-upgrade";
-import { formatVnd, isLifetime, isMaxPlan, type ProPlan, type ProStatus } from "./types";
+import { coursesFor, formatVnd, isLifetime, isMaxPlan, type ProPlan, type ProStatus } from "./types";
 
 // Người đang có Pro trả phí còn dài mở /me/pro (21/12/2026, chủ dự án): không chặn gia hạn (Pro cộng nối tiếp), nhưng mời
 // Pro Max trước. Pro còn lại tạm dừng khi Max chạy, không trừ vào giá (22/12/2026, xem max-upgrade.ts).
@@ -48,7 +48,7 @@ export function maxSteer({ status, now, requested, discount }: Input): MaxSteer 
     return { mode: "secondary", upgrade, until };
   }
   // Đến để mua khoá học: không chen lời mời Max vào.
-  if (requested && requested === status.course?.code) return null;
+  if (requested && coursesFor(status).some((course) => course.code === requested)) return null;
   const linked = requested ? status.plans.find((plan) => plan.code === requested) : undefined;
   if (linked) return isMaxPlan(linked) ? null : { mode: "secondary", upgrade, until };
   return { mode: "primary", upgrade, until };

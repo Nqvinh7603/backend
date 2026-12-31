@@ -50,7 +50,7 @@ public class ProStatusQuery {
 			TrialUsage trial, ProRequest latestRequest, PaymentService.ComboOffer combo, boolean maxLaunchVisible,
 			boolean paymentsEnabled, boolean autoConfirm, com.vinhnq.api.pro.domain.ExpiryOffer expiryOffer,
 			Map<String, WeekUpgrade> weekUpgrades, boolean neverPaid, boolean earlyBuyer,
-			PaymentService.CourseOffer course) {
+			List<PaymentService.CourseOffer> courses) {
 	}
 
 	@Transactional(readOnly = true)
@@ -74,7 +74,7 @@ public class ProStatusQuery {
 				requests.latest(userId).orElse(null), payments.combo(userId).orElse(null), maxLaunch.visibleTo(userId),
 				payments.paymentsEnabled(), payments.autoConfirm(), expiryOffers.current(userId).orElse(null),
 				weekUpgrades, !payments.hasPaid(userId), entitlements.keepsMaxQuestions(userId),
-				payments.course(userId).orElse(null));
+				payments.courses(userId));
 	}
 
 }

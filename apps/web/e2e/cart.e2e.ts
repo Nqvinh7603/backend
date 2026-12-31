@@ -35,6 +35,7 @@ async function mock(page: Page, { signedIn = false, status = {} as object } = {}
       order = { code: "SRTEST1", plan: path.includes("notebooks") ? "NB_JAVA_CORE" : "PRO_3M", planName: "Pro 3 tháng", amountVnd: 119_000, months: 3, status: "PENDING", tier: "PRO", createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString(), qrPayload: "00020101021238570010A00000072701270006970422011300000000000000208QRIBFTTA53037045802VN6304ABCD", memo: "SRTEST1" };
       return route.fulfill({ status: 201, json: order });
     }
+    if (path === "/api/me/notifications/unread") return route.fulfill({ json: { unread: 0 } });
     return route.fulfill({ json: path === "/api/pro/orders" ? [] : {} });
   });
   return calls;

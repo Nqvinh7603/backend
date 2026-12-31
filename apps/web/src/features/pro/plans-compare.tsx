@@ -100,7 +100,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           title: "Pro Max khác Pro ở đâu",
           maxOnly: true,
           rows: [
-            { label: "Khoá học thực chiến", hint: "Hiện có khoá Spring Boot xây ví điện tử; khoá ra sau cũng nằm trong gói", cells: ["Mua riêng", "Mua riêng", "Có trong mọi gói Max"] },
+            { label: "Khoá học thực chiến", hint: "Khoá làm ví điện tử với Spring Boot, PostgreSQL và AWS; khoá ra sau cũng nằm trong gói", cells: ["Mua riêng", "Mua riêng", "Có trong mọi gói Max"] },
             ...(max > 0 ? [{ label: "Câu hỏi thực chiến senior", tile: TILES.senior, hint: "Sự cố production, hệ thống phân tán, hiệu năng", cells: [false, false, `${max} câu`] }] : []),
             { label: "Review PR", tile: TILES.reviewPr, hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.reviewPr} bài`] },
             { label: "Lab xử lý sự cố", tile: TILES.incident, hint: "Sự cố production giả lập", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.incidentLabs} lab`] },
@@ -192,7 +192,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           title: "What Pro Max adds to Pro",
           maxOnly: true,
           rows: [
-            { label: "Hands-on courses", hint: "Today the Spring Boot e-wallet course; later courses are included too", cells: ["Sold separately", "Sold separately", "In every Max plan"] },
+            { label: "Hands-on courses", hint: "Build an e-wallet with Spring Boot, PostgreSQL and AWS; later courses are included too", cells: ["Sold separately", "Sold separately", "In every Max plan"] },
             ...(max > 0 ? [{ label: "Hands-on senior questions", tile: TILES.senior, hint: "Production incidents, distributed systems, performance", cells: [false, false, `${max} questions`] }] : []),
             { label: "Review PR", tile: TILES.reviewPr, hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", `All ${MC.reviewPr}`] },
             { label: "Incident labs", tile: TILES.incident, hint: "Simulated production incidents", cells: ["1 trial", "3 trials", `All ${MC.incidentLabs}`] },

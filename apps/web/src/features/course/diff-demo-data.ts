@@ -70,7 +70,41 @@ const REVIEW_LINES: DemoLine[] = [
   { sign: " ", code: "}" },
 ];
 
+// Khoá dự án công ty: migration của chương 4, viết gọn lại. Bản cũ còn chạy trong lúc phát hành nên đổi tên cột làm nó lỗi 500 (kết quả chạy thật).
+const ENTERPRISE_TEXT: Record<Locale, DemoText> = {
+  vi: {
+    tab: "Ticket: lưu kênh bán của đơn, đổi tên cột customer",
+    label: "migration cần duyệt",
+    tests: "15 test đều xanh, đơn cũ vẫn đọc được. Lúc phát hành, bản cũ và bản mới của dịch vụ cùng chạy vài phút.",
+    ask: "Bạn cho phát hành migration này không?",
+    accept: "Cho phát hành",
+    block: "Yêu cầu sửa",
+    hint: "Chọn một câu trả lời để xem giải thích.",
+    wrong: "Chưa được. Bản cũ vẫn ghi vào cột customer. Cột vừa đổi tên thì mọi đơn đặt qua bản cũ trả lỗi 500. Lần này chỉ thêm cột, việc đổi tên tách ra nhiều lần phát hành.",
+    right: "Đúng. Bản cũ vẫn ghi vào cột customer. Cột vừa đổi tên thì mọi đơn đặt qua bản cũ trả lỗi 500. Lần này chỉ thêm cột, việc đổi tên tách ra nhiều lần phát hành.",
+  },
+  en: {
+    tab: "Ticket: store the sales channel, rename the customer column",
+    label: "migration to review",
+    tests: "15 tests pass and old orders still load. During a release the old and new versions run together for a few minutes.",
+    ask: "Do you release this migration?",
+    accept: "Release",
+    block: "Request changes",
+    hint: "Pick an answer to see why.",
+    wrong: "Not yet. The old version still writes to the customer column. Once it is renamed, every order through the old version returns 500. Only add the column now and spread the rename over several releases.",
+    right: "Right. The old version still writes to the customer column. Once it is renamed, every order through the old version returns 500. Only add the column now and spread the rename over several releases.",
+  },
+};
+const ENTERPRISE_LINES: DemoLine[] = [
+  { sign: "+", code: "alter table orders add column" },
+  { sign: "+", code: "  channel varchar(8);" },
+  { sign: "+", code: "update orders set channel = 'WEB';" },
+  { sign: "+", code: "alter table orders rename column", isBug: true },
+  { sign: "+", code: "  customer to customer_username;", isBug: true },
+];
+
 export const DIFFS = {
+  enterprise: { text: ENTERPRISE_TEXT, lines: ENTERPRISE_LINES },
   git: { text: GIT_TEXT, lines: GIT_LINES },
   review: { text: REVIEW_TEXT, lines: REVIEW_LINES },
 } satisfies Record<string, { text: Record<Locale, DemoText>; lines: DemoLine[] }>;

@@ -296,13 +296,17 @@ class Prices2027Test extends ProSupport {
 		String before = jdbc.queryForObject("select audience from feature_flag where key = 'course'", String.class);
 		try {
 			setFlag("course", "EVERYONE");
+			jdbc.update("insert into course_chapter (course, number, title, free, published, body) values "
+					+ "('ewallet', 1, 'Placeholder', true, true, 'placeholder')");
 			clearCaches();
 			assertThat(otto.text("vi")).contains("/courses/ewallet/", "Không nằm trong gói Pro nào",
 					"Mọi gói Pro Max (1, 3 và 12 tháng) đã gồm khoá này");
-			assertThat(otto.text("en")).contains("/en/courses/ewallet/", "Not part of any Pro plan");
+			assertThat(otto.text("en")).contains("/en/courses/ewallet/", "Not part of any Pro plan")
+				.doesNotContain("/courses/enterprise/");
 		}
 		finally {
 			setFlag("course", before);
+			jdbc.update("delete from course_chapter where course = 'ewallet'");
 		}
 	}
 

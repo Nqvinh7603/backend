@@ -31,6 +31,11 @@ class CourseOrders implements CoursePurchases {
 	}
 
 	@Override
+	public boolean published(String course) {
+		return courses.published(course);
+	}
+
+	@Override
 	public boolean owns(long userId, String course) {
 		return courses.owns(userId, course);
 	}

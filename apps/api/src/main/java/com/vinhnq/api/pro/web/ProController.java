@@ -183,13 +183,14 @@ class ProController {
 	 * {@code paidThisWeek}: members who paid for Pro in the last 7 days (null below 3, see CheckoutSignals);
 	 * {@code interviewSoon}: the member's prep plan has an interview within 10 days (badge on the 7-day plan only).
 	 * {@code earlyBuyer}: keeps the Max-only questions with any Pro, so checkout never sells them as a Max extra.
-	 * {@code course}: the course this member may buy (null while hidden from them, or once owned).
+	 * {@code courses}: the courses this member may buy (empty while hidden from them; never one they own);
+	 * {@code course}: the first of them, for a web build that knows only one.
 	 */
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
 			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial,
 			boolean lifetime, MaxBody max, boolean maxVisible, ComboBody combo, Integer paidThisWeek,
 			boolean interviewSoon, ExpiryOfferBody expiryOffer, boolean neverPaid, ProofBody proof,
-			boolean earlyBuyer, CourseBody course) {
+			boolean earlyBuyer, CourseBody course, List<CourseBody> courses) {
 	}
 
 	/** A course sold at checkout next to the plans (bought once, kept for good; {@code listPriceVnd}: its regular price). */
@@ -291,12 +292,13 @@ class ProController {
 		TrialBody trial = s.trial() == null ? null : TrialBody.of(s.trial());
 		MaxBody max = timeline.max() ? new MaxBody(timeline.maxUntil(), timeline.proAfterMax(),
 				timeline.frozenProDays(), timeline.proAfterMaxUntil(), timeline.proAfterMaxLifetime()) : null;
+		List<CourseBody> courses = s.courses().stream().map(c -> CourseBody.of(c, lang)).toList();
 		return noStore(new StatusResponse(status.tier().name(), status.bypass(), entitlement,
 				s.latestRequest() == null ? null : RequestBody.of(s.latestRequest()), plans, s.paymentsEnabled(),
 				s.autoConfirm(), order, trial, timeline.proLifetime(), max, s.maxLaunchVisible(),
 				s.combo() == null ? null : ComboBody.of(s.combo(), lang), signals.paidThisWeek(),
 				signals.interviewSoon(user.id()), expiryBody, s.neverPaid(), ProofBody.of(proof.stats()), s.earlyBuyer(),
-				s.course() == null ? null : CourseBody.of(s.course(), lang)));
+				courses.isEmpty() ? null : courses.getFirst(), courses));
 	}
 
 	/**

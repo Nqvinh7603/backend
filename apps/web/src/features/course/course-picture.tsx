@@ -31,7 +31,7 @@ export function CoursePicture({ slug, locale, className }: { slug: CourseSlug; l
   );
 }
 
-function DiffShot({ slug, locale }: { slug: "git" | "review"; locale: Locale }) {
+function DiffShot({ slug, locale }: { slug: Exclude<CourseSlug, "ewallet">; locale: Locale }) {
   const { text, lines } = DIFFS[slug];
   return (
     <>

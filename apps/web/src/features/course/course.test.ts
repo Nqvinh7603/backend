@@ -6,7 +6,7 @@ import { isIndexable } from "@/features/access/gate";
 import { cheaperFallback } from "@/features/pro/checkout-fallback";
 import { maxSteer } from "@/features/pro/checkout-max-steer";
 import { isCoursePaid, regularLine } from "@/features/pro/course-offer";
-import { courseAsPlan, type CourseOffer, type ProPlan, type ProStatus } from "@/features/pro/types";
+import { courseAsPlan, coursesFor, type CourseOffer, type ProPlan, type ProStatus } from "@/features/pro/types";
 import { courseContent } from "./catalog";
 import { groupChapters, lessonCount, parseMinutes, totalHours } from "./curriculum";
 import { chapterNumber, COURSE_SLUGS, courseAccess, isCoursePath, isIndexableCourse, isKnownCoursePath } from "./gate";
@@ -32,7 +32,7 @@ describe("course gate", () => {
   it("Given URLs, Then only the list, the setup page, known courses and their chapters exist", () => {
     expect(["/courses", "/courses/ewallet/1"].every(isCoursePath)).toBe(true);
     expect(isCoursePath("/courses-old")).toBe(false);
-    expect(["/courses", "/courses/setup", "/courses/ewallet", "/courses/ewallet/14", "/courses/git/10", "/courses/review/6"].every(isKnownCoursePath)).toBe(true);
+    expect(["/courses", "/courses/setup", "/courses/ewallet", "/courses/ewallet/14", "/courses/enterprise/9", "/courses/git/10", "/courses/review/6"].every(isKnownCoursePath)).toBe(true);
     expect(["/courses/setup/1", "/courses/x", "/courses/ewallet/0", "/courses/ewallet/1/2"].some(isKnownCoursePath)).toBe(false);
     expect(chapterNumber("01")).toBeNull();
     expect(isIndexable("/courses/ewallet/")).toBe(true);
@@ -135,6 +135,13 @@ describe("course at checkout", () => {
     expect(isCoursePaid(course, false, null)).toBe(true);
     expect(isCoursePaid(course, false, course)).toBe(false);
     expect(isCoursePaid(null, false, null)).toBe(false);
+  });
+  it("Given two paid courses, Then the API list is used, and an older API with one course still works", () => {
+    const other = { ...course, code: "COURSE_Y", slug: "y" };
+    expect(coursesFor({ course, courses: [course, other] })).toEqual([course, other]);
+    expect(coursesFor({ course })).toEqual([course]);
+    expect(coursesFor({ course: null })).toEqual([]);
+    expect(coursesFor(null)).toEqual([]);
   });
   it("Given no early price, Then no regular price line", () => {
     expect(regularLine(course, "vi")).toBe("Giá thường 149.000đ");

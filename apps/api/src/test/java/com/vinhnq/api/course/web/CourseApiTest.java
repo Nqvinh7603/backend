@@ -81,7 +81,7 @@ class CourseApiTest extends IntegrationTestSupport {
 
 	@AfterEach
 	void noChapters() {
-		jdbc.update("delete from course_chapter where course in ('ewallet', 'git')");
+		jdbc.update("delete from course_chapter where course in ('ewallet', 'git', 'enterprise')");
 	}
 
 	private void chapter(int number, String title, boolean free, boolean published, String body) {
@@ -595,6 +595,44 @@ class CourseApiTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.course.listPriceVnd").value(149000));
 		setFlag("notebook", "EVERYONE");
 		mvc.perform(get("/api/notebooks/catalog")).andExpect(content().string(not(containsString("ewallet"))));
+	}
+
+	// --- two paid courses -------------------------------------------------------------------------------------
+
+	private void enterpriseChapter(boolean published) {
+		jdbc.update("insert into course_chapter (course, number, title, free, published, body) values "
+				+ "('enterprise', 1, 'Placeholder', true, ?, 'placeholder')", published);
+	}
+
+	@Test
+	void givenACourseWithoutAPublishedChapter_thenItIsNotOfferedNorSold() throws Exception {
+		enterpriseChapter(false);
+		AppUser member = existingUser();
+		mvc.perform(get("/api/courses/enterprise"))
+			.andExpect(jsonPath("$.chapters").isEmpty())
+			.andExpect(jsonPath("$.priceVnd").doesNotExist());
+		mvc.perform(get("/api/pro/status").with(signedInAs(member)))
+			.andExpect(jsonPath("$.courses.length()").value(1))
+			.andExpect(jsonPath("$.courses[0].slug").value("ewallet"));
+		order(member, "COURSE_ENTERPRISE").andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void givenTwoCoursesOnSale_whenOneIsBought_thenOnlyThatOneOpens_andTheOtherIsStillOffered() throws Exception {
+		enterpriseChapter(true);
+		AppUser member = existingUser();
+		mvc.perform(get("/api/courses/enterprise")).andExpect(jsonPath("$.priceVnd").value(99000));
+		mvc.perform(get("/api/pro/status").with(signedInAs(member)))
+			.andExpect(jsonPath("$.course.slug").value("ewallet"))
+			.andExpect(jsonPath("$.courses[*].slug", org.hamcrest.Matchers.contains("ewallet", "enterprise")));
+
+		buy(member, "COURSE_ENTERPRISE");
+
+		expectPaidChapterClosed(member);
+		mvc.perform(get("/api/courses/enterprise").with(signedInAs(member)))
+			.andExpect(jsonPath("$.access.owned").value(true));
+		mvc.perform(get("/api/pro/status").with(signedInAs(member)))
+			.andExpect(jsonPath("$.courses[*].slug", org.hamcrest.Matchers.contains("ewallet")));
 	}
 
 	// --- hidden ---------------------------------------------------------------------------------------------

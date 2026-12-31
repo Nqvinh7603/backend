@@ -33,8 +33,6 @@ public class OttoSiteFacts {
 
 	private static final String LIFETIME_PLAN = "PRO_LIFE";
 
-	private static final String WALLET_COURSE_PLAN = "COURSE_EWALLET";
-
 	/** Audiences that mean "members can use it" (a Pro- or Max-only launch counts: members can buy it). */
 	private static final Set<Audience> LAUNCHED = Set.of(Audience.MEMBER, Audience.PRO, Audience.MAX,
 			Audience.EVERYONE);
@@ -128,17 +126,19 @@ public class OttoSiteFacts {
 
 		if (launched(Flag.COURSE)) {
 			// Người sắp mua hỏi "pro có chứa khoá ví điện tử không" (29/12/2026) mà Otto nói không có thông tin.
-			payments.plan(WALLET_COURSE_PLAN)
-				.ifPresent(c -> b.append("- ").append(en ? "Course \"" : "Khoá học \"").append(c.name(lang)).append("\" (")
-					.append(p).append("/courses/ewallet/): ").append(vnd(c.priceVnd(), en))
+			for (PaymentService.CourseOffer course : payments.coursesOnSale()) {
+				Plan c = course.plan();
+				b.append("- ").append(c.name(lang)).append(" (").append(p).append("/courses/").append(c.course())
+					.append("/): ").append(vnd(c.priceVnd(), en))
 					.append(en ? ", pay once and keep it, chapter 1 is free. Not part of any Pro plan (lifetime Pro "
 							+ "included). Every Pro Max plan (1, 3 and 12 months) includes it while the plan runs.\n"
 							: ", mua một lần giữ mãi, chương 1 miễn phí. Không nằm trong gói Pro nào, kể cả Pro trọn đời. Mọi "
-									+ "gói Pro Max (1, 3 và 12 tháng) đã gồm khoá này trong lúc gói còn hạn.\n"));
-			b.append(en ? "- Hands-on course on Git and GitHub for working with AI agents (" + p + "/courses/git/): free for members\n"
-					: "- Khoá học Git và GitHub thực chiến khi làm việc cùng AI agent (/courses/git/): miễn phí cho thành viên\n");
-			b.append(en ? "- Hands-on course on reviewing pull requests written by AI (" + p + "/courses/review/): free for members\n"
-					: "- Khoá học Code review thực chiến: duyệt pull request do AI viết (/courses/review/): miễn phí cho thành viên\n");
+									+ "gói Pro Max (1, 3 và 12 tháng) đã gồm khoá này trong lúc gói còn hạn.\n");
+			}
+			b.append(en ? "- Course \"Git and GitHub at work\" (" + p + "/courses/git/): free for members\n"
+					: "- Khoá học Git và GitHub khi đi làm (/courses/git/): miễn phí cho thành viên\n");
+			b.append(en ? "- Course \"Spring Boot code review\" (" + p + "/courses/review/): free for members\n"
+					: "- Khoá học Review code Spring Boot (/courses/review/): miễn phí cho thành viên\n");
 		}
 
 		b.append(en ? "\nWhat each tier includes:\n" : "\nMỗi hạng có gì:\n");

@@ -42,7 +42,7 @@ import { addedLine, ownedPlan } from "./owned-plan";
 import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings, oldCreditLine } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
 import { courseCopy, courseIncludedLine, includesCourse, isCourseOrder, isCoursePaid, regularLine } from "./course-offer";
-import { comboAsPlan, courseAsPlan, formatThousands, formatVnd, planOrder, type CourseOffer, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
+import { comboAsPlan, courseAsPlan, coursesFor, formatThousands, formatVnd, planOrder, type CourseOffer, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useLiveEvent } from "@/features/realtime/live-events";
@@ -183,12 +183,14 @@ function Checkout({ locale, maxQuestions = 0, unlocks, params }: CheckoutProps &
   useEffect(() => {
     if (!status) return;
     if (isOpenOrder(status.order)) {
-      seenCourse.current = isCourseOrder(status.order) ? (status.course ?? null) : null;
+      const { plan } = status.order;
+      seenCourse.current = isCourseOrder(status.order) ? (coursesFor(status).find((item) => item.code === plan) ?? null) : null;
       return;
     }
-    if (seenCourse.current) {
-      if (isCoursePaid(seenCourse.current, false, status.course)) {
-        setPaidCourse(seenCourse.current.slug);
+    const seen = seenCourse.current;
+    if (seen) {
+      if (isCoursePaid(seen, false, coursesFor(status).find((item) => item.code === seen.code))) {
+        setPaidCourse(seen.slug);
         setPaid(true);
       }
       return;
@@ -243,8 +245,9 @@ function Checkout({ locale, maxQuestions = 0, unlocks, params }: CheckoutProps &
   const combo = status?.combo ?? null;
   // Combo Pro + sổ tay chọn được như một gói (thẻ riêng dưới lưới), nhưng không vào lưới gói, giá mỗi tháng hay công tắc tầng.
   // Khoá học: cũng một thẻ riêng, mua được cả khi đang có Pro trọn đời hay Max.
-  const course = status?.course ?? null;
-  const buyable = [...plans, ...(combo ? [comboAsPlan(combo)] : []), ...(course ? [courseAsPlan(course)] : [])];
+  const courses = coursesFor(status);
+  const isCourseCode = (code: string | null) => courses.some((item) => item.code === code);
+  const buyable = [...plans, ...(combo ? [comboAsPlan(combo)] : []), ...courses.map(courseAsPlan)];
   // Phần trăm giảm thật của một gói (đã tính giá server tự áp): mời gói đang giảm trước, cả ở thẻ mời Max lẫn lúc đổi tầng.
   const discountOf = (item: ProPlan) => {
     const { price, regular } = planPrice(item, voucher.quote);
@@ -254,13 +257,13 @@ function Checkout({ locale, maxQuestions = 0, unlocks, params }: CheckoutProps &
   const steer = status && now !== null ? maxSteer({ status, now, requested, discount: discountOf }) : null;
   const isSteerPrimary = steer?.mode === "primary";
   // Pro trọn đời mở link ?plan= của gói Pro: gói đó không mua được nữa, bỏ qua link và chọn sẵn Max.
-  const plan = (hasOpenOrder ? draft : null) ?? openPlan ?? (selected && buyable.some((item) => item.code === selected && (!ownsLifetime || tierOf(item) === "MAX" || item.course)) ? selected : null) ?? (isSteerPrimary ? steer.upgrade.plan.code : ownsLifetime && course && maxPlansOnly(plans).length === 0 ? course.code : defaultPlan(plans, POPULAR_PLAN, ownsLifetime));
+  const plan = (hasOpenOrder ? draft : null) ?? openPlan ?? (selected && buyable.some((item) => item.code === selected && (!ownsLifetime || tierOf(item) === "MAX" || item.course)) ? selected : null) ?? (isSteerPrimary ? steer.upgrade.plan.code : ownsLifetime && courses.length > 0 && maxPlansOnly(plans).length === 0 ? courses[0].code : defaultPlan(plans, POPULAR_PLAN, ownsLifetime));
 
   async function createOrder(code: string, voucherCode?: string) {
     setState({ isBusy: true });
     try {
       // Combo và khoá học không bao giờ áp mã (API từ chối voucher_plan): không gửi mã đang nhập theo.
-      const withVoucher = voucherCode && code !== combo?.code && code !== course?.code;
+      const withVoucher = voucherCode && code !== combo?.code && !isCourseCode(code);
       const created = await api<ProOrder>("/pro/orders", { method: "POST", body: { plan: code, locale, ...(withVoucher ? { voucher: voucherCode } : {}) } });
       setStatus((previous) => (previous ? { ...previous, order: created } : previous));
       setDraft(null);
@@ -303,7 +306,7 @@ function Checkout({ locale, maxQuestions = 0, unlocks, params }: CheckoutProps &
       setVoucher({ quote });
       // Mã hợp lệ: đơn đang chờ chuyển đổi sang giá có mã (API thay đơn khi giá khác), QR cập nhật luôn. Chưa có đơn
       // thì lần tạo tự động sau đó mang mã luôn.
-      if (plan && plan !== course?.code && !draft && shouldRepriceForVoucher(order)) await createOrder(plan, voucherForPlan(quote, plan));
+      if (plan && !isCourseCode(plan) && !draft && shouldRepriceForVoucher(order)) await createOrder(plan, voucherForPlan(quote, plan));
     } catch (cause) {
       // Mã tự áp mà người này không dùng được (đã dùng, hết suất): lặng lẽ bỏ, giá thường như chưa có mã.
       if (!linkVoucher(params) && code === autoVoucher()) {
@@ -572,15 +575,17 @@ function Checkout({ locale, maxQuestions = 0, unlocks, params }: CheckoutProps &
           </div>
         </>
       )}
-      {course && (
-        <div role="radiogroup" aria-label={courseText.group} className="mt-2 grid">
-          <CourseOption locale={locale} course={course} isActive={course.code === plan} disabled={isClaimed} onPick={pick} />
+      {courses.length > 0 && (
+        <div role="radiogroup" aria-label={courseText.group} className="mt-2 grid gap-2">
+          {courses.map((course) => (
+            <CourseOption key={course.code} locale={locale} course={course} isActive={course.code === plan} disabled={isClaimed} onPick={pick} />
+          ))}
         </div>
       )}
       {week && activeTier === "PRO" && <p className="mt-2 text-meta text-muted-foreground">{week.line}</p>}
       {isClaimed ? (
         <p className="mt-2 text-meta text-muted-foreground">{t.planLocked}</p>
-      ) : plan === course?.code ? null : isVoucherOpen ? (
+      ) : isCourseCode(plan) ? null : isVoucherOpen ? (
         <VoucherForm
           text={v}
           value={voucherInput}
@@ -766,7 +771,7 @@ function Checkout({ locale, maxQuestions = 0, unlocks, params }: CheckoutProps &
           }
         />
       )}
-      {hasLifetime && !hasOpenOrder && maxPlans.length === 0 && !course ? (
+      {hasLifetime && !hasOpenOrder && maxPlans.length === 0 && courses.length === 0 ? (
         <section role="status" className="border border-primary bg-primary/5 p-5">
           <h2 className="text-item text-foreground">{t.lifetimeOwned}</h2>
           <p className="mt-1 text-ui text-muted-foreground">{t.lifetimeOwnedBody}</p>
