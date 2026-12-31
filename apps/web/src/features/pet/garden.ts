@@ -15,6 +15,11 @@ export function isPetId(value: string | undefined): value is PetId {
   return value !== undefined && ([...ZODIAC, ...RARE] as string[]).includes(value);
 }
 
+// Quà mở vườn: đủ cho con đầu tiên lớn lên một bậc ngay, vì cây đầu tiên ít nhất một ngày mới chín. Khoá cố định "gift" nên hai
+// máy cùng mở vườn rồi gộp lại vẫn chỉ có một phần quà.
+export const GIFT_MEALS = 3;
+export const newGarden = (): Garden => ({ got: { gift: GIFT_MEALS }, fed: {} });
+
 const sum = (counts: Record<string, number>) => Object.values(counts).reduce((total, count) => total + count, 0);
 
 // Hai máy cùng cho ăn lúc mất mạng thì tổng đã ăn có thể vượt tổng đã hái: coi như hết đồ ăn, không âm.

@@ -1,4 +1,4 @@
-import { foodLeft } from "@/features/pet/garden";
+import { foodLeft, newGarden } from "@/features/pet/garden";
 import { dayKey, DAY_MS, isDue, nextSchedule } from "./leitner";
 import { hasLegacyQuestions, migrateLegacyQuestions, type LegacyQuestionMap } from "./migrate";
 import { emptyDay, emptyStore, isStore, STORAGE_KEY, type DayLog, type Plan, type Store } from "./schema";
@@ -127,21 +127,21 @@ export function gradeCard(cardId: string, remembered: boolean, now = Date.now())
   });
 }
 
-// Vườn linh thú: lần đầu mở trang thì tạo vườn trống; chọn con để nuôi; cho ăn một phần (hết đồ ăn thì thôi).
+// Vườn linh thú: lần đầu mở trang thì tạo vườn, kèm quà mở vườn; chọn con để nuôi; cho ăn một phần (hết đồ ăn thì thôi).
 export function openGarden() {
-  if (!getProgress().garden) updateProgress((draft) => void (draft.garden ??= { got: {}, fed: {} }));
+  if (!getProgress().garden) updateProgress((draft) => void (draft.garden ??= newGarden()));
 }
 
 export function pickPet(id: string, now = Date.now()) {
   updateProgress((draft) => {
-    (draft.garden ??= { got: {}, fed: {} }).pick = { id, at: now };
+    (draft.garden ??= newGarden()).pick = { id, at: now };
   });
 }
 
 export function feedPet(id: string, now = Date.now()): boolean {
   if (foodLeft(getProgress().garden) <= 0) return false;
   updateProgress((draft) => {
-    const garden = (draft.garden ??= { got: {}, fed: {} });
+    const garden = (draft.garden ??= newGarden());
     const key = `${dayKey(now)}:${id}`;
     garden.fed[key] = (garden.fed[key] ?? 0) + 1;
   });
