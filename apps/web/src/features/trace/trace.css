@@ -1,0 +1,102 @@
+/* "Chạy từng dòng" cho code của người học (features/trace): code bên trái, bảng bước bên phải; khung hẹp thì xếp dọc
+   theo thứ tự code, bảng bước, dữ liệu nhập. Mọi vùng có chiều cao cố định và tự cuộn bên trong, nên bấm qua từng bước
+   trang không nhảy. */
+.ts { container-type: inline-size; }
+.ts-in { max-width: 104rem; margin-inline: auto; padding: 24px 16px 40px; }
+.ts-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 20px; }
+.ts-chips-label { margin-right: 6px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); }
+.ts-chip { display: inline-flex; height: 36px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-lg); padding-inline: 12px; font-size: 14px; color: var(--muted-foreground); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.ts-chip[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-light); font-weight: 600; color: var(--primary); }
+@media (hover: hover) { .ts-chip:not([aria-pressed="true"]):hover { background: var(--item-hover); color: var(--foreground); } }
+.ts-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.ts-left { display: contents; }
+.ts-code { order: 1; }
+.ts-panel { order: 2; }
+.ts-extra { order: 3; }
+.ts-card { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); }
+.ts-head { display: flex; min-height: 52px; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding: 6px 8px 6px 16px; }
+.ts-file { font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; color: var(--muted-foreground); }
+.ts-editor { height: 20rem; background: var(--card); }
+/* Dòng có con trỏ chỉ tô khi đang gõ: lúc xem từng bước, trên code chỉ còn màu của dòng sắp chạy và dòng của bước trước. */
+.ts-editor .cm-editor:not(.cm-focused) .cm-activeLine { background-color: transparent; }
+.ts-editor .cm-editor:not(.cm-focused) .cm-activeLineGutter:not(.cm-trace-gutter) { background-color: transparent; color: var(--muted-foreground); }
+.ts-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid var(--border); padding: 8px 16px; font-size: 13px; line-height: 20px; color: var(--muted-foreground); }
+.ts-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ts-legend i { display: block; width: 14px; height: 14px; border-radius: 3px; }
+.ts-legend i[data-kind="next"] { background: var(--primary-light); box-shadow: inset 3px 0 0 var(--primary); }
+.ts-legend i[data-kind="done"] { background: color-mix(in srgb, var(--foreground) 9%, transparent); }
+.ts-extra { padding: 12px 16px 14px; }
+.ts-extra label { display: block; font-size: 13px; font-weight: 600; line-height: 20px; }
+.ts-extra p { font-size: 13px; line-height: 20px; color: var(--muted-foreground); }
+.ts-extra textarea { min-height: 3.5rem; max-height: 8rem; margin-block: 6px 10px; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; }
+.ts-extra strong { font-weight: 600; color: var(--foreground); }
+
+.ts-panel { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.ts-bar { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding: 6px 16px 6px 8px; }
+.ts-next { min-width: 8.5rem; }
+.ts-count { grid-row: 1; grid-column: 4; justify-self: end; min-width: 5.5rem; text-align: right; font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ts-range { grid-row: 2; grid-column: 1 / -1; width: calc(100% - 8px); height: 20px; margin-left: 8px; appearance: none; background: none; cursor: pointer; }
+.ts-range::-webkit-slider-runnable-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--at), var(--border-strong) var(--at)); }
+.ts-range::-moz-range-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--at), var(--border-strong) var(--at)); }
+.ts-range::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; appearance: none; border: 2px solid var(--primary); border-radius: 9999px; background: var(--card); }
+.ts-range::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--primary); border-radius: 9999px; background: var(--card); }
+.ts-range:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 9999px; }
+.ts-range:disabled { cursor: default; opacity: 0.5; }
+.ts-say { display: flex; min-height: 84px; align-items: center; border-bottom: 1px solid var(--border); padding: 10px 16px; font-size: 15px; line-height: 24px; text-wrap: pretty; overflow-wrap: anywhere; }
+.ts-say > span { min-width: 0; }
+.ts-say code { border-radius: 5px; background: var(--muted); padding: 1px 5px; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; }
+.ts-say[data-tone="error"] { background: color-mix(in srgb, var(--destructive) 6%, transparent); color: var(--destructive); }
+.ts-say[data-tone="note"] { background: var(--warning-bg); color: var(--warning); }
+.ts-memory { height: 20rem; overflow: auto; padding: 12px 16px 16px; outline-offset: -2px; }
+.ts-state { display: flex; height: 100%; flex-direction: column; justify-content: center; gap: 12px; font-size: 15px; line-height: 22px; color: var(--muted-foreground); }
+.ts-state h2 { font-size: 16px; font-weight: 600; line-height: 24px; color: var(--foreground); }
+.ts-state-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ts-errors { border-block: 1px solid var(--border); }
+.ts-errors > li + li { border-top: 1px solid var(--border); }
+.ts-errors button { display: grid; width: 100%; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 8px; padding-block: 8px; text-align: left; font-size: 14px; line-height: 20px; color: var(--foreground); }
+.ts-errors button > span:first-child { font-weight: 600; color: var(--destructive); font-variant-numeric: tabular-nums; }
+.ts-out { border-top: 1px solid var(--border); background: var(--muted); padding: 8px 16px 10px; }
+.ts-out p { font-size: 13px; font-weight: 600; line-height: 20px; }
+.ts-out pre { height: 4.125rem; overflow: auto; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ts-out[data-empty] pre { color: var(--muted-foreground); }
+
+@container (min-width: 900px) {
+  .ts-in { padding: 32px 32px 56px; }
+  .ts-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+  .ts-left { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
+  .ts-editor { height: 30rem; }
+  .ts-memory { height: 25rem; }
+  .ts-bar { grid-template-columns: auto auto auto minmax(0, 1fr) auto; }
+  .ts-range { grid-row: 1; grid-column: 4; }
+  .ts-count { grid-column: 5; }
+}
+
+/* Bộ nhớ */
+.tm { display: grid; align-content: start; gap: 14px; }
+.tm-label { margin-bottom: 6px; font-size: 13px; font-weight: 600; line-height: 20px; }
+.tm-label span { font-weight: 400; color: var(--muted-foreground); }
+.tm-list { display: flex; flex-direction: column; gap: 8px; }
+.tm-heap { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); align-items: start; }
+.tm-box { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 7px 12px 9px; }
+.tm-box[data-active] { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
+.tm-box[data-hot] { border-color: var(--primary); background: var(--primary-light); }
+.tm-box[data-changed] { background: var(--warning-bg); }
+.tm-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; line-height: 22px; color: var(--muted-foreground); }
+.tm-box[data-active] > .tm-name { color: var(--foreground); }
+.tm-name > span:not(.tm-ref) { font-family: var(--font-sans), system-ui, sans-serif; font-size: 12px; }
+.tm-none { font-size: 13px; line-height: 22px; color: var(--muted-foreground); }
+/* Tên biến một cột, giá trị một cột ngay cạnh: đọc như bảng biến của trình gỡ lỗi, mắt không phải đi ngang cả khung. */
+.tm-vars { display: grid; grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr); gap: 0 16px; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; line-height: 24px; }
+.tm-row { display: contents; }
+.tm-row dt { max-width: 14rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.tm-row dd, .tm-text { min-width: 0; justify-self: start; border-radius: 5px; padding-inline: 6px; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; line-height: 24px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tm-row dd { margin-left: -6px; }
+.tm-row dd[data-changed], .tm-text[data-changed], .tm-cells li[data-changed] { background: var(--warning-bg); }
+.tm-ref { display: inline-block; border-radius: 5px; background: var(--muted); padding-inline: 6px; font-family: var(--font-code), ui-monospace, monospace; font-weight: 600; color: var(--foreground); cursor: default; }
+.tm-ref[data-hot] { background: var(--primary); color: var(--primary-foreground); }
+.tm-cells { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.tm-cells li { display: flex; min-width: 2.25rem; flex-direction: column; align-items: center; border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px 3px; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; line-height: 22px; overflow-wrap: anywhere; }
+.tm-index { font-size: 11px; line-height: 14px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  .tm-row dd, .tm-text, .tm-cells li, .tm-box { transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+}

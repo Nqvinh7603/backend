@@ -7,6 +7,7 @@ import { PracticeHub } from "@/features/practice/practice-hub";
 import { API_COUNTS, type HubCounts } from "@/features/practice/practice-hub-model";
 import { practiceHubStrings } from "@/features/practice/practice-hub-strings";
 import { getPracticeSummaries } from "@/features/practice/server/catalog";
+import { samplesFor } from "@/features/trace/samples";
 import { orderedFlows } from "@/features/simulations/layout";
 import { getSqlExercises } from "@/features/sql-practice/server/catalog";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
@@ -29,6 +30,7 @@ export default async function PracticePage({ params }: PageProps<"/[lang]/practi
     simulations: { total: orderedFlows.length, free: orderedFlows.length },
     sql: freeOf(getSqlExercises(lang)),
     java: freeOf(java),
+    trace: { total: samplesFor(lang).length, free: samplesFor(lang).length },
     ...API_COUNTS,
     miniwallet: freeOf(labs.map((lab) => ({ access: labAccess(lab.slug) }))),
   };

@@ -59,6 +59,13 @@ public class CodeJobRepository {
 	}
 
 	/** Queued Java jobs (exercises, incident labs). */
+	public long countToday(long userId, String exercise) {
+		return jdbc.sql("""
+				select count(*) from code_job
+				where user_id = :userId and exercise = :exercise and created_at > now() - interval '24 hours'
+				""").param("userId", userId).param("exercise", exercise).query(Long.class).single();
+	}
+
 	public long queued() {
 		return jdbc.sql("select count(*) from code_job where status = 'QUEUED' and kind = 'JAVA'")
 			.query(Long.class)

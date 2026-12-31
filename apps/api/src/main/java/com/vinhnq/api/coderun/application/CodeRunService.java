@@ -106,6 +106,13 @@ public class CodeRunService {
 	 */
 	@Transactional
 	public UUID enqueue(long userId, String kind, String source, List<String> inputs, int timeMs, int memoryMb) {
+		return enqueue(userId, kind, source, inputs, timeMs, memoryMb, (int) limits.outputBytes().toBytes());
+	}
+
+	/** As {@link #enqueue(long, String, String, List, int, int)} with its own stdout cap (the sandbox clamps it to 256 KB). */
+	@Transactional
+	public UUID enqueue(long userId, String kind, String source, List<String> inputs, int timeMs, int memoryMb,
+			int outputBytes) {
 		if (kind == null || !kind.contains(":") || catalog.find(kind).isPresent()) {
 			throw new IllegalArgumentException("kind must be namespaced, got " + kind);
 		}
@@ -114,9 +121,15 @@ public class CodeRunService {
 		}
 		checkLimits(userId);
 		NewJob job = new NewJob(UUID.randomUUID(), userId, kind, RunMode.SUBMIT, source, inputs, timeMs, memoryMb,
-				(int) limits.outputBytes().toBytes());
+				outputBytes);
 		jobs.insert(job);
 		return job.id();
+	}
+
+	/** Jobs of one {@link #enqueue} kind a member queued in the last 24 hours (for a caller's own daily quota). */
+	@Transactional(readOnly = true)
+	public long queuedToday(long userId, String kind) {
+		return jobs.countToday(userId, kind);
 	}
 
 	/**

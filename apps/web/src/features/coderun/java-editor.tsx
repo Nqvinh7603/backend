@@ -5,8 +5,8 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { java } from "@codemirror/lang-java";
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
-import { EditorState, type Extension } from "@codemirror/state";
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from "@codemirror/view";
+import { EditorState, RangeSet, StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
+import { Decoration, type DecorationSet, drawSelection, EditorView, GutterMarker, gutterLineClass, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { Diagnostic } from "./api";
@@ -14,17 +14,60 @@ import type { Diagnostic } from "./api";
 // Trình soạn Java (CodeMirror 6, ~150 KB, chỉ tải trên trang bài tập). Màu cú pháp là class tok-* (classHighlighter),
 // tô trong coderun.css theo token sáng/tối của site, nên đổi theme không cần dựng lại editor.
 // Luyện SQL dùng lại đúng editor này với `language` (lang-sql) và chú thích riêng; mặc định vẫn là Java.
-export type JavaEditorHandle = { setValue: (value: string) => void; focusLine: (line: number) => void };
+// markLines ("Chạy từng dòng"): tô dòng sắp chạy (và phần sắp chạy của dòng đó, nếu biết cột) cùng dòng của bước trước,
+// rồi kéo dòng sắp chạy vào khung mà không lấy focus và không cuộn trang (phím mũi tên vẫn thuộc về thanh điều khiển,
+// điện thoại không bật bàn phím). columns: [cột đầu, cột sau cuối], đếm từ 1. null = bỏ tô.
+export type JavaEditorHandle = { setValue: (value: string) => void; focusLine: (line: number) => void; markLines: (current: number | null, done: number | null, columns?: [number, number] | null) => void };
+
+type Marks = { current: number | null; done: number | null; columns: [number, number] | null };
+const setMarks = StateEffect.define<Marks>();
+const currentLine = Decoration.line({ class: "cm-trace-current" });
+const doneLine = Decoration.line({ class: "cm-trace-done" });
+const currentPart = Decoration.mark({ class: "cm-trace-part" });
+class CurrentGutter extends GutterMarker {
+  elementClass = "cm-trace-gutter";
+}
+const currentGutter = new CurrentGutter();
+const marks = StateField.define<{ lines: DecorationSet; gutter: RangeSet<GutterMarker> }>({
+  create: () => ({ lines: Decoration.none, gutter: RangeSet.empty }),
+  update(value, transaction) {
+    let next = transaction.docChanged ? { lines: value.lines.map(transaction.changes), gutter: value.gutter.map(transaction.changes) } : value;
+    for (const effect of transaction.effects) {
+      if (!effect.is(setMarks)) continue;
+      const doc = transaction.state.doc;
+      const { current, done, columns } = effect.value;
+      const inDoc = (line: number | null): line is number => line !== null && line >= 1 && line <= doc.lines;
+      const ranges: Range<Decoration>[] = [];
+      let gutter: RangeSet<GutterMarker> = RangeSet.empty;
+      if (inDoc(done) && done !== current) ranges.push(doneLine.range(doc.line(done).from));
+      if (inDoc(current)) {
+        const line = doc.line(current);
+        ranges.push(currentLine.range(line.from));
+        gutter = RangeSet.of([currentGutter.range(line.from)]);
+        const from = columns ? Math.min(line.to, line.from + columns[0] - 1) : 0;
+        const to = columns ? Math.min(line.to, line.from + columns[1] - 1) : 0;
+        if (to > from) ranges.push(currentPart.range(from, to));
+      }
+      next = { lines: Decoration.set(ranges, true), gutter };
+    }
+    return next;
+  },
+  provide: (field) => [EditorView.decorations.from(field, (value) => value.lines), gutterLineClass.from(field, (value) => value.gutter)],
+});
 
 // fill: editor cao bằng khung chứa (màn làm bài); không có thì cao 18–32rem như khối editor trong trang lab.
 // readOnly: chỉ xem (file khoá của bài Sự cố production): không sửa được nhưng vẫn chọn, chép, tìm được.
-type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean; readOnly?: boolean };
+type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean; readOnly?: boolean; onReady?: () => void };
 
 const theme = EditorView.theme({
   "&": { fontSize: "14px", backgroundColor: "var(--card)", color: "var(--foreground)" },
   ".cm-content": { fontFamily: "var(--font-code), ui-monospace, monospace", padding: "10px 0", caretColor: "var(--foreground)" },
   ".cm-scroller": { fontFamily: "var(--font-code), ui-monospace, monospace", lineHeight: "1.6" },
   ".cm-gutters": { backgroundColor: "var(--card)", color: "var(--muted-foreground)", borderRight: "1px solid var(--border)" },
+  ".cm-trace-current": { backgroundColor: "var(--primary-light)", boxShadow: "inset 3px 0 0 var(--primary)" },
+  ".cm-trace-part": { borderRadius: "3px", backgroundColor: "color-mix(in srgb, var(--primary) 26%, transparent)" },
+  ".cm-trace-done": { backgroundColor: "color-mix(in srgb, var(--foreground) 5%, transparent)" },
+  ".cm-trace-gutter": { fontWeight: "600", color: "var(--primary)" },
   ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--primary) 6%, transparent)" },
   ".cm-activeLineGutter": { backgroundColor: "color-mix(in srgb, var(--primary) 10%, transparent)", color: "var(--foreground)" },
   "&.cm-focused": { outline: "none" },
@@ -35,7 +78,7 @@ const theme = EditorView.theme({
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive)", textUnderlineOffset: "3px" },
 });
 
-export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill, readOnly = false }, ref) {
+export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill, readOnly = false, onReady }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange, onRun });
@@ -62,6 +105,7 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
           language ?? java(),
           syntaxHighlighting(classHighlighter),
           lintGutter(),
+          marks,
           placeholder(placeholderText ?? "void main() { … }"),
           keymap.of([{ key: "Mod-Enter", run: () => (callbacks.current.onRun(), true) }, indentWithTab, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
           EditorView.updateListener.of((update) => {
@@ -74,6 +118,7 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
       }),
     });
     view.current = created;
+    onReady?.();
     return () => {
       created.destroy();
       view.current = null;
@@ -106,6 +151,18 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
       const line = current.state.doc.line(Math.min(Math.max(1, lineNumber), current.state.doc.lines));
       current.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) });
       current.focus();
+    },
+    markLines(lineNumber: number | null, done: number | null, columns: [number, number] | null = null) {
+      const current = view.current;
+      if (!current) return;
+      current.dispatch({ effects: setMarks.of({ current: lineNumber, done, columns }) });
+      if (lineNumber === null || lineNumber < 1 || lineNumber > current.state.doc.lines) return;
+      // Chỉ cuộn bên trong editor: hiệu ứng scrollIntoView của CodeMirror cuộn cả trang, làm trang nhảy mỗi lần bấm bước.
+      const block = current.lineBlockAt(current.state.doc.line(lineNumber).from);
+      const scroller = current.scrollDOM;
+      const top = current.documentPadding.top + block.top;
+      if (top < scroller.scrollTop + 8) scroller.scrollTop = Math.max(0, top - 48);
+      else if (top + block.height > scroller.scrollTop + scroller.clientHeight - 8) scroller.scrollTop = top + block.height - scroller.clientHeight + 48;
     },
   }));
 

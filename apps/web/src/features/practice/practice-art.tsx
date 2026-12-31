@@ -7,9 +7,22 @@ import "@/features/notebook/notebook.css";
 
 // Màu và hình của bảy loại bài (23/12/2026): mỗi loại một bìa Sổ tay, không loại nào trùng. Ba loại dùng logo thật của công nghệ; bốn loại vẽ
 // riêng, cùng khung 200×160 và cùng kiểu mảng phẳng.
-export const KIND_COVER: Record<HubRowKey, CoverId> = { simulations: "system-design", sql: "database", java: "java-core", aws: "docker-devops", review: "java-concurrency", miniwallet: "spring", incident: "automation-testing" };
+export const KIND_COVER: Record<HubRowKey, CoverId> = { simulations: "system-design", sql: "database", java: "java-core", trace: "java-core", aws: "docker-devops", review: "java-concurrency", miniwallet: "spring", incident: "automation-testing" };
 
 const OWN: Partial<Record<HubRowKey, ReactNode>> = {
+  // Chạy từng dòng: tờ code có một dòng đang sáng, nối sang ba ô nhớ.
+  trace: (
+    <>
+      <rect x="24" y="20" width="98" height="120" className="nb-f-cream" />
+      <rect x="24" y="68" width="98" height="20" className="nb-f-light" />
+      <rect x="24" y="68" width="6" height="20" className="nb-f-c" />
+      <path d="M38 38h46M38 54h60M40 78h52M38 104h64M38 120h36" className="nb-s-light nb-s-thin" />
+      <path d="M122 78h16" className="nb-s-light" />
+      <rect x="138" y="30" width="40" height="28" className="nb-f-pale" />
+      <rect x="138" y="64" width="40" height="28" className="nb-f-c" />
+      <rect x="138" y="98" width="40" height="28" className="nb-f-pale" />
+    </>
+  ),
   aws: (
     <>
       <g className="pa-float">

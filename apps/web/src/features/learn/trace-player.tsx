@@ -2,8 +2,10 @@
 
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import type { Locale } from "@/lib/i18n";
+import { handOff } from "@/features/trace/api";
+import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { learnStrings } from "./strings";
 import type { TraceStep } from "./types";
@@ -14,7 +16,8 @@ type Text = ReturnType<typeof learnStrings>["trace"];
 // "Chạy từng dòng": code bên trái, bộ nhớ bên phải, màn hình ở dưới. Mỗi bước là một dòng của lần chạy Java thật (scripts/learn/Trace.java),
 // nên người học thấy biến đổi giá trị, ngăn của hàm mở ra rồi mất, hai biến cùng số # là cùng một object. Không tự chạy: bấm mới đi.
 // startAt: trang chủ mở sẵn ở một bước có thứ để nhìn. Chiều cao phần bộ nhớ giữ theo bước nhiều nhất, để trang không nhảy khi bấm.
-export function TracePlayer({ locale, lines, steps, stdin = "", startAt = 0, className }: { locale: Locale; lines: string[]; steps: TraceStep[]; stdin?: string; startAt?: number; className?: string }) {
+// code: mã nguồn gốc của khối; có thì thêm lối sang /practice/trace/ để người học sửa chính đoạn này rồi chạy lại.
+export function TracePlayer({ locale, lines, steps, stdin = "", code: source, startAt = 0, className }: { locale: Locale; lines: string[]; steps: TraceStep[]; stdin?: string; code?: string; startAt?: number; className?: string }) {
   const text = learnStrings(locale).trace;
   const titleId = useId();
   const [index, setIndex] = useState(Math.min(startAt, steps.length - 1));
@@ -49,6 +52,11 @@ export function TracePlayer({ locale, lines, steps, stdin = "", startAt = 0, cla
           {text.title}
         </p>
         <p className="trace-about">{text.about}</p>
+        {source && (
+          <Link href={localePath(locale, "/practice/trace/")} prefetch={false} onClick={() => handOff(source, stdin)} className="trace-own">
+            {text.own}
+          </Link>
+        )}
       </header>
       <div className="trace-grid">
         <div ref={code} className="trace-code" tabIndex={0} role="group" aria-label={text.current(step.line)}>

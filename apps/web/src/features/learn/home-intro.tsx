@@ -35,7 +35,7 @@ export function HomeIntro({ locale, stages, nextStages, demo }: { locale: Locale
             </div>
             <p className="mt-3 text-desc text-pretty text-muted-foreground">{text.note}</p>
           </div>
-          {demo && <TracePlayer locale={locale} lines={demo.lines} steps={demo.steps} stdin={demo.stdin} startAt={4} />}
+          {demo && <TracePlayer locale={locale} lines={demo.lines} steps={demo.steps} stdin={demo.stdin} code={demo.code} startAt={4} />}
         </div>
       </section>
       <HomePath locale={locale} stages={stages} nextStages={nextStages} />
