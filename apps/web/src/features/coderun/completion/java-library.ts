@@ -173,7 +173,10 @@ clear() void | xoá hết | remove everything
 stream() Stream<E> | mở stream để lọc, đổi, gom | open a stream to filter, map, collect
 
 # java.util List<E> : Collection | i | danh sách có thứ tự | an ordered list
+add(e) boolean | thêm vào cuối | add at the end
 get(index) E | phần tử ở vị trí index | element at an index
+size() int | số phần tử | number of elements
+stream() Stream<E> | mở stream để lọc, đổi, gom | open a stream to filter, map, collect
 set(index, e) E | thay phần tử ở index | replace the element at an index
 add(index, e) void | chèn vào vị trí index | insert at an index
 remove(index) E | xoá theo vị trí | remove by index
@@ -193,6 +196,8 @@ static copyOf(items) List<E> | bản sao không sửa được | a copy you cann
 # java.util LinkedList<E> : List | c | |
 
 # java.util Set<E> : Collection | i | tập không có phần tử trùng | no duplicates
+add(e) boolean | đã có thì trả về false | returns false when already there
+contains(e) boolean | có phần tử e không | whether e is in it
 static of(items) Set<E> | |
 static copyOf(items) Set<E> | |
 

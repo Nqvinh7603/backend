@@ -51,6 +51,7 @@ export function suggest(source: CompletionSource, locale: Locale): Extension {
     autocompletion({
       override: [source],
       defaultKeymap: false,
+      activateOnTypingDelay: 40,
       icons: false,
       maxRenderedOptions: 60,
       tooltipClass: () => "sg",

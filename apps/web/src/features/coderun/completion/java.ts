@@ -103,6 +103,9 @@ function localNames(scope: Scope, position: number): Suggestion[] {
   return [...found.values()];
 }
 
+// Gõ tiếp trong cùng một từ thì lọc danh sách đang mở, không hỏi lại nguồn: Tab ngay sau phím chữ vẫn chèn đúng gợi ý.
+const WORD = /^\w*$/;
+
 // Đang đặt tên cho biến (int so, List<String> ten): không chen gợi ý vào.
 const NAMING = /(?:\b(?:int|long|double|float|boolean|char|byte|short|var|void)(?:\s*\[\s*\])*|\b[A-Z]\w*(?:\[\s*\])*|[\w?>\]]>)\s+\w*$/;
 
@@ -120,14 +123,14 @@ export const javaCompletions =
     const importing = /^\s*import\s+((?:static\s+)?)([\w.]*)$/.exec(before);
     if (importing && !importing[1]) {
       const options: Suggestion[] = [...LIBRARY.values()].filter((item) => item.pack !== "java.lang" && !item.name.includes(".")).map((item) => ({ label: `${item.pack}.${item.name}`, type: TYPES[item.kind], info: info([item[locale]]), apply: applying((state, start, to) => insertion(start, to, `${item.pack}.${item.name}${state.sliceDoc(to, to + 1) === ";" ? "" : ";"}`)) }));
-      return { from: context.pos - importing[2].length, options };
+      return { from: context.pos - importing[2].length, options, validFor: /^[\w.]*$/ };
     }
     if (/^\s*(?:import|package)\s/.test(before)) return null;
 
     const lead = source.slice(0, from).trimEnd();
     if (lead.endsWith(".") && !/\d\.$/.test(lead)) {
       const options = memberItems(scopeOf(source), lead.length - 1, locale);
-      return options?.length ? { from, options } : null;
+      return options?.length ? { from, options, validFor: WORD } : null;
     }
     if (/::$/.test(lead)) {
       const scope = scopeOf(source);
@@ -136,7 +139,7 @@ export const javaCompletions =
       const members = [...membersOf(scope, receiver.type, false), ...(receiver.isStatic ? membersOf(scope, receiver.type, true) : [])].filter((item) => !item.member.isField);
       const labels = new Map(members.map((item): [string, Suggestion] => [item.member.name, { label: item.member.name, type: "method", meta: show(item.returns) || undefined, isPlain: true, boost: item.owner.name === "Object" ? -60 : 0 }]));
       if (receiver.isStatic) labels.set("new", { label: "new", type: "keyword", isPlain: true });
-      return { from, options: [...labels.values()] };
+      return { from, options: [...labels.values()], validFor: WORD };
     }
     if (!word && !context.explicit) return null;
     if (/\d$/.test(source.slice(0, from))) return null;
@@ -146,10 +149,11 @@ export const javaCompletions =
     const scope = scopeOf(source);
     const isNew = /\bnew\s+$/.test(source.slice(0, from));
     const classes = [...scope.classes.values()].filter((item) => !item.name.includes(".") && (!isNew || item.kind === "c") && !(item.name === "Object" && !isNew)).map((item) => classItem(item, locale, isNew));
-    if (isNew) return { from, options: classes };
-    if (/@$/.test(source.slice(0, from))) return { from, options: ["Override", "FunctionalInterface", "SuppressWarnings", "Deprecated"].map((label): Suggestion => ({ label, type: "interface", isPlain: true })) };
+    if (isNew) return { from, options: classes, validFor: WORD };
+    if (/@$/.test(source.slice(0, from))) return { from, options: ["Override", "FunctionalInterface", "SuppressWarnings", "Deprecated"].map((label): Suggestion => ({ label, type: "interface", isPlain: true })), validFor: WORD };
     return {
       from,
+      validFor: WORD,
       options: [
         ...localNames(scope, from),
         ...KEYWORDS.map((label): Suggestion => ({ label, type: "keyword", boost: 20, isPlain: true })),

@@ -69,7 +69,8 @@ for (const width of [390, 1243, 1920]) {
       await expect(popup(page)).toContainText("add");
       await expect(popup(page)).toContainText("stream");
       await shoot(page, "goi-y-java-ham", width);
-      await page.keyboard.type("siz");
+      await page.keyboard.type("siz", { delay: 60 });
+      await expect(popup(page).locator("[aria-selected]")).toContainText("size");
       await page.keyboard.press("Enter");
       await expect(code).toContainText("orders.size()");
     });

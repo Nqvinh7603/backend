@@ -163,12 +163,12 @@ export const sqlCompletions = (tables: SqlTables, locale: Locale): CompletionSou
     const owner = /(\w+)\.$/.exec(lead)?.[1];
     if (owner) {
       const source = sources.find((item) => item.alias.toLowerCase() === owner.toLowerCase()) ?? [...temporary, ...schema.map((table) => ({ alias: table.name, table: table.name, columns: table.columns }))].find((item) => item.table.toLowerCase() === owner.toLowerCase());
-      return source?.columns.length ? { from, options: source.columns.map((item, index) => column(item, "", 50 - index)) } : null;
+      return source?.columns.length ? { from, options: source.columns.map((item, index) => column(item, "", 50 - index)), validFor: /^\w*$/ } : null;
     }
     if (/\d$/.test(lead) || (!word && !context.explicit)) return null;
     // Đang đặt bí danh (AS tong): không chen gợi ý vào.
     if (!context.explicit && /\bas\s+$/i.test(lead)) return null;
-    if (/\b(?:from|join|update|into)\s+$/i.test(lead)) return { from, options: [...tableItems(temporary, 60), { label: "LATERAL", type: "keyword", isPlain: true } as Suggestion] };
+    if (/\b(?:from|join|update|into)\s+$/i.test(lead)) return { from, options: [...tableItems(temporary, 60), { label: "LATERAL", type: "keyword", isPlain: true } as Suggestion], validFor: /^\w*$/ };
 
     // Chưa có FROM: vẫn gợi cột của các bảng dùng trong bài.
     const scope = sources;
@@ -186,6 +186,6 @@ export const sqlCompletions = (tables: SqlTables, locale: Locale): CompletionSou
       }
     }
     const aliases = scope.filter((item) => item.alias !== item.table).map((item): Suggestion => ({ label: item.alias, type: "table", detail: item.table || undefined, boost: 40, isPlain: true }));
-    return { from, options: [...columns, ...aliases, ...functions, ...keywords, ...tableItems(temporary, 10)] };
+    return { from, options: [...columns, ...aliases, ...functions, ...keywords, ...tableItems(temporary, 10)], validFor: /^\w*$/ };
   };
 };
