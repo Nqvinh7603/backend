@@ -70,7 +70,7 @@ const REVIEW_LINES: DemoLine[] = [
   { sign: " ", code: "}" },
 ];
 
-// Khoá dự án công ty: migration của chương 4, viết gọn lại. Bản cũ còn chạy trong lúc phát hành nên đổi tên cột làm nó lỗi 500 (kết quả chạy thật).
+// Khoá Spring Boot thực chiến: migration của chương 4, viết gọn lại. Bản cũ còn chạy trong lúc phát hành nên đổi tên cột làm nó lỗi 500 (kết quả chạy thật).
 const ENTERPRISE_TEXT: Record<Locale, DemoText> = {
   vi: {
     tab: "Ticket: lưu kênh bán của đơn, đổi tên cột customer",
