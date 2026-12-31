@@ -11,6 +11,7 @@ import { type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { HubHero, KindCards, KindPanel, ProStrip, useHubModel, type HubData, type HubModel } from "./exercise-hub";
 import { readExerciseTab, visibleExerciseTabs, type ExerciseTab, type ExerciseTabAccess } from "./exercise-tabs";
+import { heroNext } from "./hub-model";
 import { practiceStrings } from "./strings";
 
 type Slots = {
@@ -152,11 +153,11 @@ export function ExerciseKindsView({ locale, model, code, project, grading, tab }
       <KindCards locale={locale} model={model} tab={tab} onPick={pick} />
       <ProStrip locale={locale} model={model} />
       <div ref={listRef} className={cn("mt-8 scroll-mt-20", tab && "min-h-[calc(100svh-5rem)]")}>
-        {active && <KindPanel locale={locale} card={active} viewer={model.viewer} phases={model.phases} />}
+        {active && <KindPanel locale={locale} card={active} viewer={model.viewer} hasAction={active.next === null || active.next !== heroNext(model.cards)} />}
         {/* #practice là neo cũ (trang một bài quay về "/project/#practice"): giữ trên khối danh sách. */}
         {showCode && (
           <section id="practice" className={`${gap} scroll-mt-20 ${COLUMN}`} aria-labelledby="practice-title">
-            <h2 id="practice-title" className="text-subhead text-foreground">
+            <h2 id="practice-title" className={tab ? "sr-only" : "text-subhead text-foreground"}>
               {text.sectionTitle}
             </h2>
             <div className="mt-4">{code}</div>

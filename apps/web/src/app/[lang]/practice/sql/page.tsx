@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { labStrings } from "@/features/labs/strings";
+import { KindHead } from "@/features/practice/kind-tile";
 import { GradingNote } from "@/features/practice/project-rail";
 import { practiceStrings } from "@/features/practice/strings";
 import { getSqlExercises } from "@/features/sql-practice/server/catalog";
 import { SqlExerciseList } from "@/features/sql-practice/sql-exercise-list";
 import { SqlRail } from "@/features/sql-practice/sql-rail";
 import { sqlStrings } from "@/features/sql-practice/strings";
-import { isLocale, localePath } from "@/lib/i18n";
+import { getStrings, isLocale, localePath } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/practice/sql">): Promise<Metadata> {
   const { lang } = await params;
@@ -28,12 +28,12 @@ export default async function SqlPracticePage({ params }: PageProps<"/[lang]/pra
     <PageBody className="@container mx-0 max-w-[104rem]">
       <div className="grid grid-cols-[minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(0,1fr)_17rem] @min-[64rem]:gap-x-10 @min-[96rem]:grid-cols-[minmax(0,1fr)_22rem] @min-[96rem]:gap-x-16">
         <div className="@min-[64rem]:col-start-1">
-          <Link href={localePath(lang, "/project/")} className="inline-flex min-h-6 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
-            ← {labStrings(lang).title}
-          </Link>
-          <PageHeader title={text.title} lead={text.lead} className="mt-3">
-            <p className="mt-2 text-meta text-muted-foreground tabular-nums">{text.count(exercises.length, exercises.filter((item) => item.access === "free").length)}</p>
-          </PageHeader>
+          <BackLink href={localePath(lang, "/practice/")} label={getStrings(lang).web.menu.practice} />
+          <KindHead kind="sql">
+            <PageHeader title={text.title} lead={text.lead}>
+              <p className="mt-2 text-meta text-muted-foreground tabular-nums">{text.count(exercises.length, exercises.filter((item) => item.access === "free").length)}</p>
+            </PageHeader>
+          </KindHead>
         </div>
         <aside aria-label={practiceStrings(lang).rail.label} className="mt-8 max-w-[60rem] @min-[64rem]:col-start-2 @min-[64rem]:row-span-2 @min-[64rem]:row-start-1 @min-[64rem]:mt-0 @min-[64rem]:max-w-none">
           <div className="grid gap-3 @min-[40rem]:grid-cols-2 scrollbar-clean @min-[64rem]:sticky @min-[64rem]:top-20 @min-[64rem]:max-h-[calc(100dvh-6rem)] @min-[64rem]:grid-cols-1 @min-[64rem]:content-start @min-[64rem]:gap-4 @min-[64rem]:overflow-y-auto @min-[64rem]:pb-6">

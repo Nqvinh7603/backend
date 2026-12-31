@@ -118,7 +118,7 @@ test("Given a member with one exercise in progress, When opening Bài tập wide
   await expect(hero).toContainText("Đang làm");
   await expect(hero.getByRole("link", { name: /Làm tiếp/ })).toHaveAttribute("href", "/practice/sua-ai-bigdecimal-equals/");
   const codeCard = page.locator('[data-kind="code"]');
-  await expect(codeCard).toContainText(/1\/\d+/);
+  await expect(codeCard).toContainText(/Đã xong 1\/\d+/);
   const grading = page.locator("details").filter({ hasText: "Cách chấm bài" });
   await expect(grading).toBeVisible();
   await expect(grading.getByRole("listitem").first()).toBeHidden();

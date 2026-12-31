@@ -5,16 +5,16 @@ import { kindCard, lockedByKind, lockedCount, type HubItem, type KindInput, type
 
 const item = (slug: string, patch: Partial<HubItem> = {}): HubItem => ({ slug, title: `Bài ${slug}`, href: `/practice/${slug}/`, access: "free", status: "todo", track: "java", difficulty: "easy", minutes: 10, preview: { file: "Main.java", lines: ["public class Main {", "}"], code: true }, ...patch });
 const code = (viewer: Viewer): KindInput => ({ key: "code", items: [item("a", { status: viewer === "guest" ? "todo" : "done" }), item("b"), item("c", { access: "pro_only" })] });
-const model = (viewer: Viewer | null, inputs: KindInput[]): HubModel => ({ viewer, cards: inputs.map((input) => kindCard(input, viewer ?? "guest")), phases: [], locked: viewer ? lockedCount(inputs, viewer) : 0, lockedKinds: viewer ? lockedByKind(inputs, viewer) : [], entry: null });
+const model = (viewer: Viewer | null, inputs: KindInput[]): HubModel => ({ viewer, cards: inputs.map((input) => kindCard(input, viewer ?? "guest")), locked: viewer ? lockedCount(inputs, viewer) : 0, lockedKinds: viewer ? lockedByKind(inputs, viewer) : [], entry: null });
 // Thẻ (hàng tab) + đầu danh sách của loại đó (câu dẫn, miễn phí / Pro, nút làm tiếp).
-const card = (m: HubModel) => renderToStaticMarkup(<><KindCardView locale="vi" card={m.cards[0]} href="#practice" isActive={false} /><KindPanel locale="vi" card={m.cards[0]} viewer={m.viewer} phases={[]} /></>);
+const card = (m: HubModel) => renderToStaticMarkup(<><KindCardView locale="vi" card={m.cards[0]} href="#practice" isActive={false} /><KindPanel locale="vi" card={m.cards[0]} viewer={m.viewer} /></>);
 const hero = (m: HubModel) => renderToStaticMarkup(<HubHero locale="vi" model={m} title="Bài tập" lead="Luyện code" />);
 
 describe("Bài tập hub", () => {
   it("Given a guest, Then the card shows count + free marker + Bắt đầu, no progress, and the hero asks to log in", () => {
     const m = model("guest", [code("guest")]);
     const html = card(m);
-    expect(html).toContain("3 bài");
+    expect(html).toContain('<span class="tt-number">3</span>');
     expect(html).toContain("2 bài miễn phí");
     expect(html).toContain("Bắt đầu");
     expect(html).not.toContain("Đã xong");
@@ -28,7 +28,7 @@ describe("Bài tập hub", () => {
   it("Given a free member with progress, Then the card shows done/total, Làm tiếp to the next exercise, and the hero offers Mở bằng Pro", () => {
     const m = model("member", [code("member")]);
     const html = card(m);
-    expect(html).toContain("1/3");
+    expect(html).toContain("Đã xong 1/3");
     expect(html).toContain("Làm tiếp");
     expect(html).toMatch(/href="\/practice\/b\/?"/);
     const top = hero(m);

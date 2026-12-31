@@ -1,5 +1,4 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
+import { BackLink } from "@/components/back-link";
 import { LinkTabs } from "@/components/link-tabs";
 import { PageHeader } from "@/components/page-header";
 import { getStrings, localePath, type Locale } from "@/lib/i18n";
@@ -12,10 +11,7 @@ export function VocabHeader({ locale, active, terms, phrases }: { locale: Locale
   return (
     <>
       {/* Từ vựng nằm trong Bài viết: một link về, không thêm hàng tab thứ hai trên tab của chính trang này. */}
-      <Link href={localePath(locale, "/posts/")} className="mb-4 inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {getStrings(locale).web.menu.posts}
-      </Link>
+      <BackLink href={localePath(locale, "/posts/")} label={getStrings(locale).web.menu.posts} />
       <PageHeader title={text.title} lead={text.lead}>
         <p className="mt-1 text-ui text-muted-foreground tabular-nums">{text.count(terms, phrases)}</p>
       </PageHeader>

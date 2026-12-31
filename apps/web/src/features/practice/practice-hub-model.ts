@@ -17,33 +17,15 @@ export const API_COUNTS = { aws: { total: 10, free: 1 }, review: { total: 30, fr
 
 const samplePath = (kind: PracticeSample) => `/practice/sample/${kind}/`;
 
-export type HubGroupKey = "write" | "read" | "build" | "watch";
-
-// Bốn nhóm theo việc phải làm (28/12/2026): tự viết code, đọc và sửa code người khác, dựng dự án và hạ tầng, xem mô phỏng. Java đứng đầu vì người mới bắt đầu ở đó.
-export const HUB_GROUPS: { key: HubGroupKey; rows: HubRow[] }[] = [
-  {
-    key: "write",
-    rows: [
-      { key: "java", samplePath: "/practice/hoc-bang-cuu-chuong/", listPath: "/project/", isListOpen: true },
-      { key: "sql", samplePath: "/practice/sql/wallet-count-per-user/", listPath: "/practice/sql/", isListOpen: true },
-      // Chạy từng dòng: một trang, khách xem được các ví dụ đã ghi sẵn.
-      { key: "trace", samplePath: "/practice/trace/", listPath: "/practice/trace/", isListOpen: true },
-    ],
-  },
-  {
-    key: "read",
-    rows: [
-      { key: "review", samplePath: samplePath("review-pr"), listPath: "/project/?tab=review-pr", isListOpen: false },
-      { key: "incident", samplePath: samplePath("incident-labs"), listPath: "/project/?tab=incident-labs", isListOpen: false },
-    ],
-  },
-  {
-    key: "build",
-    rows: [
-      { key: "miniwallet", samplePath: "/project/ke-thua-dong-goi-va-da-hinh/", listPath: "/project/?tab=project#miniwallet", isListOpen: true },
-      { key: "aws", samplePath: samplePath("aws-labs"), listPath: "/project/?tab=aws-labs", isListOpen: false },
-    ],
-  },
-  { key: "watch", rows: [{ key: "simulations", samplePath: "/architecture/cache-aside/", listPath: "/architecture/", isListOpen: true }] },
+// Thứ tự ô: tự viết code trước (người mới bắt đầu ở Java), rồi đọc và sửa code, dự án và hạ tầng, mô phỏng. Trang vẽ bốn ô một hàng.
+export const HUB_ROWS: HubRow[] = [
+  { key: "java", samplePath: "/practice/hoc-bang-cuu-chuong/", listPath: "/project/", isListOpen: true },
+  { key: "sql", samplePath: "/practice/sql/wallet-count-per-user/", listPath: "/practice/sql/", isListOpen: true },
+  // Chạy từng dòng: một trang, khách xem được các ví dụ đã ghi sẵn.
+  { key: "trace", samplePath: "/practice/trace/", listPath: "/practice/trace/", isListOpen: true },
+  { key: "review", samplePath: samplePath("review-pr"), listPath: "/project/?tab=review-pr", isListOpen: false },
+  { key: "incident", samplePath: samplePath("incident-labs"), listPath: "/project/?tab=incident-labs", isListOpen: false },
+  { key: "miniwallet", samplePath: "/project/ke-thua-dong-goi-va-da-hinh/", listPath: "/project/?tab=project#miniwallet", isListOpen: true },
+  { key: "aws", samplePath: samplePath("aws-labs"), listPath: "/project/?tab=aws-labs", isListOpen: false },
+  { key: "simulations", samplePath: "/architecture/cache-aside/", listPath: "/architecture/", isListOpen: true },
 ];
-export const HUB_ROWS: HubRow[] = HUB_GROUPS.flatMap((group) => group.rows);

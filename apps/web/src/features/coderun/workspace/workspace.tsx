@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, List } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import type { Locale } from "@/lib/i18n";
@@ -130,7 +130,7 @@ export function ExerciseWorkspace(props: Props) {
       <section aria-label={text.tabsLabel} className={cn("min-h-0 min-w-0 flex-col lg:flex lg:shrink-0 lg:grow-0 lg:basis-[var(--ws-left)]", mobile === "statement" ? "flex flex-1" : "hidden")}>
         <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border pr-1.5 pl-2">
           <Link href={nav.listHref} className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-ui font-semibold text-foreground transition-colors hover:bg-item-hover">
-            <List className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ArrowLeft className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span className="truncate">{nav.listLabel ?? text.list}</span>
           </Link>
           <span className="ml-auto min-w-0 truncate pr-1 text-meta whitespace-nowrap text-muted-foreground tabular-nums">{nav.position}</span>

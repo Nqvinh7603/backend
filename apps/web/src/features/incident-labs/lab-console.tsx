@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowLeft, BellRing, Check, CircleCheck, Clock, Flag, Lightbulb, LoaderCircle, Play, X } from "lucide-react";
+import { BellRing, Check, CircleCheck, Clock, Flag, Lightbulb, LoaderCircle, Play, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BackLink } from "@/components/back-link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -554,11 +555,8 @@ function TelemetryGate({ telemetry, t, onRetry, children }: { telemetry: Telemet
 function LabHeader({ lab, t, locale }: { lab: LabDetail; t: IncidentStrings; locale: Locale }) {
   return (
     <header>
-      <Link href={incidentLabsListHref(locale)} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t.back}
-      </Link>
-      <h1 className="mt-3 max-w-5xl text-title-sm text-balance text-foreground sm:text-title">{lab.title[locale]}</h1>
+      <BackLink href={incidentLabsListHref(locale)} label={t.back} />
+      <h1 className="max-w-5xl text-title-sm text-balance text-foreground sm:text-title">{lab.title[locale]}</h1>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
         <SeverityTag severity={lab.alert.severity} t={t} />
         <LevelMeter level={levelKey(lab.level)} label={t.levels[lab.level]} />

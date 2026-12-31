@@ -5,7 +5,7 @@ import { isGated } from "@/features/access/gate";
 import { labAccess } from "@/features/labs/access";
 import { getSqlExercises } from "@/features/sql-practice/server/catalog";
 import { orderedFlows } from "@/features/simulations/layout";
-import { API_COUNTS, HUB_GROUPS, HUB_ROWS } from "./practice-hub-model";
+import { API_COUNTS, HUB_ROWS } from "./practice-hub-model";
 import { parseProperties } from "./properties";
 
 vi.mock("server-only", () => ({}));
@@ -30,8 +30,8 @@ describe("practice hub", () => {
     expect(java.access).toBe("free");
   });
 
-  it("Given the four groups, Then every kind appears once and beginners meet Java first", () => {
-    expect(HUB_GROUPS.map((group) => group.rows.map((row) => row.key))).toEqual([["java", "sql", "trace"], ["review", "incident"], ["miniwallet", "aws"], ["simulations"]]);
+  it("Given the hub, Then every kind appears once and beginners meet Java first", () => {
+    expect(HUB_ROWS.map((row) => row.key)).toEqual(["java", "sql", "trace", "review", "incident", "miniwallet", "aws", "simulations"]);
   });
 
   it("Given the exercises the API ships, Then the counts on the hub match", () => {

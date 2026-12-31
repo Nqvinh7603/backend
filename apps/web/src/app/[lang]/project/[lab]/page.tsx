@@ -1,7 +1,7 @@
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import { CodeExercise } from "@/features/coderun/code-exercise";
 import { LabChecklist } from "@/features/labs/lab-progress";
 import { PhaseKit } from "@/features/labs/phase-kit";
@@ -42,11 +42,8 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
       <article className="mx-auto max-w-[44rem]">
-        <Link href={`${localePath(lang, "/project/")}?tab=project#miniwallet`} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          {text.all}
-        </Link>
-        <h1 className="mt-4 text-title-sm sm:text-title text-balance text-foreground">{lab.title}</h1>
+        <BackLink href={`${localePath(lang, "/project/")}?tab=project#miniwallet`} label={text.all} />
+        <h1 className="text-title-sm sm:text-title text-balance text-foreground">{lab.title}</h1>
         <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{text.labOf(lab.number, labs.length)}</span>
           {phase && <span>{`${text.phase(phase.number)}: ${phase.title}`}</span>}

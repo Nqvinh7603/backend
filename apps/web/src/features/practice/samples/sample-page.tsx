@@ -1,6 +1,7 @@
-import { ArrowLeft, Check, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BackLink } from "@/components/back-link";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import type { PracticeSample } from "@/features/access/gate";
@@ -8,6 +9,8 @@ import { withNextHref } from "@/features/auth/post-auth";
 import { awsLabHref } from "@/features/aws-labs/gate";
 import { StatementView } from "@/features/coderun/statement-view";
 import { exerciseTabHref } from "@/features/practice/exercise-tabs";
+import { KindHead } from "@/features/practice/kind-tile";
+import type { HubRowKey } from "@/features/practice/practice-hub-model";
 import { highlightLines } from "@/features/review-pr/highlight";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -15,6 +18,8 @@ import { AWS_SAMPLE, INCIDENT_SAMPLE, REVIEW_SAMPLE, SAMPLE_MINUTES, SAMPLE_TITL
 import { FindingList } from "./finding-list";
 import { RootCause } from "./root-cause";
 import { sampleStrings } from "./strings";
+
+const SAMPLE_KIND: Record<PracticeSample, HubRowKey> = { "review-pr": "review", "incident-labs": "incident", "aws-labs": "aws" };
 
 // Một bài mẫu (/practice/sample/<loại>/): trang tĩnh, đọc và trả lời ngay trong trình duyệt, không gọi API. Cuối bài là lối
 // sang bài thật: khách tới đăng ký rồi quay về đúng danh sách, thành viên mở thẳng danh sách.
@@ -24,16 +29,15 @@ export function SamplePage({ locale, kind }: { locale: Locale; kind: PracticeSam
   const next = text.next[kind];
   return (
     <>
-      <Link href={localePath(locale, "/practice/")} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {text.back}
-      </Link>
-      <PageHeader className="mt-4" title={SAMPLE_TITLES[kind][locale]} lead={text.lead[kind]}>
-        <p className="mt-2 flex flex-wrap gap-x-3 text-desc text-muted-foreground">
-          <span>{text.open}</span>
-          <span className="tabular-nums">{text.minutes(SAMPLE_MINUTES[kind])}</span>
-        </p>
-      </PageHeader>
+      <BackLink href={localePath(locale, "/practice/")} label={text.back} />
+      <KindHead kind={SAMPLE_KIND[kind]}>
+        <PageHeader title={SAMPLE_TITLES[kind][locale]} lead={text.lead[kind]}>
+          <p className="mt-2 flex flex-wrap gap-x-3 text-desc text-muted-foreground">
+            <span>{text.open}</span>
+            <span className="tabular-nums">{text.minutes(SAMPLE_MINUTES[kind])}</span>
+          </p>
+        </PageHeader>
+      </KindHead>
       {kind === "review-pr" ? <ReviewSample locale={locale} /> : kind === "incident-labs" ? <IncidentSample locale={locale} /> : <AwsSample locale={locale} />}
       <section aria-labelledby="sample-next" className="mt-10 rounded-3xl bg-primary-light p-6 sm:p-8">
         <h2 id="sample-next" className="text-subhead text-foreground">

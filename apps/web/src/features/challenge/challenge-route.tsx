@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { BackLink } from "@/components/back-link";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { getStrings, type Locale } from "@/lib/i18n";
+import { getStrings, localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl, pageMetadata } from "@/lib/seo";
 import { CHALLENGE_SLUGS, challengePath } from "./challenge";
 import { ChallengePage } from "./challenge-page";
@@ -19,6 +20,7 @@ export function ChallengeRoute({ locale }: { locale: Locale }) {
   const text = challengeStrings(locale);
   return (
     <PageBody className="max-w-[52rem]">
+      <BackLink href={localePath(locale, "/practice/")} label={getStrings(locale).web.menu.practice} />
       <PageHeader title={text.title} lead={text.lead} />
       <ChallengePage locale={locale} />
     </PageBody>

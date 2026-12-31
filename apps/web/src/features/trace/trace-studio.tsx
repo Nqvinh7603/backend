@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { BackLink } from "@/components/back-link";
 import { StageTitle } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +15,7 @@ import { withNextHref } from "@/features/auth/post-auth";
 import type { Diagnostic } from "@/features/coderun/api";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { pollDelay } from "@/features/coderun/poll";
-import { localePath, type Locale } from "@/lib/i18n";
+import { getStrings, localePath, type Locale } from "@/lib/i18n";
 import { DRAFT, fetchQuota, fetchTrace, isSettled, startTrace, takeHandoff, type TraceQuota, type TraceRun } from "./api";
 import { TRACE_FREE_PER_DAY } from "./limits";
 import { Memory } from "./memory";
@@ -228,6 +229,7 @@ export function TraceStudio({ locale }: { locale: Locale }) {
   return (
     <section aria-labelledby="trace-title" className="ts">
       <div className="ts-in">
+        <BackLink href={localePath(locale, "/practice/")} label={getStrings(locale).web.menu.practice} />
         <StageTitle id="trace-title" title={text.title} lead={text.lead} />
         <div className="ts-chips" role="group" aria-label={text.samples}>
           <span className="ts-chips-label">{text.samples}</span>
