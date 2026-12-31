@@ -5,6 +5,8 @@ import loopEn from "./samples/loop.en.json";
 import loopVi from "./samples/loop.vi.json";
 import mapEn from "./samples/map.en.json";
 import mapVi from "./samples/map.vi.json";
+import reassignEn from "./samples/reassign.en.json";
+import reassignVi from "./samples/reassign.vi.json";
 import recursionEn from "./samples/recursion.en.json";
 import recursionVi from "./samples/recursion.vi.json";
 import swapEn from "./samples/swap.en.json";
@@ -17,8 +19,8 @@ export type Sample = { id: string; code: string; stdin: string; trace: WireTrace
 type Recorded = { code: string; stdin: string; trace: unknown };
 
 const recorded: Record<Locale, [string, Recorded][]> = {
-  vi: [["loop", loopVi], ["alias", aliasVi], ["recursion", recursionVi], ["swap", swapVi], ["map", mapVi]],
-  en: [["loop", loopEn], ["alias", aliasEn], ["recursion", recursionEn], ["swap", swapEn], ["map", mapEn]],
+  vi: [["loop", loopVi], ["alias", aliasVi], ["reassign", reassignVi], ["recursion", recursionVi], ["swap", swapVi], ["map", mapVi]],
+  en: [["loop", loopEn], ["alias", aliasEn], ["reassign", reassignEn], ["recursion", recursionEn], ["swap", swapEn], ["map", mapEn]],
 };
 
 export function samplesFor(locale: Locale): Sample[] {
