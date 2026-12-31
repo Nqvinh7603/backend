@@ -8,3 +8,6 @@ import type { CourseContent, CourseEntry } from "./types";
 const COURSES: Record<CourseSlug, CourseEntry> = { ewallet, git, review };
 
 export const courseContent = (slug: CourseSlug, locale: Locale): CourseContent => COURSES[slug][locale];
+
+// Tên khoá khi vẽ ở tiêu đề: "Spring Boot" không bị cắt làm đôi lúc xuống dòng.
+export const headingTitle = (title: string) => title.replaceAll("Spring Boot", "Spring\u00a0Boot");

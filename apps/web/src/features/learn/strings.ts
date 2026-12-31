@@ -46,7 +46,7 @@ const vi = {
     more: "Thực hành và ôn tập thêm",
     moreLinks: {
       practice: { title: "Bài tập Java và SQL", note: "Viết code ngay trên web, có chấm tự động." },
-      course: { title: "Khoá Spring Boot thực chiến", note: "Làm một dự án dùng Spring Boot, Kafka, Redis và AWS. Chương 1 miễn phí." },
+      course: { title: "Làm ví điện tử với Spring Boot, PostgreSQL và AWS", note: "Làm một dự án dùng Spring Boot, Kafka, Redis và AWS. Chương 1 miễn phí." },
       interview: { title: "Lộ trình ôn phỏng vấn", note: "Câu hỏi phỏng vấn theo thứ tự nên ôn, dành cho người đã đi làm." },
     },
     stepsMix: (posts: number, exercises: number) => (exercises > 0 ? `${posts} bài đọc, ${exercises} bài tập` : `${posts} bài đọc`),
@@ -159,7 +159,7 @@ const en: LearnStrings = {
     more: "More practice and review",
     moreLinks: {
       practice: { title: "Java and SQL exercises", note: "Write code on this site and have it graded automatically." },
-      course: { title: "Hands-on Spring Boot course", note: "Build one project with Spring Boot, Kafka, Redis and AWS. Chapter 1 is free." },
+      course: { title: "Build an e-wallet with Spring Boot, PostgreSQL and AWS", note: "Build one project with Spring Boot, Kafka, Redis and AWS. Chapter 1 is free." },
       interview: { title: "Interview roadmap", note: "Interview questions in the order to study them, for people already working." },
     },
     stepsMix: (posts, exercises) => `${posts} ${posts === 1 ? "article" : "articles"}${exercises > 0 ? `, ${exercises} ${exercises === 1 ? "exercise" : "exercises"}` : ""}`,

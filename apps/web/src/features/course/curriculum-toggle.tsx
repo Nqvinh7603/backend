@@ -11,7 +11,7 @@ export function CurriculumToggle({ target, openAll, closeAll }: { target: string
     setIsOpen(!isOpen);
   };
   return (
-    <Button type="button" variant="ghost" size="sm" onClick={toggle}>
+    <Button type="button" variant="ghost" size="sm" className="-mr-3" onClick={toggle}>
       {isOpen ? closeAll : openAll}
     </Button>
   );

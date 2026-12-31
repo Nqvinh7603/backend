@@ -4,7 +4,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { CoursePart } from "./catalog/types";
 import { CurriculumToggle } from "./curriculum-toggle";
-import { formatHours, groupChapters, lessonCount, parseHours, totalHours } from "./curriculum";
+import { formatHours, groupChapters, lessonCount, parseHours, parseMinutes, totalHours } from "./curriculum";
 import { coursePath } from "./gate";
 import { courseStrings } from "./strings";
 import type { ChapterInfo, CourseOutline } from "./types";
@@ -31,20 +31,24 @@ export function Curriculum({ locale, course, parts, openChapter }: { locale: Loc
         {chapters.length > 0 && <CurriculumToggle target={LIST_ID} openAll={t.openAll} closeAll={t.closeAll} />}
       </div>
       {chapters.length > 0 && chapters.length < course.plannedChapters && <p className="mt-1 text-ui text-muted-foreground">{t.more(course.plannedChapters)}</p>}
-      <ol id={LIST_ID} className="mt-4 grid gap-6">
+      <ol id={LIST_ID} className="mt-5 grid gap-8">
         {groupChapters(chapters, parts).map((part, index) => (
           <li key={part.title} className="min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
-              <div className="flex min-w-0 items-center gap-2">
+            <div className="flex items-start gap-3">
+              <span className="flex shrink-0 gap-1.5">
                 {part.logos.map((logo) => (
-                  // eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần next/image
-                  <img key={logo.file} src={`/icons/logos/${logo.file}.svg`} alt="" width={24} height={24} className="size-6 shrink-0 object-contain" />
+                  <span key={logo.file} className="course-logo">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần next/image */}
+                    <img src={`/icons/logos/${logo.file}.svg`} alt="" width={22} height={22} />
+                  </span>
                 ))}
-                <h3 className="min-w-0 text-item text-foreground">{t.part(index + 1, part.title)}</h3>
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-item text-pretty text-foreground">{t.part(index + 1, part.title)}</h3>
+                <p className="mt-0.5 text-meta text-muted-foreground tabular-nums">{[t.count(part.chapters.length), part.hours && t.hours(formatHours(part.hours))].filter(Boolean).join(", ")}</p>
               </div>
-              <p className="text-meta text-muted-foreground tabular-nums">{[t.count(part.chapters.length), part.hours && t.hours(formatHours(part.hours))].filter(Boolean).join(", ")}</p>
             </div>
-            <ol className="mt-2 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
+            <ol className="mt-3 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
               {part.chapters.map((chapter) => (
                 <ChapterRow key={chapter.number} chapter={chapter} href={localePath(locale, coursePath(course.slug, chapter.number))} isOpen={chapter.number === openChapter} isFree={!!course.free} t={t} />
               ))}
@@ -56,31 +60,34 @@ export function Curriculum({ locale, course, parts, openChapter }: { locale: Loc
   );
 }
 
+function formatDuration(duration: string, t: Text) {
+  const hours = parseHours(duration);
+  const minutes = parseMinutes(duration);
+  return hours ? t.hours(formatHours(hours)) : minutes ? t.minutes(minutes) : duration;
+}
+
 function ChapterRow({ chapter, href, isOpen, isFree, t }: { chapter: ChapterInfo; href: string; isOpen: boolean; isFree: boolean; t: Text }) {
   const note = !chapter.published ? t.draft : chapter.done ? t.done : chapter.free && !isFree ? t.free : null;
-  const hours = parseHours(chapter.duration);
   return (
     <li>
       <details open={isOpen} className="group">
-        <summary className="grid cursor-pointer list-none grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-4 outline-none transition-colors hover:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring sm:px-5 [&::-webkit-details-marker]:hidden">
-          <span className="text-item text-muted-foreground tabular-nums">{chapter.number}</span>
-          <span className="min-w-0">
-            <span className="block text-item text-foreground wrap-anywhere">{chapter.title}</span>
-            <span className="mt-1 flex flex-wrap gap-x-3 text-meta text-muted-foreground tabular-nums">
-              {chapter.duration && <span>{hours ? t.hours(formatHours(hours)) : chapter.duration}</span>}
-              {!!chapter.lessons?.length && <span>{t.lessons(chapter.lessons.length)}</span>}
-              {note && <span className={cn("font-semibold", chapter.done ? "text-success" : "text-primary")}>{note}</span>}
-            </span>
+        {/* Chỗ hẹp: thời lượng nằm dưới tên chương. Đủ rộng: thành một cột canh phải để so các chương với nhau. */}
+        <summary className="grid cursor-pointer list-none grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3.5 outline-none transition-colors hover:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring sm:px-5 @min-[34rem]:grid-cols-[1.5rem_minmax(0,1fr)_auto_auto] [&::-webkit-details-marker]:hidden">
+          <span className="text-ui leading-6 text-muted-foreground tabular-nums">{chapter.number}</span>
+          <span className="min-w-0 text-item text-foreground wrap-anywhere">{chapter.title}</span>
+          <span className="col-start-2 row-start-2 mt-0.5 flex flex-wrap gap-x-3 text-ui text-muted-foreground tabular-nums @min-[34rem]:col-start-3 @min-[34rem]:row-start-1 @min-[34rem]:mt-0 @min-[34rem]:leading-6">
+            {note && <span className={cn("font-semibold", chapter.done ? "text-success" : "text-primary")}>{note}</span>}
+            {chapter.duration && <span>{formatDuration(chapter.duration, t)}</span>}
           </span>
-          <span className="flex h-6 items-center gap-3 text-muted-foreground">
-            {chapter.done ? <Check className="size-4 text-success" aria-hidden="true" /> : chapter.readable ? null : <LockKeyhole className="size-4" role="img" aria-label={isFree ? t.lockedFree : t.locked} />}
+          <span className="col-start-3 row-start-1 flex h-6 items-center gap-3 text-muted-foreground @min-[34rem]:col-start-4">
+            <span className="flex w-4">{chapter.done ? <Check className="size-4 text-success" aria-hidden="true" /> : chapter.readable ? null : <LockKeyhole className="size-4" role="img" aria-label={isFree ? t.lockedFree : t.locked} />}</span>
             <ChevronDown className="size-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
           </span>
         </summary>
-        <div className="pr-4 pb-5 pl-15 sm:pr-5 sm:pl-16">
-          {chapter.summary && <p className="max-w-prose text-ui text-pretty text-foreground wrap-anywhere">{chapter.summary}</p>}
+        <div className="px-4 pb-5 pl-13 sm:px-5 sm:pl-14">
+          {chapter.summary && <p className="max-w-prose text-desc text-pretty text-foreground wrap-anywhere">{chapter.summary}</p>}
           {!!chapter.lessons?.length && (
-            <ol className="mt-3 grid gap-x-8 gap-y-1.5 text-ui text-muted-foreground sm:grid-cols-2">
+            <ol className="mt-3 grid gap-x-8 gap-y-1.5 text-ui text-muted-foreground @min-[34rem]:grid-cols-2">
               {chapter.lessons.map((lesson, index) => (
                 <li key={lesson} className="grid grid-cols-[1.5rem_minmax(0,1fr)]">
                   <span className="tabular-nums">{index + 1}</span>
