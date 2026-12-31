@@ -10,10 +10,11 @@ const SHOTS = process.env.SHOTS;
 const SLUG = "deposits-left-join-trap";
 const SIZES = [{ width: 390, height: 844 }, { width: 1243, height: 800 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
 
-const exercise = matter(fs.readFileSync(path.resolve(__dirname, "../../../src/content/sql-practice/exercises", `${SLUG}.md`), "utf8")).data as {
-  solution: string;
-  mistakes: { sql: string; why: { vi: string; en: string } }[];
-};
+type Exercise = { solution: string; mistakes: { sql: string; why: { vi: string; en: string } }[] };
+const read = (slug: string) => matter(fs.readFileSync(path.resolve(__dirname, "../../../src/content/sql-practice/exercises", `${slug}.md`), "utf8")).data as Exercise;
+const exercise = read(SLUG);
+// Bài dùng bảng riêng (sao kê, giao hàng): cả ba bảng phải có dữ liệu trong trình duyệt, không chỉ lúc build.
+const OTHER_TABLES = ["bank-statement-reconcile", "late-shipments-by-carrier"];
 
 const plain = (text: string) => text.replaceAll("`", "");
 
@@ -63,6 +64,31 @@ for (const size of SIZES) {
       await submit(page, exercise.solution);
       await expect(page.getByText("Đúng. Kết quả khớp với lời giải.")).toBeVisible();
       await expect(why).toHaveCount(0);
+    });
+
+    for (const slug of OTHER_TABLES) {
+      test(`Given ${slug}, When submitting a known mistake then the solution, Then both are graded on the page's own data`, async ({ page, baseURL }) => {
+        test.setTimeout(90_000);
+        await page.context().addCookies([{ name: "SESSION", value: "e2e", url: baseURL! }]);
+        await page.goto(`/practice/sql/${slug}/`);
+        await shoot(page, slug);
+        const { solution, mistakes } = read(slug);
+
+        await submit(page, mistakes[0].sql);
+        await expect(page.locator("[data-why-wrong]")).toContainText(plain(mistakes[0].why.vi), { timeout: 45_000 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+
+        await submit(page, solution);
+        await expect(page.getByText("Đúng. Kết quả khớp với lời giải.")).toBeVisible();
+        await shoot(page, `${slug}-right`);
+      });
+    }
+
+    test("Given the SQL list, When it opens, Then the new exercises are there and nothing scrolls sideways", async ({ page }) => {
+      await page.goto("/practice/sql/");
+      await expect(page.locator('a[href*="/practice/sql/bank-statement-reconcile/"]').first()).toBeAttached();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+      await shoot(page, "sql-list");
     });
   });
 }
