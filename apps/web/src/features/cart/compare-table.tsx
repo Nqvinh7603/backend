@@ -76,7 +76,7 @@ export function CartCompare({ locale, table, current, onPick, disabled }: { loca
         {table.rows.map((row) => {
           const { tone, art } = ROW_ART[row.id];
           return (
-            <li key={row.id} {...tone} className="ct flex min-h-40 min-w-0 flex-col justify-between gap-4 rounded-2xl border p-4 sm:p-5">
+            <li key={row.id} {...tone} className="ct flex min-w-0 sm:min-h-40 flex-col justify-between gap-4 rounded-2xl border p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <h4 className="min-w-0 text-item font-semibold text-pretty">{row.label}</h4>
                 {art}

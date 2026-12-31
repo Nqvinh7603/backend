@@ -53,6 +53,14 @@ for (const [width, theme, lang] of [[390, "light", ""], [390, "dark", ""], [1243
     await expect(total(page)).toHaveText("49.000đ");
     for (const label of lang ? ["Unit price", "Quantity", "Delivery method", "Delivery time", "Duration", "Payment method", "Terms of sale", "Type", "Change or cancel", "Seller"] : ["Đơn giá", "Số lượng", "Cách giao hàng", "Thời gian giao hàng", "Thời hạn sử dụng", "Khuyến mãi", "Cách thanh toán", "Điều kiện giao dịch", "Loại", "Thuế", "Phí giao hàng", "Chi phí khác", "Đổi, huỷ đơn", "Người bán"]) await expect(page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).first()).toBeVisible();
     expect(await overflow(page)).toBeLessThanOrEqual(0);
+    // Logo tải xong rồi mới chụp; cuộn tới bảng so sánh thì khung tiền đang dính không được đè lên thẻ gói nào.
+    await page.locator("#cart-compare").scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.querySelector("#cart-compare")!.scrollIntoView());
+    const compareBox = (await page.getByRole("region", { name: lang ? "Pro or Pro Max?" : "Pro hay Pro Max?" }).boundingBox())!;
+    const totalBox = (await page.locator("section[aria-labelledby=cart-total]").boundingBox())!;
+    expect(totalBox.y + totalBox.height).toBeLessThanOrEqual(compareBox.y);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    if (SHOTS) await page.waitForTimeout(800);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-${width}-${theme}${lang.replace("/", "-")}.png`, fullPage: true });
     const submit = page.getByRole("button", { name: lang ? "Sign in to place the order" : "Đăng nhập để đặt hàng" });
     await submit.click();

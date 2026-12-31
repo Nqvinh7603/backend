@@ -14,6 +14,7 @@ import { techStyle, type TechArtId } from "@/features/interview/tech-logo";
 import { LEGAL_PATHS } from "@/features/legal/content";
 import { isOpenOrder, planDetail } from "@/features/pro/checkout-flow";
 import { createNotebookOrder, getNotebookCatalog, type NotebookId } from "@/features/pro/notebooks";
+import { PlanArt } from "@/features/pro/plan-art";
 import { perMonthVnd } from "@/features/pro/plan-note";
 import { policyPath } from "@/features/pro/policy";
 import { proStrings } from "@/features/pro/strings";
@@ -338,7 +339,7 @@ function OrderView({ locale, product, products, onChange, onRemove, email, statu
         </div>
         <div className="p-5 sm:p-7">
         <Options locale={locale} product={product} products={products} onChange={onChange} disabled={isBusy} />
-        <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-border pt-4 text-ui tabular-nums sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-4 text-ui tabular-nums not-first:mt-5 not-first:border-t not-first:border-border not-first:pt-4 sm:grid-cols-4">
           <Cell label={t.kind}>{product.isForever ? t.kinds[product.kind] : product.term}</Cell>
           <Cell label={t.price}>
             {formatVnd(product.price)}
@@ -585,7 +586,10 @@ function Picker({ locale, products, current, onPick }: { locale: Locale; product
               {items.map((item) => (
                 <li key={item.key}>
                   <button type="button" aria-current={item.key === current || undefined} onClick={() => onPick(item)} className={cn("flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left transition-colors outline-none hover:bg-item-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset", item.key === current && "bg-primary-light")}>
-                    <span className="min-w-0">
+                    <span {...productTone(item)} className="ct grid size-14 shrink-0 place-items-center overflow-clip rounded-xl border">
+                      <ItemArt product={item} className={item.kind === "notebook" || item.kind === "combo" ? "w-8" : item.kind === "course" ? "size-8" : "w-11"} />
+                    </span>
+                    <span className="min-w-0 flex-1">
                       <span className="block text-ui font-medium text-pretty text-foreground">{item.name}</span>
                       <span className="block text-meta text-muted-foreground">{item.key === current ? t.picked : item.term}</span>
                     </span>
@@ -635,7 +639,7 @@ function Options({ locale, product, products, onChange, disabled }: { locale: Lo
   const toggle = (key: string) => onChange(products.find((item) => item.key === key) ?? product);
   if (!isPlan && same.length < 2) return null;
   return (
-    <div className="mt-6 grid gap-5">
+    <div className="grid gap-5">
       {isPlan && tiers.length > 1 && (
         <ChoiceTiles
           name="cart-tier"
@@ -646,7 +650,7 @@ function Options({ locale, product, products, onChange, disabled }: { locale: Lo
             </a>
           }
           value={product.kind}
-          choices={tiers.map((kind) => ({ value: kind, title: kind === "max" ? "Pro Max" : "Pro" }))}
+          choices={tiers.map((kind) => ({ value: kind, title: kind === "max" ? "Pro Max" : "Pro", art: <PlanArt art={kind === "max" ? "diff" : "cards"} className="w-16 shrink-0" /> }))}
           onChange={(kind) => onChange(nearest(products, kind as CartKind, product.months) ?? product)}
           disabled={disabled}
           className="grid-cols-2"
