@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowLeft, Check, Layers, Mic } from "lucide-react";
+import { Check, Layers, Mic } from "lucide-react";
 import Link from "next/link";
+import { BackLink } from "@/components/back-link";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { readEnum, useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
@@ -199,11 +200,8 @@ function SetView({ block, index, rows, labels, filter, onFilter }: { block: Topi
 
   return (
     <div className="@container mt-6">
-      <Link href={block.href} scroll={false} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-        <ArrowLeft className="size-4" />
-        {labels.allSets}
-      </Link>
-      <div className="mt-3 grid gap-8 @[72rem]:grid-cols-[minmax(0,1fr)_20rem]">
+      <BackLink href={block.href} scroll={false} label={labels.allSets} />
+      <div className="grid gap-8 @[72rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <header>
             <h2 className="text-subhead font-bold text-pretty text-foreground">{sub.title}</h2>

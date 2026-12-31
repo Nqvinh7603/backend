@@ -1,7 +1,7 @@
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import { JsonLd } from "@/components/json-ld";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { FlowDiagram } from "@/features/previews/flow-diagram";
@@ -52,11 +52,8 @@ export default async function FlowPreviewPage({ params }: PageProps<"/[lang]/pre
         ]}
       />
       <article className="mx-auto max-w-[56rem]">
-        <Link href={localePath(lang, "/architecture/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          <ArrowLeft className="size-4" />
-          {sim.all}
-        </Link>
-        <h1 className="mt-4 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
+        <BackLink href={localePath(lang, "/architecture/")} label={sim.all} />
+        <h1 className="text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{sim.flowOf(preview.index + 1, preview.total)}</span>
           <LevelMeter level={preview.level} label={sim.level[preview.level]} className="text-ui" />

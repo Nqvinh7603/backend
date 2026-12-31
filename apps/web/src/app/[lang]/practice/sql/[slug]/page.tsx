@@ -54,6 +54,7 @@ export default async function SqlExercisePage({ params }: PageProps<"/[lang]/pra
       task={<SqlTask locale={lang} exercise={exercise} />}
       schema={<SqlSchema locale={lang} tables={tables} related={exercise.tables} samples={samples} />}
       inputTables={inputTables}
+      suggestTables={tables.map((table) => ({ name: table.name, isMain: exercise.tables.includes(table.name), columns: table.columns.map(({ name, type }) => ({ name, type })) }))}
     />
   );
 }

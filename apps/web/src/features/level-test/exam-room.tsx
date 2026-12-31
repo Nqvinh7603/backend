@@ -379,7 +379,7 @@ function CodingRound({ locale, attempt, onChange, onInsert, onPaste }: { locale:
           </section>
           <section className={cn("min-h-0 min-w-0 flex-col lg:flex", tab === "code" ? "flex" : "hidden")}>
             <div className="min-h-0 flex-1 overflow-auto" onPasteCapture={blockPaste} onDropCapture={(event) => event.preventDefault()}>
-              <JavaEditor initialValue={exercise.starter} onChange={onEdit} onRun={() => void execute("RUN")} diagnostics={result && !result.compiled ? result.diagnostics : []} label={t.code} fill />
+              <JavaEditor initialValue={exercise.starter} onChange={onEdit} onRun={() => void execute("RUN")} diagnostics={result && !result.compiled ? result.diagnostics : []} label={t.code} fill completions={null} />
             </div>
             <div className="border-t border-border bg-card p-4">
               <div className="flex flex-wrap items-center gap-2">

@@ -1,0 +1,34 @@
+/* Khung gợi ý code (Java, SQL). Danh sách của CodeMirror, vẽ lại theo bộ màu của site; ô chữ cái theo loại như trong IDE. */
+.cm-tooltip.cm-tooltip-autocomplete.sg { overflow: visible; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 1px 2px rgb(15 23 42 / 6%), 0 12px 28px -8px rgb(15 23 42 / 22%); animation: sg-in 120ms cubic-bezier(0.2, 0, 0, 1); }
+.dark .cm-tooltip.cm-tooltip-autocomplete.sg { box-shadow: 0 16px 32px -8px rgb(0 0 0 / 60%); }
+@keyframes sg-in { from { opacity: 0; transform: translateY(-4px); } }
+.cm-tooltip.sg > ul { width: min(27rem, calc(100vw - 32px)); max-width: none; max-height: 17.25rem; margin: 0; padding: 4px; font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; line-height: 20px; }
+.cm-tooltip.sg > ul > li { display: flex; align-items: center; min-width: 0; height: 30px; padding: 0 8px 0 5px; border-radius: 8px; }
+.cm-tooltip.sg > ul > li[aria-selected] { background: var(--primary-light); color: var(--foreground); }
+.sg-kind { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; flex: none; border-radius: 6px; background: color-mix(in srgb, var(--sg) 15%, transparent); color: var(--sg); font-size: 11px; font-weight: 600; line-height: 1; --sg: var(--muted-foreground); }
+.cm-tooltip.sg .cm-completionLabel { overflow: hidden; flex: 0 1 auto; text-overflow: ellipsis; white-space: nowrap; }
+.cm-tooltip.sg .cm-completionMatchedText { color: var(--primary); font-weight: 600; text-decoration: none; }
+.cm-tooltip.sg .cm-completionDetail { overflow: hidden; flex: 0 2 auto; min-width: 0; margin-left: 0; color: var(--muted-foreground); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.sg-gap .cm-completionDetail { margin-left: 8px; }
+.sg-meta { overflow: hidden; flex: 0 3 auto; min-width: 0; margin-left: auto; padding-left: 16px; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.cm-tooltip.sg::after { display: block; padding: 6px 12px 7px; border-top: 1px solid var(--border); color: var(--muted-foreground); content: var(--sg-hint); font-family: var(--font-sans), system-ui, sans-serif; font-size: 12px; line-height: 16px; }
+.cm-tooltip.cm-completionInfo { width: max-content; max-width: 17rem; margin: 0 6px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--popover); color: var(--popover-foreground); }
+.sg-info p { font-family: var(--font-sans), system-ui, sans-serif; font-size: 13px; line-height: 19px; }
+.sg-info p + p { margin-top: 6px; color: var(--muted-foreground); font-family: var(--font-code), ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; }
+/* Màu theo loại, cùng họ với màu cú pháp trong editor. */
+.sg-class .sg-kind, .sg-interface .sg-kind, .sg-enum .sg-kind { --sg: #0369a1; }
+.sg-method .sg-kind, .sg-function .sg-kind { --sg: #7c3f9e; }
+.sg-variable .sg-kind, .sg-column .sg-kind { --sg: #b45309; }
+.sg-keyword .sg-kind { --sg: #1e40af; }
+.sg-snippet .sg-kind { --sg: #0f766e; }
+.sg-table .sg-kind { --sg: #336791; }
+.dark .sg-class .sg-kind, .dark .sg-interface .sg-kind, .dark .sg-enum .sg-kind { --sg: #7dd3fc; }
+.dark .sg-method .sg-kind, .dark .sg-function .sg-kind { --sg: #d8b4fe; }
+.dark .sg-variable .sg-kind, .dark .sg-column .sg-kind { --sg: #fbbf24; }
+.dark .sg-keyword .sg-kind { --sg: #93c5fd; }
+.dark .sg-snippet .sg-kind { --sg: #5eead4; }
+.dark .sg-table .sg-kind { --sg: #9cc3e0; }
+@media (pointer: coarse) { .cm-tooltip.sg > ul > li { height: 40px; } .cm-tooltip.sg::after { display: none; } }
+/* Điện thoại: mô tả không có chỗ bên cạnh, danh sách là đủ. */
+@media (max-width: 640px) { .cm-tooltip.cm-completionInfo { display: none; } }
+@media (prefers-reduced-motion: reduce) { .cm-tooltip.cm-tooltip-autocomplete.sg { animation: none; } }

@@ -1,7 +1,7 @@
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import { JsonLd } from "@/components/json-ld";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { labStrings } from "@/features/labs/strings";
@@ -51,11 +51,8 @@ export default async function LabPreviewPage({ params }: PageProps<"/[lang]/prev
         ]}
       />
       <article className="mx-auto max-w-[44rem]">
-        <Link href={localePath(lang, "/project/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          <ArrowLeft className="size-4" />
-          {labs.all}
-        </Link>
-        <h1 className="mt-4 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
+        <BackLink href={localePath(lang, "/project/")} label={labs.all} />
+        <h1 className="text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
         <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{labs.labOf(preview.number, preview.total)}</span>
           {preview.phase && <span>{`${labs.phase(preview.phase.number)}: ${preview.phase.title}`}</span>}

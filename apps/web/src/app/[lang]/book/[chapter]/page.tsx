@@ -1,7 +1,8 @@
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import { ChapterToc } from "@/features/book/components/chapter-toc";
 import { SaveReadingPosition } from "@/features/book/components/reading-position";
 import { SummarySheet } from "@/features/book/components/summary-sheet";
@@ -46,11 +47,8 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
         </aside>
 
         <article className="min-w-0 max-w-[50rem]">
-          <Link href={tocHref} className="inline-flex h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-            <ArrowLeft className="size-4" />
-            {strings.web.menu.book}
-          </Link>
-          <p className="mt-5 text-ui text-muted-foreground tabular-nums">{text.chapterOf(chapter.number, chapters.length)}</p>
+          <BackLink href={tocHref} label={strings.web.menu.book} />
+          <p className="text-ui text-muted-foreground tabular-nums">{text.chapterOf(chapter.number, chapters.length)}</p>
           <h1 className="mt-1 text-title-sm sm:text-title text-balance text-foreground">{chapter.title}</h1>
           <p className="mt-2 text-lead text-muted-foreground">{chapter.goal}</p>
           <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground">

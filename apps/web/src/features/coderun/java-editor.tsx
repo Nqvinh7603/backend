@@ -1,6 +1,6 @@
 "use client";
 
-import { autocompletion, closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { closeBrackets, closeBracketsKeymap, type CompletionSource } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { java } from "@codemirror/lang-java";
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
@@ -9,7 +9,10 @@ import { EditorState, RangeSet, StateEffect, StateField, type Extension, type Ra
 import { Decoration, type DecorationSet, drawSelection, EditorView, GutterMarker, gutterLineClass, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import type { Locale } from "@/lib/i18n";
 import type { Diagnostic } from "./api";
+import { javaCompletions } from "./completion/java";
+import { suggest } from "./completion/suggest";
 
 // Trình soạn Java (CodeMirror 6, ~150 KB, chỉ tải trên trang bài tập). Màu cú pháp là class tok-* (classHighlighter),
 // tô trong coderun.css theo token sáng/tối của site, nên đổi theme không cần dựng lại editor.
@@ -56,8 +59,9 @@ const marks = StateField.define<{ lines: DecorationSet; gutter: RangeSet<GutterM
 });
 
 // fill: editor cao bằng khung chứa (màn làm bài); không có thì cao 18–32rem như khối editor trong trang lab.
+// completions: nguồn gợi ý khi gõ; null = tắt (bài kiểm tra trình độ).
 // readOnly: chỉ xem (file khoá của bài Sự cố production): không sửa được nhưng vẫn chọn, chép, tìm được.
-type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean; readOnly?: boolean; onReady?: () => void };
+type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean; readOnly?: boolean; onReady?: () => void; completions?: ((locale: Locale) => CompletionSource) | null };
 
 const theme = EditorView.theme({
   "&": { fontSize: "14px", backgroundColor: "var(--card)", color: "var(--foreground)" },
@@ -78,7 +82,7 @@ const theme = EditorView.theme({
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive)", textUnderlineOffset: "3px" },
 });
 
-export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill, readOnly = false, onReady }, ref) {
+export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill, readOnly = false, onReady, completions }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange, onRun });
@@ -86,6 +90,10 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
 
   useEffect(() => {
     if (!host.current) return;
+    // Editor chỉ chạy ở trình duyệt nên đọc ngôn ngữ từ <html lang>, khỏi truyền qua mọi nơi dùng nó.
+    const locale: Locale = document.documentElement.lang.startsWith("en") ? "en" : "vi";
+    // Java gợi ý sẵn; ngôn ngữ khác tự đưa nguồn gợi ý (SQL), không có thì thôi (lệnh AWS).
+    const source = completions === undefined ? (language ? null : javaCompletions) : completions;
     const created = new EditorView({
       parent: host.current,
       state: EditorState.create({
@@ -99,7 +107,7 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
           indentOnInput(),
           bracketMatching(),
           closeBrackets(),
-          autocompletion({ activateOnTyping: false }),
+          ...(source && !readOnly ? [suggest(source(locale), locale)] : []),
           indentUnit.of(" ".repeat(indent)),
           EditorState.tabSize.of(indent),
           language ?? java(),

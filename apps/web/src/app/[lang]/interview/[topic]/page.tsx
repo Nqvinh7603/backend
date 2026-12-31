@@ -1,8 +1,9 @@
-import { ArrowLeft, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BackLink } from "@/components/back-link";
 import { BandRow, BandTitle, HubBand } from "@/components/hub-band";
 import { LinkTabs } from "@/components/link-tabs";
 import { PageBody } from "@/components/page-header";
@@ -81,10 +82,7 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
 
   return (
     <PageBody className="mx-0 max-w-[104rem]">
-      <Link href={localePath(lang, "/interview/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-        <ArrowLeft className="size-4" />
-        {text.all}
-      </Link>
+      <BackLink href={localePath(lang, "/interview/")} label={text.all} />
       {/* Đầu trang là đúng ô chủ đề vừa bấm ở trang Phỏng vấn, mở lớn: cùng nền, cùng logo (24/12/2026). Dưới tên: một dòng số câu
           theo cấp ("45 câu: 22 Junior, 18 Mid, 5 Senior"), nút bắt đầu; bên phải là 6 câu đầu theo thứ tự học (câu Pro có khoá),
           là các dòng kẻ mảnh nằm thẳng trên nền ô, không thêm thẻ trắng bên trong. */}
@@ -92,7 +90,7 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
         labelledBy="topic-title"
         data-nb-book={coverOfGroup(group.id)}
         style={techStyle(art)}
-        className="topic-head mt-3 rounded-3xl border border-border"
+        className="topic-head rounded-3xl border border-border"
         panel={
           lead.length > 0 && (
             <ul aria-label={text.firstQuestions} className="min-w-0 self-center border-y border-border">
