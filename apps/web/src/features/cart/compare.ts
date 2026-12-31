@@ -5,7 +5,8 @@ import type { CartKind, CartProduct } from "./products";
 
 // Bảng so sánh trong giỏ hàng: món đang chọn đứng cạnh các món người mua hay phân vân. Hàm thuần: giá lấy từ các món đang bán,
 // số lượt lấy từ features/pro/limits.ts, nên bảng này không lệch với trang gói và với API.
-export type CompareRow = { label: string; cells: (boolean | string)[] };
+export type RowId = "courses" | "senior" | "reviewPr" | "labs" | "ai" | "otto" | "answers" | "learn" | "notebooks" | "books" | "each" | "keepBooks" | "pro" | "thisCourse" | "otherCourses";
+export type CompareRow = { id: RowId; label: string; cells: (boolean | string)[] };
 export type CompareTable = { title: string; lead: string; columns: CartProduct[]; rows: CompareRow[] };
 
 const DEFAULT_MONTHS = 3;
@@ -92,10 +93,10 @@ export function nearest(products: CartProduct[], kind: CartKind, months: number)
 
 type Column = { product: CartProduct | undefined; cells: (boolean | string)[] };
 
-function table(text: { title: string; lead: string }, labels: string[], columns: Column[]): CompareTable | null {
+function table(text: { title: string; lead: string }, labels: Record<RowId, string>, ids: RowId[], columns: Column[]): CompareTable | null {
   const shown = columns.filter((column): column is Column & { product: CartProduct } => Boolean(column.product));
   if (shown.length < 2) return null;
-  return { ...text, columns: shown.map((column) => column.product), rows: labels.map((label, row) => ({ label, cells: shown.map((column) => column.cells[row]) })) };
+  return { ...text, columns: shown.map((column) => column.product), rows: ids.map((id, row) => ({ id, label: labels[id], cells: shown.map((column) => column.cells[row]) })) };
 }
 
 // isFullSet false: đã có vài cuốn nên giá trọn bộ chỉ còn phần chưa có, không chia ra giá mỗi cuốn được.
@@ -112,7 +113,8 @@ export function compareFor(locale: Locale, products: CartProduct[], current: Car
   if (kind === "pro" || kind === "max")
     return table(
       t.tiers,
-      [t.courses, t.reviewPr, t.labs, t.senior, t.ai, t.otto, t.answers, t.learn],
+      t,
+      ["courses", "reviewPr", "labs", "senior", "ai", "otto", "answers", "learn"],
       [
         { product: pick("pro"), cells: [t.separate, t.trials(3), t.trials(3), false, t.aDay(AI.pro), t.messages(OTTO_PER_DAY.pro), t.upTo(DAILY_LIMITS.proAnswers), true] },
         { product: pick("max"), cells: [t.allCourses, t.allPr, t.allLabs, true, t.aDay(AI.max), t.messages(OTTO_PER_DAY.max), t.upTo(DAILY_LIMITS.proAnswers), true] },
@@ -121,7 +123,8 @@ export function compareFor(locale: Locale, products: CartProduct[], current: Car
   if (kind === "course")
     return table(
       t.course,
-      [t.thisCourse, t.otherCourses, t.answers, t.learn, t.reviewPr, t.labs, t.ai],
+      t,
+      ["thisCourse", "otherCourses", "answers", "learn", "reviewPr", "labs", "ai"],
       [
         { product: current!, cells: [t.forever, t.separate, t.daily, t.daily, t.trials(1), t.trials(1), t.aDay(AI.free)] },
         { product: nearest(products, "max", 1), cells: [t.whileActive, t.allCourses, t.upTo(DAILY_LIMITS.proAnswers), true, t.allPr, t.allLabs, t.aDay(AI.max)] },
@@ -132,7 +135,8 @@ export function compareFor(locale: Locale, products: CartProduct[], current: Car
     const saved = pro && allBooks && pro.months === months ? pro.price + allBooks.price - current!.price : 0;
     return table(
       { title: t.combo.title, lead: saved > 0 ? t.combo.lead(formatVnd(pro!.price + allBooks!.price), formatVnd(saved)) : t.combo.plain },
-      [t.pro, t.notebooks],
+      t,
+      ["pro", "notebooks"],
       [
         { product: current!, cells: [t.months(months), t.allBooks(bookCount)] },
         { product: pro, cells: [pro?.term ?? false, false] },
@@ -143,14 +147,15 @@ export function compareFor(locale: Locale, products: CartProduct[], current: Car
   const single = current!.notebook === "all" ? undefined : current!;
   const books = table(
     t.notebook,
-    [t.books, t.each, t.keepBooks, t.pro],
+      t,
+      ["books", "each", "keepBooks", "pro"],
     [
       { product: single, cells: [t.count(1), single ? formatVnd(single.price) : false, t.forever, false] },
       { product: allBooks, cells: [t.count(bookCount), allBooks && bookCount ? formatVnd(Math.round(allBooks.price / bookCount / 1000) * 1000) : false, t.forever, false] },
       { product: combo, cells: [t.count(bookCount), false, t.forever, combo ? t.months(combo.months) : false] },
     ],
   );
-  return books && !isFullSet ? { ...books, rows: books.rows.filter((row) => row.label !== t.each) } : books;
+  return books && !isFullSet ? { ...books, rows: books.rows.filter((row) => row.id !== "each") } : books;
 }
 
 // "Thêm 200.000đ" / "Bớt 80.000đ": chênh so với món đang nằm trong giỏ.
@@ -159,4 +164,10 @@ export function priceGap(locale: Locale, product: CartProduct, current: CartProd
   if (!gap) return null;
   const money = formatVnd(Math.abs(gap));
   return locale === "vi" ? `${gap > 0 ? "Thêm" : "Bớt"} ${money}` : `${money} ${gap > 0 ? "more" : "less"}`;
+}
+
+// "10 câu/ngày" / "Đủ 7 cuốn, dùng mãi" / "14.000đ": tách con số ra để in to. Không có số thì null.
+export function splitNumber(value: string): { before: string; number: string; after: string } | null {
+  const match = /^(\D*?)(\d[\d.]*đ?)(.*)$/.exec(value);
+  return match && { before: match[1].trim(), number: match[2], after: match[3].trim() };
 }

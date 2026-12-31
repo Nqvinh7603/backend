@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, Clock, Loader2, PackageCheck, QrCode, RotateCcw, ScrollText, Store, Tag, Trash2, Undo2, type LucideIcon } from "lucide-react";
+import { Check, Loader2, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { reportFunnel } from "@/features/activation/funnel";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { techStyle, type TechArtId } from "@/features/interview/tech-logo";
 import { LEGAL_PATHS } from "@/features/legal/content";
 import { isOpenOrder, planDetail } from "@/features/pro/checkout-flow";
 import { createNotebookOrder, getNotebookCatalog, type NotebookId } from "@/features/pro/notebooks";
@@ -27,7 +28,8 @@ import { loadCatalog } from "./client";
 import { compareFor, nearest } from "./compare";
 import { CartCompare } from "./compare-table";
 import { cartHref, notebookCartHref, paymentHref } from "./href";
-import { ItemArt } from "./item-art";
+import { FactArt, ScanArt, type FactArtId } from "./fact-art";
+import { ItemArt, productTone, TechStrip } from "./item-art";
 import { buildProducts, entryOf, findProduct, type CartCatalog, type CartKind, type CartNotebook, type CartProduct } from "./products";
 import { orderPolicies } from "./policies";
 import { cartFromQuery, parseCart, saveCart, useCartRaw, type CartEntry } from "./store";
@@ -35,6 +37,7 @@ import { cartStrings } from "./strings";
 
 type PayWay = "bank" | "momo";
 const PAY_WAYS: PayWay[] = ["bank", "momo"];
+const PAY_COLORS: Record<PayWay, string> = { bank: "#1d4ed8", momo: "#a50064" };
 const KINDS: CartKind[] = ["pro", "max", "combo", "course", "notebook"];
 // Khách tích đồng ý rồi mới đi đăng nhập: quay lại thì ô vẫn tích, đúng món đó. Chỉ trong tab này.
 const CONSENT_KEY = "sr_cart_ok";
@@ -276,6 +279,7 @@ function OrderView({ locale, product, products, onChange, onRemove, email, statu
 
   const percent = percentOff(product.price, product.regular);
   const usesCode = Boolean(product.voucher) && !voucher.isAuto;
+  const isBook = product.kind === "notebook" || product.kind === "combo";
   const isTimed = product.kind === "pro" || product.kind === "max" || product.kind === "combo";
   const canOrder = isGuest || (isReady && status?.paymentsEnabled !== false && open?.status !== "PAID_CLAIMED");
 
@@ -304,27 +308,35 @@ function OrderView({ locale, product, products, onChange, onRemove, email, statu
     }
   }
 
+  // Bảng so sánh nằm NGOÀI lưới: khung tiền dính theo lưới, để chung thì nó trôi xuống đè lên thẻ Pro Max (31/12/2026).
   return (
-    <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6">
-      <section aria-labelledby="cart-item" className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
+    <>
+    <div className="mt-6 grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <section aria-labelledby="cart-item" className="min-w-0 overflow-clip rounded-2xl border border-border bg-card shadow-card">
         <h2 id="cart-item" className="sr-only">
           {t.item}
         </h2>
-        <div className="flex items-start gap-4 sm:gap-6">
-          <ItemArt product={product} />
-          <div className="min-w-0 flex-1">
-            <h3 className="text-heading text-pretty text-foreground">{product.name}</h3>
-            <p className="sr-only">{t.includes}</p>
-            <ul className="mt-2 grid gap-1.5">
-              {product.includes.map((line) => (
-                <li key={line} className="flex gap-2 text-ui text-foreground">
-                  <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
-                  <span className="min-w-0">{line}</span>
-                </li>
-              ))}
-            </ul>
+        <div {...productTone(product)} className="ct border-b p-5 sm:p-7">
+          <div className="flex items-center gap-5 max-sm:flex-row-reverse max-sm:justify-between sm:gap-8">
+            <ItemArt product={product} className={isBook ? "w-20 sm:w-28" : product.kind === "course" ? "size-20 sm:size-28" : "w-24 sm:w-44"} />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-title-sm text-pretty sm:text-title">{product.name}</h3>
+              <p className="sr-only">{t.includes}</p>
+              <ul className="mt-2 grid gap-1.5">
+                {product.includes.map((line) => (
+                  <li key={line} className="flex gap-2 text-ui">
+                    <Check aria-hidden="true" strokeWidth={2.5} className="mt-0.5 size-4 shrink-0 text-success" />
+                    <span className="min-w-0">{line}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <div className="mt-5 empty:hidden">
+            <TechStrip product={product} label={t.techs} />
           </div>
         </div>
+        <div className="p-5 sm:p-7">
         <Options locale={locale} product={product} products={products} onChange={onChange} disabled={isBusy} />
         <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-border pt-4 text-ui tabular-nums sm:grid-cols-4">
           <Cell label={t.kind}>{product.isForever ? t.kinds[product.kind] : product.term}</Cell>
@@ -347,12 +359,19 @@ function OrderView({ locale, product, products, onChange, onRemove, email, statu
           </Button>
         </div>
         {picker}
+        </div>
       </section>
 
       <section aria-labelledby="cart-total" className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <h2 id="cart-total" className="text-item text-foreground">
           {t.summary}
         </h2>
+        <div className="mt-3 flex items-center gap-3">
+          <span {...productTone(product)} className="ct grid size-14 shrink-0 place-items-center overflow-clip rounded-xl border">
+            <ItemArt product={product} className={isBook ? "w-8" : product.kind === "course" ? "size-8" : "w-11"} />
+          </span>
+          <span className="min-w-0 text-ui font-semibold text-pretty text-foreground">{product.name}</span>
+        </div>
         <VoucherBox key={voucher.saved ?? ""} locale={locale} product={product} voucher={voucher} isGuest={isGuest} />
         <dl className="mt-4 grid gap-2 border-t border-border pt-4 text-ui tabular-nums">
           <Line label={t.goodsValue} value={formatVnd(product.regular)} />
@@ -415,43 +434,42 @@ function OrderView({ locale, product, products, onChange, onRemove, email, statu
         <p className="mt-2 text-meta text-muted-foreground">{isGuest ? t.signInNote : t.next}</p>
       </section>
 
-      <section aria-labelledby="cart-details" className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
-        <h2 id="cart-details" className="text-item text-foreground">
+      <section aria-labelledby="cart-details" className="min-w-0">
+        <h2 id="cart-details" className="text-heading text-foreground">
           {t.details}
         </h2>
-        <dl className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
-          <Fact icon={PackageCheck} label={t.delivery} answer={t.deliveryHow}>
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Fact art="delivery" tech="qa" label={t.delivery} answer={t.deliveryHow}>
             {email && <span className="wrap-anywhere">{t.deliverTo(email)} </span>}
             {t.deliveryBody}
           </Fact>
-          <Fact icon={Clock} label={t.deliveryTime} answer={t.deliveryTimeHow}>
+          <Fact art="clock" tech="devops" label={t.deliveryTime} answer={t.deliveryTimeHow}>
             {t.deliveryTimeBody}
           </Fact>
-          <Fact icon={CalendarDays} label={t.term} answer={product.term}>
+          <Fact art="calendar" tech="java" label={t.term} answer={product.term}>
             {product.isForever ? t.termForever : t.termTimed}
           </Fact>
-          <Fact icon={Tag} label={t.promo} answer={percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}>
+          <Fact art="ticket" tech="git" label={t.promo} answer={percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}>
             {percent > 0 ? t.promoBody : product.takesVoucher ? t.promoNoneBody : t.noVoucher}
           </Fact>
-          <Fact
-            icon={QrCode}
-            label={t.payment}
-            answer={
-              <span role="radiogroup" aria-label={t.payment} className="flex flex-wrap gap-2">
+          <div className="min-w-0 rounded-2xl border border-border bg-card p-5 text-ui sm:col-span-2">
+            <dt className="text-muted-foreground">{t.payment}</dt>
+            <dd className="mt-3">
+              <div role="radiogroup" aria-label={t.payment} className="grid gap-3 sm:grid-cols-2">
                 {PAY_WAYS.map((way) => (
-                  <button key={way} type="button" role="radio" aria-checked={way === payWay} onClick={() => setPayWay(way)} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-10", way === payWay ? "border-primary bg-primary-light" : "border-input hover:bg-item-hover")}>
-                    <span aria-hidden="true" className={cn("flex size-4 items-center justify-center rounded-full border", way === payWay ? "border-primary" : "border-border-strong")}>
-                      {way === payWay && <span className="size-2 rounded-full bg-primary" />}
+                  <button key={way} type="button" role="radio" aria-checked={way === payWay} onClick={() => setPayWay(way)} className={cn("flex min-h-20 min-w-0 cursor-pointer items-center gap-4 rounded-xl border px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50", way === payWay ? "border-primary ring-1 ring-primary" : "border-input hover:bg-item-hover")}>
+                    <ScanArt className="size-14 shrink-0" color={PAY_COLORS[way]} />
+                    <span className="min-w-0 flex-1 text-item font-semibold text-foreground">{t.paymentHow[way]}</span>
+                    <span aria-hidden="true" className={cn("flex size-5 shrink-0 items-center justify-center rounded-full border", way === payWay ? "border-primary" : "border-border-strong")}>
+                      {way === payWay && <span className="size-2.5 rounded-full bg-primary" />}
                     </span>
-                    {t.paymentHow[way]}
                   </button>
                 ))}
-              </span>
-            }
-          >
-            {t.paymentBody[payWay]}
-          </Fact>
-          <Fact icon={RotateCcw} label={t.cancel} answer={t.cancelHow}>
+              </div>
+              <p className="mt-3 text-pretty text-muted-foreground">{t.paymentBody[payWay]}</p>
+            </dd>
+          </div>
+          <Fact art="change" tech="database" label={t.cancel} answer={t.cancelHow} className="sm:col-span-2">
             {t.cancelBody}
             {isTimed && (
               <>
@@ -460,22 +478,28 @@ function OrderView({ locale, product, products, onChange, onRemove, email, statu
               </>
             )}
           </Fact>
-          <Fact icon={ScrollText} label={t.policies}>
-            <span className="flex flex-wrap gap-x-4 gap-y-1.5">
+          <div className="min-w-0 text-ui">
+            <dt className="text-muted-foreground">{t.policies}</dt>
+            <dd className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5">
               {orderPolicies(locale).map((policy) => (
                 <TextLink key={policy.href} href={policy.href}>
                   {policy.label}
                 </TextLink>
               ))}
-            </span>
-          </Fact>
-          <Fact icon={Store} label={t.seller} answer={`SteelReed (${SITE_HOST})`}>
-            <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
-          </Fact>
+            </dd>
+          </div>
+          <div className="min-w-0 text-ui">
+            <dt className="text-muted-foreground">{t.seller}</dt>
+            <dd className="mt-1">
+              <span className="block font-semibold text-foreground">{`SteelReed (${SITE_HOST})`}</span>
+              <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
+            </dd>
+          </div>
         </dl>
       </section>
-      <div className="min-w-0 empty:hidden lg:col-span-2">{compare(isBusy)}</div>
     </div>
+    <div className="mt-12 empty:hidden">{compare(isBusy)}</div>
+    </>
   );
 }
 
@@ -653,18 +677,18 @@ function Cell({ label, className, children }: { label: string; className?: strin
   );
 }
 
-// Mỗi ô một câu hỏi của người mua: câu trả lời ngắn in đậm, giải thích nằm dưới.
-function Fact({ icon: Icon, label, answer, children }: { icon: LucideIcon; label: string; answer?: ReactNode; children: ReactNode }) {
+// Mỗi ô một câu hỏi của người mua: câu trả lời in đậm, có hình và màu riêng, giải thích một câu nằm dưới.
+function Fact({ art, tech, label, answer, className, children }: { art: FactArtId; tech: TechArtId; label: string; answer: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <div className="min-w-0 text-ui">
-      <dt className="flex items-start gap-2 text-muted-foreground">
-        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-        <span className="min-w-0">{label}</span>
-      </dt>
-      <dd className="mt-1 min-w-0">
-        {answer && <div className="font-semibold text-foreground">{answer}</div>}
-        <p className={cn("text-pretty text-muted-foreground", answer && "mt-0.5")}>{children}</p>
-      </dd>
+    <div data-nb-book="spring" style={techStyle(tech)} className={cn("ct flex min-w-0 items-start justify-between gap-4 rounded-2xl border p-5 text-ui", className)}>
+      <div className="min-w-0">
+        <dt className="text-muted-foreground">{label}</dt>
+        <dd className="mt-1 min-w-0">
+          <span className="block text-subhead text-pretty">{answer}</span>
+          <span className="mt-1 block text-pretty text-muted-foreground">{children}</span>
+        </dd>
+      </div>
+      <FactArt art={art} className="size-16 shrink-0" />
     </div>
   );
 }

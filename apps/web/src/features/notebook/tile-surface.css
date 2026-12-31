@@ -42,7 +42,7 @@
   --tile-action-ink: #0b0f19;
   --tile-fill: color-mix(in srgb, var(--nb-c) 34%, var(--nb-soft));
 }
-:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample-art, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head) {
+:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample-art, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head, .ct) {
   --foreground: var(--tile-ink);
   --muted-foreground: var(--tile-ink-2);
   --primary: var(--tile-action);
@@ -56,9 +56,10 @@
   background: var(--nb-soft);
   color: var(--tile-ink);
 }
-.dark :is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample-art, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head) {
+.dark :is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample-art, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head, .ct) {
   --success: #4ade80;
   --pro-ink: #facc15;
 }
 :is(.tt, .pt, .try, .rm-next, .ns-left, .kind-panel) .ps-action { background: var(--tile-action); color: var(--tile-action-ink); }
-:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample-art, .kind[aria-expanded="true"], .sv-picture, .post-head, .post-thumb, .topic-head) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }
+:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample-art, .kind[aria-expanded="true"], .sv-picture, .post-head, .post-thumb, .topic-head, .ct) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }
+.ct { border-color: color-mix(in srgb, var(--tech) 16%, transparent); }
