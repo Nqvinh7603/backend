@@ -1,12 +1,13 @@
 "use client";
 
-import { BookMarked, CalendarDays, Check, Clock, Crown, GraduationCap, Layers, Loader2, PackageCheck, QrCode, RotateCcw, Store, Tag, X, type LucideIcon } from "lucide-react";
+import { BookMarked, CalendarDays, Check, Clock, Crown, GraduationCap, Layers, Loader2, PackageCheck, QrCode, RotateCcw, ScrollText, Store, Tag, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { OptionSelect } from "@/components/ui/option-select";
 import { reportFunnel } from "@/features/activation/funnel";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
@@ -25,10 +26,13 @@ import { cn } from "@/lib/utils";
 import { loadCatalog } from "./client";
 import { cartHref, notebookCartHref, paymentHref } from "./href";
 import { buildProducts, entryOf, findProduct, type CartCatalog, type CartKind, type CartNotebook, type CartProduct } from "./products";
+import { orderPolicies } from "./policies";
 import { cartFromQuery, parseCart, saveCart, useCartRaw } from "./store";
 import { cartStrings } from "./strings";
 
 const ICONS: Record<CartKind, LucideIcon> = { pro: Crown, max: Crown, combo: Layers, course: GraduationCap, notebook: BookMarked };
+type PayWay = "bank" | "momo";
+const PAY_WAYS: PayWay[] = ["bank", "momo"];
 const KINDS: CartKind[] = ["pro", "max", "combo", "course", "notebook"];
 // Khách tích đồng ý rồi mới đi đăng nhập: quay lại thì ô vẫn tích, đúng món đó. Chỉ trong tab này.
 const CONSENT_KEY = "sr_cart_ok";
@@ -159,7 +163,7 @@ function Cart({ locale, initial, raw }: Props & { raw: string }) {
   return (
     <>
       <Steps labels={t.steps} title={t.stepsLabel} />
-      <OrderView key={product.key} locale={locale} product={product} status={status} isGuest={!user && !isLoading} isReady={isReady} voucher={voucher} isPicking={isPicking} onTogglePicker={() => setPicking((value) => !value)} onStale={reload}
+      <OrderView key={product.key} locale={locale} product={product} variants={products.filter((item) => item.kind === product.kind)} onPick={pick} email={user?.email ?? null} status={status} isGuest={!user && !isLoading} isReady={isReady} voucher={voucher} isPicking={isPicking} onTogglePicker={() => setPicking((value) => !value)} onStale={reload}
         picker={
           isPicking && (
             <div id="cart-picker" className="mt-5 border-t border-border pt-5">
@@ -198,11 +202,12 @@ function useVoucher(locale: Locale, isSignedIn: boolean, saved: string | undefin
   return { quote: mine?.quote, error: isAuto ? undefined : mine?.error, isChecking: isSignedIn && code !== null && !mine, isRejected: Boolean(mine?.error), isAuto, saved };
 }
 
-function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicking, picker, onTogglePicker, onStale }: { locale: Locale; product: CartProduct; status: ProStatus | null; isGuest: boolean; isReady: boolean; voucher: Voucher; isPicking: boolean; picker: ReactNode; onTogglePicker: () => void; onStale: () => void }) {
+function OrderView({ locale, product, variants, onPick, email, status, isGuest, isReady, voucher, isPicking, picker, onTogglePicker, onStale }: { locale: Locale; product: CartProduct; variants: CartProduct[]; onPick: (product: CartProduct) => void; email: string | null; status: ProStatus | null; isGuest: boolean; isReady: boolean; voucher: Voucher; isPicking: boolean; picker: ReactNode; onTogglePicker: () => void; onStale: () => void }) {
   const t = cartStrings(locale);
   const router = useRouter();
   const [hasAgreed, setAgreed] = useState(() => readConsent() === product.key);
   const [isAsked, setAsked] = useState(false);
+  const [payWay, setPayWay] = useState<PayWay>("bank");
   const [isBusy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -282,16 +287,25 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
               </ul>
             </div>
           </div>
-          <dl className="mt-5 grid grid-cols-3 gap-4 rounded-xl bg-muted px-4 py-3 text-ui tabular-nums">
+          <dl className="mt-5 grid grid-cols-2 gap-4 rounded-xl bg-muted px-4 py-3 text-ui tabular-nums sm:grid-cols-4">
+            <Cell label={t.kind}>{product.isForever ? t.kinds[product.kind] : product.term}</Cell>
             <Cell label={t.price}>
               {formatVnd(product.price)}
               {percent > 0 && <s className="block text-meta font-normal text-muted-foreground">{formatVnd(product.regular)}</s>}
             </Cell>
             <Cell label={t.quantity}>1</Cell>
-            <Cell label={t.amount} className="text-right">
+            <Cell label={t.amount} className="sm:text-right">
               {formatVnd(product.price)}
             </Cell>
           </dl>
+          {variants.length > 1 && (
+            <div className="mt-4 max-w-sm">
+              <label htmlFor="cart-variant" className="text-ui font-medium text-foreground">
+                {t.variant}
+              </label>
+              <OptionSelect id="cart-variant" className="mt-1.5 h-11 md:h-10" disabled={isBusy} value={product.key} options={variants.map((item) => ({ value: item.key, label: `${item.name}: ${formatVnd(item.price)}` }))} onValueChange={(key) => onPick(variants.find((item) => item.key === key) ?? product)} />
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="outline" aria-expanded={isPicking} aria-controls="cart-picker" disabled={isBusy} onClick={onTogglePicker}>
               {isPicking ? t.keep : t.change}
@@ -310,6 +324,7 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
           </h2>
           <dl className="mt-2 divide-y divide-border">
             <Fact icon={PackageCheck} label={t.delivery} answer={t.deliveryHow}>
+              {email && <span className="wrap-anywhere">{t.deliverTo(email)} </span>}
               {t.deliveryBody}
             </Fact>
             <Fact icon={Clock} label={t.deliveryTime} answer={t.deliveryTimeHow}>
@@ -321,8 +336,23 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
             <Fact icon={Tag} label={t.promo} answer={percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}>
               {percent > 0 ? t.promoBody : product.takesVoucher ? t.promoNoneBody : t.noVoucher}
             </Fact>
-            <Fact icon={QrCode} label={t.payment} answer={t.paymentHow}>
-              {t.paymentBody}
+            <Fact
+              icon={QrCode}
+              label={t.payment}
+              answer={
+                <span role="radiogroup" aria-label={t.payment} className="flex flex-wrap gap-2">
+                  {PAY_WAYS.map((way) => (
+                    <button key={way} type="button" role="radio" aria-checked={way === payWay} onClick={() => setPayWay(way)} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-10", way === payWay ? "border-primary bg-primary-light" : "border-input hover:bg-item-hover")}>
+                      <span aria-hidden="true" className={cn("flex size-4 items-center justify-center rounded-full border", way === payWay ? "border-primary" : "border-border-strong")}>
+                        {way === payWay && <span className="size-2 rounded-full bg-primary" />}
+                      </span>
+                      {t.paymentHow[way]}
+                    </button>
+                  ))}
+                </span>
+              }
+            >
+              {t.paymentBody[payWay]}
             </Fact>
             <Fact icon={RotateCcw} label={t.cancel} answer={t.cancelHow}>
               {t.cancelBody}
@@ -332,6 +362,15 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
                   <TextLink href={policyPath(locale)}>{proStrings(locale).checkout.policy}</TextLink>
                 </>
               )}
+            </Fact>
+            <Fact icon={ScrollText} label={t.policies}>
+              <span className="flex flex-wrap gap-x-4 gap-y-1.5">
+                {orderPolicies(locale).map((policy) => (
+                  <TextLink key={policy.href} href={policy.href}>
+                    {policy.label}
+                  </TextLink>
+                ))}
+              </span>
             </Fact>
             <Fact icon={Store} label={t.seller} answer={`SteelReed (${SITE_HOST})`}>
               <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
@@ -346,9 +385,11 @@ function OrderView({ locale, product, status, isGuest, isReady, voucher, isPicki
         </h2>
         <VoucherBox key={voucher.saved ?? ""} locale={locale} product={product} voucher={voucher} isGuest={isGuest} />
         <dl className="mt-4 grid gap-2 border-t border-border pt-4 text-ui tabular-nums">
-          <Line label={t.price} value={formatVnd(product.regular)} />
+          <Line label={t.goodsValue} value={formatVnd(product.regular)} />
           {percent > 0 && <Line label={usesCode ? `${t.discount} (${product.voucher})` : `${t.discount} (${percent}%)`} value={`-${formatVnd(product.regular - product.price)}`} />}
+          <Line label={t.tax} value={t.taxIncluded} />
           <Line label={t.shipping} value={t.shippingFree} />
+          <Line label={t.otherCosts} value={t.shippingFree} />
           <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-border pt-3">
             <dt className="font-semibold text-foreground">{t.total}</dt>
             <dd data-cart-total className={cn("text-title font-semibold text-foreground", !isReady && "opacity-60")}>
@@ -555,7 +596,7 @@ function Cell({ label, className, children }: { label: string; className?: strin
 }
 
 // Mỗi dòng một câu hỏi của người mua: câu trả lời ngắn in đậm, giải thích nằm dưới.
-function Fact({ icon: Icon, label, answer, children }: { icon: LucideIcon; label: string; answer: string; children: ReactNode }) {
+function Fact({ icon: Icon, label, answer, children }: { icon: LucideIcon; label: string; answer?: ReactNode; children: ReactNode }) {
   return (
     <div className="grid gap-x-6 gap-y-1 py-4 text-ui sm:grid-cols-[12rem_minmax(0,1fr)]">
       <dt className="flex items-start gap-2.5 text-muted-foreground">
@@ -563,8 +604,8 @@ function Fact({ icon: Icon, label, answer, children }: { icon: LucideIcon; label
         <span className="min-w-0">{label}</span>
       </dt>
       <dd className="min-w-0 max-sm:pl-6.5">
-        <p className="font-semibold text-foreground">{answer}</p>
-        <p className="mt-0.5 text-muted-foreground">{children}</p>
+        {answer && <div className="font-semibold text-foreground">{answer}</div>}
+        <p className={cn("text-muted-foreground", answer && "mt-1")}>{children}</p>
       </dd>
     </div>
   );

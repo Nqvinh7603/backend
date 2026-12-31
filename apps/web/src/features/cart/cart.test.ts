@@ -1,3 +1,7 @@
+import { legalDoc } from "@/features/legal/content";
+import { orderRows } from "@/features/pro/order-history";
+import type { ProOrder } from "@/features/pro/types";
+import { orderPolicies } from "./policies";
 import { describe, expect, it } from "vitest";
 import type { VoucherQuote } from "@/features/pro/voucher";
 import { cartHref, isCartEntry, notebookCartHref, paymentHref } from "./href";
@@ -72,5 +76,18 @@ describe("cart products", () => {
   it("Given a product, Then its entry finds it again", () => {
     const products = buildProducts("en", catalog);
     for (const product of products) expect(findProduct(products, entryOf(product))).toBe(product);
+  });
+});
+
+describe("order terms", () => {
+  it("Given the terms of sale linked in the cart, Then each one is a real section of the purchase policy", () => {
+    for (const locale of ["vi", "en"] as const) for (const { heading } of orderPolicies(locale)) expect(legalDoc(locale, "purchase").body).toContain(`\n## ${heading}\n`);
+  });
+
+  it("Given a placed order, Then its detail repeats everything agreed in the cart (Law on E-commerce 2025, art. 12.3)", () => {
+    const order = { code: "SR1", plan: "PRO_3M", planName: "Pro 3 tháng", amountVnd: 119_000, regularPriceVnd: 149_000, months: 3, status: "PENDING", createdAt: "2026-12-31T05:00:00Z", voucherCode: "TET20" } as ProOrder;
+    const rows = Object.fromEntries(orderRows("vi", order));
+    expect(rows).toMatchObject({ "Hàng hoá, dịch vụ": "Pro 3 tháng", "Số lượng": "1", "Thời hạn sử dụng": "3 tháng", "Khuyến mãi": "Mã TET20", "Đơn giá": "149.000đ", "Giảm giá": "-30.000đ", "Thuế": "Đã gồm trong giá", "Phí giao hàng": "0đ", "Tổng cộng": "119.000đ" });
+    for (const label of ["Cách giao hàng", "Thời gian giao hàng", "Cách thanh toán"]) expect(rows[label]).toBeTruthy();
   });
 });

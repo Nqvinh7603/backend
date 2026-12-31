@@ -50,7 +50,7 @@ for (const [width, theme, lang] of [[390, "light", ""], [390, "dark", ""], [1243
     await page.goto(`${lang}/me/pro/?plan=PRO_3M`);
     await expect(page).toHaveURL(new RegExp(`${lang}/cart/$`));
     await expect(total(page)).toHaveText("49.000đ");
-    for (const label of lang ? ["Unit price", "Quantity", "Delivery method", "Delivery time", "Duration", "Payment method", "Change or cancel", "Seller"] : ["Đơn giá", "Số lượng", "Cách giao hàng", "Thời gian giao hàng", "Thời hạn sử dụng", "Khuyến mãi", "Cách thanh toán", "Đổi, huỷ đơn", "Người bán"]) await expect(page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).first()).toBeVisible();
+    for (const label of lang ? ["Unit price", "Quantity", "Delivery method", "Delivery time", "Duration", "Payment method", "Terms of sale", "Type", "Change or cancel", "Seller"] : ["Đơn giá", "Số lượng", "Cách giao hàng", "Thời gian giao hàng", "Thời hạn sử dụng", "Khuyến mãi", "Cách thanh toán", "Điều kiện giao dịch", "Loại", "Thuế", "Phí giao hàng", "Chi phí khác", "Đổi, huỷ đơn", "Người bán"]) await expect(page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).first()).toBeVisible();
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-${width}-${theme}${lang.replace("/", "-")}.png`, fullPage: true });
     const submit = page.getByRole("button", { name: lang ? "Sign in to place the order" : "Đăng nhập để đặt hàng" });

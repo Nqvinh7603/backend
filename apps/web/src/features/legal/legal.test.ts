@@ -15,8 +15,8 @@ describe("legal pages", () => {
     for (const kind of ["terms", "privacy", "purchase"] as const) {
       const vi = legalDoc("vi", kind);
       const en = legalDoc("en", kind);
-      expect(vi.updated).toBe("Cập nhật: 26/12/2026");
-      expect(en.updated).toContain("26 December 2026");
+      expect(vi.updated).toBe(`Cập nhật: ${kind === "purchase" ? 31 : 26}/12/2026`);
+      expect(en.updated).toContain(`${kind === "purchase" ? 31 : 26} December 2026`);
       expect(vi.body.match(/^## /gm)?.length).toBe(en.body.match(/^## /gm)?.length);
     }
   });
@@ -68,8 +68,8 @@ describe("legal pages", () => {
   it("Given the purchase policy, Then it covers seller, price, payment, delivery, limits, refunds and complaints, and repeats the refund rule and limits of the terms", () => {
     const vi = legalDoc("vi", "purchase").body;
     const en = legalDoc("en", "purchase").body;
-    for (const text of ["## Người bán", "## Giá", "## Cách mua", "## Nhận gói", "## Thời hạn và thiết bị", "## Ngừng dùng và hoàn tiền", "## Khiếu nại", "/pro/chinh-sach/"]) expect(vi).toContain(text);
-    for (const text of ["## Seller", "## Prices", "## How to buy", "## Getting your plan", "## Length and devices", "## Stopping and refunds", "## Complaints", "/en/pro/policy/"]) expect(en).toContain(text);
+    for (const text of ["## Người bán", "## Chính sách giá", "## Điều kiện và giới hạn", "## Cách mua", "## Thanh toán", "## Cung cấp dịch vụ", "## Thứ tự hiển thị", "## Chấm dứt dịch vụ và hoàn tiền", "## Khiếu nại", "đã gồm thuế", "/pro/chinh-sach/"]) expect(vi).toContain(text);
+    for (const text of ["## Seller", "## Price policy", "## Conditions and limits", "## How to buy", "## Payment", "## Service delivery", "## Display order", "## Ending the service and refunds", "## Complaints", "tax included", "/en/pro/policy/"]) expect(en).toContain(text);
     const terms = { vi: legalDoc("vi", "terms").body, en: legalDoc("en", "terms").body };
     for (const text of ["không cam kết hoàn tiền", "trong 7 ngày kể từ khi chuyển", "60 đáp án Pro", "200 lượt chạy code", "24 giờ", "khoảng một phút"]) {
       expect(vi).toContain(text);
@@ -103,7 +103,7 @@ describe("legal pages", () => {
       expect(links.length).toBeGreaterThan(0);
       for (const link of links) expect(link.startsWith("/en/")).toBe(true);
     }
-    expect(legalLabels("vi").consent.join("")).toContain("Khi tạo tài khoản, bạn đồng ý với");
+    expect(legalLabels("vi").consent.join("")).toContain("Khi tạo tài khoản bằng bất kỳ cách nào bên dưới, bạn đồng ý với");
   });
 });
 

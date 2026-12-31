@@ -13,7 +13,7 @@ const STACK: TechArtId[] = ["java", "spring", "database", "memory", "distributed
 // Khung chung của màn xác thực: form một cột giữa vùng phải; từ lg có thêm một dải thương hiệu tĩnh bên trái
 // (logo, tên site, một câu giá trị, ba lợi ích, tám logo công nghệ đứng trần). Không sơ đồ, không số liệu, không chuyển động.
 // Dưới lg chỉ còn form, logo nằm trên tiêu đề.
-export function AuthScreen({ locale, title, lead, children, footer, note }: { locale: Locale; title?: string; lead?: string; children: ReactNode; footer?: ReactNode; note?: ReactNode }) {
+export function AuthScreen({ locale, title, lead, children, footer }: { locale: Locale; title?: string; lead?: string; children: ReactNode; footer?: ReactNode }) {
   const text = authStrings(locale);
   return (
     <div className="grid min-h-[calc(100dvh-3.5rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
@@ -52,7 +52,6 @@ export function AuthScreen({ locale, title, lead, children, footer, note }: { lo
           {lead && <p className="mt-2 text-lead text-pretty text-muted-foreground">{lead}</p>}
           <div className={title ? "mt-6 sm:mt-8" : undefined}>{children}</div>
           {footer && <div className="mt-8 text-ui text-muted-foreground">{footer}</div>}
-          {note && <p className="mt-6 text-meta leading-5 text-muted-foreground">{note}</p>}
         </div>
       </div>
     </div>
@@ -81,23 +80,28 @@ export function SwitchLink({ text, link, href }: { text: string; link: string; h
   );
 }
 
-// Dòng nhỏ cuối màn đăng nhập / đăng ký: tài khoản dùng vào việc gì, rồi link Điều khoản và Quyền riêng tư.
+// Dòng đồng ý nằm ngay trên các nút tạo tài khoản, để đọc trước khi bấm (Luật Thương mại điện tử 2025, Điều 11 khoản 4).
+// Màn đăng nhập cũng có: nút Google / GitHub ở đó tạo tài khoản mới cho người chưa có.
 // Đăng nhập Google lần đầu cũng tạo tài khoản, nên màn đăng nhập dùng cùng câu.
 export function LegalNote({ locale }: { locale: Locale }) {
   const labels = legalLabels(locale);
-  const [before, between, after] = labels.consent;
+  const [before, comma, and, after] = labels.consent;
   const link = "font-medium text-foreground underline underline-offset-4 hover:text-primary";
   return (
-    <>
-      {authStrings(locale).terms} {before}
+    <p className="mb-4 text-meta leading-5 text-muted-foreground">
+      {before}
       <Link href={localePath(locale, LEGAL_PATHS.terms)} className={link}>
         {labels.terms}
       </Link>
-      {between}
+      {comma}
       <Link href={localePath(locale, LEGAL_PATHS.privacy)} className={link}>
         {labels.privacy}
       </Link>
+      {and}
+      <Link href={localePath(locale, LEGAL_PATHS.purchase)} className={link}>
+        {labels.purchase}
+      </Link>
       {after}
-    </>
+    </p>
   );
 }

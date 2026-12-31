@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AuthError } from "@/features/auth/auth-error";
-import { AuthScreen, LegalNote, SwitchLink } from "@/features/auth/auth-screen";
+import { AuthScreen, SwitchLink } from "@/features/auth/auth-screen";
 import { LockedNotice } from "@/features/auth/locked-notice";
 import { LoginForm } from "@/features/auth/login-form";
 import { authMode, authModeHref, giftInNext } from "@/features/auth/login-mode";
@@ -44,7 +44,7 @@ async function LoginByQuery({ lang, searchParams }: { lang: Locale; searchParams
 
   if (mode === "signup") {
     return (
-      <AuthScreen locale={lang} title={gift ? text.signup.giftTitle : (copy?.title ?? text.signup.freeTitle)} lead={gift ? text.signup.giftLead(gift) : copy ? copy.lead : hasNext ? text.signup.lockedLead : text.signup.lead} note={<LegalNote locale={lang} />}>
+      <AuthScreen locale={lang} title={gift ? text.signup.giftTitle : (copy?.title ?? text.signup.freeTitle)} lead={gift ? text.signup.giftLead(gift) : copy ? copy.lead : hasNext ? text.signup.lockedLead : text.signup.lead}>
         <p className="mb-5 text-ui text-muted-foreground">
           <SwitchLink text={text.signup.switchText} link={text.signup.switchLink} href={authModeHref(loginPath, "login", query.next)} />
         </p>
@@ -64,7 +64,6 @@ async function LoginByQuery({ lang, searchParams }: { lang: Locale; searchParams
       title={text.login.title}
       lead={gift ? text.giftLogin(gift) : text.login.lead}
       footer={<SwitchLink text={text.login.switchText} link={text.login.switchLink} href={hasNext ? authModeHref(loginPath, "signup", query.next) : localePath(lang, "/signup/")} />}
-      note={<LegalNote locale={lang} />}
     >
       <Suspense>
         <div className="mb-6 flex flex-col gap-4 empty:hidden">

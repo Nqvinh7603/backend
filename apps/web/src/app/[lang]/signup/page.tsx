@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AuthScreen, LegalNote, SwitchLink } from "@/features/auth/auth-screen";
+import { AuthScreen, SwitchLink } from "@/features/auth/auth-screen";
 import { authModeHref, giftInNext } from "@/features/auth/login-mode";
 import { nextCopy } from "@/features/auth/server/next-copy";
 import { SignupForm } from "@/features/auth/signup-form";
@@ -37,7 +37,6 @@ async function SignupByQuery({ lang, searchParams }: { lang: Locale; searchParam
       title={copy?.title ?? text.signup.title}
       lead={copy?.lead ?? text.signup.lead}
       footer={<SwitchLink text={text.signup.switchText} link={text.signup.switchLink} href={next ? authModeHref(localePath(lang, "/login/"), "login", next) : localePath(lang, "/login/")} />}
-      note={<LegalNote locale={lang} />}
     >
       <Suspense fallback={null}>
         <ReferralBanner locale={lang} />
