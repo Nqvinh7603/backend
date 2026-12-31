@@ -303,8 +303,9 @@ public class PaymentService implements PaymentConfirmation {
 	 * PRO59K: Pro 3 tháng 59.000đ tới hết 20/12 (chủ dự án duyệt 14/12/2026, V82).
 	 * NOEL69K: từ 23/12/2026 còn 59.000đ (V89), giữ tên mã vì link đã gửi. MAXNOEL49: Pro Max 1 tháng 49.000đ cho mọi
 	 * người (chủ dự án duyệt 23/12/2026). Cả hai tới hết 27/12.
+	 * NAMMOI2027: giảm 20% Pro 3 tháng và mọi gói Max, 01/01 tới hết 10/01/2027 (chủ dự án duyệt 31/12/2026, V105).
 	 */
-	static final List<String> AUTO_VOUCHERS = List.of("NOEL69K", "MAXNOEL49", "PRO59K", "RAMAT");
+	static final List<String> AUTO_VOUCHERS = List.of("NAMMOI2027", "NOEL69K", "MAXNOEL49", "PRO59K", "RAMAT");
 
 	/** The first auto-applied voucher usable now by this member for {@code plan}, else null. */
 	private Voucher autoVoucher(Plan plan, long userId, Instant now) {
