@@ -294,7 +294,7 @@ export function TraceStudio({ locale }: { locale: Locale }) {
                 {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
               </Button>
               <input type="range" className="ts-range" min={0} max={Math.max(1, steps.length - 1)} value={hasSteps ? at : 0} disabled={!hasSteps} onChange={(event) => go(Number(event.target.value))} aria-label={text.slider} aria-valuetext={text.step(at + 1, steps.length)} style={{ "--at": `${hasSteps && steps.length > 1 ? (at / (steps.length - 1)) * 100 : 0}%` } as CSSProperties} />
-              <p className="ts-count">{hasSteps ? text.step(at + 1, steps.length) : text.step(0, 0)}</p>
+              <p className="ts-count">{hasSteps ? text.step(at + 1, steps.length) : ""}</p>
             </div>
             <p className="ts-say" data-tone={tone} aria-live="polite">
               {pending ? (

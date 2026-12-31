@@ -73,7 +73,7 @@ test("Given a guest, When stepping through the ready-made examples, Then every s
   await expect(say(page)).toHaveText("tong đổi từ 0 thành 1. Sắp chạy i++ ở dòng 4.");
   await expect(page.locator(".tm-row dd[data-changed]")).toHaveText("1");
   await expect(page.locator(".cm-trace-done")).toContainText("tong = tong + i");
-  await expect(page.locator(".cm-trace-gutter")).toHaveText("4");
+  await expect(page.locator(".cm-lineNumbers .cm-trace-gutter")).toHaveText("4");
   await shot(page, "1440-loop");
 
   // Phím mũi tên đi từng bước khi đang ở bảng bước.
