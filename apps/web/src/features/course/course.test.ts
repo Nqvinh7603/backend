@@ -9,7 +9,7 @@ import { maxSteer } from "@/features/pro/checkout-max-steer";
 import { isCoursePaid, regularLine } from "@/features/pro/course-offer";
 import { courseAsPlan, type CourseOffer, type ProPlan, type ProStatus } from "@/features/pro/types";
 import { courseContent } from "./catalog";
-import { groupChapters, lessonCount, totalHours } from "./curriculum";
+import { groupChapters, lessonCount, parseMinutes, totalHours } from "./curriculum";
 import { chapterNumber, COURSE_SLUGS, courseAccess, isCoursePath, isIndexableCourse, isKnownCoursePath } from "./gate";
 import { continueChapter, nextChapter, type ChapterInfo } from "./types";
 import { AMOUNT, balanceOf, ledgerSum, OPENING, walletReducer, type Action } from "./wallet-demo";
@@ -60,6 +60,9 @@ describe("catalog", () => {
       expect(vi.product?.figures.length).toBe(en.product?.figures.length);
     }
   });
+  it("Given the list, Then every course has its own picture colour", () => {
+    for (const locale of ["vi", "en"] as const) expect(new Set(COURSE_SLUGS.map((slug) => courseContent(slug, locale).tint)).size).toBe(COURSE_SLUGS.length);
+  });
   it("Given a logo or a picture, Then its file is in public", () => {
     for (const slug of COURSE_SLUGS) {
       const { parts, product } = courseContent(slug, "vi");
@@ -86,6 +89,11 @@ describe("curriculum", () => {
     expect(totalHours([chapter(1, "2–3 giờ"), chapter(2, "4 giờ")])).toEqual({ min: 6, max: 7 });
     expect(totalHours([chapter(1), chapter(2, "một buổi")])).toBeNull();
     expect(totalHours([])).toBeNull();
+  });
+  it("Given a duration in minutes, Then the range reads the same in both languages, and hours are left alone", () => {
+    expect(parseMinutes("30 đến 45 phút")).toBe("30–45");
+    expect(parseMinutes("40 phút")).toBe("40");
+    expect(parseMinutes("3–4 giờ")).toBeNull();
   });
   it("Given an API without lessons yet, Then the count is 0", () => {
     expect(lessonCount([chapter(1), chapter(2, "3 giờ", 3)])).toBe(5);

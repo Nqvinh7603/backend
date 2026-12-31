@@ -12,6 +12,7 @@ const vi = {
     count: (n: number) => `${n} chương`,
     lessons: (n: number) => `${n} mục`,
     hours: (range: string) => `${range} giờ`,
+    minutes: (range: string) => `${range} phút`,
     part: (n: number, title: string) => `Phần ${n}. ${title}`,
     more: (planned: number) => `Khoá có ${planned} chương. Chương mới thêm vào sau, không thu thêm tiền.`,
     openAll: "Mở tất cả",
@@ -26,10 +27,10 @@ const vi = {
     draft: "Nháp",
   },
   index: {
-    metaTitle: "Khoá học backend, làm dự án thật",
-    metaDescription: "Khoá học backend thực chiến của SteelReed: Spring Boot xây ví điện tử rồi deploy lên AWS, Git và code review khi làm việc cùng AI agent. Bài chấm tự động ngay trên máy bạn.",
+    metaTitle: "Khoá học backend: Spring Boot, Git và review code",
+    metaDescription: "Các khoá học của SteelReed: làm ví điện tử với Spring Boot rồi deploy lên AWS, Git và GitHub khi đi làm, review code Spring Boot. Bài chấm tự động ngay trên máy bạn.",
     title: "Khoá học",
-    lead: "Mỗi chương có một bài thực hành làm trên máy của bạn. Chương 1 đọc miễn phí, không cần tài khoản.",
+    lead: "Mỗi chương có một bài thực hành trên máy của bạn. Chương 1 đọc miễn phí, không cần tài khoản.",
     open: "Xem khoá học",
     free: "Miễn phí",
     owned: "Đã có",
@@ -41,7 +42,6 @@ const vi = {
   howTitle: "Cách học một chương",
   needsTitle: "Cần biết và cài gì trước khi học",
   setupLink: "Xem hướng dẫn cài đặt",
-  freeCourse: "miễn phí",
   learners: (n: number) => `${n} người đã tham gia`,
   join: {
     title: "Khoá miễn phí",
@@ -115,7 +115,7 @@ const vi = {
     restBody: "Mua một lần để đọc hết và tải mã nguồn từng chương.",
   },
   unavailable: { title: "Chưa tải được khoá học", body: "Máy chủ không trả lời kịp. Tải lại trang sau ít giây." },
-  proBlock: { title: "Khoá học Spring Boot thực chiến: xây ví điện tử", body: "Mua một lần, giữ mãi. Mọi gói Pro Max đã gồm khoá học trong thời gian gói còn hạn, gói Pro thì không.", open: "Xem khoá học", price: "Giá" },
+  proBlock: { title: "Khoá học làm ví điện tử với Spring Boot, PostgreSQL và AWS", body: "Mua một lần, giữ mãi. Mọi gói Pro Max đã gồm khoá học trong thời gian gói còn hạn, gói Pro thì không.", open: "Xem khoá học", price: "Giá" },
 };
 
 type Strings = typeof vi;
@@ -132,6 +132,7 @@ const en: Strings = {
     count: (n) => (n === 1 ? "1 chapter" : `${n} chapters`),
     lessons: (n) => (n === 1 ? "1 lesson" : `${n} lessons`),
     hours: (range) => `${range} hours`,
+    minutes: (range) => `${range} minutes`,
     part: (n, title) => `Part ${n}. ${title}`,
     more: (planned) => `The course has ${planned} chapters. New ones are added later at no extra cost.`,
     openAll: "Expand all",
@@ -146,10 +147,10 @@ const en: Strings = {
     draft: "Draft",
   },
   index: {
-    metaTitle: "Backend courses built around real projects",
-    metaDescription: "Hands-on SteelReed backend courses: build an e-wallet with Spring Boot and deploy it to AWS, plus Git and code review for working with AI agents. Exercises are graded automatically on your machine.",
+    metaTitle: "Backend courses: Spring Boot, Git and code review",
+    metaDescription: "SteelReed courses: build an e-wallet with Spring Boot and deploy it to AWS, Git and GitHub at work, Spring Boot code review. Exercises are graded automatically on your machine.",
     title: "Courses",
-    lead: "Every chapter has an exercise to do on your own machine. Chapter 1 is free to read, no account needed.",
+    lead: "Every chapter has an exercise to do on your machine. Chapter 1 is free, no account needed.",
     open: "See the course",
     free: "Free",
     owned: "Yours",
@@ -161,7 +162,6 @@ const en: Strings = {
   howTitle: "How to study a chapter",
   needsTitle: "What to know and install first",
   setupLink: "See the setup guide",
-  freeCourse: "free",
   learners: (n) => `${n} learners`,
   join: {
     title: "Free course",
@@ -235,7 +235,7 @@ const en: Strings = {
     restBody: "One payment to read them all and download the code of each chapter.",
   },
   unavailable: { title: "The course did not load", body: "The server took too long to answer. Reload the page in a few seconds." },
-  proBlock: { title: "Hands-on Spring Boot course: build an e-wallet", body: "Sold on its own: pay once, keep it. Every Pro Max plan includes it while the plan runs, Pro does not.", open: "See the course", price: "Price" },
+  proBlock: { title: "Course: build an e-wallet with Spring Boot, PostgreSQL and AWS", body: "Sold on its own: pay once, keep it. Every Pro Max plan includes it while the plan runs, Pro does not.", open: "See the course", price: "Price" },
 };
 
 export const courseStrings = (locale: Locale): Strings => (locale === "vi" ? vi : en);

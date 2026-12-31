@@ -1,16 +1,19 @@
+import { cn } from "@/lib/utils";
 import type { CourseContent, ProductFigure } from "./catalog/types";
 
 // Ảnh, lệnh và con số thật lấy từ bản lời giải đang chạy. Nằm trong mục mà nó minh hoạ (product.place), không phải một mục riêng.
 export function CourseProduct({ product }: { product: NonNullable<CourseContent["product"]> }) {
+  const tables = product.figures.filter((figure) => figure.kind === "table").length;
   return (
     <div className="mt-8">
       <h3 className="text-item text-foreground">{product.title}</h3>
-      <p className="mt-1 text-ui text-pretty text-muted-foreground">{product.lead}</p>
-      <div className="mt-4 grid gap-8">
+      <p className="mt-1 text-desc text-pretty text-muted-foreground">{product.lead}</p>
+      {/* Hai bảng số nhỏ đứng cạnh nhau khi đủ rộng; ảnh và khung lệnh chiếm cả hàng. */}
+      <div className="mt-4 grid gap-x-6 gap-y-8 @min-[44rem]:grid-cols-2">
         {product.figures.map((figure) => (
-          <figure key={figure.caption} className="min-w-0">
+          <figure key={figure.caption} className={cn("min-w-0", (figure.kind !== "table" || tables === 1) && "@min-[44rem]:col-span-2")}>
             <Figure figure={figure} />
-            <figcaption className="mt-2 text-ui text-pretty text-foreground">{figure.caption}</figcaption>
+            <figcaption className="mt-2 text-ui text-pretty text-muted-foreground">{figure.caption}</figcaption>
           </figure>
         ))}
       </div>

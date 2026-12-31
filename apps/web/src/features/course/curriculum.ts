@@ -11,6 +11,12 @@ export function parseHours(duration: string): Hours | null {
   return match ? { min: Number(match[1]), max: Number(match[2] ?? match[1]) } : null;
 }
 
+// "30 đến 45 phút" thành "30–45". Dạng khác thì null.
+export function parseMinutes(duration: string): string | null {
+  const match = /^(\d+)(?:\s*(?:[–-]|đến)\s*(\d+))?\s*phút$/.exec(duration.trim());
+  return match ? match.slice(1).filter(Boolean).join("–") : null;
+}
+
 export function totalHours(chapters: ChapterInfo[]): Hours | null {
   const hours = chapters.map((chapter) => parseHours(chapter.duration));
   if (!hours.length || hours.some((item) => item === null)) return null;

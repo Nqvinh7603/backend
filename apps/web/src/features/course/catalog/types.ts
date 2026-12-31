@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 // Thêm khoá: thêm một file, thêm vào COURSES (catalog/index.ts) và COURSE_SLUGS (gate.ts). Trang danh sách, trang giới thiệu,
 // trang đọc và sitemap tự nhận. Giá, tên chương, số giờ đọc từ API, không viết ở đây.
 export type CoursePart = { from: number; to: number; title: string; logos: CourseLogo[] };
-// file: tên tệp trong public/icons/logos. color: màu của hãng, chỉ dùng cho nền ô.
+// file: tên tệp trong public/icons/logos. color: màu của hãng, chỉ dùng cho tint của khoá.
 export type CourseLogo = { file: string; label: string; color: string };
 
 export type ProductFigure =
@@ -20,11 +20,13 @@ export type CourseContent = {
   // Một câu trên thẻ ở trang danh sách.
   pitch: string;
   parts: CoursePart[];
-  outcome: { items: { title: string; body: string }[]; proof?: string };
+  // Màu nền rất nhạt của hình khoá học, lấy từ một công nghệ trong khoá. Mỗi khoá một màu khác nhau để phân biệt trong danh sách.
+  tint: string;
+  outcome: { title: string; body: string }[];
   // place: hình nằm trong mục "Học xong làm được gì" hay "Cách học một chương".
   product?: { place: "outcome" | "how"; title: string; lead: string; figures: ProductFigure[] };
   steps: { title: string; body: string }[];
-  needs: string[];
+  needs: { title: string; body: string }[];
   includes: string[];
   files: { starter: string; solution: string };
 };
