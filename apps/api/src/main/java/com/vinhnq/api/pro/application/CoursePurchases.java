@@ -9,6 +9,9 @@ public interface CoursePurchases {
 	/** May this member see and order courses now (the {@code course} feature flag)? */
 	boolean visibleTo(long userId);
 
+	/** Has the course at least one published chapter? A course that is announced in the tables only is not for sale. */
+	boolean published(String course);
+
 	/** Did this member buy the course (for good)? Reading it through Max does not count: buying it still adds something. */
 	boolean owns(long userId, String course);
 

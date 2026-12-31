@@ -23,7 +23,7 @@ import { cartHref } from "@/features/cart/href";
 import { bannerAudienceOf } from "@/features/banner/banner";
 import { offerDeal, offerFor, type BannerOffer } from "./banner-offer";
 import { paidThisWeekLine } from "./checkout-hints";
-import { AI_ANSWERS_PER_DAY } from "./limits";
+import { AI_ANSWERS_PER_DAY, DAILY_LIMITS, MAX_CONTENT, OTTO_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
 import type { PlanArtId } from "./plan-art";
 import { TRACE_FREE_PER_DAY } from "@/features/trace/limits";
@@ -53,12 +53,7 @@ type Row = { label: string; hint?: string; cells: Cell[]; tile?: { from: Tier; a
 // maxOnly: nhóm chỉ Pro Max có (Thực chiến), vẽ dòng tiêu đề khác các nhóm còn lại.
 type Group = { title: string; rows: Row[]; maxOnly?: boolean };
 
-// Số bài Max mở thêm, đếm từ nội dung API đang phục vụ (apps/api/src/main/resources/review-pr, incident-labs);
-// plans-compare.test.ts đếm lại thư mục để số trên thẻ không lệch khi thêm bài.
-export const MAX_CONTENT = { reviewPr: 30, incidentLabs: 5 } as const;
 const AI = AI_ANSWERS_PER_DAY;
-// Giới hạn mỗi ngày của Pro và Max (mặc định PRO_DAILY_LIMIT, CODE_RUNS_PER_DAY của API; test đối chiếu application.yml).
-export const DAILY_LIMITS = { proAnswers: 60, codeRuns: 200 } as const;
 const DL = DAILY_LIMITS;
 // Lượt thử mỗi ngày của tài khoản miễn phí (app.pro.trial.* của API).
 const TRIAL = DEFAULT_TRIAL_PER_DAY;
@@ -100,7 +95,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           title: "Pro Max khác Pro ở đâu",
           maxOnly: true,
           rows: [
-            { label: "Khoá học thực chiến", hint: "Hiện có khoá Spring Boot xây ví điện tử; khoá ra sau cũng nằm trong gói", cells: ["Mua riêng", "Mua riêng", "Có trong mọi gói Max"] },
+            { label: "Khoá học thực chiến", hint: "Khoá làm ví điện tử với Spring Boot, PostgreSQL và AWS; khoá ra sau cũng nằm trong gói", cells: ["Mua riêng", "Mua riêng", "Có trong mọi gói Max"] },
             ...(max > 0 ? [{ label: "Câu hỏi thực chiến senior", tile: TILES.senior, hint: "Sự cố production, hệ thống phân tán, hiệu năng", cells: [false, false, `${max} câu`] }] : []),
             { label: "Review PR", tile: TILES.reviewPr, hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.reviewPr} bài`] },
             { label: "Lab xử lý sự cố", tile: TILES.incident, hint: "Sự cố production giả lập", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.incidentLabs} lab`] },
@@ -147,7 +142,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             title: "Có AI hỗ trợ",
             rows: [
               { label: "Phỏng vấn thử có AI chấm", hint: "Chấm điểm, chỉ ý còn thiếu; hỏi xoáy thêm cần Pro", cells: [`${AI.free} câu/ngày`, `${AI.pro} câu/ngày`, `${AI.max} câu/ngày`] },
-              { label: "Hỏi Otto", hint: "Hỏi đáp dựa trên đáp án của SteelReed", cells: ["5 tin/ngày", "30 tin/ngày", "100 tin/ngày"] },
+              { label: "Hỏi Otto", hint: "Hỏi đáp dựa trên đáp án của SteelReed", cells: [`${OTTO_PER_DAY.free} tin/ngày`, `${OTTO_PER_DAY.pro} tin/ngày`, `${OTTO_PER_DAY.max} tin/ngày`] },
               { label: "Thẻ khoe điểm", hint: "Ảnh kết quả để đăng Threads, Facebook", cells: [true, true, true] },
             ],
           },
@@ -192,7 +187,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           title: "What Pro Max adds to Pro",
           maxOnly: true,
           rows: [
-            { label: "Hands-on courses", hint: "Today the Spring Boot e-wallet course; later courses are included too", cells: ["Sold separately", "Sold separately", "In every Max plan"] },
+            { label: "Hands-on courses", hint: "Build an e-wallet with Spring Boot, PostgreSQL and AWS; later courses are included too", cells: ["Sold separately", "Sold separately", "In every Max plan"] },
             ...(max > 0 ? [{ label: "Hands-on senior questions", tile: TILES.senior, hint: "Production incidents, distributed systems, performance", cells: [false, false, `${max} questions`] }] : []),
             { label: "Review PR", tile: TILES.reviewPr, hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", `All ${MC.reviewPr}`] },
             { label: "Incident labs", tile: TILES.incident, hint: "Simulated production incidents", cells: ["1 trial", "3 trials", `All ${MC.incidentLabs}`] },
@@ -239,7 +234,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             title: "With AI",
             rows: [
               { label: "AI-graded mock interview", hint: "Score and missing points; follow-ups need Pro", cells: [`${AI.free} answers/day`, `${AI.pro} answers/day`, `${AI.max} answers/day`] },
-              { label: "Ask Otto", hint: "Answers grounded in SteelReed's reference answers", cells: ["5 messages/day", "30 messages/day", "100 messages/day"] },
+              { label: "Ask Otto", hint: "Answers grounded in SteelReed's reference answers", cells: [`${OTTO_PER_DAY.free} messages/day`, `${OTTO_PER_DAY.pro} messages/day`, `${OTTO_PER_DAY.max} messages/day`] },
               { label: "Result cards", hint: "Shareable image for Threads, Facebook", cells: [true, true, true] },
             ],
           },

@@ -1,20 +1,19 @@
 "use client";
 
-import { BookMarked, CalendarDays, Check, Clock, Crown, GraduationCap, Layers, Loader2, PackageCheck, QrCode, RotateCcw, ScrollText, Store, Tag, X, type LucideIcon } from "lucide-react";
+import { CalendarDays, Check, Clock, Loader2, PackageCheck, QrCode, RotateCcw, ScrollText, Store, Tag, Trash2, Undo2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { OptionSelect } from "@/components/ui/option-select";
 import { reportFunnel } from "@/features/activation/funnel";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { LEGAL_PATHS } from "@/features/legal/content";
-import { NotebookCover, type CoverId } from "@/features/notebook/notebook-cover";
 import { isOpenOrder, planDetail } from "@/features/pro/checkout-flow";
 import { createNotebookOrder, getNotebookCatalog, type NotebookId } from "@/features/pro/notebooks";
+import { perMonthVnd } from "@/features/pro/plan-note";
 import { policyPath } from "@/features/pro/policy";
 import { proStrings } from "@/features/pro/strings";
 import { formatVnd, type ProOrder, type ProStatus } from "@/features/pro/types";
@@ -23,14 +22,17 @@ import { autoVoucher, isVoucherError, normalizeVoucher, percentOff, voucherCheck
 import { localePath, type Locale } from "@/lib/i18n";
 import { SITE_HOST } from "@/lib/seo";
 import { cn } from "@/lib/utils";
+import { ChoiceTiles } from "./choice-tiles";
 import { loadCatalog } from "./client";
+import { compareFor, nearest } from "./compare";
+import { CartCompare } from "./compare-table";
 import { cartHref, notebookCartHref, paymentHref } from "./href";
+import { ItemArt } from "./item-art";
 import { buildProducts, entryOf, findProduct, type CartCatalog, type CartKind, type CartNotebook, type CartProduct } from "./products";
 import { orderPolicies } from "./policies";
-import { cartFromQuery, parseCart, saveCart, useCartRaw } from "./store";
+import { cartFromQuery, parseCart, saveCart, useCartRaw, type CartEntry } from "./store";
 import { cartStrings } from "./strings";
 
-const ICONS: Record<CartKind, LucideIcon> = { pro: Crown, max: Crown, combo: Layers, course: GraduationCap, notebook: BookMarked };
 type PayWay = "bank" | "momo";
 const PAY_WAYS: PayWay[] = ["bank", "momo"];
 const KINDS: CartKind[] = ["pro", "max", "combo", "course", "notebook"];
@@ -84,6 +86,8 @@ function Cart({ locale, initial, raw }: Props & { raw: string }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [myBooks, setMyBooks] = useState<CartNotebook[] | null>(null);
   const [isPicking, setPicking] = useState(false);
+  // Món vừa xoá, giữ lại để hoàn tác cho tới khi chọn món khác hoặc rời trang.
+  const [removed, setRemoved] = useState<{ entry: CartEntry; name: string } | null>(null);
 
   const load = useCallback(() => {
     loadCatalog(locale)
@@ -142,39 +146,73 @@ function Cart({ locale, initial, raw }: Props & { raw: string }) {
     readAt || undefined,
   );
   const product = findProduct(products, entry);
-  const pick = (next: CartProduct) => {
+  const change = (next: CartProduct) => {
     saveCart(entryOf(next, next.takesVoucher ? entry?.voucher : undefined));
-    setPicking(false);
-    window.scrollTo({ top: 0 });
+    setRemoved(null);
   };
+  // Chọn từ danh sách hay từ bảng so sánh ở dưới: đưa về đầu đơn để thấy món và giá mới.
+  const pick = (next: CartProduct) => {
+    change(next);
+    setPicking(false);
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  const allBooks = (list: CartNotebook[]) => list.find((book) => book.id === "all")?.priceVnd;
+  const table = compareFor(locale, products, product, !myBooks || allBooks(myBooks) === allBooks(catalog.notebooks));
   if (!product) {
     // Món của thành viên (combo đã có, sổ tay đã mua) chỉ biết là hết bán khi đọc xong tài khoản.
     if (entry && !isReady) return <CartSkeleton />;
     return (
-      <section aria-labelledby="cart-empty" className="mt-8">
-        <h2 id="cart-empty" className="text-heading text-foreground">
-          {t.emptyTitle}
-        </h2>
-        <p className="mt-1 max-w-prose text-ui text-muted-foreground">{entry ? t.gone : t.emptyBody}</p>
+      <div className="mt-6 grid gap-8">
+        {removed && !entry && (
+          <UndoBar
+            text={t.removed(removed.name)}
+            action={t.undo}
+            onUndo={() => {
+              saveCart(removed.entry);
+              setRemoved(null);
+            }}
+          />
+        )}
+        <section aria-labelledby="cart-empty">
+          <h2 id="cart-empty" className="text-heading text-foreground">
+            {t.emptyTitle}
+          </h2>
+          <p className="mt-1 max-w-prose text-ui text-muted-foreground">{entry ? t.gone : t.emptyBody}</p>
+        </section>
+        {table && <CartCompare locale={locale} table={table} current={null} onPick={pick} />}
         <Picker locale={locale} products={products} current={null} onPick={pick} />
-      </section>
+      </div>
     );
   }
   return (
     <>
       <Steps labels={t.steps} title={t.stepsLabel} />
-      <OrderView key={product.key} locale={locale} product={product} variants={products.filter((item) => item.kind === product.kind)} onPick={pick} email={user?.email ?? null} status={status} isGuest={!user && !isLoading} isReady={isReady} voucher={voucher} isPicking={isPicking} onTogglePicker={() => setPicking((value) => !value)} onStale={reload}
+      <OrderView locale={locale} product={product} products={products} onChange={change} onRemove={() => (setRemoved({ entry: entryOf(product, entry?.voucher), name: product.name }), setPicking(false), saveCart(null))} email={user?.email ?? null} status={status} isGuest={!user && !isLoading} isReady={isReady} voucher={voucher} isPicking={isPicking} onTogglePicker={() => setPicking((value) => !value)} onStale={reload}
+        compare={(isBusy) => table && <CartCompare locale={locale} table={table} current={product} onPick={pick} disabled={isBusy} />}
         picker={
           isPicking && (
             <div id="cart-picker" className="mt-5 border-t border-border pt-5">
               <h3 className="text-item text-foreground">{t.changeTitle}</h3>
-              <p className="mt-1 max-w-prose text-ui text-muted-foreground">{t.changeBody}</p>
+              <p className="mt-1 mb-5 max-w-prose text-ui text-muted-foreground">{t.changeBody}</p>
               <Picker locale={locale} products={products} current={product.key} onPick={pick} />
             </div>
           )
         }
       />
     </>
+  );
+}
+
+// Xoá là xong ngay, không hỏi lại; lỡ tay thì hoàn tác. Con trỏ bàn phím nhảy tới nút này vì nút xoá vừa biến mất.
+function UndoBar({ text, action, onUndo }: { text: string; action: string; onUndo: () => void }) {
+  return (
+    <div role="status" className="fade-up flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-border bg-card px-4 py-3 text-ui text-foreground shadow-card">
+      <span className="min-w-0">{text}</span>
+      <Button autoFocus variant="outline" size="sm" className="max-md:h-11" onClick={onUndo}>
+        <Undo2 />
+        {action}
+      </Button>
+    </div>
   );
 }
 
@@ -202,14 +240,18 @@ function useVoucher(locale: Locale, isSignedIn: boolean, saved: string | undefin
   return { quote: mine?.quote, error: isAuto ? undefined : mine?.error, isChecking: isSignedIn && code !== null && !mine, isRejected: Boolean(mine?.error), isAuto, saved };
 }
 
-function OrderView({ locale, product, variants, onPick, email, status, isGuest, isReady, voucher, isPicking, picker, onTogglePicker, onStale }: { locale: Locale; product: CartProduct; variants: CartProduct[]; onPick: (product: CartProduct) => void; email: string | null; status: ProStatus | null; isGuest: boolean; isReady: boolean; voucher: Voucher; isPicking: boolean; picker: ReactNode; onTogglePicker: () => void; onStale: () => void }) {
+function OrderView({ locale, product, products, onChange, onRemove, email, status, isGuest, isReady, voucher, isPicking, picker, compare, onTogglePicker, onStale }: { locale: Locale; product: CartProduct; products: CartProduct[]; onChange: (product: CartProduct) => void; onRemove: () => void; compare: (isBusy: boolean) => ReactNode; email: string | null; status: ProStatus | null; isGuest: boolean; isReady: boolean; voucher: Voucher; isPicking: boolean; picker: ReactNode; onTogglePicker: () => void; onStale: () => void }) {
   const t = cartStrings(locale);
   const router = useRouter();
-  const [hasAgreed, setAgreed] = useState(() => readConsent() === product.key);
-  const [isAsked, setAsked] = useState(false);
+  // Đồng ý và lời báo lỗi gắn với đúng món: đổi món thì phải xem lại đơn và tích lại.
+  const [agreedKey, setAgreedKey] = useState(readConsent);
+  const [askedKey, setAskedKey] = useState<string | null>(null);
+  const hasAgreed = agreedKey === product.key;
+  const isAsked = askedKey === product.key;
   const [payWay, setPayWay] = useState<PayWay>("bank");
   const [isBusy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ key: string; text: string } | null>(null);
+  const error = failure?.key === product.key ? failure.text : null;
 
   // Đơn đã tạo thì dọn giỏ lúc rời trang, để màn không nháy về "giỏ trống" trong lúc chuyển sang mã QR.
   const isOrdered = useRef(false);
@@ -238,14 +280,14 @@ function OrderView({ locale, product, variants, onPick, email, status, isGuest, 
   const canOrder = isGuest || (isReady && status?.paymentsEnabled !== false && open?.status !== "PAID_CLAIMED");
 
   async function order() {
-    if (!hasAgreed) return setAsked(true);
+    if (!hasAgreed) return setAskedKey(product.key);
     if (isGuest) {
       writeConsent(product.key);
       const back = product.notebook ? notebookCartHref(locale, product.notebook) : cartHref(locale, product.plan, voucher.saved);
       return router.push(`${localePath(locale, "/login/")}?next=${encodeURIComponent(back)}`);
     }
     setBusy(true);
-    setError(null);
+    setFailure(null);
     reportFunnel("checkout_plan_selected", planDetail(product.plan));
     try {
       if (product.notebook) await createNotebookOrder(product.notebook as NotebookId | "all", locale);
@@ -257,129 +299,57 @@ function OrderView({ locale, product, variants, onPick, email, status, isGuest, 
       goToPayment();
     } catch (cause) {
       setBusy(false);
-      setError(orderError(locale, cause));
+      setFailure({ key: product.key, text: orderError(locale, cause) });
       onStale();
     }
   }
 
   return (
-    <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="min-w-0 rounded-2xl border border-border bg-card shadow-card">
-        <section aria-labelledby="cart-item" className="p-5 sm:p-6">
-          <h2 id="cart-item" className="text-item text-foreground">
-            {t.item}
-          </h2>
-          <div className="mt-4 flex items-start gap-4 sm:gap-5">
-            <ItemArt product={product} />
-            <div className="min-w-0 flex-1">
-              <h3 className="text-heading text-pretty text-foreground">{product.name}</h3>
-              <p className="mt-1 text-ui text-muted-foreground">
-                {t.kinds[product.kind]}, {product.term.toLocaleLowerCase(locale === "vi" ? "vi-VN" : "en-US")}
-              </p>
-              <p className="mt-4 text-ui font-medium text-foreground">{t.includes}</p>
-              <ul className="mt-1.5 grid gap-1.5">
-                {product.includes.map((line) => (
-                  <li key={line} className="flex gap-2 text-ui text-foreground">
-                    <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
-                    <span className="min-w-0">{line}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+    <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6">
+      <section aria-labelledby="cart-item" className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
+        <h2 id="cart-item" className="sr-only">
+          {t.item}
+        </h2>
+        <div className="flex items-start gap-4 sm:gap-6">
+          <ItemArt product={product} />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-heading text-pretty text-foreground">{product.name}</h3>
+            <p className="sr-only">{t.includes}</p>
+            <ul className="mt-2 grid gap-1.5">
+              {product.includes.map((line) => (
+                <li key={line} className="flex gap-2 text-ui text-foreground">
+                  <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+                  <span className="min-w-0">{line}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <dl className="mt-5 grid grid-cols-2 gap-4 rounded-xl bg-muted px-4 py-3 text-ui tabular-nums sm:grid-cols-4">
-            <Cell label={t.kind}>{product.isForever ? t.kinds[product.kind] : product.term}</Cell>
-            <Cell label={t.price}>
-              {formatVnd(product.price)}
-              {percent > 0 && <s className="block text-meta font-normal text-muted-foreground">{formatVnd(product.regular)}</s>}
-            </Cell>
-            <Cell label={t.quantity}>1</Cell>
-            <Cell label={t.amount} className="sm:text-right">
-              {formatVnd(product.price)}
-            </Cell>
-          </dl>
-          {variants.length > 1 && (
-            <div className="mt-4 max-w-sm">
-              <label htmlFor="cart-variant" className="text-ui font-medium text-foreground">
-                {t.variant}
-              </label>
-              <OptionSelect id="cart-variant" className="mt-1.5 h-11 md:h-10" disabled={isBusy} value={product.key} options={variants.map((item) => ({ value: item.key, label: `${item.name}: ${formatVnd(item.price)}` }))} onValueChange={(key) => onPick(variants.find((item) => item.key === key) ?? product)} />
-            </div>
-          )}
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="outline" aria-expanded={isPicking} aria-controls="cart-picker" disabled={isBusy} onClick={onTogglePicker}>
-              {isPicking ? t.keep : t.change}
-            </Button>
-            <Button variant="ghost" disabled={isBusy} onClick={() => saveCart(null)}>
-              <X />
-              {t.remove}
-            </Button>
-          </div>
-          {picker}
-        </section>
+        </div>
+        <Options locale={locale} product={product} products={products} onChange={onChange} disabled={isBusy} />
+        <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-border pt-4 text-ui tabular-nums sm:grid-cols-4">
+          <Cell label={t.kind}>{product.isForever ? t.kinds[product.kind] : product.term}</Cell>
+          <Cell label={t.price}>
+            {formatVnd(product.price)}
+            {percent > 0 && <s className="block text-meta font-normal text-muted-foreground">{formatVnd(product.regular)}</s>}
+          </Cell>
+          <Cell label={t.quantity}>1</Cell>
+          <Cell label={t.amount} className="sm:text-right">
+            {formatVnd(product.price)}
+          </Cell>
+        </dl>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="outline" aria-expanded={isPicking} aria-controls="cart-picker" disabled={isBusy} onClick={onTogglePicker}>
+            {isPicking ? t.keep : t.change}
+          </Button>
+          <Button variant="ghost" disabled={isBusy} onClick={onRemove}>
+            <Trash2 />
+            {t.remove}
+          </Button>
+        </div>
+        {picker}
+      </section>
 
-        <section aria-labelledby="cart-details" className="border-t border-border p-5 sm:p-6">
-          <h2 id="cart-details" className="text-item text-foreground">
-            {t.details}
-          </h2>
-          <dl className="mt-2 divide-y divide-border">
-            <Fact icon={PackageCheck} label={t.delivery} answer={t.deliveryHow}>
-              {email && <span className="wrap-anywhere">{t.deliverTo(email)} </span>}
-              {t.deliveryBody}
-            </Fact>
-            <Fact icon={Clock} label={t.deliveryTime} answer={t.deliveryTimeHow}>
-              {t.deliveryTimeBody}
-            </Fact>
-            <Fact icon={CalendarDays} label={t.term} answer={product.term}>
-              {product.isForever ? t.termForever : t.termTimed}
-            </Fact>
-            <Fact icon={Tag} label={t.promo} answer={percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}>
-              {percent > 0 ? t.promoBody : product.takesVoucher ? t.promoNoneBody : t.noVoucher}
-            </Fact>
-            <Fact
-              icon={QrCode}
-              label={t.payment}
-              answer={
-                <span role="radiogroup" aria-label={t.payment} className="flex flex-wrap gap-2">
-                  {PAY_WAYS.map((way) => (
-                    <button key={way} type="button" role="radio" aria-checked={way === payWay} onClick={() => setPayWay(way)} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-10", way === payWay ? "border-primary bg-primary-light" : "border-input hover:bg-item-hover")}>
-                      <span aria-hidden="true" className={cn("flex size-4 items-center justify-center rounded-full border", way === payWay ? "border-primary" : "border-border-strong")}>
-                        {way === payWay && <span className="size-2 rounded-full bg-primary" />}
-                      </span>
-                      {t.paymentHow[way]}
-                    </button>
-                  ))}
-                </span>
-              }
-            >
-              {t.paymentBody[payWay]}
-            </Fact>
-            <Fact icon={RotateCcw} label={t.cancel} answer={t.cancelHow}>
-              {t.cancelBody}
-              {isTimed && (
-                <>
-                  {" "}
-                  <TextLink href={policyPath(locale)}>{proStrings(locale).checkout.policy}</TextLink>
-                </>
-              )}
-            </Fact>
-            <Fact icon={ScrollText} label={t.policies}>
-              <span className="flex flex-wrap gap-x-4 gap-y-1.5">
-                {orderPolicies(locale).map((policy) => (
-                  <TextLink key={policy.href} href={policy.href}>
-                    {policy.label}
-                  </TextLink>
-                ))}
-              </span>
-            </Fact>
-            <Fact icon={Store} label={t.seller} answer={`SteelReed (${SITE_HOST})`}>
-              <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
-            </Fact>
-          </dl>
-        </section>
-      </div>
-
-      <section aria-labelledby="cart-total" className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-20">
+      <section aria-labelledby="cart-total" className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <h2 id="cart-total" className="text-item text-foreground">
           {t.summary}
         </h2>
@@ -416,7 +386,7 @@ function OrderView({ locale, product, variants, onPick, email, status, isGuest, 
             checked={hasAgreed}
             aria-invalid={isAsked && !hasAgreed}
             aria-describedby={isAsked && !hasAgreed ? "cart-consent-error" : undefined}
-            onCheckedChange={(value) => setAgreed(value === true)}
+            onCheckedChange={(value) => setAgreedKey(value === true ? product.key : null)}
           />
           <label htmlFor="cart-consent" className="min-w-0 cursor-pointer text-ui text-foreground">
             {t.consent.before}
@@ -444,6 +414,67 @@ function OrderView({ locale, product, variants, onPick, email, status, isGuest, 
         </Button>
         <p className="mt-2 text-meta text-muted-foreground">{isGuest ? t.signInNote : t.next}</p>
       </section>
+
+      <section aria-labelledby="cart-details" className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
+        <h2 id="cart-details" className="text-item text-foreground">
+          {t.details}
+        </h2>
+        <dl className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          <Fact icon={PackageCheck} label={t.delivery} answer={t.deliveryHow}>
+            {email && <span className="wrap-anywhere">{t.deliverTo(email)} </span>}
+            {t.deliveryBody}
+          </Fact>
+          <Fact icon={Clock} label={t.deliveryTime} answer={t.deliveryTimeHow}>
+            {t.deliveryTimeBody}
+          </Fact>
+          <Fact icon={CalendarDays} label={t.term} answer={product.term}>
+            {product.isForever ? t.termForever : t.termTimed}
+          </Fact>
+          <Fact icon={Tag} label={t.promo} answer={percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}>
+            {percent > 0 ? t.promoBody : product.takesVoucher ? t.promoNoneBody : t.noVoucher}
+          </Fact>
+          <Fact
+            icon={QrCode}
+            label={t.payment}
+            answer={
+              <span role="radiogroup" aria-label={t.payment} className="flex flex-wrap gap-2">
+                {PAY_WAYS.map((way) => (
+                  <button key={way} type="button" role="radio" aria-checked={way === payWay} onClick={() => setPayWay(way)} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-10", way === payWay ? "border-primary bg-primary-light" : "border-input hover:bg-item-hover")}>
+                    <span aria-hidden="true" className={cn("flex size-4 items-center justify-center rounded-full border", way === payWay ? "border-primary" : "border-border-strong")}>
+                      {way === payWay && <span className="size-2 rounded-full bg-primary" />}
+                    </span>
+                    {t.paymentHow[way]}
+                  </button>
+                ))}
+              </span>
+            }
+          >
+            {t.paymentBody[payWay]}
+          </Fact>
+          <Fact icon={RotateCcw} label={t.cancel} answer={t.cancelHow}>
+            {t.cancelBody}
+            {isTimed && (
+              <>
+                {" "}
+                <TextLink href={policyPath(locale)}>{proStrings(locale).checkout.policy}</TextLink>
+              </>
+            )}
+          </Fact>
+          <Fact icon={ScrollText} label={t.policies}>
+            <span className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {orderPolicies(locale).map((policy) => (
+                <TextLink key={policy.href} href={policy.href}>
+                  {policy.label}
+                </TextLink>
+              ))}
+            </span>
+          </Fact>
+          <Fact icon={Store} label={t.seller} answer={`SteelReed (${SITE_HOST})`}>
+            <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
+          </Fact>
+        </dl>
+      </section>
+      <div className="min-w-0 empty:hidden lg:col-span-2">{compare(isBusy)}</div>
     </div>
   );
 }
@@ -519,7 +550,7 @@ function VoucherBox({ locale, product, voucher, isGuest }: { locale: Locale; pro
 function Picker({ locale, products, current, onPick }: { locale: Locale; products: CartProduct[]; current: string | null; onPick: (product: CartProduct) => void }) {
   const t = cartStrings(locale);
   return (
-    <div className="mt-5 grid items-start gap-x-6 gap-y-8 md:grid-cols-2">
+    <div className="grid items-start gap-x-6 gap-y-8 md:grid-cols-2">
       {KINDS.map((kind) => {
         const items = products.filter((item) => item.kind === kind);
         if (!items.length) return null;
@@ -542,11 +573,6 @@ function Picker({ locale, products, current, onPick }: { locale: Locale; product
           </div>
         );
       })}
-      <p className="md:col-span-2">
-        <Link href={localePath(locale, "/pro/")} className={buttonVariants({ variant: "outline" })}>
-          {t.compare}
-        </Link>
-      </p>
     </div>
   );
 }
@@ -576,13 +602,45 @@ function Steps({ labels, title }: { labels: string[]; title: string }) {
   );
 }
 
-function ItemArt({ product }: { product: CartProduct }) {
-  const Icon = ICONS[product.kind];
-  if (product.notebook) return <NotebookCover id={product.notebook as CoverId} className="w-20 shrink-0 rounded-md sm:w-24" />;
+// Đổi món ngay trong đơn: gói thì chọn Pro hay Pro Max rồi chọn thời hạn, giá mỗi thời hạn hiện sẵn; loại khác thì mỗi món một ô.
+function Options({ locale, product, products, onChange, disabled }: { locale: Locale; product: CartProduct; products: CartProduct[]; onChange: (product: CartProduct) => void; disabled: boolean }) {
+  const t = cartStrings(locale);
+  const isPlan = product.kind === "pro" || product.kind === "max";
+  const same = products.filter((item) => item.kind === product.kind);
+  const tiers = (["pro", "max"] as const).filter((kind) => products.some((item) => item.kind === kind));
+  const toggle = (key: string) => onChange(products.find((item) => item.key === key) ?? product);
+  if (!isPlan && same.length < 2) return null;
   return (
-    <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground sm:size-20">
-      <Icon className="size-7 sm:size-9" strokeWidth={1.5} />
-    </span>
+    <div className="mt-6 grid gap-5">
+      {isPlan && tiers.length > 1 && (
+        <ChoiceTiles
+          name="cart-tier"
+          legend={t.tier}
+          aside={
+            <a href="#cart-compare" className="text-ui font-medium text-primary underline-offset-4 hover:underline">
+              {t.seeCompare}
+            </a>
+          }
+          value={product.kind}
+          choices={tiers.map((kind) => ({ value: kind, title: kind === "max" ? "Pro Max" : "Pro" }))}
+          onChange={(kind) => onChange(nearest(products, kind as CartKind, product.months) ?? product)}
+          disabled={disabled}
+          className="grid-cols-2"
+        />
+      )}
+      <ChoiceTiles
+        name="cart-variant"
+        legend={isPlan ? t.duration : t.variant}
+        value={product.key}
+        choices={same.map((item) => {
+          const monthly = item.months > 1 ? perMonthVnd(item.price, item.months) : null;
+          return { value: item.key, title: isPlan ? item.term : item.name, price: formatVnd(item.price), was: item.price < item.regular ? formatVnd(item.regular) : undefined, note: monthly ? t.perMonth(formatVnd(monthly)) : undefined };
+        })}
+        onChange={toggle}
+        disabled={disabled}
+        className={isPlan ? cn("grid-cols-2", same.length === 3 ? "sm:grid-cols-3" : same.length > 3 && "sm:grid-cols-4") : "sm:grid-cols-2"}
+      />
+    </div>
   );
 }
 
@@ -595,17 +653,17 @@ function Cell({ label, className, children }: { label: string; className?: strin
   );
 }
 
-// Mỗi dòng một câu hỏi của người mua: câu trả lời ngắn in đậm, giải thích nằm dưới.
+// Mỗi ô một câu hỏi của người mua: câu trả lời ngắn in đậm, giải thích nằm dưới.
 function Fact({ icon: Icon, label, answer, children }: { icon: LucideIcon; label: string; answer?: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid gap-x-6 gap-y-1 py-4 text-ui sm:grid-cols-[12rem_minmax(0,1fr)]">
-      <dt className="flex items-start gap-2.5 text-muted-foreground">
+    <div className="min-w-0 text-ui">
+      <dt className="flex items-start gap-2 text-muted-foreground">
         <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
         <span className="min-w-0">{label}</span>
       </dt>
-      <dd className="min-w-0 max-sm:pl-6.5">
+      <dd className="mt-1 min-w-0">
         {answer && <div className="font-semibold text-foreground">{answer}</div>}
-        <p className={cn("text-muted-foreground", answer && "mt-1")}>{children}</p>
+        <p className={cn("text-pretty text-muted-foreground", answer && "mt-0.5")}>{children}</p>
       </dd>
     </div>
   );

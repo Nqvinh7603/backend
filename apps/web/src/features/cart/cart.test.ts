@@ -5,6 +5,7 @@ import { orderPolicies } from "./policies";
 import { describe, expect, it } from "vitest";
 import type { VoucherQuote } from "@/features/pro/voucher";
 import { cartHref, isCartEntry, notebookCartHref, paymentHref } from "./href";
+import { compareFor, nearest, priceGap } from "./compare";
 import { buildProducts, entryOf, findProduct, type CartCatalog } from "./products";
 import { cartFromQuery, parseCart } from "./store";
 
@@ -89,5 +90,47 @@ describe("order terms", () => {
     const rows = Object.fromEntries(orderRows("vi", order));
     expect(rows).toMatchObject({ "Hàng hoá, dịch vụ": "Pro 3 tháng", "Số lượng": "1", "Thời hạn sử dụng": "3 tháng", "Khuyến mãi": "Mã TET20", "Đơn giá": "149.000đ", "Giảm giá": "-30.000đ", "Thuế": "Đã gồm trong giá", "Phí giao hàng": "0đ", "Tổng cộng": "119.000đ" });
     for (const label of ["Cách giao hàng", "Thời gian giao hàng", "Cách thanh toán"]) expect(rows[label]).toBeTruthy();
+  });
+});
+
+describe("comparison in the cart", () => {
+  const products = buildProducts("vi", catalog);
+  const item = (plan: string) => findProduct(products, { plan })!;
+  const columns = (plan: string | null) => compareFor("vi", products, plan ? item(plan) : null)?.columns.map((column) => column.key);
+
+  it("Given a plan, Then the other tier with the closest length stands next to it", () => {
+    expect(columns("PRO_3M")).toEqual(["PRO_3M", "MAX_3M"]);
+    expect(columns("PRO_7D")).toEqual(["PRO_7D", "MAX_3M"]);
+    expect(columns("MAX_3M")).toEqual(["PRO_3M", "MAX_3M"]);
+    expect(columns(null)).toEqual(["PRO_3M", "MAX_3M"]);
+    expect(nearest(products, "pro", 12)?.key).toBe("PRO_3M");
+  });
+  it("Given a course, a notebook or the combo, Then the items people hesitate between are shown", () => {
+    expect(columns("COURSE_EWALLET")).toEqual(["COURSE_EWALLET", "MAX_3M"]);
+    expect(columns("NB_SPRING")).toEqual(["notebook:spring", "notebook:all", "COMBO"]);
+    expect(columns("NB_ALL")).toEqual(["notebook:all", "COMBO"]);
+    expect(columns("COMBO")).toEqual(["COMBO", "PRO_3M", "notebook:all"]);
+  });
+  it("Given the combo, Then its saving is the real sum of the two prices on sale", () => {
+    expect(compareFor("vi", products, item("COMBO"))?.lead).toContain("218.000đ");
+    expect(compareFor("vi", products, item("COMBO"))?.lead).toContain("39.000đ");
+  });
+  it("Given a member who owns some notebooks, Then no price per notebook is shown", () => {
+    const labels = (isFullSet: boolean) => compareFor("vi", products, item("NB_SPRING"), isFullSet)!.rows.map((row) => row.label);
+    expect(labels(true)).toContain("Tính ra mỗi cuốn");
+    expect(labels(false)).not.toContain("Tính ra mỗi cuốn");
+  });
+  it("Given only one item to show, Then there is no table", () => {
+    const onlyPro = buildProducts("en", { ...catalog, plans: catalog.plans.filter((plan) => plan.tier === "PRO"), combo: null, notebooks: [] });
+    expect(compareFor("en", onlyPro, onlyPro[0])).toBeNull();
+  });
+  it("Given two prices, Then the gap says more or less; every row has a cell per column", () => {
+    expect(priceGap("vi", item("MAX_3M"), item("PRO_3M"))).toBe("Thêm 230.000đ");
+    expect(priceGap("vi", item("PRO_7D"), item("PRO_3M"))).toBe("Bớt 100.000đ");
+    expect(priceGap("vi", item("PRO_3M"), item("PRO_3M"))).toBeNull();
+    for (const product of products) {
+      const table = compareFor("en", buildProducts("en", catalog), product)!;
+      for (const row of table.rows) expect(row.cells).toHaveLength(table.columns.length);
+    }
   });
 });

@@ -1,7 +1,7 @@
 import "server-only";
 import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
 import { POLICY_SLUGS } from "@/features/pro/policy";
-import { COURSE_SLUGS, coursePath } from "@/features/course/gate";
+import { COURSE_SLUGS, coursePath, type CourseSlug } from "@/features/course/gate";
 import { getGroupSummaries, getPublicQuestionSlugs, getTopicSlugs } from "@/features/interview/server/catalog";
 import { getStages } from "@/features/learn/server/content";
 import { lessonPath } from "@/features/learn/types";
@@ -51,10 +51,12 @@ const learn: SitemapSource = {
   entries: async (locale) => (await getStages(locale)).flatMap((stage) => stage.lessons.map((lesson) => ({ path: lessonPath(lesson.slug) }))),
 };
 
-// Khoá học: trang giới thiệu và chương 1 (đọc trọn không cần tài khoản).
+// Khoá học: trang giới thiệu và chương 1 (đọc trọn không cần tài khoản). Sitemap dựng lúc build, không hỏi API được, nên khoá chưa
+// đăng chương nào (trang trả 404) ghi ở đây; đăng chương rồi thì xoá khỏi danh sách.
+const UNPUBLISHED_COURSES: readonly CourseSlug[] = ["enterprise"];
 const courses: SitemapSource = {
   name: "courses",
-  entries: async () => COURSE_SLUGS.flatMap((slug) => [{ path: coursePath(slug) }, { path: coursePath(slug, 1) }]),
+  entries: async () => COURSE_SLUGS.filter((slug) => !UNPUBLISHED_COURSES.includes(slug)).flatMap((slug) => [{ path: coursePath(slug) }, { path: coursePath(slug, 1) }]),
 };
 
 const vocab: SitemapSource = {

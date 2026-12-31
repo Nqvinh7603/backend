@@ -14,8 +14,9 @@ const PLANS = [
 ];
 const ORDER = { code: "SRMAU01", plan: COURSE.code, planName: COURSE.name, tier: "COURSE", amountVnd: 99_000, regularPriceVnd: 99_000, promo: false, months: 0, days: 0, status: "PENDING", createdAt: "2026-12-13T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z", qrPayload: "00020101021238570010A000000727012700069704220113VQRQAABBCCDD0208QRIBFTTA53037045405990005802VN62110807SRMAU016304ABCD", accountName: "STEELREED", memo: "SRMAU01" };
 
-type Role = "guest" | "member" | "buyer" | "max" | "staff" | "noflag";
-type Shop = { order: typeof ORDER | null; owned: boolean; entitlement?: object | null; lifetime?: boolean };
+// next: thấy khoá "enterprise" như đã đăng chương (mock-course.mjs); mọi vai khác thấy nó chưa có chương nào.
+type Role = "guest" | "next" | "member" | "buyer" | "max" | "staff" | "noflag";
+type Shop = { order: typeof ORDER | null; owned: boolean; entitlement?: object | null; lifetime?: boolean; courses?: object[] };
 
 async function as(page: Page, baseURL: string, role: Role, shop: Shop = { order: null, owned: false }) {
   const calls: { method: string; path: string; body: unknown }[] = [];
@@ -33,12 +34,13 @@ async function as(page: Page, baseURL: string, role: Role, shop: Shop = { order:
     }
     // Bấm trước khi biết là khách: nút gửi luôn, API thật trả 401 rồi trang mới đưa đi đăng nhập.
     if (path.endsWith("/join") && role === "guest") return route.fulfill({ status: 401, json: { error: "unauthenticated" } });
-    if (path === "/api/pro/status") return route.fulfill({ json: { tier: "MEMBER", bypass: false, entitlement: shop.entitlement ?? null, lifetime: shop.lifetime, request: null, paymentsEnabled: true, autoConfirm: true, plans: PLANS, order: shop.order, course: shop.owned ? null : COURSE } });
+    if (path === "/api/pro/status") return route.fulfill({ json: { tier: "MEMBER", bypass: false, entitlement: shop.entitlement ?? null, lifetime: shop.lifetime, request: null, paymentsEnabled: true, autoConfirm: true, plans: PLANS, order: shop.order, course: shop.owned ? null : COURSE, ...(shop.courses ? { courses: shop.courses } : {}) } });
     // Ưu đãi đang chạy tự áp mã của nó; API thật luôn trả danh sách gói.
     if (path.startsWith("/api/pro/vouchers/")) return route.fulfill({ json: { code: path.split("/").pop(), plans: [] } });
     if (path === "/api/pro/plans") return route.fulfill({ json: { plans: PLANS, combo: null, deals: [] } });
     // Giỏ hàng đọc khoá đang bán (HTML dựng lúc build không có giá).
     if (path === "/api/courses/ewallet") return route.fulfill({ json: { slug: "ewallet", title: COURSE.name, plan: COURSE.code, priceVnd: COURSE.priceVnd, listPriceVnd: COURSE.priceVnd } });
+    if (path === "/api/me/notifications/unread") return route.fulfill({ json: { unread: 0 } });
     if (path.endsWith("/done")) return route.fulfill({ status: 204 });
     return route.fulfill({ json: path.includes("/pro/orders") ? [] : {} });
   });
@@ -155,8 +157,11 @@ test("Given the wallet in the page, When a request is resent, Then only the miss
   await as(page, baseURL!, "guest");
   await page.goto(LANDING);
   const status = page.getByRole("figure", { name: "Ví" }).getByRole("status");
-  await page.getByRole("button", { name: "Chuyển 50.000đ" }).click();
-  await expect(status).toContainText("cộng lại bằng 0");
+  // Bấm trước khi trang chạy xong script thì chưa có gì xảy ra: bấm lại.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Chuyển 50.000đ" }).click();
+    await expect(status).toContainText("cộng lại bằng 0", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   await page.getByRole("button", { name: "Gửi lại lệnh vừa rồi" }).click();
   await expect(status).toContainText("không ghi thêm dòng nào");
   await page.getByRole("switch", { name: "Khoá idempotency" }).click();
@@ -188,6 +193,37 @@ test("Given a member, When they buy, Then checkout shows the course order withou
   shop.owned = true;
   await expect(page.getByRole("heading", { name: "Khoá học đã mở" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("link", { name: "Vào khoá học" })).toHaveAttribute("href", LANDING);
+});
+
+test("Given two paid courses, When one is paid, Then that one opens although the other is still for sale", async ({ page, baseURL }) => {
+  const other = { ...COURSE, code: "COURSE_COMPANY", slug: "enterprise", name: "Khoá học mẫu hai" };
+  const shop: Shop = { order: null, owned: false, courses: [other, COURSE] };
+  await as(page, baseURL!, "member", shop);
+  await page.goto("/me/pro/?plan=COURSE_EWALLET");
+  await placeOrder(page);
+  await expect(page.getByRole("radio", { name: /Khoá học mẫu\s*99/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: /Khoá học mẫu hai/ })).toHaveAttribute("aria-checked", "false");
+  shop.order = null;
+  shop.owned = true;
+  shop.courses = [other];
+  await expect(page.getByRole("link", { name: "Vào khoá học" })).toHaveAttribute("href", LANDING, { timeout: 15_000 });
+});
+
+test("Given a course without a published chapter, Then it shows the not-found page and is not in the list, until its first chapter is out", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  // Khung trang gửi đi trước khi API trả lời nên mã vẫn là 200; máy tìm kiếm được báo noindex.
+  await page.goto("/courses/enterprise/");
+  await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
+  await expect(page.getByRole("heading", { name: /Làm dự án công ty/ })).toHaveCount(0);
+  await page.goto("/courses/");
+  await expect(page.getByRole("article")).toHaveCount(3);
+  await page.context().addCookies([{ name: "SESSION", value: "valid-course-next-1", url: baseURL! }]);
+  await page.goto("/courses/");
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await page.getByRole("link", { name: "Xem khoá học: Làm dự án công ty với Spring Boot" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Làm dự án công ty/);
+  await page.getByRole("button", { name: "Yêu cầu sửa" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Đúng. Bản cũ vẫn ghi vào cột customer." })).toBeVisible();
 });
 
 test("Given a lifetime Pro member, When they open the course link, Then they can still buy the course", async ({ page, baseURL }) => {
@@ -299,6 +335,9 @@ async function pressUntil(page: Page, name: string, url: RegExp) {
 
 const VIEWS = [
   { name: "index", role: "guest", path: "/courses/" },
+  { name: "index-next", role: "next", path: "/courses/" },
+  { name: "landing-enterprise", role: "next", path: "/courses/enterprise/" },
+  { name: "landing-enterprise-en", role: "next", path: "/en/courses/enterprise/" },
   { name: "setup", role: "guest", path: "/courses/setup/" },
   { name: "git-guest", role: "guest", path: "/courses/git/" },
   { name: "git-joined", role: "buyer", path: "/courses/git/" },

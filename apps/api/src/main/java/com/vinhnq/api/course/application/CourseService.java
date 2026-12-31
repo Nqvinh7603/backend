@@ -66,7 +66,8 @@ public class CourseService {
 		Course course = require(slug);
 		CourseAccess access = access(course, userId);
 		List<Chapter.Info> chapters = courses.chapters(slug).stream().filter(c -> c.published() || access.staff()).toList();
-		Plan plan = course.free() ? null : payments.plan(course.planCode()).filter(Plan::active).orElse(null);
+		boolean onSale = !course.free() && chapters.stream().anyMatch(Chapter.Info::published);
+		Plan plan = onSale ? payments.plan(course.planCode()).filter(Plan::active).orElse(null) : null;
 		int count = enrollments.count(slug);
 		return new Outline(course, plan, chapters, access,
 				userId == null ? List.of() : courses.done(userId, slug), userId != null && enrollments.joined(userId, slug),

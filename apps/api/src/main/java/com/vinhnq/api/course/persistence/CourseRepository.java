@@ -44,6 +44,14 @@ public class CourseRepository {
 			.optional();
 	}
 
+	/** At least one published chapter: the course can be read, so it can be sold. */
+	public boolean published(String slug) {
+		return jdbc.sql("select exists(select 1 from course_chapter where course = :slug and published)")
+			.param("slug", slug)
+			.query(Boolean.class)
+			.single();
+	}
+
 	// --- chapters -------------------------------------------------------------------------------------------
 
 	/** Every chapter in order, drafts too, without its text. */

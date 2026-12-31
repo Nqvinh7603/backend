@@ -9,7 +9,7 @@ import type { CartEntry } from "./store";
 export type CartKind = "pro" | "max" | "combo" | "course" | "notebook";
 export type CartCourse = { slug: string; plan: string; name: string; priceVnd: number; listPriceVnd: number };
 export type CartNotebook = { id: string; plan: string; name: string; priceVnd: number };
-export type CartProduct = { key: string; plan: string; notebook?: string; course?: string; kind: CartKind; name: string; price: number; regular: number; term: string; isForever: boolean; includes: string[]; voucher?: string; takesVoucher: boolean };
+export type CartProduct = { key: string; plan: string; notebook?: string; course?: string; kind: CartKind; name: string; price: number; regular: number; term: string; months: number; isForever: boolean; includes: string[]; voucher?: string; takesVoucher: boolean };
 
 const TEXT = {
   vi: {
@@ -51,15 +51,16 @@ export function buildProducts(locale: Locale, catalog: CartCatalog, quote?: Vouc
       price,
       regular,
       term: isLifetime(plan) ? t.forever : isDayPlan(plan) ? t.days(plan.days!) : t.months(plan.months),
+      months: isLifetime(plan) || isDayPlan(plan) ? 0 : plan.months,
       isForever: isLifetime(plan),
       includes: [...(isMax ? t.max : t.pro)],
       voucher: quote && applied === "voucher" && !error ? quote.code : undefined,
       takesVoucher: true,
     };
   });
-  const combo = catalog.combo ? [comboAsPlan(catalog.combo)].map((plan): CartProduct => ({ key: plan.code, plan: plan.code, kind: "combo", name: plan.name, price: plan.priceVnd, regular: plan.priceVnd, term: t.months(plan.months), isForever: false, includes: t.combo(plan.months), takesVoucher: false })) : [];
-  const courses = catalog.courses.map((course): CartProduct => ({ key: course.plan, plan: course.plan, course: course.slug, kind: "course", name: course.name, price: course.priceVnd, regular: Math.max(course.listPriceVnd, course.priceVnd), term: t.forever, isForever: true, includes: [...t.course], takesVoucher: false }));
-  const notebooks = catalog.notebooks.map((book): CartProduct => ({ key: `notebook:${book.id}`, plan: book.plan, notebook: book.id, kind: "notebook", name: book.name, price: book.priceVnd, regular: book.priceVnd, term: t.forever, isForever: true, includes: [...(book.id === "all" ? t.notebooks : t.notebook)], takesVoucher: false }));
+  const combo = catalog.combo ? [comboAsPlan(catalog.combo)].map((plan): CartProduct => ({ key: plan.code, plan: plan.code, kind: "combo", name: plan.name, price: plan.priceVnd, regular: plan.priceVnd, term: t.months(plan.months), months: plan.months, isForever: false, includes: t.combo(plan.months), takesVoucher: false })) : [];
+  const courses = catalog.courses.map((course): CartProduct => ({ key: course.plan, plan: course.plan, course: course.slug, kind: "course", name: course.name, price: course.priceVnd, regular: Math.max(course.listPriceVnd, course.priceVnd), term: t.forever, months: 0, isForever: true, includes: [...t.course], takesVoucher: false }));
+  const notebooks = catalog.notebooks.map((book): CartProduct => ({ key: `notebook:${book.id}`, plan: book.plan, notebook: book.id, kind: "notebook", name: book.name, price: book.priceVnd, regular: book.priceVnd, term: t.forever, months: 0, isForever: true, includes: [...(book.id === "all" ? t.notebooks : t.notebook)], takesVoucher: false }));
   return [...plans.filter(({ kind }) => kind === "pro"), ...plans.filter(({ kind }) => kind === "max"), ...combo, ...courses, ...notebooks];
 }
 

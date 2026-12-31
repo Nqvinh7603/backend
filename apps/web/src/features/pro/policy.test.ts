@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { notebookPrices, policyPath, policyStrings, priceRows, showAiInterview } from "./policy";
 import type { ProPlan } from "./types";
-import { DAILY_LIMITS } from "./plans-compare";
+import { DAILY_LIMITS } from "./limits";
 
 describe("Plan policy page (/pro/chinh-sach/, /en/pro/policy/)", () => {
   it("given each language, then the page has its own slug", () => {

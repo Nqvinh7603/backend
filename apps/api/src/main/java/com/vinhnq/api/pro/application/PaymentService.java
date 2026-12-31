@@ -462,18 +462,24 @@ public class PaymentService implements PaymentConfirmation {
 	public record CourseOffer(Plan plan, int listPriceVnd) {
 	}
 
-	/** The course this member may buy at checkout: empty while courses are hidden from them, or once they own it. */
+	/** The courses this member may buy at checkout: none while courses are hidden from them, never one they own. */
 	@Transactional(readOnly = true)
-	public Optional<CourseOffer> course(long userId) {
+	public List<CourseOffer> courses(long userId) {
 		if (!courses.visibleTo(userId)) {
-			return Optional.empty();
+			return List.of();
 		}
+		return coursesOnSale().stream().filter(o -> !courses.owns(userId, o.plan().course())).toList();
+	}
+
+	/** Every course on sale now, whoever asks. A course without a published chapter is not sold. */
+	@Transactional(readOnly = true)
+	public List<CourseOffer> coursesOnSale() {
 		Instant now = clock.instant();
 		return payments.plans(now)
 			.stream()
-			.filter(p -> p.isCourse() && p.onSale(now) && !courses.owns(userId, p.course()))
-			.findFirst()
-			.map(p -> new CourseOffer(p, courses.listPrice(p.course())));
+			.filter(p -> p.isCourse() && p.onSale(now) && courses.published(p.course()))
+			.map(p -> new CourseOffer(p, courses.listPrice(p.course())))
+			.toList();
 	}
 
 	/** Cached copy of {@link #notebookPlans()} for the public catalog; evicted with the price list. */
@@ -547,7 +553,7 @@ public class PaymentService implements PaymentConfirmation {
 			// Sổ tay chưa mở bán: chỉ chủ site đặt được; với người khác gói này như không tồn tại.
 			.filter(p -> !p.isNotebook() || notebookAccess.visibleTo(user.id()))
 			// Khoá học chưa ra mắt: chỉ nhân sự xem trước mới đặt được; với người khác gói này như không tồn tại.
-			.filter(p -> !p.isCourse() || courses.visibleTo(user.id()))
+			.filter(p -> !p.isCourse() || courses.visibleTo(user.id()) && courses.published(p.course()))
 			.orElseThrow(() -> new InvalidInputException("Unknown plan " + planCode));
 		String voucherCode = Voucher.normalize(rawVoucher);
 		locks.lockUser(user.id());

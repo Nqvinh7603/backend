@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AI_ANSWERS_PER_DAY } from "./limits";
+import { AI_ANSWERS_PER_DAY, MAX_CONTENT } from "./limits";
 import { withDeals } from "./auto-deal";
-import { compareGroups, MAX_CONTENT, maxPlanToOpen } from "./plans-compare";
+import { compareGroups, maxPlanToOpen } from "./plans-compare";
 import type { ProPlan } from "./types";
 
 // Thẻ Pro Max ghi số bài thật: đếm lại thư mục nội dung API đang phục vụ và hạn mức AI mặc định của API.

@@ -35,6 +35,7 @@ async function mock(page: Page, { signedIn = false, status = {} as object } = {}
       order = { code: "SRTEST1", plan: path.includes("notebooks") ? "NB_JAVA_CORE" : "PRO_3M", planName: "Pro 3 tháng", amountVnd: 119_000, months: 3, status: "PENDING", tier: "PRO", createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString(), qrPayload: "00020101021238570010A00000072701270006970422011300000000000000208QRIBFTTA53037045802VN6304ABCD", memo: "SRTEST1" };
       return route.fulfill({ status: 201, json: order });
     }
+    if (path === "/api/me/notifications/unread") return route.fulfill({ json: { unread: 0 } });
     return route.fulfill({ json: path === "/api/pro/orders" ? [] : {} });
   });
   return calls;
@@ -82,7 +83,50 @@ test("đổi món, bỏ món, icon trên thanh đầu trang theo giỏ", async (
   await expect(total(page)).toHaveText("199.000đ");
   await page.getByRole("button", { name: "Xoá khỏi giỏ" }).click();
   await expect(page.getByRole("heading", { name: "Giỏ hàng đang trống" })).toBeVisible();
+  await expect(page.getByText("Đã xoá Pro 12 tháng khỏi giỏ.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Giỏ hàng", exact: true })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-removed.png`, fullPage: true });
+  await expect(page.getByRole("button", { name: "Hoàn tác" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(total(page)).toHaveText("199.000đ");
+  await expect(page.getByRole("link", { name: "Giỏ hàng, có 1 món" })).toBeVisible();
 });
+
+test("đổi thời hạn và gói ngay trong đơn; bảng so sánh đổi được món; đổi món thì phải đồng ý lại", async ({ page, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page, baseURL!);
+  await mock(page, { signedIn: true });
+  await page.goto("/cart/?plan=PRO_3M&voucher=TET20");
+  await expect(total(page)).toHaveText("119.000đ");
+  await consent(page).click();
+  await page.getByRole("radio", { name: /^7 ngày/ }).check();
+  await expect(total(page)).toHaveText("19.000đ");
+  await expect(consent(page)).not.toBeChecked();
+  // Phím mũi tên đi tiếp trong nhóm, con trỏ không bị mất khi giá đổi.
+  await page.keyboard.press("ArrowRight");
+  await expect(total(page)).toHaveText("119.000đ");
+  await expect(page.getByRole("radio", { name: /^3 tháng/ })).toBeFocused();
+  await page.getByRole("radio", { name: "Pro Max", exact: true }).check();
+  await expect(total(page)).toHaveText("349.000đ");
+  const table = page.getByRole("region", { name: "Pro hay Pro Max?" });
+  await expect(table).toContainText("Đang chọn");
+  await expect(table).toContainText("Bớt 230.000đ");
+  await table.getByRole("button", { name: "Chọn Pro 3 tháng" }).click();
+  await expect(total(page)).toHaveText("119.000đ");
+  await expect(table).toContainText("Thêm 230.000đ");
+});
+
+for (const [width, query] of [[390, "notebook=java-core"], [390, "plan=MAX_1M"], [1243, "notebook=java-core"], [1440, "plan=MAX_1M"]] as const) {
+  test(`${width}px ${query}: bảng so sánh không làm trang cuộn ngang`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 900 });
+    await mock(page);
+    await page.goto(`/cart/?${query}`);
+    await expect(page.locator("#cart-compare")).toBeVisible();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/cart-compare-${width}-${query.split("=")[1]}.png`, fullPage: true });
+  });
+}
 
 test("đăng nhập xong: ô vẫn tích, mã được trừ, đặt hàng tạo đúng một đơn rồi hiện mã QR, giỏ trống", async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
