@@ -22,9 +22,9 @@ CHƯA ĐẠT bài 03: còn 5 trên 9 mục`;
 
 export const git: CourseEntry = {
   vi: {
-    metaTitle: "Khoá học Git và GitHub miễn phí cho người dùng AI agent",
+    metaTitle: "Khoá học miễn phí: Git và GitHub thực chiến khi làm việc cùng AI agent",
     metaDescription: "Khoá Git và GitHub miễn phí cho lập trình viên làm cùng AI agent: đọc diff, xử lý conflict, khôi phục code, dùng worktree và cấu hình CI. Bài tập chấm tự động trên máy bạn, đã chạy trên macOS và Linux.",
-    title: "Git và GitHub khi làm cùng AI agent",
+    title: "Git và GitHub thực chiến khi làm việc cùng AI agent",
     lead: "Khoá học về cách kiểm tra code do AI agent viết: đọc diff, xử lý conflict, khôi phục code bị hỏng và dùng CI để chặn lỗi trước khi merge vào main.",
     pitch: "Đọc diff trước khi nhận code của agent, xử lý conflict và khôi phục code bị hỏng. Không cần biết Java.",
     parts: [
@@ -56,9 +56,9 @@ export const git: CourseEntry = {
     files: { starter: "Bộ bài tập", solution: "Lời giải" },
   },
   en: {
-    metaTitle: "Free Git and GitHub course for working with AI agents",
+    metaTitle: "Free course: hands-on Git and GitHub for working with AI agents",
     metaDescription: "A free Git and GitHub course for developers who work with AI agents: read the diff before you accept it, resolve conflicts, recover code, worktrees for several agents, CI. Exercises are graded on your machine and were run on macOS and Linux.",
-    title: "Git and GitHub with AI agents",
+    title: "Hands-on Git and GitHub for working with AI agents",
     lead: "A course on checking code written by AI agents: read diffs, resolve conflicts, recover broken code, and use CI to stop mistakes before they are merged into main.",
     pitch: "Read the diff before you accept an agent's code, resolve conflicts and recover broken code. No Java needed.",
     parts: [

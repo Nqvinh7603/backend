@@ -40,8 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <pre>
  * Who                         chapter 1   chapter 2 (text, zip)
  * guest / member / Pro        yes         403 course_required
- * Max bought as MAX_1M        yes         403
- * Max bought as MAX_3M / 12M  yes         yes while it runs; 403 once expired or revoked, or before it starts
+ * Max bought (1, 3, 12 mo.)  yes         yes while it runs; 403 once expired or revoked, or before it starts
  * gifted Max                  yes         403
  * buyer                       yes         yes, for good
  * anyone, flag STAFF          404         404 (staff: yes)
@@ -316,9 +315,13 @@ class CourseApiTest extends IntegrationTestSupport {
 		expectPaidChapterClosed(pro);
 	}
 
+	/** Since V104 every paid Max plan opens the course, the one-month plan included. */
 	@Test
-	void givenMaxBoughtForOneMonth_thenPaidChapterClosed() throws Exception {
-		expectPaidChapterClosed(maxMember("MAX_1M"));
+	void givenMaxBoughtForOneMonth_thenOpenWhileItRuns() throws Exception {
+		AppUser max = maxMember("MAX_1M");
+		expectPaidChapterOpen(max);
+		read(max, "").andExpect(jsonPath("$.access.owned").value(false))
+			.andExpect(jsonPath("$.access.maxUntil").isNotEmpty());
 	}
 
 	@Test
@@ -345,13 +348,13 @@ class CourseApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenThreeMonthsQueuedAfterOneMonth_thenClosedUntilItStarts() throws Exception {
+	void givenThreeMonthsQueuedAfterOneMonth_thenOpenAcrossBothPeriods() throws Exception {
 		AppUser max = maxMember("MAX_1M");
 		buy(max, "MAX_3M");
 
-		expectPaidChapterClosed(max);
-		read(max, "").andExpect(jsonPath("$.access.maxFrom").isNotEmpty())
-			.andExpect(jsonPath("$.access.maxUntil").doesNotExist());
+		expectPaidChapterOpen(max);
+		read(max, "").andExpect(jsonPath("$.access.maxUntil").isNotEmpty())
+			.andExpect(jsonPath("$.access.maxFrom").doesNotExist());
 	}
 
 	@Test

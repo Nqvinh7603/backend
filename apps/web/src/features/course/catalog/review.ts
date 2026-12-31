@@ -10,9 +10,9 @@ const LOGOS_EN = { ...LOGOS, java: { ...LOGOS.java, label: "JUnit and ArchUnit" 
 // Kết quả chạy tools/prove.sh của khoá, ngày 29/12/2026 (H2, Spring Boot 4.2.1, Java 25).
 export const review: CourseEntry = {
   vi: {
-    metaTitle: "Khoá học miễn phí: review code Spring Boot do AI viết",
+    metaTitle: "Khoá học miễn phí: code review thực chiến với pull request do AI viết",
     metaDescription: "Sáu bài ngắn, mỗi bài một pull request do AI agent viết: mọi test đều xanh mà vẫn sai tiền, mất vé, chậm vì N+1 hoặc lộ dữ liệu. Bạn viết test bắt lỗi rồi sửa trên dự án Spring Boot tải về.",
-    title: "Review code do AI viết",
+    title: "Code review thực chiến: duyệt pull request do AI viết",
     lead: "Sáu pull request của AI agent trên một API đặt vé Spring Boot. Test nào cũng xanh nhưng PR nào cũng có lỗi. Bạn tìm lỗi, viết test chứng minh rồi sửa.",
     pitch: "Tìm lỗi trong sáu PR Spring Boot mà mọi test đều xanh: sai tiền, mất vé, N+1, lộ dữ liệu. Cần biết Java và Spring Boot cơ bản.",
     parts: [
@@ -59,9 +59,9 @@ export const review: CourseEntry = {
     files: { starter: "Dự án và 6 PR", solution: "Lời giải" },
   },
   en: {
-    metaTitle: "Free course: reviewing Spring Boot code written by AI",
+    metaTitle: "Free course: hands-on code review of pull requests written by AI",
     metaDescription: "Six short lessons, each with a pull request written by an AI agent: every test passes, yet the total is wrong, tickets vanish, queries multiply or data leaks. Write the test that catches it, then fix it in a Spring Boot project.",
-    title: "Reviewing code written by AI",
+    title: "Hands-on code review: pull requests written by AI",
     lead: "Six pull requests from an AI agent on a Spring Boot ticket API. Every test passes and every PR has a bug. You find it, prove it with a test and fix it.",
     pitch: "Find the bugs in six Spring Boot PRs where every test passes: wrong totals, lost tickets, N+1 queries, leaked data. You need basic Java and Spring Boot.",
     parts: [

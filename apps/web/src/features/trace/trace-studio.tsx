@@ -16,6 +16,7 @@ import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { pollDelay } from "@/features/coderun/poll";
 import { localePath, type Locale } from "@/lib/i18n";
 import { DRAFT, fetchQuota, fetchTrace, isSettled, startTrace, takeHandoff, type TraceQuota, type TraceRun } from "./api";
+import { TRACE_FREE_PER_DAY } from "./limits";
 import { Memory } from "./memory";
 import { changedKeys, changes, parseTrace, replay } from "./replay";
 import { samplesFor } from "./samples";
@@ -325,7 +326,7 @@ export function TraceStudio({ locale }: { locale: Locale }) {
                 </div>
               ) : block === "quota" ? (
                 <div className="ts-state">
-                  <p>{text.quotaOut(quota?.limit || 5)}</p>
+                  <p>{text.quotaOut(quota?.limit || TRACE_FREE_PER_DAY)}</p>
                   <div className="ts-state-actions">
                     <Button asChild>
                       <Link href={localePath(locale, "/pro/")}>{text.seePro}</Link>

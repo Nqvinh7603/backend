@@ -132,15 +132,13 @@ public class OttoSiteFacts {
 				.ifPresent(c -> b.append("- ").append(en ? "Course \"" : "Khoá học \"").append(c.name(lang)).append("\" (")
 					.append(p).append("/courses/ewallet/): ").append(vnd(c.priceVnd(), en))
 					.append(en ? ", pay once and keep it, chapter 1 is free. Not part of any Pro plan (lifetime Pro "
-							+ "included). Included in Pro Max for 3 and 12 months while the plan runs, not in Pro Max for 1 "
-							+ "month.\n"
-							: ", mua một lần giữ mãi, chương 1 miễn phí. Không nằm trong gói Pro nào, kể cả Pro trọn đời. Pro "
-									+ "Max 3 tháng và 12 tháng đã gồm khoá này trong lúc gói còn hạn, Pro Max 1 tháng thì "
-									+ "không.\n"));
-			b.append(en ? "- Course on Git and GitHub with AI agents (" + p + "/courses/git/): free for members\n"
-					: "- Khoá học Git và GitHub khi làm cùng AI agent (/courses/git/): miễn phí cho thành viên\n");
-			b.append(en ? "- Course on reviewing Spring Boot code written by AI (" + p + "/courses/review/): free for members\n"
-					: "- Khoá học Review code Spring Boot do AI viết (/courses/review/): miễn phí cho thành viên\n");
+							+ "included). Every Pro Max plan (1, 3 and 12 months) includes it while the plan runs.\n"
+							: ", mua một lần giữ mãi, chương 1 miễn phí. Không nằm trong gói Pro nào, kể cả Pro trọn đời. Mọi "
+									+ "gói Pro Max (1, 3 và 12 tháng) đã gồm khoá này trong lúc gói còn hạn.\n"));
+			b.append(en ? "- Hands-on course on Git and GitHub for working with AI agents (" + p + "/courses/git/): free for members\n"
+					: "- Khoá học Git và GitHub thực chiến khi làm việc cùng AI agent (/courses/git/): miễn phí cho thành viên\n");
+			b.append(en ? "- Hands-on course on reviewing pull requests written by AI (" + p + "/courses/review/): free for members\n"
+					: "- Khoá học Code review thực chiến: duyệt pull request do AI viết (/courses/review/): miễn phí cho thành viên\n");
 		}
 
 		b.append(en ? "\nWhat each tier includes:\n" : "\nMỗi hạng có gì:\n");

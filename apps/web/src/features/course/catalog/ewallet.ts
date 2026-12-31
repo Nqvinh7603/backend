@@ -15,9 +15,9 @@ const TRACE = { light: "/covers/courses/ewallet-trace-light.webp", dark: "/cover
 
 export const ewallet: CourseEntry = {
   vi: {
-    metaTitle: "Khoá học xây ví điện tử từ đầu tới deploy",
+    metaTitle: "Khoá học Spring Boot thực chiến: xây ví điện tử và deploy lên AWS",
     metaDescription: "Khoá học Java backend 14 chương: tự viết một ví điện tử với Spring Boot, PostgreSQL, Kafka, Redis, rồi deploy lên AWS bằng Terraform và CI/CD. Chương 1 miễn phí.",
-    title: "Tự viết một ví điện tử",
+    title: "Spring Boot thực chiến: xây ví điện tử và deploy lên AWS",
     lead: "Bạn viết API nạp tiền và chuyển tiền bằng Spring Boot và PostgreSQL, thêm Kafka và Redis, rồi deploy lên tài khoản AWS của mình.",
     pitch: "Viết một ví điện tử bằng Spring Boot, PostgreSQL, Kafka và Redis, rồi deploy lên AWS. Học xong có một dự án backend để trình bày khi phỏng vấn.",
     parts: [
@@ -70,9 +70,9 @@ export const ewallet: CourseEntry = {
     files: { starter: "Bản khởi đầu", solution: "Lời giải" },
   },
   en: {
-    metaTitle: "Build an e-wallet, from first table to deploy",
+    metaTitle: "Hands-on Spring Boot course: build an e-wallet and deploy it to AWS",
     metaDescription: "A 14-chapter Java backend course: write an e-wallet with Spring Boot, PostgreSQL, Kafka and Redis, then deploy it to AWS with Terraform and CI/CD. Chapter 1 is free.",
-    title: "Write your own e-wallet",
+    title: "Hands-on Spring Boot: build an e-wallet and deploy it to AWS",
     lead: "You write the top-up and transfer API with Spring Boot and PostgreSQL, add Kafka and Redis, then deploy it to your own AWS account.",
     pitch: "Write an e-wallet with Spring Boot, PostgreSQL, Kafka and Redis, then deploy it to AWS. You finish with a backend project to present in interviews.",
     parts: [

@@ -36,7 +36,7 @@ Bạn trả một lần cho cả kỳ. SteelReed không lưu thẻ và không t�
 
 - Pro và Pro Max chạy đủ thời hạn ghi trên gói, tính từ lúc đơn được xác nhận. Mua thêm khi gói còn hạn thì thời gian cộng nối tiếp.
 - Sổ tay mua một lần, dùng vĩnh viễn trong tài khoản đã mua.
-- Khoá học mua một lần, dùng vĩnh viễn trong tài khoản đã mua, gồm cả chương thêm sau này. Khoá học mở theo Pro Max 3 tháng hoặc 12 tháng thì dừng khi gói đó hết hạn.
+- Khoá học mua một lần, dùng vĩnh viễn trong tài khoản đã mua, gồm cả chương thêm sau này. Khoá học mở theo gói Pro Max thì dừng khi gói đó hết hạn.
 - Dùng trên trình duyệt của điện thoại, máy tính bảng hay máy tính. Bạn đăng nhập được trên nhiều thiết bị của mình, mỗi người một tài khoản.
 - Mỗi ngày tối đa 60 đáp án Pro khác nhau, và tối đa 200 lượt chạy code trong 24 giờ.
 
@@ -89,7 +89,7 @@ You pay once for the whole period. SteelReed stores no card and never renews on 
 
 - Pro and Pro Max run for the full period named on the plan, from the moment the order is confirmed. Buying more while a plan runs adds the new period after it.
 - Notebooks are bought once and stay in the account that bought them.
-- A course is bought once and stays in the account that bought it, including chapters added later. A course opened by Pro Max for 3 or 12 months stops when that plan ends.
+- A course is bought once and stays in the account that bought it, including chapters added later. A course opened by a Pro Max plan stops when that plan ends.
 - Works in the browser of a phone, tablet or computer. You can sign in on several devices of your own; one account per person.
 - Up to 60 different Pro answers a day, and up to 200 code runs in 24 hours.
 

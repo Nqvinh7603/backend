@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title, robots: { index: false, follow: false } };
 }
 
-// Đọc một chương. API trả chữ chỉ khi người này đọc được (chương 1, đã mua, Max 3 / 12 tháng); 403 thì vẽ khung giá.
+// Đọc một chương. API trả chữ chỉ khi người này đọc được (chương 1, đã mua, gói Max đang chạy); 403 thì vẽ khung giá.
 export default function ChapterPage({ params }: Props) {
   return (
     <Suspense fallback={<CourseSkeleton />}>
