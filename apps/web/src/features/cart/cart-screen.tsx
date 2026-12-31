@@ -420,58 +420,58 @@ function OrderView({ locale, product, products, onChange, onRemove, email, statu
           {t.details}
         </h2>
         <dl className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
-            <Fact icon={PackageCheck} label={t.delivery} answer={t.deliveryHow}>
-              {email && <span className="wrap-anywhere">{t.deliverTo(email)} </span>}
-              {t.deliveryBody}
-            </Fact>
-            <Fact icon={Clock} label={t.deliveryTime} answer={t.deliveryTimeHow}>
-              {t.deliveryTimeBody}
-            </Fact>
-            <Fact icon={CalendarDays} label={t.term} answer={product.term}>
-              {product.isForever ? t.termForever : t.termTimed}
-            </Fact>
-            <Fact icon={Tag} label={t.promo} answer={percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}>
-              {percent > 0 ? t.promoBody : product.takesVoucher ? t.promoNoneBody : t.noVoucher}
-            </Fact>
-            <Fact
-              icon={QrCode}
-              label={t.payment}
-              answer={
-                <span role="radiogroup" aria-label={t.payment} className="flex flex-wrap gap-2">
-                  {PAY_WAYS.map((way) => (
-                    <button key={way} type="button" role="radio" aria-checked={way === payWay} onClick={() => setPayWay(way)} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-10", way === payWay ? "border-primary bg-primary-light" : "border-input hover:bg-item-hover")}>
-                      <span aria-hidden="true" className={cn("flex size-4 items-center justify-center rounded-full border", way === payWay ? "border-primary" : "border-border-strong")}>
-                        {way === payWay && <span className="size-2 rounded-full bg-primary" />}
-                      </span>
-                      {t.paymentHow[way]}
-                    </button>
-                  ))}
-                </span>
-              }
-            >
-              {t.paymentBody[payWay]}
-            </Fact>
-            <Fact icon={RotateCcw} label={t.cancel} answer={t.cancelHow}>
-              {t.cancelBody}
-              {isTimed && (
-                <>
-                  {" "}
-                  <TextLink href={policyPath(locale)}>{proStrings(locale).checkout.policy}</TextLink>
-                </>
-              )}
-            </Fact>
-            <Fact icon={ScrollText} label={t.policies}>
-              <span className="flex flex-wrap gap-x-4 gap-y-1.5">
-                {orderPolicies(locale).map((policy) => (
-                  <TextLink key={policy.href} href={policy.href}>
-                    {policy.label}
-                  </TextLink>
+          <Fact icon={PackageCheck} label={t.delivery} answer={t.deliveryHow}>
+            {email && <span className="wrap-anywhere">{t.deliverTo(email)} </span>}
+            {t.deliveryBody}
+          </Fact>
+          <Fact icon={Clock} label={t.deliveryTime} answer={t.deliveryTimeHow}>
+            {t.deliveryTimeBody}
+          </Fact>
+          <Fact icon={CalendarDays} label={t.term} answer={product.term}>
+            {product.isForever ? t.termForever : t.termTimed}
+          </Fact>
+          <Fact icon={Tag} label={t.promo} answer={percent <= 0 ? t.promoNone : usesCode ? t.promoCode(product.voucher!, percent) : t.promoAuto(percent)}>
+            {percent > 0 ? t.promoBody : product.takesVoucher ? t.promoNoneBody : t.noVoucher}
+          </Fact>
+          <Fact
+            icon={QrCode}
+            label={t.payment}
+            answer={
+              <span role="radiogroup" aria-label={t.payment} className="flex flex-wrap gap-2">
+                {PAY_WAYS.map((way) => (
+                  <button key={way} type="button" role="radio" aria-checked={way === payWay} onClick={() => setPayWay(way)} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-10", way === payWay ? "border-primary bg-primary-light" : "border-input hover:bg-item-hover")}>
+                    <span aria-hidden="true" className={cn("flex size-4 items-center justify-center rounded-full border", way === payWay ? "border-primary" : "border-border-strong")}>
+                      {way === payWay && <span className="size-2 rounded-full bg-primary" />}
+                    </span>
+                    {t.paymentHow[way]}
+                  </button>
                 ))}
               </span>
-            </Fact>
-            <Fact icon={Store} label={t.seller} answer={`SteelReed (${SITE_HOST})`}>
-              <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
-            </Fact>
+            }
+          >
+            {t.paymentBody[payWay]}
+          </Fact>
+          <Fact icon={RotateCcw} label={t.cancel} answer={t.cancelHow}>
+            {t.cancelBody}
+            {isTimed && (
+              <>
+                {" "}
+                <TextLink href={policyPath(locale)}>{proStrings(locale).checkout.policy}</TextLink>
+              </>
+            )}
+          </Fact>
+          <Fact icon={ScrollText} label={t.policies}>
+            <span className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {orderPolicies(locale).map((policy) => (
+                <TextLink key={policy.href} href={policy.href}>
+                  {policy.label}
+                </TextLink>
+              ))}
+            </span>
+          </Fact>
+          <Fact icon={Store} label={t.seller} answer={`SteelReed (${SITE_HOST})`}>
+            <TextLink href={localePath(locale, LEGAL_PATHS.purchase)}>{t.consent.purchase}</TextLink>
+          </Fact>
         </dl>
       </section>
       <div className="min-w-0 empty:hidden lg:col-span-2">{compare(isBusy)}</div>

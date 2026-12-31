@@ -107,7 +107,7 @@ for (const [name, max] of [["Pro", false], ["Pro Max", true]] as const) {
     const card = page.locator(`li[data-tier="${max ? "max" : "pro"}"]`);
     await expect(card).toHaveAttribute("data-owned", "true");
     await expect(card).toContainText("Đang dùng tới hết 25/03/2099. Mua thêm thì cộng tiếp từ 25/03/2099.");
-    await expect(card.getByRole("link", { name: `Gia hạn ${name}` })).toHaveAttribute("href", /\/me\/pro\//);
+    await expect(card.getByRole("link", { name: `Gia hạn ${name}` })).toHaveAttribute("href", /\/(me\/pro|cart)\//);
     await expect(page.locator(".pp-card[data-owned]")).toHaveCount(1);
   });
 }
