@@ -35,9 +35,9 @@ for (const url of ["/practice/", "/project/"])
       expect(missed).toEqual([]);
       await page.goto(url);
       const from = page.url();
-      const sql = page.locator('.kind[data-art="sql"]');
-      await sql.scrollIntoViewIfNeeded();
-      const box = (await sql.boundingBox())!;
+      const tile = page.locator(".kind:has(.kind-link):not([data-active])").last();
+      await tile.scrollIntoViewIfNeeded();
+      const box = (await tile.boundingBox())!;
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await expect(page).not.toHaveURL(from);
     });
