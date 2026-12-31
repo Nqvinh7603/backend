@@ -17,6 +17,7 @@ import { createNotebookOrder, getNotebookCatalog, type NotebookId } from "@/feat
 import { PlanArt } from "@/features/pro/plan-art";
 import { perMonthVnd } from "@/features/pro/plan-note";
 import { policyPath } from "@/features/pro/policy";
+import { TIER_COVERS } from "@/features/pro/tier-covers";
 import { proStrings } from "@/features/pro/strings";
 import { formatVnd, type ProOrder, type ProStatus } from "@/features/pro/types";
 import { useProStatus } from "@/features/pro/use-pro-status";
@@ -575,7 +576,8 @@ function VoucherBox({ locale, product, voucher, isGuest }: { locale: Locale; pro
 function Picker({ locale, products, current, onPick }: { locale: Locale; products: CartProduct[]; current: string | null; onPick: (product: CartProduct) => void }) {
   const t = cartStrings(locale);
   return (
-    <div className="grid items-start gap-x-6 gap-y-8 md:grid-cols-2">
+    <div className="@container">
+    <div className="grid items-start gap-x-6 gap-y-8 @2xl:grid-cols-2">
       {KINDS.map((kind) => {
         const items = products.filter((item) => item.kind === kind);
         if (!items.length) return null;
@@ -601,6 +603,7 @@ function Picker({ locale, products, current, onPick }: { locale: Locale; product
           </div>
         );
       })}
+    </div>
     </div>
   );
 }
@@ -650,7 +653,11 @@ function Options({ locale, product, products, onChange, disabled }: { locale: Lo
             </a>
           }
           value={product.kind}
-          choices={tiers.map((kind) => ({ value: kind, title: kind === "max" ? "Pro Max" : "Pro", art: <PlanArt art={kind === "max" ? "diff" : "cards"} className="w-16 shrink-0" /> }))}
+          choices={tiers.map((kind) => ({ value: kind, title: kind === "max" ? "Pro Max" : "Pro", art: (
+              <span data-nb-book={TIER_COVERS[kind]} className="ct grid h-14 w-20 shrink-0 place-items-center overflow-clip rounded-lg border">
+                <PlanArt art={kind === "max" ? "diff" : "cards"} className="w-14" />
+              </span>
+            ) }))}
           onChange={(kind) => onChange(nearest(products, kind as CartKind, product.months) ?? product)}
           disabled={disabled}
           className="grid-cols-2"

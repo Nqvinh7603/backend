@@ -157,7 +157,7 @@ const en: typeof vi = {
   termTimed: "Counted from when the order is confirmed. It ends by itself and never charges you again.",
   termForever: "For the account that bought it. No monthly fee.",
   payment: "Payment method",
-  paymentBody: { bank: "VietQR bank transfer: open the scanner in your banking app and scan the code of the order. SteelReed stores no card.", momo: "Open the scanner in MoMo and scan the VietQR code of the order. SteelReed stores no wallet details." },
+  paymentBody: { bank: "Scan the VietQR code of the order in your banking app. SteelReed stores no card.", momo: "Scan the VietQR code of the order in MoMo. SteelReed stores no wallet details." },
   holdBody: "This price is held for 24 hours after you place the order.",
   cancel: "Change or cancel",
   cancelBody: "No refund after payment, except double or mistaken transfers, which are reviewed case by case.",

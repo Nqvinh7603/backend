@@ -52,7 +52,7 @@ export function CartCompare({ locale, table, current, onPick, disabled }: { loca
           return (
             <li key={product.key} {...productTone(product)} className={cn("ct flex min-w-0 items-end justify-between gap-4 rounded-2xl border p-5 sm:p-6", isCurrent && "ring-2 ring-primary")}>
               <div className="min-w-0">
-                <h3 className="text-subhead text-pretty">{product.name}</h3>
+                <p className="text-subhead text-pretty">{product.name}</p>
                 <p className="mt-1 text-title text-(--nb-tint) tabular-nums sm:text-display">{formatVnd(product.price)}</p>
                 <p className="min-h-5 text-ui text-muted-foreground tabular-nums">{gap}</p>
                 {isCurrent ? (
