@@ -81,9 +81,11 @@ export function orderNote(order: Pick<ProOrder, "amountVnd" | "regularPriceVnd" 
 // PaymentService.AUTO_VOUCHERS ở API. Hết hạn thì trả null; API vẫn là bên quyết giá. RAMAT (39k) hết 12/12; từ 14/12
 // là PRO59K: Pro 3 tháng 59.000đ (giảm 50.000đ từ 109.000đ) tới hết 23:59 20/12, chủ dự án duyệt 14/12/2026; rồi NOEL69K:
 // Pro 3 tháng 69.000đ từ 00:00 21/12 tới hết 23:59 27/12 (chủ dự án 16/12/2026: lấp khoảng trước ưu đãi cuối năm).
+// NAMMOI2027: giảm 20% Pro 3 tháng và mọi gói Max từ 00:00 01/01 tới hết 23:59 10/01/2027 (chủ dự án duyệt 31/12/2026).
 export const AUTO_VOUCHERS = [
   { code: "PRO59K", startsAt: "2026-12-13T17:00:00Z", endsAt: "2026-12-20T17:00:00Z" },
   { code: "NOEL69K", startsAt: "2026-12-20T17:00:00Z", endsAt: "2026-12-27T17:00:00Z" },
+  { code: "NAMMOI2027", startsAt: "2026-12-31T17:00:00Z", endsAt: "2027-01-10T17:00:00Z" },
 ] as const;
 
 export function autoVoucher(now = Date.now()): string | null {
