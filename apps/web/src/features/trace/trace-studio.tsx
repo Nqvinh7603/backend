@@ -245,7 +245,8 @@ export function TraceStudio({ locale }: { locale: Locale }) {
               <div className="ts-head">
                 <span className="ts-file">{active?.file ?? text.file}</span>
                 <span className="flex-1" />
-                <Button type="button" variant={hasSteps ? "outline" : "default"} onClick={() => void run()} disabled={busy !== null || !code.trim()} aria-busy={busy !== null}>
+                {/* Một nút tô đậm mỗi lúc: "Bước sau" khi đang xem bước, nút đăng ký / xem gói khi bị chặn, còn lại là nút chạy. */}
+                <Button type="button" variant={hasSteps || block ? "outline" : "default"} onClick={() => void run()} disabled={busy !== null || !code.trim()} aria-busy={busy !== null}>
                   {busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <StepForward />}
                   {shown && !isStale ? text.rerun : text.run}
                 </Button>
