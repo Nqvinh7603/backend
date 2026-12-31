@@ -23,7 +23,7 @@ import { cartHref } from "@/features/cart/href";
 import { bannerAudienceOf } from "@/features/banner/banner";
 import { offerDeal, offerFor, type BannerOffer } from "./banner-offer";
 import { paidThisWeekLine } from "./checkout-hints";
-import { AI_ANSWERS_PER_DAY } from "./limits";
+import { AI_ANSWERS_PER_DAY, DAILY_LIMITS, MAX_CONTENT, OTTO_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
 import type { PlanArtId } from "./plan-art";
 import { TRACE_FREE_PER_DAY } from "@/features/trace/limits";
@@ -53,12 +53,7 @@ type Row = { label: string; hint?: string; cells: Cell[]; tile?: { from: Tier; a
 // maxOnly: nhóm chỉ Pro Max có (Thực chiến), vẽ dòng tiêu đề khác các nhóm còn lại.
 type Group = { title: string; rows: Row[]; maxOnly?: boolean };
 
-// Số bài Max mở thêm, đếm từ nội dung API đang phục vụ (apps/api/src/main/resources/review-pr, incident-labs);
-// plans-compare.test.ts đếm lại thư mục để số trên thẻ không lệch khi thêm bài.
-export const MAX_CONTENT = { reviewPr: 30, incidentLabs: 5 } as const;
 const AI = AI_ANSWERS_PER_DAY;
-// Giới hạn mỗi ngày của Pro và Max (mặc định PRO_DAILY_LIMIT, CODE_RUNS_PER_DAY của API; test đối chiếu application.yml).
-export const DAILY_LIMITS = { proAnswers: 60, codeRuns: 200 } as const;
 const DL = DAILY_LIMITS;
 // Lượt thử mỗi ngày của tài khoản miễn phí (app.pro.trial.* của API).
 const TRIAL = DEFAULT_TRIAL_PER_DAY;
@@ -147,7 +142,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             title: "Có AI hỗ trợ",
             rows: [
               { label: "Phỏng vấn thử có AI chấm", hint: "Chấm điểm, chỉ ý còn thiếu; hỏi xoáy thêm cần Pro", cells: [`${AI.free} câu/ngày`, `${AI.pro} câu/ngày`, `${AI.max} câu/ngày`] },
-              { label: "Hỏi Otto", hint: "Hỏi đáp dựa trên đáp án của SteelReed", cells: ["5 tin/ngày", "30 tin/ngày", "100 tin/ngày"] },
+              { label: "Hỏi Otto", hint: "Hỏi đáp dựa trên đáp án của SteelReed", cells: [`${OTTO_PER_DAY.free} tin/ngày`, `${OTTO_PER_DAY.pro} tin/ngày`, `${OTTO_PER_DAY.max} tin/ngày`] },
               { label: "Thẻ khoe điểm", hint: "Ảnh kết quả để đăng Threads, Facebook", cells: [true, true, true] },
             ],
           },
@@ -239,7 +234,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             title: "With AI",
             rows: [
               { label: "AI-graded mock interview", hint: "Score and missing points; follow-ups need Pro", cells: [`${AI.free} answers/day`, `${AI.pro} answers/day`, `${AI.max} answers/day`] },
-              { label: "Ask Otto", hint: "Answers grounded in SteelReed's reference answers", cells: ["5 messages/day", "30 messages/day", "100 messages/day"] },
+              { label: "Ask Otto", hint: "Answers grounded in SteelReed's reference answers", cells: [`${OTTO_PER_DAY.free} messages/day`, `${OTTO_PER_DAY.pro} messages/day`, `${OTTO_PER_DAY.max} messages/day`] },
               { label: "Result cards", hint: "Shareable image for Threads, Facebook", cells: [true, true, true] },
             ],
           },

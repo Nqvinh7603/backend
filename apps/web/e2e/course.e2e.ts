@@ -157,8 +157,11 @@ test("Given the wallet in the page, When a request is resent, Then only the miss
   await as(page, baseURL!, "guest");
   await page.goto(LANDING);
   const status = page.getByRole("figure", { name: "Ví" }).getByRole("status");
-  await page.getByRole("button", { name: "Chuyển 50.000đ" }).click();
-  await expect(status).toContainText("cộng lại bằng 0");
+  // Bấm trước khi trang chạy xong script thì chưa có gì xảy ra: bấm lại.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Chuyển 50.000đ" }).click();
+    await expect(status).toContainText("cộng lại bằng 0", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   await page.getByRole("button", { name: "Gửi lại lệnh vừa rồi" }).click();
   await expect(status).toContainText("không ghi thêm dòng nào");
   await page.getByRole("switch", { name: "Khoá idempotency" }).click();
@@ -206,9 +209,14 @@ test("Given two paid courses, When one is paid, Then that one opens although the
   await expect(page.getByRole("link", { name: "Vào khoá học" })).toHaveAttribute("href", LANDING, { timeout: 15_000 });
 });
 
-test("Given a course without a published chapter, Then it is a 404 and not in the list, until its first chapter is out", async ({ page, baseURL }) => {
+test("Given a course without a published chapter, Then it shows the not-found page and is not in the list, until its first chapter is out", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
-  expect((await page.request.get("/courses/enterprise/")).status()).toBe(404);
+  // Khung trang gửi đi trước khi API trả lời nên mã vẫn là 200; máy tìm kiếm được báo noindex.
+  await page.goto("/courses/enterprise/");
+  await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
+  await expect(page.getByRole("heading", { name: /Làm dự án công ty/ })).toHaveCount(0);
+  await page.goto("/courses/");
+  await expect(page.getByRole("article")).toHaveCount(3);
   await page.context().addCookies([{ name: "SESSION", value: "valid-course-next-1", url: baseURL! }]);
   await page.goto("/courses/");
   await expect(page.getByRole("article")).toHaveCount(4);
