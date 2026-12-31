@@ -193,7 +193,7 @@ test("Given a member, When they buy, Then checkout shows the course order withou
 });
 
 test("Given two paid courses, When one is paid, Then that one opens although the other is still for sale", async ({ page, baseURL }) => {
-  const other = { ...COURSE, code: "COURSE_ENTERPRISE", slug: "enterprise", name: "Khoá học mẫu hai" };
+  const other = { ...COURSE, code: "COURSE_COMPANY", slug: "enterprise", name: "Khoá học mẫu hai" };
   const shop: Shop = { order: null, owned: false, courses: [other, COURSE] };
   await as(page, baseURL!, "member", shop);
   await page.goto("/me/pro/?plan=COURSE_EWALLET");

@@ -614,7 +614,7 @@ class CourseApiTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/pro/status").with(signedInAs(member)))
 			.andExpect(jsonPath("$.courses.length()").value(1))
 			.andExpect(jsonPath("$.courses[0].slug").value("ewallet"));
-		order(member, "COURSE_ENTERPRISE").andExpect(status().isBadRequest());
+		order(member, "COURSE_COMPANY").andExpect(status().isBadRequest());
 	}
 
 	@Test
@@ -626,7 +626,7 @@ class CourseApiTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.course.slug").value("ewallet"))
 			.andExpect(jsonPath("$.courses[*].slug", org.hamcrest.Matchers.contains("ewallet", "enterprise")));
 
-		buy(member, "COURSE_ENTERPRISE");
+		buy(member, "COURSE_COMPANY");
 
 		expectPaidChapterClosed(member);
 		mvc.perform(get("/api/courses/enterprise").with(signedInAs(member)))

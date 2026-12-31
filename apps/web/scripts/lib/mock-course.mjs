@@ -64,7 +64,7 @@ export function mockCourse(url, session) {
   const chapters = TITLES.map((title, index) => ({ number: index + 1, title, summary: `Mô tả mẫu của chương ${index + 1}, dài khoảng một câu.`, duration: "2–3 giờ", free: index === 0, published: index < 3, readable: full || index === 0, done: full && index === 0, lessons: Array.from({ length: index === 3 ? 0 : 9 }, (_, i) => (i === 4 ? "Mục mẫu có tên dài hơn để kiểm việc xuống dòng trong cột hẹp" : `Mục mẫu ${i + 1} của \`chương ${index + 1}\``)), files: index === 2 ? [] : files })).filter((chapter) => chapter.published || isStaff);
   if (!match[2]) {
     const access = { full, owned: !isFree && role === "buyer", maxUntil: !isFree && role === "max" ? "2027-03-14T17:00:00Z" : null, maxFrom: null, staff: isStaff };
-    return { status: 200, body: { slug: match[1], title: "Khoá học mẫu", free: isFree, plan: isFree ? null : `COURSE_${match[1].toUpperCase()}`, priceVnd: isFree || isEmpty ? null : 99_000, listPriceVnd: isFree ? 0 : 149_000, plannedChapters: isFree ? 3 : match[1] === "enterprise" ? 9 : 14, chapters: isEmpty ? [] : chapters, access, joined, learners: null } };
+    return { status: 200, body: { slug: match[1], title: "Khoá học mẫu", free: isFree, plan: isFree ? null : match[1] === "enterprise" ? "COURSE_COMPANY" : "COURSE_EWALLET", priceVnd: isFree || isEmpty ? null : 99_000, listPriceVnd: isFree ? 0 : 149_000, plannedChapters: isFree ? 3 : match[1] === "enterprise" ? 9 : 14, chapters: isEmpty ? [] : chapters, access, joined, learners: null } };
   }
   const chapter = chapters.find((item) => item.number === Number(match[2]));
   if (!chapter) return { status: 404, body: { error: "not_found" } };
