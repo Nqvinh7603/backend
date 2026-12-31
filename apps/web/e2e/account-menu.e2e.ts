@@ -109,8 +109,8 @@ for (const width of [360, 390, 1243, 1440, 1920]) {
 }
 
 const ORDERS = [
-  { code: "SRPAID1", plan: "PRO_3M", planName: "Pro 3 tháng", months: 3, amountVnd: 109_000, regularPriceVnd: 149_000, status: "CONFIRMED", createdAt: "2026-12-20T03:00:00Z", confirmedAt: "2026-12-20T03:02:00Z" },
-  { code: "SRWAIT2", plan: "NB_ALL", planName: "Trọn bộ 7 cuốn sổ tay", months: 0, amountVnd: 99_000, regularPriceVnd: 99_000, status: "PENDING", createdAt: "2026-12-21T03:00:00Z" },
+  { code: "SRPAID1", plan: "PRO_3M", planName: "Pro 3 tháng", tier: "PRO", months: 3, amountVnd: 109_000, regularPriceVnd: 149_000, status: "CONFIRMED", createdAt: "2026-12-20T03:00:00Z", confirmedAt: "2026-12-20T03:02:00Z" },
+  { code: "SRWAIT2", plan: "NB_ALL", planName: "Trọn bộ 7 cuốn sổ tay", tier: "NOTEBOOK", months: 0, amountVnd: 99_000, regularPriceVnd: 99_000, status: "PENDING", createdAt: "2026-12-21T03:00:00Z" },
 ];
 
 test("Given a member with orders, When opening purchase history from the menu, Then each order shows with its receipt or payment link", async ({ page, baseURL }) => {
@@ -126,7 +126,11 @@ test("Given a member with orders, When opening purchase history from the menu, T
   // Đơn chưa trả cũng xem lại được đủ nội dung đã đồng ý lúc đặt (Luật Thương mại điện tử 2025, Điều 12 khoản 3).
   await page.getByRole("listitem").filter({ hasText: "SRWAIT2" }).getByRole("button", { name: "Xem đơn" }).click();
   for (const label of ["Hàng hoá, dịch vụ", "Số lượng", "Cách giao hàng", "Khuyến mãi", "Thuế", "Phí giao hàng", "Tổng cộng", "Cách thanh toán"]) await expect(page.getByRole("dialog").getByText(label, { exact: true })).toBeVisible();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/order-detail.png` });
+  await expect(page.getByRole("dialog").getByText("Dùng mãi, mua một lần")).toBeVisible();
+  if (SHOTS) {
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/order-detail.png` });
+  }
   await page.keyboard.press("Escape");
   await page.getByRole("listitem").filter({ hasText: "SRPAID1" }).getByRole("button", { name: "Biên nhận" }).click();
   await expect(page.getByRole("dialog")).toContainText("SRPAID1");
