@@ -16,6 +16,7 @@ import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { pollDelay } from "@/features/coderun/poll";
 import { localePath, type Locale } from "@/lib/i18n";
 import { DRAFT, fetchQuota, fetchTrace, isSettled, startTrace, takeHandoff, type TraceQuota, type TraceRun } from "./api";
+import { TRACE_FREE_PER_DAY } from "./limits";
 import { Memory } from "./memory";
 import { changedKeys, changes, parseTrace, replay } from "./replay";
 import { samplesFor } from "./samples";
@@ -245,7 +246,8 @@ export function TraceStudio({ locale }: { locale: Locale }) {
               <div className="ts-head">
                 <span className="ts-file">{active?.file ?? text.file}</span>
                 <span className="flex-1" />
-                <Button type="button" variant={hasSteps ? "outline" : "default"} onClick={() => void run()} disabled={busy !== null || !code.trim()} aria-busy={busy !== null}>
+                {/* Một nút tô đậm mỗi lúc: "Bước sau" khi đang xem bước, nút đăng ký / xem gói khi bị chặn, còn lại là nút chạy. */}
+                <Button type="button" variant={hasSteps || block ? "outline" : "default"} onClick={() => void run()} disabled={busy !== null || !code.trim()} aria-busy={busy !== null}>
                   {busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <StepForward />}
                   {shown && !isStale ? text.rerun : text.run}
                 </Button>
@@ -324,7 +326,7 @@ export function TraceStudio({ locale }: { locale: Locale }) {
                 </div>
               ) : block === "quota" ? (
                 <div className="ts-state">
-                  <p>{text.quotaOut(quota?.limit || 5)}</p>
+                  <p>{text.quotaOut(quota?.limit || TRACE_FREE_PER_DAY)}</p>
                   <div className="ts-state-actions">
                     <Button asChild>
                       <Link href={localePath(locale, "/pro/")}>{text.seePro}</Link>

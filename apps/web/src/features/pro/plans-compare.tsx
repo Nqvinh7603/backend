@@ -25,6 +25,7 @@ import { paidThisWeekLine } from "./checkout-hints";
 import { AI_ANSWERS_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
 import type { PlanArtId } from "./plan-art";
+import { TRACE_FREE_PER_DAY } from "@/features/trace/limits";
 import { courseIncludedLine, includesCourse } from "./course-offer";
 import { PlanOpens, type BoardTile } from "./plan-board";
 import { policyPath } from "./policy";
@@ -98,7 +99,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           title: "Pro Max khác Pro ở đâu",
           maxOnly: true,
           rows: [
-            { label: "Khoá Tự viết một ví điện tử", hint: "Dự án Spring Boot, viết code tới lúc deploy lên AWS", cells: ["Mua riêng", "Mua riêng", "Có trong gói 3 và 12 tháng"] },
+            { label: "Khoá học thực chiến", hint: "Hiện có khoá Spring Boot xây ví điện tử; khoá ra sau cũng nằm trong gói", cells: ["Mua riêng", "Mua riêng", "Có trong mọi gói Max"] },
             ...(max > 0 ? [{ label: "Câu hỏi thực chiến senior", tile: TILES.senior, hint: "Sự cố production, hệ thống phân tán, hiệu năng", cells: [false, false, `${max} câu`] }] : []),
             { label: "Review PR", tile: TILES.reviewPr, hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.reviewPr} bài`] },
             { label: "Lab xử lý sự cố", tile: TILES.incident, hint: "Sự cố production giả lập", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.incidentLabs} lab`] },
@@ -133,6 +134,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
               { label: "Mô phỏng", cells: [true, true] },
               { label: "Bài tập SQL", tile: TILES.sql, hint: "Ai cũng chạy được SQL trên dữ liệu mẫu", cells: ["Chấm bài miễn phí", "Chấm cả bài Pro, có lời giải"] },
               { label: "Chạy code, chấm tự động", tile: TILES.code, hint: "Kèm lời giải", cells: [`Thử ${TRIAL.code} bài/ngày`, `${DL.codeRuns} lượt/ngày`] },
+              { label: "Chạy từng dòng code của bạn", hint: "Xem biến và object đổi qua từng bước", cells: [`${TRACE_FREE_PER_DAY} lượt/ngày`, "Không giới hạn riêng"] },
               { label: "Lab AWS gõ lệnh thật", hint: "Chấm trên máy AWS giả lập riêng", cells: ["Bài đầu", "Mọi bài"] },
               { label: "Kiểm tra trình độ", hint: "20 câu, cho biết phần nào còn yếu", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
               { label: "Lộ trình ôn cấp tốc", hint: "Theo ngày phỏng vấn của bạn", cells: [true, true] },
@@ -189,7 +191,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           title: "What Pro Max adds to Pro",
           maxOnly: true,
           rows: [
-            { label: "E-wallet course", hint: "A Spring Boot project, from code to a deploy on AWS", cells: ["Sold separately", "Sold separately", "In the 3 and 12-month plans"] },
+            { label: "Hands-on courses", hint: "Today the Spring Boot e-wallet course; later courses are included too", cells: ["Sold separately", "Sold separately", "In every Max plan"] },
             ...(max > 0 ? [{ label: "Hands-on senior questions", tile: TILES.senior, hint: "Production incidents, distributed systems, performance", cells: [false, false, `${max} questions`] }] : []),
             { label: "Review PR", tile: TILES.reviewPr, hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", `All ${MC.reviewPr}`] },
             { label: "Incident labs", tile: TILES.incident, hint: "Simulated production incidents", cells: ["1 trial", "3 trials", `All ${MC.incidentLabs}`] },
@@ -224,6 +226,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
               { label: "Simulations", cells: [true, true] },
               { label: "SQL exercises", tile: TILES.sql, hint: "Everyone can run SQL on the sample data", cells: ["Free ones graded", "Pro ones graded too, with solutions"] },
               { label: "Run code, auto-grading", tile: TILES.code, hint: "With solutions", cells: [`Try ${TRIAL.code} exercises a day`, `${DL.codeRuns} runs a day`] },
+              { label: "Step through your own code", hint: "Watch variables and objects change step by step", cells: [`${TRACE_FREE_PER_DAY} runs a day`, "No limit of its own"] },
               { label: "Hands-on AWS labs", hint: "Graded on your own emulated AWS", cells: ["First lab", "Every lab"] },
               { label: "Level test", hint: "20 questions, find your gaps", cells: ["Weakest topic", "Score per topic"] },
               { label: "Crash study plan", hint: "Built around your interview date", cells: [true, true] },

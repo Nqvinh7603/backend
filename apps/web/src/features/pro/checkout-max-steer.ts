@@ -65,7 +65,7 @@ export function renewalEnd(currentEnd: string | null | undefined, now: number, p
 const copy = {
   vi: {
     title: (months: number, pay: string) => `Lên Pro Max ${months} tháng, ${pay}`,
-    why: (until: string, extra: number, hasCourse: boolean) => `Bạn còn Pro tới ${until}. Lên Pro Max: phần Pro còn lại tạm dừng, chạy tiếp khi Max hết; mở thêm ${extra > 0 ? `${extra} câu thực chiến senior, ` : ""}Review PR và lab sự cố${hasCourse ? ", gồm luôn khoá Tự viết một ví điện tử" : ""}.`,
+    why: (until: string, extra: number, hasCourse: boolean) => `Bạn còn Pro tới ${until}. Lên Pro Max: phần Pro còn lại tạm dừng, chạy tiếp khi Max hết; mở thêm ${extra > 0 ? `${extra} câu thực chiến senior, ` : ""}Review PR và lab sự cố${hasCourse ? ", gồm luôn mọi khoá học thực chiến" : ""}.`,
     action: "Lên Pro Max",
     switchAction: "Đổi sang Pro Max",
     compact: (months: number, pay: string) => `Hoặc lên Pro Max ${months} tháng, ${pay}.`,
@@ -73,7 +73,7 @@ const copy = {
   },
   en: {
     title: (months: number, pay: string) => `Move up to Pro Max for ${months} ${months === 1 ? "month" : "months"}, ${pay}`,
-    why: (until: string, extra: number, hasCourse: boolean) => `You have Pro until ${until}. With Pro Max the rest of your Pro pauses and resumes when Max ends, and you also get ${extra > 0 ? `${extra} hands-on senior questions, ` : ""}Review PR and incident labs${hasCourse ? ", with the e-wallet course included" : ""}.`,
+    why: (until: string, extra: number, hasCourse: boolean) => `You have Pro until ${until}. With Pro Max the rest of your Pro pauses and resumes when Max ends, and you also get ${extra > 0 ? `${extra} hands-on senior questions, ` : ""}Review PR and incident labs${hasCourse ? ", with every hands-on course included" : ""}.`,
     action: "Move up to Pro Max",
     switchAction: "Switch to Pro Max",
     compact: (months: number, pay: string) => `Or move up to Pro Max for ${months} ${months === 1 ? "month" : "months"}, ${pay}.`,

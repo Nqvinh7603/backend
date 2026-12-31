@@ -3,7 +3,7 @@ import type { EffectiveSession } from "@/features/access/view-as";
 
 // Cổng của Khoá học (23/12/2026). Hai tầng:
 //  1. Ra mắt: cờ course (bảng feature_flag, /admin/access, mặc định chỉ nhân sự). Proxy chặn trang, API cũng tự chặn.
-//  2. Chữ và zip của chương trả phí: API quyết ở từng lượt đọc (GET /api/courses/…, đã mua hoặc Max 3 / 12 tháng đang chạy).
+//  2. Chữ và zip của chương trả phí: API quyết ở từng lượt đọc (GET /api/courses/…, đã mua hoặc gói Max trả tiền đang chạy).
 //     Trang chỉ vẽ cái API trả, nên người chưa có quyền không nhận được chữ nào trong HTML hay RSC.
 export const COURSES_PATH = "/courses";
 export const COURSE_SLUGS = ["ewallet", "git", "review"] as const;

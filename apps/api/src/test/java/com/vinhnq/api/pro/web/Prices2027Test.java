@@ -298,7 +298,7 @@ class Prices2027Test extends ProSupport {
 			setFlag("course", "EVERYONE");
 			clearCaches();
 			assertThat(otto.text("vi")).contains("/courses/ewallet/", "Không nằm trong gói Pro nào",
-					"Pro Max 3 tháng và 12 tháng đã gồm khoá này");
+					"Mọi gói Pro Max (1, 3 và 12 tháng) đã gồm khoá này");
 			assertThat(otto.text("en")).contains("/en/courses/ewallet/", "Not part of any Pro plan");
 		}
 		finally {

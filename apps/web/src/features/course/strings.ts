@@ -27,7 +27,7 @@ const vi = {
   },
   index: {
     metaTitle: "Khoá học backend, làm dự án thật",
-    metaDescription: "Khoá học backend của SteelReed: tự viết ví điện tử rồi deploy lên AWS, và khoá Git miễn phí khi làm cùng AI agent. Bài chấm tự động ngay trên máy bạn.",
+    metaDescription: "Khoá học backend thực chiến của SteelReed: Spring Boot xây ví điện tử rồi deploy lên AWS, Git và code review khi làm việc cùng AI agent. Bài chấm tự động ngay trên máy bạn.",
     title: "Khoá học",
     lead: "Mỗi chương có một bài thực hành làm trên máy của bạn. Chương 1 đọc miễn phí, không cần tài khoản.",
     open: "Xem khoá học",
@@ -67,7 +67,7 @@ const vi = {
     action: (price: string) => `Mua ${price}`,
     keep: (price: string) => `Mua để giữ mãi, ${price}`,
     once: "Mua một lần, giữ mãi, gồm cả chương thêm sau này.",
-    max: "Gói Pro Max 3 tháng hoặc 12 tháng còn hạn cũng đọc được khoá học.",
+    max: "Gói Pro Max còn hạn cũng đọc được khoá học.",
     owned: "Khoá học này là của bạn",
     byMax: (day: string) => `Đang mở theo Pro Max, tới hết ${day}`,
     maxSoon: (day: string) => `Sẽ mở khi Pro Max của bạn bắt đầu, ngày ${day}`,
@@ -115,7 +115,7 @@ const vi = {
     restBody: "Mua một lần để đọc hết và tải mã nguồn từng chương.",
   },
   unavailable: { title: "Chưa tải được khoá học", body: "Máy chủ không trả lời kịp. Tải lại trang sau ít giây." },
-  proBlock: { title: "Khoá học: tự viết một ví điện tử", body: "Mua một lần, giữ mãi. Gói Pro Max 3 tháng và 12 tháng đã gồm khoá học trong thời gian gói còn hạn, gói Pro thì không.", open: "Xem khoá học", price: "Giá" },
+  proBlock: { title: "Khoá học Spring Boot thực chiến: xây ví điện tử", body: "Mua một lần, giữ mãi. Mọi gói Pro Max đã gồm khoá học trong thời gian gói còn hạn, gói Pro thì không.", open: "Xem khoá học", price: "Giá" },
 };
 
 type Strings = typeof vi;
@@ -147,7 +147,7 @@ const en: Strings = {
   },
   index: {
     metaTitle: "Backend courses built around real projects",
-    metaDescription: "SteelReed backend courses: write an e-wallet and deploy it to AWS, plus a free Git course for working with AI agents. Exercises are graded automatically on your machine.",
+    metaDescription: "Hands-on SteelReed backend courses: build an e-wallet with Spring Boot and deploy it to AWS, plus Git and code review for working with AI agents. Exercises are graded automatically on your machine.",
     title: "Courses",
     lead: "Every chapter has an exercise to do on your own machine. Chapter 1 is free to read, no account needed.",
     open: "See the course",
@@ -187,7 +187,7 @@ const en: Strings = {
     action: (price) => `Buy for ${price}`,
     keep: (price) => `Buy to keep it, ${price}`,
     once: "One payment, yours for good, including chapters added later.",
-    max: "An active 3-month or 12-month Pro Max plan opens the course too.",
+    max: "An active Pro Max plan opens the course too.",
     owned: "This course is yours",
     byMax: (day) => `Open with your Pro Max until ${day}`,
     maxSoon: (day) => `Opens when your Pro Max starts, on ${day}`,
@@ -235,7 +235,7 @@ const en: Strings = {
     restBody: "One payment to read them all and download the code of each chapter.",
   },
   unavailable: { title: "The course did not load", body: "The server took too long to answer. Reload the page in a few seconds." },
-  proBlock: { title: "Course: write your own e-wallet", body: "Sold on its own: pay once, keep it. A running Pro Max for 3 or 12 months includes it, Pro does not.", open: "See the course", price: "Price" },
+  proBlock: { title: "Hands-on Spring Boot course: build an e-wallet", body: "Sold on its own: pay once, keep it. Every Pro Max plan includes it while the plan runs, Pro does not.", open: "See the course", price: "Price" },
 };
 
 export const courseStrings = (locale: Locale): Strings => (locale === "vi" ? vi : en);
