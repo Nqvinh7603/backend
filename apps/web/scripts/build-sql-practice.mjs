@@ -147,7 +147,7 @@ async function describeSchema(sandbox, exercises) {
       tables.get(row.table_name).columns.push({ name: row.column_name, type: row.data_type, nullable: row.is_nullable === "YES" });
     }
     for (const table of tables.values()) table.rows = Number((await db.query(`SELECT count(*)::int AS n FROM ${table.name}`)).rows[0].n);
-    const order = ["users", "wallets", "transactions", "orders", "order_items", "products", "categories"];
+    const order = ["users", "wallets", "transactions", "orders", "order_items", "products", "categories", "bank_lines", "shipments", "stock_moves", "bookings"];
     for (const exercise of exercises) for (const name of exercise.tables) if (!tables.has(name)) fail(exercise.slug, `unknown table ${name}`);
     return [...tables.values()].sort((a, b) => (order.indexOf(a.name) + 1 || 99) - (order.indexOf(b.name) + 1 || 99));
   } finally {

@@ -211,6 +211,125 @@
      "nullable": true
     }
    ]
+  },
+  {
+   "name": "bank_lines",
+   "rows": 19,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "order_ref",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "amount",
+     "type": "numeric",
+     "nullable": false
+    },
+    {
+     "name": "paid_at",
+     "type": "timestamp with time zone",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "shipments",
+   "rows": 46,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "order_id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "carrier",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "shipped_at",
+     "type": "timestamp with time zone",
+     "nullable": false
+    },
+    {
+     "name": "delivered_at",
+     "type": "timestamp with time zone",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "stock_moves",
+   "rows": 19,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "product_id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "quantity",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "reason",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "bookings",
+   "rows": 14,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "room",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "user_id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "starts_at",
+     "type": "timestamp with time zone",
+     "nullable": false
+    },
+    {
+     "name": "ends_at",
+     "type": "timestamp with time zone",
+     "nullable": false
+    }
+   ]
   }
  ],
  "exercises": [
@@ -5414,6 +5533,1975 @@
      "why": {
       "vi": "Ghép cả tiền ra xảy ra **trước** lần nạp, ví dụ 50 với 3011. Hiệu thời gian âm cũng nhỏ hơn 48 giờ, và self join không biết giao dịch nào là ngay sau.",
       "en": "Money that left **before** the deposit is paired too, e.g. 50 with 3011. A negative gap is also under 48 hours, and a self join cannot tell which one comes next."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "bank-statement-reconcile",
+   "order": 29,
+   "difficulty": "hard",
+   "minutes": 18,
+   "access": "pro_only",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "orders",
+    "order_items",
+    "bank_lines"
+   ],
+   "title": {
+    "vi": "Đối soát đơn hàng với sao kê ngân hàng",
+    "en": "Reconcile orders with the bank statement"
+   },
+   "prompt": {
+    "vi": "Cuối tháng, kế toán so các đơn đã thanh toán với sao kê ngân hàng (`bank_lines`). `order_ref` là mã đơn khách tự gõ khi chuyển khoản, nên có thể sai, và một đơn có thể được chuyển làm nhiều lần.\n\n**Yêu cầu**\n\nChỉ xét đơn `paid` tạo từ `2026-10-01`. Tìm mọi chỗ lệch giữa hai bên:\n\n- `no_money`: có đơn, không có tiền.\n- `no_order`: có tiền, không có đơn nào như vậy.\n- `wrong_amount`: có cả hai nhưng tổng tiền khác nhau.\n\n**Đầu ra**\n\n- Cột: `order_id` (mã đơn, lấy từ bên nào có), `order_total`, `bank_total`, `issue`. Bên nào không có thì để NULL.",
+    "en": "At month end, accounting compares paid orders with the bank statement (`bank_lines`). `order_ref` is the order number the customer typed in the transfer, so it can be wrong, and one order can be paid in several transfers.\n\n**Task**\n\nLook only at `paid` orders created from `2026-10-01`. Find every difference between the two sides:\n\n- `no_money`: there is an order but no money.\n- `no_order`: there is money but no such order.\n- `wrong_amount`: both exist but the totals differ.\n\n**Output**\n\n- Columns: `order_id` (the order number, from whichever side has it), `order_total`, `bank_total`, `issue`. Leave the missing side NULL."
+   },
+   "hints": [
+    {
+     "vi": "Gộp mỗi bên về một dòng cho mỗi đơn trước: tổng `order_items` theo đơn, tổng `bank_lines` theo `order_ref`.",
+     "en": "Bring each side down to one row per order first: sum `order_items` per order, and `bank_lines` per `order_ref`."
+    },
+    {
+     "vi": "`LEFT JOIN` chỉ thấy lệch từ một phía. `FULL JOIN` giữ dòng của cả hai bên.",
+     "en": "`LEFT JOIN` sees differences from one side only. `FULL JOIN` keeps rows from both."
+    },
+    {
+     "vi": "So sánh bằng `IS DISTINCT FROM`, vì một bên có thể là NULL.",
+     "en": "Compare with `IS DISTINCT FROM`, because one side can be NULL."
+    }
+   ],
+   "explain": {
+    "vi": "Đối soát hai nguồn luôn cần ba câu trả lời: thiếu bên này, thiếu bên kia, và lệch số. `FULL JOIN` cho cả ba trong một lần đọc. Đơn 61 bị chuyển hai lần nên tiền gấp đôi; đơn 63 đã huỷ mà khách vẫn trả. Hai trường hợp này phải hoàn tiền, và chỉ nhìn từ phía đơn hàng thì không thấy đơn 63.",
+    "en": "Reconciling two sources always asks three things: missing here, missing there, and different amounts. `FULL JOIN` answers all three in one pass. Order 61 was transferred twice, so the money is doubled; order 63 was cancelled but the customer still paid. Both need a refund, and order 63 is invisible if you only look from the order side."
+   },
+   "solution": "WITH bills AS (\n  SELECT o.id, SUM(i.quantity * i.unit_price) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'paid' AND o.created_at >= '2026-10-01'\n  GROUP BY o.id\n), money AS (\n  SELECT order_ref, SUM(amount) AS total\n  FROM bank_lines\n  GROUP BY order_ref\n)\nSELECT COALESCE(b.id, m.order_ref) AS order_id, b.total AS order_total, m.total AS bank_total,\n       CASE WHEN m.order_ref IS NULL THEN 'no_money'\n            WHEN b.id IS NULL THEN 'no_order'\n            ELSE 'wrong_amount' END AS issue\nFROM bills b\nFULL JOIN money m ON m.order_ref = b.id\nWHERE b.total IS DISTINCT FROM m.total;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "order_id",
+     "order_total",
+     "bank_total",
+     "issue"
+    ],
+    "types": [
+     23,
+     1700,
+     1700,
+     25
+    ],
+    "rows": [
+     [
+      "61",
+      "118.70",
+      "237.40",
+      "wrong_amount"
+     ],
+     [
+      "63",
+      null,
+      "99.00",
+      "no_order"
+     ],
+     [
+      "55",
+      "182.00",
+      "172.00",
+      "wrong_amount"
+     ],
+     [
+      "58",
+      null,
+      "45.00",
+      "no_order"
+     ],
+     [
+      "66",
+      "398.00",
+      null,
+      "no_money"
+     ],
+     [
+      "53",
+      "1674.00",
+      null,
+      "no_money"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "2evn7f01lkr",
+     "why": {
+      "vi": "Thiếu hai dòng `no_order` là 58 và 63. `LEFT JOIN` đi từ đơn hàng, nên khoản tiền không khớp đơn nào thì không có chỗ để hiện ra.",
+      "en": "The two `no_order` rows, 58 and 63, are missing. `LEFT JOIN` starts from the orders, so money that matches no order has nowhere to appear."
+     }
+    },
+    {
+     "fingerprint": "u0zy7j9lk3",
+     "why": {
+      "vi": "Đơn 65 bị báo lệch hai lần dù 195.50 và 20.00 cộng lại vừa đủ, còn đơn 61 bị chuyển hai lần thì lại không thấy. Phải cộng các lần chuyển của một đơn trước khi so.",
+      "en": "Order 65 is reported twice although 195.50 and 20.00 add up, while order 61, transferred twice, is not reported at all. Add up the transfers of an order before comparing."
+     }
+    },
+    {
+     "fingerprint": "1t8u08n1e6z",
+     "why": {
+      "vi": "Chỉ còn hai dòng `wrong_amount`. Khi một bên là NULL thì `<>` ra UNKNOWN, nên `WHERE` bỏ hết các dòng `no_money` và `no_order`.",
+      "en": "Only the two `wrong_amount` rows are left. When one side is NULL, `<>` gives UNKNOWN, so `WHERE` drops every `no_money` and `no_order` row."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "late-shipments-by-carrier",
+   "order": 30,
+   "difficulty": "medium",
+   "minutes": 10,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "shipments"
+   ],
+   "title": {
+    "vi": "Đơn vị nào giao trễ nhiều nhất",
+    "en": "Which carrier is late most often"
+   },
+   "prompt": {
+    "vi": "Shop hẹn khách giao trong 3 ngày kể từ lúc gửi. Đội vận hành cần so các đơn vị giao hàng.\n\n**Yêu cầu**\n\nVới mỗi `carrier`, đếm số đơn đã giao, số đơn giao trễ (**quá** 3 ngày, đúng 3 ngày vẫn kịp) và số đơn còn đang đi (`delivered_at` là NULL). Tỉ lệ trễ tính trên số đơn **đã giao**, làm tròn 1 chữ số.\n\n**Đầu ra**\n\n- Cột: `carrier`, `delivered`, `late`, `late_pct`, `in_transit`.",
+    "en": "The shop promises delivery within 3 days of shipping. The operations team wants to compare carriers.\n\n**Task**\n\nFor each `carrier`, count delivered shipments, late ones (**more than** 3 days, exactly 3 days is on time) and those still on the way (`delivered_at` is NULL). The late rate is over **delivered** shipments, rounded to 1 decimal.\n\n**Output**\n\n- Columns: `carrier`, `delivered`, `late`, `late_pct`, `in_transit`."
+   },
+   "hints": [
+    {
+     "vi": "`COUNT(delivered_at)` không đếm dòng NULL, còn `COUNT(*)` thì đếm hết.",
+     "en": "`COUNT(delivered_at)` skips NULL rows, while `COUNT(*)` counts everything."
+    },
+    {
+     "vi": "Đếm có điều kiện: `COUNT(*) FILTER (WHERE …)`. Cộng ngày bằng `shipped_at + interval '3 days'`.",
+     "en": "Count with a condition: `COUNT(*) FILTER (WHERE …)`. Add days with `shipped_at + interval '3 days'`."
+    },
+    {
+     "vi": "Nhân với `100.0` trước khi chia, để phép chia không bị cắt phần lẻ.",
+     "en": "Multiply by `100.0` before dividing, so the division keeps its decimals."
+    }
+   ],
+   "explain": {
+    "vi": "Đơn còn đang đi chưa biết trễ hay không, nên không được nằm ở mẫu số; tính cả nó thì đơn vị gửi nhiều đơn mới sẽ đẹp số hơn thực tế. Vì vậy báo cáo phải có thêm cột `in_transit`. `CityBike` giao 12 đơn, trễ 7; `FastShip` giao 18, trễ 11.",
+    "en": "A shipment still on the way is not late or on time yet, so it does not belong in the denominator; counting it flatters a carrier with many fresh shipments. That is why the report also has an `in_transit` column. `CityBike` delivered 12 and was late on 7; `FastShip` delivered 18 and was late on 11."
+   },
+   "solution": "SELECT carrier,\n       COUNT(delivered_at) AS delivered,\n       COUNT(*) FILTER (WHERE delivered_at > shipped_at + interval '3 days') AS late,\n       ROUND(100.0 * COUNT(*) FILTER (WHERE delivered_at > shipped_at + interval '3 days') / COUNT(delivered_at), 1) AS late_pct,\n       COUNT(*) FILTER (WHERE delivered_at IS NULL) AS in_transit\nFROM shipments\nGROUP BY carrier;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "carrier",
+     "delivered",
+     "late",
+     "late_pct",
+     "in_transit"
+    ],
+    "types": [
+     25,
+     20,
+     20,
+     1700,
+     20
+    ],
+    "rows": [
+     [
+      "CityBike",
+      "12",
+      "7",
+      "58.3",
+      "2"
+     ],
+     [
+      "FastShip",
+      "18",
+      "11",
+      "61.1",
+      "4"
+     ],
+     [
+      "EcoPost",
+      "8",
+      "4",
+      "50.0",
+      "2"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1matsmisj66",
+     "why": {
+      "vi": "`FastShip` ra 50.0% thay vì 61.1%: `COUNT(*)` tính cả 4 đơn còn đang đi vào số đã giao.",
+      "en": "`FastShip` shows 50.0% instead of 61.1%: `COUNT(*)` counts the 4 shipments still on the way as delivered."
+     }
+    },
+    {
+     "fingerprint": "23sa5inelzy",
+     "why": {
+      "vi": "`EcoPost` ra 6 đơn trễ thay vì 4. Đơn giao đúng 3 ngày vẫn kịp hẹn: xem lại `>=` và `>`.",
+      "en": "`EcoPost` shows 6 late shipments instead of 4. Exactly 3 days is still on time: check `>=` against `>`."
+     }
+    },
+    {
+     "fingerprint": "191l9pyhy70",
+     "why": {
+      "vi": "Tỉ lệ bị mất phần lẻ, 61.0 thay vì 61.1. Số nguyên chia số nguyên thì PostgreSQL bỏ phần dư trước khi `ROUND` kịp làm gì.",
+      "en": "The rate loses its decimals, 61.0 instead of 61.1. Integer divided by integer drops the remainder before `ROUND` sees it."
+     }
+    },
+    {
+     "fingerprint": "wvpwg6o5ae",
+     "why": {
+      "vi": "`in_transit` ra 0 ở mọi dòng. `WHERE` đã bỏ các đơn chưa giao trước khi đếm; điều kiện này nên nằm trong từng phép đếm.",
+      "en": "`in_transit` is 0 everywhere. `WHERE` removed the undelivered shipments before counting; the condition belongs inside each count."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "stock-below-zero",
+   "order": 31,
+   "difficulty": "hard",
+   "minutes": 14,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "stock_moves"
+   ],
+   "title": {
+    "vi": "Tìm lúc kho bị âm lần đầu",
+    "en": "Find when stock first went below zero"
+   },
+   "prompt": {
+    "vi": "Kho không thể âm, nhưng cộng sổ nhập xuất thì có sản phẩm bị âm. Cần biết dòng nào làm sai đầu tiên để đi hỏi.\n\n**Yêu cầu**\n\n`quantity` dương là nhập, âm là xuất. Tồn kho sau mỗi dòng là tổng từ đầu tới dòng đó, theo thứ tự `created_at` rồi `id`. Với mỗi sản phẩm từng bị âm, tìm **dòng đầu tiên** làm tồn kho xuống dưới 0.\n\n**Đầu ra**\n\n- Cột: `product_id`, `move_id`, `stock` (tồn kho ngay sau dòng đó).",
+    "en": "Stock cannot be negative, yet adding up the stock moves gives negative numbers for some products. The team needs the first row that went wrong.\n\n**Task**\n\nA positive `quantity` is stock in, a negative one is stock out. Stock after a row is the sum from the start up to that row, ordered by `created_at`, then `id`. For each product that ever went negative, find the **first row** that took its stock below 0.\n\n**Output**\n\n- Columns: `product_id`, `move_id`, `stock` (the stock right after that row)."
+   },
+   "hints": [
+    {
+     "vi": "Tồn kho sau từng dòng là tổng cộng dồn: `SUM(quantity) OVER (PARTITION BY product_id ORDER BY …)`.",
+     "en": "Stock after each row is a running total: `SUM(quantity) OVER (PARTITION BY product_id ORDER BY …)`."
+    },
+    {
+     "vi": "Hai dòng có thể cùng `created_at`. Thêm `id` vào `ORDER BY` của window để mỗi dòng có tổng riêng.",
+     "en": "Two rows can share a `created_at`. Add `id` to the window's `ORDER BY` so each row gets its own total."
+    },
+    {
+     "vi": "`DISTINCT ON (product_id)` cùng `ORDER BY product_id, created_at, id` giữ dòng sớm nhất của mỗi sản phẩm.",
+     "en": "`DISTINCT ON (product_id)` with `ORDER BY product_id, created_at, id` keeps the earliest row per product."
+    }
+   ],
+   "explain": {
+    "vi": "Sản phẩm 17 âm vì bán trước khi nhập kho được ghi, tức là lỗi thứ tự ghi sổ. Sản phẩm 12 âm vì một món hỏng được ghi sau khi đã bán hết. Biết đúng dòng đầu tiên thì mới phân biệt được hai kiểu lỗi này. Để chặn từ đầu, trừ kho bằng `UPDATE … SET stock = stock - 1 WHERE stock >= 1` rồi xem có dòng nào được sửa không.",
+    "en": "Product 17 is negative because it was sold before its purchase was entered, a bookkeeping order problem. Product 12 is negative because a broken unit was entered after everything had been sold. Only the exact first row tells these two apart. To prevent it, reduce stock with `UPDATE … SET stock = stock - 1 WHERE stock >= 1` and check whether a row changed."
+   },
+   "solution": "WITH levels AS (\n  SELECT product_id, id, created_at,\n         SUM(quantity) OVER (PARTITION BY product_id ORDER BY created_at, id) AS stock\n  FROM stock_moves\n)\nSELECT DISTINCT ON (product_id) product_id, id AS move_id, stock\nFROM levels\nWHERE stock < 0\nORDER BY product_id, created_at, id;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "product_id",
+     "move_id",
+     "stock"
+    ],
+    "types": [
+     23,
+     23,
+     20
+    ],
+    "rows": [
+     [
+      "12",
+      "13",
+      "-1"
+     ],
+     [
+      "14",
+      "7",
+      "-1"
+     ],
+     [
+      "17",
+      "6",
+      "-2"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "uawpfbnr4o",
+     "why": {
+      "vi": "Sản phẩm 12 chỉ vào dòng 12 thay vì 13. Hai dòng này cùng `created_at`, và khi `ORDER BY` bằng nhau thì window cộng cả hai cho cả hai dòng.",
+      "en": "Product 12 points at row 12 instead of 13. The two rows share `created_at`, and with a tied `ORDER BY` the window adds both to each of them."
+     }
+    },
+    {
+     "fingerprint": "xpjfse5ar5",
+     "why": {
+      "vi": "Có thêm sản phẩm 13, dù kho của nó chỉ về đúng 0. Bán hết hàng không phải là lỗi: chỉ lấy khi nhỏ hơn 0.",
+      "en": "Product 13 appears although its stock only reached exactly 0. Selling out is not an error: take rows below 0 only."
+     }
+    },
+    {
+     "fingerprint": "16og0j3qr6b",
+     "why": {
+      "vi": "Sản phẩm 14 ra hai dòng, 7 và 16, vì kho của nó bị âm hai lần. Đề chỉ cần lần đầu.",
+      "en": "Product 14 appears twice, rows 7 and 16, because its stock went negative twice. The task wants the first time only."
+     }
+    },
+    {
+     "fingerprint": "15faivvtge9",
+     "why": {
+      "vi": "Sản phẩm 14 ra dòng 16 (âm 2), là lúc âm nhiều nhất chứ không phải lúc âm đầu tiên. `DISTINCT ON` giữ dòng đứng đầu theo `ORDER BY`.",
+      "en": "Product 14 gives row 16 (minus 2), the lowest point rather than the first. `DISTINCT ON` keeps whichever row `ORDER BY` puts first."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "overlapping-bookings",
+   "order": 32,
+   "difficulty": "medium",
+   "minutes": 12,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "bookings"
+   ],
+   "title": {
+    "vi": "Phòng họp bị đặt trùng giờ",
+    "en": "Meeting rooms booked twice at once"
+   },
+   "prompt": {
+    "vi": "Phần mềm đặt phòng họp quên kiểm tra trùng giờ, nên có lúc hai nhóm cùng đến một phòng.\n\n**Yêu cầu**\n\nTìm mọi cặp lịch đặt **cùng phòng** bị chồng giờ lên nhau. Lịch sau bắt đầu đúng lúc lịch trước kết thúc thì không tính là trùng. Mỗi cặp chỉ ra một lần.\n\n**Đầu ra**\n\n- Cột: `room`, `first_id`, `second_id` (`first_id` là id nhỏ hơn).",
+    "en": "The booking tool forgot to check for clashes, so two groups sometimes arrive at the same room.\n\n**Task**\n\nFind every pair of bookings in the **same room** whose times overlap. A booking that starts exactly when another ends does not overlap. List each pair once.\n\n**Output**\n\n- Columns: `room`, `first_id`, `second_id` (`first_id` is the smaller id)."
+   },
+   "hints": [
+    {
+     "vi": "Ghép bảng với chính nó theo `room`, và giữ `a.id < b.id` để mỗi cặp chỉ hiện một lần.",
+     "en": "Join the table to itself on `room`, and keep `a.id < b.id` so each pair appears once."
+    },
+    {
+     "vi": "Hai khoảng giờ chồng nhau khi cái này bắt đầu trước lúc cái kia kết thúc, và ngược lại.",
+     "en": "Two periods overlap when each one starts before the other one ends."
+    }
+   ],
+   "explain": {
+    "vi": "Công thức `a.start < b.end AND b.start < a.end` đúng cho mọi kiểu chồng: chồng một phần, nằm trọn bên trong, hay trùng khít. Để database tự chặn, PostgreSQL có exclusion constraint: `EXCLUDE USING gist (room WITH =, tstzrange(starts_at, ends_at) WITH &&)`, cần extension `btree_gist`.",
+    "en": "`a.start < b.end AND b.start < a.end` covers every kind of overlap: partial, one inside the other, or identical. To let the database refuse clashes, PostgreSQL has exclusion constraints: `EXCLUDE USING gist (room WITH =, tstzrange(starts_at, ends_at) WITH &&)`, which needs the `btree_gist` extension."
+   },
+   "solution": "SELECT a.room, a.id AS first_id, b.id AS second_id\nFROM bookings a\nJOIN bookings b\n  ON b.room = a.room\n AND a.id < b.id\n AND a.starts_at < b.ends_at\n AND b.starts_at < a.ends_at;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "room",
+     "first_id",
+     "second_id"
+    ],
+    "types": [
+     25,
+     23,
+     23
+    ],
+    "rows": [
+     [
+      "A",
+      "2",
+      "4"
+     ],
+     [
+      "A",
+      "11",
+      "13"
+     ],
+     [
+      "B",
+      "6",
+      "7"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "2gcvbrzrhjh",
+     "why": {
+      "vi": "Thừa các cặp nối tiếp nhau như 1 và 2: lịch 1 kết thúc lúc 03:00, lịch 2 bắt đầu lúc 03:00. Dùng `<` thay cho `<=`.",
+      "en": "Back-to-back pairs such as 1 and 2 are extra: booking 1 ends at 03:00 and booking 2 starts at 03:00. Use `<` instead of `<=`."
+     }
+    },
+    {
+     "fingerprint": "2cx8m45a0iu",
+     "why": {
+      "vi": "Ra 6 dòng thay vì 3: cặp 2 và 4 hiện thêm một lần nữa thành 4 và 2. `a.id < b.id` giữ lại một chiều.",
+      "en": "6 rows instead of 3: the pair 2 and 4 appears again as 4 and 2. `a.id < b.id` keeps one direction."
+     }
+    },
+    {
+     "fingerprint": "1cfurrpmdg5",
+     "why": {
+      "vi": "Thiếu cặp 11 và 13, hai lịch trùng khít từ 07:00 tới 08:00. Điều kiện này chỉ thấy lịch bắt đầu ở giữa lịch kia.",
+      "en": "The pair 11 and 13 is missing: both run from 07:00 to 08:00. This condition only sees a booking that starts in the middle of another."
+     }
+    },
+    {
+     "fingerprint": "17cotpb037n",
+     "why": {
+      "vi": "Ra 13 cặp thay vì 3, phần lớn là hai phòng khác nhau. Thiếu điều kiện cùng `room`.",
+      "en": "13 pairs instead of 3, most of them in different rooms. The condition on `room` is missing."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "peak-rooms-in-use",
+   "order": 33,
+   "difficulty": "hard",
+   "minutes": 18,
+   "access": "pro_only",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "bookings"
+   ],
+   "title": {
+    "vi": "Lúc đông nhất có mấy cuộc họp cùng lúc",
+    "en": "How many meetings run at the same time at the peak"
+   },
+   "prompt": {
+    "vi": "Công ty muốn biết mỗi ngày cần tối đa bao nhiêu phòng họp, để quyết định có thuê thêm không.\n\n**Yêu cầu**\n\nVới mỗi ngày (theo giờ UTC), tìm số lịch đặt diễn ra **cùng một lúc** nhiều nhất, tính trên mọi phòng. Lịch kết thúc đúng lúc lịch khác bắt đầu thì không tính là cùng lúc.\n\n**Đầu ra**\n\n- Cột: `day` (kiểu date), `peak`.",
+    "en": "The company wants to know how many meeting rooms it needs at most each day, to decide whether to rent more.\n\n**Task**\n\nFor each day (in UTC), find the largest number of bookings running **at the same moment**, across all rooms. A booking that ends exactly when another starts does not count as running with it.\n\n**Output**\n\n- Columns: `day` (a date), `peak`."
+   },
+   "hints": [
+    {
+     "vi": "Đổi mỗi lịch thành hai sự kiện: bắt đầu thì `+1`, kết thúc thì `-1`.",
+     "en": "Turn each booking into two events: `+1` when it starts and `-1` when it ends."
+    },
+    {
+     "vi": "Cộng dồn các sự kiện theo thời gian thì ra số cuộc họp đang diễn ra ở từng lúc.",
+     "en": "A running total of the events over time gives the number of meetings in progress at each moment."
+    },
+    {
+     "vi": "Cùng một thời điểm thì trừ trước, cộng sau: `ORDER BY at, delta`.",
+     "en": "At the same moment, subtract before adding: `ORDER BY at, delta`."
+    }
+   ],
+   "explain": {
+    "vi": "Cách này gọi là sweep line: chỉ sắp xếp một lần rồi đi từ trái sang phải, nên nhanh hơn nhiều so với ghép mọi lịch với nhau. Cùng cách đó trả lời được: lúc nào nhiều người online nhất, cần bao nhiêu tài xế, connection pool nên để bao nhiêu.",
+    "en": "This is a sweep line: sort once, then walk from left to right, which is far cheaper than pairing every booking with every other. The same idea answers how many users were online at the peak, how many drivers you need, or how large a connection pool should be."
+   },
+   "solution": "WITH moves AS (\n  SELECT starts_at AS at, 1 AS delta FROM bookings\n  UNION ALL\n  SELECT ends_at, -1 FROM bookings\n), busy AS (\n  SELECT at, SUM(delta) OVER (ORDER BY at, delta) AS in_use\n  FROM moves\n)\nSELECT at::date AS day, MAX(in_use) AS peak\nFROM busy\nGROUP BY at::date;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "day",
+     "peak"
+    ],
+    "types": [
+     1082,
+     20
+    ],
+    "rows": [
+     [
+      "2026-11-18",
+      "2"
+     ],
+     [
+      "2026-11-17",
+      "4"
+     ],
+     [
+      "2026-11-16",
+      "3"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "20i7px1gqkj",
+     "why": {
+      "vi": "Ngày 18 ra 3 thay vì 2. Lúc 08:00 có hai lịch kết thúc và một lịch bắt đầu; cộng trước khi trừ thì ba lịch bị tính là cùng lúc.",
+      "en": "November 18 gives 3 instead of 2. At 08:00 two bookings end and one starts; adding before subtracting counts all three at once."
+     }
+    },
+    {
+     "fingerprint": "2d4fjt5w9wv",
+     "why": {
+      "vi": "Ra 5, 5 và 4: đây là số lịch trong cả ngày, không phải số lịch cùng một lúc.",
+      "en": "This gives 5, 5 and 4: the number of bookings in the whole day, not at one moment."
+     }
+    },
+    {
+     "fingerprint": "vp9q8mnb9s",
+     "why": {
+      "vi": "Ngày 17 ra 5 thay vì 4. Lịch 6 kéo dài nên chạm cả bốn lịch kia, nhưng 9 và 10 nối tiếp nhau chứ không cùng lúc. Chạm một lịch dài khác với diễn ra cùng lúc.",
+      "en": "November 17 gives 5 instead of 4. Booking 6 is long and touches the four others, but 9 and 10 follow each other. Touching one long booking is not running at the same time."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "referral-tree-size",
+   "order": 34,
+   "difficulty": "hard",
+   "minutes": 16,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "users"
+   ],
+   "title": {
+    "vi": "Mỗi người kéo về bao nhiêu người, tính cả gián tiếp",
+    "en": "How many people each user brought in, directly or not"
+   },
+   "prompt": {
+    "vi": "`users.referred_by` là người giới thiệu. A giới thiệu B, B giới thiệu C, thì C cũng nhờ A mà tới.\n\n**Yêu cầu**\n\nVới mỗi người đã giới thiệu được ai đó, đếm số người giới thiệu trực tiếp và tổng số người ở mọi tầng bên dưới.\n\n**Đầu ra**\n\n- Cột: `user_id`, `direct`, `total` (gồm cả trực tiếp, không tính chính người đó).",
+    "en": "`users.referred_by` is the person who referred the user. If A refers B and B refers C, then C also came through A.\n\n**Task**\n\nFor each user who referred at least one person, count the direct referrals and everyone at any level below.\n\n**Output**\n\n- Columns: `user_id`, `direct`, `total` (direct ones included, the user not included)."
+   },
+   "hints": [
+    {
+     "vi": "Số tầng không biết trước, nên cần `WITH RECURSIVE`.",
+     "en": "The number of levels is not known in advance, so this needs `WITH RECURSIVE`."
+    },
+    {
+     "vi": "Bắt đầu từ mọi cặp (người giới thiệu, người được giới thiệu), và giữ nguyên người đầu tiên trong cột `root_id` khi đi xuống.",
+     "en": "Start from every pair (referrer, referred) and carry the first person along in a `root_id` column as you go down."
+    },
+    {
+     "vi": "Mang theo cột `level` để đếm riêng tầng 1: `COUNT(*) FILTER (WHERE level = 1)`.",
+     "en": "Carry a `level` column to count level 1 separately: `COUNT(*) FILTER (WHERE level = 1)`."
+    }
+   ],
+   "explain": {
+    "vi": "Phần trên `UNION ALL` chạy một lần, phần dưới chạy lặp lại trên các dòng vừa tìm được cho tới khi không còn dòng mới. Cách này dùng cho mọi dữ liệu dạng cây: danh mục, sơ đồ tổ chức, bình luận trả lời nhau. Nếu dữ liệu có vòng (A giới thiệu B, B lại giới thiệu A) thì truy vấn chạy mãi, nên thêm `CYCLE id SET is_cycle USING path`.",
+    "en": "The part above `UNION ALL` runs once; the part below repeats on the rows just found until nothing new comes out. It works for any tree: categories, org charts, nested comments. If the data has a loop (A refers B and B refers A) the query never ends, so add `CYCLE id SET is_cycle USING path`."
+   },
+   "solution": "WITH RECURSIVE tree AS (\n  SELECT referred_by AS root_id, id, 1 AS level\n  FROM users\n  WHERE referred_by IS NOT NULL\n  UNION ALL\n  SELECT t.root_id, u.id, t.level + 1\n  FROM tree t\n  JOIN users u ON u.referred_by = t.id\n)\nSELECT root_id AS user_id,\n       COUNT(*) FILTER (WHERE level = 1) AS direct,\n       COUNT(*) AS total\nFROM tree\nGROUP BY root_id;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "user_id",
+     "direct",
+     "total"
+    ],
+    "types": [
+     23,
+     20,
+     20
+    ],
+    "rows": [
+     [
+      "11",
+      "2",
+      "4"
+     ],
+     [
+      "9",
+      "3",
+      "7"
+     ],
+     [
+      "15",
+      "1",
+      "1"
+     ],
+     [
+      "26",
+      "1",
+      "1"
+     ],
+     [
+      "3",
+      "1",
+      "1"
+     ],
+     [
+      "17",
+      "1",
+      "2"
+     ],
+     [
+      "28",
+      "1",
+      "1"
+     ],
+     [
+      "4",
+      "3",
+      "10"
+     ],
+     [
+      "10",
+      "1",
+      "3"
+     ],
+     [
+      "14",
+      "1",
+      "1"
+     ],
+     [
+      "2",
+      "2",
+      "2"
+     ],
+     [
+      "12",
+      "1",
+      "1"
+     ],
+     [
+      "20",
+      "1",
+      "2"
+     ],
+     [
+      "1",
+      "3",
+      "6"
+     ],
+     [
+      "23",
+      "1",
+      "1"
+     ],
+     [
+      "8",
+      "1",
+      "3"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1iy9k3j1psc",
+     "why": {
+      "vi": "Người 4 ra 3 thay vì 10. Câu này chỉ đếm tầng đầu tiên, chưa đi xuống người được họ giới thiệu tiếp.",
+      "en": "User 4 gives 3 instead of 10. This counts the first level only and never goes down to the people they referred in turn."
+     }
+    },
+    {
+     "fingerprint": "1yaro3wjx1y",
+     "why": {
+      "vi": "Người 4 ra 6 thay vì 10. Mỗi lần `JOIN` đi xuống thêm đúng một tầng, còn cây này sâu hơn hai tầng.",
+      "en": "User 4 gives 6 instead of 10. Each `JOIN` goes down exactly one more level, and this tree is deeper than two."
+     }
+    },
+    {
+     "fingerprint": "1u4gk4lcm50",
+     "why": {
+      "vi": "Chỉ ra 4 người. Đệ quy bắt đầu từ người không ai giới thiệu, nên người ở giữa cây như 11 và 10 không có dòng riêng.",
+      "en": "Only 4 users appear. The recursion starts from people nobody referred, so users in the middle of the tree, such as 11 and 10, get no row."
+     }
+    },
+    {
+     "fingerprint": "fual0jcxie",
+     "why": {
+      "vi": "Mọi `total` đều dư 1, người 4 ra 11 thay vì 10. Đệ quy bắt đầu từ chính người đó (`level` 0) nên họ cũng bị đếm.",
+      "en": "Every `total` is 1 too high, user 4 gives 11 instead of 10. The recursion starts from the user (`level` 0), so they are counted too."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "category-revenue-with-total",
+   "order": 35,
+   "difficulty": "hard",
+   "minutes": 15,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "categories",
+    "products",
+    "orders",
+    "order_items"
+   ],
+   "title": {
+    "vi": "Doanh thu theo nhóm hàng lớn, kèm dòng tổng",
+    "en": "Revenue per main category, with a total row"
+   },
+   "prompt": {
+    "vi": "Báo cáo cho sếp: doanh thu theo nhóm hàng **lớn**, cuối bảng có một dòng tổng.\n\n**Yêu cầu**\n\nTính trên đơn `paid`. Nhóm con cộng vào nhóm cha (`parent_id`): Phones và Laptops tính vào Electronics. Sản phẩm không có danh mục gom vào `Uncategorized`. Thêm một dòng `Total` cộng tất cả.\n\n**Đầu ra**\n\n- Cột: `category`, `revenue`.",
+    "en": "A report for the boss: revenue per **main** category, with a total row at the end.\n\n**Task**\n\nUse `paid` orders. Subcategories count towards their parent (`parent_id`): Phones and Laptops belong to Electronics. Products with no category go into `Uncategorized`. Add one `Total` row for everything.\n\n**Output**\n\n- Columns: `category`, `revenue`."
+   },
+   "hints": [
+    {
+     "vi": "Join `categories` hai lần: một lần cho danh mục của sản phẩm, một lần cho danh mục cha. Tên nhóm lớn là `COALESCE(parent.name, c.name)`.",
+     "en": "Join `categories` twice: once for the product's category, once for its parent. The main category name is `COALESCE(parent.name, c.name)`."
+    },
+    {
+     "vi": "`GROUP BY ROLLUP (…)` tự thêm dòng tổng, với cột nhóm là NULL.",
+     "en": "`GROUP BY ROLLUP (…)` adds the total row by itself, with NULL in the grouped column."
+    },
+    {
+     "vi": "Lúc này có hai dòng NULL. `GROUPING(…) = 1` chỉ đúng ở dòng tổng.",
+     "en": "Now two rows are NULL. `GROUPING(…) = 1` is true for the total row only."
+    }
+   ],
+   "explain": {
+    "vi": "NULL của dòng tổng và NULL do thiếu dữ liệu trông y hệt nhau, chỉ `GROUPING` phân biệt được. `ROLLUP` với nhiều cột, ví dụ `ROLLUP (nhóm, tháng)`, còn cho tổng từng nhóm. Tính trong một lần đọc bảng nên dòng tổng luôn khớp với các dòng ở trên.",
+    "en": "The NULL of the total row and a NULL from missing data look the same; only `GROUPING` tells them apart. `ROLLUP` over several columns, such as `ROLLUP (category, month)`, also gives a subtotal per category. Everything comes from one pass over the tables, so the total always matches the rows above it."
+   },
+   "solution": "SELECT CASE WHEN GROUPING(COALESCE(parent.name, c.name)) = 1 THEN 'Total'\n            ELSE COALESCE(COALESCE(parent.name, c.name), 'Uncategorized') END AS category,\n       SUM(i.quantity * i.unit_price) AS revenue\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nJOIN products p ON p.id = i.product_id\nLEFT JOIN categories c ON c.id = p.category_id\nLEFT JOIN categories parent ON parent.id = c.parent_id\nWHERE o.status = 'paid'\nGROUP BY ROLLUP (COALESCE(parent.name, c.name));\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "category",
+     "revenue"
+    ],
+    "types": [
+     25,
+     1700
+    ],
+    "rows": [
+     [
+      "Total",
+      "48226.50"
+     ],
+     [
+      "Uncategorized",
+      "683.00"
+     ],
+     [
+      "Electronics",
+      "41900.50"
+     ],
+     [
+      "Books",
+      "945.00"
+     ],
+     [
+      "Home",
+      "4698.00"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "220vreaxelv",
+     "why": {
+      "vi": "Có hai dòng `Total`: 48226.50 và 683.00. Dòng 683.00 là sản phẩm không có danh mục, cũng NULL nên bị gọi nhầm tên. Dùng `GROUPING` để phân biệt.",
+      "en": "There are two `Total` rows: 48226.50 and 683.00. The 683.00 row is the products with no category, also NULL, so it got the wrong name. Use `GROUPING` to tell them apart."
+     }
+    },
+    {
+     "fingerprint": "1le0b07hk76",
+     "why": {
+      "vi": "Ra 9 dòng, Phones và Laptops đứng riêng. Đang gom theo danh mục của sản phẩm, chưa cộng vào nhóm cha.",
+      "en": "9 rows, with Phones and Laptops on their own. This groups by the product's category and does not add it to the parent."
+     }
+    },
+    {
+     "fingerprint": "1g8cwax448k",
+     "why": {
+      "vi": "Mất dòng `Uncategorized` nên `Total` cũng hụt 683.00. `JOIN categories` bỏ sản phẩm chưa có danh mục.",
+      "en": "The `Uncategorized` row is gone, so `Total` is short by 683.00 as well. `JOIN categories` drops products that have no category."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "latest-transaction-per-wallet",
+   "order": 36,
+   "difficulty": "medium",
+   "minutes": 10,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "transactions"
+   ],
+   "title": {
+    "vi": "Giao dịch thành công gần nhất của mỗi ví",
+    "en": "The latest successful transaction of each wallet"
+   },
+   "prompt": {
+    "vi": "Màn hình danh sách ví cần hiện giao dịch gần nhất của từng ví.\n\n**Yêu cầu**\n\nVới mỗi ví có giao dịch **thành công**, lấy giao dịch thành công mới nhất theo `created_at`; nếu cùng giờ thì lấy `id` lớn hơn.\n\n**Đầu ra**\n\n- Cột: `wallet_id`, `transaction_id`, `type`, `amount`.",
+    "en": "The wallet list screen shows the latest transaction of each wallet.\n\n**Task**\n\nFor each wallet with **successful** transactions, take the newest successful one by `created_at`; on a tie, the larger `id`.\n\n**Output**\n\n- Columns: `wallet_id`, `transaction_id`, `type`, `amount`."
+   },
+   "hints": [
+    {
+     "vi": "`DISTINCT ON (wallet_id)` giữ một dòng cho mỗi ví: dòng đứng đầu theo `ORDER BY`.",
+     "en": "`DISTINCT ON (wallet_id)` keeps one row per wallet: the first one in `ORDER BY`."
+    },
+    {
+     "vi": "`ORDER BY` phải bắt đầu bằng `wallet_id`, rồi tới `created_at DESC, id DESC`.",
+     "en": "`ORDER BY` must start with `wallet_id`, then `created_at DESC, id DESC`."
+    }
+   ],
+   "explain": {
+    "vi": "`DISTINCT ON` là của riêng PostgreSQL; ở MySQL hay Oracle thì dùng `ROW_NUMBER() … = 1`. Bảng lớn thì cần index `(wallet_id, created_at DESC, id DESC)`. `id` lớn hơn không có nghĩa là mới hơn: dữ liệu nhập bù, nhiều server cùng ghi đều làm lệch thứ tự.",
+    "en": "`DISTINCT ON` is PostgreSQL only; on MySQL or Oracle use `ROW_NUMBER() … = 1`. A large table needs the index `(wallet_id, created_at DESC, id DESC)`. A larger `id` does not mean newer: late imports and several servers writing at once both break that order."
+   },
+   "solution": "SELECT DISTINCT ON (wallet_id) wallet_id, id AS transaction_id, type, amount\nFROM transactions\nWHERE status = 'success'\nORDER BY wallet_id, created_at DESC, id DESC;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "wallet_id",
+     "transaction_id",
+     "type",
+     "amount"
+    ],
+    "types": [
+     23,
+     23,
+     25,
+     1700
+    ],
+    "rows": [
+     [
+      "1",
+      "150",
+      "transfer_in",
+      "50.00"
+     ],
+     [
+      "2",
+      "163",
+      "withdraw",
+      "151.00"
+     ],
+     [
+      "3",
+      "146",
+      "fee",
+      "1.50"
+     ],
+     [
+      "4",
+      "159",
+      "deposit",
+      "193.00"
+     ],
+     [
+      "5",
+      "172",
+      "transfer_out",
+      "104.00"
+     ],
+     [
+      "6",
+      "155",
+      "deposit",
+      "45.00"
+     ],
+     [
+      "7",
+      "168",
+      "deposit",
+      "146.00"
+     ],
+     [
+      "8",
+      "151",
+      "transfer_out",
+      "87.00"
+     ],
+     [
+      "9",
+      "164",
+      "transfer_in",
+      "188.00"
+     ],
+     [
+      "10",
+      "177",
+      "withdraw",
+      "99.00"
+     ],
+     [
+      "11",
+      "160",
+      "fee",
+      "1.50"
+     ],
+     [
+      "12",
+      "173",
+      "deposit",
+      "141.00"
+     ],
+     [
+      "13",
+      "3012",
+      "fee",
+      "1.50"
+     ],
+     [
+      "14",
+      "139",
+      "fee",
+      "1.50"
+     ],
+     [
+      "15",
+      "152",
+      "deposit",
+      "124.00"
+     ],
+     [
+      "16",
+      "105",
+      "deposit",
+      "95.00"
+     ],
+     [
+      "17",
+      "178",
+      "transfer_in",
+      "136.00"
+     ],
+     [
+      "18",
+      "161",
+      "deposit",
+      "77.00"
+     ],
+     [
+      "19",
+      "174",
+      "fee",
+      "1.50"
+     ],
+     [
+      "20",
+      "157",
+      "transfer_in",
+      "119.00"
+     ],
+     [
+      "21",
+      "170",
+      "withdraw",
+      "30.00"
+     ],
+     [
+      "22",
+      "123",
+      "transfer_out",
+      "191.00"
+     ],
+     [
+      "23",
+      "166",
+      "deposit",
+      "72.00"
+     ],
+     [
+      "24",
+      "179",
+      "transfer_out",
+      "173.00"
+     ],
+     [
+      "25",
+      "102",
+      "transfer_out",
+      "174.00"
+     ],
+     [
+      "26",
+      "175",
+      "deposit",
+      "25.00"
+     ],
+     [
+      "27",
+      "158",
+      "transfer_out",
+      "156.00"
+     ],
+     [
+      "28",
+      "141",
+      "deposit",
+      "97.00"
+     ],
+     [
+      "29",
+      "124",
+      "deposit",
+      "38.00"
+     ],
+     [
+      "30",
+      "167",
+      "fee",
+      "1.50"
+     ],
+     [
+      "104",
+      "180",
+      "deposit",
+      "20.00"
+     ],
+     [
+      "108",
+      "171",
+      "transfer_in",
+      "67.00"
+     ],
+     [
+      "112",
+      "162",
+      "deposit",
+      "114.00"
+     ],
+     [
+      "116",
+      "153",
+      "fee",
+      "1.50"
+     ],
+     [
+      "120",
+      "144",
+      "transfer_out",
+      "18.00"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "muom79x183",
+     "why": {
+      "vi": "Ví 5 ra giao dịch 3004 thay vì 172. Id 3004 lớn hơn nhưng xảy ra trước: `id` lớn nhất không phải lúc nào cũng mới nhất.",
+      "en": "Wallet 5 gives transaction 3004 instead of 172. Id 3004 is larger but happened earlier: the largest `id` is not always the newest."
+     }
+    },
+    {
+     "fingerprint": "v5c2s7fkin",
+     "why": {
+      "vi": "Thiếu 5 ví, trong đó có ví 3 và 14. Giao dịch mới nhất của các ví này không thành công nên cả ví bị bỏ. Lọc `status` trước khi chọn dòng mới nhất.",
+      "en": "5 wallets are missing, including 3 and 14. Their newest transaction did not succeed, so the whole wallet is dropped. Filter `status` before picking the newest row."
+     }
+    },
+    {
+     "fingerprint": "110sq4g8jhb",
+     "why": {
+      "vi": "Ví 3 ra giao dịch 176 thay vì 146. Giao dịch 176 mới hơn nhưng chưa thành công: thiếu điều kiện `status`.",
+      "en": "Wallet 3 gives transaction 176 instead of 146. Transaction 176 is newer but did not succeed: the `status` condition is missing."
+     }
+    },
+    {
+     "fingerprint": "27m3tqestwy",
+     "why": {
+      "vi": "Ví 1 ra `withdraw` 170.00, trong khi giao dịch 150 là `transfer_in` 50.00. Mỗi `MAX` lấy từ một dòng khác nhau rồi ghép lại thành giao dịch không có thật.",
+      "en": "Wallet 1 shows `withdraw` 170.00, but transaction 150 is a `transfer_in` of 50.00. Each `MAX` comes from a different row, and together they describe a transaction that never happened."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "median-order-value",
+   "order": 37,
+   "difficulty": "hard",
+   "minutes": 14,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "users",
+    "orders",
+    "order_items"
+   ],
+   "title": {
+    "vi": "Giá trị đơn: trung bình và trung vị",
+    "en": "Order value: average and median"
+   },
+   "prompt": {
+    "vi": "Sếp hỏi \"khách thường mua bao nhiêu tiền?\". Vài đơn laptop kéo số trung bình lên cao, nên cần thêm trung vị: một nửa số đơn thấp hơn, một nửa cao hơn.\n\n**Yêu cầu**\n\nVới mỗi quốc gia của khách, tính trên đơn `paid`: số đơn, giá trị đơn trung bình và trung vị, làm tròn 2 chữ số. Số đơn chẵn thì trung vị là trung bình của hai đơn ở giữa. Khách chưa khai quốc gia gom vào `Unknown`.\n\n**Đầu ra**\n\n- Cột: `country`, `orders`, `average`, `median`.",
+    "en": "The boss asks \"how much do customers usually spend?\". A few laptop orders pull the average up, so the median is needed too: half of the orders are below it, half above.\n\n**Task**\n\nFor each customer country, over `paid` orders: the number of orders, the average order value and the median, rounded to 2 decimals. With an even number of orders the median is the mean of the two middle ones. Customers with no country go into `Unknown`.\n\n**Output**\n\n- Columns: `country`, `orders`, `average`, `median`."
+   },
+   "hints": [
+    {
+     "vi": "Tính tổng tiền từng đơn trong một CTE trước. Một dòng phải là một đơn, không phải một món hàng.",
+     "en": "Compute each order's total in a CTE first. One row must be one order, not one line item."
+    },
+    {
+     "vi": "Trung vị: `percentile_cont(0.5) WITHIN GROUP (ORDER BY total)`.",
+     "en": "Median: `percentile_cont(0.5) WITHIN GROUP (ORDER BY total)`."
+    },
+    {
+     "vi": "Nó trả về `double precision`; đổi sang `::numeric` thì `ROUND(…, 2)` mới chạy.",
+     "en": "It returns `double precision`; cast it with `::numeric` for `ROUND(…, 2)` to work."
+    }
+   ],
+   "explain": {
+    "vi": "Ở VN, trung bình là 925.15 nhưng trung vị chỉ 398.00: quá nửa số đơn nhỏ hơn mức \"trung bình\" rất nhiều. Đo thời gian phản hồi của API cũng vậy, người ta nhìn p50, p95, p99 thay cho trung bình; đổi `0.5` thành `0.95` là ra p95.",
+    "en": "In VN the average is 925.15 but the median is only 398.00: more than half of the orders are far below the \"average\". API response times are the same, which is why people look at p50, p95 and p99 instead of the average; change `0.5` to `0.95` to get p95."
+   },
+   "solution": "WITH bills AS (\n  SELECT o.id, o.user_id, SUM(i.quantity * i.unit_price) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'paid'\n  GROUP BY o.id\n)\nSELECT COALESCE(u.country, 'Unknown') AS country,\n       COUNT(*) AS orders,\n       ROUND(AVG(b.total), 2) AS average,\n       ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY b.total)::numeric, 2) AS median\nFROM bills b\nJOIN users u ON u.id = b.user_id\nGROUP BY u.country;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "country",
+     "orders",
+     "average",
+     "median"
+    ],
+    "types": [
+     25,
+     20,
+     1700,
+     1700
+    ],
+    "rows": [
+     [
+      "SG",
+      "3",
+      "712.00",
+      "384.00"
+     ],
+     [
+      "TH",
+      "6",
+      "1250.27",
+      "634.45"
+     ],
+     [
+      "US",
+      "5",
+      "1871.30",
+      "2398.00"
+     ],
+     [
+      "VN",
+      "23",
+      "925.15",
+      "398.00"
+     ],
+     [
+      "Unknown",
+      "9",
+      "883.77",
+      "498.00"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "11nthql6v2h",
+     "why": {
+      "vi": "TH ra trung vị 484.00 thay vì 634.45. TH có 6 đơn, và `percentile_disc` chọn một đơn có thật thay vì lấy trung bình hai đơn ở giữa.",
+      "en": "TH has a median of 484.00 instead of 634.45. TH has 6 orders, and `percentile_disc` picks one real order instead of averaging the two middle ones."
+     }
+    },
+    {
+     "fingerprint": "1mfp9ol03gk",
+     "why": {
+      "vi": "VN ra trung bình 452.73 thay vì 925.15. Đang tính trên từng món hàng, không phải từng đơn: cộng tiền theo đơn trước.",
+      "en": "VN averages 452.73 instead of 925.15. This works on line items, not orders: add up each order first."
+     }
+    },
+    {
+     "fingerprint": "2dg3qo6oe5w",
+     "why": {
+      "vi": "Số liệu đúng, nhưng 9 đơn của khách chưa khai quốc gia có `country` là NULL thay vì `Unknown`.",
+      "en": "The numbers are right, but the 9 orders of customers with no country show NULL instead of `Unknown`."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "first-month-retention",
+   "order": 38,
+   "difficulty": "hard",
+   "minutes": 16,
+   "access": "pro_only",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "orders"
+   ],
+   "title": {
+    "vi": "Khách mới có quay lại tháng sau không",
+    "en": "Do new buyers come back the next month"
+   },
+   "prompt": {
+    "vi": "Quảng cáo kéo khách mới về, nhưng họ có mua tiếp không? Cách xem là chia khách theo tháng mua đầu tiên (cohort).\n\n**Yêu cầu**\n\nChỉ tính đơn `paid`. Với mỗi tháng, đếm số khách có đơn **đầu tiên** trong tháng đó, và bao nhiêu người trong số họ mua tiếp ở **đúng tháng kế tiếp**. Tháng không ai quay lại vẫn hiện, với số 0.\n\n**Đầu ra**\n\n- Cột: `first_month` (dạng `2026-08`), `new_buyers`, `came_back`.",
+    "en": "Ads bring new buyers, but do they buy again? One way to see it is to group buyers by the month of their first order (a cohort).\n\n**Task**\n\nCount `paid` orders only. For each month, count the buyers whose **first** order was in that month, and how many of them bought again in **the very next month**. A month nobody came back from still appears, with 0.\n\n**Output**\n\n- Columns: `first_month` (as `2026-08`), `new_buyers`, `came_back`."
+   },
+   "hints": [
+    {
+     "vi": "Rút mỗi khách về một dòng cho mỗi tháng có mua: `SELECT DISTINCT user_id, date_trunc('month', created_at)`.",
+     "en": "Reduce each buyer to one row per month with a purchase: `SELECT DISTINCT user_id, date_trunc('month', created_at)`."
+    },
+    {
+     "vi": "Tháng đầu tiên là `MIN(month)` theo khách.",
+     "en": "The first month is `MIN(month)` per buyer."
+    },
+    {
+     "vi": "`LEFT JOIN` lại các tháng có mua, với điều kiện tháng đó bằng tháng đầu cộng `interval '1 month'`.",
+     "en": "`LEFT JOIN` the purchase months again, where the month equals the first month plus `interval '1 month'`."
+    }
+   ],
+   "explain": {
+    "vi": "Tháng 8 có 14 khách mới, 4 người quay lại; tháng 10 có 7 khách mới, không ai quay lại. Nhìn tổng số đơn thì khó thấy chuyện này. Tháng gần nhất luôn trông xấu vì tháng kế tiếp chưa diễn ra, nên đừng kết luận từ dòng cuối.",
+    "en": "August had 14 new buyers and 4 came back; October had 7 and none came back. The total number of orders hides this. The latest month always looks bad because its next month has not happened yet, so do not draw conclusions from the last row."
+   },
+   "solution": "WITH months AS (\n  SELECT DISTINCT user_id, date_trunc('month', created_at)::date AS month\n  FROM orders\n  WHERE status = 'paid'\n), firsts AS (\n  SELECT user_id, MIN(month) AS month\n  FROM months\n  GROUP BY user_id\n)\nSELECT to_char(f.month, 'YYYY-MM') AS first_month,\n       COUNT(*) AS new_buyers,\n       COUNT(m.user_id) AS came_back\nFROM firsts f\nLEFT JOIN months m ON m.user_id = f.user_id AND m.month = (f.month + interval '1 month')::date\nGROUP BY f.month;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "first_month",
+     "new_buyers",
+     "came_back"
+    ],
+    "types": [
+     25,
+     20,
+     20
+    ],
+    "rows": [
+     [
+      "2026-09",
+      "11",
+      "3"
+     ],
+     [
+      "2026-11",
+      "2",
+      "0"
+     ],
+     [
+      "2026-10",
+      "7",
+      "0"
+     ],
+     [
+      "2026-08",
+      "14",
+      "4"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "13piixfys8d",
+     "why": {
+      "vi": "Thiếu tháng 10 và 11, còn tháng 8 chỉ có 4 khách mới thay vì 14. `JOIN` bỏ mọi khách không quay lại; `LEFT JOIN` giữ họ.",
+      "en": "October and November are missing, and August has 4 new buyers instead of 14. `JOIN` drops everyone who did not return; `LEFT JOIN` keeps them."
+     }
+    },
+    {
+     "fingerprint": "2eepi6xuvc8",
+     "why": {
+      "vi": "Tháng 8 ra 7 người quay lại thay vì 4. Đang tính cả người mua lại ở bất kỳ tháng nào sau đó, còn đề hỏi đúng tháng kế tiếp.",
+      "en": "August shows 7 returning buyers instead of 4. This counts a purchase in any later month, while the task asks for the very next one."
+     }
+    },
+    {
+     "fingerprint": "1bppqsyxqnl",
+     "why": {
+      "vi": "Tháng 9 ra 15 khách mới thay vì 11. Khách đã mua từ tháng 8 cũng bị coi là mới: cần tháng mua đầu tiên của từng người.",
+      "en": "September shows 15 new buyers instead of 11. People who already bought in August count as new: use each buyer's first month."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "bought-together",
+   "order": 39,
+   "difficulty": "hard",
+   "minutes": 14,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "orders",
+    "order_items",
+    "products"
+   ],
+   "title": {
+    "vi": "Hai món hay được mua cùng nhau",
+    "en": "Products often bought together"
+   },
+   "prompt": {
+    "vi": "Trang sản phẩm muốn có mục \"thường mua kèm\", lấy từ các đơn đã có.\n\n**Yêu cầu**\n\nTrong các đơn `paid`, tìm những cặp sản phẩm nằm chung trong **từ 3 đơn trở lên**. Mỗi cặp chỉ ra một lần, `product_a` là món có `id` nhỏ hơn.\n\n**Đầu ra**\n\n- Cột: `product_a`, `product_b` (tên sản phẩm), `orders` (số đơn có cả hai).",
+    "en": "The product page wants a \"bought together\" section, based on past orders.\n\n**Task**\n\nIn `paid` orders, find the pairs of products that appear together in **3 or more orders**. List each pair once, with the smaller product `id` as `product_a`.\n\n**Output**\n\n- Columns: `product_a`, `product_b` (product names), `orders` (how many orders contain both)."
+   },
+   "hints": [
+    {
+     "vi": "Ghép `order_items` với chính nó theo `order_id`: mỗi dòng là một cặp món trong cùng đơn.",
+     "en": "Join `order_items` to itself on `order_id`: each row is a pair of items in one order."
+    },
+    {
+     "vi": "`b.product_id > a.product_id` bỏ cặp ngược chiều và cặp một món với chính nó.",
+     "en": "`b.product_id > a.product_id` removes reversed pairs and an item paired with itself."
+    },
+    {
+     "vi": "Lọc cặp sau khi đếm bằng `HAVING COUNT(*) >= 3`.",
+     "en": "Filter pairs after counting with `HAVING COUNT(*) >= 3`."
+    }
+   ],
+   "explain": {
+    "vi": "Đơn có n món thì sinh ra n × (n − 1) / 2 cặp, nên một đơn 100 món cho 4.950 dòng. Cửa hàng lớn thường tính trước ban đêm rồi lưu ra bảng riêng. Món bán chạy sẽ đi kèm với mọi thứ, nên gợi ý tốt còn phải chia cho độ phổ biến của từng món.",
+    "en": "An order with n items makes n × (n − 1) / 2 pairs, so one order of 100 items gives 4,950 rows. Large shops compute this at night and store it in its own table. A best seller appears next to everything, so good suggestions also divide by how popular each item is."
+   },
+   "solution": "SELECT pa.name AS product_a, pb.name AS product_b, COUNT(*) AS orders\nFROM order_items a\nJOIN order_items b ON b.order_id = a.order_id AND b.product_id > a.product_id\nJOIN orders o ON o.id = a.order_id\nJOIN products pa ON pa.id = a.product_id\nJOIN products pb ON pb.id = b.product_id\nWHERE o.status = 'paid'\nGROUP BY pa.id, pb.id\nHAVING COUNT(*) >= 3;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "product_a",
+     "product_b",
+     "orders"
+    ],
+    "types": [
+     25,
+     25,
+     20
+    ],
+    "rows": [
+     [
+      "ThinkPad X1",
+      "Earbuds",
+      "3"
+     ],
+     [
+      "Chromebook",
+      "Power bank",
+      "3"
+     ],
+     [
+      "Phone case",
+      "Chef knife",
+      "3"
+     ],
+     [
+      "Rice cooker",
+      "Office chair",
+      "3"
+     ],
+     [
+      "Chef knife",
+      "Effective Java",
+      "3"
+     ],
+     [
+      "Coffee grinder",
+      "SQL Antipatterns",
+      "3"
+     ],
+     [
+      "Desk lamp",
+      "Mystery box",
+      "3"
+     ],
+     [
+      "Office chair",
+      "Gift card 50",
+      "3"
+     ],
+     [
+      "Effective Java",
+      "Earbuds",
+      "3"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "23itfjq2qmi",
+     "why": {
+      "vi": "Ra 18 dòng thay vì 9, mỗi cặp hiện hai lần theo hai chiều. `>` thay cho `<>` giữ lại một chiều.",
+      "en": "18 rows instead of 9: every pair appears in both directions. `>` instead of `<>` keeps one."
+     }
+    },
+    {
+     "fingerprint": "1irr940uzap",
+     "why": {
+      "vi": "Ra 16 cặp thay vì 9. Đơn huỷ, hoàn tiền và chưa trả cũng được tính: thiếu điều kiện `status = 'paid'`.",
+      "en": "16 pairs instead of 9. Cancelled, refunded and unpaid orders count too: the `status = 'paid'` condition is missing."
+     }
+    },
+    {
+     "fingerprint": "otjssm73o",
+     "why": {
+      "vi": "Có một cặp bị ngược: Earbuds đứng trước ThinkPad X1. Đang so `id` của dòng hàng, là thứ tự nhập vào đơn, thay vì `id` của sản phẩm.",
+      "en": "One pair is reversed: Earbuds comes before ThinkPad X1. This compares the line item `id`, the order of entry, instead of the product `id`."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "fix-ai-two-sums-fanout",
+   "order": 40,
+   "difficulty": "hard",
+   "minutes": 14,
+   "access": "pro",
+   "kind": "fix",
+   "orderMatters": false,
+   "tables": [
+    "orders",
+    "order_items",
+    "wallets",
+    "transactions"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: cộng hai bảng, cả hai số đều sai",
+    "en": "Fix the AI's SQL: two sums in one query, both wrong"
+   },
+   "prompt": {
+    "vi": "Báo cáo cần, với mỗi khách có đơn `paid`, tổng tiền mua hàng và tổng phí ví đã trả.\n\n**Yêu cầu**\n\nPhí là giao dịch `fee` **thành công** của ví `VND`; khách không có phí thì ghi 0. Truy vấn của AI bên dưới chạy được nhưng nhiều người ra số lớn gấp mấy lần; sửa lại.\n\n**Đầu ra**\n\n- Cột: `user_id`, `spent`, `fees`.",
+    "en": "The report needs, for each customer with `paid` orders, the total spent and the total wallet fees paid.\n\n**Task**\n\nFees are **successful** `fee` transactions of the `VND` wallet; use 0 for customers without any. The AI's query below runs, but many people get numbers several times too large; fix it.\n\n**Output**\n\n- Columns: `user_id`, `spent`, `fees`."
+   },
+   "hints": [
+    {
+     "vi": "Một khách có 3 món hàng và 2 lần trả phí thì sau khi join thành 6 dòng. Mỗi món bị cộng 2 lần, mỗi khoản phí bị cộng 3 lần.",
+     "en": "A customer with 3 items and 2 fees becomes 6 rows after the joins. Each item is added twice and each fee three times."
+    },
+    {
+     "vi": "Tính từng tổng trong CTE riêng, mỗi CTE ra một dòng cho mỗi khách, rồi mới ghép.",
+     "en": "Compute each sum in its own CTE, one row per customer in each, then join them."
+    },
+    {
+     "vi": "Ghép bằng `LEFT JOIN` và `COALESCE(…, 0)` để giữ khách không có phí.",
+     "en": "Join with `LEFT JOIN` and `COALESCE(…, 0)` to keep customers without fees."
+    }
+   ],
+   "explain": {
+    "vi": "Join hai bảng \"nhiều\" vào cùng một bảng \"một\" thì các dòng nhân với nhau. `DISTINCT` chỉ cứu được phép đếm; với phép cộng thì nó bỏ luôn những khoản thật sự bằng nhau, như phí nào cũng là 1.50. Cứ gộp trước, join sau. AI rất hay viết sai chỗ này vì câu SQL đọc lên nghe hợp lý và không báo lỗi.",
+    "en": "Joining two \"many\" tables to the same \"one\" table multiplies their rows. `DISTINCT` can only save a count; for a sum it also removes amounts that are really equal, and every fee here is 1.50. Aggregate first, join after. AI gets this wrong a lot because the query reads well and raises no error."
+   },
+   "solution": "WITH spent AS (\n  SELECT o.user_id, SUM(i.quantity * i.unit_price) AS spent\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'paid'\n  GROUP BY o.user_id\n), fees AS (\n  SELECT w.user_id, SUM(t.amount) AS fees\n  FROM wallets w\n  JOIN transactions t ON t.wallet_id = w.id\n  WHERE w.currency = 'VND' AND t.type = 'fee' AND t.status = 'success'\n  GROUP BY w.user_id\n)\nSELECT s.user_id, s.spent, COALESCE(f.fees, 0) AS fees\nFROM spent s\nLEFT JOIN fees f ON f.user_id = s.user_id;\n",
+   "starter": {
+    "vi": "-- AI: \"total spent and total wallet fees per customer\"\nSELECT o.user_id,\n       SUM(i.quantity * i.unit_price) AS spent,\n       COALESCE(SUM(t.amount), 0) AS fees\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nLEFT JOIN wallets w ON w.user_id = o.user_id AND w.currency = 'VND'\nLEFT JOIN transactions t ON t.wallet_id = w.id AND t.type = 'fee' AND t.status = 'success'\nWHERE o.status = 'paid'\nGROUP BY o.user_id;\n",
+    "en": "-- AI: \"total spent and total wallet fees per customer\"\nSELECT o.user_id,\n       SUM(i.quantity * i.unit_price) AS spent,\n       COALESCE(SUM(t.amount), 0) AS fees\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nLEFT JOIN wallets w ON w.user_id = o.user_id AND w.currency = 'VND'\nLEFT JOIN transactions t ON t.wallet_id = w.id AND t.type = 'fee' AND t.status = 'success'\nWHERE o.status = 'paid'\nGROUP BY o.user_id;\n"
+   },
+   "expected": {
+    "columns": [
+     "user_id",
+     "spent",
+     "fees"
+    ],
+    "types": [
+     23,
+     1700,
+     1700
+    ],
+    "rows": [
+     [
+      "1",
+      "2804.00",
+      "0"
+     ],
+     [
+      "3",
+      "255.00",
+      "1.50"
+     ],
+     [
+      "5",
+      "398.00",
+      "1.50"
+     ],
+     [
+      "6",
+      "94.00",
+      "1.50"
+     ],
+     [
+      "7",
+      "146.00",
+      "1.50"
+     ],
+     [
+      "8",
+      "784.90",
+      "0"
+     ],
+     [
+      "10",
+      "3609.50",
+      "0"
+     ],
+     [
+      "11",
+      "1706.00",
+      "1.50"
+     ],
+     [
+      "12",
+      "584.00",
+      "3.00"
+     ],
+     [
+      "13",
+      "2852.90",
+      "3.00"
+     ],
+     [
+      "14",
+      "1674.00",
+      "1.50"
+     ],
+     [
+      "15",
+      "104.00",
+      "1.50"
+     ],
+     [
+      "16",
+      "2118.00",
+      "0"
+     ],
+     [
+      "17",
+      "484.00",
+      "1.50"
+     ],
+     [
+      "18",
+      "3542.00",
+      "1.50"
+     ],
+     [
+      "19",
+      "118.00",
+      "1.50"
+     ],
+     [
+      "20",
+      "3130.00",
+      "1.50"
+     ],
+     [
+      "21",
+      "853.00",
+      "1.50"
+     ],
+     [
+      "22",
+      "78.00",
+      "0"
+     ],
+     [
+      "23",
+      "4797.00",
+      "1.50"
+     ],
+     [
+      "24",
+      "259.00",
+      "0"
+     ],
+     [
+      "25",
+      "647.00",
+      "0"
+     ],
+     [
+      "26",
+      "2878.70",
+      "0"
+     ],
+     [
+      "27",
+      "482.00",
+      "0"
+     ],
+     [
+      "28",
+      "2617.00",
+      "1.50"
+     ],
+     [
+      "29",
+      "100.00",
+      "1.50"
+     ],
+     [
+      "30",
+      "178.00",
+      "1.50"
+     ],
+     [
+      "32",
+      "215.50",
+      "0"
+     ],
+     [
+      "33",
+      "384.00",
+      "0"
+     ],
+     [
+      "34",
+      "4794.00",
+      "0"
+     ],
+     [
+      "35",
+      "50.00",
+      "0"
+     ],
+     [
+      "36",
+      "3354.00",
+      "0"
+     ],
+     [
+      "37",
+      "1028.00",
+      "0"
+     ],
+     [
+      "38",
+      "1107.00",
+      "0"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "2aup7bxafen",
+     "why": {
+      "vi": "Khách 13 ra 5705.80 và 15.00, đúng là 2852.90 và 3.00. Khách này có 5 món hàng và 2 lần trả phí, join xong thành 10 dòng: món nào cũng bị cộng 2 lần, phí nào cũng bị cộng 5 lần.",
+      "en": "Customer 13 shows 5705.80 and 15.00 instead of 2852.90 and 3.00. They have 5 items and 2 fees, which become 10 rows after the joins: every item is added twice and every fee five times."
+     }
+    },
+    {
+     "fingerprint": "uw0fml4elb",
+     "why": {
+      "vi": "Khách 12 và 13 ra phí 1.50 thay vì 3.00. Hai lần trả phí đều là 1.50, và `SUM(DISTINCT …)` coi hai khoản bằng nhau là một.",
+      "en": "Customers 12 and 13 show fees of 1.50 instead of 3.00. Both of their fees are 1.50, and `SUM(DISTINCT …)` treats two equal amounts as one."
+     }
+    },
+    {
+     "fingerprint": "1ohztu177so",
+     "why": {
+      "vi": "Chỉ còn 18 khách thay vì 34. `JOIN` với CTE phí bỏ mọi khách chưa trả phí lần nào; họ phải hiện với số 0.",
+      "en": "Only 18 customers are left instead of 34. The `JOIN` with the fees CTE drops everyone who never paid a fee; they should appear with 0."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "fix-ai-last-day-of-month",
+   "order": 41,
+   "difficulty": "easy",
+   "minutes": 6,
+   "access": "free",
+   "kind": "fix",
+   "orderMatters": false,
+   "tables": [
+    "transactions"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: báo cáo tháng 10 thiếu ngày cuối",
+    "en": "Fix the AI's SQL: the October report misses its last day"
+   },
+   "prompt": {
+    "vi": "Báo cáo cần số giao dịch **thành công** trong tháng 10/2026, theo từng loại.\n\n**Yêu cầu**\n\nTruy vấn của AI bên dưới chạy được nhưng tổng hụt 2 giao dịch; sửa lại. Ngày tính theo giờ UTC.\n\n**Đầu ra**\n\n- Cột: `type`, `transactions`.",
+    "en": "The report needs the number of **successful** transactions in October 2026, per type.\n\n**Task**\n\nThe AI's query below runs, but the total is 2 transactions short; fix it. Days are in UTC.\n\n**Output**\n\n- Columns: `type`, `transactions`."
+   },
+   "hints": [
+    {
+     "vi": "`created_at` có cả giờ. `'2026-10-31'` được hiểu là `2026-10-31 00:00:00`.",
+     "en": "`created_at` includes the time. `'2026-10-31'` means `2026-10-31 00:00:00`."
+    },
+    {
+     "vi": "Lấy từ đầu tháng này tới **trước** đầu tháng sau: `>= '2026-10-01' AND < '2026-11-01'`.",
+     "en": "Take from the start of the month to **before** the start of the next: `>= '2026-10-01' AND < '2026-11-01'`."
+    }
+   ],
+   "explain": {
+    "vi": "Với cột có giờ, khoảng nửa mở `>= đầu tháng AND < đầu tháng sau` luôn đúng, không cần nhớ tháng có mấy ngày. `BETWEEN … AND '2026-11-01'` nhìn thì ổn nhưng tính luôn giao dịch lúc đúng 0 giờ ngày 1/11, và giao dịch đó bị đếm ở cả hai tháng.",
+    "en": "For a column with a time, the half-open range `>= start AND < next start` is always right, and you never need to know how many days the month has. `BETWEEN … AND '2026-11-01'` looks fine but includes a transaction at exactly midnight on November 1, which then counts in both months."
+   },
+   "solution": "SELECT type, COUNT(*) AS transactions\nFROM transactions\nWHERE created_at >= '2026-10-01' AND created_at < '2026-11-01' AND status = 'success'\nGROUP BY type;\n",
+   "starter": {
+    "vi": "-- AI: \"successful transactions in October, per type\"\nSELECT type, COUNT(*) AS transactions\nFROM transactions\nWHERE created_at BETWEEN '2026-10-01' AND '2026-10-31' AND status = 'success'\nGROUP BY type;\n",
+    "en": "-- AI: \"successful transactions in October, per type\"\nSELECT type, COUNT(*) AS transactions\nFROM transactions\nWHERE created_at BETWEEN '2026-10-01' AND '2026-10-31' AND status = 'success'\nGROUP BY type;\n"
+   },
+   "expected": {
+    "columns": [
+     "type",
+     "transactions"
+    ],
+    "types": [
+     25,
+     20
+    ],
+    "rows": [
+     [
+      "deposit",
+      "41"
+     ],
+     [
+      "fee",
+      "12"
+     ],
+     [
+      "transfer_in",
+      "12"
+     ],
+     [
+      "transfer_out",
+      "11"
+     ],
+     [
+      "withdraw",
+      "15"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "kzskp0e748",
+     "why": {
+      "vi": "`deposit` ra 40 thay vì 41, `withdraw` ra 14 thay vì 15. `BETWEEN` dừng ở 0 giờ ngày 31/10 nên mất gần trọn ngày cuối tháng.",
+      "en": "`deposit` is 40 instead of 41 and `withdraw` 14 instead of 15. `BETWEEN` stops at midnight on October 31, so almost the whole last day is lost."
+     }
+    },
+    {
+     "fingerprint": "1wg9i8rxfzn",
+     "why": {
+      "vi": "Đã đủ ngày, nhưng tính cả giao dịch `failed` và `pending`. Giữ lại điều kiện `status = 'success'`.",
+      "en": "All days are there now, but `failed` and `pending` transactions count too. Keep the `status = 'success'` condition."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "fix-ai-vietnam-day",
+   "order": 42,
+   "difficulty": "medium",
+   "minutes": 10,
+   "access": "free",
+   "kind": "fix",
+   "orderMatters": false,
+   "tables": [
+    "transactions"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: số theo ngày lệch với báo cáo ở Việt Nam",
+    "en": "Fix the AI's SQL: daily numbers off for a report in Vietnam"
+   },
+   "prompt": {
+    "vi": "Kế toán ở Việt Nam đếm giao dịch từng ngày, tuần 09/11 tới 15/11/2026, và thấy hai ngày không khớp với web. Database chạy giờ UTC, còn kế toán tính ngày theo giờ Việt Nam (UTC+7).\n\n**Yêu cầu**\n\nĐếm mọi giao dịch (mọi `status`) theo ngày **giờ Việt Nam** trong tuần đó. Truy vấn của AI bên dưới sai; sửa lại.\n\n**Đầu ra**\n\n- Cột: `day` (chữ, dạng `2026-11-09`), `transactions`.",
+    "en": "An accountant in Vietnam counts transactions per day for the week of November 9 to 15, 2026, and two days do not match the website. The database runs in UTC, while the accountant uses Vietnam time (UTC+7).\n\n**Task**\n\nCount all transactions (any `status`) per day in **Vietnam time** for that week. The AI's query below is wrong; fix it.\n\n**Output**\n\n- Columns: `day` (text, as `2026-11-09`), `transactions`."
+   },
+   "hints": [
+    {
+     "vi": "Giao dịch lúc 23:30 UTC ngày 11 thì ở Việt Nam đã là 06:30 sáng ngày 12.",
+     "en": "A transaction at 23:30 UTC on the 11th is already 06:30 on the 12th in Vietnam."
+    },
+    {
+     "vi": "`created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'` đổi sang giờ Việt Nam trước khi lấy ngày.",
+     "en": "`created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'` converts to Vietnam time before you take the day."
+    },
+    {
+     "vi": "Hai mốc trong `WHERE` cũng phải là 0 giờ Việt Nam: `'2026-11-09 00:00+07'`.",
+     "en": "The bounds in `WHERE` must be midnight in Vietnam too: `'2026-11-09 00:00+07'`."
+    }
+   ],
+   "explain": {
+    "vi": "Lưu bằng `timestamptz` là đúng; sai ở lúc cắt ngày. Có hai chỗ phải đổi cùng lúc, cột ngày và hai mốc lọc, sửa một chỗ thì ngày đầu và ngày cuối vẫn lệch. Nên dùng tên vùng `Asia/Ho_Chi_Minh` thay vì `+7`, vì nhiều nước đổi giờ theo mùa.",
+    "en": "Storing `timestamptz` is right; the mistake is where the day is cut. Two places must change together, the day column and the filter bounds; fixing one still leaves the first and last day wrong. Prefer the zone name `Asia/Ho_Chi_Minh` over `+7`, since many countries change their clocks during the year."
+   },
+   "solution": "SELECT to_char(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day, COUNT(*) AS transactions\nFROM transactions\nWHERE created_at >= '2026-11-09 00:00+07' AND created_at < '2026-11-16 00:00+07'\nGROUP BY day;\n",
+   "starter": {
+    "vi": "-- AI: \"transactions per day, Nov 9 to 15\"\nSELECT to_char(created_at, 'YYYY-MM-DD') AS day, COUNT(*) AS transactions\nFROM transactions\nWHERE created_at >= '2026-11-09' AND created_at < '2026-11-16'\nGROUP BY day;\n",
+    "en": "-- AI: \"transactions per day, Nov 9 to 15\"\nSELECT to_char(created_at, 'YYYY-MM-DD') AS day, COUNT(*) AS transactions\nFROM transactions\nWHERE created_at >= '2026-11-09' AND created_at < '2026-11-16'\nGROUP BY day;\n"
+   },
+   "expected": {
+    "columns": [
+     "day",
+     "transactions"
+    ],
+    "types": [
+     25,
+     20
+    ],
+    "rows": [
+     [
+      "2026-11-09",
+      "3"
+     ],
+     [
+      "2026-11-10",
+      "5"
+     ],
+     [
+      "2026-11-11",
+      "3"
+     ],
+     [
+      "2026-11-12",
+      "5"
+     ],
+     [
+      "2026-11-13",
+      "3"
+     ],
+     [
+      "2026-11-14",
+      "5"
+     ],
+     [
+      "2026-11-15",
+      "3"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "23mulxyewhz",
+     "why": {
+      "vi": "Ngày 11 ra 4 thay vì 3, ngày 12 ra 4 thay vì 5. Giao dịch lúc 23:30 UTC ngày 11 đã sang ngày 12 ở Việt Nam.",
+      "en": "November 11 gives 4 instead of 3 and November 12 gives 4 instead of 5. The one at 23:30 UTC on the 11th is already the 12th in Vietnam."
+     }
+    },
+    {
+     "fingerprint": "2glmcwnp5cm",
+     "why": {
+      "vi": "Có thêm ngày 16, còn ngày 09 thiếu một giao dịch. Cột ngày đã theo giờ Việt Nam nhưng hai mốc trong `WHERE` vẫn là 0 giờ UTC.",
+      "en": "November 16 appears and November 9 is one short. The day column is in Vietnam time, but the bounds in `WHERE` are still midnight UTC."
+     }
+    },
+    {
+     "fingerprint": "wv8qu49rq",
+     "why": {
+      "vi": "Có ngày 08, tức là giờ bị trừ 7 thay vì cộng. `AT TIME ZONE` trên `timestamp` không có múi giờ thì đổi theo chiều ngược lại.",
+      "en": "November 8 appears, so 7 hours were subtracted instead of added. On a `timestamp` without a zone, `AT TIME ZONE` converts the other way."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "fix-ai-average-order-value",
+   "order": 43,
+   "difficulty": "medium",
+   "minutes": 10,
+   "access": "pro",
+   "kind": "fix",
+   "orderMatters": false,
+   "tables": [
+    "orders",
+    "order_items"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: giá trị đơn trung bình thấp bất thường",
+    "en": "Fix the AI's SQL: a suspiciously low average order value"
+   },
+   "prompt": {
+    "vi": "Báo cáo tháng cần số đơn `paid` và giá trị trung bình của **một đơn**.\n\n**Yêu cầu**\n\nTruy vấn của AI bên dưới sai cả hai cột: số đơn nhiều gần gấp đôi, còn giá trị trung bình chỉ khoảng một nửa; sửa lại. Làm tròn 2 chữ số.\n\n**Đầu ra**\n\n- Cột: `month` (dạng `2026-08`), `orders`, `avg_order`.",
+    "en": "The monthly report needs the number of `paid` orders and the average value of **one order**.\n\n**Task**\n\nThe AI's query below gets both columns wrong: almost twice as many orders, and an average around half of what it should be; fix it. Round to 2 decimals.\n\n**Output**\n\n- Columns: `month` (as `2026-08`), `orders`, `avg_order`."
+   },
+   "hints": [
+    {
+     "vi": "Sau `JOIN order_items`, một dòng là một món hàng, không phải một đơn.",
+     "en": "After `JOIN order_items`, one row is one line item, not one order."
+    },
+    {
+     "vi": "`AVG` chia cho số dòng. Ở đây cần tổng tiền chia cho số đơn: `SUM(…) / COUNT(DISTINCT o.id)`.",
+     "en": "`AVG` divides by the number of rows. Here you need the total divided by the number of orders: `SUM(…) / COUNT(DISTINCT o.id)`."
+    }
+   ],
+   "explain": {
+    "vi": "Trước mỗi `AVG` hay `COUNT(*)`, tự hỏi: một dòng lúc này là cái gì? Join làm đổi câu trả lời mà không báo lỗi. Muốn dễ đọc hơn thì cộng tiền từng đơn trong một CTE trước, rồi `AVG` và `COUNT(*)` trên CTE đó đều đúng.",
+    "en": "Before every `AVG` or `COUNT(*)`, ask what one row is at that point. A join changes the answer without any error. For a more readable version, add up each order in a CTE first; `AVG` and `COUNT(*)` over that CTE are then both right."
+   },
+   "solution": "SELECT to_char(o.created_at, 'YYYY-MM') AS month,\n       COUNT(DISTINCT o.id) AS orders,\n       ROUND(SUM(i.quantity * i.unit_price) / COUNT(DISTINCT o.id), 2) AS avg_order\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'paid'\nGROUP BY month;\n",
+   "starter": {
+    "vi": "-- AI: \"paid orders and average order value per month\"\nSELECT to_char(o.created_at, 'YYYY-MM') AS month,\n       COUNT(*) AS orders,\n       ROUND(AVG(i.quantity * i.unit_price), 2) AS avg_order\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'paid'\nGROUP BY month;\n",
+    "en": "-- AI: \"paid orders and average order value per month\"\nSELECT to_char(o.created_at, 'YYYY-MM') AS month,\n       COUNT(*) AS orders,\n       ROUND(AVG(i.quantity * i.unit_price), 2) AS avg_order\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'paid'\nGROUP BY month;\n"
+   },
+   "expected": {
+    "columns": [
+     "month",
+     "orders",
+     "avg_order"
+    ],
+    "types": [
+     25,
+     20,
+     1700
+    ],
+    "rows": [
+     [
+      "2026-08",
+      "14",
+      "1263.35"
+     ],
+     [
+      "2026-09",
+      "15",
+      "1221.49"
+     ],
+     [
+      "2026-10",
+      "13",
+      "706.40"
+     ],
+     [
+      "2026-11",
+      "4",
+      "758.50"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1zejl5kck6t",
+     "why": {
+      "vi": "Tháng 8 ra 31 đơn, trung bình 570.55, trong khi chỉ có 14 đơn, trung bình 1263.35. Mỗi món hàng đang bị coi là một đơn.",
+      "en": "August shows 31 orders averaging 570.55, but there are 14 orders averaging 1263.35. Every line item is being treated as an order."
+     }
+    },
+    {
+     "fingerprint": "13cm8a81edp",
+     "why": {
+      "vi": "Số đơn đã đúng, nhưng tháng 8 vẫn ra 570.55. `AVG` chia cho số món hàng (31), không phải số đơn (14).",
+      "en": "The order count is right now, but August is still 570.55. `AVG` divides by the number of line items (31), not orders (14)."
+     }
+    },
+    {
+     "fingerprint": "12nhkr3j1go",
+     "why": {
+      "vi": "Tháng 8 ra 520.06 thay vì 1263.35. Quên nhân `quantity`: mua 3 cái mới được tính tiền một cái.",
+      "en": "August gives 520.06 instead of 1263.35. `quantity` is missing: 3 units are charged as one."
      }
     }
    ]

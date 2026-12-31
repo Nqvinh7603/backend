@@ -5,7 +5,7 @@ import type { Difficulty } from "./types";
 const strings = {
   vi: {
     title: "Luyện SQL",
-    lead: "Viết SQL thật trên PostgreSQL chạy ngay trong trình duyệt, với dữ liệu mẫu của ví MiniWallet và cửa hàng. Mỗi bài chấm bằng cách so kết quả của bạn với kết quả đúng.",
+    lead: "Viết SQL thật trên PostgreSQL chạy ngay trong trình duyệt, với dữ liệu mẫu của một cửa hàng có ví điện tử: đơn hàng, giao dịch, sao kê ngân hàng, kho và giao hàng. Mỗi bài chấm bằng cách so kết quả của bạn với kết quả đúng.",
     sectionLead: "PostgreSQL chạy ngay trong trình duyệt: JOIN, GROUP BY, window function, phân trang keyset và những câu SQL do AI viết sai.",
     open: "Mở Luyện SQL",
     count: (total: number, free: number) => `${total} bài, ${free} bài miễn phí`,
@@ -96,7 +96,7 @@ const strings = {
   },
   en: {
     title: "SQL practice",
-    lead: "Write real SQL on PostgreSQL running right in your browser, against sample data from the MiniWallet e-wallet and shop. Each exercise is graded by comparing your result with the correct one.",
+    lead: "Write real SQL on PostgreSQL running right in your browser, against sample data from a shop with an e-wallet: orders, transactions, bank statement, stock and deliveries. Each exercise is graded by comparing your result with the correct one.",
     sectionLead: "PostgreSQL running in your browser: JOINs, GROUP BY, window functions, keyset pagination and SQL an AI got wrong.",
     open: "Open SQL practice",
     count: (total: number, free: number) => `${total} exercises, ${free} free`,
