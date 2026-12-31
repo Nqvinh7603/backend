@@ -110,7 +110,7 @@ export function giftedCopy(locale: Locale, offer: LaunchOffer, giftEnd: string) 
     title: text.giftedTitle(giftEnd),
     body: text.giftedBody(text.plan(offer), formatVnd(offer.priceVnd), formatVnd(offer.regularVnd), days),
     action: text.keep,
-    href: `/me/pro/?${query.toString()}`,
+    href: `/cart/?${query.toString()}`,
   };
 }
 

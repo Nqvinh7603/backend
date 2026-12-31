@@ -76,7 +76,7 @@ export function OfferCard({ locale }: { locale: Locale }) {
           note={{ stage: offer.stage === "OFFER" ? "OFFER" : "REMINDER", proEndsAt: offer.proEndsAt!, offerEndsAt: offer.endsAt!, priceVnd: offer.priceVnd, regularVnd: offer.regularVnd, months: offer.months }}
           action={
             <Button asChild size="sm">
-              <Link href={localePath(locale, `/me/pro/?plan=${encodeURIComponent(offer.planCode)}`)} prefetch={false}>
+              <Link href={localePath(locale, `/cart/?plan=${encodeURIComponent(offer.planCode)}`)} prefetch={false}>
                 {expiryStrings(locale).see}
               </Link>
             </Button>

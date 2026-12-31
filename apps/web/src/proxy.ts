@@ -3,6 +3,7 @@ import { onboardingGate, ONBOARDED_COOKIE, postAuthRedirect } from "@/features/a
 import { AUTH_PREFIXES, classifyGuestPreview, gatedNext, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, SESSION_COOKIE } from "@/features/access/gate";
 import { classifyProRoute, isPrefetch, questionGate, type ProRoute } from "@/features/access/pro-gate";
 import { errorPage, limitPage } from "@/features/access/server/pages";
+import { CART_PATH, isCartEntry } from "@/features/cart/href";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
 import { createSessionChecker } from "@/features/access/server/session-check";
 import { applyViewAs, parseViewAs, VIEW_AS_COOKIE, type EffectiveSession } from "@/features/access/view-as";
@@ -275,6 +276,8 @@ async function route(request: NextRequest): Promise<Response> {
     // Danh sách đã gộp vào Bài tập (tab Sự cố production, 11/12/2026); trang một bài giữ nguyên URL.
     if (access === "open" && isIncidentLabsListPath(normalized)) return NextResponse.redirect(new URL(incidentLabsListHref(locale), request.url), { status: 307, headers: MEMBER_HEADERS });
   }
+  // Link mua cũ (/me/pro/?plan=…, trong email và bài đăng): qua giỏ hàng để xem lại đơn và đồng ý trước, khách cũng xem được.
+  if (isCartEntry(normalized, request.nextUrl.searchParams)) return NextResponse.redirect(new URL(`${isEnglish ? "/en" : ""}${CART_PATH}${request.nextUrl.search}`, request.url), { status: 307, headers: MEMBER_HEADERS });
   const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr || isIncidentLabs || (isNotebook && !notebookAsGuest) || (isCourse && !courseAsGuest);
 
   // Đuôi file của Next (/roadmap.rsc, /book/x.prefetch.rsc, .segments/…, .html, .txt, .json) trên route cần đăng nhập:

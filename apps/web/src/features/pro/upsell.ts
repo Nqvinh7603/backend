@@ -1,3 +1,4 @@
+import { cartPath } from "@/features/cart/href";
 import { effectivePrice, isDayPlan, isLifetime, type ProPlan, type ProStatus, type TrialAllowance, type TrialCount } from "./types";
 
 // Lúc nào mời Pro và mời thế nào (05/12/2026, kế hoạch kích hoạt): thành viên chưa Pro có lượt dùng thử mỗi ngày (giờ Việt Nam),
@@ -39,7 +40,7 @@ export function preferredPlan(plans: ProPlan[], now?: number): ProPlan | undefin
 }
 
 export function checkoutHref(plan: ProPlan | undefined) {
-  return plan ? `/me/pro/?plan=${encodeURIComponent(plan.code)}` : "/me/pro/";
+  return plan ? cartPath(plan.code) : "/me/pro/";
 }
 
 // Nhãn "Pro" trên thẻ / dòng của mục cần Pro (access pro hay pro_only): ẩn với người đã Pro hoặc quản trị (đọc được hết).

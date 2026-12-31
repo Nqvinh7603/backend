@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { transferReason } from "@/features/admin/order-status";
 import { isIndexable } from "@/features/access/gate";
 import { cheaperFallback } from "@/features/pro/checkout-fallback";
-import { shouldAutoCreate } from "@/features/pro/checkout-flow";
 import { maxSteer } from "@/features/pro/checkout-max-steer";
 import { isCoursePaid, regularLine } from "@/features/pro/course-offer";
 import { courseAsPlan, type CourseOffer, type ProPlan, type ProStatus } from "@/features/pro/types";
@@ -115,11 +114,6 @@ describe("wallet demo", () => {
 describe("course at checkout", () => {
   const pro: ProPlan = { code: "PRO_3M", name: "Pro", priceVnd: 59_000, months: 3, tier: "PRO" };
   const status = { tier: "PRO", bypass: false, paymentsEnabled: true, plans: [pro, courseAsPlan(course)], lifetime: true, order: null, course } as ProStatus;
-  it("Given lifetime Pro, Then only an explicit course link creates the order", () => {
-    expect(shouldAutoCreate(status, course.code, { requested: true })).toBe(true);
-    expect(shouldAutoCreate(status, course.code, { requested: false })).toBe(false);
-    expect(shouldAutoCreate(status, pro.code, { requested: true })).toBe(false);
-  });
   it("Given a course order or link, Then no Max or cheaper-plan offer gets in the way", () => {
     const max: ProPlan = { code: "MAX_3M", name: "Max", priceVnd: 149_000, months: 3, tier: "MAX" };
     const paid = { ...status, lifetime: false, maxVisible: true, plans: [pro, max], entitlement: { source: "PAYMENT", expiresAt: "2030-01-01T00:00:00Z" } } as ProStatus;

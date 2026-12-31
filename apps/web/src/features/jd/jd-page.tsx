@@ -246,7 +246,7 @@ export function JdPage({ locale, counts, total, sample }: Props) {
                 <p className="mt-1 max-w-prose text-lead text-pretty text-foreground">{price ? t.proBody(price, until) : t.proBodyPlain}</p>
               </div>
               <Button asChild size="lg">
-                <Link href={localePath(locale, `/me/pro/?plan=${OFFER_PLAN}`)}>
+                <Link href={localePath(locale, `/cart/?plan=${OFFER_PLAN}`)}>
                   {t.proCta(schedule.total)}
                 </Link>
               </Button>

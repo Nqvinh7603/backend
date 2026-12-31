@@ -43,6 +43,12 @@ async function openLocked(page: Page, path: string) {
 }
 
 const signIn = (page: Page, baseURL: string) => page.context().addCookies([{ name: "SESSION", value: "e2e", url: baseURL }]);
+// Link mua đi qua giỏ hàng: đồng ý rồi đặt mới tới mã QR.
+async function buy(page: Page, plan: string) {
+  await page.goto(`/me/pro/?plan=${plan}`);
+  await page.getByRole("checkbox", { name: /đồng ý/ }).click();
+  await page.getByRole("button", { name: "Đặt hàng", exact: true }).click();
+}
 const note = (page: Page) => page.locator("[data-unlock-note]");
 
 for (const width of [390, 1243, 1440, 1920]) {
@@ -54,7 +60,7 @@ for (const width of [390, 1243, 1440, 1920]) {
       const title = await openLocked(page, PRO_QUESTION);
       await signIn(page, baseURL!);
       await mock(page);
-      await page.goto("/me/pro/?plan=PRO_3M");
+      await buy(page, "PRO_3M");
       await expect(page.getByRole("img", { name: /QR/ }).first()).toBeVisible();
       await expect(note(page)).toContainText(`Mở ngay “${title}” bạn vừa xem`);
       await expect(note(page)).toContainText(/Thêm \d+ câu về Spring/);
@@ -76,7 +82,7 @@ test("câu Pro Max: gói Pro nói chưa mở, chuyển sang Max thì mở", asyn
   const title = await openLocked(page, MAX_QUESTION);
   await signIn(page, baseURL!);
   await mock(page);
-  await page.goto("/me/pro/?plan=PRO_3M");
+  await buy(page, "PRO_3M");
   await expect(note(page)).toContainText(`“${title}” chỉ có ở Pro Max, gói này chưa mở được`);
   await page.getByRole("tab", { name: /Max/ }).click();
   await expect(note(page)).toContainText(`Mở ngay “${title}” bạn vừa xem`);

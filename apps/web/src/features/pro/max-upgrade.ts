@@ -67,6 +67,6 @@ export function maxUpgradeCopy(locale: Locale, upgrade: MaxUpgrade) {
     body: `${keepDays > 0 ? text.keep(keepDays) : ""}${text.body}${includesCourse(plan) ? text.course : ""}${until}`,
     action: text.action,
     dismiss: text.dismiss,
-    href: `/me/pro/?plan=${encodeURIComponent(plan.code)}`,
+    href: `/cart/?plan=${encodeURIComponent(plan.code)}`,
   };
 }

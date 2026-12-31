@@ -498,12 +498,12 @@ const docs: Record<Locale, Record<LegalKind, LegalDoc>> = {
   vi: {
     terms: { title: "Điều khoản sử dụng", lead: "Những điều cần biết khi dùng site, tài khoản và Pro.", updated: UPDATED.vi, body: termsVi },
     privacy: { title: "Quyền riêng tư", lead: "Site lưu gì về bạn, để làm gì, giữ bao lâu và cách xin xoá.", updated: UPDATED.vi, body: privacyVi },
-    purchase: { title: "Chính sách mua và hoàn tiền", lead: "Giá, cách trả tiền, nhận gói, hoàn tiền và khiếu nại.", updated: UPDATED.vi, body: purchaseVi },
+    purchase: { title: "Chính sách mua và hoàn tiền", lead: "Giá, cách trả tiền, nhận gói, hoàn tiền và khiếu nại.", updated: "Cập nhật: 31/12/2026", body: purchaseVi },
   },
   en: {
     terms: { title: "Terms of use", lead: "What to know when using the site, your account and Pro.", updated: UPDATED.en, body: termsEn },
     privacy: { title: "Privacy policy", lead: "What the site stores about you, why, for how long, and how to have it deleted.", updated: UPDATED.en, body: privacyEn },
-    purchase: { title: "Purchase and refund policy", lead: "Prices, payment, getting your plan, refunds and complaints.", updated: UPDATED.en, body: purchaseEn },
+    purchase: { title: "Purchase and refund policy", lead: "Prices, payment, getting your plan, refunds and complaints.", updated: "Updated: 31 December 2026", body: purchaseEn },
   },
 };
 
@@ -513,9 +513,9 @@ export function legalDoc(locale: Locale, kind: LegalKind): LegalDoc {
 
 // Nhãn ngắn cho link ở chân trang và dòng nhỏ ở màn đăng nhập / đăng ký.
 const labels = {
-  vi: { nav: "Pháp lý", terms: "Điều khoản", privacy: "Quyền riêng tư", purchase: "Mua và hoàn tiền", consent: ["Khi tạo tài khoản, bạn đồng ý với ", " và ", "."] },
-  en: { nav: "Legal", terms: "Terms", privacy: "Privacy", purchase: "Purchases and refunds", consent: ["By creating an account, you agree to the ", " and ", "."] },
-} satisfies Record<Locale, { nav: string; terms: string; privacy: string; purchase: string; consent: [string, string, string] }>;
+  vi: { nav: "Pháp lý", terms: "Điều khoản", privacy: "Quyền riêng tư", purchase: "Mua và hoàn tiền", consent: ["Khi tạo tài khoản bằng bất kỳ cách nào bên dưới, bạn đồng ý với ", ", ", " và ", "."] },
+  en: { nav: "Legal", terms: "Terms", privacy: "Privacy", purchase: "Purchases and refunds", consent: ["By creating an account in any way below, you agree to the ", ", ", " and ", "."] },
+} satisfies Record<Locale, { nav: string; terms: string; privacy: string; purchase: string; consent: [string, string, string, string] }>;
 
 export function legalLabels(locale: Locale) {
   return labels[locale];

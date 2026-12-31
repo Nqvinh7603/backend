@@ -19,7 +19,7 @@ describe("Max upgrade card", () => {
     const copy = maxUpgradeCopy("vi", upgrade);
     expect(copy.title).toBe("Lên Pro Max 3 tháng, 174.000đ");
     expect(copy.body).toBe("80 ngày Pro còn lại của bạn tạm dừng và chạy tiếp khi Max hết. Max có mọi thứ của Pro, cộng mọi bài Review PR và mọi lab xử lý sự cố. Gói này gồm luôn mọi khoá học thực chiến trong lúc Max còn hạn. Giá ra mắt tới 18/12.");
-    expect(copy.href).toBe("/me/pro/?plan=MAX_3M");
+    expect(copy.href).toBe("/cart/?plan=MAX_3M");
   });
 
   it("Given no Max 3 months on sale, Then the first Max plan", () => {
@@ -52,7 +52,7 @@ describe("Max upgrade card", () => {
     const copy = maxUpgradeCopy("vi", upgrade);
     expect(copy.title).toBe("Lên Pro Max 1 tháng, 49.000đ");
     expect(copy.body).toContain("Giá ưu đãi tới 27/12, giá thường 99.000đ.");
-    expect(copy.href).toBe("/me/pro/?plan=MAX_1M");
+    expect(copy.href).toBe("/cart/?plan=MAX_1M");
     expect(maxUpgradeCopy("en", upgrade).title).toBe("Move up to Pro Max for 1 month, 49.000đ");
   });
 

@@ -2,17 +2,19 @@
 
 import { Download } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckDraw } from "@/components/ui/check-draw";
 import { Mascot } from "@/features/companion/mascot";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/api/client";
+import { cartHref, notebookCartHref } from "@/features/cart/href";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
-import { claimWaitMs, formatCountdown, furtherStage, hasActivePro, isOpenOrder, isPaidNow, payView, planDetail, proEndAfter, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
+import { claimWaitMs, formatCountdown, furtherStage, hasActivePro, isOpenOrder, isPaidNow, payView, planDetail, proEndAfter, remainingMs, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
 import { interviewBadge, paidThisWeekLine } from "./checkout-hints";
 import { cheaperFallback, fallbackCopy, type Fallback } from "./checkout-fallback";
 import { maxSteer, maxSteerCopy, renewalEnd } from "./checkout-max-steer";
@@ -48,30 +50,22 @@ import { autoVoucher, codeElsewhere, isVoucherError, normalizeVoucher, orderNote
 import { reportFunnel } from "@/features/activation/funnel";
 import { profile } from "@/features/about/profile";
 
-function requestedPlan() {
-  if (typeof window === "undefined") return null;
-  const plan = new URLSearchParams(window.location.search).get("plan");
-  return plan && /^[A-Z0-9_]{2,16}$/.test(plan) ? plan : null;
+// Đọc bằng useSearchParams, không đọc window.location: đi từ giỏ hàng sang là chuyển trang trong app, lúc vẽ lần đầu
+// window.location vẫn còn là /cart/ (31/12/2026: vì vậy mã QR từng nằm dưới phần chọn gói).
+function requestedPlan(params: URLSearchParams) {
+  const plan = params.get("plan");
+  return plan && /^[A-Z0-9_]{2,32}$/.test(plan) ? plan : null;
 }
 
 // ?voucher=TET20 (link trong email, banner): điền sẵn ô mã giảm giá.
-function linkVoucher() {
-  if (typeof window === "undefined") return "";
-  return (new URLSearchParams(window.location.search).get("voucher") ?? "").replace(/\s+/g, "").toUpperCase().slice(0, 16);
+function linkVoucher(params: URLSearchParams) {
+  return (params.get("voucher") ?? "").replace(/\s+/g, "").toUpperCase().slice(0, 16);
 }
 
 // Không có ?voucher= mà đang có mã tự áp (cùng danh sách PaymentService.AUTO_VOUCHERS): điền sẵn luôn, khỏi đi tìm mã.
-// Lúc prerender (không có window) trả "" như linkVoucher: Next chặn đọc Date.now() khi dựng sẵn trang.
-function dropPlanFromUrl() {
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has("plan")) return;
-  url.searchParams.delete("plan");
-  window.history.replaceState(window.history.state, "", url);
-}
-
-function requestedVoucher() {
-  if (typeof window === "undefined") return "";
-  return linkVoucher() || autoVoucher() || "";
+// Lúc prerender không chạy tới đây: useSearchParams dừng ở ranh giới Suspense của ProCheckout.
+function requestedVoucher(params: URLSearchParams) {
+  return linkVoucher(params) || autoVoucher() || "";
 }
 
 const formatDate = (locale: Locale, iso: string) => new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
@@ -128,7 +122,25 @@ function useClaimWait(code: string | null, createdAt: string | undefined) {
 // checkout_left (bỏ trang khi đơn chưa trả, chi tiết = bước xa nhất: plan | qr | copied | claimed).
 // Pro trả phí còn hơn 30 ngày (21/12/2026): mời Pro Max trước, gia hạn Pro vẫn mua được (checkout-max-steer.ts);
 // checkout_max_steer_shown / checkout_max_steer_clicked, chi tiết primary | secondary. maxQuestions: số câu chỉ có ở Max.
-export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Locale; maxQuestions?: number; unlocks?: UnlockCounts }) {
+type CheckoutProps = { locale: Locale; maxQuestions?: number; unlocks?: UnlockCounts };
+
+const CheckoutSkeleton = () => <div className="h-dvh animate-pulse border border-border bg-card" />;
+
+export function ProCheckout(props: CheckoutProps) {
+  return (
+    <Suspense fallback={<CheckoutSkeleton />}>
+      <CheckoutFromUrl {...props} />
+    </Suspense>
+  );
+}
+
+// key theo URL: Next giữ lại trang cũ khi rời đi, quay lại với món khác thì phải là một lượt thanh toán mới.
+function CheckoutFromUrl(props: CheckoutProps) {
+  const params = useSearchParams();
+  return <Checkout key={params.toString()} params={params} {...props} />;
+}
+
+function Checkout({ locale, maxQuestions = 0, unlocks, params }: CheckoutProps & { params: URLSearchParams }) {
   const o = orderStrings(locale);
   const courseText = courseCopy(locale);
   const { status, error, setStatus, reload } = useProStatus(locale);
@@ -183,27 +195,26 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
     }
     if (isPaidNow(hadOpenOrder.current, status)) setPaid(true);
   }, [status]);
-  // Đến từ bảng mời Pro: ?plan=<mã> mở sẵn gói đó (thường là gói đang ưu đãi). Lần vẽ đầu là khung chờ (chưa có status),
+  // Đến từ giỏ hàng: ?plan=<mã> là gói của đơn vừa đặt. Lần vẽ đầu là khung chờ (chưa có status),
   // nên đọc URL ngay trong hàm khởi tạo không lệch với bản dựng trên server.
-  // Giữ trong state: tạo đơn xong thì bỏ ?plan= khỏi URL, để trả tiền rồi tải lại trang không sinh thêm đơn.
-  const [requested] = useState<string | null>(requestedPlan);
+  const router = useRouter();
+  const [requested] = useState<string | null>(() => requestedPlan(params));
   const [selected, setSelected] = useState<string | null>(requested);
   // Đang có đơn mở mà xem gói khác: chưa đụng tới đơn cũ, bấm "Thanh toán" mới thay.
   const [draft, setDraft] = useState<string | null>(null);
   // Tầng đang xem ở công tắc "Pro | Max" (null = theo gói đang chọn) và gói chọn gần nhất của mỗi tầng (quay lại thì giữ).
   const [viewTier, setViewTier] = useState<PlanTier | null>(null);
   const lastPick = useRef<Partial<Record<PlanTier, string>>>({});
+  // Đến từ giỏ hàng (?plan=…&ordered=1) thì giỏ đã báo checkout_opened rồi.
   useEffect(() => {
-    reportFunnel("checkout_opened", requested ? "upsell" : "");
+    if (!requested) reportFunnel("checkout_opened", "");
   }, [requested]);
   const [state, setState] = useState<{ isBusy: boolean; error?: string }>({ isBusy: false });
-  // Đã thử tạo đơn (tự động hay bấm): sau đó không còn "sắp tự tạo", nên không vẽ khung chờ nữa (payView).
-  const [hasTried, setTried] = useState(false);
-  const [voucherInput, setVoucherInput] = useState(requestedVoucher);
+  const [voucherInput, setVoucherInput] = useState(() => requestedVoucher(params));
   const [voucher, setVoucher] = useState<{ quote?: VoucherQuote; error?: string; isChecking?: boolean }>({});
-  const [isVoucherOpen, setVoucherOpen] = useState(() => Boolean(requestedVoucher()));
+  const [isVoucherOpen, setVoucherOpen] = useState(() => Boolean(requestedVoucher(params)));
   // Có ?voucher= thì chờ kiểm mã xong rồi mới tự tạo đơn, để đơn đầu tiên đã mang mã (không tạo rồi thay).
-  const [isVoucherPending, setVoucherPending] = useState(() => Boolean(requestedVoucher()));
+  const [isVoucherPending, setVoucherPending] = useState(() => Boolean(requestedVoucher(params)));
   const v = t.voucher;
 
   // Bước xa nhất (cho checkout_left). Ref để trình nghe pagehide đọc được giá trị mới nhất.
@@ -246,7 +257,6 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
   const plan = (hasOpenOrder ? draft : null) ?? openPlan ?? (selected && buyable.some((item) => item.code === selected && (!ownsLifetime || tierOf(item) === "MAX" || item.course)) ? selected : null) ?? (isSteerPrimary ? steer.upgrade.plan.code : ownsLifetime && course && maxPlansOnly(plans).length === 0 ? course.code : defaultPlan(plans, POPULAR_PLAN, ownsLifetime));
 
   async function createOrder(code: string, voucherCode?: string) {
-    setTried(true);
     setState({ isBusy: true });
     try {
       // Combo và khoá học không bao giờ áp mã (API từ chối voucher_plan): không gửi mã đang nhập theo.
@@ -255,7 +265,6 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
       setStatus((previous) => (previous ? { ...previous, order: created } : previous));
       setDraft(null);
       setState({ isBusy: false });
-      dropPlanFromUrl();
     } catch (cause) {
       const errorCode = cause instanceof ApiError ? cause.code : undefined;
       if (isVoucherError(errorCode)) {
@@ -270,21 +279,6 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
       setState({ isBusy: false, error: errorCode && errorCode in t.errors ? t.errors[errorCode as keyof typeof t.errors] : t.errors.generic });
     }
   }
-
-  // Đến từ nút mua của trang khác (?plan=): tạo (hoặc lấy lại) đơn ngay, không bắt bấm mua hai lần.
-  const autoCreated = useRef(false);
-  const canAutoCreate = (voucherPending: boolean) => !!status && !isSteerPrimary && shouldAutoCreate({ ...status, plans: buyable }, plan, { requested: requested !== null, isVoucherPending: voucherPending });
-  const autoCreate = useEffectEvent(() => {
-    if (autoCreated.current || !status || !canAutoCreate(isVoucherPending)) return;
-    // Quay lại trang khi đơn đang mở rồi tiền về: người mua vừa trả xong, không tự tạo thêm đơn khác (29/12/2026: trả Pro trọn đời
-    // xong có ngay đơn Max không ai bấm).
-    if (seenCourse.current || isPaidNow(hadOpenOrder.current, status)) return;
-    autoCreated.current = true;
-    void createOrder(plan!, voucherForPlan(voucher.quote, plan!));
-  });
-  useEffect(() => {
-    autoCreate();
-  }, [status, isVoucherPending]);
 
   // Thẻ mời Max hiện: báo một lần mỗi kiểu (primary | secondary).
   const steerMode = steer?.mode ?? null;
@@ -312,7 +306,7 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
       if (plan && plan !== course?.code && !draft && shouldRepriceForVoucher(order)) await createOrder(plan, voucherForPlan(quote, plan));
     } catch (cause) {
       // Mã tự áp mà người này không dùng được (đã dùng, hết suất): lặng lẽ bỏ, giá thường như chưa có mã.
-      if (!linkVoucher() && code === autoVoucher()) {
+      if (!linkVoucher(params) && code === autoVoucher()) {
         setVoucherInput("");
         setVoucherOpen(false);
         return setVoucher({});
@@ -322,9 +316,9 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
   }
   const autoChecked = useRef(false);
   useEffect(() => {
-    if (autoChecked.current || !status || !requestedVoucher()) return;
+    if (autoChecked.current || !status || !requestedVoucher(params)) return;
     autoChecked.current = true;
-    void checkVoucher(requestedVoucher()).finally(() => setVoucherPending(false));
+    void checkVoucher(requestedVoucher(params)).finally(() => setVoucherPending(false));
   });
 
   const countdown = useCountdown(hasOpenOrder && order.status === "PENDING" ? order.expiresAt : undefined);
@@ -345,7 +339,7 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
   // Chờ cả giờ máy (đo ngay sau lần gắn đầu): thẻ mời Max tính theo hạn Pro, vẽ cùng lúc với phần còn lại, không xô bố cục. Khung chờ
   // cao một màn để lịch sử đơn và chân trang không nhảy khi nội dung về; key: thay hẳn phần tử, không tính là xê dịch.
   // Có thẻ mời Max thì chờ cả báo giá: gói mời và số tiền trên thẻ không đổi sau khi đã hiện.
-  if (!status || now === null || (steer && isVoucherPending)) return <div key="loading" className="h-dvh animate-pulse border border-border bg-card" />;
+  if (!status || now === null || (steer && isVoucherPending)) return <CheckoutSkeleton key="loading" />;
 
   if (isPaid && paidCourse) return <CoursePaidPanel locale={locale} slug={paidCourse} />;
   if (isPaid) return <PaidPanel locale={locale} expiresAt={status.entitlement?.expiresAt ?? null} maxLines={maxStatusLines(locale, status.max)} />;
@@ -394,17 +388,14 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
     lastPick.current[tierOf(plans.find((item) => item.code === code) ?? {})] = code;
     reportFunnel("checkout_plan_selected", planDetail(code));
     // Mã QR nằm trên danh sách gói: đưa về đó để thấy mã của gói vừa chọn.
-    if (isCourseFirst) document.getElementById("pro-pay")?.scrollIntoView({ block: "start" });
+    if (isPayFirst) document.getElementById("pro-pay")?.scrollIntoView({ block: "start" });
     // Chọn gói chỉ là chọn: thấy giá và hạn mới trước, bấm "Thanh toán" mới có đơn. Chọn lại đúng gói của đơn đang mở thì QR hiện lại.
     setDraft(hasOpenOrder && code !== openPlan ? code : null);
     setState({ isBusy: false });
   };
   const steerText = steer ? maxSteerCopy(locale, steer, planPrice(steer.upgrade.plan, voucher.quote).price, status.earlyBuyer ? 0 : maxQuestions) : null;
-  // Tạo đơn xong thì đưa mã QR vào tầm mắt: nút bấm nằm dưới (hoặc trên) danh sách gói, mã hiện ở khối kế.
-  const pay = async (code: string) => {
-    await createOrder(code, voucherForPlan(voucher.quote, code));
-    requestAnimationFrame(() => document.getElementById("pro-pay")?.scrollIntoView({ block: "start" }));
-  };
+  // Đơn chỉ tạo ở giỏ hàng (31/12/2026): người mua xem lại đơn và đồng ý điều khoản ở đó, rồi quay về đây với mã QR.
+  const pay = (code: string) => router.push(cartHref(locale, code, voucher.quote && voucher.quote.code !== autoVoucher() ? voucher.quote.code : null));
   // Bấm thẻ mời Max: tạo (hoặc đổi sang) đơn Max ngay, như chọn gói rồi tạo mã.
   const takeSteer = () => {
     if (!steer || state.isBusy) return;
@@ -414,7 +405,7 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
     setViewTier(null);
     setSelected(code);
     lastPick.current.MAX = code;
-    void pay(code);
+    pay(code);
   };
   const pickedPlan = buyable.find((item) => item.code === plan);
   // Mã trong ô là của gói khác (NOEL69K chỉ cho Pro 3 tháng, đang xem Max): nói đúng như vậy, không ghi "giá đã tính mã".
@@ -439,7 +430,7 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
         : entitlementEnd && Date.parse(entitlementEnd) > now
           ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, proTo))
           : o.firstUntil(formatProLastDay(locale, proTo));
-  const view = payView({ hasOpenOrder: isShown, isExpired, willAutoCreate: canAutoCreate(false), hasTried, isBusy: state.isBusy, hasError: Boolean(state.error) });
+  const view = payView({ hasOpenOrder: isShown, isExpired });
   // Đổi tầng: chọn luôn gói hợp lý của tầng đó (gói đã chọn lần trước, gói đang giảm giá, gói cùng độ dài, gói 3 tháng) để QR khớp với
   // thứ đang thấy. Người có Pro trọn đời xem tầng Pro chỉ thấy dòng giải thích, không có gói nào để chọn.
   const switchTier = (tier: PlanTier) => {
@@ -493,15 +484,15 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
     setViewTier(null);
     setSelected(code);
     reportFunnel("checkout_plan_selected", planDetail(code));
-    void createOrder(code, voucherForPlan(voucher.quote, code));
+    pay(code);
   };
-  // Đến từ nút mua khoá học (25/12/2026): mã QR lên đầu, các gói Pro vẫn còn, nằm dưới. Trước đó QR nằm dưới cả dàn gói, sâu hơn
-  // một màn. Đọc theo URL chứ không theo gói đang chọn, để bấm đổi gói thì hai khối không đổi chỗ.
-  const isCourseFirst = course !== null && course !== undefined && requested === course.code;
+  // Đến từ giỏ hàng: đã chọn món và đặt đơn rồi, nên mã QR lên đầu, các gói khác nằm dưới. Đọc theo URL chứ không theo gói đang chọn,
+  // để bấm đổi gói thì hai khối không đổi chỗ.
+  const isPayFirst = requested !== null;
   const planBlock = (
-    <div className={cn("p-5 sm:p-6", isCourseFirst && "border-t border-border")}>
+    <div className={cn("p-5 sm:p-6", isPayFirst && "border-t border-border")}>
       <h2 id="pro-plans" className="text-item text-foreground">
-        {isCourseFirst ? courseText.otherPlans : t.stepPlan}
+        {isPayFirst ? courseText.otherPlans : t.stepPlan}
       </h2>
       <ProofLine locale={locale} proof={status.proof} className="mt-1" />
       {steer && steerText && (steer.mode === "primary" ? (
@@ -627,13 +618,13 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
           </p>
         )}
       </div>
-      <Button size="lg" className="shrink-0" disabled={state.isBusy || isVoucherPending} onClick={() => void pay(pickedPlan.code)}>
-        {state.isBusy ? t.creating : state.error ? o.retry : o.createQr}
+      <Button size="lg" className="shrink-0" disabled={state.isBusy || isVoucherPending} onClick={() => pay(pickedPlan.code)}>
+        {o.toCart}
       </Button>
     </div>
   );
   // Đang chọn gói: hàng thanh toán bám mép dưới màn hình suốt danh sách gói, không phải cuộn đi tìm nút.
-  const isPicking = view === "ready" && !isCourseFirst && !!pickedPlan;
+  const isPicking = view === "ready" && !isPayFirst && !!pickedPlan;
   const pickingBlock = (
     <>
       {unlocks && showsUnlocks && pickedPlan && (
@@ -646,10 +637,10 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
   );
   const payBlock = (
     <>
-      <div className={cn("p-5 sm:p-6", !isCourseFirst && "border-t border-border")} aria-labelledby="pro-pay">
+      <div className={cn("p-5 sm:p-6", !isPayFirst && "border-t border-border")} aria-labelledby="pro-pay">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 id="pro-pay" className="scroll-mt-24 text-item text-foreground">
-            {isCourseFirst ? courseText.payTitle : t.stepPay}
+            {isPayFirst ? courseText.payTitle : t.stepPay}
           </h2>
           {isShown && order.status === "PENDING" && countdown !== null && !isExpired && (
             <p className="text-meta text-muted-foreground tabular-nums" aria-label={t.validForLabel(formatCountdown(countdown))}>
@@ -717,14 +708,9 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
         ) : isShown ? (
           <div role="status" className="mt-4 flex flex-wrap items-center gap-3 border border-border bg-muted px-4 py-3">
             <p className="text-ui text-foreground">{t.expired}</p>
-            <Button size="sm" disabled={state.isBusy} onClick={() => void createOrder(order.plan, voucherForPlan(voucher.quote, order.plan))}>
+            <Button size="sm" disabled={state.isBusy} onClick={() => router.push(order.tier === "NOTEBOOK" && order.notebook ? notebookCartHref(locale, order.notebook) : cartHref(locale, order.plan, order.voucherCode))}>
               {t.renew}
             </Button>
-          </div>
-        ) : view === "loading" ? (
-          <div className={cn("mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]", isCourseFirst && "min-h-dvh content-start sm:min-h-116")} aria-busy="true">
-            <div className="size-[216px] animate-pulse bg-muted max-sm:mx-auto" />
-            <p className="text-ui text-muted-foreground">{t.creating}</p>
           </div>
         ) : pickedPlan ? (
           <div className="mt-4">{payRow}</div>
@@ -792,8 +778,8 @@ export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Loc
         </section>
       ) : (
         <section aria-labelledby="pro-plans" className="overflow-clip rounded-2xl border border-border bg-card shadow-card">
-          {isCourseFirst ? payBlock : planBlock}
-          {isCourseFirst ? planBlock : isPicking ? pickingBlock : payBlock}
+          {isPayFirst ? payBlock : planBlock}
+          {isPayFirst ? planBlock : isPicking ? pickingBlock : payBlock}
 
           <TrustList
             locale={locale}

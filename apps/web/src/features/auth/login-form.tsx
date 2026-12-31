@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { NEXT_COOKIE } from "@/features/access/gate";
 import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
-import { OrDivider } from "./auth-screen";
+import { LegalNote, OrDivider } from "./auth-screen";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
 import { GithubButton } from "./github-button";
 import { GoogleButton } from "./google-button";
@@ -64,6 +64,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
 
   return (
     <>
+      <LegalNote locale={locale} />
       <div className="flex flex-col gap-3">
         <GoogleButton label={text.google} />
         <GithubButton label={text.github} />

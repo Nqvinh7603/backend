@@ -8,7 +8,7 @@ import { SignupMailLine } from "@/features/account/mail-notice";
 import { NEXT_COOKIE, safeNext } from "@/features/access/gate";
 import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
-import { OrDivider } from "./auth-screen";
+import { LegalNote, OrDivider } from "./auth-screen";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
 import { GithubButton } from "./github-button";
 import { GoogleButton } from "./google-button";
@@ -73,6 +73,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
 
   return (
     <>
+      <LegalNote locale={locale} />
       {/* Nút Google / GitHub đọc ?next= nên cần ranh giới Suspense riêng; form vẫn dựng sẵn trên server. */}
       <Suspense>
         <div className="flex flex-col gap-3">

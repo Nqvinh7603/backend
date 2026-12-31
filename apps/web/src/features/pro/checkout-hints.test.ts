@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { interviewBadge, paidThisWeekLine } from "./checkout-hints";
-import { shouldAutoCreate } from "./checkout-flow";
-import type { ProPlan, ProStatus } from "./types";
 
 describe("social proof line", () => {
   it("Given 3 or more paying members this week, Then the real number in the member's language", () => {
@@ -28,15 +26,5 @@ describe("7-day plan badge", () => {
   it("Given no interview soon (or an old API), Then no badge", () => {
     expect(interviewBadge("PRO_7D", false, "vi")).toBeNull();
     expect(interviewBadge("PRO_7D", undefined, "vi")).toBeNull();
-  });
-
-  it("Given an interview soon and an open order, When checkout decides, Then it never creates another order", () => {
-    const week: ProPlan = { code: "PRO_7D", name: "Pro 7 ngày", priceVnd: 19000, months: 0, days: 7 };
-    const quarter: ProPlan = { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 109000, months: 3 };
-    const open = { code: "SR2X", plan: "PRO_3M", amountVnd: 109000, months: 3, status: "PENDING", createdAt: "", expiresAt: "" } as const;
-    const status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans" | "interviewSoon"> = { paymentsEnabled: true, bypass: false, lifetime: false, order: open, plans: [week, quarter], interviewSoon: true };
-    // The badge does not change the plan the page picks: the default stays the popular plan.
-    expect(shouldAutoCreate(status, "PRO_3M", { requested: true })).toBe(false);
-    expect(shouldAutoCreate(status, "PRO_7D", { requested: true })).toBe(false);
   });
 });

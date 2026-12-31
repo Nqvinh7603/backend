@@ -123,6 +123,11 @@ test("Given a member with orders, When opening purchase history from the menu, T
   await expect(page.getByRole("heading", { level: 1, name: "Lịch sử mua hàng" })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "SRWAIT2" }).getByRole("link", { name: "Thanh toán tiếp" })).toHaveAttribute("href", "/me/pro/#pro-pay");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/orders-390.png` });
+  // Đơn chưa trả cũng xem lại được đủ nội dung đã đồng ý lúc đặt (Luật Thương mại điện tử 2025, Điều 12 khoản 3).
+  await page.getByRole("listitem").filter({ hasText: "SRWAIT2" }).getByRole("button", { name: "Xem đơn" }).click();
+  for (const label of ["Hàng hoá, dịch vụ", "Số lượng", "Cách giao hàng", "Khuyến mãi", "Thuế", "Phí giao hàng", "Tổng cộng", "Cách thanh toán"]) await expect(page.getByRole("dialog").getByText(label, { exact: true })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/order-detail.png` });
+  await page.keyboard.press("Escape");
   await page.getByRole("listitem").filter({ hasText: "SRPAID1" }).getByRole("button", { name: "Biên nhận" }).click();
   await expect(page.getByRole("dialog")).toContainText("SRPAID1");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
