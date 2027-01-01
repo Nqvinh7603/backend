@@ -53,7 +53,7 @@ const learn: SitemapSource = {
 
 // Khoá học: trang giới thiệu và chương 1 (đọc trọn không cần tài khoản). Sitemap dựng lúc build, không hỏi API được, nên khoá chưa
 // đăng chương nào (trang trả 404) ghi ở đây; đăng chương rồi thì xoá khỏi danh sách.
-const UNPUBLISHED_COURSES: readonly CourseSlug[] = ["enterprise"];
+const UNPUBLISHED_COURSES: readonly CourseSlug[] = [];
 const courses: SitemapSource = {
   name: "courses",
   entries: async () => COURSE_SLUGS.filter((slug) => !UNPUBLISHED_COURSES.includes(slug)).flatMap((slug) => [{ path: coursePath(slug) }, { path: coursePath(slug, 1) }]),
