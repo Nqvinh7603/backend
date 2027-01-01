@@ -500,12 +500,9 @@ test("Given any number of courses from four to eight, Then paid courses come fir
     if (count > 4) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
     for (const width of [820, 1243, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
-      const gap = await grid.evaluate((list) => {
-        const last = list.lastElementChild!.getBoundingClientRect();
-        return Math.round(list.getBoundingClientRect().right - last.right);
-      });
-      expect(gap, `${count} courses at ${width}`).toBe(0);
-      expect(await grid.evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(" ").length), `${width}`).toBe(width === 820 ? 2 : 3);
+      // Khung trang co giãn theo chuyển động của menu trái khi đổi bề ngang, nên hỏi lại tới khi đứng yên.
+      const layout = () => grid.evaluate((list) => ({ columns: getComputedStyle(list).gridTemplateColumns.split(" ").length, gap: Math.round(list.getBoundingClientRect().right - list.lastElementChild!.getBoundingClientRect().right) }));
+      await expect.poll(layout, { message: `${count} courses at ${width}` }).toEqual({ columns: width === 820 ? 2 : 3, gap: 0 });
       if (SHOTS && width !== 820) await page.screenshot({ path: `${SHOTS}/list-${count}-${width}.png`, fullPage: true });
     }
   }
