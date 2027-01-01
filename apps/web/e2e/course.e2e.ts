@@ -5,7 +5,7 @@ import { PAID_TEXT } from "../scripts/lib/mock-course.mjs";
 // bố cục (không cuộn ngang, CLS < 0.05) ở 390 / 1243 / 1440 / 1920, sáng và tối. SHOTS=<thư mục> thì chụp ảnh.
 const SHOTS = process.env.SHOTS;
 const LANDING = "/courses/ewallet/";
-// Phần cuối trong chương mẫu: khung mua và nút chương sau chỉ hiện ở phần này.
+// Bài cuối trong chương mẫu: khung mua và nút chương sau chỉ hiện ở bài này.
 const LAST_PART = "?part=2";
 const COURSE = { code: "COURSE_EWALLET", slug: "ewallet", name: "Khoá học mẫu", priceVnd: 99_000, listPriceVnd: 149_000 };
 const PLANS = [
@@ -103,7 +103,7 @@ for (const role of ["buyer", "max", "staff"] as const)
     await as(page, baseURL!, role);
     const response = await page.goto(`${LANDING}2/`);
     expect(response!.headers()["cache-control"]).toContain("no-store");
-    await expect(page.locator(".prose:not([hidden])")).toContainText(PAID_TEXT);
+    await expect(page.getByText(PAID_TEXT)).toBeVisible();
     await expect(page.locator(".prose .diagram-scroll > svg").first()).toBeVisible();
     await expect(page.locator(".prose .code-window").first()).toBeVisible();
     // HTML thô trong chữ của chương hiện thành chữ, link javascript: bị bỏ.
@@ -124,11 +124,11 @@ test("Given a draft chapter, Then only staff see it", async ({ page, baseURL, co
   await expect(page.getByText("Chương nháp mẫu")).toBeVisible();
 });
 
-test("Given a chapter, When the reader moves on, Then one part shows at a time and Back returns to it", async ({ page, baseURL }) => {
+test("Given a chapter, When the reader moves on, Then one lesson shows at a time and Back returns to it", async ({ page, baseURL }) => {
   await as(page, baseURL!, "buyer");
   await page.goto(`${LANDING}2/`);
   const [first, second] = ["1. Mục mẫu", "2. Mục mẫu thứ hai"].map((name) => page.getByRole("heading", { level: 2, name, exact: true }));
-  await expect(page.getByText("Phần 1/2")).toBeVisible();
+  await expect(page.getByText("Bài 1/2")).toBeVisible();
   await expect(second).toBeHidden();
   await page.getByRole("link", { name: "Tiếp: 2. Mục mẫu thứ hai" }).click();
   await expect(second).toBeInViewport();
@@ -140,6 +140,165 @@ test("Given a chapter, When the reader moves on, Then one part shows at a time a
   await expect(second).toBeVisible();
   await page.goto(`${LANDING}1/#2-mục-mẫu-thứ-hai`);
   await expect(second).toBeVisible();
+});
+
+const tree = (page: Page) => page.getByRole("navigation", { name: "Nội dung khoá học" });
+
+test("Given a guest on chapter 1, Then the tree shows every chapter and the lessons of this one, and each lesson opens from it", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  await page.goto(`${LANDING}1/`);
+  await expect(tree(page).getByRole("link", { name: /^1 Chương mẫu một/ })).toHaveAttribute("aria-current", "true");
+  await expect(tree(page).getByRole("link", { name: /Chương mẫu ba/ })).toBeVisible();
+  await expect(tree(page).getByRole("link", { name: /^1 Mục mẫu \d+ phút/ })).toHaveAttribute("aria-current", "step");
+  await expect(page.locator("[data-lesson]:not([hidden])").getByText(/Đọc khoảng \d+ phút/)).toBeVisible();
+  await tree(page).getByRole("link", { name: /Mục mẫu thứ hai/ }).click();
+  await expect(page).toHaveURL(/\?part=2$/);
+  await expect(page.getByRole("heading", { level: 2, name: "2. Mục mẫu thứ hai" })).toBeFocused();
+  await expect(page.getByText("Đoạn mẫu giữa hai khối SQL.")).toBeVisible();
+  await page.getByRole("link", { name: /^Chương 2: / }).click();
+  await expect(page).toHaveURL(/\/courses\/ewallet\/2\/$/);
+  await expect(page.getByRole("heading", { name: "Chương này nằm trong khoá học" })).toBeVisible();
+});
+
+test("Given lessons read with the next button, Then their marks stay when changing lessons and after a reload, and a jump marks nothing", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  await page.goto(`${LANDING}1/`);
+  const marks = tree(page).getByRole("img", { name: "Đã học" });
+  await tree(page).getByRole("link", { name: /Mục mẫu thứ hai/ }).click();
+  await expect(page.getByText("Bài 2/2")).toBeVisible();
+  await expect(marks).toHaveCount(0);
+  await page.getByRole("link", { name: "Bài trước", exact: true }).click();
+  await page.getByRole("link", { name: "Tiếp: 2. Mục mẫu thứ hai" }).click();
+  await expect(marks).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByText("Bài 2/2")).toBeVisible();
+  await expect(marks).toHaveCount(1);
+  await page.getByRole("link", { name: "Bài liền trước: 1. Mục mẫu" }).click();
+  await expect(page.locator("[data-lesson]:not([hidden])").getByText("Đã học")).toBeVisible();
+});
+
+test("Given a phone, When the reader opens the lesson list and picks one, Then it opens and the list closes", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await as(page, baseURL!, "buyer");
+  await page.goto(`${LANDING}2/`);
+  await expect(tree(page)).toBeHidden();
+  const sheet = page.getByRole("dialog", { name: "Nội dung khoá học" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Danh sách bài" }).click({ timeout: 1_000 });
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.waitForTimeout(400);
+  await shoot(page, "tree-phone");
+  await sheet.getByRole("link", { name: /Mục mẫu thứ hai/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText("Bài 2/2")).toBeVisible();
+});
+
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+async function shoot(page: Page, name: string) {
+  if (!SHOTS) return;
+  for (const scheme of ["light", "dark"] as const) {
+    await page.evaluate((isDark) => document.documentElement.classList.toggle("dark", isDark), scheme === "dark");
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize()!.width}-${scheme}.png` });
+  }
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+}
+
+for (const { width, dpr } of [{ width: 390, dpr: 2 }, { width: 1243, dpr: 1.8 }, { width: 1440, dpr: 1 }, { width: 1920, dpr: 1 }])
+  test.describe(`SQL block at ${width}`, () => {
+    test.use({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: dpr, reducedMotion: width === 390 ? "reduce" : "no-preference" });
+    test("Given a guest and a SQL block, Then the query reads as code and nothing heavy loads, until they run it, break it and go back to the original", async ({ page, baseURL }) => {
+      test.setTimeout(90_000);
+      const heavy: string[] = [];
+      page.on("request", (request) => void (/\.(wasm|data)(\?|$)/.test(request.url()) && heavy.push(request.url())));
+      await as(page, baseURL!, "guest");
+      // Chưa chạy script nào: câu SQL đã nằm trong HTML dưới dạng khối code.
+      expect(await html(page, `${LANDING}1/${LAST_PART}`)).toMatch(/class="sql-block"[\s\S]*Đơn theo trạng thái/);
+      await page.goto(`${LANDING}1/${LAST_PART}`);
+      const block = page.locator("[data-sql-block]").first();
+      const run = block.getByRole("button", { name: "Chạy: Đơn theo trạng thái" });
+      await expect(run).toBeVisible();
+      await expect(block.locator("pre")).toContainText("GROUP BY status");
+      await page.waitForTimeout(1_000);
+      expect(heavy).toEqual([]);
+      await block.scrollIntoViewIfNeeded();
+      const before = (await block.boundingBox())!.height;
+
+      await run.click();
+      await expect(block.getByRole("columnheader", { name: "so_don" })).toBeVisible({ timeout: 45_000 });
+      await expect(block.getByRole("row").nth(1)).toContainText("paid");
+      await expect(block.getByText(/^\d+ dòng, \d+ ms$/)).toBeVisible();
+      expect(heavy.length).toBeGreaterThan(0);
+      expect((await block.boundingBox())!.height - before).toBeLessThan(420);
+      await shoot(page, "sql-result");
+
+      // Bấm vào câu SQL là sửa được; ô soạn cao gần bằng khối code nó thay.
+      const codeHeight = (await block.locator("pre").boundingBox())!.height;
+      await block.locator("pre").click();
+      const editor = block.locator(".cm-content");
+      await expect(editor).toBeVisible({ timeout: 20_000 });
+      expect(Math.abs((await block.locator(".cm-editor").boundingBox())!.height - codeHeight)).toBeLessThan(24);
+      await expect(block.getByRole("button", { name: "Về câu gốc" })).toBeDisabled();
+      await editor.click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.insertText("SELECT status\nFROM orders\nWHERE trang_thai = 'paid'");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect(block.getByText("Dòng 3, cột 7")).toBeVisible({ timeout: 20_000 });
+      await expect(block.locator("[data-why-wrong]")).toContainText("Không có cột này");
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await shoot(page, "sql-error");
+
+      await block.getByRole("button", { name: "Về câu gốc" }).click();
+      await expect(editor).toContainText("GROUP BY status");
+      await run.click();
+      await expect(block.getByRole("columnheader", { name: "so_don" })).toBeVisible({ timeout: 20_000 });
+    });
+  });
+
+test("Given a SQL block with its own table, Then the setup opens to read, runs before the query, and every run starts from fresh data", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await as(page, baseURL!, "guest");
+  await page.goto(`${LANDING}1/${LAST_PART}`);
+  const block = page.locator("[data-sql-block]").nth(1);
+  const setup = block.locator("details pre");
+  await expect(setup).toBeHidden();
+  await block.getByText("Dữ liệu thêm, chạy trước câu trên").click();
+  await expect(setup).toContainText("CREATE TABLE mau");
+  await block.getByRole("button", { name: "Chạy: Bảng thêm của bài" }).click();
+  await expect(block.getByRole("cell", { name: "một" })).toBeVisible({ timeout: 45_000 });
+  // NULL hiện thành chữ, chuỗi rỗng thì để trống.
+  expect(await block.getByRole("row").allInnerTexts()).toEqual(["id\tten", "1\tmột", "2\tNULL", "3\t"]);
+  // Khối gập vẫn mở sau khi trang vẽ lại.
+  await expect(setup).toBeVisible();
+  await block.getByRole("button", { name: "Sửa câu này" }).click();
+  const write = async (sql: string) => {
+    await block.locator(".cm-content").click({ timeout: 20_000 });
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(sql);
+    await block.getByRole("button", { name: "Chạy: Bảng thêm của bài" }).click();
+  };
+  await write("DELETE FROM mau");
+  await expect(block.getByText("Đã xoá 3 dòng")).toBeVisible({ timeout: 20_000 });
+  await write("INSERT INTO products (id, category_id, name, price) VALUES (900, 99, 'x', 1)");
+  await expect(block.getByText(/ERROR: .*violates foreign key constraint[\s\S]*DETAIL: Key \(category_id\)=\(99\) is not present/)).toBeVisible({ timeout: 20_000 });
+  await write("SELECT count(*) AS con_lai FROM mau");
+  await expect(block.getByRole("cell", { name: "3", exact: true })).toBeVisible({ timeout: 20_000 });
+});
+
+test("Given a SQL block inside a folded answer, When it is opened and run, Then an UPDATE reports how many rows it changed, not an error", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await as(page, baseURL!, "guest");
+  await page.goto(`${LANDING}1/${LAST_PART}`);
+  const block = page.locator("details [data-sql-block]");
+  const run = block.getByRole("button", { name: "Chạy: Khối trong phần gập" });
+  await expect(run).toBeHidden();
+  await page.locator("[data-lesson]:not([hidden]) details.deep > summary").click();
+  await run.click();
+  await expect(block.getByText("Đã sửa 2 dòng")).toBeVisible({ timeout: 45_000 });
+  await expect(block.getByText("ERROR")).toHaveCount(0);
+  await block.getByRole("button", { name: "Sửa câu này" }).click();
+  await expect(block.locator(".cm-content")).toContainText("UPDATE products", { timeout: 20_000 });
 });
 
 test("Given a reader, When they mark a chapter done, Then it is saved", async ({ page, baseURL }) => {
@@ -330,6 +489,25 @@ test("Given the list on a wide screen, Then three cards share a row, a card open
   await expect(page).toHaveURL(/\/courses\/[a-z]+\/$/);
 });
 
+test("Given any number of courses from four to eight, Then paid courses come first and the grid has no empty cell", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "next");
+  await page.goto("/courses/");
+  const grid = page.getByRole("list").filter({ has: page.getByRole("article") });
+  await expect(page.getByRole("article")).toHaveCount(4);
+  const isPaid = await page.getByRole("article").evaluateAll((cards) => cards.map((card) => !!card.querySelector('a[href*="/cart/"]')));
+  expect(isPaid).toEqual([true, true, false, false]);
+  for (let count = 4; count <= 8; count++) {
+    if (count > 4) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
+    for (const width of [820, 1243, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      // Khung trang co giãn theo chuyển động của menu trái khi đổi bề ngang, nên hỏi lại tới khi đứng yên.
+      const layout = () => grid.evaluate((list) => ({ columns: getComputedStyle(list).gridTemplateColumns.split(" ").length, gap: Math.round(list.getBoundingClientRect().right - list.lastElementChild!.getBoundingClientRect().right) }));
+      await expect.poll(layout, { message: `${count} courses at ${width}` }).toEqual({ columns: width === 820 ? 2 : 3, gap: 0 });
+      if (SHOTS && width !== 820) await page.screenshot({ path: `${SHOTS}/list-${count}-${width}.png`, fullPage: true });
+    }
+  }
+});
+
 test("Given the English page, Then it says the chapters are Vietnamese only", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
   await page.goto("/en/courses/ewallet/");
@@ -363,6 +541,7 @@ const VIEWS = [
   { name: "landing-buyer", role: "buyer", path: LANDING },
   { name: "landing-max-en", role: "max", path: "/en/courses/ewallet/" },
   { name: "chapter", role: "buyer", path: `${LANDING}2/` },
+  { name: "lesson", role: "buyer", path: `${LANDING}2/${LAST_PART}` },
   { name: "free-end", role: "member", path: `${LANDING}1/${LAST_PART}` },
   { name: "locked", role: "member", path: `${LANDING}2/` },
   { name: "checkout", role: "member", path: "/me/pro/?plan=COURSE_EWALLET" },

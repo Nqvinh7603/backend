@@ -2,10 +2,12 @@ import { ChevronLeft, Clock, Download, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import type { SqlTables } from "@/features/coderun/completion/sql";
 import type { Heading } from "@/features/posts/server/markdown";
 import { localePath, type Locale } from "@/lib/i18n";
 import { BuyPanel } from "./buy-panel";
 import { courseContent } from "./catalog";
+import { ChapterHtml } from "./chapter-html";
 import { DoneButton } from "./done-button";
 import { coursePath, type CourseSlug } from "./gate";
 import { JoinPanel } from "./join-panel";
@@ -14,8 +16,9 @@ import { splitSteps } from "./steps";
 import { courseStrings } from "./strings";
 import { fileHref, formatSize, nextChapter, type ChapterInfo, type ChapterText, type CourseOutline } from "./types";
 
-// Trang đọc một chương, từng phần một (step-reader.tsx): tải mã nguồn ở phần đầu, đánh dấu xong và chương sau ở phần cuối.
-export function ChapterReader({ locale, course, chapter, html, headings }: { locale: Locale; course: CourseOutline; chapter: ChapterText; html: string; headings: Heading[] }) {
+// Trang đọc một chương, từng bài một (step-reader.tsx): tải mã nguồn ở bài đầu, đánh dấu xong và chương sau ở bài cuối.
+// sqlTables: bảng và cột gợi ý khi gõ trong khối SQL, rỗng khi chương không có khối nào.
+export function ChapterReader({ locale, course, chapter, html, headings, sqlTables }: { locale: Locale; course: CourseOutline; chapter: ChapterText; html: string; headings: Heading[]; sqlTables: SqlTables }) {
   const t = courseStrings(locale);
   const next = nextChapter(course.chapters, chapter.number);
   return (
@@ -25,7 +28,9 @@ export function ChapterReader({ locale, course, chapter, html, headings }: { loc
       course={course}
       chapter={chapter.number}
       steps={splitSteps(html, headings)}
+      sqlTables={sqlTables}
       header={<ChapterHeader locale={locale} course={course} chapter={chapter} />}
+      shortHeader={<ChapterHeader locale={locale} course={course} chapter={chapter} isShort />}
       files={
         chapter.files.length > 0 && (
           <ul className="mt-5 flex flex-wrap gap-2">
@@ -91,7 +96,7 @@ function RestOfCourse({ locale, course, from }: { locale: Locale; course: Course
 
 // Chương chưa mở với người này: phần mở đầu và một câu phỏng vấn đọc thử (API chỉ trả đúng chừng đó), các mục còn lại, và khung
 // mua hoặc đăng nhập. sample null: API không trả kịp, trang vẫn có mô tả và khung mua.
-export function LockedChapter({ locale, course, chapter, sample }: { locale: Locale; course: CourseOutline; chapter: ChapterInfo; sample: { opening: string; question: string } | null }) {
+export function LockedChapter({ locale, course, chapter, sample, sqlTables }: { locale: Locale; course: CourseOutline; chapter: ChapterInfo; sample: { opening: string; question: string } | null; sqlTables: SqlTables }) {
   const t = courseStrings(locale);
   const lessons = chapter.lessons?.slice(sample?.opening ? 1 : 0) ?? [];
   const first = sample?.opening ? 2 : 1;
@@ -104,7 +109,7 @@ export function LockedChapter({ locale, course, chapter, sample }: { locale: Loc
           {chapter.summary && !sample?.opening && <p className="mt-4 text-lead text-foreground wrap-anywhere">{chapter.summary}</p>}
           {sample?.opening && (
             <section aria-label={t.sample.title} className="mt-8">
-              <div className="prose" lang="vi" dangerouslySetInnerHTML={{ __html: sample.opening }} />
+              <ChapterHtml html={sample.opening} locale={locale} sqlTables={sqlTables} />
             </section>
           )}
           {sample?.question && (
@@ -149,7 +154,8 @@ export function LockedChapter({ locale, course, chapter, sample }: { locale: Loc
   );
 }
 
-function ChapterHeader({ locale, course, chapter }: { locale: Locale; course: CourseOutline; chapter: Pick<ChapterInfo, "number" | "title" | "duration" | "published"> }) {
+// isShort: từ bài thứ hai, tên chương lùi thành một dòng để tên bài là chữ lớn nhất.
+function ChapterHeader({ locale, course, chapter, isShort = false }: { locale: Locale; course: CourseOutline; chapter: Pick<ChapterInfo, "number" | "title" | "duration" | "published">; isShort?: boolean }) {
   const t = courseStrings(locale);
   return (
     <header>
@@ -157,6 +163,21 @@ function ChapterHeader({ locale, course, chapter }: { locale: Locale; course: Co
         <ChevronLeft className="size-4" aria-hidden="true" />
         {courseContent(course.slug as CourseSlug, locale).title}
       </Link>
+      {isShort ? (
+        <h1 className="mt-2 text-ui text-muted-foreground wrap-anywhere" lang="vi">
+          {t.reader.chapter(chapter.number)}. {chapter.title}
+        </h1>
+      ) : (
+        <FullTitle locale={locale} chapter={chapter} />
+      )}
+    </header>
+  );
+}
+
+function FullTitle({ locale, chapter }: { locale: Locale; chapter: Pick<ChapterInfo, "number" | "title" | "duration" | "published"> }) {
+  const t = courseStrings(locale);
+  return (
+    <>
       <h1 className="mt-4 text-title-sm text-balance text-foreground wrap-anywhere sm:text-title" lang="vi">
         {chapter.title}
       </h1>
@@ -171,6 +192,6 @@ function ChapterHeader({ locale, course, chapter }: { locale: Locale; course: Co
         {!chapter.published && <span className="text-warning">{t.chapters.draft}</span>}
       </p>
       {t.vietnameseOnly && <p className="mt-2 text-meta text-muted-foreground">{t.vietnameseOnly}</p>}
-    </header>
+    </>
   );
 }

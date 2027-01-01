@@ -62,8 +62,8 @@ const errors: Record<string, { vi: string; en: string }> = {
     en: "Syntax error. The mistake usually sits right before the marked spot: a missing comma or bracket, or `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY` in the wrong order.",
   },
   "42703": {
-    vi: "Không có cột này ở chỗ bạn gọi. Xem lại tên ở phần Bảng dữ liệu. Tên đặt bằng `AS` trong `SELECT` chưa dùng được trong `WHERE`, vì `WHERE` chạy trước.",
-    en: "There is no such column where you use it. Check the names under Tables. A name set with `AS` in `SELECT` cannot be used in `WHERE`, because `WHERE` runs first.",
+    vi: "Không có cột này ở chỗ bạn gọi. Xem lại tên cột của bảng. Tên đặt bằng `AS` trong `SELECT` chưa dùng được trong `WHERE`, vì `WHERE` chạy trước.",
+    en: "There is no such column where you use it. Check the column names of the table. A name set with `AS` in `SELECT` cannot be used in `WHERE`, because `WHERE` runs first.",
   },
   "42P01": {
     vi: "Không có bảng này, hoặc bảng chưa nằm trong `FROM`. Bảng đã đặt tên tắt thì phải gọi bằng tên tắt đó.",

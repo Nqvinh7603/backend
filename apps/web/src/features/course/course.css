@@ -30,3 +30,28 @@
   .course-steps > li { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding-bottom: 0; }
   .course-steps > li:not(:last-child)::before { top: 15.5px; right: -16px; bottom: auto; left: 40px; width: auto; height: 1px; }
 }
+
+/* Trang danh sách: ô cài đặt là ô cuối của lưới và lấp hết phần còn trống của hàng. */
+@container (min-width: 40rem) and (max-width: 53.99rem) { .course-setup:nth-child(2n + 1) { grid-column: 1 / -1; } }
+@container (min-width: 54rem) {
+  .course-setup:nth-child(3n + 1) { grid-column: 1 / -1; }
+  .course-setup:nth-child(3n + 2) { grid-column: span 2; }
+}
+
+/* Khối SQL chạy được trong bài: một khung gồm câu SQL, hàng nút, kết quả và phần chuẩn bị gập lại. Hàng nút chừa chỗ sẵn nên trang không
+   nhảy khi script gắn nút vào; trình duyệt tắt script thì không có hàng này. */
+.prose .sql-block { margin-block: 1.6em; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+.prose .sql-block .code-window { border: 0; border-radius: 0; }
+.prose .sql-block > .code-window > pre { cursor: text; }
+.prose .sql-block [data-sql-tools] { min-height: 3.3125rem; border-top: 1px solid var(--border); }
+.prose .sql-block[data-editing] > .code-window > pre, .prose .sql-block[data-editing] > .code-window .code-copy { display: none; }
+/* Bảng kết quả là lưới dữ liệu (DataGrid), không mang cỡ chữ và lề của bảng trong bài. */
+.prose .sql-block [data-sql-tools] table { display: table; width: 100%; font-size: 0.875rem; line-height: 1.25rem; }
+.prose .sql-block [data-sql-tools] :is(th, td) { min-width: 0; padding: 0.375rem 0.75rem; }
+.prose .sql-block [data-sql-tools] tbody tr:last-child td { border-bottom: 0; }
+.prose .sql-block .sql-setup { border-top: 1px solid var(--border); }
+.prose .sql-block .sql-setup > summary { position: relative; display: block; padding: 0.75rem 2.75rem 0.75rem 0.9rem; cursor: pointer; list-style: none; color: var(--muted-foreground); font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; }
+.prose .sql-block .sql-setup > summary::-webkit-details-marker { display: none; }
+.prose .sql-block .sql-setup > summary::after { top: 0.875rem; }
+.prose .sql-block .sql-setup > .code-window { border-top: 1px solid var(--border); }
+@media (scripting: none) { .prose .sql-block [data-sql-tools] { display: none; } }

@@ -1,31 +1,41 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, LockKeyhole } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, CircleCheck, Clock, ListTree } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import type { SqlTables } from "@/features/coderun/completion/sql";
+import { setLabStep } from "@/features/progress/store";
+import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { ChapterHtml } from "./chapter-html";
+import { CourseTree } from "./course-tree";
 import { coursePath } from "./gate";
-import { stepOfHash, stepOfParam, type ChapterStep } from "./steps";
+import { partHref, stepOfHash, stepOfParam, type ChapterStep } from "./steps";
 import { courseStrings } from "./strings";
-import type { CourseOutline } from "./types";
+import { nextChapter, type CourseOutline } from "./types";
 
-// Đọc chương theo từng phần: mỗi lần hiện một mục, cuối mục có nút sang mục sau. Số phần nằm ở địa chỉ (?part=2):
-// máy chủ vẽ đúng phần đó ngay từ đầu, tải lại và nút Quay lại vẫn đúng chỗ. Neo cũ (#muc) được đổi sang số phần. Mục khác vẫn có trong
+type Props = { locale: Locale; course: CourseOutline; chapter: number; steps: ChapterStep[]; sqlTables: SqlTables; header: ReactNode; shortHeader: ReactNode; files: ReactNode; end: ReactNode };
+
+// Đọc chương theo từng bài: mỗi lần hiện một mục, cuối bài có nút sang bài sau. Số bài nằm ở địa chỉ (?part=2):
+// máy chủ vẽ đúng bài đó ngay từ đầu, tải lại và nút Quay lại vẫn đúng chỗ. Neo cũ (#muc) được đổi sang số bài. Bài khác vẫn có trong
 // trang (hidden).
-export function StepReader({ locale, course, chapter, steps, header, files, end }: { locale: Locale; course: CourseOutline; chapter: number; steps: ChapterStep[]; header: ReactNode; files: ReactNode; end: ReactNode }) {
+export function StepReader({ locale, course, chapter, steps, sqlTables, header, shortHeader, files, end }: Props) {
   const t = courseStrings(locale).reader;
   const index = stepOfParam(useSearchParams().get("part"), steps.length);
   const top = useRef<HTMLDivElement>(null);
   const shown = useRef(index);
+  const [isTreeOpen, setTreeOpen] = useState(false);
+  const { read, markRead } = useReadLessons(course, chapter, steps.length);
 
-  // Đổi phần thì về đầu phần mới; lần mở trang đầu tiên giữ nguyên đầu trang.
+  // Đổi bài thì về đầu bài mới, trình đọc màn hình nghe tên bài; lần mở trang đầu tiên giữ nguyên đầu trang.
   useEffect(() => {
     if (shown.current === index) return;
     shown.current = index;
     top.current?.scrollIntoView({ block: "start" });
+    top.current?.querySelector<HTMLElement>("[data-lesson]:not([hidden]) h2")?.focus({ preventScroll: true });
   }, [index]);
 
   useEffect(() => {
@@ -38,43 +48,81 @@ export function StepReader({ locale, course, chapter, steps, header, files, end 
     return () => window.removeEventListener("hashchange", openAnchor);
   }, [steps]);
 
+  // Các bài đã có sẵn trong trang nên chỉ đổi địa chỉ, không gọi máy chủ. Mở tab mới (Ctrl, Cmd, Shift) thì để trình duyệt lo.
+  const open = (event: MouseEvent, at: number) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setTreeOpen(false);
+    if (at !== index) window.history.pushState(null, "", partHref(at));
+  };
+  // Đi tiếp bằng nút "Tiếp" là đã học bài này; nhảy bằng cây bài thì không tính.
+  const advance = (event: MouseEvent) => {
+    markRead(index);
+    open(event, index + 1);
+  };
+
   const isLast = index === steps.length - 1;
-  const list = <StepList steps={steps} index={index} />;
+  const tree = <CourseTree locale={locale} course={course} chapter={chapter} steps={steps} index={index} read={read} onOpen={open} />;
   return (
-    <article className="px-4 py-8 sm:px-8 lg:py-10">
-      <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:gap-16">
-        <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
-          {header}
+    <article className="@container px-4 py-8 sm:px-8 lg:py-10">
+      <div className="mx-auto grid max-w-[1140px] gap-10 @min-[54rem]:grid-cols-[minmax(0,1fr)_17rem] @min-[72rem]:gap-16">
+        <div className="mx-auto w-full min-w-0 max-w-[70ch] @min-[54rem]:mx-0">
+          {index === 0 ? header : shortHeader}
           {index === 0 && files}
-          {steps.length > 1 && (
-            <details className="group mt-6 rounded-2xl border border-border bg-card xl:hidden">
-              <summary className="flex h-12 cursor-pointer list-none items-center justify-between px-4 text-ui font-semibold text-foreground [&::-webkit-details-marker]:hidden">
-                {t.onThisPage}
-                <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
-              </summary>
-              <nav aria-label={t.onThisPage} className="px-2 pb-3">
-                {list}
-              </nav>
-            </details>
-          )}
-          <div ref={top} className="scroll-mt-20 pt-8">
+          <div ref={top} className="scroll-mt-16 pt-8">
+            <div className="flex items-center gap-2">
+              {steps.length > 1 && <p className="text-ui font-medium text-muted-foreground tabular-nums">{t.step(index + 1, steps.length)}</p>}
+              <div className="ml-auto flex gap-2">
+                <Sheet open={isTreeOpen} onOpenChange={setTreeOpen}>
+                  <SheetTrigger asChild>
+                    <Button type="button" variant="outline" size="sm" className="@min-[54rem]:hidden">
+                      <ListTree aria-hidden="true" />
+                      {t.openTree}
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent side="right" aria-describedby={undefined} className="w-[min(22rem,88vw)]! gap-0 bg-background">
+                    <SheetTitle className="sr-only">{t.tree}</SheetTitle>
+                    <div className="min-h-0 flex-1 overflow-y-auto p-4">{tree}</div>
+                  </SheetContent>
+                </Sheet>
+                <StepArrows locale={locale} course={course} chapter={chapter} steps={steps} index={index} onBack={(event) => open(event, index - 1)} onForward={advance} />
+              </div>
+            </div>
             {steps.length > 1 && (
-              <div className="mb-6 flex items-center gap-4">
-                <p className="shrink-0 text-meta font-medium text-muted-foreground tabular-nums">{t.step(index + 1, steps.length)}</p>
-                <div className="h-1 flex-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
-                  <div className="h-1 origin-left rounded-full bg-primary" style={{ transform: `scaleX(${(index + 1) / steps.length})` }} />
-                </div>
+              <div className="mt-3 h-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
+                <div className="h-1 origin-left rounded-full bg-primary" style={{ transform: `scaleX(${(index + 1) / steps.length})` }} />
+              </div>
+            )}
+            {/* Mở đầu chương đứng trước tên bài đầu tiên. */}
+            {steps[0].opening && (
+              <div hidden={index !== 0} className="mt-6 mb-10">
+                <ChapterHtml html={steps[0].opening} locale={locale} sqlTables={sqlTables} />
               </div>
             )}
             {steps.map((step, at) => (
-              <div key={step.id || at} hidden={at !== index} className="prose" lang="vi" dangerouslySetInnerHTML={{ __html: step.html }} />
+              <section key={step.id || at} hidden={at !== index} data-lesson="" aria-labelledby={step.id || undefined}>
+                {step.heading && <h2 id={step.id} tabIndex={-1} lang="vi" className="mt-6 text-heading text-balance text-foreground outline-none wrap-anywhere [&_code]:font-mono [&_code]:text-[0.9em]" dangerouslySetInnerHTML={{ __html: step.heading }} />}
+                <p className="mt-2 mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-ui text-muted-foreground tabular-nums">
+                  <span className="flex items-center gap-1.5">
+                    <Clock className="size-4" aria-hidden="true" />
+                    {t.readTime(step.minutes)}
+                  </span>
+                  {read.has(at) && (
+                    <span className="flex items-center gap-1.5 text-success">
+                      <CircleCheck className="size-4" aria-hidden="true" />
+                      {t.read}
+                    </span>
+                  )}
+                </p>
+                <ChapterHtml html={step.html} locale={locale} sqlTables={sqlTables} />
+              </section>
             ))}
           </div>
           {steps.length > 1 && (
             <nav aria-label={t.stepNav} className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
               {index > 0 ? (
                 <Button asChild size="lg" variant="outline">
-                  <a href={partHref(index - 1)} onClick={(event) => openPart(event, index - 1)}>
+                  <a href={partHref(index - 1)} onClick={(event) => open(event, index - 1)}>
                     <ArrowLeft aria-hidden="true" />
                     {t.back}
                   </a>
@@ -84,7 +132,7 @@ export function StepReader({ locale, course, chapter, steps, header, files, end 
               )}
               {!isLast && (
                 <Button asChild size="lg" className="max-w-full min-w-0">
-                  <a href={partHref(index + 1)} onClick={(event) => openPart(event, index + 1)}>
+                  <a href={partHref(index + 1)} onClick={advance}>
                     <span className="truncate">
                       {t.forward}: {steps[index + 1].title}
                     </span>
@@ -94,68 +142,94 @@ export function StepReader({ locale, course, chapter, steps, header, files, end 
               )}
             </nav>
           )}
-          {isLast && end}
+          {/* Bài cuối không có nút "Tiếp": đi sang chương sau từ đây cũng là đã học xong bài. */}
+          {isLast && <div onClickCapture={(event) => (event.target as Element).closest("a") && markRead(index)}>{end}</div>}
         </div>
-        <aside className="hidden xl:block">
-          <div className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
-            {steps.length > 1 && (
-              <nav aria-label={t.onThisPage}>
-                <p className="mb-3 text-label text-muted-foreground">{t.onThisPage}</p>
-                {list}
-              </nav>
-            )}
-            <ChapterList locale={locale} course={course} chapter={chapter} />
-          </div>
+        <aside className="hidden @min-[54rem]:block">
+          <TreeColumn index={index}>{tree}</TreeColumn>
         </aside>
       </div>
     </article>
   );
 }
 
-function StepList({ steps, index }: { steps: ChapterStep[]; index: number }) {
+// Dấu đã học của từng bài nằm trong kho tiến độ: khách giữ trên máy, đăng nhập thì theo tài khoản. Chương đánh dấu xong là mọi bài đã học.
+// Lưu theo thứ tự bài: chương thêm bài ở giữa thì dấu phía sau lệch một bài, chấp nhận được.
+function useReadLessons(course: CourseOutline, chapter: number, total: number) {
+  const key = `course:${course.slug}:${chapter}`;
+  const isHydrated = useHydrated();
+  const marks = useProgress().labs?.[key];
+  const isChapterDone = !!course.chapters.find((item) => item.number === chapter)?.done;
+  const read = useMemo<ReadonlySet<number>>(() => new Set(isChapterDone ? Array.from({ length: total }, (_, at) => at) : isHydrated ? marks : []), [isChapterDone, isHydrated, marks, total]);
+  return { read, markRead: (at: number) => void (!marks?.includes(at) && setLabStep(key, at, true)) };
+}
+
+// Cột cây bài dính theo màn hình; bài đang đọc luôn nằm trong phần nhìn thấy của cột, trang không cuộn theo.
+function TreeColumn({ index, children }: { index: number; children: ReactNode }) {
+  const column = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = column.current;
+    const row = box?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!box || !row) return;
+    const offset = row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    if (offset < 0 || offset + row.offsetHeight > box.clientHeight) box.scrollTop += offset - box.clientHeight / 3;
+  }, [index]);
   return (
-    <ol className="flex flex-col gap-0.5">
-      {steps.map((step, at) => (
-        <li key={step.id}>
-          <a href={partHref(at)} onClick={(event) => openPart(event, at)} aria-current={at === index ? "step" : undefined} className={rowClass(at === index)}>
-            <span className="w-5 shrink-0 text-right text-meta text-muted-foreground tabular-nums">{at + 1}</span>
-            {/* Khoá ví đánh số sẵn trong đề mục ("2. Tên"): số đã ở cột trái. */}
-            <span className="min-w-0 wrap-anywhere">{step.title.replace(/^\d+\.\s+/, "")}</span>
-          </a>
-        </li>
-      ))}
-    </ol>
+    <div ref={column} className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto [scrollbar-width:thin]">
+      {children}
+    </div>
   );
 }
 
-function ChapterList({ locale, course, chapter }: { locale: Locale; course: CourseOutline; chapter: number }) {
+// Hai mũi tên ở đầu bài. Hết bài của chương thì sang chương trước hoặc chương sau.
+function StepArrows({ locale, course, chapter, steps, index, onBack, onForward }: Pick<Props, "locale" | "course" | "chapter" | "steps"> & { index: number; onBack: (event: MouseEvent) => void; onForward: (event: MouseEvent) => void }) {
   const t = courseStrings(locale).reader;
+  const previous = course.chapters.findLast((item) => item.number < chapter);
+  const next = nextChapter(course.chapters, chapter);
+  const chapterHref = (number: number) => localePath(locale, coursePath(course.slug, number));
+  const arrow = (icon: ReactNode, label: string, link: ReactNode) =>
+    link ? (
+      <Button asChild variant="outline" size="icon-sm">
+        {link}
+      </Button>
+    ) : (
+      <Button type="button" variant="outline" size="icon-sm" disabled aria-label={label}>
+        {icon}
+      </Button>
+    );
+  const [left, right] = [<ChevronLeft key="left" aria-hidden="true" />, <ChevronRight key="right" aria-hidden="true" />];
   return (
-    <nav aria-label={t.chapterList}>
-      <p className="mb-3 text-label text-muted-foreground">{t.chapterList}</p>
-      <ol className="flex flex-col gap-0.5" lang="vi">
-        {course.chapters.map((item) => (
-          <li key={item.number}>
-            <Link href={localePath(locale, coursePath(course.slug, item.number))} prefetch={false} aria-current={item.number === chapter ? "page" : undefined} className={rowClass(item.number === chapter)}>
-              <span className="w-5 shrink-0 text-right text-meta text-muted-foreground tabular-nums">{item.number}</span>
-              <span className="min-w-0 flex-1 wrap-anywhere">{item.title}</span>
-              {item.done ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" /> : !item.readable && <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+    <>
+      {arrow(
+        left,
+        t.back,
+        index > 0 ? (
+          <a href={partHref(index - 1)} onClick={onBack} aria-label={`${t.previousLesson}: ${steps[index - 1].title}`}>
+            {left}
+          </a>
+        ) : (
+          previous && (
+            <Link href={chapterHref(previous.number)} prefetch={false} aria-label={`${t.chapter(previous.number)}: ${previous.title}`}>
+              {left}
             </Link>
-          </li>
-        ))}
-      </ol>
-    </nav>
+          )
+        ),
+      )}
+      {arrow(
+        right,
+        t.nextLesson,
+        index < steps.length - 1 ? (
+          <a href={partHref(index + 1)} onClick={onForward} aria-label={`${t.nextLesson}: ${steps[index + 1].title}`}>
+            {right}
+          </a>
+        ) : (
+          next && (
+            <Link href={chapterHref(next.number)} prefetch={false} aria-label={`${t.chapter(next.number)}: ${next.title}`}>
+              {right}
+            </Link>
+          )
+        ),
+      )}
+    </>
   );
 }
-
-const partHref = (index: number) => `?part=${index + 1}`;
-
-// Các phần đã có sẵn trong trang nên chỉ đổi địa chỉ, không gọi máy chủ. Mở tab mới (Ctrl, Cmd, Shift) thì để trình duyệt lo.
-function openPart(event: MouseEvent, index: number) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  window.history.pushState(null, "", partHref(index));
-}
-
-const rowClass = (isCurrent: boolean) =>
-  cn("flex gap-2.5 rounded-lg px-2 py-1.5 text-ui leading-snug transition-colors", isCurrent ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:text-foreground");

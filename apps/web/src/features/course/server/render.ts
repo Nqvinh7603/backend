@@ -13,6 +13,7 @@ import { visit } from "unist-util-visit";
 import { diagramKey } from "@/features/posts/diagram-key";
 import { rehypeCodeWindow } from "@/features/posts/server/code-window";
 import { PRETTY_CODE, rehypeCollectHeadings, remarkBlocks, remarkMermaid, type Heading } from "@/features/posts/server/markdown";
+import { remarkSqlBlocks } from "../sql-block";
 
 // Chữ của chương đến từ cơ sở dữ liệu, không từ repo: HTML thô thành chữ thường, link chỉ nhận http(s), mailto, đường dẫn
 // trong site và neo. SVG sơ đồ do script vẽ sẵn, API đã kiểm từng phần tử khi nhận (DiagramSvg).
@@ -52,6 +53,7 @@ async function render(body: string, diagrams: Record<string, string>): Promise<R
     .use(remarkGfm)
     .use(remarkDirective)
     .use(remarkUntrusted)
+    .use(remarkSqlBlocks)
     .use(remarkBlocks)
     .use(remarkMermaid, (source: string) => (Object.hasOwn(diagrams, diagramKey(source)) ? diagrams[diagramKey(source)].trim() : null))
     .use(remarkRehype, { allowDangerousHtml: true })

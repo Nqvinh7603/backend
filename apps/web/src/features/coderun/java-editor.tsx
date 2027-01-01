@@ -58,10 +58,11 @@ const marks = StateField.define<{ lines: DecorationSet; gutter: RangeSet<GutterM
   provide: (field) => [EditorView.decorations.from(field, (value) => value.lines), gutterLineClass.from(field, (value) => value.gutter)],
 });
 
-// fill: editor cao bằng khung chứa (màn làm bài); không có thì cao 18–32rem như khối editor trong trang lab.
+// fill: editor cao bằng khung chứa (màn làm bài); fit: cao theo số dòng code, tối đa 24rem (khối SQL trong bài học);
+// không có cả hai thì cao 18–32rem như khối editor trong trang lab.
 // completions: nguồn gợi ý khi gõ; null = tắt (bài kiểm tra trình độ).
 // readOnly: chỉ xem (file khoá của bài Sự cố production): không sửa được nhưng vẫn chọn, chép, tìm được.
-type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean; readOnly?: boolean; onReady?: () => void; completions?: ((locale: Locale) => CompletionSource) | null };
+type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean; fit?: boolean; readOnly?: boolean; onReady?: () => void; completions?: ((locale: Locale) => CompletionSource) | null };
 
 const theme = EditorView.theme({
   "&": { fontSize: "14px", backgroundColor: "var(--card)", color: "var(--foreground)" },
@@ -82,7 +83,7 @@ const theme = EditorView.theme({
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive)", textUnderlineOffset: "3px" },
 });
 
-export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill, readOnly = false, onReady, completions }, ref) {
+export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill, fit, readOnly = false, onReady, completions }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange, onRun });
@@ -174,5 +175,5 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
     },
   }));
 
-  return <div ref={host} className={fill ? "coderun-editor h-full [&_.cm-editor]:h-full" : "coderun-editor min-h-[18rem] [&_.cm-editor]:max-h-[32rem] [&_.cm-editor]:min-h-[18rem]"} />;
+  return <div ref={host} className={fill ? "coderun-editor h-full [&_.cm-editor]:h-full" : fit ? "coderun-editor [&_.cm-editor]:max-h-96" : "coderun-editor min-h-[18rem] [&_.cm-editor]:max-h-[32rem] [&_.cm-editor]:min-h-[18rem]"} />;
 });

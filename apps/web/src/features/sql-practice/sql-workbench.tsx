@@ -21,11 +21,12 @@ import { cn } from "@/lib/utils";
 import { addAttempt, ATTEMPTS_FOR_SOLUTION, getAttempts, progressKey } from "./attempts";
 import { compareResults, resultFingerprint, type Verdict } from "./compare";
 import { diagnose } from "./diagnose";
-import { lineColumn, withSetup, type SqlError, type SqlOutcome } from "./run-sql";
+import { lineColumn, withSetup, type SqlOutcome } from "./run-sql";
 import { prepareDatabase, runQuery, TIMEOUT_MS } from "./runner";
+import { errorText, SqlErrorView } from "./sql-error";
 import { SampleGrid } from "./sql-task";
 import { sqlStrings } from "./strings";
-import { whyDiagnosis, whySqlError } from "./why";
+import { whyDiagnosis } from "./why";
 import type { SqlCheck, SqlExerciseView, SqlSample, SqlSolution, SqlTable } from "./types";
 import type { SqlTables } from "@/features/coderun/completion/sql";
 import "@/features/coderun/coderun.css";
@@ -421,32 +422,11 @@ function CheckError({ locale, onRetry }: { locale: Locale; onRetry: () => void }
   );
 }
 
-function errorText(locale: Locale, error: SqlError) {
-  const text = sqlStrings(locale);
-  if (error.message === "empty") return text.emptySql;
-  if (error.message === "no_result") return text.noResult;
-  return error.message;
-}
-
 function RunOutput({ locale, run, check, orderMatters }: { locale: Locale; run: Done; check: SqlCheck | null; orderMatters: boolean }) {
   const text = sqlStrings(locale);
   const { outcome, verdict } = run;
   const expected = check?.expected;
-  if (!outcome.ok) {
-    const inSetup = outcome.error.position !== undefined && outcome.error.position <= run.offset;
-    const where = outcome.error.position && !inSetup ? lineColumn(run.sql.slice(run.offset), outcome.error.position - run.offset) : null;
-    const why = whySqlError(locale, outcome.error.code);
-    return (
-      <div className="space-y-1.5">
-        <VerdictLine tone="fail" title={inSetup ? text.setupError : text.error} />
-        <p className="rounded-lg bg-destructive/5 px-3 py-2 font-mono text-ui break-words text-destructive">{errorText(locale, outcome.error)}</p>
-        {where && <p className="text-meta text-muted-foreground">{text.position(where.line, where.column)}</p>}
-        {outcome.error.detail && <p className="text-desc text-foreground">{`${text.detail}: ${outcome.error.detail}`}</p>}
-        {outcome.error.hint && <p className="text-desc text-foreground">{`${text.hint}: ${outcome.error.hint}`}</p>}
-        {why && <WhyWrong title={text.whyWrong} why={why} />}
-      </div>
-    );
-  }
+  if (!outcome.ok) return <SqlErrorView locale={locale} error={outcome.error} sql={run.sql} offset={run.offset} />;
   const shown = {
     ...outcome.result,
     rows: outcome.result.rows.slice(0, MAX_SHOWN_ROWS),

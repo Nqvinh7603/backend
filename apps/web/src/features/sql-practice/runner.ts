@@ -64,13 +64,13 @@ export function prepareDatabase(): Promise<void> {
   return ready;
 }
 
-export async function runQuery(sql: string): Promise<RunReply> {
+export async function runQuery(sql: string, setup?: string): Promise<RunReply> {
   try {
     await prepareDatabase();
   } catch (cause) {
     return { kind: "fatal", message: cause instanceof Error ? cause.message : String(cause) };
   }
-  const reply = await send({ type: "run", id: nextId++, sql }, TIMEOUT_MS);
+  const reply = await send({ type: "run", id: nextId++, sql, setup }, TIMEOUT_MS);
   if (reply.type === "timeout") {
     kill("timeout");
     return { kind: "timeout" };

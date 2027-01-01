@@ -29,6 +29,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     if (request.type === "prepare") return reply({ type: "ready", id: request.id });
     const db = await PGlite.create({ loadDataDir: dump });
     try {
+      if (request.setup) await db.exec(request.setup);
       const started = performance.now();
       const outcome = await runSql(db, request.sql);
       reply({ type: "result", id: request.id, outcome, ms: Math.round(performance.now() - started) });
