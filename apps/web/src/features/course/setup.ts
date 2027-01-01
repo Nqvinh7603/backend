@@ -47,12 +47,12 @@ const WSL = `\`\`\`powershell
 wsl --install
 \`\`\``;
 
-const CHECK = `\`\`\`bash
-java -version                 # 25
+// Cũng hiện ở ô cài đặt của trang danh sách khoá.
+export const CHECK_COMMANDS = `java -version                 # 25
 docker run --rm hello-world   # Hello from Docker!
 docker compose version        # v2
-git --version                 # 2.28+
-\`\`\``;
+git --version                 # 2.28+`;
+const CHECK = `\`\`\`bash\n${CHECK_COMMANDS}\n\`\`\``;
 
 const CHECK_AWS = `\`\`\`bash
 aws --version                      # 2.32+

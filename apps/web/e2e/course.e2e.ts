@@ -267,7 +267,8 @@ test("Given a SQL block with its own table, Then the setup opens to read, runs b
   await expect(setup).toContainText("CREATE TABLE mau");
   await block.getByRole("button", { name: "Chạy: Bảng thêm của bài" }).click();
   await expect(block.getByRole("cell", { name: "một" })).toBeVisible({ timeout: 45_000 });
-  await expect(block.getByRole("cell", { name: "NULL" })).toBeVisible();
+  // NULL hiện thành chữ, chuỗi rỗng thì để trống.
+  expect(await block.getByRole("row").allInnerTexts()).toEqual(["id\tten", "1\tmột", "2\tNULL", "3\t"]);
   // Khối gập vẫn mở sau khi trang vẽ lại.
   await expect(setup).toBeVisible();
   await block.getByRole("button", { name: "Sửa câu này" }).click();
@@ -278,9 +279,26 @@ test("Given a SQL block with its own table, Then the setup opens to read, runs b
     await block.getByRole("button", { name: "Chạy: Bảng thêm của bài" }).click();
   };
   await write("DELETE FROM mau");
-  await expect(block.getByText("Câu lệnh đã chạy xong nhưng không trả về bảng nào.")).toBeVisible({ timeout: 20_000 });
+  await expect(block.getByText("Đã xoá 3 dòng")).toBeVisible({ timeout: 20_000 });
+  await write("INSERT INTO products (id, category_id, name, price) VALUES (900, 99, 'x', 1)");
+  await expect(block.getByText(/ERROR: .*violates foreign key constraint[\s\S]*DETAIL: Key \(category_id\)=\(99\) is not present/)).toBeVisible({ timeout: 20_000 });
   await write("SELECT count(*) AS con_lai FROM mau");
-  await expect(block.getByRole("cell", { name: "2", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(block.getByRole("cell", { name: "3", exact: true })).toBeVisible({ timeout: 20_000 });
+});
+
+test("Given a SQL block inside a folded answer, When it is opened and run, Then an UPDATE reports how many rows it changed, not an error", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await as(page, baseURL!, "guest");
+  await page.goto(`${LANDING}1/${LAST_PART}`);
+  const block = page.locator("details [data-sql-block]");
+  const run = block.getByRole("button", { name: "Chạy: Khối trong phần gập" });
+  await expect(run).toBeHidden();
+  await page.locator("[data-lesson]:not([hidden]) details.deep > summary").click();
+  await run.click();
+  await expect(block.getByText("Đã sửa 2 dòng")).toBeVisible({ timeout: 45_000 });
+  await expect(block.getByText("ERROR")).toHaveCount(0);
+  await block.getByRole("button", { name: "Sửa câu này" }).click();
+  await expect(block.locator(".cm-content")).toContainText("UPDATE products", { timeout: 20_000 });
 });
 
 test("Given a reader, When they mark a chapter done, Then it is saved", async ({ page, baseURL }) => {
@@ -476,8 +494,8 @@ test("Given any number of courses from four to eight, Then paid courses come fir
   await page.goto("/courses/");
   const grid = page.getByRole("list").filter({ has: page.getByRole("article") });
   await expect(page.getByRole("article")).toHaveCount(4);
-  const prices = await page.getByRole("article").evaluateAll((cards) => cards.map((card) => /\d\.000đ/.test(card.textContent ?? "")));
-  expect(prices).toEqual([true, true, false, false]);
+  const isPaid = await page.getByRole("article").evaluateAll((cards) => cards.map((card) => !!card.querySelector('a[href*="/cart/"]')));
+  expect(isPaid).toEqual([true, true, false, false]);
   for (let count = 4; count <= 8; count++) {
     if (count > 4) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
     for (const width of [820, 1243, 1440, 1920]) {

@@ -3,11 +3,13 @@
 import type { Cell, ResultSet } from "./compare";
 
 type Field = { name: string; dataTypeID: number };
-type ExecResult = { rows: Record<string, unknown>[] | unknown[][]; fields: Field[]; affectedRows?: number };
+type ExecResult = { rows: Record<string, unknown>[] | unknown[][]; fields: Field[]; command?: string; rowCount?: number };
 export type SqlDatabase = { exec(query: string, options?: { rowMode?: "array" | "object"; parsers?: Record<number, (value: string, typeId: number) => unknown> }): Promise<ExecResult[]> };
 
 export type SqlError = { message: string; position?: number; hint?: string; detail?: string; code?: string };
-export type SqlOutcome = { ok: true; result: ResultSet; rowCount: number; truncated: boolean; statements: number } | { ok: false; error: SqlError };
+// Câu INSERT / UPDATE / DELETE không trả bảng đã đổi bao nhiêu dòng.
+export type SqlChange = { command: string; rows: number };
+export type SqlOutcome = { ok: true; result: ResultSet; rowCount: number; truncated: boolean; statements: number } | { ok: false; error: SqlError; changes?: SqlChange[] };
 
 // Mọi kiểu trả về nguyên chữ PostgreSQL ("10.50", "2026-10-01 08:00:00+00", "t"): không Date, không float JS.
 // PGlite gộp bộ parse bằng spread ({...mặc định, ...của lần gọi}), nên phải liệt kê từng OID: mọi kiểu dựng sẵn có OID
@@ -24,7 +26,7 @@ export async function runSql(db: SqlDatabase, sql: string, maxRows = MAX_ROWS): 
     const results = await db.exec(sql, { rowMode: "array", parsers: TEXT_PARSERS });
     // Nhiều câu lệnh thì chấm câu cuối cùng có trả cột (thường là SELECT sau vài câu chuẩn bị).
     const last = [...results].reverse().find((item) => item.fields.length > 0);
-    if (!last) return { ok: false, error: { message: "no_result" } };
+    if (!last) return { ok: false, error: { message: "no_result" }, changes: results.flatMap(({ command, rowCount }) => (command && rowCount !== undefined ? [{ command, rows: rowCount }] : [])) };
     const rows = (last.rows as unknown[][]).map((row) => row.map((cell) => (cell === null || cell === undefined ? null : String(cell))) as Cell[]);
     return {
       ok: true,

@@ -8,6 +8,7 @@ import { courseContent, headingTitle } from "./catalog";
 import { CourseFacts } from "./course-facts";
 import { CourseLogos, CoursePicture } from "./course-picture";
 import { coursePath, isCourseSlug, SETUP_PATH } from "./gate";
+import { CHECK_COMMANDS } from "./setup";
 import { courseStrings } from "./strings";
 import type { CourseOutline } from "./types";
 
@@ -35,7 +36,7 @@ function SetupTile({ locale }: { locale: Locale }) {
   return (
     <li className="course-setup min-w-0">
       <section aria-labelledby="setup" className="@container h-full rounded-3xl bg-muted p-5 @min-[40rem]:p-6">
-        <div className="flex h-full flex-col gap-6">
+        <div className="flex h-full flex-col gap-6 @min-[60rem]:grid @min-[60rem]:grid-cols-2 @min-[60rem]:gap-x-10">
           <div className="min-w-0">
             <h2 id="setup" className="text-subhead text-balance text-foreground">
               {t.setup}
@@ -56,6 +57,11 @@ function SetupTile({ locale }: { locale: Locale }) {
               </li>
             ))}
           </ul>
+          {/* Ô đủ rộng mới có phần này: bốn lệnh thật ở cuối hướng dẫn. */}
+          <div className="hidden min-w-0 overflow-clip rounded-xl border border-border bg-card @min-[32rem]:block @min-[60rem]:col-start-2 @min-[60rem]:row-span-3 @min-[60rem]:row-start-1 @min-[60rem]:self-center">
+            <p className="border-b border-border px-4 py-2.5 text-meta font-medium text-foreground">{t.setupCheck}</p>
+            <pre className="overflow-x-auto px-4 py-3 font-mono text-desc leading-7 text-foreground">{CHECK_COMMANDS}</pre>
+          </div>
           <Button asChild size="lg" variant="outline" className="mt-auto self-start @max-[24rem]:w-full">
             <Link href={localePath(locale, SETUP_PATH)} prefetch={false}>
               {t.setupOpen}

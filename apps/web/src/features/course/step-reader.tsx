@@ -69,11 +69,6 @@ export function StepReader({ locale, course, chapter, steps, sqlTables, header, 
         <div className="mx-auto w-full min-w-0 max-w-[70ch] @min-[54rem]:mx-0">
           {index === 0 ? header : shortHeader}
           {index === 0 && files}
-          {steps[0].opening && (
-            <div hidden={index !== 0} className="pt-8">
-              <ChapterHtml html={steps[0].opening} locale={locale} sqlTables={sqlTables} />
-            </div>
-          )}
           <div ref={top} className="scroll-mt-16 pt-8">
             <div className="flex items-center gap-2">
               {steps.length > 1 && <p className="text-ui font-medium text-muted-foreground tabular-nums">{t.step(index + 1, steps.length)}</p>}
@@ -96,6 +91,12 @@ export function StepReader({ locale, course, chapter, steps, sqlTables, header, 
             {steps.length > 1 && (
               <div className="mt-3 h-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
                 <div className="h-1 origin-left rounded-full bg-primary" style={{ transform: `scaleX(${(index + 1) / steps.length})` }} />
+              </div>
+            )}
+            {/* Mở đầu chương đứng trước tên bài đầu tiên. */}
+            {steps[0].opening && (
+              <div hidden={index !== 0} className="mt-6 mb-10">
+                <ChapterHtml html={steps[0].opening} locale={locale} sqlTables={sqlTables} />
               </div>
             )}
             {steps.map((step, at) => (

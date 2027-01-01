@@ -45,7 +45,10 @@
 .prose .sql-block > .code-window > pre { cursor: text; }
 .prose .sql-block [data-sql-tools] { min-height: 3.3125rem; border-top: 1px solid var(--border); }
 .prose .sql-block[data-editing] > .code-window > pre, .prose .sql-block[data-editing] > .code-window .code-copy { display: none; }
-.prose .sql-block table { display: table; width: 100%; font-size: inherit; line-height: inherit; }
+/* Bảng kết quả là lưới dữ liệu (DataGrid), không mang cỡ chữ và lề của bảng trong bài. */
+.prose .sql-block [data-sql-tools] table { display: table; width: 100%; font-size: 0.875rem; line-height: 1.25rem; }
+.prose .sql-block [data-sql-tools] :is(th, td) { min-width: 0; padding: 0.375rem 0.75rem; }
+.prose .sql-block [data-sql-tools] tbody tr:last-child td { border-bottom: 0; }
 .prose .sql-block .sql-setup { border-top: 1px solid var(--border); }
 .prose .sql-block .sql-setup > summary { position: relative; display: block; padding: 0.75rem 2.75rem 0.75rem 0.9rem; cursor: pointer; list-style: none; color: var(--muted-foreground); font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; }
 .prose .sql-block .sql-setup > summary::-webkit-details-marker { display: none; }

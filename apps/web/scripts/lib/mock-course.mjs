@@ -51,7 +51,7 @@ ORDER BY so_don DESC, status;
 :::sql{title="Bảng thêm của bài"}
 \`\`\`sql setup
 CREATE TABLE mau (id int, ten text);
-INSERT INTO mau VALUES (1, 'một'), (2, NULL);
+INSERT INTO mau VALUES (1, 'một'), (2, NULL), (3, '');
 \`\`\`
 \`\`\`sql
 SELECT id, ten FROM mau ORDER BY id;
@@ -60,6 +60,12 @@ SELECT id, ten FROM mau ORDER BY id;
 
 ::::deep[Đáp án]
 Phần gập mẫu.
+
+:::sql{title="Khối trong phần gập"}
+\`\`\`sql
+UPDATE products SET price = price + 1 WHERE id <= 2;
+\`\`\`
+:::
 ::::
 `;
 

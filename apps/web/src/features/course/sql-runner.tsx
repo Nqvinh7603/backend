@@ -9,7 +9,7 @@ import type { Diagnostic } from "@/features/coderun/api";
 import type { SqlTables } from "@/features/coderun/completion/sql";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { DataGrid } from "@/features/coderun/workspace/parts";
-import { lineColumn, withSetup, type SqlOutcome } from "@/features/sql-practice/run-sql";
+import { lineColumn, type SqlChange, type SqlOutcome } from "@/features/sql-practice/run-sql";
 import { prepareDatabase, runQuery, TIMEOUT_MS } from "@/features/sql-practice/runner";
 import { SqlErrorView } from "@/features/sql-practice/sql-error";
 import { sqlStrings } from "@/features/sql-practice/strings";
@@ -21,7 +21,7 @@ import "@/features/coderun/coderun.css";
 const SqlEditor = dynamic(() => import("@/features/sql-practice/sql-editor").then((module) => module.SqlEditor), { ssr: false });
 
 const MAX_SHOWN_ROWS = 200;
-type Output = { kind: "done"; outcome: SqlOutcome; ms: number; sql: string; offset: number } | { kind: "timeout" } | { kind: "fatal" };
+type Output = { kind: "done"; outcome: SqlOutcome; ms: number; sql: string } | { kind: "timeout" } | { kind: "fatal" };
 
 // Phần chạy được của một khối :::sql (sql-block.ts), gắn vào HTML có sẵn của bài. PostgreSQL và ô soạn chỉ tải khi người học bấm
 // Chạy, Sửa, hoặc bấm vào câu SQL. Mỗi lần chạy là một database mới: dữ liệu mẫu, phần chuẩn bị của khối, rồi câu này.
@@ -60,19 +60,18 @@ export function SqlRunner({ block, locale, tables }: { block: HTMLElement; local
   const run = async () => {
     if (isBusy) return;
     setBusy(true);
-    const { sql, offset } = source.trim() ? withSetup(setup, source) : { sql: "", offset: 0 };
     const slow = window.setTimeout(() => setLoadingDb(true), 400);
-    const reply = await runQuery(sql);
+    const reply = await runQuery(source, setup);
     window.clearTimeout(slow);
     setLoadingDb(false);
     setBusy(false);
-    setOutput(reply.kind === "result" ? { kind: "done", outcome: reply.outcome, ms: reply.ms, sql, offset } : { kind: reply.kind });
+    setOutput(reply.kind === "result" ? { kind: "done", outcome: reply.outcome, ms: reply.ms, sql: source } : { kind: reply.kind });
   };
 
   const diagnostics = useMemo<Diagnostic[]>(() => {
     if (output?.kind !== "done" || output.outcome.ok) return [];
     const { position, message } = output.outcome.error;
-    return position && position > output.offset ? [{ line: lineColumn(output.sql.slice(output.offset), position - output.offset).line, severity: "error", message }] : [];
+    return position ? [{ line: lineColumn(output.sql, position).line, severity: "error", message }] : [];
   }, [output]);
 
   const tools = block.querySelector("[data-sql-tools]");
@@ -133,15 +132,31 @@ function Waiting({ label }: { label: string }) {
   );
 }
 
+// Chạy xong mà không có bảng: mỗi câu đổi bao nhiêu dòng, rồi cách xem dữ liệu sau khi đổi.
+function Changes({ changes, locale }: { changes: SqlChange[]; locale: Locale }) {
+  const t = courseStrings(locale).sql;
+  return (
+    <div className="grid gap-1 text-ui">
+      {changes.length === 0 && <p className="font-semibold text-foreground">{t.ran}</p>}
+      {changes.map((change, index) => (
+        <p key={index} className="font-semibold text-foreground tabular-nums">
+          {t.changed(change.command, change.rows)}
+        </p>
+      ))}
+      <p className="text-muted-foreground">{t.noTable}</p>
+    </div>
+  );
+}
+
 function OutputView({ output, locale }: { output: Output; locale: Locale }) {
   const text = sqlStrings(locale);
   if (output.kind !== "done") return <p className="text-ui text-destructive">{output.kind === "timeout" ? text.timeout(TIMEOUT_MS / 1000) : text.dbFailed}</p>;
   const { outcome } = output;
   if (!outcome.ok) {
     // Câu chạy xong mà không trả bảng (UPDATE, CREATE TABLE) không phải là lỗi.
-    if (outcome.error.message === "no_result") return <p className="text-ui text-foreground">{courseStrings(locale).sql.noTable}</p>;
+    if (outcome.error.message === "no_result") return <Changes changes={outcome.changes ?? []} locale={locale} />;
     if (outcome.error.message === "empty") return <p className="text-ui text-foreground">{text.emptySql}</p>;
-    return <SqlErrorView locale={locale} error={outcome.error} sql={output.sql} offset={output.offset} />;
+    return <SqlErrorView isRaw locale={locale} error={outcome.error} sql={output.sql} />;
   }
   return (
     <div className="grid gap-2">
