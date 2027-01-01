@@ -35,10 +35,8 @@ for (const url of ["/practice/", "/project/"])
       expect(missed).toEqual([]);
       await page.goto(url);
       const from = page.url();
-      const tile = page.locator(".kind:has(.kind-link):not([data-active])").last();
-      await tile.scrollIntoViewIfNeeded();
-      const box = (await tile.boundingBox())!;
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      // click() của Playwright bấm đúng giữa ô, tự tìm lại ô nếu danh sách vừa dựng lại sau khi tải xong.
+      await page.locator(".kind:has(.kind-link):not([data-active])").last().click();
       await expect(page).not.toHaveURL(from);
     });
 
