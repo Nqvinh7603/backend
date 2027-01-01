@@ -70,6 +70,7 @@ test("khách xem thử: đọc được khối đầu, không kéo ngang ở đi
   for (const book of BOOKS) {
     await openBook(page, baseURL!, `/notebooks/${book}/`);
     expect(await problems(page), book).toEqual([]);
+    await expect(page.getByRole("link", { name: "Về bản đầy đủ" }), "link soát bài của quản trị").toHaveCount(0);
   }
 });
 

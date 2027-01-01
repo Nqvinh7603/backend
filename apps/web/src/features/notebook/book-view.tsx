@@ -1,7 +1,6 @@
 import { BackLink } from "@/components/back-link";
 import { cn } from "@/lib/utils";
 import { Lock } from "lucide-react";
-import Link from "next/link";
 import type { NotebookId } from "@/features/pro/notebooks";
 import { BuyNotebookButton } from "./buy-button";
 import { formatVnd, NOTEBOOK_COMBO, notebookHref } from "./catalog";
@@ -9,6 +8,7 @@ import { handFont } from "./font";
 import { SketchFilter } from "./sketch";
 import { NotebookCover, type CoverId } from "./notebook-cover";
 import { NotebookSheet } from "./notebook-sheet";
+import { OwnerLink } from "./owner-link";
 import { RecallMode } from "./recall-mode";
 import { notebookStrings, type NotebookStrings } from "./strings";
 import type { LocalNotebook, LocalPage } from "./types";
@@ -65,7 +65,7 @@ function SoonPage({ page, text }: { page: LocalPage; text: NotebookStrings }) {
 }
 
 // Trang một cuốn. Bản đầy đủ (người có quyền) có nút "Che đáp án"; bản xem trước có bảng mua sau trang đầu.
-// `isOwner`: chủ site thấy link qua lại giữa hai bản để soát (bản xem trước là trang tĩnh chỉ chứa phần mở).
+// OwnerLink: chỉ quản trị thấy link qua lại giữa hai bản để soát (bản xem trước là trang tĩnh chỉ chứa phần mở).
 export function BookView({ notebook }: { notebook: LocalNotebook }) {
   const text = notebookStrings(notebook.locale);
   const pageCount = notebook.pages.length;
@@ -89,12 +89,10 @@ export function BookView({ notebook }: { notebook: LocalNotebook }) {
           <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
             <span>{text.pages(pageCount)}</span>
             <span>{formatVnd(notebook.priceVnd, notebook.locale)}</span>
-            <Link
+            <OwnerLink
               href={notebook.preview ? notebookHref(notebook.locale, notebook.id) : `${notebookHref(notebook.locale, notebook.id)}preview/`}
-              className="inline-flex min-h-6 items-center font-semibold text-primary underline-offset-4 hover:underline"
-            >
-              {notebook.preview ? text.ownerFull : text.ownerPreview}
-            </Link>
+              label={notebook.preview ? text.ownerFull : text.ownerPreview}
+            />
           </p>
         </div>
       </header>
