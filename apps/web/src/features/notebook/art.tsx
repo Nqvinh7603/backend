@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Fragment, type CSSProperties } from "react";
+import { SketchArrow } from "./sketch";
 import type { LocalArt, LocalTreeNode } from "./types";
 
 // Hình minh hoạ trong một khối của trang sổ. Mọi hình vẽ từ dữ liệu bằng HTML + CSS (notebook.css): chữ chọn được, đọc được bằng trình đọc màn hình, tự xuống dòng ở điện thoại.
@@ -145,7 +145,7 @@ export function Art({ art }: { art: LocalArt }) {
                 <span className="nb-lanes-step">
                   <Inline text={step.text} />
                 </span>
-                {step.to && (step.lane === 0 ? <ArrowRight aria-hidden /> : <ArrowLeft aria-hidden />)}
+                {step.to && <SketchArrow to={step.lane === 0 ? "right" : "left"} />}
               </li>
             ))}
           </ol>

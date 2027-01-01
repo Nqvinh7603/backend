@@ -220,8 +220,8 @@ test("Given a course without a published chapter, Then it shows the not-found pa
   await page.context().addCookies([{ name: "SESSION", value: "valid-course-next-1", url: baseURL! }]);
   await page.goto("/courses/");
   await expect(page.getByRole("article")).toHaveCount(4);
-  await page.getByRole("link", { name: "Xem khoá học: Spring Boot thực chiến" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Spring Boot thực chiến/);
+  await page.getByRole("link", { name: "Chi tiết: Spring Boot thực chiến" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Spring Boot thực chiến");
   await page.getByRole("button", { name: "Yêu cầu sửa" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Đúng. Bản cũ vẫn ghi vào cột customer." })).toBeVisible();
 });
@@ -311,6 +311,23 @@ test("Given the list, Then every course, its price and the setup page are one cl
   await page.getByRole("link", { name: "Xem hướng dẫn cài đặt" }).click();
   await page.getByRole("tab", { name: "macOS" }).click();
   await expect(page.getByText("brew install git gh")).toBeVisible();
+});
+
+test("Given the list on a wide screen, Then three cards share a row, a card opens its course from anywhere, and a paid course goes straight to the cart", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  const cards = page.getByRole("article");
+  for (const width of [1243, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/courses/");
+    await expect(cards).toHaveCount(3);
+    const boxes = await cards.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map(({ top, height }) => [Math.round(top), Math.round(height)].join()));
+    expect(new Set(boxes).size, `${width}`).toBe(1);
+  }
+  await expect(page.getByRole("link", { name: "Thêm vào giỏ" })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Thêm vào giỏ" })).toHaveAttribute("href", "/cart/?plan=COURSE_EWALLET");
+  const box = (await cards.first().boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 150);
+  await expect(page).toHaveURL(/\/courses\/[a-z]+\/$/);
 });
 
 test("Given the English page, Then it says the chapters are Vietnamese only", async ({ page, baseURL }) => {

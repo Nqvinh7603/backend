@@ -21,9 +21,10 @@ export function CourseMat({ slug, locale, className, children }: { slug: CourseS
 }
 
 // Hình trên thẻ khoá học: bản đứng yên của hình bấm được ở trang khoá, vẽ từ cùng dữ liệu. Trang trí nên trình đọc màn hình bỏ qua.
-export function CoursePicture({ slug, locale, className }: { slug: CourseSlug; locale: Locale; className?: string }) {
+export function CoursePicture({ slug, locale, className, children }: { slug: CourseSlug; locale: Locale; className?: string; children?: ReactNode }) {
   return (
     <CourseMat slug={slug} locale={locale} className={className}>
+      {children}
       <div className="course-shot" aria-hidden="true">
         {slug === "ewallet" ? <WalletShot locale={locale} /> : <DiffShot slug={slug} locale={locale} />}
       </div>

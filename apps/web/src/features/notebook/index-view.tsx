@@ -9,6 +9,7 @@ import { NotebookBlock } from "./notebook-sheet";
 import { PriceOrOwned } from "./owned-badge";
 import { ProComboCard } from "./pro-combo-card";
 import { NotebookSetOffer, NotebookShelf, type ShelfBook } from "./shelf";
+import { SketchFilter } from "./sketch";
 import { notebookStrings } from "./strings";
 import "./shelf.css";
 
@@ -41,6 +42,7 @@ export function NotebookIndex({ locale }: { locale: Locale }) {
   });
   return (
     <StagePage>
+      <SketchFilter />
       <section aria-labelledby="notebooks-title" className="ps-stage">
         <NotebookShelf locale={locale} books={books}>
           <StageTitle id="notebooks-title" title={text.title} lead={text.lead} />

@@ -149,7 +149,7 @@ function PetCard({ locale, garden }: { locale: Locale; garden: Store["garden"] }
         <Drawing svg={petSvg("rong", "newborn", "card")} className="pet-alive mx-auto w-44" />
         <div>
           <h2 className="text-subhead text-foreground">{t.pickFirst}</h2>
-          <p className="mt-1 text-desc text-muted-foreground">{t.pickFirstBody}</p>
+          <p className="mt-1 text-desc text-muted-foreground">{t.pickFirstBody(foodLeft(garden))}</p>
         </div>
       </section>
     );

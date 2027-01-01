@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DAY_MS } from "@/features/progress/leitner";
 import { mergeStores } from "@/features/progress/merge";
 import { emptyStore, isEmptyStore, type Garden, type Store } from "@/features/progress/schema";
-import { cropOfGroup, fedTotal, foodLeft, isPetId, levelOf, plotOf, RARE, skyOf, ZODIAC, zodiacOf } from "./garden";
+import { cropOfGroup, fedTotal, foodLeft, GIFT_MEALS, isPetId, levelOf, newGarden, plotOf, RARE, skyOf, ZODIAC, zodiacOf } from "./garden";
 
 const NOW = Date.parse("2026-03-10T05:00:00Z");
 const garden = (patch: Partial<Garden>): Garden => ({ got: {}, fed: {}, ...patch });
@@ -13,6 +13,12 @@ describe("food and levels", () => {
     expect(foodLeft(undefined)).toBe(0);
     expect(foodLeft(garden({ got: { "2026-03-01": 4, "2026-03-02": 2 }, fed: { "2026-03-02:ty": 5 } }))).toBe(1);
     expect(foodLeft(garden({ got: { "2026-03-01": 2 }, fed: { "2026-03-01:ty": 2, "2026-03-01:ran": 2 } }))).toBe(0);
+  });
+
+  it("Given a new garden, Then the gift grows the first pet once, and two devices opening it still share one gift", () => {
+    expect(foodLeft(newGarden())).toBe(GIFT_MEALS);
+    expect(levelOf(GIFT_MEALS).stage).toBe("baby");
+    expect(foodLeft(mergeStores(store({ garden: newGarden() }), store({ garden: newGarden() })).garden)).toBe(GIFT_MEALS);
   });
 
   it("Given several pets were fed, Then each pet counts only its own meals", () => {
@@ -132,14 +138,14 @@ describe("grading, picking and feeding", () => {
     const progress = await load();
     progress.openGarden();
     progress.gradeCard("kb-a", true, NOW);
-    expect(foodLeft(progress.getProgress().garden)).toBe(0);
+    expect(foodLeft(progress.getProgress().garden)).toBe(GIFT_MEALS);
     progress.gradeCard("kb-a", true, NOW + DAY_MS);
-    expect(foodLeft(progress.getProgress().garden)).toBe(1);
+    expect(foodLeft(progress.getProgress().garden)).toBe(GIFT_MEALS + 1);
     progress.gradeCard("kb-a", true, NOW + DAY_MS);
-    expect(foodLeft(progress.getProgress().garden)).toBe(1);
+    expect(foodLeft(progress.getProgress().garden)).toBe(GIFT_MEALS + 1);
     progress.gradeCard("kb-b", false, NOW);
     progress.gradeCard("kb-b", false, NOW + DAY_MS);
-    expect(foodLeft(progress.getProgress().garden)).toBe(1);
+    expect(foodLeft(progress.getProgress().garden)).toBe(GIFT_MEALS + 1);
   });
 
   it("Given a garden or none, Then the review schedule is the same", async () => {
@@ -157,15 +163,13 @@ describe("grading, picking and feeding", () => {
   it("Given food, When feeding, Then it goes to that pet until nothing is left", async () => {
     const progress = await load();
     progress.openGarden();
-    for (const id of ["kb-a", "kb-b"]) {
-      progress.gradeCard(id, true, NOW);
-      progress.gradeCard(id, true, NOW + DAY_MS);
-    }
+    progress.gradeCard("kb-a", true, NOW);
+    progress.gradeCard("kb-a", true, NOW + DAY_MS);
     progress.pickPet("mao", NOW);
-    expect([progress.feedPet("mao", NOW), progress.feedPet("mao", NOW), progress.feedPet("mao", NOW)]).toEqual([true, true, false]);
+    expect(Array.from({ length: GIFT_MEALS + 2 }, () => progress.feedPet("mao", NOW))).toEqual([...Array.from({ length: GIFT_MEALS + 1 }, () => true), false]);
     const { garden: saved } = progress.getProgress();
     expect(saved?.pick).toEqual({ id: "mao", at: NOW });
-    expect(fedTotal(saved, "mao")).toBe(2);
+    expect(fedTotal(saved, "mao")).toBe(GIFT_MEALS + 1);
     expect(foodLeft(saved)).toBe(0);
   });
 });

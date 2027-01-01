@@ -6,6 +6,7 @@ import type { NotebookId } from "@/features/pro/notebooks";
 import { BuyNotebookButton } from "./buy-button";
 import { formatVnd, NOTEBOOK_COMBO, notebookHref } from "./catalog";
 import { handFont } from "./font";
+import { SketchFilter } from "./sketch";
 import { NotebookCover, type CoverId } from "./notebook-cover";
 import { NotebookSheet } from "./notebook-sheet";
 import { RecallMode } from "./recall-mode";
@@ -78,6 +79,7 @@ export function BookView({ notebook }: { notebook: LocalNotebook }) {
   );
   return (
     <div className={cn("nb-view", handFont.variable)} data-nb-book={notebook.id}>
+      <SketchFilter />
       <BackLink href={notebookHref(notebook.locale)} label={text.back} />
       <header className="nb-head-panel flex items-start gap-5 p-4 sm:p-6">
         <NotebookCover id={notebook.id as CoverId} className="nb-cover-lift h-28 w-auto shrink-0 sm:h-36" />

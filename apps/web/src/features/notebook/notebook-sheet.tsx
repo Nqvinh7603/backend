@@ -1,9 +1,10 @@
-import { Lightbulb, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { isTechArt, TechMark } from "@/features/interview/tech-logo";
 import { TopicArt } from "@/features/interview/topic-art";
 import { Art, Breakable, Inline } from "./art";
 import { NotebookIcon, type CoverId } from "./notebook-cover";
+import { SketchStar } from "./sketch";
 import type { LocalBlock, LocalPage } from "./types";
 import type { NotebookStrings } from "./strings";
 import "./notebook.css";
@@ -35,7 +36,7 @@ export function wideBlocks(blocks: LocalBlock[]): Set<string> {
 export function NotebookBlock({ block, text, isWide = false }: { block: LocalBlock; text: NotebookStrings; isWide?: boolean }) {
   const hook = !block.locked && block.hook && (
     <p className="nb-hook nb-hand">
-      <Lightbulb className="nb-hook-icon" aria-hidden />
+      <SketchStar className="nb-hook-icon" />
       <span>
         <span className="sr-only">{text.hookLabel}: </span>
         <Inline text={block.hook} />
@@ -89,7 +90,7 @@ export function NotebookBlock({ block, text, isWide = false }: { block: LocalBlo
   );
 }
 
-// Một trang sổ: dải đầu màu của cuốn (data-nb-book), thân chữ tối trên giấy. Dùng cho trang web (đọc, bản xem trước) và bản xuất ảnh (`isExport`: luôn sáng, rộng 1080px).
+// Một trang sổ: giấy ô ly, lề bên trái, chữ và hình màu mực của cuốn (data-nb-book). Dùng cho trang web (đọc, bản xem trước) và bản xuất ảnh (`isExport`: luôn sáng, rộng 1080px).
 export function NotebookSheet({
   bookId,
   bookTitle,

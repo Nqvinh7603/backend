@@ -2,12 +2,20 @@
 .course-mat { --band-panel: var(--card); display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: center; background: color-mix(in srgb, var(--tech) 8%, var(--card)); }
 .dark .course-mat { background: color-mix(in srgb, var(--tech) 12%, var(--card)); }
 .course-shot { width: 100%; max-width: 420px; min-width: 0; margin-inline: auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 14%, var(--border)); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--elevation-card); }
+/* Bìa của thẻ: hàng logo ở trên, khung hình ló lên từ mép dưới. Mọi bìa cao bằng nhau nên chữ của các thẻ thẳng hàng. */
+.course-cover { container-type: inline-size; height: 232px; align-items: start; align-content: start; gap: 20px; overflow: hidden; padding: 20px 20px 0; }
+.course-cover .course-shot { max-width: none; min-height: 160px; }
+/* Ba thẻ một hàng ở màn hình vừa: chữ trong hình nhỏ lại để số tiền và dòng code không bị cắt. */
+@container (max-width: 20rem) { .course-cover .course-shot .text-item { font-size: 13px; line-height: 20px; } .course-cover .course-shot .font-mono { font-size: 10.5px; } }
 
 /* Ô logo: nền trắng ở cả hai chế độ vì vài logo (Kafka) chỉ có nét đen. */
 .course-logo { display: grid; width: 36px; height: 36px; place-items: center; border-radius: var(--radius-lg); background: #fff; box-shadow: 0 0 0 1px var(--border-strong); }
 .course-logo img { width: 22px; height: 22px; object-fit: contain; }
-/* Hàng logo trên thẻ. */
+/* Hàng logo trên thẻ: luôn một hàng, nhiều logo thì ô nhỏ lại. */
 .course-logos { gap: 8px; }
+.course-cover .course-logos { flex-wrap: nowrap; gap: 5px; }
+.course-cover .course-logo { width: auto; height: auto; min-width: 0; max-width: 36px; flex: 1 1 36px; aspect-ratio: 1; }
+.course-cover .course-logo img { width: 62%; height: 62%; }
 /* Tám logo vẫn nằm một hàng trên thẻ ở điện thoại. */
 @container (max-width: 30rem) { .course-logos { gap: 4px; } .course-logos > .course-logo { width: 32px; height: 32px; } }
 

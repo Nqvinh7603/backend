@@ -17,6 +17,31 @@ for (const width of [390, 1440]) {
   });
 }
 
+// Bấm vào đâu trong ô cũng mở trang của ô đó, không chỉ dòng tên.
+for (const url of ["/practice/", "/project/"])
+  for (const width of [390, 1440])
+    test(`bấm chỗ nào trong ô cũng được, ${url} ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(url);
+      const tiles = page.locator(".kind:has(.kind-link)");
+      await expect(tiles.first()).toBeVisible();
+      const missed = await tiles.evaluateAll((nodes) =>
+        nodes.flatMap((tile) => {
+          tile.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          const box = tile.getBoundingClientRect();
+          return [[0.5, 0.5], [0.15, 0.85], [0.85, 0.75], [0.5, 0.2]].filter(([x, y]) => !document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)?.closest("a, button")).map((at) => `${tile.id || tile.getAttribute("data-art")} ${at}`);
+        }),
+      );
+      expect(missed).toEqual([]);
+      await page.goto(url);
+      const from = page.url();
+      const tile = page.locator(".kind:has(.kind-link):not([data-active])").last();
+      await tile.scrollIntoViewIfNeeded();
+      const box = (await tile.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page).not.toHaveURL(from);
+    });
+
 // Mọi trang con của Luyện tập có đúng một nút quay về, dẫn về trang cha, ở đầu trang.
 const PARENTS = { "/project/": "/practice/", "/practice/sql/": "/practice/", "/practice/trace/": "/practice/", "/practice/sample/review-pr/": "/practice/", "/practice/sample/incident-labs/": "/practice/", "/practice/sample/aws-labs/": "/practice/", "/architecture/": "/practice/", "/architecture/cache-aside/": "/architecture/", "/thu-thach/": "/practice/", "/project/ke-thua-dong-goi-va-da-hinh/": "/project/" };
 const SHOTS = process.env.SHOTS;

@@ -95,6 +95,22 @@ test("Given a new garden, When a zodiac animal is found by birth year and fed, T
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("1999");
 });
 
+test("Given a member who never opened the garden, When a pet is picked and fed the gift, Then it grows and roams, and the gift comes only once", async ({ page, baseURL }) => {
+  await as(page, baseURL!);
+  await page.goto(GARDEN);
+  await expect(page.getByText("Có sẵn 3 phần ăn")).toBeVisible();
+  await page.getByRole("button", { name: /Tuất, chó/ }).click();
+  await expect(page.getByRole("heading", { name: "Chó sơ sinh" })).toBeVisible();
+  const feed = page.getByRole("button", { name: "Cho ăn" });
+  for (let i = 0; i < 3; i++) await feed.click();
+  await expect(page.getByRole("heading", { name: "Chó con" })).toBeVisible();
+  await expect(feed).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Chó con" })).toBeVisible();
+  await expect(feed).toBeDisabled();
+  await expect(page.locator(".pet-box")).toBeVisible();
+});
+
 test("Given an egg layer and a live-born pet, When each is touched, Then the egg answers and the cub opens its eyes, then sleeps again", async ({ page, baseURL }) => {
   await as(page, baseURL!, { garden: { got: { "2026-01-01": 3 }, fed: {}, pick: { id: "rong", at: 1 } } });
   await page.goto(GARDEN);

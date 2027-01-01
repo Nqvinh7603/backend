@@ -3,6 +3,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { formatVnd } from "@/features/pro/types";
 import { localePath, type Locale } from "@/lib/i18n";
+import { BuyCourseButton } from "./buy-button";
 import { courseContent, headingTitle } from "./catalog";
 import { CourseFacts } from "./course-facts";
 import { CourseLogos, CoursePicture } from "./course-picture";
@@ -10,17 +11,17 @@ import { coursePath, isCourseSlug, SETUP_PATH } from "./gate";
 import { courseStrings } from "./strings";
 import type { CourseOutline } from "./types";
 
-// Trang danh sách khoá học: mỗi khoá một thẻ ngang, hình của khoá bên trái (cùng hình với trang khoá), chữ, giá và nút bên phải. Khoá chưa có chương nào thì không hiện.
+// Trang danh sách khoá học: ba thẻ một hàng khi đủ rộng, hai thẻ ở máy tính bảng, một thẻ ở điện thoại. Khoá chưa có chương nào thì không hiện.
 export function CoursesIndex({ locale, courses }: { locale: Locale; courses: CourseOutline[] }) {
   const t = courseStrings(locale);
-  // Khoá miễn phí đứng trước: dễ hơn và học được ngay. Nút của khoá đứng đầu là nút chính của trang.
+  // Khoá miễn phí đứng trước: dễ hơn và học được ngay.
   const ordered = [...courses].sort((a, b) => Number(!!b.free) - Number(!!a.free));
   return (
     <PageBody className="@container min-h-dvh">
       <PageHeader isHub title={t.index.title} lead={t.index.lead} />
-      <ul className="mt-8 grid gap-5">
-        {ordered.map((course, index) => (
-          <CourseCard key={course.slug} locale={locale} course={course} isFirst={index === 0} />
+      <ul className="mt-8 grid gap-5 @min-[40rem]:grid-cols-2 @min-[54rem]:grid-cols-3">
+        {ordered.map((course) => (
+          <CourseCard key={course.slug} locale={locale} course={course} />
         ))}
       </ul>
       <section aria-labelledby="setup" className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
@@ -40,36 +41,44 @@ export function CoursesIndex({ locale, courses }: { locale: Locale; courses: Cou
   );
 }
 
-function CourseCard({ locale, course, isFirst }: { locale: Locale; course: CourseOutline; isFirst: boolean }) {
+// Thẻ dọc: hình và logo của khoá ở trên, chữ và giá ở dưới. Bấm vào đâu cũng mở trang khoá (link ở tên phủ cả thẻ), trừ nút giỏ hàng.
+function CourseCard({ locale, course }: { locale: Locale; course: CourseOutline }) {
   const t = courseStrings(locale);
   if (!isCourseSlug(course.slug)) return null;
   const content = courseContent(course.slug, locale);
-  const price = course.free ? t.index.free : course.access.owned ? t.index.owned : course.priceVnd === null ? t.notOnSale : formatVnd(course.priceVnd);
-  const hasEarlyPrice = !course.free && !course.access.owned && course.priceVnd !== null && course.priceVnd < course.listPriceVnd;
+  const { access, plan, priceVnd, listPriceVnd } = course;
+  const isSold = !course.free && !access.owned;
+  const price = course.free ? t.index.free : access.owned ? t.index.owned : priceVnd === null ? t.notOnSale : formatVnd(priceVnd);
+  const hasEarlyPrice = isSold && priceVnd !== null && priceVnd < listPriceVnd;
+  // Đang đọc bằng Pro Max thì không mời mua ở đây; trang khoá có nút mua để giữ mãi. Quản trị thấy thẻ như khách.
+  const cartPlan = isSold && priceVnd !== null && (!access.full || access.staff) ? plan : null;
   return (
-    <li>
-      <article aria-labelledby={`course-${course.slug}`} className="relative grid overflow-hidden rounded-3xl border border-border bg-card shadow-card transition-[border-color,box-shadow] hover:border-border-strong hover:shadow-card-hover @min-[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <CoursePicture slug={course.slug} locale={locale} className="p-5" />
-        <div className="flex min-w-0 flex-col p-5 @min-[46rem]:p-7">
-          <h2 id={`course-${course.slug}`} className="text-heading text-balance text-foreground">
-            {headingTitle(content.title)}
+    <li className="min-w-0">
+      <article aria-labelledby={`course-${course.slug}`} className="relative flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-card transition-[border-color,box-shadow] hover:border-border-strong hover:shadow-card-hover">
+        <CoursePicture slug={course.slug} locale={locale} className="course-cover">
+          <CourseLogos logos={content.parts.flatMap((part) => part.logos)} />
+        </CoursePicture>
+        <div className="flex flex-1 flex-col p-5">
+          <h2 id={`course-${course.slug}`} className="text-subhead text-balance text-foreground">
+            <Link href={localePath(locale, coursePath(course.slug))} prefetch={false} className="outline-none after:absolute after:inset-0 after:rounded-3xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50">
+              {headingTitle(content.title)}
+            </Link>
           </h2>
-          <p className="mt-2 max-w-prose text-lead text-pretty text-muted-foreground">{content.pitch}</p>
-          <CourseLogos logos={content.parts.flatMap((part) => part.logos)} className="mt-4" />
-          <div className="mt-auto flex flex-wrap items-end justify-between gap-x-5 gap-y-4 pt-7">
-            <div className="min-w-0">
-              <p className="text-subhead text-foreground tabular-nums">
-                {price}
-                {hasEarlyPrice && <s className="ml-2 text-ui font-normal text-muted-foreground">{formatVnd(course.listPriceVnd)}</s>}
-              </p>
-              <CourseFacts locale={locale} course={course} className="mt-1" />
+          <p className="mt-1.5 text-ui text-pretty text-muted-foreground">{content.pitch}</p>
+          <div className="mt-auto pt-5">
+            <CourseFacts locale={locale} course={course} className="border-t border-border pt-4" />
+            <p className="mt-3 text-subhead text-foreground tabular-nums">
+              {price}
+              {hasEarlyPrice && <s className="ml-2 text-ui font-normal text-muted-foreground">{formatVnd(listPriceVnd)}</s>}
+            </p>
+            <div className="mt-4 flex gap-2">
+              {cartPlan && <BuyCourseButton plan={cartPlan} locale={locale} label={t.index.addToCart} className="relative z-10 min-w-0 flex-1 px-3" />}
+              <Button asChild size="lg" variant="outline" className={cartPlan ? "relative z-10 px-3.5" : "relative z-10 flex-1"}>
+                <Link href={localePath(locale, coursePath(course.slug))} prefetch={false} aria-label={`${cartPlan ? t.index.details : t.index.open}: ${content.title}`}>
+                  {cartPlan ? t.index.details : t.index.open}
+                </Link>
+              </Button>
             </div>
-            {/* Vùng bấm của nút phủ cả thẻ. */}
-            <Button asChild size="lg" variant={isFirst ? "default" : "outline"} className="w-full after:absolute after:inset-0 after:rounded-3xl @min-[30rem]:w-auto">
-              <Link href={localePath(locale, coursePath(course.slug))} prefetch={false} aria-label={`${t.index.open}: ${content.title}`}>
-                {t.index.open}
-              </Link>
-            </Button>
           </div>
         </div>
       </article>
