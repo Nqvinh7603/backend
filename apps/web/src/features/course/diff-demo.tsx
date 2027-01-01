@@ -10,6 +10,7 @@ import { DIFFS, type DemoLine, type DemoText } from "./diff-demo-data";
 export const DiffDemo = ({ locale }: { locale: Locale }) => <DiffQuestion t={DIFFS.git.text[locale]} lines={DIFFS.git.lines} />;
 export const ReviewDemo = ({ locale }: { locale: Locale }) => <DiffQuestion t={DIFFS.review.text[locale]} lines={DIFFS.review.lines} />;
 export const EnterpriseDemo = ({ locale }: { locale: Locale }) => <DiffQuestion t={DIFFS.enterprise.text[locale]} lines={DIFFS.enterprise.lines} />;
+export const SqlDemo = ({ locale }: { locale: Locale }) => <DiffQuestion t={DIFFS.sql.text[locale]} lines={DIFFS.sql.lines} />;
 
 function DiffQuestion({ t, lines }: { t: DemoText; lines: DemoLine[] }) {
   const [answer, setAnswer] = useState<"accept" | "block" | null>(null);

@@ -75,14 +75,17 @@ const files = [
   { kind: "solution", name: "mau-solution.zip", size: 1_340_000 },
 ];
 
+const PLANS = { ewallet: "COURSE_EWALLET", enterprise: "COURSE_COMPANY", sql: "COURSE_SQL" };
+const PLANNED = { ewallet: 14, enterprise: 9, sql: 12 };
+
 export function mockCourse(url, session) {
   const role = /^valid-course-([a-z]+)/.exec(session ?? "")?.[1] ?? null;
   const isVisible = role !== null || (!session && process.env.MOCK_COURSE_LAUNCHED === "1");
-  const match = /^\/api\/courses\/(ewallet|enterprise|git|review)(?:\/chapters\/(\d+)(\/preview)?)?$/.exec(url.pathname);
+  const match = /^\/api\/courses\/(ewallet|enterprise|sql|git|review)(?:\/chapters\/(\d+)(\/preview)?)?$/.exec(url.pathname);
   if (!match) return null;
   if (!isVisible) return { status: 404, body: { error: "not_found" } };
   // Khoá đã khai báo mà chưa đăng chương nào: API trả mục lục rỗng và không bán. Vai "next" thấy như đã đăng.
-  const isEmpty = match[1] === "enterprise" && role !== "next";
+  const isEmpty = (match[1] === "enterprise" || match[1] === "sql") && role !== "next";
   if (isEmpty && match[2]) return { status: 404, body: { error: "not_found" } };
   const isStaff = role === "staff";
   const isFree = match[1] === "git" || match[1] === "review";
@@ -91,7 +94,7 @@ export function mockCourse(url, session) {
   const chapters = TITLES.map((title, index) => ({ number: index + 1, title, summary: `Mô tả mẫu của chương ${index + 1}, dài khoảng một câu.`, duration: "2–3 giờ", free: index === 0, published: index < 3, readable: full || index === 0, done: full && index === 0, lessons: Array.from({ length: index === 3 ? 0 : 9 }, (_, i) => (i === 4 ? "Mục mẫu có tên dài hơn để kiểm việc xuống dòng trong cột hẹp" : `Mục mẫu ${i + 1} của \`chương ${index + 1}\``)), files: index === 2 ? [] : files })).filter((chapter) => chapter.published || isStaff);
   if (!match[2]) {
     const access = { full, owned: !isFree && role === "buyer", maxUntil: !isFree && role === "max" ? "2027-03-14T17:00:00Z" : null, maxFrom: null, staff: isStaff };
-    return { status: 200, body: { slug: match[1], title: "Khoá học mẫu", free: isFree, plan: isFree ? null : match[1] === "enterprise" ? "COURSE_COMPANY" : "COURSE_EWALLET", priceVnd: isFree || isEmpty ? null : 99_000, listPriceVnd: isFree ? 0 : 149_000, plannedChapters: isFree ? 3 : match[1] === "enterprise" ? 9 : 14, chapters: isEmpty ? [] : chapters, access, joined, learners: null } };
+    return { status: 200, body: { slug: match[1], title: "Khoá học mẫu", free: isFree, plan: isFree ? null : PLANS[match[1]], priceVnd: isFree || isEmpty ? null : 99_000, listPriceVnd: isFree ? 0 : 149_000, plannedChapters: isFree ? 3 : PLANNED[match[1]], chapters: isEmpty ? [] : chapters, access, joined, learners: null } };
   }
   const chapter = chapters.find((item) => item.number === Number(match[2]));
   if (!chapter) return { status: 404, body: { error: "not_found" } };

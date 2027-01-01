@@ -103,8 +103,42 @@ const ENTERPRISE_LINES: DemoLine[] = [
   { sign: "+", code: "  customer to customer_username;", isBug: true },
 ];
 
+// Khoá SQL: câu của AI ở chương 9. Dữ liệu cửa hàng có ba tài khoản cùng email, hai cái viết hoa khác nhau (kết quả chạy thật). Email ở đây rút gọn cho vừa thẻ.
+const SQL_TEXT: Record<Locale, DemoText> = {
+  vi: {
+    tab: "Yêu cầu: tìm khách theo email cho nhanh hơn",
+    label: "câu SQL cần duyệt",
+    tests: "Câu mới dùng được index trên cột email nên chạy nhanh hơn câu cũ, và không báo lỗi.",
+    ask: "Bạn dùng câu mới không?",
+    accept: "Dùng",
+    block: "Yêu cầu sửa",
+    hint: "Chọn một câu trả lời để xem giải thích.",
+    wrong: "Chưa được. Câu cũ tìm thấy ba tài khoản, câu mới chỉ thấy một, vì hai người kia đăng ký email có chữ hoa. Giữ lower(email) và tạo index trên chính biểu thức đó.",
+    right: "Đúng. Câu cũ tìm thấy ba tài khoản, câu mới chỉ thấy một, vì hai người kia đăng ký email có chữ hoa. Giữ lower(email) và tạo index trên chính biểu thức đó.",
+  },
+  en: {
+    tab: "Asked for: a faster search by email",
+    label: "SQL to review",
+    tests: "The new query can use the index on email, so it is faster than the old one, and it runs without an error.",
+    ask: "Do you use the new query?",
+    accept: "Use it",
+    block: "Request changes",
+    hint: "Pick an answer to see why.",
+    wrong: "Not yet. The old query finds three accounts, the new one only one, because two people signed up with capital letters. Keep lower(email) and index that expression.",
+    right: "Right. The old query finds three accounts, the new one only one, because two people signed up with capital letters. Keep lower(email) and index that expression.",
+  },
+};
+const SQL_LINES: DemoLine[] = [
+  { sign: " ", code: "select id, full_name, email" },
+  { sign: " ", code: "from users" },
+  { sign: "-", code: "where lower(email) = 'hoa@example.com'" },
+  { sign: "+", code: "where email = 'hoa@example.com'", isBug: true },
+  { sign: " ", code: "order by id;" },
+];
+
 export const DIFFS = {
   enterprise: { text: ENTERPRISE_TEXT, lines: ENTERPRISE_LINES },
+  sql: { text: SQL_TEXT, lines: SQL_LINES },
   git: { text: GIT_TEXT, lines: GIT_LINES },
   review: { text: REVIEW_TEXT, lines: REVIEW_LINES },
 } satisfies Record<string, { text: Record<Locale, DemoText>; lines: DemoLine[] }>;

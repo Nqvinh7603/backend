@@ -14,7 +14,7 @@ const PLANS = [
 ];
 const ORDER = { code: "SRMAU01", plan: COURSE.code, planName: COURSE.name, tier: "COURSE", amountVnd: 99_000, regularPriceVnd: 99_000, promo: false, months: 0, days: 0, status: "PENDING", createdAt: "2026-12-13T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z", qrPayload: "00020101021238570010A000000727012700069704220113VQRQAABBCCDD0208QRIBFTTA53037045405990005802VN62110807SRMAU016304ABCD", accountName: "STEELREED", memo: "SRMAU01" };
 
-// next: thấy khoá "enterprise" như đã đăng chương (mock-course.mjs); mọi vai khác thấy nó chưa có chương nào.
+// next: thấy khoá "enterprise" và "sql" như đã đăng chương (mock-course.mjs); mọi vai khác thấy hai khoá đó chưa có chương nào.
 type Role = "guest" | "next" | "member" | "buyer" | "max" | "staff" | "noflag";
 type Shop = { order: typeof ORDER | null; owned: boolean; entitlement?: object | null; lifetime?: boolean; courses?: object[] };
 
@@ -171,7 +171,8 @@ test("Given lessons read with the next button, Then their marks stay when changi
   await page.getByRole("link", { name: "Tiếp: 2. Mục mẫu thứ hai" }).click();
   await expect(marks).toHaveCount(1);
   await page.reload();
-  await expect(page.getByText("Bài 2/2")).toBeVisible();
+  // Lúc tải lại, Next giữ tạm một bản ẩn của nội dung ngoài khung chính, nên chỉ tìm trong khung chính.
+  await expect(page.getByRole("main").getByText("Bài 2/2")).toBeVisible();
   await expect(marks).toHaveCount(1);
   await page.getByRole("link", { name: "Bài liền trước: 1. Mục mẫu" }).click();
   await expect(page.locator("[data-lesson]:not([hidden])").getByText("Đã học")).toBeVisible();
@@ -378,7 +379,7 @@ test("Given a course without a published chapter, Then it shows the not-found pa
   await expect(page.getByRole("article")).toHaveCount(3);
   await page.context().addCookies([{ name: "SESSION", value: "valid-course-next-1", url: baseURL! }]);
   await page.goto("/courses/");
-  await expect(page.getByRole("article")).toHaveCount(4);
+  await expect(page.getByRole("article")).toHaveCount(5);
   await page.getByRole("link", { name: "Chi tiết: Spring Boot thực chiến" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Spring Boot thực chiến");
   await page.getByRole("button", { name: "Yêu cầu sửa" }).click();
@@ -489,15 +490,15 @@ test("Given the list on a wide screen, Then three cards share a row, a card open
   await expect(page).toHaveURL(/\/courses\/[a-z]+\/$/);
 });
 
-test("Given any number of courses from four to eight, Then paid courses come first and the grid has no empty cell", async ({ page, baseURL }) => {
+test("Given any number of courses from five to eight, Then paid courses come first and the grid has no empty cell", async ({ page, baseURL }) => {
   await as(page, baseURL!, "next");
   await page.goto("/courses/");
   const grid = page.getByRole("list").filter({ has: page.getByRole("article") });
-  await expect(page.getByRole("article")).toHaveCount(4);
+  await expect(page.getByRole("article")).toHaveCount(5);
   const isPaid = await page.getByRole("article").evaluateAll((cards) => cards.map((card) => !!card.querySelector('a[href*="/cart/"]')));
-  expect(isPaid).toEqual([true, true, false, false]);
-  for (let count = 4; count <= 8; count++) {
-    if (count > 4) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
+  expect(isPaid).toEqual([true, true, true, false, false]);
+  for (let count = 5; count <= 8; count++) {
+    if (count > 5) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
     for (const width of [820, 1243, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       // Khung trang co giãn theo chuyển động của menu trái khi đổi bề ngang, nên hỏi lại tới khi đứng yên.
@@ -533,6 +534,8 @@ const VIEWS = [
   { name: "index-next", role: "next", path: "/courses/" },
   { name: "landing-enterprise", role: "next", path: "/courses/enterprise/" },
   { name: "landing-enterprise-en", role: "next", path: "/en/courses/enterprise/" },
+  { name: "landing-sql", role: "next", path: "/courses/sql/" },
+  { name: "landing-sql-en", role: "next", path: "/en/courses/sql/" },
   { name: "setup", role: "guest", path: "/courses/setup/" },
   { name: "git-guest", role: "guest", path: "/courses/git/" },
   { name: "git-joined", role: "buyer", path: "/courses/git/" },

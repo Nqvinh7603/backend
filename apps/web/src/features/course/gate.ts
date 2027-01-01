@@ -6,7 +6,7 @@ import type { EffectiveSession } from "@/features/access/view-as";
 //  2. Chữ và zip của chương trả phí: API quyết ở từng lượt đọc (GET /api/courses/…, đã mua hoặc gói Max trả tiền đang chạy).
 //     Trang chỉ vẽ cái API trả, nên người chưa có quyền không nhận được chữ nào trong HTML hay RSC.
 export const COURSES_PATH = "/courses";
-export const COURSE_SLUGS = ["ewallet", "enterprise", "git", "review"] as const;
+export const COURSE_SLUGS = ["ewallet", "enterprise", "sql", "git", "review"] as const;
 // Trang Chuẩn bị máy, chung cho mọi khoá. Không khoá nào được mang tên này.
 export const SETUP_SEGMENT = "setup";
 export const SETUP_PATH = `${COURSES_PATH}/${SETUP_SEGMENT}/`;

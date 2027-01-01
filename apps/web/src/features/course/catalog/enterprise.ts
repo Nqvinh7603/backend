@@ -15,7 +15,7 @@ export const enterprise: CourseEntry = {
     title: "Spring Boot thực chiến",
     lead: "Bạn nhận chín ticket trên một dịch vụ đơn hàng đã có sẵn code, test và dữ liệu cũ. Mỗi ticket có một bản sửa làm dở để bạn kiểm lại rồi sửa cho đúng.",
     pitch: "Nhận ticket trong một dự án có sẵn: sửa lỗi, đổi bảng và API khi bản cũ còn chạy, tìm truy vấn chậm, mở tính năng cho 10% khách.",
-    tint: LOGOS.postgres.color,
+    tint: LOGOS.docker.color,
     parts: [
       { from: 1, to: 3, title: "Sửa lỗi: số lượng, múi giờ, huỷ đơn", logos: [LOGOS.spring] },
       { from: 4, to: 5, title: "Đổi bảng và API khi bản cũ còn chạy", logos: [LOGOS.postgres] },
@@ -68,7 +68,7 @@ export const enterprise: CourseEntry = {
     title: "Spring Boot in practice",
     lead: "You take nine tickets on an order service that already has code, tests and old data. Each ticket comes with an unfinished fix for you to check and correct.",
     pitch: "Take tickets in an existing project: fix bugs, change tables and APIs while the old version runs, find slow queries, open a feature to 10% of customers.",
-    tint: LOGOS.postgres.color,
+    tint: LOGOS.docker.color,
     parts: [
       { from: 1, to: 3, title: "Bug fixes: quantities, time zones, cancelling", logos: [LOGOS.spring] },
       { from: 4, to: 5, title: "Table and API changes while the old version runs", logos: [LOGOS.postgres] },
