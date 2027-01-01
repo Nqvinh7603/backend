@@ -8,6 +8,7 @@ import { getChapter, getOutline, getPreview } from "@/features/course/server/api
 import { renderChapter } from "@/features/course/server/render";
 import { CourseSkeleton, CourseUnavailable } from "@/features/course/states";
 import { courseStrings } from "@/features/course/strings";
+import { getSqlSchema } from "@/features/sql-practice/server/catalog";
 import { getStrings, isLocale } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
 
@@ -52,8 +53,14 @@ async function Content({ params }: Pick<Props, "params">) {
     if (!info) notFound();
     const preview = await getPreview(course, number);
     const sample = preview.state === "ok" ? { opening: (await renderChapter(preview.data.opening, preview.data.diagrams)).html, question: (await renderChapter(preview.data.question, {})).html } : null;
-    return <LockedChapter locale={lang} course={outline.data} chapter={info} sample={sample} />;
+    return <LockedChapter locale={lang} course={outline.data} chapter={info} sample={sample} sqlTables={sqlTables(sample?.opening)} />;
   }
   const { html, headings } = await renderChapter(text.data.body, text.data.diagrams);
-  return <ChapterReader locale={lang} course={outline.data} chapter={text.data} html={html} headings={headings} />;
+  return <ChapterReader locale={lang} course={outline.data} chapter={text.data} html={html} headings={headings} sqlTables={sqlTables(html)} />;
+}
+
+// Khối SQL trong bài chạy trên dữ liệu mẫu của Luyện SQL, nên gợi ý khi gõ cũng lấy bảng và cột ở đó.
+function sqlTables(html = "") {
+  if (!html.includes("data-sql-block")) return [];
+  return getSqlSchema().map(({ name, columns }) => ({ name, columns: columns.map((column) => ({ name: column.name, type: column.type })) }));
 }

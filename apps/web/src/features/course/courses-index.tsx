@@ -14,8 +14,8 @@ import type { CourseOutline } from "./types";
 // Trang danh sách khoá học: ba thẻ một hàng khi đủ rộng, hai thẻ ở máy tính bảng, một thẻ ở điện thoại. Khoá chưa có chương nào thì không hiện.
 export function CoursesIndex({ locale, courses }: { locale: Locale; courses: CourseOutline[] }) {
   const t = courseStrings(locale);
-  // Khoá miễn phí đứng trước: dễ hơn và học được ngay.
-  const ordered = [...courses].sort((a, b) => Number(!!b.free) - Number(!!a.free));
+  // Khoá trả phí đứng trước, trong mỗi nhóm giữ thứ tự của COURSE_SLUGS.
+  const ordered = [...courses].sort((a, b) => Number(!!a.free) - Number(!!b.free));
   return (
     <PageBody className="@container min-h-dvh">
       <PageHeader isHub title={t.index.title} lead={t.index.lead} />
@@ -23,21 +23,47 @@ export function CoursesIndex({ locale, courses }: { locale: Locale; courses: Cou
         {ordered.map((course) => (
           <CourseCard key={course.slug} locale={locale} course={course} />
         ))}
+        <SetupTile locale={locale} />
       </ul>
-      <section aria-labelledby="setup" className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
-        <div className="min-w-0">
-          <h2 id="setup" className="text-subhead text-foreground">
-            {t.index.setup}
-          </h2>
-          <p className="mt-1 text-desc text-pretty text-muted-foreground">{t.index.setupBody}</p>
-        </div>
-        <Button asChild variant="outline" className="shrink-0 self-start sm:self-auto">
-          <Link href={localePath(locale, SETUP_PATH)} prefetch={false}>
-            {t.index.setupOpen}
-          </Link>
-        </Button>
-      </section>
     </PageBody>
+  );
+}
+
+// Ô cài đặt lấp phần trống của hàng cuối (course.css, .course-setup): mấy khoá thì lưới cũng kín. Hàng cuối đã đủ thẻ thì ô thành một dải ngang.
+function SetupTile({ locale }: { locale: Locale }) {
+  const t = courseStrings(locale).index;
+  return (
+    <li className="course-setup min-w-0">
+      <section aria-labelledby="setup" className="@container h-full rounded-3xl bg-muted p-5 @min-[40rem]:p-6">
+        <div className="flex h-full flex-col gap-6">
+          <div className="min-w-0">
+            <h2 id="setup" className="text-subhead text-balance text-foreground">
+              {t.setup}
+            </h2>
+            <p className="mt-1.5 text-ui text-pretty text-muted-foreground">{t.setupBody}</p>
+          </div>
+          <ul className="grid gap-x-8 gap-y-4 @min-[32rem]:grid-cols-2">
+            {t.setupTools.map((tool) => (
+              <li key={tool.logo} className="flex items-center gap-3">
+                <span className="course-logo shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần next/image */}
+                  <img src={`/icons/logos/${tool.logo}.svg`} alt="" width={22} height={22} />
+                </span>
+                <span className="min-w-0 text-ui">
+                  <span className="block font-semibold text-foreground">{tool.name}</span>
+                  <span className="block text-muted-foreground">{tool.use}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Button asChild size="lg" variant="outline" className="mt-auto self-start @max-[24rem]:w-full">
+            <Link href={localePath(locale, SETUP_PATH)} prefetch={false}>
+              {t.setupOpen}
+            </Link>
+          </Button>
+        </div>
+      </section>
+    </li>
   );
 }
 

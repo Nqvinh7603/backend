@@ -37,6 +37,27 @@ public record Mau(long id, String ten) {
 
 ${"Thêm một đoạn mẫu nữa cho đủ cao. ".repeat(12)}
 
+:::sql{title="Đơn theo trạng thái"}
+\`\`\`sql
+SELECT status, count(*) AS so_don
+FROM orders
+GROUP BY status
+ORDER BY so_don DESC, status;
+\`\`\`
+:::
+
+Đoạn mẫu giữa hai khối SQL.
+
+:::sql{title="Bảng thêm của bài"}
+\`\`\`sql setup
+CREATE TABLE mau (id int, ten text);
+INSERT INTO mau VALUES (1, 'một'), (2, NULL);
+\`\`\`
+\`\`\`sql
+SELECT id, ten FROM mau ORDER BY id;
+\`\`\`
+:::
+
 ::::deep[Đáp án]
 Phần gập mẫu.
 ::::
