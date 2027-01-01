@@ -75,17 +75,18 @@ const files = [
   { kind: "solution", name: "mau-solution.zip", size: 1_340_000 },
 ];
 
-const PLANS = { ewallet: "COURSE_EWALLET", enterprise: "COURSE_COMPANY", sql: "COURSE_SQL" };
-const PLANNED = { ewallet: 14, enterprise: 9, sql: 12 };
+const PLANS = { ewallet: "COURSE_EWALLET", enterprise: "COURSE_COMPANY", sql: "COURSE_SQL", security: "COURSE_SECURITY" };
+const PLANNED = { ewallet: 14, enterprise: 9, sql: 12, security: 10 };
+// Khoá đã khai báo mà chưa đăng chương nào: API trả mục lục rỗng và không bán. Vai "next" thấy như đã đăng.
+const UNPUBLISHED = ["enterprise", "sql", "security"];
 
 export function mockCourse(url, session) {
   const role = /^valid-course-([a-z]+)/.exec(session ?? "")?.[1] ?? null;
   const isVisible = role !== null || (!session && process.env.MOCK_COURSE_LAUNCHED === "1");
-  const match = /^\/api\/courses\/(ewallet|enterprise|sql|git|review)(?:\/chapters\/(\d+)(\/preview)?)?$/.exec(url.pathname);
+  const match = /^\/api\/courses\/(ewallet|enterprise|sql|security|git|review)(?:\/chapters\/(\d+)(\/preview)?)?$/.exec(url.pathname);
   if (!match) return null;
   if (!isVisible) return { status: 404, body: { error: "not_found" } };
-  // Khoá đã khai báo mà chưa đăng chương nào: API trả mục lục rỗng và không bán. Vai "next" thấy như đã đăng.
-  const isEmpty = (match[1] === "enterprise" || match[1] === "sql") && role !== "next";
+  const isEmpty = UNPUBLISHED.includes(match[1]) && role !== "next";
   if (isEmpty && match[2]) return { status: 404, body: { error: "not_found" } };
   const isStaff = role === "staff";
   const isFree = match[1] === "git" || match[1] === "review";

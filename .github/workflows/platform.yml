@@ -465,7 +465,12 @@ jobs:
         id: key
         run: |
           tag="src-$(.github/scripts/tree-key.sh --app aws-sandbox)"
-          if docker manifest inspect "ghcr.io/nqvinh7603/sob-aws-sandbox:$tag" >/dev/null 2>&1; then exists=true; else exists=false; fi
+          # Thử ba lần: mạng hụt một lúc từng bị hiểu là "chưa có image" rồi build lại và đỏ cả lượt (01/01/2027).
+          exists=false
+          for try in 1 2 3; do
+            if docker manifest inspect "ghcr.io/nqvinh7603/sob-aws-sandbox:$tag" >/dev/null 2>&1; then exists=true; break; fi
+            sleep $((try * 5))
+          done
           echo "sob-aws-sandbox:$tag on GHCR: $exists"
           { echo "tag=$tag"; echo "exists=$exists"; } >> "$GITHUB_OUTPUT"
       - name: Build (low CPU priority, the box also runs the code runner and Redis)

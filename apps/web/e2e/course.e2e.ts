@@ -14,7 +14,7 @@ const PLANS = [
 ];
 const ORDER = { code: "SRMAU01", plan: COURSE.code, planName: COURSE.name, tier: "COURSE", amountVnd: 99_000, regularPriceVnd: 99_000, promo: false, months: 0, days: 0, status: "PENDING", createdAt: "2026-12-13T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z", qrPayload: "00020101021238570010A000000727012700069704220113VQRQAABBCCDD0208QRIBFTTA53037045405990005802VN62110807SRMAU016304ABCD", accountName: "STEELREED", memo: "SRMAU01" };
 
-// next: thấy khoá "enterprise" và "sql" như đã đăng chương (mock-course.mjs); mọi vai khác thấy hai khoá đó chưa có chương nào.
+// next: thấy khoá "enterprise", "sql" và "security" như đã đăng chương (mock-course.mjs); mọi vai khác thấy ba khoá đó chưa có chương nào.
 type Role = "guest" | "next" | "member" | "buyer" | "max" | "staff" | "noflag";
 type Shop = { order: typeof ORDER | null; owned: boolean; entitlement?: object | null; lifetime?: boolean; courses?: object[] };
 
@@ -379,7 +379,7 @@ test("Given a course without a published chapter, Then it shows the not-found pa
   await expect(page.getByRole("article")).toHaveCount(3);
   await page.context().addCookies([{ name: "SESSION", value: "valid-course-next-1", url: baseURL! }]);
   await page.goto("/courses/");
-  await expect(page.getByRole("article")).toHaveCount(5);
+  await expect(page.getByRole("article")).toHaveCount(6);
   await page.getByRole("link", { name: "Chi tiết: Spring Boot thực chiến" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Spring Boot thực chiến");
   await page.getByRole("button", { name: "Yêu cầu sửa" }).click();
@@ -490,15 +490,15 @@ test("Given the list on a wide screen, Then three cards share a row, a card open
   await expect(page).toHaveURL(/\/courses\/[a-z]+\/$/);
 });
 
-test("Given any number of courses from five to eight, Then paid courses come first and the grid has no empty cell", async ({ page, baseURL }) => {
+test("Given any number of courses from six to nine, Then paid courses come first and the grid has no empty cell", async ({ page, baseURL }) => {
   await as(page, baseURL!, "next");
   await page.goto("/courses/");
   const grid = page.getByRole("list").filter({ has: page.getByRole("article") });
-  await expect(page.getByRole("article")).toHaveCount(5);
+  await expect(page.getByRole("article")).toHaveCount(6);
   const isPaid = await page.getByRole("article").evaluateAll((cards) => cards.map((card) => !!card.querySelector('a[href*="/cart/"]')));
-  expect(isPaid).toEqual([true, true, true, false, false]);
-  for (let count = 5; count <= 8; count++) {
-    if (count > 5) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
+  expect(isPaid).toEqual([true, true, true, true, false, false]);
+  for (let count = 6; count <= 9; count++) {
+    if (count > 6) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
     for (const width of [820, 1243, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       // Khung trang co giãn theo chuyển động của menu trái khi đổi bề ngang, nên hỏi lại tới khi đứng yên.
@@ -536,6 +536,8 @@ const VIEWS = [
   { name: "landing-enterprise-en", role: "next", path: "/en/courses/enterprise/" },
   { name: "landing-sql", role: "next", path: "/courses/sql/" },
   { name: "landing-sql-en", role: "next", path: "/en/courses/sql/" },
+  { name: "landing-security", role: "next", path: "/courses/security/" },
+  { name: "landing-security-en", role: "next", path: "/en/courses/security/" },
   { name: "setup", role: "guest", path: "/courses/setup/" },
   { name: "git-guest", role: "guest", path: "/courses/git/" },
   { name: "git-joined", role: "buyer", path: "/courses/git/" },

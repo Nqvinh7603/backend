@@ -136,9 +136,43 @@ const SQL_LINES: DemoLine[] = [
   { sign: " ", code: "order by id;" },
 ];
 
+// Khoá Spring Security: chương 7, đọc lịch khám theo id mà không hỏi lịch đó của ai (kết quả gọi thật: 200 kèm lý do khám của người khác).
+const SECURITY_TEXT: Record<Locale, DemoText> = {
+  vi: {
+    tab: "Ticket: bệnh nhân xem lịch khám theo id",
+    label: "code cần duyệt",
+    tests: "Test đều xanh: bệnh nhân đọc được lịch của mình, người chưa đăng nhập nhận 401.",
+    ask: "Bạn cho merge không?",
+    accept: "Cho merge",
+    block: "Yêu cầu sửa",
+    hint: "Chọn một câu trả lời để xem giải thích.",
+    wrong: "Chưa được. Code chỉ hỏi người gọi có phải bệnh nhân không. Lan đổi số 1 thành số 2 trên đường dẫn là đọc được lý do khám của Minh. Đưa cả người gọi vào find, lịch của người khác thì trả 404.",
+    right: "Đúng. Code chỉ hỏi người gọi có phải bệnh nhân không. Lan đổi số 1 thành số 2 trên đường dẫn là đọc được lý do khám của Minh. Đưa cả người gọi vào find, lịch của người khác thì trả 404.",
+  },
+  en: {
+    tab: "Ticket: patients open a booking by id",
+    label: "code to review",
+    tests: "All tests pass: a patient reads their own booking, and someone who is not logged in gets 401.",
+    ask: "Do you merge it?",
+    accept: "Merge",
+    block: "Request changes",
+    hint: "Pick an answer to see why.",
+    wrong: "Not yet. The code only asks whether the caller is a patient. Lan changes 1 to 2 in the URL and reads why Minh sees the doctor. Pass the caller to find, and return 404 for someone else's booking.",
+    right: "Right. The code only asks whether the caller is a patient. Lan changes 1 to 2 in the URL and reads why Minh sees the doctor. Pass the caller to find, and return 404 for someone else's booking.",
+  },
+};
+const SECURITY_LINES: DemoLine[] = [
+  { sign: "+", code: '@GetMapping("/{id}")' },
+  { sign: "+", code: "@PreAuthorize(\"hasRole('PATIENT')\")" },
+  { sign: "+", code: "View one(@PathVariable long id) {" },
+  { sign: "+", code: "  return service.find(id);", isBug: true },
+  { sign: "+", code: "}" },
+];
+
 export const DIFFS = {
   enterprise: { text: ENTERPRISE_TEXT, lines: ENTERPRISE_LINES },
   sql: { text: SQL_TEXT, lines: SQL_LINES },
+  security: { text: SECURITY_TEXT, lines: SECURITY_LINES },
   git: { text: GIT_TEXT, lines: GIT_LINES },
   review: { text: REVIEW_TEXT, lines: REVIEW_LINES },
 } satisfies Record<string, { text: Record<Locale, DemoText>; lines: DemoLine[] }>;
