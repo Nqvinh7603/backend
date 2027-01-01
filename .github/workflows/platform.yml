@@ -650,6 +650,18 @@ jobs:
           load: true
           push: false
           tags: ghcr.io/nqvinh7603/sob-web:${{ env.TAG }}
+      # Bước dọn bên dưới xoá image không dùng quá 3 giờ nên gần như lần nào cũng phải tải lại image chạy web. Docker Hub nghẽn
+      # một lúc đã làm đỏ cả lượt deploy (01/01/2027): thử lại, rồi lấy cùng image từ bản sao công khai trên ECR.
+      - name: Fetch web runtime image
+        if: env.WEB_MODE == 'rsync'
+        run: |
+          docker image inspect "$WEB_RUNTIME_IMAGE" >/dev/null 2>&1 && exit 0
+          for try in 1 2 3; do
+            docker pull -q "$WEB_RUNTIME_IMAGE" && exit 0
+            sleep $((try * 5))
+          done
+          mirror="public.ecr.aws/docker/library/$WEB_RUNTIME_IMAGE"
+          docker pull -q "$mirror" && docker tag "$mirror" "$WEB_RUNTIME_IMAGE"
       # Chạy bản build với API giả (chỉ trả phiên hợp lệ): trang Bài tập vẫn phải liệt kê bài Java từ danh mục, trang bài và
       # lab mở được, và bản build không mang file lời giải / test ẩn nào. Chế độ rsync chạy đúng như trên prod
       # (infra/compose.web-release.yml) trên BẢN CHÉP của cây (Next ghi cache ISR lúc chạy, không được lọt vào release).
