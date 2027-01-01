@@ -83,7 +83,7 @@ class CourseApiTest extends IntegrationTestSupport {
 
 	@AfterEach
 	void noChapters() {
-		jdbc.update("delete from course_chapter where course in ('ewallet', 'git', 'enterprise', 'sql', 'security')");
+		jdbc.update("delete from course_chapter where course in ('ewallet', 'git', 'enterprise', 'sql', 'security', 'kafka-redis')");
 	}
 
 	private void chapter(int number, String title, boolean free, boolean published, String body) {
@@ -607,7 +607,7 @@ class CourseApiTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "enterprise,COURSE_COMPANY", "sql,COURSE_SQL", "security,COURSE_SECURITY" })
+	@CsvSource({ "enterprise,COURSE_COMPANY", "sql,COURSE_SQL", "security,COURSE_SECURITY", "kafka-redis,COURSE_KAFKA" })
 	void givenACourseWithoutAPublishedChapter_thenItIsNotOfferedNorSold(String slug, String plan) throws Exception {
 		firstChapterOf(slug, false);
 		AppUser member = existingUser();
@@ -621,7 +621,7 @@ class CourseApiTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "enterprise,COURSE_COMPANY", "sql,COURSE_SQL", "security,COURSE_SECURITY" })
+	@CsvSource({ "enterprise,COURSE_COMPANY", "sql,COURSE_SQL", "security,COURSE_SECURITY", "kafka-redis,COURSE_KAFKA" })
 	void givenTwoCoursesOnSale_whenOneIsBought_thenOnlyThatOneOpens_andTheOtherIsStillOffered(String slug, String plan) throws Exception {
 		firstChapterOf(slug, true);
 		AppUser member = existingUser();

@@ -169,10 +169,45 @@ const SECURITY_LINES: DemoLine[] = [
   { sign: "+", code: "}" },
 ];
 
+// Khoá Kafka và Redis: chương 9, gửi tin trong transaction nên đơn không lưu được mà khách vẫn nhận vé (kết quả chạy thật: topic có tin của một đơn không tồn tại).
+const KAFKA_TEXT: Record<Locale, DemoText> = {
+  vi: {
+    tab: "Ticket: đặt đơn xong thì gửi vé cho khách",
+    label: "code cần duyệt",
+    tests: "Test đều xanh: đặt đơn thì có đơn trong database và có tin trong Kafka.",
+    ask: "Bạn cho merge không?",
+    accept: "Cho merge",
+    block: "Yêu cầu sửa",
+    hint: "Chọn một câu trả lời để xem giải thích.",
+    wrong: "Chưa được. Tin đi trước khi đơn được commit, và Kafka không lùi lại theo PostgreSQL. Commit lỗi thì khách nhận vé của một đơn không tồn tại. Ghi tin vào bảng outbox trong cùng transaction, rồi gửi sau.",
+    right: "Đúng. Tin đi trước khi đơn được commit, và Kafka không lùi lại theo PostgreSQL. Commit lỗi thì khách nhận vé của một đơn không tồn tại. Ghi tin vào bảng outbox trong cùng transaction, rồi gửi sau.",
+  },
+  en: {
+    tab: "Ticket: send the ticket once the order is placed",
+    label: "code to review",
+    tests: "All tests pass: placing an order saves it in the database and puts a message in Kafka.",
+    ask: "Do you merge it?",
+    accept: "Merge",
+    block: "Request changes",
+    hint: "Pick an answer to see why.",
+    wrong: "Not yet. The message leaves before the order commits, and Kafka does not roll back with PostgreSQL. If the commit fails, the customer gets a ticket for an order that does not exist. Write the message to an outbox table in the same transaction and send it later.",
+    right: "Right. The message leaves before the order commits, and Kafka does not roll back with PostgreSQL. If the commit fails, the customer gets a ticket for an order that does not exist. Write the message to an outbox table in the same transaction and send it later.",
+  },
+};
+const KAFKA_LINES: DemoLine[] = [
+  { sign: " ", code: "@Transactional" },
+  { sign: " ", code: "Order place(Hold hold) {" },
+  { sign: " ", code: "  var order = orders.save(from(hold));" },
+  { sign: "+", code: '  kafka.send("orders", event(order));', isBug: true },
+  { sign: " ", code: "  return order;" },
+  { sign: " ", code: "}" },
+];
+
 export const DIFFS = {
   enterprise: { text: ENTERPRISE_TEXT, lines: ENTERPRISE_LINES },
   sql: { text: SQL_TEXT, lines: SQL_LINES },
   security: { text: SECURITY_TEXT, lines: SECURITY_LINES },
+  "kafka-redis": { text: KAFKA_TEXT, lines: KAFKA_LINES },
   git: { text: GIT_TEXT, lines: GIT_LINES },
   review: { text: REVIEW_TEXT, lines: REVIEW_LINES },
 } satisfies Record<string, { text: Record<Locale, DemoText>; lines: DemoLine[] }>;

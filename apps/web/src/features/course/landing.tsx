@@ -10,7 +10,7 @@ import { courseContent, headingTitle } from "./catalog";
 import { CourseFacts } from "./course-facts";
 import { CourseMat } from "./course-picture";
 import { Curriculum } from "./curriculum-view";
-import { DiffDemo, EnterpriseDemo, ReviewDemo, SecurityDemo, SqlDemo } from "./diff-demo";
+import { DiffDemo, EnterpriseDemo, KafkaDemo, ReviewDemo, SecurityDemo, SqlDemo } from "./diff-demo";
 import { coursePath, type CourseSlug, SETUP_PATH } from "./gate";
 import { JoinButton } from "./join-button";
 import { JoinPanel } from "./join-panel";
@@ -20,7 +20,7 @@ import { continueChapter, doneCount, hasJoined, type CourseOutline } from "./typ
 import { WalletDemo } from "./wallet-demo-view";
 
 // Hình bấm được ở dải đầu, mỗi khoá một hình.
-const DEMOS: Record<CourseSlug, typeof WalletDemo> = { ewallet: WalletDemo, enterprise: EnterpriseDemo, sql: SqlDemo, security: SecurityDemo, git: DiffDemo, review: ReviewDemo };
+const DEMOS: Record<CourseSlug, typeof WalletDemo> = { ewallet: WalletDemo, enterprise: EnterpriseDemo, sql: SqlDemo, security: SecurityDemo, "kafka-redis": KafkaDemo, git: DiffDemo, review: ReviewDemo };
 
 // Trang giới thiệu khoá học: học xong làm được gì, các chương, cách học, cần gì trước, giá. Màn rộng thì khung giá dính bên phải.
 export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: CourseSlug; course: CourseOutline }) {
