@@ -28,6 +28,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -81,7 +83,7 @@ class CourseApiTest extends IntegrationTestSupport {
 
 	@AfterEach
 	void noChapters() {
-		jdbc.update("delete from course_chapter where course in ('ewallet', 'git', 'enterprise')");
+		jdbc.update("delete from course_chapter where course in ('ewallet', 'git', 'enterprise', 'sql')");
 	}
 
 	private void chapter(int number, String title, boolean free, boolean published, String body) {
@@ -599,37 +601,39 @@ class CourseApiTest extends IntegrationTestSupport {
 
 	// --- two paid courses -------------------------------------------------------------------------------------
 
-	private void enterpriseChapter(boolean published) {
+	private void firstChapterOf(String course, boolean published) {
 		jdbc.update("insert into course_chapter (course, number, title, free, published, body) values "
-				+ "('enterprise', 1, 'Placeholder', true, ?, 'placeholder')", published);
+				+ "(?, 1, 'Placeholder', true, ?, 'placeholder')", course, published);
 	}
 
-	@Test
-	void givenACourseWithoutAPublishedChapter_thenItIsNotOfferedNorSold() throws Exception {
-		enterpriseChapter(false);
+	@ParameterizedTest
+	@CsvSource({ "enterprise,COURSE_COMPANY", "sql,COURSE_SQL" })
+	void givenACourseWithoutAPublishedChapter_thenItIsNotOfferedNorSold(String slug, String plan) throws Exception {
+		firstChapterOf(slug, false);
 		AppUser member = existingUser();
-		mvc.perform(get("/api/courses/enterprise"))
+		mvc.perform(get("/api/courses/" + slug))
 			.andExpect(jsonPath("$.chapters").isEmpty())
 			.andExpect(jsonPath("$.priceVnd").doesNotExist());
 		mvc.perform(get("/api/pro/status").with(signedInAs(member)))
 			.andExpect(jsonPath("$.courses.length()").value(1))
 			.andExpect(jsonPath("$.courses[0].slug").value("ewallet"));
-		order(member, "COURSE_COMPANY").andExpect(status().isBadRequest());
+		order(member, plan).andExpect(status().isBadRequest());
 	}
 
-	@Test
-	void givenTwoCoursesOnSale_whenOneIsBought_thenOnlyThatOneOpens_andTheOtherIsStillOffered() throws Exception {
-		enterpriseChapter(true);
+	@ParameterizedTest
+	@CsvSource({ "enterprise,COURSE_COMPANY", "sql,COURSE_SQL" })
+	void givenTwoCoursesOnSale_whenOneIsBought_thenOnlyThatOneOpens_andTheOtherIsStillOffered(String slug, String plan) throws Exception {
+		firstChapterOf(slug, true);
 		AppUser member = existingUser();
-		mvc.perform(get("/api/courses/enterprise")).andExpect(jsonPath("$.priceVnd").value(99000));
+		mvc.perform(get("/api/courses/" + slug)).andExpect(jsonPath("$.priceVnd").value(99000));
 		mvc.perform(get("/api/pro/status").with(signedInAs(member)))
 			.andExpect(jsonPath("$.course.slug").value("ewallet"))
-			.andExpect(jsonPath("$.courses[*].slug", org.hamcrest.Matchers.contains("ewallet", "enterprise")));
+			.andExpect(jsonPath("$.courses[*].slug", org.hamcrest.Matchers.contains("ewallet", slug)));
 
-		buy(member, "COURSE_COMPANY");
+		buy(member, plan);
 
 		expectPaidChapterClosed(member);
-		mvc.perform(get("/api/courses/enterprise").with(signedInAs(member)))
+		mvc.perform(get("/api/courses/" + slug).with(signedInAs(member)))
 			.andExpect(jsonPath("$.access.owned").value(true));
 		mvc.perform(get("/api/pro/status").with(signedInAs(member)))
 			.andExpect(jsonPath("$.courses[*].slug", org.hamcrest.Matchers.contains("ewallet")));

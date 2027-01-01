@@ -4,9 +4,10 @@ import { enterprise } from "./enterprise";
 import { ewallet } from "./ewallet";
 import { git } from "./git";
 import { review } from "./review";
+import { sql } from "./sql";
 import type { CourseContent, CourseEntry } from "./types";
 
-const COURSES: Record<CourseSlug, CourseEntry> = { ewallet, enterprise, git, review };
+const COURSES: Record<CourseSlug, CourseEntry> = { ewallet, enterprise, sql, git, review };
 
 export const courseContent = (slug: CourseSlug, locale: Locale): CourseContent => COURSES[slug][locale];
 
