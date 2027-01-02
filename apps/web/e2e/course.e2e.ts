@@ -372,14 +372,16 @@ test("Given two paid courses, When one is paid, Then that one opens although the
 test("Given a course without a published chapter, Then it shows the not-found page and is not in the list, until its first chapter is out", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
   // Khung trang gửi đi trước khi API trả lời nên mã vẫn là 200; máy tìm kiếm được báo noindex.
-  await page.goto("/courses/enterprise/");
-  await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
-  await expect(page.getByRole("heading", { name: /Spring Boot thực chiến/ })).toHaveCount(0);
+  for (const [slug, title] of [["enterprise", /Spring Boot thực chiến/], ["spring-ai", /Spring AI thực chiến/]] as const) {
+    await page.goto(`/courses/${slug}/`);
+    await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
+    await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
+  }
   await page.goto("/courses/");
   await expect(page.getByRole("article")).toHaveCount(3);
   await page.context().addCookies([{ name: "SESSION", value: "valid-course-next-1", url: baseURL! }]);
   await page.goto("/courses/");
-  await expect(page.getByRole("article")).toHaveCount(7);
+  await expect(page.getByRole("article")).toHaveCount(8);
   await page.getByRole("link", { name: "Chi tiết: Spring Boot thực chiến" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Spring Boot thực chiến");
   await page.getByRole("button", { name: "Yêu cầu sửa" }).click();
@@ -490,15 +492,15 @@ test("Given the list on a wide screen, Then three cards share a row, a card open
   await expect(page).toHaveURL(/\/courses\/[a-z-]+\/$/);
 });
 
-test("Given any number of courses from seven to ten, Then paid courses come first and the grid has no empty cell", async ({ page, baseURL }) => {
+test("Given any number of courses from eight to eleven, Then paid courses come first and the grid has no empty cell", async ({ page, baseURL }) => {
   await as(page, baseURL!, "next");
   await page.goto("/courses/");
   const grid = page.getByRole("list").filter({ has: page.getByRole("article") });
-  await expect(page.getByRole("article")).toHaveCount(7);
+  await expect(page.getByRole("article")).toHaveCount(8);
   const isPaid = await page.getByRole("article").evaluateAll((cards) => cards.map((card) => !!card.querySelector('a[href*="/cart/"]')));
-  expect(isPaid).toEqual([true, true, true, true, true, false, false]);
-  for (let count = 7; count <= 10; count++) {
-    if (count > 7) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
+  expect(isPaid).toEqual([true, true, true, true, true, true, false, false]);
+  for (let count = 8; count <= 11; count++) {
+    if (count > 8) await grid.evaluate((list) => list.insertBefore(list.children[1].cloneNode(true), list.children[2]));
     for (const width of [820, 1243, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       // Khung trang co giãn theo chuyển động của menu trái khi đổi bề ngang, nên hỏi lại tới khi đứng yên.
@@ -540,6 +542,8 @@ const VIEWS = [
   { name: "landing-security-en", role: "next", path: "/en/courses/security/" },
   { name: "landing-kafka", role: "next", path: "/courses/kafka-redis/" },
   { name: "landing-kafka-en", role: "next", path: "/en/courses/kafka-redis/" },
+  { name: "landing-spring-ai", role: "next", path: "/courses/spring-ai/" },
+  { name: "landing-spring-ai-en", role: "next", path: "/en/courses/spring-ai/" },
   { name: "setup", role: "guest", path: "/courses/setup/" },
   { name: "git-guest", role: "guest", path: "/courses/git/" },
   { name: "git-joined", role: "buyer", path: "/courses/git/" },

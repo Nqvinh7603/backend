@@ -13,6 +13,7 @@ export const EnterpriseDemo = ({ locale }: { locale: Locale }) => <DiffQuestion 
 export const SqlDemo = ({ locale }: { locale: Locale }) => <DiffQuestion t={DIFFS.sql.text[locale]} lines={DIFFS.sql.lines} />;
 export const SecurityDemo = ({ locale }: { locale: Locale }) => <DiffQuestion t={DIFFS.security.text[locale]} lines={DIFFS.security.lines} />;
 export const KafkaDemo = ({ locale }: { locale: Locale }) => <DiffQuestion t={DIFFS["kafka-redis"].text[locale]} lines={DIFFS["kafka-redis"].lines} />;
+export const SpringAiDemo = ({ locale }: { locale: Locale }) => <DiffQuestion t={DIFFS["spring-ai"].text[locale]} lines={DIFFS["spring-ai"].lines} />;
 
 function DiffQuestion({ t, lines }: { t: DemoText; lines: DemoLine[] }) {
   const [answer, setAnswer] = useState<"accept" | "block" | null>(null);
