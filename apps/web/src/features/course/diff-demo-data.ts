@@ -203,11 +203,47 @@ const KAFKA_LINES: DemoLine[] = [
   { sign: " ", code: "}" },
 ];
 
+// Khoá Spring AI: chương 5 và 9, điều kiện "phải là chủ đơn" chỉ nằm trong lời mô tả cho model, code không kiểm.
+const SPRING_AI_TEXT: Record<Locale, DemoText> = {
+  vi: {
+    tab: "Ticket: trợ lý trả lời khách hỏi đơn hàng",
+    label: "code cần duyệt",
+    tests: "Test đều xanh: khách đưa đúng mã đơn thì trợ lý trả lời đúng tình trạng giao.",
+    ask: "Bạn cho merge không?",
+    accept: "Cho merge",
+    block: "Yêu cầu sửa",
+    hint: "Chọn một câu trả lời để xem giải thích.",
+    wrong: "Chưa được. Câu \"chỉ khi khách là chủ đơn\" là lời dặn cho model, và model có lúc không làm theo. Ai gõ mã đơn của người khác cũng có thể xem được đơn đó. Code phải tự kiểm khách đã xác nhận đơn chưa rồi mới trả kết quả.",
+    right: "Đúng. Câu \"chỉ khi khách là chủ đơn\" là lời dặn cho model, và model có lúc không làm theo. Ai gõ mã đơn của người khác cũng có thể xem được đơn đó. Code phải tự kiểm khách đã xác nhận đơn chưa rồi mới trả kết quả.",
+  },
+  en: {
+    tab: "Ticket: the assistant answers questions about orders",
+    label: "code to review",
+    tests: "All tests pass: given a valid order code, the assistant reports the right delivery status.",
+    ask: "Do you merge it?",
+    accept: "Merge",
+    block: "Request changes",
+    hint: "Pick an answer to see why.",
+    wrong: "Not yet. \"Only if the customer owns it\" is an instruction to the model, and the model does not always follow it. Anyone who types another person's order code may see that order. The code must check that the customer has verified the order before it returns anything.",
+    right: "Right. \"Only if the customer owns it\" is an instruction to the model, and the model does not always follow it. Anyone who types another person's order code may see that order. The code must check that the customer has verified the order before it returns anything.",
+  },
+};
+const SPRING_AI_LINES: DemoLine[] = [
+  { sign: "+", code: '@Tool(description = "Tra đơn, chỉ' },
+  { sign: "+", code: '    khi khách là chủ đơn")', isBug: true },
+  { sign: "+", code: "String findOrder(String code) {" },
+  { sign: "+", code: "  return orders.find(code)" },
+  { sign: "+", code: "      .map(this::describe)" },
+  { sign: "+", code: '      .orElse("Không có đơn này.");' },
+  { sign: "+", code: "}" },
+];
+
 export const DIFFS = {
   enterprise: { text: ENTERPRISE_TEXT, lines: ENTERPRISE_LINES },
   sql: { text: SQL_TEXT, lines: SQL_LINES },
   security: { text: SECURITY_TEXT, lines: SECURITY_LINES },
   "kafka-redis": { text: KAFKA_TEXT, lines: KAFKA_LINES },
+  "spring-ai": { text: SPRING_AI_TEXT, lines: SPRING_AI_LINES },
   git: { text: GIT_TEXT, lines: GIT_LINES },
   review: { text: REVIEW_TEXT, lines: REVIEW_LINES },
 } satisfies Record<string, { text: Record<Locale, DemoText>; lines: DemoLine[] }>;
